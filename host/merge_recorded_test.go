@@ -326,9 +326,11 @@ func (p *editedLoop) up() ConvergeOutput {
 
 func (p *editedLoop) target() string { return filepath.Join(p.dir, "out", "nb", "app.json") }
 
-func (p *editedLoop) file() map[string]string {
+func (p *editedLoop) file() map[string]string { p.t.Helper(); return p.fileOf("app.json") }
+
+func (p *editedLoop) fileOf(name string) map[string]string {
 	p.t.Helper()
-	data, err := os.ReadFile(p.target())
+	data, err := os.ReadFile(filepath.Join(p.dir, "out", "nb", name))
 	require.NoError(p.t, err)
 	var texts map[string]string
 	require.NoError(p.t, json.Unmarshal(data, &texts))
@@ -445,6 +447,157 @@ func TestUp_ReportsAnEditThatADraftReplaced(t *testing.T) {
 			assert.Equal(t, !withheld, strings.Contains(text.String(), output.ReplacedEditsLine(1)), text.String())
 		})
 	}
+}
+
+// A correction is made for the original beside it. Once that original changes, a
+// draft replaces the correction, also an approved one, and the content memory
+// gets no pair of the correction and the new original. An approval through
+// `kapi apply` reads no translation first, so the first record of the wording can
+// be from a run after the original changed.
+func TestUp_AnApprovedCorrectionIsForItsOriginalOnly(t *testing.T) {
+	const correction = "Hele flåten"
+	gates := map[string]gate.Gate{
+		"no gate":          nil,
+		"translated: 100":  {"translated": {Pct: 100}},
+		"established: 100": {"established": {Pct: 100}},
+	}
+	corrections := map[string]func(p *editedLoop){
+		"approved and never read": func(p *editedLoop) {
+			original := p.original()
+			p.types(correction)
+			p.approvesWording(correction, original)
+			require.False(p.t, p.onRecord(correction), "the wording has no record of its own")
+		},
+		"read, then approved": func(p *editedLoop) {
+			p.types(correction)
+			p.approves()
+			require.True(p.t, p.onRecord(correction))
+		},
+		"approved, then a run": func(p *editedLoop) {
+			p.types(correction)
+			p.approves()
+			p.up()
+		},
+		"applied and approved": func(p *editedLoop) {
+			p.applies(changePerson, correction)
+			p.approves()
+		},
+	}
+	for made, correct := range corrections {
+		for name, ship := range gates {
+			t.Run(made+", "+name, func(t *testing.T) {
+				p := newEditedLoop(t)
+				p.project(func(proj *project.KapiProject) { proj.ShipGate = ship })
+				correct(p)
+				require.Equal(t, correction, p.file()["fleet"])
+
+				p.source("Our fleet", "Save")
+				for range 2 {
+					p.up()
+				}
+				p.merge()
+				drafted := p.file()["fleet"]
+				assert.Contains(t, drafted, "Our", "the draft of the new original")
+
+				p.adds("title.json", `{"fleet":"Our fleet"}`)
+				p.up()
+				p.merge()
+				assert.Equal(t, drafted, p.fileOf("title.json")["fleet"], "from the content memory")
+			})
+		}
+	}
+}
+
+// A run learns pairs from the translated files, again after each change of a
+// file. A correction that kapi read beside its original is no pair with a later
+// one, whether somebody approved it or not.
+func TestUp_LearnsNoCorrectionOfAnEarlierOriginal(t *testing.T) {
+	const correction = "Hele flåten"
+	for name, ship := range map[string]gate.Gate{
+		"no gate":          nil,
+		"translated: 100":  {"translated": {Pct: 100}},
+		"established: 100": {"established": {Pct: 100}},
+	} {
+		for _, approved := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, approved %t", name, approved), func(t *testing.T) {
+				p := newEditedLoop(t)
+				p.project(func(proj *project.KapiProject) { proj.ShipGate = ship })
+				p.types(correction)
+				p.up()
+				if approved {
+					p.approves()
+				}
+				p.source("Our fleet", "Save")
+				p.up()
+				p.up()
+
+				p.source("Our fleet", "Our fleet")
+				p.up()
+				p.merge()
+				assert.Contains(t, p.file()["save"], "Our", "the other text has a draft of its original")
+			})
+		}
+	}
+}
+
+// The present original can also have been there before the one that a correction
+// was approved for. The approval has the original that the correction is for.
+func TestMerge_LeavesNoCorrectionApprovedForAnotherOriginal(t *testing.T) {
+	const correction = "Hele flåten"
+	p := newEditedLoop(t)
+	p.source("Our fleet", "Save")
+	p.up()
+	drafted := p.file()["fleet"]
+	require.Contains(t, drafted, "Our")
+
+	p.source("Fleet", "Save")
+	original := p.original()
+	p.types(correction)
+	p.approvesWording(correction, original)
+	p.source("Our fleet", "Save")
+	p.stores("fleet", drafted)
+	assert.Zero(t, p.merge().LeftAsWritten)
+	assert.Equal(t, drafted, p.file()["fleet"])
+}
+
+// Somebody can put an earlier correction back after a draft of the new original
+// took its place. It is then an edit for the new original, whatever was decided
+// about the same words before.
+func TestMerge_LeavesACorrectionThatSomebodyPutBack(t *testing.T) {
+	const correction = "Hele flåten"
+	p := newEditedLoop(t)
+	p.types(correction)
+	p.approvedEarlier()
+	p.source("Our fleet", "Save")
+	p.up()
+	p.merge()
+	require.Contains(t, p.file()["fleet"], "Our")
+
+	p.types(correction)
+	assert.Equal(t, 1, p.merge().LeftAsWritten)
+	p.up()
+	assert.Equal(t, correction, p.file()["fleet"])
+}
+
+// Somebody can correct a translation in its file and change the original before
+// kapi reads either. Nothing on record shows which came first, so a stored draft of the
+// new original replaces the correction, and the report counts it. A correction
+// of a draft of the new original stays.
+func TestMerge_LeavesACorrectionOnlyWithTheOriginalOfTheDraftItCorrects(t *testing.T) {
+	const correction = "Hele flåten"
+	p := newEditedLoop(t)
+	p.types(correction)
+	p.source("Our fleet", "Save")
+	p.stores("fleet", "Vår flåte")
+	merged := p.merge()
+	assert.Equal(t, "Vår flåte", p.file()["fleet"])
+	assert.Equal(t, 1, merged.ReplacedEdits)
+	assert.Zero(t, merged.LeftAsWritten)
+
+	p.types(correction)
+	merged = p.merge()
+	assert.Equal(t, correction, p.file()["fleet"])
+	assert.Equal(t, 1, merged.LeftAsWritten)
 }
 
 // Two files can have the same original with a different edit in each, and the
@@ -608,6 +761,52 @@ func (p *editedLoop) approves() {
 		IfMatch: page.Blocks[0].Editions["nb"].Rev, Basis: page.Blocks[0].Rev, Body: &change.Decide{Outcome: change.OutcomeEstablish}}}}, changePerson)
 	require.NoError(p.t, err)
 	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res.Ops)
+}
+
+// original is the revision of the English text, read without its translation.
+func (p *editedLoop) original() string {
+	p.t.Helper()
+	svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe})
+	require.NoError(p.t, err)
+	page, err := svc.Read(p.t.Context(), change.ReadRequest{Doc: "src/app.json", Blocks: []string{"fleet"}})
+	require.NoError(p.t, err)
+	require.Len(p.t, page.Blocks, 1)
+	return page.Blocks[0].Rev
+}
+
+// revisionOf is the revision of a Norwegian wording.
+func (p *editedLoop) revisionOf(text string) string {
+	return model.RunsRevision(model.EditionKey{Locale: "nb"}, []model.Run{{Text: &model.TextRun{Text: text}}})
+}
+
+// approvesWording records a person's approval of a wording for an original
+// without a read of the translation, as `kapi apply` does with a change set that
+// somebody prepared.
+func (p *editedLoop) approvesWording(text, original string) {
+	p.t.Helper()
+	svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe, Origin: "apply"})
+	require.NoError(p.t, err)
+	res, err := svc.Apply(p.t.Context(), change.Set{Ops: []change.Op{{Kind: change.KindDecide,
+		At:      change.Ref{Doc: "src/app.json", Block: "fleet", Edition: model.EditionKey{Locale: "nb"}},
+		IfMatch: p.revisionOf(text), Basis: original, Body: &change.Decide{Outcome: change.OutcomeEstablish}}}}, changePerson)
+	require.NoError(p.t, err)
+	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res.Ops)
+}
+
+// onRecord reports whether the history has a change that left the wording.
+func (p *editedLoop) onRecord(text string) bool {
+	p.t.Helper()
+	loop := p.a.newLoopWrites(p.t.Context(), p.dir)
+	doc := p.a.documentIndexOrEmpty(p.t.Context(), p.dir).Key("src/app.json")
+	require.True(p.t, loop.changed(doc, "nb"))
+	_, recorded := loop.edited(doc, "nb", "fleet", p.revisionOf(text))
+	return recorded
+}
+
+// adds puts another source file into the project.
+func (p *editedLoop) adds(name, texts string) {
+	p.t.Helper()
+	require.NoError(p.t, os.WriteFile(filepath.Join(p.dir, "src", name), []byte(texts), 0o644))
 }
 
 // approvedEarlier is approves, an hour ago. A record has its time in whole
