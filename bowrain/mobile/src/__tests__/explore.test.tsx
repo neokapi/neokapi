@@ -18,6 +18,7 @@ jest.mock("expo-router", () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams,
   useNavigation: () => mockNavigation,
+  useRoute: () => ({ key: "the-screen" }),
 }));
 const mockNavigation = { setParams: jest.fn() };
 

@@ -839,12 +839,31 @@ layout, and a layout changes while the window is resized.
   Fix there would drop what is written. In a narrow window it is a sheet over the
   screen. `FixSheet` holds what is written above both, so a resize that changes
   one into the other keeps it and does not ask for the ready-made fixes again.
-- Home, Content and Context have their first screen as a list on the left, and
+- Review has the texts of a suggestion beside its cards
+  (`src/components/review/CardTexts.tsx`): the document, opened at the first text
+  with the words, and a step through the other places. The server returns at most
+  ten, so with more the column has the total and that the first ones open there.
+  The search covers the source, and a term rule has that written, because its
+  word can be one of a translation. A voice rule has its excerpts, which have no
+  address. A note has no words. The column follows the card the person touched
+  last, and that card has a border in the primary colour
+  (`src/lib/suggestionChoice.tsx`). A tap on another card marks it, and a tap on
+  the marked one opens the session.
+- Review has the collections of a language beside the languages, those of the
+  first one until another is opened. A change of the part closes the page of the
+  language, because the detail belongs to the part (`usePart` with `closes`).
+- The session of suggestions has the same texts on the left, and the card with
+  its buttons on the right. The card leaves out the excerpts and an unknown number,
+  since both are beside it. What changed since the last session and the summary
+  have one column.
+- Home, Review, Content and Context have their first screen as a list on the left, and
   the tab's stack on the right (`src/components/SplitLayout.tsx`). A row of the
   list takes the place of what the detail shows, and the row of what is open is
   marked: it compares itself with the parameters of the route on view
-  (`useOpenParam`, `useOpenBeside`), and pressing it changes nothing. The tiles of
-  the Context map are not marked. Home has the
+  (`useOpenParam`, `useOpenBeside`), and pressing it changes nothing. A row closes
+  the pages of its own tab only (`closePages`): the router's `dismissAll` closes
+  those of the stack around the tabs when the tab has none, and a link can open the
+  tabs a second time. The tiles of the Context map are not marked. Home has the
   activity of the project opened last beside the workspaces until something is
   opened.
 - Content opens on the document the person opened the last time in the project, or

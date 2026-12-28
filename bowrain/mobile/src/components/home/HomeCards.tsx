@@ -327,6 +327,7 @@ export const LanguageCard = memo(function LanguageCard({
   loading,
   unknown = false,
   where,
+  open = false,
   testID,
   onPress,
 }: {
@@ -339,6 +340,8 @@ export const LanguageCard = memo(function LanguageCard({
   unknown?: boolean;
   /** The project (and workspace) the language belongs to, where the list spans several. */
   where?: string;
+  /** What it opens is on view beside the list. */
+  open?: boolean;
   testID?: string;
   onPress: (locale: string) => void;
 }) {
@@ -403,9 +406,9 @@ export const LanguageCard = memo(function LanguageCard({
       testID={testID ?? `language-${locale}`}
       accessibilityRole="button"
       accessibilityLabel={[name, where, status].filter(Boolean).join(", ")}
-      accessibilityState={{ busy: loading }}
+      accessibilityState={{ busy: loading, selected: open }}
       onPress={() => onPress(locale)}
-      className={large ? CARD_STACKED : CARD}
+      className={`${large ? CARD_STACKED : CARD} ${open ? "border-primary" : ""}`}
     >
       {large ? (
         <>
