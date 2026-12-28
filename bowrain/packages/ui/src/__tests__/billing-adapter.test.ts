@@ -160,7 +160,7 @@ describe("billingGetLedgerPage", () => {
       limit: 50,
       offset: 0,
       usage_by_operation: { ai_translation: 600 },
-      net_by_operation: { ai_translation: -600, purchase: 200_000, grant: 1_000 },
+      net_by_operation: { ai_translation: -600, purchase: 500_000, grant: 1_000 },
       from: "2026-08-01T00:00:00Z",
       to: "2026-08-11T00:00:00Z",
     });

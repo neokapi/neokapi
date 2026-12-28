@@ -529,6 +529,22 @@ describe("who can change the plan", () => {
     expect(screen.queryAllByRole("button")).toEqual([]);
   });
 
+  it("a plan without limits shows the credits used, and no allowance", () => {
+    const own = overview("enterprise");
+    const total = 2 ** 62;
+    show({
+      overview: {
+        ...own,
+        credits: { ...own.credits, creditsTotal: total, creditsUsed: 1_250_000 },
+      },
+      mode: "unsold",
+      account: undefined,
+    });
+    expect(screen.getByText("1.3M credits used")).toBeInTheDocument();
+    expect(screen.getByText("Unlimited")).toBeInTheDocument();
+    expect(screen.queryByText(/Resets in|461168/)).toBeNull();
+  });
+
   it("does not load Stripe before a payment form opens", () => {
     show(paying(paid()));
     expect(document.querySelector('script[src*="stripe.com"]')).toBeNull();

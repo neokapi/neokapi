@@ -28,6 +28,14 @@ export function formatDay(iso: string): string {
   });
 }
 
+/**
+ * Whether a number of credits is the allowance of a plan without a limit. The
+ * server grants 2^62 - 1 credits for one, far more than any workspace can use.
+ */
+export function isUnlimited(credits: number): boolean {
+  return Math.abs(credits) >= 2 ** 60;
+}
+
 /** A number of credits in the UI language, such as "2M". */
 export function formatCredits(value: number): string {
   return new Intl.NumberFormat(uiLocaleTag(), {

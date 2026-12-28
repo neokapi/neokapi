@@ -17,14 +17,16 @@ content is in a website or a design tool. See
 ## Can I run Bowrain myself? {#can-i-self-host-bowrain}
 
 Yes, under the AGPL-3.0 license or a commercial one. It runs as Docker services with your
-own sign-in provider, and has no credit limits and no plans. See
+own sign-in provider. Its workspaces have [no limits and no plans to
+buy](/server/self-hosting#workspace-plan). See
 [Self-hosting](/server/self-hosting).
 
 ## Does my own AI key use credits? {#do-bring-your-own-key-runs-consume-credits}
 
 Drafting, checks, and finding and proposing terms with your own key use none. A
-[context scan](/server/context-scan#credits-and-quota) that somebody starts does, because it
-runs on Bowrain's AI.
+[context scan](/server/context-scan#credits-and-quota) that somebody starts and a rewrite in
+the phone app do, because they run on Bowrain's AI. See
+[all kinds of work](/server/billing-and-credits#bring-your-own-ai-key).
 
 ## Can I use my own machine translation provider? {#can-i-use-my-own-machine-translation-provider}
 

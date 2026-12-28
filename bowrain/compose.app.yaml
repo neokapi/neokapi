@@ -28,6 +28,9 @@ services:
       dockerfile: bowrain/docker/bowrain-server/Dockerfile
     environment:
       BOWRAIN_JWT_SECRET: dev-secret-change-in-production
+      # Every workspace is without limits, as on a server of your own. Set it to an
+      # empty value for the trial and the plans of bowrain.cloud.
+      BOWRAIN_WORKSPACE_PLAN: ${BOWRAIN_WORKSPACE_PLAN-enterprise}
       BOWRAIN_DATABASE_URL: postgres://bowrain:bowrain@postgres:5432/bowrain_test?sslmode=disable
       BOWRAIN_OIDC_ISSUER_URL: http://keycloak:8080/realms/bowrain
       BOWRAIN_OIDC_PUBLIC_URL: https://auth.bowrain.mymac/realms/bowrain

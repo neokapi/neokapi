@@ -67,7 +67,7 @@ const plansOf = (more: object = {}, purchasable = true) => ({
       price: { amount: 2000, currency: "usd" },
     },
   ],
-  credit_pack: { credits: 200_000, purchasable },
+  credit_pack: { credits: 500_000, purchasable },
   ...more,
 });
 

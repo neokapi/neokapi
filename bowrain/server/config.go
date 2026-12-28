@@ -1,7 +1,10 @@
 // Package server provides the REST and gRPC API server for Bowrain.
 package server
 
-import "github.com/neokapi/neokapi/bowrain/jobs"
+import (
+	"github.com/neokapi/neokapi/bowrain/billing"
+	"github.com/neokapi/neokapi/bowrain/jobs"
+)
 
 // Config holds configuration for the REST API server.
 //
@@ -217,8 +220,11 @@ type Config struct {
 	// StripePublishableKey is the key the browser uses for the payment form in
 	// the Billing page. Without it the page opens Stripe's own pages.
 	StripePublishableKey string
-	PostHogAPIKey        string
-	PostHogHost          string
+	// WorkspacePlan is the plan of every workspace on a server that sells none
+	// (billing.ParseWorkspacePlan). Empty gives a new account its trial.
+	WorkspacePlan billing.Plan
+	PostHogAPIKey string
+	PostHogHost   string
 
 	// Admin control plane (Bowrain AD-018)
 	AdminOIDCIssuerURL    string

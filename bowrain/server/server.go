@@ -761,6 +761,9 @@ func NewServer(cfg Config) *Server {
 			s.KnowledgeStore = pg.Knowledge
 			s.GraphStore = pg.GraphStore
 			s.BillingStore = pg.Billing
+			if err := s.applyWorkspacePlan(); err != nil {
+				s.startupErr = err
+			}
 			s.PlatformConfig = platformconfig.NewService(pg.PlatformConfig, platformConfigDefaults(cfg))
 			if cfg.JWTSecret != "" {
 				s.AuthStore = pg.Auth

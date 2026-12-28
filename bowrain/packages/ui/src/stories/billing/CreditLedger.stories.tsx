@@ -57,8 +57,8 @@ const sampleEntries: CreditLedgerEntry[] = [
   },
   {
     id: "6",
-    amount: 200_000,
-    balanceAfter: 678_500,
+    amount: 500_000,
+    balanceAfter: 978_500,
     operation: "purchase",
     referenceId: "pi-jkl44556",
     createdAt: new Date(now - 6 * hour).toISOString(),
@@ -66,7 +66,7 @@ const sampleEntries: CreditLedgerEntry[] = [
   {
     id: "7",
     amount: 50_000,
-    balanceAfter: 728_500,
+    balanceAfter: 1_028_500,
     operation: "grant",
     createdAt: new Date(now - 2 * hour).toISOString(),
   },

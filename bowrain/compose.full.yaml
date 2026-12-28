@@ -228,6 +228,9 @@ services:
       dockerfile: bowrain/docker/bowrain-server/Dockerfile
     environment:
       BOWRAIN_JWT_SECRET: dev-secret-change-in-production
+      # Every workspace is without limits, as on a server of your own. Set it to an
+      # empty value for the trial and the plans of bowrain.cloud.
+      BOWRAIN_WORKSPACE_PLAN: ${BOWRAIN_WORKSPACE_PLAN-enterprise}
       BOWRAIN_DATABASE_URL: postgres://bowrain:bowrain@postgres:5432/bowrain?sslmode=disable
       # In-cluster issuer the server validates tokens against; public URL is what
       # the browser/host is redirected to. They must resolve to the same Keycloak.

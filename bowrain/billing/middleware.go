@@ -160,9 +160,9 @@ func QuotaGuard(store BillingStore, onBlock ...GuardEventFunc) echo.MiddlewareFu
 }
 
 // creditsExhaustedResponse writes the standard 429 credits-exhausted payload
-// (with a Retry-After of the next monthly reset — meaningful for paid plans;
-// a Free workspace's way forward is an upgrade or a credit pack, which the
-// client copy explains) and fires the optional analytics callback. Shared by
+// (with a Retry-After of the next monthly reset) and fires the optional analytics
+// callback. The body has the time of the next credits only for a plan with monthly
+// credits: Free gets its credits once. Shared by
 // QuotaGuard (middleware) and GuardSyncCredits (handler).
 func creditsExhaustedResponse(c *echo.Context, plan Plan, onBlock ...GuardEventFunc) error {
 	retryAfter := MonthEnd(time.Now().UTC())
@@ -174,10 +174,11 @@ func creditsExhaustedResponse(c *echo.Context, plan Plan, onBlock ...GuardEventF
 			"path": c.Path(),
 		})
 	}
-	return apierror.Write(c, http.StatusTooManyRequests, "credits_exhausted", map[string]any{
-		"resets_at":   retryAfter.Format(time.RFC3339),
-		"retry_after": int(time.Until(retryAfter).Seconds()),
-	})
+	details := map[string]any{"retry_after": int(time.Until(retryAfter).Seconds())}
+	if MonthlyCredits[plan] > 0 {
+		details["resets_at"] = retryAfter.Format(time.RFC3339)
+	}
+	return apierror.Write(c, http.StatusTooManyRequests, "credits_exhausted", details)
 }
 
 // GuardSyncCredits enforces the credit gate from inside a handler, where

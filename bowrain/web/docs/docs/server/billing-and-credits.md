@@ -15,7 +15,7 @@ Plan facts come from bowrain/billing/plans.go (PlanLimits, MonthlyAllowance,
 FreeTrialGrantCredits, CreditPackCredits, PlanFeatures, DefaultTrialDays). The
 landing renders the same facts from the generated
 bowrain/web/landing/src/generated/plans.json. When plans.go changes, update
-this table in the same change.
+this page in the same change.
 -->
 
 ## Plans {#plans}
@@ -133,7 +133,7 @@ Editing, reviewing, checks, and reading content memory or terms use no credits.
 | --- | --- | --- |
 | 1 | The monthly allowance of a paid plan, and the credits of seats you add during the month | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits expire |
 | 2 | The 200K trial credits each new workspace gets once | They do not expire, and they do not renew |
-| 3 | Credit packs: 200K credits for $5 plus VAT, a one-time purchase | They do not expire |
+| 3 | Credit packs: 500K credits for $5 plus VAT, a one-time purchase | They do not expire |
 
 To buy a pack, the owner selects **Buy credits**. Bowrain never buys one by itself.
 
@@ -176,13 +176,14 @@ The owner of a paid workspace also gets an email when 80% of the monthly allowan
 
 ## The trial {#trials}
 
-A workspace that you add with **Create workspace** starts with 14 days of Team, without a
-card. It has the markets, the brands and the connectors of Team, and as many editors as you
-like. Its AI work uses the 200K trial credits. The monthly credits of Team start with a paid
-subscription.
+The first workspace of your account starts with 14 days of Team, without a card. It has the
+markets, the brands and the connectors of Team, and as many editors as you like. Its AI work
+uses the 200K trial credits. The monthly credits of Team start with a paid subscription.
 
-The personal workspace that you get when you sign up starts on Free, with the same 200K trial
-credits.
+Each account has one trial. The workspace that you get when you sign up uses it, and every
+workspace that you create later starts on Free. This is also so when you delete the first
+one. If you only accept an invitation, your trial stays for the first workspace that you
+create.
 
 You are not charged when the trial ends. The workspace moves to Free and keeps its remaining
 trial credits, voice profiles, terms, rules and roles. Only the owner can then change the
@@ -199,7 +200,7 @@ browser**.
 | Add editor seats | Raise **Editor seats**, and confirm | When the payment is complete |
 | Reduce the seats | Lower **Editor seats**, and confirm | At the end of the month you have paid for |
 | Undo a change that has not started | **Undo change** | At once |
-| Change the card | **Change card**, which opens a page of Stripe | At once |
+| Change the card | **Change card**, and enter the new one | At once. The old card stays until you complete the form |
 | Cancel | **Cancel plan** | At the end of the month you have paid for |
 | Stay on Team after you cancelled it | **Keep Team** | At once |
 
@@ -226,7 +227,7 @@ On a server without this form, the page opens Stripe's own pages for these steps
 
 The prices on this page and in the app are without VAT. Link adds the VAT where it applies.
 It depends on your address and your VAT number. The payment form shows the total before you
-pay.
+pay. Bowrain shows prices in US dollars. Stripe's form can show the price in your currency.
 
 When you add a seat, the amount to pay today and the next payment under **Billing** have the
 VAT in them.
@@ -237,9 +238,9 @@ shows the page of the invoice, where you can also download it.
 ### If a payment fails {#if-a-payment-fails}
 
 The subscription is marked **past due**, and the owner gets an email. **Billing** shows the
-amount. Select **Pay** to try the card again, or **Use another card** first. If the
-subscription is canceled, by you or by Stripe after repeated failed payments, the workspace
-moves to Free.
+amount. Select **Pay** to try the card again, or **Use another card**, which pays the amount
+at once. If the subscription is canceled, by you or by Stripe after repeated failed payments,
+the workspace moves to Free.
 
 ## Related {#related}
 

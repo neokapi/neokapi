@@ -111,6 +111,17 @@ describe("CreditLedger", () => {
     expect(screen.getByText("Balance")).toBeInTheDocument();
   });
 
+  it("shows the grant of a plan without a limit as unlimited", () => {
+    const grant = 2 ** 62;
+    render(
+      <CreditLedger
+        entries={[makeEntry({ operation: "plan_grant", amount: grant, balanceAfter: grant })]}
+      />,
+    );
+    expect(screen.getAllByText("Unlimited")).toHaveLength(2);
+    expect(screen.queryByText(/4611686/)).toBeNull();
+  });
+
   it("offers every operation the window charged, not only those on the page", () => {
     render(
       <CreditLedger
@@ -121,7 +132,7 @@ describe("CreditLedger", () => {
     );
     // Chips come from the server's whole-window totals; the page holds one row.
     expect(screen.getByRole("button", { name: "Automation Run" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Weekly Reset" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Monthly Reset" })).toBeInTheDocument();
     expect(screen.getAllByText("AI Translation")).toHaveLength(2);
   });
 

@@ -335,6 +335,11 @@ func run() error {
 	cfg.StripeTeamPriceID = acceptSecretValue("STRIPE_TEAM_PRICE_ID", billing.IsStripePriceID, "price_…")
 	cfg.StripeCreditPriceID = acceptSecretValue("STRIPE_CREDIT_PRICE_ID", billing.IsStripePriceID, "price_…")
 	cfg.StripePublishableKey = acceptSecretValue("STRIPE_PUBLISHABLE_KEY", billing.IsStripePublishableKey, "pk_…")
+	workspacePlan, err := billing.ParseWorkspacePlan(strings.TrimSpace(os.Getenv("BOWRAIN_WORKSPACE_PLAN")), cfg.StripeSecretKey != "")
+	if err != nil {
+		return fmt.Errorf("refusing to start: %w", err)
+	}
+	cfg.WorkspacePlan = workspacePlan
 	// Product analytics, by the same rule as the Stripe values above: the SSM
 	// parameter is seeded with the provisioning placeholder, and a placeholder
 	// that reads as configured builds a client around an invalid token whose

@@ -45,7 +45,7 @@ export const plans: BillingPlansResponse = {
       price: { amount: SEAT.price, currency: "usd" },
     },
   ],
-  credit_pack: { credits: 200_000, purchasable: true, price: { amount: 500, currency: "usd" } },
+  credit_pack: { credits: 500_000, purchasable: true, price: { amount: 500, currency: "usd" } },
   publishable_key: "pk_test_story",
 };
 

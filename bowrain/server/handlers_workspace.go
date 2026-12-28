@@ -103,26 +103,30 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 }
 
 // startPlan gives a new workspace its one-time credits, and its trial when it is
-// the first workspace of the account userID. It returns the workspace with its
-// plan.
+// the first workspace of the account userID. A server that sells no plans gives it
+// the plan of its setting instead. It returns the workspace with its plan.
 func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Workspace) *platauth.Workspace {
 	if s.BillingStore == nil {
 		return w
 	}
 	billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
-	trial := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
-	if !billing.StartTrial(ctx, s.BillingStore, userID, w.ID, trial, s.planSyncer()) {
-		return w
+	if plan := s.Config.WorkspacePlan; plan != "" {
+		billing.GivePlan(ctx, s.BillingStore, w.ID, plan, s.planSyncer())
+	} else {
+		trial := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
+		if !billing.StartTrial(ctx, s.BillingStore, userID, w.ID, trial, s.planSyncer()) {
+			return w
+		}
+		// Stripe has no trial of ours, so no webhook reports its start.
+		props := analytics.Props(w.ID, "")
+		props["plan"] = string(trial.Plan)
+		props["trial_days"] = trial.Days
+		s.trackPersonEvent(ctx, userID, analytics.EventTrialStarted, props)
 	}
-	// Stripe has no trial of ours, so no webhook reports its start.
-	props := analytics.Props(w.ID, "")
-	props["plan"] = string(trial.Plan)
-	props["trial_days"] = trial.Days
-	s.trackPersonEvent(ctx, userID, analytics.EventTrialStarted, props)
 
 	updated, err := s.AuthStore.GetWorkspace(ctx, w.ID)
 	if err != nil {
-		slog.WarnContext(ctx, "read a workspace after the start of its trial", "id", w.ID, "error", err)
+		slog.WarnContext(ctx, "read a new workspace with its plan", "id", w.ID, "error", err)
 		return w
 	}
 	return updated

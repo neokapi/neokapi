@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -208,6 +209,22 @@ func TestQuotaGuard_RetryAfterHeader(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
+}
+
+// Only a plan with monthly credits has a time for the next ones.
+func TestQuotaGuard_NextCredits(t *testing.T) {
+	for plan, has := range map[Plan]bool{PlanFree: false, PlanTeam: true} {
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
+		c.Set(contextKeyWorkspacePlan, string(plan))
+		c.Set("workspace_id", "ws-123")
+		handler := QuotaGuard(&mockBillingStore{remaining: 0})(func(c *echo.Context) error {
+			return c.String(http.StatusOK, "ok")
+		})
+		require.NoError(t, handler(c))
+		require.Equal(t, http.StatusTooManyRequests, rec.Code)
+		assert.Equal(t, has, strings.Contains(rec.Body.String(), `"resets_at"`), "%s: %s", plan, rec.Body)
+	}
 }
 
 func TestQuotaGuard_OnBlockCallbackFired(t *testing.T) {

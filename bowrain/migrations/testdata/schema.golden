@@ -1,4 +1,6 @@
 # columns: table.column type nullability default
+account_trials.created_at timestamp with time zone NOT NULL DEFAULT now()
+account_trials.user_id text NOT NULL
 activities.actor_id text NOT NULL
 activities.actor_kind text NOT NULL DEFAULT ''::text
 activities.actor_name text NOT NULL DEFAULT ''::text
@@ -1795,6 +1797,7 @@ workspaces.updated_at timestamp with time zone NOT NULL DEFAULT now()
 workspaces.voice_profile_id text NOT NULL DEFAULT ''::text
 
 # constraints: table constraint definition
+account_trials account_trials_pkey PRIMARY KEY (user_id)
 activities activities_pkey PRIMARY KEY (id)
 activity_rollup_events activity_rollup_events_pkey PRIMARY KEY (event_id)
 activity_state activity_state_pkey PRIMARY KEY (user_id, workspace_id)
@@ -2382,6 +2385,7 @@ CREATE INDEX translations_p7_project_id_stream_block_id_idx ON public.translatio
 CREATE INDEX translations_p7_project_id_stream_locale_block_id_idx ON public.translations_p7 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p7_project_id_stream_locale_updated_at_idx ON public.translations_p7 USING btree (project_id, stream, locale, updated_at DESC)
 CREATE INDEX translations_p7_project_id_stream_written_xid_idx ON public.translations_p7 USING btree (project_id, stream, written_xid)
+CREATE UNIQUE INDEX account_trials_pkey ON public.account_trials USING btree (user_id)
 CREATE UNIQUE INDEX activities_event_id ON public.activities USING btree (event_id) WHERE (event_id <> ''::text)
 CREATE UNIQUE INDEX activities_pkey ON public.activities USING btree (id)
 CREATE UNIQUE INDEX activity_rollup_events_pkey ON public.activity_rollup_events USING btree (event_id)

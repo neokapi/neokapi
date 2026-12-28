@@ -252,9 +252,9 @@ func MessageFor(code string, details map[string]any) string {
 		return "This workspace's plan does not include this feature."
 	case "credits_exhausted":
 		if at, ok := details["resets_at"]; ok {
-			return fmt.Sprintf("This workspace has used its weekly credits; they reset at %v.", at)
+			return fmt.Sprintf("This workspace has used its AI credits. The next ones come at %v.", at)
 		}
-		return "This workspace has used its weekly credits for this week."
+		return "This workspace has used its AI credits. The owner can get more on the Billing page."
 	case CodeAIUnavailable:
 		if s, ok := details["retry_after_seconds"]; ok {
 			return fmt.Sprintf("The AI service is temporarily unavailable. This work is queued and will be retried automatically in about %v seconds.", s)

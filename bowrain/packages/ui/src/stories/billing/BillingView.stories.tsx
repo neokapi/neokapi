@@ -243,7 +243,7 @@ export const NothingToBuy: Story = {
     mode: "unsold",
     plans: {
       plans: plans.plans.map((p) => ({ ...p, purchasable: false, price: null })),
-      credit_pack: { credits: 200_000, purchasable: false },
+      credit_pack: { credits: 500_000, purchasable: false },
     },
   },
 };

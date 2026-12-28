@@ -34,7 +34,7 @@ import type { BillingOverview, BillingPlan, BillingPlansResponse } from "../../t
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { ApiError } from "../../errors/ApiError";
 import { EditorList } from "./EditorList";
-import { formatCredits, formatDay, formatMoney, monthText } from "./format";
+import { formatCredits, formatDay, formatMoney, isUnlimited, monthText } from "./format";
 import { InvoiceTable } from "./InvoiceTable";
 import { PaymentPanel, type PaymentFormProps } from "./PaymentPanel";
 import { PlanChange, type SeatPlan } from "./PlanChange";
@@ -497,11 +497,17 @@ export function BillingView({
             <dl className="divide-y divide-border">
               {hasAllowance && (
                 <Fact label={t("This month")}>
-                  <UsageBar
-                    creditsUsed={credits.creditsUsed}
-                    creditsTotal={credits.creditsTotal}
-                    resetsAt={new Date(credits.resetsAt)}
-                  />
+                  {isUnlimited(credits.creditsTotal) ? (
+                    <span className="tabular-nums">
+                      {t("{credits} credits used", { credits: formatCredits(credits.creditsUsed) })}
+                    </span>
+                  ) : (
+                    <UsageBar
+                      creditsUsed={credits.creditsUsed}
+                      creditsTotal={credits.creditsTotal}
+                      resetsAt={new Date(credits.resetsAt)}
+                    />
+                  )}
                 </Fact>
               )}
               <Fact label={t("Credits left")}>

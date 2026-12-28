@@ -1757,7 +1757,7 @@ const StallNeedsCredits convergence.StallReason = "needs_credits"
 // same two-ways-forward copy the enqueue handler surfaces.
 var errStallNeedsCredits = &stallError{
 	reason:  StallNeedsCredits,
-	message: "out of platform credits. Buy a credit pack, wait for the weekly reset, or configure your own AI provider key",
+	message: "out of platform credits. Buy a credit pack, wait for the 1st of the month, or configure your own AI provider key",
 	hold:    true,
 }
 

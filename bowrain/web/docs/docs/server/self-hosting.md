@@ -82,6 +82,15 @@ For any other [setting](/server/configuration), write a `compose.override.yaml`
 beside `compose.yaml`. Compose reads both. The [file storage](#persistent-storage)
 below is an example.
 
+## No plans and no limits {#workspace-plan}
+
+Your server sells no plans. With the `compose.yaml` of the current release, every workspace
+is on the plan Enterprise: as many editors, markets, brands and projects as you like, and no
+AI credits to count. **Billing** shows the usage and has nothing to buy.
+
+`BOWRAIN_WORKSPACE_PLAN` sets this. With the value `free`, each workspace has the limits of
+[Free](/server/billing-and-credits#plans) instead.
+
 ## The key for stored secrets {#secrets-key}
 
 Set `BOWRAIN_SECRETS_KEY` so that connector secrets and AI keys are encrypted in

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
@@ -12,6 +13,24 @@ import (
 // because the worker's trial sweeper syncs plans too, and the two must not drift.
 func (s *Server) planSyncer() *auth.PlanSyncer {
 	return auth.NewPlanSyncer(s.AuthStore)
+}
+
+// applyWorkspacePlan puts the workspaces of a server that sells no plans on the plan
+// of its setting.
+func (s *Server) applyWorkspacePlan() error {
+	plan := s.Config.WorkspacePlan
+	store, ok := s.BillingStore.(*billing.PgBillingStore)
+	if plan == "" || !ok {
+		return nil
+	}
+	moved, err := store.MoveWorkspacesToPlan(context.Background(), plan)
+	if err != nil {
+		return err
+	}
+	if moved > 0 {
+		slog.Info("the workspaces are on the plan of BOWRAIN_WORKSPACE_PLAN", "plan", plan, "moved", moved)
+	}
+	return nil
 }
 
 // ownerEmailResolver resolves the workspace owner's email for billing notifications.
