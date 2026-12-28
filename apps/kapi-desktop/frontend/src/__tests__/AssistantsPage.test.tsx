@@ -98,7 +98,8 @@ describe("the Assistants page", () => {
     page(ASSISTANTS_CLAUDE_OUTDATED);
     expect(row("claude-code")!.dataset.connected).toBe("true");
     expect(state("claude-code")).toBe("Connected · files to update");
-    expect(connectButton("claude-code")).toBeNull();
+    expect(row("claude-code")!.dataset.outdated).toBe("true");
+    expect(connectButton("claude-code")!.textContent).toBe("Update");
 
     await userEvent.click(within(row("claude-code")!).getByRole("button", { name: "Update" }));
     expect(connect).toHaveBeenCalledWith("t1", "claude-code");
@@ -234,6 +235,12 @@ describe("sessions", () => {
     expect(screen.queryByRole("button", { name: "All sessions" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Connect an assistant" }));
     expect(document.activeElement).toBe(connectButton("claude-code"));
+  });
+
+  it("goes past an assistant with files to update to the first one to connect", async () => {
+    page({ ...ASSISTANTS_CLAUDE_OUTDATED, sessions: [] });
+    await userEvent.click(screen.getByRole("button", { name: "Connect an assistant" }));
+    expect(document.activeElement).toBe(connectButton("cursor"));
   });
 
   it("offers no Connect in the empty state when every assistant is connected", () => {

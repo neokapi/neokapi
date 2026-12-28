@@ -125,11 +125,12 @@ export function AssistantsPage({
     if (host.personal) setConfirming(host);
     else connect.mutate(host.host);
   };
-  // The empty sessions' action takes the person to the first Connect.
+  // The empty sessions' action takes the person to the first Connect. An
+  // assistant with files to update is connected, so its button is not the one.
   const hostsRef = useRef<HTMLElement>(null);
   const focusConnect = () => {
     const button = hostsRef.current?.querySelector<HTMLButtonElement>(
-      "[data-slot='assistant-host-connect']",
+      "[data-slot='assistant-host']:not([data-connected]) [data-slot='assistant-host-connect']",
     );
     button?.scrollIntoView?.({ block: "center" });
     button?.focus();
@@ -335,7 +336,7 @@ function HostRow({
           <Button
             size="sm"
             variant="outline"
-            data-slot={update ? "assistant-host-update" : "assistant-host-connect"}
+            data-slot="assistant-host-connect"
             disabled={disabled}
             onClick={onConnect}
           >
