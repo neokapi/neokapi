@@ -160,7 +160,8 @@ func entityExtractCommonSchema() *schema.ComponentSchema {
 			"locale":      full.Properties["locale"],
 			"known_terms": full.Properties["known_terms"],
 		},
-		Groups: []schema.ParameterGroup{{ID: "extract", Label: "Extraction", Fields: []string{"engine", "locale", "known_terms"}}},
+		Unlisted: full.Unlisted,
+		Groups:   []schema.ParameterGroup{{ID: "extract", Label: "Extraction", Fields: []string{"engine", "locale", "known_terms"}}},
 	}
 }
 
@@ -177,7 +178,8 @@ func entityExtractMembers() []registry.ToolGroupMember {
 			"batch_size":        full.Properties["batch_size"],
 			"batch_concurrency": full.Properties["batch_concurrency"],
 		},
-		Groups: []schema.ParameterGroup{{ID: "provider", Label: "Provider", Fields: []string{"provider", "api_key", "model"}}},
+		Unlisted: full.Unlisted,
+		Groups:   []schema.ParameterGroup{{ID: "provider", Label: "Provider", Fields: []string{"provider", "api_key", "model"}}},
 	}
 	setProviderOptions(llmParams, aiProviderOptions())
 	usesLLM := &schema.ConditionExpr{Any: []*schema.ConditionExpr{

@@ -36,6 +36,11 @@ type ComponentSchema struct {
 	// Properties contains the parameter definitions.
 	Properties map[string]PropertySchema `json:"properties,omitempty"`
 
+	// Unlisted has the config names that ApplyConfig reads and Properties
+	// leaves out, such as a field tagged schema:"-". It is nil when nothing
+	// recorded them, as for a schema read from JSON (SettingNames).
+	Unlisted []string `json:"-"`
+
 	// Raw JSON for full schema access
 	RawJSON json.RawMessage `json:"-"`
 }
