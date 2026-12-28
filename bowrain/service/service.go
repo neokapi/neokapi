@@ -3,6 +3,8 @@
 package service
 
 import (
+	"context"
+
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/registry"
@@ -12,19 +14,24 @@ import (
 // *analytics.PostHogClient. Captures are fire-and-forget and must never block
 // or fail a user operation; a nil tracker disables capture.
 type EventTracker interface {
+	// CaptureEvent takes an event that belongs to no person.
 	CaptureEvent(distinctID, event string, properties map[string]any)
+	// CapturePersonEvent takes what a person did, and drops it unless they
+	// said yes to usage data.
+	CapturePersonEvent(ctx context.Context, personID, event string, properties map[string]any)
 }
 
-// track fires an analytics event if a tracker is configured. distinctID falls
-// back to "server" when the call site has no actor identity.
-func track(t EventTracker, distinctID, event string, props map[string]any) {
+// track fires the analytics event of what the person personID did, if a tracker
+// is configured. Without a person it is an event of the server.
+func track(ctx context.Context, t EventTracker, personID, event string, props map[string]any) {
 	if t == nil {
 		return
 	}
-	if distinctID == "" {
-		distinctID = "server"
+	if personID == "" {
+		t.CaptureEvent("server", event, props)
+		return
 	}
-	t.CaptureEvent(distinctID, event, props)
+	t.CapturePersonEvent(ctx, personID, event, props)
 }
 
 // Services aggregates all service dependencies.

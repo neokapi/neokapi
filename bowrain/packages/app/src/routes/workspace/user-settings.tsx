@@ -19,7 +19,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Switch,
   useWorkspace,
   useApi,
   type DigestSettingsDTO,
@@ -33,40 +32,8 @@ import { ProfileEmailCard } from "../../auth/ProfileEmailCard";
 import { ProfileHandleCard } from "../../auth/ProfileHandleCard";
 import { SecurityCard } from "../../auth/SecurityCard";
 import { GitHubAccountCard } from "../../auth/GitHubAccountCard";
-import { usePlatform, type PlatformAdapter } from "../../platform";
-
-/**
- * Usage-statistics toggle for local clients (decision D1). Rendered only when
- * the shell exposes the telemetry opt-out through the platform seam (the
- * desktop does; the web omits it — the cloud app is covered by the privacy
- * policy, not a client-side toggle).
- */
-type TelemetryOptOut = NonNullable<NonNullable<PlatformAdapter["analytics"]>["optOut"]>;
-
-function TelemetryCard({ optOut }: { optOut: TelemetryOptOut }) {
-  const [enabled, setEnabled] = useState(() => optOut.enabled());
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Usage statistics</CardTitle>
-        <CardDescription>
-          Which pages and functions you use, linked to the number of your account, without your name
-          or email address. Your texts, file names and project names are never sent.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex items-center justify-between">
-        <span className="text-sm">Send usage statistics</span>
-        <Switch
-          checked={enabled}
-          onCheckedChange={(checked) => {
-            optOut.setEnabled(checked);
-            setEnabled(checked);
-          }}
-        />
-      </CardContent>
-    </Card>
-  );
-}
+import { usePlatform } from "../../platform";
+import { UsageDataCard } from "../../usage-data";
 
 /** The licenses a desktop app holds. The web app has none of its own to show. */
 function LicensesCard() {
@@ -244,7 +211,6 @@ function WorkspaceNotifications({ workspace, many }: { workspace: Workspace; man
 export function UserSettingsRoute() {
   const { activeWorkspace, workspaces } = useWorkspace();
   const platform = usePlatform();
-  const telemetryOptOut = platform.analytics?.optOut;
 
   useEffect(() => {
     document.title = "User Settings · Bowrain";
@@ -262,7 +228,7 @@ export function UserSettingsRoute() {
       <SecurityCard />
       <GitHubAccountCard />
       <LanguageCard />
-      {telemetryOptOut && <TelemetryCard optOut={telemetryOptOut} />}
+      <UsageDataCard />
 
       {activeWorkspace && (
         <WorkspaceNotifications

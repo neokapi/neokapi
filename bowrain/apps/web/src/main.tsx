@@ -7,7 +7,13 @@ import { createRoot } from "react-dom/client";
 import { BowrainApp, passageHistory, reopenWithoutWords, webPlatform } from "@neokapi/bowrain-app";
 import { ErrorNotice } from "@neokapi/ui";
 import { api } from "./api";
-import { identifyUser, resetPostHog, captureEvent, groupIdentify } from "./posthog";
+import {
+  captureEvent,
+  groupIdentify,
+  startUsageData,
+  stopUsageData,
+  usageDataAvailable,
+} from "./posthog";
 import { initSentry, Sentry } from "./sentry";
 
 // Web host: analytics flow through the platform seam so the shared app never
@@ -15,14 +21,14 @@ import { initSentry, Sentry } from "./sentry";
 // $pageview, feature_entered, and the form/action events fired by the shared
 // components); `group` scopes the session to the active workspace.
 //
-// Nothing starts PostHog here. `identify` does, on the first authenticated
-// session — until then the app holds no identifier, records nothing and sends
-// nothing, so an anonymous visit and the bounce to the identity provider leave
-// this origin exactly as they found it.
+// Nothing starts PostHog here. The app calls `start` when it reads an account
+// whose person said yes to usage data. In every other case it calls `stop`, so
+// the browser holds no identifier and PostHog receives no request.
 const platform = webPlatform({
   analytics: {
-    identify: (user) => identifyUser(user.id),
-    reset: resetPostHog,
+    available: usageDataAvailable,
+    start: startUsageData,
+    stop: stopUsageData,
     capture: captureEvent,
     group: groupIdentify,
   },

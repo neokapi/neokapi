@@ -187,7 +187,7 @@ explained in [A GitHub App of your own](/server/your-own-github-app).
 | `BOWRAIN_METRICS_TOKEN` | _(empty)_ | Both. The token a request for `/metrics` must have. Without it, only addresses on your own network may read them |
 | `BOWRAIN_WORKER_HEALTH_URL` | _(empty)_ | The worker's address, so the control plane shows its state |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | _(empty)_ | Both. Error reports to Sentry |
-| `POSTHOG_API_KEY`, `POSTHOG_HOST` | _(empty)_ | Both. Usage figures to PostHog |
+| `POSTHOG_API_KEY`, `POSTHOG_HOST` | _(empty)_ | Both. Usage data to PostHog, only about [people who said yes](/server/security-and-privacy#analytics). Without a key, Bowrain sends none and doesn't ask |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `STRIPE_TEAM_PRICE_ID`, `STRIPE_CREDIT_PRICE_ID` | _(empty)_ | Billing with Stripe. Your own server needs none of them |
 
 ## Rate limits {#rate-limiting}

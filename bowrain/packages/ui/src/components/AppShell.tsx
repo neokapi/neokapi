@@ -33,6 +33,9 @@ export interface AppShellProps extends AppSidebarProps {
   breadcrumbs?: BreadcrumbItem[];
   /** The controls at the end of the top bar. */
   headerSlot?: ReactNode;
+  /** A strip under the top bar, on every page. It takes its own height, so it
+   * covers no part of the page. */
+  noticeSlot?: ReactNode;
   children: ReactNode;
   contentClassName?: string;
 }
@@ -68,6 +71,7 @@ export function AppShell({
   pickerSlot,
   breadcrumbs,
   headerSlot,
+  noticeSlot,
   children,
   contentClassName,
   tab,
@@ -84,6 +88,7 @@ export function AppShell({
         <AppSidebar {...sidebar} />
         <SidebarInset>
           <Header pickerSlot={pickerSlot} headerSlot={headerSlot} />
+          {noticeSlot}
           {/* A place with one page has nothing to choose between. */}
           {item && item.tabs.length > 1 && (
             <PlaceTabs

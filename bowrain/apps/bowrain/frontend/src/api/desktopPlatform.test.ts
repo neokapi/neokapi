@@ -8,13 +8,11 @@ const events = vi.hoisted(() => ({ On: vi.fn(() => () => {}) }));
 vi.mock("./backend", () => ({ Backend: backend }));
 vi.mock("@wailsio/runtime", () => ({ Events: events, Browser: { OpenURL: vi.fn() } }));
 vi.mock("../analytics", () => ({
-  analyticsAvailable: () => false,
   captureEvent: vi.fn(),
-  identifyUser: vi.fn(),
-  isTelemetryEnabled: () => false,
-  resetAnalytics: vi.fn(),
   groupAnalytics: vi.fn(),
-  setTelemetryEnabled: vi.fn(),
+  startUsageData: vi.fn(),
+  stopUsageData: vi.fn(),
+  usageDataAvailable: () => false,
 }));
 
 import { createDesktopPlatform } from "./desktopPlatform";

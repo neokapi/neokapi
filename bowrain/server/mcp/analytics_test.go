@@ -27,7 +27,7 @@ type trackedEvent struct {
 	Properties map[string]any
 }
 
-func (m *mockTracker) TrackEvent(userID, event string, properties map[string]any) {
+func (m *mockTracker) TrackEvent(_ context.Context, userID, event string, properties map[string]any) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.events = append(m.events, trackedEvent{
@@ -55,7 +55,7 @@ func TestTrackSessionStart(t *testing.T) {
 			TokenInfo: &auth.TokenInfo{UserID: "user-1"},
 		},
 	}
-	ms.trackSessionStart(req)
+	ms.trackSessionStart(t.Context(), req)
 
 	got := tracker.lastEvent()
 	assert.Equal(t, "mcp_session_start", got.Event)
@@ -68,7 +68,7 @@ func TestTrackSessionStart_Anonymous(t *testing.T) {
 	ms := &MCPServer{tracker: tracker}
 
 	req := &mcp.ServerRequest[*mcp.InitializeParams]{}
-	ms.trackSessionStart(req)
+	ms.trackSessionStart(t.Context(), req)
 
 	got := tracker.lastEvent()
 	assert.Equal(t, "anonymous", got.UserID)

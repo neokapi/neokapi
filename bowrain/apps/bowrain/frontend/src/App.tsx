@@ -12,8 +12,7 @@ import { useConnection } from "./hooks/useApi";
 import { createDesktopAdapter } from "./api/desktopAdapter";
 import { createDesktopPlatform } from "./api/desktopPlatform";
 import { queryClient } from "./lib/queryClient";
-import { initAnalytics } from "./analytics";
-import { TelemetryNotice } from "./components/TelemetryNotice";
+import { stopUsageData } from "./analytics";
 import { SaveFailedOnClose } from "./components/SaveFailedOnClose";
 import { useFlushOnClose } from "./hooks/useFlushOnClose";
 import { UnsavedEditsNotice } from "./components/UnsavedEditsNotice";
@@ -32,9 +31,6 @@ type AppMode = "loading" | "connecting" | "offline" | "ready";
 // server; sign-in is the ServerConnect gate below.
 const desktopAdapter = createDesktopAdapter();
 const desktopPlatform = createDesktopPlatform();
-// Opt-out desktop analytics (D1): keyless builds and DNT stay silent; the
-// persisted telemetry setting gates capture (first-run notice below).
-initAnalytics();
 // The webview's own origin is not a server: no edit is recorded or sent until
 // the app is in and names the server it is connected to.
 setPendingSavesServer(null);
@@ -188,6 +184,11 @@ function AppInner() {
     }
   }, [connection.info.state, mode]);
 
+  // With nobody signed in, nothing of an earlier session's usage data stays.
+  useEffect(() => {
+    if (mode === "connecting") stopUsageData();
+  }, [mode]);
+
   // Unsaved edits belong to the server they were made on: they are sent
   // only while the app is in, connected to that server.
   const serverURL = connection.info.server_url || "";
@@ -320,7 +321,6 @@ function AppInner() {
         queryClient={queryClient}
         history={desktopHistory}
       />
-      <TelemetryNotice />
       {link && serverURL && !linkedHere && (
         <LinkElsewhere
           link={link}

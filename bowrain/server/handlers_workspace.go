@@ -118,7 +118,7 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 		props := analytics.Props(w.ID, "")
 		props["plan"] = s.PlatformConfig.DefaultPlan()
 		props["trial_days"] = s.PlatformConfig.TrialDays()
-		s.trackEvent(userID, analytics.EventTrialStarted, props)
+		s.trackPersonEvent(ctx, userID, analytics.EventTrialStarted, props)
 	}
 
 	// Re-read workspace to reflect synced plan in the response.
@@ -726,6 +726,6 @@ func (s *Server) createProject(ctx context.Context, userID string, p *store.Proj
 	props := analytics.Props(p.WorkspaceID, p.ID)
 	props["source_language"] = string(p.DefaultSourceLanguage)
 	props["target_count"] = len(p.TargetLanguages)
-	s.trackEvent(userID, analytics.EventProjectCreated, props)
+	s.trackPersonEvent(ctx, userID, analytics.EventProjectCreated, props)
 	return nil
 }

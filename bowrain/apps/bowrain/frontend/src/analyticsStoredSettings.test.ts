@@ -32,8 +32,8 @@ it("sends no error text, whatever setting an earlier version stored", async () =
     JSON.stringify({ distinct_id: "m1", $exception_capture_enabled_server_side: true }),
   );
 
-  const { initAnalytics, captureEvent } = await import("./analytics");
-  initAnalytics();
+  const { startUsageData, captureEvent } = await import("./analytics");
+  startUsageData("u-1");
   const error = new Error("The merger closes on Friday");
   window.onerror?.(error.message, "app.js", 1, 1, error);
   captureEvent("app_opened");

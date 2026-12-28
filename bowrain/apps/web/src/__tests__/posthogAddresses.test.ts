@@ -48,9 +48,11 @@ describe("the addresses in analytics", () => {
       "ph_phc_test_posthog",
       JSON.stringify({ $stored_person_properties: PERSON }),
     );
-    const { identifyUser, captureEvent, posthog } = await import("../posthog");
-    identifyUser("user-1");
-    expect(posthog.get_property("$stored_person_properties"), "is read").toMatchObject(PERSON);
+    const { startUsageData, captureEvent, runningPostHog } = await import("../posthog");
+    startUsageData("user-1");
+    expect(runningPostHog()?.get_property("$stored_person_properties"), "is read").toMatchObject(
+      PERSON,
+    );
     captureEvent("$pageview", { path_pattern: "/$workspace" });
     window.history.pushState(null, "", `/claim/${SECRET}?q=${SEARCH}`);
     captureEvent("$pageview", { path_pattern: "/claim/$token" });

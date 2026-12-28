@@ -20,8 +20,8 @@ type eventTrackerAdapter struct {
 	client *analytics.PostHogClient
 }
 
-func (a *eventTrackerAdapter) TrackEvent(userID, event string, properties map[string]any) {
-	a.client.CaptureEvent(userID, event, properties)
+func (a *eventTrackerAdapter) TrackEvent(ctx context.Context, userID, event string, properties map[string]any) {
+	a.client.CapturePersonEvent(ctx, userID, event, properties)
 }
 
 // mcpMembershipAdapter bridges auth.AuthStore → mcpserver.MembershipChecker so

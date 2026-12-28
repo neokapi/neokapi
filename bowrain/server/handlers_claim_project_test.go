@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -82,7 +83,9 @@ type claimEvents struct {
 	n  int
 }
 
-func (e *claimEvents) CaptureEvent(_, event string, _ map[string]any) {
+func (e *claimEvents) CaptureEvent(string, string, map[string]any) {}
+
+func (e *claimEvents) CapturePersonEvent(_ context.Context, _, event string, _ map[string]any) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if event == analytics.EventProjectClaimed {

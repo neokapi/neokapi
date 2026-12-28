@@ -797,7 +797,7 @@ func (s *Server) HandleSyncPull(c *echo.Context) error {
 		}
 		props["block_count_bucket"] = analytics.CountBucket(len(resp.Blocks))
 		props["has_more"] = resp.HasMore
-		s.trackEvent(userID, analytics.EventContentPulled, props)
+		s.trackPersonEvent(c.Request().Context(), userID, analytics.EventContentPulled, props)
 	}
 
 	return writePullResponse(c, resp)

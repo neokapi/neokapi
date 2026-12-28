@@ -39,11 +39,17 @@ import { queueTotal } from "@neokapi/project-screens";
 import { useUIStore } from "../stores/ui-store";
 import { pageFromPath, pageTarget } from "./places";
 import { allProjects, inProject, usePickedSearch, useProjectScope } from "./project-scope";
-import { projectQueryOptions, projectsQueryOptions, reviewCountsQueryOptions } from "../queries";
+import {
+  currentUserQueryOptions,
+  projectQueryOptions,
+  projectsQueryOptions,
+  reviewCountsQueryOptions,
+} from "../queries";
 import { useWorkspaceEvents } from "../hooks/useWorkspaceEvents";
 import { useDesktopFreshness } from "../hooks/useDesktopFreshness";
 import { useConnectivity } from "../hooks/useConnectivity";
 import { useNotifications } from "../hooks/useNotifications";
+import { UsageDataPrompt } from "../usage-data";
 import type { WorkspaceRouteContext } from ".";
 
 /**
@@ -138,18 +144,23 @@ export function WorkspaceLayout() {
     strict: false,
   }) as WorkspaceRouteContext;
 
-  // The signed-in user is announced from the route's `beforeLoad`, not here:
-  // that runs before the first `$pageview` of the session, and on the web host
-  // it is also what starts analytics at all (#1940).
+  // The route's `beforeLoad` starts usage data after a yes, not this component:
+  // it runs before the first `$pageview` of the session.
 
   // Workspace group analytics (epic 018): scope subsequent events to the
   // active workspace so funnels can be cut per workspace. Standalone mode has
-  // no real workspace identity, so it stays out of group analytics.
+  // no real workspace identity, so it stays out of group analytics. A yes on
+  // this page starts it, so the workspace is set again after the answer.
+  const { data: account } = useQuery({
+    ...currentUserQueryOptions(adapter),
+    enabled: serverMode === "server",
+  });
+  const usageAllowed = account?.usage_data?.allowed === true;
   useEffect(() => {
-    if (serverMode === "server" && activeWorkspace?.id) {
+    if (usageAllowed && activeWorkspace?.id) {
       platform.analytics?.group?.("workspace", activeWorkspace.id);
     }
-  }, [serverMode, activeWorkspace?.id, platform]);
+  }, [usageAllowed, activeWorkspace?.id, platform]);
 
   const setLastWorkspaceSlug = useUIStore((s) => s.setLastWorkspaceSlug);
 
@@ -260,6 +271,7 @@ export function WorkspaceLayout() {
   }, [userId]);
 
   const handleSignOut = useCallback(async () => {
+    platform.analytics?.stop();
     // Desktop signs out at the host: the OIDC cookie/redirect round-trip below
     // is a browser flow with no meaning in the webview (Bearer-token auth). The
     // host clears the keychain token and disconnects; the connection gate then
@@ -416,6 +428,7 @@ export function WorkspaceLayout() {
                 workspaceSlug={ws}
               />
             }
+            noticeSlot={serverMode === "server" && <UsageDataPrompt />}
             contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}
           >
             <StreamProvider initialStream={stream} onStreamChange={handleStreamChange}>

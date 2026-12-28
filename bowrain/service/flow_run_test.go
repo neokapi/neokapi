@@ -114,6 +114,23 @@ func TestFlowServiceRunFlow_WritesEveryPassBack(t *testing.T) {
 	assert.Equal(t, "test", ev.props["source"])
 	assert.Equal(t, 3, ev.props["part_count"])
 	assert.Equal(t, "p1", ev.distinctID, "no actor falls back to the project")
+	assert.False(t, ev.person)
+}
+
+// A run that a person started is an event of that person, so it is sent only
+// when they said yes to usage data.
+func TestFlowServiceRunFlow_ReportsThePersonWhoStartedIt(t *testing.T) {
+	fs, _, rec := newFlowRunFixture(t)
+	_, err := fs.RunFlow(t.Context(), FlowRun{
+		Definition: builtInFlow(t, "pseudo-translate"), ProjectID: "p1", TargetLocales: []string{"fr"},
+		Source: "test", Actor: "u-ada",
+	})
+	require.NoError(t, err)
+
+	ev := rec.find(analytics.EventFlowRunCompleted)
+	require.NotNil(t, ev)
+	assert.Equal(t, "u-ada", ev.distinctID)
+	assert.True(t, ev.person)
 }
 
 // TestFlowServiceRunFlow_ScopesToNamedItems proves Items limits the run to

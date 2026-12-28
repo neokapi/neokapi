@@ -1,7 +1,10 @@
 package analytics
 
 import (
+	"context"
+	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/posthog/posthog-go"
 
@@ -29,14 +32,23 @@ func IsProjectAPIKey(v string) bool {
 	return strings.HasPrefix(v, projectAPIKeyPrefix)
 }
 
+// Consent reports whether the person with the account id personID said yes to
+// usage data.
+type Consent func(ctx context.Context, personID string) (bool, error)
+
+// consentTimeout bounds how long an event waits for the answer. The event is
+// dropped after it, and the request that caused the event goes on.
+const consentTimeout = 2 * time.Second
+
 // PostHogClient wraps the PostHog Go SDK for product analytics.
 type PostHogClient struct {
-	client posthog.Client
+	client  posthog.Client
+	consent Consent
 }
 
 // NewPostHogClient creates a PostHogClient. If apiKey is empty, all
-// operations are no-ops.
-func NewPostHogClient(apiKey, host string) (*PostHogClient, error) {
+// operations are no-ops. Without a consent no event of a person is sent.
+func NewPostHogClient(apiKey, host string, consent Consent) (*PostHogClient, error) {
 	if apiKey == "" {
 		return &PostHogClient{}, nil
 	}
@@ -52,10 +64,42 @@ func NewPostHogClient(apiKey, host string) (*PostHogClient, error) {
 		return nil, err
 	}
 
-	return &PostHogClient{client: client}, nil
+	return &PostHogClient{client: client, consent: consent}, nil
 }
 
-// CaptureEvent tracks a product event. Every event automatically carries the
+// CapturePersonEvent tracks what the person with the account id personID did, in
+// an app, through a token of theirs, or in a job that one of these started. It
+// sends the event only when that person said yes to usage data. The answer is
+// read for each event, so a no counts from the next one on.
+func (c *PostHogClient) CapturePersonEvent(ctx context.Context, personID, event string, properties map[string]any) {
+	c.CapturePersonEvents(ctx, personID, event, []map[string]any{properties})
+}
+
+// CapturePersonEvents tracks an action that did the same thing several times,
+// as one event for each element of properties. It reads the answer once.
+func (c *PostHogClient) CapturePersonEvents(ctx context.Context, personID, event string, properties []map[string]any) {
+	if c == nil || c.client == nil || c.consent == nil || personID == "" || len(properties) == 0 {
+		return
+	}
+	// The action is done, so the end of its request does not drop the event.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), consentTimeout)
+	defer cancel()
+	yes, err := c.consent(ctx, personID)
+	if err != nil {
+		slog.WarnContext(ctx, "usage event dropped: the person's answer could not be read", "event", event, "error", err)
+		return
+	}
+	if !yes {
+		return
+	}
+	for _, p := range properties {
+		c.CaptureEvent(personID, event, p)
+	}
+}
+
+// CaptureEvent tracks an event that belongs to no person, such as a payment of
+// a workspace. distinctID is a workspace, a project or "server". An event of a
+// person goes through CapturePersonEvent. Every event automatically carries the
 // mandatory taxonomy properties (surface: "server", app_version). When the
 // properties include a non-empty workspace_id string, the event is also
 // associated with the PostHog "workspace" group ($groups) for group analytics.

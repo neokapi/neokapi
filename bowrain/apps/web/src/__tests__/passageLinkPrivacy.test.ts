@@ -45,7 +45,7 @@ describe("the words of a link that opens the app", () => {
 
     document.body.innerHTML = `<button id="next">Next</button>`;
     const { initSentry, Sentry } = await import("../sentry");
-    const { captureEvent, identifyUser } = await import("../posthog");
+    const { captureEvent, startUsageData } = await import("../posthog");
 
     /** Loads the page as main.tsx does, which opens it again when the link holds words. */
     const load = (address: string) => {
@@ -70,7 +70,7 @@ describe("the words of a link that opens the app", () => {
     // Back from sign-in, at the path the cookie held.
     load(PLACE);
     words = history.location.state.exactWords;
-    identifyUser("user-1");
+    startUsageData("user-1");
     report("the place");
 
     // The link again, typed over the address and from inside the app. Sentry

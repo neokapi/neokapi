@@ -1,29 +1,17 @@
 import * as Sentry from "@sentry/react";
 import { changeTexts, pathsOnly } from "@neokapi/ui/analytics/address.ts";
 import { ApiError } from "@neokapi/ui/errors/ApiError.ts";
-import posthog from "posthog-js";
+import { runningPostHog } from "./posthog";
 
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN as string | undefined;
 
-// posthogSessionTags attaches the active PostHog session id + replay URL to a
-// Sentry event, so an operator triaging an error can jump straight to the
-// recording of what the user did. Guarded so it is safe when replay is off or
-// the posthog-js API differs across versions.
-function posthogSessionTags(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
+// posthogSessionTag adds the id of the PostHog session to a report, so that an
+// operator can find the events around an error. There is none unless the person
+// said yes to usage data, and the report is then sent without it.
+function posthogSessionTag(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   try {
-    const ph = posthog as unknown as {
-      get_session_id?: () => string | undefined;
-      get_session_replay_url?: (opts?: { withTimestamp?: boolean }) => string | undefined;
-    };
-    const sessionId = ph.get_session_id?.();
-    const replayUrl = ph.get_session_replay_url?.({ withTimestamp: true });
-    if (sessionId || replayUrl) {
-      event.tags = {
-        ...event.tags,
-        ...(sessionId ? { posthog_session_id: sessionId } : {}),
-        ...(replayUrl ? { posthog_replay_url: replayUrl } : {}),
-      };
-    }
+    const session = runningPostHog()?.get_session_id();
+    if (session) event.tags = { ...event.tags, posthog_session_id: session };
   } catch {
     // Never let telemetry-linking break error reporting.
   }
@@ -103,9 +91,9 @@ export function initSentry() {
       httpHeaders: false,
       httpBodies: [],
     },
-    // Link each error to the PostHog session replay (error → watch the session).
+    // Link each error to the events of its PostHog session.
     beforeSend: (event, hint) =>
-      posthogSessionTags(unquotedReport(unquotedRefusals(event, hint.originalException))),
+      posthogSessionTag(unquotedReport(unquotedRefusals(event, hint.originalException))),
     // The spans of a trace: a page, a request, or an element that was slow.
     beforeSendSpan: unquotedReport,
   });

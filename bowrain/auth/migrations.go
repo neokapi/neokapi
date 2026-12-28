@@ -385,4 +385,21 @@ var Migrations = []storage.Migration{
 			ON CONFLICT (workspace_id, name) DO NOTHING;
 		`,
 	},
+	{
+		Version:     16,
+		Description: "the answers about usage data",
+		SQL: `
+			-- What a person answered to the question whether Bowrain may send
+			-- how they use it (UsageData). allowed is null while there is no
+			-- answer. times_asked and asked_session count the sign-ins that
+			-- showed the question, so that it returns once and no more.
+			CREATE TABLE IF NOT EXISTS user_usage_data (
+				user_id       TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+				allowed       BOOLEAN,
+				answered_at   TIMESTAMPTZ,
+				times_asked   INTEGER NOT NULL DEFAULT 0,
+				asked_session TEXT NOT NULL DEFAULT ''
+			);
+		`,
+	},
 }

@@ -127,7 +127,7 @@ func (s *Server) HandleCreateToken(c *echo.Context) error {
 	props := analytics.Props(workspaceID, "")
 	props["machine"] = token.IsTool()
 	props["scope"] = scopeActions(token.Scopes)
-	s.trackEvent(userID, analytics.EventAPITokenCreated, props)
+	s.trackPersonEvent(c.Request().Context(), userID, analytics.EventAPITokenCreated, props)
 
 	return c.JSON(http.StatusCreated, CreateTokenResponse{
 		ID:          token.ID,

@@ -11,7 +11,7 @@ import (
 // EventTracker captures product analytics events.
 // Implementations should be safe to call concurrently and must not block.
 type EventTracker interface {
-	TrackEvent(userID, event string, properties map[string]any)
+	TrackEvent(ctx context.Context, userID, event string, properties map[string]any)
 }
 
 // WithEventTracker adds analytics event tracking for MCP activity.
@@ -33,11 +33,11 @@ func (s *MCPServer) analyticsMiddleware() mcp.Middleware {
 			// Fire-and-forget tracking after successful handling.
 			switch method {
 			case "initialize":
-				s.trackSessionStart(req)
+				s.trackSessionStart(ctx, req)
 			case "tools/call":
-				s.trackToolCall(req, in)
+				s.trackToolCall(ctx, req, in)
 			case "resources/read":
-				s.trackResourceRead(req, in)
+				s.trackResourceRead(ctx, req, in)
 			}
 
 			return result, nil
@@ -46,7 +46,7 @@ func (s *MCPServer) analyticsMiddleware() mcp.Middleware {
 }
 
 // trackSessionStart emits an mcp_session_start event.
-func (s *MCPServer) trackSessionStart(req mcp.Request) {
+func (s *MCPServer) trackSessionStart(ctx context.Context, req mcp.Request) {
 	userID := extractUserID(req)
 	props := map[string]any{
 		"transport": "streamable-http",
@@ -54,7 +54,7 @@ func (s *MCPServer) trackSessionStart(req mcp.Request) {
 	if wsID := extractWorkspaceID(req); wsID != "" {
 		props["workspace_id"] = wsID
 	}
-	s.tracker.TrackEvent(userID, analytics.EventMCPSessionStart, props)
+	s.tracker.TrackEvent(ctx, userID, analytics.EventMCPSessionStart, props)
 }
 
 // admitted is what a call was allowed to reach, by the server's own ids. An
@@ -77,21 +77,21 @@ func noteAdmitted(ctx context.Context, c call, workspaceID, projectID string) {
 }
 
 // trackToolCall emits an mcp_tool_call event.
-func (s *MCPServer) trackToolCall(req mcp.Request, in admitted) {
+func (s *MCPServer) trackToolCall(ctx context.Context, req mcp.Request, in admitted) {
 	props := analytics.Props(in.workspaceID, in.projectID)
 	if raw, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok {
 		props["tool_name"] = raw.Name
 	}
-	s.tracker.TrackEvent(extractUserID(req), analytics.EventMCPToolCall, props)
+	s.tracker.TrackEvent(ctx, extractUserID(req), analytics.EventMCPToolCall, props)
 }
 
 // trackResourceRead emits an mcp_resource_read event.
-func (s *MCPServer) trackResourceRead(req mcp.Request, in admitted) {
+func (s *MCPServer) trackResourceRead(ctx context.Context, req mcp.Request, in admitted) {
 	props := analytics.Props(in.workspaceID, in.projectID)
 	if in.name != "" {
 		props["resource"] = in.name
 	}
-	s.tracker.TrackEvent(extractUserID(req), analytics.EventMCPResourceRead, props)
+	s.tracker.TrackEvent(ctx, extractUserID(req), analytics.EventMCPResourceRead, props)
 }
 
 // extractUserID returns the user ID from the request's bearer token info,
