@@ -61,9 +61,16 @@ export function CreditsRemedyLink({
   );
 }
 
-/** Whether the AI part of an estimate uses credits the workspace has none of. */
-export const noCreditsLeft = ({ credits, totals }: ConvergenceEstimate) =>
-  !!credits && !credits.unlimited && credits.balance <= 0 && totals.via_ai > 0;
+/**
+ * Whether a run could draft none of its texts: the AI part uses credits the workspace has
+ * none of, and the content memory has none of the texts.
+ */
+export const creditsStopAll = ({ credits, totals }: ConvergenceEstimate) =>
+  !!credits &&
+  !credits.unlimited &&
+  credits.balance <= 0 &&
+  totals.via_ai > 0 &&
+  totals.via_memory === 0;
 
 /** An estimate, with two significant digits. */
 export const rounded = (n: number) => Number(n.toPrecision(2));
