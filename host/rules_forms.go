@@ -47,19 +47,19 @@ func (a *App) offeredForms(ctx context.Context, req ContextReviewRequest) (map[s
 // text writes it. The suggestion is recorded already, so a project that cannot be
 // read for the forms gives none.
 func (a *App) WithAskedForms(ctx context.Context, recipe string, op ContextOperation) ContextOperation {
-	if _, reports := op.CheckedRule(); !reports || op.Status != optypes.StatusSuggested || len(rulesview.OfferedForms(op.Subject, model.LocaleEnglish, nil, nil)) == 0 {
+	if _, reports := op.CheckedRule(); !reports || op.Status != optypes.StatusSuggested || len(rulesview.OfferedForms(op.Subject, model.LocaleEnglish, nil, rulesview.KnownWords{})) == 0 {
 		return op
 	}
 	st, v, err := a.offering(ctx, recipe)
 	if err != nil {
 		return op
 	}
-	op.AlsoAsked = rulesview.OfferedForms(op.Subject, st.language, nil, v.taken)
+	op.AlsoAsked = rulesview.OfferedForms(op.Subject, st.language, nil, v.known)
 	return op
 }
 
-// offering reads the questions with the words that no question offers as a form
-// of another one, and no text of the project.
+// offering reads the questions with the words that the project's terms and the
+// questions have already, and no text of the project.
 func (a *App) offering(ctx context.Context, recipe string) (*rulesState, *RulesDecideView, error) {
 	st, err := a.rulesState(ctx, recipe)
 	if err != nil {
@@ -77,7 +77,7 @@ func (a *App) offering(ctx context.Context, recipe string) (*rulesState, *RulesD
 	for i, d := range v.Decisions {
 		all[i] = d.Model()
 	}
-	v.taken = rulesview.TakenForms(concepts, all)
+	v.known = rulesview.Known(concepts, all)
 	return st, v, nil
 }
 
@@ -105,7 +105,7 @@ func (a *App) formOffers(ctx context.Context, recipe, form string, ids []string)
 		if form != "" {
 			subject, _ = rulesview.EditSubject(subject, form, nil)
 		}
-		if len(rulesview.OfferedForms(subject, st.language, func(string) bool { return true }, v.taken)) == 0 {
+		if len(rulesview.OfferedForms(subject, st.language, func(string) bool { return true }, v.known)) == 0 {
 			return
 		}
 		about[id] = asked{d, option}

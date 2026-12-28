@@ -303,9 +303,9 @@ type Counter struct {
 	// Language is the language the project is written in, which applies to a rule
 	// that sets none. Forms are offered for English alone.
 	Language model.LocaleID
-	// Taken reports a form that is not offered, because it is a word of the
-	// project's terms or of another question already (TakenForms). Nil takes none.
-	Taken func(form string) bool
+	// Known are the words of the project's terms and of the questions, which
+	// limit the forms that are offered.
+	Known KnownWords
 }
 
 // Place says where the rule applies, and finds the place the suggestion was seen

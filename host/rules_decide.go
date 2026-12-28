@@ -58,9 +58,8 @@ type RulesDecideView struct {
 	// stamp names the source the blocks were read from: each file's path,
 	// size and modification time, and the recipe's.
 	stamp string
-	// taken reports a form that is a word of the terms or of a question already
-	// (rulesview.TakenForms).
-	taken func(form string) bool
+	// known are the words of the project's terms and of the questions.
+	known rulesview.KnownWords
 }
 
 // RuleDecision is one question.
@@ -166,7 +165,7 @@ func (a *App) decideView(ctx context.Context, st *rulesState, withCounts, counte
 			if cerr != nil {
 				return nil, cerr
 			}
-			v.taken = rulesview.TakenForms(concepts, questions)
+			v.known = rulesview.Known(concepts, questions)
 		}
 		if wanted := rulesview.BlocksWanted(questions); wanted != nil {
 			v.blocks, v.stamp = a.ruleBlocks(ctx, st, wanted, reuse)
@@ -205,7 +204,7 @@ func (v *RulesDecideView) Consequence(d RuleDecision, option int, form string, f
 // project's scopes apply.
 func (v *RulesDecideView) counter(questions ...rulesview.Decision) rulesview.Counter {
 	source := rulesview.SourceOf(rulesview.WantedBy(questions), v.blocks)
-	return rulesview.Counter{Space: v.st.space, Applies: v.st.applies, Source: source, Language: v.st.language, Taken: v.taken}
+	return rulesview.Counter{Space: v.st.space, Applies: v.st.applies, Source: source, Language: v.st.language, Known: v.known}
 }
 
 // ruleDecisionFrom converts a question from the model's shape.

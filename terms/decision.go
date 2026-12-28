@@ -255,7 +255,8 @@ func sameRuleFlags(c termtypes.Concept, d Decision) bool {
 // AddForms adds forms to the term text in locale, beside the ones it has, and
 // marks its list complete when exact is set (Term.Exact). It returns the index of
 // the term's concept, and whether that changed: a form that is there, and one
-// that is a term of its own in the same language, is left out.
+// that is a term of its own in the same language, is left out. A name to keep
+// gets no form.
 func AddForms(concepts []termtypes.Concept, text string, locale model.LocaleID, forms []string, exact bool) (at int, changed bool) {
 	locale = model.NormalizeLocale(locale)
 	at = IndexOfTerm(concepts, text, locale)
@@ -263,6 +264,9 @@ func AddForms(concepts []termtypes.Concept, text string, locale model.LocaleID, 
 		return at, false
 	}
 	t := &concepts[at].Terms[TermIndex(&concepts[at], text, locale)]
+	if isKeptName(concepts[at], *t) {
+		forms = nil
+	}
 	add := slices.DeleteFunc(slices.Clone(forms), func(form string) bool { return IndexOfTerm(concepts, form, locale) >= 0 })
 	all := NormalizeForms(t.Text, slices.Concat(t.Forms, add))
 	if !slices.Equal(all, NormalizeForms(t.Text, t.Forms)) {

@@ -147,6 +147,34 @@ func TestRulesDecide_LooksUpWordForms_Postgres(t *testing.T) {
 	assert.Zero(t, tb.reads, "the terms are not read whole")
 }
 
+// A name to keep that a voice file sets gets no other forms: a question that
+// writes the name in place of another word offers none.
+func TestRulesDecide_OffersNoFormsOfANameToKeep_Postgres(t *testing.T) {
+	cs, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cs.Close() })
+	pg, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-names"))
+	require.NoError(t, err)
+	tb := &countingPostgresTerms{PostgresStore: pg}
+	e, srv := decideServer(&decideCaller{userID: "member-a", perms: decideAll}, cs)
+	srv.wsStores.termsFactory = func() terms.Store { return tb }
+	pid, id := seedClients(t, e, cs)
+	also := func() *screentypes.OfferDTO {
+		t.Helper()
+		var out screentypes.RuleConsequenceDTO
+		require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide/consequence", map[string]any{"id": id}, &out))
+		return out.Also
+	}
+	require.NotNil(t, also())
+
+	n, err := srv.landWordRules(t.Context(), "ws", "ws", []profile.TermRule{{Term: "guest", DoNotTranslate: true}})
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	tb.reads = 0
+	assert.Nil(t, also())
+	assert.Zero(t, tb.reads, "the terms are not read whole")
+}
+
 // A keep adds the forms the person was shown and accepted. A request from a
 // client that shows no forms has none, and the rule is kept for its word alone.
 func TestDecide_KeepsAcceptedWordForms(t *testing.T) {

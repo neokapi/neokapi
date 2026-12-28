@@ -150,8 +150,8 @@ those words are in a field of their own: `TermRule.WordForms`, a list of
 `profile.OfferForms(rule, used, taken)` makes the offer. For each word to avoid
 it takes the regular forms from `check.RegularForms` and pairs each with the form
 of the replacement that has the same ending. `used` reports whether the project's
-text has a form, and `taken` whether a form is a word of another rule or term
-(`rulesview.TakenForms`). The offer has:
+text has a form, and `taken` whether a form is a word of another rule or term.
+The offer has:
 
 - the form in -s, -es or -ies of each word;
 - the forms in -ed and -ing, when the text has one of the two or the word ends in
@@ -160,6 +160,10 @@ text has a form, and `taken` whether a form is a word of another rule or term
   ("purchased" for "buy");
 - nothing for a word with a capital, a phrase with a preposition, a common
   adjective or adverb, a word without a plural, or a word with an irregular one.
+
+A rule that avoids a name to keep or writes one gets no offer
+(`rulesview.OfferedForms`). A name to keep is a term of a do-not-translate concept
+that a text may use (`terms.EnglishNames`).
 
 `core/check/englishforms.txt` contains the words that the spelling rules get
 wrong: words without a plural, irregular plurals and verbs, common adjectives, and
@@ -180,9 +184,10 @@ A keep writes each form onto the term it belongs to (`terms.AddForms`), and a dr
 of the rule takes them out again.
 
 The forms that a set of questions can offer are known before the terms are read
-(`rulesview.PossibleForms`). The server therefore looks up only those words in the
-project's terms (`termscope.ConceptsSpelled`), and `TakenForms` compares them. With
-no possible form, the server reads no terms.
+(`rulesview.PossibleForms`). The server therefore looks up only those forms and the
+words of the questions in the project's terms (`rulesview.WordsToLookUp`,
+`termscope.ConceptsSpelled`), and `rulesview.Known` compares them. With no possible
+form, the server reads no terms.
 
 `ContextOperation.AlsoAsked` lists the offer
 for a suggestion that was just recorded, without the forms that depend on the

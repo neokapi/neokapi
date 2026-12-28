@@ -80,6 +80,29 @@ func UnlistedEnglishForms(concepts []termtypes.Concept) []UnlistedForms {
 	return out
 }
 
+// isKeptName reports whether t is a name to keep: a term of a do-not-translate
+// concept that a text may use.
+func isKeptName(c termtypes.Concept, t termtypes.Term) bool {
+	return c.DoNotTranslate && !rejected(t) && !t.CompetitorTerm
+}
+
+// EnglishNames are the English names to keep among the terms of concepts, as they
+// are written, with the forms they list.
+func EnglishNames(concepts []termtypes.Concept) map[string]bool {
+	names := map[string]bool{}
+	for _, c := range concepts {
+		for _, t := range c.Terms {
+			if BaseLanguage(t.Locale) != "en" || !isKeptName(c, t) {
+				continue
+			}
+			for _, w := range t.Surfaces() {
+				names[w] = true
+			}
+		}
+	}
+	return names
+}
+
 // EnglishWords are the English terms of concepts and the forms they list, in
 // lower case.
 func EnglishWords(concepts []termtypes.Concept) map[string]bool {

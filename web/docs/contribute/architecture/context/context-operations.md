@@ -225,6 +225,8 @@ surface. These rules apply to it:
   text or a term changed since.
 - A person can leave out a form or all of them. The rule is then marked exact,
   and no surface offers a form for it again.
+- A name to keep gets no other forms. A question that avoids such a name or writes
+  it offers none.
 - A form is offered once, with the longest word it belongs to. A form that is a
   word of another rule or a term of the project is not offered.
 - An agent cannot accept a form. Whoever records a suggestion reads which forms

@@ -61,14 +61,15 @@ type FormAnswer struct {
 
 // OfferedForms are the forms to ask about with the rule subject states, in a
 // project written in language. used reports a form that the project's texts
-// write, and taken one that is not offered (TakenForms); either may be nil. A
-// subject in another language than English gets none.
-func OfferedForms(subject optypes.Subject, language model.LocaleID, used, taken func(form string) bool) []profile.FormOffer {
+// write, and may be nil. known are the words that the project has already. A
+// subject in another language than English gets none, and neither does a rule that
+// avoids a name to keep or writes one.
+func OfferedForms(subject optypes.Subject, language model.LocaleID, used func(form string) bool, known KnownWords) []profile.FormOffer {
 	rule, ok := subject.Rule()
-	if !ok || !inEnglish(subject, language) {
+	if !ok || !inEnglish(subject, language) || slices.ContainsFunc(append(rule.AllForms(), rule.Replacement), known.isName) {
 		return nil
 	}
-	return profile.OfferForms(rule, used, taken)
+	return profile.OfferForms(rule, used, known.isTaken)
 }
 
 // WithForms is subject with the forms a person accepted in its rule, and reports
@@ -96,9 +97,8 @@ func inEnglish(subject optypes.Subject, language model.LocaleID) bool {
 
 // PossibleForms are the regular forms, in lower case, of the English words in the
 // questions: the words to avoid and the one to write, since a person can decide to
-// write another one of them. Each form that a question offers is one of these, so
-// they are the words to look up in the project's terms (TakenForms). With none,
-// nothing is offered.
+// write another one of them. Each form that a question offers is one of these.
+// With none, nothing is offered.
 func PossibleForms(questions []Decision, language model.LocaleID) []string {
 	var forms []string
 	add := func(subject optypes.Subject) {
@@ -122,16 +122,53 @@ func PossibleForms(questions []Decision, language model.LocaleID) []string {
 	return slices.Compact(forms)
 }
 
-// TakenForms reports the English forms that are words already, and so are not
-// offered as a form of another one: each term of concepts and each of its forms,
-// and each word that a question avoids or writes instead. concepts are the
-// project's, or the ones among them with a word of PossibleForms.
-func TakenForms(concepts []termtypes.Concept, questions []Decision) func(form string) bool {
-	taken := terms.EnglishWords(concepts)
+// KnownWords are the English words that a project has already. The zero value has
+// none.
+type KnownWords struct {
+	// taken are the words, in lower case, that are not offered as a form of
+	// another one, and names are the names to keep, as they are written.
+	taken, names map[string]bool
+}
+
+func (k KnownWords) isTaken(form string) bool { return k.taken[strings.ToLower(form)] }
+
+func (k KnownWords) isName(word string) bool { return k.names[strings.TrimSpace(word)] }
+
+// Known are the words of concepts with the forms they list, and the words that the
+// questions avoid or write instead. concepts are the project's, or the ones among
+// them with a word of WordsToLookUp.
+func Known(concepts []termtypes.Concept, questions []Decision) KnownWords {
+	known := KnownWords{taken: terms.EnglishWords(concepts), names: terms.EnglishNames(concepts)}
+	for _, w := range questionWords(questions) {
+		known.taken[strings.ToLower(w)] = true
+	}
+	return known
+}
+
+// WordsToLookUp are the words, in lower case, whose concepts determine which forms
+// the questions offer: PossibleForms, and the words of the questions, since a
+// name to keep gets no forms. Empty when no question can offer one.
+func WordsToLookUp(questions []Decision, language model.LocaleID) []string {
+	words := PossibleForms(questions, language)
+	if len(words) == 0 {
+		return nil
+	}
+	for _, w := range questionWords(questions) {
+		words = append(words, strings.ToLower(w))
+	}
+	slices.Sort(words)
+	return slices.Compact(words)
+}
+
+// questionWords are the words that the questions avoid or write instead.
+func questionWords(questions []Decision) []string {
+	var words []string
 	add := func(subject optypes.Subject) {
 		if rule, ok := subject.Rule(); ok {
 			for _, w := range append(rule.AllForms(), rule.Replacement) {
-				taken[strings.ToLower(strings.TrimSpace(w))] = true
+				if w = strings.TrimSpace(w); w != "" {
+					words = append(words, w)
+				}
 			}
 		}
 	}
@@ -141,7 +178,7 @@ func TakenForms(concepts []termtypes.Concept, questions []Decision) func(form st
 			add(o.Subject)
 		}
 	}
-	return func(form string) bool { return taken[strings.ToLower(form)] }
+	return words
 }
 
 // offered are the forms to ask about with an answer.
@@ -152,5 +189,5 @@ func (c Counter) offered(a answer) []profile.FormOffer {
 		}
 		return false
 	}
-	return OfferedForms(a.subject, c.Language, used, c.Taken)
+	return OfferedForms(a.subject, c.Language, used, c.Known)
 }

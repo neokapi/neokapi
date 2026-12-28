@@ -416,8 +416,8 @@ func (st *decideState) language() model.LocaleID {
 // words: the words that the project's terms or another question have already.
 func (st *decideState) offering(ctx context.Context, s *Server, source *rulesview.Source, questions []rulesview.Decision) (rulesview.Counter, error) {
 	counter := st.counter(source)
-	possible := rulesview.PossibleForms(questions, counter.Language)
-	if len(possible) == 0 {
+	words := rulesview.WordsToLookUp(questions, counter.Language)
+	if len(words) == 0 {
 		return counter, nil
 	}
 	var concepts []termtypes.Concept
@@ -426,11 +426,11 @@ func (st *decideState) offering(ctx context.Context, s *Server, source *rulesvie
 		if err != nil {
 			return counter, fmt.Errorf("open the project's terms: %w", err)
 		}
-		if concepts, err = termscope.ConceptsSpelled(ctx, tb, possible); err != nil {
+		if concepts, err = termscope.ConceptsSpelled(ctx, tb, words); err != nil {
 			return counter, fmt.Errorf("read the project's terms: %w", err)
 		}
 	}
-	counter.Taken = rulesview.TakenForms(concepts, questions)
+	counter.Known = rulesview.Known(concepts, questions)
 	return counter, nil
 }
 

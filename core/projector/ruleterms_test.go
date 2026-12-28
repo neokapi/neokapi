@@ -169,6 +169,13 @@ func TestWithRule_AcceptedForms(t *testing.T) {
 		own := termtypes.Concept{ID: "own", Terms: []termtypes.Term{{Text: "clients", Locale: "en", Status: model.TermApproved}}}
 		assert.Equal(t, map[string][]string{"guest": {"guests"}, "client": {}}, forms(projector.WithRule([]termtypes.Concept{own}, rule, "en", false)))
 	})
+	t.Run("a name to keep gets no form", func(t *testing.T) {
+		name := termtypes.Concept{ID: "name", DoNotTranslate: true, Terms: []termtypes.Term{{Text: "guest", Locale: "en", Status: model.TermPreferred}}}
+		change := projector.WithRule([]termtypes.Concept{name}, rule, "en", false)
+		assert.Equal(t, map[string][]string{"guest": {}, "client": {"clients"}}, forms(change))
+		require.Len(t, change.PutConcepts, 1)
+		assert.True(t, change.PutConcepts[0].DoNotTranslate)
+	})
 	t.Run("a form with nothing to write in its place", func(t *testing.T) {
 		buy := ruleSaying(coreprofile.TermRule{Term: "purchase", Replacement: "buy", WordForms: []coreprofile.FormOffer{{Word: "purchase", Form: "purchased"}}})
 		assert.Equal(t, map[string][]string{"buy": {}, "purchase": {"purchased"}}, forms(projector.WithRule(nil, buy, "en", false)))

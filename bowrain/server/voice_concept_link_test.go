@@ -130,9 +130,11 @@ func TestLandWordRules_WritesThePacksTerms(t *testing.T) {
 		{Term: "simply", Advisory: true},
 		{Replacement: "workspace", ReplacementForms: []string{"workspaces"}},
 		{Term: "Acme Cloud", DoNotTranslate: true},
+		{Term: "kapi", DoNotTranslate: true, Exact: true},
+		{Term: "client", Replacement: "guest", Exact: true},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 5, n)
+	assert.Equal(t, 7, n)
 
 	byTerm := map[string]coreprofile.TermRule{}
 	for _, r := range workspaceWordRulesFor(t, srv, "acme") {
@@ -159,6 +161,17 @@ func TestLandWordRules_WritesThePacksTerms(t *testing.T) {
 	require.GreaterOrEqual(t, ci, 0)
 	assert.True(t, concepts[ci].DoNotTranslate)
 	assert.Equal(t, model.TermPreferred, concepts[ci].Terms[0].Status)
+
+	assert.True(t, byTerm["client"].Exact)
+	assert.False(t, byTerm["utilize"].Exact)
+	ci = terms.IndexOfTerm(concepts, "kapi", "en")
+	require.GreaterOrEqual(t, ci, 0)
+	assert.True(t, concepts[ci].DoNotTranslate)
+	assert.Equal(t, model.TermPreferred, concepts[ci].Terms[0].Status)
+	assert.True(t, concepts[ci].Terms[0].Exact)
+	for _, u := range terms.UnlistedEnglishForms(concepts) {
+		assert.NotContains(t, []string{"kapi", "client"}, u.Term, "no other form is proposed")
+	}
 
 	// Landing the same rules again changes nothing.
 	n, err = srv.landWordRules(ctx, "acme", "ws-acme", []coreprofile.TermRule{{Term: "utilize", Replacement: "use"}})

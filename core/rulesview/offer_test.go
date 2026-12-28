@@ -95,10 +95,28 @@ func TestCounterFill_OffersFormsOfWhom(t *testing.T) {
 			name: "a term in another language", subject: term("guest", "client"), language: "en", want: []string{"clients → guests"},
 			taken: []termtypes.Concept{{Terms: []termtypes.Term{{Text: "clients", Locale: "fr"}}}},
 		},
+		{
+			name: "a name to keep as the word to write", subject: term("guest", "client"), language: "en", want: []string{},
+			taken: []termtypes.Concept{{DoNotTranslate: true, Terms: []termtypes.Term{{Text: "guest", Locale: "en", Status: model.TermPreferred}}}},
+		},
+		{
+			name: "a name to keep as the word to avoid", subject: term("guest", "client"), language: "en", want: []string{},
+			taken: []termtypes.Concept{{DoNotTranslate: true, Terms: []termtypes.Term{{Text: "client", Locale: "en", Status: model.TermPreferred}}}},
+		},
+		{
+			name: "a name to keep with a capital", subject: term("guest", "client"), language: "en", want: []string{"clients → guests"},
+			taken: []termtypes.Concept{{DoNotTranslate: true, Terms: []termtypes.Term{{Text: "Guest", Locale: "en", Status: model.TermPreferred}}}},
+		},
+		{
+			name: "a word to avoid in the concept of a name", subject: term("guest", "client"), language: "en", want: []string{"clients → guests"},
+			taken: []termtypes.Concept{{DoNotTranslate: true, Terms: []termtypes.Term{
+				{Text: "Beacon", Locale: "en", Status: model.TermPreferred}, {Text: "client", Locale: "en", Status: model.TermForbidden},
+			}}},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := suggestion(Item{ID: "w", Subject: tc.subject}, contextop.Scope{})
-			Counter{Source: clientBlocks(d), Language: tc.language, Taken: TakenForms(tc.taken, []Decision{d})}.Fill(&d)
+			Counter{Source: clientBlocks(d), Language: tc.language, Known: Known(tc.taken, []Decision{d})}.Fill(&d)
 			got := []string{}
 			if d.Also != nil {
 				got = offers(d.Also.Forms)
@@ -123,6 +141,10 @@ func TestPossibleForms(t *testing.T) {
 	assert.Contains(t, PossibleForms([]Decision{about(profile.TermRule{Term: "Client", Replacement: "client"})}, "en"), "clients",
 		"a person can write another word than the suggested one")
 
+	assert.Equal(t, []string{"client", "cliented", "clienting", "clients", "guest", "guested", "guesting", "guests", "kapi mart", "kapimart"},
+		WordsToLookUp([]Decision{name, client}, "en"), "the words of the questions can be names to keep")
+	assert.Empty(t, WordsToLookUp([]Decision{name}, "en"), "no form can be offered")
+
 	// Everything that is offered is one of them.
 	for _, rule := range []profile.TermRule{
 		{Term: "utilize", Replacement: "use"},
@@ -131,7 +153,7 @@ func TestPossibleForms(t *testing.T) {
 	} {
 		d := about(rule)
 		possible := PossibleForms([]Decision{d}, "en")
-		offered := OfferedForms(d.Subject, "en", func(string) bool { return true }, nil)
+		offered := OfferedForms(d.Subject, "en", func(string) bool { return true }, KnownWords{})
 		require.NotEmpty(t, offered)
 		for _, o := range offered {
 			assert.Contains(t, possible, o.Form)
@@ -151,7 +173,7 @@ func TestCounterFill_OffersAFormOnce(t *testing.T) {
 
 	one := suggestion(Item{ID: "a", Subject: term("guest", "client")}, contextop.Scope{})
 	other := suggestion(Item{ID: "b", Subject: term("visitors", "clients")}, contextop.Scope{})
-	Counter{Source: clientBlocks(one, other), Language: "en", Taken: TakenForms(nil, []Decision{one, other})}.Fill(&one)
+	Counter{Source: clientBlocks(one, other), Language: "en", Known: Known(nil, []Decision{one, other})}.Fill(&one)
 	assert.Nil(t, one.Also)
 }
 
