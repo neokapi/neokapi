@@ -399,7 +399,8 @@ type PointVerdict struct {
 	// source is none of the target's (SourceFindings).
 	Findings []check.Finding
 	// Terms is the terminology verdict at the point, and TermRule the rule a
-	// violation broke.
+	// violation broke. For a compliant target TermRule is a rule it breaks that
+	// only reports, and zero where there is none (BlockTermVerdict).
 	Terms    store.TermCompliance
 	TermRule store.RuleTally
 	// Failing names the first check the target fails, as a person reads it,

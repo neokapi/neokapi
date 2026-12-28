@@ -501,10 +501,12 @@ func deckFactsFor(
 		rules.Add(jobs.FindingRuleTally(family, f))
 	}
 	out.TermCompliance = verdict.Terms
-	if verdict.Terms == store.TermComplianceViolation {
+	if verdict.TermRule.Count > 0 {
 		facts.Findings++
-		facts.FailingFindings++
 		rules.Add(verdict.TermRule)
+	}
+	if verdict.Terms == store.TermComplianceViolation {
+		facts.FailingFindings++
 	}
 	if verdict.Failing != "" && facts.FailingFindings == 0 {
 		// A check that fails the translation without a finding of its own:
@@ -632,7 +634,7 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 		if sr, ok := selfReviews[store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}]; ok && sr.Text == model.RunsText(target.Runs) {
 			card.SelfReview = &deckSelfReview{By: s.memberAuthor(ctx, sr.By, names).Name, At: sr.At}
 		}
-		card.Notes = s.deckNotes(ctx, b, targetLoc, r.Facts, proj, tb)
+		card.Notes = s.deckNotes(ctx, b, r.ItemName, targetLoc, r.Facts, gate, proj, tb)
 		if pr := freshPreReview(preReviews, sb, targetLoc); pr != nil {
 			card.PreReview = preReviewViewOf(pr)
 			if len(pr.Reasons) > 0 && card.Group != reviewdeck.DeckFast {
@@ -699,9 +701,10 @@ func nonNilRuns(runs []model.Run) []model.Run {
 }
 
 // deckNotes are the lines a page card carries: the check findings, the
-// terminology and voice verdicts its facts hold, and the terms its source
-// uses with the renderings the terms store holds for the language.
-func (s *Server) deckNotes(ctx context.Context, b *model.Block, loc model.LocaleID, facts store.ReviewDeckFacts, proj *store.Project, tb terms.Terminology) []deckNote {
+// terminology and voice verdicts its facts hold, a rule of the terms or the
+// voice that the translation breaks and that only reports, and the terms its
+// source uses with the renderings the terms store holds for the language.
+func (s *Server) deckNotes(ctx context.Context, b *model.Block, item string, loc model.LocaleID, facts store.ReviewDeckFacts, gate *termGate, proj *store.Project, tb terms.Terminology) []deckNote {
 	notes := []deckNote{}
 	if facts.Findings > 0 {
 		if issues, err := runChecksOnBlock(ctx, b, pointChecks{TargetLocale: loc}); err == nil {
@@ -715,6 +718,14 @@ func (s *Server) deckNotes(ctx context.Context, b *model.Block, loc model.Locale
 	}
 	if facts.TermCompliance == store.TermComplianceViolation {
 		notes = append(notes, deckNote{Kind: "term", Text: "uses a term the terms store rejects, or misses one it requires"})
+	} else if facts.Findings > 0 {
+		if _, rule := gate.termVerdict(ctx, b, item, loc); rule.Count > 0 && !rule.Fails {
+			kind := "voice"
+			if strings.HasPrefix(rule.Rule, "terms.") {
+				kind = "term"
+			}
+			notes = append(notes, deckNote{Kind: kind, Text: rule.Message})
+		}
 	}
 	if facts.VoiceScore != nil && facts.VoiceBar != nil && *facts.VoiceScore < *facts.VoiceBar {
 		notes = append(notes, deckNote{Kind: "voice", Text: fmt.Sprintf("voice score %d, under the bar of %d", *facts.VoiceScore, *facts.VoiceBar)})

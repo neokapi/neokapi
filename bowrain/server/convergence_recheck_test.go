@@ -191,7 +191,7 @@ func TestViewDecisions_Note(t *testing.T) {
 	led := &viewDecisions{}
 	led.add([]*viewDecision{hook, voice, again})
 
-	broken := jobs.PointVerdict{Failing: "Terminology", TermRule: platstore.RuleTally{ConceptID: "c-hook"}}
+	broken := jobs.PointVerdict{Failing: "Terminology", TermRule: platstore.RuleTally{ConceptID: "c-hook", Fails: true}}
 	worded := jobs.PointVerdict{Failing: "Voice", Findings: []check.Finding{{Fails: true, Metadata: map[string]string{"concept_id": "c-hook"}}}}
 	other := jobs.PointVerdict{Failing: "Placeholders"}
 	led.note(text("a.md", "one", "k1"), "fr", broken, true)
@@ -213,6 +213,10 @@ func TestViewDecisions_Note(t *testing.T) {
 	assert.Equal(t, []string{"one"}, failed(again), "the last decision about the term has it")
 	assert.Equal(t, []string{"two"}, failed(hook))
 	assert.Equal(t, []string{"four"}, failed(voice), "a voice answers for what is drafted again")
+
+	advised := jobs.PointVerdict{Failing: "Placeholders", TermRule: platstore.RuleTally{ConceptID: "c-hook"}}
+	assert.True(t, hook.madeFail(broken, false))
+	assert.False(t, hook.madeFail(advised, false), "a term that only reports made nothing fail")
 
 	// The next derive of the view does not count the same document twice.
 	led.endDerive()

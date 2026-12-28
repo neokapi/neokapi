@@ -523,3 +523,32 @@ func TestReviewRecheck_RulePromotionScopedToPromotedTerm(t *testing.T) {
 	assert.Equal(t, 1, frPendingCount(t, s, projID), "only the promoted-term violation re-enters review")
 	awaitFrReviewTasks(t, s, wsID, projID, 1)
 }
+
+// A new word rule that only reports takes no approval back.
+func TestReviewRecheck_AnAdvisoryRuleTakesNoApprovalBack(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	ctx := t.Context()
+	profile := &coreprofile.VoiceProfile{ID: "rc-voice", Name: "RC Voice", Scope: wsID}
+	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
+	tb, err := s.wsStores.getTerms(ctx, "rc")
+	require.NoError(t, err)
+	word := termtypes.Concept{ID: "c-utiliser", Advisory: true, Terms: []termtypes.Term{
+		{Text: "leverage", Locale: "en", Status: model.TermPreferred},
+		{Text: "employer", Locale: "fr", Status: model.TermPreferred},
+		{Text: "utiliser", Locale: "fr", Status: model.TermForbidden},
+	}}
+	require.NoError(t, tb.AddConcept(ctx, word))
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{reviewedBlock("b1", "Use it", "Il faut utiliser ceci")})
+
+	require.NoError(t, s.recheckRuleViolations(ctx, wsID, profile.ID, "utiliser", "dana"))
+	require.NoError(t, s.recheckConceptViolations(ctx, wsID, []string{word.ID}, "dana"))
+	assert.Equal(t, model.TargetStatusEstablished, frStatus(t, s, projID, ids["Use it"]))
+	assert.Equal(t, 0, frPendingCount(t, s, projID))
+
+	// The same rule, once it fails, takes it back.
+	word.Advisory = false
+	_, err = tb.UpdateConcept(ctx, word, "", conceptRevision(t, tb, word.ID))
+	require.NoError(t, err)
+	require.NoError(t, s.recheckRuleViolations(ctx, wsID, profile.ID, "utiliser", "dana"))
+	assert.Equal(t, model.TargetStatusDraft, frStatus(t, s, projID, ids["Use it"]))
+}

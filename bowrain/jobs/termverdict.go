@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -24,6 +25,12 @@ import (
 // competitor term the target holds, a voice profile rule it matches, or a
 // mandated term it lacks. Terms that cannot be read are an error beside an
 // unchecked verdict.
+//
+// Only a rule that fails makes a violation, as in `kapi check`. A word to avoid
+// of an advisory concept and a voice rule that is not marked failing only
+// report: the verdict is compliant, and the tally is the first such rule with
+// Fails unset. The term an advisory concept requires still fails when it is
+// missing.
 func BlockTermVerdict(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, declared []coreprofile.TermRule) (store.TermCompliance, store.RuleTally, error) {
 	mandated, err := MandatedTermRules(ctx, tb, declared, srcLoc, tgtLoc)
 	if err != nil {
@@ -46,32 +53,28 @@ func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtL
 	if strings.TrimSpace(targetText) == "" {
 		return store.TermComplianceUnchecked, store.RuleTally{}, nil
 	}
+	var broken []store.RuleTally
 	// PRESENCE (terms): a forbidden/competitor term appears in the target.
 	if tb != nil {
-		m, ok, err := targetForbiddenTerm(ctx, tb, targetText, tgtLoc)
-		if err != nil {
+		var err error
+		if broken, err = targetForbiddenTerms(ctx, tb, targetText, tgtLoc); err != nil {
 			return store.TermComplianceUnchecked, store.RuleTally{}, err
-		}
-		if ok {
-			// The next draft reads this, so it says the word to write as well.
-			msg := fmt.Sprintf("%q is not to be used in %s", m.Term.Text, tgtLoc)
-			if use := terms.Replacement(m.Concept, m.Term); use != "" {
-				msg += fmt.Sprintf("; use %q", use)
-			}
-			return store.TermComplianceViolation, termRuleTally(m.Term.Text, m.Concept.ID, msg), nil
 		}
 	}
 	// PRESENCE (voice profile): a forbidden/competitor rule or a prohibited style
 	// pattern matches the target. core/profile.Findings is the canonical
 	// deterministic gate, and reads the target's runs as `kapi check` does.
 	if profile != nil {
-		if found := coreprofile.Findings(profile, targetText, block.TargetRuns(tgtLoc)); len(found) > 0 {
+		for _, f := range coreprofile.Findings(profile, targetText, block.TargetRuns(tgtLoc)) {
 			family := "voice"
-			if found[0].Category == string(coreprofile.DimensionVocabulary) {
+			if f.Category == string(coreprofile.DimensionVocabulary) {
 				family = "terms"
 			}
-			return store.TermComplianceViolation, FindingRuleTally(family, found[0]), nil
+			broken = append(broken, FindingRuleTally(family, f))
 		}
+	}
+	if i := slices.IndexFunc(broken, func(r store.RuleTally) bool { return r.Fails }); i >= 0 {
+		return store.TermComplianceViolation, broken[i], nil
 	}
 	// ABSENCE (terms and the recipe's rules): the source uses a concept or a
 	// declared rule whose mandated rendering for the target locale, or whose
@@ -82,36 +85,47 @@ func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtL
 		if r.DoNotTranslate {
 			msg = fmt.Sprintf("%q is to be kept as it is", r.Term)
 		}
-		return store.TermComplianceViolation, termRuleTally(r.Term, r.ConceptID, msg), nil
+		return store.TermComplianceViolation, termRuleTally(r.Term, r.ConceptID, msg, true), nil
+	}
+	if len(broken) > 0 {
+		return store.TermComplianceCompliant, broken[0], nil
 	}
 	return store.TermComplianceCompliant, store.RuleTally{}, nil
 }
 
 // termRuleTally is the rule tally of one finding of a word rule.
-func termRuleTally(term, conceptID, message string) store.RuleTally {
+func termRuleTally(term, conceptID, message string, fails bool) store.RuleTally {
 	rule := check.RuleID("terms", string(coreprofile.DimensionVocabulary))
 	return store.RuleTally{
 		Key: store.RuleTallyKey(rule, term), Rule: rule, Subject: term,
-		ConceptID: conceptID, Message: message, Fails: true, Count: 1,
+		ConceptID: conceptID, Message: message, Fails: fails, Count: 1,
 	}
 }
 
-// targetForbiddenTerm returns a forbidden or competitor term drawn from tb
-// that targetText (a translation in locale loc) contains. It runs the
-// canonical terms LookupAll keyed on the target locale so a per-locale
-// terminology decision is matched in the language it governs: the same
-// oracle the concept blast radius and RV-E's presence direction use.
-func targetForbiddenTerm(ctx context.Context, tb terms.Terminology, targetText string, loc model.LocaleID) (terms.TermMatch, bool, error) {
+// targetForbiddenTerms returns the rule tally of each forbidden or competitor
+// term drawn from tb that targetText (a translation in locale loc) contains. A
+// term of an advisory concept does not fail. It runs the canonical terms
+// LookupAll keyed on the target locale so a per-locale terminology decision is
+// matched in the language it governs: the same oracle the concept blast radius
+// and RV-E's presence direction use.
+func targetForbiddenTerms(ctx context.Context, tb terms.Terminology, targetText string, loc model.LocaleID) ([]store.RuleTally, error) {
 	matches, err := tb.LookupAll(ctx, targetText, terms.LookupOptions{SourceLocale: loc})
 	if err != nil {
-		return terms.TermMatch{}, false, fmt.Errorf("look up the terms in a translation: %w", err)
+		return nil, fmt.Errorf("look up the terms in a translation: %w", err)
 	}
+	var out []store.RuleTally
 	for _, m := range matches {
-		if m.Term.Status == model.TermForbidden || m.Term.CompetitorTerm {
-			return m, true, nil
+		if m.Term.Status != model.TermForbidden && !m.Term.CompetitorTerm {
+			continue
 		}
+		// The next draft reads this, so it has the word to write as well.
+		msg := fmt.Sprintf("%q is not to be used in %s", m.Term.Text, loc)
+		if use := terms.Replacement(m.Concept, m.Term); use != "" {
+			msg += fmt.Sprintf("; use %q", use)
+		}
+		out = append(out, termRuleTally(m.Term.Text, m.Concept.ID, msg, !m.Concept.Advisory))
 	}
-	return terms.TermMatch{}, false, nil
+	return out, nil
 }
 
 // MandatedTermRules are the rules a translation into tgtLoc must render: those

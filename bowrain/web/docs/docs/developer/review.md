@@ -184,6 +184,8 @@ the source and target pair, rejection, language limits and self-review.
 The translation deck groups pending blocks for one stream and language.
 `core/store/reviewdeck.go` defines the facts and query. SQL orders and
 counts the groups before the server loads full blocks for a page.
+A translation that breaks only a rule that reports is in the group to read
+closer, and the notes of its card contain the message of that rule.
 `server/handlers_review_context.go` assembles the context of a single
 block and locale, including neighbours in document order, term matches,
 earlier wording and checks. Missing material can appear as a note.

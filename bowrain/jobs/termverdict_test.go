@@ -48,6 +48,77 @@ func TestBlockTermVerdict_SaysWhatToWrite(t *testing.T) {
 	}
 }
 
+// A translation breaks the terms at its point where it breaks a rule that fails.
+// A rule that only reports, an advisory concept or a voice rule that no person
+// marked failing, is in the tally and leaves the translation compliant, as in
+// `kapi check`. A rule that fails comes before one that reports.
+func TestBlockTermVerdict_ARuleThatOnlyReports(t *testing.T) {
+	avoid := func(id, text string, advisory bool) termtypes.Concept {
+		return termtypes.Concept{ID: id, Advisory: advisory, Terms: []termtypes.Term{{Text: text, Locale: "nb", Status: model.TermForbidden}}}
+	}
+	rival := termtypes.Concept{ID: "c-rival", Advisory: true, Terms: []termtypes.Term{{Text: "Globex", Locale: "nb", CompetitorTerm: true}}}
+	chip := termtypes.Concept{ID: "c-chip", Terms: []termtypes.Term{
+		{Text: "chip", Locale: "en", Status: model.TermPreferred}, {Text: "brikke", Locale: "nb", Status: model.TermPreferred},
+	}}
+	advisoryChip := chip
+	advisoryChip.Advisory = true
+	pattern := func(fails bool) *coreprofile.VoiceProfile {
+		return &coreprofile.VoiceProfile{ID: "v", Name: "V", Style: coreprofile.StyleRules{
+			ProhibitedPatterns: []coreprofile.Pattern{{Regex: "dings", Fails: fails}},
+		}}
+	}
+	carried := (&coreprofile.VoiceProfile{ID: "v", Name: "V"}).Carry("voice file", []coreprofile.TermRule{{Term: "dings", Advisory: true}})
+	tests := []struct {
+		name     string
+		concepts []termtypes.Concept
+		voice    *coreprofile.VoiceProfile
+		target   string
+		subject  string
+		fails    bool
+	}{
+		{"a forbidden word", []termtypes.Concept{avoid("c-dings", "dings", false)}, nil, "Nøkkelen er en dings.", "dings", true},
+		{"an advisory word", []termtypes.Concept{avoid("c-dings", "dings", true)}, nil, "Nøkkelen er en dings.", "dings", false},
+		{"an advisory name of a rival", []termtypes.Concept{rival}, nil, "Nøkkelen er fra Globex.", "Globex", false},
+		{"a voice rule that reports", nil, pattern(false), "Nøkkelen er en dings.", "dings", false},
+		{"a voice rule that fails", nil, pattern(true), "Nøkkelen er en dings.", "dings", true},
+		{"an advisory word of a voice file", nil, carried, "Nøkkelen er en dings.", "dings", false},
+		{"an advisory word before a forbidden one", []termtypes.Concept{avoid("c-dings", "dings", true), avoid("c-greie", "greie", false)}, nil, "En dings er en greie.", "greie", true},
+		{"an advisory word and a voice rule that fails", []termtypes.Concept{avoid("c-greie", "greie", true)}, pattern(true), "En greie er en dings.", "dings", true},
+		{"an advisory word and a missing term", []termtypes.Concept{avoid("c-dings", "dings", true), chip}, nil, "Nøkkelen er en dings.", "chip", true},
+		{"a missing term of an advisory concept", []termtypes.Concept{advisoryChip}, nil, "Nøkkelen er en ting.", "chip", true},
+		{"nothing to report", []termtypes.Concept{avoid("c-dings", "dings", true)}, nil, "Nøkkelen er en brikke.", "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var tb fwterms.Terminology
+			if len(tc.concepts) > 0 {
+				mem := fwterms.NewInMemoryStore()
+				for _, c := range tc.concepts {
+					require.NoError(t, mem.AddConcept(t.Context(), c))
+				}
+				tb = mem
+			}
+			b := model.NewBlock("b1", "The key is a chip.")
+			b.Translatable = true
+			b.SetTargetText("nb", tc.target)
+
+			got, tally, err := BlockTermVerdict(t.Context(), b, "en", "nb", tb, tc.voice, nil)
+			require.NoError(t, err)
+			want := store.TermComplianceCompliant
+			if tc.fails {
+				want = store.TermComplianceViolation
+			}
+			assert.Equal(t, want, got)
+			assert.Equal(t, tc.subject, tally.Subject)
+			assert.Equal(t, tc.fails, tally.Fails)
+			assert.Equal(t, tc.subject != "", tally.Count == 1)
+
+			failing := CheckAtPoint(t.Context(), b, PointChecks{SourceLocale: "en", TargetLocale: "nb", Terms: tb, Voice: tc.voice}).Failing
+			assert.Equal(t, tc.fails, failing != "", "the check at the point: %q", failing)
+		})
+	}
+}
+
 // brokenTerms is a terms store whose reads fail.
 type brokenTerms struct{ *fwterms.InMemoryStore }
 

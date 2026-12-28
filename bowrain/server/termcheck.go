@@ -33,7 +33,8 @@ import (
 
 //   - PRESENCE: the target contains a forbidden or competitor term, from the
 //     terms store (LookupAll, the matcher the blast radius uses) and from the
-//     voice profile's own rules (core/profile.Findings).
+//     voice profile's own rules (core/profile.Findings). A rule that only
+//     reports, as an advisory one does, makes no violation.
 //   - ABSENCE: the source uses a concept that mandates a rendering for the
 //     target locale and the target omits it, or a do-not-translate term is not
 //     kept verbatim. coretools.TermCheckRunViolations decides both, as the
@@ -46,7 +47,7 @@ import (
 
 // blockTermCompliance is the terminology verdict for a block's committed target
 // for tgtLoc. The target is a violation when it USES a forbidden or competitor
-// term (presence) or OMITS every rendering its source concept accepts
+// term whose rule fails (presence) or OMITS every rendering its source concept accepts
 // (absence, determined as term-check determines it), and compliant when it was
 // checked and does neither. The ship-state pass, the compliant rate, the review
 // queue, bulk approve-passing and the concept re-check all call it.
@@ -154,7 +155,7 @@ func newTermGate(srcLoc model.LocaleID, snap termSnapshot) *termGate {
 // means for the terminology is carried by its marker in the fingerprint
 // (gateVoices.fingerprint) and not by this number, so the places without one
 // keep their verdicts.
-const shipGateAlgorithm = "5"
+const shipGateAlgorithm = "6"
 
 // fingerprint names the governance in force for one collection's content ("" is
 // a collection that binds no voice of its own) in a set of target locales: the
@@ -279,20 +280,28 @@ func (g *termGate) voiceShown(block *model.Block, item string, loc model.LocaleI
 // terms snapshot takes part only for a locale it governs, the recipe's term
 // rules for the locale always, and a nil gate governs nothing.
 func (g *termGate) compliance(ctx context.Context, block *model.Block, item string, tgtLoc model.LocaleID) store.TermCompliance {
+	c, _ := g.termVerdict(ctx, block, item, tgtLoc)
+	return c
+}
+
+// termVerdict is compliance with the rule behind it: the one a violation broke,
+// or one that the translation breaks and that only reports. The rule is zero
+// where there is none.
+func (g *termGate) termVerdict(ctx context.Context, block *model.Block, item string, tgtLoc model.LocaleID) (store.TermCompliance, store.RuleTally) {
 	if g == nil {
-		return store.TermComplianceNotGoverned
+		return store.TermComplianceNotGoverned, store.RuleTally{}
 	}
 	var tb terms.Terminology
 	if g.snapshotGoverns(tgtLoc) {
 		tb = g.tb
 	}
 	voice := g.voiceFor(item, tgtLoc)
-	c, _, _ := jobs.BlockTermVerdictUnder(ctx, block, g.srcLoc, tgtLoc, tb, voice.profile, g.mandatedRules(tgtLoc))
+	c, rule, _ := jobs.BlockTermVerdictUnder(ctx, block, g.srcLoc, tgtLoc, tb, voice.profile, g.mandatedRules(tgtLoc))
 	if voice.unusable && c != store.TermComplianceViolation {
 		// The voice may hold word rules, and nothing could read them.
-		return store.TermComplianceUnchecked
+		return store.TermComplianceUnchecked, rule
 	}
-	return c
+	return c, rule
 }
 
 // mandatedRules are the rules a translation into tgtLoc must render: those the
