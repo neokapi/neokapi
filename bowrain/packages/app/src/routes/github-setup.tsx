@@ -27,6 +27,7 @@ import {
 } from "@neokapi/ui";
 import { projectsQueryOptions, workspacesQueryOptions } from "../queries";
 import { importPhaseFromStatus } from "./import-phase";
+import { FirstImportQuestion } from "./workspace/first-import";
 import { inProject } from "./project-scope";
 import { coerceInstallationId } from "./installation-id";
 import { GITHUB_LINK_STATE_PREFIX, GitHubAccountLinkReturn } from "./github-account-link";
@@ -127,16 +128,16 @@ function newProjectData(name: string): ProjectFormData {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <PageContainer width="narrow" className="pt-12">
-      <Card className="p-8">
+      <Card className="p-5 sm:p-8">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
             <GitPullRequest className="h-5 w-5 text-primary" />
           </div>
           <div>
             <h1 className="text-xl font-semibold leading-tight">Connect your repositories</h1>
             <p className="text-sm text-muted-foreground">
-              Translations come back as one pull request the loop keeps up to date, with no CI and
-              no tokens.
+              Bowrain sends translations back as one pull request, and updates it when something
+              changes.
             </p>
           </div>
         </div>
@@ -638,6 +639,7 @@ function InstallationSetup() {
             key={repo.full_name}
             repo={repo}
             workspaceSlug={activeSlug}
+            role={activeWorkspace?.role}
             installationId={installationId}
             projects={projectList}
             autoExpand={unboundCount === 1}
@@ -732,6 +734,7 @@ function detectionConclusion(d: RepoDetection): string {
 function RepoRow({
   repo,
   workspaceSlug,
+  role,
   installationId,
   projects,
   autoExpand,
@@ -743,6 +746,8 @@ function RepoRow({
 }: {
   repo: InstallationRepo;
   workspaceSlug: string;
+  /** The reader's role in the workspace. */
+  role?: string;
   installationId: string;
   projects: { id: string; name: string }[];
   /** Open the detection panel without a click (the single-repo first-run path). */
@@ -1071,6 +1076,15 @@ function RepoRow({
         >
           Taking longer than expected. Large repositories can take a few minutes.
         </p>
+      )}
+
+      {importing && importPhase === "ready" && (
+        <FirstImportQuestion
+          ws={workspaceSlug}
+          projectId={importing.projectId}
+          role={role}
+          files={importStatus.data?.filesNotTranslated ?? 0}
+        />
       )}
 
       {importPhase === "failed" && (

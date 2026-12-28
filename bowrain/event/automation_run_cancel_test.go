@@ -193,6 +193,7 @@ func TestCancelRun_CancelsTheExtractionJobsItsStepsQueued(t *testing.T) {
 
 	require.NoError(t, rm.CancelRun(t.Context(), run.ID, "cancelled by user"))
 	assert.Equal(t, []string{"ext-1", "ext-2"}, extractions.cancelled())
+	assert.Equal(t, []string{step.ID, step.ID}, extractions.steps, "the store needs the step to leave a job that a newer run has")
 	assert.Empty(t, translations.cancelled(), "an extraction id reached the translation queue")
 }
 
@@ -232,14 +233,16 @@ func TestCancelRun_SendsEachStepsJobsToItsOwnQueue(t *testing.T) {
 // recordingExtractionCanceller records the extraction jobs a cancellation
 // reached.
 type recordingExtractionCanceller struct {
-	mu   sync.Mutex
-	seen []string
+	mu    sync.Mutex
+	seen  []string
+	steps []string
 }
 
-func (r *recordingExtractionCanceller) CancelExtractionJob(_ context.Context, id, _ string) (bool, error) {
+func (r *recordingExtractionCanceller) CancelExtractionJob(_ context.Context, id, stepID, _ string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.seen = append(r.seen, id)
+	r.steps = append(r.steps, stepID)
 	return true, nil
 }
 

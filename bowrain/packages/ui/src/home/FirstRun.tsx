@@ -78,7 +78,7 @@ export function FirstRun({
         <Card className="flex min-h-[300px] flex-col">
           <CardContent className="flex flex-1 flex-col px-6 py-6">
             <div className="mb-3 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                 <FolderOpen className="h-5 w-5 text-primary" />
               </div>
               <h3 className="text-base font-semibold">Create or import a project</h3>
@@ -126,7 +126,7 @@ export function FirstRun({
         <Card className="flex min-h-[300px] flex-col">
           <CardContent className="flex flex-1 flex-col px-6 py-6">
             <div className="mb-3 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                 <UserPlus className="h-5 w-5 text-primary" />
               </div>
               <h3 className="text-base font-semibold">Invite your team</h3>

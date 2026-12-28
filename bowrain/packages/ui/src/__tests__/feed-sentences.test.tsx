@@ -48,6 +48,23 @@ describe("feed sentences", () => {
     ).toBe("Ada rejected 2 translations in Norwegian Bokmål");
   });
 
+  it("words a run beside the files of a first import by what it drafted", () => {
+    const said = (over: Partial<FeedEntry>) =>
+      entrySentence(
+        entry({
+          kind: "convergence_activity",
+          state: "parked",
+          stall_reason: "first_import",
+          ...over,
+        }),
+        "en",
+      );
+    expect(said({ locales: ["fr", "de"], counts: { produced: 6 } })).toBe(
+      "Ada drafted 6 translations in 2 languages",
+    );
+    expect(said({})).toBe("Ada left out the files of the first import");
+  });
+
   it("calls a test language that, as the sentence needs it", () => {
     const said = (over: Partial<FeedEntry>) => entrySentence(entry(over), "en");
     expect(said({ kind: "review_summary", locales: ["qps"], counts: { approved: 2 } })).toBe(

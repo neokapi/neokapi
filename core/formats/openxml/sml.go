@@ -1063,8 +1063,9 @@ const cellPhoneticProp = "openxml:sml-phonetic"
 // belongs to none of them.
 //
 // The reader stores this only where it differs from what the writer would
-// produce, so an ordinary workbook carries nothing extra, and the writer
-// replays it only for content nothing has changed. See smlSourceContent.
+// produce, so an ordinary workbook carries nothing extra. The writer replays
+// it for content nothing has changed (smlSourceContent), and writes an edit of
+// the source into it (smlEditedSource). A translation is rendered.
 const cellSourceProp = "openxml:sml-source"
 
 // smlSourceForm returns the CT_Rst content to keep on a block, or "" when the

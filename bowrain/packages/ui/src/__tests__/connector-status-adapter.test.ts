@@ -96,6 +96,25 @@ describe("getConnectorStatus", () => {
     expect(status.wordCount).toBe(340);
     expect(status.errors).toEqual([]);
     expect(status.filesNotRead).toBeUndefined();
+    expect(status.filesNotTranslated).toBeUndefined();
+  });
+
+  it("maps the files of a first import that wait, and starts their translation", async () => {
+    mockFetch({ connector_id: "conn-1", last_sync: "", errors: null, files_not_translated: 512 });
+    expect((await adapter().getConnectorStatus("acme", "conn-1")).filesNotTranslated).toBe(512);
+
+    const address = "http://server/api/v1/acme/proj-1/convergence/first-import";
+    let fetchMock = mockFetch({ files: 512, files_to_read: 500 });
+    expect(await adapter().getFirstImport("acme", "proj-1")).toEqual({
+      files: 512,
+      files_to_read: 500,
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe(address);
+
+    fetchMock = mockFetch({ files: 512, files_read: 500 }, 202);
+    await adapter().translateFirstImport("acme", "proj-1");
+    expect(fetchMock.mock.calls[0][0]).toBe(address);
+    expect(fetchMock.mock.calls[0][1].method).toBe("POST");
   });
 
   it("maps the files its syncs left unread, and starts them", async () => {

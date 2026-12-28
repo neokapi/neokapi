@@ -146,6 +146,8 @@ import type {
   ConvergenceRun,
   ConvergenceStream,
   StoppedDrafting,
+  FirstImport,
+  FirstImportStarted,
   TryAgainResult,
   RecheckResult,
   OlderPrompt,
@@ -344,6 +346,7 @@ interface ConnectorSyncStatusDTO {
 interface ConnectorStatusResponseDTO extends ConnectorSyncStatusDTO {
   last_delivery?: ConnectorLastDeliveryDTO;
   files_not_read?: number;
+  files_not_translated?: number;
 }
 
 /** The wire shape of `store.ConnectorLastDelivery`. */
@@ -375,6 +378,7 @@ function connectorSyncStatus(dto: ConnectorStatusResponseDTO): ConnectorSyncStat
       leftOutPaths: dto.last_delivery.left_out_paths,
     },
     filesNotRead: dto.files_not_read,
+    filesNotTranslated: dto.files_not_translated,
   };
 }
 
@@ -1462,6 +1466,22 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON(
       `/api/v1/${workspaceSlug}/${encodeURIComponent(projectId)}/extraction/read`,
       { method: "POST", body: JSON.stringify({ connector_id: connectorId, files }) },
+    );
+  }
+
+  async getFirstImport(workspaceSlug: string, projectId: string): Promise<FirstImport> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/${encodeURIComponent(projectId)}/convergence/first-import`,
+    );
+  }
+
+  async translateFirstImport(
+    workspaceSlug: string,
+    projectId: string,
+  ): Promise<FirstImportStarted> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/${encodeURIComponent(projectId)}/convergence/first-import`,
+      { method: "POST" },
     );
   }
 

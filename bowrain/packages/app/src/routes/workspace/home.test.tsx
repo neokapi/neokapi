@@ -90,6 +90,9 @@ function open(
     older = { count: 0 },
     stream = { state: "behind", work: {} },
     estimate = {},
+    purchasable = true,
+    connectors = [],
+    firstImport = { files: 512, files_to_read: 0 },
   }: {
     role?: string;
     may?: PermissionName[];
@@ -100,6 +103,9 @@ function open(
     older?: object;
     stream?: object;
     estimate?: object;
+    purchasable?: boolean;
+    connectors?: object[];
+    firstImport?: object;
   } = {},
 ) {
   const asked: string[] = [];
@@ -120,6 +126,18 @@ function open(
     if (path.includes("/dashboard/")) return Response.json(stats);
     if (path.endsWith("/convergence/older-prompt")) return Response.json(older);
     if (path.endsWith("/convergence/estimate")) return Response.json(estimate);
+    if (path.endsWith("/convergence/first-import")) return Response.json(firstImport);
+    if (path.endsWith("/billing/plans")) {
+      return Response.json({ plans: [], credit_pack: { credits: 1, purchasable } });
+    }
+    if (path.endsWith("/connectors")) return Response.json(connectors);
+    if (path.endsWith("/connectors/status")) {
+      const status = { last_sync: "2026-12-28T10:00:00Z", errors: [], files_not_read: 512 };
+      return Response.json({
+        statuses: Object.fromEntries(connectors.map((c) => [(c as { id: string }).id, status])),
+        unknown: [],
+      });
+    }
     if (path.includes("/convergence/streams/")) {
       return Response.json({ project_id: "p1", stream: "main", ...stream });
     }
@@ -289,7 +307,9 @@ describe("work that stands still", () => {
     open("/acme", { role: "owner", stopped: credits });
     expect(await screen.findByText("AI drafting is paused")).toBeInTheDocument();
     expect(screen.getByText("No AI credits left · Travel, Shop")).toBeInTheDocument();
-    expect(href(screen.getByRole("link", { name: "Buy credits" }))).toBe("/acme/settings/billing");
+    expect(href(await screen.findByRole("link", { name: "Buy credits" }))).toBe(
+      "/acme/settings/billing",
+    );
     // It stands beside the count, and never in it.
     expect(await screen.findByText("Review 19")).toBeInTheDocument();
     expect(within(await needsYou()).getByText("19")).toBeInTheDocument();
@@ -338,6 +358,68 @@ describe("work that stands still", () => {
     await waitFor(() => expect(asked.some((a) => a.includes("/drafting"))).toBe(true));
     await screen.findByText("Review 19");
     expect(screen.queryByText("Drafting waits for the source text")).toBeNull();
+  });
+
+  const waiting = paused("first_import", { files: 512, languages: 3, may_translate: true });
+
+  it("asks about a first import, and starts its translation once", async () => {
+    const { asked } = open("/acme", {
+      stopped: [waiting],
+      estimate: {
+        locales: [{ locale: "de" }, { locale: "nb" }],
+        source: { total: 30, ready: 30, held: 0 },
+        totals: { pending: 60, via_memory: 0, via_ai: 60, token_estimate: 5000 },
+      },
+    });
+    const title = await screen.findByText("First import not translated");
+    expect(title.closest("li")).toHaveTextContent("Travel · 512 files · 3 languages");
+    expect(asked.some((a) => a.includes("/convergence/"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Translate now" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("Texts to translate");
+    expect([...dialog.querySelectorAll("dl > div")].map((line) => line.textContent)).toEqual([
+      "Files512",
+      "Texts to translateIn 2 languages60",
+    ]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Later" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(asked.some((a) => a.startsWith("POST"))).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Translate now" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Translate now" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(asked.filter((a) => a.startsWith("POST"))).toEqual([
+      "POST /p1/convergence/first-import",
+    ]);
+    await waitFor(() =>
+      expect(asked.filter((a) => a.startsWith("GET /drafting")).length).toBeGreaterThan(1),
+    );
+  });
+
+  it("asks once in the picked project, where the answer starts the reading too", async () => {
+    const connectors = [
+      { id: "c1", connector_type: "forge", name: "acme/site", config: { project_id: "p1" } },
+    ];
+    const may: PermissionName[] = ["view_content", "translate", "manage_project"];
+    open("/acme?project=p1", { may, connectors, stopped: [waiting] });
+    const title = await screen.findByText("First import not translated");
+    expect(title.closest("li")).toHaveTextContent(/^First import not translated512 files · 3/);
+    expect(await screen.findByText("10 texts to draft")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run now" })).toBeNull();
+    expect(screen.queryByTestId("files-not-read")).toBeNull();
+    cleanup();
+    open("/acme?project=p1", { may, connectors });
+    expect(await screen.findByTestId("files-not-read")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Run now" })).toBeInTheDocument();
+  });
+
+  it("shows no first import to somebody who may not translate", async () => {
+    const { asked } = open("/acme", { stopped: [{ ...waiting, may_translate: false }] });
+    await waitFor(() => expect(asked.some((a) => a.includes("/drafting"))).toBe(true));
+    await screen.findByText("Review 19");
+    expect(screen.queryByText("First import not translated")).toBeNull();
   });
 
   const older = { count: 420, credits: 9000, policy: "ask", retranslating: false };
@@ -405,18 +487,20 @@ describe("the drafting of a project", () => {
 
   it("says what a run costs before somebody starts it", async () => {
     const { asked } = open("/acme?project=p1", {
-      role: "admin",
+      role: "owner",
       may: ["view_content", "translate"],
       estimate,
     });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText("Texts to draft");
+    expect(href(await within(dialog).findByRole("link", { name: "Buy credits" }))).toBe(
+      "/acme/settings/billing?project=p1",
+    );
     expect([...dialog.querySelectorAll("dl > div")].map((line) => line.textContent)).toEqual([
       "Texts to draft28",
       "From content memory8",
       "With AIAbout 5,000 credits20",
-      "Your creditsEnough for about 5 texts AI settings1,200",
+      "Your creditsEnough for about 5 texts Buy credits1,200",
       "Source texts not ready yetCorrect or approve it in kapi, then push.2",
     ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Run now" }));
@@ -436,10 +520,35 @@ describe("the drafting of a project", () => {
         role,
         may: ["view_content", "translate"],
         estimate: { ...estimate, credits },
+        purchasable: false,
       });
       fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
       const line = (await screen.findByText("Your credits")).closest("div");
-      expect(line?.textContent).toBe(`Your credits${text}0`);
+      await waitFor(() => expect(line?.textContent).toBe(`Your credits${text}0`));
+    },
+  );
+
+  it.each([
+    [0, 0, false],
+    [0, 8, true],
+    [1200, 0, true],
+  ])(
+    "starts a run only if it drafts something: %i credits, %i texts from content memory",
+    async (balance, via_memory, starts) => {
+      open("/acme?project=p1", {
+        may: ["view_content", "translate"],
+        estimate: {
+          ...estimate,
+          totals: { ...estimate.totals, pending: 20 + via_memory, via_memory },
+          credits: { ...estimate.credits, balance },
+        },
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText("Your credits");
+      const button = within(dialog).getByRole("button", { name: "Run now" });
+      if (starts) expect(button).toBeEnabled();
+      else expect(button).toBeDisabled();
     },
   );
 
@@ -469,6 +578,20 @@ describe("the drafting of a project", () => {
     );
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Run now" })).toBeDisabled();
+  });
+
+  it("offers an AI key where the server sells no credits", async () => {
+    open("/acme?project=p1", {
+      role: "owner",
+      may: ["view_content", "translate"],
+      estimate,
+      purchasable: false,
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    expect(href(await screen.findByRole("link", { name: "AI settings" }))).toBe(
+      "/acme/settings/connections",
+    );
+    expect(screen.queryByRole("link", { name: "Buy credits" })).toBeNull();
   });
 
   it("shows no balance for a workspace without a credit limit", async () => {

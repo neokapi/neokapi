@@ -33,6 +33,12 @@ func (s *PostgresStore) EachOriginal(ctx context.Context, query platstore.Origin
 	defer observe.StartSpan(ctx, "db.query", "store.EachOriginal")()
 
 	languages, all := query.LanguageKeys()
+	args := []any{query.ProjectID, storeutil.DefaultStream(query.Stream), languages, all, storeutil.WhiteSpace}
+	items := ""
+	if query.Items != nil {
+		items = ` AND b.item_name = ANY($6)`
+		args = append(args, query.Items)
+	}
 	return storage.WholeSetRead(ctx, s.db.DB, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx,
 			`SELECT `+storedBlockColumns+`,
@@ -58,8 +64,7 @@ func (s *PostgresStore) EachOriginal(ctx context.Context, query platstore.Origin
 			 LEFT JOIN (
 				SELECT a.block_id, jsonb_object_agg(a.kind, a.payload::text) AS annotations FROM annotations a
 				WHERE a.project_id = $1 AND a.stream = $2 GROUP BY a.block_id) n ON n.block_id = b.id
-			 WHERE b.project_id = $1 AND b.stream = $2 AND b.translatable`,
-			query.ProjectID, storeutil.DefaultStream(query.Stream), languages, all, storeutil.WhiteSpace)
+			 WHERE b.project_id = $1 AND b.stream = $2 AND b.translatable`+items, args...)
 		if err != nil {
 			return fmt.Errorf("read originals: %w", err)
 		}

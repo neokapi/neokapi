@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/check"
@@ -20,12 +21,12 @@ import (
 )
 
 // settleReadStore is a PostgreSQL content store that records which blocks are
-// read in full, with a step to run just before and just after the originals are
-// read.
+// read in full and the item of each original read, with a step to run just
+// before and just after the originals are read.
 type settleReadStore struct {
 	*bstore.PostgresStore
-	full          []string
-	before, after func()
+	full, originals []string
+	before, after   func()
 }
 
 func (s *settleReadStore) GetBlocks(ctx context.Context, q platstore.BlockQuery) ([]*venue.StoredBlock, error) {
@@ -40,7 +41,10 @@ func (s *settleReadStore) EachOriginal(ctx context.Context, q platstore.Original
 	if s.before != nil {
 		s.before()
 	}
-	err := s.PostgresStore.EachOriginal(ctx, q, fn)
+	err := s.PostgresStore.EachOriginal(ctx, q, func(sb *venue.StoredBlock, open bool) error {
+		s.originals = append(s.originals, sb.ItemName)
+		return fn(sb, open)
+	})
 	if s.after != nil {
 		s.after()
 	}
@@ -239,6 +243,94 @@ func TestSettleSource_ReadsATextInFullBeforeItWritesIt(t *testing.T) {
 	}
 	settles("two")
 	settles()
+}
+
+// A source-only document has no translation to hold, so its texts are in no
+// count and it gets no job. It is settled all the same: an approval of a text
+// ends when its wording changes, wherever the text is.
+func TestSettleSource_CountsNoTextOfASourceOnlyCollection(t *testing.T) {
+	s, cs := settleReadHarness(t)
+	ctx := t.Context()
+	settleReadProject(t, cs, "p")
+	require.NoError(t, cs.CreateCollection(ctx, &platstore.Collection{ID: "notes", ProjectID: "p", Name: "notes", Kind: platstore.CollectionUploaded,
+		ConnectorConfig: map[string]string{platstore.CollectionConfigSourceOnly: "true"}}))
+	store := func(item, collection string, texts map[string]string) {
+		require.NoError(t, cs.StoreItem(ctx, "p", "main", &platstore.Item{Name: item, Format: "json", CollectionID: collection}))
+		var blocks []*model.Block
+		for id, text := range texts {
+			blocks = append(blocks, translatedBlock(id, text))
+		}
+		require.NoError(t, cs.StoreBlocksForItem(ctx, "p", "main", item, blocks))
+	}
+	store("app.json", "", map[string]string{"open": "Open the page.", "blank": " "})
+	store("notes.json", "notes", map[string]string{"approved": "Print the page.", "forbidden": "Open the account page.", "empty": " "})
+	edit := func(change func(b *model.Block)) {
+		blocks, err := cs.PostgresStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: "p", Stream: "main"})
+		require.NoError(t, err)
+		for _, sb := range blocks {
+			if sb.SourceID == "approved" {
+				change(sb.Block)
+				require.NoError(t, cs.StoreBlocks(ctx, "p", "main", []*model.Block{sb.Block}))
+			}
+		}
+	}
+	status := func() model.SourceStatus { return sourceStatusOf(storedBySourceID(t, cs, "p")["notes.json/approved"]) }
+
+	want := settleResult{Settled: 1, BlockedOnSource: 1, Total: 2, Level: model.TranslateAfterWritten}
+	res, err := s.convergence.settleSource(ctx, "p", "main")
+	require.NoError(t, err)
+	assert.Equal(t, want, res)
+	assert.True(t, storedBySourceID(t, cs, "p")["notes.json/forbidden"].SourceFailing())
+	proj, err := cs.GetProject(ctx, "p")
+	require.NoError(t, err)
+	est, err := jobs.EstimateConvergence(ctx, cs, nil, nil, s.sourceRules(proj), proj, "main")
+	require.NoError(t, err)
+	assert.Equal(t, jobs.SourceReadiness{Gate: model.TranslateAfterWritten, Total: 2, Ready: 1, Held: 1}, est.Source, "the run holds what the estimate said")
+
+	want.Settled = 0
+	for name, settle := range map[string]func() (settleResult, error){
+		"the stream": func() (settleResult, error) { return s.convergence.settleSource(ctx, "p", "main") },
+		"its items": func() (settleResult, error) {
+			return s.convergence.settleItems(ctx, "p", "main", []string{"app.json", "notes.json"})
+		},
+		"once again": func() (settleResult, error) { return s.convergence.settleSource(ctx, "p", "main") },
+	} {
+		edit(func(b *model.Block) { setSourceStatus(b, model.SourceStatusEstablished) })
+		require.Equal(t, model.SourceStatusEstablished, status(), name)
+		edit(func(b *model.Block) { b.SetSourceText("Print this page, " + name) })
+		res, err := settle()
+		require.NoError(t, err)
+		assert.Equal(t, want, res, name)
+		assert.Equal(t, model.SourceStatusWritten, status(), name)
+	}
+}
+
+// The gate reads the originals of the items it is asked about, and none of
+// their translations.
+func TestGateItemsBySource_ReadsTheOriginalsOfTheseItems(t *testing.T) {
+	s, cs := settleReadHarness(t)
+	ctx := t.Context()
+	settleReadProject(t, cs, "p")
+	for item, texts := range map[string][]string{
+		"blank.json": {" ", "  "}, "mixed.json": {" ", "Open the page."}, "ready.json": {"Close the page."}, "other.json": {"Print the page."}, "none.json": nil,
+	} {
+		require.NoError(t, cs.StoreItem(ctx, "p", "main", &platstore.Item{Name: item, Format: "json"}))
+		var blocks []*model.Block
+		for i, text := range texts {
+			blocks = append(blocks, translatedBlock(fmt.Sprintf("t%d", i), text))
+		}
+		require.NoError(t, cs.StoreBlocksForItem(ctx, "p", "main", item, blocks))
+	}
+	_, err := s.convergence.settleSource(ctx, "p", "main")
+	require.NoError(t, err)
+
+	cs.full, cs.originals = nil, nil
+	ready, held, err := s.convergence.gateItemsBySource(ctx, "p", "main", []string{"ready.json", "blank.json", "none.json", "mixed.json"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ready.json", "none.json", "mixed.json"}, ready)
+	assert.Equal(t, []string{"blank.json"}, held)
+	assert.Empty(t, cs.full)
+	assert.ElementsMatch(t, []string{"blank.json", "blank.json", "mixed.json", "mixed.json", "ready.json"}, cs.originals)
 }
 
 // Texts change between the read of the originals and the read in full. Each is

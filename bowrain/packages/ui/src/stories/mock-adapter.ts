@@ -1854,6 +1854,8 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       files,
       files_not_read: 0,
     }),
+    getFirstImport: async () => ({ files: 0, files_to_read: 0 }),
+    translateFirstImport: async () => ({ files: 0, files_read: 0 }),
     getConnectorStatus: async (_ws, connectorId) => ({
       connectorId,
       lastSync: "",

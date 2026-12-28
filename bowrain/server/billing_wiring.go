@@ -49,7 +49,8 @@ func (s *Server) applyWorkspacePlan() error {
 	return nil
 }
 
-// ownerEmailResolver resolves the workspace owner's email for billing notifications.
+// ownerEmailResolver returns the owner of a workspace, for emails about billing and for
+// the pages of ctrl.
 type ownerEmailResolver struct {
 	authStore auth.AuthStore
 }

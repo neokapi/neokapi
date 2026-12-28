@@ -83,6 +83,10 @@ type viewWork struct {
 	owed        map[string]map[string]bool
 	unnamed     bool
 
+	// waiting says the last derive left out the files of a first import
+	// (convergence_first_import.go).
+	waiting bool
+
 	// What the view did, for the stream's activity
 	// (convergence_activity.go).
 	act viewActivity
@@ -307,6 +311,27 @@ func (vw *viewWork) namesOwed() bool {
 	vw.mu.Lock()
 	defer vw.mu.Unlock()
 	return vw.derived && !vw.unnamed
+}
+
+// leaveOut records whether a derive left out the files of a first import.
+func (vw *viewWork) leaveOut(waiting bool) {
+	if vw == nil {
+		return
+	}
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	vw.waiting = waiting
+}
+
+// leftOut reports whether the view's last derive left out the files of a first
+// import.
+func (vw *viewWork) leftOut() bool {
+	if vw == nil {
+		return false
+	}
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	return vw.waiting
 }
 
 // derivedAs records a derive's answer: the languages it answered for, whether

@@ -1,9 +1,10 @@
 // The review deck for one language. It opens on cards: a stack swiped or
 // tapped to decide, one at a time, each showing the source, the translation
 // or both as the person chose (lib/reading.ts). A wide window has the text in
-// its document beside the card. Pages is the other view:
-// each component and each document with its waiting translations, reviewed
-// together in place (page.tsx). A decision waits on the device for a few seconds
+// its document beside the card. Pages is the other view: each component and
+// each document with its waiting translations, reviewed together in place. A
+// page opens beside the list in a wide window, and over it in a narrow one
+// (page.tsx). A decision waits on the device for a few seconds
 // under an Undo bar, then goes to the offline queue and is sent in order.
 // Undo takes back the last one and the card comes back from the side it left
 // by; Reviewed lists every decision made here, each with its own Undo. Opened from a language's collections, the deck holds one
@@ -12,6 +13,7 @@ import type {
   CoAuthored,
   DeckCard,
   DeckCollection,
+  DeckPage,
   FixReason,
   Project,
   ProjectScope,
@@ -39,6 +41,7 @@ import { ActionBar, ActionBarSpace } from "../../../components/ActionBar";
 import { ContextSheet, type InContextActions } from "../../../components/ContextSheet";
 import { InContextView } from "../../../components/InContextView";
 import { Pane } from "../../../components/Pane";
+import { PageSections } from "../../../components/PageSections";
 import { PagesList } from "../../../components/PagesList";
 import { DecisionNotices } from "../../../components/DecisionNotices";
 import { DeskList } from "../../../components/DeskList";
@@ -151,12 +154,7 @@ export default function DeckScreen() {
   const [reading, setReading] = useReading("both");
   // Who wrote the translations the deck deals: the server narrows it.
   const [coauthored, setCoAuthored] = useState<CoAuthored | undefined>(undefined);
-  const openPage = (p: {
-    firstBlockId: string;
-    kind: string;
-    title: string;
-    collectionId: string;
-  }) =>
+  const pushPage = (p: DeckPage) =>
     router.push({
       pathname: "/[ws]/[project]/page",
       params: {
@@ -372,13 +370,25 @@ export default function DeckScreen() {
     loadConcept: (conceptId, signal) => client.with({ signal }).concept(scope.workspace, conceptId),
   };
 
-  // A wide window shows the card's text in its document, beside the card.
+  // A wide window has two columns: the card's text in its document beside the
+  // card, or a page beside the list of pages.
   const { width } = useWindowDimensions();
   const column = deckColumn(width);
-  const wide = isWide(width) && mode === "cards";
-  const document = wide && top ? top : null;
+  const wide = isWide(width);
+  const document = wide && mode === "cards" && top ? top : null;
+  // The page beside the list: the first one until a row is pressed. It is kept
+  // when a decision changes the list, so a page never moves while it is read.
+  // Each press counts, so the row of the page on view goes back to its start.
+  const [opened, setOpened] = useState<{ page: DeckPage; press: number } | null>(null);
+  const paged = wide && mode === "pages";
+  const firstPage = pages.data?.pages[0];
+  if (paged && !opened && firstPage) setOpened({ page: firstPage, press: 0 });
+  const page = paged ? opened : null;
+  const openPage = (p: DeckPage) =>
+    wide ? setOpened((o) => ({ page: p, press: (o?.press ?? 0) + 1 })) : pushPage(p);
   // The first load has the same two columns, so the card has its final place.
-  const split = document !== null || (wide && read === "loading");
+  const split =
+    document !== null || page !== null || (wide && mode === "cards" && read === "loading");
   // The documents of the next cards are read ahead, so a decision brings the
   // next one up at once.
   const ahead = document ? behind : NO_CARDS;
@@ -447,6 +457,20 @@ export default function DeckScreen() {
                   loadIndex={inContext.loadIndex}
                   loadConcept={inContext.loadConcept}
                 />
+              ) : page ? (
+                <PageSections
+                  key={page.press}
+                  page={page.page}
+                  scope={scope}
+                  locale={locale}
+                  load={inContext.loadContainer}
+                  onApprove={inContext.onApprove}
+                  onFix={inContext.onFix}
+                  fixing={fixing !== null}
+                  decided={inContext.decided}
+                  loadIndex={inContext.loadIndex}
+                  loadConcept={inContext.loadConcept}
+                />
               ) : (
                 <ReadNotice state="loading" shape="document" size="screen" />
               )}
@@ -488,7 +512,7 @@ export default function DeckScreen() {
                     failing check.
                   </Text>
                 ) : null}
-                <PagesList pages={pages.data} onOpen={openPage} />
+                <PagesList pages={pages.data} onOpen={openPage} beside={page?.page} />
               </View>
             ) : null}
             <View className={mode === "pages" && pages.data ? "hidden" : "flex-1"}>
@@ -648,8 +672,9 @@ export default function DeckScreen() {
             <FixSheet
               card={fixing?.card ?? null}
               mode={fixing?.mode}
-              // Beside a document it covers the card alone, so the document stays readable.
-              column={document !== null}
+              // Beside a document it covers the card or the list alone, so the document
+              // stays readable.
+              column={document !== null || page !== null}
               loadFixes={(card, reason, ai, signal) =>
                 client.with({ signal }).fixCandidates(scope, card, { reason, ai })
               }

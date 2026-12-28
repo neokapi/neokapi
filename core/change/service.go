@@ -239,7 +239,9 @@ func (s *Service) Apply(ctx context.Context, set Set, actor Actor) (*Result, err
 	}
 
 	if set.Mode == ModePreview {
-		r.preview()
+		if err := r.preview(); err != nil {
+			return nil, err
+		}
 		return r.res, nil
 	}
 
@@ -760,7 +762,7 @@ func plural(n int, one, many string) string {
 
 // preview fills the result of a preview: every operation that would apply is
 // previewed, and each document carries the diff of what it would write.
-func (r *applyRun) preview() {
+func (r *applyRun) preview() error {
 	r.res.Status = SetPreviewed
 	for i := range r.res.Ops {
 		if st := r.res.Ops[i].Status; st == OpApplied || st == "" {
@@ -776,8 +778,18 @@ func (r *applyRun) preview() {
 		if len(docs) > 0 {
 			docs[0].Diff = staged.Diff()
 		}
+		if c, ok := staged.(ContentStaged); ok && r.set.WithContent {
+			for i := range docs {
+				content, err := c.Content(i)
+				if err != nil {
+					return fmt.Errorf("read the preview of %s: %w", p.info.Doc, err)
+				}
+				docs[i].Content = content
+			}
+		}
 		r.res.Docs = append(r.res.Docs, docs...)
 	}
+	return nil
 }
 
 // withFindings gives the first of a document's results what the commit check

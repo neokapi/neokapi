@@ -322,8 +322,15 @@ A run brings the translations of a stream up to date. `kapi up` starts one too.
 | `GET …/:id/convergence/runs/:runID/events` | Follow it as an [event stream](#event-streams) |
 | `POST …/:id/convergence/runs/:runID/cancel` | Stop it |
 | `GET …/:id/convergence/streams/:stream` | What a stream still needs, and why it waits |
+| `GET …/:id/convergence/first-import` | How many files of a [first import](/server/connectors/github#first-import) wait for their translation |
+| `POST …/:id/convergence/first-import` | Start their translation |
 
-Starting a run needs `translate`. [The server protocol wire](https://neokapi.github.io/next/contribute/implementation/server/server-wire#convergence)
+The first of these returns `files`, and `files_to_read`: the files that are read for names
+and terms with it. The second returns the `run` that takes the files, the number of
+`files` it started and `files_read`. It returns `201` when it started the run, and `200`
+with the run already going.
+
+Starting a run needs `translate`, and so does the translation of a first import. [The server protocol wire](https://neokapi.github.io/next/contribute/implementation/server/server-wire#convergence)
 lists the fields.
 
 ### Sync {#sync}
@@ -428,6 +435,8 @@ of files its syncs stored that are
 when there are none. `POST …/<project>/extraction/read` with `connector_id` and `files`, the
 highest number of files to read, starts the reading. It takes the permission `translate`
 in the project, and returns `files` started and `files_not_read` left.
+`files_not_translated` is the number of files of its first import whose translation nobody
+has [started](#runs), and is absent when there are none.
 [GitHub and GitLab](/server/connectors/github) has the delivery routes.
 
 ### Flows and automation {#flows-and-automation}
@@ -499,7 +508,7 @@ Several people can edit a concept (`PATCH …/concepts/:cid`) or a voice profile
 | `POST …/:id/review/approve-passing` | Approve every translation that passes the checks, the terms and the voice bar. `"dry_run": true` returns the counts and approves nothing |
 | `POST …/:id/blocks/:ref/bulk-review` | Record one decision on the translations of chosen blocks |
 | `POST …/:id/context/redraft` | Queue a new draft of one block in one language |
-| `GET …/drafting` | List the streams whose AI drafting is paused, each with the reason |
+| `GET …/drafting` | List the streams whose AI drafting is paused, each with the reason. `first_import` has the number of `files` and `languages`, and `may_translate` when the caller can start it |
 | `GET …/feed` | The activity in every project you may view, or in `?project_id=` |
 | `GET …/:id/feed` | The activity in one project |
 | `GET …/:id/feed/:entry/decisions` | The decisions a review entry counts |

@@ -73,6 +73,10 @@ func (s *Server) sourceRules(proj *platstore.Project) jobs.PointCheckBinding {
 // rules are read when the pass starts, so a changed rule holds or releases a
 // text in the next run that settles its item.
 //
+// The texts of a source-only collection are settled and counted nowhere: they
+// have no translation to hold. An approval of one still ends when its wording
+// changes, which is what settling does.
+//
 // One query reads the originals without their translations, a block at a time.
 // The blocks that moved are then read in full, settled again as they are by
 // then, and written: a write compares every edition of a block with the row it
@@ -108,6 +112,11 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID, s
 		return res, err
 	}
 
+	sourceOnly, err := sourceOnlyItems(ctx, s.ContentStore, projectID, stream)
+	if err != nil {
+		return res, err
+	}
+
 	// Only the names of the blocks that moved are held, never the blocks. A
 	// project of a thousand items read whole takes more memory than the server
 	// has.
@@ -116,7 +125,7 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID, s
 	err = s.ContentStore.EachOriginal(ctx, platstore.OriginalsQuery{ProjectID: projectID, Stream: stream},
 		func(sb *venue.StoredBlock, _ bool) error {
 			counted := res
-			if counted.settle(ctx, rules, sb) {
+			if counted.settle(ctx, rules, sb, sourceOnly[sb.ItemName]) {
 				moved = append(moved, movedBlock{sb.ItemName, sb.Block.ID})
 				return nil
 			}
@@ -153,7 +162,7 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID, s
 		if err != nil {
 			return res, fmt.Errorf("read the texts to settle: %w", err)
 		}
-		if err := o.settleBatch(ctx, projectID, stream, rules, blocks, &res); err != nil {
+		if err := o.settleBatch(ctx, projectID, stream, rules, sourceOnly, blocks, &res); err != nil {
 			return res, err
 		}
 	}
@@ -181,11 +190,15 @@ func (o *convergenceOrchestrator) settleItems(ctx context.Context, projectID, st
 	if err != nil {
 		return res, err
 	}
+	sourceOnly, err := sourceOnlyItems(ctx, s.ContentStore, projectID, stream)
+	if err != nil {
+		return res, err
+	}
 	for _, item := range items {
 		err := platstore.EachBlockBatch(ctx, s.ContentStore,
 			platstore.BlockQuery{ProjectID: projectID, Stream: stream, ItemName: item}, 0,
 			func(blocks []*venue.StoredBlock) error {
-				return o.settleBatch(ctx, projectID, stream, rules, blocks, &res)
+				return o.settleBatch(ctx, projectID, stream, rules, sourceOnly, blocks, &res)
 			})
 		if err != nil {
 			return res, err
@@ -194,11 +207,11 @@ func (o *convergenceOrchestrator) settleItems(ctx context.Context, projectID, st
 	return res, nil
 }
 
-// settle settles one block under rules, counts it, and reports whether the
-// block moved: its status changed, or the revision it is settled at did. An
-// unchanged block that was settled before has not moved, so a steady-state run
-// rewrites nothing.
-func (res *settleResult) settle(ctx context.Context, rules *jobs.StreamChecks, sb *venue.StoredBlock) (moved bool) {
+// settle settles one block under rules, counts it unless it is sourceOnly, and
+// reports whether the block moved: its status changed, or the revision it is
+// settled at did. An unchanged block that was settled before has not moved, so
+// a steady-state run rewrites nothing.
+func (res *settleResult) settle(ctx context.Context, rules *jobs.StreamChecks, sb *venue.StoredBlock, sourceOnly bool) (moved bool) {
 	b := sb.Block
 	// The status ladder belongs to the authoritative edition.
 	auth := b.Authoritative(model.AuthorityPolicy{})
@@ -209,12 +222,14 @@ func (res *settleResult) settle(ctx context.Context, rules *jobs.StreamChecks, s
 	rules.SettleSource(ctx, sb)
 
 	settled, _ := b.Edition(auth)
-	res.Total++
-	if settled.Status != before {
-		res.Settled++
-	}
-	if !platstore.SourceReady(res.Level, sb) {
-		res.BlockedOnSource++
+	if !sourceOnly {
+		res.Total++
+		if settled.Status != before {
+			res.Settled++
+		}
+		if !platstore.SourceReady(res.Level, sb) {
+			res.BlockedOnSource++
+		}
 	}
 	return settled.Status != before || b.SourceFailing() != beforeFailing || platstore.SettledRevision(b) != beforeRevision
 }
@@ -225,6 +240,7 @@ func (o *convergenceOrchestrator) settleBatch(
 	ctx context.Context,
 	projectID, stream string,
 	rules *jobs.StreamChecks,
+	sourceOnly map[string]bool,
 	blocks []*venue.StoredBlock,
 	res *settleResult,
 ) error {
@@ -237,7 +253,7 @@ func (o *convergenceOrchestrator) settleBatch(
 			continue
 		}
 		states[sb.Block.ID] = changes.Snapshot(sb.Block, "")
-		if res.settle(ctx, rules, sb) {
+		if res.settle(ctx, rules, sb, sourceOnly[sb.ItemName]) {
 			changed = append(changed, sb)
 		}
 	}
@@ -274,7 +290,7 @@ func (o *convergenceOrchestrator) settleBatch(
 // translatable source blocks clears the gate; an item whose blocks are all
 // below the gate is held on source. It returns the producible and the held
 // item names, in the order given. At `translate_after: none` every item is
-// producible and none is held.
+// producible and none is held. One query reads the originals of these items.
 func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, projectID, stream string, itemNames []string) (producible, blocked []string, err error) {
 	s := o.server
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
@@ -289,36 +305,18 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 	// Per-item readiness: does the item have any translatable source block whose
 	// source clears the gate? An item with no translatable blocks is treated as
 	// producible (nothing to hold: it falls through to the normal no-op path).
-	//
-	// Walked in batches: what this needs from the corpus is two booleans per
-	// ITEM, so holding the blocks themselves is the whole cost and none of the
-	// answer.
 	readyItem := map[string]bool{}
 	seenItem := map[string]bool{}
-	visit := func(blocks []*venue.StoredBlock) error {
-		for _, sb := range blocks {
-			if sb == nil || sb.Block == nil || !sb.Block.Translatable {
-				continue
-			}
-			seenItem[sb.ItemName] = true
-			if platstore.SourceReady(gate, sb) {
-				readyItem[sb.ItemName] = true
-			}
+	query := platstore.OriginalsQuery{ProjectID: projectID, Stream: runStream(stream), Items: itemNames}
+	err = s.ContentStore.EachOriginal(ctx, query, func(sb *venue.StoredBlock, _ bool) error {
+		seenItem[sb.ItemName] = true
+		if platstore.SourceReady(gate, sb) {
+			readyItem[sb.ItemName] = true
 		}
 		return nil
-	}
-	// A view that derives some items reads those items' blocks alone.
-	queries := []platstore.BlockQuery{{ProjectID: projectID, Stream: runStream(stream)}}
-	if !wholeOrNil(viewWorkFrom(ctx)) {
-		queries = queries[:0]
-		for _, name := range itemNames {
-			queries = append(queries, platstore.BlockQuery{ProjectID: projectID, Stream: runStream(stream), ItemName: name})
-		}
-	}
-	for _, q := range queries {
-		if err := platstore.EachBlockBatch(ctx, s.ContentStore, q, 0, visit); err != nil {
-			return nil, nil, fmt.Errorf("load blocks for gate: %w", err)
-		}
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the originals for the gate: %w", err)
 	}
 	for _, name := range itemNames {
 		switch {

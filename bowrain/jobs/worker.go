@@ -1168,7 +1168,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// Process blocks in progress-reporting chunks. The tool handles
 	// internal batching + concurrency; we chunk for progress updates.
 	const progressChunk = translationProgressChunk
-	totalTokensUsed := 0
 	prevUsage := translateTool.TotalUsage()
 
 	// What the chunk in hand has set aside of the workspace's quota. The
@@ -1252,7 +1251,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		if chunkTokens <= 0 {
 			chunkTokens = estimateTokens(chunk)
 		}
-		totalTokensUsed += chunkTokens
+		job.TokensUsed += chunkTokens
+		if err := deps.JobStore.AddJobTokens(ctx, job.ID, chunkTokens); err != nil {
+			slog.WarnContext(ctx, "the tokens of a job could not be recorded",
+				"job_id", job.ID, "tokens", chunkTokens, "error", err)
+		}
 
 		// Record usage per chunk so quota is updated incrementally.
 		//
@@ -1356,9 +1359,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			fmt.Sprintf("%d drafts came back in wording a reviewer had rejected, so none of them was kept. Those units stay owed, and each such draft counts towards the stop after %d rejections.", n, tool.MaxRejections),
 			map[string]string{"repeated_drafts": strconv.Itoa(n)})
 	}
-
-	// Update total token usage on the job.
-	job.TokensUsed = totalTokensUsed
 
 	if checkRedraft.failedAgain > 0 {
 		emitLog(deps, job.StepID, "warn",

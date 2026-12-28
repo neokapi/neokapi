@@ -296,7 +296,7 @@ func runWorker(dbURL string) error {
 		// Durable forge ingest (webhook/bind-triggered source ingests, enqueued
 		// by the server): the worker performs the clone+fetch+store as a durable
 		// job, so a task that dies mid-deploy does not lose an acked webhook.
-		ConnectorFetcher:   newIngestFetcher(cs, connectorConfigs, bstore.NewForgeInstallationStore(pgdb.DB)),
+		ConnectorFetcher:   newIngestFetcher(cs, connectorConfigs, bstore.NewForgeInstallationStore(pgdb.DB), bstore.NewConvergenceRunStore(pgdb.DB)),
 		ConnectorConfigs:   connectorConfigs,
 		ExtractionJobStore: pgES,
 		// A job the platform's AI service refused opens the outage the

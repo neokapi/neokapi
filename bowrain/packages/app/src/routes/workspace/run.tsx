@@ -28,6 +28,7 @@ import { usePlatform } from "../../platform";
 import { convergenceRunQueryOptions, translationDashboardQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
 import { inProject, useProjectScope } from "../project-scope";
+import { useCreditsRemedy } from "./credits";
 import { TryAgain, pauseReason, pauseRemedy, sourceRemedy } from "./drafting";
 import type { ScreensScope } from "./project-screens-port";
 
@@ -120,6 +121,8 @@ function RunNotice({
   const params = { workspace: scope.ws };
   const search = inProject(scope.projectId, scope.stream);
   const reason = run.stall_reason;
+  const { role } = activeWorkspace;
+  const credits = useCreditsRemedy(scope.ws, role, reason === "needs_credits");
   const drafted = (run.locales ?? []).reduce((sum, l) => sum + (l.produced ?? 0), 0);
 
   let title: string | undefined;
@@ -145,7 +148,7 @@ function RunNotice({
     action =
       reason === "needs_person"
         ? manages && <TryAgain {...scope} />
-        : pauseRemedy(reason, { ws: scope.ws, role: activeWorkspace.role, search });
+        : pauseRemedy(reason, { ws: scope.ws, role, search, credits });
   } else if (run.state === "failed") {
     failed = true;
     title = t("Drafting failed");

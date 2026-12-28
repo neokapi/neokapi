@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -68,6 +69,40 @@ func TestCancelAutomationRun_ClosesTheRunAndItsSteps(t *testing.T) {
 	closed, err := srv.AutomationRunStore.GetStep(ctx, step.ID)
 	require.NoError(t, err)
 	assert.Equal(t, bstore.StepStatusSkipped, closed.Status)
+}
+
+// TestCancelAutomationRun_LeavesTheFileOfANewerPush: two pushes of one file
+// share its queued job, which belongs to the second run. Canceling the first run
+// leaves the job, so the file is read. Canceling the second one stops it.
+func TestCancelAutomationRun_LeavesTheFileOfANewerPush(t *testing.T) {
+	h := newAutoExtractHarness(t)
+	h.s.AutomationRunStore = bstore.NewAutomationRunStore(h.db.DB)
+	h.s.runManager = h.s.newRunManager()
+	push := func(pushID string) string {
+		require.NoError(t, h.s.runManager.Execute(event.AutomationAction{Type: "auto_extract", Name: "read"}, platev.Event{
+			ID: pushID, Type: platev.EventPushCompleted, ProjectID: autoExtractProject,
+			Data: map[string]string{"items": "guide.md", "push_id": pushID, "workspace_slug": autoExtractWorkspace},
+		}))
+		runs, err := h.s.AutomationRunStore.ListRuns(t.Context(), autoExtractProject, "", 20, 0)
+		require.NoError(t, err)
+		i := slices.IndexFunc(runs, func(r *bstore.AutomationRun) bool { return r.TriggerID == pushID })
+		require.GreaterOrEqual(t, i, 0, "no run for the push")
+		require.Eventually(t, func() bool {
+			steps, err := h.s.AutomationRunStore.ListSteps(t.Context(), runs[i].ID)
+			return err == nil && len(steps) == 1 && len(steps[0].JobIDs) == 1
+		}, 30*time.Second, 10*time.Millisecond, "the step has its job")
+		return runs[i].ID
+	}
+	first, second := push("push-1"), push("push-2")
+	require.Equal(t, map[string]int{"queued": 1}, h.statuses(t), "the pushes share one job")
+
+	rec := cancelRun(t, h.s, autoExtractProject, first)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, map[string]int{"queued": 1}, h.statuses(t), "the second push still needs the file read")
+
+	rec = cancelRun(t, h.s, autoExtractProject, second)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, map[string]int{"failed": 1}, h.statuses(t))
 }
 
 // TestCancelAutomationRun_RefusesAFinishedRun proves a run that already

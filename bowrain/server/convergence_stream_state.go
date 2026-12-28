@@ -109,7 +109,7 @@ type convergenceStreamView struct {
 	State string `json:"state"`
 	// HoldReason is the reason held longest, on a held stream: one of
 	// ai_unavailable, needs_credits, quota_exceeded, provider_quota,
-	// needs_ai_key, read_only, source_not_ready.
+	// needs_ai_key, read_only, source_not_ready, first_import.
 	HoldReason string         `json:"hold_reason,omitempty"`
 	Work       streamWorkView `json:"work"`
 	// Languages is each target language's state when the stream last went
@@ -264,7 +264,7 @@ func (s *Server) HandleStartConvergenceStreamRun(c *echo.Context) error {
 	if err != nil {
 		return runRedraftErr(c, err)
 	}
-	run, created, err := s.convergence.StartRun(ctx, c.Param("id"), c.Param("stream"), trigger, req.Locales)
+	run, created, err := s.convergence.startByPerson(ctx, c.Param("id"), c.Param("stream"), trigger, req.Locales)
 	if err != nil {
 		return serverErr(c, err)
 	}

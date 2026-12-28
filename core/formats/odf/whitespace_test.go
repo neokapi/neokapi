@@ -238,6 +238,35 @@ func TestReadWhiteSpaceCharacters(t *testing.T) {
 	assert.Equal(t, []string{"  a  b "}, editTexts(t, makeODFZip(mimeODS, odtBody(`<text:p>  a  b </text:p>`))))
 }
 
+// An edited paragraph keeps the spelling of its quotation marks: a character
+// reference, as LibreOffice writes it, or the plain character.
+func TestEditKeepsQuotationMarks(t *testing.T) {
+	const link = `<text:a xlink:href="a.html" office:name="the &quot;big&quot; one">`
+	for name, tc := range map[string]struct{ content, want string }{
+		"plain characters":     {`The "client" can't pay.`, `The "guest" can't pay.`},
+		"character references": {`The &quot;client&quot; can&apos;t pay.`, `The &quot;guest&quot; can&apos;t pay.`},
+		"one of each":          {`The &quot;client&quot; can't pay.`, `The &quot;guest&quot; can't pay.`},
+		"beside a tag": {
+			`The client's ` + link + `"client" page</text:a>.`,
+			`The guest's ` + link + `"guest" page</text:a>.`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := makeODFZip(mimeODT, odtBody(`<text:p>`+tc.content+`</text:p>`))
+			out := editODF(t, source, "", func(b *model.Block) {
+				runs := b.SourceRuns()
+				for i, r := range runs {
+					if r.Text != nil {
+						runs[i].Text.Text = strings.ReplaceAll(r.Text.Text, "client", "guest")
+					}
+				}
+				b.SetSourceRuns(runs)
+			})
+			assert.Contains(t, contentXML(t, out), `<text:p>`+tc.want+`</text:p>`)
+		})
+	}
+}
+
 // The mimetype entry is stored first with no extra field and no data
 // descriptor, so the type of the package is at a fixed place (OpenDocument 1.3
 // part 2, section 3.3).

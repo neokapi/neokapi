@@ -44,7 +44,14 @@ function open(
     may = [],
     status = 200,
     failing = 0,
-  }: { role?: string; may?: PermissionName[]; status?: number; failing?: number } = {},
+    purchasable = true,
+  }: {
+    role?: string;
+    may?: PermissionName[];
+    status?: number;
+    failing?: number;
+    purchasable?: boolean;
+  } = {},
 ) {
   const asked: string[] = [];
   const api = new RestApiAdapter("", null, async (url, init) => {
@@ -53,6 +60,9 @@ function open(
     if (path.endsWith("/permissions")) return Response.json({ permissions: may, languages: [] });
     if (path.includes("/dashboard/")) {
       return Response.json({ locale_stats: [{ locale: "de", failing_checks: failing }] });
+    }
+    if (path.endsWith("/billing/plans")) {
+      return Response.json({ plans: [], credit_pack: { credits: 1, purchasable } });
     }
     if (path.endsWith("/recheck")) return Response.json({ run_id: "r2" });
     if (path.includes("/convergence/runs/")) {
@@ -145,13 +155,24 @@ describe("a run of the drafting", () => {
     expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
   });
 
-  it("offers credits to the owner, who alone can buy them", async () => {
+  it("offers credits to the owner, who alone can buy them, and otherwise an AI key", async () => {
     open({ stall_reason: "needs_credits" }, { role: "owner" });
     expect(href(await screen.findByRole("link", { name: "Buy credits" }))).toBe(
       "/acme/settings/billing?project=p1&stream=spring",
     );
+    for (const [role, purchasable] of [
+      ["owner", false],
+      ["admin", true],
+    ] as const) {
+      cleanup();
+      open({ stall_reason: "needs_credits" }, { role, purchasable });
+      expect(href(await screen.findByRole("link", { name: "AI settings" }))).toBe(
+        "/acme/settings/connections",
+      );
+      expect(screen.queryByRole("link", { name: "Buy credits" })).toBeNull();
+    }
     cleanup();
-    open({ stall_reason: "needs_credits" }, { role: "admin" });
+    open({ stall_reason: "needs_credits" }, { role: "member" });
     expect(await screen.findByText("No AI credits left")).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
   });

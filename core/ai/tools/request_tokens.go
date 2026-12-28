@@ -113,6 +113,10 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 		return
 	}
 	text := modelTextOf(b.SourceRuns())
+	if r.t.draftsAlone(b) {
+		r.done += 100*hundredths(r.instructions(text)+key) + translated(text)
+		return
+	}
 	doc := r.open[document]
 	if doc == nil {
 		doc = &openRequest{fill: r.t.batchFill()}

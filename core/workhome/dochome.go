@@ -387,6 +387,14 @@ func (st *docStaged) Files() []change.StagedFile {
 
 func (st *docStaged) Diff() string { return st.inner.Diff() }
 
+// Content is the staged content of the document's working copy.
+func (st *docStaged) Content(i int) ([]byte, error) {
+	if c, ok := st.inner.(change.ContentStaged); ok {
+		return c.Content(i)
+	}
+	return nil, nil
+}
+
 // LockKeys names the document's commit lock, which every process writing the
 // home takes in turn.
 func (st *docStaged) LockKeys() []string { return []string{st.lockKey} }

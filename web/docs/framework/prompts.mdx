@@ -285,7 +285,11 @@ material for another, and the blocks either side of the batch are in a
 different call. A block is translated
 on its own (`translate.single`) when you set `batching: single`, or when the
 provider runs on-device: a small local model tends to ignore the "return JSON"
-instruction on a large batch.
+instruction on a large batch. A block with a plural, a redacted block and every
+block of a run with protected terms are also translated on their own.
+
+kapi stores the translations of a call before the next one starts. If you stop a
+run, or the provider fails, the next run sends only the blocks that are left.
 
 **kapi sets how many blocks share a call.** The right number depends on what
 your model can emit, how long your segments are, and a quality-versus-batch-size

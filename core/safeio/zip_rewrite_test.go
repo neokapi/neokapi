@@ -118,3 +118,39 @@ func TestCopyEntryRefusesAFolderThatHoldsData(t *testing.T) {
 
 	assert.Error(t, safeio.CopyEntry(zip.NewWriter(&bytes.Buffer{}), zr.File[1]))
 }
+
+// RewriteEntry copies an entry whose content stays the same with its header and
+// its compressed bytes, and writes any other content deflated.
+func TestRewriteEntry(t *testing.T) {
+	t.Parallel()
+	const content = "<w:document/>"
+	var src bytes.Buffer
+	zw := zip.NewWriter(&src)
+	w, err := zw.CreateHeader(&zip.FileHeader{Name: "word/document.xml", Method: zip.Store, Modified: time.Date(2024, 5, 1, 12, 0, 0, 0, time.UTC)})
+	require.NoError(t, err)
+	_, err = w.Write([]byte(content))
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	zr, err := zip.NewReader(bytes.NewReader(src.Bytes()), int64(src.Len()))
+	require.NoError(t, err)
+
+	rewritten := func(content string) *zip.File {
+		var out bytes.Buffer
+		zw := zip.NewWriter(&out)
+		require.NoError(t, safeio.RewriteEntry(zw, zr.File[0], []byte(content)))
+		require.NoError(t, zw.Close())
+		got, err := zip.NewReader(bytes.NewReader(out.Bytes()), int64(out.Len()))
+		require.NoError(t, err)
+		require.Len(t, got.File, 1)
+		return got.File[0]
+	}
+
+	same := rewritten(content)
+	assert.Equal(t, zr.File[0].FileHeader, same.FileHeader)
+
+	other := rewritten("<w:documents/>")
+	assert.Equal(t, zip.Deflate, other.Method)
+	data, err := safeio.DefaultZipLimits.ReadEntry(other)
+	require.NoError(t, err)
+	assert.Equal(t, "<w:documents/>", string(data))
+}

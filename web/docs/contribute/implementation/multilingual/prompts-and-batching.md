@@ -77,6 +77,33 @@ drafted again and stamped the same way, and the run reports this once. After
 repeated draft, the loop stops drafting the unit and reports it as left for a
 person.
 
+## Grouping the blocks of a document {#grouping}
+
+`AITranslateTool.processGroups` (`core/ai/tools/translate_groups.go`) reads the
+parts of a document and adds each block to an open request, one for each
+governance that applies in the document. When `batchFill` reports that the
+request is full, the request starts, and the next one is filled while it runs.
+
+- **Order.** Parts are passed on in the order of the document. A part waits until
+  its block and every part before it are finished.
+- **Limit.** At most `maxHeldParts` parts wait at a time. When a document has few
+  blocks between many other parts, the open request starts before it is full.
+- **Storing.** The translations of a reply are applied and stored first. The
+  blocks that the reply has no usable translation for are drafted after that, each
+  in a request of its own.
+- **Failure.** The first error ends the reading and the open requests. Requests
+  that run finish and are stored, and the finished parts are passed on.
+- **Neighbour context.** The document is read whole first, because a block needs
+  the blocks after it. In a run with a block store and without `batch_size` or
+  `batch_concurrency`, each block is sent as it arrives, with its key and without
+  its neighbours.
+
+`batching: single`, a local provider, protected terms and a `keep_span` rule set
+the batch size to one. `draftsAlone` returns the blocks that get a request of
+their own beside the groups. A redacted block is one of them only when the batch
+size is not set: with a `batch_size`, the request is redacted under the policies
+of all its blocks ([Token sharing](../context/redaction.md#token-sharing)).
+
 ## Token count before a request {#token-count}
 
 `AITranslateTool.CountRequests` returns a counter (`tools.RequestTokens`) for the

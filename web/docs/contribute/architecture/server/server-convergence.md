@@ -80,7 +80,9 @@ changed as owed work, and the client can request a run separately. That run
 derives the recorded items rather than the whole stream. The policy applies the
 same way to content that reaches the server without a push, as an uploaded file
 or a connector's fetch. Only an item whose texts changed is recorded, so content
-that arrives again unchanged starts nothing. Both policies allow the server to
+that arrives again unchanged starts nothing. The first import of a connected
+repository starts no run under either policy: its content is put on hold until a
+person starts its translation. Both policies allow the server to
 resume work on hold.
 
 ### Server loop {#the-loop}
@@ -234,6 +236,7 @@ outstanding work.
 | `needs_ai_key` | the workspace's own AI provider rejects its key, model or account | the workspace changes its AI provider settings |
 | `read_only` | the workspace accepts no changes, such as after the end of its trial. Content memory is not used either | the workspace accepts changes again |
 | `drafting_off` | a preview stream's work needs a draft ([Streams and previews](streams-and-previews.md#drafting-in-a-preview-stream)) | a member turns drafting on |
+| `first_import` | the content is the first import of a connected repository, which starts no run by itself | a person starts its translation, or a later sync changes the item |
 
 When the AI provider fails during a run, the server puts the run's remaining
 work on hold with `ai_unavailable`. It cancels the jobs that had not started and parks

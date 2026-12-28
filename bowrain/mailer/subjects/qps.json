@@ -1,15 +1,14 @@
 {
-  "credits-exhausted": "▒ Ýöüŕ ÀÎ ćŕéḋîťš àŕé éẋĥàüšťéḋ ({{.WorkspaceName}}) ▒",
-  "credits-warning": "▒ Ýöüŕ ÀÎ ćŕéḋîťš àŕé ŕüññîñĝ ĺöŵ ({{.WorkspaceName}}) ▒",
+  "credits-low": "▒ Ýöüŕ ÀÎ ćŕéḋîťš àŕé ŕüññîñĝ ĺöŵ ({{.WorkspaceName}}) ▒",
+  "credits-used-up": "▒ Ýöüŕ ÀÎ ćŕéḋîťš àŕé üšéḋ üṕ ({{.WorkspaceName}}) ▒",
   "email-change-verify": "▒ Ćöñḟîŕḿ ýöüŕ ñéŵ Ḃöŵŕàîñ éḿàîĺ ▒",
   "invite": "▒ Ýöü'ṽé ḃééñ îñṽîťéḋ ťö ĵöîñ {{.WorkspaceName}} öñ Ḃöŵŕàîñ ▒",
   "job-failed": "▒ À {{.JobKind}} ĵöḃ ḋîḋ ñöť ḟîñîšĥ ({{.WorkspaceName}}) ▒",
   "job-failures": "▒ {{.Count}} {{.JobKind}} ĵöḃš ḋîḋ ñöť ḟîñîšĥ ({{.WorkspaceName}}) ▒",
   "notification": "▒ {{.Title}} (Ḃöŵŕàîñ) ▒",
-  "payment-failed": "▒ Ṕàýḿéñť ḟàîĺéḋ ḟöŕ ýöüŕ šüḃšćŕîṕťîöñ ({{.WorkspaceName}}) ▒",
+  "payment-due": "▒ Ýöüŕ ĺàšť ṕàýḿéñť ḋîḋ ñöť ĝö ťĥŕöüĝĥ ({{.WorkspaceName}}) ▒",
   "project-claim": "▒ Ýöüŕ ṕŕöĵéćť öñ Ḃöŵŕàîñ îš ŕéàḋý ▒",
   "review-request": "▒ Ŵàîťîñĝ ḟöŕ ýöüŕ ŕéṽîéŵ: {{.ChangeSetName}} ({{.WorkspaceName}}) ▒",
-  "subscription-changed": "▒ Ýöüŕ šüḃšćŕîṕťîöñ ĥàš ḃééñ üṕḋàťéḋ ({{.WorkspaceName}}) ▒",
   "task-assigned": "▒ {{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}}) ▒",
   "trial-ending": "▒ Ýöüŕ ťŕîàĺ éñḋš öñ {{.EndDate}} ({{.WorkspaceName}}) ▒",
   "welcome": "▒ Ŵéĺćöḿé ťö Ḃöŵŕàîñ ({{.WorkspaceName}}) ▒"

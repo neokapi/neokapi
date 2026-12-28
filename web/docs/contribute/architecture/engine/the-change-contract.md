@@ -897,6 +897,16 @@ resolves one, by its path from the project root. The file of a translation gets
 no fix. The service reads that file as the translation's edition, but the check
 read it as source and applied the source language's rules.
 
+`kapi fix`, and **Fix** in Kapi Desktop, change the replaced words and nothing
+else in the file. They preview the change set first, with the content each file
+would have (`Set.WithContent`, `DocResult.Content`). These two fields are for a
+caller in the same process, and the JSON form leaves them out. The content is
+then compared with the file. A file that is a ZIP package, such as a Word,
+PowerPoint or Excel file, is compared part by part. Its parts and their order
+stay the same. Each part keeps its content except for the replaced words, and
+an XML part keeps every tag. When anything else would change, the file is not
+written, and its findings are listed as not fixed.
+
 ### Results and errors {#results-and-errors}
 
 A result contains:

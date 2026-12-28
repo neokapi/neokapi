@@ -39,14 +39,14 @@ func TestNeighboursComeFromDocumentOrder(t *testing.T) {
 	})
 
 	texts := []string{"Unsaved changes", "Discard", "Save", "Cancel", "Settings"}
-	tool.docEntries = make([]blockEntry, len(texts))
+	doc := make([]blockEntry, len(texts))
 	for i, txt := range texts {
 		b := model.NewBlock("tu"+string(rune('1'+i)), txt)
 		b.Name = "key." + txt
-		tool.docEntries[i] = blockEntry{index: i, block: b, sourceText: txt}
+		doc[i] = blockEntry{index: i, block: b, sourceText: txt}
 	}
 
-	got := tool.contextFor(t.Context(), "tu3", "key.Save", "", "", constraint.Limit{}) // the middle block
+	got := tool.contextFor(withDocument(t.Context(), doc), "tu3", "key.Save", "", "", constraint.Limit{}) // the middle block
 	assert.Equal(t, "key.Save", got.Key)
 	assert.Equal(t, []string{"Unsaved changes", "Discard"}, got.Before)
 	assert.Equal(t, []string{"Cancel", "Settings"}, got.After)
@@ -67,28 +67,27 @@ func TestCacheFingerprintMovesWithTheNeighbourhood(t *testing.T) {
 			ContextWindow: 1,
 		})
 	}
-	docWith := func(tool *AITranslateTool, before string) *model.Block {
+	fingerprint := func(tool *AITranslateTool, before string) string {
 		target := model.NewBlock("tu2", "Save")
 		target.Name = "dialog.save"
 		prev := model.NewBlock("tu1", before)
-		tool.docEntries = []blockEntry{
+		return tool.cacheFingerprint(withDocument(t.Context(), []blockEntry{
 			{index: 0, block: prev, sourceText: before},
 			{index: 1, block: target, sourceText: "Save"},
-		}
-		return target
+		}), target)
 	}
 
 	// Neighbours on: a changed neighbour must invalidate the cached translation.
 	a, b := newTool(ContextNeighbours), newTool(ContextNeighbours)
 	assert.NotEqual(t,
-		a.cacheFingerprint(t.Context(), docWith(a, "Unsaved changes")),
-		b.cacheFingerprint(t.Context(), docWith(b, "Delete everything?")),
+		fingerprint(a, "Unsaved changes"),
+		fingerprint(b, "Delete everything?"),
 		"a block whose neighbours changed must re-translate, not serve a stale target")
 
 	// Key-only: the key travels with the block, so a block-keyed cache already
 	// accounts for it. Folding it in would churn the cache for nothing.
 	c := newTool(ContextKey)
-	assert.Equal(t, c.configFP, c.cacheFingerprint(t.Context(), docWith(c, "Unsaved changes")),
+	assert.Equal(t, c.configFP, fingerprint(c, "Unsaved changes"),
 		"key context must not widen the cache key")
 }
 
@@ -120,9 +119,7 @@ func TestNeighboursForceTheBufferingPath(t *testing.T) {
 
 	assert.Equal(t, 1, single.batchSize, "one block per call")
 	assert.Equal(t, ContextNeighbours, single.contextPolicy)
-	// Process routes to processBatched whenever neighbours are on; the streaming
-	// path cannot see a block's neighbours.
-	assert.NotEqual(t, ContextNone, single.contextPolicy)
+	assert.False(t, single.oneByOne(), "the document is read first")
 }
 
 // A selector can place a block by a signal its reader records. The block's

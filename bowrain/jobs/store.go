@@ -27,6 +27,10 @@ type JobStore interface {
 	// sent to AI. Convergence aggregates these counts per locale. Epoch guards
 	// prevent stale workers from overwriting the current owner's counts.
 	UpdateJobMemorySplit(ctx context.Context, id string, epoch int64, viaMemory, viaAI int) error
+	// AddJobTokens adds the AI tokens of one chunk to the job's tokens_used,
+	// which counts every attempt. The claim epoch does not guard it, because
+	// the tokens are spent even if somebody cancels the job meanwhile.
+	AddJobTokens(ctx context.Context, id string, tokens int) error
 	// UpdateJobLeftOut records what the job's drafts are written without
 	// (TranslationJob.LeftOut). Guarded by the claim epoch as the counts are.
 	UpdateJobLeftOut(ctx context.Context, id string, epoch int64, leftOut []string) error
@@ -606,6 +610,15 @@ func (s *jobStore) UpdateJobMemorySplit(ctx context.Context, id string, epoch in
 		viaMemory, viaAI, id, epoch)
 	if err != nil {
 		return fmt.Errorf("update job tm split: %w", err)
+	}
+	return nil
+}
+
+func (s *jobStore) AddJobTokens(ctx context.Context, id string, tokens int) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE translation_jobs SET tokens_used = tokens_used + $1 WHERE id = $2`, tokens, id)
+	if err != nil {
+		return fmt.Errorf("add the tokens of a job: %w", err)
 	}
 	return nil
 }

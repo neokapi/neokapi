@@ -596,7 +596,7 @@ func TestBlockCoverage_CountsTranslatablesPerLocale(t *testing.T) {
 	require.NoError(t, cs.StoreBlocks(t.Context(), "p1", "main",
 		[]*model.Block{translated, untranslated, nonTranslatable, emptyOriginal}))
 
-	cov, err := blockCoverage(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de})
+	cov, err := blockCoverage(t.Context(), cs, "p1", "main", []model.LocaleID{fr, de}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 2, cov[fr].total, "neither the non-translatable block nor the empty original is a unit")
 	assert.Equal(t, 1, cov[fr].translated)
@@ -607,7 +607,7 @@ func TestBlockCoverage_CountsTranslatablesPerLocale(t *testing.T) {
 // Asking about no locale reads nothing at all — the derive skips the walk
 // rather than paying for a scan whose result it would discard.
 func TestBlockCoverage_NoLocalesReadsNothing(t *testing.T) {
-	cov, err := blockCoverage(t.Context(), nil, "p1", "main", nil)
+	cov, err := blockCoverage(t.Context(), nil, "p1", "main", nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, cov)
 
