@@ -48,6 +48,8 @@ func newDeriveHarness(t *testing.T, targets []model.LocaleID) (*Server, *sqlites
 	runStore := bstore.NewConvergenceRunStore(cs.DB())
 	s := &Server{ContentStore: cs, ConvergenceRunStore: runStore}
 	s.convergence = newConvergenceOrchestrator(s)
+	// A run counts its stream in the background. The count ends before the database closes.
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
 	return s, cs, runStore, p
 }
 
