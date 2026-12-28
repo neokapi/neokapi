@@ -115,3 +115,24 @@ func TermsWrite(key workspace.ProjectKey, at time.Time, origin Origin, change Te
 	}
 	return workspace.Op{Project: key, Kind: KindTerms, Payload: body, At: at}, nil
 }
+
+// PutConceptOf returns the concept that a terms.write leaves over the concept
+// that held has in force under its id, or nil for a new one: what a fold of the
+// log makes of the write. ok is false for a write that does anything other than
+// put one concept, and for one whose change is in a blob.
+func PutConceptOf(op workspace.Op, held func(id string) *termtypes.Concept) (left termtypes.Concept, stream string, ok bool, err error) {
+	var body payload
+	if err := json.Unmarshal(op.Payload, &body); err != nil {
+		return left, "", false, unreadable(op, err)
+	}
+	if body.Blob != "" || len(body.Steps) != 1 {
+		return left, "", false, nil
+	}
+	s := body.Steps[0]
+	if len(s.PutConcepts) != 1 || len(s.DeleteConcepts)+len(s.PutRelations)+len(s.DeleteRelations) > 0 {
+		return left, "", false, nil
+	}
+	s.readable()
+	left, err = s.foldConcept(held(s.PutConcepts[0].ID), s.PutConcepts[0])
+	return left, s.Stream, err == nil, err
+}

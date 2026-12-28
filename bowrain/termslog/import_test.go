@@ -42,13 +42,13 @@ func csvFile(t *testing.T, n int) []fw.ImportRow {
 	return rows
 }
 
-// failOn makes the database reject a term with the given text. The returned
-// function takes that back.
-func failOn(t *testing.T, cs *bstore.PostgresStore, text string) (lift func()) {
+// failOn makes the database run the PL/pgSQL statement when a term with the given
+// text is written. The returned function takes that back.
+func failOn(t *testing.T, cs *bstore.PostgresStore, text, statement string) (lift func()) {
 	t.Helper()
 	_, err := cs.DB().Exec(`CREATE FUNCTION reject_term() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN
-			IF NEW.text = '` + text + `' THEN RAISE EXCEPTION 'the disk is full'; END IF;
+			IF NEW.text = '` + text + `' THEN ` + statement + `; END IF;
 			RETURN NEW;
 		END $$`)
 	require.NoError(t, err)
@@ -121,34 +121,42 @@ func TestImport_ALargeOneIsSeveralSegments(t *testing.T) {
 }
 
 // An import that the database ends in the middle leaves nothing: no concept, no
-// operation in a log, no record of the import. The same file then imports whole.
+// operation in a log, no record of the import. The same file then imports whole,
+// also when the import ended with its connection.
 func TestImport_AFailureInTheMiddleStoresNothing(t *testing.T) {
-	cs, tb := fixture(t)
-	ctx := managerCtx(t)
-	require.NoError(t, tb.AddConcept(ctx, concept("c-quay", "quay")))
-	before, appended := rows(t, tb), segments(t, cs)
-	lift := failOn(t, cs, "kaiplass 17")
+	for _, tc := range []struct{ name, statement, message string }{
+		{"the write fails", `RAISE EXCEPTION 'the disk is full'`, "the disk is full"},
+		{"the connection is lost", `PERFORM pg_terminate_backend(pg_backend_pid())`, "terminating connection"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs, tb := fixture(t)
+			ctx := managerCtx(t)
+			require.NoError(t, tb.AddConcept(ctx, concept("c-quay", "quay")))
+			before, appended := rows(t, tb), segments(t, cs)
+			lift := failOn(t, cs, "kaiplass 17", tc.statement)
 
-	var wrote []string
-	src := termsImport("import-1")
-	src.Wrote = func(row sqlterms.ImportedRow) { wrote = append(wrote, row.Concept.ID) }
-	report, err := sqlterms.ImportRows(ctx, tb, csvFile(t, 30), src)
-	require.ErrorIs(t, err, sqlterms.ErrNothingImported)
-	assert.Contains(t, err.Error(), "the disk is full")
-	assert.Zero(t, report)
-	assert.Empty(t, wrote)
-	assert.Equal(t, before, rows(t, tb))
-	assert.Equal(t, appended, segments(t, cs))
-	imports, err := tb.Imports(ctx, 10)
-	require.NoError(t, err)
-	assert.Empty(t, imports)
+			var wrote []string
+			src := termsImport("import-1")
+			src.Wrote = func(row sqlterms.ImportedRow) { wrote = append(wrote, row.Concept.ID) }
+			report, err := sqlterms.ImportRows(ctx, tb, csvFile(t, 30), src)
+			require.ErrorIs(t, err, sqlterms.ErrNothingImported)
+			assert.Contains(t, err.Error(), tc.message)
+			assert.Zero(t, report)
+			assert.Empty(t, wrote)
+			assert.Equal(t, before, rows(t, tb))
+			assert.Equal(t, appended, segments(t, cs))
+			imports, err := tb.Imports(ctx, 10)
+			require.NoError(t, err)
+			assert.Empty(t, imports)
 
-	lift()
-	report, err = sqlterms.ImportRows(ctx, tb, csvFile(t, 30), src)
-	require.NoError(t, err)
-	assert.Equal(t, 30, report.Created)
-	assert.Len(t, wrote, 30)
-	assert.Len(t, rows(t, tb), 31)
+			lift()
+			report, err = sqlterms.ImportRows(ctx, tb, csvFile(t, 30), src)
+			require.NoError(t, err)
+			assert.Equal(t, 30, report.Created)
+			assert.Len(t, wrote, 30)
+			assert.Len(t, rows(t, tb), 31)
+		})
+	}
 }
 
 // An import whose request ends before it is stored leaves nothing.

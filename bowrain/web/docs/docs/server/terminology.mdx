@@ -174,6 +174,8 @@ imported. You can send the same file again.
 A change you may not make yourself is kept as a suggestion, for example a term outside the
 region you manage. The response counts these concepts under `suggested`, and not under
 `created` or `updated`. They take effect when somebody who manages those terms keeps them.
+If you import the file again while they wait, no second suggestion is added, and they are
+counted under `suggested` again.
 
 An edit that a person saves during an import waits until the import is stored, and is
 then applied to the terms as the import left them. If the import changed the same field,

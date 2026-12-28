@@ -38,7 +38,8 @@ type ImportReport struct {
 	// workspace's terms.
 	Created int `json:"created"`
 	Updated int `json:"updated"`
-	// Suggested counts the concepts that wait for a person, new ones and changes.
+	// Suggested counts the concepts that wait for a person, new ones and changes,
+	// with those that an earlier import suggested and nobody decided about yet.
 	// The workspace's terms are as they were until somebody keeps one.
 	Suggested int              `json:"suggested"`
 	Unchanged int              `json:"unchanged"`
@@ -71,6 +72,9 @@ type ImportSource struct {
 	// Waits reports whether the write of a concept stands as a suggestion. It is
 	// called once the import is stored. Without it, every write is in force.
 	Waits func(conceptID string) bool
+	// Repeats reports whether the suggestion of a concept was there before the
+	// import, which then adds nothing for it. It is called as Waits is.
+	Repeats func(conceptID string) bool
 	// Wrote, when set, is called with each concept the import has written. It is
 	// called once the import is stored, in the order of the rows.
 	Wrote func(ImportedRow)
@@ -106,7 +110,8 @@ type ImportedRow struct {
 // A row changes any other stored concept only when the import src.ID wrote
 // it and nobody edited it since; otherwise it is reported by row and nothing
 // is written for it. A row whose content the concept already holds is
-// unchanged, so the same file imported twice changes nothing. A row whose
+// unchanged, so the same file imported twice changes nothing. That includes a file
+// whose concepts wait for a person: no second suggestion is added. A row whose
 // term belongs to another concept (a homonym), and a term given twice in one
 // file with different content, are reported the same way. A reported row stops
 // no other row.
@@ -134,7 +139,7 @@ func ImportRows(ctx context.Context, st Store, rows []fw.ImportRow, src ImportSo
 		default:
 			plan.report.Updated++
 		}
-		if src.Wrote != nil {
+		if src.Wrote != nil && (src.Repeats == nil || !src.Repeats(w.Concept.ID)) {
 			src.Wrote(row)
 		}
 	}

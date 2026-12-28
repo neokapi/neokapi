@@ -1265,7 +1265,7 @@ func (s *Server) importConcepts(c *echo.Context, tb sqlterms.Store, rows []terms
 	}
 	ctx, out := termslog.WithOutcome(ctx)
 	wrote, done := s.conceptsWritten(c)
-	src.Waits, src.Wrote = out.Waits, wrote
+	src.Waits, src.Repeats, src.Wrote = out.Waits, out.Repeats, wrote
 	report, err := sqlterms.ImportRows(ctx, tb, rows, src)
 	if err != nil {
 		return importFailed(c, err)

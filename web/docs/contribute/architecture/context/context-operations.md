@@ -523,6 +523,12 @@ becomes a suggestion alone, in every log it reaches, and the others take
 effect. The append is stored whole or not at all: after an error, no log
 contains any part of the import.
 
+A concept waits for a person once. When an import, or another write of several
+new concepts, would add a suggestion and an open one has the same content in
+every log it reaches, admission leaves that answer out
+(`admission.Batch.Repeats`). An author who may decide about the concept puts it
+in force, whether or not it waits.
+
 A server runs admission in one transaction with the data it evaluates: the
 segments, a verdict for each suggestion, and a judgement for each admitted
 governed operation. Every append takes the workspace's lock before any
