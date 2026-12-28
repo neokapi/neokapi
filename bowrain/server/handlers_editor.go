@@ -754,7 +754,7 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: errNoDocument.Error()})
 	}
 
-	// Weekly-credit gate (Epic 004), BYO-aware. This synchronous route is not
+	// Credit gate (Epic 004), BYO-aware. This synchronous route is not
 	// wrapped by QuotaGuard because the middleware cannot see the request body:
 	// a workspace out of platform credits but carrying its own key (saved
 	// provider_config_id or inline api_key) must still be allowed, mirroring the

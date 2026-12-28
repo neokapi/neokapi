@@ -200,7 +200,7 @@ func TestContextScan_StaysOnThePlatform(t *testing.T) {
 	job, result := f.scan(t, ContextScanRequest{ProfileName: "Voice"})
 	require.Equal(t, ContextScanStatusCompleted, job.Status, "error: %s", job.Error)
 	assert.Empty(t, own.questions())
-	assert.Contains(t, f.platform.questions(), asksForVoice)
+	assert.Equal(t, []string{asksForAxes, asksForVoice, asksForTerms}, f.platform.questions())
 	draft, _ := result.Voice()
 	assert.NotNil(t, draft)
 	assert.NotEmpty(t, f.credits.all())
@@ -218,10 +218,35 @@ func TestTermScan_WithNoKeyOfItsOwn(t *testing.T) {
 	assert.Empty(t, f.platform.questions())
 
 	f.credits.remaining = 1 << 20
-	job, _ = f.scan(t, ContextScanRequest{TermScan: true})
+	job, result := f.scan(t, ContextScanRequest{TermScan: true})
 	require.Equal(t, ContextScanStatusCompleted, job.Status, "error: %s", job.Error)
-	assert.Contains(t, f.platform.questions(), asksForTerms)
-	assert.NotEmpty(t, f.credits.all())
+	assert.Equal(t, []string{asksForTerms}, f.platform.questions(), "the scan is for terms only")
+	draft, _ := result.Voice()
+	assert.Nil(t, draft)
+	assert.Empty(t, result.Axes)
+	assert.NotEmpty(t, result.Terms())
+	assert.Len(t, f.credits.all(), 1)
+	assert.Contains(t, f.filed(t), "Flowgraph")
+}
+
+// A scan for terms has nothing else to give, so on the platform too it fails
+// when the terms cannot be extracted, and is tried again.
+func TestTermScan_ThePlatformFails(t *testing.T) {
+	f := newOwnScanFixture(t)
+	f.credits.remaining = 1 << 20
+	f.deps.MaxJobAttempts = 2
+	f.deps.ProviderStore = fakeWorkspaceProviders{}
+	f.platform.err = &aiprovider.APIError{Provider: "openai", Status: http.StatusServiceUnavailable, Body: "overloaded"}
+
+	job, result := f.scan(t, ContextScanRequest{TermScan: true})
+	assert.Equal(t, ContextScanStatusQueued, job.Status)
+	assert.Empty(t, result.Artefacts)
+	assert.Empty(t, f.filed(t))
+
+	f.platform.err = nil
+	require.NoError(t, processContextScanJob(t.Context(), f.deps, job.ID))
+	job, _ = f.after(t, job.ID)
+	assert.Equal(t, ContextScanStatusCompleted, job.Status)
 	assert.Contains(t, f.filed(t), "Flowgraph")
 }
 

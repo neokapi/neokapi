@@ -69,10 +69,10 @@ type ContextScanRequest struct {
 	// counts the member as directing the candidates the scan files.
 	RequestedBy string `json:"requested_by,omitempty"`
 	// TermScan marks a scan of Project for terms: the one the server starts
-	// after a push, and the one a person starts from the review plan. It runs
-	// on the provider the workspace saved for its own key, when it has one, and
-	// then reads the content for terms only. The server sets it and never takes
-	// it from the client.
+	// after a push, and the one a person starts from the review plan. It reads
+	// the content for terms only: it drafts no voice and discovers no axes. It
+	// runs on the provider the workspace saved for its own key, when it has
+	// one. The server sets it and never takes it from the client.
 	TermScan bool `json:"term_scan,omitempty"`
 	// TermProposals, set, makes the job propose target-language terms for
 	// the concepts of Project instead of scanning it (executeTermProposals).

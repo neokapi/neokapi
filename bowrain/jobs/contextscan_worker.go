@@ -303,8 +303,8 @@ func contextScanCounted(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 // Each phase is recorded and charged as it ends, behind a fresh lease check, so
 // a swept-and-reclaimed job cannot double-bill.
 //
-// A scan for terms (ContextScanRequest.TermScan) on the provider the workspace
-// saved for its own key extracts terms and nothing else.
+// A scan for terms (ContextScanRequest.TermScan) extracts terms and nothing
+// else. It fails when that fails.
 func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob, epoch int64) error {
 	stopHeartbeat := startLeaseHeartbeat(ctx, deps.Store, job.ID, epoch)
 	defer stopHeartbeat()
@@ -372,7 +372,6 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	if err != nil {
 		return err
 	}
-	own := ai.Source == ProviderSourceBYO
 	totalTokens := 0
 	// charge records the usage of a phase, takes its credits, and keeps the
 	// running token total, so a scan that fails later still reports what it
@@ -391,7 +390,7 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	// Phase: draft the voice profile.
 	var draft *coreprofile.VoiceProfile
 	var evidence *tools.DraftEvidence
-	if !own {
+	if !req.TermScan {
 		setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressDrafting, "drafting-voice")
 		recorder := &usageRecordingProvider{LLMProvider: ai.LLM}
 		draft, evidence, err = tools.InferVoiceProfile(ctx, recorder, corpus.Text, tools.InferOptions{
@@ -418,17 +417,20 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	// Phase: extract candidate terms over the corpus using the
 	// existing term-extract tool machinery. A failure here degrades to the
 	// vocabulary-derived candidates rather than discarding the drafted voice.
-	// A scan on the workspace's own key has only its terms, so it fails.
 	setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressTerms, "extracting-terms")
 	if termChunks == nil {
 		termChunks = chunkRunes(corpus.Text, contextScanTermChunkRunes, contextScanMaxTermChunks)
 	}
 	terms, termUsage, termErr := extractContextScanTerms(ctx, ai.LLM, termChunks, termLocale, req.Domain)
-	if termErr != nil && own {
+	if termErr != nil && req.TermScan {
 		if err := charge("terms", termUsage, termUsage.TotalTokens()); err != nil {
 			return err
 		}
-		return ownProviderFailure(fmt.Errorf("extract terms: %w", termErr))
+		termErr = fmt.Errorf("extract terms: %w", termErr)
+		if ai.Source == ProviderSourceBYO {
+			return ownProviderFailure(termErr)
+		}
+		return termErr
 	}
 	if termErr != nil {
 		slog.WarnContext(ctx, "brand-scan term extraction failed; keeping vocabulary-derived candidates only",
@@ -459,7 +461,7 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	// drafted, and a scan that proposes them at the default point is exactly
 	// what a corpus with no internal variation should produce anyway.
 	var axes []tools.AxisProposal
-	if !own {
+	if !req.TermScan {
 		setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressAxes, "discovering-axes")
 		found, axisUsage, axisErr := tools.InferAxes(ctx, &usageRecordingProvider{LLMProvider: ai.LLM}, corpus.Text, tools.AxisOptions{
 			Domain: req.Domain,
