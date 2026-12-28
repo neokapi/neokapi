@@ -441,7 +441,7 @@ func TestChangesFile(t *testing.T) {
 		t.Helper()
 		require.Len(t, got, len(want))
 		for i := range want {
-			assert.Equal(t, []string{want[i].Field, want[i].Key}, []string{got[i].Field, got[i].Key})
+			assert.Equal(t, []string{want[i].Field, want[i].Key, want[i].Before}, []string{got[i].Field, got[i].Key, got[i].Before})
 			for _, side := range []struct{ want, got json.RawMessage }{{want[i].Was, got[i].Was}, {want[i].Now, got[i].Now}} {
 				if len(side.want) == 0 {
 					assert.Subset(t, []string{"", "null"}, []string{string(side.got)}, want[i].Field)

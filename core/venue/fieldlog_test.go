@@ -344,3 +344,60 @@ func permutations[T any](in []T) [][]T {
 	}
 	return out
 }
+
+// A writer that has the lists of a voice as the log leaves them gets the same
+// lists back from its changes, in the same order, wherever it added or removed
+// an entry.
+func TestReplayVoice_KeepsTheOrderOfAList(t *testing.T) {
+	rules := func(names ...string) profile.VoiceProfile {
+		p := profile.VoiceProfile{ID: "acme"}
+		for _, n := range names {
+			p.Style.ProhibitedPatterns = append(p.Style.ProhibitedPatterns, profile.Pattern{Regex: n})
+			p.Style.RequiredPatterns = append(p.Style.RequiredPatterns, profile.Pattern{Regex: n, Fails: true})
+			p.Examples = append(p.Examples, profile.VoiceExample{Before: n})
+			p.Constraints = append(p.Constraints, profile.Constraint{ID: n})
+		}
+		return p
+	}
+	all := []string{"a", "b", "c", "d"}
+	for _, tt := range []struct{ was, now []string }{
+		{all, []string{"b", "c", "d"}},
+		{[]string{"b", "c", "d"}, all},
+		{all, []string{"a", "c", "d"}},
+		{[]string{"a", "c", "d"}, all},
+		{[]string{"a", "d"}, all},
+		{[]string{"a", "b", "c"}, all},
+		{nil, all},
+		{[]string{"a", "x", "d"}, all},
+		{all, []string{"x", "a", "c", "y", "z", "d", "e"}},
+	} {
+		t.Run(fmt.Sprint(tt.was, " to ", tt.now), func(t *testing.T) {
+			was, now := rules(tt.was...), rules(tt.now...)
+			changes, err := venue.VoiceChanges(was, now)
+			require.NoError(t, err)
+			require.NoError(t, venue.CheckVoiceChanges(now, changes))
+			got, err := venue.ReplayVoice(was, changes)
+			require.NoError(t, err)
+			assert.Equal(t, now, got)
+		})
+	}
+
+	t.Run("the entry that gives the place is gone", func(t *testing.T) {
+		changes, err := venue.VoiceChanges(rules("a", "c"), rules("a", "b", "c"))
+		require.NoError(t, err)
+		got, err := venue.ReplayVoice(rules("a", "d"), changes)
+		require.NoError(t, err)
+		assert.Equal(t, rules("a", "d", "b"), got)
+	})
+	t.Run("without the place, the entry goes to the end", func(t *testing.T) {
+		changes, err := venue.VoiceChanges(rules("a", "c"), rules("a", "b", "c"))
+		require.NoError(t, err)
+		for i := range changes {
+			changes[i].Before = ""
+		}
+		require.NoError(t, venue.CheckVoiceChanges(rules("a", "b", "c"), changes))
+		got, err := venue.ReplayVoice(rules("a", "c"), changes)
+		require.NoError(t, err)
+		assert.Equal(t, rules("a", "c", "b"), got)
+	})
+}

@@ -461,7 +461,7 @@ func TestContextDeckCardJudge(t *testing.T) {
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, "", true, []string{"reject", "later"}},
 		{"the sole owner's own concept", contextDeckAuthor{Kind: "person", userID: "u1"}, deckKindConcept, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, solo: true}, true, contextop.BasisSoloOwner, true, []string{"keep", "reject", "later"}},
-		{"a voice rule cannot be retired here yet", contextDeckAuthor{Kind: "person", userID: "u2"}, deckKindVoiceRule, "",
+		{"a voice rule, whose drop judgeDrop offers", contextDeckAuthor{Kind: "person", userID: "u2"}, deckKindVoiceRule, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, contextop.BasisPeer, false, []string{"keep", "later"}},
 		{"an item no record names an author for", contextDeckAuthor{Kind: "person"}, deckKindVoiceRule, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, "", false, []string{"later"}},
@@ -524,12 +524,13 @@ func TestVoiceEditHistoryFindsTheWriteThatAddedARule(t *testing.T) {
 
 	_, revA := patternIdentity("prohibited", ruleA)
 	_, revB := patternIdentity("prohibited", ruleB)
-	require.NotNil(t, steps.introduced("prohibited", revA))
-	assert.Equal(t, "op1", steps.introduced("prohibited", revA).rec.ID)
-	require.NotNil(t, steps.introduced("prohibited", revB))
-	assert.Equal(t, "op2", steps.introduced("prohibited", revB).rec.ID)
-	assert.True(t, opAuthor(steps.introduced("prohibited", revB).rec).AgentAuthored)
-	assert.Nil(t, steps.introduced("required", revB))
+	nobody := func(string) string { return "" }
+	require.NotNil(t, steps.introduced("prohibited", revA, nobody))
+	assert.Equal(t, "op1", steps.introduced("prohibited", revA, nobody).rec.ID)
+	require.NotNil(t, steps.introduced("prohibited", revB, nobody))
+	assert.Equal(t, "op2", steps.introduced("prohibited", revB, nobody).rec.ID)
+	assert.True(t, opAuthor(steps.introduced("prohibited", revB, nobody).rec).AgentAuthored)
+	assert.Nil(t, steps.introduced("required", revB, nobody))
 }
 
 func TestPatternIdentity(t *testing.T) {

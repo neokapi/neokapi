@@ -21,7 +21,7 @@ const cases = JSON.parse(
 
 /** What reaches the server, without the parts that say nothing. */
 const sent = (changes: FieldChange[]) =>
-  changes.map(({ field, key, was, now }) => ({ field, key, was: filled(was), now: filled(now) }));
+  changes.map(({ was, now, ...rest }) => ({ ...rest, was: filled(was), now: filled(now) }));
 
 function filled(v: unknown): unknown {
   if (v === "" || v === false || v === null) return undefined;

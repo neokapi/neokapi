@@ -179,6 +179,37 @@ Follow them in `server/handlers_context_deck.go`.
 The acceptance cases in `server/context_deck_translation_test.go` cover
 the source and target pair, rejection, language limits and self-review.
 
+## Drop a voice rule {#voice-rules}
+
+`server/context_deck_voice.go` handles the drop of a rule that is in a voice
+profile, and its undo. The card has `reject` in `actions` when the reader may
+drop the rule, and otherwise the reason in `drop_refused`:
+
+| `drop_refused` | Why the card offers no drop |
+| --- | --- |
+| `no_permission` | The reader does not manage voices here, or the request has an API token |
+| `elsewhere` | The voice also applies in a project where the reader does not manage voices |
+| `starter_pack` | `kapi.yaml` binds a starter pack, and a checkout reads the rules from it |
+| `override` | A channel or a persona of the voice has the rule in a style of its own |
+
+1. `POST /context/deck/decide` with `action: "reject"` finds the rule by the
+   card's `revision`, which covers every field of the rule. When the rule changed
+   or is gone, it returns 409 `stale` with the card as it reads now, or 409
+   `not_pending`.
+2. The write goes through `writeVoiceProfile`, like a save on the **Voice** page.
+   The log records it with the reviewer's `note`. When separation of duties
+   blocks it, the answer is 409 `retire_needs_approval`.
+3. The answer has the outcome `dropped` and `undo`, the id of that write.
+   `POST /context/deck/undo` with the card's `item` and `undo` puts the rule back
+   for the member who dropped it, and returns `restored`. A second request changes
+   nothing. When somebody wrote the rule again in the meantime, it returns 409
+   `stale`.
+4. The feed entry of a drop has the reviewer's `note` and one sample: the words of
+   the rule in `term`, or its description in `text`.
+
+The cases in `server/context_deck_voice_test.go` cover the rights, a change in
+between, the undo and separation of duties.
+
 ## Decide a use in content {#content}
 
 The translation deck groups pending blocks for one stream and language.

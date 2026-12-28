@@ -64,6 +64,12 @@ export interface FieldChange {
   was?: unknown;
   /** Now is what it shall hold. */
   now?: unknown;
+  /**
+   * Before gives the place of an entry that the change adds to a list: in front
+   * of the entry of this name. The entry goes to the end of the list without
+   * it, and also when the list has no entry of the name.
+   */
+  before?: string;
 }
 
 /**

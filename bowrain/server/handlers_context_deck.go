@@ -67,6 +67,7 @@ func (s *Server) registerContextDeckRoutes(g *echo.Group) {
 	g.GET("/:id/context/deck/examples", s.HandleContextRuleExamples)
 	// A tool's decision is admitted as a suggestion (admission).
 	g.POST("/:id/context/deck/decide", s.HandleContextDeckDecide)
+	g.POST("/:id/context/deck/undo", s.HandleContextDeckUndo)
 	s.registerContextSessionRoutes(g)
 }
 
@@ -122,6 +123,9 @@ type contextDeckDecideResponse struct {
 	// ProposedBy names the members whose change still waits, for the waiting
 	// outcome.
 	ProposedBy []string `json:"proposed_by,omitempty"`
+	// Undo takes a dropped voice rule back: a client sends it to
+	// POST /:ws/:id/context/deck/undo with the card's item.
+	Undo string `json:"undo,omitempty"`
 }
 
 // contextDeckSource reads what the deck of a project is dealt from.
@@ -186,6 +190,7 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 		languages: languages,
 		sod:       s.reviewerSoD(ctx, wsID),
 		person:    member.Tool == "" && member.Claim == "",
+		signedIn:  member.Tool == "" && member.Claim == "" && member.TokenID == "",
 		terms:     s.termDeciderOf(c, wsID),
 	}
 }
@@ -429,7 +434,8 @@ func (s *Server) HandleContextDeckDecide(c *echo.Context) error {
 // reviewer's wording in text, to the concept. Reject drops a term rule or a
 // note from the ledger. It deletes a candidate term and records that it is
 // not one, and proposes a change set that deprecates the terms of any other
-// concept. Later records nothing. A revision that has moved since the card
+// concept. Reject takes a voice rule out of its voice profile
+// (dropVoiceRule). Later records nothing. A revision that has moved since the card
 // was dealt answers 409 stale with the card as it reads now.
 func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest) error {
 	if req.Action == deckActionLater {
@@ -504,6 +510,9 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	}
 	if card.Kind == deckKindTermTranslation {
 		return s.decideTermTranslation(c, src, rv, cards, card, req)
+	}
+	if card.Kind == deckKindVoiceRule && req.Action == deckActionReject {
+		return s.dropVoiceRule(c, src, rv, card, req)
 	}
 	promoted := false
 	if card.Proposed && card.Item.Kind == contextop.ItemConcept {
@@ -977,8 +986,9 @@ func (s *Server) refuseStaleCard(c *echo.Context, src deckSource, rv deckReviewe
 	})
 }
 
-// deckPlan is the ledger records a keep or a reject of card writes, or the
-// response that refuses it.
+// deckPlan is the ledger records a keep or a reject of card writes. An error
+// is errAnswered when the response was written, and otherwise the failure to
+// write it.
 func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *decideState, card contextDeckCard, req contextDeckDecideRequest) ([]contextop.Record, string, error) {
 	if req.Action == deckActionKeep {
 		attest := contextop.Record{
@@ -1013,7 +1023,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 				// admission keeps as a suggestion for a second person.
 				mode, err := s.sodMode(c, src.wsID)
 				if err != nil {
-					return nil, "", serverErr(c, err)
+					return nil, "", answered(serverErr(c, err))
 				}
 				switch {
 				case mode == platauth.SoDBlock && !card.alone():
@@ -1038,23 +1048,34 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 	// retired under the workspace's change-set policy: under block a second
 	// person has to approve it, which the ledger cannot stage yet.
 	if card.Status == string(optypes.StatusEstablished) {
-		mode, err := s.sodMode(c, src.wsID)
-		if err != nil {
-			return nil, "", serverErr(c, err)
-		}
-		switch {
-		case mode == platauth.SoDBlock && !card.alone():
-			return nil, "", c.JSON(http.StatusConflict, ErrorResponse{
-				Error: "retiring a rule in force needs a second person's approval under this workspace's policy",
-				Code:  deckCodeRetireHeld,
-			})
-		case mode == platauth.SoDWarn:
-			s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, mode, 1)
+		if err := s.holdRetire(c, src, rv, card); err != nil {
+			return nil, "", err
 		}
 	}
 	drop := st.record(contextop.KindDrop, st.byID[card.Item.ID])
 	drop.Note = req.Note
 	return append([]contextop.Record{drop}, st.settleOthers(st.byID[card.Item.ID], st.waiting.Others(card.Item.ID))...), deckOutcomeDropped, nil
+}
+
+// holdRetire applies the workspace's separation-of-duties policy to a reviewer
+// who takes a rule in force out on their own. Under block a second person has to
+// approve it, unless there is none, so the request is answered with 409 and the
+// error is errAnswered. Under warn the audit log records it.
+func (s *Server) holdRetire(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard) error {
+	mode, err := s.sodMode(c, src.wsID)
+	if err != nil {
+		return answered(serverErr(c, err))
+	}
+	switch {
+	case mode == platauth.SoDBlock && !card.alone():
+		return answered(c.JSON(http.StatusConflict, ErrorResponse{
+			Error: "retiring a rule in force needs a second person's approval under this workspace's policy",
+			Code:  deckCodeRetireHeld,
+		}))
+	case mode == platauth.SoDWarn:
+		s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, mode, 1)
+	}
+	return nil
 }
 
 // proposeConceptRetire proposes a change set that deprecates every term of

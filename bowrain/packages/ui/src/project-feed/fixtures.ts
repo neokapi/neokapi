@@ -93,6 +93,16 @@ export const feedEveryKind: FeedEntry[] = [
     link: { screen: "context_deck", mode: "replay", items: ["r-1"] },
   },
   {
+    id: "e-context-removed",
+    kind: "context_change",
+    at: minutesAgo(55),
+    actor: { id: "u-sam", kind: "person", name: "Sam Okafor" },
+    counts: { voice_rule: 1, drop: 1 },
+    samples: [{ kind: "voice_rule", operation: "drop", term: "synergy" }],
+    note: "The partner pages use this word on purpose.",
+    link: { screen: "context_deck", mode: "replay", items: ["v-1"] },
+  },
+  {
     id: "e-review",
     kind: "review_summary",
     at: minutesAgo(70),

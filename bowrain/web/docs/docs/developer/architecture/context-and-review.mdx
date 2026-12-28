@@ -90,6 +90,16 @@ server's checks and drafts at once, and every checkout after its next pull. See
 A card has `lapsed` when an earlier answer to its rule no longer counts, with
 the member who gave it and the reason.
 
+A rule that a voice profile already has can be kept or dropped on its card. A
+drop is an edit of the voice profile, with the same permission and the same record
+in every project's log as an edit on the **Voice** page. A checkout removes the
+rule with its next pull, and a push does not bring it back. The member who
+dropped the rule can undo that. The rule then has its place and its settings
+again, and later changes to the profile stay. A drop needs a person who signed
+in. A tool or an API token gets a card without it, and so does a voice that
+`kapi.yaml` takes from a starter pack, because every checkout reads those rules
+from the pack.
+
 A deck card has `self_review` when the member who directed its current
 wording recorded a self-review of it. The card still waits for another
 member's approval, and `own_work` is set only for wording the caller wrote by

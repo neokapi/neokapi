@@ -113,6 +113,8 @@ import type {
   ContextRuleExamples,
   ContextDecision,
   ContextDecisionResult,
+  ContextUndo,
+  ContextUndoResult,
   ContextSession,
   ContextSessionCard,
   ContextSessionEnd,
@@ -331,6 +333,12 @@ export interface BowrainClient {
     project: string,
     decision: ContextDecision,
   ): Promise<ContextDecisionResult>;
+  /**
+   * Put back a voice rule that the caller dropped, at its place. An undo sent
+   * twice does it once. A rule that somebody wrote again since throws an
+   * ApiError whose body has the code `stale`.
+   */
+  undoContext(workspace: string, project: string, undo: ContextUndo): Promise<ContextUndoResult>;
   /**
    * Start proposing, with AI, the term each concept of the project takes in
    * each target language that has none. The proposals arrive in the context deck.
@@ -978,6 +986,13 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
         method: "POST",
         body: JSON.stringify(decision),
       }).then((r) => r.body as ContextDecisionResult);
+    },
+
+    undoContext(ws, pid, undo) {
+      return send(`${ROUTES.contextDeck(ws, pid)}/undo`, {
+        method: "POST",
+        body: JSON.stringify(undo),
+      }).then((r) => r.body as ContextUndoResult);
     },
 
     proposeTermTranslations(ws, pid) {

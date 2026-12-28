@@ -42,10 +42,10 @@ export function voiceChanges(was: VoiceFields, now: VoiceFields): FieldChange[] 
     d.single(`style.${part}`, was.style[part], now.style[part]);
   }
   for (const part of ["prohibited_patterns", "required_patterns"] as const) {
-    d.entries(`style.${part}`, was.style[part], now.style[part], (p) => p.regex);
+    d.placed(`style.${part}`, was.style[part], now.style[part], (p) => p.regex);
   }
   d.single("style.comments", was.style.comments, now.style.comments);
-  d.entries("examples", was.examples, now.examples, (e) => e.before);
+  d.placed("examples", was.examples, now.examples, (e) => e.before);
   for (const part of ["personas", "channels", "locales"] as const) {
     d.named(part, was[part], now[part]);
   }
@@ -56,6 +56,8 @@ function termName(term: TermInfo): string {
   return `${term.locale}\u0000${term.text.toLowerCase()}`;
 }
 
+type List<E> = E[] | null | undefined;
+
 /** Collects the changes between two versions of a record. */
 class Diff<Field extends ConceptField | VoiceField> {
   readonly changes: FieldChange[] = [];
@@ -64,13 +66,24 @@ class Diff<Field extends ConceptField | VoiceField> {
     if (!same(was, now)) this.changes.push({ field, was, now });
   }
 
-  /** Pairs the entries both lists hold, then those of one name; the rest came or went. */
-  entries<E>(
-    field: Field,
-    was: E[] | null | undefined,
-    now: E[] | null | undefined,
-    name: (entry: E) => string,
-  ): void {
+  entries<E>(field: Field, was: List<E>, now: List<E>, name: (entry: E) => string): void {
+    for (const e of this.pair(field, was, now, name)) this.changes.push({ field, now: e });
+  }
+
+  /** `entries` for a list whose order counts: an added entry is recorded with its place. */
+  placed<E>(field: Field, was: List<E>, now: List<E>, name: (entry: E) => string): void {
+    const added = this.pair(field, was, now, name);
+    for (const e of added) {
+      const next = now?.slice(now.indexOf(e) + 1).find((n) => !added.includes(n));
+      this.changes.push({ field, now: e, before: next && name(next) });
+    }
+  }
+
+  /**
+   * Pairs the entries both lists have, then those of one name, and records what
+   * changed and what went. Returns the entries that were added.
+   */
+  private pair<E>(field: Field, was: List<E>, now: List<E>, name: (entry: E) => string): E[] {
     const left = [...(now ?? [])];
     const take = (match: (entry: E) => boolean): E | undefined => {
       const at = left.findIndex(match);
@@ -80,7 +93,7 @@ class Diff<Field extends ConceptField | VoiceField> {
     for (const e of changed) {
       this.changes.push({ field, was: e, now: take((n) => name(n) === name(e)) });
     }
-    for (const e of left) this.changes.push({ field, now: e });
+    return left;
   }
 
   named(field: Field, was: Record<string, unknown> = {}, now: Record<string, unknown> = {}): void {

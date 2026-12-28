@@ -177,6 +177,10 @@ type ContextChange struct {
 	// ItemID names the item when the change concerns one: the operation a
 	// decision answered, a voice profile id, a rule's term.
 	ItemID string
+	// Profile is the id of the voice profile whose rule changed.
+	Profile string
+	// Note is the reason that the person who made the change wrote.
+	Note string
 	// Counts holds the number of items by kind and operation.
 	Counts ContextCounts
 	// Samples names the first few items the change touched, at most
@@ -238,6 +242,8 @@ func (c ContextChange) Data() map[string]string {
 	put("source", c.Source)
 	put("item_kind", string(kind))
 	put("item_id", c.ItemID)
+	put("profile_id", c.Profile)
+	put("note", c.Note)
 	put("operation", string(op))
 	if total := c.Counts.Total(); total > 0 {
 		data["count"] = strconv.Itoa(total)
@@ -274,6 +280,8 @@ func ParseContextChange(data map[string]string) ContextChange {
 		ItemID:        data["item_id"],
 		Operation:     ContextOperation(data["operation"]),
 		ReviewBasis:   data["review_basis"],
+		Profile:       data["profile_id"],
+		Note:          data["note"],
 		Counts:        ContextCounts{},
 	}
 	if raw := data["counts"]; raw != "" {

@@ -187,6 +187,14 @@ export type ContextKeepRefused =
   | "no_change"
   | "dates";
 
+/**
+ * Why the card of a voice rule offers no reject to this reader
+ * (contextDeckCard.DropRefused): kapi.yaml takes the voice from a starter pack,
+ * a channel or a persona of the voice has the rule in a style of its own, they
+ * may not change voices here, or the voice also applies where they manage none.
+ */
+export type ContextDropRefused = "starter_pack" | "override" | "no_permission" | "elsewhere";
+
 /** An earlier attestation of an older revision of the item. */
 export interface ContextReview {
   id: string;
@@ -323,6 +331,8 @@ export interface ContextCard {
   actions: ContextAction[];
   /** Why the card offers no keep, when it offers none. */
   keep_refused?: ContextKeepRefused;
+  /** Why the card of a voice rule offers no reject, when it offers none. */
+  drop_refused?: ContextDropRefused;
   /**
    * The rule was kept once and waits for an answer again: who had kept it, and
    * whether they may no longer decide about it (`rights`), the API token they
@@ -641,6 +651,23 @@ export interface ContextDecisionResult {
   changeset_id?: string;
   /** Whose change still waits, for `waiting`. */
   proposed_by?: string[];
+  /** Puts a dropped voice rule back: send it with the card's item (`undoContext`). */
+  undo?: string;
+}
+
+/** Takes the drop of a voice rule back (contextDeckUndoRequest). */
+export interface ContextUndo {
+  item: ContextItemRef;
+  /** `ContextDecisionResult.undo` of the drop. */
+  undo: string;
+}
+
+/**
+ * What an undo did. `suggested`: the caller lost the right to manage voices
+ * while the request ran, and somebody who has it decides.
+ */
+export interface ContextUndoResult {
+  outcome: "restored" | "suggested";
 }
 
 /**
@@ -1072,6 +1099,8 @@ export interface FeedEntry {
   proposed_by?: FeedMember[];
   /** The actor approved work of their own, which no other member could approve. */
   approved_alone?: boolean;
+  /** The reason that the actor of a context change wrote. */
+  note?: string;
   /** A run's result per language. */
   standing?: FeedStanding[];
   /** A change set's name. */

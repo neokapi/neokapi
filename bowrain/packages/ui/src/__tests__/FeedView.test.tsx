@@ -55,6 +55,10 @@ describe("FeedView", () => {
     // co-author.
     expect(card("e-context").textContent).toContain("Ada Lindqvist suggested 6 term rules");
     expect(card("e-context").textContent).toContain("Co-authored by claude-code");
+    const removed = card("e-context-removed").textContent;
+    expect(removed).toContain("Sam Okafor dropped 1 voice rule");
+    expect(removed).toContain("Avoid “synergy”");
+    expect(removed).toContain("The partner pages use this word on purpose.");
     expect(card("e-context").textContent).toContain(
       "Write “content memory”, not “translation memory”",
     );
