@@ -46,6 +46,9 @@ import * as output$0 from "../../host/output/models.js";
 import * as screentypes$0 from "../../host/screens/screentypes/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as telemetry$0 from "../../host/telemetry/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as memory$0 from "../../memory/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -2702,10 +2705,20 @@ export function RenderFormatConfig(formatName, config, outputFormat) {
 }
 
 /**
+ * ReportClick keeps a click on a screen that has a heatmap, after a yes. It is
+ * recorded with the next event of the frontend, or when the app closes.
+ * @param {telemetry$0.Click} click
+ * @returns {$CancellablePromise<void>}
+ */
+export function ReportClick(click) {
+    return $Call.ByID(3253113426, click);
+}
+
+/**
  * ReportUsage records an event of the frontend after a yes, and nothing before
  * one. The telemetry package drops an event or a value that is not in its
  * lists. The formats that the app has read and written since the last report go
- * into an event of their own. An action is counted with those of the backend
+ * into an event of their own, and so do the clicks. An action is counted with those of the backend
  * (actionUsed).
  * @param {string} event
  * @param {{ [_ in string]?: any }} fields

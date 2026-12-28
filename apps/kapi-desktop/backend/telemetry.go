@@ -32,6 +32,7 @@ var reportActionsAfter = 24 * time.Hour
 type usageData struct {
 	formats telemetry.FormatUse
 	actions telemetry.ActionUse
+	clicks  telemetry.ClickUse
 
 	mu      sync.Mutex
 	started bool
@@ -96,7 +97,7 @@ func (a *App) SetTelemetryEnabled(enabled bool) error {
 // ReportUsage records an event of the frontend after a yes, and nothing before
 // one. The telemetry package drops an event or a value that is not in its
 // lists. The formats that the app has read and written since the last report go
-// into an event of their own. An action is counted with those of the backend
+// into an event of their own, and so do the clicks. An action is counted with those of the backend
 // (actionUsed).
 func (a *App) ReportUsage(event string, fields map[string]any) {
 	if event == telemetry.EventActionUsed {
@@ -114,14 +115,15 @@ func (a *App) ReportUsage(event string, fields map[string]any) {
 	defer client.Close()
 	client.Capture(event, fields)
 	a.captureFormats(client)
+	a.usage.clicks.Capture(client)
 	if a.usage.actions.Age() >= reportActionsAfter {
 		a.captureActions(client)
 	}
 	a.sendUsageData(cfg)
 }
 
-// reportUsageAtClose records the formats and the actions that have not been
-// reported. The next start of the app or of a kapi command sends them.
+// reportUsageAtClose records the formats, the actions and the clicks that have
+// not been reported. The next start of the app or of a kapi command sends them.
 func (a *App) reportUsageAtClose() {
 	client := a.usageClient(sharedKapiConfig())
 	if client == nil {
@@ -130,6 +132,7 @@ func (a *App) reportUsageAtClose() {
 	defer client.Close()
 	a.captureFormats(client)
 	a.captureActions(client)
+	a.usage.clicks.Capture(client)
 }
 
 // usageClient returns nil when there is no yes, or when this build sends
@@ -157,16 +160,33 @@ func (a *App) captureActions(client *telemetry.Client) {
 func (a *App) dropUsage() {
 	a.usage.formats.Take()
 	a.usage.actions.Take()
+	a.usage.clicks.Capture(nil)
 }
 
 // actionUsed counts one use of an action of telemetry.Actions, after a yes.
 // Each method that the window calls for something a person does starts with it.
 func (a *App) actionUsed(action string) {
-	if !telemetry.Available() || telemetry.ConsentOf(sharedKapiConfig()) != telemetry.Yes {
-		a.dropUsage()
-		return
+	if a.mayCount() {
+		a.usage.actions.Used(action)
 	}
-	a.usage.actions.Used(action)
+}
+
+// mayCount reports whether there is a yes. Without one, it forgets what was
+// counted.
+func (a *App) mayCount() bool {
+	if telemetry.Available() && telemetry.ConsentOf(sharedKapiConfig()) == telemetry.Yes {
+		return true
+	}
+	a.dropUsage()
+	return false
+}
+
+// ReportClick keeps a click on a screen that has a heatmap, after a yes. It is
+// recorded with the next event of the frontend, or when the app closes.
+func (a *App) ReportClick(click telemetry.Click) {
+	if a.mayCount() {
+		a.usage.clicks.Add(click)
+	}
 }
 
 // changesUsed counts the actions of a change set in a project whose source

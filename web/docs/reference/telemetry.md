@@ -34,8 +34,8 @@ a later start, and then no more. The terminal waits 30 seconds for an answer.
 After that, or when you press Ctrl-C, the command ends as it does without the
 question, and kapi prints how to answer later.
 
-The question also covers where you click on three of the screens of Kapi
-Desktop. No version sends this yet.
+The question also covers where you [click](#clicks) on three of the screens of
+Kapi Desktop.
 
 The command line does not show the question when its input or output is not a
 terminal, when an assistant runs it, in a CI environment, in `kapi mcp`, with
@@ -84,13 +84,14 @@ Kapi Desktop has these events:
 | `flow_run_completed` | A flow or an update ends | `flow`, `outcome`, `duration_bucket` |
 | `formats_used` | You open another page, a flow starts or ends, or the app closes, after the app has read or written files | `formats_read`, `formats_written` |
 | `app_action_used` | The app closes, or once a day while it stays open, once for each action that you used | `action`, `calls` |
+| `$$heatmap` | You open another page, a flow starts or ends, or the app closes, after you have clicked on one of [three screens](#clicks) | `$heatmap_data`, `$viewport_width`, `$viewport_height` |
 
 There are no others. A test compares these tables with the code.
 
 ## Every property {#properties}
 
-The value of a property comes from a list in the program. A value from outside
-the list is replaced by the word in the last column, or left out.
+The value of a property is a number, or comes from a list in the program. Any
+other value is replaced by the word in the last column, or left out.
 
 | Property | Values | Any other value |
 | --- | --- | --- |
@@ -101,6 +102,9 @@ the list is replaced by the word in the last column, or left out.
 | `tool` | The name of a kapi MCP tool, such as `check_file`, or of a tool of a plugin that we publish | `other`, or `plugin` for a tool of another plugin |
 | `action` | A fixed name for something that you did in the app, such as `approve`, `run_checks` or `export_flow` | left out |
 | `calls` | How often the tool was called in the session, or how often you used the action | left out |
+| `$heatmap_data` | The fixed address of one of [three screens](#clicks), with the position of each click on it | left out |
+| `$viewport_width` | The width of the window in pixels, as a multiple of 16 | left out |
+| `$viewport_height` | The height of the window in pixels, as a multiple of 16 | left out |
 | `route` | A fixed name for the page, such as `home` or `projects/checks` | `other` |
 | `flow` | The name of a built-in flow, or `up` for an update of the project | `own`, for a flow that your project defines |
 | `outcome` | `completed`, `failed` or `canceled` | left out |
@@ -122,6 +126,34 @@ and the names of the actions are in
 [actions.json](https://github.com/neokapi/neokapi/blob/main/host/telemetry/actions.json).
 
 Each event also has the time and an id of its own.
+
+## Clicks {#clicks}
+
+Kapi Desktop reports where you click on three of its screens. We use the
+positions to find which parts of these screens people use. Each screen has a
+fixed address. It is the same for every project and every document, and it opens
+nothing:
+
+| Screen | Address |
+| --- | --- |
+| Home, with all projects | `https://kapi-desktop.invalid/home` |
+| The Home of a project | `https://kapi-desktop.invalid/project` |
+| A document | `https://kapi-desktop.invalid/document` |
+
+A click has these values:
+
+| Value | Meaning |
+| --- | --- |
+| `x`, `y` | The position in the window, in pixels, as a multiple of 16 |
+| `type` | `click` |
+| `target_fixed` | `true`, because the position is the one in the window, also after you have scrolled |
+
+A click has no text, no button and no name of a file or a project. The position
+does not show which part of a document you clicked on, because the window can show
+any part of it there.
+
+The app reports the main mouse button only, and nothing while a dialog is open.
+Until the event, the clicks are only in the memory of the app. A no deletes them.
 
 ## The identifier {#identifier}
 

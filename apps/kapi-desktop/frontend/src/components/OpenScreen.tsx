@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Folder, FolderOpen, Store } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -13,6 +13,7 @@ import {
 import { useShortenHome } from "../hooks/useShortenHome";
 import { useWailsEvent } from "../hooks/useWailsEvent";
 import { lastSegment } from "./WorkspaceProjectRow";
+import { useHeatmap } from "../lib/heatmap";
 import { addressOf } from "../lib/places";
 import type { WorkspaceHome } from "../types/api";
 
@@ -64,8 +65,13 @@ export function OpenScreen({
     if (path) onOpenPath(path);
   });
 
+  // Home shows this screen until there are projects to list.
+  const area = useRef<HTMLDivElement>(null);
+  useHeatmap(area, "home");
+
   return (
     <div
+      ref={area}
       data-slot="open-screen"
       data-file-drop-target
       className="h-full min-h-0 overflow-auto rounded-lg [&.file-drop-target-active]:bg-accent/40 [&.file-drop-target-active]:ring-2 [&.file-drop-target-active]:ring-primary/40"

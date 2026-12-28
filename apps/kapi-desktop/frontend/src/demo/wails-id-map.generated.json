@@ -210,6 +210,7 @@
   "3164157746": "GetSourceUnitContext",
   "3214150005": "GetLastRunError",
   "3247648414": "ContextResetScope",
+  "3253113426": "ReportClick",
   "3256035612": "SetActiveFilter",
   "3258718056": "GetRunEvents",
   "3278951951": "CreateMemory",

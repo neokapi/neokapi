@@ -1005,7 +1005,11 @@ event to the Go backend, which sends it with the package that the CLI uses
 (`host/telemetry`). The backend counts each action of a person when the frontend
 calls the method for it. A method that changes something is either in the list of
 actions or in a list of exceptions with a reason, and a test compares both lists
-with the methods. No analytics library runs in the window.
+with the methods. For Home, a project's Home and a document, the frontend also
+reports the position of each click in the window. The backend adds a fixed
+address for the screen, keeps the clicks in memory after a yes, and sends them in
+groups. On a scrolled page, the position is that in the window, not that in the
+document. No analytics library runs in the window.
 
 ### Reuse of framework primitives {#it-reuses-framework-primitives-rather-than-re-deriving-them}
 

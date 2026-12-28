@@ -37,7 +37,8 @@ of the options you set, the built-in formats it read and wrote, the tools that
 an assistant called in 'kapi mcp', a coarse duration, the exit class, the kapi
 version, the operating system and the architecture, with a random identifier.
 Kapi Desktop sends the pages you open, the actions you use, such as "approve",
-and the built-in flows you run as well. Neither sends arguments, option values, file paths, file contents, or the names
+the built-in flows you run, and where you click on three of its screens as well.
+Neither sends arguments, option values, file paths, file contents, or the names
 of your projects or of your own flows, formats and checks. The data goes to an
 address of ours, and from there to PostHog in the EU.
 

@@ -1053,12 +1053,6 @@ jobs:
 
       - name: Build Kapi Desktop frontend
         working-directory: apps/kapi-desktop/frontend
-        env:
-          # For posthog-js in the window, which the app does not start. Events
-          # go through the Go backend. The host is an address of ours that passes
-          # events on to PostHog in the EU.
-          VITE_POSTHOG_KEY: ${{ env.TELEMETRY_KEY }}
-          VITE_POSTHOG_HOST: https://relay.bowrain.cloud
         run: vp run build:dev
 
       # The bundle that ships. A chunk that fails to load turns every backend

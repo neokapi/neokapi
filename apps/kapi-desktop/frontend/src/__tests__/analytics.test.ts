@@ -3,10 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const startTelemetry = vi.fn(async (): Promise<boolean | null> => true);
 const reportUsage = vi.fn(async (_event: string, _fields: Record<string, string>) => undefined);
-vi.mock("../hooks/useApi", () => ({ api: { startTelemetry, reportUsage } }));
+const reportClickToBackend = vi.fn(async (_click: object) => undefined);
+vi.mock("../hooks/useApi", () => ({
+  api: { startTelemetry, reportUsage, reportClick: reportClickToBackend },
+}));
 
-const { startUsageData, captureAction, captureEvent, capturePageview, durationBucket } =
-  await import("../analytics");
+const {
+  startUsageData,
+  captureAction,
+  captureEvent,
+  capturePageview,
+  durationBucket,
+  reportClick,
+} = await import("../analytics");
 
 describe("usage data", () => {
   beforeEach(() => {
@@ -41,6 +50,14 @@ describe("usage data", () => {
     });
     expect(() => captureEvent("flow_run_started")).not.toThrow();
     await Promise.resolve();
+  });
+
+  it("gives the backend a click, and drops one that fails", async () => {
+    const click = { screen: "home", x: 1, y: 2, width: 3, height: 4 } as const;
+    reportClickToBackend.mockRejectedValueOnce(new Error("no backend"));
+    expect(() => reportClick(click)).not.toThrow();
+    await Promise.resolve();
+    expect(reportClickToBackend.mock.calls).toEqual([[click]]);
   });
 
   it("reports a coarse duration", () => {

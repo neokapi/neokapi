@@ -2,7 +2,7 @@
 // command sits at the end of the row, so a page carries one small control
 // rather than a chip of text.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Terminal } from "lucide-react";
 import { Button, PlaceTabs, SimpleTooltip } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -15,6 +15,7 @@ import {
   type TabFacts,
 } from "../lib/places";
 import { writeClipboardText } from "../lib/clipboard";
+import { useHeatmap, type HeatmapScreen } from "../lib/heatmap";
 
 export interface PlaceFrameProps {
   place: Place;
@@ -26,10 +27,22 @@ export interface PlaceFrameProps {
   onNavigate: (view: string) => void;
   /** Drawn at the end of the row, before the page's command. */
   actions?: ReactNode;
+  /** The page has a heatmap, under this name. */
+  heatmap?: HeatmapScreen;
   children: ReactNode;
 }
 
-export function PlaceFrame({ place, page, facts, onNavigate, actions, children }: PlaceFrameProps) {
+export function PlaceFrame({
+  place,
+  page,
+  facts,
+  onNavigate,
+  actions,
+  heatmap,
+  children,
+}: PlaceFrameProps) {
+  const area = useRef<HTMLDivElement>(null);
+  useHeatmap(area, heatmap);
   const tabs = placeTabs(place, facts);
   const command = page ? pageCommand(place, page, facts) : undefined;
   return (
@@ -51,7 +64,9 @@ export function PlaceFrame({ place, page, facts, onNavigate, actions, children }
           }
         />
       )}
-      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+      <div ref={area} className="min-h-0 flex-1 overflow-auto">
+        {children}
+      </div>
     </div>
   );
 }
