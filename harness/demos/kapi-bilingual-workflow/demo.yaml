@@ -2,7 +2,7 @@ id: kapi-bilingual-workflow
 title: Send your texts to a translator
 subtitle: ""
 kind: use-case
-publishAs: bilingual-workflow
+publishAs: kapi-send-to-translator
 # Every command runs for real and without a model. The translator is a small
 # script that fills in the texts that are still open (translator-returns.sh);
 # it runs off camera, between the French file and the merge.

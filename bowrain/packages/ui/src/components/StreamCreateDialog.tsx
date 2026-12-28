@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   Button,
   Dialog,
@@ -151,7 +152,7 @@ export function StreamCreateDialog({
               onChange={(next) => setVoiceProfileId(next ?? "")}
               options={voiceProfileOptions(voiceProfiles)}
               inheritLabel="Inherit (project)"
-              help="Overrides the project voice for content in this stream"
+              help={t("Overrides the project voice for content in this stream")}
               className="w-full max-w-none"
             />
           )}

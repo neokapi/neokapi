@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
+import { Card } from "@neokapi/ui-primitives";
 import { NotificationSettings } from "../../components/NotificationSettings";
 
 const meta: Meta<typeof NotificationSettings> = {
@@ -8,8 +9,10 @@ const meta: Meta<typeof NotificationSettings> = {
   tags: ["autodocs"],
   decorators: [
     (Story) => (
-      <div style={{ padding: 24, maxWidth: 560 }}>
-        <Story />
+      <div style={{ padding: 24, maxWidth: 960 }}>
+        <Card className="gap-0 divide-y divide-border/50 px-4 py-1">
+          <Story />
+        </Card>
       </div>
     ),
   ],

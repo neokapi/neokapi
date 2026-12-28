@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider, type ApiAdapter, type UsageData } from "@neokapi/ui";
 import { PlatformProvider, webPlatform, type PlatformAdapter } from "./platform";
-import { followUsageAnswer, UsageDataCard, UsageDataPrompt } from "./usage-data";
+import { followUsageAnswer, UsageDataRow, UsageDataPrompt } from "./usage-data";
 
 const UNANSWERED: UsageData = { allowed: null, ask: true, server_sends: true };
 
@@ -49,7 +49,7 @@ function show({ usage, available = true, ask = true, answer }: Setting) {
       <ApiProvider adapter={api as unknown as ApiAdapter}>
         <PlatformProvider platform={{ ...webPlatform({ analytics }), openExternal }}>
           <UsageDataPrompt />
-          <UsageDataCard />
+          <UsageDataRow />
         </PlatformProvider>
       </ApiProvider>
     </QueryClientProvider>,

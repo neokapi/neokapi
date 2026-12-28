@@ -199,6 +199,7 @@ export { AccountMenu } from "./components/AccountMenu";
 export { ReadOnlyNotice, type ReadOnlyNoticeProps } from "./components/ReadOnlyNotice";
 export { ConnectAssistant } from "./components/ConnectAssistant";
 export { EmailSwitches } from "./components/EmailSwitches";
+export { SettingLine } from "./components/SettingLine";
 export { NotificationSettings } from "./components/NotificationSettings";
 export type { DigestSettings } from "./components/NotificationSettings";
 export { TopBar } from "./components/TopBar";

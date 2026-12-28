@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { TooltipProvider } from "@neokapi/ui-primitives";
+import { Card, TooltipProvider } from "@neokapi/ui-primitives";
 import { AppShell } from "../../components/AppShell";
 import { ProjectPicker } from "../../components/ProjectPicker";
 import { UsageDataQuestion, UsageDataSetting } from "../../components/UsageData";
@@ -88,14 +88,16 @@ export const NotSaved: Story = { args: { failed: true } };
 /** The answer in the account settings. */
 export const Setting: Story = {
   render: () => {
-    const Card = () => {
+    const Line = () => {
       const [allowed, setAllowed] = useState(false);
       return (
-        <div className="max-w-2xl p-6">
-          <UsageDataSetting allowed={allowed} onChange={setAllowed} />
+        <div className="max-w-4xl p-6">
+          <Card className="px-4 py-1">
+            <UsageDataSetting allowed={allowed} onChange={setAllowed} />
+          </Card>
         </div>
       );
     };
-    return <Card />;
+    return <Line />;
   },
 };

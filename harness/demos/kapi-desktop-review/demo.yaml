@@ -2,7 +2,7 @@ id: kapi-desktop-review
 title: Check a translation before you use it
 subtitle: ""
 kind: use-case
-publishAs: kapi-desktop-review
+publishAs: kapi-review-translation
 terminal: desktop
 brand: desktop
 needsAi: false

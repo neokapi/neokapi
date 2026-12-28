@@ -1,14 +1,8 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import { useId, type ReactNode } from "react";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Switch,
-} from "@neokapi/ui-primitives";
+import { Button, Switch } from "@neokapi/ui-primitives";
 import { X } from "./icons";
+import { SettingLine } from "./SettingLine";
 
 /** The page that lists everything Bowrain sends, and what it never sends. */
 export const USAGE_DATA_DOCS_URL =
@@ -104,34 +98,31 @@ export interface UsageDataSettingProps {
   error?: ReactNode;
 }
 
-/** The same answer in the account settings, where it can change at any time. */
+/** The same answer as a line of the account settings, where it can change at any time. */
 export function UsageDataSetting({
   allowed,
   onChange,
   openExternal,
   error,
 }: UsageDataSettingProps) {
-  const label = useId();
+  const id = useId();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Usage data</CardTitle>
-        <CardDescription>
-          Which pages and functions you use, linked to the number of your account, without your name
-          or email address. Your texts, file names and project names are never sent. Your choice
-          counts in every browser, in the desktop app and on the server.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex items-center justify-between gap-4 text-sm">
-          <span id={label}>Send usage data</span>
-          <Switch aria-labelledby={label} checked={allowed} onCheckedChange={onChange} />
-        </div>
-        <p className="text-sm text-muted-foreground">
+    <SettingLine
+      label="Usage data"
+      htmlFor={id}
+      help={t(
+        "Which pages and functions you use, linked to the number of your account, without your name or email address. Your texts, file names and project names are never sent. Your choice counts in every browser, in the desktop app and on the server.",
+      )}
+      value={
+        <span className="text-muted-foreground">
           <Details openExternal={openExternal} />
-        </p>
-        {error}
-      </CardContent>
-    </Card>
+        </span>
+      }
+      action={
+        <Switch id={id} aria-label="Send usage data" checked={allowed} onCheckedChange={onChange} />
+      }
+    >
+      {error}
+    </SettingLine>
   );
 }
