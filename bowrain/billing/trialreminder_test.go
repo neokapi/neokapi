@@ -105,7 +105,7 @@ func TestTrialReminder_TriesAFailedEmailAgain(t *testing.T) {
 		return nil
 	}
 	assert.Equal(t, []string{"b"}, sentTo(t, store, now, down))
-	assert.Equal(t, []string{"a"}, sentTo(t, store, now.Add(trialReminderInterval), nil))
+	assert.Equal(t, []string{"a"}, sentTo(t, store, now.Add(emailInterval), nil))
 }
 
 func TestTrialReminder_SendsMoreThanOneBatch(t *testing.T) {
