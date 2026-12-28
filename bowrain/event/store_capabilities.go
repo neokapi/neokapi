@@ -677,6 +677,26 @@ func (s *EventEmittingStore) FinishStreamEstimate(ctx context.Context, projectID
 	return c.FinishStreamEstimate(ctx, projectID, stream, started, counts)
 }
 
+var _ store.StreamCoverageMarker = (*EventEmittingStore)(nil)
+
+// MarkStreamCoverage forwards the optional StreamCoverageMarker capability.
+func (s *EventEmittingStore) MarkStreamCoverage(ctx context.Context, projectID string, stream string) ([]byte, error) {
+	c, err := capability[store.StreamCoverageMarker](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.MarkStreamCoverage(ctx, projectID, stream)
+}
+
+// StreamCoverageHolds forwards the optional StreamCoverageMarker capability.
+func (s *EventEmittingStore) StreamCoverageHolds(ctx context.Context, projectID string, stream string, mark []byte) (bool, error) {
+	c, err := capability[store.StreamCoverageMarker](s)
+	if err != nil {
+		return false, err
+	}
+	return c.StreamCoverageHolds(ctx, projectID, stream, mark)
+}
+
 var _ store.ShipGateFailureStore = (*EventEmittingStore)(nil)
 
 // OpenShipGateFailure forwards the optional ShipGateFailureStore capability.

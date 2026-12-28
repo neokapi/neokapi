@@ -258,6 +258,30 @@ the only reason to withhold it is translations that are their source's text
 (`same_text` in `ship_verdicts`). `main` and the project's default stream always
 exist, and any other stream the project doesn't have returns `404`.
 
+### The counts a server keeps in memory {#kept-counts}
+
+To count a dashboard, the server reads every text and translation of the stream. It
+keeps the counts in memory (`bowrain/server/kept_dashboards.go`), and the dashboard, the
+public list, the voice summary and the gate events use the same ones.
+
+- Each request compares what the counts were made from with the database, like the read
+  of a [stored estimate](#stored-estimates): the texts, translations, files and decisions
+  of the stream, the settings of the project, the stream and its collections, the
+  revision of the terms, and the voices. After any change to these, the server counts
+  again. A change that another server writes is found at the next request too.
+- Notes, the content memory and the context files of the project are not compared,
+  because no count comes from them.
+- While translations wait for the pass, the server keeps the counts for five seconds.
+  When a turn of the pass ends on the same server, the counts are dropped at once. When
+  no translation waits, the stored verdicts change only with the content or the rules.
+- A server keeps 64 MB in all and 32 MB for one stream. For a stream with more, each
+  request counts. Counts that no request has used for an hour are dropped.
+- In a trace, the span `ship stats: compare kept counts` has `kept` 1 when nothing was
+  counted.
+
+A new read in the counts needs an entry here:
+`TestKeptDashboard_ComparesEveryTableItReads` fails without one.
+
 ## Stored estimates {#stored-estimates}
 
 `stream_estimates` has one row per stream: the counts of the last estimate, when they

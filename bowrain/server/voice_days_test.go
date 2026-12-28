@@ -95,12 +95,12 @@ func TestVoiceSummary_CountsThePresentWordsByVoice(t *testing.T) {
 	}
 
 	changeTargetText(t, v.cs, v.projID, v.block(t, strictDoc).ID, "fr", "Enregistrer l'application")
-	v.s.shipInputsChanged(t.Context(), v.wsID, v.projID, "main")
+	v.s.shipInputsChanged(t.Context(), v.projID, "main")
 	assert.Equal(t, []VoiceLanguageSummary{at("open-voice", 99, 1), at("strict-voice", 100, 0)}, v.summary(t).Languages)
 
 	v.strict.ConnectorConfig = map[string]string{}
 	require.NoError(t, v.cs.UpdateCollection(t.Context(), v.strict))
-	v.s.shipInputsChanged(t.Context(), v.wsID, v.projID, "main")
+	v.s.shipInputsChanged(t.Context(), v.projID, "main")
 	assert.Equal(t, []VoiceLanguageSummary{at("open-voice", 99, 1)}, v.summary(t).Languages, "no voice, no score")
 }
 
@@ -161,7 +161,7 @@ func TestVoiceDay_EditsAreRecordedTogether(t *testing.T) {
 	assert.Greater(t, in, shipJudgeAfterEdit-time.Minute)
 
 	changeTargetText(t, v.cs, v.projID, v.block(t, strictDoc).ID, "fr", "Enregistrer l'application")
-	v.s.shipInputsChanged(t.Context(), v.wsID, v.projID, "main")
+	v.s.shipInputsChanged(t.Context(), v.projID, "main")
 	v.summary(t)
 	require.Len(t, j.waits, 1, "the second edit is in the pass the first one asked for")
 	assert.Equal(t, due, j.waits[0].due, "and does not put it off")

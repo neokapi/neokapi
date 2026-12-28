@@ -452,7 +452,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 	actor, _ := c.Get("user_id").(string)
 	resp.ReviewCompleted = s.advanceReviewLoop(ctx, proj, stream, touched, actor)
 
-	s.shipInputsChanged(ctx, wsID, pid, stream)
+	s.shipInputsChanged(ctx, pid, stream)
 
 	// One separation-of-duties record for the pass, with how many targets it
 	// covered. A record per block would flood the bus a corpus-sized pass

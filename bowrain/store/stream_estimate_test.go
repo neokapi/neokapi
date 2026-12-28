@@ -127,26 +127,31 @@ func TestStreamEstimate_ARetiredFileMakesItStale(t *testing.T) {
 }
 
 // An estimate is stale after a change of each row it reads, by whatever
-// statement it was written, and after no change of a row it does not read.
+// statement it was written, and after no change of a row it does not read. The
+// coverage of a stream reads the same rows without its notes and the project's
+// context.
 func TestStreamEstimate_StaleAfterAChangeOfEveryRow(t *testing.T) {
 	for name, tc := range map[string]struct {
 		stream    string // main when empty
 		statement string // over project $1
 		current   bool
+		covered   bool // the coverage stays, though the estimate does not
 	}{
-		"a text":                       {statement: `UPDATE blocks SET source_id = source_id WHERE project_id = $1 AND stream = 'main' AND source_id = 'one'`},
-		"a text that is removed":       {statement: `DELETE FROM blocks WHERE project_id = $1 AND stream = 'main' AND source_id = 'two'`},
-		"a translation":                {statement: `UPDATE translations SET locale = locale WHERE project_id = $1 AND stream = 'main'`},
-		"a note":                       {statement: `UPDATE annotations SET stream = stream WHERE project_id = $1 AND stream = 'main'`},
-		"a note that is removed":       {statement: `DELETE FROM annotations WHERE project_id = $1 AND stream = 'main'`},
-		"a decision":                   {statement: `UPDATE unit_decisions SET note = 'new' WHERE project_id = $1 AND stream = 'main'`},
-		"a file":                       {statement: `UPDATE items SET format = 'yaml' WHERE project_id = $1 AND stream = 'main'`},
-		"the project":                  {statement: `UPDATE projects SET converge_policy = 'manual' WHERE id = $1`},
-		"the stream":                   {statement: `UPDATE streams SET description = 'new' WHERE project_id = $1 AND name = 'main'`},
-		"a collection":                 {statement: `UPDATE collections SET name = 'new' WHERE project_id = $1`},
-		"the governance document":      {statement: `UPDATE project_governance SET digest = 'new' WHERE project_id = $1`},
-		"the project's context":        {statement: `DELETE FROM context_objects WHERE project_id = $1`},
-		"the parent of another stream": {stream: "pr-7", statement: `UPDATE streams SET description = 'new' WHERE project_id = $1 AND name = 'main'`},
+		"a text":                        {statement: `UPDATE blocks SET source_id = source_id WHERE project_id = $1 AND stream = 'main' AND source_id = 'one'`},
+		"a text that is removed":        {statement: `DELETE FROM blocks WHERE project_id = $1 AND stream = 'main' AND source_id = 'two'`},
+		"a translation":                 {statement: `UPDATE translations SET locale = locale WHERE project_id = $1 AND stream = 'main'`},
+		"a note":                        {covered: true, statement: `UPDATE annotations SET stream = stream WHERE project_id = $1 AND stream = 'main'`},
+		"a note that is removed":        {covered: true, statement: `DELETE FROM annotations WHERE project_id = $1 AND stream = 'main'`},
+		"a translation that is removed": {statement: `DELETE FROM translations WHERE project_id = $1 AND stream = 'main'`},
+		"a decision that is removed":    {statement: `DELETE FROM unit_decisions WHERE project_id = $1 AND stream = 'main'`},
+		"a decision":                    {statement: `UPDATE unit_decisions SET note = 'new' WHERE project_id = $1 AND stream = 'main'`},
+		"a file":                        {statement: `UPDATE items SET format = 'yaml' WHERE project_id = $1 AND stream = 'main'`},
+		"the project":                   {statement: `UPDATE projects SET converge_policy = 'manual' WHERE id = $1`},
+		"the stream":                    {statement: `UPDATE streams SET description = 'new' WHERE project_id = $1 AND name = 'main'`},
+		"a collection":                  {statement: `UPDATE collections SET name = 'new' WHERE project_id = $1`},
+		"the governance document":       {statement: `UPDATE project_governance SET digest = 'new' WHERE project_id = $1`},
+		"the project's context":         {covered: true, statement: `DELETE FROM context_objects WHERE project_id = $1`},
+		"the parent of another stream":  {stream: "pr-7", statement: `UPDATE streams SET description = 'new' WHERE project_id = $1 AND name = 'main'`},
 
 		"the time of the project":     {current: true, statement: `UPDATE projects SET updated_at = '2030-01-01T00:00:00Z' WHERE id = $1`},
 		"the time of the governance":  {current: true, statement: `UPDATE project_governance SET pushed_at = '2030-01-01T00:00:00Z' WHERE project_id = $1`},
@@ -168,6 +173,14 @@ func TestStreamEstimate_StaleAfterAChangeOfEveryRow(t *testing.T) {
 			countStream(t, s, p.ID, "main", `{}`)
 			countStream(t, s, p.ID, "pr-7", `{}`)
 			require.False(t, estimateOf(t, s, p.ID, tc.stream).Stale, "nothing changed")
+			coverage, err := s.MarkStreamCoverage(ctx, p.ID, tc.stream)
+			require.NoError(t, err)
+			holds := func() bool {
+				holds, err := s.StreamCoverageHolds(ctx, p.ID, tc.stream, coverage)
+				require.NoError(t, err)
+				return holds
+			}
+			require.True(t, holds(), "nothing changed")
 
 			done, err := s.db.ExecContext(ctx, tc.statement, p.ID)
 			require.NoError(t, err)
@@ -176,6 +189,7 @@ func TestStreamEstimate_StaleAfterAChangeOfEveryRow(t *testing.T) {
 			require.Positive(t, n, "the statement changed no row")
 
 			assert.Equal(t, !tc.current, estimateOf(t, s, p.ID, tc.stream).Stale)
+			assert.Equal(t, tc.current || tc.covered, holds())
 		})
 	}
 }
@@ -225,6 +239,9 @@ func TestStreamEstimate_UnknownContentIsStale(t *testing.T) {
 // what was written since without a read of the table.
 func TestStreamEstimate_EveryMarkedTableIsStampedAndIndexed(t *testing.T) {
 	s := newTestStore(t)
+	for _, rows := range streamCoverageRows {
+		require.Contains(t, streamContentRows, rows)
+	}
 	for _, rows := range streamContentRows {
 		var triggers, indexes int
 		require.NoError(t, s.db.QueryRowContext(t.Context(), `

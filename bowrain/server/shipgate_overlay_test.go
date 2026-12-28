@@ -33,10 +33,10 @@ func TestShipGateEvents_OverlayPublishesNothing(t *testing.T) {
 	require.NoError(t, srv.ContentStore.StoreBlocksForItem(t.Context(), pid, "pr/1", "en.json", blocks))
 	require.NoError(t, branches.CreateStream(t.Context(), &platstore.Stream{ProjectID: pid, Name: "feature", Parent: "main"}))
 
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "pr/1")
+	srv.shipInputsChanged(t.Context(), pid, "pr/1")
 	assert.Empty(t, events.drain(t, srv), "an overlay's withheld language is not announced")
 
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "feature")
+	srv.shipInputsChanged(t.Context(), pid, "feature")
 	got := events.drain(t, srv)
 	require.Len(t, got, 1, "the same content on a branch stream is announced")
 	assert.Equal(t, "feature", got[0].Data["stream"])
