@@ -309,7 +309,7 @@ func TestConverge_ParkedDraftsAreRecycledNotRedrafted(t *testing.T) {
 }
 
 // TestUpPlan_ParkedDraftsAreReuse: `kapi up --plan` on a project whose locales
-// parked with their drafts in the store counts those drafts as reuse rather
+// parked with their drafts in the store counts those drafts as held rather
 // than as provider work (#2369). A parked draft has no file on disk, so there
 // is no committed translation for the record absorber to read, and the plan
 // judges it at once rather than reporting it as unread.
@@ -323,12 +323,16 @@ func TestUpPlan_ParkedDraftsAreReuse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, plan.Totals.UnreadTargets, "a parked draft is not a committed translation the store has yet to read")
 	assert.Equal(t, 8, plan.Totals.Unanswered, "the record stands behind none of the drafts")
-	assert.Equal(t, 8, plan.Totals.Drafts, "and the store answers every one of them")
+	assert.Equal(t, 8, plan.Totals.Held, "and the store answers every one of them")
+	assert.Zero(t, plan.Totals.HeldUnlisted, "the review list has them all")
+	assert.Zero(t, plan.Totals.Drafts, "a run changes none of them")
+	assert.Zero(t, plan.Totals.ToTranslate)
 	assert.Zero(t, plan.Totals.AIRemaining, "so the pass calls no provider")
 	assert.Zero(t, plan.Totals.TokenEstimate)
 	var text strings.Builder
 	require.NoError(t, plan.FormatText(&text))
-	assert.Contains(t, text.String(), "8 block(s) served from stored AI translations")
+	assert.Contains(t, text.String(), "8 translation(s) are ready and not in the language files: nb, nl wait for a person.")
+	assert.Contains(t, text.String(), "`kapi status --review` lists 8 of them.")
 	assert.NotContains(t, text.String(), "not priced")
 
 	// One rewritten string is provider work in every locale; the other three
@@ -339,8 +343,10 @@ func TestUpPlan_ParkedDraftsAreReuse(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "src", "en.json"), []byte(edited), 0o644))
 	plan, err = a.computeProjectPlan(cmd.Context(), proj, recipe, planRun{})
 	require.NoError(t, err)
-	assert.Equal(t, 6, plan.Totals.Drafts, "the untouched strings are still answered by the store")
+	assert.Equal(t, 6, plan.Totals.Held, "the untouched strings are still answered by the store")
+	assert.Zero(t, plan.Totals.Drafts)
 	assert.Equal(t, 2, plan.Totals.AIRemaining, "the rewritten one is drafted again in each locale")
+	assert.Equal(t, 2, plan.Totals.ToTranslate)
 	assert.Positive(t, plan.Totals.TokenEstimate)
 
 	_, events := parkedReviewPass(t, a, cmd, recipe)

@@ -55,7 +55,13 @@ import { AddFilesButton } from "./DocumentsPage";
 import { HomeLanguages } from "./HomeLanguages";
 import { WhatChanged } from "./WhatChanged";
 import { GUIDE_IDS } from "../guide/guides";
-import type { ContextFeed, DeeperLookModel, DeeperLookResult, OverviewSummary } from "../types/api";
+import type {
+  ContextFeed,
+  DeeperLookModel,
+  DeeperLookResult,
+  OverviewSummary,
+  RecycledNote,
+} from "../types/api";
 
 /** The tabs the Overview has run a first check for in this session. */
 const autoChecked = new Set<string>();
@@ -295,7 +301,12 @@ export function OverviewPage({
                 }}
               />
             </div>
-            <Changed tabID={tabID} given={given?.feed} onNavigate={onNavigate} />
+            <Changed
+              tabID={tabID}
+              given={given?.feed}
+              recycled={standing?.plan?.recycled}
+              onNavigate={onNavigate}
+            />
           </div>
           <aside className="min-w-0 space-y-6">
             {languages && (
@@ -386,10 +397,12 @@ function pausedWork(
 function Changed({
   tabID,
   given,
+  recycled,
   onNavigate,
 }: {
   tabID: string;
   given?: ContextFeed;
+  recycled?: RecycledNote;
   onNavigate: (view: string) => void;
 }) {
   const { key, isPending, error } = useProjectKey(tabID, !given);
@@ -400,6 +413,7 @@ function Changed({
       projectKey={key}
       error={error}
       feed={given ?? (none ? NO_FEED : undefined)}
+      recycled={recycled}
       onOpen={(session) => onNavigate(session ? `home:activity:${session}` : "home:activity")}
     />
   );

@@ -52,6 +52,33 @@ describe("what changed", () => {
     expect(sessions()[0]).toHaveTextContent("and 2 more");
   });
 
+  it("lists the translations the app recycled by itself at their time", () => {
+    const early = feedGroup({ id: "early", last: "2026-11-12T08:00:00Z", checked: 1 });
+    const late = feedGroup({ id: "late", last: "2026-11-12T10:00:00Z", checked: 1 });
+    const recycled = { blocks: 12, at: "2026-11-12T09:00:00Z" };
+    const { rerender } = render(
+      <WhatChanged
+        projectKey="kapimart"
+        feed={feedOf(late, early)}
+        recycled={recycled}
+        onOpen={vi.fn()}
+      />,
+    );
+    const rows = Array.from(document.querySelectorAll("[data-slot='what-changed'] > ul > li"));
+    expect(rows.map((r) => r.getAttribute("data-slot"))).toEqual([
+      "what-changed-session",
+      "what-changed-recycled",
+      "what-changed-session",
+    ]);
+    expect(rows[1]).toHaveTextContent("12 blocks recycled");
+
+    rerender(
+      <WhatChanged projectKey="kapimart" feed={EMPTY_FEED} recycled={recycled} onOpen={vi.fn()} />,
+    );
+    expect(screen.queryByText("Nothing has changed yet")).not.toBeInTheDocument();
+    expect(document.querySelector("[data-slot='what-changed-recycled']")).toBeInTheDocument();
+  });
+
   it("names the project beside each session over all projects, and only there", () => {
     const { rerender } = render(
       <WhatChanged projectKey={null} feed={feedOf(AGENT_SESSION)} onOpen={vi.fn()} />,

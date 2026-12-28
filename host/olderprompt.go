@@ -99,7 +99,12 @@ func (a *App) olderPromptOutcome(plan UpPlanOutput) *OlderPromptOutcome {
 func planUnder(plan UpPlanOutput, policy tool.OlderPrompt) UpPlanOutput {
 	if policy == tool.OlderPromptRedraft && plan.Redraft != string(policy) {
 		t := &plan.Totals
-		t.Drafts -= t.OlderPrompt
+		held := t.heldOlder.total()
+		t.Drafts -= t.OlderPrompt - held
+		t.Held -= held
+		t.HeldUnlisted = min(t.HeldUnlisted, t.Held)
+		t.ToTranslate += held
+		t.held, t.heldOlder = t.held.without(t.heldOlder), unitKinds{}
 		t.AIRemaining += t.OlderPrompt
 		t.TokenEstimate += t.OlderPromptTokens
 	}
