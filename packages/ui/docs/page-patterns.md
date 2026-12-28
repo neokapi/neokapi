@@ -170,6 +170,11 @@ Storybook shows them under **Patterns/Loading**.
   use it in both.
 - **Put what the page has without the content outside the shape.** The title,
   the search and the buttons are there as soon as the code of the page is.
+- **Keep the place of a line that arrives later**, such as the count below a
+  title or a row of filters. Without it, the page moves when the line arrives.
+- **Draw only the content the page is for.** Some content needs a first request
+  that prepares it, such as the list of groups for a map. The shape stays until
+  the content itself is there.
 - **An empty state is for content that was read.** While the content is on its
   way, a page does not show "No terms" or a count of 0.
 - `LoadingFrame` has the label for a screen reader. A frame inside another

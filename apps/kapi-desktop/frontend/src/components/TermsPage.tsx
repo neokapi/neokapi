@@ -216,7 +216,7 @@ export function TermsPage({
           subtitle={
             count !== undefined
               ? t("{count, plural, one {# concept} other {# concepts}}", { count })
-              : tbPath || undefined
+              : tbPath || (statsQuery.isLoading ? <SubtitleShape /> : undefined)
           }
           backButton={
             isProject ? undefined : (

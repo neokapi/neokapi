@@ -122,6 +122,46 @@ test.describe("Context explorer", () => {
     await expect(page.getByTestId("context-address")).toContainText(projectId, { timeout: 15000 });
   });
 
+  test("the page stays in place while the map loads", async ({ page }) => {
+    await injectAuthCookie(page, token);
+    // Each of these answers waits until the test lets it through.
+    const waitingFor = async (url: RegExp) => {
+      const waiting: (() => void)[] = [];
+      await page.route(url, async (route) => {
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        await route.continue();
+      });
+      return waiting;
+    };
+    const projects = await waitingFor(/\/projects$/);
+    const maps = await waitingFor(/\/context\/map\b/);
+    const search = page.getByTestId("search-panel");
+    const top = async () => Math.round((await search.boundingBox())!.y);
+    const tiles = page.getByTestId("map-tile");
+
+    await page.goto(`/${wsSlug}/context/explorer?project=${projectId}`);
+    await expect(search).toBeVisible({ timeout: 15000 });
+    await page.evaluate(() => document.fonts.ready);
+    const before = await top();
+
+    // The project is known, and the first request for the map goes out.
+    while (projects.length > 0) projects.pop()!();
+    await expect.poll(() => maps.length).toBe(1);
+    await expect(page.getByRole("navigation", { name: "Trail" })).toBeVisible();
+    expect(await top()).toBe(before);
+
+    // The first answer has the axes. Its own tiles are not the ones the map opens on.
+    maps[0]();
+    await expect(page.getByTestId("axis-chip").first()).toBeVisible();
+    await expect.poll(() => maps.length).toBe(2);
+    await expect(tiles).toHaveCount(0);
+    expect(await top()).toBe(before);
+
+    maps[1]();
+    await expect(tiles.first()).toBeVisible();
+    expect(await top()).toBe(before);
+  });
+
   test("search groups its answer by kind rather than blending it", async ({ page }) => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}/context/explorer`);

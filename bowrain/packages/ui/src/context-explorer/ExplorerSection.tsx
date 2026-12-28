@@ -18,6 +18,7 @@ import {
   ExploreMap,
   FocusPage,
   ImpactPreview,
+  ProjectMapShape,
   ScopeProvider,
   formatFilter,
   parseFilter,
@@ -299,7 +300,7 @@ export function ExplorerSection({
   return (
     <ContextHub title={t("Explore")} actions={headerActions} width="wide">
       <div className="flex flex-col gap-8">
-        {client.map && (
+        {client.map ? (
           <ExploreMap
             key={project?.id}
             source={client}
@@ -313,6 +314,8 @@ export function ExplorerSection({
               project && onOpenFeed ? (period) => onOpenFeed(project.id, period) : undefined
             }
           />
+        ) : (
+          scope?.project && projects.isLoading && <ProjectMapShape />
         )}
         <ScopeProvider
           source={client}

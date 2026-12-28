@@ -33,6 +33,7 @@ import {
   SubtitleShape,
 } from "@neokapi/ui-primitives";
 import { StandingToggles } from "@neokapi/ui-primitives/passage";
+import { MoreRows } from "./MoreRows";
 import { DocumentsTableShape } from "./shapes";
 
 /** How many texts of a document stand how in one language. */
@@ -521,9 +522,7 @@ function More({ onMore, loading }: { onMore: () => void; loading: boolean }) {
   }, [loading]);
   return (
     <div ref={end} className="pt-3 text-center">
-      <Button size="sm" variant="ghost" disabled={loading} onClick={onMore}>
-        {loading ? t("Reading more…") : t("Show more")}
-      </Button>
+      <MoreRows loading={loading} onMore={onMore} />
     </div>
   );
 }

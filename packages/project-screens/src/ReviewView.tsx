@@ -32,6 +32,7 @@ import {
   useListNavigation,
 } from "@neokapi/ui-primitives";
 import { isPageKey, usePageKeys } from "./DecisionBar";
+import { MoreRows } from "./MoreRows";
 import { LookingAtFiles } from "./NeedsYou";
 import {
   entryLine,
@@ -303,18 +304,7 @@ export function ReviewView({
                   showProjects={showProjects}
                   showLanguage={!filter.locale}
                 />
-                {onMore && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    data-slot="review-more"
-                    disabled={loadingMore}
-                    onClick={onMore}
-                    className="mx-2 mt-1"
-                  >
-                    {loadingMore ? t("Reading more…") : t("Show more")}
-                  </Button>
-                )}
+                {onMore && <MoreRows loading={loadingMore} onMore={onMore} className="mx-2 mt-1" />}
                 {later && later.count > 0 && <ShowLater {...later} />}
               </ListDetailList>
             }
