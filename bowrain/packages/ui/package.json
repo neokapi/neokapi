@@ -34,7 +34,7 @@
     "@neokapi/ui-primitives": "*",
     "@stripe/stripe-js": "^10.5.1",
     "@tailwindcss/vite": "^4.3.5",
-    "lucide-react": "^1.95.0",
+    "lucide-react": "^1.96.0",
     "radix-ui": "^1.9.1",
     "recharts": "^3.11.2",
     "shadcn": "^4.24.1",
