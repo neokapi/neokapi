@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo, useEffect } from "react";
 import { usePlatform } from "../platform";
 import { setPendingSavesUser } from "../pendingSaves";
+import { useSignOut } from "../useSignOut";
 import { useSignOutGuard } from "../useSignOutGuard";
 import {
   Outlet,
@@ -270,42 +271,7 @@ export function WorkspaceLayout() {
     return () => setPendingSavesUser(null);
   }, [userId]);
 
-  const handleSignOut = useCallback(async () => {
-    platform.analytics?.stop();
-    // Desktop signs out at the host: the OIDC cookie/redirect round-trip below
-    // is a browser flow with no meaning in the webview (Bearer-token auth). The
-    // host clears the keychain token and disconnects; the connection gate then
-    // returns to ServerConnect.
-    if (platform.signOut) {
-      queryClient.clear();
-      await platform.signOut();
-      return;
-    }
-    try {
-      const resp = await fetch("/api/v1/auth/logout", {
-        method: "POST",
-        credentials: "same-origin",
-        // Cookie-authenticated mutation: send the CSRF header the server
-        // requires on the cookie auth path (this route bypasses RestApiAdapter).
-        headers: { "X-Bowrain-Csrf": "1" },
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        // The server returns a fully-formed, provider-appropriate end_session_url
-        // (Cognito or Keycloak); redirect to it verbatim to terminate the upstream
-        // SSO session. The IdP returns the browser to our origin afterward.
-        if (data.end_session_url) {
-          queryClient.clear();
-          window.location.href = data.end_session_url;
-          return;
-        }
-      }
-    } catch {
-      // Best-effort
-    }
-    queryClient.clear();
-    setSignedOut(true);
-  }, [queryClient, platform]);
+  const handleSignOut = useSignOut(useCallback(() => setSignedOut(true), []));
 
   // Signing out with edits the server has not taken asks first: signing out
   // discards them.

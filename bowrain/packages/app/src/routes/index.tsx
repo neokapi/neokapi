@@ -204,7 +204,7 @@ const indexRoute = createRoute({
     }
 
     if (!workspaces || workspaces.length === 0) {
-      return; // Renders the "no workspaces" component below
+      return; // Renders NoWorkspacePage
     }
 
     // Prefer the last-used workspace if it still exists.
@@ -232,11 +232,7 @@ const indexRoute = createRoute({
       replace: true,
     });
   },
-  component: () => (
-    <div className="flex items-center justify-center h-screen bg-background text-muted-foreground text-sm">
-      No workspaces available. Please contact your administrator.
-    </div>
-  ),
+  component: lazyRoute(() => import("./no-workspace"), "NoWorkspacePage"),
 });
 
 // ---------------------------------------------------------------------------
