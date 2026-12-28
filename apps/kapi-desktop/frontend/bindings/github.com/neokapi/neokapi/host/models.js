@@ -4519,8 +4519,8 @@ export class ConvergeLocaleResult {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Produced counts the translations the run wrote to the locale's files with
-             * a wording the files did not hold.
+             * Produced counts the new translations the run wrote to the locale's files.
+             * One that was in a file with the same wording before is not counted.
              * @member
              * @type {number | undefined}
              */
