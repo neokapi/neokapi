@@ -52,6 +52,9 @@ type convergenceCreditsView struct {
 	EstimatedUSD float64 `json:"estimated_usd"`
 	// Balance is the workspace's spendable credit balance (plan + purchased).
 	Balance int64 `json:"balance"`
+	// Unlimited is true for a workspace without a credit limit. Its balance is a
+	// number for the ledger, so a client shows neither the balance nor a price.
+	Unlimited bool `json:"unlimited,omitempty"`
 	// CoversAllAI is true when the balance covers the entire AI remainder.
 	CoversAllAI bool `json:"covers_all_ai"`
 	// CoversAIUnits is roughly how many of the AI units the balance covers when
@@ -112,6 +115,7 @@ func (o *convergenceOrchestrator) creditsEstimate(ctx context.Context, proj *pla
 		balance = 0
 	}
 	view.Balance = balance
+	view.Unlimited = billing.IsUnlimited(balance)
 	switch {
 	case credits == 0:
 		view.CoversAllAI = true // nothing to pay for

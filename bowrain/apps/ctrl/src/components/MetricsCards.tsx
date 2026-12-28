@@ -1,4 +1,4 @@
-import { SubscriptionBadge } from "@neokapi/ui";
+import { isUnlimited, SubscriptionBadge } from "@neokapi/ui";
 import type { BillingPlan } from "@neokapi/ui";
 import type { PlatformMetrics } from "../types";
 import { MetricsShape } from "./shapes";
@@ -78,7 +78,9 @@ export function MetricsCards({ metrics, loading }: MetricsCardsProps) {
                     {ws.credits_used.toLocaleString()}
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">
-                    {ws.credits_total.toLocaleString()}
+                    {isUnlimited(ws.credits_total)
+                      ? "Unlimited"
+                      : ws.credits_total.toLocaleString()}
                   </td>
                   <td className="px-4 py-2 text-right tabular-nums">
                     {ws.credits_total > 0

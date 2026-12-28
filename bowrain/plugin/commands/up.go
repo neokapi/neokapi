@@ -874,7 +874,9 @@ func printEstimate(w io.Writer, est *apiclient.ConvergenceEstimate) {
 	}
 	fmt.Fprintf(w, "  Translate (ready source): %d pending · content memory %d (free) · AI %d · ~%d tokens.\n",
 		est.Totals.Pending, est.Totals.ViaMemory, est.Totals.ViaAI, est.Totals.TokenEstimate)
-	if c := est.Credits; c != nil {
+	if c := est.Credits; c != nil && c.Unlimited {
+		fmt.Fprintf(w, "  Credits: ~%d credits for the AI work. This workspace has no credit limit.\n", c.EstimatedCredits)
+	} else if c != nil {
 		fmt.Fprintf(w, "  Credits: ~%d credits for the AI work (~$%.2f at the price of a credit pack); balance %d",
 			c.EstimatedCredits, c.EstimatedUSD, c.Balance)
 		if c.CoversAllAI {

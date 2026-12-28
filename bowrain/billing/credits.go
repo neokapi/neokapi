@@ -35,6 +35,16 @@ const (
 	SourcePurchased = "purchased"
 )
 
+// UnlimitedCredits is the monthly grant of a plan without a limit. It is far more
+// than a workspace can use, so the ledger works as for the other plans.
+const UnlimitedCredits = int64(1<<62 - 1)
+
+// IsUnlimited reports whether a balance comes from a grant of UnlimitedCredits.
+// Such a balance is a number for the ledger, and nothing to show to a person.
+func IsUnlimited(balance int64) bool {
+	return balance >= UnlimitedCredits/4
+}
+
 // nonExpiringPeriodStart / nonExpiringPeriodEnd are the sentinel period bounds
 // stored on non-expiring credit allocations (trial grants and purchased packs).
 // Neither is tied to any calendar period; storing them under a fixed sentinel
@@ -119,8 +129,7 @@ func EnsureMonthlyAllocation(ctx context.Context, store BillingStore, workspaceI
 	}
 	credits := MonthlyAllowance(plan, seats)
 	if credits < 0 {
-		// Unlimited plans get a very large allocation for tracking purposes.
-		credits = int64(1<<62 - 1)
+		credits = UnlimitedCredits
 	}
 
 	if err := store.GrantCredits(ctx, workspaceID, credits, SourcePlan); err != nil {

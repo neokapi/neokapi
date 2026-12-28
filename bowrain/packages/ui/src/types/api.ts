@@ -1857,6 +1857,8 @@ export interface ConvergenceEstimateCredits {
   estimated_credits: number;
   estimated_usd: number;
   balance: number;
+  /** Whether the workspace has no credit limit. The balance is then no number to show. */
+  unlimited?: boolean;
   covers_all_ai: boolean;
   covers_ai_units: number;
 }

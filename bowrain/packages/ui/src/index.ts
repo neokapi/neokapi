@@ -1129,6 +1129,7 @@ export {
   useSeatPrice,
   formatCredits,
   formatMoney,
+  isUnlimited,
 } from "./components/billing";
 export type {
   SubscriptionBadgeProps,
