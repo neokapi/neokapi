@@ -30,10 +30,13 @@ export function parseRecentProject(raw: string | null): RecentProject | null {
   }
 }
 
-/** Read the stored project once at start-up. */
-export async function loadRecentProject(): Promise<void> {
+/**
+ * Read the stored project once at start-up. It is read before the first screen
+ * draws, so a tab opens with the project that was open the last time.
+ */
+export function loadRecentProject(): void {
   try {
-    current = parseRecentProject(await Storage.getItem(KEY));
+    current = parseRecentProject(Storage.getItemSync(KEY));
   } catch {
     current = null;
   }

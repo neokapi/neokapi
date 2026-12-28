@@ -56,8 +56,12 @@ export function Chip({
   );
 }
 
-export function ChipRow({ children }: { children: ReactNode }) {
-  return <View className="flex-row flex-wrap gap-2">{children}</View>;
+export function ChipRow({ children, testID }: { children: ReactNode; testID?: string }) {
+  return (
+    <View testID={testID} className="flex-row flex-wrap gap-2">
+      {children}
+    </View>
+  );
 }
 
 /** One segment of a split bar. */

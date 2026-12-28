@@ -459,6 +459,31 @@ describe("ContextCard", () => {
   });
 });
 
+describe("a term no block uses", () => {
+  const unused: Card = {
+    ...concept,
+    item: { kind: "concept", id: "c8" },
+    proposed: true,
+    reach: { blocks: 0, collections: [] },
+  };
+
+  it("has words in place of a count of zero", async () => {
+    await render(<ContextCard card={unused} />);
+    expect(screen.getByTestId("context-reach")).toHaveTextContent(/Not used in any block/);
+  });
+
+  it("has no empty bar in a session", async () => {
+    await render(
+      <ContextCard
+        card={unused}
+        session={{ widest: 412, channels: [], proposals: [], isNew: false }}
+      />,
+    );
+    expect(screen.getByTestId("context-session-reach")).toHaveTextContent(/Not used in any block/);
+    expect(screen.queryByTestId("context-reach-bar")).toBeNull();
+  });
+});
+
 describe("a context session", () => {
   it("measures reach against the widest card and knows when it is through", () => {
     expect(widestReach([{ reach: { blocks: 40, collections: [] } }, {}])).toBe(40);

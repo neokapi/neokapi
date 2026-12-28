@@ -6,7 +6,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
-// Spelled out in full so Tailwind sees every class.
+// Spelled out in full so Tailwind sees every class. The initials are white, so
+// none of these colours may turn light in dark mode.
 const PERSON_COLOURS = [
   "bg-prism-1",
   "bg-prism-2",
@@ -15,7 +16,7 @@ const PERSON_COLOURS = [
   "bg-prism-5",
   "bg-primary",
   "bg-corrective",
-  "bg-chip-foreground",
+  "bg-initials",
 ];
 
 export function Avatar({

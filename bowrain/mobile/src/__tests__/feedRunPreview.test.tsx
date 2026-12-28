@@ -1,5 +1,5 @@
 import type { FeedEntry } from "@neokapi/bowrain-client";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 
 import { FeedCardItem } from "../components/feed/FeedCard";
 import { Preview } from "../components/feed/Preview";
@@ -59,6 +59,24 @@ describe("a card about several changes", () => {
     expect(screen.queryByText(/more/)).toBeNull();
     await fireEvent.press(screen.getByText("2 earlier"));
     expect(screen.getByText("Show less")).toBeTruthy();
+  });
+});
+
+describe("the preview of a context change", () => {
+  it("has its terms next to each other, and a note on a line of its own", async () => {
+    const samples = [
+      { kind: "term", term: "berth" },
+      { kind: "note", text: "Write to the harbour master." },
+      { kind: "term", term: "draught" },
+    ];
+    const entry: FeedEntry = { ...run(), kind: "context_change", counts: { term: 2 }, samples };
+    await render(withTestProviders(<Preview entry={entry} />));
+    const row = screen.getByTestId("context-samples");
+    expect(row.props.className).toContain("flex-wrap");
+    expect(within(row).getByText("berth")).toBeTruthy();
+    expect(within(row).getByText("draught")).toBeTruthy();
+    expect(within(row).queryByText("Write to the harbour master.")).toBeNull();
+    expect(screen.getByText("Write to the harbour master.")).toBeTruthy();
   });
 });
 

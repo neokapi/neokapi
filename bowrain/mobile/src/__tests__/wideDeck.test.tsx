@@ -47,10 +47,13 @@ let fixReads: number;
 /** The cards the server deals, and what the deck waits for before it answers. */
 let dealt: typeof units;
 let answer: Promise<void>;
+/** The answer to the read of the deck's pages. */
+let pages: Promise<Response>;
 
 beforeEach(async () => {
   dealt = units;
   answer = Promise.resolve();
+  pages = Promise.resolve(json(404, { error: "not found" }));
   documents = [];
   fixReads = 0;
   mockAuth.client = createBowrainClient({
@@ -67,6 +70,7 @@ beforeEach(async () => {
           counts: { fast: dealt.length, closer: 0, desk: 0, total: dealt.length },
         });
       }
+      if (pathname.endsWith("/review-deck/main/pages")) return pages;
       if (pathname.endsWith("/fix-candidates")) {
         fixReads++;
         return json(200, { candidates: [], dropped: [], notes: [] });
@@ -137,6 +141,31 @@ it("draws the first load in the columns of the content", async () => {
   await act(async () => give());
   expect(await screen.findByTestId("top-card")).toBeTruthy();
   expect(column().props.style).toEqual(place);
+});
+
+describe("the switch between cards and pages", () => {
+  const place = () => screen.queryByTestId("deck-view", { includeHiddenElements: true });
+  let give: (r: Response) => void;
+  beforeEach(async () => {
+    pages = new Promise((resolve) => (give = resolve));
+    await resizeTo(IPAD);
+    await render(withTestProviders(<Deck />, createDecisionTestClient()));
+    await screen.findByTestId("top-card");
+  });
+
+  it("has its place kept free while the pages load", async () => {
+    expect(place()?.props.pointerEvents).toBe("none");
+    expect(screen.queryByTestId("deck-view")).toBeNull();
+    const page = { item_name: "docs/start.md", kind: "document", waiting: 2 };
+    await act(async () => give(json(200, { locale: "nb", pages: [page] })));
+    expect(await screen.findByTestId("deck-view")).toBeTruthy();
+    expect(place()?.props.pointerEvents).toBe("auto");
+  });
+
+  it("is gone when the language has no pages", async () => {
+    await act(async () => give(json(200, { locale: "nb", pages: [] })));
+    await waitFor(() => expect(place()).toBeNull());
+  });
 });
 
 it("has one column when no card waits", async () => {

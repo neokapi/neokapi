@@ -26,6 +26,7 @@ import {
   contextWhereLabels,
   keepRefusedText,
   keptBeforeText,
+  reachLabel,
 } from "../../lib/labels";
 import { ContextBody } from "../ContextCard";
 import { WordingFields } from "../WordingFields";
@@ -94,9 +95,7 @@ function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
   if (card.reach) {
     return (
       <Text testID="change-impact" className="text-foreground text-sm">
-        {t("{count, plural, one {Used in 1 block} other {Used in {count, number} blocks}}", {
-          count: card.reach.blocks,
-        })}
+        {reachLabel(card.reach.blocks)}
       </Text>
     );
   }

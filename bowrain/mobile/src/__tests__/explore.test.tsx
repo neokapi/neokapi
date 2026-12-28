@@ -4,7 +4,7 @@ import {
   type MapSummary,
   type NeighboursAnswer,
 } from "@neokapi/bowrain-client";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 
 import Explore from "../app/(tabs)/(context)/context";
 import NodeScreen from "../app/(tabs)/(context)/explore/[ws]/[project]/node";
@@ -29,6 +29,7 @@ const mockMap = jest.fn();
 const mockNeighbours = jest.fn();
 const mockSimilar = jest.fn();
 const mockUses = jest.fn();
+const mockProjects = jest.fn();
 jest.mock("../lib/auth", () => ({
   useAuth: () => {
     const client = {
@@ -39,6 +40,7 @@ jest.mock("../lib/auth", () => ({
       pinnedCollections: async () => [],
       conceptUses: (...a: unknown[]) => mockUses(...a),
       searchConcepts: async () => [],
+      projects: (...a: unknown[]) => mockProjects(...a),
       with: () => client,
     };
     return { client };
@@ -80,6 +82,7 @@ async function settledTile(id: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockMap.mockResolvedValue(map);
+  mockProjects.mockResolvedValue([]);
 });
 
 describe("needsALook", () => {
@@ -388,6 +391,46 @@ describe("a block's formatted text", () => {
     expect(screen.getByText("profile")).toBeTruthy();
     expect(screen.getByText(" in the ")).toBeTruthy();
     expect(screen.getByTestId("run-chip")).toBeTruthy();
+  });
+});
+
+describe("a page opened by a link", () => {
+  const term = neighboursFromServer({
+    subject: { ref: { kind: "concept", id: "km-001", label: "cart" }, weight: 1 },
+    shelves: [
+      { relation: "used_in", kind: "block", total: 1, items: [] },
+      {
+        relation: "sits_at",
+        kind: "point",
+        total: 1,
+        items: [{ ref: { kind: "point", id: "kapimart/store" }, weight: 1 }],
+      },
+    ],
+    notes: [],
+  });
+
+  it("shows the name of a project that was not open before, and never its id", async () => {
+    let listed = (_: { id: string; name: string }[]) => {};
+    mockProjects.mockReturnValue(new Promise((done) => (listed = done)));
+    mockParams = { ws: "other", project: "zB62gkeM", ref: "concept:km-001", label: "cart" };
+    mockNeighbours.mockResolvedValue(term);
+    mockUses.mockResolvedValue({ uses: [], usesTotal: 0, partial: false });
+    await render(withTestProviders(<NodeScreen />));
+    await screen.findByTestId("explore-term-card");
+    expect(screen.getByText("Project")).toBeTruthy();
+    expect(screen.queryByText("zB62gkeM")).toBeNull();
+    await act(async () => listed([{ id: "zB62gkeM", name: "Harbour" }]));
+    expect(await screen.findByText("Harbour")).toBeTruthy();
+  });
+
+  it("counts one block and one place in the singular", async () => {
+    mockParams = { ws: "ws", project: "p", ref: "concept:km-001", label: "cart" };
+    mockNeighbours.mockResolvedValue(term);
+    mockUses.mockResolvedValue({ uses: [], usesTotal: 0, partial: false });
+    await render(withTestProviders(<NodeScreen />));
+    const card = await screen.findByTestId("explore-term-card");
+    expect(within(card).getByText("block")).toBeTruthy();
+    expect(within(card).getByText("place")).toBeTruthy();
   });
 });
 

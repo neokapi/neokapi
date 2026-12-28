@@ -373,7 +373,8 @@ proposed. A proposed term governs no check. Its card carries `proposed: true`,
 coordinates every block that uses it shares. The deck orders candidates by
 reach, most blocks first, ahead of every other card.
 
-The card reads **Proposed term**, **Used in N blocks** and the collections.
+The card reads **Proposed term**, **Used in N blocks** and the collections, or
+**Not used in any block**.
 Its actions say what they do:
 
 | Action | Label | What the server does |
@@ -819,7 +820,10 @@ layout, and a layout changes while the window is resized.
 The stack and the deck keep their place in the tree in both layouts, so an open
 document, a half-written correction and its reason stay while the window is
 resized or the device is turned. What a pane holds measures itself by the pane
-(`usePaneWidth`), not by the window. An iPad puts a stack's Back button in the
+(`usePaneWidth`), not by the window: the buttons of the deck are closer to each
+other in a narrow column, and the lenses of the Context map wrap in the list.
+The switch between Cards and Pages has its place kept free while the pages load,
+so the card does not move when the switch appears. An iPad puts a stack's Back button in the
 row of its tab bar and leaves it out beside a list, so the detail draws its own.
 
 `supportsTablet` in `app.config.ts` is part of the native fingerprint: an update

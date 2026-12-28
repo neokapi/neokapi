@@ -25,6 +25,7 @@ import {
   keepRefusedText,
   keptBeforeText,
   patternListLabel,
+  reachLabel,
   termStatusLabel,
 } from "../lib/labels";
 import { localeName } from "../lib/localeName";
@@ -291,13 +292,7 @@ function Reach({ card }: { card: Card }) {
   const reach = card.reach;
   return (
     <View className="gap-1" testID="context-reach">
-      <Label>
-        {reach
-          ? t("{count, plural, one {Used in 1 block} other {Used in {count, number} blocks}}", {
-              count: reach.blocks,
-            })
-          : t("Not counted yet")}
-      </Label>
+      <Label>{reach ? reachLabel(reach.blocks) : t("Not counted yet")}</Label>
       {(reach?.collections ?? []).map((c) => {
         const unnamed = t("Files outside a collection");
         return (
@@ -327,14 +322,8 @@ function SessionReach({
   const share = reachShare(blocks, widest);
   return (
     <View className="gap-2" testID="context-session-reach">
-      <Label>
-        {blocks !== undefined
-          ? t("{count, plural, one {Used in 1 block} other {Used in {count, number} blocks}}", {
-              count: blocks,
-            })
-          : t("Not counted yet")}
-      </Label>
-      {blocks !== undefined ? (
+      <Label>{blocks !== undefined ? reachLabel(blocks) : t("Not counted yet")}</Label>
+      {blocks ? (
         <View className="bg-muted h-2 overflow-hidden rounded-full" importantForAccessibility="no">
           <View
             testID="context-reach-bar"

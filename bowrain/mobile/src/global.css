@@ -40,6 +40,7 @@
       --color-reject-foreground: #ffffff;
       --color-chip: #e0e7ff;
       --color-chip-foreground: #3730a3;
+      --color-initials: #3730a3;
       --color-added: #dcfce7;
       --color-removed: #fee2e2;
       --color-warning: #fef3c7;
@@ -70,6 +71,7 @@
       --color-reject-foreground: #450a0a;
       --color-chip: #312e81;
       --color-chip-foreground: #e0e7ff;
+      --color-initials: #4f46e5;
       --color-added: #14532d;
       --color-removed: #7f1d1d;
       --color-warning: #451a03;

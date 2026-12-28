@@ -149,7 +149,7 @@ export default function NodeScreen() {
   const answer = useNode(scope, node);
   useNoteShown(answer.dataUpdatedAt);
   const recent = useRecentProject();
-  const projectNameOf = useProjectName();
+  const listedName = useProjectName(ws, project);
   const pull = usePullRefresh(() =>
     qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("explore-") }),
   );
@@ -165,12 +165,11 @@ export default function NodeScreen() {
       }
     : undefined;
 
-  const projectName =
-    recent?.ws === ws && recent.project === project ? recent.name : projectNameOf(ws, project);
+  const recentName = recent?.ws === ws && recent.project === project ? recent.name : undefined;
   const steps: TrailChip[] = [
     {
       key: "project",
-      label: projectName ?? project,
+      label: recentName ?? listedName ?? t("Project"),
       onPress: () => router.dismissTo("/context"),
     },
     ...(subject

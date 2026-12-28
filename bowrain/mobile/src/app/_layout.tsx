@@ -27,7 +27,7 @@ import { useRenderRoute } from "../lib/renderLocations";
 void SplashScreen.preventAutoHideAsync();
 wireAppSignals();
 void loadAppearance();
-void loadRecentProject();
+loadRecentProject();
 
 // A deep link to the deck opens it over the tabs, so Back leads into the app.
 export const unstable_settings = { anchor: "(tabs)" };

@@ -8,9 +8,19 @@ import { Pressable, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
+import { usePaneWidth } from "./Pane";
 import type { SwipeAction } from "./SwipeCard";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
+
+/** The widths of the five buttons together, and the padding on both sides. */
+const BUTTONS = 48 + 72 + 60 + 72 + 48;
+const PADDING = 32;
+
+/** The space between two buttons: less where the column has no room for 16. */
+export function buttonGap(width: number): number {
+  return Math.max(4, Math.min(16, Math.floor((width - PADDING - BUTTONS) / 4)));
+}
 
 const LIFT = "0px 6px 16px rgba(15, 23, 42, 0.12), 0px 1px 3px rgba(15, 23, 42, 0.08)";
 
@@ -89,8 +99,13 @@ export function ActionBar({
     "--color-corrective",
     "--color-muted-foreground",
   ]);
+  const gap = buttonGap(usePaneWidth());
   return (
-    <View className="flex-row items-center justify-center gap-4 px-4 pt-3 pb-2">
+    <View
+      testID="action-bar"
+      className="flex-row items-center justify-center px-4 pt-3 pb-2"
+      style={{ gap }}
+    >
       <RoundButton
         testID="undo"
         icon="arrow-undo"
