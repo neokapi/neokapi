@@ -24,6 +24,22 @@ import { getPayment, setPayment, type PaymentState } from "../api";
 
 const QUERY = ["admin", "payment"];
 
+/** The steps around the switch: the keys, a first payment, the website and the days after. */
+const CHECKLIST = "https://github.com/neokapi/neokapi/blob/main/docs/internals/opening-payment.md";
+
+function ChecklistLink() {
+  return (
+    <a
+      href={CHECKLIST}
+      target="_blank"
+      rel="noreferrer"
+      className="text-sm text-primary underline-offset-4 hover:underline"
+    >
+      Checklist for the opening day
+    </a>
+  );
+}
+
 /** Opens and closes payment for the whole platform. */
 export function PaymentCard() {
   const queryClient = useQueryClient();
@@ -102,7 +118,8 @@ export function PaymentSwitch({ state, pending = false, error, onChange }: Payme
           <p className="text-sm text-muted-foreground">Not ready: {state.not_ready}.</p>
         )}
       </CardContent>
-      <CardFooter className="justify-end">
+      <CardFooter className="justify-between gap-3">
+        <ChecklistLink />
         <Button
           variant={open ? "outline" : "default"}
           onClick={() => setAsking(true)}
