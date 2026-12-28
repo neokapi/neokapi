@@ -135,6 +135,17 @@ func TestListConceptRelations(t *testing.T) {
 	assert.Nil(t, rels[1].Validity)
 }
 
+func TestListRelations(t *testing.T) {
+	c, got := knowledgeServer(t, `[{"id":"r1","source_id":"c1","target_id":"c2","relation_type":"RELATED","created_at":"2026-06-01T10:00:00Z"}]`)
+
+	rels, known, err := c.ListRelations(context.Background())
+	require.NoError(t, err)
+	assert.True(t, known)
+	assert.Equal(t, "/api/v1/acme/concepts/relations", got.path)
+	require.Len(t, rels, 1)
+	assert.Equal(t, "c2", rels[0].TargetID)
+}
+
 func TestGetGraph(t *testing.T) {
 	body := `{
 		"nodes":[{"id":"c1","label":"Get started","domain":"ui","status":"preferred","source":"brand_vocabulary","term_count":2}],

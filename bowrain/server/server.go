@@ -1280,7 +1280,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 	// 3. Prometheus metrics
 	// 4. Sentry transaction, after the request id it tags itself with, and
 	//    before Recover so a recovered panic is still recorded on it
-	// 5. Recovery, body limit, CORS
+	// 5. Recovery, requests their client ended, body limit, CORS
 	// 6. Security response headers
 	e.Use(observe.RequestIDMiddleware())
 	e.Use(observe.RequestLogMiddleware(slog.Default(), observe.RequestLogConfig{
@@ -1301,6 +1301,8 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 	// see observe/tracing.go. No-op when Sentry is unconfigured.
 	e.Use(observe.TracingMiddleware())
 	e.Use(recoverPanics())
+	// Inside the log, the metrics and the trace, which record its status.
+	e.Use(endLeftRequests())
 	e.Use(middleware.BodyLimit(requestBodyLimit))
 	e.Use(s.cors())
 	// Baseline response headers (nosniff, frame policy, referrer policy, HSTS

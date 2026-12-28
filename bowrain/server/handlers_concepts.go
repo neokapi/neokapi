@@ -65,6 +65,7 @@ func (s *Server) registerConceptRoutes(g *echo.Group) {
 	g.GET("/concepts/:cid/story", s.HandleGetConceptStory)
 
 	// Relations.
+	g.GET("/concepts/relations", s.HandleListRelations)
 	g.GET("/concepts/:cid/relations", s.HandleListConceptRelations)
 	g.POST("/concepts/:cid/relations", s.HandleAddConceptRelation)
 	g.DELETE("/concepts/:cid/relations/:rid", s.HandleDeleteConceptRelation)
@@ -642,6 +643,18 @@ func (s *Server) HandleGetConceptStory(c *echo.Context) error {
 // Relations
 // ---------------------------------------------------------------------------
 
+// HandleListRelations returns every relation between concepts the caller sees,
+// optionally scoped by as_of (RFC3339) and market. A pull reads them with one
+// request.
+func (s *Server) HandleListRelations(c *echo.Context) error {
+	if err := s.requireViewForProjectRead(c); err != nil {
+		return err
+	}
+	return s.answerRelations(c, func(ctx context.Context, tb terms.Terminology) ([]termtypes.ConceptRelation, error) {
+		return tb.ListRelations(ctx, scopeFromQuery(c))
+	})
+}
+
 // HandleListConceptRelations returns the relations touching a concept (either
 // direction), optionally scoped by as_of (RFC3339) and market.
 func (s *Server) HandleListConceptRelations(c *echo.Context) error {
@@ -651,14 +664,23 @@ func (s *Server) HandleListConceptRelations(c *echo.Context) error {
 	if err := s.requireVisibleConcept(c); err != nil {
 		return err
 	}
+	return s.answerRelations(c, func(ctx context.Context, tb terms.Terminology) ([]termtypes.ConceptRelation, error) {
+		return tb.RelationsOf(ctx, c.Param("cid"), scopeFromQuery(c))
+	})
+}
+
+// answerRelations answers with the relations read takes from the workspace's
+// terms, as far as the caller sees them (termscope.VisibleStoreView).
+func (s *Server) answerRelations(c *echo.Context, read func(context.Context, terms.Terminology) ([]termtypes.ConceptRelation, error)) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	ctx := c.Request().Context()
+	tb, err := s.wsStores.getTerms(ctx, c.Param("ws"))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
-	rels, err := termscope.VisibleStoreView(tb, s.viewableProjects(c)).RelationsOf(c.Request().Context(), c.Param("cid"), scopeFromQuery(c))
+	rels, err := read(ctx, termscope.VisibleStoreView(tb, s.viewableProjects(c)))
 	if err != nil {
 		return serverErr(c, err)
 	}

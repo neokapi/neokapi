@@ -219,6 +219,8 @@ func spanStatus(status int) sentry.SpanStatus {
 		return sentry.SpanStatusNotFound
 	case status == http.StatusTooManyRequests:
 		return sentry.SpanStatusResourceExhausted
+	case status == apierror.StatusClientClosed:
+		return sentry.SpanStatusCanceled
 	case status >= 400 && status < 500:
 		return sentry.SpanStatusInvalidArgument
 	case status == http.StatusNotImplemented:

@@ -140,6 +140,7 @@ func TestKnowledgeRoutesRegistered(t *testing.T) {
 		"PATCH /:ws/concepts/:cid",
 		"DELETE /:ws/concepts/:cid",
 		"GET /:ws/concepts/:cid/story",
+		"GET /:ws/concepts/relations",
 		"GET /:ws/concepts/:cid/relations",
 		"POST /:ws/concepts/:cid/relations",
 		"DELETE /:ws/concepts/:cid/relations/:rid",

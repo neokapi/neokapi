@@ -571,6 +571,9 @@ func movedFrom(ctx context.Context, authStore auth.AuthStore, wsSlug, userID str
 // generic envelope; the operator sees the slug and the driver's own words
 // against the same reference the client can quote.
 func workspaceLookupUnavailable(c *echo.Context, op, wsSlug string, err error) error {
+	if clientLeft(c, err) {
+		return answerClientLeft(c, err)
+	}
 	slog.Error("workspace resolution failed",
 		"op", op, "workspace_slug", wsSlug,
 		"reference", apierror.RequestID(c), "error", err)
@@ -589,11 +592,11 @@ func permissionsUnavailable(c *echo.Context, err error) error {
 		_ = apiErr(c, http.StatusForbidden, codePermissionsScopeUnreadable)
 		return errAnswered
 	}
-	level := slog.LevelError
-	if c.Request().Context().Err() != nil {
-		level = slog.LevelInfo // the client went away
+	if clientLeft(c, err) {
+		_ = answerClientLeft(c, err)
+		return errAnswered
 	}
-	slog.Log(c.Request().Context(), level, "permission resolution failed",
+	slog.ErrorContext(c.Request().Context(), "permission resolution failed",
 		"path", c.Path(), "reference", apierror.RequestID(c), "error", err)
 	_ = apiErr(c, http.StatusServiceUnavailable, codePermissionsLookupFailed)
 	return errAnswered
