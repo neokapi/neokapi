@@ -378,6 +378,48 @@ describe("the screens over a port that acts", () => {
     await waitFor(() => expect(decideView).toHaveBeenCalledTimes(2));
   });
 
+  it("draw no questions read before an answer was recorded", async () => {
+    const rest = { ...DECIDE_VIEW, decisions: DECIDE_VIEW.decisions.slice(1) };
+    const pending: ((view: typeof DECIDE_VIEW) => void)[] = [];
+    let changed!: (what: "decide") => void;
+    let recorded!: () => void;
+    const decide = () =>
+      new Promise<{ answer: "keep"; kept: number; dropped: number; later: number }>((resolve) => {
+        recorded = () => resolve({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+      });
+    render(
+      <DecideScreen
+        port={readOnly({
+          decideView: () => new Promise((resolve) => void pending.push(resolve)),
+          decide,
+          subscribe: (onChange) => {
+            changed = onChange;
+            return () => {};
+          },
+        })}
+        keyboard={false}
+        navigate={vi.fn()}
+      />,
+    );
+    await act(async () => pending[0](DECIDE_VIEW));
+    const list = () => within(screen.getByRole("listbox", { name: "Suggestions to decide" }));
+    const first = list().getAllByRole("option")[0].textContent!;
+    const shown = list().getAllByRole("option").length;
+
+    // A read starts, and the answer is recorded while it runs.
+    act(() => changed("decide"));
+    await userEvent.click(screen.getByRole("button", { name: /^Keep/ }));
+    await act(async () => recorded());
+    expect(list().getAllByRole("option")).toHaveLength(shown - 1);
+    expect(pending).toHaveLength(2);
+    await act(async () => pending[1]({ ...DECIDE_VIEW }));
+    expect(list().getAllByRole("option")).toHaveLength(shown - 1);
+    expect(list().getAllByRole("option")[0].textContent).not.toBe(first);
+    expect(pending).toHaveLength(3);
+    await act(async () => pending[2](rest));
+    expect(list().getAllByRole("option")).toHaveLength(shown - 1);
+  });
+
   it("read the questions again once an answer is recorded, on a port that reports no change", async () => {
     let answered = false;
     const decideView = vi.fn(async () =>

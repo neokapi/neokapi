@@ -163,7 +163,7 @@ func (s *Server) HandleCheckFile(c *echo.Context) error {
 	// Resolved once for the item: every block in it sits at the same point, and
 	// the resolution reads the collection, the voice profile and the terms.
 	wsID, _ := c.Get("workspace_id").(string)
-	checks, err := s.checksAtPoint(ctx, pid, stream, req.Item, wsID, c.Param("ws"), model.LocaleID(req.Locale))
+	checks, err := jobs.ResolvePointChecks(ctx, s.itemCheckBinding(c.Param("ws"), wsID, pid), pid, stream, req.Item, wsID, model.LocaleID(req.Locale))
 	if err != nil {
 		return serverErrStatus(c, http.StatusServiceUnavailable, fmt.Errorf("resolve item checks: %w", err))
 	}
@@ -195,6 +195,28 @@ func (s *Server) checkBinding(workspaceSlug string) jobs.PointCheckBinding {
 		b.Terms = func(ctx context.Context) (terms.Terminology, error) {
 			return voiceCtx.Stores.getTerms(ctx, workspaceSlug)
 		}
+	}
+	return b
+}
+
+// itemCheckBinding is checkBinding for a check of every text of an item. The
+// terms are the project's snapshot in memory (termSnapshots), so the statements
+// the check sends do not grow with the texts of the item.
+func (s *Server) itemCheckBinding(workspaceSlug, workspaceID, projectID string) jobs.PointCheckBinding {
+	b := s.checkBinding(workspaceSlug)
+	if b.Terms == nil {
+		return b
+	}
+	b.Terms = func(ctx context.Context) (terms.Terminology, error) {
+		tb, err := s.wsStores.getProjectTerms(ctx, workspaceSlug, projectID)
+		if err != nil || tb == nil {
+			return nil, err
+		}
+		snap, err := s.termSnapshots.snapshot(ctx, termSnapshotKey(workspaceID, projectID), tb)
+		if err != nil || snap.terms == nil {
+			return nil, err
+		}
+		return snap.terms, nil
 	}
 	return b
 }

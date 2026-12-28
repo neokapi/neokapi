@@ -131,7 +131,7 @@ describe("what stands beside a document", () => {
     expect(screen.getByText("Say Sie.")).toBeInTheDocument();
   });
 
-  it("drops an answer that a newer read or another port has overtaken", async () => {
+  it("reads one at a time, and once more after any number of changes", async () => {
     const pending: ((file: ReaderFile) => void)[] = [];
     let changed!: (what: "reader") => void;
     const reading = (over: Partial<ProjectScreensPort> = {}): ProjectScreensPort => ({
@@ -156,14 +156,25 @@ describe("what stands beside a document", () => {
     );
     const { rerender } = render(checks(port));
     act(() => changed("reader"));
-    await act(async () => pending[1](saying("Fresh.")));
-    await act(async () => pending[0](saying("Stale.")));
-    expect(screen.getByText("Fresh.")).toBeInTheDocument();
     act(() => changed("reader"));
+    act(() => changed("reader"));
+    expect(pending).toHaveLength(1);
+    // Changes that keep coming do not keep the screen empty.
+    await act(async () => pending[0](saying("First.")));
+    expect(screen.getByText("First.")).toBeInTheDocument();
+    expect(pending).toHaveLength(2);
+    await act(async () => pending[1](saying("Second.")));
+    expect(screen.getByText("Second.")).toBeInTheDocument();
+    expect(pending).toHaveLength(2);
+
+    // An answer from another port is not drawn.
+    act(() => changed("reader"));
+    expect(pending).toHaveLength(3);
     rerender(checks(reading({ readerFile: () => new Promise(() => {}) })));
-    expect(screen.queryByText("Fresh.")).toBeNull();
+    expect(screen.queryByText("Second.")).toBeNull();
     await act(async () => pending[2](saying("From the port before.")));
     expect(screen.queryByText("From the port before.")).toBeNull();
+    expect(pending).toHaveLength(3);
   });
 
   it("lists the voice as its name and one line, and opens the rest of it", async () => {
