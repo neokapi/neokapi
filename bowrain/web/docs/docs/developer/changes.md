@@ -41,6 +41,13 @@ revision in `if_match`. The pending-review queue has it as `pre_review`, and the
 review context as `ai_score`, `ai_model` and `ai_findings`, while the translation is
 at that revision.
 
+An approval of a translation that was made for an earlier original needs `basis`, the
+revision of the original as it is now. Without it, or with an older one, the server
+rejects the approval with the code `stale` and the subcode `earlier_original`, and
+records nothing. `current` in the answer is the original as it is now.
+`venue.TranslationStale` determines which translations these are. The review pages show
+them by the same rule.
+
 **A note** gets its author and time from the server. **A change of access** is
 recorded as `content.access_changed`.
 

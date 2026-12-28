@@ -60,7 +60,11 @@ type ApprovePassingRequest struct {
 // SkippedTermsNotChecked and SkippedVoiceNotChecked count targets in a locale
 // that dimension governs with no verdict or score yet. SkippedSelfAuthored
 // counts translations the caller wrote, in a workspace whose
-// separation-of-duties policy blocks self-approval. The six sum to Skipped.
+// separation-of-duties policy blocks self-approval. SkippedOriginalChanged
+// counts translations that miss no bar and whose original has changed since
+// they were made: a person reads both texts and approves such a one by itself.
+// The seven sum to Skipped.
+//
 // SelfReviewed counts translations the caller directed, in a team under a
 // warn or block policy, that the pass recorded as the caller's self-review: a
 // self-review already recorded at the same wording is not counted again. Each
@@ -74,6 +78,7 @@ type ApprovePassingResponse struct {
 	SkippedBelowVoiceBar   int  `json:"skipped_below_voice_bar"`
 	SkippedVoiceNotChecked int  `json:"skipped_voice_not_checked"`
 	SkippedSelfAuthored    int  `json:"skipped_self_authored"`
+	SkippedOriginalChanged int  `json:"skipped_original_changed"`
 	SelfReviewed           int  `json:"self_reviewed"`
 	RemainingPending       int  `json:"remaining_pending"`
 	ReviewCompleted        bool `json:"review_completed"`
@@ -83,7 +88,8 @@ type ApprovePassingResponse struct {
 // awaiting review and clears the ship bar: no error-severity finding from the
 // project's checks, term-compliant for the locale, and at or above the voice
 // compliance bar. A block that misses a bar, or lacks a result for a bar that
-// governs the locale, is left pending for a person. When the whole review
+// governs the locale, is left pending for a person, and so is a translation
+// whose original has changed since it was made. When the whole review
 // queue empties, the loop continues to a completing convergence run and
 // delivery.
 //
@@ -302,6 +308,11 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				return err
 			}
 
+			outdated, err := outdatedTranslations(ctx, s.ContentStore, pid, stream, batch, locales)
+			if err != nil {
+				return err
+			}
+
 			// The checks judged each translation beside its original as this
 			// batch read it, so an approval binds to that original too.
 			set := change.Set{RequireBasis: true}
@@ -322,14 +333,17 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 						continue
 					}
 					blocker := blockApproveBlocker(ctx, sb.Block, sb.ItemName, loc, gate)
+					if blocker == approveBlockerNone && outdated[platstore.TargetRef{BlockID: sb.Block.ID, Locale: string(loc)}] {
+						blocker = approveBlockerOriginal
+					}
 					var refused error
 					if blocker == approveBlockerNone {
 						refused = sod.vet(sb.Block.ID, string(loc))
 					}
 					switch {
 					case blocker != approveBlockerNone:
-						// Failing/non-compliant: left pending for a person, and named
-						// by the bar it missed rather than lumped into one count.
+						// Left pending for a person, and counted by the bar it
+						// missed, or as one whose original changed.
 						skipped++
 						skippedBy[blocker]++
 						pending++
@@ -423,6 +437,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		SkippedBelowVoiceBar:   skippedBy[approveBlockerVoice],
 		SkippedVoiceNotChecked: skippedBy[approveBlockerVoiceNotChecked],
 		SkippedSelfAuthored:    sodRefused,
+		SkippedOriginalChanged: skippedBy[approveBlockerOriginal],
 		SelfReviewed:           selfReviewedTotal,
 		RemainingPending:       remaining,
 	}

@@ -20,6 +20,7 @@ import { fileName, placeName } from "../lib/where";
 /** The reason codes a card's reason line words; another code shows nothing. */
 const REASONS: Record<string, () => string> = {
   stale_source: () => t("The source changed after this translation was approved."),
+  original_changed: () => t("The original changed after this translation was made."),
   redraft: () => t("A new draft after an earlier rejection."),
   long_source: () => t("A long source text, so read it in full."),
   no_pre_review: () => t("No pre-review yet, so nothing has checked the meaning."),

@@ -8,7 +8,8 @@ import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { QueryProvider } from "../components/QueryProvider";
-import { UnreadableDecisions, UnsavedDecisions } from "../components/DecisionStorage";
+import { DecisionNotices } from "../components/DecisionNotices";
+import { UnreadableDecisions } from "../components/DecisionStorage";
 import {
   holdDecision,
   readLog,
@@ -97,6 +98,13 @@ const stale = () => ({
     ],
   },
 });
+/** The answer to a decision whose original changed after the card was read. */
+const originalMoved = (subcode?: string) => () => {
+  const { status, body } = stale();
+  const { rev, text } = { rev: "r:bbbbbbbbbbbbbbbb", text: "Source, changed" };
+  const error = { code: "stale", field: "basis", message: "the original moved", subcode };
+  return { status, body: { ...body, ops: [{ ...body.ops[0], error, current: { rev, text } }] } };
+};
 const client = createBowrainClient({
   baseUrl: SERVER,
   getAccessToken: () => (mockAuth.session as { userId?: string } | null)?.userId ?? "nobody",
@@ -147,7 +155,12 @@ function Probe() {
     <>
       <Text>{read.data ?? "nothing"}</Text>
       <UnreadableDecisions />
-      <UnsavedDecisions />
+      <DecisionNotices
+        scope={{ workspace: "ws", project: "p" }}
+        locale="nb"
+        loadStanding={() => Promise.reject(new Error("not read here"))}
+        onSave={() => undefined}
+      />
     </>
   );
 }
@@ -182,9 +195,13 @@ async function closeApp(app: { unmount: () => unknown }) {
   qc.clear();
 }
 
-async function decide(...ns: number[]) {
+const decide = (...ns: number[]) => decideOn(...ns.map(card));
+
+async function decideOn(...cards: DeckCard[]) {
   await act(async () => {
-    for (const n of ns) holdDecision(qc, decision(n));
+    for (const c of cards) {
+      holdDecision(qc, { ...decision(Number(c.blockId.slice(1))), card: c });
+    }
     releaseDue(qc, Date.now(), true);
   });
   await settle();
@@ -253,6 +270,39 @@ describe("decisions made without a connection", () => {
       expect(readNotices(qc).map((n) => [n.kind, n.card.key])).toEqual([["stale", "b1:nb"]]),
     );
   });
+
+  // A card names the original it shows, and one that an earlier server served
+  // without its revision names none. The server rejects both approvals.
+  it.each([
+    ["the one it showed", "r:aaaaaaaaaaaaaaaa", undefined],
+    ["none", undefined, "earlier_original"],
+  ])(
+    "stay with a notice when the original changed, for a card that names %s",
+    async (_name, sourceRevision, subcode) => {
+      await online(false);
+      const first = await openApp();
+      await decideOn({ ...card(1), sourceRevision });
+      await closeApp(first);
+
+      answer = originalMoved(subcode);
+      const second = await openApp();
+      await online(true);
+      await waitFor(() => expect(readNotices(qc)).toHaveLength(1));
+      expect(readLog(qc).map((e) => [e.vars.id, e.result?.outcome])).toEqual([["d1", "stale"]]);
+      await closeApp(second);
+
+      // The notice is there until the person dismisses it, also after a restart.
+      await openApp();
+      expect(sent).toEqual(["b1"]);
+      expect(
+        screen.getByText(
+          "The original changed, so your decision was not recorded. The text is back in the deck.",
+        ),
+      ).toBeTruthy();
+      await act(async () => void fireEvent.press(screen.getByText("Dismiss")));
+      expect(readNotices(qc)).toEqual([]);
+    },
+  );
 
   it("are sent once, whatever number of times the app is opened", async () => {
     await online(false);

@@ -42,6 +42,28 @@ describe("approving what passes", () => {
     expect(adapter.approvePassingReviewCalls[1].dry_run).toBeFalsy();
   });
 
+  it("says how many stay because their original changed", async () => {
+    const { adapter } = open(["b1"]);
+    adapter.approvePassingResult = {
+      approved: 4,
+      skipped: 2,
+      skipped_failing_checks: 0,
+      skipped_term_violations: 0,
+      skipped_terms_not_checked: 0,
+      skipped_below_voice_bar: 0,
+      skipped_original_changed: 2,
+      skipped_self_authored: 0,
+      remaining_pending: 2,
+      review_completed: false,
+    };
+    await userEvent.click(screen.getByRole("button", { name: /Approve all that pass/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Approve 4 translations?")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("2 stay in the queue");
+    const reason = within(dialog).getByText("Original changed since").parentElement;
+    expect(reason).toHaveTextContent("Original changed since2");
+  });
+
   it("offers nothing to approve where nothing passes", async () => {
     open(["b2", "b3"]);
     await userEvent.click(screen.getByRole("button", { name: /Approve all that pass/ }));

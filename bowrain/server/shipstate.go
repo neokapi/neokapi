@@ -425,6 +425,10 @@ const (
 	// approveBlockerVoiceNotChecked is the voice bar with no verdict: a voice
 	// governs the block and could not score it.
 	approveBlockerVoiceNotChecked approveBlocker = "voice_not_checked"
+	// approveBlockerOriginal is a translation whose original has changed since
+	// it was made (outdatedTranslations). Only a person who reads both texts
+	// can approve it. It is no check, so blockApproveBlocker does not return it.
+	approveBlockerOriginal approveBlocker = "original_changed"
 )
 
 // blockApproveBlocker says whether a translation is clean enough to ship
