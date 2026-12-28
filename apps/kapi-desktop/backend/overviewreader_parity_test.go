@@ -249,12 +249,12 @@ func TestOverviewReaderParity(t *testing.T) {
 
 // OverviewParityView is the Overview without the fields the server cannot know: the
 // paths on disk, the workspace key of a project the server has not bound,
-// when the files were read and checked, and the first steps.
+// when the files were read and checked, the first steps and the assistants.
 func OverviewParityView(m screentypes.OverviewSummaryDTO) screentypes.OverviewSummaryDTO {
 	m.ProjectKey, m.ReadAt, m.CheckedAt = "", "", ""
-	// The first steps read this machine: its assistants and what the person
-	// dismissed. A server answers none.
-	m.Steps = nil
+	// The first steps and the assistants are read on this machine: the files of
+	// the checkout and what the person dismissed. A server has neither.
+	m.Steps, m.Assistant = nil, ""
 	rows := make([]screentypes.OverviewFileDTO, len(m.FileRows))
 	for i, r := range m.FileRows {
 		r.Path = ""

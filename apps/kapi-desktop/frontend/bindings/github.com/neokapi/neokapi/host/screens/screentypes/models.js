@@ -932,6 +932,16 @@ export class OverviewSummaryDTO {
              */
             this["steps"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Assistant is the state of the project's assistants: AssistantConnected,
+             * AssistantOutdated or AssistantNotConnected. Empty for a host that reads
+             * no assistant.
+             * @member
+             * @type {string | undefined}
+             */
+            this["assistant"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }

@@ -757,10 +757,14 @@ Claude Desktop. `AssistantsView` reads the rows through
 assistant's own files. It plans no rules files, resolves no context and opens
 no store, so the page can be read on every workspace change.
 
-An assistant is connected when that run would leave each of its files
-unchanged and the project has its rules files (`host.HasRulesFiles`). If the
-files are in place and the rules files are missing, the row reads "Not
-connected: rules files missing" and has the button Connect. The Claude Code row
+An assistant is connected when each of its files is in place and the project has
+its rules files (`host.HasRulesFiles`). When a file is kapi's own as an older
+release wrote it, or for other settings of the project, the assistant is
+**outdated** (`host.ConnectHost.State`). It still counts as connected
+everywhere, its row has the button **Update**, and Home and `kapi explain` show
+one hint to run `kapi connect`. If the files are in place and the rules files are
+missing, the row reads "Not connected: rules files missing" and has the button
+**Connect**. The Claude Code row
 reports the plugin's check as on or pending. While it is pending, the row shows
 the two commands that `host.ClaudePluginCommands` returns. `ConnectAssistant`
 runs `ConnectHosts` for one assistant, as `kapi connect <assistant>` does.

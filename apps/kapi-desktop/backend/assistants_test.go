@@ -12,7 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/version"
 	"github.com/neokapi/neokapi/host"
+	"github.com/neokapi/neokapi/host/screens/screentypes"
+	"github.com/neokapi/neokapi/host/skills"
 )
 
 // assistantsApp is an app on a workspace of its own, with Claude Desktop's
@@ -152,6 +155,57 @@ func TestConnectAssistant_WritesWhatKapiConnectWrites(t *testing.T) {
 	assert.False(t, claude.Connected)
 	assert.Equal(t, "rules files missing", claude.Reason)
 	assert.True(t, claude.Available)
+}
+
+// TestAssistantsView_FilesOfAnOlderRelease: an assistant an older kapi connected
+// stays connected on the Assistants page and on Home, with files to update until
+// Connect runs again.
+func TestAssistantsView_FilesOfAnOlderRelease(t *testing.T) {
+	was := version.Version
+	version.Version = "1.6.0"
+	t.Cleanup(func() { version.Version = was })
+
+	app := assistantsApp(t)
+	tab, recipe := openSharingProject(t, app, "Assistants")
+	skill := filepath.Join(filepath.Dir(recipe), ".claude", "skills", "kapi", "SKILL.md")
+	home := func() (string, bool) {
+		t.Helper()
+		summary, err := app.OverviewSummary(tab)
+		require.NoError(t, err)
+		for _, s := range summary.Steps {
+			if s.ID == screentypes.StepConnect {
+				return summary.Assistant, s.Done
+			}
+		}
+		return summary.Assistant, false
+	}
+	state, done := home()
+	assert.Equal(t, screentypes.AssistantNotConnected, state)
+	assert.False(t, done)
+
+	_, err := app.ConnectAssistant(tab, "claude")
+	require.NoError(t, err)
+	state, done = home()
+	assert.Equal(t, screentypes.AssistantConnected, state)
+	assert.True(t, done)
+
+	require.NoError(t, os.WriteFile(skill, skills.Stamp([]byte("Another text.\n"), "1.5.9"), 0o644))
+	view, err := app.AssistantsView(tab)
+	require.NoError(t, err)
+	claude := assistantRow(t, view.Hosts, "claude-code")
+	assert.True(t, claude.Connected)
+	assert.True(t, claude.Outdated)
+	state, done = home()
+	assert.Equal(t, screentypes.AssistantOutdated, state)
+	assert.True(t, done, "an outdated assistant is connected")
+
+	_, err = app.ConnectAssistant(tab, "claude")
+	require.NoError(t, err)
+	view, err = app.AssistantsView(tab)
+	require.NoError(t, err)
+	claude = assistantRow(t, view.Hosts, "claude-code")
+	assert.True(t, claude.Connected)
+	assert.False(t, claude.Outdated)
 }
 
 // TestAssistantsView_CheckFromTheProjectSettings: a project whose Claude Code

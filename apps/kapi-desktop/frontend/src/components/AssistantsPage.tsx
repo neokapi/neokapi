@@ -115,6 +115,8 @@ export function AssistantsPage({
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: qk.rulesFiles(tabID) });
       void qc.invalidateQueries({ queryKey: qk.agentHosts(tabID) });
+      // Home shows whether an assistant is connected and has files to update.
+      void qc.invalidateQueries({ queryKey: qk.overviewSummary(tabID) });
     },
   });
 
@@ -123,11 +125,12 @@ export function AssistantsPage({
     if (host.personal) setConfirming(host);
     else connect.mutate(host.host);
   };
-  // The empty sessions' action takes the person to the first Connect.
+  // The empty sessions' action takes the person to the first Connect. An
+  // assistant with files to update is connected, so its button is not the one.
   const hostsRef = useRef<HTMLElement>(null);
   const focusConnect = () => {
     const button = hostsRef.current?.querySelector<HTMLButtonElement>(
-      "[data-slot='assistant-host-connect']",
+      "[data-slot='assistant-host']:not([data-connected]) [data-slot='assistant-host-connect']",
     );
     button?.scrollIntoView?.({ block: "center" });
     button?.focus();
@@ -265,7 +268,10 @@ function CaughtTotal({ sessions }: { sessions: AssistantSession[] }) {
   );
 }
 
-/** One assistant: its mark and name, its state, and Connect while it is not connected. */
+/**
+ * One assistant: its mark and name, its state, and Connect while it is not
+ * connected, or Update while it has files to update.
+ */
 function HostRow({
   host,
   shorten,
@@ -285,12 +291,14 @@ function HostRow({
 }) {
   const files = (host.files ?? []).map(shorten);
   const pending = host.connected && (host.pending?.length ?? 0) > 0;
+  const update = host.connected && !!host.outdated;
 
   return (
     <li
       data-slot="assistant-host"
       data-host={host.host}
       data-connected={host.connected || undefined}
+      data-outdated={update || undefined}
       className="py-2.5"
     >
       <div className="flex min-h-8 items-center justify-between gap-3">
@@ -313,7 +321,7 @@ function HostRow({
                 >
                   <span className="inline-flex items-center gap-1">
                     <Check size={11} aria-hidden className="text-success" />
-                    {t("Connected")} · <Gets check={host.check} />
+                    {t("Connected")} · {update ? t("files to update") : <Gets check={host.check} />}
                   </span>
                 </SimpleTooltip>
               ) : host.reason === "rules files missing" ? (
@@ -324,7 +332,7 @@ function HostRow({
             </p>
           </div>
         </div>
-        {!host.connected && host.available && (
+        {(!host.connected || update) && host.available && (
           <Button
             size="sm"
             variant="outline"
@@ -333,7 +341,7 @@ function HostRow({
             onClick={onConnect}
           >
             {busy && <LoadingSpinner size="sm" />}
-            Connect
+            {update ? <>Update</> : <>Connect</>}
           </Button>
         )}
       </div>

@@ -46,6 +46,10 @@ type OverviewSummaryDTO struct {
 	// steps that stay done is open. Empty once they are done, and for a host
 	// that reads no assistant or sharing state.
 	Steps []OverviewStepDTO `json:"steps,omitempty"`
+	// Assistant is the state of the project's assistants: AssistantConnected,
+	// AssistantOutdated or AssistantNotConnected. Empty for a host that reads
+	// no assistant.
+	Assistant string `json:"assistant,omitempty"`
 }
 
 // OverviewFileDTO is one content file on the Map.

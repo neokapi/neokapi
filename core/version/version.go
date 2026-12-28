@@ -52,8 +52,12 @@ func IsPrerelease() bool {
 // Such a build corresponds to no published release, so the CLI must never
 // compare it against one or offer to update it, and it opens no workspace that
 // is a person's own (core/dataroot.CheckBuild).
-func IsDevBuild() bool {
-	tag, dev := releaseTag(Version)
+func IsDevBuild() bool { return IsDevVersion(Version) }
+
+// IsDevVersion reports whether v is the version of such a build, or no version
+// at all.
+func IsDevVersion(v string) bool {
+	tag, dev := releaseTag(v)
 	return dev || !isSemver(tag) || isPlaceholder(tag)
 }
 

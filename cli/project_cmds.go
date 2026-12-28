@@ -285,6 +285,9 @@ func printAgentWiring(cmd *cobra.Command, res *AgentWiringResult) {
 		if len(file.Kept) > 0 {
 			fmt.Fprintf(w, "          kept %s kapi did not write: %s\n", countFiles(len(file.Kept)), strings.Join(file.Kept, ", "))
 		}
+		for _, note := range file.Notes {
+			fmt.Fprintf(w, "          %s\n", note)
+		}
 	}
 	// Codex reads a repository's own configuration layer for a repository the
 	// person has trusted, so the file kapi wrote starts answering on the first

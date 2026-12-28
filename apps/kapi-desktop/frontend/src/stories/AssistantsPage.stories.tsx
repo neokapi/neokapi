@@ -3,6 +3,7 @@ import { AssistantsPage } from "../components/AssistantsPage";
 import {
   ASSISTANTS_CHECK_PENDING,
   ASSISTANTS_CLAUDE_CONNECTED,
+  ASSISTANTS_CLAUDE_OUTDATED,
   ASSISTANTS_HOSTS_FAILED,
   ASSISTANTS_NO_CHECKOUT,
   ASSISTANTS_NONE,
@@ -51,6 +52,9 @@ export const ClaudeCodeConnected: Story = { args: { view: ASSISTANTS_CLAUDE_CONN
 
 /** Claude Code connected; the check waits on the two commands that install the plugin. */
 export const CheckPending: Story = { args: { view: ASSISTANTS_CHECK_PENDING } };
+
+/** Claude Code connected with files of an older kapi: Update writes the current ones. */
+export const FilesToUpdate: Story = { args: { view: ASSISTANTS_CLAUDE_OUTDATED } };
 
 /** Claude Code's own files in place and the rules files deleted: not connected, Connect again. */
 export const RulesFilesMissing: Story = { args: { view: ASSISTANTS_RULES_MISSING } };

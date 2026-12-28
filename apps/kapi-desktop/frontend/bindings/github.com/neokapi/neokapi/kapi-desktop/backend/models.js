@@ -1119,13 +1119,21 @@ export class AssistantHostView {
         }
         if (!("connected" in $$source)) {
             /**
-             * Connected reports that the assistant's files are in place, connecting
-             * it again would write none of them, and the project has its rules
-             * files.
+             * Connected reports that the assistant's files are in place and the
+             * project has its rules files.
              * @member
              * @type {boolean}
              */
             this["connected"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Outdated reports a connected assistant with a file of an older kapi, or
+             * for other settings of the project, which connecting it again updates.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["outdated"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -1191,14 +1199,14 @@ export class AssistantHostView {
      * @returns {AssistantHostView}
      */
     static createFrom($$source = {}) {
-        const $$createField5_0 = $$createType6;
         const $$createField6_0 = $$createType6;
+        const $$createField7_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pending" in $$parsedSource) {
-            $$parsedSource["pending"] = $$createField5_0($$parsedSource["pending"]);
+            $$parsedSource["pending"] = $$createField6_0($$parsedSource["pending"]);
         }
         if ("files" in $$parsedSource) {
-            $$parsedSource["files"] = $$createField6_0($$parsedSource["files"]);
+            $$parsedSource["files"] = $$createField7_0($$parsedSource["files"]);
         }
         return new AssistantHostView(/** @type {Partial<AssistantHostView>} */($$parsedSource));
     }

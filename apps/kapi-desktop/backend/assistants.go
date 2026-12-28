@@ -12,10 +12,11 @@ import (
 // The Assistants page: which assistants a project is connected to, and the
 // sessions they and the person recorded in it.
 //
-// An assistant is connected when a HostsOnly dry run of host.ConnectHosts, the
-// service `kapi connect` runs, would leave its files as they are and the
-// project has its rules files (host.HasRulesFiles). Connect runs that service
-// for one assistant.
+// An assistant is connected when its files are in place, as a HostsOnly dry run
+// of host.ConnectHosts, the service `kapi connect` runs, finds them
+// (host.ConnectHost.State), and the project has its rules files
+// (host.HasRulesFiles). Its files are outdated when that service would update
+// one of them. Connect runs the service for one assistant.
 // Claude Desktop's file is the person's own, so its row goes through
 // agentwiring.go. The sessions are the project's feed (contextfeed.go).
 
@@ -37,10 +38,12 @@ type AssistantHostView struct {
 	// and Label what to call it on screen.
 	Host  string `json:"host"`
 	Label string `json:"label"`
-	// Connected reports that the assistant's files are in place, connecting
-	// it again would write none of them, and the project has its rules
-	// files.
+	// Connected reports that the assistant's files are in place and the
+	// project has its rules files.
 	Connected bool `json:"connected"`
+	// Outdated reports a connected assistant with a file of an older kapi, or
+	// for other settings of the project, which connecting it again updates.
+	Outdated bool `json:"outdated,omitempty"`
 	// Reason says why an assistant whose own files are in place is not
 	// connected: "rules files missing".
 	Reason string `json:"reason,omitempty"`
@@ -193,7 +196,12 @@ func (a *App) assistantHosts(ctx context.Context, recipe, root string) ([]Assist
 	rules := host.HasRulesFiles(root)
 	out := make([]AssistantHostView, 0, len(res.Hosts)+1)
 	for _, h := range res.Hosts {
-		row := AssistantHostView{Host: string(h.Host), Label: h.Label, Connected: h.InPlace(), Available: true}
+		state := h.State()
+		row := AssistantHostView{
+			Host: string(h.Host), Label: h.Label, Available: true,
+			Connected: state != screentypes.AssistantNotConnected,
+			Outdated:  state == screentypes.AssistantOutdated,
+		}
 		for _, f := range h.Files {
 			switch {
 			case f.Kind == host.ConnectHook && f.Action == host.ConnectKept:
@@ -206,7 +214,7 @@ func (a *App) assistantHosts(ctx context.Context, recipe, root string) ([]Assist
 			}
 		}
 		if row.Connected && !rules {
-			row.Connected, row.Reason = false, assistantRulesMissing
+			row.Connected, row.Outdated, row.Reason = false, false, assistantRulesMissing
 		}
 		out = append(out, row)
 	}

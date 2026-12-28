@@ -765,6 +765,9 @@ func wireAgents(cwd string, recipe *project.Recipe) []string {
 	var lines []string
 	for _, f := range res.Files {
 		lines = append(lines, fmt.Sprintf("%s %s (%s)", f.Kind, f.Path, f.Action))
+		for _, note := range f.Notes {
+			fmt.Fprintln(os.Stderr, note)
+		}
 	}
 	return lines
 }

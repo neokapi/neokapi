@@ -1137,8 +1137,10 @@ export interface AssistantHostView {
   /** "claude-code", "cursor", "vscode", "codex", "agents" or "claude-desktop". */
   host: string;
   label: string;
-  /** Its files are in place, connecting again would write none, and the rules files are written. */
+  /** Its files are in place, and the rules files are written. */
   connected: boolean;
+  /** Connected, with a file of an older kapi, or for other settings, that connecting again updates. */
+  outdated?: boolean;
   /** Why an assistant whose own files are in place is not connected: "rules files missing". */
   reason?: string;
   /** kapi check runs on every edit and when it finishes, through the kapi Claude Code plugin's hooks. */

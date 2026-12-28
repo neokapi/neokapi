@@ -15,7 +15,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play, Sparkles } from "lucide-react";
+import { Play, RefreshCw, Sparkles } from "lucide-react";
 import {
   Button,
   ErrorNotice,
@@ -133,6 +133,27 @@ function OverviewBodyShape() {
   );
 }
 
+/** The hint for a connected assistant that has files to update. */
+function AssistantFilesNotice({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div
+      data-slot="assistant-files"
+      className="flex items-center gap-3 rounded-lg border border-border px-4 py-2.5"
+    >
+      <RefreshCw size={16} aria-hidden className="shrink-0 text-muted-foreground" />
+      <p className="min-w-0 flex-1 text-sm">
+        Update the assistant's files with{" "}
+        <code className="font-mono text-xs" translate="no">
+          kapi connect
+        </code>
+      </p>
+      <Button size="sm" variant="outline" data-slot="assistant-files-open" onClick={onOpen}>
+        Open Assistants
+      </Button>
+    </div>
+  );
+}
+
 export function OverviewPage({
   tabID,
   projectName,
@@ -229,6 +250,9 @@ export function OverviewPage({
             <ErrorNotice error={lastRun.error} title={t("The checks did not run")} />
           )}
           {notices}
+          {summary.assistant === "outdated" && (
+            <AssistantFilesNotice onOpen={() => navigate({ kind: "connect-assistant" })} />
+          )}
         </div>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">

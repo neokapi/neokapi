@@ -177,6 +177,32 @@ export const ASSISTANTS_RULES_MISSING: AssistantsView = {
   sessions: SESSIONS,
 };
 
+/** Claude Code connected by an older kapi. */
+export const ASSISTANTS_CLAUDE_OUTDATED: AssistantsView = {
+  ...ASSISTANTS_NONE,
+  hosts: [{ ...claudeCode(true), outdated: true }, ...OTHERS],
+  sessions: SESSIONS,
+};
+
+/** What Update writes for Claude Code. */
+export const UPDATE_CLAUDE_RESULT: ConnectResult = {
+  root: "/projects/kapimart",
+  recipe: "/projects/kapimart/kapi.yaml",
+  dry_run: false,
+  hosts: [
+    {
+      host: "claude-code",
+      label: "Claude Code",
+      connected: true,
+      files: [
+        { path: ".mcp.json", kind: "mcp", action: "kept" },
+        { path: ".claude/skills/kapi", kind: "skill", action: "updated" },
+      ],
+    },
+  ],
+  files: [],
+};
+
 /** The assistants could not be read; the sessions were. */
 export const ASSISTANTS_HOSTS_FAILED: AssistantsView = {
   ...ASSISTANTS_NONE,

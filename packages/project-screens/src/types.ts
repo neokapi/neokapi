@@ -412,6 +412,12 @@ export interface OverviewSummary {
   suggestions: MapSuggestionRow[];
   /** A first project's steps, while one that stays done is open; absent once set up. */
   steps?: OverviewStep[];
+  /**
+   * How the project's assistants stand. An outdated one is connected, and
+   * `kapi connect` has files of its to update. Absent for a host that reads no
+   * assistant.
+   */
+  assistant?: "connected" | "outdated" | "not_connected";
 }
 
 /** One step of a first project, in the order "Your first project" takes them. */
