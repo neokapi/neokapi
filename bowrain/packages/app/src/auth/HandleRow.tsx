@@ -1,26 +1,15 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  ErrorNotice,
-  Input,
-  Label,
-  serverOrigin,
-  useApi,
-} from "@neokapi/ui";
+import { Button, ErrorNotice, Input, Label, SettingLine, serverOrigin, useApi } from "@neokapi/ui";
 import { useDebounced } from "@neokapi/ui-primitives";
 import { currentUserQueryOptions, workspacesQueryOptions } from "../queries";
 
 const HANDLE = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/;
 
 /** The address of the person's own workspace, and the form that changes it. */
-export function ProfileHandleCard() {
+export function HandleRow() {
   const api = useApi();
   const { data: user } = useQuery(currentUserQueryOptions(api));
   const [editing, setEditing] = useState(false);
@@ -30,32 +19,29 @@ export function ProfileHandleCard() {
   if (!handle) return null;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Handle</CardTitle>
-        <CardDescription>
-          The address of your personal workspace. When you change it, links to the old address stop
-          working, and each repository connected with kapi needs the new address in its kapi.yaml.
-          Nobody else can take the old address for 30 days.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="text-sm" translate="no">
-            <div className="font-medium">{handle}</div>
-            <code className="text-xs text-muted-foreground">
-              {new URL(serverOrigin()).host}/{handle}
-            </code>
-          </div>
-          {!editing && (
-            <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-              Change handle
-            </Button>
-          )}
-        </div>
-        {editing && <HandleForm slug={handle} onClose={() => setEditing(false)} />}
-      </CardContent>
-    </Card>
+    <SettingLine
+      label="Handle"
+      help={t("The address of your personal workspace.")}
+      value={
+        <span translate="no">
+          {new URL(serverOrigin()).host}/<strong className="font-medium">{handle}</strong>
+        </span>
+      }
+      action={
+        !editing && (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Change handle"
+            onClick={() => setEditing(true)}
+          >
+            Change
+          </Button>
+        )
+      }
+    >
+      {editing && <HandleForm slug={handle} onClose={() => setEditing(false)} />}
+    </SettingLine>
   );
 }
 
@@ -112,12 +98,16 @@ function HandleForm({ slug, onClose }: { slug: string; onClose: () => void }) {
 
   return (
     <form
-      className="space-y-3 border-t pt-4"
+      className="space-y-3"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         save.mutate();
       }}
     >
+      <p className="max-w-prose text-sm text-muted-foreground">
+        Links to the old address stop working, and each repository connected with kapi needs the new
+        address in its kapi.yaml. Nobody else can take the old address for 30 days.
+      </p>
       <div className="space-y-1.5">
         <Label htmlFor="profile-handle">New handle</Label>
         <Input
@@ -137,10 +127,10 @@ function HandleForm({ slug, onClose }: { slug: string; onClose: () => void }) {
         <ErrorNotice title="The handle was not changed" error={save.error} variant="inline" />
       )}
       <div className="flex gap-2">
-        <Button type="submit" disabled={!changed || !valid || !free || save.isPending}>
+        <Button type="submit" size="sm" disabled={!changed || !valid || !free || save.isPending}>
           Save
         </Button>
-        <Button type="button" variant="ghost" onClick={onClose} disabled={save.isPending}>
+        <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={save.isPending}>
           Cancel
         </Button>
       </div>
