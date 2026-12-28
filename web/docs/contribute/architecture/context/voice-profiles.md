@@ -102,6 +102,13 @@ declared inflected forms, the form to use, the markings `advisory`,
 `concept_id` that links the rule to a concept in the terms store. The rules
 are stored in the terms store ([Terms](terms.md)), so there is one word list.
 
+A finding contains the words to write in place of the ones it found. For the
+term itself, and for another spelling of it, they are the form to use. For a
+declared form they are the declared form of the replacement with the same
+ending, *guests* for *clients*. If the rule declares no such form, the finding
+contains no replacement and no fix, and a person or an agent writes the
+sentence. The form to use never takes the place of a form it does not match.
+
 A voice file may contain word rules beside the voice, in a top-level `terms:`
 list. The starter packs do this. The parser splits the two parts of a voice
 file. The profile keeps the voice. The rules are kept beside it in memory and

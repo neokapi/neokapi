@@ -164,6 +164,23 @@ func TestLookDisplayText_FieldsOfAWordDocument(t *testing.T) {
 	assert.Equal(t, "Costs", string([]rune(display)[span.Start:span.End]))
 }
 
+// The label of a word finding states what to write and the word as the text has
+// it, or how to write a form the rule gives no replacement for.
+func TestLookFindingLabel_WordForms(t *testing.T) {
+	label := func(snippet, suggestion string, metadata map[string]string) string {
+		return lookFindingLabel(check.Diagnostic{
+			Check: "terms", Message: `Forbidden term "client" found`, Suggestion: suggestion, Metadata: metadata,
+			Location: check.Location{Snippet: snippet},
+		})
+	}
+	assert.Equal(t, "Word: guest, not client",
+		label("Client", `Use "guest" instead`, map[string]string{"term": "client", "replacement": "guest"}))
+	assert.Equal(t, "Word: guests, not clients",
+		label("clients", `Use "guests" instead`, map[string]string{"term": "client", "replacement": "guests"}))
+	assert.Equal(t, `Word: Forbidden term "client" found. Use the matching form of "guest" instead`,
+		label("clients", `Use the matching form of "guest" instead`, map[string]string{"term": "client"}))
+}
+
 func TestWrapRunes(t *testing.T) {
 	for _, tt := range []struct {
 		text  string

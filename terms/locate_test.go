@@ -138,3 +138,66 @@ func TestLocate_AReferenceAtAnEdgeIsSpelledWithNoAnchor(t *testing.T) {
 		assert.Equal(t, "café", o.Hit().Spelled, "%s occurrence", o.Source)
 	}
 }
+
+// A use of a declared form is to be written as the form of the preferred term
+// with the same ending, as far as the store lists one. The rules read off the
+// store (SourceWordRules) give the same.
+func TestLocate_AFormTakesTheMatchingFormOfThePreferredTerm(t *testing.T) {
+	ctx := context.Background()
+	concepts := []termtypes.Concept{
+		{ID: "guest", Terms: []termtypes.Term{
+			{Text: "guest", Locale: model.LocaleEnglish, Status: model.TermPreferred, Forms: []string{"guests"}},
+			{Text: "client", Locale: model.LocaleEnglish, Status: model.TermForbidden, Forms: []string{"clients"}},
+		}},
+		{ID: "supplier", Terms: []termtypes.Term{
+			{Text: "supplier", Locale: model.LocaleEnglish, Status: model.TermPreferred},
+			{Text: "vendor", Locale: model.LocaleEnglish, Status: model.TermForbidden, Forms: []string{"vendors"}},
+		}},
+	}
+	store := terms.NewInMemoryStore()
+	for _, c := range concepts {
+		require.NoError(t, store.AddConcept(ctx, c))
+	}
+	const text = "Clients and each client pay vendors, and one vendor."
+	want := map[string]string{"Clients": "guests", "client": "guest", "vendors": "", "vendor": "supplier"}
+
+	got, err := terms.Locate(ctx, terms.LocateRequest{Text: text, Store: store, Locale: model.LocaleEnglish})
+	require.NoError(t, err)
+	require.Len(t, got, len(want))
+	for _, o := range got {
+		assert.Equal(t, want[o.Text], o.Hit().Write, o.Text)
+		assert.NotEmpty(t, o.Replacement, o.Text)
+	}
+
+	hits := profile.MatchTermRulesInText([]profile.TermRuleSet{{Rules: terms.SourceWordRules(concepts, model.LocaleEnglish)}}, text)
+	require.Len(t, hits, len(want))
+	for _, h := range hits {
+		words := text[h.Start:h.End]
+		assert.Equal(t, want[words], h.Write, words)
+	}
+}
+
+// A decision writes the forms of its replacement on the replacement's term, and
+// leaves forms the term has already.
+func TestUpsertDecision_ReplacementForms(t *testing.T) {
+	d := terms.Decision{
+		Text: "client", Locale: model.LocaleEnglish, Status: model.TermForbidden, Forms: []string{"clients"},
+		Replacement: "guest", ReplacementForms: []string{"guests"},
+	}
+	formsOf := func(concepts []termtypes.Concept, text string) []string {
+		i := terms.IndexOfTerm(concepts, text, model.LocaleEnglish)
+		require.GreaterOrEqual(t, i, 0)
+		return concepts[i].Terms[terms.TermIndex(&concepts[i], text, model.LocaleEnglish)].Forms
+	}
+
+	concepts, _, _, changed := terms.UpsertDecision(nil, d)
+	assert.True(t, changed)
+	assert.Equal(t, []string{"guests"}, formsOf(concepts, "guest"))
+	assert.Equal(t, []string{"clients"}, formsOf(concepts, "client"))
+	concepts, _, _, changed = terms.UpsertDecision(concepts, d)
+	assert.False(t, changed, "a decision already recorded changes nothing")
+
+	d.ReplacementForms = []string{"guestes"}
+	concepts, _, _, _ = terms.UpsertDecision(concepts, d)
+	assert.Equal(t, []string{"guests"}, formsOf(concepts, "guest"))
+}

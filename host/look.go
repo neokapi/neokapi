@@ -1013,8 +1013,12 @@ func lookSpan(runs []model.Run, a *model.Anchor) *LookSpan {
 // instead or what the check says.
 func lookFindingLabel(d check.Diagnostic) string {
 	kind := lookCheckKind(d)
-	text := d.Message
+	text := check.MessageWithAdvice(d.Message, d.Suggestion, d.Metadata)
 	if replacement, term := d.Metadata["replacement"], d.Metadata["term"]; d.Check == "terms" && replacement != "" && term != "" {
+		// A form of the term is shown as the text has it: "guests, not clients".
+		if s := d.Location.Snippet; s != "" && rulesview.SpellingKey(s) != rulesview.SpellingKey(term) {
+			term = s
+		}
 		text = replacement + ", not " + term
 	}
 	if d.Suggested {

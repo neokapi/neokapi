@@ -280,14 +280,4 @@ func ReaderLabel(cf CheckedFinding) string {
 
 // SpellingKey folds a form to compare spellings: lower case, with spaces,
 // hyphens, underscores and dots taken out.
-func SpellingKey(form string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(form) {
-		switch r {
-		case ' ', '-', '_', '.', ' ':
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
+func SpellingKey(form string) string { return coreprofile.SpellingKey(form) }

@@ -38,7 +38,7 @@ This note covers the schema and the commands of the voice profile subsystem.
 A `profile.TermRule` has these fields:
 
 - the form to reject: `term` and its `forms`;
-- the form to use: `replacement`;
+- the form to use: `replacement` and its `replacement_forms`;
 - a note;
 - `advisory`;
 - `competitor`, for a rival's name;
@@ -50,6 +50,17 @@ A `profile.TermRule` has these fields:
 A rule with a `replacement` and no `term` sets a preferred form and rejects
 nothing. The rule stores its `forms` explicitly. `kapi terms expand` fills
 them in with one model request in the term's own language.
+
+**What a fix writes.** `TermRule.ReplacementFor` returns the words to write for
+the words matched. The term itself, and a form that differs from the term or the
+replacement only in case, spaces, hyphens, dots or underscores, take
+`replacement`. Any other form takes the entry of `replacement_forms` with the
+same ending. The ending is what the form drops from the term and what it adds.
+The regular English endings compare equal however they are spelled (*-s*, *-es*
+and *-ies*; *-ed*, *-d* and *-ied*; *-ing* after a dropped *e*; a doubled
+consonant), so *commenced* takes *started*. With no such entry, or with two, the
+result is empty. A rule from the context log lists other words to avoid as its
+forms (`TermRuleSet.OtherWords`), and each takes `replacement`.
 
 The translation tools skip a rule with an empty replacement, unless the rule
 is marked do-not-translate. A rule of the form "say this instead" needs a

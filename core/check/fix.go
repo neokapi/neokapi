@@ -75,6 +75,17 @@ func Fix(f Finding, runs []model.Run, at change.Ref, rev string) *change.Op {
 	}
 }
 
+// MessageWithAdvice is message for a surface with no room for a suggestion of
+// its own. It adds the suggestion of a finding whose metadata holds a term and
+// no replacement: a use of a form the rule gives no matching form for
+// (profile.TermRule.ReplacementFor). A replacement is shown by itself.
+func MessageWithAdvice(message, suggestion string, metadata map[string]string) string {
+	if suggestion == "" || metadata["term"] == "" || metadata["replacement"] != "" {
+		return message
+	}
+	return message + ". " + suggestion
+}
+
 // KeepInitialCapital is replacement as it replaces words. A lower-case
 // replacement takes a capital when the words begin a sentence (atSentence) or
 // their first word is Title-case, so "E-mail" with "email" becomes "Email".

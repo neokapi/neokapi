@@ -213,3 +213,13 @@ func TestSourceRevision(t *testing.T) {
 	assert.Equal(t, model.EditionRevision(served, model.EditionKey{}), SourceRevision(served, "de"),
 		"a block that names its language is revised in it")
 }
+
+// A surface that shows only a message still says what to write when the
+// finding on a form of a term has no replacement.
+func TestMessageWithAdvice(t *testing.T) {
+	const message, advice = `Forbidden term "client" found`, `Use the matching form of "guest" instead`
+	assert.Equal(t, message+". "+advice, MessageWithAdvice(message, advice, map[string]string{"term": "client"}))
+	assert.Equal(t, message, MessageWithAdvice(message, `Use "guests" instead`, map[string]string{"term": "client", "replacement": "guests"}))
+	assert.Equal(t, message, MessageWithAdvice(message, "", map[string]string{"term": "client"}))
+	assert.Equal(t, "Too long", MessageWithAdvice("Too long", "Shorten it", nil))
+}

@@ -127,17 +127,19 @@ func (s *Server) landWordRules(ctx context.Context, wsSlug, wsID string, rules [
 	written := 0
 	for _, r := range rules {
 		d := terms.Decision{
-			Text:        strings.TrimSpace(r.Term),
-			Locale:      locale,
-			Status:      model.TermForbidden,
-			Replacement: strings.TrimSpace(r.Replacement),
-			Advisory:    r.Advisory,
-			TextScope:   r.Scope,
-			Competitor:  r.Competitor,
-			Forms:       r.Forms,
+			Text:             strings.TrimSpace(r.Term),
+			Locale:           locale,
+			Status:           model.TermForbidden,
+			Replacement:      strings.TrimSpace(r.Replacement),
+			ReplacementForms: r.ReplacementForms,
+			Advisory:         r.Advisory,
+			TextScope:        r.Scope,
+			Competitor:       r.Competitor,
+			Forms:            r.Forms,
 		}
 		if d.Text == "" {
 			d.Text, d.Replacement, d.Status = d.Replacement, "", model.TermPreferred
+			d.Forms, d.ReplacementForms = r.ReplacementForms, nil
 		}
 		if d.Text == "" {
 			continue

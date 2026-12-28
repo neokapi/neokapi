@@ -40,17 +40,7 @@ func ThemeOf(s optypes.Subject) string {
 
 // SpellingKey folds case, spacing and joining punctuation, so two spellings of
 // one name compare equal.
-func SpellingKey(form string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(form) {
-		switch r {
-		case ' ', '-', '_', '.', ' ':
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
+func SpellingKey(form string) string { return profile.SpellingKey(form) }
 
 // Sentence states a subject as the sentence a person reads.
 func Sentence(s optypes.Subject) string {
