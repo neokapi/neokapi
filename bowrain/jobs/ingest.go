@@ -12,6 +12,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
 )
@@ -70,22 +71,11 @@ func (j *TranslationJob) IngestSource() string { return j.TargetLocale }
 const SyncReadLimit = 50
 
 // DataFilesLeftOut is the key of the files a sync left out of the reading for
-// names and terms (FilesLeftOut). An event with it has no items and no push id.
+// names and terms, a JSON list. An event with it has no items and no push id.
 const DataFilesLeftOut = "files_left_out"
 
-// FilesLeftOut returns the files the sync of a push event left out of the
-// reading for names and terms.
-func FilesLeftOut(data map[string]string) []string {
-	if data[DataFilesLeftOut] == "" {
-		return nil
-	}
-	var names []string
-	if err := json.Unmarshal([]byte(data[DataFilesLeftOut]), &names); err != nil {
-		slog.Warn("forge ingest: the list of files left out cannot be read", "error", err)
-		return nil
-	}
-	return names
-}
+// leaveOutTimeout bounds the record of the files a sync left out.
+const leaveOutTimeout = 30 * time.Second
 
 // ConnectorFetcher fetches all content of a connector and stores it in the
 // project. It returns how many items it read and the names of the ones whose
@@ -114,14 +104,16 @@ type ConnectorConfigSource interface {
 	Get(ctx context.Context, workspaceID, configID string, opts ...bstore.GetOption) (bstore.ConnectorConfig, error)
 }
 
-// ForgeIngestDeps is what one ingest execution needs. Recorder and EventBus
-// are optional (nil-tolerated): without a recorder the outcome is only logged,
-// without a bus no push event goes out (matching the previous in-process
-// behavior on minimally-wired servers).
+// ForgeIngestDeps is what one ingest execution needs. Every field but Fetcher
+// is optional: without a recorder the outcome is only logged, without a bus no
+// push event goes out, and without the two stores no file is recorded as left
+// out of the reading for names and terms.
 type ForgeIngestDeps struct {
-	Fetcher  ConnectorFetcher
-	Recorder ConnectorSyncRecorder
-	EventBus platev.EventBus
+	Fetcher            ConnectorFetcher
+	Recorder           ConnectorSyncRecorder
+	EventBus           platev.EventBus
+	ContentStore       store.ContentStore
+	ExtractionJobStore ExtractionJobStore
 }
 
 // ForgeIngestParams identifies one ingest: which connector to fetch, into
@@ -152,6 +144,9 @@ type ForgeIngestParams struct {
 // too, because the next attempt finds them unchanged. The connector stays bound
 // either way.
 //
+// The files left out of the reading (LeavesOut) are recorded before the outcome
+// is, so a status that shows a completed sync shows them too.
+//
 // Idempotency: re-running the same ingest is naturally idempotent — the fetch
 // re-reads the same source tree and StoreBlocks resolves each block to an
 // existing row by the caller's id scoped to the item (source_id + item_name),
@@ -171,10 +166,17 @@ func ForgeIngest(ctx context.Context, deps ForgeIngestDeps, p ForgeIngestParams)
 		read    int
 		changed []string
 	)
-	if err := containWork(ctx, "forge-ingest", func(ctx context.Context) (err error) {
+	err := containWork(ctx, "forge-ingest", func(ctx context.Context) (err error) {
 		read, changed, err = deps.Fetcher.Sync(ctx, p.WorkspaceID, p.ConnectorID, p.ProjectID)
 		return err
-	}); err != nil {
+	})
+	if p.leavesOut(changed) {
+		// A sync that was stopped has stored these files too.
+		lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), leaveOutTimeout)
+		_ = LeaveFilesOut(lctx, deps.ContentStore, deps.ExtractionJobStore, p.ProjectID, p.ConnectorID, changed) // logged
+		cancel()
+	}
+	if err != nil {
 		slog.WarnContext(ctx, "forge ingest: fetch failed",
 			"source", p.Source, "connector", p.ConnectorID, "project", p.ProjectID, "error", err)
 		if deps.Recorder != nil {
@@ -236,9 +238,7 @@ func syncData(p ForgeIngestParams, changed []string) map[string]string {
 	}
 	data["files_count"] = strconv.Itoa(len(changed))
 	data["items_sample"] = strings.Join(sampleItemNames(changed, 3), ",")
-	// The items are a list with commas, so a name with one has no place in it.
-	listable := !slices.ContainsFunc(changed, func(name string) bool { return strings.Contains(name, ",") })
-	if LeavesOut(p.FirstImport, len(changed)) || !listable {
+	if p.leavesOut(changed) {
 		names, _ := json.Marshal(changed) // a list of strings always encodes
 		data[DataFilesLeftOut] = string(names)
 		return data
@@ -252,6 +252,55 @@ func syncData(p ForgeIngestParams, changed []string) map[string]string {
 // of the reading for names and terms until a person starts it.
 func LeavesOut(firstImport bool, files int) bool {
 	return firstImport || files > SyncReadLimit
+}
+
+// leavesOut is LeavesOut for the files the sync changed. The items of an event
+// are a list with commas, so a file with a comma in its name has no place in it
+// and leaves out the sync's files too.
+func (p ForgeIngestParams) leavesOut(changed []string) bool {
+	if len(changed) == 0 {
+		return false
+	}
+	return LeavesOut(p.FirstImport, len(changed)) ||
+		slices.ContainsFunc(changed, func(name string) bool { return strings.Contains(name, ",") })
+}
+
+// ReadsNewContent reports whether the project has its new content read for
+// names and terms.
+func ReadsNewContent(proj *store.Project) bool {
+	return proj.Properties["auto_extract"] != "false"
+}
+
+// LeaveFilesOut records files a sync of the connector stored as left out of the
+// reading for names and terms. Whoever starts the reading sets the model and
+// the push id (LeftOutExtractionStore.QueueLeftOut). A project that does not
+// read new content records none, and neither does a process without the stores.
+func LeaveFilesOut(ctx context.Context, content store.ContentStore, js ExtractionJobStore, projectID, connectorID string, files []string) error {
+	left, ok := js.(LeftOutExtractionStore)
+	if !ok || content == nil {
+		return nil
+	}
+	proj, err := content.GetProject(ctx, projectID)
+	if err == nil && !ReadsNewContent(proj) {
+		return nil
+	}
+	n := 0
+	if err == nil {
+		n, err = left.LeaveOut(ctx, &ExtractionJob{
+			WorkspaceID: proj.WorkspaceID,
+			ProjectID:   proj.ID,
+			Locale:      string(proj.DefaultSourceLanguage),
+			ConnectorID: connectorID,
+		}, files)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "extraction jobs: files a sync left out cannot be recorded",
+			"project", projectID, "connector", connectorID, "files", len(files), "error", err)
+		return err
+	}
+	slog.InfoContext(ctx, "extraction jobs: a sync left its files out until a person starts them",
+		"project", projectID, "connector", connectorID, "files", n)
+	return nil
 }
 
 // SyncErrorText is what a connector's status shows for a sync that failed: the

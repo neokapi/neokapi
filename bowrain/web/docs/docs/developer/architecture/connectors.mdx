@@ -92,11 +92,12 @@ the sync starts by itself drafts the same items, and a text must not be paid twi
 
 Some items must not start such work by themselves, because it is paid and
 nobody chose its size: the items of a first import, and those of a sync that changes
-more than one fixed limit. The event lists them apart, with no id. The reading
-records them for the connector, whose status shows how many there are, and a person
-who may start a run starts it. A first import is one before which no import through
-the connector has completed. A connector pointed at another repository or project
-starts again with none.
+more than one fixed limit. The event lists them apart, with no id. The sync records
+them for the connector before it records its own outcome, also when it fails partway,
+because the next one finds them unchanged. So a status that shows the sync also shows how
+many there are, and a person who may start a run starts the reading. A first import is one
+before which no import through the connector has completed. A connector pointed at another
+repository or project starts again with none.
 
 Each text is read once. A sync delivered twice finds nothing changed the second time.
 A connector has no record of moves, so a moved file arrives as a new item. When the

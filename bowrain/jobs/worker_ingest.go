@@ -71,9 +71,11 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 		FirstImport: cfg.ImportedAt.IsZero(),
 	}
 	ingestDeps := ForgeIngestDeps{
-		Fetcher:  deps.ConnectorFetcher,
-		Recorder: deps.ConnectorConfigs,
-		EventBus: deps.EventBus,
+		Fetcher:            deps.ConnectorFetcher,
+		Recorder:           deps.ConnectorConfigs,
+		EventBus:           deps.EventBus,
+		ContentStore:       deps.ContentStore,
+		ExtractionJobStore: deps.ExtractionJobStore,
 	}
 	if err := ForgeIngest(ctx, ingestDeps, params); err != nil {
 		if _, ok := errors.AsType[*connector.RedactedSourceError](err); ok {
