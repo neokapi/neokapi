@@ -24,7 +24,7 @@ import { useSharedValue } from "react-native-reanimated";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
-import { ActionBar } from "../../../components/ActionBar";
+import { ActionBar, ActionBarSpace } from "../../../components/ActionBar";
 import { CoAuthoredToggle } from "../../../components/CoAuthoredToggle";
 import { ContextCard } from "../../../components/ContextCard";
 import { SinceCard, Summary } from "../../../components/ContextSession";
@@ -59,6 +59,7 @@ import {
   widestReach,
 } from "../../../lib/contextDeck";
 import { ReadNotice } from "../../../components/List";
+import { NO_WORDS } from "../../../components/Skeleton";
 import { OnlineOnly } from "../../../components/OnlineOnly";
 import { useOnline } from "../../../lib/online";
 
@@ -295,6 +296,7 @@ export default function ContextSessionScreen() {
   const canReject = top?.actions.includes("reject") ?? false;
   const handled = new Set([...decided, ...later]).size;
   const total = cards.length;
+  const starting = phase.kind === "starting";
   const sinceCard = showSince && session?.since && !through ? session.since : null;
   const sessionCard = (c: (typeof cards)[number]) => ({
     widest,
@@ -312,7 +314,7 @@ export default function ContextSessionScreen() {
           headerShadowVisible: false,
         }}
       />
-      {phase.kind === "session" || phase.kind === "starting" ? (
+      {phase.kind === "session" || starting ? (
         <View className="px-5 pt-2">
           <CoAuthoredToggle
             value={coauthored}
@@ -326,10 +328,16 @@ export default function ContextSessionScreen() {
         </View>
       ) : null}
 
-      {session && total > 0 ? (
-        <View className="gap-2 px-5 pt-2 pb-1">
+      {starting || total > 0 ? (
+        <View
+          accessibilityElementsHidden={starting}
+          importantForAccessibility={starting ? "no-hide-descendants" : "auto"}
+          className="gap-2 px-5 pt-2 pb-1"
+        >
           <Text testID="context-progress" className="text-foreground text-sm font-semibold">
-            {t("{position} of {total}", { position: Math.min(handled + 1, total), total })}
+            {total > 0
+              ? t("{position} of {total}", { position: Math.min(handled + 1, total), total })
+              : NO_WORDS}
           </Text>
           <View
             className="bg-muted h-1 overflow-hidden rounded-full"
@@ -337,7 +345,7 @@ export default function ContextSessionScreen() {
           >
             <View
               className="from-prism-1 via-prism-3 to-prism-5 h-1 rounded-full bg-linear-to-r"
-              style={{ width: `${(handled / total) * 100}%` }}
+              style={{ width: `${total > 0 ? (handled / total) * 100 : 0}%` }}
             />
           </View>
         </View>
@@ -359,8 +367,10 @@ export default function ContextSessionScreen() {
       ) : null}
 
       <View className="flex-1 px-5 pt-3 pb-6">
-        {phase.kind === "starting" || phase.kind === "ending" ? (
-          <ReadNotice state="loading" size="screen" />
+        {starting ? (
+          <ReadNotice state="loading" shape="review-card" size="screen" />
+        ) : phase.kind === "ending" ? (
+          <ReadNotice state="loading" shape="lines" size="inline" />
         ) : phase.kind === "failed" ? (
           <ReadNotice
             state={online ? "failed" : "away"}
@@ -434,6 +444,8 @@ export default function ContextSessionScreen() {
           onKeep={(edited) => record(top, "keep", edited)}
         />
       ) : null}
+
+      {starting ? <ActionBarSpace /> : null}
 
       {top && !sinceCard ? (
         <OnlineOnly className="mx-5 min-h-18">

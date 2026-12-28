@@ -10,13 +10,14 @@ import type {
 } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps, ReactNode } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { itemTitle, pointName } from "../../lib/explore";
 import { kindLabel, shelfLabel } from "../../lib/labels";
 import { useLargeText } from "../../lib/textScale";
+import { MoreSpinner } from "../Spinner";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
@@ -285,8 +286,8 @@ export function Shelf({
             onEndReached={onEndReached}
             ListFooterComponent={
               loadingMore ? (
-                <View className="h-24 justify-center px-4">
-                  <ActivityIndicator />
+                <View className="h-24 justify-center">
+                  <MoreSpinner />
                 </View>
               ) : undefined
             }

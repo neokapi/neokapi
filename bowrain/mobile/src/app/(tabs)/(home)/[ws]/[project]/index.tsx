@@ -22,6 +22,7 @@ import {
   FixedLinesText,
   UnknownPill,
 } from "../../../../../components/home/parts";
+import { LoadingLine, LoadingPill, NO_WORDS, Pulse } from "../../../../../components/Skeleton";
 import { useAuth } from "../../../../../lib/auth";
 import { entriesOf, languageLabel, useFeed } from "../../../../../lib/feed";
 import { projectKey, summarize, useInboxCounts, useReviewHome } from "../../../../../lib/home";
@@ -97,7 +98,9 @@ function ProjectHeaderPlaceholder() {
       className={large ? HEADER_STACKED : HEADER}
       importantForAccessibility="no-hide-descendants"
     >
-      <View className="bg-muted h-14 w-14 rounded-2xl" />
+      <Pulse>
+        <View className="bg-border h-14 w-14 rounded-2xl" />
+      </Pulse>
       {large ? (
         <FixedLinesText
           testID="project-header-facts"
@@ -106,7 +109,11 @@ function ProjectHeaderPlaceholder() {
           className="text-muted-foreground text-sm"
         />
       ) : (
-        <View className="bg-muted h-3 flex-1 rounded-full" />
+        <View className="flex-1">
+          <Pulse>
+            <View className="bg-border h-3 rounded-full" />
+          </Pulse>
+        </View>
       )}
     </View>
   );
@@ -186,26 +193,23 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
       ? missing
       : planRead === "failed" && !plan.isFetching
         ? t("Could not load this. Check your connection.")
-        : t("Loading"));
+        : undefined);
+  const countsLoading = counts === "loading";
   const contextText =
-    counts === "loading"
-      ? t("Loading")
-      : counts === "unknown"
-        ? missing
-        : contextWaiting > 0
-          ? contextDetail
-          : t("Nothing waiting for you");
+    counts === "unknown"
+      ? missing
+      : contextWaiting > 0
+        ? contextDetail
+        : t("Nothing waiting for you");
   const languagesText =
-    counts === "loading"
-      ? t("Loading")
-      : counts === "unknown"
-        ? missing
-        : waiting?.translations
-          ? languagesWaiting(waiting)
-          : t("Nothing waiting for you");
+    counts === "unknown"
+      ? missing
+      : waiting?.translations
+        ? languagesWaiting(waiting)
+        : t("Nothing waiting for you");
   const pill = (count: number) =>
-    counts === "loading" ? (
-      <View className="bg-muted h-7 w-9 rounded-full" />
+    countsLoading ? (
+      <LoadingPill />
     ) : counts === "unknown" ? (
       <UnknownPill />
     ) : (
@@ -233,6 +237,9 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
         <Pressable
           testID="project-plan"
           accessibilityRole="button"
+          accessibilityLabel={
+            planText === undefined ? [t("Review plan"), t("Loading")].join(", ") : undefined
+          }
           accessibilityState={{ busy: planRead === "loading" }}
           onPress={() => router.push({ pathname: "/[ws]/[project]/plan", params: { ws, project } })}
           className="border-primary/40 bg-primary/10 mx-4 mb-3 rounded-3xl border p-4 active:opacity-80"
@@ -240,9 +247,17 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
           <Text className="text-foreground text-[17px] font-semibold">Review plan</Text>
           {/* A failed plan offers a retry on the same line, so the card keeps its height. */}
           <View className="flex-row items-center gap-3">
-            <Text className="text-muted-foreground flex-1 text-sm" numberOfLines={1}>
-              {planText}
-            </Text>
+            <View className="flex-1">
+              {planText === undefined ? (
+                <LoadingLine bar="bg-primary/20">
+                  <Text className="text-sm">{NO_WORDS}</Text>
+                </LoadingLine>
+              ) : (
+                <Text className="text-muted-foreground text-sm" numberOfLines={1}>
+                  {planText}
+                </Text>
+              )}
+            </View>
             {planRead === "failed" && !plan.isFetching ? (
               <RetryButton testID="plan-retry" onPress={() => void plan.refetch()} />
             ) : null}
@@ -252,6 +267,7 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
           count={contextWaiting}
           title={t("Suggestions")}
           detail={contextText}
+          loading={countsLoading}
           detailLines={1}
           trailing={pill(contextWaiting)}
           onPress={() =>
@@ -264,6 +280,7 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
           count={waiting?.translations ?? 0}
           title={t("Languages")}
           detail={languagesText}
+          loading={countsLoading}
           detailLines={1}
           trailing={pill(waiting?.translations ?? 0)}
           onPress={openLanguages}

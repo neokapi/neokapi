@@ -7,7 +7,6 @@ import type { ProjectScope } from "@neokapi/bowrain-client";
 import type { PassageMark } from "@neokapi/contract-types";
 import { useCallback, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   ScrollView,
@@ -28,6 +27,7 @@ import { DocumentText, type OpenMarks } from "../passage/UnitText";
 import { Chip } from "./parts";
 import { useOnline } from "../../lib/online";
 import { MoreRows, QueryState } from "../List";
+import { ButtonSpinner, MoreSpinner } from "../Spinner";
 import { useNoteShown } from "../../lib/shownData";
 import { readable } from "../../lib/wide";
 
@@ -146,14 +146,18 @@ function Reading({
 
   if (!passage) {
     return (
-      <ScrollView className="bg-background flex-1" contentInsetAdjustmentBehavior="automatic">
+      <ScrollView
+        className="bg-background flex-1"
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerClassName={readable}
+      >
         {header}
         {read.absent ? (
           <Text testID="explore-document-absent" className="text-foreground px-5 text-base">
             {t("This document is not in the project.")}
           </Text>
         ) : (
-          <QueryState query={read.pages} />
+          <QueryState query={read.pages} shape="document" />
         )}
       </ScrollView>
     );
@@ -201,7 +205,7 @@ function Reading({
         }
         ListFooterComponent={
           read.readingAfter ? (
-            <ActivityIndicator className="my-4" />
+            <MoreSpinner />
           ) : read.readAfter && !online ? (
             <MoreRows query={read.pages} />
           ) : read.failedAfter ? (
@@ -249,12 +253,14 @@ function Before({ reading, onPress }: { reading: boolean; onPress?: () => void }
     <Pressable
       testID="explore-document-before"
       accessibilityRole="button"
+      accessibilityLabel={t("Show more before")}
+      accessibilityState={{ disabled: reading || !onPress, busy: reading }}
       disabled={reading || !onPress}
       onPress={onPress}
       className="mx-4 my-1 min-h-11 items-center justify-center"
     >
       {reading ? (
-        <ActivityIndicator />
+        <ButtonSpinner />
       ) : (
         <Text className="text-primary text-base">{t("Show more before")}</Text>
       )}

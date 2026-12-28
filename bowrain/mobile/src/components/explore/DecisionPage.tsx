@@ -16,7 +16,7 @@ import type {
 } from "@neokapi/bowrain-client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
@@ -27,6 +27,7 @@ import { statusLabel } from "./WhyRows";
 import { KindIcon } from "./parts";
 import { OnlineOnly } from "../OnlineOnly";
 import { QueryState } from "../List";
+import { ButtonSpinner } from "../Spinner";
 
 function useDecision(scope: ProjectScope, decision: string) {
   const { client } = useAuth();
@@ -139,14 +140,17 @@ function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAn
             <Pressable
               testID="decision-redraft"
               accessibilityRole="button"
-              accessibilityState={{ disabled: queued || redraft.isPending }}
+              accessibilityState={{
+                disabled: queued || redraft.isPending,
+                busy: redraft.isPending,
+              }}
               disabled={queued || redraft.isPending}
               onPress={() => redraft.mutate()}
               className={`bg-primary min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-80 ${
                 queued ? "opacity-60" : ""
               }`}
             >
-              {redraft.isPending ? <ActivityIndicator color="white" /> : null}
+              {redraft.isPending ? <ButtonSpinner color="white" /> : null}
               <Text className="text-primary-foreground text-base font-semibold">
                 {queued ? t("Re-draft queued") : t("Re-draft")}
               </Text>
@@ -186,9 +190,7 @@ export function DecisionPage({
       {ctx.data ? (
         <StaleCard scope={scope} ctx={ctx.data} />
       ) : (
-        <View className="px-5">
-          <QueryState query={ctx} size="inline" />
-        </View>
+        <QueryState query={ctx} shape="card" size="section" />
       )}
       <NodeShelves
         scope={scope}

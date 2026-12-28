@@ -57,7 +57,7 @@ export default function WhySheet() {
       </Text>
       {read !== "ready" || waits ? (
         <View className="min-h-24 justify-center">
-          <QueryState query={waits ? node : explain} />
+          <QueryState query={waits ? node : explain} shape="grouped-rows" />
         </View>
       ) : (
         <WhyRowList rows={rows} onOpen={open} />

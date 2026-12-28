@@ -189,6 +189,7 @@ export default function LanguageCollections() {
         ListEmptyComponent={
           <QueryState
             query={list}
+            shape="progress-rows"
             empty={
               read === "ready" && data
                 ? t("Nothing in this language is waiting for review.")

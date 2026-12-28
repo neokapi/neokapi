@@ -12,7 +12,7 @@ import type {
 } from "@neokapi/bowrain-client";
 import { shelfOf } from "@neokapi/context-explorer/explore/model.ts";
 import type { ReactElement } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useShelfPages } from "../../lib/explore";
@@ -22,6 +22,7 @@ import { KindIcon } from "./parts";
 import { PinButton } from "./PinButton";
 import { useOnline } from "../../lib/online";
 import { MoreRows } from "../List";
+import { MoreSpinner } from "../Spinner";
 
 function SectionHeader({ title, count }: { title: string; count?: number }) {
   return (
@@ -134,7 +135,7 @@ function ListedShelf({
       )}
       {hasMore ? (
         pages.isFetching ? (
-          <ActivityIndicator />
+          <MoreSpinner />
         ) : !online ? (
           <MoreRows query={pages} />
         ) : (

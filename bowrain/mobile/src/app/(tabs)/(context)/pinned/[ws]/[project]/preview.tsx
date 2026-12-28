@@ -7,11 +7,12 @@ import type { ImpactAnswer, Project } from "@neokapi/bowrain-client";
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { Chip } from "../../../../../../components/explore/parts";
+import { ButtonSpinner } from "../../../../../../components/Spinner";
 import { useAuth } from "../../../../../../lib/auth";
 import { languageLabel } from "../../../../../../lib/feed";
 import { usePinned } from "../../../../../../lib/pinned";
@@ -171,12 +172,13 @@ export default function PreviewChange() {
             testID="preview-run"
             accessibilityRole="button"
             disabled={!ready || impact.isPending}
+            accessibilityState={{ disabled: !ready || impact.isPending, busy: impact.isPending }}
             onPress={() => impact.mutate()}
             className={`bg-primary min-h-11 flex-row items-center justify-center gap-2 rounded-full px-5 active:opacity-80 ${
               !ready ? "opacity-40" : ""
             }`}
           >
-            {impact.isPending ? <ActivityIndicator color="white" /> : null}
+            {impact.isPending ? <ButtonSpinner color="white" /> : null}
             <Text className="text-primary-foreground text-base font-semibold">Preview</Text>
           </Pressable>
         </OnlineOnly>

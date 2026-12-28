@@ -177,7 +177,7 @@ export default function ReviewLanguagesScreen() {
     return (
       <View className="bg-background flex-1">
         <Stack.Screen options={{ title }} />
-        <QueryState query={languages} size="screen" />
+        <QueryState query={languages} shape="sections" size="screen" />
       </View>
     );
   }

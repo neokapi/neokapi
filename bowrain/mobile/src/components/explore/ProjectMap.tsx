@@ -113,7 +113,12 @@ function TermSearch({ recent }: { recent: RecentProject }) {
       </View>
       {searching ? (
         (found.data ?? []).length === 0 ? (
-          <QueryState query={found} size="inline" empty={t("No term matches")} />
+          <QueryState
+            query={found}
+            shape="grouped-rows"
+            size="inline"
+            empty={t("No term matches")}
+          />
         ) : (
           <View className="bg-card overflow-hidden rounded-xl">
             {(found.data ?? []).slice(0, 8).map((c, i) => {
@@ -343,7 +348,7 @@ export function ProjectMap({
           </View>
         </>
       ) : (
-        <QueryState query={map} />
+        <QueryState query={map} shape="grouped-map" />
       )}
     </ScrollView>
   );

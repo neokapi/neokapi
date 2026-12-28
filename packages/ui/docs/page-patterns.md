@@ -126,6 +126,38 @@ navigation or header. Its tooltip shows the command, and a click copies it, as
 the Context sections do for `kapi rules`. It appears once per page and never as
 a caption under a section.
 
+## Loading
+
+One rule for the web app, the phone app and Kapi Desktop, so that a wait looks
+the same on every screen.
+
+| What is on its way | What the screen shows |
+| --- | --- |
+| The first load of content | A skeleton in the shape of that content, until the content is there. A spinner never comes after it. |
+| A refresh in the background | Nothing. The content on the screen stays. |
+| The result of a button | A spinner inside the button that was pressed. |
+| More rows of a list | A spinner at the end of the list. |
+| Pull to refresh on a phone | The system's own spinner, at the top. |
+| Long work: a run, an upload, a scan | Its progress: the step, the count or the percentage. |
+| Content on a device with no connection and nothing saved | The notice that there is no connection. This is not loading. |
+
+- **The shape comes from the content.** A list has rows, a set of cards has
+  cards, a document has a heading and paragraphs. The side padding and the
+  corners are those of the content, so the page does not move when it arrives.
+- **A retry after a failed first load is a first load.** The skeleton comes back
+  in the place of the error.
+- **A change of filter or view that needs other content** is a first load too,
+  unless the old content is kept in place until the new one arrives.
+- **With reduced motion the skeleton does not move.**
+- **A screen reader reads "Loading" once** for each part of the screen that
+  loads. The label is on the frame, and the grey shapes inside it are not
+  elements of their own. A button with a spinner has its own label and is marked
+  as busy.
+
+In the phone app, `QueryState` takes the shape as a required argument
+(`bowrain/mobile/src/components/Skeleton.tsx`), and a test fails when a screen
+draws a spinner of its own.
+
 ## Hierarchy
 
 - A page has one title, through `PageHeader`. Groups inside it take
@@ -170,6 +202,8 @@ a caption under a section.
 - One `default` button.
 - No meta line carries more than three facts.
 - Paths show their last segment, full on hover.
+- The first load is a skeleton in the shape of the content. A spinner is in a
+  pressed button or at the end of a list, and nowhere else.
 - The command-line equivalent is the terminal icon, once, and nowhere else.
 - Empty states use `EmptyState` with one action.
 - Stories cover empty, one item, many items and long content, in light and

@@ -492,7 +492,7 @@ export function LensView({
   const read = useReadState(query);
   const answer = query.data;
   // Offline, a period that is not on the phone cannot take the place of this one.
-  if (!answer || read === "away") return <QueryState query={query} />;
+  if (!answer || read === "away") return <QueryState query={query} shape="map" />;
   const settling = query.isPlaceholderData;
   const open = (tile: LensTile) => {
     if (tile.ref.kind === "period") {

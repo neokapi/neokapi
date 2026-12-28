@@ -249,7 +249,7 @@ describe("the app on a Wi-Fi without internet", () => {
     const { client } = useAuth();
     const query = useQuery({ queryKey: ["reads", name], queryFn: () => client.me(), staleTime: 0 });
     const read = useReadState(query);
-    if (read !== "ready") return <QueryState query={query} size="inline" />;
+    if (read !== "ready") return <QueryState query={query} shape="lines" size="inline" />;
     return <Text>{`shown: ${String(query.data?.name)}`}</Text>;
   }
   function Probe() {

@@ -8,7 +8,7 @@
 import type { ContextCard, ImpactAnswer, ProjectScope, WordingEdit } from "@neokapi/bowrain-client";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
@@ -32,6 +32,7 @@ import { CARD_SHADOW } from "../ReviewCard";
 import { WordingFields } from "../WordingFields";
 import { useReadState } from "../../lib/readState";
 import { OnlineOnly } from "../OnlineOnly";
+import { Skeleton } from "../Skeleton";
 
 function Chip({ label, accent, testID }: { label: string; accent?: boolean; testID?: string }) {
   return (
@@ -107,14 +108,7 @@ function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
       </Text>
     );
   }
-  if (read === "loading") {
-    return (
-      <View className="flex-row items-center gap-2">
-        <ActivityIndicator size="small" />
-        <Text className="text-muted-foreground text-sm">Measuring the impact</Text>
-      </View>
-    );
-  }
+  if (read === "loading") return <Skeleton shape="line" inset={false} />;
   const totals = impact.data?.totals;
   if (!impact.data?.evaluated || !totals) {
     return (

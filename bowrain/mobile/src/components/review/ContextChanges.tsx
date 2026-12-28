@@ -186,9 +186,7 @@ export const ProjectChanges = memo(function ProjectChanges({
       ) : null}
 
       {read !== "ready" ? (
-        <View className="px-4">
-          <QueryState query={deck} size="inline" />
-        </View>
+        <QueryState query={deck} shape="review-card" size="section" />
       ) : cards.length === 0 ? (
         <Text testID="changes-done" className="text-muted-foreground px-4 text-sm">
           You have decided every change shown here. Pull to refresh for more.

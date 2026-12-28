@@ -11,6 +11,7 @@ import { useCSSVariable } from "uniwind";
 import { languageLabel } from "../../lib/feed";
 import { waitingTotal, type ProjectWaiting, type Waiting } from "../../lib/home";
 import { useLargeText } from "../../lib/textScale";
+import { LoadingLine, LoadingPill, NO_WORDS } from "../Skeleton";
 import { Monogram } from "./Monogram";
 import { CountPill, FixedLinesText, LocaleBadge, UnknownPill } from "./parts";
 import { ReviewMix } from "./ReviewMix";
@@ -222,6 +223,7 @@ export function ContextEntryCard({
   count,
   title,
   detail,
+  loading = false,
   detailLines = 2,
   trailing,
   icon: iconName = "sparkles",
@@ -233,6 +235,8 @@ export function ContextEntryCard({
   /** The title in place of the count, for a row that is always present. */
   title?: string;
   detail?: string;
+  /** The detail is on its way: a grey bar is in its place. */
+  loading?: boolean;
   /** The lines the detail may take; one keeps the card's height fixed. */
   detailLines?: number;
   /** Shown before the chevron, such as the count of what waits. */
@@ -249,7 +253,7 @@ export function ContextEntryCard({
   // and the count, so the title and the detail take a line of their own
   // under them, at full width and wrapping, rather than cutting a word. The
   // detail then keeps a fixed number of lines, so the row's height is the
-  // same while it reads "Loading" and once it says what waits.
+  // same while it loads and once it shows what waits.
   const { large, lines } = useLargeText();
   const icon = (
     <View
@@ -260,6 +264,20 @@ export function ContextEntryCard({
       <Ionicons name={iconName} size={22} color="#ffffff" />
     </View>
   );
+  const line = (words: string) =>
+    large ? (
+      <FixedLinesText
+        lines={lines}
+        size="sm"
+        className="text-muted-foreground text-sm tabular-nums"
+      >
+        {words}
+      </FixedLinesText>
+    ) : (
+      <Text className="text-muted-foreground text-sm tabular-nums" numberOfLines={detailLines}>
+        {words}
+      </Text>
+    );
   const text = (
     <View className={large ? "gap-0.5" : "flex-1 gap-0.5"}>
       <Text
@@ -268,26 +286,16 @@ export function ContextEntryCard({
       >
         {heading}
       </Text>
-      {detail === undefined ? null : large ? (
-        <FixedLinesText
-          lines={lines}
-          size="sm"
-          className="text-muted-foreground text-sm tabular-nums"
-        >
-          {detail}
-        </FixedLinesText>
-      ) : (
-        <Text className="text-muted-foreground text-sm tabular-nums" numberOfLines={detailLines}>
-          {detail}
-        </Text>
-      )}
+      {loading ? <LoadingLine>{line(NO_WORDS)}</LoadingLine> : null}
+      {!loading && detail !== undefined ? line(detail) : null}
     </View>
   );
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={[heading, detail].filter(Boolean).join(", ")}
+      accessibilityLabel={[heading, loading ? t("Loading") : detail].filter(Boolean).join(", ")}
+      accessibilityState={{ busy: loading }}
       accessibilityHint={hint}
       onPress={onPress}
       className={large ? CARD_STACKED : CARD}
@@ -353,13 +361,15 @@ export const LanguageCard = memo(function LanguageCard({
   // so the card's height is the same before and after the counts arrive.
   const { large } = useLargeText();
   const badge = <LocaleBadge locale={locale} active={count > 0} />;
-  const pill = loading ? (
-    <View className="bg-muted h-7 w-9 rounded-full" />
-  ) : unknown ? (
-    <UnknownPill />
-  ) : (
-    <CountPill count={count} />
-  );
+  const statusLine = (words: string) =>
+    large ? (
+      <FixedLinesText lines={2} size="xs" className="text-muted-foreground text-xs">
+        {words}
+      </FixedLinesText>
+    ) : (
+      <Text className="text-muted-foreground text-xs">{words}</Text>
+    );
+  const pill = loading ? <LoadingPill /> : unknown ? <UnknownPill /> : <CountPill count={count} />;
   const text = (
     <View className={large ? "gap-1.5" : "flex-1 gap-1.5"}>
       <Text
@@ -384,13 +394,7 @@ export const LanguageCard = memo(function LanguageCard({
         // the card keeps its height when the counts arrive.
         <View className="gap-1.5">
           <View className="bg-muted h-2 rounded-full" />
-          {large ? (
-            <FixedLinesText lines={2} size="xs" className="text-muted-foreground text-xs">
-              {status}
-            </FixedLinesText>
-          ) : (
-            <Text className="text-muted-foreground text-xs">{status}</Text>
-          )}
+          {loading ? <LoadingLine>{statusLine(NO_WORDS)}</LoadingLine> : statusLine(status)}
         </View>
       )}
     </View>
@@ -400,6 +404,7 @@ export const LanguageCard = memo(function LanguageCard({
       testID={testID ?? `language-${locale}`}
       accessibilityRole="button"
       accessibilityLabel={[name, where, status].filter(Boolean).join(", ")}
+      accessibilityState={{ busy: loading }}
       onPress={() => onPress(locale)}
       className={large ? CARD_STACKED : CARD}
     >

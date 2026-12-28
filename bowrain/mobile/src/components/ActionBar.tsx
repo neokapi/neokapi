@@ -53,6 +53,14 @@ function RoundButton({
   );
 }
 
+/**
+ * The height of the bar, while the first card loads. The card above it then has
+ * its final height from the start.
+ */
+export function ActionBarSpace() {
+  return <View testID="action-bar-space" className="h-23" />;
+}
+
 export function ActionBar({
   canApprove,
   canUndo,
