@@ -49,8 +49,8 @@ func (c requestCounts) add(ctx context.Context, e *estimateRequests, target mode
 		}
 		if c[id] == nil {
 			var err error
-			if c[id], err = e.count(ctx, col, target); err != nil {
-				return err
+			if c[id], err = e.binding.CountRequests(ctx, col, target); err != nil {
+				return fmt.Errorf("estimate: %w", err)
 			}
 		}
 		c[id].Add(sb.ItemName, sb.Block)
@@ -65,14 +65,14 @@ func (c requestCounts) tokens() (total int) {
 	return total
 }
 
-// count returns the counter for the texts of a collection, with the
-// configuration a job of the run translates them with (jobTranslateConfig).
-func (e *estimateRequests) count(ctx context.Context, col *store.Collection, target model.LocaleID) (*tools.RequestTokens, error) {
-	b := e.binding
+// CountRequests returns a counter for the tokens of the requests that translate
+// texts of a collection, with the configuration a job of a run translates them
+// with (jobTranslateConfig).
+func (b TranslateBinding) CountRequests(ctx context.Context, col *store.Collection, target model.LocaleID) (*tools.RequestTokens, error) {
 	b.TargetLocale = target
 	voice, _, err := b.voice(ctx, col)
 	if err != nil {
-		return nil, fmt.Errorf("estimate: %w", err)
+		return nil, err
 	}
 	g := GoverningContext{Source: b.Project.DefaultSourceLanguage, Target: target, Profile: voice}
 	cfg := jobTranslateConfig(ctx, &TranslationJob{}, b, g, nil)

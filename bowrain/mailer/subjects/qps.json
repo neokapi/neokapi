@@ -11,5 +11,6 @@
   "review-request": "▒ Ŵàîťîñĝ ḟöŕ ýöüŕ ŕéṽîéŵ: {{.ChangeSetName}} ({{.WorkspaceName}}) ▒",
   "subscription-changed": "▒ Ýöüŕ šüḃšćŕîṕťîöñ ĥàš ḃééñ üṕḋàťéḋ ({{.WorkspaceName}}) ▒",
   "task-assigned": "▒ {{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}}) ▒",
+  "trial-ending": "▒ Ýöüŕ ťŕîàĺ éñḋš öñ {{.EndDate}} ({{.WorkspaceName}}) ▒",
   "welcome": "▒ Ŵéĺćöḿé ťö Ḃöŵŕàîñ ({{.WorkspaceName}}) ▒"
 }

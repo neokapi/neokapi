@@ -58,7 +58,7 @@ function Answer({ ans }: { ans: ImpactAnswer }) {
           tone={ans.totals.would_stale > 0 ? "text-warning-foreground" : undefined}
         />
         <Fact value={ans.totals.collections} label="collections" />
-        <Fact value={ans.totals.token_estimate} label="tokens to re-draft" />
+        <Fact value={Number(ans.totals.token_estimate.toPrecision(2))} label="tokens to re-draft" />
       </View>
       {perLocale.size > 0 ? (
         <View className="bg-card mx-4 overflow-hidden rounded-2xl">

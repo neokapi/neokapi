@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/contextnav"
@@ -41,11 +43,35 @@ func (s *Server) HandleContextImpact(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	if src.Drafting, err = s.impactDrafting(c.Request().Context(), c.Param("id"), src.Scope.Stream); err != nil {
+		return serverErr(c, err)
+	}
 	ans, err := contextnav.Impact(c.Request().Context(), src, change)
 	if err != nil {
 		return navError(c, err)
 	}
 	return c.JSON(http.StatusOK, ans)
+}
+
+// impactDrafting counts the tokens of the requests a run drafts the project's
+// texts with.
+func (s *Server) impactDrafting(ctx context.Context, projectID, stream string) (func(context.Context, string, string) (contextnav.DraftCounter, error), error) {
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return platgraph.Drafting(s.ContentStore, s.draftBinding(proj, stream)), nil
+}
+
+// draftBinding is the binding that counts the requests of a run
+// (jobs.TranslateBinding.CountRequests). It has no terms, which the count does
+// not read.
+func (s *Server) draftBinding(proj *platstore.Project, stream string) jobs.TranslateBinding {
+	voiceCtx := s.editorVoiceContext()
+	return jobs.TranslateBinding{
+		Store: s.ContentStore, Voice: voiceCtx.Voice, WorkspaceDefault: voiceCtx.WorkspaceDefault,
+		Project: proj, WorkspaceID: proj.WorkspaceID, ProjectID: proj.ID, Stream: stream,
+	}
 }
 
 // impactSources is the navigation sources with the governance resolver impact

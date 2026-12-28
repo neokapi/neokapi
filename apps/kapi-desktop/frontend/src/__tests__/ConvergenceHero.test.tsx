@@ -40,7 +40,7 @@ const driftedPlan: ConvergePlan = {
       to_translate: 21,
       token_estimate: 960,
     },
-    note: "content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 for the remaining blocks (no tokenizer, no provider calls).",
+    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
   },
   changedFiles: 0,
   removedFiles: 0,
@@ -78,7 +78,7 @@ const convergedPlan: ConvergePlan = {
       to_translate: 0,
       token_estimate: 0,
     },
-    note: "content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 for the remaining blocks (no tokenizer, no provider calls).",
+    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
   },
   changedFiles: 0,
   removedFiles: 0,
@@ -314,7 +314,7 @@ describe("ConvergenceHero", () => {
       />,
     );
     expect(document.querySelector('[data-slot="hero-run-size"]')).toHaveTextContent(
-      "Next run: 5 recycled, 23 by the AI model (about 241 tokens)",
+      "Next run: 5 recycled, 23 by the AI model (about 240 tokens)",
     );
     expect(screen.getByRole("button", { name: "Translate 28 blocks" })).toBeEnabled();
     // What the app added by itself is under "What changed" on Home.
@@ -513,7 +513,7 @@ describe("ConvergePlanDialog subscription wording", () => {
       ...driftedPlan.plan,
       provider: "claude-code",
       subscription: true,
-      note: "AI work runs on your Claude subscription — the token estimate is scale, not a metered cost. Content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 (no tokenizer, no provider calls).",
+      note: "AI work runs on your Claude subscription, so the tokens show the size of the work and are not billed one by one. Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
     },
   };
 

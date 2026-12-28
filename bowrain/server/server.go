@@ -380,6 +380,9 @@ type Server struct {
 	// stopPastRules ends the pass over earlier answers about rules
 	// (past_rules.go) and waits for it.
 	stopPastRules func()
+	// stopTrialReminder ends the emails before the end of a trial. Nil when this
+	// server sends none.
+	stopTrialReminder func()
 
 	// stepCompletionTracker monitors async automation steps. Nil when not configured.
 	stepCompletionTracker *event.StepCompletionTracker
@@ -1200,6 +1203,7 @@ func NewServer(cfg Config) *Server {
 
 		s.BillingHooks = billingHooks
 	}
+	s.startTrialReminder()
 
 	return s
 }
@@ -2417,6 +2421,9 @@ func (s *Server) shutdown(ctx context.Context) error {
 	}
 	if s.stopPastRules != nil {
 		s.stopPastRules()
+	}
+	if s.stopTrialReminder != nil {
+		s.stopTrialReminder()
 	}
 	if s.progressTracker != nil {
 		s.progressTracker.Close()

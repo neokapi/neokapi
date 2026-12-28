@@ -51,11 +51,11 @@ func TestPlanLine_ReportsAIOlderPromptTranslations(t *testing.T) {
 	}}
 	kept := formatPlanLine(planUnder(plan, ""))
 	assert.Contains(t, kept, "4 stored · 0 AI · ≈0 tokens")
-	assert.Contains(t, kept, "3 AI translation(s) made with an older prompt, kept (≈1k tokens to translate again with --redraft=redraft)")
+	assert.Contains(t, kept, "3 AI translation(s) made with an older prompt, kept (≈1.2k tokens to translate again with --redraft=redraft)")
 	assert.NotContains(t, kept, "draft ")
 
 	again := formatPlanLine(planUnder(plan, tool.OlderPromptRedraft))
-	assert.Contains(t, again, "1 stored · 3 AI · ≈1k tokens")
+	assert.Contains(t, again, "1 stored · 3 AI · ≈1.2k tokens")
 	assert.Contains(t, again, "3 AI translation(s) made with an older prompt, translated again")
 
 	// A plan computed under --redraft=redraft already counts them as AI work.

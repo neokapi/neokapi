@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -130,16 +131,18 @@ func unpriced(n int) string {
 	return fmt.Sprintf("%d block(s) not priced: this checkout has no project store yet", n)
 }
 
-// compactTokens renders a token estimate at header scale (61k, 1.2M).
+// compactTokens renders a token estimate with two significant digits (61k,
+// 1.2M).
 func compactTokens(n int) string {
+	n = tool.RoundEstimate(n)
+	unit, scale := "", 1
 	switch {
 	case n >= 1_000_000:
-		return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
+		unit, scale = "M", 1_000_000
 	case n >= 1_000:
-		return fmt.Sprintf("%dk", n/1_000)
-	default:
-		return strconv.Itoa(n)
+		unit, scale = "k", 1_000
 	}
+	return strconv.FormatFloat(float64(n)/float64(scale), 'f', -1, 64) + unit
 }
 
 // AddUpFlags registers the `kapi up` flag set. Exported so a plugin that owns

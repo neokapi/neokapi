@@ -72,9 +72,9 @@ type UpPlanScope struct {
 	// (tool.OlderPromptReuser). Kept, they are counted under Drafts as well;
 	// translated again (--redraft=redraft), under AIRemaining.
 	OlderPrompt int `json:"older_prompt,omitempty"`
-	// OlderPromptTokens estimates the input tokens translating the OlderPrompt
-	// units again would take, on the TokenEstimate heuristic. Zero for a flow
-	// that calls no provider.
+	// OlderPromptTokens is about how many tokens translating the OlderPrompt
+	// units again takes, counted as TokenEstimate is. Zero for a flow that
+	// calls no provider.
 	OlderPromptTokens int `json:"older_prompt_tokens,omitempty"`
 	// AIRemaining is the count of counted units left for AI translation after
 	// content-memory leverage and stored drafts: the provider calls a run
@@ -138,10 +138,10 @@ type UpPlanScope struct {
 	// which this checkout does not have yet. `kapi up` creates the store before
 	// it prices its run, so its own line counts none.
 	UnreadTargets int `json:"unread_targets,omitempty"`
-	// TokenEstimate approximates the input tokens for the remaining AI work:
-	// source characters / 4 (a common chars-per-token heuristic, the
-	// providers expose no tokenizer here, so this is an estimate, not a
-	// quote).
+	// TokenEstimate is about how many tokens the requests for the remaining AI
+	// work take, input and output (aitools.RequestTokens). For machine
+	// translation it counts the source text alone. It leaves out the tokens a
+	// model uses to reason.
 	TokenEstimate int `json:"token_estimate"`
 }
 
@@ -212,11 +212,14 @@ type UpPlanOutput struct {
 }
 
 // upPlanNote is the estimation-method disclosure carried in the output.
-const upPlanNote = "content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 for the remaining blocks (no tokenizer, no provider calls)."
+const upPlanNote = "Content-memory leverage counts exact-hash hits only. " + upPlanTokens
+
+// upPlanTokens states what the token estimate counts.
+const upPlanTokens = "The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason."
 
 // upPlanSubscriptionNote replaces the metered-cost framing when the resolved
 // provider bills a personal subscription instead of per-token API usage.
-const upPlanSubscriptionNote = "AI work runs on your Claude subscription, so the token estimate is scale rather than a metered cost. Content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 (no tokenizer, no provider calls)."
+const upPlanSubscriptionNote = "AI work runs on your Claude subscription, so the tokens show the size of the work and are not billed one by one. " + upPlanNote
 
 // FormatText renders the plan as a table.
 func (o UpPlanOutput) FormatText(w io.Writer) error {
@@ -269,10 +272,10 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 			scope = s.Locale + "/" + s.Collection
 		}
 		t.Rowf(scope, s.MissingTarget, s.Stale, s.Unanswered, s.MemoryExact,
-			s.Drafts, s.AIRemaining, s.OutOfReach, s.Held, s.TokenEstimate)
+			s.Drafts, s.AIRemaining, s.OutOfReach, s.Held, compactTokens(s.TokenEstimate))
 	}
 	t.Rowf("total", o.Totals.MissingTarget, o.Totals.Stale, o.Totals.Unanswered,
-		o.Totals.MemoryExact, o.Totals.Drafts, o.Totals.AIRemaining, o.Totals.OutOfReach, o.Totals.Held, o.Totals.TokenEstimate)
+		o.Totals.MemoryExact, o.Totals.Drafts, o.Totals.AIRemaining, o.Totals.OutOfReach, o.Totals.Held, compactTokens(o.Totals.TokenEstimate))
 	t.Render()
 	if o.Totals.Held > 0 {
 		fmt.Fprintf(w, "\n  %d translation(s) are ready and not in the language files: %s.\n",
@@ -420,7 +423,7 @@ func writeSetAside(w io.Writer, warnings []check.Warning) {
 // runUpPlan is `kapi up --plan`: a read-only dry run of the convergence work.
 // For every (collection, locale) scope it counts the units missing a target,
 // estimates content-memory leverage by exact-hash lookup against the project content memory, and
-// prices the remainder as AI work with a chars/4 token estimate. It makes no
+// estimates the tokens of the AI requests for the remainder. It makes no
 // provider calls and writes nothing, not even the block store.
 func (a *App) runUpPlan(cmd Command, proj *project.KapiProject, projectPath string) error {
 	if cmd.Context() == nil {
@@ -816,7 +819,7 @@ func (a *App) localeProviders(cf convergeFlow, bindings *ProjectBindings, locale
 
 // UpPlan computes the dry-run convergence plan `kapi up --plan` reports, per
 // (collection, locale): units missing a target, exact content-memory leverage, the
-// remaining AI work, and a chars/4 token estimate, for an embedding caller
+// remaining AI work, and an estimate of its tokens, for an embedding caller
 // (the desktop's pre-flight dialog). It is read-only and self-contained: no
 // provider calls, nothing written, state derived from the working tree on
 // every call. sourceLang overrides the project's source language when
@@ -977,6 +980,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 	}
 	reuse := a.newPlanReuse(ctx, basis, proj, fl)
 	defer reuse.close()
+	tokens := a.newDraftTokens(ctx, proj, basis.projectPath, fl)
 
 	type scopeKey struct{ Locale, Collection string }
 	scopes := map[scopeKey]*UpPlanScope{}
@@ -1045,6 +1049,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			return UpPlanOutput{}, ferr
 		}
 		feedbackRel := blockstore.SourceNamespace(basis.root, u.SourcePath)
+		drafted, olderDrafted := tokens.forUnit(u), tokens.forUnit(u)
 		for _, b := range blocks {
 			if !b.AsksForTranslation() {
 				continue
@@ -1142,7 +1147,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			if older {
 				s.OlderPrompt++
 				if fl.CallsProvider {
-					s.OlderPromptTokens += EstimateTokens(b.SourceText())
+					olderDrafted.add(b)
 				}
 			}
 			if reused {
@@ -1165,9 +1170,11 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// produces the same units and bills nothing, and quoting it a token
 			// figure would invite approval of a spend that cannot happen.
 			if fl.CallsProvider {
-				s.TokenEstimate += EstimateTokens(b.SourceText())
+				drafted.add(b)
 			}
 		}
+		s.TokenEstimate += drafted.total()
+		s.OlderPromptTokens += olderDrafted.total()
 	}
 
 	// A run delivers a language whole, so one scope that waits for a person
@@ -1339,5 +1346,5 @@ func fillPoint(gov *project.ResolvedGovernance) string {
 }
 
 // EstimateTokens approximates the token count of a text as chars/4, rounded
-// up (tool.EstimateTokens, the one pricing rule for pending work).
+// up (tool.EstimateTokens).
 func EstimateTokens(text string) int { return tool.EstimateTokens(text) }
