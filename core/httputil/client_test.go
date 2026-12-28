@@ -231,6 +231,39 @@ func TestRetryTransport_RetriesReplayableBodyOn429(t *testing.T) {
 	assert.Equal(t, int32(2), hits.Load())
 }
 
+// A client with a rule for final answers returns such an answer after one attempt, whole,
+// also when it is longer than the part the rule reads. It repeats every other one.
+func TestResilientClientUnless(t *testing.T) {
+	final := "final" + strings.Repeat(".", 2*maxFinalBody)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := hits.Add(1)
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusTooManyRequests)
+		if n == 1 {
+			_, _ = io.WriteString(w, "busy")
+			return
+		}
+		_, _ = io.WriteString(w, final)
+	}))
+	defer srv.Close()
+
+	client := NewResilientClientUnless(func(status int, body []byte) bool {
+		assert.Equal(t, http.StatusTooManyRequests, status)
+		assert.LessOrEqual(t, len(body), maxFinalBody)
+		return strings.HasPrefix(string(body), "final")
+	})
+	resp, err := client.Get(srv.URL)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
+	assert.Equal(t, final, string(body))
+	assert.Equal(t, int32(2), hits.Load())
+}
+
 func TestRetryTransport_SucceedsWithoutRetry(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
