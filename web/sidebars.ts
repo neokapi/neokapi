@@ -39,6 +39,7 @@ const sidebars: SidebarsConfig = {
           label: "Kapi Desktop",
           key: "kapi-desktop-overview",
         },
+        { type: "doc", id: "kapi/plugins", label: "Plugins" },
       ],
     },
     {
@@ -125,7 +126,6 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "kapi/suggestions", label: "Where suggestions come from" },
         { type: "doc", id: "kapi/agent-files", label: "Files and hooks for agents" },
         { type: "doc", id: "kapi/direct-execution-layer", label: "Tools and flows" },
-        { type: "doc", id: "kapi/desktop/recipes/manage-plugins", label: "Add a plugin" },
         { type: "doc", id: "kapi/get-started/quickstart", label: "Try the engine in your browser" },
         { type: "link", label: "Commands", href: "/commands" },
         { type: "link", label: "Formats", href: "/formats" },

@@ -70,6 +70,36 @@ test.describe("the page", () => {
     await expect(moments.nth(4).locator("mark")).toHaveText("Sign in");
   });
 
+  /** Scrolls until the phone of the fourth moment has its centre at a share of the window. */
+  async function phoneAt(page: Page, share: number) {
+    const card = page.locator("#loop > div > ol > li").nth(3).locator(".swipe-card");
+    await card.evaluate((el, at) => {
+      const { top, height } = el.closest("[data-swipe-phone]")!.getBoundingClientRect();
+      window.scrollBy({ top: top + height / 2 - window.innerHeight * at, behavior: "instant" });
+    }, share);
+    return card;
+  }
+
+  test("turns the card from reject to approve while the page scrolls", async ({ page }) => {
+    await page.goto("/");
+    for (const { share, seen, hidden } of [
+      { share: 0.8, seen: "Reject", hidden: "Approve" },
+      { share: 0.45, seen: "Approve", hidden: "Reject" },
+    ]) {
+      const card = await phoneAt(page, share);
+      await expect(card.getByText(seen, { exact: true })).toHaveCSS("opacity", "1");
+      await expect(card.getByText(hidden, { exact: true })).toHaveCSS("opacity", "0");
+    }
+  });
+
+  test("shows the approved card to somebody who asked for less motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const card = await phoneAt(page, 0.8);
+    await expect(card.getByText("Approve", { exact: true })).toHaveCSS("opacity", "1");
+    await expect(card.getByText("Reject", { exact: true })).toHaveCSS("opacity", "0");
+  });
+
   test("fits a phone without scrolling sideways", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto("/");
@@ -81,29 +111,29 @@ test.describe("the page", () => {
   });
 });
 
-test.describe("the prices", () => {
-  // A browser in English on a computer in Norway.
-  test.use({ locale: "en-GB", timezoneId: "Europe/Oslo" });
+// A browser in English, on computers in two countries.
+for (const { place, timezoneId, vat } of [
+  {
+    place: "Norway",
+    timezoneId: "Europe/Oslo",
+    vat: "without VAT, $25 with 25% VAT (Norway)",
+  },
+  { place: "New York", timezoneId: "America/New_York", vat: "plus VAT where it applies" },
+]) {
+  test.describe(`the price in ${place}`, () => {
+    test.use({ locale: "en-GB", timezoneId });
 
-  test("show a private person the price with the VAT of their country", async ({ page }) => {
-    await page.goto("/");
-    const pricing = page.locator("#pricing");
-    await expect(pricing).toContainText("$20");
-    await expect(pricing).toContainText("plus VAT where it applies");
-
-    await pricing.getByText("Private persons").click();
-    await expect(pricing.getByLabel("Country")).toHaveValue("NO");
-    await expect(pricing).toContainText("$25");
-    await expect(pricing).toContainText("with 25% VAT (Norway)");
-
-    await pricing.getByLabel("Country").selectOption({ label: "Germany" });
-    await expect(pricing).toContainText("$23.80");
-
-    await pricing.getByText("Companies").click();
-    await expect(pricing).toContainText("$20");
-    await expect(pricing.getByLabel("Country")).toHaveCount(0);
+    test("is the same for everybody, with a line about VAT", async ({ page }) => {
+      await page.goto("/");
+      const pricing = page.locator("#pricing");
+      await expect(pricing.getByText("$20", { exact: true })).toBeVisible();
+      await expect(pricing.getByText("per seat per month", { exact: true })).toBeVisible();
+      await expect(pricing.getByText(vat, { exact: true })).toBeVisible();
+      await expect(pricing.getByRole("radio")).toHaveCount(0);
+      await expect(pricing.getByRole("combobox")).toHaveCount(0);
+    });
   });
-});
+}
 
 test.describe("signup attribution", () => {
   test("carries inbound utm parameters across to the app", async ({ page }) => {

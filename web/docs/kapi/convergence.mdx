@@ -146,6 +146,12 @@ A translation that somebody made or edited outside kapi has no such record. kapi
 the file with its original by key or by place, and lists a file that it cannot pair.
 Translate that file again with `kapi up`, or approve in **Review** what is right.
 
+The records are on your machine. A clone on another machine has none, so `kapi up` leaves
+the translation of a changed original there as it is.
+[Sync with your team](/kapi/context-portability#sharing-context-through-a-backend) first,
+which brings the records too. For a runner, see
+[kapi in CI](/kapi/convergence-in-ci#changed-originals).
+
 ## What you pay for {#the-run-is-live}
 
 `kapi up --plan` shows the tokens for each language, and calls no model.
@@ -183,6 +189,10 @@ the file and run `kapi merge` again.
 
 Once the original changes, a new draft can replace the edit. `kapi up` also replaces an edit
 that lost a placeholder. The command that writes the file shows how many edits it replaced.
+
+If a text in the file is a copy of its original again, for example after `git checkout`,
+kapi writes the translation again. When the original is the right translation, approve it
+in **Review**, and kapi leaves it in the file.
 
 A translation that `kapi pull` brought stays when somebody approved it on the server.
 Without an approval, a stored draft can replace it.
