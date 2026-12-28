@@ -16,6 +16,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -31,10 +32,10 @@ import (
 // The predicate combines the two complementary directions the review loop already
 // checks (review_recheck.go), lifted here so both surfaces import them:
 
-//   - PRESENCE: the target contains a forbidden or competitor term, from the
-//     terms store (LookupAll, the matcher the blast radius uses) and from the
+//   - PRESENCE: the target contains a word its language avoids, from the terms
+//     store (coretools.AvoidedWords, as `kapi check` finds it) and from the
 //     voice profile's own rules (core/profile.Findings). A rule that only
-//     reports, as an advisory one does, makes no violation.
+//     reports, as an advisory one or a retired term does, makes no violation.
 //   - ABSENCE: the source uses a concept that mandates a rendering for the
 //     target locale and the target omits it, or a do-not-translate term is not
 //     kept verbatim. coretools.TermCheckRunViolations decides both, as the
@@ -157,7 +158,7 @@ func newTermGate(srcLoc model.LocaleID, snap termSnapshot) *termGate {
 // means for the terminology is carried by its marker in the fingerprint
 // (gateVoices.fingerprint) and not by this number, so the places without one
 // keep their verdicts.
-const shipGateAlgorithm = "6"
+const shipGateAlgorithm = "7"
 
 // fingerprint names the governance in force for one collection's content ("" is
 // a collection that binds no voice of its own) in a set of target locales: the
@@ -340,11 +341,42 @@ func (g *termGate) termCheckConfig(tgtLoc model.LocaleID) *coretools.TermCheckCo
 	return cfg
 }
 
-// snapshotGoverns reports whether the terms snapshot governs tgtLoc: whether at
-// least one of its concepts answers for a translation from the project's source
-// language into it (terms.RuleForConcept), the same derivation kapi's term rule
-// resolution applies. A workspace holding terms for other languages only leaves
-// tgtLoc ungoverned by terms.
+// termOverlays are the term-check's spans over a source and a translation of it
+// into tgtLoc, for a surface that marks where the terms are
+// (coretools.TermCheckOverlaysBeside). A rendering inside a word to avoid counts
+// as missing. There are none where no rule requires a term in tgtLoc.
+func (g *termGate) termOverlays(ctx context.Context, source, target []model.Run, tgtLoc model.LocaleID) ([]model.Overlay, error) {
+	cfg := g.termCheckConfig(tgtLoc)
+	if cfg == nil {
+		return nil, nil
+	}
+	var avoided []check.Finding
+	if g.snapshotGoverns(tgtLoc) {
+		var err error
+		if avoided, err = coretools.AvoidedWordsIn(g.tb, g.srcLoc, tgtLoc).Findings(ctx, source, target); err != nil {
+			return nil, fmt.Errorf("look up the words to avoid in a translation: %w", err)
+		}
+	}
+	return coretools.TermCheckOverlaysBeside(cfg, source, target, avoided), nil
+}
+
+// conceptsGovern reports whether terms govern translations from source into
+// target: whether at least one concept has a rule for them (terms.RuleForConcept,
+// the derivation of kapi's term rules), in target or in the language beneath it.
+// A word to avoid in fr applies in fr-CA too. Concepts with terms for other
+// languages only leave target ungoverned.
+func conceptsGovern(concepts []termtypes.Concept, source, target model.LocaleID) bool {
+	languages := terms.LookupLocales(target)
+	return slices.ContainsFunc(concepts, func(c termtypes.Concept) bool {
+		return slices.ContainsFunc(languages, func(l model.LocaleID) bool {
+			_, ok := terms.RuleForConcept(c, source, l)
+			return ok
+		})
+	})
+}
+
+// snapshotGoverns reports whether the terms snapshot governs translations from
+// the project's source language into tgtLoc (conceptsGovern).
 func (g *termGate) snapshotGoverns(tgtLoc model.LocaleID) bool {
 	if g == nil || g.tb == nil {
 		return false
@@ -352,13 +384,7 @@ func (g *termGate) snapshotGoverns(tgtLoc model.LocaleID) bool {
 	if governs, ok := g.governs[tgtLoc]; ok {
 		return governs
 	}
-	governs := false
-	for i := range g.concepts {
-		if _, ok := terms.RuleForConcept(g.concepts[i], g.srcLoc, tgtLoc); ok {
-			governs = true
-			break
-		}
-	}
+	governs := conceptsGovern(g.concepts, g.srcLoc, tgtLoc)
 	g.governs[tgtLoc] = governs
 	return governs
 }
@@ -398,7 +424,26 @@ func (s *Server) resolveTermGate(ctx context.Context, proj *store.Project, strea
 	if proj == nil {
 		return nil, nil
 	}
+	gate, err := s.projectTermGate(ctx, proj, wsID)
+	if err != nil {
+		return nil, err
+	}
+	if gate.tb == nil && s.VoiceStore == nil && gate.declared.Empty() && len(gate.dnt) == 0 {
+		return nil, nil
+	}
+	if s.VoiceStore != nil {
+		words := func(loc model.LocaleID) []coreprofile.TermRule { return terms.SourceWordRules(gate.concepts, loc) }
+		if gate.voices, err = s.readGateVoices(ctx, proj, stream, wsID, locales, words); err != nil {
+			return nil, fmt.Errorf("%w: %w", errRulesUnread, err)
+		}
+	}
+	return gate, nil
+}
 
+// projectTermGate is the gate of resolveTermGate without a voice: the terms that
+// apply in the project and the term rules its recipe declares, for every language.
+// It is never nil without an error.
+func (s *Server) projectTermGate(ctx context.Context, proj *store.Project, wsID string) (*termGate, error) {
 	// Terms snapshot: read every concept once and index them in memory, so the
 	// per-block LookupAll calls never touch the database. A server with no terms
 	// store, one that holds none, and a project in no workspace leave the
@@ -417,23 +462,10 @@ func (s *Server) resolveTermGate(ctx context.Context, proj *store.Project, strea
 		}
 	}
 
-	// The term rules the recipe declares, carried by the push that applied them.
-	declared := store.RecipeTermRulesOf(proj)
-	dnt := jobs.ProjectDNTTerms(proj)
-
-	if snap.terms == nil && s.VoiceStore == nil && declared.Empty() && len(dnt) == 0 {
-		return nil, nil
-	}
 	gate := newTermGate(proj.DefaultSourceLanguage, snap)
-	gate.dnt = dnt
-	if s.VoiceStore != nil {
-		var err error
-		words := func(loc model.LocaleID) []coreprofile.TermRule { return terms.SourceWordRules(gate.concepts, loc) }
-		if gate.voices, err = s.readGateVoices(ctx, proj, stream, wsID, locales, words); err != nil {
-			return nil, fmt.Errorf("%w: %w", errRulesUnread, err)
-		}
-	}
-	return gate.withDeclared(declared), nil
+	gate.dnt = jobs.ProjectDNTTerms(proj)
+	// The term rules the recipe declares are in the push that applied them.
+	return gate.withDeclared(store.RecipeTermRulesOf(proj)), nil
 }
 
 // readTermSnapshot reads every concept from a workspace terms and indexes them

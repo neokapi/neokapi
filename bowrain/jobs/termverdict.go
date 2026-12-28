@@ -21,16 +21,16 @@ import (
 
 // BlockTermVerdict is the terminology verdict of a block's target for tgtLoc
 // (the server's blockTermCompliance). For a violation it also returns the rule
-// the target breaks first, as a rule tally of one finding: a forbidden or
-// competitor term the target holds, a voice profile rule it matches, or a
-// mandated term it lacks. Terms that cannot be read are an error beside an
-// unchecked verdict.
+// the target breaks first, as a rule tally of one finding: a word its language
+// avoids (targetAvoidedWords), a voice profile rule it matches, or a mandated
+// term it lacks. Terms that cannot be read are an error beside an unchecked
+// verdict.
 //
-// Only a rule that fails makes a violation, as in `kapi check`. A word to avoid
-// of an advisory concept and a voice rule that is not marked failing only
-// report: the verdict is compliant, and the tally is the first such rule with
-// Fails unset. The term an advisory concept requires still fails when it is
-// missing.
+// Only a rule that fails makes a violation, as in `kapi check`. A retired term, a
+// word to avoid of an advisory concept and a voice rule that is not marked
+// failing only report: the verdict is compliant, and the tally is the first such
+// rule with Fails unset. The term an advisory concept requires still fails when
+// it is missing.
 func BlockTermVerdict(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, declared []coreprofile.TermRule) (store.TermCompliance, store.RuleTally, error) {
 	mandated, err := MandatedTermRules(ctx, tb, declared, srcLoc, tgtLoc)
 	if err != nil {
@@ -57,10 +57,10 @@ func BlockTermVerdictUnder(ctx context.Context, block *model.Block, tb terms.Ter
 		return store.TermComplianceUnchecked, store.RuleTally{}, nil
 	}
 	var broken []store.RuleTally
-	// PRESENCE (terms): a forbidden/competitor term appears in the target.
+	// PRESENCE (terms): a word to avoid appears in the target.
 	if tb != nil {
 		var err error
-		if broken, err = targetForbiddenTerms(ctx, tb, coreprofile.SearchTextOf(block.TargetRuns(tgtLoc)).Text, tgtLoc); err != nil {
+		if broken, err = targetAvoidedWords(ctx, tb, block, mandated.SourceLocale, tgtLoc); err != nil {
 			return store.TermComplianceUnchecked, store.RuleTally{}, err
 		}
 	}
@@ -96,6 +96,24 @@ func BlockTermVerdictUnder(ctx context.Context, block *model.Block, tb terms.Ter
 	return store.TermComplianceCompliant, store.RuleTally{}, nil
 }
 
+// BrokenTermRules returns every rule of the terms, and of the recipe, that
+// BlockTermVerdictUnder finds a violation in: the words to avoid that the
+// translation uses, and the terms that it lacks. A rule that only reports is left
+// out, and a block without a translation breaks none.
+func BrokenTermRules(ctx context.Context, block *model.Block, tb terms.Terminology, mandated *coretools.TermCheckConfig) (avoided []store.RuleTally, missed []coreprofile.TermRule, err error) {
+	tgtLoc := mandated.TargetLocale
+	if block == nil || strings.TrimSpace(block.TargetText(tgtLoc)) == "" {
+		return nil, nil, nil
+	}
+	if tb != nil {
+		if avoided, err = targetAvoidedWords(ctx, tb, block, mandated.SourceLocale, tgtLoc); err != nil {
+			return nil, nil, err
+		}
+		avoided = slices.DeleteFunc(avoided, func(r store.RuleTally) bool { return !r.Fails })
+	}
+	return avoided, targetMissedMandatedTerms(mandated, block.SourceRuns(), block.TargetRuns(tgtLoc)), nil
+}
+
 // termRuleTally is the rule tally of one finding of a word rule.
 func termRuleTally(term, conceptID, message string, fails bool) store.RuleTally {
 	rule := check.RuleID("terms", string(coreprofile.DimensionVocabulary))
@@ -105,29 +123,28 @@ func termRuleTally(term, conceptID, message string, fails bool) store.RuleTally 
 	}
 }
 
-// targetForbiddenTerms returns the rule tally of each forbidden or competitor
-// term drawn from tb that targetText (the search text of a translation in
-// locale loc, coreprofile.SearchText) contains. A
-// term of an advisory concept does not fail. It runs the canonical terms
-// LookupAll keyed on the target locale so a per-locale terminology decision is
-// matched in the language it governs: the same oracle the concept blast radius
-// and RV-E's presence direction use.
-func targetForbiddenTerms(ctx context.Context, tb terms.Terminology, targetText string, loc model.LocaleID) ([]store.RuleTally, error) {
-	matches, err := tb.LookupAll(ctx, targetText, terms.LookupOptions{SourceLocale: loc})
+// targetAvoidedWords returns the rule tally of each forbidden, competitor and
+// retired term of tb that the block's translation into tgtLoc uses, found as
+// `kapi check` finds it (coretools.AvoidedWords): in tgtLoc and the language
+// beneath it, in each form of a plural, and without the words the original uses
+// in a language the two share. A retired term and a term of an advisory concept
+// do not fail.
+func targetAvoidedWords(ctx context.Context, tb terms.Terminology, block *model.Block, srcLoc, tgtLoc model.LocaleID) ([]store.RuleTally, error) {
+	uses, err := coretools.AvoidedWordsIn(tb, srcLoc, tgtLoc).Uses(ctx, block.SourceRuns(), block.TargetRuns(tgtLoc))
 	if err != nil {
 		return nil, fmt.Errorf("look up the terms in a translation: %w", err)
 	}
-	var out []store.RuleTally
-	for _, m := range matches {
-		if m.Term.Status != model.TermForbidden && !m.Term.CompetitorTerm {
-			continue
-		}
+	out := make([]store.RuleTally, 0, len(uses))
+	for _, u := range uses {
 		// The next draft reads this, so it has the word to write as well.
-		msg := fmt.Sprintf("%q is not to be used in %s", m.Term.Text, loc)
-		if use := terms.Replacement(m.Concept, m.Term); use != "" {
+		msg := fmt.Sprintf("%q is not to be used in %s", u.Term, tgtLoc)
+		if u.Kind == coreprofile.VocabRetired {
+			msg = fmt.Sprintf("%q is retired in %s", u.Term, tgtLoc)
+		}
+		if use := u.Replacement; use != "" && !strings.EqualFold(use, u.Term) {
 			msg += fmt.Sprintf("; use %q", use)
 		}
-		out = append(out, termRuleTally(m.Term.Text, m.Concept.ID, msg, !m.Concept.Advisory))
+		out = append(out, termRuleTally(u.Term, u.ConceptID, msg, u.Fails))
 	}
 	return out, nil
 }

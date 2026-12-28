@@ -1,11 +1,19 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -78,6 +86,7 @@ func newRecheckHarness(t *testing.T) (*Server, string, string) {
 	}
 	s.convergence = newConvergenceOrchestrator(s)
 	s.subscribeReviewCompletion()
+	s.recheckQueue = newRecheckQueue() // a re-check starts at once
 	s.subscribeReviewRecheck()
 
 	ctx := context.Background()
@@ -158,12 +167,12 @@ func TestReviewRecheck_KeepsATranslationRewrittenDuringTheSweep(t *testing.T) {
 
 	rewritten := ids["Use the app"]
 	edited := false
-	violates := func(sb *venue.StoredBlock, _, _ model.LocaleID) bool {
+	violates := func(sb *venue.StoredBlock, _ model.LocaleID) (bool, error) {
 		if sb.Block.ID == rewritten && !edited {
 			edited = true
 			editAsPerson(t, s, projID, rewritten, "fr", textContent("Employer l'application"))
 		}
-		return true
+		return true, nil
 	}
 	require.NoError(t, s.recheckProjectTargets(t.Context(), proj, "test", violates, "system"))
 	require.True(t, edited)
@@ -186,12 +195,12 @@ func TestReviewRecheck_DemotesWhileAnotherLanguageIsWritten(t *testing.T) {
 
 	id := ids["Use the app"]
 	edited := false
-	violates := func(_ *venue.StoredBlock, _, locale model.LocaleID) bool {
+	violates := func(_ *venue.StoredBlock, locale model.LocaleID) (bool, error) {
 		if !edited {
 			edited = true
 			editAsPerson(t, s, projID, id, "de", textContent("Die App verwenden"))
 		}
-		return locale == "fr"
+		return locale == "fr", nil
 	}
 	require.NoError(t, s.recheckProjectTargets(t.Context(), proj, "test", violates, "system"))
 	require.True(t, edited)
@@ -551,4 +560,165 @@ func TestReviewRecheck_AnAdvisoryRuleTakesNoApprovalBack(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, s.recheckRuleViolations(ctx, wsID, profile.ID, "utiliser", "dana"))
 	assert.Equal(t, model.TargetStatusDraft, frStatus(t, s, projID, ids["Use it"]))
+}
+
+// An import of terms starts a new check of the approved translations, for the
+// concepts it wrote and for no other: importing the same file again checks
+// nothing, so an approval given since stays.
+func TestReviewRecheck_AnImportOfTerms(t *testing.T) {
+	doc := `{"schemaVersion":"1.0","kind":"kapi-terms","concepts":[{"id":"cart","terms":[` +
+		`{"text":"cart","locale":"en","status":"preferred"},` +
+		`{"text":"panier","locale":"fr","status":"preferred"},` +
+		`{"text":"chariot","locale":"fr","status":"forbidden"}]}]}`
+	csv := "cart,chariot,,,forbidden\n"
+	for name, send := range map[string]struct {
+		path string
+		body any
+	}{
+		"json": {"json", ImportJSONRequest{JSONContent: doc, Source: "terms.json"}},
+		"csv":  {"csv", ImportCSVRequest{CSVContent: csv, SourceLocale: "en", TargetLocale: "fr", Source: "terms.csv"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, wsID, owner := newRecheckHarness(t)
+			// The CSV file has one term for each language, so the language needs a
+			// term to use from another concept.
+			tb, err := s.wsStores.getTerms(t.Context(), "rc")
+			require.NoError(t, err)
+			require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "empty", Source: termtypes.TermSourceTerminology, Terms: []termtypes.Term{
+				{Text: "empty", Locale: "en", Status: model.TermPreferred}, {Text: "vide", Locale: "fr", Status: model.TermPreferred},
+			}}))
+			projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{
+				reviewedBlock("b1", "Your cart is empty", "Votre chariot est vide"),
+				reviewedBlock("b2", "Hello", "Bonjour"),
+			})
+			e := echo.New()
+			s.registerConceptRoutes(e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
+				return func(c *echo.Context) error {
+					c.Set("user_id", owner)
+					c.Set("workspace_id", wsID)
+					setCallerPermissions(c, decideAll)
+					return next(c)
+				}
+			}))
+			imported := func() importConceptsResponse {
+				body, err := json.Marshal(send.body)
+				require.NoError(t, err)
+				req := httptest.NewRequest(http.MethodPost, "/api/v1/rc/concepts/import/"+send.path, bytes.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				rec := httptest.NewRecorder()
+				e.ServeHTTP(rec, req)
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				var got importConceptsResponse
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+				return got
+			}
+
+			var events []platev.Event
+			var mu sync.Mutex
+			sub := s.EventBus.SubscribeAll(func(ev platev.Event) {
+				if strings.HasPrefix(string(ev.Type), "concept.") {
+					mu.Lock()
+					defer mu.Unlock()
+					events = append(events, ev)
+				}
+			})
+			defer s.EventBus.Unsubscribe(sub)
+			heard := func() []platev.Event {
+				mu.Lock()
+				defer mu.Unlock()
+				return slices.Clone(events)
+			}
+
+			require.Equal(t, 1, imported().Imported)
+			require.Eventually(t, func() bool {
+				return frStatus(t, s, projID, ids["Your cart is empty"]) == model.TargetStatusDraft
+			}, 20*time.Second, 50*time.Millisecond, "the translation with the forbidden word goes back to review")
+			assert.Equal(t, model.TargetStatusEstablished, frStatus(t, s, projID, ids["Hello"]))
+			require.Len(t, heard(), 1)
+			assert.Equal(t, knowledge.EventConceptCreated, heard()[0].Type)
+			assert.Equal(t, owner, heard()[0].Actor)
+
+			again := imported()
+			assert.Zero(t, again.Imported)
+			assert.Len(t, heard(), 1, "an import that changes nothing starts no check")
+		})
+	}
+}
+
+// Several concepts that change together are checked in one lookup for each
+// translation, with every term of the project in it. A translation goes back to
+// review when the ship check finds a violation of a changed concept: two concepts
+// that share a term, a longer term that contains a word to avoid, and a rule of the
+// project manifest count as they do there.
+func TestReviewRecheck_AgreesWithTheShipCheck(t *testing.T) {
+	concept := func(id string, terms ...termtypes.Term) termtypes.Concept {
+		return termtypes.Concept{ID: id, Source: termtypes.TermSourceTerminology, Terms: terms}
+	}
+	term := func(locale model.LocaleID, text string, status model.TermStatus) termtypes.Term {
+		return termtypes.Term{Text: text, Locale: locale, Status: status}
+	}
+	const use, avoid = model.TermPreferred, model.TermForbidden
+	before := []termtypes.Concept{
+		concept("basket", term("en", "shopping basket", use), term("fr", "panier d'achat", use)),
+		concept("a-bin", term("en", "bin", use), term("fr", "corbeille", use), term("fr", "poubelle", avoid)),
+		concept("old", term("en", "folder", use), term("fr", "dossier", use), term("fr", "répertoire", avoid)),
+	}
+	changed := []termtypes.Concept{
+		// Two concepts with one source term.
+		concept("cart-1", term("en", "cart", use), term("fr", "chariot", use), term("fr", "caddie", use)),
+		concept("cart-2", term("en", "cart", use), term("fr", "chariot", use), term("fr", "voiture", use)),
+		concept("hamper", term("en", "hamper", use), term("fr", "malle", use), term("fr", "panier", avoid)),
+		concept("trash", term("en", "trash", use), term("fr", "corbeille", use), term("fr", "poubelle", avoid)),
+		concept("save", term("en", "save", use), term("fr", "enregistrer", use)),
+	}
+	texts := []struct {
+		name, source, target string
+		back                 bool
+	}{
+		{"both concepts of a term are satisfied", "Open the cart", "Ouvrez le chariot", false},
+		{"one of two concepts of a term is satisfied", "Close the cart", "Fermez la voiture", true},
+		{"neither concept of a term is satisfied", "Move the cart", "Déplacez le panier d'achat", true},
+		{"a word to avoid", "Open it", "Ouvrez le panier", true},
+		{"a word to avoid inside a longer term", "Open the shopping basket", "Ouvrez le panier d'achat", false},
+		{"a word that another concept avoids too", "Empty it", "Videz la poubelle", true},
+		{"a rule of the project manifest replaces the one of the concept", "Save it", "Sauvegarder le tout", false},
+		{"the rule of the project manifest is broken", "Save all", "Enregistrer tout", false},
+		{"a rule of an unchanged concept", "Open the folder", "Ouvrez le répertoire", false},
+	}
+
+	s, wsID, _ := newRecheckHarness(t)
+	ctx := t.Context()
+	tb, err := s.wsStores.getTerms(ctx, "rc")
+	require.NoError(t, err)
+	for _, c := range before {
+		require.NoError(t, tb.AddConcept(ctx, c))
+	}
+	var blocks []*model.Block
+	for i, x := range texts {
+		blocks = append(blocks, reviewedBlock(fmt.Sprintf("b%d", i), x.source, x.target))
+	}
+	projID, ids := seedGovernedProject(t, s, wsID, blocks)
+	proj, err := s.ContentStore.GetProject(ctx, projID)
+	require.NoError(t, err)
+	declared, err := coreprofile.RecipeTermRules{All: []coreprofile.TermRule{{Term: "save", Replacement: "sauvegarder"}}}.Encode()
+	require.NoError(t, err)
+	platstore.ApplyRecipeSettings(proj, venue.ProjectSettings{venue.SettingTermRules: declared})
+	require.NoError(t, s.ContentStore.UpdateProject(ctx, proj))
+
+	var changedIDs []string
+	for _, c := range changed {
+		require.NoError(t, tb.AddConcept(ctx, c))
+		changedIDs = append(changedIDs, c.ID)
+	}
+	require.NoError(t, s.recheckConceptViolations(ctx, wsID, changedIDs, "dana"))
+
+	gate, err := s.resolveTermGate(ctx, proj, "main", wsID, proj.TargetLanguages)
+	require.NoError(t, err)
+	for i, x := range texts {
+		back := frStatus(t, s, projID, ids[x.source]) == model.TargetStatusDraft
+		assert.Equal(t, x.back, back, x.name)
+		if back {
+			assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, blocks[i], "greetings.txt", "fr"), "%s: the ship check", x.name)
+		}
+	}
 }

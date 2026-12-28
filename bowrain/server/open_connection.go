@@ -48,6 +48,19 @@ func (s *stopSignal) after(f func()) (release func() bool) {
 	return context.AfterFunc(s.ctx, f)
 }
 
+// sleep waits for d, and returns false as soon as the signal is sent.
+func (s *stopSignal) sleep(d time.Duration) bool {
+	s.init()
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-s.ctx.Done():
+		return false
+	}
+}
+
 // connectionCheckEvery is how often the caller of an open connection is judged
 // again: access that is taken away ends the connection within it.
 const connectionCheckEvery = 30 * time.Second

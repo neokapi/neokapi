@@ -357,7 +357,8 @@ func LookupLocales(loc model.LocaleID) []model.LocaleID {
 
 // PreferredTerm answers "what should this say instead" for a matched term, as
 // Replacement does: the replacement the term's own note names, else the
-// preferred term its concept carries in the same language.
+// preferred term its concept carries in loc, else the one in the term's own
+// language, which can be the language beneath loc (LookupLocales).
 //
 // The match is consulted first and the store second, for a match whose concept
 // carries only its ID.
@@ -365,8 +366,8 @@ func PreferredTerm(ctx context.Context, store Terminology, m TermMatch, loc mode
 	if r := ReplacementFromNote(m.Term.Note); r != "" {
 		return r, nil
 	}
-	if pref := m.Concept.PreferredTerm(loc); pref != nil && pref.Text != "" {
-		return pref.Text, nil
+	if pref := preferredText(m.Concept, loc, m.Term.Locale); pref != "" {
+		return pref, nil
 	}
 	if m.Concept.ID == "" || len(m.Concept.Terms) > 0 {
 		// Nothing to look up, or the concept was whole and named none.
@@ -379,10 +380,17 @@ func PreferredTerm(ctx context.Context, store Terminology, m TermMatch, loc mode
 	if !found {
 		return "", nil
 	}
-	if pref := full.PreferredTerm(loc); pref != nil && pref.Text != "" {
-		return pref.Text, nil
+	return preferredText(full, loc, m.Term.Locale), nil
+}
+
+// preferredText is the preferred term of c in the first of langs that has one.
+func preferredText(c termtypes.Concept, langs ...model.LocaleID) string {
+	for _, l := range langs {
+		if pref := c.PreferredTerm(l); pref != nil && pref.Text != "" {
+			return pref.Text
+		}
 	}
-	return "", nil
+	return ""
 }
 
 // Hit presents the occurrence as a word-rule hit, so a consumer can pass it

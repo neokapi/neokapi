@@ -296,6 +296,29 @@ var importScenarios = []struct {
 		assert.Equal(t, before, revisionsOf(t, st), "nothing was written")
 		assert.Equal(t, "made in Bowrain", concept(t, st, "c-a").Definition)
 	}},
+	{"the import tells of each concept it writes, as it is stored", func(t *testing.T, st sqlterms.Store) {
+		handMade(t, st, "c-a", "Save", "Spare")
+		limited, rev, _, err := st.GetConceptAt(t.Context(), "c-a")
+		require.NoError(t, err)
+		limited.Properties = map[string]string{"projects": "p1"}
+		_, err = st.UpdateConcept(t.Context(), limited, "", rev)
+		require.NoError(t, err)
+		doc := exportJSON(t, st)
+		doc.Concepts[0].Terms[1].Text = "Lagre"
+		doc.Concepts[0].Properties = nil
+
+		written := map[string]bool{}
+		src := newImport(t, st, "terms.json", "ann")
+		src.Wrote = func(c termtypes.Concept, created bool) {
+			written[c.ID] = created
+			assert.Equal(t, concept(t, st, c.ID).Properties, c.Properties, c.ID)
+			assert.Equal(t, concept(t, st, c.ID).Terms, c.Terms, c.ID)
+		}
+		runImport(t, st, src, jsonRows(t, doc))
+		runImport(t, st, src, csvRows(t, "Cancel,Avbryt\nSave,Spare\n"))
+		runImport(t, st, src, csvRows(t, "Cancel,Avbryt\n"))
+		assert.Equal(t, map[string]bool{"c-a": false, "term:en:cancel": true}, written)
+	}},
 	{"a term twice in one file is reported", func(t *testing.T, st sqlterms.Store) {
 		report := runImport(t, st, newImport(t, st, "terms.csv", "ann"), csvRows(t, "Save,Lagre\nSave,Spare\n"))
 		assert.Equal(t, 1, report.Created)
