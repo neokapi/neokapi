@@ -59,9 +59,9 @@ type StreamChecks struct {
 	// whole is true after ReadSources: items and sources are complete, so
 	// settling a source makes no query.
 	whole bool
-	// unread says that the log has the one line for rules SettleSource could
-	// not read.
-	unread bool
+	// unread is why SettleSource could not read the rules at the first place
+	// where it could not. The log has one line for it.
+	unread error
 }
 
 type streamPlaceKey struct {
@@ -263,8 +263,8 @@ func (c *StreamChecks) collectionOf(ctx context.Context, item string) (string, e
 func (c *StreamChecks) SettleSource(ctx context.Context, sb *venue.StoredBlock) {
 	wording, err := c.sourceWording(ctx, sb)
 	if err != nil {
-		if !c.unread {
-			c.unread = true
+		if c.unread == nil {
+			c.unread = err
 			slog.WarnContext(ctx, "settle source: the rules at an item's place could not be read",
 				"project", c.projectID, "stream", c.stream, "item", sb.ItemName, "error", err)
 		}

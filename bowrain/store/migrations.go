@@ -3683,4 +3683,35 @@ var Migrations = []storage.Migration{
 			UPDATE connector_configs SET imported_at = last_sync_at WHERE imported_at = '';
 		`,
 	},
+	{
+		Version:     126,
+		Description: "the stored estimate of each stream, and the transaction that last wrote each annotation",
+		SQL: `
+			-- What a run of the stream would do, as the server counted it when
+			-- somebody asked. counts and basis are JSON the server writes and
+			-- reads: basis is what the counts were read from, and the counts
+			-- are shown as current while it holds. counted_at is when the
+			-- count began, and took_ms how long it took.
+			CREATE TABLE IF NOT EXISTS stream_estimates (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				basis      JSONB NOT NULL,
+				counts     JSONB NOT NULL,
+				counted_at TIMESTAMPTZ NOT NULL,
+				took_ms    BIGINT NOT NULL,
+				PRIMARY KEY (project_id, stream)
+			);
+
+			-- The last table of a stream's content without the column that
+			-- version 104 gave the others. An estimate reads the annotations,
+			-- so whether it is current depends on them too. Adding a column
+			-- with a constant default rewrites no rows.
+			ALTER TABLE annotations ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS annotations_written_xid ON annotations;
+			CREATE TRIGGER annotations_written_xid
+				BEFORE INSERT OR UPDATE ON annotations
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_annotations_written ON annotations (project_id, stream, written_xid);
+		`,
+	},
 }

@@ -738,6 +738,13 @@
       "identity": "f32c3ca0325a82cd21c551e7a1be8f5d",
       "names": ["when an import of a connector last completed"]
     },
+    "126": {
+      "description": "the stored estimate of each stream, and the transaction that last wrote each annotation",
+      "identity": "7bd08872ae9c7b9916d7545b30fb8424",
+      "names": [
+        "the stored estimate of each stream, and the transaction that last wrote each annotation"
+      ]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

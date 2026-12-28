@@ -55,6 +55,7 @@ var notCopied = map[string]string{
 	"ship_feed":             "derived from the content of the stream",
 	"ship_gate_failures":    "derived from the content of the stream",
 	"ship_verdicts":         "derived from the content of the stream",
+	"stream_estimates":      "derived from the content of the stream",
 }
 
 // Tables with a stream whose rows stay when the stream is deleted, with why.

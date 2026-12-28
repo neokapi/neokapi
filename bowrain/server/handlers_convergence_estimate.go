@@ -12,8 +12,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
-	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // This file is the server-computed pre-flight ESTIMATE (roadmap epic 019, theme
@@ -45,6 +43,15 @@ type convergenceEstimateView struct {
 	OwnAI bool `json:"own_ai,omitempty"`
 	// Note documents the estimation basis for agents reading the JSON.
 	Note string `json:"note"`
+	// CountedAt is when the counts were taken. It is absent before the first
+	// count of a stream has ended, and the counts are then zero.
+	CountedAt time.Time `json:"counted_at,omitzero"`
+	// Counting is true while the server counts again, because something changed
+	// since CountedAt. Ask again for the new counts.
+	Counting bool `json:"counting,omitempty"`
+	// Outdated is true when something changed since CountedAt and the server
+	// waits a while before it counts again.
+	Outdated bool `json:"outdated,omitempty"`
 }
 
 // convergenceCreditsView is the credit/$ side of the estimate: what the AI
@@ -74,39 +81,41 @@ type convergenceCreditsView struct {
 // buildConvergenceEstimate assembles the provider-free estimate for a run of
 // one stream of a project: source readiness + per-locale work (via
 // jobs.EstimateConvergence, reusing the run's recycle split) + the workspace
-// credit balance. It is read-only and starts no run.
+// credit balance. It is read-only and starts no run. The counts are the current
+// ones: it counts when the kept ones do not hold (streamEstimates).
 func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, proj *platstore.Project, stream string) (convergenceEstimateView, error) {
-	s := o.server
-	var tm memory.Store
-	var tb terms.Terminology
-	if s.wsStores != nil {
-		if resolved, err := s.wsStores.memoryOf(ctx, proj.WorkspaceID); err == nil {
-			tm = resolved
-		}
-		if resolved, err := s.projectTermsByID(ctx, proj.WorkspaceID, proj.ID); err == nil {
-			tb = resolved
-		}
+	counted, err := o.estimates.current(ctx, proj, stream)
+	if err != nil {
+		return convergenceEstimateView{}, err
 	}
+	return o.estimateView(ctx, proj, stream, counted)
+}
 
+// estimateView is the estimate with counted for its counts. The provider, the
+// price and the balance are read for each request.
+func (o *convergenceOrchestrator) estimateView(ctx context.Context, proj *platstore.Project, stream string, counted countedEstimate) (convergenceEstimateView, error) {
+	s := o.server
 	// A stream that drafts nothing calls no provider.
 	draftsNothing, err := jobs.DraftsNothing(ctx, s.ContentStore, proj.ID, runStream(stream))
 	if err != nil {
 		return convergenceEstimateView{}, fmt.Errorf("read the stream: %w", err)
 	}
-	est, err := jobs.EstimateConvergence(ctx, s.ContentStore, tm, tb, s.sourceRules(proj), proj, runStream(stream),
-		o.leftToAPerson(ctx, proj.ID, stream).skip)
-	if err != nil {
-		return convergenceEstimateView{}, err
-	}
+	est := counted.ConvergenceEstimate
 	if draftsNothing {
 		est = est.WithoutAI()
 	}
 
 	view := convergenceEstimateView{
-		Source:  est.Source,
-		Locales: est.Locales,
-		Totals:  est.Totals,
-		Note:    est.Note,
+		Source:    est.Source,
+		Locales:   est.Locales,
+		Totals:    est.Totals,
+		Note:      est.Note,
+		CountedAt: counted.at,
+		Counting:  counted.counting,
+		Outdated:  counted.outdated,
+	}
+	if counted.at.IsZero() {
+		return view, nil
 	}
 	if !draftsNothing {
 		provider := s.jobProvider(ctx, proj)
@@ -203,7 +212,12 @@ func estimateComputedProps(proj *platstore.Project, view convergenceEstimateView
 // for a started run): source readiness first, then the per-locale content
 // memory/AI split and credit cost for the ready source, then the workspace
 // balance. It starts no run and calls no AI provider.
-// GET /…/projects/:id/convergence/estimate?stream=
+//
+// The answer has current counts, and waits for them where the server has to
+// count. With ?wait=false it has the latest counts at once, marked as counting
+// or outdated where something changed since, and is a 202 when there are none
+// yet.
+// GET /…/projects/:id/convergence/estimate?stream=&wait=
 func (s *Server) HandleConvergenceEstimate(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -215,10 +229,27 @@ func (s *Server) HandleConvergenceEstimate(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	view, err := s.convergence.buildConvergenceEstimate(c.Request().Context(), proj, c.QueryParam("stream"))
+	ctx, stream := c.Request().Context(), c.QueryParam("stream")
+	counts := s.convergence.estimates.current
+	if c.QueryParam("wait") == "false" {
+		counts = s.convergence.estimates.latest
+	}
+	counted, err := counts(ctx, proj, stream)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	s.trackEstimateComputed(c.Request().Context(), proj, view)
+	view, err := s.convergence.estimateView(ctx, proj, stream, counted)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if view.Counting {
+		// The request that gets the new counts is the one that is recorded.
+		status := http.StatusOK
+		if view.CountedAt.IsZero() {
+			status = http.StatusAccepted
+		}
+		return c.JSON(status, view)
+	}
+	s.trackEstimateComputed(ctx, proj, view)
 	return c.JSON(http.StatusOK, view)
 }
