@@ -41,7 +41,28 @@ type ShipGateRef struct {
 type ShipGateStale struct {
 	ShipGateRef
 	Basis string
+	// Due is what makes the pair due, for the trace of a pass.
+	Due ShipGateDue
+	// LastChecks is the revision of the checks that made the pair's last
+	// verdict (ShipGateVerdict.Checks), empty where it has none.
+	LastChecks string
 }
+
+// ShipGateDue is why a pair has no verdict that holds.
+type ShipGateDue string
+
+const (
+	// ShipGateDueNew is a pair nothing has judged.
+	ShipGateDueNew ShipGateDue = "new"
+	// ShipGateDueText is a pair whose source or translation was written since. It
+	// comes before the rules: such a pair is due whatever they are.
+	ShipGateDueText ShipGateDue = "text"
+	// ShipGateDueRules is a pair whose last verdict was made under another gate:
+	// other terms, another voice, or another revision of the checks.
+	ShipGateDueRules ShipGateDue = "rules"
+	// ShipGateDueVoice is a pair whose verdict holds and has no voice standing.
+	ShipGateDueVoice ShipGateDue = "voice"
+)
 
 // ShipGateVerdict is one pair's computed standing against the ship gate, ready
 // to be stored: Fails is true when the block's target carries an error-severity
@@ -177,6 +198,17 @@ func (r ShipGateRollup) Pending() int {
 	for _, byLocale := range r.Scopes {
 		for _, c := range byLocale {
 			n += c.Pending()
+		}
+	}
+	return n
+}
+
+// Pairs is how many translated pairs the rollup covers.
+func (r ShipGateRollup) Pairs() int {
+	n := 0
+	for _, byLocale := range r.Scopes {
+		for _, c := range byLocale {
+			n += c.Failing + c.Clean + c.NotJudged
 		}
 	}
 	return n

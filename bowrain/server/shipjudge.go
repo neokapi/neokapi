@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"sync"
@@ -245,6 +246,41 @@ type shipGatePage struct {
 	done bool
 	// stored is how many verdicts the page recorded.
 	stored int
+	// due counts its pairs by what made them due.
+	due shipJudgeDue
+}
+
+// shipJudgeDue counts pairs by what made them due to be judged.
+type shipJudgeDue map[store.ShipGateDue]int
+
+// shipGateDueChecks is a pair whose last verdict another revision of the checks
+// made. The store reports it as due for the rules, because the revision is a part
+// of their fingerprint.
+const shipGateDueChecks store.ShipGateDue = "checks"
+
+func (d shipJudgeDue) note(st store.ShipGateStale) {
+	if st.Due == store.ShipGateDueRules && st.LastChecks != shipGateAlgorithm {
+		d[shipGateDueChecks]++
+		return
+	}
+	d[st.Due]++
+}
+
+func (d shipJudgeDue) add(o shipJudgeDue) {
+	for due, n := range o {
+		d[due] += n
+	}
+}
+
+// most is what made most of the pairs due, "none" for no pairs.
+func (d shipJudgeDue) most() string {
+	most := store.ShipGateDue("none")
+	for _, due := range slices.Sorted(maps.Keys(d)) {
+		if d[due] > d[most] {
+			most = due
+		}
+	}
+	return string(most)
 }
 
 // judgeShipGatePage judges the next shipJudgePage pairs after a pair and stores
@@ -277,7 +313,9 @@ func judgeShipGatePage(ctx context.Context, cs store.ContentStore, vs store.Ship
 		}
 	}
 	verdicts := make([]store.ShipGateVerdict, 0, len(stale))
+	due := shipJudgeDue{}
 	for _, st := range stale {
+		due.note(st)
 		// A block the listing named and the read did not return was deleted
 		// between the two. It has nothing to judge.
 		b := byID[st.BlockID]
@@ -297,7 +335,7 @@ func judgeShipGatePage(ctx context.Context, cs store.ContentStore, vs store.Ship
 	if err != nil {
 		return shipGatePage{}, fmt.Errorf("store ship-gate verdicts: %w", err)
 	}
-	return shipGatePage{last: stale[len(stale)-1].ShipGateRef, stored: stored}, nil
+	return shipGatePage{last: stale[len(stale)-1].ShipGateRef, stored: stored, due: due}, nil
 }
 
 // shipJudge judges in the background what a request leaves: a project whose
@@ -347,9 +385,11 @@ type shipJudgeWork struct {
 	// stored since the listing last started from the beginning.
 	after store.ShipGateRef
 	round int
-	// stored and since describe the whole pass, for its log line.
-	stored int
-	since  time.Time
+	// stored, of, why and since describe the whole pass, for its log line. of is
+	// how many translations the stream has.
+	stored, of int
+	why        shipJudgeDue
+	since      time.Time
 }
 
 // startShipJudge starts the pass over the server's PostgreSQL database.
@@ -357,6 +397,25 @@ func (s *Server) startShipJudge(db *sql.DB) *shipJudge {
 	j := &shipJudge{s: s, db: db, kick: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{})}
 	go j.loop()
 	return j
+}
+
+// note adds the reasons of a slice to those of the pass, and counts the
+// translations of the stream when the pass judged any.
+func (w *shipJudgeWork) note(ctx context.Context, vs store.ShipVerdictStore, q store.ShipGateQuery, why shipJudgeDue) {
+	if w.why == nil {
+		w.why = shipJudgeDue{}
+	}
+	w.why.add(why)
+	if w.stored == 0 {
+		return
+	}
+	rollup, err := vs.ShipGateRollup(ctx, q)
+	if err != nil {
+		slog.WarnContext(ctx, "ship judge: the translations were not counted", "project", w.projectID, "stream", w.stream, "error", err)
+		return
+	}
+	w.of = rollup.Pairs()
+	observe.CountOnTransaction(ctx, "translations", w.of)
 }
 
 // workOn is the work on a stream among works, removed from them, or nil.
@@ -552,6 +611,19 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 		_, _ = conn.ExecContext(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock(hashtext($1))`, lock)
 	}()
 
+	// One transaction for each slice, and in it a span for each page read. It
+	// holds numbers and the reason, no id and no name of what it judges.
+	judged, why := 0, shipJudgeDue{}
+	ctx, end := observe.Transaction(ctx, "background.task", "ship judge")
+	defer func() {
+		observe.TagTransaction(ctx, "reason", why.most())
+		observe.CountOnTransaction(ctx, "judged", judged)
+		for due, n := range why {
+			observe.CountOnTransaction(ctx, "due_"+string(due), n)
+		}
+		end(err)
+	}()
+
 	proj, err := j.s.ContentStore.GetProject(ctx, w.projectID)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Deleted while the pass waited.
@@ -577,6 +649,8 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 		if err != nil {
 			return false, err
 		}
+		judged += page.stored
+		why.add(page.due)
 		w.stored += page.stored
 		w.round += page.stored
 		w.after = page.last
@@ -584,11 +658,13 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 			continue
 		}
 		if w.round == 0 {
+			w.note(ctx, vs, q, why)
 			j.finish(ctx, proj, w, q, gate)
 			return false, nil
 		}
 		w.after, w.round = store.ShipGateRef{}, 0
 	}
+	w.note(ctx, vs, q, why)
 	// What the slice judged is counted by the next read of the dashboard.
 	j.s.invalidateDashboardCache(proj.WorkspaceID, proj.ID)
 	return true, nil
@@ -602,7 +678,7 @@ func (j *shipJudge) finish(ctx context.Context, proj *store.Project, w *shipJudg
 		j.s.invalidateDashboardCache(proj.WorkspaceID, proj.ID)
 		j.s.announceShipGatesForProject(ctx, proj.ID, w.stream)
 		slog.InfoContext(ctx, "ship judge: judged translations",
-			"project", w.projectID, "stream", w.stream, "count", w.stored, "took", time.Since(w.since).Round(time.Millisecond))
+			"project", w.projectID, "stream", w.stream, "count", w.stored, "of", w.of, "due", w.why, "took", time.Since(w.since).Round(time.Millisecond))
 	}
 	j.s.refreshShipFeed(ctx, proj, w.stream)
 	j.s.recordVoiceDay(ctx, q, gate)

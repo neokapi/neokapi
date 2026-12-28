@@ -362,6 +362,43 @@ func TestStaleShipGate_ReadsAPageAtATime(t *testing.T) {
 	assert.Equal(t, []string{"b1", "b2", "b4"}, staleNames(names, got))
 }
 
+// The listing reports what makes each pair due, and the revision of the checks
+// that made its last verdict.
+func TestStaleShipGate_ReportsWhyAPairIsDue(t *testing.T) {
+	s := newTestStore(t)
+	p := seedShipGateProject(t, s)
+	names, ids := shipGateNames(t, s, p.ID)
+	due := func(gate string) map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		for _, st := range staleUnder(t, s, shipGateQuery(p.ID, gate)) {
+			out[names[st.BlockID]] = string(st.Due) + " " + st.LastChecks
+		}
+		return out
+	}
+	assert.Equal(t, map[string]string{"b1": "new ", "b2": "new ", "b4": "new "}, due("gate-1"))
+
+	stale := staleUnder(t, s, shipGateQuery(p.ID, "gate-1"))
+	verdicts := make([]platstore.ShipGateVerdict, 0, len(stale))
+	for _, st := range stale {
+		verdicts = append(verdicts, platstore.ShipGateVerdict{ShipGateRef: st.ShipGateRef, Basis: st.Basis, Gate: "gate-1", Checks: "7",
+			Terms: platstore.TermComplianceCompliant, Voice: platstore.VoiceComplianceNotGoverned})
+	}
+	stored, err := s.PutShipGateVerdicts(t.Context(), p.ID, "main", verdicts)
+	require.NoError(t, err)
+	require.Equal(t, 3, stored)
+	assert.Empty(t, due("gate-1"))
+	assert.Equal(t, map[string]string{"b1": "rules 7", "b2": "rules 7", "b4": "rules 7"}, due("gate-2"))
+
+	_, err = s.DB().ExecContext(t.Context(), `UPDATE translations SET updated_at = updated_at + interval '1 second' WHERE project_id=$1 AND block_id=$2`, p.ID, ids["b2"])
+	require.NoError(t, err)
+	_, err = s.DB().ExecContext(t.Context(), `UPDATE ship_verdicts SET voice_at = NULL WHERE project_id=$1 AND block_id=$2`, p.ID, ids["b4"])
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"b2": "text 7", "b4": "voice 7"}, due("gate-1"))
+	assert.Equal(t, map[string]string{"b1": "rules 7", "b2": "text 7", "b4": "rules 7"}, due("gate-2"),
+		"a pair whose text was written since is due for that, whatever the rules are")
+}
+
 func TestItemCollections(t *testing.T) {
 	s := newTestStore(t)
 	p := seedShipGateProject(t, s)
