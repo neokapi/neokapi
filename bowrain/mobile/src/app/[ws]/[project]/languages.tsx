@@ -305,7 +305,7 @@ export default function ReviewLanguagesScreen() {
         ) : null}
 
         {canManage && plan.data ? (
-          <Section needsConnection header={t("Involvement")}>
+          <Section needsConnection header={t("People read")}>
             {INVOLVEMENTS.map((v) => (
               <Cell
                 key={v}
@@ -321,10 +321,8 @@ export default function ReviewLanguagesScreen() {
         {canManage && plan.data ? (
           <Section
             needsConnection
-            header={t("Involvement by product or channel")}
-            footer={t(
-              "A setting here replaces the project's involvement for that content. Where two settings apply, the one that is more specific wins.",
-            )}
+            header={t("By product or channel")}
+            footer={t("Replaces the choice above for that content. The most specific one counts.")}
           >
             {overrides.map((o) => {
               const key = pointKey(o.coordinates);
@@ -360,7 +358,7 @@ export default function ReviewLanguagesScreen() {
                   <Cell
                     testID="follow-override-new-point"
                     title={pointLabel(newPoint)}
-                    value={t("Choose the involvement")}
+                    value={t("People read")}
                   />
                   {levels(newPoint)}
                 </>
@@ -380,7 +378,7 @@ export default function ReviewLanguagesScreen() {
                 testID="follow-override-add"
                 icon="add"
                 tile="green"
-                title="Set involvement for a product or channel"
+                title="Add a product or channel"
                 onPress={() => {
                   setNewPoint(null);
                   setEditing("new");

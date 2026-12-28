@@ -245,7 +245,7 @@ describe("review plan", () => {
     await render(withTestProviders(<ReviewPlanScreen />));
     expect(await screen.findByTestId("plan-policy-auto")).toBeTruthy();
     expect(screen.getByTestId("plan-policy-auto").props.children).toMatch(
-      /until a manager sets the involvement or confirms where context applies/,
+      /until a manager confirms step 1/,
     );
 
     mockPlan.mockResolvedValue(
