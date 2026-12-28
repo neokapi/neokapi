@@ -149,8 +149,7 @@ features:
     description: |
       Bold, italic, hyperlinks, line-breaks, and tab characters are
       preserved as inline runs (Spans + literal characters) inside
-      the surrounding Block, not split into separate Blocks. The
-      block's plain text concatenates the inline content verbatim.
+      the surrounding Block, not split into separate Blocks.
     applies_to: [odt]
     spec_refs:
       - "OpenDocument-v1.3 Part 3 §6.1.7 Span (text:span) — inline formatted text"
@@ -168,6 +167,44 @@ features:
     native_refs:
       - odf.TestReadInlineFormatting
       - odf.TestReadHyperlink
+
+  - id: paragraph_white_space
+    name: Tabs, line breaks and repeated spaces
+    description: |
+      `<text:tab/>` reads as a tab character, `<text:s text:c="n"/>` as
+      n spaces and `<text:line-break/>` as an inline code. White space
+      characters in the paragraph's character data collapse to one
+      space, and one at the start of the paragraph is not read. In a
+      spreadsheet they are read as written, as LibreOffice Calc does.
+      An edited block writes its tabs, line breaks and repeated spaces
+      as the same elements. Attribute and metadata values take none.
+    applies_to: [odt, ods, odp]
+    spec_refs:
+      - "OpenDocument-v1.3 Part 3 §6.1.2 White Space Characters"
+      - "OpenDocument-v1.3 Part 3 §6.1.3 text:s"
+      - "OpenDocument-v1.3 Part 3 §6.1.4 text:tab"
+      - "OpenDocument-v1.3 Part 3 §6.1.5 text:line-break"
+    examples:
+      - name: libreoffice_text_white_space
+        origin: "Written by hand and saved by LibreOffice Writer"
+        variant: odt
+        input_file: testdata/libreoffice-text.odt
+        has_block_with_text:
+          - "Flour  type"
+          - "We utilize:\trye,  wheat"
+      - name: libreoffice_sheet_white_space
+        origin: "Written by hand and saved by LibreOffice Calc"
+        variant: ods
+        input_file: testdata/libreoffice-sheet.ods
+        has_block_with_text:
+          - "Flour  type"
+          - "We utilize:\trye,  wheat"
+          - "  Bakers utilize salt"
+    native_refs:
+      - odf.TestEditKeepsWhiteSpaceOfALibreOfficeFile
+      - odf.TestWriteWhiteSpaceOfAParagraph
+      - odf.TestWriteSpacesBesideInlineMarkup
+      - odf.TestReadWhiteSpaceCharacters
 
   - id: odt_headings_and_lists
     name: Headings and bullet/numbered list items (ODT)

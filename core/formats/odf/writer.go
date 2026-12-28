@@ -197,7 +197,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			// Regular block ref: render translated text
 			if currentPart != "" {
 				if block, ok := blocks[refID]; ok {
-					text := w.getBlockText(block)
+					text := w.getBlockText(block, startTagBefore(currentBuf.Bytes()))
 					// Extraction resolved markup this element held into plain
 					// characters, and nothing has edited the block since:
 					// replay the bytes the document had rather than the
@@ -224,18 +224,11 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 				return err
 			}
 		} else if f.Name == "mimetype" {
-			// mimetype must be stored uncompressed (ODF spec requirement)
 			origData, err := readZipFile(f)
 			if err != nil {
 				return err
 			}
-			fh := safeio.RewriteHeader(&f.FileHeader)
-			fh.Method = zip.Store
-			fw, err := zw.CreateHeader(fh)
-			if err != nil {
-				return err
-			}
-			if _, err := fw.Write(origData); err != nil {
+			if err := safeio.WriteStored(zw, f.Name, origData); err != nil {
 				return err
 			}
 		} else {
@@ -277,18 +270,11 @@ func (w *Writer) writeFromReparse(origZR *zip.Reader, zw *zip.Writer,
 				return err
 			}
 		} else if f.Name == "mimetype" {
-			// mimetype must be stored uncompressed (ODF spec requirement)
 			origData, err := readZipFile(f)
 			if err != nil {
 				return err
 			}
-			fh := safeio.RewriteHeader(&f.FileHeader)
-			fh.Method = zip.Store
-			fw, err := zw.CreateHeader(fh)
-			if err != nil {
-				return err
-			}
-			if _, err := fw.Write(origData); err != nil {
+			if err := safeio.WriteStored(zw, f.Name, origData); err != nil {
 				return err
 			}
 		} else {
@@ -368,7 +354,7 @@ func (w *Writer) replaceContent(data []byte, blocks map[string]*model.Block) ([]
 					// End of translatable element: check for replacement
 					text := strings.TrimSpace(textBuf.String())
 					if block, ok := blockByText[text]; ok {
-						replacement := w.getBlockText(block)
+						replacement := w.getBlockText(block, nil)
 						// Write the start element
 						if err := enc.EncodeToken(tokenBuf[0]); err != nil {
 							return nil, err
@@ -438,42 +424,30 @@ func (w *Writer) replaceContent(data []byte, blocks map[string]*model.Block) ([]
 	return output.Bytes(), nil
 }
 
-// getBlockText returns the rendered text for a block. When the block
-// carries inline-code runs (PcOpen/PcClose pairs captured by the reader
-// from elements like <text:span>, <text:script>, <draw:frame>, etc.),
-// the runs are serialised via renderRunsForODF so the original markup
-// is spliced back into the reconstructed XML, mirroring upstream Okapi
-// ODFFilter's TextFragment-with-codes round-trip. Plain-text-only blocks
-// XML-escape the text so special chars (< > & " ') in pseudo-translated
-// content (e.g. "<=lt, >=gt, &=amp, &quot;=quot, '=apos") survive the
-// round-trip without breaking the surrounding XML.
-func (w *Writer) getBlockText(block *model.Block) string {
-	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return renderSourceRunsForODF(block.TargetRuns(w.Locale))
+// startTagBefore returns the start tag at the end of written, whose content a
+// block reference holds. It returns nil when the reference is inside a tag,
+// in an attribute value.
+func startTagBefore(written []byte) []byte {
+	if !bytes.HasSuffix(written, []byte(">")) {
+		return nil
 	}
-	return renderSourceRunsForODF(block.SourceRuns())
+	return written[max(0, bytes.LastIndexByte(written, '<')):]
 }
 
-// renderSourceRunsForODF renders one side of a block into the XML a
-// `<text:p>` holds. The reader calls it
-// too, on the runs it is about to make a block from, so the expectation it
-// pairs with a SkeletonOriginal is the very rendering this writer will compare
-// against rather than a second reading of the same rule.
-func renderSourceRunsForODF(runs []model.Run) string {
-	if hasInlineCodeRuns(runs) {
-		return renderRunsForODF(runs)
+// getBlockText returns the XML of a block's text: the translation for the
+// writer's locale, or the source where the block has none. tag is the start
+// tag of the element the block fills.
+func (w *Writer) getBlockText(block *model.Block, tag []byte) string {
+	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
+		return renderRunsForODF(block.TargetRuns(w.Locale), tag)
 	}
-	return odfEscapeText(model.RenderRunsWithData(runs))
+	return renderRunsForODF(block.SourceRuns(), tag)
 }
 
 // odfEscapeText XML-escapes the five XML special characters in CharData
 // position. Mirrors what an XML writer would do for any text emitted
-// between tags. We can't use encoding/xml's EscapeText directly inside
-// the inline-code renderer below because Data fields hold already-
-// escaped literal markup that must stay verbatim.
-//
-// DELIBERATELY not core/xmlesc.Text, which the odf READER now uses:
-// this one escapes all five predefined entities, `"` and `'` included.
+// between tags. core/xmlesc.Text leaves `"` and `'` as they are; this one
+// escapes them too, because the text can go into an attribute value.
 func odfEscapeText(s string) string {
 	if !strings.ContainsAny(s, "<>&\"'") {
 		return s
@@ -499,36 +473,41 @@ func odfEscapeText(s string) string {
 	return b.String()
 }
 
-// renderRunsForODF walks a Run sequence the same way model.RenderRunsWithData
-// does, but XML-escapes the TextRun content while leaving Data fields
-// (PcOpen/PcClose/Ph) verbatim. Those already hold valid XML markup
-// (the reader captured them via odfBuildStartTagMarkup which produces
-// properly-escaped attributes). This is what lets a pseudo-translated
-// "<=ĺţ, >=ĝţ" inside a <text:span> render as
-// "&lt;=ĺţ, &gt;=ĝţ" between the span tags.
-func renderRunsForODF(runs []model.Run) string {
+// renderRunsForODF renders one side of a block into the XML of the element
+// that tag opens. Text is escaped, with its white space as the element keeps
+// it (see [paragraphText]), and each inline code is written as the markup the
+// reader read, so a code goes back around the text it was read from. The
+// reader calls it too, on the runs it makes a block from, so the text it pairs
+// with a SkeletonOriginal is the text this writer compares with.
+func renderRunsForODF(runs []model.Run, tag []byte) string {
+	prefix, flow := paragraphPrefix(tag)
 	var b strings.Builder
-	renderRunsForODFTo(&b, runs)
+	renderRunsForODFTo(&b, newParagraphText(flow), prefix, runs)
 	return b.String()
 }
 
-func renderRunsForODFTo(buf *strings.Builder, runs []model.Run) {
+func renderRunsForODFTo(buf *strings.Builder, text *paragraphText, prefix string, runs []model.Run) {
 	for _, r := range runs {
 		switch {
 		case r.Text != nil:
-			buf.WriteString(odfEscapeText(r.Text.Text))
+			text.write(buf, prefix, r.Text.Text)
 		case r.Ph != nil:
 			buf.WriteString(r.Ph.Data)
+			if r.Ph.Type == lineBreakType {
+				text.visible()
+			}
 		case r.PcOpen != nil:
 			buf.WriteString(r.PcOpen.Data)
+			text.open(r.PcOpen.Type)
 		case r.PcClose != nil:
 			buf.WriteString(r.PcClose.Data)
+			text.close()
 		case r.Sub != nil:
 			buf.WriteString(r.Sub.Ref)
 		case r.Plural != nil:
-			renderRunsForODFTo(buf, r.Plural.DefaultForm())
+			renderRunsForODFTo(buf, text, prefix, r.Plural.DefaultForm())
 		case r.Select != nil:
-			renderRunsForODFTo(buf, r.Select.DefaultCase())
+			renderRunsForODFTo(buf, text, prefix, r.Select.DefaultCase())
 		}
 	}
 }

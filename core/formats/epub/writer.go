@@ -7,7 +7,6 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"hash/crc32"
 	"io"
 	"maps"
 	"slices"
@@ -406,11 +405,9 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block, childLayerVal
 const mimetypeEntry = "mimetype"
 
 // writeMimetype writes the mimetype entry the way OCF requires it: first,
-// stored, and with no extra field. Copying the source's header would carry
-// its modification time, for which zip.Writer.CreateHeader adds an
-// extended-timestamp field, and epubcheck reports any extra field there
-// (PKG-005). The entry's text comes from the source, or is the EPUB media
-// type when the source has none.
+// stored, and with no extra field, which epubcheck reports (PKG-005). The
+// entry's text comes from the source, or is the EPUB media type when the
+// source has none.
 func writeMimetype(zw *zip.Writer, zr *zip.Reader) error {
 	content := []byte("application/epub+zip")
 	for _, f := range zr.File {
@@ -424,18 +421,7 @@ func writeMimetype(zw *zip.Writer, zr *zip.Reader) error {
 		content = data
 		break
 	}
-	fw, err := zw.CreateRaw(&zip.FileHeader{
-		Name:               mimetypeEntry,
-		Method:             zip.Store,
-		CRC32:              crc32.ChecksumIEEE(content),
-		CompressedSize64:   uint64(len(content)),
-		UncompressedSize64: uint64(len(content)),
-	})
-	if err != nil {
-		return err
-	}
-	_, err = fw.Write(content)
-	return err
+	return safeio.WriteStored(zw, mimetypeEntry, content)
 }
 
 // renderBlockText renders the translated (or source) content of a block as

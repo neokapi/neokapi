@@ -116,7 +116,7 @@ Each entry under `prohibited_patterns` and `required_patterns` is a **Pattern**:
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `regex` | string | The pattern, in Go regular-expression syntax. Required. |
+| `regex` | string | The pattern, in Go regular-expression syntax. `.` does not match a line break, such as a `<br>`, unless the pattern starts with `(?s)`. Required. |
 | `description` | string | What the rule is for; shown with the finding and rendered into the guide. |
 | `fails` | bool | `true` makes a match fail a check. Unset, a match reports. Optional. |
 | `advisory` | bool | `true` makes a match report, whatever the value of `fails`. Optional. |
