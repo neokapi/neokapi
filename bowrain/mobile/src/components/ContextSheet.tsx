@@ -36,6 +36,8 @@ export interface InContextActions {
   onApprove: (card: DeckCard) => void;
   onFix: (card: DeckCard) => void;
   decided?: ReadonlySet<string>;
+  /** The workspace accepts no changes, so no text takes a decision. */
+  readOnly?: boolean;
   /** Reads a collection's story index, for a component shown running. */
   loadIndex?: (collectionId: string, signal?: AbortSignal) => Promise<StoryIndex>;
   /** Reads a concept of the workspace terms store, for a term opened from a string. */
@@ -213,6 +215,7 @@ export function ContextSheetBody({
           onApprove={inContext.onApprove}
           onFix={inContext.onFix}
           decided={inContext.decided}
+          readOnly={inContext.readOnly}
           loadIndex={inContext.loadIndex}
           loadConcept={inContext.loadConcept}
         />

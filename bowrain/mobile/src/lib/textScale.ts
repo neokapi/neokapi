@@ -6,6 +6,13 @@ import { useWindowDimensions } from "react-native";
 export const LARGE_TEXT = 1.6;
 
 /**
+ * The largest scale of a title on a card. A title is large at every size, so it
+ * grows less than the text below it, as the system's own title styles do, and a
+ * long word fits on its line.
+ */
+export const TITLE_SCALE = 2;
+
+/**
  * Whether the text is at a large accessibility size, and how many lines a
  * wrapping line of small text is given there. The lines grow with the
  * scale, so a line such as a project's facts fits at every large size.
