@@ -28,7 +28,6 @@ import {
   keptBeforeText,
 } from "../../lib/labels";
 import { ContextBody } from "../ContextCard";
-import { CARD_SHADOW } from "../ReviewCard";
 import { WordingFields } from "../WordingFields";
 import { useReadState } from "../../lib/readState";
 import { OnlineOnly } from "../OnlineOnly";
@@ -137,6 +136,12 @@ function Impact({ card, scope }: { card: ContextCard; scope: ProjectScope }) {
   );
 }
 
+/** The shadow of a card in the pager, which ends inside PAGER_ROOM. */
+const PAGER_SHADOW = "0px 4px 12px rgba(15, 23, 42, 0.08), 0px 1px 3px rgba(15, 23, 42, 0.06)";
+
+/** The room the pager leaves around a card: it cuts what is drawn past it. */
+export const PAGER_ROOM = { side: 16, top: 8, bottom: 16 };
+
 export function ContextChangeCard({
   card,
   scope,
@@ -179,7 +184,7 @@ export function ContextChangeCard({
   return (
     <View
       testID="change-card"
-      style={{ width, boxShadow: CARD_SHADOW }}
+      style={{ width, boxShadow: PAGER_SHADOW }}
       className="bg-card border-border gap-4 rounded-[24px] border p-5"
     >
       <View className="flex-row flex-wrap items-center gap-2">

@@ -75,7 +75,7 @@ export function NextUpCard({
       break;
     case "step":
       title = planStepTitle(next.step.level);
-      fact = stepFact(next.step, activeLocale());
+      fact = stepFact(next.step, activeLocale(), next.suggestions);
       button =
         next.step.level === "coordinates"
           ? contextPlacesAction(next.step.state === "attention")

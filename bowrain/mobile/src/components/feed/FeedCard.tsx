@@ -149,7 +149,7 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
               {expanded
                 ? t("Show less")
                 : t(
-                    "{count, plural, one {Show {count, number} more} other {Show {count, number} more}}",
+                    "{count, plural, one {{count, number} earlier} other {{count, number} earlier}}",
                     { count: card.entries.length - 1 },
                   )}
             </Text>

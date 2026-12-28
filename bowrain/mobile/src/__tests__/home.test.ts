@@ -148,6 +148,17 @@ describe("homeStep", () => {
     });
   });
 
+  it("gives the context step the suggestions of its own project", () => {
+    const suggestions = home.context.find((c) => c.project === "p2")!.waiting;
+    expect(suggestions).toBeGreaterThan(0);
+    expect(homeStep(withProjects(proj("acme", "p2", { next: "context" })))).toMatchObject({
+      suggestions,
+    });
+    expect(homeStep(withProjects(proj("acme", "p7", { next: "context" })))).toMatchObject({
+      suggestions: 0,
+    });
+  });
+
   it("opens the project's language deck for the exceptions and the pages", () => {
     const n = homeStep(withProjects(proj("acme", "p1", { next: "interfaces" })));
     expect(n?.kind).toBe("deck");

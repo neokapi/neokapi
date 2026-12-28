@@ -245,6 +245,13 @@ changes as cards in a sideways pager, one card a screen wide (`GET
   (`GET /:ws/:id/context/impact?kind=term_rule`); for a candidate term, the
   blocks that use it. A note or a rule in force changes no text by itself.
 
+Home, the Review tab and the review plan count the context the same way: the
+suggestions first, then the terms missing in the languages the person reviews
+("3 suggestions · 3 terms missing in your languages"). The plan has the terms
+missing in other languages on a line below. The server counts all of these
+together (`mine` and `count` of the context step), so the app takes the
+suggestions off to show the two parts.
+
 Drop, Edit and Keep sit at the card's foot, and each is shown only when the
 card's `actions` offers it. Drop asks first. Edit opens the wording (a
 suggested term rule's replacement, or a proposed target term with its other

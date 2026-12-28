@@ -37,7 +37,7 @@ import {
   sendContextDecision,
 } from "../../lib/contextDeck";
 import { openContext } from "../../lib/reviewNav";
-import { ContextChangeCard } from "./ContextChangeCard";
+import { ContextChangeCard, PAGER_ROOM } from "./ContextChangeCard";
 import { useReadState } from "../../lib/readState";
 import { QueryState } from "../List";
 import { useColumnWidth } from "../Pane";
@@ -45,9 +45,12 @@ import { useColumnWidth } from "../Pane";
 /** How many cards a project's pager loads; the session works through the rest. */
 export const PAGER_LIMIT = 20;
 
-/** The gap between two cards in a pager, and the gutter either side. */
-const GAP = 12;
-const GUTTER = 16;
+/**
+ * The gutter either side of a card in a pager, and the gap to the next card. The
+ * gap has both gutters, so a card at rest has no strip of its neighbour beside it.
+ */
+const GUTTER = PAGER_ROOM.side;
+const GAP = GUTTER * 2;
 
 export function contextChangesKey(ws: string, project: string) {
   return ["context-changes", ws, project] as const;
@@ -203,7 +206,14 @@ export const ProjectChanges = memo(function ProjectChanges({
           snapToInterval={cardWidth + GAP}
           snapToAlignment="start"
           disableIntervalMomentum
-          contentContainerStyle={{ paddingHorizontal: GUTTER, gap: GAP, paddingBottom: 12 }}
+          contentContainerStyle={{
+            paddingHorizontal: GUTTER,
+            paddingTop: PAGER_ROOM.top,
+            paddingBottom: PAGER_ROOM.bottom,
+            gap: GAP,
+          }}
+          // The room above a card is part of the gap to the project's name.
+          style={{ marginTop: -PAGER_ROOM.top }}
           onScroll={onScroll}
           scrollEventThrottle={32}
           renderItem={({ item }) => (

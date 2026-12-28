@@ -2,7 +2,7 @@
 // server's order, minus the ones they decided and with the ones they put off
 // moved to the end. Which cards exist and in what order is the server's; the
 // app only applies what the person did on this device.
-import type { DeckCard } from "@neokapi/bowrain-client";
+import type { DeckCard, DeckCounts } from "@neokapi/bowrain-client";
 
 /** A card's identity at one revision: a new revision is a new card. */
 export function cardId(card: Pick<DeckCard, "key" | "targetRevision">): string {
@@ -28,6 +28,16 @@ export interface DeckView {
   swipe: DeckCard[];
   /** The cards the server routes to a desk, listed and not swiped. */
   desk: DeckCard[];
+}
+
+/**
+ * How many cards to swipe are on pages this device has not read yet, by the
+ * server's count of the deck. A long deck arrives one page at a time.
+ */
+export function cardsToCome(counts: DeckCounts | undefined, cards: readonly DeckCard[]): number {
+  if (!counts) return 0;
+  const read = cards.filter((c) => c.group !== "desk").length;
+  return Math.max(0, counts.total - counts.desk - read);
 }
 
 export function deckView(

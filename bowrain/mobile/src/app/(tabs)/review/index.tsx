@@ -36,7 +36,7 @@ import { PartSwitch } from "../../../components/PartSwitch";
 import { ProjectChanges } from "../../../components/review/ContextChanges";
 import { UnreadableDecisions, UnsavedDecisions } from "../../../components/DecisionStorage";
 import { useAuth } from "../../../lib/auth";
-import { useReviewHome } from "../../../lib/home";
+import { suggestionsIn, useReviewHome } from "../../../lib/home";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { languageLabel } from "../../../lib/feed";
 import { followedChipLabel } from "../../../lib/languages";
@@ -236,6 +236,7 @@ export default function ReviewInbox() {
         <PlanCard
           key={`${p.workspace}/${p.project}`}
           project={p}
+          suggestions={suggestionsIn(inbox.data, p)}
           showWorkspace={showWorkspace}
           onStep={openStep}
           onSetup={(proj) => openSetup(proj)}

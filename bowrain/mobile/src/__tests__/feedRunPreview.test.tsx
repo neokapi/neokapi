@@ -1,6 +1,7 @@
 import type { FeedEntry } from "@neokapi/bowrain-client";
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
+import { FeedCardItem } from "../components/feed/FeedCard";
 import { Preview } from "../components/feed/Preview";
 import { withTestProviders } from "./testProviders";
 
@@ -31,6 +32,33 @@ describe("run preview standing", () => {
       expect(screen.getByText(want)).toBeTruthy();
       await view.unmount();
     }
+  });
+});
+
+describe("a card about several changes", () => {
+  it("offers the earlier changes, which its terms already include", async () => {
+    const added = (id: string, term: string): FeedEntry => ({
+      ...run(),
+      id,
+      kind: "context_change",
+      actor: { id: "u2", kind: "person", name: "Maria" },
+      counts: { term: 1, add: 1 },
+      samples: [{ kind: "term", operation: "add", term }],
+    });
+    const entries = [added("e1", "berth"), added("e2", "draught"), added("e3", "tide")];
+    await render(
+      withTestProviders(
+        <FeedCardItem
+          card={{ key: "e1", entries }}
+          onOpen={() => undefined}
+          onOpenLanguage={() => undefined}
+        />,
+      ),
+    );
+    for (const term of ["berth", "draught", "tide"]) expect(screen.getByText(term)).toBeTruthy();
+    expect(screen.queryByText(/more/)).toBeNull();
+    await fireEvent.press(screen.getByText("2 earlier"));
+    expect(screen.getByText("Show less")).toBeTruthy();
   });
 });
 
