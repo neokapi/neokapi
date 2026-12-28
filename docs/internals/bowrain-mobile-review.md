@@ -1399,8 +1399,9 @@ Permission is `review` for the language, as for the deck.
 | `reason` | optional: `wrong_term`, `meaning`, `tone`, `placeholder` or `grammar`. It orders the candidates and steers the AI rewrite |
 | `ai` | `true` also asks for an AI rewrite, which spends AI credits. Default `false` |
 
-Permission: `review` for the language. With `ai=true` the workspace's AI
-credit gate applies (`402` when the workspace is out of credits).
+Permission: `review` for the language. With `ai=true` and no AI credits left, the
+response has the fixes that need no AI, and the reason for the missing rewrite in
+`notes`.
 
 ```json
 {

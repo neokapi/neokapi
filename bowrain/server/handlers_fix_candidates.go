@@ -50,6 +50,8 @@ type fixCandidatesResponse struct {
 // ai=true they include a rewrite for the reason given,
 // drafted by the workspace's AI provider under the governance a translation
 // of the block is drafted under.
+// When the workspace has no credits left, a note has the reason in place of the
+// rewrite.
 //
 // GET /:ws/:id/blocks/:ref/:bid/fix-candidates?locale=nb&reason=wrong_term&ai=false
 func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
@@ -76,12 +78,6 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "ai is true or false"})
 		}
 	}
-	if withAI {
-		if err := billing.GuardSyncCredits(c, s.BillingStore, false, s.billingGuardEvent()); err != nil {
-			return err
-		}
-	}
-
 	ctx := c.Request().Context()
 	pid := projectParam(c)
 	stream := streamParam(c)
@@ -112,6 +108,11 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 		Note:            func(kind reviewdeck.FixKind, err error) string { return fixNote(ctx, proj.ID, kind, err) },
 	}
 	var notes []string
+	// Without credits there is no rewrite. The other fixes use no AI and stay.
+	if withAI && billing.OutOfCredits(c, s.BillingStore, s.billingGuardEvent()) {
+		withAI = false
+		notes = append(notes, noCreditsNote)
+	}
 	profile, perr := s.fixVoiceProfile(ctx, proj, stream, sb.ItemName, target)
 	if perr != nil {
 		notes = append(notes, unreadNote(ctx, "the voice", perr, "project", proj.ID))
@@ -164,6 +165,10 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 		FixCandidatesResult: *res,
 	})
 }
+
+// noCreditsNote is the note of a review without AI credits. The phone app shows it, so
+// it does not lead to a purchase (App Store Review Guidelines 3.1.1(a)).
+const noCreditsNote = "no AI rewrite: this workspace has no AI credits left"
 
 // fixNote words why a kind of candidate is missing. A refusal and a model that
 // answered with nothing say so themselves, and a provider's failure gets the
