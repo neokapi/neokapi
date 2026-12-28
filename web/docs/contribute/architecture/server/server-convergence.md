@@ -126,7 +126,7 @@ its current loop phase. It ends in one of four states:
 | `converged` | every gated language is shippable |
 | `parked` | work remains that the run cannot advance; the **stall reason** gives the cause |
 | `failed` | the loop broke |
-| `canceled` | a person or a server restart stopped it |
+| `canceled` | a person stopped it |
 
 A cancel stops the run and changes nothing else. The work the run read stays
 owed, so the stream's next run derives the same items. With `on-push`, the
@@ -166,9 +166,17 @@ server replays only the later events. The client treats a connection that
 closes cleanly before `done`, or is silent too long, as dropped. It never
 treats it as the end of the run. The server sends heartbeats so an idle run
 keeps its connection. A server that is replaced during a run closes the
-connection. The client connects again for as long as it repeats any request
+connection as soon as it begins to stop. The client connects again for as long
+as it repeats any request
 ([a short absence of the server](push-and-pull.md#short-absence)). The run goes
 on meanwhile.
+
+A run can change servers, for example during a deployment. Its events stay one
+sequence with one standing. The next server starts from the events that are
+stored and waits for the jobs of the open pass that still run. It ends that pass
+and numbers its own passes after it. What the run drafted before the change, or
+while no server worked on it, is work of the run: it is in the counts, gets its
+review tasks and is delivered.
 
 ### Stream state {#stream-state}
 

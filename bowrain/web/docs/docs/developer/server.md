@@ -377,7 +377,7 @@ the connection opens, and every 30 seconds after that:
 | You receive | What it means | What to do |
 | --- | --- | --- |
 | A frame `event: closed`, or close code `4403` | You may no longer read it | Don't open it again |
-| Close code `4503` | The server couldn't check four times in a row | Open it again |
+| Close code `4503` | The server couldn't check four times in a row, or it stops | Open it again |
 | Nothing: the connection drops | The network, or a restart | Open it again, and wait longer after each attempt |
 | `401` when you open it | The token has expired | Renew it once |
 | `408`, `429` or `5xx` when you open it | It can work later | Open it again after a pause |

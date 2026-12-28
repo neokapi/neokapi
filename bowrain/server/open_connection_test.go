@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -347,4 +348,29 @@ func TestOpenConnections_EndWithTheClaimToken(t *testing.T) {
 		})
 	}
 	stay(t, member)
+}
+
+// A connection stays open for hours, so a server that stops ends the open ones
+// itself. The time it has to stop is then left for its background work.
+func TestOpenConnections_EndWhenTheServerStops(t *testing.T) {
+	env := newOpenEnvJudging(t, time.Hour)
+	addr := freeAddr(t)
+	served := make(chan error, 1)
+	go func() { served <- env.srv.Start(addr) }()
+	env.url = "http://" + addr
+	require.Eventually(t, func() bool {
+		var d net.Dialer
+		conn, err := d.DialContext(t.Context(), "tcp", addr)
+		if err != nil {
+			return false
+		}
+		return conn.Close() == nil
+	}, 10*time.Second, 25*time.Millisecond, "the server never listened")
+	conns := append(env.ofProject(t, "owner", env.feeds), env.ofWorkspace(t, "owner"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	require.NoError(t, env.srv.Shutdown(ctx))
+	require.ErrorIs(t, <-served, http.ErrServerClosed)
+	end(t, ended, conns...)
 }

@@ -227,6 +227,8 @@ type Server struct {
 	// httpServer holds the underlying *http.Server for graceful shutdown.
 	// Set by Start() when gRPC multiplexing is active (h2c mode).
 	httpServer *http.Server
+	// stopping ends the open streams and sockets when Shutdown begins.
+	stopping stopSignal
 
 	// AutomationEngine evaluates automation rules on events. Nil when event system is not wired up.
 	AutomationEngine *event.AutomationEngine
@@ -2331,7 +2333,7 @@ func (s *Server) Start(addr string) error {
 
 // Shutdown gracefully shuts down the server and all background resources.
 // The shutdown proceeds in four phases:
-//  1. Stop accepting new work (HTTP + gRPC listeners)
+//  1. Stop accepting new work (HTTP + gRPC listeners) and end the open streams
 //  2. Stop background workers (digest, deadline, progress, etc.)
 //  3. Close event infrastructure (automation engine, audit logger, event bus)
 //  4. Close data connections (stores, queues, analytics)
@@ -2346,8 +2348,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		}
 	}
 
-	// Phase 1: stop accepting new connections.
+	// Phase 1: stop accepting new connections, and end the open streams, which
+	// would otherwise take all the time the phases after this one have.
 	slog.Info("shutdown phase 1: stopping listeners")
+	s.stopping.send()
 	if s.GRPCServer != nil {
 		s.GRPCServer.GracefulStop()
 	}

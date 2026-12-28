@@ -278,6 +278,9 @@ export const EventType = {
      * passes; within a pass every pending locale runs the default flow (possibly
      * concurrently), and after the pass coverage is re-derived with the project's
      * bound checks. The stream ends with exactly one EventDone.
+     * 
+     * A server run can change servers. The next server ends the pass the last one
+     * left open and numbers its own after it, so the sequence reads as one run.
      *
      * EventPassStart opens the pass numbered by Pass (1-based, capped at MaxPasses) over the
      * Pending locales. ExtractedFiles/ExtractedBlocks report the pre-pass

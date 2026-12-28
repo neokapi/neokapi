@@ -68,10 +68,23 @@ push or review that made the mark opens its own view with its own trigger
 first. The lease is renewed while the view runs and released when it ends.
 
 A server that stops leaves its views open and releases its leases, so another
-server adopts them. A crashed server's leases expire first. The stream state
-the Runs page shows (`convergence_stream_state.go`) is read from the
-needs-work set and the leases, in the order working, held, needs person,
-behind, up to date.
+server adopts them. It first ends its open event streams and sockets, because
+the HTTP server waits for them and the stop has 30 seconds in all. A crashed
+server's leases expire first.
+
+The next server folds the stored events of the view into its standing
+(`convergence_adopted.go`). The jobs of a pass share a push ID for each
+language, made from the run, the pass and the language, so the next server finds
+them. A job that had started when the first server stopped finishes on the
+worker. The next server waits for these jobs before it derives, so it queues
+jobs only for what is left, and records what they drafted as work of the view,
+for the review tasks and the delivery. Its first derive ends the pass that has
+no `pass_done`: one `locale_done` for each language of the pass, and the
+`pass_done`. The passes that follow continue the numbers.
+
+The stream state the Runs page shows (`convergence_stream_state.go`) is read
+from the needs-work set and the leases, in the order working, held, needs
+person, behind, up to date.
 
 ## Holds and releases {#holds-and-releases}
 

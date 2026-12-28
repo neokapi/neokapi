@@ -46,9 +46,18 @@ type viewActivity struct {
 	drafted     map[string]map[string]bool // locale → items
 	held        map[string]int             // hold reason → rows
 	checkFailed int
-	// wrote says a target of the stream changed while the view ran
-	// (viewWork.targetsChanged), read once when the view ends.
+	// wrote is set when a target of the stream changed while the view ran
+	// (viewWork.targetsChanged), read once when the view ends, or when the
+	// view drafted on another server.
 	wrote bool
+}
+
+// recordWrote records that the view changed a target on another server, before
+// this one read the cursor of the change log.
+func (vw *viewWork) recordWrote() {
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	vw.act.wrote = true
 }
 
 // recordDrafted records the items the view queued drafts for in the language.
@@ -182,7 +191,7 @@ func (vw *viewWork) noteTargetsChanged(ctx context.Context) {
 	}
 	wrote := vw.targetsChanged(ctx)
 	vw.mu.Lock()
-	vw.act.wrote = wrote
+	vw.act.wrote = vw.act.wrote || wrote
 	vw.mu.Unlock()
 }
 

@@ -54,8 +54,8 @@ const (
 const StallDrivePanicked convergence.StallReason = "drive_panicked"
 
 // errServerStopping is the cause of the cancel that ends the views this
-// server drives as it stops. A view ended for this cause stays open, for
-// another server to adopt.
+// server drives, and its open connections, as it stops. A view ended for this
+// cause stays open, for another server to adopt.
 var errServerStopping = errors.New("the server is stopping")
 
 // streamKey names a stream of a project.

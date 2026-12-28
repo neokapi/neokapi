@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -17,7 +18,35 @@ import (
 
 // An event stream and a socket outlive the request that opened them, by hours.
 // So whoever opened one is judged again for as long as it is open, by one rule
-// (mayKeepOpen), and it ends when the answer is no.
+// (mayKeepOpen), and it ends when the answer is no. It also ends when the
+// server stops: the HTTP server waits for its connections to end, and would
+// wait for an open stream until the time of the shutdown is over.
+
+// stopSignal ends the open connections of a server that stops. The zero value
+// is ready to use.
+type stopSignal struct {
+	once sync.Once
+	ctx  context.Context
+	stop context.CancelCauseFunc
+}
+
+func (s *stopSignal) init() {
+	s.once.Do(func() { s.ctx, s.stop = context.WithCancelCause(context.Background()) })
+}
+
+// send ends every connection that is open, and every one opened from now on,
+// with errServerStopping as the cause.
+func (s *stopSignal) send() {
+	s.init()
+	s.stop(errServerStopping)
+}
+
+// after calls f once the signal is sent. The caller calls release when it no
+// longer waits.
+func (s *stopSignal) after(f func()) (release func() bool) {
+	s.init()
+	return context.AfterFunc(s.ctx, f)
+}
 
 // connectionCheckEvery is how often the caller of an open connection is judged
 // again: access that is taken away ends the connection within it.
@@ -57,18 +86,19 @@ func (s *Server) holdRequest(c *echo.Context, projectID string, need principal.N
 
 // holdOpen returns the context of a connection who opened on projectID of
 // workspaceID, or on the workspace for an empty projectID, or on whatever they
-// may view when both are empty. It ends with ctx, and once who may not keep the
-// connection, with errAccessEnded, errAccessUnread or errSignInExpired as its
-// cause. The caller releases it when the connection is over. With no auth store
-// it enforces nothing.
+// may view when both are empty. It ends with ctx, once the server stops, with
+// errServerStopping as its cause, and once who may not keep the connection, with
+// errAccessEnded, errAccessUnread or errSignInExpired. The caller releases it
+// when the connection is over. With no auth store it enforces no access.
 func (s *Server) holdOpen(ctx context.Context, who caller, workspaceID, projectID string, need principal.Need) (held context.Context, release func()) {
 	held, end := context.WithCancelCause(ctx)
+	forget := s.stopping.after(func() { end(errServerStopping) })
 	if s.AuthStore != nil {
 		go judgeOpen(held, end, who.path, cmp.Or(s.connectionCheckEvery, connectionCheckEvery), func(ctx context.Context) (bool, error) {
 			return s.mayKeepOpen(ctx, who, workspaceID, projectID, need)
 		})
 	}
-	return held, func() { end(nil) }
+	return held, func() { forget(); end(nil) }
 }
 
 // judgeOpen asks judge about a held connection at once and then again and again,
@@ -176,7 +206,7 @@ func closeWithHeld(held context.Context, conn *websocket.Conn) {
 		switch cause := context.Cause(held); {
 		case errors.Is(cause, errAccessEnded):
 			_ = conn.Close(closeAccessEnded, "access ended")
-		case errors.Is(cause, errAccessUnread), errors.Is(cause, errSignInExpired):
+		case errors.Is(cause, errAccessUnread), errors.Is(cause, errSignInExpired), errors.Is(cause, errServerStopping):
 			_ = conn.Close(closeTryAgain, "try again later")
 		}
 	})
