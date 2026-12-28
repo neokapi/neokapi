@@ -185,6 +185,31 @@ beforeEach(() => {
   expoRouter.router.push.mockReset();
 });
 
+describe("a workspace that accepts no changes", () => {
+  const closed = { workspace: "acme", workspace_name: "Acme", message: "" };
+
+  it.each([
+    ["trial_ended", "because its trial has ended"],
+    ["subscription_ended", "because its plan has ended"],
+    ["payment_failed", "because its plan has ended"],
+    ["no_subscription", "because it has no plan"],
+  ] as const)("is named above both parts, with the reason: %s", async (reason, why) => {
+    mockHome.mockResolvedValue({ ...home, readOnly: [{ ...closed, reason }] });
+    await render(withTestProviders(<ReviewInbox />));
+    const line = `Acme is read-only, ${why}. You can still read everything.`;
+    expect(await screen.findByText(line)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("review-part-translations"));
+    expect(await screen.findByTestId("inbox-content")).toBeTruthy();
+    expect(screen.getByText(line)).toBeTruthy();
+  });
+
+  it("has no line for an inbox that an earlier version stored", async () => {
+    await render(withTestProviders(<ReviewInbox />));
+    expect(await screen.findByTestId("inbox-context")).toBeTruthy();
+    expect(screen.queryByText(/read-only/)).toBeNull();
+  });
+});
+
 describe("the Review tab's parts", () => {
   it("opens on suggestions while one waits, each card with its rule, its place and what a keep changes", async () => {
     await render(withTestProviders(<ReviewInbox />));

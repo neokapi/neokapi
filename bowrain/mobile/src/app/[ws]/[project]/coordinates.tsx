@@ -31,6 +31,7 @@ import { reviewCoordinatesKey, reviewPlanKey } from "../../../lib/plan";
 import { useLargeText } from "../../../lib/textScale";
 import { OnlineOnly } from "../../../components/OnlineOnly";
 import { useReadState } from "../../../lib/readState";
+import { errorText } from "../../../lib/serverError";
 import { readable } from "../../../lib/wide";
 
 /** A point's place as a person reads it: product / channel. */
@@ -154,7 +155,7 @@ export default function CoordinatesScreen() {
   const confirm = useMutation({
     mutationFn: () => client.confirmCoordinates(scope),
     onSuccess: () => void refresh(),
-    onError: (e: Error) => Alert.alert(t("That didn't go through"), e.message),
+    onError: (e: Error) => Alert.alert(t("That didn't go through"), errorText(e)),
   });
 
   useReadState(map);

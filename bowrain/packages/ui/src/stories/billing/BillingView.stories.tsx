@@ -19,6 +19,8 @@ import {
   paid,
   plans,
   previewOf,
+  readOnly,
+  unsold,
 } from "./billingFixtures";
 
 /** The form in place of Stripe's, which a story cannot load. */
@@ -96,22 +98,28 @@ function paying(subscription: ReturnType<typeof paid>, editors = 1): Partial<Bil
   };
 }
 
-export const Free: Story = {
+/** The workspace is read-only until the owner subscribes. */
+export const AfterTheTrial: Story = {
   args: {
-    overview: overview("free"),
-    account: account(),
-    seats: editorSeats(1, { limit: 1 }),
+    overview: readOnly("trial_ended"),
+    account: account(undefined, 3),
+    seats: editorSeats(3, { limit: 1 }),
     invoices: [],
   },
 };
 
-/** After a trial: the rights of the other editors are stored and have no effect. */
-export const FreeAfterATrial: Story = {
+/** A further workspace of an account, as a member sees it. */
+export const WithoutASubscription: Story = {
+  args: { overview: readOnly("no_subscription"), mode: "member" },
+};
+
+/** The server takes no payments yet. */
+export const TrialWithoutAnEnd: Story = {
   args: {
-    overview: overview("free"),
-    account: account(undefined, 3),
-    seats: editorSeats(3, { limit: 1 }),
-    invoices: [],
+    overview: { ...overview("team", { status: "trialing" }), paymentOpen: false },
+    seats: editorSeats(2, { trial: true }),
+    mode: "unsold",
+    plans: unsold,
   },
 };
 
@@ -202,7 +210,7 @@ export const WaitsForTheBank: Story = {
 
 /** The payment form for the first payment, with the seller above it. */
 export const PaymentFormOpen: Story = {
-  ...Free,
+  ...AfterTheTrial,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Continue to payment" }));
     await canvas.findByRole("region", { name: "Pay for Team" });
@@ -237,16 +245,13 @@ export const DesktopApp: Story = {
   args: { ...paying(paid({ seats: 3 }), 2), mode: "browser" },
 };
 
-/** A server that sells no plans. */
+/** A server that puts every workspace on one plan. */
 export const NothingToBuy: Story = {
   args: {
-    overview: overview("free"),
-    seats: editorSeats(1, { limit: 1 }),
+    overview: { ...overview("enterprise"), stripeSubscriptionId: undefined, paymentOpen: false },
+    seats: editorSeats(1),
     mode: "unsold",
-    plans: {
-      plans: plans.plans.map((p) => ({ ...p, purchasable: false, price: null })),
-      credit_pack: { credits: 500_000, purchasable: false },
-    },
+    plans: unsold,
   },
 };
 

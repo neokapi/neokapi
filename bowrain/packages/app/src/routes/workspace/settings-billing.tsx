@@ -203,6 +203,8 @@ export function SettingsBillingRoute() {
         readInvoices().catch(() => {}),
         api.billingGetPlans(ws).then(setPlans, () => {}),
         queryClient.invalidateQueries({ queryKey: editorSeatsKey(ws) }),
+        // The strip above the pages of a read-only workspace comes from here.
+        queryClient.invalidateQueries({ queryKey: ["caller-permissions", ws] }),
       ]);
       return !options?.settled || !waitsForPayment(got);
     },

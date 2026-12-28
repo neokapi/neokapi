@@ -68,6 +68,7 @@ import { ReadNotice } from "../../../components/List";
 import { NO_WORDS } from "../../../components/Skeleton";
 import { OnlineOnly } from "../../../components/OnlineOnly";
 import { useOnline } from "../../../lib/online";
+import { ownErrorText } from "../../../lib/serverError";
 import { useUses, wordsOf } from "../../../lib/uses";
 import { deckColumn, isWide, READABLE } from "../../../lib/wide";
 
@@ -78,7 +79,7 @@ type Phase =
   | { kind: "session"; session: ContextSession }
   | { kind: "ending"; session: ContextSession }
   | { kind: "summary"; end: ContextSessionEnd }
-  | { kind: "failed" };
+  | { kind: "failed"; error?: unknown };
 
 /**
  * The card a session opens at: as the session dealt it, else as the Review tab
@@ -175,8 +176,8 @@ export default function ContextSessionScreen() {
           ? { ...session, cards: [first, ...session.cards.filter((c) => !isAsked(c))] }
           : session,
       });
-    } catch {
-      setPhase({ kind: "failed" });
+    } catch (error) {
+      setPhase({ kind: "failed", error });
     }
   }, [client, ws, project, endQuietly, qc, isAsked]);
 
@@ -280,7 +281,8 @@ export default function ContextSessionScreen() {
           setDecided((ids) => ids.filter((x) => x !== id));
           setLater((ids) => [...ids.filter((x) => x !== id), id]);
           setNotice(
-            contextRefusedText(refusalCode(err)) ??
+            ownErrorText(err) ??
+              contextRefusedText(refusalCode(err)) ??
               t("The decision was not saved. The item is back at the end of the deck."),
           );
         })
@@ -469,6 +471,7 @@ export default function ContextSessionScreen() {
               ) : phase.kind === "failed" ? (
                 <ReadNotice
                   state={online ? "failed" : "away"}
+                  error={phase.error}
                   onRetry={() => void start()}
                   size="screen"
                 />

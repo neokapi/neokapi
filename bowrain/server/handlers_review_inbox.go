@@ -75,6 +75,16 @@ type reviewInboxResponse struct {
 	// first, each with the languages the caller follows and the plan in
 	// brief.
 	Projects []reviewInboxProject `json:"projects"`
+	// ReadOnly lists the workspaces of the caller that reject every decision, because
+	// their trial or subscription has ended.
+	ReadOnly []readOnlyInboxWorkspace `json:"read_only"`
+}
+
+// readOnlyInboxWorkspace is a workspace that accepts no changes, and why.
+type readOnlyInboxWorkspace struct {
+	Workspace     string `json:"workspace"`
+	WorkspaceName string `json:"workspace_name"`
+	readOnlyState
 }
 
 // reviewInboxProject is one project of the inbox: the languages the caller
@@ -166,8 +176,12 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 		Languages: []reviewInboxLanguage{},
 		Sources:   []sourceInboxEntry{},
 		Projects:  []reviewInboxProject{},
+		ReadOnly:  []readOnlyInboxWorkspace{},
 	}
 	for _, ws := range workspaces {
+		if why := s.readOnlyState(ctx, ws.ID); why != nil {
+			out.ReadOnly = append(out.ReadOnly, readOnlyInboxWorkspace{ws.Slug, ws.Name, *why})
+		}
 		projects, err := s.Services.Project.ListWorkspaceProjects(ctx, ws.ID)
 		if err != nil {
 			return serverErr(c, err)

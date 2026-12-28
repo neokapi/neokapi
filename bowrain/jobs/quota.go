@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -51,6 +52,9 @@ type AIUsageRecord struct {
 	PromptTokens int
 	OutputTokens int
 	TotalTokens  int
+	// ReasoningTokens is the part of OutputTokens that the model used to
+	// reason. It is logged and has no column.
+	ReasoningTokens int
 }
 
 // UsageSummary summarizes AI usage for a workspace.
@@ -326,6 +330,10 @@ func (s *QuotaStoreDB) ReleaseQuota(ctx context.Context, id int64) error {
 }
 
 func (s *QuotaStoreDB) RecordUsage(ctx context.Context, usage AIUsageRecord) error {
+	if usage.ReasoningTokens > 0 {
+		slog.InfoContext(ctx, "AI reasoning tokens", "operation", usage.Operation, "model", usage.Model,
+			"job_id", usage.JobID, "output_tokens", usage.OutputTokens, "reasoning_tokens", usage.ReasoningTokens)
+	}
 	key, err := s.key(ctx, usage.WorkspaceID)
 	if err != nil {
 		return fmt.Errorf("record usage: %w", err)

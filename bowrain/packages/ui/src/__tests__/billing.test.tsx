@@ -354,17 +354,17 @@ describe("PlanComparisonTable", () => {
   const features: ComparisonFeature[] = [
     {
       label: "Weekly credits",
-      values: { free: "10K", team: "2M", enterprise: "Custom" },
+      values: { team: "2M", enterprise: "Custom" },
     },
     {
       label: "Git connectors",
-      values: { free: false, team: true, enterprise: true },
+      values: { team: true, enterprise: true },
     },
   ];
 
   it("renders all plan columns", () => {
     render(<PlanComparisonTable features={features} />);
-    expect(screen.getByText("Free")).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(3);
     expect(screen.getByText("Team")).toBeInTheDocument();
     expect(screen.getByText("Enterprise")).toBeInTheDocument();
   });
@@ -381,7 +381,6 @@ describe("PlanComparisonTable", () => {
 
   it("renders string values as text", () => {
     render(<PlanComparisonTable features={features} />);
-    expect(screen.getByText("10K")).toBeInTheDocument();
     expect(screen.getByText("2M")).toBeInTheDocument();
     expect(screen.getByText("Custom")).toBeInTheDocument();
   });

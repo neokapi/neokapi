@@ -196,6 +196,38 @@ func TestQuotaGuard(t *testing.T) {
 	}
 }
 
+func TestGuardSyncCredits(t *testing.T) {
+	for name, tc := range map[string]struct {
+		plan      string
+		remaining int64
+		storeErr  error
+		byo       bool
+		refused   bool
+	}{
+		"credits left":             {plan: "team", remaining: 1},
+		"no credits":               {plan: "team", refused: true},
+		"more used than there was": {plan: "team", remaining: -100, refused: true},
+		"on the workspace's key":   {plan: "team", byo: true},
+		"enterprise":               {plan: "enterprise"},
+		"no plan":                  {},
+		"unreadable balance":       {plan: "team", storeErr: assert.AnError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			c := echo.New().NewContext(httptest.NewRequest(http.MethodPost, "/", nil), rec)
+			c.Set(contextKeyWorkspacePlan, tc.plan)
+			c.Set("workspace_id", "ws-123")
+
+			refused, err := GuardSyncCredits(c, &mockBillingStore{remaining: tc.remaining, err: tc.storeErr}, tc.byo)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.refused, refused)
+			assert.Equal(t, tc.refused, rec.Code == http.StatusTooManyRequests)
+			assert.Equal(t, tc.refused, rec.Body.Len() > 0)
+		})
+	}
+}
+
 func TestQuotaGuard_RetryAfterHeader(t *testing.T) {
 	store := &mockBillingStore{remaining: 0}
 

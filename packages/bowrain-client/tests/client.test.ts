@@ -587,13 +587,22 @@ describe("client", () => {
       languages: [],
       sources: [],
       projects: [],
+      readOnly: [],
     });
     expect(await answering({ languages: [] }).reviewHome()).toEqual({
       context: [],
       languages: [],
       sources: [],
       projects: [],
+      readOnly: [],
     });
+    const closed = {
+      workspace: "ws",
+      workspace_name: "WS",
+      reason: "trial_ended",
+      message: "The trial of this workspace has ended.",
+    };
+    expect((await answering({ read_only: [closed] }).reviewHome())?.readOnly).toEqual([closed]);
   });
 
   it("reads the source approvals waiting in the inbox, and an older server's answer as none", async () => {

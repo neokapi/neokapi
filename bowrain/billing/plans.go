@@ -82,9 +82,9 @@ const (
 // an account with no payment instrument, which is also why it applies only to
 // Free. A card is its own abuse control.
 //
-// The people on Free need the number before they reach it, so the pricing pages,
-// the Billing page and the documentation have it as a fact about Free. They read
-// it from PlanCatalog and from the answer of HandleListPlans, beside the plans.
+// A server whose own setting puts every workspace on Free shows the number on the
+// Billing page, so that people know it before they reach it. HandleListPlans sends
+// it there, beside the plans.
 //
 // Keep it out of PlanLimits, PlanInfo and CatalogPlan. With a project count for
 // each plan, customers start contorting their project structure to fit the bill,

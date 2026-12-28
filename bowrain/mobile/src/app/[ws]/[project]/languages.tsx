@@ -33,6 +33,7 @@ import { planStepRoute } from "../../../lib/reviewNav";
 import { OnlineOnly } from "../../../components/OnlineOnly";
 import { useOnline } from "../../../lib/online";
 import { useReadState } from "../../../lib/readState";
+import { errorText } from "../../../lib/serverError";
 import { readable } from "../../../lib/wide";
 
 const INVOLVEMENTS: readonly ReviewInvolvement[] = ["context", "interfaces", "every"];
@@ -100,7 +101,7 @@ export default function ReviewLanguagesScreen() {
   const [adding, setAdding] = useState("");
   const followed = picked ?? languages.data?.followed ?? [];
 
-  const failed = (e: Error) => Alert.alert(t("That didn't go through"), e.message);
+  const failed = (e: Error) => Alert.alert(t("That didn't go through"), errorText(e));
   const save = useMutation({
     mutationFn: () => client.setFollowedLanguages(ws, project, followed),
     onSuccess: (next) => {

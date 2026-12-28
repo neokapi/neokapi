@@ -45,6 +45,8 @@ export function pauseReason(reason: string | undefined): string | undefined {
       return t("The AI provider rejects the key");
     case "provider_quota":
       return t("The AI provider's quota is used up");
+    case "read_only":
+      return t("The workspace is read-only. Drafting continues when the owner subscribes.");
     case "ai_unavailable":
       return t("The AI service is not available. Drafting continues when it is back.");
     case "drafting_off":
@@ -314,6 +316,11 @@ function textsToDraft(languages: LocaleTranslationStats[]): number {
   );
 }
 
+/** Whether held work continues by itself, so that a run now would draft nothing. */
+function waitsByItself(held: string | undefined): boolean {
+  return held === "source_not_ready" || held === "read_only";
+}
+
 /** What drafting does in a project now, and the button that starts it. */
 export function DraftingLine({
   scope,
@@ -357,13 +364,13 @@ export function DraftingLine({
         )}
         {reason && <span className="block text-xs">{reason}</span>}
       </span>
-      {/* A run drafts nothing before the source text is ready, and starts by itself then. A first
-          import has a button of its own. */}
+      {/* A run drafts nothing before the source text is ready or while the workspace is
+          read-only, and starts by itself after that. A first import has a button of its own. */}
       {permissions &&
         can("translate") &&
         !working &&
         count > 0 &&
-        held !== "source_not_ready" &&
+        !waitsByItself(held) &&
         !asked && (
           <Button
             data-slot="run-now"

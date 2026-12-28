@@ -139,6 +139,7 @@ import type {
   PreReview,
   Project,
   ReviewContext,
+  ReadOnlyWorkspace,
   ReviewHome,
   ReviewInboxLanguage,
   User,
@@ -936,13 +937,17 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     async reviewHome() {
       try {
         const body = await get<
-          Partial<Omit<ReviewHome, "projects">> & { projects?: ServerReviewInboxProject[] | null }
+          Partial<Omit<ReviewHome, "projects" | "readOnly">> & {
+            projects?: ServerReviewInboxProject[] | null;
+            read_only?: ReadOnlyWorkspace[] | null;
+          }
         >("/auth/me/review");
         return {
           context: body.context ?? [],
           languages: body.languages ?? [],
           sources: body.sources ?? [],
           projects: (body.projects ?? []).map(inboxProjectFromServer),
+          readOnly: body.read_only ?? [],
         };
       } catch (err) {
         if (err instanceof ApiError && (err.status === 404 || err.status === 405)) return null;

@@ -208,8 +208,8 @@ func (s *Server) maybeProposeTerms(ctx context.Context, projectID, wsSlug string
 
 // planProposals sets the context's proposal job and, while pairs wait for a
 // proposed term and no job runs, why none starts: waiting_quota (with
-// quota_resets_at), waiting_credits or no_ai. The error of a job that failed
-// on the workspace's own provider stays only while pairs wait.
+// quota_resets_at), waiting_credits, no_ai or read_only. The error of a job that
+// failed on the workspace's own provider stays only while pairs wait.
 func (s *Server) planProposals(ctx context.Context, wsID string, proj *platstore.Project, k *planContextDTO) {
 	k.Proposals = s.lastTermProposals(ctx, proj, wsID)
 	if k.Proposals != nil && k.Proposable == 0 {
