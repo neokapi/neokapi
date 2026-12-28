@@ -2091,6 +2091,7 @@ func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 				return nil, noop, nil
 			}
 			memoryPath = sel.Path
+			a.noteFolderStore(cmd, "content memory", folderMemoryFile)
 			break
 		}
 		db, err := a.ProjectDB(CmdContext(cmd), sel.Root)
@@ -2372,20 +2373,24 @@ func ToolAccepts(s *schema.ComponentSchema, cap string) bool {
 //     one. It binds a vocabulary to a region of the context space, and there is
 //     nothing on the wire for it, so it names a store on this machine.
 //  3. The project's own store.
+//  4. Outside a project, the ./terms.db of the folder (folderTermsStore).
 //
 // The zero point resolves the project-wide binding, which is what every caller
 // outside a partitioned flow run wants.
 //
-// Returns the zero selection (with nil error) when there is no project and no
-// flag, so callers fall through to the tool's default (no vocabulary).
+// Returns the zero selection (with nil error) when none of these exists, so
+// callers fall through to the tool's default (no vocabulary).
 func (a *App) ResolveTermsStore(cmd Command, point project.GovernancePoint) (StoreSelection, error) {
 	if sel, ok, err := explicitTermsStore(cmd); ok || err != nil {
 		return sel, err
 	}
 
 	projectPath, err := ResolveProjectPath(cmd)
-	if err != nil || projectPath == "" {
+	if err != nil {
 		return StoreSelection{}, err
+	}
+	if projectPath == "" {
+		return a.folderTermsStore(cmd)
 	}
 	root := filepath.Dir(projectPath)
 
@@ -2397,6 +2402,35 @@ func (a *App) ResolveTermsStore(cmd Command, point project.GovernancePoint) (Sto
 		return StoreSelection{}, fmt.Errorf("load project for terms: %w", lerr)
 	}
 	return termsStoreAt(proj, root, point)
+}
+
+// folderTermsStore returns the ./terms.db of the folder a command runs in: the
+// store `kapi terms import` writes there outside a project. It returns the zero
+// selection when the file does not exist, and for a command with no --termstore
+// flag, which takes no terms store of its own.
+func (a *App) folderTermsStore(cmd Command) (StoreSelection, error) {
+	if cmd == nil || cmd.Flags().Lookup("termstore") == nil {
+		return StoreSelection{}, nil
+	}
+	held, err := storage.Exists(folderTermsFile)
+	if err != nil {
+		return StoreSelection{}, fmt.Errorf("open terms %q: %w", folderTermsFile, err)
+	}
+	if !held {
+		return StoreSelection{}, nil
+	}
+	a.noteFolderStore(cmd, "terms", folderTermsFile)
+	return StoreSelection{Path: folderTermsFile}, nil
+}
+
+// noteFolderStore prints, once in a run and on stderr, that a command uses a
+// store of the folder, which no flag and no kapi.yaml sets.
+func (a *App) noteFolderStore(cmd Command, what, file string) {
+	msg := fmt.Sprintf("Using the %s in ./%s", what, file)
+	if a.Quiet || !a.firstNote(msg) {
+		return
+	}
+	fmt.Fprintln(cmd.ErrOrStderr(), msg)
 }
 
 // termsStoreIn is ResolveTermsStore over a recipe the caller already holds,
@@ -2907,8 +2941,9 @@ func (a *App) stepToolConfigUnder(step flow.FlowStep, cmd Command, rCtx *flow.Re
 // built-in flow given explicit files (`kapi translate messages.json` in a
 // project) resolves them here, so it carries the recipe's tools and terms.
 //
-// Outside a project, `--termstore` gives the run a binding set holding just
-// those terms, so they reach the translate prompt as well as term-check.
+// Outside a project, `--termstore`, or the ./terms.db of the folder, gives the
+// run a binding set holding just those terms, so they reach the translate
+// prompt as well as term-check.
 //
 // inputPath is the file this chain will process; the collection that claims it
 // decides the voice and terms. Empty resolves the project-wide bindings.
@@ -2964,17 +2999,21 @@ func (a *App) resolveRunBindings(inputPath string, cmd ...Command) *ProjectBindi
 		}
 	}
 
-	// No project: honor an explicit --termstore on its own. Outside a project
-	// there are no bindings, but `--termstore` is an explicit request to use
-	// that terminology. The run carries a binding set holding just the terms,
-	// so they reach translate's prompt as well as term-check.
-	if tb, _ := c.Flags().GetString("termstore"); tb == "" {
+	// No project: the run carries a binding set holding just the terms of
+	// --termstore or of the folder, so they reach translate's prompt as well as
+	// term-check. A project that did not load, reported above, gets neither.
+	named, _ := c.Flags().GetString("termstore")
+	if named == "" && (rerr != nil || projectPath != "") {
 		return nil
 	}
 	termRules, err := a.ResolveTermRules(c, a.TargetLang)
 	if err != nil {
 		if !a.Quiet {
-			fmt.Fprintf(c.ErrOrStderr(), "Warning: --termstore: %v\n", err)
+			from := "--termstore"
+			if named == "" {
+				from = "./" + folderTermsFile
+			}
+			fmt.Fprintf(c.ErrOrStderr(), "Warning: %s: %v\n", from, err)
 		}
 		return nil
 	}

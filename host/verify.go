@@ -2552,7 +2552,7 @@ func AddVerifyFlags(cmd Command) {
 	cmd.Flags().String("source-lang", "", "source language (overrides the project's source_language)")
 	AddGateFlag(cmd)
 	cmd.Flags().String("locale", "", "scope terminology and the rule-based checks to a single target locale (e.g. fr)")
-	cmd.Flags().String("termstore", "", "named terms or path to a terms store (defaults to the project terms store)")
+	cmd.Flags().String("termstore", "", TermstoreFlagUsage)
 	cmd.Flags().Bool("json", false, "output the structured result as JSON")
 	cmd.Flags().Bool("ship", false, "also enforce the project's ship gates: fail if any locale's coverage is below its gate (the pre-release bar). Off by default, because target drift is non-blocking; see 'kapi status'.")
 	cmd.Flags().Bool("no-fail", false, "report only: exit 0 even when a gate fails (verdict is in the output/--json). Use inside an assistant fix-loop; omit for CI gating.")

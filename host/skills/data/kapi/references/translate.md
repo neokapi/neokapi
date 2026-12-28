@@ -94,7 +94,7 @@ it back, and treat the task as unfinished until kapi confirms the result:
 ```bash
 kapi merge -i out/*.xliff            # write translations back into the target files + content memory
 kapi check --ship --json                   # in a project: voice + terminology + rule-based checks in one gate
-kapi check ./locales/en.json --target ./locales/fr.json --target-lang fr --termstore <store>   # one-off, no project: name the terms store
+kapi check ./locales/en.json --target ./locales/fr.json --target-lang fr --termstore <store>   # no project: name the terms store (default: ./terms.db, when it exists)
 ```
 
 Each entry of the extract (an XLIFF `<unit>` or `<trans-unit>`, a PO message) has the revision of its

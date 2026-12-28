@@ -647,8 +647,11 @@ described in the
 `kapi terms` has the subcommands `import`, `export`, `lookup`, `search`,
 `occurrences`, `stats`, `expand`, `validate` and `list`. For store operations such as
 `kapi terms import` and `lookup`, select a named store with `--name`. A profile
-binds a store by name with `profiles.<name>.termstore`. For `kapi check`,
-`--termstore` selects the store. The `--terms` option of
+binds a store by name with `profiles.<name>.termstore`. For the commands that
+apply terms, such as `kapi check`, `kapi translate` and `kapi exec term-check`,
+`--termstore` selects the store. Outside a project, `kapi terms` and these
+commands use the `terms.db` of the current folder by default, and the commands
+print that they use it. The `--terms` option of
 `kapi exec dnt-check` lists strings to keep verbatim.
 `kapi terms occurrences` reads the occurrence index in the block cache
 ([the context store and graph](context-store-and-graph.md)).

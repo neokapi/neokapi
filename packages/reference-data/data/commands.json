@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T01:44:31Z",
+  "generatedAt": "2026-12-28T03:00:51Z",
   "commands": [
     {
       "id": "add",
@@ -292,7 +292,7 @@
         },
         {
           "name": "termstore",
-          "usage": "named terms or terms-store path the terminology checks read (defaults to the project terms store)",
+          "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)",
           "type": "string"
         },
         {
@@ -5255,7 +5255,7 @@
         },
         {
           "name": "termstore",
-          "usage": "named terms or path to a terms store (defaults to the project terms store)",
+          "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)",
           "type": "string"
         },
         {
@@ -6601,7 +6601,7 @@
         },
         {
           "name": "termstore",
-          "usage": "named terms or terms-store path the checks read (defaults to the project terms store)",
+          "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)",
           "type": "string"
         },
         {
@@ -8436,7 +8436,7 @@
         },
         {
           "name": "memory",
-          "usage": "named Memory for recycle flow (resolves from KAPI_HOME)",
+          "usage": "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)",
           "type": "string"
         },
         {
@@ -8503,7 +8503,7 @@
         },
         {
           "name": "termstore",
-          "usage": "named terms store for term-lookup/enforce (resolves from KAPI_HOME)",
+          "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)",
           "type": "string"
         },
         {
@@ -8917,7 +8917,7 @@
         },
         {
           "name": "memory",
-          "usage": "named Memory for recycle flow (resolves from KAPI_HOME)",
+          "usage": "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)",
           "type": "string"
         },
         {
@@ -8984,7 +8984,7 @@
         },
         {
           "name": "termstore",
-          "usage": "named terms store for term-lookup/enforce (resolves from KAPI_HOME)",
+          "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)",
           "type": "string"
         },
         {
@@ -10087,7 +10087,7 @@
         },
         {
           "name": "memory",
-          "usage": "named Memory for recycle flow (resolves from KAPI_HOME)",
+          "usage": "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)",
           "type": "string"
         },
         {
@@ -10154,7 +10154,7 @@
         },
         {
           "name": "termstore",
-          "usage": "named terms store for term-lookup/enforce (resolves from KAPI_HOME)",
+          "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)",
           "type": "string"
         },
         {
@@ -10427,7 +10427,7 @@
         },
         {
           "name": "memory",
-          "usage": "named Memory for recycle flow (resolves from KAPI_HOME)",
+          "usage": "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)",
           "type": "string"
         },
         {
@@ -10508,7 +10508,7 @@
         },
         {
           "name": "termstore",
-          "usage": "named terms store for term-lookup/enforce (resolves from KAPI_HOME)",
+          "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)",
           "type": "string"
         },
         {

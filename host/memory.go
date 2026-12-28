@@ -73,7 +73,7 @@ func (a *App) ResolveMemoryStore(cmd Command) (StoreSelection, error) {
 			return StoreSelection{Root: root}, nil
 		}
 	}
-	path, err := resolveResourcePath(cmd, "memory", "memory.db")
+	path, err := resolveResourcePath(cmd, "memory", folderMemoryFile)
 	if err != nil {
 		return StoreSelection{}, err
 	}

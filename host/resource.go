@@ -59,6 +59,13 @@ func resourceFlags(cmd Command) (name string, local bool, file string) {
 	return name, local, file
 }
 
+// The stores `kapi terms` and `kapi memory` keep in the current folder outside a
+// project.
+const (
+	folderTermsFile  = "terms.db"
+	folderMemoryFile = "memory.db"
+)
+
 // resolveResourcePath resolves a resource file path from the --name, --local, and
 // --file flags. The kind parameter is the subdirectory name ("terms", "memory"
 // or "voice") and defaultFilename is the default filename for --local mode

@@ -2126,8 +2126,9 @@ type checkTerms struct {
 	// (SourceLocale), which a command-line run resolves once for the whole
 	// invocation.
 	sourceLocale string
-	// named reports that the invocation names a terms store with --termstore.
-	// The store governs every file, inside a project or outside one.
+	// named reports that the invocation names a terms store with --termstore,
+	// or runs outside a project in a folder with a ./terms.db. The store
+	// governs every file.
 	named bool
 	// canaries holds the voice vocabulary canary outcomes this run has probed
 	// (voiceCanary).
@@ -2138,14 +2139,20 @@ type checkTerms struct {
 }
 
 // newCheckTerms builds the resolver for one run. Outside a project the
-// vocabulary is the terms store the invocation names with --termstore, and with
-// none the resolver answers nil for every file.
+// vocabulary is the terms store the invocation names with --termstore, else the
+// ./terms.db of the folder, and with neither the resolver answers nil for every
+// file.
 func (a *App) newCheckTerms(ctx context.Context, cmd Command) (*checkTerms, error) {
 	named, err := a.namedTermsStore(cmd)
 	if err != nil {
 		return nil, err
 	}
 	projectPath, err := ResolveProjectPath(cmd)
+	if err == nil && projectPath == "" && !named {
+		var sel StoreSelection
+		sel, err = a.folderTermsStore(cmd)
+		named = sel.Bound()
+	}
 	if err != nil || projectPath == "" {
 		return &checkTerms{app: a, cmd: cmd, cache: map[termsAt]terms.Terminology{}, named: named}, err
 	}
@@ -2183,7 +2190,7 @@ func (a *App) namedTermsStore(cmd Command) (bool, error) {
 }
 
 // governs reports whether the resolver has a vocabulary to resolve: a
-// project's, or the store the invocation names.
+// project's, the store the invocation names, or the one of the folder.
 func (t *checkTerms) governs() bool {
 	return t != nil && (t.proj != nil || t.named)
 }
@@ -2292,8 +2299,8 @@ func (a *App) projectTermsAt(ctx context.Context, cmd Command, point project.Gov
 // the rules the terms bound at the file's point give for that language, and the
 // term rules the recipe declares for it, as the ship gate resolves them
 // (gateTermRules), for content in the resolver's source language. Outside a
-// project they are the rules of the store --termstore names, and with none
-// there are none.
+// project they are the rules of the store --termstore names, else of the
+// folder's ./terms.db, and with neither there are none.
 func (t *checkTerms) rulesFor(file, target string) ([]profile.TermRule, error) {
 	if !t.governs() {
 		return nil, nil

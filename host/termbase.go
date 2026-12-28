@@ -59,7 +59,7 @@ func (a *App) ResolveTermsCmdStore(cmd Command) (StoreSelection, error) {
 			return sel, nil
 		}
 	}
-	path, err := resolveResourcePath(cmd, "terms", "terms.db")
+	path, err := resolveResourcePath(cmd, "terms", folderTermsFile)
 	if err != nil {
 		return StoreSelection{}, err
 	}

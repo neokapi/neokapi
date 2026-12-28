@@ -87,12 +87,7 @@ func (a *App) NoteGovernance(cmd Command, rc *project.ResolvedGovernance) {
 		return
 	}
 	msg := rc.Fallback.String()
-	g := a.ensureGovernance()
-	g.mu.Lock()
-	seen := g.noted[msg]
-	g.noted[msg] = true
-	g.mu.Unlock()
-	if seen {
+	if !a.firstNote(msg) {
 		return
 	}
 	var w io.Writer = os.Stderr
@@ -111,12 +106,20 @@ func (a *App) GovernanceNote(rc *project.ResolvedGovernance) string {
 		return ""
 	}
 	msg := rc.Fallback.String()
+	if !a.firstNote(msg) {
+		return ""
+	}
+	return msg
+}
+
+// firstNote reports whether msg is new in this run, and records it.
+func (a *App) firstNote(msg string) bool {
 	g := a.ensureGovernance()
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.noted[msg] {
-		return ""
+		return false
 	}
 	g.noted[msg] = true
-	return msg
+	return true
 }
