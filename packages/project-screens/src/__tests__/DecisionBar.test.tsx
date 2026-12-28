@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vite-plus/test";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ChangesOff } from "@neokapi/ui-primitives";
 import { DecisionBar, type DecisionAction } from "../DecisionBar";
 
 function acts(over: Partial<DecisionAction> = {}) {
@@ -106,6 +107,45 @@ describe("the decision bar", () => {
     // A browser presses a button again for each repeat that is not prevented.
     expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
     expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+  });
+
+  it("takes no act that changes something while changes are off", () => {
+    const { actions, onApprove } = acts();
+    const onEdit = vi.fn();
+    const onLater = vi.fn();
+    render(
+      <ChangesOff reason="The trial has ended">
+        <DecisionBar
+          title="Rename the plans"
+          actions={[
+            ...actions.filter((a) => a.id !== "later"),
+            { id: "why", label: "Refuse", role: "refuse", asksWhy: true, onAct: vi.fn() },
+            {
+              id: "edit",
+              label: "Edit",
+              role: "other",
+              startsChange: true,
+              shortcut: "e",
+              onAct: onEdit,
+            },
+            { id: "later", label: "Later", role: "other", shortcut: "l", onAct: onLater },
+          ]}
+        />
+      </ChangesOff>,
+    );
+    for (const name of [/Approve/, /Reject/, /Refuse/, /Edit/]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute("title", "The trial has ended");
+    }
+    press("a");
+    press("e");
+    expect(onApprove).not.toHaveBeenCalled();
+    expect(onEdit).not.toHaveBeenCalled();
+    // The reader still goes from item to item.
+    press("l");
+    fireEvent.click(screen.getByRole("button", { name: /Later/ }));
+    expect(onLater).toHaveBeenCalledTimes(2);
   });
 
   it("takes no act that is disabled, nor any while one is recorded", () => {

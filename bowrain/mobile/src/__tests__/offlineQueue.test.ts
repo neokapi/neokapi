@@ -301,7 +301,7 @@ describe("the offline decision queue", () => {
    */
   function staleServer(
     held: Record<string, DeckCard["target"]>,
-    opts: { lose?: boolean; confirm?: "applied" | "unchanged" } = {},
+    opts: { lose?: boolean; confirm?: "applied" | "unchanged"; original?: string } = {},
   ) {
     const sent: Sent[] = [];
     let posts = 0;
@@ -324,7 +324,7 @@ describe("the offline decision queue", () => {
                 role: "text",
                 source_runs: [{ text: "Source" }],
                 target_runs: held[blockId] ?? [{ text: "Annen tekst" }],
-                source_revision: "r:aaaaaaaaaaaaaaaa",
+                source_revision: opts.original ?? "r:aaaaaaaaaaaaaaaa",
                 target_revision: `r:held-${blockId}`,
               },
             ],
@@ -414,6 +414,14 @@ describe("the offline decision queue", () => {
       }),
     ]);
     expect(confirms[0].note).toBe("The product says lagre.");
+  });
+
+  it("does not confirm the correction for an original the person has not read", async () => {
+    const runs = [{ text: "Rettet tekst" }];
+    const s = staleServer({ b5: runs }, { original: "r:bbbbbbbbbbbbbbbb" });
+    const result = await correct(5, runs, s);
+    expect(result?.outcome).toBe("stale");
+    expect(s.sent).toHaveLength(1);
   });
 
   it("does not confirm the same words with a placeholder that differs", async () => {

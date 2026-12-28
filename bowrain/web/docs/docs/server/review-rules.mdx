@@ -63,7 +63,8 @@ hide a language that is not ready:
 While Bowrain checks translations again, the server's manifest keeps the last finished
 result for up to a day. A language with a failing check is taken out at once, except
 when the only failing texts are the same as their original: visitors read the same words
-either way. `"not_governed": ["terms"]` marks a language without terms.
+either way. `"not_governed": ["terms"]` marks a language where your terms have neither a
+word to use nor a word to avoid.
 
 ## Approving your own work {#machine-authorship}
 
@@ -90,6 +91,18 @@ made in a repository.
 It approves a translation when no check fails and its voice score meets the bar you set.
 The score is for the words as they are now, against the voice that applies there. In a
 workspace that blocks self-approval, the texts you wrote yourself are left out.
+
+A translation is also left out when [its original has changed](#original-changed). You
+see how many there are under **Original changed since**.
+
+## When the original has changed {#original-changed}
+
+A translation that was made for an earlier original stays until there is a new draft. It
+can still be right, for example when somebody corrected a typo.
+
+To approve it, open it and read both texts. Your approval is for the original on your
+screen. When somebody changes the original while you read, nothing is approved, and you
+see the new original.
 
 ## Check the original first {#source-review-the-first-worklist}
 

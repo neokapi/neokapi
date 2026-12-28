@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T12:40:14Z",
+  "generatedAt": "2026-12-28T15:13:57Z",
   "commands": [
     {
       "id": "add",
@@ -9119,12 +9119,18 @@
       ],
       "use": "status",
       "short": "Show how ready the project's content is against its gates",
-      "long": "Show how far the project's content has progressed and whether it clears the\nproject's gates: a derived dashboard, like git status. The status is\nrecomputed from the working tree on every run; nothing is tracked as state.\n\nA project with target languages also gets per-language coverage: for each\ntarget locale, how much of the content is translated and whether it clears\nits ship gate. A locale that is behind is reported as pending rather than as\nan error, because target-language drift is normal, expected work.\n\nThis is the informational counterpart to 'kapi check --ship' (the quality\ngate), and it never fails.\n\nText output lists the first 50 rows of the grid and of the --review worklist,\nand counts the rest. --all lists every row; --json always includes every row.",
+      "long": "Show how far the project's content has progressed and whether it clears the\nproject's gates: a derived dashboard, like git status. The status is\nrecomputed from the working tree on every run; nothing is tracked as state.\n\nA project with target languages also gets per-language coverage: for each\ntarget locale, how much of the content is translated and whether it clears\nits ship gate. A locale that is behind is reported as pending rather than as\nan error, because target-language drift is normal, expected work.\n\nThis is the informational counterpart to 'kapi check --ship' (the quality\ngate), and it never fails.\n\nWith --review --earlier-original, it lists the approved translations that were\nmade for an earlier version of the original, so that you can reject the ones\nthat no longer fit.\n\nText output lists the first 50 rows of the grid and of the --review worklist,\nand counts the rest. --all lists every row; --json always includes every row.",
       "groupID": "work",
       "flags": [
         {
           "name": "all",
           "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "earlier-original",
+          "usage": "with --review, list the approved translations that were made for an earlier version of the original, each beside both originals, instead of the blocks awaiting review",
           "default": "false",
           "type": "bool"
         },

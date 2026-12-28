@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   Button,
+  ChangeButton,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -32,6 +33,7 @@ function reasons(r: ApprovePassingResult): { name: string; count: number }[] {
     { name: t("Terms not checked yet"), count: r.skipped_terms_not_checked },
     { name: t("Below the voice score"), count: r.skipped_below_voice_bar },
     { name: t("Voice not checked yet"), count: r.skipped_voice_not_checked ?? 0 },
+    { name: t("Original changed since"), count: r.skipped_original_changed ?? 0 },
     { name: t("Written by you"), count: r.skipped_self_authored },
   ].filter((x) => x.count > 0);
 }
@@ -69,7 +71,7 @@ export function ApprovePassing({ projectId, scope, onApproved }: ApprovePassingP
   const error = approve.error ?? preview.error;
   return (
     <>
-      <Button
+      <ChangeButton
         size="sm"
         variant="outline"
         data-slot="review-approve-passing"
@@ -79,7 +81,7 @@ export function ApprovePassing({ projectId, scope, onApproved }: ApprovePassingP
         }}
       >
         Approve all that pass
-      </Button>
+      </ChangeButton>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
           <DialogHeader>

@@ -3,6 +3,7 @@
 package host
 
 import (
+	"bytes"
 	"maps"
 	"os"
 	"path/filepath"
@@ -209,6 +210,9 @@ func TestConverge_ApprovedTextsAreNotCountedAsWaiting(t *testing.T) {
 		out, events := runConverge(t, a, cmd, recipe)
 		require.False(t, out.Converged, "nb waits for a person")
 		assert.Equal(t, 1, out.WaitingForReview, "%s run: the new text", run)
+		var text bytes.Buffer
+		require.NoError(t, out.FormatText(&text))
+		assert.Contains(t, text.String(), "1 translation(s) are ready and not in the language files. `kapi merge` writes them to the files without an approval.")
 		for _, ev := range events {
 			if ev.Type == convergence.EventPassDone {
 				assert.Equal(t, 1, ev.WaitingForReview, "%s run, pass %d", run, ev.Pass)

@@ -23,6 +23,7 @@ import {
   revisionsOf,
   withdrawSet,
   type BowrainClient,
+  type ChangeOutcome,
   type ContainerUnit,
   type DeckCard,
   type DeckCopy,
@@ -88,6 +89,8 @@ export interface DecisionResult {
   /** The revision it left on each copy the card stood for, by block. */
   copyRevisions?: Record<string, string>;
   message?: string;
+  /** For stale: it is the original that moved, and not the translation. */
+  originalMoved?: boolean;
 }
 
 export interface WithdrawVars {
@@ -104,6 +107,8 @@ export interface DecisionNotice {
   kind: "stale" | "partial" | "held" | "self_reviewed" | "refused";
   card: DeckCard;
   message?: string;
+  /** For stale: it is the original that moved, and not the translation. */
+  originalMoved?: boolean;
   /** The decision as the person made it, with the words of a correction. */
   vars?: DecisionVars;
 }
@@ -148,6 +153,19 @@ export function clearDecisions(qc: QueryClient): void {
   qc.setQueryData<DecisionNotice[]>(NOTICES_KEY, []);
 }
 
+/** What became of a decision on a text that moved after the card was read. */
+function staleResult(
+  v: DecisionVars,
+  outcome: Extract<ChangeOutcome, { status: "stale" }>,
+): DecisionResult {
+  return {
+    id: v.id,
+    outcome: "stale",
+    message: errorText(outcome.op.error),
+    ...(outcome.field === "basis" && { originalMoved: true }),
+  };
+}
+
 /** Send one decision as its change set and read the result. */
 export async function sendDecision(c: BowrainClient, v: DecisionVars): Promise<DecisionResult> {
   let set;
@@ -177,7 +195,7 @@ export async function sendDecision(c: BowrainClient, v: DecisionVars): Promise<D
         const confirmed = await confirmStanding(c, v);
         if (confirmed) return confirmed;
       }
-      return { id: v.id, outcome: "stale", message: errorText(outcome.op.error) };
+      return staleResult(v, outcome);
     case "refused":
       return { id: v.id, outcome: "refused", message: errorText(outcome.error) };
   }
@@ -190,8 +208,10 @@ export async function sendDecision(c: BowrainClient, v: DecisionVars): Promise<D
  * the person's approval, with their reasons and note, is sent for each block
  * whose translation is the correction's content run for run, at the revision
  * the server holds. A block whose content differs (a code, a plural, other
- * words) is left for the person to look at. Undefined when no block matches:
- * the text changed, and the card comes back to the deck.
+ * words) is left for the person to look at, and so is one whose original is
+ * another one now: they approve a translation for the original they read.
+ * Undefined when no block matches: the text changed, and the card comes back to
+ * the deck.
  */
 async function confirmStanding(
   c: BowrainClient,
@@ -203,7 +223,7 @@ async function confirmStanding(
   for (const d of decidedOf(v.card)) {
     const container = await c.reviewContainer(v.scope, d.blockId, v.card.locale);
     const unit = container.units.find((u) => u.blockId === d.blockId);
-    if (unit && sameContent(runs, unit.target)) {
+    if (unit && sameContent(runs, unit.target) && readOriginal(v.card, d, unit)) {
       matched.push({
         ...d,
         targetRevision: unit.targetRevision,
@@ -235,10 +255,17 @@ async function confirmStanding(
     case "self_reviewed":
       return { id: v.id, outcome: "self_reviewed", message: errorText(confirmed.error) };
     case "stale":
-      return { id: v.id, outcome: "stale", message: errorText(confirmed.op.error) };
+      return staleResult(v, confirmed);
     case "refused":
       return { id: v.id, outcome: "refused", message: errorText(confirmed.error) };
   }
+}
+
+/** Whether the original of a block is still the one the person read on the card. */
+function readOriginal(card: DeckCard, d: Decided, now: ContainerUnit): boolean {
+  return d.sourceRevision
+    ? d.sourceRevision === now.sourceRevision
+    : sameContent(card.source, now.source);
 }
 
 /** The texts a refused correction was for, as they stand now. */
@@ -367,6 +394,7 @@ export function registerDecisionDefaults(qc: QueryClient): void {
           kind: res.outcome,
           card: v.card,
           message: res.message,
+          ...(res.originalMoved && { originalMoved: true }),
           vars: v,
         });
       }

@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  ChangeButton,
   Card,
   Input,
   Label,
@@ -539,9 +540,9 @@ export function VoiceProfileEditor({ profile, onSave, onCancel }: VoiceProfileEd
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={handleSubmit} disabled={!name.trim() || !minScore.valid}>
+        <ChangeButton onClick={handleSubmit} disabled={!name.trim() || !minScore.valid}>
           {profile ? "Save Changes" : "Create Profile"}
-        </Button>
+        </ChangeButton>
       </div>
     </div>
   );

@@ -187,6 +187,10 @@ Storybook shows them under **Patterns/Loading**.
   their own. Three sections in view at once is the ceiling; the rest scroll.
 - A page has one `default` button, the act it exists for. Row actions are
   `outline` or `ghost`. See [judgement-colours.md](judgement-colours.md).
+- A button that starts a change is a `ChangeButton`, and such a menu item is a
+  `ChangeMenuItem`. Both are off while the app turns changes off, for example in
+  a read-only workspace, and the reason is their title. A button that reads,
+  exports or removes access stays a `Button`.
 - Emphasis comes from weight and colour, not from more words. The primary
   line is body weight in the foreground colour; everything else on the row is
   the caption step in the muted colour.

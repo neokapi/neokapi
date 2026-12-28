@@ -11,7 +11,7 @@ import {
   type StoppedDrafting,
 } from "@neokapi/ui";
 import type { PausedWork } from "@neokapi/project-screens";
-import { Button, LocaleLabel, uiLocaleTag } from "@neokapi/ui-primitives";
+import { Button, ChangeButton, LocaleLabel, uiLocaleTag } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   convergenceStreamQueryOptions,
@@ -113,9 +113,14 @@ export function TryAgain({ ws, projectId, stream }: ScreensScope) {
           {t("That did not go through")}
         </span>
       )}
-      <Button size="sm" variant="outline" disabled={again.isPending} onClick={() => again.mutate()}>
+      <ChangeButton
+        size="sm"
+        variant="outline"
+        disabled={again.isPending}
+        onClick={() => again.mutate()}
+      >
         {t("Try again")}
-      </Button>
+      </ChangeButton>
     </span>
   );
 }
@@ -141,14 +146,14 @@ function OlderPromptChoice({ ws, projectId, stream }: ScreensScope) {
           {t("That did not go through")}
         </span>
       )}
-      <Button
+      <ChangeButton
         size="sm"
         variant="outline"
         disabled={decide.isPending}
         onClick={() => decide.mutate("again")}
       >
         {t("Translate again")}
-      </Button>
+      </ChangeButton>
       <Button
         size="sm"
         variant="ghost"
@@ -403,7 +408,7 @@ export function DraftingLine({
         count > 0 &&
         !waitsByItself(held) &&
         !asked && (
-          <Button
+          <ChangeButton
             data-slot="run-now"
             size="sm"
             variant="outline"
@@ -412,7 +417,7 @@ export function DraftingLine({
             onClick={runNow.ask}
           >
             {t("Run now")}
-          </Button>
+          </ChangeButton>
         )}
       {runNow.dialog}
     </>

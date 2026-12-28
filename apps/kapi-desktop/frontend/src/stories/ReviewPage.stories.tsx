@@ -500,6 +500,33 @@ export const StaleOnSave: Story = {
   play: edit,
 };
 
+/**
+ * A translation that passes, and was made for an earlier original. It is
+ * approved on its own, beside the original of now.
+ */
+const EARLIER = QUEUE.map((it) => (it.key === "hero.title" ? { ...it, stale: true } : it));
+
+export const EarlierOriginal: Story = {
+  name: "A translation of an earlier original",
+  args: {
+    tabID: "storybook",
+    kind: "translation",
+    items: EARLIER.map(listedRow),
+    loadUnit,
+    changes: queueChanges(EARLIER),
+  },
+  play: async ({ canvasElement }) => {
+    const all = await waitFor(() => {
+      const el = canvasElement.querySelector<HTMLButtonElement>(
+        "[data-slot='review-approve-passing']",
+      );
+      if (!el || el.disabled) throw new Error("the list has not been read yet");
+      return el;
+    });
+    all.click();
+  },
+};
+
 /** The unit's recorded changes, open under its provenance. */
 export const RecordedChanges: Story = {
   name: "Recorded changes",

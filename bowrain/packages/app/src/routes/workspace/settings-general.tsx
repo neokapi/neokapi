@@ -8,6 +8,7 @@ import {
   useAnalytics,
   AnalyticsEvents,
   Button,
+  ChangeButton,
   Card,
   CardContent,
   ErrorNotice,
@@ -140,9 +141,9 @@ function IdentityCard({ editable }: { editable: boolean }) {
               Reset
             </Button>
           )}
-          <Button onClick={handleSave} disabled={!canSave}>
+          <ChangeButton onClick={handleSave} disabled={!canSave}>
             {saving ? "Saving…" : "Save changes"}
-          </Button>
+          </ChangeButton>
         </div>
       </CardContent>
     </Card>

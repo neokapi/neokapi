@@ -455,7 +455,9 @@
                   "codes_changed",
                   "structure_lost",
                   "bad_position",
-                  "overlap"
+                  "overlap",
+                  "earlier_original",
+                  "newer_edition"
                 ]
               },
               "field": {
@@ -668,7 +670,9 @@
             "codes_changed",
             "structure_lost",
             "bad_position",
-            "overlap"
+            "overlap",
+            "earlier_original",
+            "newer_edition"
           ]
         },
         "field": {

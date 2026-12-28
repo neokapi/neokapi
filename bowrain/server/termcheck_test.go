@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
@@ -263,11 +264,10 @@ func TestResolveTermGateNoTerms_NotGoverned(t *testing.T) {
 	assert.Equal(t, localeByCode(t, withoutGate.LocaleStats, "fr"), fr, "gate vs nil-gate derive identically")
 }
 
-// TestTermGate_GovernsPerLocale pins terminology governance to the locale. A
-// workspace holding terms governs only the languages a concept answers for
-// (terms.RuleForConcept), so a target in any other language is not
-// governed, however much the workspace holds. A do-not-translate concept
-// answers for every language.
+// TestTermGate_GovernsPerLocale pins terminology governance to the locale. The terms
+// of a workspace govern only the languages that a concept has a rule for: a term to
+// use, or a word to avoid. A target in any other language is not governed, however
+// many terms there are. A do-not-translate concept is a rule for every language.
 func TestTermGate_GovernsPerLocale(t *testing.T) {
 	ctx := context.Background()
 	tb := terms.NewInMemoryStore()
@@ -290,16 +290,19 @@ func TestTermGate_GovernsPerLocale(t *testing.T) {
 	gate := testTermGate(t, tb, "per-locale")
 
 	assert.True(t, gate.termsGoverned("", "fr"), "a concept with a fr rendering governs fr")
-	assert.False(t, gate.termsGoverned("", "ja"), "a forbidden term alone gives ja no term to use")
+	assert.True(t, gate.termsGoverned("", "ja"), "a word to avoid governs ja without a term to use")
+	assert.False(t, gate.termsGoverned("", "de"), "no concept has a rule for de")
 	assert.Equal(t, platstore.TermComplianceViolation,
 		gate.compliance(ctx, mkFrBlock("Open the app", "Ouvrir le truc"), "", "fr"),
 		"the fr target omits the mandated rendering")
 	jaBlock := &model.Block{Translatable: true}
 	jaBlock.SetSourceText("Use it")
 	jaBlock.SetTargetText("ja", "utiliser")
-	assert.Equal(t, platstore.TermComplianceNotGoverned,
-		gate.compliance(ctx, jaBlock, "", "ja"),
-		"a language no concept answers for is not governed, even over a term marked forbidden in it")
+	jaBlock.SetTargetText("de", "utiliser")
+	assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, jaBlock, "", "ja"),
+		"the ja target has a word to avoid")
+	assert.Equal(t, platstore.TermComplianceNotGoverned, gate.compliance(ctx, jaBlock, "", "de"),
+		"the word is forbidden in ja only")
 
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID:             "c-kapi",
@@ -308,7 +311,7 @@ func TestTermGate_GovernsPerLocale(t *testing.T) {
 		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
 	gate = testTermGate(t, tb, "per-locale-dnt")
-	assert.True(t, gate.termsGoverned("", "ja"), "a do-not-translate concept governs every language")
+	assert.True(t, gate.termsGoverned("", "de"), "a do-not-translate concept governs every language")
 
 	kept := &model.Block{Translatable: true}
 	kept.SetSourceText("Open kapi")
@@ -436,8 +439,47 @@ func TestResolveTermGate_RecipeTermRules(t *testing.T) {
 	assert.Zero(t, fr.NotGovernedBlocks)
 }
 
-// A concept that has a term to use in a language governs the regions of that
-// language, so a word to avoid in fr applies to a translation into fr-CA.
+// Terms govern a language in Bowrain exactly where they do in kapi: where a rule
+// requires a term, or where a word to avoid is recorded in the language or in the one
+// beneath it. `kapi check` and the ship state then agree on what was checked.
+func TestConceptsGovern_AgreesWithKapi(t *testing.T) {
+	term := func(text string, loc model.LocaleID, status model.TermStatus) termtypes.Term {
+		return termtypes.Term{Text: text, Locale: loc, Status: status}
+	}
+	cart, panier := term("cart", "en", model.TermPreferred), term("panier", "fr", model.TermPreferred)
+	for name, x := range map[string]struct {
+		concept termtypes.Concept
+		target  model.LocaleID
+		governs bool
+	}{
+		"a term to use":                      {termtypes.Concept{Terms: []termtypes.Term{cart, panier}}, "fr", true},
+		"a term to use, another language":    {termtypes.Concept{Terms: []termtypes.Term{cart, panier}}, "de", false},
+		"a term to use, in a region":         {termtypes.Concept{Terms: []termtypes.Term{cart, panier}}, "fr-CA", false},
+		"only a forbidden term":              {termtypes.Concept{Terms: []termtypes.Term{cart, term("chariot", "fr", model.TermForbidden)}}, "fr", true},
+		"only a forbidden term, in a region": {termtypes.Concept{Terms: []termtypes.Term{cart, term("chariot", "fr", model.TermForbidden)}}, "fr-CA", true},
+		"only a retired term":                {termtypes.Concept{Terms: []termtypes.Term{cart, term("chariot", "fr", model.TermDeprecated)}}, "fr", true},
+		"only a competitor's name":           {termtypes.Concept{Terms: []termtypes.Term{cart, {Text: "Panio", Locale: "fr", Status: model.TermApproved, CompetitorTerm: true}}}, "fr", true},
+		"a forbidden term, no original":      {termtypes.Concept{Terms: []termtypes.Term{term("chariot", "fr", model.TermForbidden)}}, "fr", true},
+		"a word to avoid in the original":    {termtypes.Concept{Terms: []termtypes.Term{term("basket", "en", model.TermForbidden)}}, "fr", false},
+		"a term nobody confirmed":            {termtypes.Concept{Terms: []termtypes.Term{cart, term("panier", "fr", model.TermProposed)}}, "fr", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x.concept.ID, x.concept.Source = "cart", termtypes.TermSourceTerminology
+			concepts := []termtypes.Concept{x.concept}
+			tb := terms.NewInMemoryStore()
+			require.NoError(t, tb.AddConcept(t.Context(), x.concept))
+			words, err := coretools.NewAvoidedWords(t.Context(), tb, "en", x.target)
+			require.NoError(t, err)
+			kapi := len(terms.RulesFromConcepts(concepts, "en", x.target)) > 0 || words != nil
+
+			assert.Equal(t, x.governs, kapi, "kapi")
+			assert.Equal(t, x.governs, conceptsGovern(concepts, "en", x.target), "Bowrain")
+		})
+	}
+}
+
+// A word to avoid in a language governs the regions of that language, so one in fr
+// applies to a translation into fr-CA.
 func TestTermGate_GovernsTheRegionsOfALanguage(t *testing.T) {
 	ctx := t.Context()
 	tb := terms.NewInMemoryStore()

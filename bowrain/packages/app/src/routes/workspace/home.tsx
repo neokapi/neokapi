@@ -26,6 +26,7 @@ import {
 import { NeedsYou } from "@neokapi/project-screens";
 import {
   Button,
+  ChangeButton,
   EmptyState,
   ErrorNotice,
   PageContainer,
@@ -260,10 +261,10 @@ export function WorkspaceHomeRoute() {
         actions={
           // The server lets every member but a viewer create one.
           activeWorkspace.role !== "viewer" && (
-            <Button size="sm" data-testid="new-project-btn" onClick={() => setCreating(true)}>
+            <ChangeButton size="sm" data-testid="new-project-btn" onClick={() => setCreating(true)}>
               <Plus />
               {t("New project")}
-            </Button>
+            </ChangeButton>
           )
         }
       >
@@ -346,11 +347,11 @@ export function ProjectHomeRoute() {
           <EmptyState
             title={t("No documents yet")}
             action={
-              <Button asChild size="sm" variant="outline">
+              <ChangeButton asChild size="sm" variant="outline">
                 <Link to="/$workspace/content" params={{ workspace: ws }} search={search}>
                   {t("Add documents")}
                 </Link>
-              </Button>
+              </ChangeButton>
             }
           />
         )

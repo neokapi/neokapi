@@ -16,6 +16,7 @@ import {
 } from "@neokapi/ui";
 import {
   Button,
+  ChangeButton,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -176,9 +177,9 @@ function Choices({ question, onLater }: { question: Question; onLater: () => voi
       <Button variant="ghost" size="sm" onClick={onLater}>
         {t("Later")}
       </Button>
-      <Button size="sm" disabled={!ready || start.isPending} onClick={() => start.mutate()}>
+      <ChangeButton size="sm" disabled={!ready || start.isPending} onClick={() => start.mutate()}>
         {t("Translate now")}
-      </Button>
+      </ChangeButton>
     </>
   );
 }
@@ -243,7 +244,7 @@ export function TranslateFirstImport({
   const question = useFirstImportQuestion(scope, open, () => setOpen(false));
   return (
     <>
-      <Button
+      <ChangeButton
         size={size}
         variant="outline"
         data-slot="translate-first-import"
@@ -253,7 +254,7 @@ export function TranslateFirstImport({
         }}
       >
         {t("Translate now")}
-      </Button>
+      </ChangeButton>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-[440px]" aria-describedby={undefined}>
           <DialogHeader>

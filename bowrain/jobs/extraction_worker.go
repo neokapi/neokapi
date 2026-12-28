@@ -66,6 +66,9 @@ type ExtractionWorkerDeps struct {
 	// failure reaches the people waiting on it rather than only the job row.
 	// Optional; nil records the failure and summons nobody.
 	EventBus platev.EventBus
+	// Outage records a suspected AI outage when an extraction fails on the
+	// platform's AI account. Optional; nil records nothing.
+	Outage *AIOutageStore
 	// MaxJobAttempts bounds transient-failure retries before a job is failed.
 	// Zero uses defaultMaxJobAttempts.
 	MaxJobAttempts int
@@ -254,6 +257,7 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 				return nil
 			}
 			// Retry budget exhausted: RetryOrFail marked the job failed.
+			suspectOutageOfTermWork(ctx, deps.Outage, jobID, err)
 			emitExtractionLog(deps, job.StepID, "error",
 				"Extraction failed after retries: "+err.Error(),
 				map[string]string{"item": job.ItemName})
@@ -280,6 +284,7 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 			slog.Info("extraction lease lost; leaving fresh owner's run untouched", "job_id", jobID)
 			return nil
 		}
+		suspectOutageOfTermWork(ctx, deps.Outage, jobID, err)
 		if errors.Is(err, resilience.ErrReadOnly) {
 			// The workspace's own state, which its pages show: no failure to
 			// report, and nobody is told about each file.

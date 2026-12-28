@@ -735,7 +735,7 @@
               },
               "basis": {
                 "type": "string",
-                "description": "the revision of the authoritative edition you read beside the edition you decide on; under require_basis a decision is rejected when it moved",
+                "description": "the revision of the authoritative edition you read beside the edition you decide on; under require_basis a decision is rejected when it moved, and an approval of an edition made for an earlier authoritative edition is rejected without it",
                 "pattern": "^r:[0-9a-f]{16}$"
               },
               "outcome": {

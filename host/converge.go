@@ -482,6 +482,9 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 	} else {
 		fmt.Fprintln(w, o.notUpToDateLine())
 	}
+	if o.WaitingForReview > 0 {
+		fmt.Fprintf(w, "%d translation(s) are ready and not in the language files. `kapi merge` writes them to the files without an approval.\n", o.WaitingForReview)
+	}
 	if o.MaterializedFiles > 0 {
 		fmt.Fprintf(w, "Materialized %d target file(s) from the project store.\n", o.MaterializedFiles)
 	}

@@ -506,8 +506,8 @@ Several people can edit a concept (`PATCH …/concepts/:cid`) or a voice profile
 
 | Route | What it does |
 | --- | --- |
-| `POST …/:id/review/approve-passing` | Approve every translation that passes the checks, the terms and the voice bar. `"dry_run": true` returns the counts and approves nothing |
-| `POST …/:id/blocks/:ref/bulk-review` | Record one decision on the translations of chosen blocks |
+| `POST …/:id/review/approve-passing` | Approve every translation that passes the checks, the terms and the voice bar. `"dry_run": true` returns the counts and approves nothing. A translation whose original has changed since it was made is left out, and counted in `skipped_original_changed` |
+| `POST …/:id/blocks/:ref/bulk-review` | Record one decision on the translations of chosen blocks. `source_revisions` has, by block id, the revision of the original that the person read. A block whose original has changed is left out, with the reason in its result, and the decision applies to the others |
 | `POST …/:id/context/redraft` | Queue a new draft of one block in one language |
 | `GET …/drafting` | List the streams whose AI drafting is paused, each with the reason. `first_import` has the number of `files` and `languages`, and `may_translate` when the caller can start it |
 | `GET …/feed` | The activity in every project you may view, or in `?project_id=` |

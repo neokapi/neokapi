@@ -234,7 +234,7 @@ ignores it. The clients are:
 | Client | How it renders the model |
 | --- | --- |
 | Kapi Desktop ([Kapi Desktop](kapi-desktop.md)) | the queue's detail pane: the five shared cards over the model, and the document view opening at the block with review state drawn as marks |
-| `kapi status --review` ([the kapi CLI](kapi-cli.md)) | the queue as a table, `--lang` narrowing it to one or more languages, and as JSON with `--json` |
+| `kapi status --review` ([the kapi CLI](kapi-cli.md)) | the queue as a table, `--lang` narrowing it to one or more languages, and as JSON with `--json`; `--earlier-original` lists the approved translations made for an earlier original instead, each beside both originals |
 | MCP `review_block` ([Agent surfaces: MCP and skills](agent-surfaces.md)) | the whole model, with the reference and revision of the edition under review, as the read step before a pre-review sent through `apply_edits`; `review_queue` lists the queue with its per-language counts and each row's reference |
 | A review surface over the REST editor | the queue as a list with the focused block beside it, drawn in its document with the findings anchored on the target and the verdicts above it, then the cards whose layers have content; a card deck opens a block's container (`GET …/blocks/:ref/:bid/container`) laid out by role, where the reviewer decides its waiting units in place |
 

@@ -385,6 +385,15 @@ func (r *applyRun) route(ctx context.Context) error {
 // or the home cannot carry.
 func (r *applyRun) plan(ctx context.Context, p *docPlan) {
 	slices.Sort(p.ops)
+	approvals := 0
+	for _, i := range p.ops {
+		if d, ok := r.set.Ops[i].Body.(*Decide); ok && d.Outcome == OutcomeEstablish {
+			approvals++
+		}
+	}
+	if approvals > 0 && r.s.states != nil {
+		p.states = r.s.states.Document(ctx, p.info, approvals)
+	}
 	for _, i := range p.ops {
 		op := r.set.Ops[i]
 		if r.res.Ops[i].Status == OpRefused {

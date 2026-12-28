@@ -1,6 +1,14 @@
 import { useCallback, useState, type DragEvent } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { Button, Card, CardContent, PageContainer, PageHeader, cn } from "@neokapi/ui-primitives";
+import {
+  Card,
+  CardContent,
+  ChangeButton,
+  PageContainer,
+  PageHeader,
+  cn,
+  useChangesOff,
+} from "@neokapi/ui-primitives";
 import { FolderOpen, Plus, Sparkles, Upload, UserPlus } from "../components/icons";
 import { StarterPromptCard } from "../components/StarterPromptCard";
 
@@ -30,15 +38,16 @@ export function FirstRun({
   onInviteTeam,
 }: FirstRunProps) {
   const [dragActive, setDragActive] = useState(false);
+  const off = useChangesOff();
 
   const handleDrop = useCallback(
     (e: DragEvent<HTMLDivElement>) => {
       e.preventDefault();
       setDragActive(false);
       const files = Array.from(e.dataTransfer?.files ?? []);
-      if (files.length > 0) onDropFiles(files);
+      if (files.length > 0 && off === undefined) onDropFiles(files);
     },
-    [onDropFiles],
+    [onDropFiles, off],
   );
 
   return (
@@ -62,8 +71,10 @@ export function FirstRun({
               <button
                 type="button"
                 onClick={onScanVoice}
+                disabled={off !== undefined}
+                title={off}
                 data-testid="onboarding-scan-brand"
-                className="cursor-pointer border-none bg-transparent p-0 font-medium text-foreground underline underline-offset-2 hover:text-primary"
+                className="cursor-pointer border-none bg-transparent p-0 font-medium text-foreground underline underline-offset-2 enabled:hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Run the hosted context scan
               </button>{" "}
@@ -89,9 +100,10 @@ export function FirstRun({
             </p>
             <div
               data-testid="onboarding-dropzone"
+              title={off}
               onDragOver={(e) => {
                 e.preventDefault();
-                setDragActive(true);
+                setDragActive(off === undefined);
               }}
               onDragLeave={() => setDragActive(false)}
               onDrop={handleDrop}
@@ -100,6 +112,7 @@ export function FirstRun({
                 dragActive
                   ? "border-primary bg-primary/5 text-foreground"
                   : "border-border text-muted-foreground",
+                off !== undefined && "opacity-50",
               )}
             >
               <Upload className="mx-auto mb-1.5 h-4 w-4" />
@@ -115,10 +128,10 @@ export function FirstRun({
               )}
             </div>
             <div className="mt-auto">
-              <Button onClick={onStartCreate} data-testid="onboarding-create-btn">
+              <ChangeButton onClick={onStartCreate} data-testid="onboarding-create-btn">
                 <Plus className="mr-1.5 h-4 w-4" />
                 Create project
-              </Button>
+              </ChangeButton>
             </div>
           </CardContent>
         </Card>
@@ -137,14 +150,14 @@ export function FirstRun({
             </p>
             {onInviteTeam && (
               <div className="mt-auto">
-                <Button
+                <ChangeButton
                   variant="outline"
                   onClick={onInviteTeam}
                   data-testid="onboarding-invite-btn"
                 >
                   <UserPlus className="mr-1.5 h-4 w-4" />
                   Invite members
-                </Button>
+                </ChangeButton>
               </div>
             )}
           </CardContent>
@@ -157,7 +170,9 @@ export function FirstRun({
           <button
             type="button"
             onClick={onCreateSampleProject}
-            className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+            disabled={off !== undefined}
+            title={off}
+            className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors enabled:hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Sparkles className="w-3 h-3" />
             Or try a sample project to explore Bowrain

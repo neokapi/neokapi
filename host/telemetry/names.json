@@ -283,6 +283,7 @@
     "downgrade-identical-best-matches",
     "drop",
     "dry-run",
+    "earlier-original",
     "emit",
     "encoding",
     "engine",

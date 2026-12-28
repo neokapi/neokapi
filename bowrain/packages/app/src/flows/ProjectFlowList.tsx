@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import {
   Button,
+  ChangeButton,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -55,10 +56,10 @@ export function ProjectFlowList({
         title="Flows"
         subtitle="A flow runs on the server over content from any connector. Rules pick a flow to run."
         actions={
-          <Button size="sm" data-testid="new-flow-btn" onClick={() => setCreating(true)}>
+          <ChangeButton size="sm" data-testid="new-flow-btn" onClick={() => setCreating(true)}>
             <Plus size={12} />
             New flow
-          </Button>
+          </ChangeButton>
         }
       />
 

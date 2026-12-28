@@ -111,7 +111,8 @@ func (c Code) HTTPStatus() int {
 	}
 }
 
-// Subcode narrows a guard refusal.
+// Subcode narrows a guard refusal, and the refusal as stale of an approval of
+// a derived edition that was made for an earlier authoritative one.
 type Subcode string
 
 const (
@@ -127,6 +128,14 @@ const (
 	// SubcodeOverlap: two edits of one operation overlap, or a position names
 	// text an earlier operation of the change set changed in the same edition.
 	SubcodeOverlap Subcode = "overlap"
+	// SubcodeEarlierOriginal: the edition was made for an earlier authoritative
+	// edition, and the approval does not give the current one as its basis. The
+	// result has the current one. Read both, and send its revision as basis.
+	SubcodeEarlierOriginal Subcode = "earlier_original"
+	// SubcodeNewerEdition: the edition was made for an earlier authoritative
+	// edition, and the document does not have the newer one yet. Write that one
+	// first, and decide on it.
+	SubcodeNewerEdition Subcode = "newer_edition"
 )
 
 // Error is a refusal. Code is always set; the other fields carry what the code

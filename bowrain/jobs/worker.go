@@ -672,7 +672,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 				return d
 			}
 			// Deferral budget exhausted: DeferJob marked the job failed.
-			suspectOutage(ctx, deps, job, class, err)
+			suspectOutage(ctx, deps.Outage, job.ID, class, err)
 			emitLog(deps, job.StepID, "error",
 				d.dependency+" did not recover; giving up on this job.",
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale, "dependency": d.dependency})
@@ -694,7 +694,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 				return &transientError{err: err}
 			}
 			// Retry budget exhausted: RetryOrFail marked the job failed.
-			suspectOutage(ctx, deps, job, class, err)
+			suspectOutage(ctx, deps.Outage, job.ID, class, err)
 			emitLog(deps, job.StepID, "error",
 				"Translation failed after retries: "+err.Error(),
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
@@ -710,7 +710,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 				"job_id", jobID)
 			return nil
 		}
-		suspectOutage(ctx, deps, job, class, err)
+		suspectOutage(ctx, deps.Outage, job.ID, class, err)
 		if class == resilience.FailureNeedsCredits {
 			emitLog(deps, job.StepID, "warn", resilience.ReasonNeedsCredits,
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
@@ -755,13 +755,23 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 // called only once the retries and deferrals are spent, and it opens nothing
 // itself: one job is one tenant's request, and only the probe the service
 // refuses the same way opens the outage (see AIOutageStore).
-func suspectOutage(ctx context.Context, deps *WorkerDeps, job *TranslationJob, class resilience.FailureClass, err error) {
-	if class != resilience.FailurePlatformAI || deps.Outage == nil || !job.IsPlatformProvider() {
+func suspectOutage(ctx context.Context, outage *AIOutageStore, jobID string, class resilience.FailureClass, err error) {
+	if class != resilience.FailurePlatformAI || outage == nil {
 		return
 	}
-	if serr := deps.Outage.Suspect(context.WithoutCancel(ctx), err.Error()); serr != nil {
-		slog.WarnContext(ctx, "recording a suspected AI outage failed", "job_id", job.ID, "error", serr)
+	if serr := outage.Suspect(context.WithoutCancel(ctx), err.Error()); serr != nil {
+		slog.WarnContext(ctx, "recording a suspected AI outage failed", "job_id", jobID, "error", serr)
 	}
+}
+
+// suspectOutageOfTermWork is suspectOutage for an extraction, a scan or a job that
+// proposes terms. Their failures on the workspace's own provider are marked
+// (ownProviderFailure), and every other provider failure is the platform's.
+func suspectOutageOfTermWork(ctx context.Context, outage *AIOutageStore, jobID string, err error) {
+	if _, own := ownProviderClass(err); own {
+		return
+	}
+	suspectOutage(ctx, outage, jobID, resilience.ClassifyFailure(err, true), err)
 }
 
 // deferInterruptedJob parks a job whose worker was told to stop mid-run. The

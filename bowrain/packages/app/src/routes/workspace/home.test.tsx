@@ -25,6 +25,7 @@ import {
 import { queueTotal, type QueueCounts } from "@neokapi/project-screens";
 import { reviewCountsQueryOptions } from "../../queries";
 import { projectSearch, useProjectScope } from "../project-scope";
+import { ReadOnlyWorkspace } from "../read-only";
 import { byProject } from "./choose-project";
 import { feedSearch } from "./feed-address";
 import { ProjectHomeRoute, WorkspaceHomeRoute } from "./home";
@@ -155,10 +156,10 @@ function open(
   const root = createRootRoute({
     beforeLoad: () => ({ activeWorkspace: { slug: "acme", name: "Acme", role } }),
     component: () => (
-      <>
+      <ReadOnlyWorkspace slug="acme">
         <Menu />
         <Outlet />
-      </>
+      </ReadOnlyWorkspace>
     ),
   });
   const home = createRoute({
@@ -521,6 +522,41 @@ describe("work that stands still", () => {
       expect(asked.filter((a) => a.includes("older-prompt"))).toEqual([]);
       cleanup();
     }
+  });
+});
+
+describe("a read-only workspace", () => {
+  const readOnly = { reason: "trial_ended" };
+  const REASON = "The trial of this workspace has ended";
+  const off = async (name: string) => {
+    const button = await screen.findByRole("button", { name });
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(button).toHaveAttribute("title", REASON);
+  };
+
+  it("starts no project", async () => {
+    open("/acme", { readOnly });
+    await off("New project");
+  });
+
+  it("starts none on its first page either, and takes no file there", async () => {
+    open("/acme", { readOnly, projects: [] });
+    await off("Create project");
+    await off("Invite members");
+    await off("Or try a sample project to explore Bowrain");
+    fireEvent.drop(screen.getByTestId("onboarding-dropzone"), {
+      dataTransfer: { files: [new File(["{}"], "app.json")] },
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText(/ready to import/)).toBeNull();
+  });
+
+  it("starts no run and takes no documents", async () => {
+    open("/acme?project=p1", { readOnly, may: ["view_content", "translate"] });
+    await off("Run now");
+    cleanup();
+    open("/acme?project=p1", { readOnly, projects: [project("p1", { item_count: 0 })] });
+    await off("Add documents");
   });
 });
 

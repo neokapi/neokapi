@@ -449,6 +449,7 @@ function TextActs({
           ? t("Edit")
           : t("Translate"),
       role: "other",
+      startsChange: true,
       shortcut: "e",
       onAct: onEdit,
     });
@@ -458,6 +459,7 @@ function TextActs({
       id: "text-draft",
       label: written ? t("Draft again") : t("Draft with AI"),
       role: "other",
+      startsChange: true,
       shortcut: "d",
       onAct: onDraft,
     });

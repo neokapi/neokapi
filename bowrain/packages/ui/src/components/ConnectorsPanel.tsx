@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
+  ChangeButton,
   Card,
   cn,
   Dialog,
@@ -329,10 +330,14 @@ export function ConnectorsPanel({
           <>
             {actions}
             {list.length > 0 && (
-              <Button size="sm" onClick={() => setAddOpen(true)} data-testid="add-connector-btn">
+              <ChangeButton
+                size="sm"
+                onClick={() => setAddOpen(true)}
+                data-testid="add-connector-btn"
+              >
                 <Plus className="size-4" />
                 Add connector
-              </Button>
+              </ChangeButton>
             )}
           </>
         }
@@ -506,14 +511,14 @@ function ConnectorRow({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {needsSecrets ? (
-            <Button
+            <ChangeButton
               variant="outline"
               size="sm"
               onClick={() => setSecretsOpen(true)}
               data-testid={`connector-secrets-${connector.id}`}
             >
               Enter it again
-            </Button>
+            </ChangeButton>
           ) : (
             <>
               <Button
@@ -526,7 +531,7 @@ function ConnectorRow({
                 <FileText className="size-4" />
                 Browse content
               </Button>
-              <Button
+              <ChangeButton
                 variant="outline"
                 size="sm"
                 disabled={busy}
@@ -535,7 +540,7 @@ function ConnectorRow({
               >
                 {fetchMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
                 Fetch now
-              </Button>
+              </ChangeButton>
             </>
           )}
           <Button
@@ -923,10 +928,10 @@ function EmptyState({ onAdd, docsBaseUrl }: { onAdd: () => void; docsBaseUrl: st
         repository also gets the translations back, as a pull request.
       </p>
       <div className="mt-1 flex items-center gap-3">
-        <Button onClick={onAdd} data-testid="add-connector-btn">
+        <ChangeButton onClick={onAdd} data-testid="add-connector-btn">
           <Plus className="size-4" />
           Add connector
-        </Button>
+        </ChangeButton>
         <a
           href={docsBaseUrl}
           target="_blank"

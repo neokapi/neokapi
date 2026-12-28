@@ -992,7 +992,25 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		// project's languages: the translations not yet approved, and the source
 		// units translate_after holds. It is the review surface, the
 		// derived counterpart of the convergence loop's "parked" outcome.
-		if review, _ := cmd.Flags().GetBool("review"); review {
+		review, _ := cmd.Flags().GetBool("review")
+		if earlier, _ := cmd.Flags().GetBool(earlierOriginalFlag); earlier {
+			if !review {
+				return fmt.Errorf("--%s is a filter of --review: run `kapi status --review --%s`", earlierOriginalFlag, earlierOriginalFlag)
+			}
+			langs, _ := cmd.Flags().GetStringSlice("lang")
+			unread := a.newUnreadSetFor("listed for review")
+			prog.Phase("reading the approved translations", 0)
+			approved, lerr := a.earlierApprovals(cmd.Context(), proj, projectPath, units, ReviewQueueOptions{Languages: langs}, unread)
+			if lerr != nil {
+				return fmt.Errorf("list the approved translations: %w", lerr)
+			}
+			prog.Done()
+			unread.warn(a, cmd)
+			return output.Print(cmd, earlierOriginalOutput{
+				Project: proj.Name, Approved: approved, Warnings: unread.warnings(), limit: output.TextLimit(cmd),
+			})
+		}
+		if review {
 			srcUnits, serr := a.SourceUnitsFromProject(proj, root)
 			if serr != nil {
 				return fmt.Errorf("resolve source content: %w", serr)
@@ -1203,6 +1221,7 @@ func AddStatusFlags(cmd Command) {
 	cmd.Flags().String("source-lang", "", "source language (overrides the project's source_language)")
 	cmd.Flags().Bool("review", false, "list the blocks awaiting review in every language, the source language among them, instead of the coverage grid; approve one with a decide operation sent to `kapi apply`")
 	cmd.Flags().StringSlice("lang", nil, "with --review, list only these languages (repeatable, or comma-separated); the source language is one of them")
+	cmd.Flags().Bool(earlierOriginalFlag, false, "with --review, list the approved translations that were made for an earlier version of the original, each beside both originals, instead of the blocks awaiting review")
 	cmd.Flags().Bool("json", false, "output the structured result as JSON")
 	output.AddAllFlag(cmd.Flags())
 	cmd.Flags().Bool("ship", false, "emit the minimal ship.json picker manifest (locale → {shippable, state, not_governed}) instead of the coverage grid; state is established (approved by a person), translated, withheld or not_gated, and a language picker offers only shippable locales and badges the ones not approved as AI-translated")

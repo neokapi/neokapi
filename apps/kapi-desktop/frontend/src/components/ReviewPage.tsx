@@ -247,10 +247,12 @@ export function ReviewPage(props: ReviewPageProps) {
     [texts.items],
   );
   const translations = waiting.filter((w) => w.entry.kind === "translation");
-  // What the person left for later is not approved with the rest.
-  const passing = translations.flatMap((w) =>
+  // What the person left for later is not approved with the rest. A translation
+  // of an earlier original is approved on its own, beside the original of now.
+  const clean = translations.flatMap((w) =>
     w.text?.has_findings === false && !later.has(w.key) ? w.text : [],
   );
+  const passing = clean.filter((it) => !it.stale);
   const scorable = (texts.items ?? []).filter(
     (it) =>
       !it.is_source &&
@@ -346,9 +348,10 @@ export function ReviewPage(props: ReviewPageProps) {
                 tabID={tabID}
                 passing={passing}
                 staying={translations.length - passing.length}
+                outdated={clean.length - passing.length}
                 changes={changes}
                 loadUnit={loadUnit}
-                leave={(go) => leave(go, () => open?.text?.has_findings === false)}
+                leave={(go) => leave(go, () => passing.some((it) => it === open?.text))}
                 onApproved={texts.takeOut}
                 onChanged={texts.change}
               />

@@ -736,6 +736,9 @@ func runWorker(dbURL string) error {
 		// A workspace that saved its own provider key extracts on it.
 		ProviderStore: providerStore,
 		PseudoAI:      pseudoAI,
+		// An extraction that the platform's AI account rejects is a suspected
+		// outage, as a draft is.
+		Outage: translationDeps.Outage,
 		// Extraction is metered like every other AI path: the abuse cap sees
 		// each call, and the credit ledger takes one deduction per job on the
 		// platform key. Nil hooks (no STRIPE_SECRET_KEY)
@@ -814,6 +817,9 @@ func runWorker(dbURL string) error {
 		// on it.
 		ProviderStore: providerStore,
 		PseudoAI:      pseudoAI,
+		// A scan or a term proposal that the platform's AI account rejects is a
+		// suspected outage too.
+		Outage: translationDeps.Outage,
 		// A completed project scan is announced, so the server proposes
 		// target terms for it. Nil without Redis, as it is for translation.
 		EventBus: translationDeps.EventBus,
