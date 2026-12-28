@@ -224,7 +224,7 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 	}
 
 	if len(draft) > 0 {
-		if runs, changes := TermFix(draft, req.TermRules); len(changes) > 0 {
+		if runs, changes := TermFix(draft, req.TermRules, req.Target); len(changes) > 0 {
 			offer(FixCandidate{Kind: FixTerm, Label: termFixLabel(changes), Runs: runs,
 				Reasons: []FixReason{FixReasonWrongTerm}, Changes: changes})
 		}
@@ -367,8 +367,8 @@ func termFixLabel(changes []FixChange) string {
 // replacements match one another cannot keep rewriting the text.
 const termFixPasses = 16
 
-// TermFix applies the replacements of the term rules sets hold to runs, one
-// at a time, through the fix `kapi fix` applies (check.Fix) and the change
+// TermFix applies the replacements of the term rules sets hold to runs, a text
+// in lang, one at a time, through the fix `kapi fix` applies (check.Fix) and the change
 // service's in-memory apply, so a replacement keeps every inline code and
 // leaves words that hold a code alone. It returns the result and the
 // substitutions; no substitution leaves runs as they were.
@@ -376,7 +376,7 @@ const termFixPasses = 16
 // Every rule with a replacement applies, an advisory one included: a
 // reviewer asked for a fix. A suggested rule, which nobody has established,
 // does not.
-func TermFix(runs []model.Run, sets []profile.TermRuleSet) ([]model.Run, []FixChange) {
+func TermFix(runs []model.Run, sets []profile.TermRuleSet, lang model.LocaleID) ([]model.Run, []FixChange) {
 	if len(sets) == 0 || len(runs) == 0 {
 		return runs, nil
 	}
@@ -394,7 +394,7 @@ func TermFix(runs []model.Run, sets []profile.TermRuleSet) ([]model.Run, []FixCh
 				continue
 			}
 			rev := model.EditionRevision(work, model.EditionKey{})
-			op := check.Fix(f, cur, change.Ref{Block: work.ID}, rev)
+			op := check.Fix(f, cur, change.Ref{Block: work.ID}, rev, lang)
 			if op == nil {
 				continue
 			}

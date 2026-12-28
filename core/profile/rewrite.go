@@ -4,6 +4,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // RewriteReason says why a vocabulary rule that matched left its text in place.
@@ -68,7 +71,9 @@ type RewriteResult struct {
 // Matching is [MatchTermRulesInText], so the rewrite sees exactly the hits the
 // word-rule check reports. A hit is substituted when its rule names a
 // replacement and the matched text is the term itself, in any casing for a
-// case-insensitive rule, and is not Spelled (rewriteHits). Every other hit
+// case-insensitive rule, and is not Spelled (rewriteHits).
+// The replacement takes the capitals of the words it replaces, by the rules of
+// lang, the language of the text (check.KeepCapitals). Every other hit
 // stays in the text and is reported under Skipped with its reason, so a
 // caller can tell "nothing to fix" from "violations found and not fixed" and
 // finish the edit by hand.
@@ -76,13 +81,13 @@ type RewriteResult struct {
 // Where two rules claim overlapping text, the hit that starts first wins, and
 // the longer one on a tie. A hit inside replaced text is neither substituted
 // nor reported, because the text it matched is gone.
-func RewriteTermRules(sets []TermRuleSet, text string) RewriteResult {
-	return rewriteHits(text, MatchTermRulesInText(sets, text))
+func RewriteTermRules(sets []TermRuleSet, text string, lang model.LocaleID) RewriteResult {
+	return rewriteHits(text, MatchTermRulesInText(sets, text), lang)
 }
 
 // rewriteHits applies the substitutions hits allow to text, which they index.
 // A Spelled hit, which only the runs form returns, is never substituted.
-func rewriteHits(text string, hits []VocabHit) RewriteResult {
+func rewriteHits(text string, hits []VocabHit, lang model.LocaleID) RewriteResult {
 	res := RewriteResult{Text: text}
 	if len(hits) == 0 {
 		return res
@@ -123,7 +128,7 @@ func rewriteHits(text string, hits []VocabHit) RewriteResult {
 		h := hits[i]
 		chosen[i] = true
 		b.WriteString(text[pos:h.Start])
-		b.WriteString(h.Replacement)
+		b.WriteString(check.KeepCapitals(text[h.Start:h.End], h.Replacement, lang, check.SentenceStart(text, h.Start), h.AsWritten))
 		pos = h.End
 	}
 	b.WriteString(text[pos:])

@@ -222,7 +222,7 @@ func (s *MCPServer) handleRewriteInVoice(ctx context.Context, req *mcp.CallToolR
 	if err != nil {
 		return nil, rewriteInVoiceOutput{}, err
 	}
-	result := coreprofile.RewriteTermRules(sets, input.Text)
+	result := coreprofile.RewriteTermRules(sets, input.Text, model.LocaleID(input.Locale))
 	var changes []string
 	for _, c := range result.Changes {
 		changes = append(changes, fmt.Sprintf("Replaced %s term %q with %q", c.List, c.Term, c.Replacement))

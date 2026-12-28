@@ -182,6 +182,42 @@ func TestLocate_AFormTakesTheMatchingFormOfThePreferredTerm(t *testing.T) {
 
 // A decision writes the forms of its replacement on the replacement's term, and
 // leaves forms the term has already.
+// Words in capitals are marked when the preferred term is written in its own
+// letters: the term is an acronym, or the store has the preferred term as a
+// name to keep, in the same concept or in another.
+func TestLocate_MarksAPreferredTermToWriteAsItIs(t *testing.T) {
+	ctx := context.Background()
+	store := terms.NewInMemoryStore()
+	add := func(id, avoid, prefer string, keep bool) {
+		c := termtypes.Concept{ID: id, DoNotTranslate: keep}
+		if avoid != "" {
+			c.Terms = append(c.Terms, termtypes.Term{Text: avoid, Locale: model.LocaleEnglish, Status: model.TermForbidden, Note: terms.ReplacementNote(prefer)})
+		} else {
+			c.Terms = append(c.Terms, termtypes.Term{Text: prefer, Locale: model.LocaleEnglish, Status: model.TermPreferred})
+		}
+		require.NoError(t, store.AddConcept(ctx, c))
+	}
+	add("use", "utilize", "use", false)
+	add("memory", "TM", "content memory", false)
+	require.NoError(t, store.AddConcept(ctx, termtypes.Concept{ID: "stored", Terms: []termtypes.Term{
+		{Text: "translation store", Locale: model.LocaleEnglish, Status: model.TermForbidden, Forms: []string{"TS"}},
+		{Text: "content store", Locale: model.LocaleEnglish, Status: model.TermPreferred},
+	}}))
+	add("cli", "kappi", "kapi", false)
+	add("kapi", "", "kapi", true)
+	add("bridge", "okapi bridge", "okapi-bridge", true)
+
+	for text, asWritten := range map[string]bool{
+		"UTILIZE": false, "TM": true, "KAPPI": true, "OKAPI BRIDGE": true, "TRANSLATION STORE": false, "Kappi": false, "tm": false,
+	} {
+		got, err := terms.Locate(ctx, terms.LocateRequest{Text: text, Store: store, Locale: "en-GB"})
+		require.NoError(t, err)
+		require.Len(t, got, 1, text)
+		assert.Equal(t, asWritten, got[0].AsWritten, text)
+		assert.Equal(t, asWritten, got[0].Hit().AsWritten, text)
+	}
+}
+
 func TestUpsertDecision_ReplacementForms(t *testing.T) {
 	d := terms.Decision{
 		Text: "client", Locale: model.LocaleEnglish, Status: model.TermForbidden, Forms: []string{"clients"},
