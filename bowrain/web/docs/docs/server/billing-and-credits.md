@@ -12,7 +12,7 @@ This page is for the owner of a workspace, who manages the plan in **Settings**,
 
 <!--
 Plan facts come from bowrain/billing/plans.go (PlanLimits, MonthlyAllowance,
-FreeTrialGrantCredits, CreditPackCredits, PlanFeatures, DefaultTrialDays). The
+FreeTrialGrantCredits, FreeProjectAbuseCap, CreditPackCredits, PlanFeatures, DefaultTrialDays). The
 landing renders the same facts from the generated
 bowrain/web/landing/src/generated/plans.json. When plans.go changes, update
 this page in the same change.
@@ -28,6 +28,7 @@ this page in the same change.
 | All other members | free | free | free |
 | Markets | 2 | 25 | Unlimited |
 | Brands | 1 | 3 | Unlimited |
+| Projects | 3 | Unlimited | Unlimited |
 | Git connectors | no | Yes | Yes |
 | Custom connectors | no | Yes | Yes |
 | API access | Yes | Yes | Yes |
@@ -49,6 +50,14 @@ Three things are never metered, on any plan:
 
 A **market** is a name for a [group of languages](/server/terminology#markets). A **brand**
 has products, and a product has channels.
+
+### Projects {#projects}
+
+A workspace on Free has up to 3 projects. Archived projects do not count. Team, the trial and
+Enterprise have no limit.
+
+A workspace that moves to Free with more projects keeps all of them. You can create another
+one when it has fewer than 3, or when it is back on Team.
 
 ### Editors {#editors}
 

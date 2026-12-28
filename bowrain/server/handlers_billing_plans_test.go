@@ -177,6 +177,18 @@ func TestListPlans_NoStripeMeansNothingPurchasable(t *testing.T) {
 	}
 }
 
+// The Billing page shows how many projects Free has. The number is beside the
+// plans: no plan sells more projects (see TestProjectCapIsNotAPlanFeature).
+func TestListPlans_HasTheProjectsOfFree(t *testing.T) {
+	rec := listPlans(t, checkoutServer(t, Config{}))
+
+	var resp struct {
+		FreeProjectLimit int `json:"free_project_limit"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	assert.Equal(t, billing.ProjectAbuseCap(billing.PlanFree), resp.FreeProjectLimit)
+}
+
 func TestListPlans_MarksCurrentPlan(t *testing.T) {
 	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
 	s.BillingStore = &mockBillingStore{

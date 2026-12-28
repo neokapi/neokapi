@@ -1,7 +1,13 @@
 import type { CreditLedgerEntry } from "../../types/api";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Button, cn, RowsShape } from "@neokapi/ui-primitives";
-import { isUnlimited } from "./format";
+import {
+  formatCount,
+  formatCreditChange,
+  formatCredits,
+  formatMoment,
+  isUnlimited,
+} from "./format";
 
 /** The chip value that clears the operation filter. */
 export const ALL_OPERATIONS = "all";
@@ -27,41 +33,27 @@ export interface CreditLedgerProps {
   className?: string;
 }
 
-const operationLabels: Record<string, string> = {
-  ai_translation: "AI Translation",
-  ai_quality_check: "AI Quality Check",
-  ai_flow_run: "AI Flow Run",
-  ai_extraction: "AI Entity Extraction",
-  automation_run: "Automation Run",
+const operationLabels: Record<string, () => string> = {
+  ai_translation: () => t("AI translation"),
+  ai_quality_check: () => t("AI quality check"),
+  ai_flow_run: () => t("AI flow run"),
+  ai_extraction: () => t("Reading for terms"),
+  ai_fix: () => t("Suggested rewrite"),
+  context_scan: () => t("Context scan"),
+  automation_run: () => t("Automation run"),
   // Older ledger rows name the same operation bravo_container.
-  bravo_container: "Automation Run",
-  purchase: "Credit Purchase",
-  grant: "Credit Grant",
-  trial_grant: "Trial Credits",
-  expire: "Expired",
-  plan_reset: "Monthly Reset",
-  seats: "Seats Added",
+  bravo_container: () => t("Automation run"),
+  purchase: () => t("Credit pack"),
+  grant: () => t("Credit grant"),
+  trial_grant: () => t("Trial credits"),
+  expire: () => t("Expired"),
+  plan_reset: () => t("Monthly reset"),
+  seats: () => t("Seats added"),
 };
 
+/** The name of an operation, or its id in plain words for one without a name. */
 export function operationLabel(operation: string): string {
-  return operationLabels[operation] ?? operation.replace(/_/g, " ");
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatAmount(n: number): string {
-  if (isUnlimited(n)) return t("Unlimited");
-  const abs = Math.abs(n);
-  if (abs >= 1_000_000) return `${(abs / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `${(abs / 1_000).toFixed(1)}K`;
-  return String(abs);
+  return operationLabels[operation]?.() ?? operation.replace(/_/g, " ");
 }
 
 function chipClass(active: boolean): string {
@@ -99,7 +91,7 @@ export function CreditLedger({
             onClick={() => onOperationChange(ALL_OPERATIONS)}
             className={chipClass(operation === ALL_OPERATIONS)}
           >
-            All
+            {t("All")}
           </button>
           {operations.map((op) => (
             <button
@@ -117,18 +109,24 @@ export function CreditLedger({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-left">
-              <th className="py-2 pr-4 font-medium text-muted-foreground">Date</th>
-              <th className="py-2 pr-4 font-medium text-muted-foreground">Operation</th>
-              <th className="py-2 pr-4 text-right font-medium text-muted-foreground">Amount</th>
-              <th className="py-2 pr-4 text-right font-medium text-muted-foreground">Balance</th>
-              <th className="py-2 font-medium text-muted-foreground">Reference</th>
+              <th className="py-2 pr-4 font-medium text-muted-foreground">{t("Date")}</th>
+              <th className="py-2 pr-4 font-medium text-muted-foreground">{t("Operation")}</th>
+              <th className="py-2 pr-4 text-right font-medium text-muted-foreground">
+                {t("Amount")}
+              </th>
+              <th className="py-2 text-right font-medium text-muted-foreground sm:pr-4">
+                {t("Balance")}
+              </th>
+              <th className="hidden py-2 font-medium text-muted-foreground sm:table-cell">
+                {t("Reference")}
+              </th>
             </tr>
           </thead>
           <tbody>
             {entries.map((entry) => (
               <tr key={entry.id} className="border-b border-border/50">
                 <td className="py-2 pr-4 text-xs text-muted-foreground">
-                  {formatDate(entry.createdAt)}
+                  {formatMoment(entry.createdAt)}
                 </td>
                 <td className="py-2 pr-4 text-foreground">{operationLabel(entry.operation)}</td>
                 <td
@@ -139,13 +137,14 @@ export function CreditLedger({
                       : "text-destructive dark:text-destructive",
                   )}
                 >
-                  {isUnlimited(entry.amount) ? "" : entry.amount > 0 ? "+" : "-"}
-                  {formatAmount(entry.amount)}
+                  {formatCreditChange(entry.amount)}
                 </td>
-                <td className="py-2 pr-4 text-right font-mono text-xs text-muted-foreground">
-                  {formatAmount(entry.balanceAfter)}
+                <td className="py-2 text-right font-mono text-xs text-muted-foreground sm:pr-4">
+                  {isUnlimited(entry.balanceAfter)
+                    ? t("Unlimited")
+                    : formatCredits(entry.balanceAfter)}
                 </td>
-                <td className="py-2 text-xs text-muted-foreground">
+                <td className="hidden py-2 text-xs text-muted-foreground sm:table-cell">
                   {entry.referenceId ? (
                     <span className="font-mono">{entry.referenceId.slice(0, 8)}</span>
                   ) : (
@@ -162,7 +161,7 @@ export function CreditLedger({
                   </td>
                 ) : (
                   <td colSpan={5} className="py-6 text-center text-sm text-muted-foreground">
-                    No transactions found
+                    {t("No transactions found")}
                   </td>
                 )}
               </tr>
@@ -173,7 +172,11 @@ export function CreditLedger({
       {(hasPrev || hasNext) && (
         <div className="flex items-center justify-between">
           <span className="text-xs text-muted-foreground" data-testid="ledger-range">
-            {offset + 1}–{pageEnd} of {total}
+            {t("{from}–{to} of {total}", {
+              from: formatCount(offset + 1),
+              to: formatCount(pageEnd),
+              total: formatCount(total),
+            })}
           </span>
           <div className="flex gap-2">
             <Button
@@ -183,7 +186,7 @@ export function CreditLedger({
               onClick={() => onOffsetChange?.(Math.max(0, offset - limit))}
               data-testid="ledger-prev"
             >
-              Previous
+              {t("Previous")}
             </Button>
             <Button
               variant="outline"
@@ -192,7 +195,7 @@ export function CreditLedger({
               onClick={() => onOffsetChange?.(offset + limit)}
               data-testid="ledger-next"
             >
-              Next
+              {t("Next")}
             </Button>
           </div>
         </div>

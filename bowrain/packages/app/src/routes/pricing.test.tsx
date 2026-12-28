@@ -16,6 +16,10 @@ describe("the pricing page", () => {
     expect(editors.getByText(price + " a month each")).toBeTruthy();
     expect(screen.getByText("25 markets, 3 brands")).toBeTruthy();
     expect(screen.getByText("2 markets, 1 brand")).toBeTruthy();
+    expect(screen.getByText(catalog.freeProjects + " projects")).toBeTruthy();
+    const projects = within(screen.getByRole("row", { name: /^Projects/ }));
+    expect(projects.getByText(String(catalog.freeProjects))).toBeTruthy();
+    expect(projects.getAllByText("Unlimited")).toHaveLength(2);
 
     await userEvent.click(
       screen.getByRole("button", { name: "What happens when the credits run out?" }),

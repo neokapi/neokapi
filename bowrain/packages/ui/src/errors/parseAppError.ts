@@ -116,8 +116,7 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
   project_limit_reached: (obj) => ({
     title: projectLimitTitle(obj),
     // A free workspace's project ceiling guards against scripted signups
-    // rather than metering anything, so the hint does not sell an upgrade:
-    // no paid plan lists a project count.
+    // rather than metering anything, so the hint does not sell an upgrade.
     hint: t("Create a new workspace, choose another, or get in touch."),
   }),
   editor_limit_reached: () => ({

@@ -44,6 +44,46 @@ export function formatCredits(value: number): string {
   }).format(value);
 }
 
+/** The credits that a transaction adds or uses, with its sign, such as "+2M". */
+export function formatCreditChange(value: number): string {
+  if (isUnlimited(value)) return t("Unlimited");
+  return new Intl.NumberFormat(uiLocaleTag(), {
+    notation: "compact",
+    maximumFractionDigits: 1,
+    signDisplay: "exceptZero",
+  }).format(value);
+}
+
+/** A count in the UI language, such as "8,500". */
+export function formatCount(value: number): string {
+  return new Intl.NumberFormat(uiLocaleTag()).format(value);
+}
+
+/** A part of 1 as a percentage, such as "24%". */
+export function formatShare(part: number): string {
+  return new Intl.NumberFormat(uiLocaleTag(), { style: "percent" }).format(part);
+}
+
+/** A date with its time in the UI language, such as "Mar 20, 11:30 AM". */
+export function formatMoment(iso: string): string {
+  return new Date(iso).toLocaleString(uiLocaleTag(), {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** A length of time in one unit and the UI language, such as "2.5h". */
+export function formatTime(value: number, unit: "day" | "hour" | "minute" | "second"): string {
+  return new Intl.NumberFormat(uiLocaleTag(), {
+    style: "unit",
+    unit,
+    unitDisplay: "narrow",
+    maximumFractionDigits: 1,
+  }).format(value);
+}
+
 /** A formatted price per month. The prices are without VAT, which the seller adds. */
 export function monthText(amount: string): string {
   return t("{amount} a month plus VAT", { amount });

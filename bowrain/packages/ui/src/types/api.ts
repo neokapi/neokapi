@@ -2260,6 +2260,11 @@ export interface BillingPrice {
 /** What this deployment can sell. */
 export interface BillingPlansResponse {
   plans: BillingPlanInfo[];
+  /**
+   * How many projects a workspace on Free can have. It is absent on a server that
+   * does not send it.
+   */
+  free_project_limit?: number;
   credit_pack: {
     credits: number;
     purchasable: boolean;

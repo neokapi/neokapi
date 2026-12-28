@@ -1,14 +1,29 @@
-import { describe, it, expect, vi } from "vite-plus/test";
+import { afterEach, describe, it, expect, vi } from "vite-plus/test";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { UsageBar } from "../components/billing/UsageBar";
 import { SubscriptionBadge } from "../components/billing/SubscriptionBadge";
 import { CreditLedger } from "../components/billing/CreditLedger";
+import { ModelUsageTable } from "../components/billing/ModelUsageTable";
 import { PlanComparisonTable } from "../components/billing/PlanComparisonTable";
 import { PlanCard } from "../components/billing/PlanCard";
 import type { CreditLedgerEntry, BillingPlan, BillingStatus } from "../types/api";
 import type { ComparisonFeature } from "../components/billing/PlanComparisonTable";
 import type { PlanFeature } from "../components/billing/PlanCard";
+
+/** Shows the numbers and dates of a test in `tag`, as the app does in that language. */
+function readIn(tag: string) {
+  document.documentElement.lang = tag;
+}
+
+afterEach(() => {
+  document.documentElement.removeAttribute("lang");
+});
+
+/** The text of an element, with a plain space for each kind of space. */
+function plainText(element: Element | null): string {
+  return (element?.textContent ?? "").replace(/\s/g, " ");
+}
 
 // ---------------------------------------------------------------------------
 // UsageBar
@@ -42,6 +57,16 @@ describe("UsageBar", () => {
   it("clamps percentage to 100 when used exceeds total", () => {
     render(<UsageBar creditsUsed={1500} creditsTotal={1000} resetsAt={futureDate} />);
     expect(screen.getByText("100%")).toBeInTheDocument();
+  });
+
+  it("has its numbers in the language of the app", () => {
+    readIn("nb");
+    const { container } = render(
+      <UsageBar creditsUsed={1_250_000} creditsTotal={2_500_000} resetsAt={futureDate} />,
+    );
+    expect(plainText(container)).toContain("1,3 mill. / 2,5 mill.");
+    expect(plainText(container)).toContain("50 %");
+    expect(plainText(container)).toContain("3d");
   });
 });
 
@@ -102,8 +127,8 @@ describe("CreditLedger", () => {
     ];
     render(<CreditLedger entries={entries} />);
     // Operation labels appear in both filter buttons and table cells
-    expect(screen.getAllByText("AI Translation").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("Credit Purchase").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("AI translation").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Credit pack").length).toBeGreaterThanOrEqual(1);
     // Verify table headers are present
     expect(screen.getByText("Date")).toBeInTheDocument();
     expect(screen.getByText("Operation")).toBeInTheDocument();
@@ -131,9 +156,9 @@ describe("CreditLedger", () => {
       />,
     );
     // Chips come from the server's whole-window totals; the page holds one row.
-    expect(screen.getByRole("button", { name: "Automation Run" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Monthly Reset" })).toBeInTheDocument();
-    expect(screen.getAllByText("AI Translation")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Automation run" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Monthly reset" })).toBeInTheDocument();
+    expect(screen.getAllByText("AI translation")).toHaveLength(2);
   });
 
   it("names a flow run's AI spend", () => {
@@ -144,7 +169,7 @@ describe("CreditLedger", () => {
         onOperationChange={() => {}}
       />,
     );
-    expect(screen.getAllByText("AI Flow Run")).toHaveLength(2);
+    expect(screen.getAllByText("AI flow run")).toHaveLength(2);
   });
 
   it("names an extraction's AI spend", () => {
@@ -155,7 +180,7 @@ describe("CreditLedger", () => {
         onOperationChange={() => {}}
       />,
     );
-    expect(screen.getAllByText("AI Entity Extraction")).toHaveLength(2);
+    expect(screen.getAllByText("Reading for terms")).toHaveLength(2);
   });
 
   it("shows 'No transactions found' when empty", () => {
@@ -179,11 +204,11 @@ describe("CreditLedger", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Credit Purchase" }));
+    await user.click(screen.getByRole("button", { name: "Credit pack" }));
 
     expect(onOperationChange).toHaveBeenCalledWith("purchase");
     // The rows are the server's answer: the component never drops one itself.
-    expect(screen.getAllByText("AI Translation")).toHaveLength(2);
+    expect(screen.getAllByText("AI translation")).toHaveLength(2);
   });
 
   it("does not show filter chips without an operation handler", () => {
@@ -244,6 +269,81 @@ describe("CreditLedger", () => {
     const entries = [makeEntry({ id: "e1", referenceId: "abcdefghijklmnop" })];
     render(<CreditLedger entries={entries} />);
     expect(screen.getByText("abcdefgh")).toBeInTheDocument();
+  });
+
+  it("has its dates and numbers in the language of the app", () => {
+    readIn("nb");
+    render(
+      <CreditLedger
+        entries={[makeEntry({ amount: -12_400, balanceAfter: 1_250_000 })]}
+        total={1_234}
+        limit={1}
+        onOffsetChange={() => {}}
+      />,
+    );
+    const [, row] = screen.getAllByRole("row");
+    const [date, , amount, balance] = Array.from(row.children, plainText);
+    expect(date).toMatch(/^20\. mars,? /);
+    expect(amount).toBe("−12,4k");
+    expect(balance).toBe("1,3 mill.");
+    expect(plainText(screen.getByTestId("ledger-range"))).toBe("1–1 of 1 234");
+  });
+
+  it("has a label for each use of AI that the server records", () => {
+    render(
+      <CreditLedger
+        entries={[]}
+        operations={["context_scan", "ai_fix"]}
+        onOperationChange={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Context scan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Suggested rewrite" })).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ModelUsageTable
+// ---------------------------------------------------------------------------
+describe("ModelUsageTable", () => {
+  const translate = {
+    model: "model-1",
+    operation: "translate",
+    prompt_tokens: 1_250_000,
+    output_tokens: 9_500,
+    total_tokens: 1_259_500,
+    call_count: 8_500,
+  };
+
+  it("shows the tokens, the calls and the time", () => {
+    render(
+      <ModelUsageTable
+        entries={[translate, { ...translate, operation: "context_scan" }]}
+        runnerEntries={[{ operation: "automation", total_seconds: 2_340, count: 58 }]}
+      />,
+    );
+    const cells = Array.from(screen.getAllByRole("row")[1].children, plainText);
+    expect(cells).toEqual(["model-1", "Translation", "1.3M", "9.5K", "1.3M", "8,500"]);
+    expect(screen.getByText("Context scan")).toBeInTheDocument();
+    expect(screen.getByText("39m")).toBeInTheDocument();
+  });
+
+  it("has its numbers in the language of the app", () => {
+    readIn("nb");
+    render(
+      <ModelUsageTable
+        entries={[translate]}
+        runnerEntries={[{ operation: "automation", total_seconds: 5_400, count: 1_200 }]}
+      />,
+    );
+    const rows = screen.getAllByRole("row");
+    expect(Array.from(rows[1].children, plainText).slice(2)).toEqual([
+      "1,3 mill.",
+      "9,5k",
+      "1,3 mill.",
+      "8 500",
+    ]);
+    expect(Array.from(rows[3].children, plainText).slice(1)).toEqual(["1,5t", "1 200"]);
   });
 });
 

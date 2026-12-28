@@ -1,5 +1,7 @@
 import type { ModelUsage, RunnerUsage } from "../../types/api";
+import { t } from "@neokapi/i18n-react/runtime";
 import { cn } from "@neokapi/ui-primitives";
+import { formatCount, formatCredits, formatTime } from "./format";
 
 export interface ModelUsageTableProps {
   entries: ModelUsage[];
@@ -7,32 +9,33 @@ export interface ModelUsageTableProps {
   className?: string;
 }
 
-const operationLabels: Record<string, string> = {
-  translate: "Translation",
-  qa_check: "Quality Check",
-  review: "Review",
-  entity_extract: "Entity Extraction",
-  terminology: "Terminology",
-  brand_voice: "Voice",
+const operationLabels: Record<string, () => string> = {
+  translate: () => t("Translation"),
+  qa_check: () => t("Quality check"),
+  review: () => t("Review"),
+  entity_extract: () => t("Reading for terms"),
+  context_scan: () => t("Context scan"),
+  fix: () => t("Suggested rewrite"),
+  terminology: () => t("Terms"),
+  brand_voice: () => t("Voice"),
 };
 
-function formatTokens(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(0)}K`;
-  return String(value);
+const runnerOperationLabels: Record<string, () => string> = {
+  auto_translate: () => t("Translation"),
+  auto_extract: () => t("Reading for terms"),
+  automation: () => t("Automation"),
+};
+
+/** The name of an operation, or its id in plain words for one without a name. */
+function labelOf(labels: Record<string, () => string>, operation: string): string {
+  return labels[operation]?.() ?? operation.replace(/_/g, " ");
 }
 
 function formatDuration(seconds: number): string {
-  if (seconds >= 3600) return `${(seconds / 3600).toFixed(1)}h`;
-  if (seconds >= 60) return `${(seconds / 60).toFixed(1)}m`;
-  return `${Math.round(seconds)}s`;
+  if (seconds >= 3600) return formatTime(seconds / 3600, "hour");
+  if (seconds >= 60) return formatTime(seconds / 60, "minute");
+  return formatTime(Math.round(seconds), "second");
 }
-
-const runnerOperationLabels: Record<string, string> = {
-  auto_translate: "Auto-Translate",
-  auto_extract: "Auto-Extract",
-  automation: "Automation",
-};
 
 export function ModelUsageTable({ entries, runnerEntries, className }: ModelUsageTableProps) {
   const hasTokens = entries.length > 0;
@@ -41,7 +44,7 @@ export function ModelUsageTable({ entries, runnerEntries, className }: ModelUsag
   if (!hasTokens && !hasRunner) {
     return (
       <p className={cn("text-sm text-muted-foreground", className)}>
-        No AI usage recorded this period
+        {t("No AI usage recorded this period")}
       </p>
     );
   }
@@ -53,12 +56,16 @@ export function ModelUsageTable({ entries, runnerEntries, className }: ModelUsag
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground">
-                <th className="pb-2 pr-4 font-medium">Model</th>
-                <th className="pb-2 pr-4 font-medium">Operation</th>
-                <th className="pb-2 pr-4 font-medium text-right">Input</th>
-                <th className="pb-2 pr-4 font-medium text-right">Output</th>
-                <th className="pb-2 pr-4 font-medium text-right">Total</th>
-                <th className="pb-2 font-medium text-right">Calls</th>
+                <th className="pb-2 pr-4 font-medium">{t("Model")}</th>
+                <th className="pb-2 pr-4 font-medium">{t("Operation")}</th>
+                <th className="hidden pb-2 pr-4 font-medium text-right sm:table-cell">
+                  {t("Input")}
+                </th>
+                <th className="hidden pb-2 pr-4 font-medium text-right sm:table-cell">
+                  {t("Output")}
+                </th>
+                <th className="pb-2 pr-4 font-medium text-right">{t("Total")}</th>
+                <th className="pb-2 font-medium text-right">{t("Calls")}</th>
               </tr>
             </thead>
             <tbody>
@@ -66,19 +73,19 @@ export function ModelUsageTable({ entries, runnerEntries, className }: ModelUsag
                 <tr key={i} className="border-b border-border/50 last:border-b-0">
                   <td className="py-2 pr-4 font-mono text-xs">{mu.model}</td>
                   <td className="py-2 pr-4 text-muted-foreground">
-                    {operationLabels[mu.operation] ?? mu.operation}
+                    {labelOf(operationLabels, mu.operation)}
                   </td>
-                  <td className="py-2 pr-4 font-mono text-right text-xs">
-                    {formatTokens(mu.prompt_tokens)}
+                  <td className="hidden py-2 pr-4 font-mono text-right text-xs sm:table-cell">
+                    {formatCredits(mu.prompt_tokens)}
                   </td>
-                  <td className="py-2 pr-4 font-mono text-right text-xs">
-                    {formatTokens(mu.output_tokens)}
+                  <td className="hidden py-2 pr-4 font-mono text-right text-xs sm:table-cell">
+                    {formatCredits(mu.output_tokens)}
                   </td>
                   <td className="py-2 pr-4 font-mono text-right text-xs font-medium">
-                    {formatTokens(mu.total_tokens)}
+                    {formatCredits(mu.total_tokens)}
                   </td>
                   <td className="py-2 font-mono text-right text-xs text-muted-foreground">
-                    {mu.call_count}
+                    {formatCount(mu.call_count)}
                   </td>
                 </tr>
               ))}
@@ -90,27 +97,27 @@ export function ModelUsageTable({ entries, runnerEntries, className }: ModelUsag
       {hasRunner && (
         <div className="overflow-x-auto">
           <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
-            Runner Time
+            {t("Automation time")}
           </h4>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground">
-                <th className="pb-2 pr-4 font-medium">Operation</th>
-                <th className="pb-2 pr-4 font-medium text-right">Total Time</th>
-                <th className="pb-2 font-medium text-right">Runs</th>
+                <th className="pb-2 pr-4 font-medium">{t("Operation")}</th>
+                <th className="pb-2 pr-4 font-medium text-right">{t("Total time")}</th>
+                <th className="pb-2 font-medium text-right">{t("Runs")}</th>
               </tr>
             </thead>
             <tbody>
               {(runnerEntries ?? []).map((ru, i) => (
                 <tr key={i} className="border-b border-border/50 last:border-b-0">
                   <td className="py-2 pr-4 text-foreground">
-                    {runnerOperationLabels[ru.operation] ?? ru.operation}
+                    {labelOf(runnerOperationLabels, ru.operation)}
                   </td>
                   <td className="py-2 pr-4 font-mono text-right text-xs font-medium">
                     {formatDuration(ru.total_seconds)}
                   </td>
                   <td className="py-2 font-mono text-right text-xs text-muted-foreground">
-                    {ru.count}
+                    {formatCount(ru.count)}
                   </td>
                 </tr>
               ))}

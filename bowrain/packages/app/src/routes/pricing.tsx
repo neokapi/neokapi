@@ -63,6 +63,12 @@ function featureRow(label: string, feature: string): ComparisonFeature {
 function freeFeatures(): PlanFeature[] {
   return [
     { label: limitsText(free), included: true },
+    {
+      label: t("{count, plural, one {# project} other {# projects}}", {
+        count: catalog.freeProjects,
+      }),
+      included: true,
+    },
     { label: t("One editor, the owner"), included: true },
     { label: t("Unlimited members"), included: true },
     { label: t("Bring your own AI key"), included: true },
@@ -135,6 +141,14 @@ function comparison(): ComparisonFeature[] {
         free: limit(free.maxBrands),
         team: limit(team.maxBrands),
         enterprise: limit(enterprise.maxBrands),
+      },
+    },
+    {
+      label: t("Projects"),
+      values: {
+        free: String(catalog.freeProjects),
+        team: t("Unlimited"),
+        enterprise: t("Unlimited"),
       },
     },
     featureRow(t("Git connectors"), "connectors-git"),

@@ -240,6 +240,10 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // not-yet-provisioned deployment every plan comes back purchasable=false and the
 // UI shows no upgrade buttons rather than buttons that 503.
 //
+// free_project_limit is how many projects a workspace on Free can have. It is
+// beside the plans because it is no limit that a plan sells more of (see
+// billing.FreeProjectAbuseCap).
+//
 // publishable_key is for the payment form in the Billing page. It is empty on a
 // server without one, and the page then opens Stripe's own pages. The prices are
 // without VAT, which Stripe adds.
@@ -278,9 +282,10 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{
-		"plans":           plans,
-		"credit_pack":     pack,
-		"publishable_key": publishableKey,
+		"plans":              plans,
+		"free_project_limit": billing.FreeProjectAbuseCap,
+		"credit_pack":        pack,
+		"publishable_key":    publishableKey,
 	})
 }
 
