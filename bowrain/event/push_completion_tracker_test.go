@@ -156,7 +156,7 @@ func (s *stubExtractionStore) FailExtractionJob(ctx context.Context, id string, 
 func (s *stubExtractionStore) CompleteExtractionJob(ctx context.Context, id string, epoch int64) (bool, error) {
 	return true, nil
 }
-func (s *stubExtractionStore) CancelExtractionJob(ctx context.Context, id, reason string) (bool, error) {
+func (s *stubExtractionStore) CancelExtractionJob(ctx context.Context, id, stepID, reason string) (bool, error) {
 	return true, nil
 }
 func (s *stubExtractionStore) SweepStaleProcessing(ctx context.Context, olderThan time.Duration, maxAttempts int) ([]string, int, error) {
