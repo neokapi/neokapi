@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/sha256"
 	"sync"
 	"time"
 )
@@ -98,4 +99,32 @@ func (k *kept[K, V]) dropHeld(key K) {
 		delete(k.sets, key)
 		k.size -= set.size
 	}
+}
+
+// position identifies the state that something was read in. Every change of that
+// state gives another position.
+type position [sha256.Size]byte
+
+// keptAt is kept for what holds as long as one position does. A caller reads the
+// position for each request, so what another server changes counts at the next
+// request too. Its zero value is ready to use.
+type keptAt[K comparable, V any] struct{ kept kept[K, atPosition[V]] }
+
+type atPosition[V any] struct {
+	at   position
+	what V
+}
+
+// of is what is kept under key, where it was read at the position at.
+func (k *keptAt[K, V]) of(key K, at position) (what V, ok bool) {
+	held, ok := k.kept.of(key)
+	if !ok || held.at != at {
+		return what, false
+	}
+	return held.what, true
+}
+
+// keepWithin keeps what under key as read at the position at (kept.keepWithin).
+func (k *keptAt[K, V]) keepWithin(limits keptLimits, key K, at position, what V, size int) bool {
+	return k.kept.keepWithin(limits, key, atPosition[V]{at: at, what: what}, size)
 }
