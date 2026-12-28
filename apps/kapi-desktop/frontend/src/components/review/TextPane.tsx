@@ -191,6 +191,7 @@ export function TextPane({
               rev: data.rev,
               basis: data.basis,
               has_findings: data.findings.length > 0,
+              stale: false,
             }
           : undefined,
       );
@@ -334,6 +335,12 @@ export function TextPane({
               {aiScore !== undefined && (
                 <span title={model?.judgement.ai_model ?? unit?.ai_review_model}>
                   {t("AI review: {score}", { score: aiScore })}
+                </span>
+              )}
+              {/* The document marks it at the text. */}
+              {item.stale && !inDocument && (
+                <span className="text-warning-ink" data-slot="review-outdated">
+                  {t("The original has changed since")}
                 </span>
               )}
               {item.held && (

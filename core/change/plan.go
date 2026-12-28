@@ -371,11 +371,13 @@ func (p *docPlan) approvesOutdated(b *model.Block, i int) {
 		return
 	}
 	rev, label := model.EditionRevision(b, auth), editionLabel(b, op.At.Edition)
-	msg := fmt.Sprintf("edition %s of block %s was made for an earlier text. To approve it, read it beside the current text and give the revision of that text as basis: %s", label, BlockKey(b), rev)
 	if replaced {
-		msg = fmt.Sprintf("edition %s of block %s was made for an earlier text, and a newer one is ready that the file does not have yet. Write the newer one with `kapi merge`, then review it", label, BlockKey(b))
+		p.refuse(i, &Error{Code: CodeStale, Subcode: SubcodeNewerEdition, Field: "at/edition",
+			Message: fmt.Sprintf("edition %s of block %s was made for an earlier text, and a newer one is ready that the file does not have yet. Write the newer one with `kapi merge`, then review it", label, BlockKey(b))})
+		return
 	}
-	p.refuse(i, &Error{Code: CodeStale, Field: "basis", Message: msg})
+	p.refuse(i, &Error{Code: CodeStale, Subcode: SubcodeEarlierOriginal, Field: "basis",
+		Message: fmt.Sprintf("edition %s of block %s was made for an earlier text. To approve it, read it beside the current text and give the revision of that text as basis: %s", label, BlockKey(b), rev)})
 	ed, _ := b.Edition(auth)
 	p.results[i].Current = currentOf(rev, ed.Runs)
 }

@@ -891,6 +891,16 @@ export class ReviewQueueItem {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Stale reports a translation made or decided on for a source that has
+             * changed since. A person can keep one after reading it beside the new
+             * source. An approval of many rows at once leaves it out.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["stale"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Collection is the parent content-collection name (empty for a bare
              * entry), so a review surface can filter the queue to one collection.
              * @member

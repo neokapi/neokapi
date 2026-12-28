@@ -26,7 +26,8 @@ translation changes, the translation waits again.
 3. Press `a` to approve, `r` to reject, `e` to edit or `l` for later. When you
    reject, choose what is wrong and write a note for the next draft.
 4. **Approve all that pass** approves every translation without a finding. It shows
-   how many first.
+   how many first. It leaves out a translation whose original has changed since. Compare
+   both texts and approve that one on its own.
 
 <ThemedImage
   alt="Review in Kapi Desktop: a list of translations, and one of them in its file with the finding that a placeholder is missing and the buttons Edit, Later, Reject and Approve"
@@ -90,6 +91,19 @@ kapi apply decisions.json
 `placeholder` and `grammar`. When the text changed after you read it, kapi rejects the
 decision as `stale`. When you type the command yourself in the shell of an agent, set
 `KAPI_ACTOR=person`.
+
+`kapi status --review` marks a translation with `source changed` when its original has
+changed since. To approve it as it is, compare it with the original of now, and add the
+`rev` of that original as `basis`:
+
+```json title="keep.json"
+{"ops": [
+  {"op": "decide", "at": {"doc": "src/locales/en/app.json", "block": "save", "edition": "fr"},
+   "if_match": "r:74dbfac2ed1c9d6e", "basis": "r:0b1f6a2de4c93b57", "outcome": "establish"}
+]}
+```
+
+Without `basis`, kapi rejects the approval and applies nothing from the file.
 
 To see who approved a translation:
 

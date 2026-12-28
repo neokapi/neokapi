@@ -129,8 +129,13 @@ An agent can score a translation, but only a person can approve it.
 3. The new translation waits for review.
 
 This applies to each translation, no matter who wrote it. If the old translation still
-fits, approve it before the run. If you change the original back before the run, the
-approval applies again.
+fits, approve it in **Review** before the run, where you see it beside the new original.
+**Approve all that pass** leaves these texts out. If you change the original back before
+the run, the approval applies again.
+
+If a [ship gate](/kapi/recipes/ship-gates-and-ci) holds the language back, the file keeps
+the old translation until the gate passes, and kapi rejects an approval of it. `kapi merge`
+writes the new translation to the file, so that you can review it.
 
 A translation that somebody made or edited outside kapi has no such record. kapi pairs
 the file with its original by key or by place, and lists a file that it cannot pair.

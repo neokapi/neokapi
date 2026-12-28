@@ -37,8 +37,8 @@ func outdatedFixture(t *testing.T, approvedBefore, byAFlow bool) *reapprovalFixt
 // translation that still fits.
 func TestApprove_ATranslationOfAnEarlierTextNeedsTheCurrentOne(t *testing.T) {
 	for name, tc := range map[string]struct{ approvedBefore, byAFlow bool }{
-		"approved before":                         {approvedBefore: true, byAFlow: true},
-		"never decided":                           {byAFlow: true},
+		"approved before": {approvedBefore: true, byAFlow: true},
+		"never decided":   {byAFlow: true},
 		"approved, from a file kapi did not make": {approvedBefore: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -61,6 +61,7 @@ func TestApprove_ATranslationOfAnEarlierTextNeedsTheCurrentOne(t *testing.T) {
 				op := approve(basis)
 				require.Equal(t, change.OpRefused, op.Status)
 				assert.Equal(t, change.CodeStale, op.Error.Code)
+				assert.Equal(t, change.SubcodeEarlierOriginal, op.Error.Subcode)
 				assert.Equal(t, "basis", op.Error.Field)
 				assert.Contains(t, op.Error.Message, "made for an earlier text")
 				assert.Contains(t, op.Error.Message, op.Current.Rev, "the message has the revision to send")
@@ -150,6 +151,7 @@ func TestApprove_TheEarlierTranslationWhileANewerOneIsHeld(t *testing.T) {
 	op := approve()
 	require.Equal(t, change.OpRefused, op.Status)
 	assert.Equal(t, change.CodeStale, op.Error.Code)
+	assert.Equal(t, change.SubcodeNewerEdition, op.Error.Subcode)
 	assert.Contains(t, op.Error.Message, "kapi merge")
 
 	merge()

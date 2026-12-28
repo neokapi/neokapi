@@ -298,7 +298,10 @@ delivered, and it waits for a reviewer again.
 
 **Only an approval updates the basis.** An approval records the source the
 reviewer saw and the governing fingerprint in force, so the block is current
-on both axes. A rejection or a withdrawal keeps the basis that the last
+on both axes. An approval of a stale translation therefore includes the revision
+of the current source, and the change service rejects one without it
+([The change contract](../engine/the-change-contract.md)). An approval of many
+translations at once leaves the stale ones out. A rejection or a withdrawal keeps the basis that the last
 approval or the producing run recorded. Where neither recorded one, a rejection
 records the source that the reviewer saw.
 

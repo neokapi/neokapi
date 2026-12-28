@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ChangeOp, OpResult, Passage } from "@neokapi/contract-types";
+import type { ChangeOp, ChangeResult, OpResult, Passage } from "@neokapi/contract-types";
 
-import { changeSet, decideOp, rebaseOps, shownText, wordsInPlainText } from "../changes";
+import {
+  changeSet,
+  decideOp,
+  rebaseOps,
+  refusalMessage,
+  shownText,
+  staleRefusal,
+  wordsInPlainText,
+} from "../changes";
 
 describe("wordsInPlainText", () => {
   it.each([
@@ -137,5 +145,33 @@ describe("rebaseOps", () => {
     expect(revs(rebaseOps([save("b1", "nl")], { op: refused(0, "u-1"), current }))).toEqual([
       "r:old",
     ]);
+  });
+});
+
+describe("an approval of a translation with a newer one not written yet", () => {
+  it("reads as what to do next, and not as a text that changed under the person", () => {
+    const refused: ChangeResult = {
+      schema: "kapi.change-result/v1",
+      status: "refused",
+      record: null,
+      docs: [],
+      ops: [
+        {
+          i: 0,
+          op: "decide",
+          status: "refused",
+          error: {
+            code: "stale",
+            subcode: "newer_edition",
+            field: "at/edition",
+            message: "edition nl of block save was made for an earlier text",
+          },
+        },
+      ],
+    };
+    expect(staleRefusal(refused)).toBeNull();
+    expect(refusalMessage(refused)).toBe(
+      "A newer translation is ready, and the file does not have it yet. Write it to the file with `kapi merge`, then review it.",
+    );
   });
 });

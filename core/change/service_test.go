@@ -838,6 +838,92 @@ func TestService_ADecisionBasisBindsTheSource(t *testing.T) {
 	})
 }
 
+// outdatedStates grades every derived edition as made for an earlier source,
+// with a newer edition waiting outside the document when newer is set.
+type outdatedStates struct{ newer bool }
+
+func (s outdatedStates) Document(context.Context, change.DocInfo, int) change.DocumentStates {
+	return s
+}
+
+func (outdatedStates) EditionState(*model.Block, model.EditionKey) (change.EditionState, bool) {
+	return change.EditionState{}, false
+}
+
+func (outdatedStates) Approves(*model.Block, model.EditionKey) bool { return false }
+
+func (s outdatedStates) Outdated(*model.Block, model.EditionKey) (outdated, replaced bool) {
+	return true, s.newer
+}
+
+// An approval of a translation made for an earlier source gives the revision
+// of the current one as its basis, whether or not the change set asks for the
+// basis to be checked. A rejection, and an approval of the source, need none.
+func TestService_ApprovesATranslationOfAnEarlierSourceBesideTheCurrentOne(t *testing.T) {
+	const older = "r:0000000000000000"
+	decide := func(at change.Ref, rev, basis string, outcome change.Outcome) change.Op {
+		return change.Op{Kind: change.KindDecide, At: at, IfMatch: rev, Basis: basis, Body: &change.Decide{Outcome: outcome}}
+	}
+	tests := []struct {
+		name    string
+		newer   bool
+		require bool
+		op      func(b, nb change.BlockRead) change.Op
+		subcode change.Subcode
+		field   string
+	}{
+		{name: "no basis", subcode: change.SubcodeEarlierOriginal, field: "basis", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, "", change.OutcomeEstablish)
+		}},
+		{name: "the basis of an earlier source", subcode: change.SubcodeEarlierOriginal, field: "basis", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, older, change.OutcomeEstablish)
+		}},
+		{name: "the current source", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, b.Rev, change.OutcomeEstablish)
+		}},
+		{name: "the current source, checked", require: true, op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, b.Rev, change.OutcomeEstablish)
+		}},
+		{name: "a newer translation waits", newer: true, subcode: change.SubcodeNewerEdition, field: "at/edition", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, b.Rev, change.OutcomeEstablish)
+		}},
+		{name: "a rejection", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, "", change.OutcomeReject)
+		}},
+		{name: "the source", op: func(b, nb change.BlockRead) change.Op {
+			return decide(b.Ref, b.Rev, "", change.OutcomeEstablish)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMemHome(map[string][]memBlock{"a": {textBlock("one", "First", "nb", "Første")}})
+			assets := &memAssets{}
+			svc := newMemService(h, change.WithAssets(assets), change.WithEditionStates(outdatedStates{newer: tt.newer}))
+			b := readBlock(t, svc, "a", "one")
+			nb := change.BlockRead{Ref: atEdition(b.Ref, "nb"), Rev: b.Editions["nb"].Rev}
+
+			res, err := svc.Apply(context.Background(), change.Set{RequireBasis: tt.require, Ops: []change.Op{tt.op(b, nb)}}, svcPerson)
+			require.NoError(t, err)
+			if tt.subcode == "" {
+				require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+				assert.Len(t, assets.applied, 1)
+				return
+			}
+			require.Equal(t, change.SetRefused, res.Status)
+			require.NotNil(t, res.Ops[0].Error)
+			assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+			assert.Equal(t, tt.subcode, res.Ops[0].Error.Subcode)
+			assert.Equal(t, tt.field, res.Ops[0].Error.Field)
+			assert.Empty(t, assets.applied, "nothing is recorded")
+			if !tt.newer {
+				require.NotNil(t, res.Ops[0].Current)
+				assert.Equal(t, b.Rev, res.Ops[0].Current.Rev, "the revision to read and send")
+				assert.Equal(t, "First", res.Ops[0].Current.Text)
+			}
+		})
+	}
+}
+
 func TestService_Refusals(t *testing.T) {
 	h := newMemHome(map[string][]memBlock{
 		"a":   {textBlock("one", "First"), textBlock("dup", "Twice"), textBlock("dup", "Again"), {key: "code", editions: map[model.EditionKey][]model.Run{{}: {model.TextR("x := 1")}}}},

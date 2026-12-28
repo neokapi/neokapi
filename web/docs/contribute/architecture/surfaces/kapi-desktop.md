@@ -638,7 +638,8 @@ and keys in both.
 - **Approving many needs a confirmation.** *Approve all that pass* is there when
   the list shows translations alone. It takes the ones without findings, shows
   how many it approves and how many stay, and checks each again as it approves
-  it.
+  it. It leaves out a translation whose original has changed since it was made, and
+  shows how many of those there are.
 
 A text is shown in its document, as a [passage](passages.md), with what the
 checks found and what was approved before for the same words. When a server

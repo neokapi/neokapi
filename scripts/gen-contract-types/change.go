@@ -144,7 +144,7 @@ var changeUnions = []changeUnion{
 	{"ChangeSetStatus", reflect.TypeFor[change.SetStatus](), "CHANGE_SET_STATUSES"},
 	{"ChangeOpStatus", reflect.TypeFor[change.OpStatus](), "CHANGE_OP_STATUSES"},
 	{"ChangeErrorCode", reflect.TypeFor[change.Code](), "CHANGE_ERROR_CODES"},
-	{"ChangeGuardSubcode", reflect.TypeFor[change.Subcode](), "CHANGE_GUARD_SUBCODES"},
+	{"ChangeErrorSubcode", reflect.TypeFor[change.Subcode](), "CHANGE_ERROR_SUBCODES"},
 	{"FormatEditions", reflect.TypeFor[change.Editions](), "FORMAT_EDITIONS"},
 	{"ChangeActorKind", reflect.TypeFor[change.ActorKind](), "CHANGE_ACTOR_KINDS"},
 }

@@ -346,7 +346,9 @@ export interface DecideOp {
   if_match: string;
   /**
    * the revision of the authoritative edition you read beside the edition you
-   * decide on; under require_basis a decision is rejected when it moved
+   * decide on; under require_basis a decision is rejected when it moved, and an
+   * approval of an edition made for an earlier authoritative edition is
+   * rejected without it
    *
    * @pattern ^r:[0-9a-f]{16}$
    */
@@ -880,7 +882,8 @@ export type ChangeErrorCode =
 export const CHANGE_ERROR_CODES: readonly ChangeErrorCode[] = ["invalid", "not_found", "ambiguous", "stale", "doc_changed", "guard", "gate_failed", "unsupported", "not_permitted", "budget_exceeded", "unreachable", "busy", "self_reviewed"];
 
 /**
- * Subcode narrows a guard refusal.
+ * Subcode narrows a guard refusal, and the refusal as stale of an approval of a
+ * derived edition that was made for an earlier authoritative one.
  *
  * Mirrors core/change.Subcode.
  *
@@ -892,9 +895,21 @@ export const CHANGE_ERROR_CODES: readonly ChangeErrorCode[] = ["invalid", "not_f
  * - `bad_position`: a position is outside the sequence it addresses.
  * - `overlap`: two edits of one operation overlap, or a position names text an
  *   earlier operation of the change set changed in the same edition.
+ * - `earlier_original`: the edition was made for an earlier authoritative
+ *   edition, and the approval does not give the current one as its basis. The
+ *   result has the current one. Read both, and send its revision as basis.
+ * - `newer_edition`: the edition was made for an earlier authoritative edition,
+ *   and a newer one waits outside the document. Write that one first, and
+ *   decide on it.
  */
-export type ChangeGuardSubcode = "codes_changed" | "structure_lost" | "bad_position" | "overlap";
-export const CHANGE_GUARD_SUBCODES: readonly ChangeGuardSubcode[] = ["codes_changed", "structure_lost", "bad_position", "overlap"];
+export type ChangeErrorSubcode =
+  | "codes_changed"
+  | "structure_lost"
+  | "bad_position"
+  | "overlap"
+  | "earlier_original"
+  | "newer_edition";
+export const CHANGE_ERROR_SUBCODES: readonly ChangeErrorSubcode[] = ["codes_changed", "structure_lost", "bad_position", "overlap", "earlier_original", "newer_edition"];
 
 /**
  * Editions says how a format holds a document's editions.
@@ -1172,7 +1187,7 @@ export interface CurrentEdition {
  */
 export interface ChangeError {
   code: ChangeErrorCode;
-  subcode?: ChangeGuardSubcode;
+  subcode?: ChangeErrorSubcode;
   /**
    * Field names the operation field at fault, as a path inside the operation:
    * "if_match", "basis", "edits/1/find".

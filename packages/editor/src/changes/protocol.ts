@@ -280,6 +280,11 @@ export function refusalMessage(res: ChangeResult): string {
           ? t("Not saved: a push is being applied to this project. Try again in a moment.")
           : first.error.message;
       default:
+        if (first.error.subcode === "newer_edition") {
+          return t(
+            "A newer translation is ready, and the file does not have it yet. Write it to the file with `kapi merge`, then review it.",
+          );
+        }
         return first.error.message;
     }
   }

@@ -112,7 +112,8 @@ func errorEnums(e *jsonschema.Schema) {
 		codes = append(codes, string(c))
 	}
 	e.Properties["code"].Enum = codes
-	e.Properties["subcode"].Enum = anys(change.SubcodeCodesChanged, change.SubcodeStructureLost, change.SubcodeBadPosition, change.SubcodeOverlap)
+	e.Properties["subcode"].Enum = anys(change.SubcodeCodesChanged, change.SubcodeStructureLost, change.SubcodeBadPosition, change.SubcodeOverlap,
+		change.SubcodeEarlierOriginal, change.SubcodeNewerEdition)
 }
 
 // pathSchema is a run path: a walk into a plural or select.
