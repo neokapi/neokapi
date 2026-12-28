@@ -37,7 +37,7 @@ const (
 	estimateCountsAtOnce = 2
 	// estimateSoon is how long a request that takes older counts waits for new
 	// ones, so that a small project is shown current ones at once.
-	estimateSoon = 1500 * time.Millisecond
+	estimateSoon = time.Second
 	// estimateRest is how long a stream is not counted again for a request
 	// that takes older counts. After a longer count it is estimateRestShare
 	// times what that took, so that a stream that keeps changing is counted
@@ -50,8 +50,8 @@ const (
 type estimateRules struct {
 	// Release is the build that counted. Another one may count differently.
 	Release string `json:"release"`
-	// Day is the day of the count: a rule of the governance document can hold
-	// from one date to another.
+	// Day is the day of the count: a term, and a rule of the governance
+	// document, can hold from one date to another.
 	Day string `json:"day"`
 	// Terms is the revision of the workspace's terms.
 	Terms string `json:"terms"`
@@ -124,9 +124,9 @@ type estimateFailure struct {
 type streamEstimates struct {
 	o *convergenceOrchestrator
 
-	// ctx is the context of the counts. They end with the server, and not with
-	// the request that asked for them.
-	ctx   context.Context
+	// start runs a count beside the requests. Its context ends with the server
+	// (stop), and not with the request that asked for the count.
+	start func(count func(ctx context.Context))
 	stop  context.CancelCauseFunc
 	slots chan struct{}
 	going sync.WaitGroup
@@ -140,11 +140,13 @@ type streamEstimates struct {
 
 func newStreamEstimates(o *convergenceOrchestrator) *streamEstimates {
 	ctx, stop := context.WithCancelCause(context.Background())
-	return &streamEstimates{
-		o: o, ctx: ctx, stop: stop, soon: estimateSoon, rest: estimateRest,
+	e := &streamEstimates{
+		o: o, stop: stop, soon: estimateSoon, rest: estimateRest,
 		slots:  make(chan struct{}, estimateCountsAtOnce),
 		counts: map[streamKey]*estimateCount{}, failed: map[streamKey]estimateFailure{},
 	}
+	e.start = func(count func(ctx context.Context)) { e.going.Go(func() { count(ctx) }) }
+	return e
 }
 
 // close ends the counts that are going on and waits for them until ctx ends.
@@ -301,8 +303,8 @@ func (e *streamEstimates) count(held platstore.StreamEstimateStore, projectID, s
 	}
 	c := &estimateCount{done: make(chan struct{})}
 	e.counts[key] = c
-	e.going.Go(func() {
-		ctx, cancel := context.WithTimeout(e.ctx, estimateCountLimit)
+	e.start(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, estimateCountLimit)
 		defer cancel()
 		select {
 		case <-ctx.Done():

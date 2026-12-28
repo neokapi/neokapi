@@ -589,7 +589,7 @@ uses 14 days.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/convergence/estimate?stream=<s>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits?, own_ai?, note}`; `totals` adds up the same counts and has `needs_person?`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units}`, and a client shows no balance when `unlimited` is true. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
+| `<P>/convergence/estimate?stream=<s>&wait=<bool>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits?, own_ai?, note, counted_at?, counting?, outdated?}`; `totals` adds up the same counts and has `needs_person?`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units}`, and a client shows no balance when `unlimited` is true. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
 | `<P>/convergence/runs` | POST | `{trigger, locales?, stream?, scope?, confirmed?}` → a run; 201 when started, 200 with the run already going |
 | `<P>/convergence/runs?limit=<n>` | GET | runs, newest first |
 | `<P>/convergence/runs/<id>` | GET | a run |
@@ -605,6 +605,17 @@ source-only collection and the texts without an item are left out of every count
 translation job for them. For the same reason `pending` leaves out the items that
 need a person in the language. Their open texts are counted in
 `totals.needs_person`.
+
+The server keeps the counts of each stream with a mark of what they were counted
+from. A request compares the mark with the present state, which reads no text,
+and counts only when they differ. The response has current counts, and `kapi up`
+waits for them. With `wait=false` the response comes at once with the latest
+counts, and `counted_at` is the time of the count. `counting` is true while the
+server counts again: a client sends the request again after about two seconds.
+`outdated` is true when something changed since `counted_at` and the server waits
+before it counts again. Before the first count of a stream has ended, the
+response is a `202` without `counted_at`, and its counts are 0. Credits, balance
+and `own_ai` are worked out for each request.
 
 `token_estimate` is about how many tokens the AI requests of the run bill, input
 and output (`jobs.requestCounts`). It is the count of

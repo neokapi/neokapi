@@ -727,6 +727,7 @@ entries:
     paths:
       - bowrain/core/store/shipgate.go
       - bowrain/core/store/shipstate.go
+      - bowrain/core/store/streamestimate.go
   - ad: bowrain/architecture/events.mdx
     paths:
       - bowrain/core/event/event.go

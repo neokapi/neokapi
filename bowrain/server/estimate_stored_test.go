@@ -370,15 +370,19 @@ func TestStoredEstimate_AnswersWithoutReadingAText(t *testing.T) {
 	assert.Less(t, len(sent), 25)
 }
 
-// gate holds the counts of a harness until the test lets them go on.
+// estimateGate holds the counts of a harness until the test lets them go on.
 type estimateGate struct {
-	platstore.ContentStore
-	entered chan struct{}
+	*bstore.PostgresStore
+	asked   chan struct{} // a request has read what is kept
+	entered chan struct{} // a count is at its long read
 	release chan struct{}
 	once    sync.Once
 }
 
-func (g *estimateGate) Unwrap() platstore.ContentStore { return g.ContentStore }
+func (g *estimateGate) GetStreamEstimate(ctx context.Context, projectID, stream string) (*platstore.StreamEstimate, error) {
+	defer func() { g.asked <- struct{}{} }()
+	return g.PostgresStore.GetStreamEstimate(ctx, projectID, stream)
+}
 
 // EachOriginal is the read of a count that takes the time.
 func (g *estimateGate) EachOriginal(ctx context.Context, q platstore.OriginalsQuery, visit func(sb *venue.StoredBlock, open bool) error) error {
@@ -388,14 +392,14 @@ func (g *estimateGate) EachOriginal(ctx context.Context, q platstore.OriginalsQu
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	return g.ContentStore.EachOriginal(ctx, q, visit)
+	return g.PostgresStore.EachOriginal(ctx, q, visit)
 }
 
 func (g *estimateGate) open() { g.once.Do(func() { close(g.release) }) }
 
 // hold makes each count of the harness wait at its long read.
 func (h *estimateHarness) hold() *estimateGate {
-	g := &estimateGate{ContentStore: h.cs, entered: make(chan struct{}, 16), release: make(chan struct{})}
+	g := &estimateGate{PostgresStore: h.cs, asked: make(chan struct{}, 64), entered: make(chan struct{}, 16), release: make(chan struct{})}
 	h.s.ContentStore = g
 	h.estimates().soon = 10 * time.Millisecond
 	h.t.Cleanup(g.open)
@@ -445,7 +449,9 @@ func TestStoredEstimate_CountsOnceForAllWhoAsk(t *testing.T) {
 func TestStoredEstimate_CurrentIncludesAChangeDuringACount(t *testing.T) {
 	h := newEstimateHarness(t)
 	g := h.hold()
-	go func() { _, _ = h.estimates().current(context.Background(), h.proj(), "main") }()
+	before := h.proj()
+	go func() { _, _ = h.estimates().current(context.Background(), before, "main") }()
+	<-g.asked
 	<-g.entered
 	b := h.block("a.json", "Alpha sentence number 1")
 	b.SetTargetText("fr", "Une phrase")
@@ -457,8 +463,10 @@ func TestStoredEstimate_CurrentIncludesAChangeDuringACount(t *testing.T) {
 		assert.NoError(t, err)
 		got <- c
 	}()
+	<-g.asked // and joins the count that is going on
 	g.open()
 	assert.Equal(t, 5, (<-got).Totals.ViaAI)
+	assert.Len(t, g.entered, 1, "the joined count was before the change, so there is one more")
 }
 
 // A read that fails leaves something out of the counts. They answer the request

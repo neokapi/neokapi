@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -66,7 +67,7 @@ func (m RowsMark) Holds(ctx context.Context, r Runner, tables []MarkedRows, args
 	if err != nil || cluster != m.Cluster {
 		return false, err
 	}
-	args = append(args[:len(args):len(args)], m.Snapshot)
+	args = append(slices.Clip(args), m.Snapshot)
 	snapshot := fmt.Sprintf("$%d::pg_snapshot", len(args))
 	same := []string{"pg_snapshot_xmax(pg_current_snapshot()) >= pg_snapshot_xmax(" + snapshot + ")"}
 	for _, t := range tables {

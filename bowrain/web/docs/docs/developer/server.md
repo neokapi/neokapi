@@ -315,7 +315,7 @@ A run brings the translations of a stream up to date. `kapi up` starts one too.
 
 | Route | What it does |
 | --- | --- |
-| `GET …/:id/convergence/estimate` | What a run would do, and what it would cost |
+| `GET …/:id/convergence/estimate` | What a run would do, and what it would cost. With `wait=false` it returns the [latest counts](/developer/convergence#kept-estimates) at once |
 | `POST …/:id/convergence/runs` | Start a run, or join the one that is going |
 | `GET …/:id/convergence/runs` | List the runs |
 | `GET …/:id/convergence/runs/:runID` | Read one run |
