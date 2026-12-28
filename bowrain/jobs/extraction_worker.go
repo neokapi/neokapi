@@ -414,8 +414,12 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 
 	// The metering scope of this job: every model call the extract tool makes
 	// lands in it. Each chunk settles what it used, also when it fails, because
-	// the tokens are spent either way.
+	// the tokens are spent either way. The deferred calls cover a chunk that
+	// panics: it is charged, and then its credits are released.
+	var credits *billing.CreditReservation
+	defer func() { credits.Release(ctx) }()
 	aiRun := service.NewAIRun(accountantFor(deps, job), job.WorkspaceID, job.ProjectID, job.ID)
+	defer aiRun.Settle(context.WithoutCancel(ctx))
 
 	// The usage limit is checked before the first model call. A provider that
 	// costs nothing spends nothing, so it is not asked.
@@ -459,6 +463,8 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	// Both leave the rest of the file unread, and what was read is stored.
 	overBudget := false
 	var stopped error
+	// lastTokens is what the last chunk used. The next one reserves at least that.
+	lastTokens := 0
 
 	for i := 0; i < len(toScan); i += progressChunk {
 		// The budget needs the scanned-block record: without it the next job
@@ -485,16 +491,17 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 
 		// The credits of the chunk are reserved before it is read, so several
 		// files that are read at once do not all use the same last credits.
-		var credits *billing.CreditReservation
 		if resolved.SpendsCredits() {
-			credits, stopped = deps.BillingHooks.ReserveTokens(ctx, job.WorkspaceID, job.ID, extractionReserveTokens(chunk))
+			credits, stopped = deps.BillingHooks.ReserveTokens(ctx, job.WorkspaceID, job.ID, max(lastTokens, extractionReserveTokens(chunk)))
 			if stopped != nil {
 				break
 			}
 		}
 
+		before := aiRun.SpentTokens()
 		parts := storedBlocksToParts(chunk)
 		outParts, err := runToolOnParts(ctx, extractTool, parts)
+		lastTokens = aiRun.SpentTokens() - before
 		aiRun.SettleAs(context.WithoutCancel(ctx), chunkBillingRef(job.ID, chunk, i))
 		credits.Release(ctx)
 		if err != nil {

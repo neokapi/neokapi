@@ -28,18 +28,23 @@ const (
 type CreditReserver interface {
 	// ReserveCredits reserves credits for holder, which is a job or a run. A holder
 	// has one reservation at a time, and a new one replaces it. The last piece of
-	// work may reserve more than is left, so a workspace can spend its last credits,
-	// and goes below zero by less than one piece. A workspace without any allocation
-	// is not limited: the id is 0 and nothing is reserved.
+	// work may reserve more than is left, so a workspace can spend its last credits.
+	// It goes below zero by less than one piece while no piece uses more than it
+	// reserved. A workspace without any allocation is not limited: the id is 0 and
+	// nothing is reserved.
 	ReserveCredits(ctx context.Context, workspaceID, holder string, credits int64) (id int64, outcome CreditOutcome, err error)
-	// ReleaseCredits ends a reservation. An id that does not exist is no error.
+	// RenewCredits lets a reservation count for creditReservationTTL from now, and
+	// ReleaseCredits ends it. An id that does not exist is no error.
+	RenewCredits(ctx context.Context, id int64) error
 	ReleaseCredits(ctx context.Context, id int64) error
 }
 
-// creditReservationTTL is how long a reservation counts when its worker dies before
-// it is released. It is longer than a piece of work takes. When one takes longer, a
-// further piece can start on the same credits, and nothing else happens.
-const creditReservationTTL = 10 * time.Minute
+// creditReservationTTL is how long a reservation counts when its worker stops before
+// it is released. Work that runs renews its reservation every creditReservationRenew.
+const (
+	creditReservationTTL   = time.Minute
+	creditReservationRenew = 20 * time.Second
+)
 
 // ReserveCredits implements CreditReserver. An advisory lock of the workspace puts
 // its requests one after the other, and the clock is the one of the database.
@@ -97,6 +102,16 @@ func (s *PgBillingStore) ReserveCredits(ctx context.Context, workspaceID, holder
 	return id, outcome, nil
 }
 
+// RenewCredits implements CreditReserver.
+func (s *PgBillingStore) RenewCredits(ctx context.Context, id int64) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE credit_reservations SET expires_at = NOW() + make_interval(secs => $2) WHERE id = $1`,
+		id, creditReservationTTL.Seconds()); err != nil {
+		return fmt.Errorf("renew credits: %w", err)
+	}
+	return nil
+}
+
 // ReleaseCredits implements CreditReserver.
 func (s *PgBillingStore) ReleaseCredits(ctx context.Context, id int64) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM credit_reservations WHERE id = $1`, id); err != nil {
@@ -108,19 +123,34 @@ func (s *PgBillingStore) ReleaseCredits(ctx context.Context, id int64) error {
 // CreditReservation is the credits that one piece of work has reserved. A nil
 // reservation is work that has none, such as work on the workspace's own AI key.
 type CreditReservation struct {
-	store    CreditReserver
-	id       int64
-	released bool
+	store CreditReserver
+	id    int64
+	// stop ends the renewals. It is nil after the release.
+	stop context.CancelFunc
 }
 
-// Release ends the reservation. Charge the work first: in between, its credits count
-// twice, and never not at all. A failure is logged, and the reservation then ends by
-// itself (creditReservationTTL).
+// newCreditReservation renews the reservation until it is released or ctx ends.
+func newCreditReservation(ctx context.Context, store CreditReserver, id int64) *CreditReservation {
+	ctx, stop := context.WithCancel(ctx)
+	go func() {
+		for waitFor(ctx, creditReservationRenew) == nil {
+			if err := store.RenewCredits(ctx, id); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "billing: renew reserved credits", "error", err)
+			}
+		}
+	}()
+	return &CreditReservation{store: store, id: id, stop: stop}
+}
+
+// Release ends the reservation. Charge the work first, so its credits are counted at
+// every moment. A failure is logged, and the reservation then ends by itself
+// (creditReservationTTL).
 func (r *CreditReservation) Release(ctx context.Context) {
-	if r == nil || r.released {
+	if r == nil || r.stop == nil {
 		return
 	}
-	r.released = true
+	r.stop()
+	r.stop = nil
 	if err := r.store.ReleaseCredits(context.WithoutCancel(ctx), r.id); err != nil {
 		slog.WarnContext(ctx, "billing: release reserved credits", "error", err)
 	}
@@ -165,7 +195,7 @@ func (h *UsageHooks) ReserveTokens(ctx context.Context, workspaceID, holder stri
 		case outcome == CreditsReserved && id == 0:
 			return nil, nil
 		case outcome == CreditsReserved:
-			return &CreditReservation{store: reserver, id: id}, nil
+			return newCreditReservation(ctx, reserver, id), nil
 		case outcome == CreditsUsedUp || time.Now().After(deadline):
 			return nil, resilience.ErrNeedsCredits
 		}

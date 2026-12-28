@@ -171,6 +171,11 @@ next push.
 AI work pauses, and the owner gets an email within about an hour. Everything else continues: editing, review,
 checks and browsing.
 
+Bowrain finishes the texts it is working on, which can use slightly more credits than you
+have left. It keeps everything that is drafted or read by then. **Home** shows what
+waits: the drafting, and the files that are not yet read for names and terms. Both continue
+by themselves when there are credits again.
+
 | Your plan | How AI work starts again |
 | --- | --- |
 | The trial | Buy a pack, subscribe to Team, or add your own AI key |

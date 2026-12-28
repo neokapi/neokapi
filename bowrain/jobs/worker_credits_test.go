@@ -162,6 +162,63 @@ func TestWorkerCredits_TenFilesAtOnce(t *testing.T) {
 	assertNothingReserved(t, f.db)
 }
 
+// reservedLedger records the credits that each reservation asks for.
+type reservedLedger struct {
+	*billing.PgBillingStore
+	mu       sync.Mutex
+	reserved []int64
+}
+
+func (l *reservedLedger) ReserveCredits(ctx context.Context, workspaceID, holder string, credits int64) (int64, billing.CreditOutcome, error) {
+	l.mu.Lock()
+	l.reserved = append(l.reserved, credits)
+	l.mu.Unlock()
+	return l.PgBillingStore.ReserveCredits(ctx, workspaceID, holder, credits)
+}
+
+// A chunk that uses more than its text suggests raises the reservation of the next one.
+func TestWorkerCredits_ReservesWhatTheLastChunkUsed(t *testing.T) {
+	const tokens = 20_000
+	f := newBillingWorkerFixture(t)
+	f.deps.Platform.Provider = string(longPromptDemo)
+	ledger := &reservedLedger{PgBillingStore: f.billing}
+	f.deps.BillingHooks = &billing.UsageHooks{Store: ledger}
+	ctx := t.Context()
+	require.NoError(t, f.billing.GrantCredits(ctx, "ws-long", 1_000_000, billing.SourcePurchased))
+	blocks := make([]*model.Block, 0, translationProgressChunk+10)
+	for i := range translationProgressChunk + 10 {
+		blocks = append(blocks, model.NewBlock(fmt.Sprintf("c%d", i), fmt.Sprintf("Sentence number %d", i)))
+	}
+	require.NoError(t, f.deps.ContentStore.StoreBlocksForItem(ctx, f.projectID, "main", "en.json", blocks))
+	_, err := runThroughWorker(t, f, creditJob(f, "job-long", "ws-long", "platform"))
+	require.NoError(t, err)
+	require.Len(t, ledger.reserved, 2)
+	assert.Less(t, ledger.reserved[0], int64(tokens))
+	assert.Greater(t, ledger.reserved[1], int64(tokens))
+}
+
+// longPromptDemo is the metered offline provider with long instructions.
+const longPromptDemo aiprovider.ProviderID = "long-prompt-demo"
+
+func init() {
+	aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: longPromptDemo, Label: "Long prompt demo (tests)", Keyless: true},
+		func(cfg aiprovider.Config) aiprovider.LLMProvider {
+			return longPromptProvider{aiprovider.NewDemoProvider(cfg)}
+		})
+}
+
+type longPromptProvider struct{ *aiprovider.DemoProvider }
+
+func (longPromptProvider) Name() aiprovider.ProviderID { return longPromptDemo }
+
+func (p longPromptProvider) ChatStructured(ctx context.Context, messages []aiprovider.Message, schema aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
+	resp, err := p.DemoProvider.ChatStructured(ctx, messages, schema)
+	if err == nil {
+		resp.Usage.InputTokens += 20_000
+	}
+	return resp, err
+}
+
 // A worker that stopped between the reservation and the charge leaves its
 // reservation. The next run of the job takes its place.
 func TestWorkerCredits_WorkerThatDied(t *testing.T) {

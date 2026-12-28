@@ -449,7 +449,7 @@ func (s *extractionJobStore) HeldExtractionWorkspaces(ctx context.Context) ([]st
 	return out, rows.Err()
 }
 
-func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceID string, limit int, credits bool) ([]*ExtractionJob, error) {
+func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceID, waitsFor string, limit int) ([]*ExtractionJob, error) {
 	if err := s.dropCoveredHeld(ctx, "workspace_id", workspaceID); err != nil {
 		return nil, err
 	}
@@ -458,12 +458,11 @@ func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Co
 		`UPDATE extraction_jobs SET status = $1, updated_at = $5
 		 WHERE id IN (
 			SELECT id FROM extraction_jobs WHERE workspace_id = $2 AND status = $3
-			   AND ($6 OR waits_for <> $7)
+			   AND waits_for = $6
 			ORDER BY created_at, id LIMIT $4)
 		   AND status = $3 AND NOT `+queuedSibling+`
 		 RETURNING id, project_id, item_name`,
-		string(ExtractionStatusQueued), workspaceID, string(ExtractionStatusHeld), limit, time.Now().UTC(),
-		credits, WaitsForCredits)
+		string(ExtractionStatusQueued), workspaceID, string(ExtractionStatusHeld), limit, time.Now().UTC(), waitsFor)
 	if err != nil {
 		return nil, fmt.Errorf("release held extraction jobs of workspace: %w", err)
 	}

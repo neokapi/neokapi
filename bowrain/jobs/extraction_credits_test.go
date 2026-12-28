@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -195,6 +196,18 @@ func TestExtractionCredits_FailedChunkKeepsWhatWasRead(t *testing.T) {
 	assert.Equal(t, int64(1000-2*chunkCost), h.balance(t))
 }
 
+// A chunk that panics is charged for the calls before the panic, and leaves no
+// reservation.
+func TestExtractionCredits_PanicReleasesTheCredits(t *testing.T) {
+	h, _ := newCreditScanHarness(t, 100, 1000)
+	h.deps.Platform = &PlatformProviderConfig{Provider: string(panicProviderID)}
+	h.rewriteBlock(t, 100, 30, "Acme widget "+panicMarker)
+	job := h.request(t, "push-1")
+	require.True(t, panicked(processExtractionJob(t.Context(), h.deps, job.ID)))
+	assert.Less(t, h.balance(t), int64(1000))
+	assertNothingReserved(t, h.db(t))
+}
+
 // An AI key of the workspace's own needs no credits, so the files that wait for them
 // are read with it.
 func TestExtractionCredits_OwnKeyReadsWaitingFiles(t *testing.T) {
@@ -235,7 +248,7 @@ func TestExtractionCredits_OtherHeldFilesAreNotCounted(t *testing.T) {
 		waiting  int
 	}{{"", true, 0}, {WaitsForCredits, false, 1}, {"", false, 0}} {
 		file := *job
-		file.ID, file.WaitsFor = "held-"+tc.waitsFor+fmt.Sprint(tc.added), tc.waitsFor
+		file.ID, file.WaitsFor = "held-"+tc.waitsFor+strconv.FormatBool(tc.added), tc.waitsFor
 		added, err := held.HoldExtractionJob(t.Context(), &file)
 		require.NoError(t, err)
 		assert.Equal(t, tc.added, added)

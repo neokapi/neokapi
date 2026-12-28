@@ -78,6 +78,21 @@ its own key can consume part of the usage limit without spending platform
 credits. The engine can run independently of the platform's plans and
 payment provider.
 
+Drafting, the reading of files, scans and term proposals work in parts, such as a group of
+texts. Each part reserves credits before its first call to the AI, is charged when it ends,
+and then releases what it reserved. So several jobs cannot use the same last credits:
+
+- Together they go below zero by about one part.
+- A part that finds all credits reserved waits. When none are left, the work stops, and
+  every finished part is kept.
+- A part that runs twice is charged once.
+- The reservation of a worker that stops ends by itself, or when the job runs again.
+- Work that stopped continues when the workspace has credits or an AI key of its own,
+  and nobody has to start it. A scan and a term proposal are the exception: they end, and
+  the next one does the rest.
+
+When a balance cannot be read, the work continues.
+
 A workspace has at most one current subscription at the payment provider. A
 purchase changes the current one, and starts another only after it has ended.
 The provider sends events late, twice and in any order. So an event only

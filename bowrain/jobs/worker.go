@@ -1188,6 +1188,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// when the job stops.
 	var credits *billing.CreditReservation
 	defer func() { credits.Release(ctx) }()
+	// lastTokens is what the last chunk used, and the next one reserves at least
+	// that: with a long voice or many terms a chunk uses more than its text suggests.
+	lastTokens := 0
 
 	for i := resumeFrom; i < totalBlocks; i += progressChunk {
 		end := min(i+progressChunk, totalBlocks)
@@ -1219,7 +1222,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// chunks already drafted stay; the job stops here, and the run holds
 		// the rest until credits are added.
 		if resolved.SpendsCredits() {
-			credits, err = deps.BillingHooks.ReserveTokens(ctx, job.WorkspaceID, job.ID, int(quotaReserveTokens(chunk)))
+			credits, err = deps.BillingHooks.ReserveTokens(ctx, job.WorkspaceID, job.ID, max(lastTokens, int(quotaReserveTokens(chunk))))
 			if err != nil {
 				return err
 			}
@@ -1270,6 +1273,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		if chunkTokens <= 0 {
 			chunkTokens = estimateTokens(chunk)
 		}
+		lastTokens = chunkTokens
 		job.TokensUsed += chunkTokens
 		if err := deps.JobStore.AddJobTokens(ctx, job.ID, chunkTokens); err != nil {
 			slog.WarnContext(ctx, "the tokens of a job could not be recorded",

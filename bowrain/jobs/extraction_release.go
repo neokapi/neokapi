@@ -24,9 +24,12 @@ const (
 	// waited, so a quarter of an hour is soon enough.
 	defaultHeldReleaseInterval = 15 * time.Minute
 	// heldReleaseBatch bounds what one workspace gets queued per round, so a
-	// long backlog does not fill the queue. Each job checks the limit and
-	// reserves its credits, so a batch cannot spend more than there is.
-	heldReleaseBatch = 200
+	// backlog held while the workspace was over its limit starts at a bounded
+	// rate when the limit returns, and the limit is asked again between steps.
+	heldReleaseBatch = 20
+	// creditsReleaseBatch is the same bound for the files that wait for credits.
+	// Each of them reserves its credits, so a batch spends no more than there is.
+	creditsReleaseBatch = 100
 )
 
 // HeldExtractionBacklog is the optional capability of an ExtractionJobStore
@@ -36,10 +39,10 @@ type HeldExtractionBacklog interface {
 	// extractions. Projects nobody has claimed have an empty one.
 	HeldExtractionWorkspaces(ctx context.Context) ([]string, error)
 	// ReleaseHeldExtractionJobsOfWorkspace turns up to limit of the
-	// workspace's held extractions, oldest first, into queued jobs that
-	// belong to no push, and returns them. Without credits it leaves out the
-	// ones that wait for credits. The caller enqueues them.
-	ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceID string, limit int, credits bool) ([]*ExtractionJob, error)
+	// workspace's held extractions that wait for waitsFor, oldest first, into
+	// queued jobs that belong to no push, and returns them. The caller
+	// enqueues them.
+	ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceID, waitsFor string, limit int) ([]*ExtractionJob, error)
 }
 
 // HeldExtractionReleaser queues held extractions once their workspace is under
@@ -100,8 +103,7 @@ type heldReleaseRound struct {
 	enqueueFailed int // files released and then marked failed, because the queue refused them
 }
 
-// ReleaseWorkspace queues what one workspace holds, up to heldReleaseBatch, under
-// the same conditions as ReleaseOnce. It is for a change of its credits.
+// ReleaseWorkspace is ReleaseOnce for one workspace, after a change of its credits.
 func (r *HeldExtractionReleaser) ReleaseWorkspace(ctx context.Context, workspaceID string) (int, error) {
 	round := heldReleaseRound{}
 	err := r.releaseWorkspace(ctx, workspaceID, &round)
@@ -109,9 +111,10 @@ func (r *HeldExtractionReleaser) ReleaseWorkspace(ctx context.Context, workspace
 }
 
 // ReleaseOnce queues the held extractions of every workspace that is under its
-// limit, up to heldReleaseBatch each, and returns how many it queued. A
-// workspace still over its limit keeps what it holds, and so does one whose
-// limit could not be read. One without credits keeps the files that wait for them.
+// limit, up to heldReleaseBatch each and creditsReleaseBatch of the ones that
+// wait for credits, and returns how many it queued. A workspace still over its
+// limit keeps what it holds, and so does one whose limit could not be read. One
+// without credits keeps the files that wait for them.
 //
 // A round writes one log line, with counts and no workspace named. A round
 // that finds nothing held and does not fail writes none.
@@ -150,13 +153,18 @@ func (r *HeldExtractionReleaser) releaseWorkspace(ctx context.Context, workspace
 		round.overLimit++
 		return nil
 	}
-	credits := r.billing.HasCredits(ctx, workspaceID) || r.hasOwnKey(ctx, workspaceID)
-	if !credits {
-		round.noCredits++
-	}
-	jobs, err := r.store.ReleaseHeldExtractionJobsOfWorkspace(ctx, workspaceID, heldReleaseBatch, credits)
+	jobs, err := r.store.ReleaseHeldExtractionJobsOfWorkspace(ctx, workspaceID, "", heldReleaseBatch)
 	if err != nil {
 		return err
+	}
+	if r.billing.HasCredits(ctx, workspaceID) || r.hasOwnKey(ctx, workspaceID) {
+		waited, err := r.store.ReleaseHeldExtractionJobsOfWorkspace(ctx, workspaceID, WaitsForCredits, creditsReleaseBatch)
+		if err != nil {
+			return err
+		}
+		jobs = append(jobs, waited...)
+	} else {
+		round.noCredits++
 	}
 	if len(jobs) > 0 {
 		round.releasedFrom++

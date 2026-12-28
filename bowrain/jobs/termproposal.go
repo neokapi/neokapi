@@ -13,6 +13,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
@@ -171,6 +172,8 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 	}
 
 	totalTokens := 0
+	var credits *billing.CreditReservation
+	defer func() { credits.Release(ctx) }()
 	if len(targets) > 0 {
 		source := sourceLocale(project)
 		var sourceTerms []string
@@ -223,12 +226,10 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 				}
 				// Before the questions are marked as asked, so a later job asks
 				// the ones that there were no credits for.
-				credits, err := reserveContextScan(ctx, deps, job, ai)
-				if err != nil {
+				if credits, err = reserveContextScan(ctx, deps, job, ai); err != nil {
 					return err
 				}
 				if err := deps.TermProposals.Ask(ctx, job.WorkspaceID, job.ID, questions); err != nil {
-					credits.Release(ctx)
 					return err
 				}
 				meter := &usageMeter{LLMProvider: ai.LLM}
@@ -240,13 +241,12 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 				usage := meter.total()
 				tokens := usage.TotalTokens()
 				if tokens > 0 {
-					err = chargeContextScan(ctx, deps, job, epoch, ai, fmt.Sprintf("terms:%s:%d", loc, summary.Asked), usage, tokens)
+					if err := chargeContextScan(ctx, deps, job, epoch, ai, fmt.Sprintf("terms:%s:%d", loc, summary.Asked), usage, tokens); err != nil {
+						return err
+					}
 					totalTokens += tokens
 				}
 				credits.Release(ctx)
-				if err != nil {
-					return err
-				}
 				if perr != nil {
 					if tokens == 0 {
 						// The AI could not be reached and nothing was paid, so

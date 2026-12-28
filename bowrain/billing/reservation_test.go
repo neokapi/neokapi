@@ -103,8 +103,16 @@ func TestReserveCredits_OfAWorkerThatDied(t *testing.T) {
 	assert.Equal(t, 1, reservations(t, store))
 	assert.Equal(t, CreditsHeld, reserve("job-2"))
 
-	_, err := store.db.ExecContext(ctx, `UPDATE credit_reservations SET expires_at = NOW() - INTERVAL '1 second'`)
-	require.NoError(t, err)
+	expire := func() {
+		_, err := store.db.ExecContext(ctx, `UPDATE credit_reservations SET expires_at = NOW() - INTERVAL '1 second'`)
+		require.NoError(t, err)
+	}
+	expire()
+	var id int64
+	require.NoError(t, store.db.QueryRowContext(ctx, `SELECT id FROM credit_reservations`).Scan(&id))
+	require.NoError(t, store.RenewCredits(ctx, id))
+	assert.Equal(t, CreditsHeld, reserve("job-2"), "a worker that lives keeps its reservation")
+	expire()
 	assert.Equal(t, CreditsReserved, reserve("job-2"))
 	assert.Equal(t, 1, reservations(t, store))
 	left, err := store.CheckCredits(ctx, "ws")
@@ -118,6 +126,7 @@ type reserverStub struct {
 	BillingStore
 	outcomes []CreditOutcome
 	released int
+	renewed  atomic.Int32
 }
 
 func (s *reserverStub) ReserveCredits(context.Context, string, string, int64) (int64, CreditOutcome, error) {
@@ -126,6 +135,11 @@ func (s *reserverStub) ReserveCredits(context.Context, string, string, int64) (i
 		s.outcomes = s.outcomes[1:]
 	}
 	return 7, outcome, nil
+}
+
+func (s *reserverStub) RenewCredits(context.Context, int64) error {
+	s.renewed.Add(1)
+	return nil
 }
 
 func (s *reserverStub) ReleaseCredits(context.Context, int64) error {
@@ -144,6 +158,21 @@ func TestReserveTokens_WaitsForWorkThatRuns(t *testing.T) {
 		r.Release(t.Context())
 		assert.Equal(t, 1, store.released)
 	})
+}
+
+// Work that takes longer than a reservation counts renews it until the release.
+func TestReserveTokens_LongWorkKeepsItsReservation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &reserverStub{outcomes: []CreditOutcome{CreditsReserved}}
+		r, err := (&UsageHooks{Store: store}).ReserveTokens(t.Context(), "ws", "job", 10)
+		require.NoError(t, err)
+		time.Sleep(10*creditReservationRenew + time.Second)
+		assert.EqualValues(t, 10, store.renewed.Load())
+		r.Release(t.Context())
+		time.Sleep(creditReservationTTL)
+		assert.EqualValues(t, 10, store.renewed.Load())
+	})
+	assert.Less(t, 2*creditReservationRenew, creditReservationTTL, "one renewal can fail")
 }
 
 func TestReserveTokens_StopsWithoutCredits(t *testing.T) {
