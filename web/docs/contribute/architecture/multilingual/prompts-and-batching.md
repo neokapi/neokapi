@@ -162,6 +162,27 @@ generation. A small local model often ignores the "return JSON" instruction
 and emits plain numbered text. kapi therefore sends one block per call to a
 local provider, unless the user explicitly asked for something smaller.
 
+Some blocks also get a call of their own under `auto`:
+
+- a block with a plural or a select, because each form is translated on its own;
+- a block that a redaction step has read, so its reply contains no token of
+  another block;
+- every block, while terms or spans are protected, because kapi masks and
+  restores them in one reply.
+
+**A call is sent as soon as it is full, and its translations are stored before
+the next one starts.** This gives three guarantees:
+
+- **A run that stops keeps the finished calls.** After an error, no new call
+  starts. The calls that already run finish, and their translations are stored.
+  The next run sends only the rest.
+- **The progress of a long document is visible**, one call at a time.
+- **The memory a run needs does not grow with the document.** Neighbour context is
+  the exception, because a block then needs the blocks after it.
+
+A stored translation is reused whether it was made in a call of its own or with
+other blocks. A change of the batch size therefore drafts nothing again.
+
 A surface that shows the size of a run before it starts counts the tokens of the
 requests the tool would make. That count groups the blocks by the same rule and
 takes the size of the instructions from the prompt the tool renders. A change to
@@ -212,7 +233,8 @@ catalogs kapi processes most often.
 kapi maps the reply back by **segment id**, not by position, and accepts only
 the ids it sent. A missing segment is therefore a detectable gap that kapi
 retries on its own. It cannot become an off-by-one error that shifts every
-later translation without warning.
+later translation without warning. In a reply that is not JSON, every segment is
+missing, so kapi sends each of them on its own.
 
 The payload is **JSON**. It does not use numbered lines or XML tags, for two
 reasons. First, in a payload framed by delimiters, content that contains a

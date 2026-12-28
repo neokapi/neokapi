@@ -305,8 +305,8 @@ func TestAITranslate_ErrorPropagation(t *testing.T) {
 		in <- &model.Part{Type: model.PartBlock, Resource: model.NewBlock("tu2", "World")}
 		close(in)
 		err := tl.Process(t.Context(), in, out)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "unmarshal response")
+		require.NoError(t, err)
+		assert.Len(t, mock.TranslateCalls, 2, "a reply that is not JSON has no translation, so each text is drafted on its own")
 	})
 
 	t.Run("session path", func(t *testing.T) {

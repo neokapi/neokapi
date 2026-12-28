@@ -233,16 +233,16 @@ configuration. `translate` (`core/ai/tools/translate.go`) shows how:
 - **Two automatic switches to one block per call.** A *local* provider always
   uses `single`. A small on-device model often ignores the "return JSON"
   instruction and emits plain numbered text, and a very large prompt is a slow
-  generation with no intermediate feedback. Do-not-translate enforcement also
-  forces `single` and drops neighbour context. Each protected span is masked
+  generation with no intermediate feedback. Do-not-translate enforcement and a
+  `keep_span` rule also force `single` and drop neighbour context. Each protected span is masked
   with a sentinel that must survive one generation intact, and the batch path
   cannot track that for each span.
-- **Bounded parallelism.** `BatchConcurrency` (default 1) sets the size of a
-  semaphore, so at most that many calls run at once.
+- **Bounded parallelism.** At most `BatchConcurrency` (default 1) calls for a
+  document run at once.
 
 Under a session, both the block-by-block path and the batched path skip Blocks
-that an earlier run already translated. Both write their results back as
-overlays. The batched path writes all Parts downstream in their original order
+that an earlier run already translated. Both write each result back as an
+overlay as soon as it is finished. The batched path writes all Parts downstream in their original order
 ([the two paths](../../implementation/engine/model-provider-internals.md#the-translate-tools-two-paths)).
 
 Streaming mode is independent of this. When the provider implements
