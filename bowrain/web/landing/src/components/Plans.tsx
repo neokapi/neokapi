@@ -275,7 +275,7 @@ export function Plans() {
           })}
         </div>
 
-        <p className="mt-8 text-center text-sm text-muted-foreground/80">
+        <p className="mt-8 max-w-4xl text-sm text-muted-foreground/80">
           The open-source{" "}
           <code className="rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground">
             kapi
