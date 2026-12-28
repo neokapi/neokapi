@@ -93,8 +93,10 @@ func applyShipStates(ctx context.Context, cs store.ContentStore, projectID, stre
 	var basis basisRollup
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
+		ctx, span := shipSpan(gctx, "grade decisions")
 		var err error
-		basis, err = tallyDecisionBasis(gctx, cs, projectID, stream, collByItem)
+		basis, err = tallyDecisionBasis(ctx, cs, projectID, stream, collByItem)
+		span.End(err)
 		return err
 	})
 

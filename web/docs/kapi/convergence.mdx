@@ -171,6 +171,17 @@ translation is ready but not in the file. `kapi up --plan` shows how many there 
 **Review** and `kapi status --review` do not list them yet. To review them, run
 `kapi merge`: it writes them to the file before an approval.
 
+`kapi up` and `kapi merge` leave a translation in the file as it is when you, a colleague
+or an agent edited or approved it for the present original. `kapi merge` shows how many
+stored drafts it left out for that reason. To get the new draft, reject the translation in
+the file and run `kapi merge` again.
+
+Once the original changes, a new draft can replace the edit. `kapi up` also replaces an edit
+that lost a placeholder. The command that writes the file shows how many edits it replaced.
+
+A translation that `kapi pull` brought stays when somebody approved it on the server.
+Without an approval, a stored draft can replace it.
+
 ## Options {#running-the-loop-kapi-up}
 
 | Command | What it does |

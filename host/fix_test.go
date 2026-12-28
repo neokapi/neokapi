@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 )
 
@@ -425,6 +426,64 @@ terms:
 		require.NoError(t, err)
 		check(t, res, "guide.md")
 	})
+}
+
+// Words in capitals get the word to use in capitals. The replacement of an
+// acronym that the rule lists, and one with capitals of its own, are written as
+// the rules have them. The rules reach kapi fix through the project's terms and
+// through a voice file alike.
+func TestFixFiles_WordsInCapitals(t *testing.T) {
+	const voice = `name: Capitals Voice
+terms:
+  - term: utilize
+    replacement: use
+  - term: client
+    forms: [clients]
+    replacement: guest
+    replacement_forms: [guests]
+  - term: TM
+    replacement: content memory
+  - term: phone app
+    replacement: iPhone app
+    case_sensitive: false
+`
+	const (
+		guide = "# UTILIZE IT\n\nCLIENTS UTILIZE THE TM. Utilize it.\n\n- PHONE APP\n"
+		fixed = "# USE IT\n\nGUESTS USE THE content memory. Use it.\n\n- iPhone app\n"
+	)
+
+	t.Run("in a project", func(t *testing.T) {
+		f := newFixFixture(t)
+		require.NoError(t, os.WriteFile(layoutVoicePath(t, f.root), []byte(voice), 0o644))
+		readProjectContext(t, f.root)
+		require.NoError(t, os.WriteFile(f.guide, []byte(guide), 0o644))
+		res, err := f.app.FixFiles(f.command(t, nil), FixOptions{Paths: []string{f.guide}})
+		require.NoError(t, err)
+		assert.Equal(t, fixed, fixedBytes(t, f.guide))
+		assert.Empty(t, res.NotFixed)
+		assert.Empty(t, res.NeedsRewrite)
+	})
+
+	// The capitals are those of the language of the text.
+	for lang, file := range map[model.LocaleID][3]string{
+		"en": {voice, guide, fixed},
+		"de": {"name: V\nterms:\n  - term: gasse\n    replacement: straße\n", "# DIE GASSE\n\nDie Gasse.\n", "# DIE STRASSE\n\nDie Straße.\n"},
+		"tr": {"name: V\nterms:\n  - term: vazgeç\n    replacement: iptal\n", "# VAZGEÇ\n\nVazgeç.\n", "# İPTAL\n\nİptal.\n"},
+	} {
+		t.Run("with a voice file, "+string(lang), func(t *testing.T) {
+			isolateCheckExecution(t)
+			t.Chdir(t.TempDir())
+			require.NoError(t, os.WriteFile("voice.yaml", []byte(file[0]), 0o644))
+			require.NoError(t, os.WriteFile("guide.md", []byte(file[1]), 0o644))
+			app := &App{SourceLang: string(lang)}
+			t.Cleanup(app.Shutdown)
+			cmd := commitCommand(t, "")
+			cmd.Flags().String("profile-file", "voice.yaml", "")
+			_, err := app.FixFiles(cmd, FixOptions{Paths: []string{"guide.md"}})
+			require.NoError(t, err)
+			assert.Equal(t, file[2], fixedBytes(t, "guide.md"))
+		})
+	}
 }
 
 // A word beside a line break is found and written, and the break stays.

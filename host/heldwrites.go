@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -123,6 +124,44 @@ func (w *loopWrites) touching(doc, edition, rev string) []history.Row {
 		w.touched[doc] = touched
 	}
 	return touched[[2]string{edition, rev}]
+}
+
+// edited reports whether an edit left the translation rev of a block in a
+// document, and whether any change on record did. A text can have taken another
+// name since, so without a change under the name block, those under any other
+// name are read.
+func (w *loopWrites) edited(doc, edition, block, rev string) (edited, recorded bool) {
+	left := slices.DeleteFunc(slices.Clone(w.touching(doc, edition, rev)), func(r history.Row) bool { return r.After != rev })
+	if own := slices.DeleteFunc(slices.Clone(left), func(r history.Row) bool { return r.Block != block }); len(own) > 0 {
+		left = own
+	}
+	return slices.ContainsFunc(left, isEdit), len(left) > 0
+}
+
+// changed reports whether any change to an edition of a document is on record.
+func (w *loopWrites) changed(doc, edition string) bool {
+	w.touching(doc, edition, "")
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for at := range w.touched[doc] {
+		if at[0] == edition {
+			return true
+		}
+	}
+	return false
+}
+
+// isEdit reports whether r is an edit: by a person, by an agent, or outside
+// kapi. A run, a merge and a pull write as a tool.
+func isEdit(r history.Row) bool {
+	switch r.Actor {
+	case string(change.ActorPerson), string(change.ActorAgent), history.ActorExternal:
+		return true
+	}
+	return false
 }
 
 // holders are the writes of the texts that have one translation: the latest

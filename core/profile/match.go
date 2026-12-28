@@ -60,6 +60,9 @@ type VocabHit struct {
 	// yet. It never fails, so the hit is reported and settles nothing. A
 	// surface shows it as the suggestion it is.
 	Suggested bool
+	// AsWritten marks words in capitals that get the replacement in its own
+	// letters (check.MetaAsWritten).
+	AsWritten bool
 	// Spelled is the hit as the page shows it, set when a character reference
 	// spells its first or last character (MatchTermRulesInRuns,
 	// MatchTermRulesInText). No span of the text holds the words as the page
@@ -112,6 +115,13 @@ func matchTermRules(sets []TermRuleSet, text string, applies func(scope string, 
 	// keeps every offset, so a hit indexes the caller's text.
 	text = check.PlaceholderText(text)
 
+	kept := map[string]bool{}
+	for _, set := range sets {
+		for _, term := range ProtectedTerms(set.Rules) {
+			kept[term] = true
+		}
+	}
+
 	var hits []VocabHit
 	for _, set := range sets {
 		category := set.Category
@@ -156,7 +166,9 @@ func matchTermRules(sets []TermRuleSet, text string, applies func(scope string, 
 				if !set.OtherWords {
 					write = rule.ReplacementFor(text[h[0]:h[1]])
 				}
+				words := text[h[0]:h[1]]
 				hits = append(hits, VocabHit{
+					AsWritten:   check.AllCapitals(words) && (kept[write] || rule.ListsInCapitals(words, set.OtherWords)),
 					Kind:        kind,
 					Category:    category,
 					Fails:       fails,
@@ -175,6 +187,17 @@ func matchTermRules(sets []TermRuleSet, text string, applies func(scope string, 
 		}
 	}
 	return hits
+}
+
+// ListsInCapitals reports whether the rule lists words in capitals itself, as
+// an acronym: "TM", or a form of the term "TM". otherWords is
+// TermRuleSet.OtherWords, where each form is a word of its own.
+func (r TermRule) ListsInCapitals(words string, otherWords bool) bool {
+	if !otherWords && check.AllCapitals(r.Term) {
+		return true
+	}
+	key := SpellingKey(words)
+	return slices.ContainsFunc(r.AllForms(), func(f string) bool { return check.AllCapitals(f) && SpellingKey(f) == key })
 }
 
 // CarriedRuleSets is the word rules a profile's voice file carries (a starter
@@ -295,6 +318,9 @@ func HitsToFindings(hits []VocabHit, text string, runs []model.Run) []VoiceFindi
 				f.Metadata = make(map[string]string)
 			}
 			f.Metadata["replacement"] = hit.Write
+			if hit.AsWritten {
+				f.Metadata[check.MetaAsWritten] = "true"
+			}
 		case hit.Replacement != "":
 			// The words are a form of the term and the rule lists no form of the
 			// replacement for it, so a person or an agent writes the form.

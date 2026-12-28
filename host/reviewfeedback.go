@@ -39,18 +39,18 @@ var reviewFeedbackTools = map[string]bool{"translate": true, "recycle": true}
 
 // reviewFeedbackFor is what the project's decisions say to one chain about the
 // units of inputs, its source files, in locale: the feedback on the rejected
-// ones and the approved translations the files hold.
+// ones, and the approved and the edited translations in the files.
 func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, root, locale string, inputs []string) (tool.ReviewFeedbackGrant, error) {
 	x := a.newReviewFeedbackIndex(proj, root)
 	units, err := x.forInputs(ctx, locale, inputs)
 	if err != nil {
 		return tool.ReviewFeedbackGrant{}, err
 	}
-	approved, err := x.approvedIn(ctx, locale, inputs)
+	approved, edited, err := x.settledIn(ctx, locale, inputs)
 	if err != nil {
 		return tool.ReviewFeedbackGrant{}, err
 	}
-	return tool.ReviewFeedbackGrant{Units: units, Approved: approved}, nil
+	return tool.ReviewFeedbackGrant{Units: units, Approved: approved, Edited: edited}, nil
 }
 
 // reviewFeedbackIndex answers reviewFeedbackFor for many (locale, inputs)
@@ -216,25 +216,26 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 	return out, nil
 }
 
-// approvedIn is the translation of each unit of inputs, by
-// tool.FeedbackUnitKey, that its file in locale holds and a person approved. A
-// run writes the whole file again, and this is what keeps the approved texts in
-// it: the content memory has one answer for a source text, whichever file it
-// was approved in. An approval of another wording than the file's, or of an
-// earlier source, says nothing here (reviewedDocument.grade).
-func (x *reviewFeedbackIndex) approvedIn(ctx context.Context, locale string, inputs []string) (map[string][]model.Run, error) {
+// settledIn is the translation of each unit of inputs, by tool.FeedbackUnitKey,
+// that its file in locale has and that was approved, and of each further one
+// that was edited. A run writes the whole file again, and this is what keeps
+// these texts in it: the content memory has one answer for a source text,
+// whichever file it comes from. An approval or an edit of another wording than
+// the file's, or for an earlier source, counts for nothing here
+// (reviewedDocument.grade, reviewedDocument.edited).
+func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inputs []string) (approvedBy, editedBy map[string][]model.Run, err error) {
 	if x.proj == nil || x.root == "" || locale == "" || len(inputs) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err := x.load(ctx); err != nil || x.noStore {
-		return nil, err
+		return nil, nil, err
 	}
 	reviewed, err := x.a.loadReviewedCorrections(withExistingStoresOnly(ctx), x.proj, x.root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	reviewed.source = x.sourceLocale
-	var out map[string][]model.Run
+	approvedBy, editedBy = map[string][]model.Run{}, map[string][]model.Run{}
 	seen := make(map[string]bool, len(inputs))
 	for _, in := range inputs {
 		abs, aerr := filepath.Abs(in)
@@ -244,7 +245,8 @@ func (x *reviewFeedbackIndex) approvedIn(ctx context.Context, locale string, inp
 		seen[abs] = true
 		for _, u := range x.units[locale][abs] {
 			scope := x.docs.Scope(x.root, u.SourcePath)
-			if !slices.ContainsFunc(reviewed.records[reviewDocument{scope, locale}], establishes) {
+			if !slices.ContainsFunc(reviewed.records[reviewDocument{scope, locale}], establishes) &&
+				!reviewed.loop.changed(scope, localeEdition(locale)) {
 				continue
 			}
 			blocks, missing, berr := x.a.bilingualBlocks(ctx, u)
@@ -256,17 +258,17 @@ func (x *reviewFeedbackIndex) approvedIn(ctx context.Context, locale string, inp
 				if !b.Translatable {
 					continue
 				}
-				if e, _, applies := recorded.grade(b); !approvesTarget(e, applies) {
+				into := editedBy
+				if e, _, applies := recorded.grade(b); approvesTarget(e, applies) {
+					into = approvedBy
+				} else if applies || !recorded.edited(b) {
 					continue
 				}
-				if out == nil {
-					out = map[string][]model.Run{}
-				}
-				out[tool.FeedbackUnitKey(rel, blockKey(b))] = b.TargetRuns(model.LocaleID(locale))
+				into[tool.FeedbackUnitKey(rel, blockKey(b))] = b.TargetRuns(model.LocaleID(locale))
 			}
 		}
 	}
-	return out, nil
+	return approvedBy, editedBy, reviewed.loop.readError()
 }
 
 // establishes reports whether a record approves a translation.
@@ -369,9 +371,9 @@ func (a *App) applyReviewFeedback(toolName string, config map[string]any, cmd Co
 	grant := a.flowReviewFeedback
 	grant.Redraft = a.flowRedraft
 	if toolName != "recycle" {
-		grant.Approved = nil
+		grant.Approved, grant.Edited = nil, nil
 	}
-	if (len(grant.Units) == 0 && len(grant.Approved) == 0 && grant.Redraft == "") || !reviewFeedbackTools[toolName] {
+	if (len(grant.Units) == 0 && len(grant.Approved) == 0 && len(grant.Edited) == 0 && grant.Redraft == "") || !reviewFeedbackTools[toolName] {
 		return config, nil
 	}
 	out := make(map[string]any, len(config)+1)

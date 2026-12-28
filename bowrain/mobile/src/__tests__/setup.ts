@@ -23,6 +23,10 @@ jest.mock("expo-sqlite/kv-store", () => ({
   },
 }));
 
+jest.mock("expo-sqlite", () => ({
+  openDatabaseSync: () => ({ execSync: () => undefined, execAsync: async () => undefined }),
+}));
+
 jest.mock("expo-haptics", () => ({
   notificationAsync: async () => undefined,
   impactAsync: async () => undefined,

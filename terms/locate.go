@@ -70,7 +70,10 @@ type Occurrence struct {
 	// of it that fits a declared form (profile.TermRule.ReplacementFor). Empty
 	// when the declaration does not give it.
 	Write string
-	Note  string
+	// AsWritten marks words in capitals that get Write in its own letters: the
+	// term is an acronym, or Write is a name to keep (check.MetaAsWritten).
+	AsWritten bool
+	Note      string
 	// ConceptID ties the occurrence to the concept in the terms store and the
 	// graph. Empty for a rule that names none, which a standalone profile with
 	// no backing store is entitled to.
@@ -179,6 +182,7 @@ func ruleOccurrences(req LocateRequest) []Occurrence {
 			Term:           h.Term,
 			Replacement:    h.Replacement,
 			Write:          h.Write,
+			AsWritten:      h.AsWritten,
 			Note:           h.Note,
 			ConceptID:      h.ConceptID,
 			Fails:          h.Fails,
@@ -270,14 +274,25 @@ func storeOccurrences(ctx context.Context, req LocateRequest) ([]Occurrence, err
 			if err != nil {
 				return nil, err
 			}
-			rule := profile.TermRule{Term: m.Term.Text, Replacement: replacement, ReplacementForms: formsOf(concept, replacement, req.Locale)}
+			rule := profile.TermRule{Term: m.Term.Text, Forms: m.Term.Forms, Replacement: replacement, ReplacementForms: formsOf(concept, replacement, req.Locale)}
+			write := rule.ReplacementFor(surface)
+			asWritten := false
+			if write != "" && check.AllCapitals(surface) {
+				asWritten = concept.DoNotTranslate || rule.ListsInCapitals(surface, false)
+				if !asWritten {
+					if asWritten, err = keptAsWritten(ctx, req, write); err != nil {
+						return nil, err
+					}
+				}
+			}
 			out = append(out, Occurrence{
 				Anchor:         anchor,
 				Text:           surface,
 				Spelled:        spelled,
 				Term:           m.Term.Text,
 				Replacement:    replacement,
-				Write:          rule.ReplacementFor(surface),
+				Write:          write,
+				AsWritten:      asWritten,
 				Note:           UsageNote(m.Term.Note),
 				ConceptID:      m.Concept.ID,
 				Category:       profile.DimensionVocabulary,
@@ -295,6 +310,23 @@ func storeOccurrences(ctx context.Context, req LocateRequest) ([]Occurrence, err
 		}
 	}
 	return out, nil
+}
+
+// keptAsWritten reports whether the store has text as a do-not-translate term
+// in the language of the request: a name that keeps its letters.
+func keptAsWritten(ctx context.Context, req LocateRequest, text string) (bool, error) {
+	for _, loc := range LookupLocales(req.Locale) {
+		found, err := req.Store.LookupAll(ctx, text, LookupOptions{SourceLocale: loc, Domains: req.Domains, Scope: req.Scope})
+		if err != nil {
+			return false, err
+		}
+		for _, m := range found {
+			if m.Term.Text == text && m.Concept.DoNotTranslate {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // formsOf are the forms c declares for its term text in locale's language, nil
@@ -404,6 +436,7 @@ func (o Occurrence) Hit() profile.VocabHit {
 		Term:        o.Term,
 		Replacement: o.Replacement,
 		Write:       o.Write,
+		AsWritten:   o.AsWritten,
 		Note:        o.Note,
 		ConceptID:   o.ConceptID,
 		From:        o.From,

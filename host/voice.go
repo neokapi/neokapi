@@ -671,7 +671,7 @@ func RunBlockTools(ctx context.Context, chain []tool.Tool, text string) ([]corep
 // with the reason, so a caller can finish the edit by hand. A nil profile
 // rewrites nothing.
 func RuleRewrite(profile *coreprofile.VoiceProfile, text string) (string, []output.VoiceChange, []coreprofile.RewriteSkip) {
-	res := coreprofile.RewriteTermRules(coreprofile.CarriedRuleSets(profile), text)
+	res := coreprofile.RewriteTermRules(coreprofile.CarriedRuleSets(profile), text, "")
 	var changes []output.VoiceChange
 	for _, c := range res.Changes {
 		changes = append(changes, output.VoiceChange{From: c.Term, To: c.Replacement, Count: c.Count})
