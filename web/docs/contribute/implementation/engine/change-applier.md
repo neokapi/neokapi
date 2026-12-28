@@ -170,7 +170,7 @@ search-replace and case-transform edit this way:
 
 ## The change service and document homes {#the-service-and-its-homes}
 
-`ApplyBlock` changes one block in memory. The change service in the same package (`change.NewService`) applies a whole change set to documents. It reads each document through the home that stores it, runs `ApplyBlock` on the blocks that the operations address, checks the result, and commits every document or none. `decide` and the asset operations reach the host's stores through the service's `Assets` hook, after the content they refer to. [The change contract](../../architecture/engine/the-change-contract.md) describes the service, and [the file home](file-home.md) describes the home that stores documents as files.
+`ApplyBlock` changes one block in memory. The change service in the same package (`change.NewService`) applies a whole change set to documents. It reads each document through the home that stores it, runs `ApplyBlock` on the blocks that the operations address, checks the result, and commits every document or none. `decide` and the asset operations reach the host's stores through the service's `Assets` hook, after the content they refer to. For an `establish` decision on a derived edition, the plan opens the document's `EditionStates` once and calls `Outdated` for each such operation, after the content operations on the block, and `Replaced` for an edition that is outdated. [The change contract](../../architecture/engine/the-change-contract.md) describes the service, and [the file home](file-home.md) describes the home that stores documents as files.
 
 ## The edit guard {#the-edit-guard}
 

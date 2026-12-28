@@ -33,6 +33,8 @@ export interface ApprovePassingProps {
   passing: readonly ReviewItem[];
   /** How many of the list stay in it. */
   staying: number;
+  /** How many of those pass, and were made for an earlier original. */
+  outdated: number;
   changes: ChangePort;
   loadUnit?: (item: ReviewItem) => Promise<ReviewUnitDetail | null>;
   /** Asks before words are lost that a person typed into one of them. */
@@ -42,10 +44,18 @@ export interface ApprovePassingProps {
   onChanged: (item: ReviewItem, to: Partial<ReviewItem>) => void;
 }
 
+/** Why translations that pass are left out: their originals changed. */
+const changedSince = (count: number): string =>
+  t(
+    "{count, plural, one {The original of # translation has changed since. Compare both texts, then approve it on its own.} other {The originals of # translations have changed since. Compare both texts, then approve each on its own.}}",
+    { count },
+  );
+
 export function ApprovePassing({
   tabID,
   passing,
   staying,
+  outdated,
   changes,
   loadUnit,
   leave,
@@ -54,7 +64,11 @@ export function ApprovePassing({
 }: ApprovePassingProps) {
   const { showError } = useError();
   // What the person was shown when they opened the question.
-  const [asked, setAsked] = useState<{ items: readonly ReviewItem[]; staying: number }>();
+  const [asked, setAsked] = useState<{
+    items: readonly ReviewItem[];
+    staying: number;
+    outdated: number;
+  }>();
   const [done, setDone] = useState<number>();
   const running = done !== undefined;
   const stopped = useRef(false);
@@ -67,10 +81,15 @@ export function ApprovePassing({
     const load =
       loadUnit ?? ((it: ReviewItem) => api.getReviewUnit(tabID, it.locale, it.file, it.key));
     /** Leaves the row in the list, as its text reads now, and says why. */
-    const stop = (item: ReviewItem, unit: ReviewUnitDetail | null, why: string) => {
+    const stop = (
+      item: ReviewItem,
+      unit: ReviewUnitDetail | null,
+      why: string,
+      now?: Partial<ReviewItem>,
+    ) => {
       if (unit) {
         const { source, target, rev, basis, findings } = unit;
-        onChanged(item, { source, target, rev, basis, has_findings: findings.length > 0 });
+        onChanged(item, { source, target, rev, basis, has_findings: findings.length > 0, ...now });
       }
       showError(t("The approvals stopped at {key}", { key: item.key }), new Error(why));
     };
@@ -91,16 +110,18 @@ export function ApprovePassing({
         if (!res) break;
         if (res.status !== "applied") {
           const stale = staleRefusal(res);
+          const moved = !!stale && originalMoved(stale.op);
           stop(
             item,
             stale && (await load(item)),
             !stale
               ? refusalMessage(res)
-              : originalMoved(stale.op)
+              : moved
                 ? t(
                     "The original changed since the queue listed it. Read the translation against the new one.",
                   )
                 : t("The block changed since the queue listed it. Review the current text."),
+            moved ? { stale: true } : undefined,
           );
           break;
         }
@@ -121,7 +142,8 @@ export function ApprovePassing({
         size="sm"
         variant="outline"
         disabled={passing.length === 0}
-        onClick={() => leave(() => setAsked({ items: passing, staying }))}
+        title={passing.length === 0 && outdated > 0 ? changedSince(outdated) : undefined}
+        onClick={() => leave(() => setAsked({ items: passing, staying, outdated }))}
         data-slot="review-approve-passing"
       >
         <CheckCheck />
@@ -143,6 +165,11 @@ export function ApprovePassing({
                   { count: asked.staying },
                 )}
               </DialogDescription>
+              {asked.outdated > 0 && (
+                <p className="text-sm text-warning-ink" data-slot="review-approve-outdated">
+                  {changedSince(asked.outdated)}
+                </p>
+              )}
             </DialogHeader>
             <DialogFooter>
               <Button

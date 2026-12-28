@@ -110,7 +110,7 @@ func TestARead_YieldsToAWriterThatRecordedWhileItRan(t *testing.T) {
 	runOnePass(t, a, cmd, recipe)
 	ctx := context.Background()
 
-	obs := &editObserver{hist: a.changeHistory(root), rec: a.changeRecorder(ctx, root)}
+	obs := &editObserver{hist: a.changeHistory(root, project.LayoutAt(root).RecipePath), rec: a.changeRecorder(ctx, root)}
 	read := obs.Observe(ctx, change.DocInfo{Doc: "src/en.json"})
 	require.NotNil(t, read, "the read starts from the pass's record")
 

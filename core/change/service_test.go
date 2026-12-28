@@ -838,6 +838,141 @@ func TestService_ADecisionBasisBindsTheSource(t *testing.T) {
 	})
 }
 
+// outdatedStates grades every derived edition as made for an earlier source.
+// With newer, the document does not have the newer edition yet. The errors are
+// those of the two reads.
+type outdatedStates struct {
+	newer               bool
+	records, newerError error
+}
+
+func (s outdatedStates) Document(context.Context, change.DocInfo, int) change.DocumentStates {
+	return s
+}
+
+func (outdatedStates) EditionState(*model.Block, model.EditionKey) (change.EditionState, bool) {
+	return change.EditionState{}, false
+}
+
+func (outdatedStates) Approves(*model.Block, model.EditionKey) bool { return false }
+
+func (s outdatedStates) Outdated(*model.Block, model.EditionKey) (bool, error) {
+	return s.records == nil, s.records
+}
+
+func (s outdatedStates) Replaced(*model.Block, model.EditionKey) (bool, error) {
+	return s.newer, s.newerError
+}
+
+// An approval of a translation made for an earlier source gives the revision
+// of the current one as its basis, with or without require_basis. A rejection,
+// and an approval of the source, need none.
+func TestService_ApprovesATranslationOfAnEarlierSourceBesideTheCurrentOne(t *testing.T) {
+	const older = "r:0000000000000000"
+	decide := func(at change.Ref, rev, basis string, outcome change.Outcome) change.Op {
+		return change.Op{Kind: change.KindDecide, At: at, IfMatch: rev, Basis: basis, Body: &change.Decide{Outcome: outcome}}
+	}
+	tests := []struct {
+		name    string
+		newer   bool
+		require bool
+		op      func(b, nb change.BlockRead) change.Op
+		subcode change.Subcode
+		field   string
+	}{
+		{name: "no basis", subcode: change.SubcodeEarlierOriginal, field: "basis", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, "", change.OutcomeEstablish)
+		}},
+		{name: "the basis of an earlier source", subcode: change.SubcodeEarlierOriginal, field: "basis", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, older, change.OutcomeEstablish)
+		}},
+		{name: "the current source", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, b.Rev, change.OutcomeEstablish)
+		}},
+		{name: "the current source, checked", require: true, op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, b.Rev, change.OutcomeEstablish)
+		}},
+		{name: "a newer translation the document does not have", newer: true, subcode: change.SubcodeNewerEdition, field: "at/edition", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, b.Rev, change.OutcomeEstablish)
+		}},
+		{name: "a rejection", op: func(b, nb change.BlockRead) change.Op {
+			return decide(nb.Ref, nb.Rev, "", change.OutcomeReject)
+		}},
+		{name: "the source", op: func(b, nb change.BlockRead) change.Op {
+			return decide(b.Ref, b.Rev, "", change.OutcomeEstablish)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newMemHome(map[string][]memBlock{"a": {textBlock("one", "First", "nb", "Første")}})
+			assets := &memAssets{}
+			svc := newMemService(h, change.WithAssets(assets), change.WithEditionStates(outdatedStates{newer: tt.newer}))
+			b := readBlock(t, svc, "a", "one")
+			nb := change.BlockRead{Ref: atEdition(b.Ref, "nb"), Rev: b.Editions["nb"].Rev}
+
+			res, err := svc.Apply(context.Background(), change.Set{RequireBasis: tt.require, Ops: []change.Op{tt.op(b, nb)}}, svcPerson)
+			require.NoError(t, err)
+			if tt.subcode == "" {
+				require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+				assert.Len(t, assets.applied, 1)
+				return
+			}
+			require.Equal(t, change.SetRefused, res.Status)
+			require.NotNil(t, res.Ops[0].Error)
+			assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+			assert.Equal(t, tt.subcode, res.Ops[0].Error.Subcode)
+			assert.Equal(t, tt.field, res.Ops[0].Error.Field)
+			assert.Empty(t, assets.applied, "nothing is recorded")
+			if !tt.newer {
+				require.NotNil(t, res.Ops[0].Current)
+				assert.Equal(t, b.Rev, res.Ops[0].Current.Rev, "the revision to read and send")
+				assert.Equal(t, "First", res.Ops[0].Current.Text)
+			}
+		})
+	}
+}
+
+// A failed read never approves. Without the records of a translation, the
+// approval needs the revision of the current source, as for a translation of an
+// earlier one. Without the stored editions, no approval applies, because a newer
+// translation can be among them.
+func TestService_AFailedReadDoesNotApprove(t *testing.T) {
+	for name, tt := range map[string]struct {
+		states  outdatedStates
+		basis   bool
+		code    change.Code
+		subcode change.Subcode
+	}{
+		"the records, without a basis":         {states: outdatedStates{records: errors.New("disk I/O error")}, code: change.CodeStale, subcode: change.SubcodeEarlierOriginal},
+		"the records, beside the source":       {states: outdatedStates{records: errors.New("disk I/O error")}, basis: true},
+		"the stored editions, without a basis": {states: outdatedStates{newerError: errors.New("disk I/O error")}, code: change.CodeUnreachable},
+		"the stored editions, beside the source": {states: outdatedStates{newerError: errors.New("disk I/O error")}, basis: true,
+			code: change.CodeUnreachable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newMemHome(map[string][]memBlock{"a": {textBlock("one", "First", "nb", "Første")}})
+			assets := &memAssets{}
+			svc := newMemService(h, change.WithAssets(assets), change.WithEditionStates(tt.states))
+			b := readBlock(t, svc, "a", "one")
+			op := change.Op{Kind: change.KindDecide, At: atEdition(b.Ref, "nb"), IfMatch: b.Editions["nb"].Rev, Body: &change.Decide{Outcome: change.OutcomeEstablish}}
+			if tt.basis {
+				op.Basis = b.Rev
+			}
+			res, err := svc.Apply(context.Background(), change.Set{Ops: []change.Op{op}}, svcPerson)
+			require.NoError(t, err)
+			if tt.code == "" {
+				require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+				return
+			}
+			require.NotNil(t, res.Ops[0].Error)
+			assert.Equal(t, tt.code, res.Ops[0].Error.Code)
+			assert.Equal(t, tt.subcode, res.Ops[0].Error.Subcode)
+			assert.Contains(t, res.Ops[0].Error.Message, "disk I/O error", "the message has the reason")
+			assert.Empty(t, assets.applied, "nothing is recorded")
+		})
+	}
+}
+
 func TestService_Refusals(t *testing.T) {
 	h := newMemHome(map[string][]memBlock{
 		"a":   {textBlock("one", "First"), textBlock("dup", "Twice"), textBlock("dup", "Again"), {key: "code", editions: map[model.EditionKey][]model.Run{{}: {model.TextR("x := 1")}}}},
@@ -1032,6 +1167,9 @@ func (s *approvedStates) Approves(_ *model.Block, k model.EditionKey) bool {
 	return s.approved
 }
 
+func (s *approvedStates) Outdated(*model.Block, model.EditionKey) (bool, error) { return false, nil }
+func (s *approvedStates) Replaced(*model.Block, model.EditionKey) (bool, error) { return false, nil }
+
 // A read lists every plural and select with the path that reaches it and the
 // text of each branch: one inside a branch after the one that holds it, so an
 // operation can name any branch from what a read shows.
@@ -1079,6 +1217,9 @@ func (f editionStates) EditionState(b *model.Block, k model.EditionKey) (change.
 }
 
 func (editionStates) Approves(*model.Block, model.EditionKey) bool { return false }
+
+func (editionStates) Outdated(*model.Block, model.EditionKey) (bool, error) { return false, nil }
+func (editionStates) Replaced(*model.Block, model.EditionKey) (bool, error) { return false, nil }
 
 // TestService_ReadAsksForEditionStatesOncePerDocument pins that a read asks
 // the host where a document's editions stand once for the document, a page

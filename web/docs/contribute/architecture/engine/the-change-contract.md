@@ -176,6 +176,23 @@ content under any of them. When a correction and its approval are in one change
 set, both send the same two revisions, read before the change set began. The
 decision binds to the content that the change set writes.
 
+A derived edition that was made for an earlier authoritative edition can still be
+right, for example after a corrected typing error. Only a person who reads both can
+tell. An approval of such an edition therefore needs the revision of the current
+authoritative edition as its basis, with or without `require_basis`. Without that
+basis, the service rejects it as `stale` with the subcode `earlier_original`, and
+the result includes the authoritative edition as it is now. When the project has a
+newer edition that the document does not have yet, the service rejects the approval
+with the subcode `newer_edition`, whatever its basis: that edition is written first
+and then reviewed. A correction and its approval in one change set need no more,
+because the correction is made for the current edition. The host reports both states
+through `EditionStates`. A host without that hook gets no such check.
+
+A failed read never approves. An edition counts as made for an earlier authoritative
+edition when the host cannot read its records, and the message includes the reason.
+When the host cannot read whether a newer edition is stored, the service rejects the
+approval as `unreachable`. An edition without any record is accepted.
+
 Positions also refer to that content. An edit's `start` and `end`, a run
 `range`, and the run index a `path` walks through all refer to the edition at
 the revision the sender read. The applier moves each position through the
@@ -699,7 +716,7 @@ The service calls six hooks that a host supplies. Each is optional.
 | `CommitCheck` | over the changed editions, before anything is written. It returns findings before and after, standing findings, and the governance fingerprint it used | nothing is checked |
 | `Assets` | to prepare `decide`, `term`, `memory` and `recipe` before anything is written, and to apply them after the content landed | those operations are rejected as `unsupported` |
 | `Recorder` | after the homes committed, with the transitions and the fingerprint | nothing is recorded |
-| `EditionStates` | once by each read of a document, with the maximum number of blocks the read shows, for the status and basis of its derived editions | a read shows the status in the document and no basis |
+| `EditionStates` | once by each read of a document, with the maximum number of blocks the read shows, for the status and basis of its derived editions, and once by each document of a change set that approves one | a read shows the status in the document and no basis, and an approval of an edition made for an earlier authoritative edition is accepted |
 | `EditionHistories` | by `History`, for the recorded changes to an edition | a history lists nothing |
 
 The service rejects a change only for a failing finding that the change
@@ -927,7 +944,7 @@ once to an exit code and an HTTP status (`Code.ExitCode`, `Code.HTTPStatus`):
 | `invalid` | the change set does not decode, fails its schema or contradicts itself | 2 | 400 |
 | `not_found` | a reference resolves to no document, block or edition, or a `find` matches nothing | 3 | 404 |
 | `ambiguous` | a key or a `find` matches more than one thing | 3 | 409 |
-| `stale` | an `if_match` does not match, or under `require_basis` the basis moved | 3 | 409 |
+| `stale` | an `if_match` does not match, or under `require_basis` the basis moved. For an approval, also: the edition was made for an earlier authoritative edition (subcode `earlier_original`), or a newer edition is not written yet (`newer_edition`) | 3 | 409 |
 | `doc_changed` | the document changed under the commit and one more pass could not settle it | 3 | 409 |
 | `guard` | the result breaks an inline code, a plural or select, or a position (subcode `codes_changed`, `structure_lost`, `bad_position` or `overlap`) | 3 | 422 |
 | `gate_failed` | the commit check found a failing finding that the change introduces | 3 | 422 |

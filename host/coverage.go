@@ -500,6 +500,22 @@ func (d *reviewedDocument) basisFor(b *model.Block) basisVerdict {
 	return basis
 }
 
+// outdated reports whether the block's translation, as it reads, was made or
+// decided on for a source that has changed since. A translation written after
+// the change is not outdated, although the unit's decision still is: the unit
+// then waits for a person to look at the new one. The write is compared as well,
+// because a rejection keeps the basis of the approval before it, which was of
+// another translation.
+func (d *reviewedDocument) outdated(b *model.Block) bool {
+	read := d.reading(b)
+	e, basis, _ := d.grade(b)
+	if basis != basisStale || !e.blessesTarget(read) {
+		return false
+	}
+	w, wrote := d.recordedWrite(b)
+	return !wrote || !w.blessesTarget(read) || w.gradeBasis(read) != basisCurrent
+}
+
 // statusFor returns a block's recorded review state, or ok=false when none
 // applies (no decision, or a stale one).
 func (d *reviewedDocument) statusFor(b *model.Block) (model.TargetStatus, bool) {
@@ -608,10 +624,7 @@ func (d *reviewedDocument) aiReviewFor(b *model.Block) (aiReviewEntry, bool) {
 // An absent store yields an empty index (nothing decided yet) and no error, so
 // status stays informational.
 func (a *App) loadReviewedCorrections(ctx context.Context, proj *project.KapiProject, root string) (reviewedIndex, error) {
-	idx := reviewedIndex{
-		byUnit: map[reviewUnit]reviewedEntry{}, aiReviews: map[reviewUnit]aiReviewEntry{},
-		records: map[reviewDocument][]state.UnitState{}, source: model.LocaleID(a.SourceLocale()),
-	}
+	idx := newReviewedIndex(nil, model.LocaleID(a.SourceLocale()))
 	if root == "" {
 		return idx, nil
 	}
@@ -640,6 +653,35 @@ func (a *App) loadReviewedCorrections(ctx context.Context, proj *project.KapiPro
 		}
 	}
 	return idx, nil
+}
+
+// reviewedDocumentAt is reviewedIndex.document for one document, from the
+// records of that document alone. scope is the document's key, and address its
+// path in the project, under which a record from before the key is filed.
+func (a *App) reviewedDocumentAt(ctx context.Context, root string, st *state.WorkStore, scope, address string, blocks []*model.Block, locale string) (*reviewedDocument, error) {
+	idx := newReviewedIndex(a.newLoopWrites(ctx, root), model.LocaleID(a.SourceLocale()))
+	scopes := []string{scope}
+	if address != scope {
+		scopes = append(scopes, address)
+	}
+	for _, s := range scopes {
+		held, err := st.Priors(ctx, s)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range held {
+			idx.put(u, scope)
+		}
+	}
+	return idx.document(scope, blocks, locale), nil
+}
+
+// newReviewedIndex is an index with no records.
+func newReviewedIndex(loop *loopWrites, source model.LocaleID) reviewedIndex {
+	return reviewedIndex{
+		byUnit: map[reviewUnit]reviewedEntry{}, aiReviews: map[reviewUnit]aiReviewEntry{},
+		records: map[reviewDocument][]state.UnitState{}, loop: loop, source: source,
+	}
 }
 
 // decisionEntry is the entry u grades its unit by, where u is an approval or a

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T03:00:51Z",
+  "generatedAt": "2026-12-28T15:09:27Z",
   "commands": [
     {
       "id": "add",
@@ -9125,6 +9125,12 @@
         {
           "name": "all",
           "usage": "skriv ut alle rader i tekstutdataene; som standard er tekstutdataene et sammendrag, mens --json alltid er fullstendig",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "earlier-original",
+          "usage": "with --review, list the approved translations that were made for an earlier version of the original, each beside both originals, instead of the blocks awaiting review",
           "default": "false",
           "type": "bool"
         },

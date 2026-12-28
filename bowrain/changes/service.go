@@ -64,3 +64,12 @@ func (rowStates) Approves(b *model.Block, k model.EditionKey) bool {
 	e, ok := b.Edition(k)
 	return ok && e.Status == model.Status(model.TargetStatusEstablished)
 }
+
+// Outdated reports no edition, so the server accepts an approval of a
+// translation whose original has changed, with or without a basis. That is a
+// defect of the server: https://github.com/neokapi/neokapi/issues/5678.
+func (rowStates) Outdated(*model.Block, model.EditionKey) (bool, error) { return false, nil }
+
+// Replaced reports no edition: a stream has one translation of a text in each
+// language.
+func (rowStates) Replaced(*model.Block, model.EditionKey) (bool, error) { return false, nil }

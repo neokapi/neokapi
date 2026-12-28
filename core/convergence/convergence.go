@@ -216,6 +216,10 @@ type ReviewQueueItem struct {
 	// Held reports a source unit the project's translate_after level holds, so the loop
 	// holds its translations. False for a translation.
 	Held bool `json:"held,omitempty"`
+	// Stale reports a translation made or decided on for a source that has
+	// changed since. A person can keep one after reading it beside the new
+	// source. An approval of many rows at once leaves it out.
+	Stale bool `json:"stale,omitempty"`
 	// Collection is the parent content-collection name (empty for a bare
 	// entry), so a review surface can filter the queue to one collection.
 	Collection string `json:"collection,omitempty"`

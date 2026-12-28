@@ -474,6 +474,45 @@ describe("ReviewPage", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("leaves out the translations of an earlier original, and says how many and why", async () => {
+    const items = ITEMS.map((it) => (it.key === "farewell" ? { ...it, stale: true } : it));
+    const { changes } = renderPage({ kind: "translation", items });
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
+    const question = await screen.findByRole("dialog", { name: "Approve 1 translation?" });
+    expect(question).toHaveTextContent("2 stay in the queue.");
+    expect(question).toHaveTextContent(
+      "The original of 1 translation has changed since. Compare both texts, then approve it on its own.",
+    );
+    await userEvent.click(within(question).getByRole("button", { name: "Approve them" }));
+    await waitFor(() =>
+      expect(decisionsSent(changes).map((d) => d.at.block)).toEqual(["greeting"]),
+    );
+    await waitFor(() => expect(rows()).toHaveLength(2));
+  });
+
+  it("offers no batch where every translation that passes has an earlier original", async () => {
+    const items = ITEMS.map((it) => ({ ...it, stale: true }));
+    renderPage({ kind: "translation", items });
+    const all = await screen.findByRole("button", { name: "Approve all that pass" });
+    expect(all).toBeDisabled();
+    expect(all).toHaveAttribute(
+      "title",
+      "The originals of 2 translations have changed since. Compare both texts, then approve each on its own.",
+    );
+  });
+
+  it("approves a translation of an earlier original beside the original shown", async () => {
+    const items = [{ ...ITEMS[2]!, stale: true }];
+    const { changes } = renderPage({ kind: "translation", items });
+    expect(await screen.findByText("The original has changed since")).toBeVisible();
+    await userEvent.click(await act("approve"));
+    await waitFor(() => expect(changes.sets).toHaveLength(1));
+    expect(changes.sets[0]).toMatchObject({
+      require_basis: true,
+      ops: [{ op: "decide", outcome: "establish", basis: textRev("Goodbye") }],
+    });
+  });
+
   it("ends the batch at a translation whose original changed, and leaves it waiting", async () => {
     let reads = 0;
     const changes = queueChanges(ITEMS);
@@ -488,6 +527,8 @@ describe("ReviewPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
     expect(await screen.findByText(/The original changed since the queue listed it/)).toBeVisible();
     expect(rows().map(named).sort()).toEqual(["de-DE:greeting", "fr-FR:greeting"]);
+    // The next batch leaves it out.
+    expect(screen.getByRole("button", { name: "Approve all that pass" })).toBeDisabled();
   });
 
   it("ends the batch on Stop, and keeps what it approved", async () => {
@@ -592,16 +633,25 @@ describe("ReviewPage", () => {
       await waitFor(() => expect(rows()).toHaveLength(0));
     });
 
-    it.each([
-      ["the translation", SOURCE, TARGET.replace("Sans frais", "Avec frais")],
-      ["the original", SOURCE.replace("No fee", "A fee applies"), TARGET],
-    ])("stays when the end of %s changed", async (_, source, target) => {
-      const changes = await approveAll(source, target);
+    it("stays when the end of the translation changed", async () => {
+      const changes = await approveAll(SOURCE, TARGET.replace("Sans frais", "Avec frais"));
       await screen.findByText(/The approvals stopped at farewell/);
       expect(rows()).toHaveLength(1);
       // The row now stands for what is there, and is approved as that.
       await userEvent.click(screen.getByRole("button", { name: "Approve all that pass" }));
       await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
+      await waitFor(() => expect(rows()).toHaveLength(0));
+      expect(decisionsSent(changes)).toHaveLength(2);
+    });
+
+    it("stays when the end of the original changed, and is approved on its own", async () => {
+      const changes = await approveAll(SOURCE.replace("No fee", "A fee applies"), TARGET);
+      await screen.findByText(/The approvals stopped at farewell/);
+      expect(rows()).toHaveLength(1);
+      // The translation was made for the earlier original.
+      expect(screen.getByRole("button", { name: "Approve all that pass" })).toBeDisabled();
+      expect(screen.getByText("The original has changed since")).toBeVisible();
+      await userEvent.click(await act("approve"));
       await waitFor(() => expect(rows()).toHaveLength(0));
       expect(decisionsSent(changes)).toHaveLength(2);
     });

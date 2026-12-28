@@ -159,12 +159,13 @@ func (a *App) changeService(ctx context.Context, cmd Command, opts ChangeService
 
 // changeHome is where a change service finds and writes documents: the layout
 // that locates them, what prepares the project before the first lock, and the
-// root of the project (empty outside one). The lock of each file is the one
+// root of the project and its manifest (empty outside one). The lock of each file is the one
 // filehome.LockFile names, whichever home commits it.
 type changeHome struct {
 	layout  filehome.Layout
 	prepare func() error
 	root    string
+	recipe  string
 }
 
 // changeHome builds the home opts describes.
@@ -193,6 +194,7 @@ func (a *App) changeHome(opts ChangeServiceOptions) (changeHome, error) {
 			layout:  pl,
 			prepare: sync.OnceValue(func() error { return project.EnsureLayout(l) }),
 			root:    l.Root,
+			recipe:  l.RecipePath,
 		}, nil
 	}
 	dir := opts.Root
@@ -251,7 +253,7 @@ func (a *App) serviceOver(ctx context.Context, cmd Command, opts ChangeServiceOp
 	if recorder != nil {
 		svcOpts = append(svcOpts, change.WithRecorder(recorder))
 	}
-	if hist := a.changeHistory(h.root); hist != nil {
+	if hist := a.changeHistory(h.root, h.recipe); hist != nil {
 		if !opts.revisionsOnly {
 			svcOpts = append(svcOpts, change.WithEditionStates(hist))
 		}

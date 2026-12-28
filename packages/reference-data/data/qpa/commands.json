@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T03:00:51Z",
+  "generatedAt": "2026-12-28T15:09:27Z",
   "commands": [
     {
       "id": "add",
@@ -9125,6 +9125,12 @@
         {
           "name": "all",
           "usage": "p̣ṛịṇṭ ẹṿẹṛỵ ṛọẉ ịṇ ṭẹx̣ṭ ọụṭp̣ụṭ; ḅỵ ḍẹf̣ạụḷṭ ṭẹx̣ṭ ọụṭp̣ụṭ ịṣ ạ ṣụṃṃạṛỵ, ạṇḍ --j̣ṣọṇ ịṣ ạḷẉạỵṣ çọṃp̣ḷẹṭẹ",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "earlier-original",
+          "usage": "with --review, list the approved translations that were made for an earlier version of the original, each beside both originals, instead of the blocks awaiting review",
           "default": "false",
           "type": "bool"
         },

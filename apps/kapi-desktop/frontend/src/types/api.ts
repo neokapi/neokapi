@@ -1761,6 +1761,9 @@ export interface ReviewItem {
    *  it. Absent on a source row. */
   rev?: string;
   basis?: string;
+  /** The translation was made for an earlier original. Never set on a source
+   *  row. */
+  stale?: boolean;
   /** Whether the unit currently trips a check, set by ReviewQueue's
    * enrichment. Absent when not computed, as it always is for a source row. */
   has_findings?: boolean;
