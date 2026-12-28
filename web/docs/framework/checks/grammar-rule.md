@@ -24,11 +24,11 @@ when your project sets `fails: true` for Plain Wording.
 
 ## Turn it on {#turn-it-on}
 
-The rule needs the `kapi-check` plugin and one model, which you download once. Your
+The rule needs the `kapi-check` [plugin](/kapi/plugins) and one model, which you download once. Your
 texts stay on your computer.
 
 ```bash
-kapi plugins install check
+kapi plugin install check
 kapi models pull check/kniv-v8-small-en
 kapi check --grammar docs/guide.md
 ```

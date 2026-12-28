@@ -38,6 +38,8 @@ func sourceFirstHarness(t *testing.T) (*Server, *sqlitestore.SQLiteStore, *bstor
 		JobQueue:            noopQueue{},
 	}
 	s.convergence = newConvergenceOrchestrator(s)
+	// A run counts its stream in the background. The count ends before the database closes.
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
 	return s, cs, runStore
 }
 

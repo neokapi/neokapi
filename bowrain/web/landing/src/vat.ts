@@ -1,6 +1,6 @@
-// The price a private person pays, with the VAT of their country. A company sees
-// the price without it. Stripe calculates the amount of a purchase, and these
-// rates only show it before that.
+// The price with the VAT of the visitor's country. The price is the same for
+// everybody, and VAT is added to it. Stripe calculates the amount of a purchase,
+// and these rates only show it before that.
 
 /**
  * The standard rate in percent, by ISO 3166 code: the EU member states, Norway,
@@ -111,12 +111,9 @@ function regionOf(language: string): string | undefined {
   }
 }
 
-/** The countries of the list with their names in `locale`, in its order. */
-export function countries(locale: string): { code: string; name: string }[] {
-  const names = new Intl.DisplayNames([locale], { type: "region" });
-  return Object.keys(VAT_RATES)
-    .map((code) => ({ code, name: names.of(code) ?? code }))
-    .sort((a, b) => a.name.localeCompare(b.name, locale));
+/** The name of a country in `locale`. */
+export function countryName(code: string, locale: string): string {
+  return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
 }
 
 /** `dollars` with the VAT of `country`, or as it is without a country. */

@@ -297,6 +297,16 @@ type editedLoop struct {
 
 func newEditedLoop(t *testing.T) *editedLoop {
 	t.Helper()
+	p := newUntranslatedLoop(t)
+	p.up()
+	require.NotEqual(t, "Hele flåten", p.file()["fleet"])
+	return p
+}
+
+// newUntranslatedLoop is the project of newEditedLoop before the first run. It
+// has no Norwegian file.
+func newUntranslatedLoop(t *testing.T) *editedLoop {
+	t.Helper()
 	a, cmd, recipe, dir := newLoopProject(t, map[string]string{"app.json": `{"fleet":"Fleet","save":"Save"}`})
 	a.SourceLang = "" // the project sets it
 	p := &editedLoop{t: t, a: a, cmd: cmd, recipe: recipe, dir: dir}
@@ -306,8 +316,6 @@ func newEditedLoop(t *testing.T) *editedLoop {
 		proj.Defaults.TargetLanguages = []model.LocaleID{"nb"}
 		proj.Flows["translate"].Steps[1].Config["skip_matched"] = true
 	})
-	p.up()
-	require.NotEqual(t, "Hele flåten", p.file()["fleet"])
 	return p
 }
 
@@ -579,6 +587,90 @@ func TestMerge_LeavesACorrectionThatSomebodyPutBack(t *testing.T) {
 	assert.Equal(t, correction, p.file()["fleet"])
 }
 
+// A file can have copies of the originals where translations are missing. After a
+// run translated them, `git checkout` can bring the copies back. Nobody edited
+// those texts, so the next run or merge writes the translations again.
+func TestUp_TranslatesACopyOfTheOriginalThatCameBack(t *testing.T) {
+	const copies = `{"fleet":"Fleet","save":"Lagre"}`
+	nothing := func(*editedLoop) {}
+	tests := []struct {
+		name   string
+		before func(p *editedLoop) // after the first run
+		after  func(p *editedLoop) // after the copies came back
+	}{
+		{"the original is the same", nothing, nothing},
+		{"the original changed before", func(p *editedLoop) { p.source("Our fleet", "Save"); p.up() }, nothing},
+		{"kapi read the file", nothing, func(p *editedLoop) {
+			p.reads()
+			require.True(p.t, p.onRecord("Fleet"))
+		}},
+		{"the original changed before and kapi read the file", func(p *editedLoop) { p.source("Our fleet", "Save"); p.up() }, func(p *editedLoop) {
+			p.reads()
+			require.True(p.t, p.onRecord("Fleet"))
+		}},
+	}
+	for _, tt := range tests {
+		for _, command := range []string{"up", "merge"} {
+			t.Run(tt.name+"/"+command, func(t *testing.T) {
+				p := newUntranslatedLoop(t)
+				p.puts(copies)
+				p.up()
+				tt.before(p)
+				want := p.file()
+				require.NotEqual(t, "Fleet", want["fleet"])
+				require.Equal(t, "Lagre", want["save"])
+
+				for range 2 {
+					p.puts(copies)
+					tt.after(p)
+					if command == "up" {
+						p.up()
+					} else {
+						assert.Zero(t, p.merge().LeftAsWritten)
+					}
+					assert.Equal(t, want, p.file())
+				}
+			})
+		}
+	}
+}
+
+// A translation can have the words of its original. Such an edit stays where the
+// draft it corrects was made for a missing text, or where somebody wrote it in
+// kapi or approved it.
+func TestUp_LeavesAnEditWithTheWordsOfTheOriginal(t *testing.T) {
+	const copies = `{"fleet":"Fleet","save":"Lagre"}`
+	agent := change.Actor{Kind: change.ActorAgent, Name: "helper"}
+	tests := []struct {
+		name  string
+		first string // the Norwegian file before the first run
+		edit  func(p *editedLoop)
+	}{
+		{"typed into the file, where a text was missing", `{"save":"Lagre"}`, func(p *editedLoop) { p.types("Fleet") }},
+		{"typed into the file, where a text was missing, and kapi read it", `{"save":"Lagre"}`, func(p *editedLoop) {
+			p.types("Fleet")
+			p.reads()
+			require.True(p.t, p.onRecord("Fleet"))
+		}},
+		{"an agent wrote it in kapi, where a copy was", copies, func(p *editedLoop) { p.applies(agent, "Fleet") }},
+		{"a person approved it, where a copy was", copies, func(p *editedLoop) { p.types("Fleet"); p.approves() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newUntranslatedLoop(t)
+			p.puts(tt.first)
+			p.up()
+			require.NotEqual(t, "Fleet", p.file()["fleet"])
+
+			tt.edit(p)
+			p.up()
+			assert.Equal(t, "Fleet", p.file()["fleet"])
+			p.merge()
+			assert.Equal(t, "Fleet", p.file()["fleet"])
+		})
+	}
+}
+
 // Somebody can correct a translation in its file and change the original before
 // kapi reads either. Nothing on record shows which came first, so a stored draft of the
 // new original replaces the correction, and the report counts it. A correction
@@ -770,6 +862,23 @@ func TestMerge_ARequestEndsWhenTheOriginalChanges(t *testing.T) {
 	p.merge()
 	assert.NotEqual(t, res.Target, p.file()["fleet"])
 	assert.Contains(t, p.file()["fleet"], "ships")
+}
+
+// puts replaces the Norwegian file outside kapi, as `git checkout` does.
+func (p *editedLoop) puts(texts string) {
+	p.t.Helper()
+	require.NoError(p.t, os.MkdirAll(filepath.Dir(p.target()), 0o755))
+	require.NoError(p.t, os.WriteFile(p.target(), []byte(texts), 0o644))
+}
+
+// reads reads the translation through the change service, as `kapi inspect` and
+// Kapi Desktop do. A change made outside kapi is then on record.
+func (p *editedLoop) reads() {
+	p.t.Helper()
+	svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe})
+	require.NoError(p.t, err)
+	_, err = svc.Read(p.t.Context(), change.ReadRequest{Doc: "src/app.json", Editions: []model.EditionKey{{Locale: "nb"}}})
+	require.NoError(p.t, err)
 }
 
 // merge runs `kapi merge` and returns its report.

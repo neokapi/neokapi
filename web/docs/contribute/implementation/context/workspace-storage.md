@@ -643,7 +643,9 @@ An edit made outside kapi has no source on record (`reviewedDocument.edited`).
 It counts where the change before it left the text with the present source. Where
 the source changed as well, nothing on record shows which of the two came first,
 so the draft replaces the edit. The same holds after a decision on that wording
-for another source, and for a text without any record. The record of a pull has
+for another source, and for a text without any record. A copy of the source is no
+edit when an earlier change replaced that copy with a translation. `git checkout`,
+or another checkout of the project, then brought the copy back. The record of a pull has
 no author, so a translation that `kapi pull` brought counts as the draft of a run
 until it is approved.
 
