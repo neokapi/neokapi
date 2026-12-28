@@ -184,6 +184,10 @@ the file and run `kapi merge` again.
 Once the original changes, a new draft can replace the edit. `kapi up` also replaces an edit
 that lost a placeholder. The command that writes the file shows how many edits it replaced.
 
+If a text in the file is a copy of its original again, for example after `git checkout`,
+kapi writes the translation again. When the original is the right translation, approve it
+in **Review**, and kapi leaves it in the file.
+
 A translation that `kapi pull` brought stays when somebody approved it on the server.
 Without an approval, a stored draft can replace it.
 
