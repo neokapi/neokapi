@@ -67,7 +67,8 @@ export function UnreadableDecisions() {
 
 /**
  * Waiting decisions that are in memory only, because the server has not
- * confirmed whose session this is.
+ * confirmed whose session this is, or the decisions on the phone are not read
+ * yet.
  */
 export function UnsavedDecisions() {
   const qc = useQueryClient();

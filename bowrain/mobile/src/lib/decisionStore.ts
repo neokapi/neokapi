@@ -40,6 +40,10 @@ import { DECISIONS_PREFIX, decisionsKey, savedData } from "./savedData";
 /** The version of the record's shape. Its entries are checked one by one whatever it is. */
 export const DECISIONS_VERSION = 1;
 
+/** How long a record that could not be read waits before it is read again. */
+const READ_AGAIN_MS = 100;
+const READ_AGAIN_MOST_MS = 5000;
+
 /** The entries this version of the app could not read. */
 export const UNREADABLE_KEY = ["decisions-unreadable"] as const;
 
@@ -50,7 +54,10 @@ export interface UnreadableEntry {
   raw: unknown;
 }
 
-/** Whether new decisions are in memory only, because the account is not confirmed yet. */
+/**
+ * Whether new decisions are in memory only, because the account is not
+ * confirmed or its record is not read yet.
+ */
 export const UNSAVED_KEY = ["decisions-unsaved"] as const;
 
 /** The signed-in session, and the account it is for once the server has confirmed it. */
@@ -306,6 +313,9 @@ export interface DecisionStore {
 
 export function createDecisionStore(qc: QueryClient): DecisionStore {
   let session: DecisionOwner | null = null;
+  /** The account whose record could not be read yet. It is read before it is written. */
+  let unread: RecordOwner | undefined;
+  let readAgain: ReturnType<typeof setTimeout> | undefined;
   /** The account whose session ended last, until the next session. */
   let left: RecordOwner | undefined;
   let sessions = 0;
@@ -316,7 +326,7 @@ export function createDecisionStore(qc: QueryClient): DecisionStore {
   const write = () => {
     scheduled = false;
     const account = accountOf(session);
-    if (!dirty || !account) return;
+    if (!dirty || !account || unread) return;
     dirty = false;
     const key = decisionsKey(account);
     const record: StoredDecisions = {
@@ -381,7 +391,12 @@ export function createDecisionStore(qc: QueryClient): DecisionStore {
 
   /** Write what the session holds, end it, and leave nothing of it in memory. */
   const leave = () => {
+    clearTimeout(readAgain);
+    // The last try to read the record. Without it, nothing is written over it.
+    if (unread) take(unread);
+    clearTimeout(readAgain);
     write();
+    unread = undefined;
     left = accountOf(session) ?? left;
     session = null;
     dirty = false;
@@ -403,6 +418,22 @@ export function createDecisionStore(qc: QueryClient): DecisionStore {
     return isRecordOf(record, account) ? readDecisions(record) : unreadableRecord(null);
   };
 
+  /** Add what the account has on the device to the session, as soon as it can be read. */
+  function take(account: RecordOwner, wait = READ_AGAIN_MS) {
+    let found: ReadDecisions | undefined;
+    try {
+      found = read(account);
+      unread = undefined;
+    } catch {
+      unread = account;
+      readAgain = setTimeout(() => take(account, Math.min(wait * 2, READ_AGAIN_MOST_MS)), wait);
+    }
+    qc.setQueryData<boolean>(UNSAVED_KEY, !!unread);
+    if (unread) return;
+    if (found) merge(found);
+    changed();
+  }
+
   return {
     open(next, client) {
       const continues =
@@ -420,10 +451,7 @@ export function createDecisionStore(qc: QueryClient): DecisionStore {
       setDecisionClient(client, String(sessions));
       qc.setQueryData<boolean>(UNSAVED_KEY, !next.userId);
       const account = accountOf(next);
-      if (!confirmed || !account) return;
-      const found = read(account);
-      if (found) merge(found);
-      changed();
+      if (confirmed && account) take(account);
     },
     adopt(found) {
       if (session?.run === 0) merge(readDecisions(found));
