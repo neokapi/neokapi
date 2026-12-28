@@ -12,12 +12,7 @@ import type {
   SimilarMode,
 } from "@neokapi/bowrain-client";
 import { parseRef, refString, tileTone } from "@neokapi/context-explorer/explore/model.ts";
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 
 import { useAuth } from "./auth";
@@ -242,14 +237,17 @@ export function itemTitle(item: NavItem, projectDefault: string): string {
 }
 
 /**
- * A project's name from the projects list the app has already read for its
- * workspace (the ["projects", ws] query), or undefined when it has none.
+ * A project's name from its workspace's projects, in the cache Home reads too, or
+ * undefined until they are read. A page opened by a link reads them itself.
  */
-export function useProjectName() {
-  const qc = useQueryClient();
-  return (ws: string, project: string): string | undefined =>
-    qc.getQueryData<{ id: string; name: string }[]>(["projects", ws])?.find((p) => p.id === project)
-      ?.name;
+export function useProjectName(ws: string, project: string): string | undefined {
+  const { client } = useAuth();
+  const projects = useQuery({
+    queryKey: ["projects", ws],
+    queryFn: ({ signal }) => client.with({ signal }).projects(ws),
+    enabled: ws !== "",
+  });
+  return projects.data?.find((p) => p.id === project)?.name;
 }
 
 /** Opens a node's page in the Context tab. */

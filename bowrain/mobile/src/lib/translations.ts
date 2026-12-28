@@ -25,6 +25,7 @@ import { getLocales } from "expo-localization";
 import Storage from "expo-sqlite/kv-store";
 import { useSyncExternalStore } from "react";
 
+import { catalogLanguageName } from "./labels";
 import { localeName } from "./localeName";
 
 export const SOURCE_LOCALE = "en";
@@ -158,14 +159,14 @@ const PSEUDO_NAMES: Record<string, string> = {
 
 /**
  * A language's name as the picker shows it: in that language where the
- * runtime knows it ("norsk bokmål"), the pseudo locales by what they are, and
- * otherwise the code. The names are not UI text, so none is extracted.
+ * runtime has a name for it ("norsk bokmål"), else in the UI language, and the
+ * pseudo locales by what they are. A language without any name shows its code.
  */
 export function languageName(code: string): string {
   if (code === SOURCE_LOCALE) return "English";
   const pseudo = PSEUDO_NAMES[code];
   if (pseudo) return pseudo;
-  return localeName(code, code) ?? code;
+  return localeName(code, code) ?? catalogLanguageName(code) ?? code;
 }
 
 let chosenLanguage = readLanguage(languageStore);

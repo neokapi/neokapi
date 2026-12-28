@@ -144,6 +144,7 @@ export default function DeckScreen() {
   );
   const [chosenView, setView] = useState<"pages" | "cards" | null>(null);
   const hasPages = opensOnPages(pages.data);
+  const offersPages = hasPages || chosenView === "pages";
   // The deck opens on cards. The review plan's interface sample is a sample
   // of pages, so it opens on them.
   const mode = rule || pinned ? "cards" : (chosenView ?? (sample && hasPages ? "pages" : "cards"));
@@ -460,8 +461,8 @@ export default function DeckScreen() {
         >
           <Pane width={split ? column : Math.min(width, READABLE)}>
             <View className="flex-row flex-wrap items-center justify-between gap-2 px-5 pt-2">
-              {!rule && !pinned && (hasPages || chosenView === "pages") ? (
-                <ViewSwitch value={mode} onChange={setView} />
+              {!rule && !pinned && (offersPages || pages.isLoading) ? (
+                <ViewSwitch value={mode} onChange={setView} loading={!offersPages} />
               ) : null}
               {mode === "cards" ? (
                 <ReadingToggle value={reading} onChange={setReading} testIDPrefix="deck-reading" />
@@ -685,13 +686,26 @@ export default function DeckScreen() {
 function ViewSwitch({
   value,
   onChange,
+  loading,
 }: {
   value: "pages" | "cards";
   onChange: (v: "pages" | "cards") => void;
+  /**
+   * While the pages load, the switch is not shown yet and its place is kept
+   * free, so the card below stays where it is when the switch appears.
+   */
+  loading: boolean;
 }) {
   const options = ["cards", "pages"] as const;
   return (
-    <View accessibilityRole="tablist" className="bg-muted flex-row self-start rounded-lg p-0.5">
+    <View
+      testID="deck-view"
+      accessibilityRole="tablist"
+      accessibilityElementsHidden={loading}
+      importantForAccessibility={loading ? "no-hide-descendants" : "auto"}
+      pointerEvents={loading ? "none" : "auto"}
+      className={`bg-muted flex-row self-start rounded-lg p-0.5 ${loading ? "opacity-0" : ""}`}
+    >
       {options.map((o) => (
         <Pressable
           key={o}

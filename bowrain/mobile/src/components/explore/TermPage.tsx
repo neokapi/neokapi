@@ -167,14 +167,20 @@ export function TermPage({
             <Text className="text-foreground text-xl font-semibold tabular-nums">
               {usedIn?.total ?? subject.weight ?? 0}
             </Text>
-            <Text className="text-muted-foreground text-sm">blocks</Text>
+            <Text className="text-muted-foreground text-sm">
+              {t("{count, plural, one {block} other {blocks}}", {
+                count: usedIn?.total ?? subject.weight ?? 0,
+              })}
+            </Text>
           </View>
           {where ? (
             <View>
               <Text className="text-foreground text-xl font-semibold tabular-nums">
                 {where.total}
               </Text>
-              <Text className="text-muted-foreground text-sm">places</Text>
+              <Text className="text-muted-foreground text-sm">
+                {t("{count, plural, one {place} other {places}}", { count: where.total })}
+              </Text>
             </View>
           ) : null}
         </View>

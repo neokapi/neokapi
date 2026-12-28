@@ -12,6 +12,7 @@ import {
   setLanguage,
   type LanguageStore,
 } from "../lib/translations";
+import * as phoneNames from "../lib/localeName";
 
 function memoryStore(initial: Record<string, string> = {}): LastGoodStore & {
   data: Record<string, string>;
@@ -131,5 +132,12 @@ describe("the chosen language", () => {
     expect(languageName("qps")).toBe("Pseudo English");
     expect(languageName("qpa")).toBe("Pseudo English (AI)");
     expect(languageName("en")).toBe("English");
+  });
+
+  it("names a language the phone has no name for", () => {
+    const phone = jest.spyOn(phoneNames, "localeName").mockReturnValue(null);
+    expect(languageName("nb")).toBe("Norwegian Bokmål");
+    expect(languageName("qqq")).toBe("qqq");
+    phone.mockRestore();
   });
 });

@@ -9,6 +9,7 @@ import {
   statesWordRule,
   targetChanges,
   type FeedEntry,
+  type FeedSample,
 } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, View } from "react-native";
@@ -222,36 +223,46 @@ function WaitingChip({ entry }: PreviewProps) {
   return n > 0 ? <Chip>{countLabel({ key: "propose", n }, activeLocale())}</Chip> : null;
 }
 
+/** One term, word rule or voice that a context change is about. */
+function SampleChip({ sample: s }: { sample: FeedSample }) {
+  return (
+    <View className="bg-chip max-w-full rounded-xl px-3 py-2">
+      <Text className="text-chip-foreground text-[14px]">
+        {s.replacement ? <Text className="font-semibold">{s.replacement}</Text> : null}
+        {s.replacement && s.term ? "  ←  " : null}
+        {s.term ? (
+          <Text className={statesWordRule(s) ? "line-through opacity-80" : "font-semibold"}>
+            {s.term}
+          </Text>
+        ) : null}
+      </Text>
+    </View>
+  );
+}
+
 function ContextPreview({ entry }: PreviewProps) {
   const { samples, more } = contextSamples(entry);
   if (samples.length === 0) {
     return null;
   }
+  const notes = samples.filter((s) => s.kind === "note");
+  const words = samples.filter((s) => s.kind !== "note");
   return (
     <View className="gap-2">
-      {samples.map((s, i) =>
-        s.kind === "note" ? (
-          <View key={`n-${i}`} className="border-prism-4 border-l-2 pl-3">
-            <Text className="text-foreground text-[14px] italic" numberOfLines={3}>
-              {s.text}
-            </Text>
-          </View>
-        ) : (
-          <View key={`t-${i}`} className="flex-row">
-            <View className="bg-chip shrink rounded-xl px-3 py-2">
-              <Text className="text-chip-foreground text-[14px]">
-                {s.replacement ? <Text className="font-semibold">{s.replacement}</Text> : null}
-                {s.replacement && s.term ? "  ←  " : null}
-                {s.term ? (
-                  <Text className={statesWordRule(s) ? "line-through opacity-80" : "font-semibold"}>
-                    {s.term}
-                  </Text>
-                ) : null}
-              </Text>
-            </View>
-          </View>
-        ),
-      )}
+      {words.length > 0 ? (
+        <ChipRow testID="context-samples">
+          {words.map((s, i) => (
+            <SampleChip key={i} sample={s} />
+          ))}
+        </ChipRow>
+      ) : null}
+      {notes.map((s, i) => (
+        <View key={i} className="border-prism-4 border-l-2 pl-3">
+          <Text className="text-foreground text-[14px] italic" numberOfLines={3}>
+            {s.text}
+          </Text>
+        </View>
+      ))}
       {more > 0 ? (
         <Text className="text-muted-foreground text-[13px]">
           {t("+{count, number} more", { count: more })}

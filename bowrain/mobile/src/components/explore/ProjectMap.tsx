@@ -22,7 +22,7 @@ import { ExploreMap, MapLegend, tileName, toneOutline, useToneColors } from "./E
 import { LensView } from "./LensView";
 import { Chip, KindIcon } from "./parts";
 import { QueryState } from "../List";
-import { useColumnWidth, useOpenDetail, useOpenParam } from "../Pane";
+import { useColumnWidth, useListPane, useOpenDetail, useOpenParam } from "../Pane";
 import {
   AxisPicker,
   BandsView,
@@ -59,6 +59,25 @@ function Lenses({
   selected: ExploreLens;
   onSelect: (lens: ExploreLens) => void;
 }) {
+  const besidePage = useListPane() !== undefined;
+  const chips = LENSES.map((lens) => (
+    <Chip
+      key={lens}
+      testID={`explore-lens-${lens}`}
+      label={lensLabel(lens)}
+      selected={lens === selected}
+      onPress={() => onSelect(lens)}
+    />
+  ));
+  // On a phone the row scrolls past the edge of the screen. The list beside a
+  // page ends in the middle of the window, so there every chip is in view.
+  if (besidePage) {
+    return (
+      <View className="flex-row flex-wrap gap-2 px-4" testID="explore-lenses">
+        {chips}
+      </View>
+    );
+  }
   return (
     <ScrollView
       horizontal
@@ -66,15 +85,7 @@ function Lenses({
       contentContainerClassName="gap-2 px-4"
       testID="explore-lenses"
     >
-      {LENSES.map((lens) => (
-        <Chip
-          key={lens}
-          testID={`explore-lens-${lens}`}
-          label={lensLabel(lens)}
-          selected={lens === selected}
-          onPress={() => onSelect(lens)}
-        />
-      ))}
+      {chips}
     </ScrollView>
   );
 }

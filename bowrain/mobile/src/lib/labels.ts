@@ -805,6 +805,14 @@ export function catalogLanguageName(code: string): string | undefined {
   return (entryOf(LANGUAGES, code) ?? entryOf(LANGUAGES, code.split(/[-_]/)[0]))?.();
 }
 
+/** How many blocks use a term, by the server's count. */
+export function reachLabel(blocks: number): string {
+  if (blocks === 0) return t("Not used in any block");
+  return t("{count, plural, one {Used in 1 block} other {Used in {count, number} blocks}}", {
+    count: blocks,
+  });
+}
+
 /** Which words a context card's actions use: an item's, a proposed term's, a proposed translation's. */
 export type ContextCopyKind = "item" | "candidate" | "translation";
 

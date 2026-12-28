@@ -99,7 +99,7 @@ export default function SignIn() {
             </Text>
           )}
         </View>
-        <View className="gap-4 px-6 pb-6">
+        <View className="w-full max-w-110 gap-4 self-center px-6 pb-6">
           {waiting && !error ? (
             <View testID="sign-in-waiting" className="items-center gap-1">
               <Text className="text-foreground text-center text-base font-medium">

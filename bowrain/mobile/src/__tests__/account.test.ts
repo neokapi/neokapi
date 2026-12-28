@@ -1,7 +1,12 @@
 import Storage from "expo-sqlite/kv-store";
 
 import { profileOf } from "../lib/profile";
-import { loadRecentProject, parseRecentProject, setRecentProject } from "../lib/recentProject";
+import {
+  getRecentProject,
+  loadRecentProject,
+  parseRecentProject,
+  setRecentProject,
+} from "../lib/recentProject";
 
 describe("profileOf", () => {
   it("prefers what the server says, and keys the colour on the user id", () => {
@@ -57,11 +62,18 @@ describe("recent project", () => {
     });
   });
 
+  it("has the stored project before the first screen draws", () => {
+    Storage.setItemSync("bowrain.recent-project", '{"ws":"acme","project":"p2","name":"Docs"}');
+    loadRecentProject();
+    expect(getRecentProject()).toEqual({ ws: "acme", project: "p2", name: "Docs" });
+    setRecentProject(null);
+  });
+
   it("keeps the choice across a start, and forgets it", async () => {
     setRecentProject({ ws: "acme", project: "p1", name: "Site" });
     await new Promise((r) => setTimeout(r, 0));
     expect(await Storage.getItem("bowrain.recent-project")).toContain('"project":"p1"');
-    await loadRecentProject();
+    loadRecentProject();
     setRecentProject(null);
     await new Promise((r) => setTimeout(r, 0));
     expect(await Storage.getItem("bowrain.recent-project")).toBeNull();
