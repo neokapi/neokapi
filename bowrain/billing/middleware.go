@@ -115,68 +115,52 @@ func RequireFeature(c *echo.Context, feature Feature, onBlock ...GuardEventFunc)
 // 403. Returning nil there would let the handler carry on past the refusal.
 var ErrFeatureNotInPlan = errors.New("the workspace's plan does not include the feature")
 
-// QuotaGuard returns Echo middleware that rejects requests when the workspace's
-// spendable credits (monthly plan allowance + trial grant + purchased packs)
-// are exhausted. Returns 429 with Retry-After set to the next month start
-// (00:00 UTC on the 1st) — when a paid plan's allowance refreshes.
-// When billing is not configured (store is nil or plan is empty), all requests pass.
+// OutOfCredits reports whether the workspace of the request has no credits left:
+// none of the monthly allowance, of the trial and of the credits it bought. It calls
+// onBlock when that is so.
+//
+// It is false when billing is not configured, the plan is empty or enterprise, there
+// is no workspace, or the balance cannot be read, so a self-hosted server is never
+// blocked.
+func OutOfCredits(c *echo.Context, store BillingStore, onBlock ...GuardEventFunc) bool {
+	plan, _ := c.Get(contextKeyWorkspacePlan).(string)
+	workspaceID, _ := c.Get("workspace_id").(string)
+	if store == nil || plan == "" || Plan(plan) == PlanEnterprise || workspaceID == "" {
+		return false
+	}
+	remaining, err := store.CheckCredits(c.Request().Context(), workspaceID)
+	if err != nil || remaining > 0 {
+		return false
+	}
+	if len(onBlock) > 0 && onBlock[0] != nil {
+		onBlock[0](analytics.EventCreditsExhausted, workspaceID, map[string]any{"plan": plan, "path": c.Path()})
+	}
+	return true
+}
+
+// QuotaGuard returns Echo middleware that rejects a request with 429 when the
+// workspace is OutOfCredits. Retry-After is the start of the next month (00:00 UTC on
+// the 1st), when the monthly allowance starts again.
 func QuotaGuard(store BillingStore, onBlock ...GuardEventFunc) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			// When billing is not configured, allow all.
-			if store == nil {
-				return next(c)
+			if OutOfCredits(c, store, onBlock...) {
+				return creditsExhaustedResponse(c, store)
 			}
-
-			planStr, _ := c.Get(contextKeyWorkspacePlan).(string)
-			if planStr == "" {
-				return next(c)
-			}
-
-			plan := Plan(planStr)
-
-			// Enterprise plans have unlimited credits.
-			if plan == PlanEnterprise {
-				return next(c)
-			}
-
-			workspaceID, _ := c.Get("workspace_id").(string)
-			if workspaceID == "" {
-				return next(c) // no workspace context, skip check
-			}
-
-			remaining, err := store.CheckCredits(c.Request().Context(), workspaceID)
-			if err != nil {
-				// If we can't check credits (e.g., no allocation yet), allow the request.
-				return next(c)
-			}
-
-			if remaining <= 0 {
-				return creditsExhaustedResponse(c, store, plan, onBlock...)
-			}
-
 			return next(c)
 		}
 	}
 }
 
-// creditsExhaustedResponse writes the standard 429 credits-exhausted payload
-// (with a Retry-After of the next monthly reset) and fires the optional analytics
-// callback. The body has the time of the next credits only for a workspace with
-// monthly credits, which a trial has not. Shared by
-// QuotaGuard (middleware) and GuardSyncCredits (handler).
-func creditsExhaustedResponse(c *echo.Context, store BillingStore, plan Plan, onBlock ...GuardEventFunc) error {
+// creditsExhaustedResponse writes the 429 of QuotaGuard and GuardSyncCredits, with a
+// Retry-After of the next monthly reset. The body has the time of the next credits
+// only for a workspace with monthly credits, which a trial has not.
+func creditsExhaustedResponse(c *echo.Context, store BillingStore) error {
 	retryAfter := MonthEnd(time.Now().UTC())
 	c.Response().Header().Set("Retry-After", retryAfter.Format(time.RFC1123))
-	if len(onBlock) > 0 && onBlock[0] != nil {
-		workspaceID, _ := c.Get("workspace_id").(string)
-		onBlock[0](analytics.EventCreditsExhausted, workspaceID, map[string]any{
-			"plan": string(plan),
-			"path": c.Path(),
-		})
-	}
 	details := map[string]any{"retry_after": int(time.Until(retryAfter).Seconds())}
-	if MonthlyCredits[plan] > 0 && !inTrial(c, store) {
+	plan, _ := c.Get(contextKeyWorkspacePlan).(string)
+	if MonthlyCredits[Plan(plan)] > 0 && !inTrial(c, store) {
 		details["resets_at"] = retryAfter.Format(time.RFC3339)
 	}
 	return apierror.Write(c, http.StatusTooManyRequests, "credits_exhausted", details)
@@ -193,41 +177,15 @@ func inTrial(c *echo.Context, store BillingStore) bool {
 	return err != nil || (sub != nil && sub.Status == "trialing")
 }
 
-// GuardSyncCredits enforces the credit gate from inside a handler, where
-// BYO is known from the parsed request body. It returns a non-nil echo 429 error
-// when the workspace is out of platform credits and the request is NOT BYO; nil
-// (allow) otherwise. It is the body-aware counterpart to the QuotaGuard
-// middleware: a synchronous AI route that accepts a bring-your-own key
-// (provider_config_id / api_key) cannot be wrapped by QuotaGuard, because the
-// middleware cannot see the body to know the request burns no credits.
-//
-// Like QuotaGuard, it degrades to allow when billing is not configured, the plan
-// is empty or enterprise, there is no workspace context, or the balance is
-// unreadable — so a self-hosted or misconfigured deployment is never blocked.
-func GuardSyncCredits(c *echo.Context, store BillingStore, byo bool, onBlock ...GuardEventFunc) error {
-	if byo || store == nil {
-		return nil
+// GuardSyncCredits is QuotaGuard for a handler that finds out from the request body
+// whether the work runs on the workspace's own AI key (byo), which uses no credits.
+// When the workspace is OutOfCredits, it writes the 429 and returns true, and the
+// handler returns err without doing the work.
+func GuardSyncCredits(c *echo.Context, store BillingStore, byo bool, onBlock ...GuardEventFunc) (refused bool, err error) {
+	if byo || !OutOfCredits(c, store, onBlock...) {
+		return false, nil
 	}
-	planStr, _ := c.Get(contextKeyWorkspacePlan).(string)
-	if planStr == "" {
-		return nil
-	}
-	plan := Plan(planStr)
-	if plan == PlanEnterprise {
-		return nil
-	}
-	workspaceID, _ := c.Get("workspace_id").(string)
-	if workspaceID == "" {
-		return nil
-	}
-	remaining, err := store.CheckCredits(c.Request().Context(), workspaceID)
-	if err != nil {
-		return nil
-	}
-	if remaining <= 0 {
-		return creditsExhaustedResponse(c, store, plan, onBlock...)
-	}
-	return nil
+	return true, creditsExhaustedResponse(c, store)
 }
 
 // AdminGuard returns Echo middleware that verifies the JWT was issued by the

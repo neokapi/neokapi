@@ -11,6 +11,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
@@ -50,6 +51,8 @@ type fixCandidatesResponse struct {
 // ai=true they include a rewrite for the reason given,
 // drafted by the workspace's AI provider under the governance a translation
 // of the block is drafted under.
+// When the workspace has no credits left, a note has the reason in place of the
+// rewrite.
 //
 // GET /:ws/:id/blocks/:ref/:bid/fix-candidates?locale=nb&reason=wrong_term&ai=false
 func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
@@ -76,12 +79,6 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "ai is true or false"})
 		}
 	}
-	if withAI {
-		if err := billing.GuardSyncCredits(c, s.BillingStore, false, s.billingGuardEvent()); err != nil {
-			return err
-		}
-	}
-
 	ctx := c.Request().Context()
 	pid := projectParam(c)
 	stream := streamParam(c)
@@ -112,6 +109,11 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 		Note:            func(kind reviewdeck.FixKind, err error) string { return fixNote(ctx, proj.ID, kind, err) },
 	}
 	var notes []string
+	// Without credits there is no rewrite. The other fixes use no AI and stay.
+	if withAI && billing.OutOfCredits(c, s.BillingStore, s.billingGuardEvent()) {
+		withAI = false
+		notes = append(notes, "no AI rewrite: "+apierror.MessageFor("credits_exhausted", nil))
+	}
 	profile, perr := s.fixVoiceProfile(ctx, proj, stream, sb.ItemName, target)
 	if perr != nil {
 		notes = append(notes, unreadNote(ctx, "the voice", perr, "project", proj.ID))

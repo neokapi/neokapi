@@ -776,7 +776,7 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		}
 	}
 	byo := (req.ProviderConfigID != "" && req.ProviderConfigID != "platform") || req.APIKey != ""
-	if err := billing.GuardSyncCredits(c, s.BillingStore, byo, s.billingGuardEvent()); err != nil {
+	if refused, err := billing.GuardSyncCredits(c, s.BillingStore, byo, s.billingGuardEvent()); refused || err != nil {
 		return err
 	}
 
