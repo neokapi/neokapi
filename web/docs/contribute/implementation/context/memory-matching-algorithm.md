@@ -230,7 +230,11 @@ alone, on its block, flattened-text and segment paths. It fills nothing that its
 provider did not classify. Extract's pre-fill, the `kapi up` plan and the review
 history (`review.ApprovedFor`) use `ReuseFor` too. The matches the server's
 editor lists get their codes from `WithCodesOf`. A block with no exact or cosmetic match goes
-to the drafter, which requests its prior version.
+to the drafter, which requests its prior version. A `kapi up` run that keeps its
+drafts apart until delivery reads the prior version, the decisions and the
+rejected wording from the translation outside those drafts
+(`App.deliveredUnits`). So each pass makes the same request for a text, and the
+second pass uses the draft that the first one stored.
 
 ### Codes of a stored translation {#codes-of-a-stored-translation}
 

@@ -174,6 +174,13 @@ because the provider rejected another job of its batch (`jobs.refusedInBatch`),
 and ends failed with that job's class. A job that a later run joins takes that
 run's batch, so the released pass drafts what content memory did not cover.
 
+Term extraction, scans and term proposals record a suspected outage too when they
+fail this way (`suspectOutageOfTermWork`). They are not put on hold.
+
+A call that is rejected because a quota or a spend limit is used up
+(`insufficient_quota`) is sent once. The providers' HTTP client sends other 429 and
+5xx responses again, up to three times, and applies `Retry-After`.
+
 The monitor ticks every 15 seconds on each server. One server per tick
 confirms a suspicion with a probe, alerts the operators once per outage after
 a minute, and probes an open outage with backoff from 30 seconds to a

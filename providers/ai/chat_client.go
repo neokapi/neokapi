@@ -14,9 +14,12 @@ import (
 const chatRequestTimeout = 5 * time.Minute
 
 // newChatClient returns the retrying HTTP client a provider sends model
-// requests through.
+// requests through. A call that is rejected for a used-up quota is not sent
+// again.
 func newChatClient() *http.Client {
-	client := httputil.NewResilientClient()
+	client := httputil.NewResilientClientUnless(func(status int, body []byte) bool {
+		return (&APIError{Status: status, Body: string(body)}).QuotaExhausted()
+	})
 	client.Timeout = chatRequestTimeout
 	return client
 }

@@ -183,7 +183,7 @@ func (v *textVersions) load(ctx context.Context) error {
 		return err
 	}
 	root := filepath.Dir(v.recipe)
-	units, err := v.app.UnitsFromProject(proj, root, "")
+	units, err := v.app.deliveredUnits(proj, root)
 	if err != nil {
 		return err
 	}

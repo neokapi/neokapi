@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 )
 
@@ -119,4 +120,25 @@ func (a *App) draftedTargetPath(locale, targetPath string) string {
 		return targetPath
 	}
 	return drafted
+}
+
+// deliveredUnits is UnitsFromProject with each unit at the file the language
+// has outside the run, also where this run has a draft of it.
+//
+// What a text was before the run is read here: its previous version, the
+// decision on it, and the wording a person rejected. All three go into the
+// prompt, and the prompt is part of the key of a stored draft. The draft of
+// pass 1 has no record yet. If pass 2 read it as the text's translation, the
+// prompt would differ, and the model would translate the text again.
+func (a *App) deliveredUnits(proj *project.KapiProject, root string) ([]VerifyUnit, error) {
+	units, err := a.UnitsFromProject(proj, root, "")
+	if err != nil {
+		return nil, err
+	}
+	for i, u := range units {
+		if file, drafted := a.draftDestination(model.LocaleID(u.Locale), u.TargetPath); drafted {
+			units[i].TargetPath = file
+		}
+	}
+	return units, nil
 }
