@@ -120,7 +120,7 @@ The kapi plugin for Claude Code has three hooks:
 | --- | --- | --- |
 | `PreToolUse` | before an edit | Denies an edit to a translated file that kapi writes, and shows which source to change |
 | `PostToolUse` | after an edit | Runs `kapi check` on the file and returns the failing findings |
-| `Stop` | when Claude wants to finish | Runs `kapi check --ship`, and blocks the stop while a gate fails |
+| `Stop` | when Claude wants to finish | Runs the checks of the project, and blocks the stop while one fails. A text that waits for its translation after a changed original does not block it |
 
 `kapi connect` shows the hooks as pending until the settings of the project, or
 your own Claude Code settings, enable the plugin.

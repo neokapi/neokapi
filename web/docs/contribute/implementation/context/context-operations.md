@@ -63,8 +63,9 @@ order.
 ### Check runs {#check-runs}
 
 A `check` operation records one run of the project's checks for an assistant.
-The Claude Code Stop hook runs `kapi check --ship` at the end of a turn
-(`CheckRun.Hook` is `stop`). Its PostToolUse hook runs `kapi check <file>` on
+The Claude Code Stop hook runs the gates of `kapi check --ship` at the end of a
+turn (`CheckRun.Hook` is `stop`), without the ship gate and the source gate. Its
+PostToolUse hook runs `kapi check <file>` on
 the one file that an edit wrote (`edit`). `CheckRun` contains the files that
 the turn edited, the failing findings by file, rule id and quote, and whether
 the run was clean.

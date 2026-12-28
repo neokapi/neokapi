@@ -612,10 +612,23 @@ person's or an agent's
 ([the context store and graph](/contribute/architecture/context/context-store-and-graph#edits-are-recorded-as-content-edit)).
 A decision on that translation starts from that write: its basis, by revision
 and by hash, and the producer's stamp. Coverage grades the write's basis by
-revision, whoever wrote the translation (`madeFromSource`). An edit made outside
-kapi has no recorded source, so nothing grades it. Withdrawing an approval has
-the same effect. On the server, a rejection also clears the draft mark, which
-schedules a new draft.
+revision, whoever wrote the translation (`madeFromSource`). Withdrawing an
+approval returns the translation to the grade of its write. On the server, a
+rejection also clears the draft mark, which schedules a new draft.
+
+An edit made outside kapi has no recorded source. Its row has the hash of the
+source that was beside it when a read found it. The translation is stale once
+the block has another source (`reviewedDocument.besideEarlier`). An edit found
+beside the present source has no grade, because the source can have changed
+before that read. These cases have no grade either:
+
+- The translation is a copy of the source that was beside it.
+- The latest change to the block left another translation beside the present
+  source. Somebody then put the edit back.
+- The format counts its texts, and several texts of the document have the
+  translation. The record does not show which text the edit belongs to.
+
+A translation with nothing on record has no grade.
 
 **A rejected block is work, whatever the basis shows.** A comparison of the two
 halves of the pairing shows whether a translation matches the current source.
@@ -828,8 +841,7 @@ against the source that the target really translates:
   that basis: the decision's, or the write's where nobody decided. It is found by
   its revision, or by its hash for a decision recorded before revisions.
 - For an edit made outside kapi that a read recorded beside an earlier source,
-  this is the wording with the hash in that record
-  (`reviewedDocument.earlierOriginal`).
+  this is the wording with the hash in that record.
 - For a source rewrite that affects every locale, this is the wording in the
   block store when the pass last read the working tree.
 
@@ -841,6 +853,12 @@ project has removed. Once the target has also changed, the record describes
 neither half of the content on disk. The absorber then absorbs the pair as it
 is. So a person who rewrites a sentence and its translation together keeps the
 pairing they wrote.
+
+A run also records the edits made outside kapi in each file that it absorbs
+(`observedEdits`). An edit then has the source that is beside it before the run
+replaces either of them. If that record fails, the run stops. The digest of the
+file would otherwise mark it as read, and the edit would never get stale. A plan
+records nothing.
 
 **An identical translation counts only with an approval.** The absorber drops
 a target equal to its source when it has no approval. Such a pair is far more
@@ -884,7 +902,9 @@ that its commit check used (`CheckOutcome.Governing`), in the block history
 only. The next draft of the block then gets that wording as its earlier version.
 The staleness gate does not count such a translation as stale when the context
 changes, and a push does not send the value. A translation typed into the file
-outside kapi records no context, because nothing checked it. The server ledger
+outside kapi records the context in force when a read found it
+(`observedRead.govern`), although nothing checked the translation against it. The
+value has the same use there. The server ledger
 has the same column for a decision, so a push and a pull agree on it. An
 undecided translation stores the stamp on its edition's origin.
 

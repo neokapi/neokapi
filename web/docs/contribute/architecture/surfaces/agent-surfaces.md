@@ -291,8 +291,10 @@ The Claude Code plugin ships three project-scoped hooks. Each one calls kapi:
   one file an edit wrote. It returns a failing finding next to the edit's result
   as `{"decision":"block","reason":…}`, so the assistant fixes the file before it
   reports that it is done;
-- a **Stop** hook running `kapi hook stop`. It runs the project's ship gates and
-  keeps the assistant working until they are green;
+- a **Stop** hook running `kapi hook stop`. It runs the gates of
+  `kapi check --ship` except the ship gate and the source gate, and keeps the
+  assistant working until they pass. A stale translation waits for the next run
+  and does not stop the assistant from finishing;
 - a **PreToolUse** hook running `kapi hook pre-edit`. It blocks direct hand edits
   of files that the project generates as translation targets.
 

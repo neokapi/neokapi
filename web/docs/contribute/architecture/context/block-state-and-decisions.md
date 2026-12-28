@@ -175,6 +175,12 @@ demote a stale record when they read it. A restored source therefore matches
 the recorded decision again, with no new review. A stale block counts as
 `draft` and keeps its scope from shipping, whether or not a ship gate applies.
 
+A translation without a decision is graded by the write that left it. A
+translation that somebody edited outside kapi has no basis. It is stale once its
+block has another source than the one a read found beside the edit. When kapi
+finds the edit after the source changed, nothing on record shows which of the two
+came first, so the translation is not stale.
+
 A record with no basis has no information about its source. It is therefore
 **unknown** and not stale. It keeps its rung, and `kapi status` counts it.
 

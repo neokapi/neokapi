@@ -40,16 +40,17 @@ hooks: block in kapi.yaml, which is a different (and unimplemented) mechanism.`,
 }
 
 // newHookStopCmd implements the Claude Code `Stop` hook: it runs the current
-// project's `kapi check --ship` gates and, when they fail, tells Claude to keep
+// project's checks (host.App.RunHookStop) and, when they fail, tells Claude to keep
 // working (with the findings) instead of finishing. The assistant cannot end a
 // turn with a project that is non-compliant, off-terminology, or with broken
 // placeholders.
 func newHookStopCmd(a *App) *cobra.Command {
 	return &cobra.Command{
 		Use:   "stop",
-		Short: "Claude Code Stop hook: keep working until the project's kapi check --ship gates pass",
+		Short: "Claude Code Stop hook: keep working until the project's checks pass",
 		Long: `Claude Code Stop hook. Reads the Stop-event JSON on stdin, runs the
-verify gates for the project in the session's working directory, and:
+gates of "kapi check --ship" for the project in the session's working
+directory, without the ship gate and the source gate, and:
 
   - emits {"decision":"block","reason":"…findings…"} (exit 0) when a gate
     fails, so Claude keeps working and fixes the findings before stopping;
@@ -149,7 +150,7 @@ findings and whether the run was clean. A finding one run reports and the
 session's next run on the same file no longer finds counts as caught. --json
 prints the decision with the id of that record.
 
-The Stop hook ("kapi hook stop") runs the ship gates over the whole project as
+The Stop hook ("kapi hook stop") runs the project's checks as
 the turn ends; this hook runs the writing check on one file after each edit.
 Wire it up via the kapi Claude Code plugin (hooks/hooks.json) with a matcher of
 Edit|Write|MultiEdit. A block here stops nothing: the assistant reads the
