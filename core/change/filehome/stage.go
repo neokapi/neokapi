@@ -1072,6 +1072,14 @@ func (st *staged) Diff() string {
 	return b.String()
 }
 
+// Content reads the staged content of file i of Files back.
+func (st *staged) Content(i int) ([]byte, error) {
+	if f := st.files[i]; f.tmp != nil {
+		return f.tmp.ReadAll()
+	}
+	return nil, nil
+}
+
 // LockKeys are the lock files of the files the stage reads or changes.
 func (st *staged) LockKeys() []string { return slices.Clone(st.keys) }
 

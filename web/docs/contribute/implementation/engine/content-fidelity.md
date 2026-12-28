@@ -236,7 +236,9 @@ hidden, in the order of the tabs (`core/formats/openxml/sml_shared.go`). A text 
 only hidden cells show is sent at the first of those. The block keeps the name of
 its entry, `xl/sharedStrings.xml/si[4]`, so its identity, its translations and its
 approvals do not depend on the cells. A translation is written to the entry, and the
-worksheets keep their bytes. The table is in memory until the sheets have been
+worksheets keep their bytes. An edit of the text is written into the entry as the
+file has it: its attributes, its character references and its white space stay
+(`core/formats/openxml/sml_edit_patch.go`). The table is in memory until the sheets have been
 read. An entry is kept as its words, and as its source where it contains more than
 words, and its block is made when it is sent.
 

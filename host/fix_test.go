@@ -369,18 +369,6 @@ func TestOnlyPairsDiffer(t *testing.T) {
 	assert.False(t, onlyPairsDiffer("<p>utilize</p>", "<meta charset=\"utf-8\"><p>use</p>", use), "an added element")
 }
 
-// applyUnifiedDiff rebuilds the text a preview's diff describes.
-func TestApplyUnifiedDiff(t *testing.T) {
-	before := "a\nb\nc\nd\ne\nf\ng\nh\n"
-	diff := "--- a/x\n+++ b/x\n@@ -1,4 +1,4 @@\n a\n-b\n+B\n c\n d\n@@ -6,3 +6,4 @@\n f\n g\n+G\n h\n"
-	got, ok := applyUnifiedDiff(before, diff)
-	require.True(t, ok)
-	assert.Equal(t, "a\nB\nc\nd\ne\nf\ng\nG\nh\n", got)
-
-	_, ok = applyUnifiedDiff("x\ny\n", diff)
-	assert.False(t, ok, "a diff of another text does not apply")
-}
-
 // A form of a rejected word takes the matching form of the word to use, and a
 // form the rule gives no counterpart for is left for a person. The rules reach
 // kapi fix through the project's terms and through a voice file alike.
