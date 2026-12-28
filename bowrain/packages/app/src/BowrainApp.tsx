@@ -73,33 +73,12 @@ export function BowrainApp({ api, platform, queryClient, history }: BowrainAppPr
   // A page reload for a new build is held while a changed field is on the page.
   useEffect(() => watchInput(), []);
 
-  // Route-pattern pageviews through the platform seam: one $pageview per
-  // navigation carrying the matched route pattern (e.g. "/$workspace/p/$pid"),
-  // never the concrete URL — no project names, slugs stay in params. No-op for
-  // shells whose analytics member has no capture.
-  useEffect(() => {
-    const capture = plat.analytics?.capture?.bind(plat.analytics);
-    if (!capture) return;
-    let lastPath: string | undefined;
-    const fire = () => {
-      const { matches, location } = router.state;
-      const leaf = matches[matches.length - 1];
-      if (!leaf || location.pathname === lastPath) return;
-      lastPath = location.pathname;
-      capture("$pageview", { route: leaf.routeId });
-    };
-    // The initial navigation may resolve before this effect subscribes.
-    fire();
-    return router.subscribe("onResolved", fire);
-  }, [plat, router]);
-
-  // SPA navigation analytics (epic 018, workstream B): posthog-js only fires
-  // $pageview on full document loads, so router navigations are captured here
-  // through the platform seam. Events carry the matched route PATTERN
-  // ("/$workspace/p/$projectId/s/$stream/translate/$"), never resolved
-  // params, so slugs/ids stay out of the properties. A feature_entered event
-  // is derived from the same pattern, deduped against the previous feature.
-  // No-op when the host wires no analytics (desktop).
+  // One $pageview per page, sent here for the first page too, because posthog-js
+  // sends one only when a document loads. Events contain the matched route
+  // PATTERN ("/$workspace/p/$projectId/s/$stream/translate/$"), never resolved
+  // params, so slugs and ids stay out of the properties. feature_entered comes
+  // from the same pattern and is left out while the feature stays the same.
+  // No-op when the host wires no analytics.
   useEffect(() => {
     const analytics = plat.analytics;
     if (!analytics) return;
