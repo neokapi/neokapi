@@ -28,7 +28,6 @@ import {
   ListDetailEmpty,
   ListDetailItem,
   ListDetailList,
-  LoadingSpinner,
   LocaleLabel,
   PageHeader,
   Select,
@@ -39,6 +38,7 @@ import {
   cn,
   formatLocale,
   useDebounced,
+  SubtitleShape,
 } from "@neokapi/ui-primitives";
 import { Check, Languages, Plus, Search } from "../../components/icons";
 import { ErrorNotice } from "../../errors";
@@ -54,6 +54,7 @@ import {
   type NewPair,
   type PairEdit,
 } from "./MemoryPairDetail";
+import { BrowserShape } from "../../components/skeletons";
 
 /** How many entries one read of the content memory carries. */
 export const MEMORY_PAGE = 100;
@@ -232,7 +233,7 @@ export function MemorySection({ defaultSelected, defaultMarked }: MemorySectionP
       subtitle={
         count.data !== undefined
           ? t("{count, plural, one {# entry} other {# entries}}", { count: count.data })
-          : undefined
+          : count.isLoading && <SubtitleShape />
       }
       actions={
         <Button size="sm" data-slot="memory-add" onClick={() => setAdding(true)}>
@@ -247,7 +248,7 @@ export function MemorySection({ defaultSelected, defaultMarked }: MemorySectionP
   if (list.error && !list.data) {
     body = <ErrorNotice error={list.error} title={t("The content memory could not be read")} />;
   } else if (list.isLoading || !ws) {
-    body = <LoadingSpinner />;
+    body = <BrowserShape />;
   } else if (entries.length === 0 && !q) {
     // The page's handle stays on it when it is empty, so a link to the content
     // memory is seen to arrive before anything is held in it.

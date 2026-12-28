@@ -21,7 +21,6 @@ import {
 import {
   Button,
   EmptyState,
-  LoadingSpinner,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -39,6 +38,7 @@ import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { FeedCard, type FeedLinkTo } from "./FeedCard";
 import { actorKindLabel, kindLabel, languageName } from "./labels";
+import { FeedShape } from "../components/skeletons";
 
 /** Entries per page. */
 const PAGE_SIZE = 30;
@@ -288,7 +288,7 @@ export function FeedView({
       />
     );
   } else if (feed.isLoading) {
-    body = <LoadingSpinner />;
+    body = <FeedShape />;
   } else if (days.length === 0) {
     body = filtered ? (
       <EmptyState

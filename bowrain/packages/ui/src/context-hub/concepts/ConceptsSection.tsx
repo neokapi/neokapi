@@ -27,7 +27,6 @@ import {
   ListDetail,
   ListDetailItem,
   ListDetailList,
-  LoadingSpinner,
   PageHeader,
   Select,
   SelectContent,
@@ -37,6 +36,7 @@ import {
   cn,
   uiLocaleTag,
   useDebounced,
+  SubtitleShape,
 } from "@neokapi/ui-primitives";
 import { Layers, Search, Shield } from "../../components/icons";
 import { ErrorNotice } from "../../errors";
@@ -58,6 +58,7 @@ import { ConceptDetail } from "./ConceptDetail";
 import { GovernedEditDialog } from "./GovernedEditDialog";
 import { TermLanguages } from "./TermLanguages";
 import { TermStatusChip, termStatusLabel } from "./TermStatusChip";
+import { BrowserShape } from "../../components/skeletons";
 
 /** How many concepts one read of the list carries. */
 export const CONCEPT_PAGE = 100;
@@ -153,7 +154,7 @@ export function ConceptsSection({
       subtitle={
         workspaceTotal !== undefined
           ? t("{count, plural, one {# term} other {# terms}}", { count: workspaceTotal })
-          : undefined
+          : counts.isLoading && <SubtitleShape />
       }
     />
   );
@@ -162,7 +163,7 @@ export function ConceptsSection({
   if (list.error && !list.data) {
     body = <ErrorNotice error={list.error} title={t("The terms could not be read")} />;
   } else if (list.isLoading || !ws) {
-    body = <LoadingSpinner />;
+    body = <BrowserShape />;
   } else if (concepts.length === 0 && !filtered) {
     body = <ConceptsZeroState pendingCount={pending.length} />;
   } else {

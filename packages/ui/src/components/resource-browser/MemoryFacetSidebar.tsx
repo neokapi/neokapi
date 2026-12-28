@@ -4,6 +4,8 @@ import { ENTITY_TYPES } from "./types";
 import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "../ui/collapsible";
 import { ScrollArea } from "../ui/scroll-area";
+import { Skeleton } from "../ui/skeleton";
+import { LoadingFrame } from "../LoadingShapes";
 import { LocalePill } from "./LocalePill";
 import { ChevronRight, X, Search } from "lucide-react";
 
@@ -480,23 +482,23 @@ function FacetRow({
 
 function FacetSkeleton() {
   return (
-    <div className="flex flex-col gap-3 animate-pulse">
+    <LoadingFrame className="flex flex-col gap-3">
       <SkeletonSection rows={5} />
       <SkeletonSection rows={2} />
       <SkeletonSection rows={3} />
-    </div>
+    </LoadingFrame>
   );
 }
 
 function SkeletonSection({ rows }: { rows: number }) {
   return (
     <div className="flex flex-col gap-1.5 pl-1">
-      <div className="h-2.5 w-16 rounded bg-muted" />
+      <Skeleton className="h-2.5 w-16" />
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-1.5">
-          <div className="size-3 rounded-sm bg-muted shrink-0" />
-          <div className="h-2.5 rounded bg-muted" style={{ width: `${55 + ((i * 17) % 30)}%` }} />
-          <div className="h-2.5 w-6 rounded bg-muted ml-auto shrink-0" />
+          <Skeleton className="size-3 shrink-0 rounded-sm" />
+          <Skeleton className="h-2.5" style={{ width: `${55 + ((i * 17) % 30)}%` }} />
+          <Skeleton className="ml-auto h-2.5 w-6 shrink-0" />
         </div>
       ))}
     </div>

@@ -10,7 +10,6 @@ import { t } from "@neokapi/i18n-react/runtime";
 import {
   ActorMark,
   Badge,
-  LoadingSpinner,
   LocaleLabel,
   SimpleTooltip,
   Tabs,
@@ -19,6 +18,7 @@ import {
   TabsTrigger,
   When,
   cn,
+  LinesShape,
 } from "@neokapi/ui-primitives";
 import { Check, GitPullRequest, MessageSquare, Pencil, Quote, type LucideIcon } from "lucide-react";
 import { shown } from "@neokapi/project-screens";
@@ -136,7 +136,7 @@ function HistoryTab({ conceptId, nameOf }: { conceptId: string; nameOf: NameReso
       />
     );
   }
-  if (story.isLoading) return <LoadingSpinner />;
+  if (story.isLoading) return <LinesShape />;
   if (entries.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">
@@ -298,7 +298,7 @@ function DiscussionTab({ conceptId, nameOf }: { conceptId: string; nameOf: NameR
       />
     );
   }
-  if (comments.isLoading) return <LoadingSpinner />;
+  if (comments.isLoading) return <LinesShape />;
   if (threads.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">Nobody has commented on this concept yet.</p>
@@ -387,7 +387,7 @@ function EvidenceTab({ conceptId, nameOf }: { conceptId: string; nameOf: NameRes
       />
     );
   }
-  if (observations.isLoading) return <LoadingSpinner />;
+  if (observations.isLoading) return <LinesShape />;
   if (items.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">No evidence is recorded for this concept.</p>

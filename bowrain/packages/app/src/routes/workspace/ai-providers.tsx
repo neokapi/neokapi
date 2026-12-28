@@ -23,7 +23,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  SettingsSkeleton,
   SettingsSection,
   type ProviderConfig,
   type ProviderConfigWithKey,
@@ -31,6 +30,7 @@ import {
 import { KeyRound } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { configQueryOptions } from "../../queries";
+import { RowsShape } from "@neokapi/ui-primitives";
 
 // Fallback provider list for older servers that don't advertise provider_types
 // on GET /api/v1/info. The live list is sourced from that endpoint (the
@@ -187,7 +187,7 @@ export function AIProviders() {
       <Card>
         <CardContent>
           {loading && configs.length === 0 ? (
-            <SettingsSkeleton />
+            <RowsShape rows={1} second trail />
           ) : error ? (
             <ErrorNotice error={error} title="Couldn't load providers" className="my-4" />
           ) : configs.length === 0 ? (

@@ -1,4 +1,4 @@
-import { Button, Skeleton } from "@neokapi/ui-primitives";
+import { Button } from "@neokapi/ui-primitives";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import { ContextHub } from "../shell/ContextHub";
 import { EmptyState } from "../shell/atoms";
@@ -8,6 +8,7 @@ import { ProfileCard } from "./ProfileCard";
 import { useContextProfiles } from "./useContextProfiles";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { Layers, Sparkles } from "../../components/icons";
+import { CardsShape } from "../../components/skeletons";
 
 export interface ProfilesViewProps {
   /** Opens one profile. */
@@ -137,12 +138,12 @@ export function ProfilesView({ onOpenProfile, onScanVoice, serverUrl }: Profiles
 /** The loading shape of the profile grid. */
 export function ProfilesSkeleton() {
   return (
-    <ContextHub title="Where it applies" width="wide">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-44 w-full rounded-xl" />
-        ))}
-      </div>
+    <ContextHub
+      title="Where it applies"
+      description="Each part of your content, and the voice and terms that apply to it."
+      width="wide"
+    >
+      <CardsShape />
     </ContextHub>
   );
 }

@@ -8,7 +8,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  LoadingSpinner,
+  LinesShape,
 } from "@neokapi/ui-primitives";
 import { useApi } from "../../context/ApiContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -105,7 +105,7 @@ export function ApprovePassing({ projectId, scope, onApproved }: ApprovePassingP
               variant="inline"
             />
           ) : !found ? (
-            <LoadingSpinner />
+            <LinesShape />
           ) : (
             stay.length > 0 && (
               <section aria-labelledby="approve-passing-stay" className="flex flex-col gap-2">

@@ -14,7 +14,7 @@ import * as React from "react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { ErrorNotice } from "../ui/error-notice";
-import { Skeleton } from "../ui/skeleton";
+import { DocumentShape, LoadingFrame } from "../LoadingShapes";
 import { growPassage, markPassage, placeAt, reach, type PassageSide } from "./grow";
 import { nothingFound } from "./Narrow";
 import { PassageView, type PassageViewProps } from "./PassageView";
@@ -335,7 +335,7 @@ export function PassageAt({
 
   switch (state.status) {
     case "reading":
-      return <Reading className={className} />;
+      return <Reading whole={!at.block} className={className} />;
     case "refused":
       return (
         <Gone
@@ -426,18 +426,12 @@ async function readAsFar(
   return passage;
 }
 
-/** The shape of a paragraph while its text is on the way. */
-function Reading({ className }: { className?: string }): React.ReactElement {
+/** The shape of the text on its way: a whole document, or the part at one place. */
+function Reading({ whole, className }: { whole: boolean; className?: string }): React.ReactElement {
   return (
-    <div className={className} role="status" data-passage-reading="">
-      <span className="sr-only">{t("Reading the text")}</span>
-      <div aria-hidden className="flex flex-col gap-2.5 py-1">
-        <Skeleton className="h-4 w-2/5" />
-        <Skeleton className="mt-2 h-3.5 w-full" />
-        <Skeleton className="h-3.5 w-11/12" />
-        <Skeleton className="h-3.5 w-3/5" />
-      </div>
-    </div>
+    <LoadingFrame className={className} data-passage-reading="">
+      <DocumentShape paragraphs={whole ? 4 : 1} />
+    </LoadingFrame>
   );
 }
 

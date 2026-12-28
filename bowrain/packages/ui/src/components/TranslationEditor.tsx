@@ -68,6 +68,7 @@ import { ChangePrompts } from "./editor/ChangePrompts";
 import { useWritten } from "../hooks/useWritten";
 import { ArrowUp, ArrowDown } from "./icons";
 import { type TargetSaveResult, type TargetEditorHandle } from "./TargetEditor";
+import { EditorRowsShape, EditorCardShape } from "./skeletons";
 
 /** The Translate editor exposes two views the user toggles between. */
 export type TranslateView = "visual" | "table";
@@ -123,6 +124,9 @@ export function TranslationEditor({
   reloadSignal,
 }: TranslationEditorProps) {
   const [blocks, setBlocks] = useState<BlockInfo[]>([]);
+  // Whether the first read of the texts, and that of their counts, has ended.
+  const [blocksRead, setBlocksRead] = useState(false);
+  const [countsRead, setCountsRead] = useState(false);
   const [counts, setCounts] = useState<BlockCounts>(EMPTY_COUNTS);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -196,6 +200,8 @@ export function TranslationEditor({
       setBlocks(b || []);
     } catch (e) {
       setError({ title: "Couldn't load the blocks", cause: e });
+    } finally {
+      setBlocksRead(true);
     }
   }, [getFileBlocks, project.id, fileName, targetLocale, query]);
 
@@ -207,6 +213,8 @@ export function TranslationEditor({
       );
     } catch {
       setCounts(EMPTY_COUNTS);
+    } finally {
+      setCountsRead(true);
     }
   }, [getBlockCounts, project.id, fileName, targetLocale, query]);
 
@@ -832,8 +840,12 @@ export function TranslationEditor({
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-xs font-semibold text-foreground whitespace-nowrap"
           data-testid="progress-text"
         >
-          {progress}% ({translatedCount}/{translatableCount} translated)
-          {progressBreakdown.length > 0 && ` · ${progressBreakdown.join(", ")}`}
+          {countsRead && (
+            <>
+              {progress}% ({translatedCount}/{translatableCount} translated)
+              {progressBreakdown.length > 0 && ` · ${progressBreakdown.join(", ")}`}
+            </>
+          )}
         </span>
       </div>
 
@@ -863,7 +875,13 @@ export function TranslationEditor({
       {/* View body */}
       <div className="flex flex-1 overflow-hidden min-h-0">
         <div className="flex-1 flex flex-col overflow-hidden min-h-0">
-          {view === "visual" ? (
+          {!blocksRead ? (
+            view === "visual" ? (
+              <EditorCardShape />
+            ) : (
+              <EditorRowsShape />
+            )
+          ) : view === "visual" ? (
             <div className="flex-1 min-h-0 relative">
               <VisualEditorLayout
                 project={project}

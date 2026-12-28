@@ -4,7 +4,7 @@
 // draw the views directly instead.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ErrorNotice, LoadingSpinner } from "@neokapi/ui-primitives";
+import { DetailShape, ErrorNotice } from "@neokapi/ui-primitives";
 import type { PassageRead } from "@neokapi/ui-primitives/passage";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { PassageAddress } from "@neokapi/contract-types";
@@ -18,6 +18,7 @@ import {
 import { decisionKey, type DecideCounts } from "./counts";
 import { OverviewView } from "./OverviewView";
 import { KeptRulesView } from "./KeptRulesView";
+import { OverviewShape } from "./shapes";
 import type { OverviewPort, ProjectScreensPort, ScreenNavigation } from "./port";
 import type {
   RuleAnswer,
@@ -93,10 +94,20 @@ export function usePortRead<T>(
 }
 
 /** What a screen draws while its first read is in flight, or when it fails. */
-function Pending({ error, title }: { error: unknown; title: string }) {
+function Pending({
+  error,
+  title,
+  shape,
+}: {
+  error: unknown;
+  title: string;
+  /** The shape of the screen. */
+  shape: ReactNode;
+}) {
+  if (!error) return shape;
   return (
     <div className="p-6">
-      {error ? <ErrorNotice error={error} title={title} /> : <LoadingSpinner />}
+      <ErrorNotice error={error} title={title} />
     </div>
   );
 }
@@ -117,7 +128,10 @@ export function OverviewScreen(props: OverviewScreenProps) {
 
 function OverviewContent({ port, projectName, ...rest }: OverviewScreenProps) {
   const { data, error } = usePortRead(port, "overview", () => port.overviewSummary());
-  if (!data) return <Pending error={error} title={t("The project could not be read")} />;
+  if (!data)
+    return (
+      <Pending error={error} title={t("The project could not be read")} shape={<OverviewShape />} />
+    );
   return <OverviewView {...rest} projectName={projectName} summary={data} />;
 }
 
@@ -317,7 +331,10 @@ function QuestionContent({
   const [failure, setFailure] = useState<{ id: string; error: unknown } | null>(null);
   // The question whose answer stands beside a teammate's change that waits.
   const [suggested, setSuggested] = useState<string | null>(null);
-  if (!data) return <Pending error={error} title={t("The question could not be read")} />;
+  if (!data)
+    return (
+      <Pending error={error} title={t("The question could not be read")} shape={<DetailShape />} />
+    );
   const d = decisionForRow(data.decisions, `suggested:${id}`);
   if (!d) return gone;
   return (

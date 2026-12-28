@@ -11,13 +11,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PinnedCollections } from "@neokapi/context-explorer";
 import type { PinnedCollection, RelationSubject } from "@neokapi/context-explorer";
-import {
-  Button,
-  EmptyState,
-  LoadingSpinner,
-  PageHeader,
-  SimpleTooltip,
-} from "@neokapi/ui-primitives";
+import { Button, EmptyState, PageHeader, SimpleTooltip } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useApi } from "../context/ApiContext";
 import { useAuth } from "../context/AuthContext";
@@ -26,6 +20,7 @@ import { useCallerPermissions } from "../hooks/useCallerPermissions";
 import { useUserDisplayNames } from "../hooks/useMembersApi";
 import { ErrorNotice } from "../errors";
 import { usePinned } from "./usePinned";
+import { PinnedShape } from "../components/skeletons";
 
 export interface PinnedSectionProps {
   projectId: string;
@@ -182,7 +177,7 @@ export function PinnedSection({
       />
     );
   } else if (pinned.isLoading || !pinned.collections) {
-    body = <LoadingSpinner />;
+    body = <PinnedShape />;
   } else {
     body = (
       <div className="min-h-[28rem] flex-1 overflow-hidden rounded-xl border bg-card">

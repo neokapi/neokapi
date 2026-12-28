@@ -19,6 +19,7 @@ import type { ProjectScreensPort, ScreenNavigation } from "./port";
 import { KindMark, RulesHere } from "./RulesHere";
 import { PortScope, usePortRead } from "./screens";
 import type { ReaderFile, ReaderFinding } from "./types";
+import { DocumentChecksShape } from "./shapes";
 
 /** The findings listed before the reader asks for all of them. */
 const FINDINGS_SHOWN = 6;
@@ -63,7 +64,7 @@ function Checks({ port, path, translation, place, onPlace, fixAll, ...nav }: Doc
   const unread = error ? (
     <ErrorNotice error={error} title={t("The rules could not be read")} />
   ) : (
-    <LoadingSpinner />
+    <DocumentChecksShape />
   );
   if (!data) return unread;
   return (

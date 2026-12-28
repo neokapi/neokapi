@@ -16,6 +16,7 @@ import {
   ProjectFormDialog,
   ProjectStanding,
   ProjectStandings,
+  StandingShape,
   fetchConnectorStatuses,
   useAnalytics,
   useApi,
@@ -328,7 +329,7 @@ export function ProjectHomeRoute() {
   const ws = activeWorkspace.slug;
   const { projectId = "", stream } = useProjectScope();
   const { data: project } = useSuspenseQuery(projectQueryOptions(api, ws, projectId, stream));
-  const { data: stats } = useQuery({
+  const { data: stats, isLoading } = useQuery({
     ...translationDashboardQueryOptions(api, ws, projectId, stream),
     enabled: project.target_languages.length > 0,
   });
@@ -355,6 +356,12 @@ export function ProjectHomeRoute() {
         )
       }
     >
+      {isLoading && (
+        <section className="space-y-2">
+          <SectionHeading>{t("Languages")}</SectionHeading>
+          <StandingShape rows={Math.min(project.target_languages.length, 5)} />
+        </section>
+      )}
       {stats && stats.locale_stats.length > 0 && (
         <section className="space-y-2">
           <SectionHeading>{t("Languages")}</SectionHeading>

@@ -9,7 +9,7 @@
 // This is the indication. It sits above the list, names what is waiting, who
 // proposed it and how long ago, and goes one click to the change-set. It shows
 // only what is genuinely pending review, because a draft is its author's business.
-import { Button, Skeleton, SimpleTooltip } from "@neokapi/ui-primitives";
+import { Button, SimpleTooltip } from "@neokapi/ui-primitives";
 import { One, Other, Plural, t } from "@neokapi/i18n-react/runtime";
 import { Shield, ArrowRight, Info } from "../../components/icons";
 import type { ChangeSet } from "../../types/brand-graph";
@@ -45,8 +45,7 @@ export function usePendingConceptChanges() {
 export function PendingConceptChanges({ onOpenChangeSet }: PendingConceptChangesProps) {
   const { pending, loading } = usePendingConceptChanges();
 
-  if (loading) return <Skeleton className="h-10 w-full rounded-lg" />;
-  if (pending.length === 0) return null;
+  if (loading || pending.length === 0) return null;
 
   const shown = pending.slice(0, MAX_ROWS);
   const rest = pending.length - shown.length;

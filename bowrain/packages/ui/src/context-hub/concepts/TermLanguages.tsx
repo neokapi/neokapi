@@ -2,7 +2,7 @@
 // term is chosen. It reads a server aggregate over every term rather than the
 // page of the list.
 import { t } from "@neokapi/i18n-react/runtime";
-import { ListDetailEmpty, LocaleLabel, SectionHeading } from "@neokapi/ui-primitives";
+import { ListDetailEmpty, LocaleLabel, SectionHeading, DetailShape } from "@neokapi/ui-primitives";
 import { useConceptLocaleCoverage } from "../../hooks/useConceptsApi";
 
 /** How many languages it lists. */
@@ -10,8 +10,9 @@ const LANGUAGES = 12;
 
 /** Each language's share of the terms, most complete first. */
 export function TermLanguages() {
-  const { data } = useConceptLocaleCoverage();
+  const { data, isLoading } = useConceptLocaleCoverage();
   const languages = (data?.locales ?? []).slice(0, LANGUAGES);
+  if (isLoading) return <DetailShape actions={0} />;
   if (languages.length === 0) {
     return (
       <ListDetailEmpty

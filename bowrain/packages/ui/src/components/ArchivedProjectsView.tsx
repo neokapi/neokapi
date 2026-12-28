@@ -1,7 +1,8 @@
-import { Button, Card, EmptyState, Skeleton, When } from "@neokapi/ui-primitives";
+import { Button, Card, EmptyState, When } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useLocales } from "../hooks/useLocales";
 import type { ArchivedProject } from "../types/api";
+import { SettingsRowsShape } from "./skeletons";
 
 export interface ArchivedProjectsViewProps {
   projects: ArchivedProject[];
@@ -21,7 +22,7 @@ export function ArchivedProjectsView({
   onPermanentlyDelete,
 }: ArchivedProjectsViewProps) {
   const { getDisplayName } = useLocales();
-  if (loading && projects.length === 0) return <Skeleton className="h-14 w-full" />;
+  if (loading && projects.length === 0) return <SettingsRowsShape rows={1} />;
   if (projects.length === 0) return <EmptyState title={t("No archived projects")} />;
   return (
     <Card className="overflow-hidden p-0">

@@ -10,7 +10,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Skeleton,
 } from "@neokapi/ui-primitives";
 import { useProjects } from "../../hooks/useProjectApi";
 import {
@@ -26,6 +25,7 @@ import { DriftAlert } from "../../voice/DriftAlert";
 import type { VoiceLanguageSummary } from "../../voice/types";
 import { EmptyState } from "../shell/atoms";
 import { ScoreTrendChart, trendPoints } from "./ScoreTrendChart";
+import { ComplianceScoreShape } from "../../components/skeletons";
 
 export interface ComplianceOverviewProps {
   /** The project whose scores it shows. Without one the reader chooses it here. */
@@ -92,10 +92,8 @@ export function ComplianceOverview({ projectId: picked }: ComplianceOverviewProp
         )}
       </div>
 
-      {projectsLoading ? (
-        <Skeleton className="h-44 w-full" />
-      ) : summaryLoading ? (
-        <Skeleton className="h-44 w-full" />
+      {projectsLoading || summaryLoading ? (
+        <ComplianceScoreShape />
       ) : summaryFailed ? (
         <EmptyState
           title="The scores could not be read"

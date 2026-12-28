@@ -23,7 +23,6 @@ import {
   ListDetailGroup,
   ListDetailItem,
   ListDetailList,
-  LoadingSpinner,
   LocaleLabel,
   PageContainer,
   PageHeader,
@@ -43,6 +42,7 @@ import {
   type QueueFilter,
   type QueueKind,
 } from "./queue";
+import { ReviewFiltersShape, ReviewQueueShape } from "./shapes";
 
 const KIND_ICON: Record<QueueKind, LucideIcon> = {
   change: Pencil,
@@ -245,6 +245,7 @@ export function ReviewView({
           ))}
         </div>
       )}
+      {!counts && !error && <ReviewFiltersShape />}
       <div role="status" data-slot="review-notice" className="px-6 text-sm empty:hidden">
         {notice && <div className="pb-3">{notice}</div>}
       </div>
@@ -259,9 +260,7 @@ export function ReviewView({
             )}
           </div>
         ) : entries === null || (entries.length === 0 && !detail && onMore) ? (
-          <div className="p-6">
-            <LoadingSpinner />
-          </div>
+          <ReviewQueueShape />
         ) : entries.length === 0 && !detail && looking ? (
           <div className="p-6">
             <LookingAtFiles />

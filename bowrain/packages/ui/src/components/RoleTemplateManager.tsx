@@ -19,6 +19,7 @@ import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { Pencil, Trash2, Plus } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
+import { SettingsTableShape } from "./skeletons";
 
 interface RoleTemplateManagerProps {
   /** The page's title. It names the workspace. */
@@ -163,7 +164,7 @@ export function RoleTemplateManager({ title, workspace }: RoleTemplateManagerPro
 
         {/* Role list */}
         {loading ? (
-          <div className="text-sm text-muted-foreground">Loading roles...</div>
+          <SettingsTableShape columns={4} rows={6} />
         ) : roles.length === 0 ? (
           <div className="py-8 text-center text-sm text-muted-foreground">No roles yet</div>
         ) : (

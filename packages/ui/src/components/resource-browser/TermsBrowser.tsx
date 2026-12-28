@@ -4,6 +4,7 @@ import type { TermsAdapter } from "./adapters";
 import type { ConceptDTO, TermDTO } from "./types";
 import { BulkActionBar } from "./BulkActionBar";
 import { ConceptCard } from "./ConceptCard";
+import { LinesShape, LoadingFrame } from "../LoadingShapes";
 import { Pagination } from "./Pagination";
 import {
   FilterBar,
@@ -294,15 +295,13 @@ export function TermsBrowser({
 
       {/* Loading — only on initial load */}
       {loading && !initialLoadDone && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <LoadingFrame className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="rounded-lg border border-border p-4 animate-pulse">
-              <div className="h-3 bg-muted rounded w-1/4 mb-3" />
-              <div className="h-2.5 bg-muted rounded w-3/4 mb-2" />
-              <div className="h-2.5 bg-muted rounded w-1/2" />
+            <div key={i} className="rounded-lg border border-border p-4">
+              <LinesShape />
             </div>
           ))}
-        </div>
+        </LoadingFrame>
       )}
 
       {/* Empty — only after initial load */}

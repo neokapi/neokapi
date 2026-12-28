@@ -15,8 +15,8 @@ import {
   DialogTitle,
   EmptyState,
   ErrorNotice,
-  LoadingSpinner,
   LocaleLabel,
+  RowsShape,
 } from "@neokapi/ui-primitives";
 import { useApi } from "../../context/ApiContext";
 
@@ -70,7 +70,7 @@ export function ReviewLanguagesDialog({
         {languages.isError ? (
           <ErrorNotice error={languages.error} title={t("The languages could not be read")} />
         ) : !languages.data ? (
-          <LoadingSpinner />
+          <RowsShape rows={4} mark="icon" className="-mx-2" rowClassName="px-2" />
         ) : allowed.length === 0 ? (
           <EmptyState title={t("You can’t review translations here.")} />
         ) : (

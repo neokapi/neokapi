@@ -13,6 +13,7 @@ import type {
   RunStatus,
   StepStatus,
 } from "../types/api";
+import { AutomationRunsShape } from "./skeletons";
 
 // ---------------------------------------------------------------------------
 // Status helpers
@@ -215,7 +216,7 @@ export function AutomationRunsPage({ projectId, live = false }: AutomationRunsPa
   }, [api, ws, projectId, selectedRunId, selectedStepId]);
 
   if (loading) {
-    return <div className="text-sm text-muted-foreground p-4">Loading automation runs...</div>;
+    return <AutomationRunsShape />;
   }
 
   if (runs.length === 0) {

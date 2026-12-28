@@ -23,6 +23,7 @@ import { ErrorNotice } from "../errors";
 import { SettingsSection } from "./SettingsSection";
 import { KeyRound, Trash2, Copy, Clock, Shield } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
+import { SettingsTableShape } from "./skeletons";
 
 interface ApiTokenManagerProps {
   workspace: Workspace;
@@ -303,7 +304,7 @@ export function ApiTokenManager({ workspace }: ApiTokenManagerProps) {
 
         <Card className="p-4">
           {loading ? (
-            <div className="text-sm text-muted-foreground">Loading tokens...</div>
+            <SettingsTableShape columns={7} rows={2} />
           ) : tokens.length === 0 ? (
             <div className="py-2 text-center text-sm text-muted-foreground">No API tokens</div>
           ) : (

@@ -412,6 +412,20 @@ export { PageContainer, SettingsRow, type PageWidth } from "./components/ui/page
 export { SectionHeading } from "./components/SectionHeading";
 export { PanelHeader } from "./components/PanelHeader";
 export { LoadingSpinner } from "./components/LoadingSpinner";
+export {
+  DetailShape,
+  DocumentShape,
+  FieldsShape,
+  LinesShape,
+  ListDetailShape,
+  LoadingFrame,
+  PageHeaderShape,
+  RowsShape,
+  SearchShape,
+  SubtitleShape,
+  TableShape,
+  TextShape,
+} from "./components/LoadingShapes";
 export { EmptyState } from "./components/EmptyState";
 
 // Types

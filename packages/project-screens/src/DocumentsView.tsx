@@ -16,7 +16,6 @@ import {
   EmptyState,
   ErrorNotice,
   FindField,
-  LoadingSpinner,
   LocaleLabel,
   PageContainer,
   PageHeader,
@@ -31,8 +30,10 @@ import {
   cn,
   formatLocale,
   uiLocaleTag,
+  SubtitleShape,
 } from "@neokapi/ui-primitives";
 import { StandingToggles } from "@neokapi/ui-primitives/passage";
+import { DocumentsTableShape } from "./shapes";
 
 /** How many texts of a document stand how in one language. */
 export interface DocumentStanding {
@@ -181,7 +182,9 @@ export function DocumentsView({
                 </>
               )}
             </span>
-          ) : undefined
+          ) : (
+            !documents && !error && <SubtitleShape />
+          )
         }
         actions={
           <>
@@ -243,7 +246,7 @@ export function DocumentsView({
       {error ? (
         <ErrorNotice error={error} title={t("The documents could not be read")} />
       ) : !documents ? (
-        <LoadingSpinner />
+        <DocumentsTableShape languages={columns.length || 2} />
       ) : none ? (
         filtered ? (
           <EmptyState

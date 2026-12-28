@@ -23,6 +23,8 @@ import {
   SelectValue,
   PageContainer,
   SettingsRow,
+  FieldsShape,
+  RowsShape,
 } from "@neokapi/ui-primitives";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../context/ApiContext";
@@ -80,6 +82,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
   const [overrides, setOverrides] = useState<Record<string, string[]> | null>({});
   const [overrideEdit, setOverrideEdit] = useState<Record<string, string>>({});
 
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ title: string; cause?: unknown } | null>(null);
 
   const reload = useCallback(async () => {
@@ -97,6 +100,8 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
       setOverrides(o);
     } catch (e) {
       setError({ title: "Couldn't load the governance settings", cause: e });
+    } finally {
+      setLoading(false);
     }
   }, [api, ws]);
 
@@ -195,126 +200,140 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
         </SectionHeading>
         <Card>
           <CardContent className="divide-y divide-border/50 px-4 py-1">
-            <SettingsRow
-              label="Separation of duties"
-              help="Whether a translator may approve their own work."
-            >
-              <div className="flex flex-wrap items-center gap-3">
-                <Select
-                  value={sod}
-                  onValueChange={(v) => void changeSod(v as SoDMode)}
-                  disabled={savingSod}
+            {loading ? (
+              <FieldsShape rows={3} />
+            ) : (
+              <>
+                <SettingsRow
+                  label="Separation of duties"
+                  help="Whether a translator may approve their own work."
                 >
-                  <SelectTrigger className="w-40" aria-label="Separation of duties">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="off">Off</SelectItem>
-                    <SelectItem value="warn">Warn</SelectItem>
-                    <SelectItem value="block">Block</SelectItem>
-                  </SelectContent>
-                </Select>
-                <span className="text-xs text-muted-foreground">{SOD_DESCRIPTIONS[sod]}</span>
-              </div>
-            </SettingsRow>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Select
+                      value={sod}
+                      onValueChange={(v) => void changeSod(v as SoDMode)}
+                      disabled={savingSod}
+                    >
+                      <SelectTrigger className="w-40" aria-label="Separation of duties">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="off">Off</SelectItem>
+                        <SelectItem value="warn">Warn</SelectItem>
+                        <SelectItem value="block">Block</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <span className="text-xs text-muted-foreground">{SOD_DESCRIPTIONS[sod]}</span>
+                  </div>
+                </SettingsRow>
 
-            {overrides && (
-              <SettingsRow
-                label="Workspace role overrides"
-                help="The permissions of a workspace role; blank keeps the built-in default."
-              >
-                <ul className="flex flex-col gap-2">
-                  {roles.map((role) => (
-                    <li key={role} className="flex flex-wrap items-center gap-2">
-                      <span className="w-20 text-sm capitalize">{role}</span>
-                      <Input
-                        placeholder={overrides[role]?.join(",") || "default permissions"}
-                        value={overrideEdit[role] ?? overrides[role]?.join(",") ?? ""}
-                        aria-label={`${role} permissions`}
-                        onChange={(e) => setOverrideEdit((o) => ({ ...o, [role]: e.target.value }))}
-                        className="min-w-0 flex-1 font-mono text-[12px]"
-                      />
-                      <Button variant="outline" size="sm" onClick={() => void saveOverride(role)}>
-                        Save
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </SettingsRow>
-            )}
-
-            {denyRules && (
-              <SettingsRow
-                label="Deny rules"
-                help="A deny rule always overrides a grant. Its subject is a user, a workspace role or a team."
-              >
-                <div className="mb-2 flex flex-wrap items-end gap-2">
-                  <Select
-                    value={denyForm.subject_type}
-                    onValueChange={(v) => setDenyForm((f) => ({ ...f, subject_type: v }))}
+                {overrides && (
+                  <SettingsRow
+                    label="Workspace role overrides"
+                    help="The permissions of a workspace role; blank keeps the built-in default."
                   >
-                    <SelectTrigger className="w-28" aria-label="Subject">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="user">User</SelectItem>
-                      <SelectItem value="role">Role</SelectItem>
-                      <SelectItem value="group">Group</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    placeholder="subject id (user/role/group)"
-                    aria-label="Subject id"
-                    value={denyForm.subject_id}
-                    onChange={(e) => setDenyForm((f) => ({ ...f, subject_id: e.target.value }))}
-                    className="max-w-[180px]"
-                  />
-                  <Input
-                    placeholder="permissions e.g. manage_memory,review"
-                    aria-label="Denied permissions"
-                    value={denyForm.permissions}
-                    onChange={(e) => setDenyForm((f) => ({ ...f, permissions: e.target.value }))}
-                    className="max-w-[240px]"
-                  />
-                  <Button size="sm" onClick={() => void createDeny()}>
-                    Add deny
-                  </Button>
-                </div>
-                {denyRules.length === 0 ? (
-                  <p className="text-xs text-muted-foreground/60">No deny rules.</p>
-                ) : (
-                  <ul className="divide-y divide-border/30">
-                    {denyRules.map((r) => (
-                      <li key={r.id} className="flex items-center justify-between py-2 text-sm">
-                        <span>
-                          <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                            {r.subject_type}
-                          </Badge>{" "}
-                          <span className="font-mono">{r.subject_id}</span>
-                          <span className="text-muted-foreground">
-                            {" "}
-                            denied perms {r.denied_perms}
-                          </span>
-                          {r.project_id && (
-                            <span className="text-muted-foreground/70">
-                              {" "}
-                              · project {r.project_id}
-                            </span>
-                          )}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive"
-                          onClick={() => void deleteDeny(r.id)}
-                        >
-                          Delete
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
+                    <ul className="flex flex-col gap-2">
+                      {roles.map((role) => (
+                        <li key={role} className="flex flex-wrap items-center gap-2">
+                          <span className="w-20 text-sm capitalize">{role}</span>
+                          <Input
+                            placeholder={overrides[role]?.join(",") || "default permissions"}
+                            value={overrideEdit[role] ?? overrides[role]?.join(",") ?? ""}
+                            aria-label={`${role} permissions`}
+                            onChange={(e) =>
+                              setOverrideEdit((o) => ({ ...o, [role]: e.target.value }))
+                            }
+                            className="min-w-0 flex-1 font-mono text-[12px]"
+                          />
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void saveOverride(role)}
+                          >
+                            Save
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </SettingsRow>
                 )}
-              </SettingsRow>
+
+                {denyRules && (
+                  <SettingsRow
+                    label="Deny rules"
+                    help="A deny rule always overrides a grant. Its subject is a user, a workspace role or a team."
+                  >
+                    <div className="mb-2 flex flex-wrap items-end gap-2">
+                      <Select
+                        value={denyForm.subject_type}
+                        onValueChange={(v) => setDenyForm((f) => ({ ...f, subject_type: v }))}
+                      >
+                        <SelectTrigger className="w-28" aria-label="Subject">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="user">User</SelectItem>
+                          <SelectItem value="role">Role</SelectItem>
+                          <SelectItem value="group">Group</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        placeholder="subject id (user/role/group)"
+                        aria-label="Subject id"
+                        value={denyForm.subject_id}
+                        onChange={(e) => setDenyForm((f) => ({ ...f, subject_id: e.target.value }))}
+                        className="max-w-[180px]"
+                      />
+                      <Input
+                        placeholder="permissions e.g. manage_memory,review"
+                        aria-label="Denied permissions"
+                        value={denyForm.permissions}
+                        onChange={(e) =>
+                          setDenyForm((f) => ({ ...f, permissions: e.target.value }))
+                        }
+                        className="max-w-[240px]"
+                      />
+                      <Button size="sm" onClick={() => void createDeny()}>
+                        Add deny
+                      </Button>
+                    </div>
+                    {denyRules.length === 0 ? (
+                      <p className="text-xs text-muted-foreground/60">No deny rules.</p>
+                    ) : (
+                      <ul className="divide-y divide-border/30">
+                        {denyRules.map((r) => (
+                          <li key={r.id} className="flex items-center justify-between py-2 text-sm">
+                            <span>
+                              <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                                {r.subject_type}
+                              </Badge>{" "}
+                              <span className="font-mono">{r.subject_id}</span>
+                              <span className="text-muted-foreground">
+                                {" "}
+                                denied perms {r.denied_perms}
+                              </span>
+                              {r.project_id && (
+                                <span className="text-muted-foreground/70">
+                                  {" "}
+                                  · project {r.project_id}
+                                </span>
+                              )}
+                            </span>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive"
+                              onClick={() => void deleteDeny(r.id)}
+                            >
+                              Delete
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </SettingsRow>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -322,7 +341,11 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
 
       {/* Teams: members grouped so a project role can be granted in bulk. */}
       <section>
-        <SectionHeading className="mb-3" icon={<Users size={14} />} count={groups.length}>
+        <SectionHeading
+          className="mb-3"
+          icon={<Users size={14} />}
+          count={loading ? undefined : groups.length}
+        >
           Teams
         </SectionHeading>
         <Card>
@@ -340,7 +363,9 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                 Add team
               </Button>
             </div>
-            {groups.length === 0 ? (
+            {loading ? (
+              <RowsShape rows={2} trail />
+            ) : groups.length === 0 ? (
               <p className="text-xs text-muted-foreground/60">No teams yet.</p>
             ) : (
               <ul className="divide-y divide-border/30">

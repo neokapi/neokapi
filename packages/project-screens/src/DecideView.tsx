@@ -37,7 +37,7 @@ import {
   ListDetailItem,
   ListDetailList,
   ListDetailPane,
-  LoadingSpinner,
+  ListDetailShape,
   PageContainer,
   PageHeader,
   Select,
@@ -71,6 +71,7 @@ import type {
   ScreenMember,
   VoiceQuestion,
 } from "./types";
+import { DecideShape } from "./shapes";
 
 /** The option a keep takes: one of the options, or a form the person typed. */
 export type DecidePick = { option: number } | { other: string };
@@ -470,11 +471,7 @@ export function DecideView({
     );
   }
   if (!view) {
-    return loading ? (
-      <div className="p-6">
-        <LoadingSpinner />
-      </div>
-    ) : null;
+    return loading ? <DecideShape /> : null;
   }
 
   return (
@@ -514,8 +511,8 @@ export function DecideView({
             />
           </PageContainer>
         ) : narrowed && membersLoading ? (
-          <div className="p-6" data-slot="decide-mine-loading">
-            <LoadingSpinner />
+          <div className="h-full" data-slot="decide-mine-loading">
+            <ListDetailShape />
           </div>
         ) : shown.length === 0 ? (
           <PageContainer width="narrow" data-slot="decide-mine-empty">
