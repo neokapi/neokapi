@@ -60,6 +60,7 @@ Nothing is sent, whatever your answer is, when one of these is true:
 | `KAPI_TELEMETRY=0` (or `false`) | The programs that you start with this environment variable |
 | `DO_NOT_TRACK=1` (any value other than `0`) | The same, for every tool that follows this convention |
 | `CI` is set | Every CI environment that sets it |
+| `/etc/kapi/kapi.yaml` contains [a no](#whole-computer) | Everybody who uses the computer |
 | The build has no telemetry key | A kapi that you compile yourself, unless you build it with a key |
 | The build has the tag `notelemetry` | The client is not in the program |
 
@@ -67,6 +68,21 @@ An environment variable can turn usage data off, never on. With any other value
 of `KAPI_TELEMETRY`, such as `1`, your answer counts.
 
 `kapi telemetry status` prints the state and the reason in one line.
+
+### Turn it off for a whole computer {#whole-computer}
+
+As an administrator, you turn usage data off for everybody on a computer with macOS or
+Linux with this file:
+
+```yaml title="/etc/kapi/kapi.yaml"
+telemetry:
+  consent: no
+```
+
+It counts also for a person who has said yes, and nobody gets the question. A yes in
+this file has no effect, because only each person can give one. kapi does not read the
+file when `KAPI_CONFIG_DIR` is set. On Windows, set `KAPI_TELEMETRY=0` as a system
+environment variable.
 
 ## Every event {#events}
 
