@@ -44,12 +44,23 @@ A `profile.TermRule` has these fields:
 - `competitor`, for a rival's name;
 - `case_sensitive`, unset by default;
 - `scope`, the values that a pattern takes;
-- `do_not_translate`, which gives meaning to a bare term with no replacement;
+- `do_not_translate`, which makes a bare term with no replacement a name to
+  keep (`TermRule.KeepsName`);
 - `concept_id`.
 
 A rule with a `replacement` and no `term` sets a preferred form and rejects
 nothing. The rule stores its `forms` explicitly. `kapi terms expand` fills
 them in with one model request in the term's own language.
+
+**A name to keep.** The matcher (`matchTermRules`) skips a rule that
+`TermRule.KeepsName` accepts, and `ProtectedTerms` lists it for the checks of a
+translation. `terms.RuleDecision` turns each rule of a voice file into a
+decision, for the import into a project and for a starter pack on the server. A
+name to keep becomes the preferred term of a concept with `DoNotTranslate`.
+Versions of kapi through 1.5.1 stored such a name as a forbidden term. `kapi
+store import` corrects that term, also when the voice file has not changed, as
+long as an import of the same file made the last write of the concept
+(`projector.WroteLast`). After any other write the term stays as it is.
 
 **What a fix writes.** `TermRule.ReplacementFor` returns the words to write for
 the words matched. The term itself, and a form that differs from the term or the
