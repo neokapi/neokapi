@@ -1,5 +1,6 @@
 import { Badge, cn } from "@neokapi/ui";
 import type { AdminUser } from "../types";
+import { ListTableShape } from "./shapes";
 
 interface UserTableProps {
   users: AdminUser[];
@@ -10,11 +11,7 @@ interface UserTableProps {
 
 export function UserTable({ users, loading, selectedUserId, onRowClick }: UserTableProps) {
   if (loading) {
-    return (
-      <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
-        Loading users...
-      </div>
-    );
+    return <ListTableShape columns={3} />;
   }
 
   if (users.length === 0) {

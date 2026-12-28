@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { Badge, FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
+import { Badge, ErrorNotice, FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
 import type { FilterField } from "@neokapi/ui";
 import { listAllOverrides } from "../api";
+import { ListTableShape } from "../components/shapes";
 import { useUrlFilters } from "../hooks/useUrlFilters";
 import type { FeatureOverride } from "../types";
 
@@ -53,7 +55,11 @@ export function OverridesRoute() {
   const statusFilter = filters.find((f) => f.key === "status")?.value;
   const featureFilter = filters.find((f) => f.key === "feature")?.value;
 
-  const { data: overrides, isLoading } = useQuery({
+  const {
+    data: overrides,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["admin", "overrides"],
     queryFn: () => listAllOverrides(),
   });
@@ -78,7 +84,13 @@ export function OverridesRoute() {
       />
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground">Loading...</p>
+        <ListTableShape columns={6} />
+      ) : error && !overrides ? (
+        <ErrorNotice
+          error={error}
+          title={t("Could not load the feature overrides")}
+          variant="panel"
+        />
       ) : (
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full border-collapse">

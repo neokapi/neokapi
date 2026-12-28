@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useNavigate } from "@tanstack/react-router";
-import { FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
+import { ErrorNotice, FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
 import type { FilterField } from "@neokapi/ui";
 import { getUpsells } from "../api";
 import { UpsellTable } from "../components/UpsellTable";
@@ -58,7 +59,11 @@ export function UpsellsRoute() {
   const planFilter = filters.find((f) => f.key === "plan")?.value;
   const signalFilter = filters.find((f) => f.key === "signal")?.value;
 
-  const { data: upsells, isLoading } = useQuery({
+  const {
+    data: upsells,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["admin", "upsells"],
     queryFn: () => getUpsells(),
   });
@@ -82,13 +87,17 @@ export function UpsellsRoute() {
         placeholder="Search upsells..."
       />
 
-      <UpsellTable
-        upsells={filtered}
-        loading={isLoading}
-        onRowClick={(id) =>
-          void navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: id } })
-        }
-      />
+      {error && !upsells ? (
+        <ErrorNotice error={error} title={t("Could not load the upsells")} variant="panel" />
+      ) : (
+        <UpsellTable
+          upsells={filtered}
+          loading={isLoading}
+          onRowClick={(id) =>
+            void navigate({ to: "/workspaces/$workspaceId", params: { workspaceId: id } })
+          }
+        />
+      )}
     </PageContainer>
   );
 }

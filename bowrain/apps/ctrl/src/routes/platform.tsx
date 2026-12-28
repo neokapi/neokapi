@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   Alert,
   AlertDescription,
@@ -12,6 +13,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  ErrorNotice,
   Input,
   Label,
   Select,
@@ -32,6 +34,7 @@ import {
   type PlatformConfigResponse,
   type PlatformConfigUpdate,
 } from "../api";
+import { PlatformShape } from "../components/shapes";
 
 const PLANS = ["free", "team", "enterprise"] as const;
 
@@ -73,15 +76,24 @@ export function PlatformRoute() {
   useSetBreadcrumb("Platform");
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["admin", "platform"],
     queryFn: getPlatformConfig,
   });
 
-  if (isLoading || !data) {
+  if (!data) {
     return (
-      <PageContainer width="standard">
-        <p className="text-sm text-muted-foreground">Loading platform settings…</p>
+      <PageContainer width="standard" className="flex flex-col gap-6">
+        <PlatformIntro />
+        {error ? (
+          <ErrorNotice
+            error={error}
+            title={t("Could not load the platform settings")}
+            variant="panel"
+          />
+        ) : (
+          <PlatformShape />
+        )}
       </PageContainer>
     );
   }
@@ -91,6 +103,15 @@ export function PlatformRoute() {
       data={data}
       onSaved={() => queryClient.invalidateQueries({ queryKey: ["admin", "platform"] })}
     />
+  );
+}
+
+function PlatformIntro() {
+  return (
+    <p className="text-sm text-muted-foreground">
+      Instance-wide runtime settings. Changes apply to every server and worker within seconds, with
+      no redeploy required.
+    </p>
   );
 }
 
@@ -106,12 +127,7 @@ function PlatformSettings({
 
   return (
     <PageContainer width="standard" className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <p className="text-sm text-muted-foreground">
-          Instance-wide runtime settings. Changes apply to every server and worker within seconds,
-          with no redeploy required.
-        </p>
-      </div>
+      <PlatformIntro />
 
       {readOnly && (
         <Alert>

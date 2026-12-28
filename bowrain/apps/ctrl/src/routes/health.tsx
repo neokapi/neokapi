@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   useSetBreadcrumb,
   Card,
@@ -6,6 +8,7 @@ import {
   CardTitle,
   CardContent,
   Button,
+  ErrorNotice,
   PageContainer,
 } from "@neokapi/ui";
 import { RefreshCw, ExternalLink } from "lucide-react";
@@ -15,6 +18,7 @@ import {
   type AdminHealth,
   type CircuitBreakerStatus,
 } from "../api";
+import { ServicesShape } from "../components/shapes";
 
 // Map a component/overall status to a colored dot + label. "unconfigured" is
 // intentionally neutral (grey), not a failure — many components are optional.
@@ -184,13 +188,21 @@ function ServiceCard({
 export function HealthRoute() {
   useSetBreadcrumb("Health");
 
-  const { data, isLoading, isFetching, refetch } = useQuery<AdminHealth>({
+  const { data, error, refetch } = useQuery<AdminHealth>({
     queryKey: ["admin", "health"],
     queryFn: () => getHealth(),
     // Health is live state — refetch on an interval and on focus.
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
   });
+  // The icon turns only for the person who pressed the button, not for the
+  // refresh in the background.
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    await refetch();
+    setRefreshing(false);
+  };
 
   return (
     <PageContainer width="wide" className="space-y-6">
@@ -201,13 +213,22 @@ export function HealthRoute() {
             Live readiness of the platform services. Drill into logs and traces via the links below.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
-          <RefreshCw className={`size-3.5 ${isFetching ? "animate-spin" : ""}`} />
+        <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={refreshing}>
+          <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
           Refresh
         </Button>
       </div>
 
-      {isLoading && <p className="text-sm text-muted-foreground">Checking services…</p>}
+      {!data &&
+        (error ? (
+          <ErrorNotice
+            error={error}
+            title={t("Could not load the health of the services")}
+            variant="panel"
+          />
+        ) : (
+          <ServicesShape />
+        ))}
 
       {data && (
         <>

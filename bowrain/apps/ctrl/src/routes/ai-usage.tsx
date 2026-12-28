@@ -6,12 +6,17 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  LinesShape,
+  LoadingFrame,
   PageContainer,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Skeleton,
+  RowsShape,
+  TextShape,
   useSetBreadcrumb,
 } from "@neokapi/ui";
 import { getAIUsage, type AIUsageRange } from "../api";
@@ -22,6 +27,7 @@ import {
   TopJobsTable,
   formatTokens,
 } from "../components/AIUsageCharts";
+import { ListTableShape } from "../components/shapes";
 import type { AIUsageSearch } from "./index";
 
 const RANGES: AIUsageRange[] = ["24h", "7d", "30d"];
@@ -110,7 +116,13 @@ export function AIUsageRoute() {
           <div key={s.name} className="space-y-1 rounded-lg border p-4">
             <dt className="text-sm text-muted-foreground">{s.name}</dt>
             <dd className="text-2xl font-semibold tabular-nums">
-              {isLoading || s.value === undefined ? "–" : formatTokens(s.value)}
+              {isLoading ? (
+                <TextShape size="xl" className="w-20" />
+              ) : s.value === undefined ? (
+                "–"
+              ) : (
+                formatTokens(s.value)
+              )}
             </dd>
           </div>
         ))}
@@ -120,7 +132,14 @@ export function AIUsageRoute() {
         <CardHeader>
           <CardTitle>Tokens by operation, per {data?.bucket ?? "hour"} (UTC)</CardTitle>
         </CardHeader>
-        <CardContent>{data && <TokensOverTime report={data} />}</CardContent>
+        <CardContent>
+          {isLoading && (
+            <LoadingFrame>
+              <Skeleton className="h-72 w-full" />
+            </LoadingFrame>
+          )}
+          {data && <TokensOverTime report={data} />}
+        </CardContent>
       </Card>
 
       <div className="grid gap-6 xl:grid-cols-2">
@@ -128,18 +147,25 @@ export function AIUsageRoute() {
           <CardHeader>
             <CardTitle>Prompt and output</CardTitle>
           </CardHeader>
-          <CardContent>{data && <PromptOutputSplit report={data} />}</CardContent>
+          <CardContent>
+            {isLoading && <LinesShape lines={2} />}
+            {data && <PromptOutputSplit report={data} />}
+          </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle>This month against quota</CardTitle>
           </CardHeader>
-          <CardContent>{data && <QuotaBars quotas={data.quotas} />}</CardContent>
+          <CardContent>
+            {isLoading && <RowsShape rows={3} second trail />}
+            {data && <QuotaBars quotas={data.quotas} />}
+          </CardContent>
         </Card>
       </div>
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold">Top jobs</h2>
+        {isLoading && <ListTableShape columns={8} />}
         {data && <TopJobsTable jobs={data.top_jobs} />}
       </section>
     </PageContainer>

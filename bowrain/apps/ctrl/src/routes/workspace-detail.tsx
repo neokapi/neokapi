@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useParams } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   Tabs,
   TabsList,
@@ -8,7 +9,11 @@ import {
   TabsContent,
   Badge,
   Button,
+  ErrorNotice,
   PageContainer,
+  RowCardsShape,
+  RowsShape,
+  TableShape,
 } from "@neokapi/ui";
 import {
   SubscriptionBadge,
@@ -33,6 +38,7 @@ import { GrantCreditsDialog } from "../components/GrantCreditsDialog";
 import { FeatureOverrideDialog } from "../components/FeatureOverrideDialog";
 import { AddNoteDialog } from "../components/AddNoteDialog";
 import { AddMemberDialog } from "../components/AddMemberDialog";
+import { WorkspaceDetailShape } from "../components/shapes";
 import { capture } from "../analytics";
 
 function CreditBar({ used, total }: { used: number; total: number }) {
@@ -94,46 +100,50 @@ export function WorkspaceDetailRoute() {
     },
   });
 
-  const { data: workspace, isLoading } = useQuery({
+  const { data: workspace, error } = useQuery({
     queryKey: ["admin", "workspace", workspaceId],
     queryFn: () => getWorkspace(workspaceId!),
     enabled: !!workspaceId,
   });
 
-  const { data: overrides } = useQuery({
+  const overridesQuery = useQuery({
     queryKey: ["admin", "workspace", workspaceId, "overrides"],
     queryFn: () => getFeatureOverrides(workspaceId!),
     enabled: !!workspaceId,
   });
 
-  const { data: notes } = useQuery({
+  const notesQuery = useQuery({
     queryKey: ["admin", "workspace", workspaceId, "notes"],
     queryFn: () => getNotes(workspaceId!),
     enabled: !!workspaceId,
   });
 
-  const { data: ledger } = useQuery({
+  const ledgerQuery = useQuery({
     queryKey: ["admin", "workspace", workspaceId, "ledger"],
     queryFn: () => getLedger(workspaceId!),
     enabled: !!workspaceId,
   });
 
-  const { data: modelUsageData } = useQuery({
+  const usageQuery = useQuery({
     queryKey: ["admin", "workspace", workspaceId, "model-usage"],
     queryFn: () => getModelUsage(workspaceId!),
     enabled: !!workspaceId,
   });
 
-  const ledgerEntries = toLedgerEntries(ledger ?? []);
+  const ledgerEntries = toLedgerEntries(ledgerQuery.data ?? []);
   const ledgerOperations = Array.from(new Set(ledgerEntries.map((e) => e.operation)));
 
   useSetBreadcrumb(workspace?.name ?? "Workspace");
 
-  if (isLoading || !workspace) {
+  if (!workspace) {
     return (
-      <div className="flex items-center justify-center h-64 text-muted-foreground text-sm">
-        Loading workspace...
-      </div>
+      <PageContainer width="wide">
+        {error ? (
+          <ErrorNotice error={error} title={t("Could not load the workspace")} variant="panel" />
+        ) : (
+          <WorkspaceDetailShape />
+        )}
+      </PageContainer>
     );
   }
 
@@ -267,22 +277,41 @@ export function WorkspaceDetailRoute() {
               Grant Credits
             </Button>
           </div>
-          <CreditLedger
-            entries={ledgerEntries.filter(
-              (e) => ledgerOperation === ALL_OPERATIONS || e.operation === ledgerOperation,
-            )}
-            operations={ledgerOperations}
-            operation={ledgerOperation}
-            onOperationChange={setLedgerOperation}
-          />
+          {ledgerQuery.error && !ledgerQuery.data ? (
+            <ErrorNotice
+              error={ledgerQuery.error}
+              title={t("Could not load the credits")}
+              variant="panel"
+            />
+          ) : (
+            <CreditLedger
+              entries={ledgerEntries.filter(
+                (e) => ledgerOperation === ALL_OPERATIONS || e.operation === ledgerOperation,
+              )}
+              operations={ledgerOperations}
+              operation={ledgerOperation}
+              onOperationChange={setLedgerOperation}
+              loading={ledgerQuery.isLoading}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="usage" className="mt-4 space-y-4">
           <h3 className="text-sm font-medium">Usage by Model &amp; Runner</h3>
-          <ModelUsageTable
-            entries={modelUsageData?.model_usage ?? []}
-            runnerEntries={modelUsageData?.runner_usage ?? []}
-          />
+          {usageQuery.data ? (
+            <ModelUsageTable
+              entries={usageQuery.data.model_usage ?? []}
+              runnerEntries={usageQuery.data.runner_usage ?? []}
+            />
+          ) : usageQuery.error ? (
+            <ErrorNotice
+              error={usageQuery.error}
+              title={t("Could not load the model usage")}
+              variant="panel"
+            />
+          ) : (
+            <TableShape columns={6} rows={4} />
+          )}
         </TabsContent>
 
         <TabsContent value="overrides" className="mt-4 space-y-4">
@@ -294,7 +323,7 @@ export function WorkspaceDetailRoute() {
           </div>
           <div className="rounded-lg border">
             <div className="divide-y">
-              {(overrides ?? []).map((override) => (
+              {(overridesQuery.data ?? []).map((override) => (
                 <div key={override.id} className="flex items-center justify-between px-4 py-3">
                   <div>
                     <p className="text-sm font-medium">{override.feature}</p>
@@ -314,7 +343,17 @@ export function WorkspaceDetailRoute() {
                   </div>
                 </div>
               ))}
-              {(!overrides || overrides.length === 0) && (
+              {overridesQuery.isLoading && (
+                <RowsShape rows={3} second trail rowClassName="px-4 py-3" />
+              )}
+              {overridesQuery.error && !overridesQuery.data && (
+                <ErrorNotice
+                  error={overridesQuery.error}
+                  title={t("Could not load the feature overrides")}
+                  variant="panel"
+                />
+              )}
+              {overridesQuery.data?.length === 0 && (
                 <p className="px-4 py-3 text-sm text-muted-foreground">No feature overrides</p>
               )}
             </div>
@@ -329,7 +368,7 @@ export function WorkspaceDetailRoute() {
             </Button>
           </div>
           <div className="space-y-3">
-            {(notes ?? []).map((note) => (
+            {(notesQuery.data ?? []).map((note) => (
               <div key={note.id} className="rounded-lg border p-4 space-y-1">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-medium">{note.author_email}</p>
@@ -340,7 +379,15 @@ export function WorkspaceDetailRoute() {
                 <p className="text-sm">{note.content}</p>
               </div>
             ))}
-            {(!notes || notes.length === 0) && (
+            {notesQuery.isLoading && <RowCardsShape rows={2} />}
+            {notesQuery.error && !notesQuery.data && (
+              <ErrorNotice
+                error={notesQuery.error}
+                title={t("Could not load the notes")}
+                variant="panel"
+              />
+            )}
+            {notesQuery.data?.length === 0 && (
               <p className="text-sm text-muted-foreground">No notes yet</p>
             )}
           </div>
