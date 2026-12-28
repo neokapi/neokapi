@@ -982,10 +982,10 @@ describe("GithubSetupRoute first import", () => {
       true,
     ],
     [
-      "no credits left",
+      "no credits left, and texts in the content memory",
       { balance: -20, covers_all_ai: false, covers_ai_units: 0 },
       "CreditsNone left, about 610,000 credits missing AI settingsAbout 610,000",
-      false,
+      true,
     ],
     ["no credit limit", { unlimited: true, covers_all_ai: true }, "CreditsAbout 610,000", true],
     ["no billing", undefined, undefined, true],
@@ -1002,6 +1002,26 @@ describe("GithubSetupRoute first import", () => {
     await within(question).findByText("Texts to translate");
     if (line?.includes("AI settings")) await within(question).findByText("AI settings");
     expect(lines(question).slice(2)).toEqual(line ? [line] : []);
+    const start = within(question).getByRole("button", { name: "Translate now" });
+    if (startable) expect(start).toBeEnabled();
+    else expect(start).toBeDisabled();
+  });
+
+  it.each([
+    ["is off when only the AI could translate the texts", { pending: 26300, via_ai: 26300 }, false],
+    ["is on when no text is left to translate", { pending: 0, via_ai: 0 }, true],
+  ])("without credits and content memory, the button %s", async (_, totals, startable) => {
+    await connect({
+      overrides: {
+        estimateConvergence: vi.fn().mockResolvedValue({
+          ...estimate,
+          totals: { ...estimate.totals, ...totals, via_memory: 0 },
+          credits: { ...estimate.credits, balance: 0, covers_all_ai: false, covers_ai_units: 0 },
+        }),
+      },
+    });
+    const question = await screen.findByTestId("first-import-question");
+    await within(question).findByText("Texts to translate");
     const start = within(question).getByRole("button", { name: "Translate now" });
     if (startable) expect(start).toBeEnabled();
     else expect(start).toBeDisabled();

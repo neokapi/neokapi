@@ -171,6 +171,17 @@ be one provider's current default and superseded elsewhere. The catalog
 records that case as it is, and both `kapi models list` and the `/models` page
 show it.
 
+**Reasoning effort.** Some models reason before they reply, and the provider
+bills the reasoning as output. An entry can have a `reasoning_effort`, one of the
+values that its provider lists for the model. kapi then sends it with each
+request to that model. An entry without one leaves the effort to the provider,
+which is the case for a model whose results at another effort have not been
+compared. `Config.ReasoningEffort` overrides the entry for one provider instance.
+The effort is not a part of the reuse key, so a new value drafts nothing again.
+OpenAI is the only provider that takes the effort from here. Where a provider
+reports the reasoning tokens of a reply, `TokenUsage.ReasoningTokens` contains
+them. They are a part of the output tokens.
+
 **Recommended vs known.** The catalog describes models and is not an
 allowlist. kapi never rejects a model the catalog does not list. It sends the
 string to the provider API as given, and `LimitsForModel` falls back to a
@@ -254,7 +265,7 @@ backoff). The framework sets no common retry policy.
 The framework does add observation. `aiprovider.Traced` wraps a provider so
 that each call opens one span on the observation interface
 ([the processing engine](processing-engine.md#observation-seam)) with GenAI attribute names.
-The span records the model, token usage, cost and truncation. It never records
+The span records the model, token usage with the reasoning tokens, cost and truncation. It never records
 prompt content. A host that needs a circuit breaker or a budget wraps the
 provider outside the framework. Tracing goes outside the breaker, so a rejected
 call is still measured.

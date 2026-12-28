@@ -30,7 +30,12 @@ import {
   SectionHeading,
   Skeleton,
 } from "@neokapi/ui-primitives";
-import type { BillingOverview, BillingPlan, BillingPlansResponse } from "../../types/api";
+import type {
+  BillingOverview,
+  BillingPlan,
+  BillingPlansResponse,
+  WorkspaceReadOnly,
+} from "../../types/api";
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { ApiError } from "../../errors/ApiError";
 import { EditorList } from "./EditorList";
@@ -116,7 +121,7 @@ export interface BillingViewProps {
 }
 
 const planNames: Record<BillingPlan, string> = {
-  free: "Free",
+  free: "No plan",
   team: "Team",
   enterprise: "Enterprise",
 };
@@ -312,6 +317,9 @@ export function BillingView({
 
   const credits = overview.credits;
   const hasAllowance = credits.creditsTotal > 0;
+  const trial = overview.subscription.status === "trialing";
+  const trialWithoutEnd = trial && !overview.paymentOpen;
+  const readOnly = overview.readOnly !== undefined;
   const pack = plans?.credit_pack;
 
   return (
@@ -333,6 +341,7 @@ export function BillingView({
       {(sub?.openInvoice || (mode === "member" && failedPayment(overview))) && (
         <PaymentFailed
           amount={sub?.openInvoice && formatMoney(sub.openInvoice.amount, sub.currency)}
+          readOnly={readOnly}
           busy={busy}
           onPay={inPage ? pay : undefined}
           onNewCard={inPage ? changeCard : undefined}
@@ -379,6 +388,7 @@ export function BillingView({
             <dl className="divide-y divide-border">
               <Fact
                 label={t("Plan")}
+                help={overview.readOnly && readOnlyText(owner, overview.readOnly.reason)}
                 action={
                   inPage &&
                   sub &&
@@ -396,18 +406,22 @@ export function BillingView({
               >
                 <SubscriptionBadge
                   plan={overview.subscription.plan}
-                  status={overview.subscription.status}
+                  status={
+                    overview.subscription.plan === "free" ? undefined : overview.subscription.status
+                  }
                 />
               </Fact>
-              {overview.subscription.status === "trialing" && overview.subscription.trialEndsAt && (
-                <Fact
-                  label={t("Trial ends")}
-                  help={t("Without a payment the workspace then moves to Free.")}
-                >
+              {trial && overview.subscription.trialEndsAt && (
+                <Fact label={t("Trial ends")} help={afterTrialText(owner)}>
                   {formatDay(overview.subscription.trialEndsAt)}
                 </Fact>
               )}
-              {overview.subscription.plan === "free" && plans?.free_project_limit !== undefined && (
+              {trialWithoutEnd && (
+                <Fact label={t("Trial")}>
+                  {t("Payment is not open yet. Until then, your trial does not end.")}
+                </Fact>
+              )}
+              {plans?.free_project_limit !== undefined && (
                 <Fact label={t("Projects")}>
                   {t("Up to {count}", { count: formatCount(plans.free_project_limit) })}
                 </Fact>
@@ -452,7 +466,7 @@ export function BillingView({
               {mode === "member" && (
                 <Fact label={t("Changes")}>{t("The workspace owner manages the plan")}</Fact>
               )}
-              {mode === "unsold" && (
+              {mode === "unsold" && !trialWithoutEnd && (
                 <Fact label={t("Changes")}>{t("This server sells no plans")}</Fact>
               )}
             </dl>
@@ -499,7 +513,7 @@ export function BillingView({
                   "An editor may change the voice or the terms, for all of your content or a part of it. All other members are free.",
                 )}
               </p>
-              <EditorList seats={seats} />
+              <EditorList seats={seats} readOnly={readOnly} />
             </CardContent>
           </Card>
         </section>
@@ -534,7 +548,8 @@ export function BillingView({
                     : formatCredits(overview.spendableCredits)}
                 </span>
               </Fact>
-              {pack?.purchasable && (mode === "page" || mode === "stripe") && (
+              {/* A read-only workspace cannot use credits before it subscribes. */}
+              {pack?.purchasable && !readOnly && (mode === "page" || mode === "stripe") && (
                 <Fact
                   label={t("Credit pack")}
                   help={t(
@@ -601,6 +616,23 @@ function isRefusal(error: unknown, reason: keyof typeof BILLING_REFUSALS): boole
 /** Whether the workspace has, or had, a subscription that Stripe's page shows. */
 function hadSubscription(overview: BillingOverview): boolean {
   return overview.stripeSubscriptionId !== undefined || overview.subscription.status === "canceled";
+}
+
+/** What a workspace that accepts no changes needs, below the name of its plan. */
+function readOnlyText(owner: boolean, reason: WorkspaceReadOnly["reason"]): string {
+  if (reason === "payment_failed") {
+    return t("The workspace is read-only until the open invoice is paid. Nothing is deleted.");
+  }
+  return owner
+    ? t("The workspace is read-only until you subscribe. Nothing is deleted.")
+    : t("The workspace is read-only until the owner subscribes. Nothing is deleted.");
+}
+
+/** What follows a trial, below the day it ends. */
+function afterTrialText(owner: boolean): string {
+  return owner
+    ? t("After that, the workspace is read-only until you subscribe. Nothing is deleted.")
+    : t("After that, the workspace is read-only until the owner subscribes. Nothing is deleted.");
 }
 
 function failedPayment(overview: BillingOverview): boolean {
@@ -752,11 +784,13 @@ function CardText({ card }: { card: PaymentCard }) {
 
 function PaymentFailed({
   amount,
+  readOnly,
   busy,
   onPay,
   onNewCard,
 }: {
   amount?: string;
+  readOnly: boolean;
   busy: boolean;
   onPay?: () => void;
   onNewCard?: () => void;
@@ -767,7 +801,7 @@ function PaymentFailed({
         {amount ? t("The payment of {amount} failed", { amount }) : t("The last payment failed")}
       </AlertTitle>
       <AlertDescription className="space-y-3">
-        <p>{t("Without a payment the workspace moves to Free.")}</p>
+        {!readOnly && <p>{t("Without a payment, the workspace becomes read-only.")}</p>}
         {onPay && <SellerNote />}
         {onPay && onNewCard && (
           <div className="flex flex-wrap gap-3">
@@ -804,11 +838,13 @@ function CancelDialog({
           <DialogTitle>{t("Cancel {plan}?", { plan })}</DialogTitle>
           <DialogDescription>
             {paidUntil
-              ? t("You have {plan} until {day}. Then the workspace moves to Free.", {
-                  plan,
-                  day: paidUntil,
-                })
-              : t("The workspace moves to Free.")}
+              ? t(
+                  "You have {plan} until {day}. After that, the workspace is read-only until you subscribe again. Nothing is deleted.",
+                  { plan, day: paidUntil },
+                )
+              : t(
+                  "The workspace becomes read-only now, until you subscribe again. Nothing is deleted.",
+                )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-4">

@@ -1247,6 +1247,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		chunkTokens := currentUsage.TotalTokens() - prevUsage.TotalTokens()
 		chunkInput := currentUsage.InputTokens - prevUsage.InputTokens
 		chunkOutput := currentUsage.OutputTokens - prevUsage.OutputTokens
+		chunkReasoning := currentUsage.ReasoningTokens - prevUsage.ReasoningTokens
 		prevUsage = currentUsage
 		if chunkTokens <= 0 {
 			chunkTokens = estimateTokens(chunk)
@@ -1270,14 +1271,15 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// quota on work that cost nobody anything.
 		if deps.QuotaStore != nil && resolved.Metered() {
 			if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
-				WorkspaceID:  job.WorkspaceID,
-				ProjectID:    job.ProjectID,
-				JobID:        job.ID,
-				Model:        job.Model,
-				Operation:    "translate",
-				PromptTokens: chunkInput,
-				OutputTokens: chunkOutput,
-				TotalTokens:  chunkTokens,
+				WorkspaceID:     job.WorkspaceID,
+				ProjectID:       job.ProjectID,
+				JobID:           job.ID,
+				Model:           job.Model,
+				Operation:       "translate",
+				PromptTokens:    chunkInput,
+				OutputTokens:    chunkOutput,
+				TotalTokens:     chunkTokens,
+				ReasoningTokens: chunkReasoning,
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(chunkTokens), err,
 					"operation", "translate", "job_id", job.ID,

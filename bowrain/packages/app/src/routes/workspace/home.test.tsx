@@ -93,6 +93,7 @@ function open(
     purchasable = true,
     connectors = [],
     firstImport = { files: 512, files_to_read: 0 },
+    readOnly,
   }: {
     role?: string;
     may?: PermissionName[];
@@ -107,6 +108,7 @@ function open(
     purchasable?: boolean;
     connectors?: object[];
     firstImport?: object;
+    readOnly?: object;
   } = {},
 ) {
   const asked: string[] = [];
@@ -123,7 +125,9 @@ function open(
     if (path.includes("/review/queue")) return Response.json({ entries: [], counts });
     if (path.endsWith("/feed")) return Response.json({ entries: [] });
     if (path.endsWith("/drafting")) return Response.json({ stopped });
-    if (path.endsWith("/permissions")) return Response.json({ permissions: may, languages: [] });
+    if (path.endsWith("/permissions")) {
+      return Response.json({ permissions: may, languages: [], read_only: readOnly });
+    }
     if (path.includes("/dashboard/")) return Response.json(stats);
     if (path.endsWith("/convergence/older-prompt")) return Response.json(older);
     if (path.endsWith("/convergence/estimate")) {
@@ -319,6 +323,23 @@ describe("work that stands still", () => {
     expect(within(await needsYou()).getByText("19")).toBeInTheDocument();
   });
 
+  it("leads the owner to the AI settings while the server sells no credits", async () => {
+    open("/acme", { role: "owner", stopped: credits, purchasable: false });
+    expect(href(await screen.findByRole("link", { name: "AI settings" }))).toBe(
+      "/acme/settings/connections",
+    );
+    expect(screen.queryByRole("link", { name: "Buy credits" })).toBeNull();
+  });
+
+  it("sells no credits to a read-only workspace, which has to subscribe first", async () => {
+    const readOnly = { reason: "trial_ended", message: "" };
+    const { asked } = open("/acme", { role: "owner", stopped: credits, readOnly });
+    await screen.findByText("Review 19");
+    await waitFor(() => expect(asked.some((a) => a.includes("/drafting"))).toBe(true));
+    await waitFor(() => expect(asked).toContain("GET /permissions"));
+    expect(screen.queryByRole("link", { name: /Buy credits|AI settings/ })).toBeNull();
+  });
+
   it("is not shown to somebody who cannot act on it", async () => {
     const { asked } = open("/acme", { stopped: [...credits, paused("needs_person")] });
     await screen.findByText("Review 19");
@@ -495,15 +516,18 @@ describe("the drafting of a project", () => {
     );
   });
 
-  it("offers no run while the source text holds everything", async () => {
+  it.each([
+    ["source_not_ready", "The source text is not ready yet"],
+    ["read_only", "The workspace is read-only. Drafting continues when the owner subscribes."],
+  ])("offers no run while everything waits: %s", async (hold_reason, text) => {
     const may = ["view_content", "translate"] as PermissionName[];
     const held = (hold_reason: string) => ({ state: "held", hold_reason, work: {}, runs: [] });
     open("/acme?project=p1", { may, stream: held("needs_credits") });
     expect(await screen.findByText("No AI credits left")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Run now" })).toBeInTheDocument();
     cleanup();
-    const { asked } = open("/acme?project=p1", { may, stream: held("source_not_ready") });
-    expect(await screen.findByText("The source text is not ready yet")).toBeInTheDocument();
+    const { asked } = open("/acme?project=p1", { may, stream: held(hold_reason) });
+    expect(await screen.findByText(text)).toBeInTheDocument();
     await waitFor(() => expect(asked.some((a) => a.endsWith("/permissions"))).toBe(true));
     expect(screen.queryByRole("button", { name: "Run now" })).toBeNull();
   });

@@ -43,7 +43,6 @@ import type {
   ConfigResponse,
   PublicPlatformConfig,
   BlockInfo,
-  AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
   FileTranslation,
@@ -772,11 +771,6 @@ export interface ApiAdapter {
     projectId: string,
     fileName: string,
     targetLocale: string,
-    stream?: string,
-  ): Promise<TranslationStats>;
-  aiTranslateFile(
-    workspaceSlug: string,
-    req: AITranslateFileRequest,
     stream?: string,
   ): Promise<TranslationStats>;
   memoryTranslateFile(

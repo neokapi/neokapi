@@ -4,7 +4,12 @@
 import type { ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useApi, type ConvergenceEstimate, type ConvergenceEstimateCredits } from "@neokapi/ui";
+import {
+  useApi,
+  workspacePermissionsQueryOptions,
+  type ConvergenceEstimate,
+  type ConvergenceEstimateCredits,
+} from "@neokapi/ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import { billingPlansQueryOptions } from "../../queries";
 import { allProjects, inProject, type ProjectSearch } from "../project-scope";
@@ -14,8 +19,9 @@ export type CreditsRemedy = "buy" | "own_key";
 
 /**
  * What a reader with `role` can do: an owner buys credits where the server sells
- * them, and an owner or an admin adds an AI key. Undefined for anybody else, and
- * until the answer is known. Nothing is read unless it is `needed`.
+ * them, and an owner or an admin adds an AI key. Undefined for anybody else, until
+ * the answer is known, and in a read-only workspace, which has to subscribe first.
+ * Nothing is read unless it is `needed`.
  */
 export function useCreditsRemedy(
   ws: string,
@@ -24,11 +30,15 @@ export function useCreditsRemedy(
 ): CreditsRemedy | undefined {
   const api = useApi();
   const owner = role === "owner";
+  const { data: may, isPending: unread } = useQuery({
+    ...workspacePermissionsQueryOptions(api, ws),
+    enabled: needed && !!ws,
+  });
   const { data: plans, isPending } = useQuery({
     ...billingPlansQueryOptions(api, ws),
     enabled: needed && owner && !!ws,
   });
-  if (!needed) return undefined;
+  if (!needed || unread || may?.read_only) return undefined;
   if (!owner) return role === "admin" ? "own_key" : undefined;
   if (isPending) return undefined;
   return plans?.credit_pack?.purchasable ? "buy" : "own_key";
@@ -61,9 +71,16 @@ export function CreditsRemedyLink({
   );
 }
 
-/** Whether the AI part of an estimate uses credits the workspace has none of. */
-export const noCreditsLeft = ({ credits, totals }: ConvergenceEstimate) =>
-  !!credits && !credits.unlimited && credits.balance <= 0 && totals.via_ai > 0;
+/**
+ * Whether a run could draft none of its texts: the AI part uses credits the workspace has
+ * none of, and the content memory has none of the texts.
+ */
+export const creditsStopAll = ({ credits, totals }: ConvergenceEstimate) =>
+  !!credits &&
+  !credits.unlimited &&
+  credits.balance <= 0 &&
+  totals.via_ai > 0 &&
+  totals.via_memory === 0;
 
 /** An estimate, with two significant digits. */
 export const rounded = (n: number) => Number(n.toPrecision(2));

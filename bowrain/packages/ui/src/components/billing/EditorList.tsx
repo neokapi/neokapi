@@ -2,11 +2,21 @@ import { t } from "@neokapi/i18n-react/runtime";
 import type { EditorSeats, WorkspaceEditor } from "@neokapi/bowrain-client";
 import { ActorMark, Badge } from "@neokapi/ui-primitives";
 
-/** The editors of a workspace by name, each with the role that makes them one. */
-export function EditorList({ seats }: { seats: EditorSeats }) {
-  // Free has one editor. The rights of the others are stored, and work again on
-  // Team.
-  const paused = (editor: WorkspaceEditor) => seats.limit === 1 && editor.role !== "owner";
+/**
+ * The editors of a workspace by name, each with the role that makes them one. On a
+ * plan with one editor, that is the owner. The rights of the others are stored, and
+ * work again on another plan. In a workspace that accepts no changes, nobody's rights
+ * have an effect, so none is marked.
+ */
+export function EditorList({
+  seats,
+  readOnly = false,
+}: {
+  seats: EditorSeats;
+  readOnly?: boolean;
+}) {
+  const paused = (editor: WorkspaceEditor) =>
+    !readOnly && seats.limit === 1 && editor.role !== "owner";
   return (
     <ul className="divide-y divide-border/50" data-testid="editor-list">
       {seats.editors.map((editor) => (
@@ -19,7 +29,7 @@ export function EditorList({ seats }: { seats: EditorSeats }) {
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {reasonsOf(editor).join(" · ")}
-            {paused(editor) && <Badge variant="outline">{t("No effect on Free")}</Badge>}
+            {paused(editor) && <Badge variant="outline">{t("No effect on this plan")}</Badge>}
           </span>
         </li>
       ))}

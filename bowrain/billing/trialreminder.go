@@ -6,19 +6,13 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 )
 
 // TrialReminderTime is how long before the end of a trial its owner gets an email.
 const TrialReminderTime = 3 * 24 * time.Hour
 
-const (
-	// trialReminderInterval is the time between two looks for trials that end soon.
-	// It is also the time until an email that was not sent is tried again.
-	trialReminderInterval = 6 * time.Hour
-	trialReminderBatch    = 100
-)
+const trialReminderBatch = 100
 
 // EndingTrial is a trial whose owner gets the email before its end.
 type EndingTrial struct {
@@ -74,31 +68,12 @@ type TrialReminderStore interface {
 	NoticeStore
 }
 
-// TrialReminder sends the owner of a trial one email before it ends. It runs in the
-// server, which has the mail settings and the address of the app. The end itself is
-// the work of the TrialSweeper.
+// TrialReminder sends the owner of a trial one email before it ends (EmailLoop). The
+// end itself is the work of the TrialSweeper.
 type TrialReminder struct {
 	Store TrialReminderStore
 	// Send sends the email. After an error, the trial is tried again later.
 	Send func(ctx context.Context, t EndingTrial) error
-}
-
-// Run looks for trials that end soon, at once and then every few hours, until ctx is
-// canceled.
-func (r *TrialReminder) Run(ctx context.Context) {
-	ticker := time.NewTicker(trialReminderInterval)
-	defer ticker.Stop()
-	for {
-		_ = observe.Contain(ctx, "trial reminder", func() error {
-			r.remind(ctx, time.Now())
-			return nil
-		})
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
 }
 
 func (r *TrialReminder) remind(ctx context.Context, now time.Time) {
@@ -116,7 +91,7 @@ func (r *TrialReminder) remind(ctx context.Context, now time.Time) {
 				releaseNotice(ctx, r.Store, t.WorkspaceID, NoticeTrialEnds, t.occasion())
 			}
 		}
-		// A trial that failed is due again, so the next look waits for the ticker.
+		// A trial that failed is due again, so the next look is an hour later.
 		if failed || len(ending) < trialReminderBatch {
 			return
 		}

@@ -897,13 +897,14 @@ func recordContextScanUsage(ctx context.Context, deps *ContextScanWorkerDeps, jo
 		return
 	}
 	if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
-		WorkspaceID:  job.WorkspaceID,
-		JobID:        job.ID,
-		Model:        usageModel,
-		Operation:    "context_scan",
-		PromptTokens: usage.InputTokens,
-		OutputTokens: usage.OutputTokens,
-		TotalTokens:  totalTokens,
+		WorkspaceID:     job.WorkspaceID,
+		JobID:           job.ID,
+		Model:           usageModel,
+		Operation:       "context_scan",
+		PromptTokens:    usage.InputTokens,
+		OutputTokens:    usage.OutputTokens,
+		TotalTokens:     totalTokens,
+		ReasoningTokens: usage.ReasoningTokens,
 	}); err != nil {
 		observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(totalTokens), err,
 			"operation", "context_scan", "job_id", job.ID,

@@ -31,7 +31,6 @@ function createMockAdapter(): ApiAdapter {
     getFileBlocks: vi.fn(),
     applyChanges: vi.fn(),
     pseudoTranslateFile: vi.fn(),
-    aiTranslateFile: vi.fn(),
     memoryTranslateFile: vi.fn(),
     getWordCount: vi.fn(),
     getFileTranslation: vi.fn(),

@@ -162,7 +162,7 @@ next push.
 
 ### When credits run out {#when-credits-run-out}
 
-AI work pauses, and the owner gets an email. Everything else continues: editing, review,
+AI work pauses, and the owner gets an email within about an hour. Everything else continues: editing, review,
 checks and browsing.
 
 | Your plan | How AI work starts again |

@@ -1014,14 +1014,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       word_count: 42,
     }),
 
-    aiTranslateFile: async (): Promise<TranslationStats> => ({
-      total_blocks: _blocks.length,
-      translated_blocks: _blocks.length,
-      filled_blocks: _blocks.length,
-      kept_blocks: 0,
-      word_count: 42,
-    }),
-
     memoryTranslateFile: async (): Promise<TranslationStats> => ({
       total_blocks: _blocks.length,
       translated_blocks: Math.floor(_blocks.length * 0.7),

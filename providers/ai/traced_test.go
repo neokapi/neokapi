@@ -66,7 +66,7 @@ func TestTraced_ChatRecordsCostAndModel(t *testing.T) {
 
 	p := Traced(stubProvider{chat: &ChatResponse{
 		Model: "claude-opus-5",
-		Usage: TokenUsage{InputTokens: 1200, OutputTokens: 340, CacheReadTokens: 900},
+		Usage: TokenUsage{InputTokens: 1200, OutputTokens: 340, CacheReadTokens: 900, ReasoningTokens: 200},
 	}})
 	_, err := p.Chat(ctx, []Message{TextMessage(RoleUser, "hi")})
 	require.NoError(t, err)
@@ -80,6 +80,7 @@ func TestTraced_ChatRecordsCostAndModel(t *testing.T) {
 	assert.Equal(t, "1200", s.attrs["gen_ai.usage.input_tokens"])
 	assert.Equal(t, "340", s.attrs["gen_ai.usage.output_tokens"])
 	assert.Equal(t, "900", s.attrs["gen_ai.usage.cache_read_tokens"])
+	assert.Equal(t, "200", s.attrs["gen_ai.usage.reasoning_tokens"])
 	assert.True(t, s.ended)
 }
 

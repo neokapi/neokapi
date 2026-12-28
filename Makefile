@@ -1687,11 +1687,13 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/review/ContextChangeCard.tsx" \
 	--src "src/components/review/ContextChanges.tsx" \
 	--src "src/components/review/LanguageCollections.tsx" \
+	--src "src/components/review/ReadOnlyLines.tsx" \
 	--src "src/lib/contextOrigin.ts" \
 	--src "src/lib/feed.ts" \
 	--src "src/lib/labels.ts" \
 	--src "src/lib/languages.ts" \
 	--src "src/lib/passageWords.ts" \
+	--src "src/lib/serverError.ts" \
 	--src "src/lib/signOut.ts" \
 	--src "src/lib/where.ts"
 

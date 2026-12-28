@@ -14,6 +14,15 @@ export const configQueryOptions = (api: ApiAdapter) =>
     staleTime: Infinity,
   });
 
+/** Whether the server takes payments. While it does not, a trial has no end. */
+export const paymentOpenQueryOptions = (api: ApiAdapter) =>
+  queryOptions({
+    queryKey: ["public-config"],
+    queryFn: () => api.getPublicPlatformConfig(),
+    select: (config) => config.payment_open === true,
+    staleTime: 60_000,
+  });
+
 export const currentUserQueryOptions = (api: ApiAdapter) =>
   queryOptions({
     queryKey: ["currentUser"],
