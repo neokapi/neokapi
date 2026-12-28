@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Users, Building2, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { CONTACT_EMAIL, signupUrl } from "../links";
+import { CONTACT_EMAIL, SIGNUP_URL } from "../links";
 import { useReveal } from "../useReveal";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_PLANS } from "../sections";
@@ -40,6 +40,7 @@ type Marketing = {
   price?: string;
   priceNote: string;
   cta: string;
+  ctaHref: string;
   featured?: boolean;
   /** Feature bullets: hand-authored phrasing, generated numbers woven in. */
   features: (f: PlanFacts) => string[];
@@ -51,7 +52,9 @@ const MARKETING: Record<PlanId, Marketing> = {
     name: t("Team"),
     description: t("For one person or a whole team, with connectors and automation."),
     priceNote: t("a month for each editor"),
-    cta: t("Start free trial"),
+    cta: t("Start your trial"),
+    // A new account is in the trial at once, so the link has no plan to pay for.
+    ctaHref: SIGNUP_URL,
     featured: true,
     features: (f) => [
       t("{credits} AI credits a month for each editor, shared by the workspace", {
@@ -79,6 +82,7 @@ const MARKETING: Record<PlanId, Marketing> = {
     price: t("Custom"),
     priceNote: "",
     cta: t("Talk to us"),
+    ctaHref: `mailto:${CONTACT_EMAIL}`,
     features: () => [
       t("Everything in Team, plus:"),
       t("Unlimited markets, brands and editors"),
@@ -90,14 +94,6 @@ const MARKETING: Record<PlanId, Marketing> = {
     ],
   },
 };
-
-/**
- * CTA target for a tier. A self-serve plan of the catalog has `?plan=<id>`, with
- * which the app opens the billing page after signup. Any other opens a mailto.
- */
-function ctaHref(id: PlanId, facts: PlanFacts): string {
-  return facts.selfServe ? signupUrl({ plan: id }) : `mailto:${CONTACT_EMAIL}`;
-}
 
 type Tier = {
   id: PlanId;
@@ -129,7 +125,7 @@ const TIERS: Tier[] = plansCatalog.plans.flatMap((facts): Tier[] => {
       price: priceOf(facts, m),
       priceNote: m.priceNote,
       cta: m.cta,
-      ctaHref: ctaHref(id, facts),
+      ctaHref: m.ctaHref,
       featured: m.featured,
       features: m.features(facts),
     },
@@ -156,6 +152,8 @@ export function Plans() {
   const ref = useReveal();
   const [country] = useState(() => guessCountry(browserZone(), navigator.languages));
   const [buyer, setBuyer] = useState<Buyer>({ kind: "company" });
+  const { trialDays } = plansCatalog;
+  const trialCredits = formatCredits(plansCatalog.trialGrantCredits);
   const packCredits = formatCredits(plansCatalog.creditPack.credits);
   const packPrice = priceFor(buyer, plansCatalog.creditPack.priceCents);
 
@@ -164,12 +162,35 @@ export function Plans() {
       <div ref={ref} className="reveal mx-auto max-w-6xl px-6 py-24">
         <div className="max-w-3xl">
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
-          <p className="mt-4 leading-relaxed text-muted-foreground">
-            Your account starts with trial credits for AI, and Team adds credits each month. If you
-            need more, {packCredits} credits cost {packPrice} and never expire. With your own AI
-            key, you use no credits.
+          <p className="mt-4 text-lg font-medium">Try Team for {trialDays} days, without a card.</p>
+          <p className="mt-1 text-muted-foreground">
+            Payment is not open yet. Until then, your trial does not end.
           </p>
         </div>
+
+        <dl className="mt-8 grid max-w-4xl gap-6 text-sm leading-relaxed md:grid-cols-3 md:gap-8">
+          <div>
+            <dt className="font-medium">The trial</dt>
+            <dd className="mt-1 text-muted-foreground">
+              Your first workspace starts with {trialDays} days of Team and {trialCredits} AI
+              credits.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium">After the trial</dt>
+            <dd className="mt-1 text-muted-foreground">
+              The workspace is read-only until the owner subscribes. You can still read, search,
+              download and export everything. Nothing is deleted.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium">AI credits</dt>
+            <dd className="mt-1 text-muted-foreground">
+              Team adds credits each month. If you need more, {packCredits} credits cost {packPrice}{" "}
+              and never expire. With your own AI key, you use no credits.
+            </dd>
+          </div>
+        </dl>
 
         <div className="mt-8">
           <BuyerSwitch buyer={buyer} country={country} onChange={setBuyer} />

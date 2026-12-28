@@ -2,13 +2,18 @@
 title: Billing and credits
 description: What each plan includes, what uses AI credits, what happens when they run out, and how to change your plan.
 sidebar_position: 13
-keywords: [billing, plan, price, credits, trial, editor seats, markets, brands, credit pack, top-up, invoice, payment, bowrain]
+keywords: [billing, plan, price, credits, trial, read-only, editor seats, markets, brands, credit pack, top-up, invoice, payment, bowrain]
 ---
 
 # Billing and credits
 
 This page is for the owner of a workspace, who manages the plan in **Settings**, under
 **Billing**.
+
+:::note[Payment is not open yet]
+You cannot subscribe or buy credits yet. Until then, your trial does not end. When payment
+opens, each trial has at least 14 days from that day.
+:::
 
 <!--
 Plan facts come from bowrain/billing/plans.go (PlanLimits, MonthlyAllowance,
@@ -59,7 +64,7 @@ An **editor** is a person who may change the voice or the terms, for all of your
 for a part of it. The permissions are `manage_voice` and `manage_terms`, and one of them is
 enough.
 
-| Editors | Free members |
+| Editors | Members who are not editors |
 | --- | --- |
 | The owner | Viewers and members of the workspace |
 | Workspace admins | Observers, translators, reviewers and developers in a project |
@@ -170,21 +175,39 @@ The owner of a paid workspace also gets an email when 80% of the monthly allowan
 
 ## The trial {#trials}
 
-The first workspace of your account starts with 14 days of Team, without a card. It has the
-markets, the brands and the connectors of Team, and as many editors as you like. Its AI work
-uses the 200K trial credits. The monthly credits of Team start with a paid subscription.
+Your first workspace starts with 14 days of Team and 200K AI credits, without a card. It has
+the markets, the brands and the connectors of Team, and as many editors as you like. The
+monthly credits of Team start with a subscription. You can subscribe before or after the
+trial ends, and you are not charged when it ends.
 
-Each account has one trial, and gets the trial credits once. The workspace that you get when
-you sign up has both. Every workspace that you create later starts on Free, without credits.
-This is also so when you delete the first one. For AI work in such a workspace, add your own
-AI key, buy a credit pack, or subscribe to Team.
+Each account has one trial, and gets the 200K credits once. If you only accept an
+invitation, both stay for the first workspace that you create.
 
-If you only accept an invitation, your trial and your credits stay for the first workspace
-that you create.
+A further workspace has no trial and no credits. It needs a subscription before its first
+change. This is also so when you delete the first one. While payment is not open, a further
+workspace is in a trial without an end, also without credits. For AI work there, add your
+own AI key.
 
-You are not charged when the trial ends. The workspace moves to Free and keeps its remaining
-trial credits, voice profiles, terms, rules and roles. Only the owner can then change the
-voice and the terms. You can subscribe before or after the trial ends.
+## A read-only workspace {#read-only}
+
+After the trial, the workspace is read-only until the owner subscribes. You can still read,
+search, download and export everything, and `kapi pull` works. Nothing is deleted.
+
+A workspace is also read-only after its subscription has ended.
+
+| You can still | It starts again when the owner subscribes |
+| --- | --- |
+| Read, search, download and export | Editing, translating and reviewing |
+| Run `kapi pull` | `kapi push` and `kapi up`, which stop with the reason until then |
+| Subscribe and pay | AI work, runs and automations |
+| Hand the workspace over, leave it or delete it | Connectors |
+| Remove people, invitations, tokens, connectors and stored AI keys | Inviting people, and accepting an invitation |
+| Change your own settings | Changes to rules, terms, voice, roles and projects |
+
+Work on content that Bowrain received before the end waits, and continues when the owner
+subscribes. Changes in a connected system during the read-only time start no work, then or
+later. After the owner has subscribed, push to the branch again, or select **Fetch now** on
+the [connector](/server/connectors).
 
 ## Change or cancel your plan {#managing-your-subscription}
 
@@ -198,7 +221,7 @@ browser**.
 | Reduce the seats | Lower **Editor seats**, and confirm | At the end of the month you have paid for |
 | Undo a change that has not started | **Undo change** | At once |
 | Change the card | **Change card**, and enter the new one | At once. The old card stays until you complete the form |
-| Cancel | **Cancel plan** | At the end of the month you have paid for |
+| Cancel | **Cancel plan** | At the end of the month you have paid for. The workspace is then [read-only](#read-only) |
 | Stay on Team after you cancelled it | **Keep Team** | At once |
 
 Before you confirm a change, the page shows the amount to pay today, the new monthly
@@ -236,8 +259,10 @@ shows the page of the invoice, where you can also download it.
 
 The subscription is marked **past due**, and the owner gets an email. **Billing** shows the
 amount. Select **Pay** to try the card again, or **Use another card**, which pays the amount
-at once. If the subscription is canceled, by you or by Stripe after repeated failed payments,
-the workspace moves to Free.
+at once.
+
+While Stripe repeats the payment, the workspace stays on Team. If the last try fails, the
+workspace is [read-only](#read-only) until you pay the open invoice.
 
 ## Related {#related}
 

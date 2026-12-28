@@ -88,8 +88,7 @@ Your server sells no plans. With the `compose.yaml` of the current release, ever
 is on the plan Enterprise: as many editors, markets, brands and projects as you like, and no
 AI credits to count. **Billing** shows the usage and has nothing to buy.
 
-`BOWRAIN_WORKSPACE_PLAN` sets this. With the value `free`, each workspace has the limits of
-[Free](/server/billing-and-credits#plans) instead.
+[`BOWRAIN_WORKSPACE_PLAN`](/server/configuration) sets this.
 
 ## The key for stored secrets {#secrets-key}
 
