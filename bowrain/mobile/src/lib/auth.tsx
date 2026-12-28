@@ -90,7 +90,7 @@ const deleteSession = () => SecureStore.deleteItemAsync(SESSION_KEY);
 
 async function loadSession(): Promise<Session | null> {
   try {
-    // The session ended in the last run, and the app closed before it was deleted.
+    // Finish the end of a session that the last run began.
     if (hasEndedSession()) await endSavedData([], deleteSession);
     const raw = await SecureStore.getItemAsync(SESSION_KEY);
     if (raw) return JSON.parse(raw) as Session;

@@ -1,8 +1,8 @@
-// What stays in the database of the device after a session. The key-value store
-// is a real SQLite file here, a second connection locks it, and each start of
-// the app has its modules and its memory anew. A run that was closed reaches
-// neither the database nor the keychain again.
-import { mkdtempSync, rmSync } from "node:fs";
+// The end of a session, and the starts and sessions after it. The key-value
+// store is a real SQLite file here, and each start of the app has its modules
+// and its memory anew. A run that is over reaches neither the database nor the
+// keychain again.
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -20,6 +20,9 @@ const anna = {
   userId: "u-anna",
   email: "anna@example.com",
 };
+const bo = { userId: "u-bo", email: "bo@example.com" };
+/** The person who uses the phone, and signs in next. */
+let person = { userId: anna.userId, email: anna.email };
 
 /** The device: what is there whichever run of the app looks at it. */
 const mockDevice = {
@@ -27,17 +30,19 @@ const mockDevice = {
   /** The number of the run that is open. */
   run: 0,
   keychain: new Map<string, string>(),
-  /** Holds a write to the database until it is resolved. */
+  /** A write to the database waits for it. */
   slow: undefined as Promise<void> | undefined,
-  /** Holds a deletion in the keychain for good. */
+  /** A deletion in the keychain does not finish. */
   stuck: false,
-  /** Fails the deletion of this entry in the keychain. */
+  /** The deletion of this entry in the keychain gives an error. */
   keeps: "",
+  /** This statement gives an error. */
+  fails: "",
   /** The errors the database gave. */
   errors: [] as string[],
 };
 
-/** Run a call of one run of the app, a moment later. It never returns once that run is closed. */
+/** Run a call of one run of the app, a moment later. It never returns once that run is over. */
 function mockCall<T>(run: number, call: () => T, wait?: Promise<void>): Promise<T> {
   return new Promise((resolve, reject) => {
     void Promise.resolve(wait).then(() =>
@@ -54,10 +59,30 @@ function mockCall<T>(run: number, call: () => T, wait?: Promise<void>): Promise<
   });
 }
 
-jest.mock("expo-sqlite/kv-store", () => {
+/** The one connection that a run of the app has to a database file. */
+jest.mock("expo-sqlite", () => {
   const { DatabaseSync: Database } = require("node:sqlite");
   const run = mockDevice.run;
   const db: DatabaseSync = new Database(mockDevice.file);
+  return {
+    mockConnection: db,
+    openDatabaseSync: (name: string) => {
+      if (name !== "ExpoSQLiteStorage") throw new Error(`no database ${name}`);
+      return {
+        execSync: (sql: string) => db.exec(sql),
+        execAsync: (sql: string) =>
+          mockCall(run, () => {
+            if (sql === mockDevice.fails) throw new Error("SQL statements in progress");
+            db.exec(sql);
+          }),
+      };
+    },
+  };
+});
+
+jest.mock("expo-sqlite/kv-store", () => {
+  const run = mockDevice.run;
+  const db: DatabaseSync = jest.requireMock("expo-sqlite").mockConnection;
   const get = (k: string) =>
     (db.prepare("SELECT value FROM storage WHERE key = ?").get(k)?.value as string) ?? null;
   const set = (k: string, v: string) =>
@@ -144,8 +169,8 @@ const decision = (id: string, block: string): DecisionVars => ({
     item: "i18n/en.json",
     locale: "nb",
     collectionId: "",
-    source: [{ text: "Confidential source" }],
-    target: [{ text: "Fortrolig tekst" }],
+    source: [{ text: `Text of ${person.email}` }],
+    target: [{ text: `Tekst fra ${person.email}` }],
     targetRevision: "r:0000000000000001",
     group: "fast",
     notes: [],
@@ -174,7 +199,7 @@ const server = (async (url: string, init?: RequestInit) => {
   if (path.includes("/auth/me")) {
     return refuse
       ? json(401, { error: "expired" })
-      : json(200, { id: anna.userId, email: anna.email, name: "Anna" });
+      : json(200, { id: person.userId, email: person.email, name: "A person" });
   }
   if (path.includes("/changes")) {
     const set = JSON.parse(String(init?.body)) as { ops: { at: { block: string } }[] };
@@ -199,7 +224,7 @@ async function start() {
   const reading = require("../lib/reading") as typeof import("../lib/reading");
   const { waitingForSignIn } =
     require("../lib/decisionStore") as typeof import("../lib/decisionStore");
-  // The timers of a closed run do not keep the test process alive.
+  // The timers of a run that is over do not keep the test process alive.
   query.timeoutManager.setTimeoutProvider({
     setTimeout: (f, ms) => setTimeout(f, ms).unref(),
     clearTimeout: (t) => clearTimeout(t as unknown as NodeJS.Timeout),
@@ -251,15 +276,15 @@ async function start() {
         decisions.releaseDue(app.qc, Date.now(), true);
       }),
     log: () => decisions.readLog(app.qc).map((e) => e.vars.id),
-    /** What the person does before the session ends: something of every kind that is kept. */
+    /** What a person does in a session: something of every kind that is kept. */
     async use() {
       await act(async () => {
-        app.qc.setQueryData(["deck"], { text: "Confidential source", by: anna.email });
-        recent.setRecentProject({ ws: "ws", project: "p", name: "Confidential project" });
+        app.qc.setQueryData(["deck"], { text: `Text of ${person.email}` });
+        recent.setRecentProject({ ws: "ws", project: "p", name: `Project of ${person.email}` });
         opened.rememberOpened("content", {
           ws: "ws",
           project: "p",
-          item: "secret.md",
+          item: `${person.userId}.md`,
           locales: [],
         });
         app.read("source");
@@ -268,7 +293,7 @@ async function start() {
       });
       await wait(600);
     },
-    /** Close the app: nothing it still does reaches the device. */
+    /** End this run: nothing it still does reaches the device. */
     async close() {
       mockDevice.run += 1;
       await act(async () => void (await view.unmount()));
@@ -288,8 +313,11 @@ function rows(): Record<string, string> {
   ) as Record<string, string>;
 }
 
-/** Lock the database, as another connection does while it writes. */
-function lock() {
+/** Whether the database file has a text about the person. */
+const fileNames = (who: { email: string }) => readFileSync(mockDevice.file).includes(who.email);
+
+/** Keep the database busy. Returns what ends it. */
+function keepBusy() {
   const db = new DatabaseSync(mockDevice.file);
   db.exec("BEGIN EXCLUSIVE");
   return () => {
@@ -298,22 +326,22 @@ function lock() {
   };
 }
 
-const EVERY_KIND = [
-  "bowrain.decisions:http://server|u-anna",
+const everyKind = (userId: string) => [
+  `bowrain.decisions:${SERVER}|${userId}`,
   "bowrain.last-opened",
   "bowrain.query-cache",
-  "bowrain.reading.u-anna",
+  `bowrain.reading.${userId}`,
   "bowrain.recent-project",
 ];
 
-/** Sign out with the database locked, and check that the removal failed. */
-async function signOutWhileLocked(app: Run) {
-  expect(Object.keys(rows()).sort()).toEqual(EVERY_KIND);
-  const release = lock();
+/** Sign out while the database is busy. Returns what ends that. */
+async function interruptedSignOut(app: Run) {
+  expect(Object.keys(rows()).sort()).toEqual(everyKind(person.userId));
+  const release = keepBusy();
   mockDevice.errors = [];
   await app.act(async () => app.auth.signOut());
   await app.wait(30);
-  expect(mockDevice.errors).toContain("database is locked");
+  expect(mockDevice.errors).not.toEqual([]);
   return release;
 }
 
@@ -328,6 +356,8 @@ beforeEach(() => {
   mockDevice.slow = undefined;
   mockDevice.stuck = false;
   mockDevice.keeps = "";
+  mockDevice.fails = "";
+  person = { userId: anna.userId, email: anna.email };
   sent = [];
   refuse = false;
 });
@@ -341,55 +371,66 @@ afterEach(async () => {
   }
 });
 
-describe("a person signs out and the removal fails once", () => {
-  it("leaves nothing of the person while the app stays open", async () => {
+describe("a sign-out that was interrupted", () => {
+  it("is finished in the same run", async () => {
     open = await start();
     await open.use();
-    const release = await signOutWhileLocked(open);
+    const release = await interruptedSignOut(open);
+    expect(fileNames(anna)).toBe(true);
     release();
     await open.wait(500);
     expect(rows()).toEqual({});
+    expect(fileNames(anna)).toBe(false);
     expect([...mockDevice.keychain.keys()]).toEqual([]);
   });
 
-  it("leaves nothing of the person when the app is closed directly after the failure", async () => {
+  it("is finished at the next start, which reads none of it", async () => {
     const first = await start();
     await first.use();
-    const release = await signOutWhileLocked(first);
+    const release = await interruptedSignOut(first);
     await first.close();
     release();
-    expect(Object.keys(rows()).sort()).toEqual(EVERY_KIND);
+    expect(Object.keys(rows()).sort()).toEqual(everyKind(anna.userId));
 
     open = await start();
-    // Nothing of it is read into the memory, where the next person would see it.
     expect(open.auth.session).toBeNull();
     expect(open.qc.getQueryData(["deck"])).toBeUndefined();
+    expect(open.log()).toEqual([]);
     expect(open.recent.getRecentProject()).toBeNull();
+    expect(open.opened.lastOpened("content", { ws: "ws", project: "p" })).toBeUndefined();
     expect(open.waitingForSignIn(SERVER)).toBeUndefined();
     await open.wait(600);
     expect(rows()).toEqual({});
+    expect(fileNames(anna)).toBe(false);
     expect([...mockDevice.keychain.keys()]).toEqual([]);
   });
 
-  it("leaves nothing when the database is still locked at the next start", async () => {
+  it("is finished at the second start when the first one is interrupted too", async () => {
     const first = await start();
     await first.use();
-    const release = await signOutWhileLocked(first);
+    const release = await interruptedSignOut(first);
     await first.close();
+    const second = await start();
+    expect(second.auth.session).toBeNull();
+    expect(second.waitingForSignIn(SERVER)).toBeUndefined();
+    await second.close();
+    release();
+    expect(Object.keys(rows()).sort()).toEqual(everyKind(anna.userId));
+
     open = await start();
     expect(open.auth.session).toBeNull();
     expect(open.waitingForSignIn(SERVER)).toBeUndefined();
-    release();
     await open.wait(800);
     expect(rows()).toEqual({});
+    expect(fileNames(anna)).toBe(false);
   });
 
-  it("does not send the discarded decisions when the same person signs in again", async () => {
+  it("is finished when the same person signs in again, with new decisions only", async () => {
     open = await start();
     await open.use();
     // The server had no answer yet, so the app waits to send the decision again.
     expect(sent).toEqual(["b1"]);
-    const release = await signOutWhileLocked(open);
+    const release = await interruptedSignOut(open);
     sent = [];
     await open.act(async () => void (await open!.auth.signIn(SERVER)));
     expect(open.auth.session?.userId).toBe("u-anna");
@@ -405,9 +446,40 @@ describe("a person signs out and the removal fails once", () => {
     open = await start();
     expect(open.log()).toEqual(["d2"]);
   });
+
+  it("is finished when another person signs in, whose data is kept", async () => {
+    const first = await start();
+    await first.use();
+    const release = await interruptedSignOut(first);
+    await first.close();
+
+    const second = await start();
+    person = bo;
+    sent = [];
+    await second.act(async () => void (await second.auth.signIn(SERVER)));
+    expect(second.auth.session?.userId).toBe(bo.userId);
+    expect(second.qc.getQueryData(["deck"])).toBeUndefined();
+    expect(second.log()).toEqual([]);
+    release();
+    await second.use();
+    // Longer than the waits between the tries.
+    await second.wait(1500);
+    expect(Object.keys(rows()).sort()).toEqual(everyKind(bo.userId));
+    expect(JSON.stringify(rows())).not.toContain("anna");
+    expect(fileNames(anna)).toBe(false);
+    await second.close();
+
+    open = await start();
+    expect(open.auth.session?.userId).toBe(bo.userId);
+    expect(open.qc.getQueryData(["deck"])).toEqual({ text: `Text of ${bo.email}` });
+    expect(open.log()).toEqual(["d1"]);
+    expect(open.recent.getRecentProject()?.name).toBe(`Project of ${bo.email}`);
+    await open.wait(600);
+    expect(Object.keys(rows()).sort()).toEqual(everyKind(bo.userId));
+  });
 });
 
-it("ends the session at the next start when the app closed before it was deleted", async () => {
+it("finishes the end of a session at the next start", async () => {
   const first = await start();
   await first.use();
   mockDevice.stuck = true;
@@ -426,13 +498,62 @@ it("ends the session at the next start when the app closed before it was deleted
   expect([...mockDevice.keychain.keys()]).toEqual([]);
 });
 
-it("keeps a new session when the note about the last one was not deleted", async () => {
+describe("the database file", () => {
+  /** A file that an app without this module wrote: a value was saved and removed. */
+  const earlier = () => {
+    const db = new DatabaseSync(mockDevice.file);
+    db.exec("PRAGMA secure_delete = OFF");
+    const text = `Text of ${anna.email}. `.repeat(1000);
+    db.prepare("INSERT INTO storage (key, value) VALUES ('bowrain.query-cache', ?)").run(text);
+    db.exec("DELETE FROM storage");
+    db.close();
+    expect(fileNames(anna)).toBe(true);
+  };
+
+  it("is compacted at a start without a session", async () => {
+    earlier();
+    mockDevice.keychain.clear();
+    open = await start();
+    await open.wait(100);
+    expect(fileNames(anna)).toBe(false);
+  });
+
+  it("is compacted at the next start when another person has signed in before", async () => {
+    earlier();
+    const first = await start();
+    mockDevice.fails = "VACUUM";
+    await first.act(async () => first.auth.signOut());
+    await first.wait(50);
+    expect(rows()).toEqual({});
+    person = bo;
+    await first.act(async () => void (await first.auth.signIn(SERVER)));
+    await first.close();
+    mockDevice.fails = "";
+    expect(fileNames(anna)).toBe(true);
+
+    open = await start();
+    await open.wait(300);
+    expect(fileNames(anna)).toBe(false);
+    expect(open.auth.session?.userId).toBe(bo.userId);
+    expect([...mockDevice.keychain.keys()]).toEqual(["bowrain.session"]);
+  });
+
+  it("has no text of a value that was replaced", async () => {
+    open = await start();
+    await open.use();
+    await open.act(async () => open!.recent.setRecentProject({ ws: "w", project: "p", name: "N" }));
+    await open.wait(50);
+    expect(readFileSync(mockDevice.file).includes(`Project of ${anna.email}`)).toBe(false);
+  });
+});
+
+it("keeps a new session after the end of the last one", async () => {
   const first = await start();
   mockDevice.keeps = "bowrain.unfinished-end";
   await first.act(async () => first.auth.signOut());
   expect([...mockDevice.keychain.keys()]).toEqual(["bowrain.unfinished-end"]);
   mockDevice.keeps = "";
-  // The app closes as soon as the sign-in is complete.
+  // The run is over as soon as the sign-in is complete.
   await first.act(async () => {
     await first.auth.signIn(SERVER);
     mockDevice.run += 1;
@@ -443,16 +564,63 @@ it("keeps a new session when the note about the last one was not deleted", async
   expect(open.auth.session?.userId).toBe("u-anna");
 });
 
-describe("the server ends the session while the app writes", () => {
-  it("leaves only the decisions, for the same person's next sign-in", async () => {
+describe("a start while the database is busy", () => {
+  it("adds the decisions on the phone to the new ones when they can be read", async () => {
+    const first = await start();
+    await first.decide("d1", "b1");
+    await first.wait(50);
+    await first.close();
+
+    const release = keepBusy();
+    open = await start();
+    expect(open.auth.session?.userId).toBe(anna.userId);
+    expect(open.log()).toEqual([]);
+    await open.decide("d2", "b2");
+    release();
+    await open.wait(1500);
+    expect(open.log()).toEqual(["d1", "d2"]);
+    await open.close();
+
+    open = await start();
+    expect(open.log()).toEqual(["d1", "d2"]);
+  });
+
+  it("keeps the decisions on the phone when the server ends the session meanwhile", async () => {
+    const first = await start();
+    await first.decide("d1", "b1");
+    await first.wait(50);
+    await first.close();
+
+    const release = keepBusy();
+    open = await start();
+    await open.decide("d2", "b2");
+    // A write of this run would reach the database when it is free again.
+    let finish!: () => void;
+    mockDevice.slow = new Promise((r) => (finish = r));
+    refuse = true;
+    await open.act(async () => void (await open!.auth.client.me().catch(() => undefined)));
+    expect(open.auth.ended).toBe("refused");
+    release();
+    finish();
+    await open.wait(500);
+    const record = JSON.parse(rows()[`bowrain.decisions:${SERVER}|${anna.userId}`]) as {
+      log: { vars: DecisionVars }[];
+    };
+    expect(record.log.map((e) => e.vars.id)).toEqual(["d1"]);
+    expect(open.waitingForSignIn(SERVER)).toEqual({ count: 1, email: anna.email });
+  });
+});
+
+describe("a session that the server ends", () => {
+  it("keeps the decisions for the same person's next sign-in", async () => {
     open = await start();
     await open.use();
     let finish!: () => void;
     mockDevice.slow = new Promise((r) => (finish = r));
     refuse = true;
     await open.act(async () => {
-      open!.qc.setQueryData(["deck"], { text: "Confidential source, read later" });
-      open!.recent.setRecentProject({ ws: "ws", project: "p2", name: "Confidential project 2" });
+      open!.qc.setQueryData(["deck"], { text: "A later text" });
+      open!.recent.setRecentProject({ ws: "ws", project: "p2", name: "A later project" });
       await new Promise((r) => setTimeout(r, 550));
       await open!.auth.client.me().catch(() => undefined);
     });
