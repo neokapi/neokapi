@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/neokapi/neokapi/terms/expand"
@@ -114,7 +115,7 @@ func termExamples(ctx context.Context, cs platstore.ContentStore, project *plats
 			if b == nil || b.Block == nil {
 				continue
 			}
-			ex.Add(b.SourceText())
+			ex.Add(coreprofile.SearchTextOf(b.SourceRuns()).Text)
 		}
 		read += len(batch)
 		if ex.Full() || read >= termProposalMaxBlocks {

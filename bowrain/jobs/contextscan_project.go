@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -152,7 +153,7 @@ func (sp *scanProject) count(ctx context.Context, cs platstore.ContentStore, can
 			if b == nil || b.Block == nil {
 				continue
 			}
-			counter.Add(sp.collectionOf[b.ItemName], b.SourceText())
+			counter.Add(sp.collectionOf[b.ItemName], coreprofile.SearchTextOf(b.SourceRuns()).Text)
 		}
 		return nil
 	})

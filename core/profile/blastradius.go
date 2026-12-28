@@ -15,18 +15,19 @@ type EvalBlock struct {
 	CollectionID   string
 	CollectionName string
 	Text           string
-	// Runs are the runs Text flattens from, needed only when they hold a
-	// character reference (EvalBlockFor keeps them then and only then).
+	// Runs are the runs Text flattens from, needed only when an inline code
+	// among them stands for text in a search (SearchText). EvalBlockFor keeps
+	// them then and only then.
 	Runs []model.Run
 }
 
 // EvalBlockFor projects a block onto what the evaluator scores: its id, the
-// collection given, its source text, and its source runs when they hold a
-// character reference. A caller collecting a whole project keeps the runs
-// only where they change what a term search finds.
+// collection given, its source text, and its source runs when an inline code
+// among them stands for text in a search. A caller collecting a whole project
+// keeps the runs only where they change what a term search finds.
 func EvalBlockFor(b *model.Block, collectionID, collectionName string) EvalBlock {
 	eb := EvalBlock{BlockID: b.ID, CollectionID: collectionID, CollectionName: collectionName, Text: b.SourceText()}
-	if runs := b.SourceRuns(); hasEntityCode(runs) {
+	if runs := b.SourceRuns(); hasCodeText(runs) {
 		eb.Runs = runs
 	}
 	return eb

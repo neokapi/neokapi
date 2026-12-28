@@ -10,18 +10,30 @@ import (
 // A block's text (model.RunsText) gives every inline code zero width, which is
 // what a reader sees of `<b>`. Some readers also keep a character reference
 // (`&amp;`, `&nbsp;`) as an inline code, and the page shows it as a character.
-// In the zero-width text `utilize&amp;more` reads as "utilizemore".
+// A line break and a tab are codes as well. In the zero-width text
+// `utilize&amp;more` and `utilize<br>more` both read as "utilizemore".
 //
 // SearchText is the text a term is looked for in: each character reference
-// stands for the character it spells, and every other code keeps its zero
-// width. A hit is mapped back to offsets of the block's text, so its anchor
-// and fix span come from the block's own runs.
+// stands for the character it spells, a line break, a tab and a no-break hyphen
+// for theirs (model.SeparatorText), and every other code keeps its zero width.
+// A hit is mapped back to offsets of the block's text, so its anchor and fix
+// span come from the block's own runs.
 
-// isReference reports whether an inline code is a character reference. The code
-// type does not say: each reader gives a reference a type of its own.
-func isReference(p *model.PlaceholderRun) bool {
-	_, ok := model.ReferenceText(p)
-	return ok
+// codeText returns the text that an inline code stands for in a search, and
+// whether it stands for any: the characters of a character reference, or the
+// character of a line break, a tab or a no-break hyphen. A reference the decoder
+// does not know still ends a word on the page, so it stands for a space. The code
+// type does not mark a reference: each reader gives one a type of its own.
+func codeText(r model.Run) (string, bool) {
+	if r.Ph != nil {
+		if _, ok := model.ReferenceText(r.Ph); ok {
+			if spelled := html.UnescapeString(r.Ph.Data); spelled != r.Ph.Data {
+				return spelled, true
+			}
+			return " ", true
+		}
+	}
+	return model.SeparatorText(r)
 }
 
 // SearchText is the text a term is looked for in, for a block's text and the
@@ -32,15 +44,15 @@ type SearchText struct {
 	// back maps each byte offset of Text, its end included, to the offset in
 	// the block's text it stands for; nil when Text is the block's text.
 	back []int
-	// ref marks the bytes of Text a character reference spells.
+	// ref marks the bytes of Text an inline code stands for.
 	ref []bool
 }
 
 // NewSearchText returns the search text for text, which runs flatten to. When
-// the runs hold no character reference, or do not flatten to text, the search
-// text is text itself.
+// no inline code of the runs stands for text, or the runs do not flatten to
+// text, the search text is text itself.
 func NewSearchText(text string, runs []model.Run) SearchText {
-	if !hasEntityCode(runs) {
+	if !hasCodeText(runs) {
 		return SearchText{Text: text}
 	}
 	s := SearchText{}
@@ -53,6 +65,12 @@ func NewSearchText(text string, runs []model.Run) SearchText {
 	s.back = append(s.back, len(text))
 	s.Text = b.String()
 	return s
+}
+
+// SearchTextOf returns the search text of the text that runs flatten to
+// (model.RunsText), for a caller that has the runs of a block.
+func SearchTextOf(runs []model.Run) SearchText {
+	return NewSearchText(model.RunsText(runs), runs)
 }
 
 // ToText maps an offset of the search text to the offset in the block's text
@@ -83,7 +101,7 @@ func (s SearchText) SpelledAtEdge(start, end int) bool {
 
 // write writes the search text of runs to b, recording for each byte written
 // the offset in the block's text it stands for and whether a reference spells
-// it. A plural or a select is read in its "other" branch, as model.RunsText
+// it. A plural or a select is read in its default branch, as model.RunsText
 // reads it.
 func (s *SearchText) write(b *strings.Builder, runs []model.Run) {
 	textAt := 0
@@ -98,54 +116,50 @@ func (s *SearchText) write(b *strings.Builder, runs []model.Run) {
 				}
 				b.WriteString(r.Text.Text)
 				textAt += len(r.Text.Text)
-			case model.RunKindPh:
-				if !isReference(r.Ph) {
+			case model.RunKindPh, model.RunKindPcOpen:
+				spelled, ok := codeText(r)
+				if !ok {
 					continue
 				}
-				spelled := spellReference(r.Ph.Data)
 				for range len(spelled) {
 					s.back = append(s.back, textAt)
 					s.ref = append(s.ref, true)
 				}
 				b.WriteString(spelled)
 			case model.RunKindPlural:
-				if form, ok := r.Plural.Forms[model.PluralOther]; ok {
-					walk(form)
-				}
+				walk(r.Plural.DefaultForm())
 			case model.RunKindSelect:
-				if form, ok := r.Select.Cases["other"]; ok {
-					walk(form)
-				}
-			case model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
-				// No text to search: only a character reference spells some.
+				walk(r.Select.DefaultCase())
+			case model.RunKindPcClose, model.RunKindSub:
+				// No text to search: codeText is false for both.
 			}
 		}
 	}
 	walk(runs)
 }
 
-// hasEntityCode reports whether runs hold a character reference.
-func hasEntityCode(runs []model.Run) bool {
+// hasCodeText reports whether runs have an inline code that stands for text.
+func hasCodeText(runs []model.Run) bool {
 	for _, r := range runs {
 		switch r.Kind() {
-		case model.RunKindPh:
-			if isReference(r.Ph) {
+		case model.RunKindPh, model.RunKindPcOpen:
+			if _, ok := codeText(r); ok {
 				return true
 			}
 		case model.RunKindPlural:
 			for _, form := range r.Plural.Forms {
-				if hasEntityCode(form) {
+				if hasCodeText(form) {
 					return true
 				}
 			}
 		case model.RunKindSelect:
 			for _, form := range r.Select.Cases {
-				if hasEntityCode(form) {
+				if hasCodeText(form) {
 					return true
 				}
 			}
-		case model.RunKindText, model.RunKindPcOpen, model.RunKindPcClose, model.RunKindSub:
-			// Not a character reference.
+		case model.RunKindText, model.RunKindPcClose, model.RunKindSub:
+			// codeText is false for each.
 		}
 	}
 	return false
@@ -153,8 +167,8 @@ func hasEntityCode(runs []model.Run) bool {
 
 // MatchTermRulesInRuns returns every hit under the rule sets in a block's text
 // and the runs it flattens from. A term is looked for in the SearchText, so a
-// character reference beside a word ends it as the page shows, and each hit's
-// offsets index text. A hit whose first or last character a reference spells
+// character reference, a line break or a tab beside a word ends it as the page
+// shows, and each hit's offsets index text. A hit whose first or last character a reference spells
 // carries Spelled, the words as the page shows them. A rule's scope reads the
 // inline code spans the runs declare (ScopedText).
 //
@@ -191,14 +205,4 @@ func matchSearchText(sets []TermRuleSet, search SearchText, scoped *ScopedText) 
 		hits[i].Start, hits[i].End = search.ToText(h.Start), search.ToText(h.End)
 	}
 	return hits
-}
-
-// spellReference returns the character a reference spells. A reference the
-// decoder does not know still ends a word on the page, so it spells a space.
-func spellReference(ref string) string {
-	spelled := html.UnescapeString(ref)
-	if spelled == ref {
-		return " "
-	}
-	return spelled
 }

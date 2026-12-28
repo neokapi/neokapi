@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
@@ -237,8 +238,11 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 		return nil
 	}
 
-	sourceText := v.SourceText()
-	targetText := v.TargetText(t.cfg.TargetLocale)
+	// Both texts are read as the page shows them (profile.SearchText), so a term
+	// beside a line break or a tab is found.
+	source := profile.NewSearchText(v.SourceText(), v.SourceRuns())
+	sourceText := source.Text
+	targetText := profile.NewSearchText(v.TargetText(t.cfg.TargetLocale), v.TargetRuns(t.cfg.TargetLocale)).Text
 	if sourceText == "" || targetText == "" {
 		return nil
 	}
@@ -268,6 +272,7 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 	violationCount := 0
 
 	for i, match := range matches {
+		at := model.RangeAnchorForBytes(v.SourceRuns(), source.ToText(match.Position.Start), source.ToText(match.Position.End))
 		// A forbidden or deprecated source term redirects through its
 		// USE_INSTEAD or REPLACED_BY relation: the expected translation is
 		// then the replacement concept's preferred term, not the matched
@@ -339,7 +344,7 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 			// Annotate the block with the violation.
 			v.AddOverlaySpan(model.OverlayTerm, model.Span{
 				ID:    fmt.Sprintf("term-violation:%d", violationCount),
-				Range: model.RangeAnchorForBytes(v.SourceRuns(), match.Position.Start, match.Position.End),
+				Range: at,
 				Value: &model.TermAnnotation{
 					SourceTerm:  match.Term.Text,
 					ConceptID:   match.Concept.ID,
@@ -355,7 +360,7 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 		// Also add discovery annotations.
 		v.AddOverlaySpan(model.OverlayTerm, model.Span{
 			ID:    fmt.Sprintf("term:%d", i),
-			Range: model.RangeAnchorForBytes(v.SourceRuns(), match.Position.Start, match.Position.End),
+			Range: at,
 			Value: &model.TermAnnotation{
 				SourceTerm:  match.Term.Text,
 				ConceptID:   match.Concept.ID,
@@ -502,14 +507,11 @@ func termRefs(c termtypes.Concept, locale model.LocaleID) []model.TermRef {
 	return refs
 }
 
-// ContainsText reports whether text contains substr, honoring caseSensitive.
-// A case-insensitive match lowercases both sides. This is the default
+// ContainsText reports whether text contains substr, honoring caseSensitive,
+// with any white space between two words (check.FindContained). This is the default
 // term-enforcement comparison shared by the terms tool and platform callers.
 func ContainsText(text, substr string, caseSensitive bool) bool {
-	if caseSensitive {
-		return strings.Contains(text, substr)
-	}
-	return strings.Contains(strings.ToLower(text), strings.ToLower(substr))
+	return len(check.FindContained(text, substr, caseSensitive)) > 0
 }
 
 func isAcceptableStatus(status model.TermStatus, accepted []model.TermStatus) bool {

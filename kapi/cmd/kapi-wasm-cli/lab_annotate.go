@@ -473,16 +473,17 @@ func voiceOverlay(voice *profile.VoiceProfile, runs []model.Run, source string) 
 		if strings.TrimSpace(message) == "" {
 			message = fmt.Sprintf("Prohibited pattern %q matched", p.Regex)
 		}
-		spans = append(spans, model.Span{
-			Range: model.RangeAnchorForBytes(runs, p.Start, p.End),
-			Props: map[string]string{
-				"category": "voice-pattern",
-				"fails":    strconv.FormatBool(p.Fails),
-				"kind":     "pattern",
-				"pattern":  p.Regex,
-				"message":  message,
-			},
-		})
+		props := map[string]string{
+			"category": "voice-pattern",
+			"fails":    strconv.FormatBool(p.Fails),
+			"kind":     "pattern",
+			"pattern":  p.Regex,
+			"message":  message,
+		}
+		if p.Spelled != "" {
+			props["spelled"] = p.Spelled
+		}
+		spans = append(spans, model.Span{Range: model.RangeAnchorForBytes(runs, p.Start, p.End), Props: props})
 	}
 	return &model.Overlay{Type: model.OverlayCheck, Spans: spans}
 }

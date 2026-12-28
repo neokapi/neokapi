@@ -21,6 +21,10 @@ type PatternHit struct {
 	Description string // the rule's human description; may be empty
 	Start       int    // byte offset into the searched text (inclusive)
 	End         int    // byte offset into the searched text (exclusive)
+	// Spelled is the match as the page shows it when an inline code stands for
+	// its first or last character (MatchPatternsInRuns), such as a dash written
+	// `&mdash;`. No span of the text holds it. Empty for every other match.
+	Spelled string
 }
 
 // compiledPattern is a compiled regex and the words a match of it needs
@@ -82,11 +86,13 @@ func MatchPatterns(p *VoiceProfile, text string) []PatternHit {
 // MatchPatternsInRuns returns every prohibited-pattern hit in a block's runs,
 // matched as [MatchPatterns] matches a string, against the projection
 // [RunsPatternText] makes of them. Hit offsets are byte offsets into
-// [model.RunsText] of the runs, the space model.RangeAnchorForBytes reads.
+// [model.RunsText] of the runs, the space model.RangeAnchorForBytes reads. A
+// match whose first or last character an inline code stands for has Spelled.
 func MatchPatternsInRuns(p *VoiceProfile, runs []model.Run) []PatternHit {
 	t := RunsPatternText(runs)
 	hits := matchPatternText(p, t)
 	for i := range hits {
+		hits[i].Spelled = t.spelled(hits[i].Start, hits[i].End)
 		hits[i].Start = t.RealOffset(hits[i].Start)
 		hits[i].End = t.RealOffset(hits[i].End)
 	}
@@ -170,7 +176,8 @@ func matchPatternText(p *VoiceProfile, t PatternText) []PatternHit {
 // presentation message, the offending snippet, and the run-anchored position.
 // text is the searched string the hits index into; runs are the source runs
 // those offsets are anchored to. Pass nil when matching against plain, run-less
-// text (the position is then left zero).
+// text (the position is then left zero). A Spelled hit is quoted as the page
+// shows it and has no position, as a word is (HitsToFindings).
 func PatternHitsToFindings(hits []PatternHit, text string, runs []model.Run) []VoiceFinding {
 	if len(hits) == 0 {
 		return nil
@@ -182,7 +189,10 @@ func PatternHitsToFindings(hits []PatternHit, text string, runs []model.Run) []V
 			Fails:        hit.Fails,
 			OriginalText: text[hit.Start:hit.End],
 		}
-		if len(runs) > 0 {
+		switch {
+		case hit.Spelled != "":
+			f.OriginalText = hit.Spelled
+		case len(runs) > 0:
 			f.Position = model.RangeAnchorForBytes(runs, hit.Start, hit.End)
 		}
 		if desc := strings.TrimSpace(hit.Description); desc != "" {
@@ -194,6 +204,9 @@ func PatternHitsToFindings(hits []PatternHit, text string, runs []model.Run) []V
 		// author tracing a finding back to the line in the profile that raised
 		// it, has nothing else to key on.
 		f.Metadata = map[string]string{"pattern": hit.Regex}
+		if hit.Spelled != "" {
+			f.Metadata[check.MetaSpelled] = "true"
+		}
 		findings = append(findings, f)
 	}
 	return findings

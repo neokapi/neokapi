@@ -201,12 +201,16 @@ func PatternExcerpts(p Pattern, runs []model.Run, limit int) []PatternExcerpt {
 	text := model.RunsText(runs)
 	var out []PatternExcerpt
 	for _, h := range hits {
-		if h.Start < 0 || h.End > len(text) || h.Start >= h.End {
+		if h.Start < 0 || h.End > len(text) || h.Start > h.End {
 			continue
+		}
+		match := h.Spelled
+		if match == "" {
+			match = text[h.Start:h.End]
 		}
 		out = append(out, PatternExcerpt{
 			Before: excerptBefore(text[:h.Start]),
-			Match:  text[h.Start:h.End],
+			Match:  match,
 			After:  excerptAfter(text[h.End:]),
 		})
 		if len(out) == limit {

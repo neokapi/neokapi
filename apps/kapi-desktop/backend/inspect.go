@@ -432,11 +432,15 @@ func patternSpanProps(p coreprofile.PatternHit) map[string]string {
 	if strings.TrimSpace(message) == "" {
 		message = fmt.Sprintf("Prohibited pattern %q matched", p.Regex)
 	}
-	return map[string]string{
+	props := map[string]string{
 		"category": "voice-pattern",
 		"fails":    strconv.FormatBool(p.Fails),
 		"kind":     "pattern",
 		"pattern":  p.Regex,
 		"message":  message,
 	}
+	if p.Spelled != "" {
+		props["spelled"] = p.Spelled
+	}
+	return props
 }

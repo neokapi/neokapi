@@ -57,7 +57,7 @@ func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtL
 	// PRESENCE (terms): a forbidden/competitor term appears in the target.
 	if tb != nil {
 		var err error
-		if broken, err = targetForbiddenTerms(ctx, tb, targetText, tgtLoc); err != nil {
+		if broken, err = targetForbiddenTerms(ctx, tb, coreprofile.SearchTextOf(block.TargetRuns(tgtLoc)).Text, tgtLoc); err != nil {
 			return store.TermComplianceUnchecked, store.RuleTally{}, err
 		}
 	}
@@ -103,7 +103,8 @@ func termRuleTally(term, conceptID, message string, fails bool) store.RuleTally 
 }
 
 // targetForbiddenTerms returns the rule tally of each forbidden or competitor
-// term drawn from tb that targetText (a translation in locale loc) contains. A
+// term drawn from tb that targetText (the search text of a translation in
+// locale loc, coreprofile.SearchText) contains. A
 // term of an advisory concept does not fail. It runs the canonical terms
 // LookupAll keyed on the target locale so a per-locale terminology decision is
 // matched in the language it governs: the same oracle the concept blast radius

@@ -186,14 +186,14 @@ func (s *Server) fillReviewPoint(
 	var rules []coreprofile.TermRule
 	if gate != nil && gate.tb != nil {
 		rules = terms.SourceWordRules(gate.concepts, proj.DefaultSourceLanguage)
-		found, err := termMatchesIn(ctx, gate.tb, proj, sb.Block.SourceText(), loc)
+		found, err := termMatchesIn(ctx, gate.tb, proj, sb.Block.SourceRuns(), loc)
 		if err != nil {
 			p.Notes = append(p.Notes, unreadNote(ctx, "the terms bound here", err, "project", proj.ID))
 		}
 		out.Terms = append(out.Terms, found...)
 	}
 	rules = rulesWithTerm(append(rules, profile.CarriedTerms().Rules...))
-	p.TermRules = review.LeadTermRules(rules, sb.Block.SourceText())
+	p.TermRules = review.LeadTermRules(rules, coreprofile.SearchTextOf(sb.Block.SourceRuns()).Text)
 	p.TermsTotal = len(rules)
 
 	if sb.ItemName != "" {

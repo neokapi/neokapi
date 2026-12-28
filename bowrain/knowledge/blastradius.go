@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -786,18 +787,24 @@ func (e *Engine) resolveCollection(ctx context.Context, projectID, stream string
 	return "", b.ItemName
 }
 
-// evalLocales selects opts.Locales when provided, otherwise the block's source
-// locale or the project's default source language.
-// blockText returns text for a locale, using the project's source language when
-// the stored block has no SourceLocale. Without that fallback, Block.Text would
-// look for a target in the source language and could return empty text.
+// blockText returns the text in which the terms of a block are looked for in a
+// locale (coreprofile.SearchText). A stored block with no SourceLocale is in the
+// source language of its project. Without that, the text would be looked for
+// among the translations and could be empty.
 func blockText(b *venue.StoredBlock, p *store.Project, locale model.LocaleID) string {
-	if b.SourceLocale == "" && p != nil && locale == p.DefaultSourceLanguage {
-		return b.SourceText()
+	source := b.SourceLocale
+	if source == "" && p != nil {
+		source = p.DefaultSourceLanguage
 	}
-	return b.Text(locale)
+	runs := b.TargetRuns(locale)
+	if source != "" && model.NormalizeLocale(source) == model.NormalizeLocale(locale) {
+		runs = b.SourceRuns()
+	}
+	return coreprofile.SearchTextOf(runs).Text
 }
 
+// evalLocales selects opts.Locales when provided, otherwise the block's source
+// locale or the project's default source language.
 func evalLocales(opts EvalOptions, b *venue.StoredBlock, p *store.Project) []model.LocaleID {
 	if len(opts.Locales) > 0 {
 		return opts.Locales

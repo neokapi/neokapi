@@ -82,6 +82,7 @@ func TestLocate_ReplacementNoteReadsOnce(t *testing.T) {
 // A term written against a character reference is an occurrence for the rules
 // and for the store alike, and each indexes the block's text, where the
 // reference has no width, and anchors in the text run that holds the word.
+// A line break and a tab do as well.
 func TestLocate_CharacterReferencesEndAWord(t *testing.T) {
 	ctx := context.Background()
 	store := terms.NewInMemoryStore()
@@ -101,6 +102,8 @@ func TestLocate_CharacterReferencesEndAWord(t *testing.T) {
 		{"before", []model.Run{model.TextR("the vessel"), ref("1", "&amp;"), model.TextR("crew")}, 4},
 		{"after", []model.Run{model.TextR("the"), ref("1", "&nbsp;"), model.TextR("vessel sails")}, 3},
 		{"between", []model.Run{model.TextR("a"), ref("1", "&mdash;"), model.TextR("vessel"), ref("2", "&#160;"), model.TextR("b")}, 1},
+		{"after a line break", []model.Run{model.TextR("the"), model.PhR(model.PlaceholderRun{ID: "1", Type: "struct:break", Data: "<br>"}), model.TextR("vessel sails")}, 3},
+		{"before a tab", []model.Run{model.TextR("the vessel"), model.PhR(model.PlaceholderRun{ID: "1", Type: "struct:tab"}), model.TextR("sails")}, 4},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

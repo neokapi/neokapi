@@ -323,7 +323,7 @@ func (a *App) AssembleReviewContext(ctx context.Context, req ReviewContextReques
 		points = a.NewReviewPointResolver(req.Cmd, req.Root)
 	}
 	entry := points.entryAt(ctx, req.Collection, req.SourcePath, req.Locale)
-	entry.point.TermRules = review.LeadTermRules(entry.point.TermRules, block.SourceText())
+	entry.point.TermRules = review.LeadTermRules(entry.point.TermRules, coreprofile.SearchTextOf(block.SourceRuns()).Text)
 	entry.point.Language = req.Locale
 	entry.point.IsSource = req.Locale != "" && req.Locale == req.SourceLang
 	entry.point.Length = review.LengthOf(lengthConstraint(entry.constraints, block), block, loc, entry.point.IsSource)
