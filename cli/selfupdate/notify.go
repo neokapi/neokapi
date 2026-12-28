@@ -15,8 +15,7 @@ const (
 	// cask), so the CLI is KapiCli.
 	wingetID = "Neokapi.KapiCli"
 	scoopApp = "kapi"
-	// releaseDownloads holds the files of each release, below its tag.
-	releaseDownloads = "https://github.com/neokapi/neokapi/releases/download/"
+	releases = "https://github.com/neokapi/neokapi/releases/"
 )
 
 // brewFormulaFor returns the Homebrew formula name for a channel. A non-stable
@@ -39,7 +38,12 @@ func packageFile(latest, format string) string {
 
 // packageURL returns the address of the Linux package of a release.
 func packageURL(latest, format string) string {
-	return releaseDownloads + "v" + latest + "/" + packageFile(latest, format)
+	return releases + "download/v" + latest + "/" + packageFile(latest, format)
+}
+
+// ReleasePage returns the address of the page with the files of a release.
+func ReleasePage(latest string) string {
+	return releases + "tag/v" + latest
 }
 
 // UpgradeCommand returns the exact shell command a user should run to upgrade a

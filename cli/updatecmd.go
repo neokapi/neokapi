@@ -98,8 +98,7 @@ SHA-256 and cosign signature, and replaces the binary in place.
 
 			// Direct install we own: self-replace, but only if writable.
 			if !selfupdate.CanSelfReplace(source) {
-				fmt.Fprintf(out, "A newer kapi (%s) is available, but this install location isn't writable.\n", rel.Version)
-				fmt.Fprintln(out, "Re-download from https://github.com/neokapi/neokapi/releases/latest")
+				fmt.Fprint(out, downloadNotice(rel.Version))
 				return nil
 			}
 
@@ -131,6 +130,13 @@ SHA-256 and cosign signature, and replaces the binary in place.
 func windowsWingetNotice(channel string) string {
 	return fmt.Sprintf("The Windows build of kapi is installed and updated through winget. Update it with:\n\n    %s\n",
 		selfupdate.UpgradeCommand(selfupdate.SourceWinget, channel, ""))
+}
+
+// downloadNotice is what `kapi update` prints when it leaves the program as it is
+// and no package manager is known for it.
+func downloadNotice(latest string) string {
+	return fmt.Sprintf("kapi %s → %s is available.\nkapi update does not replace this program: its folder is not writable, or a package manager may have installed it. Install the new version from:\n\n    %s\n",
+		version.Version, latest, selfupdate.ReleasePage(latest))
 }
 
 func channelLabel(channel string) string {
