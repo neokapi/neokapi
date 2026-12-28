@@ -181,6 +181,28 @@ func TestTheVariableHidesNoStoredValue(t *testing.T) {
 	}
 }
 
+// Only a person's stored answer counts. A variable with the name of a setting in
+// the block `telemetry:` gives no answer, no count and no identifier.
+func TestAVariableIsNoAnswer(t *testing.T) {
+	clearLatticeEnv(t)
+	setBuildInfo(t, "phc_test", "")
+	t.Setenv("KAPI_TELEMETRY_CONSENT", "yes")
+	t.Setenv("KAPI_TELEMETRY_ENABLED", "true")
+	t.Setenv("KAPI_TELEMETRY_TIMES_ASKED", "7")
+	t.Setenv("KAPI_TELEMETRY_MACHINE_ID", "one-for-everybody")
+	assert.Equal(t, NotAsked, ConsentOf(loadConfig(t)))
+	assert.Equal(t, ReasonNotAsked, Resolve(loadConfig(t)).Reason)
+	assert.True(t, ShouldAsk(loadConfig(t)))
+
+	require.NoError(t, SetConsent(loadConfig(t), true))
+	id := machineID(loadConfig(t))
+	assert.NotEqual(t, "one-for-everybody", id)
+	assert.Equal(t, id, machineID(loadConfig(t)))
+
+	require.NoError(t, SetConsent(loadConfig(t), false))
+	assert.Equal(t, No, ConsentOf(loadConfig(t)), "the variable does not replace a no")
+}
+
 // A program that cannot count the question does not show it.
 func TestCountAskReportsAConfigurationThatCannotBeWritten(t *testing.T) {
 	cfg := clearLatticeEnv(t)

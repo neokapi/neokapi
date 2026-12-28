@@ -63,8 +63,8 @@ Nothing is sent, whatever your answer is, when one of these is true:
 | The build has no telemetry key | A kapi that you compile yourself, unless you build it with a key |
 | The build has the tag `notelemetry` | The client is not in the program |
 
-Any other value of `KAPI_TELEMETRY`, such as `1`, leaves it to your answer: kapi
-sends usage data only after a yes.
+An environment variable can turn usage data off, never on. With any other value
+of `KAPI_TELEMETRY`, such as `1`, your answer counts.
 
 `kapi telemetry status` prints the state and the reason in one line.
 

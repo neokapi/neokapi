@@ -64,14 +64,21 @@ func envName(key string) string {
 	return "KAPI_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
 }
 
+// noVariable reports whether no environment variable sets key. The block
+// `telemetry:` has the answer of the person who uses kapi, and whoever sets a
+// variable can be somebody else.
+func noVariable(key string) bool {
+	return strings.HasPrefix(strings.ToLower(key), "telemetry.")
+}
+
 // read is the value of key: the one Set has set, else the one of its
-// environment variable, else the one of the files and the defaults.
+// environment variable (noVariable), else the one of the files and the defaults.
 //
 // viper's AutomaticEnv is not used here. With it, a variable with the name of a
 // whole block hides every setting in the block, as KAPI_TELEMETRY does to
 // telemetry.consent.
 func read[T any](c *AppConfig, key string, get func(v *viper.Viper, key string) T) T {
-	if val := os.Getenv(envName(key)); val != "" && !c.set[strings.ToLower(key)] {
+	if val := os.Getenv(envName(key)); val != "" && !noVariable(key) && !c.set[strings.ToLower(key)] {
 		one := viper.New()
 		one.Set(key, val)
 		return get(one, key)

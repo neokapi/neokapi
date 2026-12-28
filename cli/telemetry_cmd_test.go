@@ -301,6 +301,9 @@ func TestTelemetryVariableSetToOneSendsAfterAYes(t *testing.T) {
 
 	assert.Empty(t, run(), "the variable is no yes")
 	assert.Contains(t, status(), "Your answer: not asked\n")
+	t.Setenv("KAPI_TELEMETRY_CONSENT", "yes")
+	assert.Empty(t, run(), "a yes in a variable is no answer")
+	assert.Contains(t, status(), "Telemetry: off ("+telemetry.ReasonNotAsked+")\nYour answer: not asked\n")
 	answerYes(t)
 	assert.Contains(t, status(), "Telemetry: on ("+telemetry.ReasonEnabled+")\nYour answer: yes\n")
 	assert.Len(t, run(), 1)
