@@ -824,6 +824,18 @@ func (s *Server) HandleAdminAddMember(c *echo.Context) error {
 		return notFoundOr(c, err, "user")
 	}
 
+	// An administrator of the platform is held to the plan's editors as well, and
+	// gives the workspace another plan first.
+	workspace, err := s.AuthStore.GetWorkspace(ctx, wsID)
+	if err != nil {
+		return notFoundOr(c, err, "workspace")
+	}
+	release, err := s.takeSeats(ctx, wsID, workspace.Plan, func(st *staffing) { st.access.Members[req.UserID] = role })
+	if err != nil {
+		return seatsRefused(c, wsID, err)
+	}
+	defer release()
+
 	// Check if already a member — update role instead.
 	if existing, err := s.AuthStore.GetMembership(ctx, wsID, req.UserID); err == nil && existing != nil {
 		if existing.Role == role {

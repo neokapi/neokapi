@@ -38,7 +38,7 @@ func newKeyedProjectMembersTestServer(t *testing.T, key string) (*Server, string
 	user := &platauth.User{Email: "pm-admin@example.com", Name: "PM Admin"}
 	require.NoError(t, srv.AuthStore.CreateUser(ctx, user))
 
-	ws := &platauth.Workspace{Name: "PM WS", Slug: "pm-ws"}
+	ws := &platauth.Workspace{Name: "PM WS", Slug: "pm-ws", Plan: "team"}
 	require.NoError(t, srv.AuthStore.CreateWorkspace(ctx, ws))
 	require.NoError(t, srv.AuthStore.AddMember(ctx, ws.ID, user.ID, platauth.RoleOwner))
 	require.NoError(t, srv.AuthStore.SeedDefaultRoleTemplates(ctx, ws.ID))

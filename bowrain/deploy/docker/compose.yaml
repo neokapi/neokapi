@@ -116,6 +116,8 @@ services:
       # The links in emails start with it, and it sets which browser origins are allowed.
       BOWRAIN_APP_PUBLIC_URL: "${BOWRAIN_APP_PUBLIC_URL:?REQUIRED: the URL browsers use to reach Bowrain}"
       BOWRAIN_TRUSTED_PROXIES: ${BOWRAIN_TRUSTED_PROXIES:-}
+      # The plan of every workspace: enterprise, without limits, or free.
+      BOWRAIN_WORKSPACE_PLAN: ${BOWRAIN_WORKSPACE_PLAN:-enterprise}
       # The mail server. Without a host and a sender address, Bowrain sends no emails.
       BOWRAIN_SMTP_HOST: ${BOWRAIN_SMTP_HOST:-}
       BOWRAIN_SMTP_FROM: ${BOWRAIN_SMTP_FROM:-}

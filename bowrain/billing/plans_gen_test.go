@@ -8,24 +8,37 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// committedLandingCatalogPath is the plans.json the landing build imports,
-// relative to this package directory (bowrain/billing).
-const committedLandingCatalogPath = "../web/landing/src/generated/plans.json"
-
-// TestLandingPlanCatalogNoDrift verifies that the committed landing plan catalog
-// matches generated output byte for byte. Changes to allowances, limits or flags
-// must be followed by regeneration.
-func TestLandingPlanCatalogNoDrift(t *testing.T) {
+// The pricing pages show what plans.go states: the committed catalogs are the
+// bytes that the generator writes.
+func TestPlanCatalogNoDrift(t *testing.T) {
 	t.Parallel()
 
-	want, err := MarshalLandingPlanCatalog()
+	want, err := MarshalPlanCatalog()
 	require.NoError(t, err)
+	for _, path := range []string{
+		"../web/landing/src/generated/plans.json",
+		"../packages/app/src/generated/plans.json",
+	} {
+		got, err := os.ReadFile(path)
+		require.NoError(t, err, "run `go generate ./billing` in the bowrain module")
+		assert.Equal(t, string(want), string(got), "%s is stale: run `go generate ./billing` in the bowrain module", path)
+	}
+}
 
-	got, err := os.ReadFile(committedLandingCatalogPath)
-	require.NoError(t, err,
-		"read committed landing catalog; run `go generate ./...` in the bowrain module")
+// What a buyer pays and gets. A change of a price or of an amount of credits
+// needs a change here, because the pages, the provisioning in Stripe and the
+// estimate of a run follow it.
+func TestPlanCatalog_Prices(t *testing.T) {
+	t.Parallel()
 
-	assert.Equal(t, string(want), string(got),
-		"landing plan catalog is stale: run `go generate ./...` in the bowrain module to regenerate %s from plans.go",
-		committedLandingCatalogPath)
+	catalog := BuildPlanCatalog()
+	assert.Equal(t, CatalogPack{Credits: 500_000, PriceCents: 500}, catalog.CreditPack)
+	assert.Equal(t, 14, catalog.TrialDays)
+	assert.Equal(t, PlanTeam, catalog.TrialPlan)
+	prices := map[Plan]*int64{}
+	for _, p := range catalog.Plans {
+		prices[p.ID] = p.PriceCents
+	}
+	assert.Equal(t, map[Plan]*int64{PlanFree: new(int64(0)), PlanTeam: new(int64(2000)), PlanEnterprise: nil}, prices)
+	assert.InDelta(t, 10.0, CreditPackDollars(1_000_000), 0.0001)
 }

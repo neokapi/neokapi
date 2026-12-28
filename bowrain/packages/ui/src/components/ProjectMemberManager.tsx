@@ -17,11 +17,14 @@ import {
   incompleteAxes,
 } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Membership, ProjectMembership, RoleTemplate, Workspace } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { CoordinateLine } from "../context-hub/profiles/Coordinates";
 import { memberLabel } from "../hooks/useMembersApi";
+import { RoleItem, SeatNote } from "./billing/SeatChoice";
+import { editorSeatsKey, makesEditor, seatCost, useSeatPrice } from "./billing/seatPrice";
 import { SettingsSection } from "./SettingsSection";
 import { Users, UserPlus, Trash2, Pencil } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -30,14 +33,18 @@ interface ProjectMemberManagerProps {
   workspace: Workspace;
   projectId: string;
   projectLanguages: string[];
+  /** Opens the Billing page. Absent for a person who cannot buy a seat. */
+  onOpenBilling?: () => void;
 }
 
 export function ProjectMemberManager({
   workspace,
   projectId,
   projectLanguages,
+  onOpenBilling,
 }: ProjectMemberManagerProps) {
   const api = useApi();
+  const queryClient = useQueryClient();
   const [members, setMembers] = useState<ProjectMembership[]>([]);
   const [roleTemplates, setRoleTemplates] = useState<RoleTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,6 +84,9 @@ export function ProjectMemberManager({
     void loadRoleTemplates();
   }, [loadMembers, loadRoleTemplates]);
 
+  const seatsChanged = () =>
+    void queryClient.invalidateQueries({ queryKey: editorSeatsKey(workspace.slug) });
+
   const handleSave = async () => {
     if (!editingMember && !userId.trim()) return;
     if (!roleId) return;
@@ -115,6 +125,7 @@ export function ProjectMemberManager({
         setMembers((prev) => [added, ...prev]);
       }
       resetDialog();
+      seatsChanged();
     } catch (e: unknown) {
       setError({ title: "Couldn't save the member", cause: e });
     } finally {
@@ -126,6 +137,7 @@ export function ProjectMemberManager({
     try {
       await api.removeProjectMember(workspace.slug, projectId, memberId);
       setMembers((prev) => prev.filter((m) => m.user_id !== memberId));
+      seatsChanged();
     } catch (e: unknown) {
       setError({ title: "Couldn't remove the member", cause: e });
     }
@@ -184,6 +196,10 @@ export function ProjectMemberManager({
   };
 
   const canManage = workspace.role === "owner" || workspace.role === "admin";
+  const seats = useSeatPrice(canManage ? workspace.slug : "");
+  const role = roleTemplates.find((r) => r.id === roleId);
+  const costOf = (template: RoleTemplate) =>
+    makesEditor(template.permission_names) ? seatCost(seats, userId) : undefined;
 
   if (!canManage) return null;
 
@@ -339,16 +355,24 @@ export function ProjectMemberManager({
               <Label className="text-muted-foreground">Role</Label>
               <Select value={roleId} onValueChange={setRoleId}>
                 <SelectTrigger className="mt-1" data-testid="project-member-role-select">
-                  <SelectValue placeholder="Select a role" />
+                  <SelectValue placeholder="Select a role">
+                    {role && (role.display_name || role.name)}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {roleTemplates.map((tmpl) => (
-                    <SelectItem key={tmpl.id} value={tmpl.id}>
-                      {tmpl.display_name || tmpl.name}
-                    </SelectItem>
+                    <RoleItem
+                      key={tmpl.id}
+                      value={tmpl.id}
+                      label={tmpl.display_name || tmpl.name}
+                      cost={costOf(tmpl)}
+                    />
                   ))}
                 </SelectContent>
               </Select>
+              {makesEditor(role?.permission_names) && (
+                <SeatNote known={seats} userId={userId} onOpenBilling={onOpenBilling} />
+              )}
             </div>
             <div>
               <Label className="text-muted-foreground">Languages</Label>

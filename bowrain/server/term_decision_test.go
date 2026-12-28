@@ -266,7 +266,7 @@ var acmeRegion = platauth.CoordinateFilter{"brand": "acme"}
 // it or in one region.
 func (env *matrixEnv) manages(t *testing.T, user, projectID string, region platauth.CoordinateFilter) {
 	t.Helper()
-	setPlan(t, env.s, "test-ws", billing.PlanPro) // which rights in one region need
+	setPlan(t, env.s, "test-ws", billing.PlanTeam) // which rights in one region need
 	_ = env.s.AuthStore.RemoveProjectMember(t.Context(), projectID, user, nil, nil)
 	require.NoError(t, env.s.AuthStore.AddProjectMember(t.Context(), &platauth.ProjectMembership{
 		ProjectID: projectID, UserID: user, RoleID: roleIDNamed(t, env.s, "test-ws", "project-admin"), WorkspaceID: "test-ws", Coordinates: region,

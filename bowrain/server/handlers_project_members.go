@@ -15,12 +15,14 @@ import (
 )
 
 // addProjectCreatorMembership makes the user who created a project a member of
-// it, with a review-capable role. Without this, a wizard/API-created project has
-// zero project members, so governed review has no one to assign to and the
-// creator (typically the workspace owner) never sees pending review — the
-// onboarding gap this closes. An existing membership is left untouched. A
-// workspace with no review-capable role template is logged, and is no error:
-// trying again would not find one.
+// it, with a review-capable role, so that governed review has somebody to assign
+// to. An existing membership is left untouched. A workspace with no
+// review-capable role template is logged, and is no error: trying again would not
+// find one.
+//
+// That role makes its holder an editor. A person who has no free seat for it gets
+// the Developer role, which needs none: anybody may create a project, on every
+// plan.
 func (s *Server) addProjectCreatorMembership(ctx context.Context, workspaceID, projectID, userID string) error {
 	if s.AuthStore == nil || workspaceID == "" || projectID == "" || userID == "" {
 		return nil
@@ -37,6 +39,24 @@ func (s *Server) addProjectCreatorMembership(ctx context.Context, workspaceID, p
 			"project", projectID, "workspace", workspaceID)
 		return nil
 	}
+	workspace, err := s.AuthStore.GetWorkspace(ctx, workspaceID)
+	if err != nil {
+		return fmt.Errorf("project creator membership: read the workspace's plan: %w", err)
+	}
+	release, err := s.takeSeats(ctx, workspaceID, workspace.Plan, func(st *staffing) {
+		st.projects = append(st.projects, projectID)
+		st.access.SetProjectRole(projectID, userID, roleID)
+	})
+	switch {
+	case err == nil:
+		defer release()
+	case noFreeSeat(err):
+		if roleID, err = s.roleTemplateNamed(ctx, workspaceID, "developer"); err != nil || roleID == "" {
+			return err
+		}
+	default:
+		return fmt.Errorf("project creator membership: count the editors: %w", err)
+	}
 	pm := &platauth.ProjectMembership{
 		ProjectID:   projectID,
 		UserID:      userID,
@@ -51,6 +71,21 @@ func (s *Server) addProjectCreatorMembership(ctx context.Context, workspaceID, p
 		return fmt.Errorf("project creator membership: add %s to project %s: %w", userID, projectID, err)
 	}
 	return nil
+}
+
+// roleTemplateNamed returns the id of a workspace's role template, or "" for a
+// workspace without it.
+func (s *Server) roleTemplateNamed(ctx context.Context, workspaceID, name string) (string, error) {
+	templates, err := s.AuthStore.ListRoleTemplates(ctx, workspaceID)
+	if err != nil {
+		return "", fmt.Errorf("read the role templates: %w", err)
+	}
+	for _, rt := range templates {
+		if rt.Name == name {
+			return rt.ID, nil
+		}
+	}
+	return "", nil
 }
 
 // reviewCapableRoleTemplate resolves a workspace role template for a project
@@ -171,8 +206,9 @@ func (s *Server) HandleAddProjectMember(c *echo.Context) error {
 	if err := s.requireGrantWithinCaller(c, projectID, give); err != nil {
 		return err
 	}
-	// Members are free and uncapped; editors take seats.
-	release, err := s.guardCustodianSeat(c, req.RoleID, coords, req.UserID)
+	// Members are free. A role that changes the voice or the terms takes an
+	// editor's seat.
+	release, err := s.guardEditors(c, func(st *staffing) { st.access.SetProjectRole(projectID, req.UserID, req.RoleID) })
 	if err != nil {
 		return err
 	}
@@ -248,7 +284,7 @@ func (s *Server) HandleUpdateProjectMember(c *echo.Context) error {
 	if err := own.judge(give); err != nil {
 		return s.refuseGrant(c, err)
 	}
-	release, err := s.guardCustodianSeat(c, req.RoleID, coords, userID)
+	release, err := s.guardEditors(c, func(st *staffing) { st.access.SetProjectRole(projectID, userID, req.RoleID) })
 	if err != nil {
 		return err
 	}

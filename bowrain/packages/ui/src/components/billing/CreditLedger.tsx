@@ -1,5 +1,7 @@
 import type { CreditLedgerEntry } from "../../types/api";
+import { t } from "@neokapi/i18n-react/runtime";
 import { Button, cn } from "@neokapi/ui-primitives";
+import { isUnlimited } from "./format";
 
 /** The chip value that clears the operation filter. */
 export const ALL_OPERATIONS = "all";
@@ -37,7 +39,8 @@ const operationLabels: Record<string, string> = {
   grant: "Credit Grant",
   trial_grant: "Trial Credits",
   expire: "Expired",
-  plan_reset: "Weekly Reset",
+  plan_reset: "Monthly Reset",
+  seats: "Seats Added",
 };
 
 export function operationLabel(operation: string): string {
@@ -54,6 +57,7 @@ function formatDate(iso: string): string {
 }
 
 function formatAmount(n: number): string {
+  if (isUnlimited(n)) return t("Unlimited");
   const abs = Math.abs(n);
   if (abs >= 1_000_000) return `${(abs / 1_000_000).toFixed(1)}M`;
   if (abs >= 1_000) return `${(abs / 1_000).toFixed(1)}K`;
@@ -135,7 +139,7 @@ export function CreditLedger({
                       : "text-destructive dark:text-destructive",
                   )}
                 >
-                  {entry.amount > 0 ? "+" : "-"}
+                  {isUnlimited(entry.amount) ? "" : entry.amount > 0 ? "+" : "-"}
                   {formatAmount(entry.amount)}
                 </td>
                 <td className="py-2 pr-4 text-right font-mono text-xs text-muted-foreground">

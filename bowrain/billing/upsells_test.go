@@ -13,7 +13,7 @@ func TestUpsellOpportunity_ScoreRange(t *testing.T) {
 		CurrentPlan:   PlanFree,
 		Signal:        "credit_exhaustion",
 		Score:         90,
-		SuggestedPlan: PlanPro,
+		SuggestedPlan: PlanTeam,
 		DetectedAt:    time.Now().UTC(),
 	}
 	assert.GreaterOrEqual(t, opp.Score, 0)
@@ -26,11 +26,11 @@ func TestUpsellOpportunity_AllSignalTypes(t *testing.T) {
 		suggestedPlan Plan
 		score         int
 	}{
-		"credit_exhaustion": {PlanFree, PlanPro, 90},
-		"high_usage":        {PlanPro, PlanTeam, 70},
-		"dormant_paid":      {PlanPro, PlanPro, 50},
-		"feature_gate_hits": {PlanFree, PlanPro, 80},
-		"seat_pressure":     {PlanPro, PlanTeam, 75},
+		"credit_exhaustion": {PlanFree, PlanTeam, 90},
+		"high_usage":        {PlanTeam, PlanEnterprise, 70},
+		"dormant_paid":      {PlanTeam, PlanTeam, 50},
+		"feature_gate_hits": {PlanFree, PlanTeam, 80},
+		"seat_pressure":     {PlanFree, PlanTeam, 75},
 	}
 
 	for sig, tt := range signals {
@@ -56,8 +56,8 @@ func TestUpsellOpportunity_SuggestedPlanUpgrade(t *testing.T) {
 		currentPlan   Plan
 		suggestedPlan Plan
 	}{
-		{"free to pro", PlanFree, PlanPro},
-		{"pro to team", PlanPro, PlanTeam},
+		{"free to team", PlanFree, PlanTeam},
+		{"team to enterprise", PlanTeam, PlanEnterprise},
 		{"dormant keeps same", PlanTeam, PlanTeam},
 	}
 

@@ -64,6 +64,10 @@ func (m *mockBillingStore) UpsertSubscription(_ context.Context, sub *billing.Su
 	m.upsertedSub = sub
 	return nil
 }
+func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.Subscription) (bool, error) {
+	m.upsertedSub = sub
+	return true, nil
+}
 func (m *mockBillingStore) SetStripeCustomer(_ context.Context, _, customerID string) error {
 	m.stripeCustomer = customerID
 	return nil
@@ -107,6 +111,10 @@ func (m *mockBillingStore) GrantCredits(_ context.Context, _ string, amount int6
 	}
 	return nil
 }
+func (m *mockBillingStore) GrantSeatCredits(context.Context, string, int64, string) (bool, error) {
+	return false, nil
+}
+
 func (m *mockBillingStore) GrantPurchasedCredits(_ context.Context, _ string, amount int64, _ string) (bool, error) {
 	m.grantedAmount = amount
 	m.grantedSource = billing.SourcePurchased
@@ -224,19 +232,19 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 
 	t.Run("active paid plan gets the monthly plan allocation", func(t *testing.T) {
 		store := &mockBillingStore{
-			sub:            &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanPro, Status: "active"},
+			sub:            &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: "active"},
 			grantSetsAlloc: true,
 		}
-		run(store, "pro")
+		run(store, "team")
 		assert.Equal(t, billing.SourcePlan, store.grantedSource)
-		assert.Equal(t, int64(billing.ProMonthlyCredits), store.grantedAmount)
+		assert.Equal(t, int64(billing.TeamCreditsPerEditor), store.grantedAmount)
 	})
 
 	t.Run("trialing paid plan gets the trial grant, not the paid allowance", func(t *testing.T) {
 		store := &mockBillingStore{
-			sub: &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanPro, Status: "trialing"},
+			sub: &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: "trialing"},
 		}
-		run(store, "pro")
+		run(store, "team")
 		assert.Equal(t, billing.SourceTrial, store.grantedSource,
 			"a trialing subscription must not mint the paid monthly allocation")
 	})
@@ -245,13 +253,13 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		now := time.Now().UTC()
 		store := &mockBillingStore{
 			alloc: &billing.CreditAllocation{
-				CreditsTotal: billing.ProMonthlyCredits,
+				CreditsTotal: billing.TeamCreditsPerEditor,
 				PeriodStart:  billing.MonthStart(now),
 				PeriodEnd:    billing.MonthEnd(now),
 				Source:       billing.SourcePlan,
 			},
 		}
-		run(store, "pro")
+		run(store, "team")
 		assert.Empty(t, store.grantedSource, "an existing month allocation must not re-grant")
 	})
 }
@@ -295,7 +303,7 @@ func TestHandleGetBilling_WithSubscription(t *testing.T) {
 	store := &mockBillingStore{
 		sub: &billing.Subscription{
 			WorkspaceID: "ws-1",
-			Plan:        billing.PlanPro,
+			Plan:        billing.PlanTeam,
 			Status:      "active",
 		},
 		alloc: &billing.CreditAllocation{
@@ -320,7 +328,7 @@ func TestHandleGetBilling_WithSubscription(t *testing.T) {
 
 	var resp map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	assert.Equal(t, "pro", resp["plan"])
+	assert.Equal(t, "team", resp["plan"])
 	assert.Equal(t, float64(500000), resp["credits_total"])
 	assert.Equal(t, float64(123000), resp["credits_used"])
 	assert.Equal(t, float64(377000), resp["credits_remaining"])

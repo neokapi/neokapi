@@ -12,6 +12,11 @@ type BillingStore interface {
 	UpsertSubscription(ctx context.Context, sub *Subscription) error
 	ListSubscriptions(ctx context.Context, limit, offset int) ([]*Subscription, error)
 
+	// StartTrial creates the subscription of a trial, when the account userID had
+	// no trial before and the workspace has no subscription. started is false
+	// otherwise, and nothing changes then.
+	StartTrial(ctx context.Context, userID string, sub *Subscription) (started bool, err error)
+
 	// SetStripeCustomer stores the workspace's Stripe customer and leaves the
 	// rest of its subscription as it is.
 	SetStripeCustomer(ctx context.Context, workspaceID, customerID string) error
@@ -34,6 +39,12 @@ type BillingStore interface {
 	// caller can treat it as success without re-crediting. See the PgBillingStore
 	// implementation for why the webhook's marker-rollback makes this necessary.
 	GrantPurchasedCredits(ctx context.Context, workspaceID string, amount int64, referenceID string) (granted bool, err error)
+
+	// GrantSeatCredits adds the credits of the seats that an invoice paid for to
+	// this month's allowance, once for an invoice. granted is false for an invoice
+	// that added them before. The workspace has the allowance already
+	// (EnsureMonthlyAllocation).
+	GrantSeatCredits(ctx context.Context, workspaceID string, amount int64, invoiceID string) (granted bool, err error)
 
 	// GrantTrialCredits grants the workspace's one-time trial credits
 	// (source='trial', non-expiring). At most one grant per workspace, EVER —

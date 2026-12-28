@@ -240,23 +240,23 @@ func TestPgCredits_MonthlyAllocation_PaidPlanLifecycle(t *testing.T) {
 	const ws = "ws-paid"
 
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: ws, Plan: PlanPro, Status: "active", SeatCount: 1,
+		WorkspaceID: ws, Plan: PlanTeam, Status: "active", SeatCount: 1,
 		StripeCustomerID: "cus_paid", StripeSubscriptionID: "sub_paid",
 	}))
 
-	alloc, err := EnsureMonthlyAllocation(ctx, store, ws, PlanPro)
+	alloc, err := EnsureMonthlyAllocation(ctx, store, ws, PlanTeam)
 	require.NoError(t, err)
 	require.NotNil(t, alloc)
-	assert.Equal(t, int64(ProMonthlyCredits), alloc.CreditsTotal)
+	assert.Equal(t, int64(TeamCreditsPerEditor), alloc.CreditsTotal)
 	assert.Equal(t, MonthStart(time.Now().UTC()), alloc.PeriodStart.UTC())
 	assert.Equal(t, MonthEnd(time.Now().UTC()), alloc.PeriodEnd.UTC())
 
 	// Re-ensuring within the same month must not grant again or grow the total.
-	again, err := EnsureMonthlyAllocation(ctx, store, ws, PlanPro)
+	again, err := EnsureMonthlyAllocation(ctx, store, ws, PlanTeam)
 	require.NoError(t, err)
 	require.NotNil(t, again)
 	assert.Equal(t, alloc.ID, again.ID)
-	assert.Equal(t, int64(ProMonthlyCredits), again.CreditsTotal, "no double-grant within the month")
+	assert.Equal(t, int64(TeamCreditsPerEditor), again.CreditsTotal, "no double-grant within the month")
 	var planRows int
 	require.NoError(t, store.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM credit_allocations WHERE workspace_id = $1 AND source = 'plan'`, ws).Scan(&planRows))
@@ -264,23 +264,23 @@ func TestPgCredits_MonthlyAllocation_PaidPlanLifecycle(t *testing.T) {
 
 	// Drain the whole allowance, roll the month, and touch again: a fresh full
 	// allocation appears for the new month.
-	require.NoError(t, store.DeductCredits(ctx, ws, ProMonthlyCredits, "ai_translation", "job:0"))
+	require.NoError(t, store.DeductCredits(ctx, ws, TeamCreditsPerEditor, "ai_translation", "job:0"))
 	balance, err := store.CheckCredits(ctx, ws)
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), balance, "allowance fully drained")
 
 	agePlanAllocation(t, store, ws)
 
-	fresh, err := EnsureMonthlyAllocation(ctx, store, ws, PlanPro)
+	fresh, err := EnsureMonthlyAllocation(ctx, store, ws, PlanTeam)
 	require.NoError(t, err)
 	require.NotNil(t, fresh)
 	assert.NotEqual(t, alloc.ID, fresh.ID, "a new month means a new allocation row")
-	assert.Equal(t, int64(ProMonthlyCredits), fresh.CreditsTotal)
+	assert.Equal(t, int64(TeamCreditsPerEditor), fresh.CreditsTotal)
 	assert.Equal(t, int64(0), fresh.CreditsUsed)
 
 	balance, err = store.CheckCredits(ctx, ws)
 	require.NoError(t, err)
-	assert.Equal(t, int64(ProMonthlyCredits), balance, "the new month starts with the full allowance")
+	assert.Equal(t, int64(TeamCreditsPerEditor), balance, "the new month starts with the full allowance")
 }
 
 // TestPgCredits_MonthlyAllocation_ConcurrentEnsureNoDoubleGrant races two
@@ -293,12 +293,12 @@ func TestPgCredits_MonthlyAllocation_ConcurrentEnsureNoDoubleGrant(t *testing.T)
 	const ws = "ws-race"
 
 	// Both "requests" call GrantCredits directly, as Ensure does after a miss.
-	require.NoError(t, store.GrantCredits(ctx, ws, ProMonthlyCredits, SourcePlan))
-	require.NoError(t, store.GrantCredits(ctx, ws, ProMonthlyCredits, SourcePlan))
+	require.NoError(t, store.GrantCredits(ctx, ws, TeamCreditsPerEditor, SourcePlan))
+	require.NoError(t, store.GrantCredits(ctx, ws, TeamCreditsPerEditor, SourcePlan))
 
 	alloc, err := store.GetCurrentAllocation(ctx, ws)
 	require.NoError(t, err)
-	assert.Equal(t, int64(ProMonthlyCredits), alloc.CreditsTotal,
+	assert.Equal(t, int64(TeamCreditsPerEditor), alloc.CreditsTotal,
 		"two racing plan grants must dedupe on the month key, not stack")
 
 	// And only one grant ledger entry was written.
@@ -331,9 +331,9 @@ func TestPgCredits_MonthlyAllocation_SkipsFreeAndTrialing(t *testing.T) {
 		`SELECT COUNT(*) FROM credit_allocations WHERE workspace_id = 'ws-free'`).Scan(&rows))
 	assert.Equal(t, 0, rows)
 
-	// Trialing Pro: plan cache says pro, but the subscription is not paid yet.
-	SetupTrial(ctx, store, "ws-trialing")
-	alloc, err = EnsureMonthlyAllocation(ctx, store, "ws-trialing", PlanPro)
+	// A trial of Team: the workspace is on Team, and nobody has paid for it yet.
+	startTrial(t, store, "ws-trialing")
+	alloc, err = EnsureMonthlyAllocation(ctx, store, "ws-trialing", PlanTeam)
 	require.NoError(t, err)
 	assert.Nil(t, alloc, "a trialing subscription must not receive the paid monthly allowance")
 	require.NoError(t, store.db.QueryRowContext(ctx,
@@ -342,13 +342,13 @@ func TestPgCredits_MonthlyAllocation_SkipsFreeAndTrialing(t *testing.T) {
 
 	// Once converted (what the checkout webhook writes), the allowance starts.
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-		WorkspaceID: "ws-trialing", Plan: PlanPro, Status: "active", SeatCount: 1,
+		WorkspaceID: "ws-trialing", Plan: PlanTeam, Status: "active", SeatCount: 1,
 		StripeCustomerID: "cus_1", StripeSubscriptionID: "sub_1",
 	}))
-	alloc, err = EnsureMonthlyAllocation(ctx, store, "ws-trialing", PlanPro)
+	alloc, err = EnsureMonthlyAllocation(ctx, store, "ws-trialing", PlanTeam)
 	require.NoError(t, err)
 	require.NotNil(t, alloc)
-	assert.Equal(t, int64(ProMonthlyCredits), alloc.CreditsTotal)
+	assert.Equal(t, int64(TeamCreditsPerEditor), alloc.CreditsTotal)
 }
 
 // TestPgCredits_PurchasedGrantsAccumulate verifies repeated pack purchases

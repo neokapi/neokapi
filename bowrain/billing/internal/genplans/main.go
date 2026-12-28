@@ -1,8 +1,5 @@
-// Command genplans writes the landing-page plan catalog (the Go-sourced plan
-// FACTS) to a committed JSON file. It is invoked only by `go generate ./...` via
-// the directive in billing/gen.go — never as a runtime subcommand. The bytes it
-// writes are exactly what billing.MarshalLandingPlanCatalog produces, which the
-// drift test in the billing package guards against staleness.
+// Command genplans writes the plan catalog of the pricing pages to a committed
+// JSON file. `go generate ./billing` runs it, by the directives in billing/gen.go.
 package main
 
 import (
@@ -21,7 +18,7 @@ func main() {
 		log.Fatal("genplans: -out is required")
 	}
 
-	data, err := billing.MarshalLandingPlanCatalog()
+	data, err := billing.MarshalPlanCatalog()
 	if err != nil {
 		log.Fatalf("genplans: marshal catalog: %v", err)
 	}

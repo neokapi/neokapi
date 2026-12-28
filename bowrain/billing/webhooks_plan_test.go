@@ -37,9 +37,9 @@ func TestCheckoutCompleted_TeamPurchaseLandsOnTeam(t *testing.T) {
 	assert.Equal(t, 5, store.upsertedSubs[0].SeatCount)
 }
 
-// An absent or junk plan in the metadata falls back to Pro — the cheapest paid
-// plan — so a malformed event can never hand out a richer plan than was paid for.
-func TestCheckoutCompleted_PlanFallsBackToPro(t *testing.T) {
+// An absent or junk plan in the metadata falls back to Team, the plan with a
+// price, so a malformed event can never hand out Enterprise.
+func TestCheckoutCompleted_PlanFallsBackToTeam(t *testing.T) {
 	for _, md := range []map[string]string{
 		{"workspace_id": "ws-1"},
 		{"workspace_id": "ws-1", "plan": ""},
@@ -62,7 +62,7 @@ func TestCheckoutCompleted_PlanFallsBackToPro(t *testing.T) {
 		}))
 
 		require.Len(t, store.upsertedSubs, 1)
-		assert.Equal(t, PlanPro, store.upsertedSubs[0].Plan, "metadata %v", md)
+		assert.Equal(t, PlanTeam, store.upsertedSubs[0].Plan, "metadata %v", md)
 		assert.Equal(t, 1, store.upsertedSubs[0].SeatCount, "metadata %v", md)
 	}
 }
@@ -76,7 +76,7 @@ func TestCheckoutCompleted_NilCustomerAndSubscription_NoPanic(t *testing.T) {
 
 	raw, err := json.Marshal(stripe.CheckoutSession{
 		// Customer and Subscription intentionally nil.
-		Metadata: map[string]string{"workspace_id": "ws-1", "plan": "pro"},
+		Metadata: map[string]string{"workspace_id": "ws-1", "plan": "team"},
 	})
 	require.NoError(t, err)
 
@@ -88,7 +88,7 @@ func TestCheckoutCompleted_NilCustomerAndSubscription_NoPanic(t *testing.T) {
 	})
 
 	require.Len(t, store.upsertedSubs, 1)
-	assert.Equal(t, PlanPro, store.upsertedSubs[0].Plan)
+	assert.Equal(t, PlanTeam, store.upsertedSubs[0].Plan)
 	assert.Equal(t, "cus_test", store.upsertedSubs[0].StripeCustomerID, "the customer the workspace has stays")
 	assert.Empty(t, store.upsertedSubs[0].StripeSubscriptionID)
 }
@@ -125,9 +125,7 @@ func TestDispatch_SubscriptionCreatedIsHandled(t *testing.T) {
 	assert.Equal(t, 3, store.upsertedSubs[0].SeatCount)
 }
 
-// The credit pack grants exactly what the pricing page sells. The code granted
-// 500K for a $5 pack advertised as 200K — a 2.5x giveaway that also priced the
-// pack below the plan credits it is supposed to top up.
+// The credit pack grants what the pricing page sells.
 func TestCheckoutCompleted_CreditPackGrantsAdvertisedAmount(t *testing.T) {
 	store := &recordingStore{}
 	handler := NewWebhookHandler(store, "whsec_test")
@@ -144,7 +142,7 @@ func TestCheckoutCompleted_CreditPackGrantsAdvertisedAmount(t *testing.T) {
 	}))
 
 	assert.Equal(t, int64(CreditPackCredits), store.grantedCredits)
-	assert.Equal(t, int64(200_000), store.grantedCredits, "the pack the pricing page sells is 200K for $5")
+	assert.Equal(t, int64(500_000), store.grantedCredits)
 	assert.Empty(t, store.upsertedSubs, "a credit pack must not touch the subscription")
 }
 
@@ -171,16 +169,20 @@ func TestDescribePlan(t *testing.T) {
 	team := DescribePlan(PlanTeam, true, false)
 	assert.Equal(t, PlanTeam, team.ID)
 	assert.Equal(t, "Team", team.Name)
-	assert.Equal(t, int64(TeamMonthlyCredits), team.MonthlyCredits)
+	assert.Equal(t, int64(TeamCreditsPerEditor), team.MonthlyCredits)
 	assert.True(t, team.PerSeat)
 	assert.True(t, team.Purchasable)
 
-	pro := DescribePlan(PlanPro, false, true)
-	assert.False(t, pro.PerSeat, "Pro is a flat plan, not per-seat")
-	assert.False(t, pro.Purchasable, "an unconfigured price means not purchasable")
-	assert.True(t, pro.Current)
+	assert.Equal(t, -1, team.MaxEditors, "an owner buys as many seats as they want")
+	assert.Equal(t, 1, team.MinSeats)
+
+	unsold := DescribePlan(PlanTeam, false, true)
+	assert.False(t, unsold.Purchasable, "an unconfigured price means not purchasable")
+	assert.True(t, unsold.Current)
 
 	free := DescribePlan(PlanFree, false, false)
+	assert.False(t, free.PerSeat)
+	assert.Equal(t, 1, free.MaxEditors)
 	assert.Equal(t, int64(0), free.MonthlyCredits, "Free has no recurring allowance — its credits are the one-time trial grant")
 
 	ent := DescribePlan(PlanEnterprise, false, false)

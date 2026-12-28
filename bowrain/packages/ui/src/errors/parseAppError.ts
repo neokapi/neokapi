@@ -120,17 +120,21 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
     // no paid plan lists a project count.
     hint: t("Create a new workspace, choose another, or get in touch."),
   }),
-  custodian_limit_reached: (obj) => ({
-    title: custodianLimitTitle(obj),
+  editor_limit_reached: () => ({
+    title: t("On this plan, only the owner changes the voice and the terms"),
     hint: t(
-      "A custodian governs a brand, product or channel. Every other member is free: add them without a custodian's region, or upgrade for another custodian.",
+      "This role does both. The Team plan has a seat for each editor. Without it, give the person the role Member in the workspace or Developer in a project.",
     ),
   }),
-  custodian_seats_reached: (obj) => ({
-    title: custodianSeatsTitle(obj),
+  editor_seats_reached: (obj) => ({
+    title: editorSeatsTitle(obj),
     hint: t(
-      "The workspace owner can add a seat: open Billing in the workspace settings and choose Manage Subscription. Every member who is not a custodian is free.",
+      "The owner can add a seat on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
     ),
+  }),
+  only_owner_edits: () => ({
+    title: t("On this plan, only the owner changes the voice and the terms"),
+    hint: t("The Team plan has a seat for each editor."),
   }),
   upgrade_required: (obj) => ({
     title: t("This feature is not included in the workspace's current plan"),
@@ -175,12 +179,12 @@ function bothChangedError(both: BothChanged, err: ApiError): AppError {
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
   const resetsAt = typeof obj.resets_at === "string" ? formatResetDay(obj.resets_at) : undefined;
   return {
-    title: t("This workspace has used its weekly credits"),
+    title: t("This workspace has used its AI credits"),
     hint: resetsAt
-      ? t("Credits reset on {day}. Upgrade the plan for a higher weekly allowance.", {
+      ? t("The next credits come on {day}. The owner can get more on the Billing page.", {
           day: resetsAt,
         })
-      : t("Upgrade the plan for a higher weekly allowance, or wait for the weekly reset."),
+      : t("The owner can get more on the Billing page."),
   };
 }
 
@@ -200,20 +204,11 @@ function projectLimitTitle(obj: Record<string, unknown>): string {
   );
 }
 
-function custodianLimitTitle(obj: Record<string, unknown>): string {
-  const counts = limitCounts(obj);
-  if (!counts) return t("This workspace has reached its plan's custodian limit");
-  return t(
-    "{limit, plural, one {This workspace's plan allows # custodian, and this would make {current}} other {This workspace's plan allows # custodians, and this would make {current}}}",
-    counts,
-  );
-}
-
-function custodianSeatsTitle(obj: Record<string, unknown>): string {
+function editorSeatsTitle(obj: Record<string, unknown>): string {
   const counts = limitCounts({ limit: obj.paid, current: obj.current });
-  if (!counts) return t("This workspace has no free custodian seat");
+  if (!counts) return t("This workspace has no free editor seat");
   return t(
-    "{limit, plural, one {This workspace pays for # custodian seat, and this change needs {current}} other {This workspace pays for # custodian seats, and this change needs {current}}}",
+    "{limit, plural, one {This workspace pays for # editor seat, and this change needs {current}} other {This workspace pays for # editor seats, and this change needs {current}}}",
     counts,
   );
 }

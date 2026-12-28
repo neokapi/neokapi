@@ -7,71 +7,77 @@ import (
 	"time"
 )
 
-// DefaultTrialDays is the default Pro trial period for new workspaces.
+// DefaultTrialPlan is the plan whose features a workspace has during its trial.
+const DefaultTrialPlan = PlanTeam
+
+// DefaultTrialDays is the length of a trial.
 const DefaultTrialDays = 14
 
-// SetupTrial sets up a 14-day Pro trial for a new workspace, using the product
-// defaults (PlanPro, DefaultTrialDays). See SetupTrialWith for the config-driven
-// variant (ctrl-managed new-workspace plan/trial defaults).
-func SetupTrial(ctx context.Context, store BillingStore, workspaceID string, syncer ...WorkspacePlanSyncer) {
-	SetupTrialWith(ctx, store, workspaceID, PlanPro, DefaultTrialDays, syncer...)
+// Trial is the plan and the length of a trial. An administrator of the platform
+// sets both in ctrl (platformconfig DefaultPlan and TrialDays).
+type Trial struct {
+	Plan Plan
+	Days int
 }
 
-// SetupTrialWith sets up a trial for a new workspace on the given plan and
-// duration. This is the config-driven entry point: callers pass the instance's
-// ctrl-managed new-workspace defaults (platformconfig DefaultPlan / TrialDays) so
-// an admin can change the plan and trial length without a redeploy. An invalid
-// plan falls back to PlanPro and a non-positive trialDays to DefaultTrialDays, so
-// a misconfigured value never breaks signup.
-//
-// The trial is local and card-free: no Stripe subscription exists for it, so
-// nothing in Stripe ends it. Its whole lifecycle is the trial_ends_at deadline
-// written here and the TrialSweeper that enforces it. (A Stripe-side trial via
-// CheckoutOptions.TrialDays would mean collecting a card at signup, which is the
-// wrong trade for a self-serve launch — see AD-018.)
-//
-// The trial grants the plan's FEATURES, not its monthly credit allowance: the
-// `trialing` status makes EnsureMonthlyAllocation skip the paid plan grant, and
-// the workspace's AI credits during (and after) the trial are its one-time
-// trial grant (EnsureTrialGrant, made at workspace creation). This is what
-// bounds per-signup cost exposure to FreeTrialGrantCredits.
-//
-// If a WorkspacePlanSyncer is provided, the workspace's cached plan field
-// is updated to match the trial plan.
-func SetupTrialWith(ctx context.Context, store BillingStore, workspaceID string, plan Plan, trialDays int, syncer ...WorkspacePlanSyncer) {
-	if store == nil {
-		return
+// NewTrial returns the trial of the two settings. A value that cannot be used is
+// replaced with the default, so a wrong setting does not stop a sign-up.
+func NewTrial(plan string, days int) Trial {
+	trial := Trial{Plan: Plan(plan), Days: days}
+	if !ValidPlans[trial.Plan] {
+		trial.Plan = DefaultTrialPlan
 	}
-	if !ValidPlans[plan] {
-		plan = PlanPro
+	if trial.Days <= 0 {
+		trial.Days = DefaultTrialDays
 	}
-	if trialDays <= 0 {
-		trialDays = DefaultTrialDays
-	}
+	return trial
+}
 
-	trialEnds := time.Now().UTC().AddDate(0, 0, trialDays)
-	sub := &Subscription{
+// StartTrial starts the trial of a workspace that an account has just created,
+// and returns whether it did. An account has one trial, in the first workspace
+// that it creates. Every other workspace starts on Free, also when the first one
+// no longer exists.
+//
+// The trial needs no card and is not in Stripe. It ends at trial_ends_at, when the
+// TrialSweeper moves the workspace to Free.
+//
+// The trial gives the features of the plan and not its monthly credits:
+// EnsureMonthlyAllocation skips a workspace with the status `trialing`. The
+// credits of the workspace are its one-time grant (EnsureTrialGrant), so a sign-up
+// costs at most FreeTrialGrantCredits.
+//
+// syncer writes the plan to the workspace. A failure is logged, and the workspace
+// is then on Free.
+func StartTrial(ctx context.Context, store BillingStore, userID, workspaceID string, trial Trial, syncer WorkspacePlanSyncer) bool {
+	if store == nil || userID == "" {
+		return false
+	}
+	ends := time.Now().UTC().AddDate(0, 0, trial.Days)
+	started, err := store.StartTrial(ctx, userID, &Subscription{
 		WorkspaceID: workspaceID,
-		Plan:        plan,
+		Plan:        trial.Plan,
 		Status:      "trialing",
 		SeatCount:   1,
-		TrialEndsAt: &trialEnds,
+		TrialEndsAt: &ends,
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "billing: start the trial of a workspace", "id", workspaceID, "error", err)
+		return false
 	}
-	if err := store.UpsertSubscription(ctx, sub); err != nil {
-		slog.Info("billing: failed to set up trial for workspace", "id", workspaceID, "error", err)
-		return
+	if !started {
+		return false
 	}
 
-	// Sync the plan to the workspace record so seat/project limits are correct.
-	if len(syncer) > 0 && syncer[0] != nil {
-		if err := syncer[0].SyncWorkspacePlan(ctx, workspaceID, string(plan), ""); err != nil {
-			slog.Info("billing: failed to sync trial plan for workspace", "id", workspaceID, "error", err)
+	// The limits of the workspace are read from its own plan.
+	if syncer != nil {
+		if err := syncer.SyncWorkspacePlan(ctx, workspaceID, string(trial.Plan), ""); err != nil {
+			slog.ErrorContext(ctx, "billing: write the plan of a trial to its workspace", "id", workspaceID, "error", err)
 		}
 	}
-
 	_ = store.RecordBillingEvent(ctx, &BillingEvent{
 		WorkspaceID: workspaceID,
 		EventType:   "trial_started",
-		Detail:      fmt.Sprintf("%d-day %s trial activated", trialDays, plan),
+		Detail:      fmt.Sprintf("%d-day %s trial activated", trial.Days, trial.Plan),
 	})
+	return true
 }

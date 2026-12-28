@@ -17,7 +17,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 )
 
-// fixture is a workspace on a real auth store with a translator ("tr"), a
+// fixture is a workspace on Team on a real auth store with a translator ("tr"), a
 // translator who administers project "p-a" ("pm"), and a workspace admin.
 type fixture struct {
 	store *auth.PostgresAuthStore
@@ -34,7 +34,7 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 
-	ws := &platauth.Workspace{Name: "Harbour", Slug: "harbour"}
+	ws := &platauth.Workspace{Name: "Harbour", Slug: "harbour", Plan: "team"}
 	require.NoError(t, store.CreateWorkspace(ctx, ws))
 	require.NoError(t, store.SeedDefaultRoleTemplates(ctx, ws.ID))
 	f := &fixture{store: store, ws: ws.ID, users: map[string]string{}}
@@ -101,7 +101,7 @@ func TestInProjects(t *testing.T) {
 		ProjectID: "p-b", UserID: f.users["pm"], RoleID: templates[admin].ID, WorkspaceID: f.ws, Coordinates: acme,
 	}))
 	at := func(projectID string) (principal.Principal, error) {
-		return f.r.Resolve(t.Context(), principal.Request{UserID: f.users["pm"], WorkspaceID: f.ws, ProjectID: projectID, Plan: "pro"})
+		return f.r.Resolve(t.Context(), principal.Request{UserID: f.users["pm"], WorkspaceID: f.ws, ProjectID: projectID, Plan: "team"})
 	}
 	own, err := at("p-a")
 	require.NoError(t, err)

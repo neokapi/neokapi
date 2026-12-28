@@ -2,7 +2,9 @@ package billing
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 )
@@ -10,9 +12,10 @@ import (
 // Credit allocation sources. Credits are the single user-facing ledger (Epic
 // 004). A workspace draws from three buckets:
 //
-//   - SourcePlan: the monthly plan allowance for PAID plans (see
-//     MonthlyCredits). Scoped to the current calendar month; unspent plan
-//     credits expire at month rollover. Free has no recurring allowance.
+//   - SourcePlan: the monthly allowance of a paid plan (MonthlyAllowance), and
+//     the credits of the seats added during the month. Scoped to the current
+//     calendar month; unspent plan credits expire at month rollover. Free has no
+//     recurring allowance.
 //   - SourceTrial: the one-time trial grant every workspace receives at
 //     creation (FreeTrialGrantCredits). Non-expiring, granted exactly once per
 //     workspace, ever — it is what bounds free-tier cost exposure now that the
@@ -84,11 +87,9 @@ func MonthEnd(t time.Time) time.Time {
 //     tier's credits are the one-time trial grant (EnsureTrialGrant), not a
 //     recurring allocation.
 //   - Workspaces whose subscription is still `trialing`. The local card-free
-//     trial grants Pro *features*, not the Pro monthly credit allowance —
-//     otherwise every signup would mint a paid-size allocation and the
-//     founder's cost exposure would not be bounded to trial grants. The paid
-//     allowance starts with the first non-trialing month touch after
-//     conversion.
+//     trial has the features of its plan and not the monthly allowance, so a new
+//     workspace costs at most one trial grant. The allowance starts when the plan
+//     is paid.
 //
 // Transition note (weekly → monthly): rows from the weekly era are keyed on
 // their old week bounds, so they simply age out — a paid workspace mid-week at
@@ -101,17 +102,25 @@ func EnsureMonthlyAllocation(ctx context.Context, store BillingStore, workspaceI
 		return alloc, nil
 	}
 
-	credits := CreditsForPlan(plan)
-	if credits == 0 {
+	if CreditsForPlan(plan) == 0 {
 		return nil, nil
 	}
+	seats := MinSeats
+	sub, err := store.GetSubscription(ctx, workspaceID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		// The allowance is for the paid seats, so the next request tries again.
+		return nil, fmt.Errorf("read the workspace's subscription: %w", err)
+	}
+	if err == nil && sub != nil {
+		if sub.Status == "trialing" {
+			return nil, nil
+		}
+		seats = sub.SeatCount
+	}
+	credits := MonthlyAllowance(plan, seats)
 	if credits < 0 {
 		// Unlimited plans get a very large allocation for tracking purposes.
 		credits = int64(1<<62 - 1)
-	}
-
-	if sub, err := store.GetSubscription(ctx, workspaceID); err == nil && sub != nil && sub.Status == "trialing" {
-		return nil, nil
 	}
 
 	if err := store.GrantCredits(ctx, workspaceID, credits, SourcePlan); err != nil {

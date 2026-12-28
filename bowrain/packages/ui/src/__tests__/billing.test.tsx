@@ -51,7 +51,6 @@ describe("UsageBar", () => {
 describe("SubscriptionBadge", () => {
   it.each<[BillingPlan, string]>([
     ["free", "Free"],
-    ["pro", "Pro"],
     ["team", "Team"],
     ["enterprise", "Enterprise"],
   ])("renders plan label for %s", (plan, label) => {
@@ -67,13 +66,13 @@ describe("SubscriptionBadge", () => {
     ["past_due", "Past Due"],
     ["canceled", "Canceled"],
   ])("renders status label '%s' when provided", (status, label) => {
-    render(<SubscriptionBadge plan="pro" status={status} />);
+    render(<SubscriptionBadge plan="team" status={status} />);
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
   it("hides status when not provided", () => {
-    render(<SubscriptionBadge plan="pro" />);
-    expect(screen.getByText("Pro")).toBeInTheDocument();
+    render(<SubscriptionBadge plan="team" />);
+    expect(screen.getByText("Team")).toBeInTheDocument();
     expect(screen.queryByText("Active")).not.toBeInTheDocument();
     expect(screen.queryByText("Trial")).not.toBeInTheDocument();
     expect(screen.queryByText("Past Due")).not.toBeInTheDocument();
@@ -112,6 +111,17 @@ describe("CreditLedger", () => {
     expect(screen.getByText("Balance")).toBeInTheDocument();
   });
 
+  it("shows the grant of a plan without a limit as unlimited", () => {
+    const grant = 2 ** 62;
+    render(
+      <CreditLedger
+        entries={[makeEntry({ operation: "plan_grant", amount: grant, balanceAfter: grant })]}
+      />,
+    );
+    expect(screen.getAllByText("Unlimited")).toHaveLength(2);
+    expect(screen.queryByText(/4611686/)).toBeNull();
+  });
+
   it("offers every operation the window charged, not only those on the page", () => {
     render(
       <CreditLedger
@@ -122,7 +132,7 @@ describe("CreditLedger", () => {
     );
     // Chips come from the server's whole-window totals; the page holds one row.
     expect(screen.getByRole("button", { name: "Automation Run" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Weekly Reset" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Monthly Reset" })).toBeInTheDocument();
     expect(screen.getAllByText("AI Translation")).toHaveLength(2);
   });
 
@@ -244,37 +254,34 @@ describe("PlanComparisonTable", () => {
   const features: ComparisonFeature[] = [
     {
       label: "Weekly credits",
-      values: { free: "10K", pro: "500K", team: "2M", enterprise: "Custom" },
+      values: { free: "10K", team: "2M", enterprise: "Custom" },
     },
     {
       label: "Git connectors",
-      values: { free: false, pro: true, team: true, enterprise: true },
+      values: { free: false, team: true, enterprise: true },
     },
   ];
 
   it("renders all plan columns", () => {
     render(<PlanComparisonTable features={features} />);
     expect(screen.getByText("Free")).toBeInTheDocument();
-    expect(screen.getByText("Pro")).toBeInTheDocument();
     expect(screen.getByText("Team")).toBeInTheDocument();
     expect(screen.getByText("Enterprise")).toBeInTheDocument();
   });
 
   it("marks recommended plan", () => {
-    render(<PlanComparisonTable features={features} recommendedPlan="team" />);
-    expect(screen.getByText("Recommended")).toBeInTheDocument();
+    render(<PlanComparisonTable features={features} recommendedPlan="enterprise" />);
+    expect(screen.getByText("Recommended").closest("th")).toHaveTextContent("Enterprise");
   });
 
-  it("defaults recommended plan to pro", () => {
+  it("recommends Team by default", () => {
     render(<PlanComparisonTable features={features} />);
-    // "Recommended" text should appear under the Pro column header
-    expect(screen.getByText("Recommended")).toBeInTheDocument();
+    expect(screen.getByText("Recommended").closest("th")).toHaveTextContent("Team");
   });
 
   it("renders string values as text", () => {
     render(<PlanComparisonTable features={features} />);
     expect(screen.getByText("10K")).toBeInTheDocument();
-    expect(screen.getByText("500K")).toBeInTheDocument();
     expect(screen.getByText("2M")).toBeInTheDocument();
     expect(screen.getByText("Custom")).toBeInTheDocument();
   });
@@ -298,15 +305,15 @@ describe("PlanCard", () => {
   it("renders plan name, price, and credits", () => {
     render(
       <PlanCard
-        plan="pro"
-        name="Pro"
+        plan="team"
+        name="Team"
         price="$49"
         period="month"
         credits="2M monthly credits"
         features={defaultFeatures}
       />,
     );
-    expect(screen.getByText("Pro")).toBeInTheDocument();
+    expect(screen.getByText("Team")).toBeInTheDocument();
     expect(screen.getByText("$49")).toBeInTheDocument();
     expect(screen.getByText("/month")).toBeInTheDocument();
     expect(screen.getByText("2M monthly credits")).toBeInTheDocument();
@@ -314,7 +321,7 @@ describe("PlanCard", () => {
 
   it("renders feature list", () => {
     render(
-      <PlanCard plan="pro" name="Pro" price="$49" credits="500K" features={defaultFeatures} />,
+      <PlanCard plan="team" name="Team" price="$49" credits="500K" features={defaultFeatures} />,
     );
     expect(screen.getByText("API access")).toBeInTheDocument();
     expect(screen.getByText("SSO")).toBeInTheDocument();
@@ -323,8 +330,8 @@ describe("PlanCard", () => {
   it("shows Recommended badge when recommended=true", () => {
     render(
       <PlanCard
-        plan="pro"
-        name="Pro"
+        plan="team"
+        name="Team"
         price="$49"
         credits="500K"
         features={defaultFeatures}
@@ -336,30 +343,30 @@ describe("PlanCard", () => {
 
   it("does not show Recommended badge when recommended=false", () => {
     render(
-      <PlanCard plan="pro" name="Pro" price="$49" credits="500K" features={defaultFeatures} />,
+      <PlanCard plan="team" name="Team" price="$49" credits="500K" features={defaultFeatures} />,
     );
     expect(screen.queryByText("Recommended")).not.toBeInTheDocument();
   });
 
-  it("button shows 'Current Plan' and is disabled when current=true", () => {
+  it("button shows 'Current plan' and is disabled when current=true", () => {
     render(
       <PlanCard
-        plan="pro"
-        name="Pro"
+        plan="team"
+        name="Team"
         price="$49"
         credits="500K"
         features={defaultFeatures}
         current
       />,
     );
-    const button = screen.getByRole("button", { name: "Current Plan" });
+    const button = screen.getByRole("button", { name: "Current plan" });
     expect(button).toBeInTheDocument();
     expect(button).toBeDisabled();
   });
 
   it("button shows default 'Select' label when not current", () => {
     render(
-      <PlanCard plan="pro" name="Pro" price="$49" credits="500K" features={defaultFeatures} />,
+      <PlanCard plan="team" name="Team" price="$49" credits="500K" features={defaultFeatures} />,
     );
     expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
   });
@@ -367,8 +374,8 @@ describe("PlanCard", () => {
   it("button shows custom ctaLabel", () => {
     render(
       <PlanCard
-        plan="pro"
-        name="Pro"
+        plan="team"
+        name="Team"
         price="$49"
         credits="500K"
         features={defaultFeatures}
@@ -383,8 +390,8 @@ describe("PlanCard", () => {
     const handleSelect = vi.fn();
     render(
       <PlanCard
-        plan="pro"
-        name="Pro"
+        plan="team"
+        name="Team"
         price="$49"
         credits="500K"
         features={defaultFeatures}
@@ -400,8 +407,8 @@ describe("PlanCard", () => {
     const handleSelect = vi.fn();
     render(
       <PlanCard
-        plan="pro"
-        name="Pro"
+        plan="team"
+        name="Team"
         price="$49"
         credits="500K"
         features={defaultFeatures}
@@ -409,15 +416,15 @@ describe("PlanCard", () => {
         onSelect={handleSelect}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Current Plan" }));
+    await user.click(screen.getByRole("button", { name: "Current plan" }));
     expect(handleSelect).not.toHaveBeenCalled();
   });
 
   it("renders description when provided", () => {
     render(
       <PlanCard
-        plan="pro"
-        name="Pro"
+        plan="team"
+        name="Team"
         price="$49"
         credits="500K"
         features={defaultFeatures}

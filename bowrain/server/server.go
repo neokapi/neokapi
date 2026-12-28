@@ -426,9 +426,9 @@ type Server struct {
 	// settling holds the projects a settle pass runs for on this instance.
 	settling sync.Map // map[string]struct{}
 
-	// custodyLocks has a lock per workspace for a change of its custodians, and
-	// the places for the database connections of those locks.
-	custodyLocks storage.KeyLocks
+	// seatLocks has a lock per workspace for a change of its editors, and the
+	// places for the database connections of those locks.
+	seatLocks storage.KeyLocks
 
 	// planSnapshots keeps the review plan's snapshots fresh; nil when the
 	// content store keeps none, and the plan then counts on each request.
@@ -517,7 +517,7 @@ func platformConfigDefaults(cfg Config) platformconfig.Defaults {
 		AIDefaultModel: cfg.PlatformModel,
 		AIBaseURL:      cfg.PlatformBaseURL,
 		SignupsOpen:    true, // signups open unless an admin closes them
-		DefaultPlan:    string(billing.PlanPro),
+		DefaultPlan:    string(billing.DefaultTrialPlan),
 		TrialDays:      billing.DefaultTrialDays,
 	}
 }
@@ -761,6 +761,9 @@ func NewServer(cfg Config) *Server {
 			s.KnowledgeStore = pg.Knowledge
 			s.GraphStore = pg.GraphStore
 			s.BillingStore = pg.Billing
+			if err := s.applyWorkspacePlan(); err != nil {
+				s.startupErr = err
+			}
 			s.PlatformConfig = platformconfig.NewService(pg.PlatformConfig, platformConfigDefaults(cfg))
 			if cfg.JWTSecret != "" {
 				s.AuthStore = pg.Auth
@@ -831,6 +834,7 @@ func NewServer(cfg Config) *Server {
 			s.Services = service.NewServices(s.ContentStore, connReg, formatReg, toolReg)
 			if s.AuthStore != nil && cfg.JWTSecret != "" {
 				s.Services.Auth = service.NewAuthService(s.AuthStore, cfg.JWTSecret)
+				s.Services.Auth.SetAdmission(s.admitMember)
 			}
 		}
 	}
@@ -1084,9 +1088,12 @@ func NewServer(cfg Config) *Server {
 	// Initialize Stripe client (Bowrain AD-018).
 	if cfg.StripeSecretKey != "" {
 		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey)
-		if cfg.StripeWebhookSecret != "" && s.BillingStore != nil {
+		if s.BillingStore != nil {
+			// The Billing page applies its changes through it too, so it is there
+			// without a webhook secret, and then rejects every event.
 			s.WebhookHandler = billing.NewWebhookHandler(s.BillingStore, cfg.StripeWebhookSecret)
 			s.WebhookHandler.SetSubscriptionReader(s.StripeClient)
+			s.WebhookHandler.SetCardSetter(s.StripeClient)
 			// Wire plan syncer so webhooks update workspace.plan.
 			if s.AuthStore != nil {
 				s.WebhookHandler.SetPlanSyncer(s.planSyncer())
@@ -1571,7 +1578,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		wsSpecific.GET("/sod", s.HandleGetSoD)
 		wsSpecific.PUT("/sod", s.HandleSetSoD)
 
-		// API token routes (workspace-scoped, requires Pro+ plan).
+		// API token routes (workspace-scoped, for a plan with API access).
 		tokenGroup := wsSpecific.Group("/tokens")
 		tokenGroup.Use(billing.PlanGuard(billing.FeatureAPIAccess))
 		tokenGroup.POST("", s.HandleCreateToken)
@@ -1587,15 +1594,23 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.GET("/usage", s.HandleGetBillingUsage)
 		billingGroup.GET("/model-usage", s.HandleGetBillingModelUsage)
 		billingGroup.GET("/invoices", s.HandleGetInvoices)
-		// The three POSTs each reach out to Stripe and mint an object (a Checkout
-		// session, a portal session, and, on first checkout, a Customer that is
-		// only persisted later by the webhook). An owner looping any of them would
-		// accumulate orphaned Stripe objects and API cost, so throttle the
-		// money-moving verbs. The GETs above power the billing page and stay
-		// unthrottled.
+		billingGroup.GET("/account", s.HandleGetBillingAccount)
+		billingGroup.GET("/editors", s.HandleListEditors)
+		// A preview creates nothing in Stripe, and a payment that is complete must
+		// reach the workspace, so neither has a limit.
+		billingGroup.POST("/preview", s.HandlePreviewPlanChange)
+		billingGroup.POST("/payments/finish", s.HandleFinishPayment)
+		// These POSTs each create or change an object in Stripe, such as a Checkout
+		// session, an invoice or a schedule. An owner who repeats one in a loop
+		// would pile up objects and API cost, so they have a limit.
 		billingGroup.POST("/checkout", s.HandleCreateCheckout, aiLimit)
 		billingGroup.POST("/portal", s.HandleCreatePortal, aiLimit)
 		billingGroup.POST("/buy-credits", s.HandleBuyCredits, aiLimit)
+		billingGroup.POST("/payments", s.HandleOpenPayment, aiLimit)
+		billingGroup.POST("/change", s.HandleChangePlan, aiLimit)
+		billingGroup.POST("/cancel", s.HandleCancelPlan, aiLimit)
+		billingGroup.POST("/keep", s.HandleKeepPlan, aiLimit)
+		billingGroup.POST("/pay", s.HandlePayInvoice, aiLimit)
 	}
 
 	// Stripe webhook (no auth, signature-verified) (Bowrain AD-018).

@@ -30,6 +30,9 @@ services:
         condition: service_started
     environment:
       BOWRAIN_JWT_SECRET: dev-secret-change-in-production
+      # Every workspace is without limits, as on a server of your own. Set it to an
+      # empty value for the trial and the plans of bowrain.cloud.
+      BOWRAIN_WORKSPACE_PLAN: ${BOWRAIN_WORKSPACE_PLAN-enterprise}
       # A real database URL is REQUIRED: the fail-fast boot validation refuses to
       # start (and the healthcheck below never passes) without it, and only
       # BOWRAIN_DATABASE_URL builds the persistent stores; the old

@@ -20,7 +20,7 @@ import (
 func TestEditorOfOneBrandDecidesItsTermsAlone(t *testing.T) {
 	srv, owner, wsSlug, wsID, pid := newKeyedProjectMembersTestServer(t, "site")
 	ctx := t.Context()
-	setPlan(t, srv, wsID, billing.PlanPro)
+	setPlan(t, srv, wsID, billing.PlanTeam)
 
 	project := "/api/v1/" + wsSlug + "/" + pid
 	join := func(email, role string) (bearer string) {

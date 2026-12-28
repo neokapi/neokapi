@@ -10,6 +10,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -51,16 +52,6 @@ func callerOf(c *echo.Context) caller {
 // authenticated the request.
 const claimTokenKey = "claim_token"
 
-// callerPrincipal is resolveCaller, recording an editor the workspace's plan
-// suspends as the middleware records it.
-func (s *Server) callerPrincipal(ctx context.Context, who caller, workspaceID, projectID string) (principal.Principal, error) {
-	p, err := s.resolveCaller(ctx, who, workspaceID, projectID)
-	if err == nil && p.EditorLapsed {
-		s.recordCallerEditorLapse(ctx, who, workspaceID, p.Coordinates)
-	}
-	return p, err
-}
-
 // resolveCaller resolves what a caller may do on projectID in workspaceID,
 // or on the workspace for an empty projectID, as WorkspaceAccessMiddleware
 // and ProjectAccessMiddleware resolve a request. Someone who is no member of
@@ -92,8 +83,7 @@ func (s *Server) callerRequest(ctx context.Context, who caller, workspaceID stri
 	case err != nil:
 		return principal.Request{}, fmt.Errorf("the workspace membership could not be read; try again: %w", err)
 	}
-	// The plan can suspend an editor of a part, so resolving without it would
-	// keep permissions a lapsed plan suspends.
+	// The plan can suspend permissions, so resolving without it would keep them.
 	w, err := s.AuthStore.GetWorkspace(ctx, workspaceID)
 	if err != nil {
 		return principal.Request{}, fmt.Errorf("the project's workspace could not be read; try again: %w", err)
@@ -119,18 +109,22 @@ func (s *Server) callerRequest(ctx context.Context, who caller, workspaceID stri
 // project that does not exist.
 var errOutOfView = fmt.Errorf("%w: the project's content is out of view", principal.ErrNoMember)
 
-// authorizeCaller resolves the caller (callerPrincipal) and refuses one who
+// authorizeCaller resolves the caller (resolveCaller) and refuses one who
 // may not view the project (errOutOfView) or does not hold need
 // (principal.ErrNotPermitted), recording the denial as requirePermission
 // records it.
 func (s *Server) authorizeCaller(ctx context.Context, who caller, workspaceID, projectID string, need principal.Need) (principal.Principal, error) {
-	p, err := s.callerPrincipal(ctx, who, workspaceID, projectID)
+	p, err := s.resolveCaller(ctx, who, workspaceID, projectID)
 	if err != nil {
 		return p, err
 	}
 	if projectID != "" && !p.Project.Has(platauth.PermViewContent) {
 		s.recordCallerDenied(ctx, who, workspaceID, projectID, platauth.PermViewContent)
 		return p, errOutOfView
+	}
+	if p.Suspended&need.Permission != 0 {
+		s.recordCallerSuspended(ctx, who, workspaceID, projectID, need.Permission)
+		return p, fmt.Errorf("%w: %s", principal.ErrNotPermitted, apierror.MessageFor(codeOnlyOwnerEdits, nil))
 	}
 	if !p.Holds(need) {
 		s.recordCallerDenied(ctx, who, workspaceID, projectID, need.Permission)
@@ -165,14 +159,33 @@ func (s *Server) recordCallerDenied(ctx context.Context, who caller, workspaceID
 	})
 }
 
-// recordCallerEditorLapse files the audit line recordCustodyLapse files, for
-// a caller off the REST routes.
-func (s *Server) recordCallerEditorLapse(ctx context.Context, who caller, workspaceID string, reach platauth.CoordinateReach) {
+// recordCallerSuspended files the audit line of a call that needs a permission
+// which the workspace's plan suspends, as requirePermission files a request's.
+func (s *Server) recordCallerSuspended(ctx context.Context, who caller, workspaceID, projectID string, perm platauth.Permission) {
 	s.publishCallerAudit(ctx, who, platev.Event{
 		WorkspaceID: workspaceID,
-		Effect:      "suspend",
-		Data:        custodyLapseData(reach, who.path),
+		ProjectID:   projectID,
+		Effect:      effectSuspended,
+		Data:        suspendedData(perm, who.path),
 	})
+}
+
+// codeOnlyOwnerEdits refuses a change of the voice or the terms to a person whose
+// permission for it the workspace's plan suspends.
+const codeOnlyOwnerEdits = "only_owner_edits"
+
+// effectSuspended is the effect in the audit line of such a refusal.
+const effectSuspended = "suspend"
+
+// mcpPath is the route of the server MCP in an audit line.
+const mcpPath = "/mcp/*"
+
+func suspendedData(perm platauth.Permission, path string) map[string]string {
+	return map[string]string{
+		"required_permission": perm.String(),
+		"reason":              codeOnlyOwnerEdits,
+		"path":                path,
+	}
 }
 
 // publishCallerAudit publishes an authorization event about a caller. The

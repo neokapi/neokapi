@@ -194,6 +194,9 @@ type AuthStore interface {
 	// ListProjectGrants is ResolveProjectPermissions for every project that
 	// grants the user something, in one read.
 	ListProjectGrants(ctx context.Context, userID string) (map[string]platauth.ProjectGrant, error)
+	// WorkspaceAccess reads everything that gives or takes permissions in a
+	// workspace, to count its editors.
+	WorkspaceAccess(ctx context.Context, workspaceID string) (*platauth.WorkspaceAccess, error)
 
 	// Groups (teams)
 	CreateGroup(ctx context.Context, g *platauth.Group) error

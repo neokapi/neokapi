@@ -42,6 +42,30 @@ import {
   type ServerReviewInboxProject,
   type ServerReviewLanguages,
 } from "./languages.ts";
+import {
+  billingAccountFromServer,
+  billingInvoiceFromServer,
+  editorSeatsFromServer,
+  paymentFormFromServer,
+  paymentFormToServer,
+  paymentOutcomeFromServer,
+  planChangePreviewFromServer,
+  planChangeToServer,
+  type BillingAccount,
+  type BillingInvoice,
+  type EditorSeats,
+  type PaymentForm,
+  type PaymentFormRequest,
+  type PaymentOutcome,
+  type PlanChangePreview,
+  type PlanChoice,
+  type ServerBillingAccount,
+  type ServerBillingInvoice,
+  type ServerEditorSeats,
+  type ServerPaymentForm,
+  type ServerPaymentOutcome,
+  type ServerPlanChangePreview,
+} from "./billing.ts";
 import { followEvents, type EventStreamOptions } from "./eventStream.ts";
 import {
   conceptUsesFromServer,
@@ -552,6 +576,34 @@ export interface BowrainClient {
    * each language the caller may review. Open it with `deck(…, { pinned })`.
    */
   pinnedReview(scope: ProjectScope, id: string): Promise<PinnedReview>;
+  /** The workspace's paid plan, next payment and card. The owner only, like each call about payments. */
+  billingAccount(workspace: string): Promise<BillingAccount>;
+  /** The newest invoices of the workspace. */
+  billingInvoices(workspace: string): Promise<BillingInvoice[]>;
+  /** The workspace's editors and its seats. Each member may read it. */
+  editorSeats(workspace: string): Promise<EditorSeats>;
+  /** What a plan with its seats costs, and when it starts. Nothing changes. */
+  previewPlanChange(workspace: string, choice: PlanChoice): Promise<PlanChangePreview>;
+  /** Makes the change that a preview showed. */
+  changePlan(workspace: string, confirmed: PlanChangePreview): Promise<PaymentOutcome>;
+  /** Ends the plan at the end of the paid period. */
+  cancelPlan(workspace: string): Promise<PaymentOutcome>;
+  /** Undoes a cancellation and a change that has not started. */
+  keepPlan(workspace: string): Promise<PaymentOutcome>;
+  /** Pays the open invoice with the workspace's card. */
+  payInvoice(workspace: string): Promise<PaymentOutcome>;
+  /**
+   * Opens a payment form. A bank that asks for a confirmation on a page of its
+   * own sends the person back to `returnUrl`, in which Stripe replaces
+   * `{CHECKOUT_SESSION_ID}` with the id of the form.
+   */
+  openPayment(
+    workspace: string,
+    request: PaymentFormRequest,
+    returnUrl: string,
+  ): Promise<PaymentForm>;
+  /** Applies a payment form that the person completed. */
+  finishPayment(workspace: string, id: string): Promise<PaymentOutcome>;
 }
 
 const DEFAULT_STREAM = "main";
@@ -576,6 +628,7 @@ export const ROUTES = {
   contextNav: (s: ProjectScope, verb: string) =>
     `/${enc(s.workspace)}/${enc(s.project)}/context/${verb}`,
   pinned: (s: ProjectScope) => `/${enc(s.workspace)}/${enc(s.project)}/context/pinned`,
+  billing: (workspace: string, path: string) => `/${enc(workspace)}/billing/${path}`,
 };
 
 /**
@@ -758,8 +811,53 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     ).body;
   }
 
+  // A change of the paid plan. It has no time limit, because the payment may be
+  // made after the client has stopped waiting.
+  async function billing(workspace: string, path: string, request: unknown = {}) {
+    const { body } = await send(ROUTES.billing(workspace, path), {
+      method: "POST",
+      body: JSON.stringify(request),
+    });
+    return paymentOutcomeFromServer(body as ServerPaymentOutcome);
+  }
+
   const client: BowrainClient = {
     baseUrl,
+
+    async billingAccount(ws) {
+      return billingAccountFromServer(
+        await get<ServerBillingAccount>(ROUTES.billing(ws, "account")),
+      );
+    },
+
+    async billingInvoices(ws) {
+      const body = await get<{ invoices?: ServerBillingInvoice[] }>(ROUTES.billing(ws, "invoices"));
+      return (body.invoices ?? []).map(billingInvoiceFromServer);
+    },
+
+    async editorSeats(ws) {
+      return editorSeatsFromServer(await get<ServerEditorSeats>(ROUTES.billing(ws, "editors")));
+    },
+
+    async previewPlanChange(ws, { plan, seats }) {
+      return planChangePreviewFromServer(
+        (await post(ROUTES.billing(ws, "preview"), { plan, seats })) as ServerPlanChangePreview,
+      );
+    },
+
+    changePlan: (ws, confirmed) => billing(ws, "change", planChangeToServer(confirmed)),
+    cancelPlan: (ws) => billing(ws, "cancel"),
+    keepPlan: (ws) => billing(ws, "keep"),
+    payInvoice: (ws) => billing(ws, "pay"),
+    finishPayment: (ws, id) => billing(ws, "payments/finish", { id }),
+
+    async openPayment(ws, request, returnUrl) {
+      const { body } = await send(ROUTES.billing(ws, "payments"), {
+        method: "POST",
+        body: JSON.stringify(paymentFormToServer(request, returnUrl)),
+      });
+      return paymentFormFromServer(body as ServerPaymentForm);
+    },
 
     with: (o) => createBowrainClient({ ...opts, ...o }),
 

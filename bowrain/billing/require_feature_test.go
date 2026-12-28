@@ -20,7 +20,7 @@ func TestRequireFeature(t *testing.T) {
 	}{
 		{"", false},
 		{string(PlanFree), true},
-		{string(PlanPro), false},
+		{string(PlanTeam), false},
 	}
 	for _, tc := range cases {
 		t.Run("plan "+tc.plan, func(t *testing.T) {

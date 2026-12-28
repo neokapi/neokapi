@@ -1,8 +1,8 @@
 /**
  * Plan passthrough from the landing page. A visitor who clicks "Start free
- * trial" on a paid tier arrives at the app root with `?plan=<id>`, and the app
- * pre-selects that plan on the billing page after signup. There is no seat count
- * in it: the server counts the editors the workspace has.
+ * trial" on the paid plan arrives at the app root with `?plan=<id>`, and the app
+ * opens the billing page after signup. There is no seat count in it: the page
+ * starts with a seat for each editor that the workspace has.
  *
  * The plan must survive the OIDC round-trip: a brand-new visitor hits the app
  * unauthenticated, bounces to the identity provider, and returns to `/` with the
@@ -16,10 +16,10 @@
  * the client trusts nothing here beyond "is this one of the self-serve ids".
  */
 
-// The self-serve plans a landing CTA may pre-select. Mirrors
-// billing.SelfServePlans (Pro, Team) — the server is authoritative and rejects
-// anything else, so this is only a client-side allowlist that ignores junk.
-export const SELF_SERVE_PLANS = ["pro", "team"] as const;
+// The self-serve plans that a landing CTA may have. Mirrors
+// billing.SelfServePlans. The server is authoritative and rejects anything
+// else, so this is only a client-side allowlist that ignores junk.
+export const SELF_SERVE_PLANS = ["team"] as const;
 
 export type IntendedPlan = (typeof SELF_SERVE_PLANS)[number];
 

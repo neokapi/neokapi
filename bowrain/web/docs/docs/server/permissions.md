@@ -20,7 +20,7 @@ Reference for people who administer a workspace. To invite somebody and pick a r
 | Edit source | Editing the original | Developer |
 | Translate | Writing a translation, and asking for a new draft | Translator, Reviewer, Editor, Developer |
 | Review | Approving and rejecting | Reviewer, Editor |
-| Manage terminology | Terms. Somebody with it is an [editor](/server/members-and-roles#editors) | Editor |
+| Manage terminology | Terms. Somebody with it is an [editor](/server/members-and-roles#editors) and takes a [seat](/server/billing-and-credits#editors) | Editor |
 | Manage voice | Voice profiles and rules. The same applies | Editor |
 | Manage content memory | Approved wording | |
 | Run flows | Starting runs and flows | Developer |
@@ -154,9 +154,9 @@ them. That takes their own sign-in, or a token with full access.
 
 ### Suspended editors {#suspended-editors}
 
-When a plan has no seats for editors, as after a trial, an editor of a part cannot change
-the terms or the voice. Each request that would have used the permission adds an
-`authz.denied` entry with the effect `suspend` to the audit log.
+On Free, only the owner can change the voice and the terms. Other people keep a role that has
+these permissions, and Bowrain rejects their changes until the workspace is on Team again. Each
+rejected change adds an `authz.denied` entry with the effect `suspend` to the audit log.
 
 ## What you can give others {#what-you-can-give}
 

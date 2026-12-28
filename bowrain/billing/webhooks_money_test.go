@@ -55,7 +55,7 @@ func TestSubscriptionUpdated_AppliesToActiveSubscription(t *testing.T) {
 	handler := NewWebhookHandler(store, "whsec_test")
 
 	store.upsertedSubs = append(store.upsertedSubs, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanPro, Status: "active", StripeSubscriptionID: "sub_live",
+		WorkspaceID: "ws-1", Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_live",
 	})
 
 	raw, err := json.Marshal(stripe.Subscription{

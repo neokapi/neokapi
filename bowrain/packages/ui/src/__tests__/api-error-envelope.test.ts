@@ -73,37 +73,44 @@ describe("parseAppError(ApiError) — the central code → copy map", () => {
     expect(parsed.reference).toBeUndefined();
   });
 
-  it("custodian_limit_reached has the number the change would make", () => {
+  it("editor_limit_reached offers Team and the roles that take no seat", () => {
     const parsed = parseAppError(
-      apiErrorFromResponse(403, '{"current":2,"error":"custodian_limit_reached","limit":1}'),
+      apiErrorFromResponse(403, '{"current":2,"error":"editor_limit_reached","limit":1}'),
     );
-    expect(parsed.title).toBe("This workspace's plan allows 1 custodian, and this would make 2");
+    expect(parsed.title).toBe("On this plan, only the owner changes the voice and the terms");
+    expect(parsed.hint).toMatch(/Team plan/);
+    expect(parsed.hint).toMatch(/Developer/);
   });
 
-  it("custodian_seats_reached has the paid seats and how to add one", () => {
+  it("editor_seats_reached has the paid seats and how to add one", () => {
     const parsed = parseAppError(
-      apiErrorFromResponse(403, '{"current":3,"error":"custodian_seats_reached","paid":2}'),
+      apiErrorFromResponse(403, '{"current":3,"error":"editor_seats_reached","paid":2}'),
     );
-    expect(parsed.title).toBe("This workspace pays for 2 custodian seats, and this change needs 3");
-    expect(parsed.hint).toMatch(/choose Manage Subscription/);
+    expect(parsed.title).toBe("This workspace pays for 2 editor seats, and this change needs 3");
+    expect(parsed.hint).toMatch(/add a seat on the Billing page/);
+  });
+
+  it("only_owner_edits explains a right that the plan suspends", () => {
+    const parsed = parseAppError(apiErrorFromResponse(403, '{"error":"only_owner_edits"}'));
+    expect(parsed.title).toBe("On this plan, only the owner changes the voice and the terms");
   });
 
   it("upgrade_required names the minimum plan", () => {
     const parsed = parseAppError(
       apiErrorFromResponse(
         403,
-        '{"error":"upgrade_required","feature":"connectors-git","minimum_plan":"pro"}',
+        '{"error":"upgrade_required","feature":"connectors-git","minimum_plan":"team"}',
       ),
     );
     expect(parsed.title).toBe("This feature is not included in the workspace's current plan");
-    expect(parsed.hint).toBe("Upgrade to the pro plan to enable it.");
+    expect(parsed.hint).toBe("Upgrade to the team plan to enable it.");
   });
 
   it("credits_exhausted and insufficient_credits share the credits copy", () => {
     for (const code of ["credits_exhausted", "insufficient_credits"]) {
       const parsed = parseAppError(apiErrorFromResponse(429, JSON.stringify({ error: code })));
-      expect(parsed.title).toBe("This workspace has used its weekly credits");
-      expect(parsed.hint).toContain("Upgrade the plan");
+      expect(parsed.title).toBe("This workspace has used its AI credits");
+      expect(parsed.hint).toBe("The owner can get more on the Billing page.");
     }
   });
 

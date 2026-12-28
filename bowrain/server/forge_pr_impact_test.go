@@ -1096,7 +1096,7 @@ func TestPRImpact_ConnectorNamingAnotherWorkspacesProjectGetsNoReport(t *testing
 	assert.Empty(t, comments, "no comment")
 }
 
-// connectorCall runs a connector handler as user, an admin of a Pro workspace
+// connectorCall runs a connector handler as user, an admin of a Team workspace
 // holding the workspace-level manage-connectors permission, so the plan gate
 // lets the forge type through and the project is what decides.
 func (e *prImpactEnv) connectorCall(handler func(*echo.Context) error, method, id, user, body string) int {
@@ -1111,7 +1111,7 @@ func (e *prImpactEnv) connectorCall(handler func(*echo.Context) error, method, i
 	c.Set("workspace_id", "test-ws")
 	c.Set("workspace_role", platauth.RoleAdmin)
 	setCallerPermissions(c, platauth.PermManageConnectors)
-	c.Set("workspace_plan", string(billing.PlanPro))
+	c.Set("workspace_plan", string(billing.PlanTeam))
 	if err := handler(c); err != nil {
 		e.s.httpErrorHandler(c, err) // as the router would; a written response is kept
 	}

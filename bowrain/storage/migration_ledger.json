@@ -44,10 +44,25 @@
     }
   },
   "billing_schema_migrations": {
+    "10": {
+      "description": "a workspace on the Pro plan is on Team",
+      "identity": "396acf636597cbf9cc0dd90598c8c303",
+      "names": ["a workspace on the Pro plan is on Team"]
+    },
+    "11": {
+      "description": "one trial for an account",
+      "identity": "5a1f2d390152342ab2b734adbddd3b0f",
+      "names": ["one trial for an account"]
+    },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",
       "names": ["billing baseline (folds 1-7) + idempotent referenced deductions"]
+    },
+    "9": {
+      "description": "the credits of added seats once for each invoice",
+      "identity": "e3fd82c9dc3b343f3517566b6d9c2d19",
+      "names": ["the credits of added seats once for each invoice"]
     }
   },
   "context_scan_schema_migrations": {

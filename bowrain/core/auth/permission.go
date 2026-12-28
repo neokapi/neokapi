@@ -80,12 +80,6 @@ func IsLimitedEditor(perms Permission, reach CoordinateReach) bool {
 	return IsEditor(perms) && !reach.Unconstrained()
 }
 
-// IsCustodian is IsLimitedEditor under the name that the seat count of the
-// server uses (bowrain/server/custodian_seats.go).
-func IsCustodian(perms Permission, reach CoordinateReach) bool {
-	return IsLimitedEditor(perms, reach)
-}
-
 // permNames maps each single-bit permission to its string name.
 var permNames = [permCount]string{
 	"view_content",

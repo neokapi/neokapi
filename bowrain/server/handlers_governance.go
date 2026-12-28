@@ -160,6 +160,15 @@ func (s *Server) HandleDeleteGroup(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	// The team's deny rules go with it.
+	release, err := s.guardEditors(c, func(st *staffing) {
+		delete(st.access.Teams, gid)
+		delete(st.access.TeamMembers, gid)
+	})
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := s.AuthStore.DeleteGroup(c.Request().Context(), wsID, gid, s.standingWithin(c, own, members...)); err != nil {
 		return s.groupUnchanged(c, err, "this team", "group")
 	}
@@ -209,6 +218,11 @@ func (s *Server) HandleAddGroupMember(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	release, err := s.guardEditors(c, func(st *staffing) { st.access.SetTeamMember(gid, req.UserID, true) })
+	if err != nil {
+		return err
+	}
+	defer release()
 	switch err := s.AuthStore.AddGroupMember(c.Request().Context(), gid, req.UserID, may); {
 	case errors.Is(err, auth.ErrOwnerOnly):
 		return s.refuseOwnerOnly(c, "a deny rule binds this team, and only an owner can bind an owner to one")
@@ -237,6 +251,12 @@ func (s *Server) HandleRemoveGroupMember(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	// A deny rule of the team no longer binds the person.
+	release, err := s.guardEditors(c, func(st *staffing) { st.access.SetTeamMember(gid, uid, false) })
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := s.AuthStore.RemoveGroupMember(c.Request().Context(), gid, uid, s.standingWithin(c, own, uid)); err != nil {
 		return s.groupUnchanged(c, err, "this team", "group member")
 	}
@@ -314,6 +334,13 @@ func (s *Server) HandleAddGroupBinding(c *echo.Context) error {
 		RoleID:      req.RoleID,
 		Languages:   req.Languages,
 	}
+	release, err := s.guardEditors(c, func(st *staffing) {
+		st.access.Grants = append(st.access.Grants, platauth.AccessGrant{ProjectID: b.ProjectID, RoleID: b.RoleID, TeamID: b.GroupID})
+	})
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := s.AuthStore.AddGroupRoleBinding(c.Request().Context(), b); errors.Is(err, auth.ErrRoleGone) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
 	} else if err != nil {
@@ -453,6 +480,13 @@ func (s *Server) HandleDeleteDenyRule(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	release, err := s.guardEditors(c, func(st *staffing) {
+		st.access.Denies = slices.DeleteFunc(st.access.Denies, func(r *platauth.DenyRule) bool { return r.ID == rid })
+	})
+	if err != nil {
+		return err
+	}
+	defer release()
 	err = s.AuthStore.DeleteDenyRule(c.Request().Context(), wsID, rid, after)
 	if _, beyond := errors.AsType[*standingBeyond](err); beyond {
 		return s.refuseChange(c, "without this rule somebody it binds has permissions that you do not have: ask a workspace owner")
@@ -577,6 +611,11 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 	if role == platauth.RoleOwner && !perms.Has(platauth.PermManageMembers) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "the owner's role keeps manage_members, so that somebody can always manage this workspace"})
 	}
+	release, err := s.guardEditors(c, func(st *staffing) { st.access.Overrides[role] = perms })
+	if err != nil {
+		return err
+	}
+	defer release()
 	if builtIn {
 		err = s.AuthStore.ClearWorkspaceRoleOverride(c.Request().Context(), wsID, role)
 	} else {

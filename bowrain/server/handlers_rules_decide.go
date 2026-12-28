@@ -598,8 +598,7 @@ func (s *Server) HandleRuleAssignees(c *echo.Context) error {
 		return err
 	}
 	if p, _ := principalOf(c); p.Project&governingPermissions == 0 {
-		s.emitAuthzDenied(c, governingPermissions, "insufficient_permissions")
-		return deny(c, "insufficient project permissions")
+		return s.denyLacking(c, p, projectInPath(c), governingPermissions)
 	}
 	proj, err := s.requestProject(c)
 	if err != nil {

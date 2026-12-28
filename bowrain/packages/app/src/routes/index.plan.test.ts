@@ -125,17 +125,17 @@ describe("index route: the intended plan survives the identity-provider hop", ()
 
   it("stashes before awaiting anything, so a hung bootstrap cannot swallow it", () => {
     const run = indexBeforeLoad({ user: null, workspaces: "never" });
-    const pending = run({ plan: "pro" });
+    const pending = run({ plan: "team" });
     void pending.catch(() => {});
 
     // Asserted synchronously: not one microtask has run, so this passes only
     // while the stash sits ahead of every await in `beforeLoad`.
-    expect(readIntendedPlan()).toEqual({ plan: "pro" });
+    expect(readIntendedPlan()).toEqual({ plan: "team" });
   });
 
   it("reaches its own login redirect for an anonymous visitor", async () => {
     const run = indexBeforeLoad({ user: null, workspaces: "never" });
-    const pending = run({ plan: "pro" });
+    const pending = run({ plan: "team" });
     void pending.catch(() => {});
 
     const outcome = await Promise.race([
@@ -147,7 +147,7 @@ describe("index route: the intended plan survives the identity-provider hop", ()
     // gets there without the workspaces fetch ever settling.
     expect(outcome).toBe("pending");
     expect(window.location.href).toBe("/api/v1/auth/login");
-    expect(readIntendedPlan()).toEqual({ plan: "pro" });
+    expect(readIntendedPlan()).toEqual({ plan: "team" });
   });
 
   it("honours a stash carried back from the identity provider", async () => {
@@ -165,16 +165,16 @@ describe("index route: the intended plan survives the identity-provider hop", ()
 
   it("routes a signed-in visitor's fresh ?plan straight to billing", async () => {
     const run = indexBeforeLoad({ user: ONBOARDED });
-    const thrown = await thrownBy(run({ plan: "pro" }));
+    const thrown = await thrownBy(run({ plan: "team" }));
 
     expect(thrown!.options.to).toBe("/$workspace/settings/billing");
-    expect(thrown!.options.search).toEqual({ plan: "pro" });
+    expect(thrown!.options.search).toEqual({ plan: "team" });
     expect(readIntendedPlan()).toBeNull();
   });
 
   it("leaves no stash behind in standalone, which has no billing surface", async () => {
     const run = indexBeforeLoad({ mode: "standalone", user: null, workspaces: "never" });
-    const thrown = await thrownBy(run({ plan: "pro" }));
+    const thrown = await thrownBy(run({ plan: "team" }));
 
     expect(thrown!.options.to).toBe("/$workspace");
     expect(thrown!.options.params).toEqual({ workspace: "local" });
@@ -199,7 +199,7 @@ describe("index route: the intended plan survives the identity-provider hop", ()
     const captured: CapturedEvent[] = [];
     const usage: string[] = [];
     const run = indexBeforeLoad({ user: null, workspaces: "never", captured, usage });
-    void run({ plan: "pro" }).catch(() => {});
+    void run({ plan: "team" }).catch(() => {});
 
     await drain();
 

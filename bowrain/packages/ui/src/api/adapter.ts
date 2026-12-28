@@ -1,8 +1,16 @@
 import type {
+  BillingAccount,
+  BillingInvoice,
   ContextCard,
   ContextDecision,
   ContextDecisionResult,
   ContextItemRef,
+  EditorSeats,
+  PaymentForm,
+  PaymentFormRequest,
+  PaymentOutcome,
+  PlanChangePreview,
+  PlanChoice,
   ReviewInvolvement,
   ServerReviewPlan,
 } from "@neokapi/bowrain-client";
@@ -1492,7 +1500,7 @@ export interface ApiAdapter {
    * Start a subscription checkout. The client names a PLAN, never a price: the
    * server resolves the price, so a client can neither invent one nor pick a
    * cheaper one. `seats` applies to per-seat plans and defaults to the
-   * number of custodians in the workspace.
+   * number of editors in the workspace.
    */
   billingCreateCheckout(
     workspaceSlug: string,
@@ -1508,6 +1516,30 @@ export interface ApiAdapter {
     cancelUrl: string,
   ): Promise<{ url: string }>;
   billingCreatePortal(workspaceSlug: string, returnUrl: string): Promise<{ url: string }>;
+  /** The paid plan, the next payment and the card. The owner only, like the calls below. */
+  billingGetAccount(workspaceSlug: string): Promise<BillingAccount>;
+  /** The newest invoices. */
+  billingGetInvoices(workspaceSlug: string): Promise<BillingInvoice[]>;
+  /** The workspace's editors and its seats. Each member may read it. */
+  billingGetEditors(workspaceSlug: string): Promise<EditorSeats>;
+  /** What a plan with its seats costs, and when it starts. Nothing changes. */
+  billingPreviewChange(workspaceSlug: string, choice: PlanChoice): Promise<PlanChangePreview>;
+  /** Makes the change that a preview showed. */
+  billingChangePlan(workspaceSlug: string, confirmed: PlanChangePreview): Promise<PaymentOutcome>;
+  /** Ends the plan at the end of the paid period. */
+  billingCancelPlan(workspaceSlug: string): Promise<PaymentOutcome>;
+  /** Undoes a cancellation and a change that has not started. */
+  billingKeepPlan(workspaceSlug: string): Promise<PaymentOutcome>;
+  /** Pays the open invoice with the workspace's card. */
+  billingPayInvoice(workspaceSlug: string): Promise<PaymentOutcome>;
+  /** Opens a payment form of Stripe for the page. */
+  billingOpenPayment(
+    workspaceSlug: string,
+    request: PaymentFormRequest,
+    returnUrl: string,
+  ): Promise<PaymentForm>;
+  /** Applies a payment form that the person completed. */
+  billingFinishPayment(workspaceSlug: string, id: string): Promise<PaymentOutcome>;
   billingGetLedger(
     workspaceSlug: string,
     from?: string,

@@ -706,7 +706,7 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 //     override, for workspace resources and for a project the user holds no
 //     membership of.
 //
-// Deny rules, a suspended editor and an API token's scopes narrow the result,
+// Deny rules, what the plan suspends and an API token's scopes narrow the result,
 // and a tool never holds review. A token whose scopes cannot be read, or a
 // stored grant whose scope does not parse, is refused (403). A store that
 // cannot answer gives a 503 and records no denial.
@@ -802,9 +802,6 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 				// token the project does not exist.
 				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 			}
-			if p.EditorLapsed {
-				s.recordCustodyLapse(c, p.Coordinates)
-			}
 			setPrincipal(c, p)
 
 			// Enrich the change context with the actor's workspace role so
@@ -848,10 +845,27 @@ func (s *Server) requirePermission(c *echo.Context, perm platauth.Permission) er
 		return deny(c, "permission context not resolved")
 	}
 	if !p.Holds(principal.Need{Permission: perm}) {
+		return s.denyLacking(c, p, projectInPath(c), perm)
+	}
+	return nil
+}
+
+// denyLacking refuses a principal that does not hold perm on a project, or in the
+// workspace for an empty projectID, and records the denial. A permission that the
+// workspace's plan suspends has a message of its own, because an admin cannot
+// give it.
+func (s *Server) denyLacking(c *echo.Context, p principal.Principal, projectID string, perm platauth.Permission) error {
+	if p.Suspended&perm == 0 {
 		s.emitAuthzDenied(c, perm, "insufficient_permissions")
 		return deny(c, "insufficient project permissions")
 	}
-	return nil
+	s.emitAudit(c, auditEvent{
+		Type:      platev.EventAuthzDenied,
+		ProjectID: projectID,
+		Effect:    effectSuspended,
+		Data:      suspendedData(perm, c.Path()),
+	})
+	return deny(c, codeOnlyOwnerEdits)
 }
 
 // emitAuthzDenied records an authorization denial for an authenticated caller.

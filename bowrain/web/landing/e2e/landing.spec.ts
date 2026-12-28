@@ -71,6 +71,29 @@ test.describe("the page", () => {
   });
 });
 
+test.describe("the prices", () => {
+  test.use({ locale: "nb-NO" });
+
+  test("show a private person the price with the VAT of their country", async ({ page }) => {
+    await page.goto("/");
+    const pricing = page.locator("#pricing");
+    await expect(pricing).toContainText("$20");
+    await expect(pricing).toContainText("plus VAT where it applies");
+
+    await pricing.getByText("Private persons").click();
+    await expect(pricing.getByLabel("Country")).toHaveValue("NO");
+    await expect(pricing).toContainText("$25");
+    await expect(pricing).toContainText("with 25% VAT (Norway)");
+
+    await pricing.getByLabel("Country").selectOption({ label: "Germany" });
+    await expect(pricing).toContainText("$23.80");
+
+    await pricing.getByText("Companies").click();
+    await expect(pricing).toContainText("$20");
+    await expect(pricing.getByLabel("Country")).toHaveCount(0);
+  });
+});
+
 test.describe("signup attribution", () => {
   test("carries inbound utm parameters across to the app", async ({ page }) => {
     const attempted = await blockAppNavigation(page);

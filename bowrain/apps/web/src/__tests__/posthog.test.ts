@@ -183,10 +183,10 @@ describe("posthog integration", () => {
     const posthog = (await import("posthog-js")).default;
     const { startUsageData, captureEvent } = await import("../posthog");
     startUsageData("user-1");
-    captureEvent("checkout_started", { plan: "pro" }, { transport: "beacon" });
+    captureEvent("checkout_started", { plan: "team" }, { transport: "beacon" });
     expect(vi.mocked(posthog.capture)).toHaveBeenCalledWith(
       "checkout_started",
-      { plan: "pro" },
+      { plan: "team" },
       { transport: "sendBeacon" },
     );
   });

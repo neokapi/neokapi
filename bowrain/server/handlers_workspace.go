@@ -96,38 +96,40 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 		}
 	}
 
-	// Every new workspace receives its one-time trial credit grant (idempotent,
-	// once per workspace, ever): the AI credits it lives on until it converts
-	// to a paid plan with a monthly allowance.
-	billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
-
-	// Set up the trial for new workspaces using the ctrl-managed new-workspace
-	// defaults (plan + trial length), so an admin can change them without a
-	// redeploy. Falls back to the product defaults (Pro, 14 days) when unset.
-	// The trial grants plan FEATURES only; its credits are the grant above.
-	var planSyncer billing.WorkspacePlanSyncer
-	if s.AuthStore != nil {
-		planSyncer = s.planSyncer()
-	}
-	billing.SetupTrialWith(ctx, s.BillingStore, w.ID,
-		billing.Plan(s.PlatformConfig.DefaultPlan()), s.PlatformConfig.TrialDays(), planSyncer)
-
-	// The trial is local and card-free, so it never surfaces as a Stripe
-	// webhook. This call site is where trial_started is known (epic 018).
-	if s.BillingStore != nil {
-		props := analytics.Props(w.ID, "")
-		props["plan"] = s.PlatformConfig.DefaultPlan()
-		props["trial_days"] = s.PlatformConfig.TrialDays()
-		s.trackPersonEvent(ctx, userID, analytics.EventTrialStarted, props)
-	}
-
-	// Re-read workspace to reflect synced plan in the response.
-	if updated, err := s.AuthStore.GetWorkspace(ctx, w.ID); err == nil {
-		w = updated
-	}
+	w = s.startPlan(ctx, userID, w)
 	w.Role = platauth.RoleOwner
 
 	return c.JSON(http.StatusCreated, w)
+}
+
+// startPlan gives a new workspace its one-time credits, and its trial when it is
+// the first workspace of the account userID. A server that sells no plans gives it
+// the plan of its setting instead. It returns the workspace with its plan.
+func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Workspace) *platauth.Workspace {
+	if s.BillingStore == nil {
+		return w
+	}
+	billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
+	if plan := s.Config.WorkspacePlan; plan != "" {
+		billing.GivePlan(ctx, s.BillingStore, w.ID, plan, s.planSyncer())
+	} else {
+		trial := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
+		if !billing.StartTrial(ctx, s.BillingStore, userID, w.ID, trial, s.planSyncer()) {
+			return w
+		}
+		// Stripe has no trial of ours, so no webhook reports its start.
+		props := analytics.Props(w.ID, "")
+		props["plan"] = string(trial.Plan)
+		props["trial_days"] = trial.Days
+		s.trackPersonEvent(ctx, userID, analytics.EventTrialStarted, props)
+	}
+
+	updated, err := s.AuthStore.GetWorkspace(ctx, w.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "read a new workspace with its plan", "id", w.ID, "error", err)
+		return w
+	}
+	return updated
 }
 
 func (s *Server) HandleListWorkspaces(c *echo.Context) error {
@@ -341,11 +343,10 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 		return err
 	}
 
-	// No seat cap. Members are free and uncapped on every plan: the people most
-	// worth having in the system notice what no rule caught (the country
-	// manager, the brand owner, the support lead), and a seat cap is a
-	// standing reason not to invite them. What a plan meters is editors, which
-	// is checked where a membership makes one (HandleAddProjectMember).
+	// Members are free and uncapped on every plan: the people most worth having
+	// in the system notice what no rule caught (the country manager, the brand
+	// owner, the support lead). A plan has a number of editors, and of the
+	// workspace roles only an owner's and an admin's make somebody one.
 
 	role := platauth.Role(req.Role)
 	may, err := s.rolesWithinCaller(c)
@@ -355,6 +356,11 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	if err := s.requireRoleToGive(c, may, role); err != nil {
 		return err
 	}
+	release, err := s.guardMember(c, req.UserID, role)
+	if err != nil {
+		return err
+	}
+	defer release()
 	ctx, audit := s.stageAudit(ctx, c, auditEvent{
 		Type:         platev.EventMemberAdded,
 		WorkspaceID:  w.ID,
@@ -402,7 +408,7 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	if err := s.requireMemberToChange(c, may, w.ID, c.Param("uid")); err != nil {
 		return err
 	}
-	release, err := s.guardOwnerCustody(c, c.Param("uid"), role)
+	release, err := s.guardMember(c, c.Param("uid"), role)
 	if err != nil {
 		return err
 	}
@@ -558,7 +564,8 @@ func checkCreateKey(id, key string) error {
 // Any workspace member may create a project. Changing or deleting one needs
 // PermManageProject (HandleUpdateEditorProject, HandleDeleteEditorProject,
 // HandlePermanentlyDeleteProject), which a member holds only on a project
-// they made (addProjectCreatorMembership). A new project is empty, so an
+// they made, and there only with an editor's seat (addProjectCreatorMembership). A
+// new project is empty, so an
 // unwanted one costs only an archive; a project others' work hangs off is
 // not theirs to rename or remove.
 //

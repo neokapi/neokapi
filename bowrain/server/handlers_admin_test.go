@@ -135,7 +135,7 @@ func TestHandleAdminListWorkspaces_NilStore(t *testing.T) {
 
 func TestHandleAdminListWorkspaces_WithData(t *testing.T) {
 	s := adminListServer(3,
-		&billing.Subscription{WorkspaceID: "ws-2", Plan: billing.PlanPro, Status: "active"},
+		&billing.Subscription{WorkspaceID: "ws-2", Plan: billing.PlanTeam, Status: "active"},
 	)
 	got := listAdminWorkspaces(t, s, "")
 	require.Len(t, got, 3, "a workspace without a subscription is listed")
@@ -145,22 +145,22 @@ func TestHandleAdminListWorkspaces_WithData(t *testing.T) {
 	}
 	assert.Equal(t, "free", byID["ws-1"]["plan"], "no subscription: the workspace's own plan")
 	assert.Empty(t, byID["ws-1"]["status"])
-	assert.Equal(t, "pro", byID["ws-2"]["plan"], "a subscription's plan wins")
+	assert.Equal(t, "team", byID["ws-2"]["plan"], "a subscription's plan wins")
 	assert.Equal(t, "active", byID["ws-2"]["status"])
 	assert.Equal(t, "ws-1", byID["ws-1"]["slug"])
 }
 
 func TestHandleAdminListWorkspaces_FilterByPlan(t *testing.T) {
-	s := adminListServer(2, &billing.Subscription{WorkspaceID: "ws-2", Plan: billing.PlanPro, Status: "active"})
-	got := listAdminWorkspaces(t, s, "?plan=pro")
+	s := adminListServer(2, &billing.Subscription{WorkspaceID: "ws-2", Plan: billing.PlanTeam, Status: "active"})
+	got := listAdminWorkspaces(t, s, "?plan=team")
 	require.Len(t, got, 1)
 	assert.Equal(t, "ws-2", got[0]["id"])
 }
 
 func TestHandleAdminListWorkspaces_FilterByStatus(t *testing.T) {
 	s := adminListServer(2,
-		&billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanPro, Status: "active"},
-		&billing.Subscription{WorkspaceID: "ws-2", Plan: billing.PlanPro, Status: "canceled"},
+		&billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: "active"},
+		&billing.Subscription{WorkspaceID: "ws-2", Plan: billing.PlanTeam, Status: "canceled"},
 	)
 	got := listAdminWorkspaces(t, s, "?status=active")
 	require.Len(t, got, 1)
@@ -177,7 +177,7 @@ func TestHandleAdminGetWorkspace(t *testing.T) {
 	store := &mockBillingStore{
 		sub: &billing.Subscription{
 			WorkspaceID: "ws-1",
-			Plan:        billing.PlanPro,
+			Plan:        billing.PlanTeam,
 			Status:      "active",
 		},
 		overrides: []billing.FeatureOverride{
@@ -202,7 +202,7 @@ func TestHandleAdminGetWorkspace(t *testing.T) {
 	var resp map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	assert.Equal(t, "ws-1", resp["id"])
-	assert.Equal(t, "pro", resp["plan"])
+	assert.Equal(t, "team", resp["plan"])
 	assert.Equal(t, "active", resp["status"])
 	assert.NotNil(t, resp["members"])
 	assert.NotNil(t, resp["recent_activity"])
@@ -212,7 +212,7 @@ func TestHandleAdminGetWorkspace_WithAuthStore(t *testing.T) {
 	billingStore := &mockBillingStore{
 		sub: &billing.Subscription{
 			WorkspaceID: "ws-1",
-			Plan:        billing.PlanPro,
+			Plan:        billing.PlanTeam,
 			Status:      "active",
 			SeatCount:   3,
 		},
@@ -329,7 +329,7 @@ func TestHandleAdminUpdatePlan_ValidPlan(t *testing.T) {
 	s := newBillingTestServer(store)
 
 	e := echo.New()
-	body := `{"plan": "pro"}`
+	body := `{"plan": "team"}`
 	req := httptest.NewRequest(http.MethodPut, "/api/admin/workspaces/ws-1/plan", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -340,7 +340,7 @@ func TestHandleAdminUpdatePlan_ValidPlan(t *testing.T) {
 	err := s.HandleAdminUpdatePlan(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, billing.PlanPro, store.upsertedSub.Plan)
+	assert.Equal(t, billing.PlanTeam, store.upsertedSub.Plan)
 }
 
 func TestHandleAdminUpdatePlan_NewSubscription(t *testing.T) {
@@ -754,7 +754,7 @@ func TestHandleAdminGetUser_Found(t *testing.T) {
 	}
 	authStore.users["u-1"] = user
 	authStore.workspaces["u-1"] = []*platauth.Workspace{
-		{ID: "ws-1", Name: "Acme Corp", Slug: "acme", Plan: "pro"},
+		{ID: "ws-1", Name: "Acme Corp", Slug: "acme", Plan: "team"},
 		{ID: "ws-2", Name: "Side Project", Slug: "side", Plan: "free"},
 	}
 	s := &Server{AuthStore: authStore}

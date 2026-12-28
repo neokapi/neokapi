@@ -14,7 +14,6 @@ const WORKSPACE_FIELDS: FilterField[] = [
     hint: "filter by subscription plan",
     values: [
       { value: "free", label: "Free" },
-      { value: "pro", label: "Pro" },
       { value: "team", label: "Team" },
       { value: "enterprise", label: "Enterprise" },
     ],

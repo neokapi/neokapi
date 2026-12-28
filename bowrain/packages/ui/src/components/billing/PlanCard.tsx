@@ -8,6 +8,7 @@ import {
   CardTitle,
   cn,
 } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { BillingPlan } from "../../types/api";
 import { Check, X } from "lucide-react";
 
@@ -33,7 +34,6 @@ export interface PlanCardProps {
 
 const planAccent: Record<BillingPlan, string> = {
   free: "ring-border",
-  pro: "ring-blue-500 dark:ring-blue-400",
   team: "ring-purple-500 dark:ring-purple-400",
   enterprise: "ring-amber-500 dark:ring-amber-400",
 };
@@ -55,7 +55,7 @@ export function PlanCard({
   return (
     <Card
       className={cn(
-        "relative flex flex-col",
+        "relative flex flex-col overflow-visible",
         recommended && `ring-2 ${planAccent[plan]}`,
         className,
       )}
@@ -64,7 +64,7 @@ export function PlanCard({
         <div
           className={cn(
             "absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-3 py-0.5 text-xs font-semibold text-white",
-            plan === "pro" ? "bg-info" : plan === "team" ? "bg-purple-500" : "bg-primary",
+            plan === "team" ? "bg-purple-500" : "bg-primary",
           )}
         >
           Recommended
@@ -102,7 +102,7 @@ export function PlanCard({
           disabled={current}
           onClick={onSelect}
         >
-          {current ? "Current Plan" : (ctaLabel ?? "Select")}
+          {current ? t("Current plan") : (ctaLabel ?? t("Select"))}
         </Button>
       </CardFooter>
     </Card>

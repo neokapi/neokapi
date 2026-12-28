@@ -525,7 +525,7 @@ func runWorker(dbURL string) error {
 			AIDefaultModel: os.Getenv("BOWRAIN_PLATFORM_MODEL"),
 			AIBaseURL:      os.Getenv("BOWRAIN_PLATFORM_BASE_URL"),
 			SignupsOpen:    true,
-			DefaultPlan:    string(billing.PlanPro),
+			DefaultPlan:    string(billing.DefaultTrialPlan),
 			TrialDays:      billing.DefaultTrialDays,
 		})
 		if err := pcSvc.Refresh(ctx); err != nil {
@@ -832,9 +832,9 @@ func runWorker(dbURL string) error {
 		})
 	}
 
-	// Trial expiry: the 14-day Pro trial is local and card-free, so no Stripe
-	// event ever ends it; this sweep is the only thing that does. Without it
-	// every signup keeps Pro limits and Pro weekly credits indefinitely.
+	// Trial expiry: the 14-day trial is local and needs no card, so no Stripe
+	// event ends it. This sweep does. Without it every new workspace keeps the
+	// limits and the features of Team.
 	if sweeper := buildTrialSweeper(pgdb); sweeper != nil {
 		g.Go(func() error {
 			slog.Info("starting trial-expiry sweeper")
@@ -960,7 +960,7 @@ func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, w
 
 // buildTrialSweeper constructs the trial-expiry sweeper. Unlike the billing
 // hooks, it is NOT gated on Stripe: the trial is granted locally at workspace
-// creation on any Postgres deployment (billing.SetupTrial from the workspace
+// creation on any Postgres deployment (billing.StartTrial from the workspace
 // handler), so on a deployment that never provisions Stripe the trial would still
 // be handed out and would still never end. Whoever grants it must expire it.
 //

@@ -41,7 +41,7 @@ func addConnectorAs(t *testing.T, plan billing.Plan, connectorType string) int {
 	return rec.Code
 }
 
-// Git connectors are a Pro feature in the plan matrix and on the pricing page —
+// Git connectors are a Team feature in the plan matrix and on the pricing page —
 // but no route ever enforced it, so a Free workspace could add one. The paid
 // plan's headline connector was free.
 func TestAddConnector_GitRequiresPaidPlan(t *testing.T) {
@@ -50,10 +50,10 @@ func TestAddConnector_GitRequiresPaidPlan(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, code, "a Free workspace must not be able to add a git connector")
 }
 
-func TestAddConnector_GitAllowedOnPro(t *testing.T) {
-	code := addConnectorAs(t, billing.PlanPro, "git")
+func TestAddConnector_GitAllowedOnTeam(t *testing.T) {
+	code := addConnectorAs(t, billing.PlanTeam, "git")
 
-	assert.NotEqual(t, http.StatusForbidden, code, "git connectors are included in Pro")
+	assert.NotEqual(t, http.StatusForbidden, code, "git connectors are included in Team")
 }
 
 // Connector types that are not sold as a plan feature stay available to everyone:

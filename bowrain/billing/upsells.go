@@ -74,7 +74,7 @@ func detectCreditExhaustion(ctx context.Context, db *sql.DB, now time.Time) ([]U
 			Signal:        "credit_exhaustion",
 			Score:         90,
 			Detail:        "One-time trial credit grant fully spent",
-			SuggestedPlan: PlanPro,
+			SuggestedPlan: PlanTeam,
 			DetectedAt:    now,
 		})
 	}
@@ -93,7 +93,7 @@ func detectHighUsage(ctx context.Context, db *sql.DB, now time.Time) ([]UpsellOp
 		 JOIN subscriptions s ON s.workspace_id = ca.workspace_id
 		 WHERE ca.source = 'plan'
 		   AND ca.week_start >= $1
-		   AND s.plan = 'pro'
+		   AND s.plan = 'team'
 		 GROUP BY ca.workspace_id, s.plan
 		 HAVING AVG(CASE WHEN ca.credits_total > 0 THEN (ca.credits_used::float / ca.credits_total) * 100 ELSE 0 END) > 80`, windowStart)
 	if err != nil {
@@ -114,7 +114,7 @@ func detectHighUsage(ctx context.Context, db *sql.DB, now time.Time) ([]UpsellOp
 			Signal:        "high_usage",
 			Score:         70,
 			Detail:        fmt.Sprintf("Average monthly credit usage %.0f%% over recent months", avgPct),
-			SuggestedPlan: PlanTeam,
+			SuggestedPlan: PlanEnterprise,
 			DetectedAt:    now,
 		})
 	}
@@ -132,7 +132,7 @@ func detectDormantPaid(ctx context.Context, db *sql.DB, now time.Time) ([]Upsell
 		 JOIN subscriptions s ON s.workspace_id = ca.workspace_id
 		 WHERE ca.source = 'plan'
 		   AND ca.week_start >= $1
-		   AND s.plan IN ('pro', 'team')
+		   AND s.plan = 'team'
 		 GROUP BY ca.workspace_id, s.plan
 		 HAVING AVG(CASE WHEN ca.credits_total > 0 THEN (ca.credits_used::float / ca.credits_total) * 100 ELSE 0 END) < 10`, windowStart)
 	if err != nil {
@@ -183,9 +183,9 @@ func detectFeatureGateHits(ctx context.Context, db *sql.DB, now time.Time) ([]Up
 		if err := rows.Scan(&wsID, &plan, &hits); err != nil {
 			return nil, err
 		}
-		suggested := PlanPro
-		if Plan(plan) == PlanPro {
-			suggested = PlanTeam
+		suggested := PlanTeam
+		if Plan(plan) == PlanTeam {
+			suggested = PlanEnterprise
 		}
 		result = append(result, UpsellOpportunity{
 			WorkspaceID:   wsID,

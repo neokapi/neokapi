@@ -2163,7 +2163,7 @@ export interface FlowDefinitionInfo {
 // ---------------------------------------------------------------------------
 
 /** Billing plan tier */
-export type BillingPlan = "free" | "pro" | "team" | "enterprise";
+export type BillingPlan = "free" | "team" | "enterprise";
 
 /** Billing subscription status */
 export type BillingStatus = "active" | "past_due" | "unpaid" | "paused" | "canceled" | "trialing";
@@ -2183,7 +2183,7 @@ export interface BillingSubscription {
   currentPeriodStart?: string;
   currentPeriodEnd?: string;
   cancelAt?: string;
-  /** Deadline of the local, card-free Pro trial. Absent once a subscription exists. */
+  /** The end of the trial, which needs no card. Absent once a subscription exists. */
   trialEndsAt?: string;
 }
 
@@ -2220,26 +2220,41 @@ export interface BillingOverview {
  * is false when this deployment has no Stripe price configured for the plan (a
  * self-hosted install, or production before billing is provisioned), and the UI
  * renders no upgrade button rather than one that fails.
- *
- * There are deliberately no dollar amounts here — prices live in Stripe.
  */
 export interface BillingPlanInfo {
   id: BillingPlan;
   name: string;
-  /** -1 means unlimited; 0 means no recurring allowance (Free). */
+  /**
+   * The credits of each month, for each editor on a plan with a price per seat. -1
+   * means unlimited; 0 means no recurring allowance (Free).
+   */
   monthly_credits: number;
-  /** How much of the world this plan's custody covers. -1 = unlimited. */
+  /** How many markets the plan covers. -1 = unlimited. */
   max_markets: number;
   /** The coarser boundary beside markets. -1 = unlimited. */
   max_brands: number;
   /**
-   * How many people may author what governs content over a bounded region.
-   * 0 on Free, -1 = unlimited. Every other member is free and uncapped.
+   * How many people may change the voice and the terms. 1 on Free, where that is
+   * the owner, and -1 for a plan without a limit. Every other member is free.
    */
-  max_custodians: number;
+  max_editors: number;
   per_seat: boolean;
+  /** The smallest number of seats to buy, on a plan with a price per seat. */
+  min_seats?: number;
   purchasable: boolean;
   current: boolean;
+  /**
+   * The price per month, for one editor on a plan with a price per seat. The
+   * server reads it from Stripe; it is null when it could not, and for a plan
+   * that is not purchasable.
+   */
+  price?: BillingPrice | null;
+}
+
+/** An amount in the smallest unit of its currency, such as cents. */
+export interface BillingPrice {
+  amount: number;
+  currency: string;
 }
 
 /** What this deployment can sell. */
@@ -2248,7 +2263,10 @@ export interface BillingPlansResponse {
   credit_pack: {
     credits: number;
     purchasable: boolean;
+    price?: BillingPrice | null;
   };
+  /** The key of the payment form. Without it, payments are made on Stripe's pages. */
+  publishable_key?: string;
 }
 
 /** Credit ledger entry (immutable transaction record) */

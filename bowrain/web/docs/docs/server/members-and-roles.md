@@ -35,7 +35,7 @@ it is used.
 | --- | --- | --- |
 | **Viewer** | Reads along | Read projects and their content |
 | **Member** | Works on the content | Create and edit projects, and push and pull content |
-| **Admin** | Runs the workspace with you | Manage members, settings, tokens and all projects |
+| **Admin** | Runs the workspace with you | Manage members, settings, tokens and all projects. Takes an [editor seat](/server/billing-and-credits#editors) |
 | **Owner** | Answers for it | Everything, with billing and deleting the workspace |
 
 You change a role, or remove somebody, in the same list. Only an owner can
@@ -57,7 +57,9 @@ A role in a project is more exact than the one in the workspace. Pick the projec
 | **Reviewer** | Write translations, and approve or reject them |
 | **Editor** | What a reviewer can, and change the terms and the voice |
 | **Developer** | Write translations, edit the original, and manage files, runs, connectors and automation |
-| **Project Admin** | Everything in the project |
+| **Project Admin** | Everything in the project. Takes an [editor seat](/server/billing-and-credits#editors) |
+
+The list of roles shows what a role costs before you give it.
 
 Then limit it, if you want:
 
@@ -77,9 +79,10 @@ To change what a role gives, or to make your own, select **Edit roles** under **
 
 <a id="custodians-and-points"></a>
 
-An **editor** may change the voice or the terms. The owner and the admins of the workspace
-are editors. To make somebody else one, give them the role **Editor** in the project. To
-let them look after one part of the content, such as a brand, limit the role to it.
+An **editor** may change the voice or the terms. The owner, the admins of the workspace and
+the admins of a project are editors. To make somebody else one, give them the role
+**Editor** in the project. To let them look after one part of the content, such as a brand,
+limit the role to it.
 
 - An editor of a part changes the terms there. For the rest of the content they suggest a
   change, and somebody else decides.
@@ -87,13 +90,10 @@ let them look after one part of the content, such as a brand, limit the role to 
   when no other member can do it.
 - A voice profile belongs to the whole workspace, so [changing one](/server/permissions#voice-permission)
   takes an editor without a limit in every project.
-- [Your plan](/server/billing-and-credits#custodians) sets how many people can be editors
-  of a part, on Team together with the number of seats you pay for. Bowrain rejects one
-  more. Somebody who looks after several parts counts once.
-- The workspace owner can always decide, and uses no seat. For a part without
-  an editor of its own, an editor of all the content decides.
-- On a plan without seats, an editor of a part keeps the role but cannot change the terms
-  or the voice until you have a plan with seats again.
+- Each editor takes [a seat](/server/billing-and-credits#editors), also when they look after
+  several parts. On Free, the owner is the only editor.
+- For a part without an editor of its own, an editor of all the content decides, such as the
+  owner.
 
 Choose at least two people, counting yourself, so that
 [changes that need a second person](/server/changes) do not wait.

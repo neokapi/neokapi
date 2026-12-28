@@ -32,8 +32,8 @@ func TestExpireTrials_CollectsOnlyOverdueTrials(t *testing.T) {
 		   (id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count,
 		    current_period_start, current_period_end, trial_ends_at, created_at)
 		 VALUES
-		   ('s1', 'ws-old',  '',      '',      'pro',  'trialing', 1, '0001-01-01', '0001-01-01', NOW() - INTERVAL '6 days',  NOW() - INTERVAL '20 days'),
-		   ('s2', 'ws-new',  '',      '',      'pro',  'trialing', 1, '0001-01-01', '0001-01-01', NOW() + INTERVAL '13 days', NOW() - INTERVAL '1 day'),
+		   ('s1', 'ws-old',  '',      '',      'team', 'trialing', 1, '0001-01-01', '0001-01-01', NOW() - INTERVAL '6 days',  NOW() - INTERVAL '20 days'),
+		   ('s2', 'ws-new',  '',      '',      'team', 'trialing', 1, '0001-01-01', '0001-01-01', NOW() + INTERVAL '13 days', NOW() - INTERVAL '1 day'),
 		   ('s3', 'ws-paid', 'cus_1', 'sub_1', 'team', 'active',   5, '0001-01-01', '0001-01-01', NULL,                       NOW() - INTERVAL '60 days')`)
 	require.NoError(t, err)
 

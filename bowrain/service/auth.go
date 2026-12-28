@@ -27,7 +27,27 @@ type AuthService struct {
 	// tracker captures workspace/member/project lifecycle analytics events.
 	// Optional; nil disables capture (see Services.SetEventTracker).
 	tracker EventTracker
+
+	// admit checks a person before they join a workspace (SetAdmission).
+	admit Admission
 }
+
+// Admission checks that a person may join a workspace with a role. It returns
+// release, which AcceptInvite calls after the person joined.
+type Admission func(ctx context.Context, workspaceID, userID string, role platauth.Role) (release func(), err error)
+
+// SetAdmission sets the check that AcceptInvite makes before a person joins.
+func (s *AuthService) SetAdmission(admit Admission) { s.admit = admit }
+
+// NotAdmittedError is an error of the Admission check for an invitation.
+type NotAdmittedError struct {
+	WorkspaceID string
+	Err         error
+}
+
+func (e *NotAdmittedError) Error() string { return "join the workspace: " + e.Err.Error() }
+
+func (e *NotAdmittedError) Unwrap() error { return e.Err }
 
 // NewAuthService creates a new AuthService.
 func NewAuthService(store auth.AuthStore, jwtSecret string) *AuthService {
@@ -179,6 +199,16 @@ func (s *AuthService) IsSlugAvailable(ctx context.Context, slug string) (bool, s
 	return true, "", nil
 }
 
+// Onboarding is the result of CompleteOnboarding.
+type Onboarding struct {
+	// Workspace is the personal workspace of the account.
+	Workspace *platauth.Workspace
+	// Created is true when this call created the workspace.
+	Created bool
+	// First is true when this call marked the account as onboarded.
+	First bool
+}
+
 // CompleteOnboarding marks the user as onboarded and creates their personal
 // workspace with the chosen slug. If the user is already onboarded with a
 // personal workspace, it is returned without modification (idempotent).
@@ -188,39 +218,39 @@ func (s *AuthService) IsSlugAvailable(ctx context.Context, slug string) (bool, s
 // conditional onboarded_at write. It is false on the idempotent path and false
 // for an account that predates the marker, so a first-run side effect gated on
 // it fires exactly once per account, ever.
-func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, displayName string) (*platauth.Workspace, bool, error) {
+func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, displayName string) (Onboarding, error) {
 	if userID == "" {
-		return nil, false, errors.New("user ID is required")
+		return Onboarding{}, errors.New("user ID is required")
 	}
 	if slug == "" {
-		return nil, false, refusal.New("slug is required")
+		return Onboarding{}, refusal.New("slug is required")
 	}
 	displayName, err := platauth.CleanPersonName(displayName)
 	if err != nil {
-		return nil, false, refusal.From(err)
+		return Onboarding{}, refusal.From(err)
 	}
 	u, err := s.store.GetUser(ctx, userID)
 	if err != nil {
-		return nil, false, fmt.Errorf("get user: %w", err)
+		return Onboarding{}, fmt.Errorf("get user: %w", err)
 	}
 	// Idempotent: if user already has a personal workspace, return it.
 	existing, err := s.findPersonalWorkspace(ctx, userID)
 	if err != nil {
-		return nil, false, err
+		return Onboarding{}, err
 	}
 	if existing != nil {
 		_, _ = s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
-		return existing, false, nil
+		return Onboarding{Workspace: existing}, nil
 	}
 	if err := s.checkNewSlug(ctx, slug); err != nil {
-		return nil, false, err
+		return Onboarding{}, err
 	}
 	// The display name the person typed is their own name, as well as the
 	// first name of their workspace.
 	if displayName != "" && u.Name == "" {
 		u.Name = displayName
 		if err := s.store.UpdateUser(ctx, u); err != nil {
-			return nil, false, fmt.Errorf("set name: %w", err)
+			return Onboarding{}, fmt.Errorf("set name: %w", err)
 		}
 	}
 	if displayName == "" {
@@ -235,15 +265,15 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 		Type: platauth.WorkspaceTypePersonal,
 	}
 	if err := s.createWorkspaceWithOwner(ctx, w, userID); err != nil {
-		return nil, false, err
+		return Onboarding{}, err
 	}
 	// Stamped after the workspace exists: a marker set ahead of a failed
 	// creation would leave the account looking onboarded with nothing to open.
 	first, err := s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
 	if err != nil {
-		return w, false, fmt.Errorf("mark onboarded: %w", err)
+		return Onboarding{Workspace: w, Created: true}, fmt.Errorf("mark onboarded: %w", err)
 	}
-	return w, first, nil
+	return Onboarding{Workspace: w, Created: true, First: first}, nil
 }
 
 // ChangeAddress gives a workspace another address (slug) and keeps the one it
@@ -651,6 +681,14 @@ func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*A
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("read the membership: %w", err)
+	}
+
+	if s.admit != nil {
+		release, err := s.admit(ctx, inv.WorkspaceID, userID, inv.Role)
+		if err != nil {
+			return nil, &NotAdmittedError{WorkspaceID: inv.WorkspaceID, Err: err}
+		}
+		defer release()
 	}
 
 	if err := s.store.AddMember(ctx, inv.WorkspaceID, userID, inv.Role); err != nil {

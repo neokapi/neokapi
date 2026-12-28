@@ -13,6 +13,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/mailer"
+	"github.com/neokapi/neokapi/bowrain/service"
 )
 
 // InviteRequest is the request body for creating an invitation.
@@ -57,6 +58,14 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 	if err := s.requireRoleToGive(c, may, role); err != nil {
 		return err
 	}
+
+	// The seat is taken when the person joins. An invitation that nobody could
+	// accept now is refused here, where the person who sends it can act on it.
+	release, err := s.guardMember(c, invited, role)
+	if err != nil {
+		return err
+	}
+	release()
 
 	maxUses := req.MaxUses
 	if maxUses <= 0 {
@@ -187,6 +196,9 @@ func (s *Server) HandleAcceptInvite(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	accepted, err := s.Services.Auth.AcceptInvite(ctx, code, userID)
+	if refused, ok := errors.AsType[*service.NotAdmittedError](err); ok {
+		return seatsRefused(c, refused.WorkspaceID, refused.Err)
+	}
 	if err != nil {
 		return refusedOr(c, http.StatusBadRequest, err)
 	}

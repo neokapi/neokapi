@@ -162,8 +162,7 @@ func (s *Server) requireLandingPermission(c *echo.Context, projectID string, per
 		return deny(c, "insufficient project permissions")
 	}
 	if !p.Project.Has(perm) {
-		s.emitAuthzDenied(c, perm, "insufficient_permissions")
-		return deny(c, "insufficient project permissions")
+		return s.denyLacking(c, p, projectID, perm)
 	}
 	// The write is recorded and judged as the principal on that project.
 	c.SetRequest(c.Request().WithContext(principal.WithContext(c.Request().Context(), p)))

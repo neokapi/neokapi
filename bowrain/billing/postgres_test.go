@@ -177,7 +177,7 @@ func TestUpsellOpportunity_Signals(t *testing.T) {
 			CurrentPlan:   PlanFree,
 			Signal:        sig,
 			Score:         80,
-			SuggestedPlan: PlanPro,
+			SuggestedPlan: PlanTeam,
 		}
 		assert.Equal(t, sig, opp.Signal)
 		assert.Greater(t, opp.Score, 0)

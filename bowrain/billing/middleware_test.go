@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,12 +23,12 @@ func TestPlanGuard(t *testing.T) {
 		overrides  map[Feature]bool
 		wantStatus int
 	}{
-		{"pro allowed git connectors", "pro", FeatureConnectorsGit, nil, http.StatusOK},
+		{"team allowed git connectors", "team", FeatureConnectorsGit, nil, http.StatusOK},
 		{"free blocked git connectors", "free", FeatureConnectorsGit, nil, http.StatusForbidden},
 		{"enterprise allowed sso", "enterprise", FeatureSSOSAML, nil, http.StatusOK},
 		{"team blocked sso", "team", FeatureSSOSAML, nil, http.StatusForbidden},
 		{"free with override allowed", "free", FeatureConnectorsGit, map[Feature]bool{FeatureConnectorsGit: true}, http.StatusOK},
-		{"pro with override revoked", "pro", FeatureConnectorsGit, map[Feature]bool{FeatureConnectorsGit: false}, http.StatusForbidden},
+		{"team with override revoked", "team", FeatureConnectorsGit, map[Feature]bool{FeatureConnectorsGit: false}, http.StatusForbidden},
 	}
 
 	for _, tt := range tests {
@@ -99,8 +100,15 @@ func (m *mockBillingStore) CheckCredits(_ context.Context, _ string) (int64, err
 	return m.remaining, m.err
 }
 func (m *mockBillingStore) GrantCredits(context.Context, string, int64, string) error { return nil }
+func (m *mockBillingStore) GrantSeatCredits(context.Context, string, int64, string) (bool, error) {
+	return false, nil
+}
+
 func (m *mockBillingStore) GrantPurchasedCredits(context.Context, string, int64, string) (bool, error) {
 	return true, nil
+}
+func (m *mockBillingStore) StartTrial(context.Context, string, *Subscription) (bool, error) {
+	return false, nil
 }
 func (m *mockBillingStore) GrantTrialCredits(context.Context, string, int64) (bool, error) {
 	return true, nil
@@ -154,11 +162,11 @@ func TestQuotaGuard(t *testing.T) {
 		storeErr   error
 		wantStatus int
 	}{
-		{"credits remaining allows request", "pro", 10000, nil, http.StatusOK},
-		{"credits exhausted blocks request", "pro", 0, nil, http.StatusTooManyRequests},
+		{"credits remaining allows request", "team", 10000, nil, http.StatusOK},
+		{"credits exhausted blocks request", "team", 0, nil, http.StatusTooManyRequests},
 		{"negative credits blocks request", "free", -100, nil, http.StatusTooManyRequests},
 		{"enterprise always allowed", "enterprise", 0, nil, http.StatusOK},
-		{"store error allows request", "pro", 0, assert.AnError, http.StatusOK},
+		{"store error allows request", "team", 0, assert.AnError, http.StatusOK},
 	}
 
 	for _, tt := range tests {
@@ -203,6 +211,22 @@ func TestQuotaGuard_RetryAfterHeader(t *testing.T) {
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
 }
 
+// Only a plan with monthly credits has a time for the next ones.
+func TestQuotaGuard_NextCredits(t *testing.T) {
+	for plan, has := range map[Plan]bool{PlanFree: false, PlanTeam: true} {
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
+		c.Set(contextKeyWorkspacePlan, string(plan))
+		c.Set("workspace_id", "ws-123")
+		handler := QuotaGuard(&mockBillingStore{remaining: 0})(func(c *echo.Context) error {
+			return c.String(http.StatusOK, "ok")
+		})
+		require.NoError(t, handler(c))
+		require.Equal(t, http.StatusTooManyRequests, rec.Code)
+		assert.Equal(t, has, strings.Contains(rec.Body.String(), `"resets_at"`), "%s: %s", plan, rec.Body)
+	}
+}
+
 func TestQuotaGuard_OnBlockCallbackFired(t *testing.T) {
 	store := &mockBillingStore{remaining: 0}
 
@@ -219,7 +243,7 @@ func TestQuotaGuard_OnBlockCallbackFired(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/test-path", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
-	c.Set(contextKeyWorkspacePlan, "pro")
+	c.Set(contextKeyWorkspacePlan, "team")
 	c.Set("workspace_id", "ws-456")
 
 	handler := QuotaGuard(store, onBlock)(func(c *echo.Context) error {
@@ -231,7 +255,7 @@ func TestQuotaGuard_OnBlockCallbackFired(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
 	assert.Equal(t, analytics.EventCreditsExhausted, capturedEvent)
 	assert.Equal(t, "ws-456", capturedWsID)
-	assert.Equal(t, "pro", capturedProps["plan"])
+	assert.Equal(t, "team", capturedProps["plan"])
 }
 
 func TestQuotaGuard_OnBlockNotFiredWhenAllowed(t *testing.T) {
@@ -246,7 +270,7 @@ func TestQuotaGuard_OnBlockNotFiredWhenAllowed(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
-	c.Set(contextKeyWorkspacePlan, "pro")
+	c.Set(contextKeyWorkspacePlan, "team")
 	c.Set("workspace_id", "ws-456")
 
 	handler := QuotaGuard(store, onBlock)(func(c *echo.Context) error {
@@ -295,7 +319,7 @@ func TestPlanGuard_OnBlockNotFiredWhenAllowed(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
-	c.Set(contextKeyWorkspacePlan, "pro")
+	c.Set(contextKeyWorkspacePlan, "team")
 	c.Set("workspace_id", "ws-789")
 
 	handler := PlanGuard(FeatureConnectorsGit, onBlock)(func(c *echo.Context) error {

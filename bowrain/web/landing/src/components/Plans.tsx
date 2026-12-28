@@ -1,35 +1,43 @@
-import { Check, Gift, Zap, Users, Building2 } from "lucide-react";
+import { useState } from "react";
+import { Check, Gift, Users, Building2, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { CONTACT_EMAIL, SIGNUP_URL, signupUrl } from "../links";
 import { useReveal } from "../useReveal";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_PLANS } from "../sections";
+import { formatDollars, guessCountry, withVat } from "../vat";
+import { BuyerSwitch, vatOf, type Buyer } from "./BuyerSwitch";
 import plansCatalog from "../generated/plans.json";
 
-// Plan IDs, credit allowances, limits and billing flags come from plans.json,
-// generated from bowrain/billing/plans.go and checked by plans_gen_test.go.
-// Change those values in Go and regenerate the JSON.
+// Plan IDs, prices, credit allowances, limits and billing flags come from
+// plans.json, generated from bowrain/billing/plans.go and checked by
+// plans_gen_test.go. Change those values in Go and regenerate the JSON.
 //
-// Descriptions, icons, CTA labels and dollar prices are authored here and joined
-// to generated fields by plan ID. Dollar prices are configured in Stripe
-// (DECISIONS L4).
+// Descriptions, icons and CTA labels are authored here and joined to generated
+// fields by plan ID.
 
-type PlanId = "free" | "pro" | "team" | "enterprise";
+type PlanId = "free" | "team" | "enterprise";
 
 type PlanFacts = (typeof plansCatalog.plans)[number];
 
-/** Compact human credits: 200000 → "200K", 2_000_000 → "2M". */
+/** Compact human credits: 200000 → "200K", 3_000_000 → "3M". */
 function formatCredits(n: number): string {
   if (n >= 1_000_000) return `${n / 1_000_000}M`;
   if (n >= 1_000) return `${n / 1_000}K`;
   return String(n);
 }
 
+/** A price for the buyer: with the VAT of their country for a private person. */
+function priceFor(buyer: Buyer, cents: number): string {
+  return formatDollars(withVat(cents / 100, buyer.kind === "person" ? buyer.country : ""));
+}
+
 type Marketing = {
-  icon: typeof Zap;
+  icon: LucideIcon;
   name: string;
   description: string;
-  price: string;
+  /** Absent for a plan with the price of the catalog. */
+  price?: string;
   priceNote: string;
   cta: string;
   featured?: boolean;
@@ -42,7 +50,6 @@ const MARKETING: Record<PlanId, Marketing> = {
     icon: Gift,
     name: t("Free"),
     description: t("For an individual evaluating the platform or running a single project."),
-    price: "$0",
     priceNote: t("forever"),
     cta: t("Get started"),
     features: (f) => [
@@ -50,51 +57,34 @@ const MARKETING: Record<PlanId, Marketing> = {
         credits: formatCredits(plansCatalog.trialGrantCredits),
       }),
       t("{markets} markets, {brands} brand", { markets: f.maxMarkets, brands: f.maxBrands }),
-      t("Unlimited members and unlimited checks"),
+      t("One editor, the owner. All other members are free"),
+      t("Unlimited checks"),
       t("All formats and workflow tools"),
-      t("Content memory & terminology"),
-      t("Shared editor with review"),
+      t("Content memory and terms"),
+      t("Translate and review together"),
       t("Bring your own AI key: uses no credits"),
       t("REST API access"),
       t("Community support"),
     ],
   },
-  pro: {
-    icon: Zap,
-    name: t("Pro"),
-    description: t("For a practitioner running several projects with connectors and the API."),
-    price: "$25",
-    priceNote: t("/month"),
-    cta: t("Start free trial"),
-    features: (f) => [
-      t("Everything in Free, plus:"),
-      t("{credits} AI credits / month", { credits: formatCredits(f.monthlyCredits) }),
-      t("Up to {markets} markets, {brands} brand", { markets: f.maxMarkets, brands: f.maxBrands }),
-      t("{custodians} custodian: someone who governs a brand, product or channel", {
-        custodians: f.maxCustodians,
-      }),
-      t("Git connector"),
-    ],
-  },
   team: {
     icon: Users,
     name: t("Team"),
-    description: t("For teams that need collaboration, shared review, and automation."),
-    price: "$20",
-    priceNote: t("/custodian/month"),
+    description: t("For one person or a whole team, with connectors and automation."),
+    priceNote: t("a month for each editor"),
     cta: t("Start free trial"),
     featured: true,
     features: (f) => [
-      t("Everything in Pro, plus:"),
-      t("{credits} AI credits / month", { credits: formatCredits(f.monthlyCredits) }),
+      t("Everything in Free, plus:"),
+      t("{credits} AI credits a month for each editor, shared by the workspace", {
+        credits: formatCredits(f.monthlyCredits),
+      }),
       t("Up to {markets} markets across {brands} brands", {
         markets: f.maxMarkets,
         brands: f.maxBrands,
       }),
-      t("Up to {custodians} custodians. Every other member is free", {
-        custodians: f.maxCustodians,
-      }),
-      t("Custom connectors"),
+      t("Editors may change the voice or the terms. All other members are free"),
+      t("Git and custom connectors"),
       t("Priority support"),
     ],
   },
@@ -107,7 +97,7 @@ const MARKETING: Record<PlanId, Marketing> = {
     cta: t("Talk to us"),
     features: () => [
       t("Everything in Team, plus:"),
-      t("Unlimited markets, brands and custodians"),
+      t("Unlimited markets, brands and editors"),
       t("Unlimited AI credits"),
       t("SSO / SAML"),
       t("Audit trails"),
@@ -118,8 +108,8 @@ const MARKETING: Record<PlanId, Marketing> = {
 };
 
 /**
- * CTA target for a tier. A self-serve paid tier has `?plan=<id>` so the app
- * pre-selects it after signup; Free lands at the app
+ * CTA target for a tier. A self-serve paid tier has `?plan=<id>`, with which the
+ * app opens the billing page after signup; Free lands at the app
  * root (no param needed), Enterprise opens a mailto. The self-serve set is read
  * from the generated catalog, so retiring or adding a self-serve plan flows
  * through automatically.
@@ -133,9 +123,9 @@ function ctaHref(id: PlanId, facts: PlanFacts): string {
 type Tier = {
   id: PlanId;
   name: string;
-  icon: typeof Zap;
+  icon: LucideIcon;
   description: string;
-  price: string;
+  price: string | ((buyer: Buyer) => string);
   priceNote: string;
   cta: string;
   ctaHref: string;
@@ -143,7 +133,7 @@ type Tier = {
   features: string[];
 };
 
-// Tier order follows the generated catalog (free → pro → team → enterprise).
+// Tier order follows the generated catalog (free → team → enterprise).
 const TIERS: Tier[] = plansCatalog.plans.map((facts): Tier => {
   const id = facts.id as PlanId;
   const m = MARKETING[id];
@@ -152,7 +142,7 @@ const TIERS: Tier[] = plansCatalog.plans.map((facts): Tier => {
     name: m.name,
     icon: m.icon,
     description: m.description,
-    price: m.price,
+    price: priceOf(facts, m),
     priceNote: m.priceNote,
     cta: m.cta,
     ctaHref: ctaHref(id, facts),
@@ -161,9 +151,29 @@ const TIERS: Tier[] = plansCatalog.plans.map((facts): Tier => {
   };
 });
 
+/** The price of a tier. It depends on the buyer when VAT comes on top of it. */
+function priceOf(facts: PlanFacts, m: Marketing): Tier["price"] {
+  const { priceCents } = facts;
+  if (m.price !== undefined || priceCents === null) return m.price ?? "";
+  if (priceCents === 0) return formatDollars(0);
+  return (buyer) => priceFor(buyer, priceCents);
+}
+
+/** What the price of a paid plan includes for this buyer. */
+function vatNote(buyer: Buyer): string {
+  const vat = vatOf(buyer);
+  if (vat) return t("with {percent}% VAT ({country})", vat);
+  if (buyer.kind === "person") return t("plus the tax of your country");
+  return t("plus VAT where it applies");
+}
+
 export function Plans() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_PLANS);
   const ref = useReveal();
+  const [country] = useState(() => guessCountry(navigator.languages));
+  const [buyer, setBuyer] = useState<Buyer>({ kind: "company" });
+  const packCredits = formatCredits(plansCatalog.creditPack.credits);
+  const packPrice = priceFor(buyer, plansCatalog.creditPack.priceCents);
 
   return (
     <section id="pricing" ref={sectionRef} className="border-t border-border/60 bg-secondary/40">
@@ -171,14 +181,17 @@ export function Plans() {
         <div className="max-w-3xl">
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
           <p className="mt-4 leading-relaxed text-muted-foreground">
-            Paid plans include a monthly allowance of AI credits, refreshed automatically; every new
-            workspace starts with a one-time grant of trial credits. Top-up packs are $5 for 200K
-            credits and never expire, and if you bring your own AI key, those runs use no credits at
-            all.
+            Every new workspace starts with trial credits for AI, and Team adds credits each month.
+            If you need more, {packCredits} credits cost {packPrice} and never expire. With your own
+            AI key, you use no credits.
           </p>
         </div>
 
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-8">
+          <BuyerSwitch buyer={buyer} country={country} onChange={setBuyer} />
+        </div>
+
+        <div className="mt-10 grid gap-6 lg:grid-cols-3">
           {TIERS.map((tier) => {
             const Icon = tier.icon;
             const hasNote = tier.priceNote !== "";
@@ -192,12 +205,6 @@ export function Plans() {
                     : "border-border bg-card"
                 }`}
               >
-                {tier.featured && (
-                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-0.5 text-xs font-medium text-primary-foreground">
-                    For teams
-                  </div>
-                )}
-
                 <div className="mb-4 flex items-center gap-3">
                   <div
                     className={`flex h-10 w-10 items-center justify-center rounded-lg ${
@@ -214,9 +221,14 @@ export function Plans() {
                 <p className="text-sm text-muted-foreground">{tier.description}</p>
 
                 <div className="mt-6 mb-6">
-                  <div className="text-3xl font-bold">{tier.price}</div>
+                  <div className="text-3xl font-bold">
+                    {typeof tier.price === "string" ? tier.price : tier.price(buyer)}
+                  </div>
                   {hasNote && (
                     <div className="mt-1 text-sm text-muted-foreground">{tier.priceNote}</div>
+                  )}
+                  {typeof tier.price !== "string" && (
+                    <div className="mt-1 text-sm text-muted-foreground">{vatNote(buyer)}</div>
                   )}
                 </div>
 

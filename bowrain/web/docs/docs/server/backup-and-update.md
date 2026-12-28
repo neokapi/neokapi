@@ -112,6 +112,18 @@ version [can't use it](#running-an-older-version).
 
 5. Open `/api/v1/health` on your server, and check the version.
 
+### After 1.5.1: set the plan of your workspaces {#workspace-plan}
+
+In a release after 1.5.1, only the owner of a workspace on Free can change the voice and the
+terms. The current `compose.yaml` puts every workspace on Enterprise, without limits. If you
+keep an older `compose.yaml`, add this to the `environment` of `bowrain-server`:
+
+```yaml
+BOWRAIN_WORKSPACE_PLAN: enterprise
+```
+
+The workspaces move to the plan when the server starts.
+
 ## Go back to an older version {#running-an-older-version}
 
 The server and the worker don't start on a database that a newer release has

@@ -21,7 +21,7 @@ func envOnlyConfig() *platformconfig.Service {
 		AIProvider:     "bedrock",
 		AIDefaultModel: "eu.anthropic.claude-sonnet-4-6",
 		SignupsOpen:    true,
-		DefaultPlan:    "pro",
+		DefaultPlan:    "team",
 		TrialDays:      14,
 	})
 }

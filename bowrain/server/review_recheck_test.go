@@ -81,7 +81,7 @@ func newRecheckHarness(t *testing.T) (*Server, string, string) {
 	s.subscribeReviewRecheck()
 
 	ctx := context.Background()
-	ws := &platauth.Workspace{ID: "ws-rc", Name: "RC", Slug: "rc"}
+	ws := &platauth.Workspace{ID: "ws-rc", Name: "RC", Slug: "rc", Plan: "team"}
 	require.NoError(t, as.CreateWorkspace(ctx, ws))
 	owner := &platauth.User{ID: "owner-rc", Email: "owner@rc.test", Name: "Owner"}
 	require.NoError(t, as.CreateUser(ctx, owner))

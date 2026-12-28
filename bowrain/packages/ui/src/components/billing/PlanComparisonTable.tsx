@@ -15,12 +15,11 @@ export interface PlanComparisonTableProps {
 
 const planLabels: Record<BillingPlan, string> = {
   free: "Free",
-  pro: "Pro",
   team: "Team",
   enterprise: "Enterprise",
 };
 
-const plans: BillingPlan[] = ["free", "pro", "team", "enterprise"];
+const plans: BillingPlan[] = ["free", "team", "enterprise"];
 
 function CellValue({ value }: { value: string | boolean }) {
   if (typeof value === "boolean") {
@@ -35,7 +34,7 @@ function CellValue({ value }: { value: string | boolean }) {
 
 export function PlanComparisonTable({
   features,
-  recommendedPlan = "pro",
+  recommendedPlan = "team",
   className,
 }: PlanComparisonTableProps) {
   return (

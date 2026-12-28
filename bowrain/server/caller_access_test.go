@@ -107,10 +107,10 @@ func newCallerEnv(t *testing.T) *callerEnv {
 	env.revoke = func() { require.NoError(t, srv.AuthStore.DeleteAPIToken(ctx, revoked)) }
 
 	// A paid plan, so no project cap meets the creation calls.
-	setPlan(t, srv, wsID, billing.PlanPro)
+	setPlan(t, srv, wsID, billing.PlanTeam)
 
 	// The outsider belongs to a workspace of their own.
-	ws := &platauth.Workspace{Name: "Other", Slug: "other-ws"}
+	ws := &platauth.Workspace{Name: "Other", Slug: "other-ws", Plan: "team"}
 	require.NoError(t, srv.AuthStore.CreateWorkspace(ctx, ws))
 	require.NoError(t, srv.AuthStore.AddMember(ctx, ws.ID, outsider.ID, platauth.RoleOwner))
 	env.otherWS = ws.ID

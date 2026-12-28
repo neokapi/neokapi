@@ -188,7 +188,9 @@ explained in [A GitHub App of your own](/server/your-own-github-app).
 | `BOWRAIN_WORKER_HEALTH_URL` | _(empty)_ | The worker's address, so the control plane shows its state |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | _(empty)_ | Both. Error reports to Sentry |
 | `POSTHOG_API_KEY`, `POSTHOG_HOST` | _(empty)_ | Both. Usage data to PostHog, only about [people who said yes](/server/security-and-privacy#analytics). Without a key, Bowrain sends none and doesn't ask |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `STRIPE_TEAM_PRICE_ID`, `STRIPE_CREDIT_PRICE_ID` | _(empty)_ | Billing with Stripe. Your own server needs none of them |
+| `BOWRAIN_WORKSPACE_PLAN` | _(empty)_; `enterprise` in `compose.yaml` | The plan of every workspace on a server that sells no plans: `enterprise`, without limits, or `free`. The server moves all workspaces to it when it starts, except those with a subscription in Stripe. Empty gives the first workspace of an account a trial and then Free, as on bowrain.cloud. The server doesn't start when a Stripe key is set as well |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_TEAM_PRICE_ID`, `STRIPE_CREDIT_PRICE_ID` | _(empty)_ | Billing with Stripe, in an account with Managed Payments. Your own server needs none of them |
+| `STRIPE_PUBLISHABLE_KEY` | _(empty)_ | The publishable key of the same Stripe account, which starts with `pk_`. With it, the owner pays inside the app, in a form of Stripe. Without it, the app opens Stripe's own pages. Set it for the `bowrain-web` container too: its Content-Security-Policy then has the hosts of the form |
 
 An administrator can mark an account as an **Internal or test account** on the **Users** page
 of the admin site. PostHog then gets the person property `$internal_or_test_user`, so you can
@@ -206,7 +208,7 @@ zero gives the default. "Burst" is how many may come at once.
 | Send a claim email | 5 an hour | `BOWRAIN_RL_CLAIM_EMAIL_PER_HOUR` |
 | Sign in | 30 a minute, burst 15 | `BOWRAIN_RL_AUTH_PER_MIN`, `BOWRAIN_RL_AUTH_BURST` |
 | Invite people | 20 a minute, burst 10 | `BOWRAIN_RL_INVITE_PER_MIN`, `BOWRAIN_RL_INVITE_BURST` |
-| Draft, check the voice or scan with AI | 20 a minute, burst 10 | `BOWRAIN_RL_AI_PER_MIN`, `BOWRAIN_RL_AI_BURST` |
+| Draft, check the voice, scan with AI, or change and pay for a plan | 20 a minute, burst 10 | `BOWRAIN_RL_AI_PER_MIN`, `BOWRAIN_RL_AI_BURST` |
 
 ## Flags {#command-line-flags}
 

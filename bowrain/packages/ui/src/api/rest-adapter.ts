@@ -1,16 +1,38 @@
 import type {
+  BillingAccount,
+  BillingInvoice,
   ContextCard,
   ContextDecision,
   ContextDecisionResult,
   ContextItemRef,
+  EditorSeats,
+  PaymentForm,
+  PaymentFormRequest,
+  PaymentOutcome,
+  PlanChangePreview,
+  PlanChoice,
   ReviewInvolvement,
+  ServerBillingAccount,
+  ServerBillingInvoice,
+  ServerEditorSeats,
+  ServerPaymentForm,
+  ServerPaymentOutcome,
+  ServerPlanChangePreview,
   ServerReviewPlan,
 } from "@neokapi/bowrain-client";
 import {
   ROUTES as BOWRAIN_ROUTES,
+  billingAccountFromServer,
+  billingInvoiceFromServer,
+  editorSeatsFromServer,
   feedQueryString,
   lensFromServer,
   normalizeFeedEntry,
+  paymentFormFromServer,
+  paymentFormToServer,
+  paymentOutcomeFromServer,
+  planChangePreviewFromServer,
+  planChangeToServer,
 } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
 import type {
@@ -3374,6 +3396,85 @@ export class RestApiAdapter implements ApiAdapter {
       },
     );
     return { url: portal_url };
+  }
+
+  async billingGetAccount(workspaceSlug: string): Promise<BillingAccount> {
+    return billingAccountFromServer(
+      await this.fetchJSON<ServerBillingAccount>(`${this.billingEp(workspaceSlug)}/account`),
+    );
+  }
+
+  async billingGetInvoices(workspaceSlug: string): Promise<BillingInvoice[]> {
+    const { invoices } = await this.fetchJSON<{ invoices?: ServerBillingInvoice[] }>(
+      `${this.billingEp(workspaceSlug)}/invoices`,
+    );
+    return (invoices ?? []).map(billingInvoiceFromServer);
+  }
+
+  async billingGetEditors(workspaceSlug: string): Promise<EditorSeats> {
+    return editorSeatsFromServer(
+      await this.fetchJSON<ServerEditorSeats>(`${this.billingEp(workspaceSlug)}/editors`),
+    );
+  }
+
+  private postBilling<T>(workspaceSlug: string, path: string, body: object = {}): Promise<T> {
+    return this.fetchJSON<T>(`${this.billingEp(workspaceSlug)}/${path}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  private async changeBilling(
+    workspaceSlug: string,
+    path: string,
+    body?: object,
+  ): Promise<PaymentOutcome> {
+    return paymentOutcomeFromServer(
+      await this.postBilling<ServerPaymentOutcome>(workspaceSlug, path, body),
+    );
+  }
+
+  async billingPreviewChange(
+    workspaceSlug: string,
+    { plan, seats }: PlanChoice,
+  ): Promise<PlanChangePreview> {
+    return planChangePreviewFromServer(
+      await this.postBilling<ServerPlanChangePreview>(workspaceSlug, "preview", { plan, seats }),
+    );
+  }
+
+  billingChangePlan(workspaceSlug: string, confirmed: PlanChangePreview): Promise<PaymentOutcome> {
+    return this.changeBilling(workspaceSlug, "change", planChangeToServer(confirmed));
+  }
+
+  billingCancelPlan(workspaceSlug: string): Promise<PaymentOutcome> {
+    return this.changeBilling(workspaceSlug, "cancel");
+  }
+
+  billingKeepPlan(workspaceSlug: string): Promise<PaymentOutcome> {
+    return this.changeBilling(workspaceSlug, "keep");
+  }
+
+  billingPayInvoice(workspaceSlug: string): Promise<PaymentOutcome> {
+    return this.changeBilling(workspaceSlug, "pay");
+  }
+
+  async billingOpenPayment(
+    workspaceSlug: string,
+    request: PaymentFormRequest,
+    returnUrl: string,
+  ): Promise<PaymentForm> {
+    return paymentFormFromServer(
+      await this.postBilling<ServerPaymentForm>(
+        workspaceSlug,
+        "payments",
+        paymentFormToServer(request, returnUrl),
+      ),
+    );
+  }
+
+  billingFinishPayment(workspaceSlug: string, id: string): Promise<PaymentOutcome> {
+    return this.changeBilling(workspaceSlug, "payments/finish", { id });
   }
 
   // The ledger is the `entries` of the usage response; there is no /ledger route

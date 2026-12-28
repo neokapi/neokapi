@@ -24,14 +24,14 @@ import (
 
 // The server MCP holds an agent to what the project access middleware resolves
 // for the user it acts for, on the project's workspace: project membership and
-// its language scope, the workspace role, deny rules, and the editor a plan
-// without seats suspends.
+// its language scope, the workspace role, deny rules, and the permissions that
+// the plan suspends.
 func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 	srv, jwt, wsSlug, wsID, pid := newProjectMembersTestServer(t)
 	ctx := t.Context()
 	e := srv.GetEcho()
 
-	setPlan(t, srv, wsID, billing.PlanPro)
+	setPlan(t, srv, wsID, billing.PlanTeam)
 	member := func(email string, role platauth.Role) string {
 		u := &platauth.User{Email: email, Name: email}
 		require.NoError(t, srv.AuthStore.CreateUser(ctx, u))
@@ -61,7 +61,7 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 	}, nil))
 	editor := member("editor@example.com", platauth.RoleMember)
 	grant(editor, roleIDNamed(t, srv, wsID, "editor"), map[string]any{"coordinates": map[string]string{"brand": "acme"}})
-	// The trial lapses: an editor of a part can no longer change the terms.
+	// The trial ends: on Free only the owner is an editor.
 	setPlan(t, srv, wsID, billing.PlanFree)
 
 	w, err := srv.AuthStore.GetWorkspace(ctx, wsID)
@@ -100,7 +100,7 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		{"a viewer", viewer},
 		{"a translator scoped to one language", translator},
 		{"a member a deny rule withholds translate from", denied},
-		{"an editor whose plan lapsed", editor},
+		{"an editor on a plan where only the owner edits", editor},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			perms, langs := resolved(tc.user)
@@ -122,18 +122,19 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		dp, _ := resolved(denied)
 		assert.False(t, dp.Has(platauth.PermTranslate), "the deny rule holds")
 		cp, _ := resolved(editor)
-		assert.False(t, cp.Has(platauth.PermManageTerms), "the lapsed plan suspends the editor")
+		assert.False(t, cp.Has(platauth.PermManageTerms), "the plan suspends the right to change the terms")
 		sender, err := srv.userSender(ctx, translator, "", proj)
 		require.NoError(t, err)
 		assert.True(t, sender.allows(platauth.PermTranslate, "de"))
 		assert.False(t, sender.allows(platauth.PermTranslate, "fr"))
 	})
 
-	// An editor the plan suspends is filed as the audit line the middleware
-	// files for a request, naming the MCP route, with the actor's name and
-	// the request's id, address and user agent the authentication middleware
-	// put on the request context.
-	t.Run("a suspended editor is audited", func(t *testing.T) {
+	// A change that needs a permission which the plan suspends is filed as the
+	// audit line the middleware files for a request, with the MCP route, the
+	// actor's name and the request's id, address and user agent, which the
+	// authentication middleware put on the request context. Changes that the
+	// caller may make file nothing.
+	t.Run("a suspended permission is audited when it is needed", func(t *testing.T) {
 		snapshot, stop := collectEvents(t, srv)
 		defer stop()
 		lapse := func(userID string) (platev.Event, bool) {
@@ -148,25 +149,30 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 			rctx := platev.WithActor(ctx, userID, name)
 			return platev.WithRequestMeta(rctx, platev.RequestMeta{RequestID: "req-mcp-" + name, IP: "203.0.113.7", UserAgent: "agent/1.0"})
 		}
-		_, err := srv.userSender(request(translator, "translator@example.com"), translator, "", proj)
+		other, err := srv.userSender(request(translator, "translator@example.com"), translator, "", proj)
 		require.NoError(t, err)
-		_, err = srv.userSender(request(editor, "editor@example.com"), editor, "", proj)
+		require.False(t, other.allows(platauth.PermManageTerms, ""), "a translator never had it")
+		sender, err := srv.userSender(request(editor, "editor@example.com"), editor, "", proj)
 		require.NoError(t, err)
+		require.True(t, sender.allows(platauth.PermTranslate, ""))
+		assert.Never(t, func() bool { _, ok := lapse(editor); return ok }, 200*time.Millisecond, 10*time.Millisecond,
+			"a change that the caller may make files nothing")
+		require.False(t, sender.allows(platauth.PermManageTerms, ""))
 		require.Eventually(t, func() bool { _, ok := lapse(editor); return ok }, 2*time.Second, 10*time.Millisecond)
 		ev, _ := lapse(editor)
 		assert.Equal(t, "suspend", ev.Effect)
 		assert.Equal(t, wsID, ev.WorkspaceID)
-		assert.Equal(t, "custodian_seats_unavailable", ev.Data["reason"])
-		assert.Contains(t, ev.Data["coordinates"], "acme")
+		assert.Equal(t, codeOnlyOwnerEdits, ev.Data["reason"])
+		assert.Equal(t, platauth.PermManageTerms.String(), ev.Data["required_permission"])
 		assert.Equal(t, "editor@example.com", ev.Data["actor_name"])
 		assert.Equal(t, "req-mcp-editor@example.com", ev.RequestID)
 		assert.Equal(t, "203.0.113.7", ev.IP)
 		assert.Equal(t, "agent/1.0", ev.UserAgent)
 		assert.Never(t, func() bool { _, ok := lapse(translator); return ok }, 200*time.Millisecond, 10*time.Millisecond,
-			"an editor with a seat files nothing")
+			"a permission that the plan does not suspend files nothing here")
 	})
 
-	// The plan decides whether the editor may change the terms, so a
+	// The plan determines what the editor may do, so a
 	// workspace that cannot be read leaves the agent nothing, as the
 	// middleware answers such a request with 503.
 	t.Run("a workspace that cannot be read", func(t *testing.T) {
