@@ -609,7 +609,7 @@ func (s *materializeReport) add(file string, locale model.LocaleID, e editionWri
 // that the file now holds.
 func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, store blockstore.Store, root, recipe, ref string, source, locale model.LocaleID) (editionWrite, *workhome.Held, error) {
 	edition := model.EditionKey{Locale: locale}
-	recorded := func() (map[string]bool, error) {
+	recorded := func() (map[string]settledWording, error) {
 		return a.writtenOrApproved(ctx, root, recipe, ref, locale)
 	}
 	wroteAny := false

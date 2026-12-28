@@ -103,6 +103,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	}
 
 	stated, statesBases := ctx.Value(statedBasesKey{}).(map[basisAt]bool)
+	asked, _ := ctx.Value(askedForKey{}).(map[basisAt]bool)
 
 	var order []string
 	results := map[string]change.DocResult{}
@@ -168,7 +169,8 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 			e.Transitions = append(e.Transitions, editTransition(t, keep))
 			if writesTranslation(t) && !leavesOriginal(rec.Origin, t) && r.translates(doc, t.Block) {
 				written = append(written, unitOf(t.Ref))
-				if rec.Actor.Kind == change.ActorTool && rec.Origin != history.OriginPull && replacesEdit(writes, e.Doc.Key, t) {
+				if rec.Actor.Kind == change.ActorTool && rec.Origin != history.OriginPull &&
+					!asked[basisAt{t.Ref.Block, t.Ref.EditionText()}] && replacesEdit(writes, e.Doc.Key, t) {
 					replaced = append(replaced, unitOf(t.Ref))
 				}
 			}
@@ -489,6 +491,11 @@ func (t *unitWriteTally) byEdition() map[editionAt]int {
 
 // basisAt names an edition of a block a change set's operation addresses.
 type basisAt struct{ block, edition string }
+
+// askedForKey marks the context of a change set with the translations that
+// somebody asked for in place of an edit. The run's report does not count those
+// as replaced edits.
+type askedForKey struct{}
 
 // statedBasesKey marks the context of a change set that states its bases.
 type statedBasesKey struct{}

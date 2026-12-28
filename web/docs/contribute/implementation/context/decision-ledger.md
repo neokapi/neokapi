@@ -827,6 +827,9 @@ against the source that the target really translates:
 - For a translation whose source is recorded, this is the wording recovered from
   that basis: the decision's, or the write's where nobody decided. It is found by
   its revision, or by its hash for a decision recorded before revisions.
+- For an edit made outside kapi that a read recorded beside an earlier source,
+  this is the wording with the hash in that record
+  (`reviewedDocument.earlierOriginal`).
 - For a source rewrite that affects every locale, this is the wording in the
   block store when the pass last read the working tree.
 
