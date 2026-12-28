@@ -32,6 +32,10 @@ type FieldChange struct {
 	Was json.RawMessage `json:"was,omitempty"`
 	// Now is what it shall hold.
 	Now json.RawMessage `json:"now,omitempty"`
+	// Before gives the place of an entry that the change adds to a list: in front
+	// of the entry of this name. The entry goes to the end of the list without it,
+	// and also when the list has no entry of the name.
+	Before string `json:"before,omitempty"`
 }
 
 // FieldConflict is a field two people changed: the sender, and somebody whose
@@ -319,15 +323,15 @@ func VoiceChanges(was, now profile.VoiceProfile) ([]FieldChange, error) {
 	diffSingle(d, string(VoiceSentenceLength), was.Style.SentenceLength, now.Style.SentenceLength)
 	diffSingle(d, string(VoicePersonPOV), was.Style.PersonPOV, now.Style.PersonPOV)
 	diffSingle(d, string(VoiceContractions), was.Style.Contractions, now.Style.Contractions)
-	diffEntries(d, string(VoiceProhibitedPatterns), was.Style.ProhibitedPatterns, now.Style.ProhibitedPatterns, patternName)
-	diffEntries(d, string(VoiceRequiredPatterns), was.Style.RequiredPatterns, now.Style.RequiredPatterns, patternName)
+	diffPlaced(d, string(VoiceProhibitedPatterns), was.Style.ProhibitedPatterns, now.Style.ProhibitedPatterns, patternName)
+	diffPlaced(d, string(VoiceRequiredPatterns), was.Style.RequiredPatterns, now.Style.RequiredPatterns, patternName)
 	diffSingle(d, string(VoiceComments), was.Style.Comments, now.Style.Comments)
-	diffEntries(d, string(VoiceExamples), was.Examples, now.Examples, exampleName)
+	diffPlaced(d, string(VoiceExamples), was.Examples, now.Examples, exampleName)
 	diffNamed(d, string(VoicePersonas), was.Personas, now.Personas)
 	diffNamed(d, string(VoiceChannels), was.Channels, now.Channels)
 	diffNamed(d, string(VoiceLocales), was.Locales, now.Locales)
 	if now.Constraints != nil {
-		diffEntries(d, voiceConstraints, was.Constraints, now.Constraints, constraintName)
+		diffPlaced(d, voiceConstraints, was.Constraints, now.Constraints, constraintName)
 	}
 	diffSingle(d, voiceAutonomy, was.Autonomy, now.Autonomy)
 	return d.changes, d.err
@@ -357,11 +361,36 @@ func diffSingle[T any](d *fieldDiff, field string, was, now T) {
 // diffEntries pairs the entries both lists hold, then those of one name, and
 // takes the rest as removed or added.
 func diffEntries[E any](d *fieldDiff, field string, was, now []E, name func(E) string) {
-	left := slices.Clone(now)
+	for _, i := range pairEntries(d, field, was, now, name) {
+		d.add(field, "", nil, now[i])
+	}
+}
+
+// diffPlaced is diffEntries for a list whose order counts. An entry added in
+// front of one that is in both lists is recorded with that place.
+func diffPlaced[E any](d *fieldDiff, field string, was, now []E, name func(E) string) {
+	added := pairEntries(d, field, was, now, name)
+	for _, i := range added {
+		d.add(field, "", nil, now[i])
+		for next := i + 1; next < len(now); next++ {
+			if !slices.Contains(added, next) {
+				d.changes[len(d.changes)-1].Before = name(now[next])
+				break
+			}
+		}
+	}
+}
+
+// pairEntries records what became of the entries of was, and returns the positions
+// in now of the entries that are new.
+func pairEntries[E any](d *fieldDiff, field string, was, now []E, name func(E) string) (added []int) {
+	for i := range now {
+		added = append(added, i)
+	}
 	take := func(match func(E) bool) (E, bool) {
-		if i := slices.IndexFunc(left, match); i >= 0 {
-			e := left[i]
-			left = slices.Delete(left, i, i+1)
+		if at := slices.IndexFunc(added, func(i int) bool { return match(now[i]) }); at >= 0 {
+			e := now[added[at]]
+			added = slices.Delete(added, at, at+1)
 			return e, true
 		}
 		var none E
@@ -380,9 +409,7 @@ func diffEntries[E any](d *fieldDiff, field string, was, now []E, name func(E) s
 			d.add(field, "", e, nil)
 		}
 	}
-	for _, e := range left {
-		d.add(field, "", nil, e)
-	}
+	return added
 }
 
 func diffNamed[K ~string, V any](d *fieldDiff, field string, was, now map[K]V) {
@@ -552,7 +579,7 @@ func (f entries[E]) take(c FieldChange) (taken, error) {
 	case there:
 		return taken{}, nil
 	case !had:
-		list = append(slices.Clip(list), now)
+		list = f.insert(list, now, c.Before)
 	default:
 		// The entry the sender started from is gone, or it is another one now.
 		if i := called(was); i >= 0 {
@@ -562,6 +589,18 @@ func (f entries[E]) take(c FieldChange) (taken, error) {
 	}
 	*f.list = list
 	return taken{changed: true}, nil
+}
+
+// insert returns list with a new entry in front of the one with the name before
+// (FieldChange.Before).
+func (f entries[E]) insert(list []E, now E, before string) []E {
+	at := len(list)
+	if before != "" {
+		if i := slices.IndexFunc(list, func(e E) bool { return f.name(e) == before }); i >= 0 {
+			at = i
+		}
+	}
+	return slices.Insert(slices.Clone(list), at, now)
 }
 
 // set puts the new entry where the one it replaces stands, whether that is
@@ -592,7 +631,7 @@ func (f entries[E]) set(c FieldChange) error {
 		})
 		switch {
 		case at < 0 && twin < 0:
-			list = append(list, now)
+			list = f.insert(list, now, c.Before)
 		case at < 0:
 			list[twin] = now
 		default:

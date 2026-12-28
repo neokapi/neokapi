@@ -322,7 +322,9 @@ What is missing:
    itself should record one operation per item on future imports.
 4. **A stable id for a pattern rule.** `profile.Pattern` has none, so a rule
    whose regex is edited looks like one rule removed and another added. A
-   card, an attestation and a feed link all need the id.
+   card, an attestation and a feed link use the id that the server derives from
+   the list and the regex (`patternIdentity`), and a revision derived from the
+   whole rule.
 5. **The commit behind a write.** Terms and voice files are git source. A
    push can stamp the commit it was made from on each change set and ledger
    segment, which gives Replay its "which PR" line.
@@ -370,20 +372,34 @@ Retire (swipe left, with a Fix button beside it), Later (swipe up), Keep
 | Concept (Replay) | an attestation | a change set with `term.status` to `deprecated` or `forbidden`, or `concept.delete` | a change set with `term.update` or `term.add` |
 | Terms change set (Pending) | `POST /:ws/changesets/:id/approve`, then `/merge` | `POST /:ws/changesets/:id/reject` | `POST /:ws/changesets/:id/ops` with the edited op; the set then needs another approver |
 | Voice candidate (Pending) | `POST /:ws/voice-profiles/:id/promote-rule` | `POST /:ws/voice-profiles/:id/reject-rule` | promote with an edited `replacement` |
-| Voice rule in force (Replay) | an attestation | a change set with a new `voice.rule.remove` op naming the rule's id | a change set with `voice.rule.update` |
+| Voice rule in force (Replay) | an attestation | the edit of the voice profile that the web makes, without the rule | a change set with `voice.rule.update` |
 
-Voice rule changes go through change sets, the same as terms. Change sets
+Retire of a voice rule writes the voice profile through the path of the web's
+own editor (`Server.writeVoiceProfile`). The write is checked against the
+revision of the profile that was read, and the log of every project records the
+field that changed, so each checkout removes the rule with its next pull. The
+rule is found by its derived id and its content. When somebody changed it after
+the card was dealt, the server returns `409 stale` with the card as it is now.
+`POST /:ws/:id/context/deck/undo` puts the rule back at its place, for the member
+who removed it.
+
+The card has a Retire when the reader signed in themselves and manages voices in
+every project of the workspace. Otherwise `drop_refused` has the reason:
+`no_permission`, `elsewhere`, `starter_pack` when `kapi.yaml` binds a pack (a
+checkout reads those rules from the pack), or `override` when a channel or a
+persona of the voice has the rule in a style of its own.
+
+Fix of a voice rule goes through a change set, the same as terms. Change sets
 carry no voice ops today (`knowledge.OpType` lists concept, term and relation
-ops only), so the design adds `voice.rule.add`, `voice.rule.update` and
-`voice.rule.remove`. Each names a rule by a stable id, which
-`profile.Pattern` lacks today; adding that id is a step of its own in the
-build order. Merging such a change set writes a new profile version.
+ops only), so the design adds `voice.rule.update`. It finds a rule by a stable
+id, which `profile.Pattern` lacks today; adding that id is a step of its own in
+the build order. Merging such a change set writes a new profile version.
 
-Retire follows the change-set policy for every item kind. Under `block` a
-Retire is held until a second person approves it; under `off` or `warn` it
-applies at once, and `warn` writes a warning to the audit log. For a ledger
-rule, the held Retire is a `drop` staged in a change set and recorded when
-the set merges.
+Retire follows the change-set policy for every item kind. Under `off` or `warn`
+it applies at once, and `warn` writes a warning to the audit log. Under `block`
+it needs a second person: the server returns `409 retire_needs_approval` unless
+nobody else in the workspace could approve it. Staging the held Retire in a
+change set, as a `drop` that is recorded when the set merges, is not built yet.
 
 A Fix in Replay produces a new revision. The reviewer is its author, and the
 separation-of-duties rules below decide whether it counts as reviewed.
@@ -471,14 +487,15 @@ recorded it, so the reader can see what else that session did.
 5. **`POST /:ws/:id/context/deck/decide`** with the item reference, the
    revision the card showed, the action and a Fix payload. The server maps it
    to the flows in the action table and answers `409 stale` when the revision
-   moved.
+   moved. The answer to the Retire of a voice rule has `undo`, which
+   **`POST /:ws/:id/context/deck/undo`** takes with the item reference.
 6. **The `attest` operation** in `core/contextop`, and the reviewed counts.
 7. **Provenance fields:** host and override on `contextop.Actor`; actor kind,
    session and commit on change sets, concept revisions and voice versions;
    one ledger operation per item on import; an optional `language` on
    `profile.TermRule`.
-8. **Voice rules in change sets:** a stable id on `profile.Pattern`, and the
-   `voice.rule.*` ops with their merge into a new profile version.
+8. **Voice rules in change sets,** for Fix: a stable id on `profile.Pattern`, and
+   the `voice.rule.update` op with its merge into a new profile version.
 
 ## Build order
 
@@ -496,8 +513,8 @@ new route rather than new storage.
    concept revisions and voice versions, showing provenance as stored. The
    founder can read the dogfood context from here on.
 4. **The attestation** and the reviewed counts.
-5. **Stable ids for voice pattern rules,** then the `voice.rule.*` change-set
-   ops. Voice Retire and Fix depend on both.
+5. **Stable ids for voice pattern rules,** then the `voice.rule.update` change-set
+   op. Voice Fix depends on both. Voice Retire uses neither.
 6. **Retire and Fix** through change sets and the existing flows, with the
    separation-of-duties rules.
 7. **Pending** as one merged deck.
@@ -518,7 +535,8 @@ Decided by the founder on 2026-11-14:
    second person; under `off` or `warn` it applies at once.
 3. **Voice rule changes go through change sets,** the same as terms. This
    needs stable ids for voice pattern rules, which is step 5 of the build
-   order.
+   order. Retire is built ahead of that step, with the web's edit of the voice
+   profile.
 4. **`agent_authored` counts.** The founder's review of agent work done under
    the founder's login is valid, the item records that an agent wrote it, and
    new writes carry the agent session.

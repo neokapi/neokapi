@@ -104,6 +104,8 @@ type FeedEntry struct {
 	// ApprovedAlone reports that the actor owns the workspace and approved work
 	// of their own, which no other member could approve.
 	ApprovedAlone bool `json:"approved_alone,omitempty"`
+	// Note is the reason that the actor of a context change wrote.
+	Note string `json:"note,omitempty"`
 	// Standing is a run's result per language, one entry per target
 	// language.
 	Standing []FeedStanding `json:"standing,omitempty"`
@@ -500,7 +502,7 @@ func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer stri
 		e.Link = FeedLink{Screen: FeedScreenRecipeDiff, ID: a.ID}
 	case bstore.FeedKindContextChange:
 		change := platev.ParseContextChange(a.Data)
-		e.Samples = change.Samples
+		e.Samples, e.Note = change.Samples, change.Note
 		if name := a.Data["name"]; change.ItemKind == platev.ContextItemVoiceProfile && len(change.Samples) == 0 && name != "" {
 			e.Samples = []platev.ContextSample{{Kind: change.ItemKind, Operation: change.Operation, Term: name}}
 		}

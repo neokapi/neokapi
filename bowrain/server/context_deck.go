@@ -63,6 +63,12 @@ const (
 	deckActionLater  = "later"
 )
 
+// The two lists of pattern rules in a voice profile, as they are on a card.
+const (
+	deckListProhibited = "prohibited"
+	deckListRequired   = "required"
+)
+
 // contextDeckCard is one context item waiting for a person to review it at
 // its current revision.
 type contextDeckCard struct {
@@ -157,6 +163,9 @@ type contextDeckCard struct {
 	// offers none (keepRefused*). A client shows the reason; it decides
 	// nothing from it.
 	KeepRefused string `json:"keep_refused,omitempty"`
+	// DropRefused is why the card of a voice rule has no reject for this
+	// reader, when it has none (dropRefused*).
+	DropRefused string `json:"drop_refused,omitempty"`
 	// Lapsed says that the item was kept once and waits for an answer again.
 	Lapsed *contextDeckLapse `json:"lapsed,omitempty"`
 	// Suggests says a keep stands as the reader's suggestion, which somebody
@@ -454,6 +463,9 @@ type deckReviewer struct {
 	// neither a tool's nor a project's claim token. Only a person approves
 	// a change that waits for review.
 	person bool
+	// signedIn reports a person who signed in themselves: no API token
+	// authenticated the request, one of their own included.
+	signedIn bool
 	// terms answers what the reader may do about a term the server puts to
 	// them. A deal for no reader in particular has none.
 	terms *termDecider
@@ -753,7 +765,8 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // A term the server puts to a person is judged by what they may do about it
 // (termDecider.may): reaches for one they decide, and suggests for a target
 // term they may suggest a wording for. A suggestion is a wording, so such a
-// card offers no reject.
+// card offers no reject. The reject of a voice rule changes the voice profile,
+// so judgeDrop offers it.
 func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
 	card.alone = sync.OnceValue(func() bool {
 		return rv.solo || rv.alone != nil && rv.alone(func(other *termDecider) (bool, error) {
@@ -1095,6 +1108,12 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		cards = append(cards, tr)
 	}
 
+	var mayDrop string
+	if bound && len(voice) > 0 {
+		if mayDrop, err = rv.voiceDropRight(ctx, src.project.ID); err != nil {
+			return nil, err
+		}
+	}
 	for i := range voice {
 		if by, ok := byVoice[i]; ok && voice[i].Author.unnamed() && voice[i].Pattern != nil {
 			if o, author, ok := s.credit(ctx, origins, by, []string{voice[i].Pattern.Regex}, names); ok {
@@ -1109,6 +1128,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		}
 		voice[i].decidedBy = decidedIn(src.project.ID, reachesEverywhere)
 		voice[i].judge(rv, platauth.PermManageVoice, rv.reach.Unconstrained(), bound, false)
+		voice[i].judgeDrop(mayDrop, bound)
 	}
 	cards = append(cards, voice...)
 
@@ -1458,9 +1478,14 @@ func sameLanguage(a, b model.LocaleID) bool {
 // revision a digest of the whole rule. Editing what a rule says is a new
 // revision of it; editing what it matches is a new rule. The author is
 // whoever made the latest write the ledger records that added the rule as it
-// reads now; a rule no recorded write added names no author.
+// reads now (voiceEditHistory.introduced); a rule no recorded write added names
+// no author.
 func (s *Server) voiceRuleCards(ctx context.Context, src deckSource, bulk []contextop.Record, origins []*contextDeckOrigin, names map[string]string) ([]contextDeckCard, error) {
 	profiles, err := s.boundVoiceProfiles(ctx, src)
+	if err != nil || len(profiles) == 0 {
+		return nil, err
+	}
+	packed, err := s.packedVoices(ctx, src)
 	if err != nil {
 		return nil, err
 	}
@@ -1468,7 +1493,8 @@ func (s *Server) voiceRuleCards(ctx context.Context, src deckSource, bulk []cont
 	for _, profile := range profiles {
 		steps := voiceEditSteps(bulk, profile)
 		for _, card := range profileRuleCards(src, profile) {
-			if step := steps.introduced(card.Pattern.List, card.Revision); step != nil {
+			card.DropRefused = voiceDropRefusal(card, profile, packed)
+			if step := steps.introduced(card.Pattern.List, card.Revision, src.memberOf); step != nil {
 				// The ledger is the only record of who made each voice edit,
 				// an agent host included.
 				card.Author = s.recordAuthor(ctx, step.rec, src, names)
@@ -1524,15 +1550,26 @@ func voiceEditSteps(bulk []contextop.Record, profile *coreprofile.VoiceProfile) 
 }
 
 // introduced is the latest write that added the rule at revision rev, or nil
-// when no write the ledger records did.
-func (h voiceEditHistory) introduced(list, rev string) *voiceEditStep {
+// when no write the ledger records did. A member who puts a rule back that they
+// took out themselves is not its author: the write before counts. memberOf is
+// the member who made a write, or empty.
+func (h voiceEditHistory) introduced(list, rev string, memberOf func(op string) string) *voiceEditStep {
 	key := [2]string{list, rev}
+	putBack := ""
+	var added *voiceEditStep
 	for i := len(h) - 1; i >= 0; i-- {
-		if h[i].after[key] && !h[i].before[key] {
-			return &h[i]
+		had, has := h[i].before[key], h[i].after[key]
+		switch {
+		case has && !had && added == nil:
+			added, putBack = &h[i], memberOf(h[i].rec.ID)
+		case had && !has && added != nil:
+			if putBack == "" || memberOf(h[i].rec.ID) != putBack {
+				return added
+			}
+			added = nil
 		}
 	}
-	return nil
+	return added
 }
 
 // patternKeys are a profile's pattern rules keyed by list and revision.
@@ -1549,7 +1586,7 @@ func patternKeys(p *coreprofile.VoiceProfile) map[[2]string]bool {
 
 // patternLists are a profile's pattern rules by list.
 func patternLists(p *coreprofile.VoiceProfile) map[string][]coreprofile.Pattern {
-	return map[string][]coreprofile.Pattern{"prohibited": p.Style.ProhibitedPatterns, "required": p.Style.RequiredPatterns}
+	return map[string][]coreprofile.Pattern{deckListProhibited: p.Style.ProhibitedPatterns, deckListRequired: p.Style.RequiredPatterns}
 }
 
 // originByID is the origin of the operation id names, or nil.
@@ -1648,8 +1685,8 @@ func profileRuleCards(src deckSource, profile *coreprofile.VoiceProfile) []conte
 			out = append(out, card)
 		}
 	}
-	add("prohibited", profile.Style.ProhibitedPatterns)
-	add("required", profile.Style.RequiredPatterns)
+	add(deckListProhibited, profile.Style.ProhibitedPatterns)
+	add(deckListRequired, profile.Style.RequiredPatterns)
 	return out
 }
 

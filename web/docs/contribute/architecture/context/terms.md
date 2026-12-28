@@ -190,7 +190,10 @@ and sends that value, the save writes over a change the person never saw.
 
 An operation that writes a concept or a voice profile to the log contains the
 record after the write and the changes it made: each field, its value before and
-its value now (`venue.FieldChange`). It marks a record that is new. An
+its value now (`venue.FieldChange`). It marks a record that is new. The patterns
+and the examples of a voice have an order. The change that adds one also records
+the entry it was added in front of, so it gets the same place in every log. Where
+that entry is gone, the added one goes to the end. An
 operation with no changes, which a log can contain from before they were recorded,
 replaces the whole record.
 

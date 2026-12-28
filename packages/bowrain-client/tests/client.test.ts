@@ -652,6 +652,35 @@ describe("client", () => {
     expect(calls[1]?.init?.method).toBe("POST");
   });
 
+  it("drops a voice rule and takes that back", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        const body = url.endsWith("/decide")
+          ? { outcome: "dropped", undo: "op-1" }
+          : { outcome: "restored" };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as typeof fetch,
+    });
+    const item = { kind: "voice_rule", id: "v1", profile: "house" } as const;
+    const dropped = await client.decideContext("ws", "p", {
+      item,
+      revision: "r1",
+      action: "reject",
+      note: "In use on purpose.",
+    });
+    expect(dropped).toEqual({ outcome: "dropped", undo: "op-1" });
+    expect(await client.undoContext("ws", "p", { item, undo: "op-1" })).toEqual({
+      outcome: "restored",
+    });
+    expect(calls[1]?.url).toBe("http://server/api/v1/ws/p/context/deck/undo");
+    expect(calls[1]?.init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({ item, undo: "op-1" });
+  });
+
   it("asks the server for co-authored cards, on the deck and in a session", async () => {
     const calls: string[] = [];
     const client = createBowrainClient({

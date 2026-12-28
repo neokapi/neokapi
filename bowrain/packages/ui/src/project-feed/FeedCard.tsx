@@ -461,7 +461,10 @@ function Preview({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }): React
       }
       return (
         <Lines
-          lines={samples.slice(0, CARD_LINES).map((s) => ({ text: sampleLine(s) }))}
+          lines={samples.slice(0, CARD_LINES).map((s) => ({
+            text: sampleLine(s),
+            detail: samples.length === 1 ? entry.note : undefined,
+          }))}
           more={
             (unsaid > 0 || waiting) && (
               <div className="flex items-center gap-3">

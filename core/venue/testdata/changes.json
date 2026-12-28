@@ -735,6 +735,124 @@
           }
         }
       ]
+    },
+    {
+      "name": "entries added between others",
+      "was": {
+        "name": "Docs",
+        "tone": {
+          "personality": [
+            "clear"
+          ],
+          "formality": "formal",
+          "emotion": "neutral",
+          "humor": "none"
+        },
+        "style": {
+          "active_voice": false,
+          "sentence_length": "short",
+          "person_pov": "second",
+          "contractions": "never",
+          "prohibited_patterns": [
+            {
+              "regex": "easily",
+              "description": ""
+            },
+            {
+              "regex": "simply",
+              "description": ""
+            }
+          ]
+        },
+        "examples": [
+          {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        ]
+      },
+      "now": {
+        "name": "Docs",
+        "tone": {
+          "personality": [
+            "clear"
+          ],
+          "formality": "formal",
+          "emotion": "neutral",
+          "humor": "none"
+        },
+        "style": {
+          "active_voice": false,
+          "sentence_length": "short",
+          "person_pov": "second",
+          "contractions": "never",
+          "prohibited_patterns": [
+            {
+              "regex": "easily",
+              "description": ""
+            },
+            {
+              "regex": "just",
+              "description": ""
+            },
+            {
+              "regex": "of course",
+              "description": ""
+            },
+            {
+              "regex": "simply",
+              "description": ""
+            },
+            {
+              "regex": "utilize",
+              "description": ""
+            }
+          ]
+        },
+        "examples": [
+          {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        ]
+      },
+      "changes": [
+        {
+          "field": "style.prohibited_patterns",
+          "now": {
+            "regex": "just",
+            "description": ""
+          },
+          "before": "simply"
+        },
+        {
+          "field": "style.prohibited_patterns",
+          "now": {
+            "regex": "of course",
+            "description": ""
+          },
+          "before": "simply"
+        },
+        {
+          "field": "style.prohibited_patterns",
+          "now": {
+            "regex": "utilize",
+            "description": ""
+          }
+        },
+        {
+          "field": "examples",
+          "now": {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          "before": "Click here"
+        }
+      ]
     }
   ]
 }

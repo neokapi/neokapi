@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -250,7 +251,7 @@ func (s *Server) contextTouched(c *echo.Context, change platev.ContextChange) ([
 		if err != nil {
 			return nil, false, nil, err
 		}
-		voice := change.ItemID
+		voice := cmp.Or(change.Profile, change.ItemID)
 		for _, p := range src.Placements {
 			if voice != "" && p.Voice == voice {
 				items = append(items, contextnav.Item{Ref: contextnav.Ref{Kind: contextnav.KindCollection, ID: p.Collection}, Point: p.Point()})

@@ -65,6 +65,33 @@ func routeEntries() []matrixEntry {
 			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg, OwnersWork: true,
 			Drive: driveS7DeckDecide,
 		},
+		// A drop of a voice rule writes the voice profile, which applies in the
+		// whole workspace. The deck offers it to the people whose edit of the
+		// voice takes effect at once, and keeps nobody else's as a suggestion.
+		{
+			ID: "S7.deck-drop-voice", Routes: []string{"POST /api/v1/:ws/:id/context/deck/decide"},
+			Writes: "a voice rule dropped from the deck", Submit: platauth.PermManageVoice, Govern: platauth.PermManageVoice,
+			Reaches: []effectReach{reachWorkspace}, Backends: pg, Principals: []principalKind{pAdmin},
+			Drive: driveS7DeckDropVoice,
+		},
+		{
+			ID: "S7.deck-drop-voice-refused", Routes: []string{"POST /api/v1/:ws/:id/context/deck/decide"},
+			Writes: "nothing: this sender may not change the voice at once, or is a token", Refuses: true,
+			Reaches: []effectReach{reachWorkspace}, Backends: pg, Principals: noVoiceDrop,
+			Drive: driveS7DeckDropVoice,
+		},
+		{
+			ID: "S7.deck-undo", Routes: []string{"POST /api/v1/:ws/:id/context/deck/undo"},
+			Writes: "a dropped voice rule put back", Submit: platauth.PermManageVoice, Govern: platauth.PermManageVoice,
+			Reaches: []effectReach{reachWorkspace}, Backends: pg, Principals: []principalKind{pAdmin},
+			Drive: driveS7DeckUndo,
+		},
+		{
+			ID: "S7.deck-undo-refused", Routes: []string{"POST /api/v1/:ws/:id/context/deck/undo"},
+			Writes: "nothing: this sender did not drop the rule", Refuses: true,
+			Reaches: []effectReach{reachWorkspace}, Backends: pg, Principals: noVoiceDrop,
+			Drive: driveS7DeckUndo,
+		},
 		// An agent's rule, pushed by the workspace owner who directed it. The
 		// owner keeps their agent's work under every policy
 		// (contextDeckCard.judge), so their tokens follow the ordinary rule
@@ -312,6 +339,49 @@ func (env *matrixEnv) loggedOps(t *testing.T, f *matrixFixture) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// noVoiceDrop is every principal that sends a request and may not drop a voice
+// rule.
+var noVoiceDrop = []principalKind{pViewer, pTranslator, pManager, pNarrowed, pMalformed, pTool, pClaim, pUnattributed}
+
+// voiceRuleToDrop stores a voice with one rule, bound in project A, and returns
+// it with the card of the rule.
+func (env *matrixEnv) voiceRuleToDrop(t *testing.T, f *matrixFixture) (string, contextDeckCard) {
+	t.Helper()
+	p := harbour()
+	p.Name = "mx-vd-" + env.cellSuffix()
+	// Whoever wrote a rule does not find it in their own deck.
+	env.bearer[pOwner] = env.owner
+	voice := boundVoice(t, env, f, pOwner, p)
+	f.voices = append(f.voices, voice.ID)
+	return voice.ID, env.voiceCard(t, f, pAdmin, ruleSynergy)
+}
+
+// driveS7DeckDropVoice drops a voice rule through the context deck.
+func driveS7DeckDropVoice(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
+	f := env.fixture(t)
+	id, card := env.voiceRuleToDrop(t, f)
+	status, _, _ := env.dropCard(t, f, c.Principal, card, "")
+	out := routeOutcome(status)
+	if held := slices.Contains(env.prohibited(t, id), ruleSynergy); held == (out == outAdmitted) {
+		return env.result(t, f, out, fmt.Sprintf("the drop answered %d, and the voice has the rule: %t", status, held))
+	}
+	return env.result(t, f, out)
+}
+
+// driveS7DeckUndo puts back a voice rule that the admin dropped.
+func driveS7DeckUndo(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
+	f := env.fixture(t)
+	id, card := env.voiceRuleToDrop(t, f)
+	status, res, raw := env.dropCard(t, f, pAdmin, card, "")
+	require.Equal(t, http.StatusOK, status, raw)
+	status, _ = env.undoDrop(t, f, c.Principal, card, res.Undo)
+	out := routeOutcome(status)
+	if held := slices.Contains(env.prohibited(t, id), ruleSynergy); held != (out == outAdmitted) {
+		return env.result(t, f, out, fmt.Sprintf("the undo answered %d, and the voice has the rule: %t", status, held))
+	}
+	return env.result(t, f, out)
 }
 
 // driveS7DeckDecide keeps a term rule suggestion through the context deck.
