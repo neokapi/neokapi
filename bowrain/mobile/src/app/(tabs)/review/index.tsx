@@ -35,6 +35,7 @@ import { QueryState } from "../../../components/List";
 import { PartSwitch } from "../../../components/PartSwitch";
 import { ProjectChanges } from "../../../components/review/ContextChanges";
 import { UnreadableDecisions, UnsavedDecisions } from "../../../components/DecisionStorage";
+import { FormsList, useScrollBy } from "../../../lib/aboveKeyboard";
 import { useAuth } from "../../../lib/auth";
 import { suggestionsIn, useReviewHome } from "../../../lib/home";
 import { usePullRefresh } from "../../../lib/pullRefresh";
@@ -69,7 +70,12 @@ export function FollowChip({ label, onPress }: { label: string; onPress: () => v
       onPress={onPress}
       className="bg-chip flex-row items-center gap-1 rounded-full px-3 py-1 active:opacity-70"
     >
-      <Text numberOfLines={1} className="text-chip-foreground max-w-40 text-sm font-semibold">
+      {/* The header has one height at every text size, so its text grows only so far. */}
+      <Text
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.4}
+        className="text-chip-foreground max-w-40 text-sm font-semibold"
+      >
         {label}
       </Text>
       <Ionicons name="chevron-down" size={14} color={String(chip)} />
@@ -141,6 +147,7 @@ export default function ReviewInbox() {
     if (session) void WebBrowser.openBrowserAsync(sourceApprovalsUrl(session.serverUrl, s));
   };
   const onDecided = useCallback(() => void refetch(), [refetch]);
+  const forms = useScrollBy<ContextInboxEntry>();
 
   const renderLanguage = useCallback(
     ({ item }: { item: ReviewInboxLanguage }) => (
@@ -280,22 +287,27 @@ export default function ReviewInbox() {
         }}
       />
       {part === "suggestions" ? (
-        <FlatList
-          key="context"
-          testID="changes-list"
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          contentInsetAdjustmentBehavior="automatic"
-          data={context}
-          keyExtractor={(c) => `${c.workspace}/${c.project}`}
-          contentContainerClassName={`pt-2 pb-8 ${readable}`}
-          renderItem={renderChanges}
-          ListHeaderComponent={contextHeader}
-          ListFooterComponent={contextFooter}
-          refreshing={pull.refreshing}
-          onRefresh={pull.onRefresh}
-          ListEmptyComponent={empty ?? <QueryState query={inbox} shape="review-card" />}
-        />
+        <FormsList value={forms.scrollBy}>
+          <FlatList
+            key="context"
+            ref={forms.list}
+            onScroll={forms.onScroll}
+            scrollEventThrottle={32}
+            testID="changes-list"
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            contentInsetAdjustmentBehavior="automatic"
+            data={context}
+            keyExtractor={(c) => `${c.workspace}/${c.project}`}
+            contentContainerClassName={`pt-2 pb-8 ${readable}`}
+            renderItem={renderChanges}
+            ListHeaderComponent={contextHeader}
+            ListFooterComponent={contextFooter}
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
+            ListEmptyComponent={empty ?? <QueryState query={inbox} shape="review-card" />}
+          />
+        </FormsList>
       ) : (
         <FlatList
           key="content"

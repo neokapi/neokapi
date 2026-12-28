@@ -1,20 +1,22 @@
 // A context session over a project's context deck. The server deals up to
 // ten cards and holds them for this person while the session runs. It opens
-// with what changed since the team's last session. Right keeps a card, left
-// retires it after a confirmation, up puts it at the end, and a proposed
-// translation can be edited before it is kept. Once every card is decided or
+// with what changed since the team's last session, or at the card that was
+// tapped on the Review tab. Right keeps a card, left retires it after a
+// confirmation, up puts it at the end, and a proposed translation can be
+// edited before it is kept. Once every card is decided or
 // put off, the summary says what the session moved. Leaving the screen or
 // backgrounding the app ends the session and releases its cards.
 import type {
   CoAuthored,
   ContextCard as Card,
   ContextDecision,
+  ContextDeck,
   ContextSession,
   ContextSessionEnd,
   ContextTranslation,
   WordingEdit,
 } from "@neokapi/bowrain-client";
-import { onlineManager, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -29,6 +31,7 @@ import { CoAuthoredToggle } from "../../../components/CoAuthoredToggle";
 import { ContextCard } from "../../../components/ContextCard";
 import { SinceCard, Summary } from "../../../components/ContextSession";
 import { OriginSheet } from "../../../components/OriginSheet";
+import { contextChangesKey } from "../../../components/review/ContextChanges";
 import { SafeAreaView } from "../../../components/SafeArea";
 import {
   StackedCard,
@@ -72,9 +75,33 @@ type Phase =
   | { kind: "summary"; end: ContextSessionEnd }
   | { kind: "failed" };
 
+/**
+ * The card a session opens at: as the session dealt it, else as the Review tab
+ * shows it, for a card that is not among the first ones of the project.
+ */
+function askedCard(
+  session: ContextSession,
+  qc: QueryClient,
+  ws: string,
+  project: string,
+  isAsked: (card: Pick<Card, "item">) => boolean,
+): ContextSession["cards"][number] | undefined {
+  const dealt = session.cards.find(isAsked);
+  if (dealt) return dealt;
+  const shown = qc.getQueryData<ContextDeck>(contextChangesKey(ws, project))?.cards.find(isAsked);
+  return shown && { ...shown, channels: [], proposals: [] };
+}
+
 export default function ContextSessionScreen() {
   const router = useRouter();
-  const { ws, project } = useLocalSearchParams<{ ws: string; project: string }>();
+  const { ws, project, kind, item, profile } = useLocalSearchParams<{
+    ws: string;
+    project: string;
+    /** The card to open at, by its item. */
+    kind?: string;
+    item?: string;
+    profile?: string;
+  }>();
   const { client } = useAuth();
   const qc = useQueryClient();
   const [pageBackground, pageForeground] = useCSSVariable([
@@ -99,6 +126,7 @@ export default function ContextSessionScreen() {
   // flight, which the session waits for before it ends.
   const live = useRef<string | null>(null);
   const inFlight = useRef(new Set<Promise<unknown>>());
+  const sent = useRef(false);
 
   const endQuietly = useCallback(() => {
     const sid = live.current;
@@ -106,6 +134,16 @@ export default function ContextSessionScreen() {
     live.current = null;
     void client.endContextSession(ws, project, sid).catch(() => {});
   }, [client, ws, project]);
+
+  // The card tapped on the Review tab, until the person decides it or puts it off.
+  const asked = useRef(kind && item ? { kind, id: item, profile } : undefined);
+  const isAsked = useCallback(
+    ({ item: i }: Pick<Card, "item">) =>
+      i.kind === asked.current?.kind &&
+      i.id === asked.current.id &&
+      (i.profile ?? "") === (asked.current.profile ?? ""),
+    [],
+  );
 
   const start = useCallback(async () => {
     endQuietly();
@@ -124,12 +162,18 @@ export default function ContextSessionScreen() {
       });
       if (session.cards.length > 0) live.current = session.session.id;
       else void client.endContextSession(ws, project, session.session.id).catch(() => {});
-      setShowSince(sinceHasNews(session.since));
-      setPhase({ kind: "session", session });
+      const first = asked.current && askedCard(session, qc, ws, project, isAsked);
+      setShowSince(!first && sinceHasNews(session.since));
+      setPhase({
+        kind: "session",
+        session: first
+          ? { ...session, cards: [first, ...session.cards.filter((c) => !isAsked(c))] }
+          : session,
+      });
     } catch {
       setPhase({ kind: "failed" });
     }
-  }, [client, ws, project, endQuietly]);
+  }, [client, ws, project, endQuietly, qc, isAsked]);
 
   // Start on open; end on leaving. Sending the app to the background ends the
   // session, and coming back starts a new one.
@@ -154,6 +198,17 @@ export default function ContextSessionScreen() {
       endRef.current();
     };
   }, []);
+
+  // The Review tab shows the same cards, so it reads them again after a decision.
+  useEffect(() => {
+    const pending = inFlight.current;
+    return () => {
+      if (!sent.current) return;
+      void Promise.allSettled(pending).then(() =>
+        qc.invalidateQueries({ queryKey: contextChangesKey(ws, project) }),
+      );
+    };
+  }, [qc, ws, project]);
 
   // A session that could not start offline starts once there is a connection.
   const online = useOnline();
@@ -201,6 +256,7 @@ export default function ContextSessionScreen() {
 
   const send = useCallback(
     (d: ContextDecision) => {
+      sent.current = true;
       const p = sendContextDecision(client, ws, project, d)
         .then((result) => {
           if (result.outcome === "proposed") setNotice(t("Sent for review as a change set."));
@@ -231,13 +287,14 @@ export default function ContextSessionScreen() {
 
   const record = useCallback(
     (card: Card, action: "keep" | "reject", edit?: WordingEdit) => {
+      if (isAsked(card)) asked.current = undefined;
       setDecided((ids) => [...ids, contextCardId(card)]);
       send(contextDecision(card, action, edit));
       if (action === "keep")
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     },
-    [send],
+    [send, isAsked],
   );
 
   // A proposed term's actions say what they do to it: keep makes it a term
@@ -277,9 +334,10 @@ export default function ContextSessionScreen() {
       if (action === "approve") record(top, "keep");
       else if (action === "later") {
         const id = contextCardId(top);
+        if (isAsked(top)) asked.current = undefined;
         setLater((ids) => [...ids.filter((x) => x !== id), id]);
       } else if (action === "reject") {
-        Alert.alert(copy.retireTitle, undefined, [
+        Alert.alert(copy.retireTitle, copy.retireText, [
           {
             text: t("Cancel"),
             style: "cancel",
@@ -289,7 +347,7 @@ export default function ContextSessionScreen() {
         ]);
       }
     },
-    [top, record, copy],
+    [top, record, copy, isAsked],
   );
 
   const canKeep = top?.actions.includes("keep") ?? false;
@@ -405,7 +463,7 @@ export default function ContextSessionScreen() {
                   return;
                 }
                 const reason = keepRefusedReason(top);
-                if (reason) setNotice(keepRefusedText(reason));
+                if (reason) setNotice(keepRefusedText(reason, canReject));
               }}
               stamps={{ approve: copy.keep, reject: copy.retire }}
               onAction={onAction}
@@ -458,7 +516,7 @@ export default function ContextSessionScreen() {
             labels={{
               approve: copy.keep,
               approveHint: copy.keepHint,
-              approveDenied: keepRefusedText(keepRefusedReason(top) ?? "own_work"),
+              approveDenied: keepRefusedText(keepRefusedReason(top) ?? "own_work", canReject),
               reject: copy.retire,
               rejectHint: copy.retireHint,
             }}

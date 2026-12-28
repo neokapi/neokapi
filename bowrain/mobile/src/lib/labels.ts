@@ -3,7 +3,12 @@
 // has its own t() call with the whole phrase, so the extractor reads every
 // phrase and a translator sees each one on its own. A value the app does not
 // know yet is shown as the server sent it.
-import type { ContextCard, RuleWhereGroup } from "@neokapi/bowrain-client";
+import type {
+  ContextCard,
+  ContextRuleExamples,
+  ContextUses,
+  RuleWhereGroup,
+} from "@neokapi/bowrain-client";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 type Phrases = Record<string, () => string>;
@@ -807,14 +812,51 @@ export function catalogLanguageName(code: string): string | undefined {
 
 /** How many blocks use a term, by the server's count. */
 export function reachLabel(blocks: number): string {
-  if (blocks === 0) return t("Not used in any block");
-  return t("{count, plural, one {Used in 1 block} other {Used in {count, number} blocks}}", {
+  if (blocks === 0) return t("Not used in any text");
+  return t("{count, plural, one {Used in 1 text} other {Used in {count, number} texts}}", {
     count: blocks,
   });
 }
 
-/** Which words a context card's actions use: an item's, a proposed term's, a proposed translation's. */
-export type ContextCopyKind = "item" | "candidate" | "translation";
+/**
+ * How many texts have the words of a suggestion, as a search of the source
+ * counted them. `anyLanguage` is a term rule: its word can be one of a
+ * translation, which the search leaves out.
+ */
+export function usesText(
+  { blocks, complete }: Pick<ContextUses, "blocks" | "complete">,
+  anyLanguage = false,
+): string {
+  if (blocks === 0) {
+    if (!complete) return t("No match in the part searched");
+    return anyLanguage
+      ? t("Nothing in the source texts matches")
+      : t("Nothing in your content matches");
+  }
+  return complete
+    ? reachLabel(blocks)
+    : t(
+        "{count, plural, one {Used in at least 1 text} other {Used in at least {count, number} texts}}",
+        { count: blocks },
+      );
+}
+
+/** How many places a voice rule matches: the server stops at the last example it returns. */
+export function matchesText({ examples, complete }: ContextRuleExamples): string {
+  const count = examples.length;
+  if (count === 0) return usesText({ blocks: 0, complete });
+  return complete
+    ? t(
+        "{count, plural, one {1 match in your content} other {{count, number} matches in your content}}",
+        { count },
+      )
+    : t("{count, plural, one {At least 1 match} other {At least {count, number} matches}}", {
+        count,
+      });
+}
+
+/** Which words a context card's actions use: an item's, a proposed term's, a proposed translation's, a voice rule's. */
+export type ContextCopyKind = "item" | "candidate" | "translation" | "voice";
 
 /** The words of a context card's two actions. */
 export interface ContextCopy {
@@ -823,10 +865,13 @@ export interface ContextCopy {
   retire: string;
   retireHint: string;
   retireTitle: string;
+  /** What the retire does, below its question, when it reaches past this project. */
+  retireText?: string;
 }
 
 /**
- * The actions' words for an item, a proposed term, or a proposed translation.
+ * The actions' words for an item, a proposed term, a proposed translation or a
+ * voice rule.
  * suggests is a card whose keep stands as the reader's suggestion.
  */
 export function contextCopy(kind: ContextCopyKind, suggests?: boolean): ContextCopy {
@@ -852,6 +897,15 @@ export function contextCopy(kind: ContextCopyKind, suggests?: boolean): ContextC
         retire: t("Not this term"),
         retireHint: t("Removes the proposal, and it is not proposed again. Same as swiping left."),
         retireTitle: t("Not this term?"),
+      };
+    case "voice":
+      return {
+        keep: t("Keep"),
+        keepHint: t("Records that you reviewed this. Same as swiping right."),
+        retire: t("Drop"),
+        retireHint: t("Removes the rule from the voice profile. Same as swiping left."),
+        retireTitle: t("Drop this rule?"),
+        retireText: t("It is removed from the voice profile, in every project that uses it."),
       };
     default:
       return {
@@ -898,9 +952,26 @@ export function keptBeforeText(lapsed?: { by?: string; why: string }): string | 
   }
 }
 
-/** Why a card offers no keep, from the reason the server sends. */
-export function keepRefusedText(reason: string): string {
+/** Why a card offers no keep, from the reason the server sends. canRetire is a card that offers a retire. */
+export function keepRefusedText(reason: string, canRetire: boolean): string {
+  if (reason === "unknown_author" && !canRetire)
+    return t(
+      "Nobody is recorded as writing this, so no one can keep it. In a workspace with one member, that member can keep it.",
+    );
   return phrase(KEEP_REFUSED, reason);
+}
+
+const DROP_REFUSED: Phrases = {
+  starter_pack: () => t("This rule is from a starter pack in kapi.yaml. You can't drop it here."),
+  override: () => t("A channel or a persona of this voice has the rule too. Remove it on the web."),
+  no_permission: () => t("You can't change voice profiles, so you can't drop this rule."),
+  elsewhere: () =>
+    t("This voice is also used in a project where you can't change it, so you can't drop this."),
+};
+
+/** Why the card of a voice rule offers no drop, from the reason the server sends. */
+export function dropRefusedText(reason: string): string {
+  return phrase(DROP_REFUSED, reason);
 }
 
 const REFUSED: Phrases = {

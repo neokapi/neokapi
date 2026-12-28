@@ -11,7 +11,7 @@ import { useNoteShown } from "./shownData";
 /**
  * - ready: there is data to show, current or not.
  * - loading: the first answer is on its way.
- * - away: the data is not on this phone, and there is no connection to load it.
+ * - away: the data is not on this device, and there is no connection to load it.
  * - failed: the request failed, or the server refused it.
  */
 export type ReadState = "ready" | "loading" | "away" | "failed";

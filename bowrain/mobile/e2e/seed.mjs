@@ -6,8 +6,10 @@
 // The test user gets a project in their workspace with one file. A second
 // account joins the workspace and pseudo-translates the file into Norwegian
 // Bokmål, so every string waits for the test user's review: a reviewer may not
-// approve a translation they wrote. Each run deletes the projects of earlier
-// runs and makes a new one, so the deck starts full.
+// approve a translation they wrote. The second account also writes a voice
+// profile with two rules for a second project, so the Review tab opens on
+// suggestions. Each run deletes the projects and the voice profile of earlier
+// runs and makes new ones, so the decks start full.
 //
 // Both accounts sign in through the device flow, which the local stack
 // approves for the email it is given (BOWRAIN_ALLOW_INSECURE_DEV in
@@ -91,14 +93,17 @@ for (const p of await call("GET", `/${ws}/projects`, { token: reviewerToken })) 
   }
 }
 
-const project = await call("POST", `/${ws}/projects`, {
-  token: reviewerToken,
-  json: {
-    name: `${projectPrefix}${new Date().toISOString().slice(0, 16).replace("T", " ")}`,
-    default_source_language: "en",
-    target_languages: [locale],
-  },
-});
+const minute = new Date().toISOString().slice(0, 16).replace("T", " ");
+const newProject = (name) =>
+  call("POST", `/${ws}/projects`, {
+    token: reviewerToken,
+    json: {
+      name: `${projectPrefix}${name}`,
+      default_source_language: "en",
+      target_languages: [locale],
+    },
+  });
+const project = await newProject(minute);
 
 const file = "strings.json";
 const content = await readFile(new URL("./seed-strings.json", import.meta.url));
@@ -112,4 +117,41 @@ const done = await call(
 );
 if (!done.translated_blocks) throw new Error("pseudo-translation produced no translations");
 
+// The suggestions of the Review tab, in a project of their own: translations
+// wait until the context of their project is decided. The text of each rule is
+// longer than the card shows, so each card is as tall as a card gets.
+const rules = await newProject(`rules ${minute}`);
+const voiceName = `${projectPrefix.trim()} voice`;
+for (const p of await call("GET", `/${ws}/voice-profiles`, { token: reviewerToken })) {
+  if (p.name === voiceName) {
+    await call("DELETE", `/${ws}/voice-profiles/${p.id}?base_revision=${p.revision}`, {
+      token: reviewerToken,
+    });
+  }
+}
+const voice = await call("POST", `/${ws}/voice-profiles`, {
+  token: translatorToken,
+  json: {
+    name: voiceName,
+    tone: {},
+    style: {
+      prohibited_patterns: [
+        {
+          regex: "\\b(please note|kindly)\\b",
+          description:
+            "Start with what the reader has to do. A sentence that opens with a request to take note of something makes the reader wait for the point, and most readers of a message on a phone stop before they reach it",
+        },
+        {
+          regex: "\\b(simply|easily)\\b",
+          description:
+            "Leave out how hard a step is. A reader who finds the step hard reads that the fault is theirs, and a reader who finds it easy learns nothing from the word, so the sentence is shorter and more useful without it",
+        },
+      ],
+    },
+  },
+});
+await call("PUT", `/${ws}/${rules.id}`, {
+  token: reviewerToken,
+  json: { properties: { voice_profile_id: voice.id } },
+});
 console.log(`-e WORKSPACE=${ws} -e PROJECT=${project.id} -e LOCALE=${locale}`);

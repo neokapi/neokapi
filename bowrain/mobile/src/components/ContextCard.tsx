@@ -14,7 +14,13 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
-import { keepRefusedReason, keepRefusedShown, reachShare } from "../lib/contextDeck";
+import {
+  dropRefusedReason,
+  keepRefusedReason,
+  keepRefusedShown,
+  reachShare,
+  removedOnWeb,
+} from "../lib/contextDeck";
 import { originLine } from "../lib/contextOrigin";
 import { proposedByNames } from "../lib/feed";
 import {
@@ -22,12 +28,14 @@ import {
   contextKindLabel,
   contextStatusLabel,
   contextWhereLabels,
+  dropRefusedText,
   keepRefusedText,
   keptBeforeText,
   patternListLabel,
   reachLabel,
   termStatusLabel,
 } from "../lib/labels";
+import { useLargeText } from "../lib/textScale";
 import { localeName } from "../lib/localeName";
 
 import { Avatar } from "./feed/Avatar";
@@ -102,7 +110,7 @@ export interface CardScope {
 }
 
 /**
- * A voice rule: what it is for in words first, then the words it looks for and
+ * A voice rule: what it is for in words first, then the words in it and
  * where it matches the project's text. The regex itself waits behind a toggle.
  */
 function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
@@ -129,7 +137,7 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
       </View>
       {words.length > 0 ? (
         <View className="gap-2">
-          <Label>{t("Words it looks for")}</Label>
+          <Label>{t("Words in this rule")}</Label>
           <View testID="context-pattern-words" className="flex-row flex-wrap gap-2">
             {words.map((w) => (
               <View key={w} className="bg-muted rounded-lg px-2.5 py-1">
@@ -425,6 +433,7 @@ export function ContextCard({
   const agentName = author.name || t("Agent");
   const refused = keepRefusedShown(card) ? keepRefusedReason(card) : undefined;
   const before = keptBeforeText(card.lapsed);
+  const noDrop = dropRefusedReason(card);
   const byline = [
     ranFor
       ? t("Run by {tool} for {member}", {
@@ -441,29 +450,60 @@ export function ContextCard({
     card.at ? date(card.at) : null,
   ].filter((x): x is string => !!x);
 
+  // In large text the kind and the author would leave no room for the item
+  // between them, so they scroll with it.
+  const { large } = useLargeText();
+  const chips = (
+    <View className="flex-row flex-wrap items-center gap-2">
+      <Chip
+        label={card.proposed ? t("Proposed term") : contextKindLabel(card.kind)}
+        accent
+        testID="context-kind"
+      />
+      {session?.isNew ? <Chip label="New since the last session" testID="context-new" /> : null}
+      {card.language ? <Chip label={card.language.toUpperCase()} /> : null}
+      {card.status && card.status !== "established" ? (
+        <Chip label={contextStatusLabel(card.status)} testID="context-status" />
+      ) : null}
+      {(card.flags ?? []).map((f) => (
+        <Chip key={f} label={contextFlagLabel(f)} />
+      ))}
+    </View>
+  );
+  const writer = (
+    <View testID="context-author" className="flex-row items-center gap-3">
+      <Avatar
+        actor={{
+          id: name,
+          kind: ranFor ? "person" : author.agent_authored && !coAuthored ? "agent" : author.kind,
+          name,
+        }}
+        name={name}
+        size={28}
+      />
+      <View className="min-w-0 flex-1">
+        <Text className="text-foreground text-sm font-medium" numberOfLines={1}>
+          {name}
+        </Text>
+        {byline.length > 0 ? (
+          <Text className="text-muted-foreground text-xs" numberOfLines={1}>
+            {byline.join(" · ")}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+
   return (
     <View
       testID="context-card"
       className="bg-card border-border flex-1 rounded-[28px] border"
       style={{ boxShadow: CARD_SHADOW }}
     >
-      <View className="flex-row flex-wrap items-center gap-2 px-5 pt-5">
-        <Chip
-          label={card.proposed ? t("Proposed term") : contextKindLabel(card.kind)}
-          accent
-          testID="context-kind"
-        />
-        {session?.isNew ? <Chip label="New since the last session" testID="context-new" /> : null}
-        {card.language ? <Chip label={card.language.toUpperCase()} /> : null}
-        {card.status && card.status !== "established" ? (
-          <Chip label={contextStatusLabel(card.status)} testID="context-status" />
-        ) : null}
-        {(card.flags ?? []).map((f) => (
-          <Chip key={f} label={contextFlagLabel(f)} />
-        ))}
-      </View>
+      {large ? null : <View className="px-5 pt-5">{chips}</View>}
 
       <ScrollView contentContainerClassName="gap-5 p-5">
+        {large ? chips : null}
         <ContextBody card={card} scope={scope} />
 
         {session && session.proposals.length > 0 ? (
@@ -508,37 +548,26 @@ export function ContextCard({
             <Text className="text-foreground text-sm">{before}</Text>
           </View>
         ) : null}
-        {refused ? (
-          <View testID="context-keep-refused" className="bg-warning rounded-xl px-3 py-2">
-            <Text className="text-warning-foreground text-sm">{keepRefusedText(refused)}</Text>
+        {noDrop || removedOnWeb(card) ? (
+          <View testID="context-in-force" className="bg-muted rounded-xl px-3 py-2">
+            <Text className="text-foreground text-sm">
+              {noDrop
+                ? dropRefusedText(noDrop)
+                : t("This rule is already in force. You can remove it in Bowrain on the web.")}
+            </Text>
           </View>
         ) : null}
+        {refused ? (
+          <View testID="context-keep-refused" className="bg-warning rounded-xl px-3 py-2">
+            <Text className="text-warning-foreground text-sm">
+              {keepRefusedText(refused, card.actions.includes("reject"))}
+            </Text>
+          </View>
+        ) : null}
+        {large ? writer : null}
       </ScrollView>
 
-      <View
-        testID="context-author"
-        className="border-border flex-row items-center gap-3 border-t px-5 py-3"
-      >
-        <Avatar
-          actor={{
-            id: name,
-            kind: ranFor ? "person" : author.agent_authored && !coAuthored ? "agent" : author.kind,
-            name,
-          }}
-          name={name}
-          size={28}
-        />
-        <View className="min-w-0 flex-1">
-          <Text className="text-foreground text-sm font-medium" numberOfLines={1}>
-            {name}
-          </Text>
-          {byline.length > 0 ? (
-            <Text className="text-muted-foreground text-xs" numberOfLines={1}>
-              {byline.join(" · ")}
-            </Text>
-          ) : null}
-        </View>
-      </View>
+      {large ? null : <View className="border-border border-t px-5 py-3">{writer}</View>}
     </View>
   );
 }

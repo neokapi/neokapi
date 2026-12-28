@@ -163,13 +163,14 @@ export function contextDeckView<T extends ContextCard>(
 
 /**
  * Which words a card's actions use (`contextCopy` in labels.ts): a proposed
- * translation of a term and a candidate term each say what keep and reject do
- * to them, and every other card uses the plain wording.
+ * translation of a term, a candidate term and a voice rule each have words for
+ * what keep and reject do to them, and every other card has the plain wording.
  */
 export function contextCopyKind(
   card: Pick<ContextCard, "kind" | "proposed"> | undefined,
-): "translation" | "candidate" | "item" {
+): "translation" | "candidate" | "voice" | "item" {
   if (card?.kind === "term_translation") return "translation";
+  if (card?.kind === "voice_rule") return "voice";
   if (card?.proposed) return "candidate";
   return "item";
 }
@@ -197,6 +198,47 @@ export function keepRefusedShown(
 ): boolean {
   const reason = keepRefusedReason(card);
   return reason !== undefined && reason !== "no_permission";
+}
+
+/** Whether the item applies already: a keep then records that a person checked it. */
+export function inForce(card: Pick<ContextCard, "kind" | "status">): boolean {
+  return card.kind === "voice_rule" || card.status === "established";
+}
+
+type Droppable = Pick<
+  ContextCard,
+  "kind" | "item" | "actions" | "keep_refused" | "own_work" | "drop_refused"
+>;
+
+/**
+ * Whether the card's voice rule has no drop for a reader who manages voices
+ * here: they may keep it, or who wrote it is all that prevents the keep.
+ */
+function withoutDrop(card: Droppable): boolean {
+  if (card.kind !== "voice_rule" || card.actions.includes("reject")) return false;
+  return card.actions.includes("keep") || keepRefusedShown(card);
+}
+
+/**
+ * Why a voice rule has no drop for a reader who manages voices
+ * (`dropRefusedText` in labels.ts has the words), from the reason the server
+ * sends (`drop_refused`).
+ */
+export function dropRefusedReason(card: Droppable): string | undefined {
+  return withoutDrop(card) ? card.drop_refused : undefined;
+}
+
+/**
+ * Whether the reader removes the voice rule on the web: a channel or a persona
+ * of the voice has it in a style of its own, or the server is older than the
+ * drop of a voice rule and sends no reason.
+ */
+export function removedOnWeb(card: Droppable): boolean {
+  return (
+    withoutDrop(card) &&
+    !!card.item.profile &&
+    (card.drop_refused === undefined || card.drop_refused === "override")
+  );
 }
 
 /** The refusal code a failed decision carries, or "failed" when it carries none. */

@@ -318,13 +318,13 @@ describe("the app on a Wi-Fi without internet", () => {
   });
 
   it.each(withoutInternet)(
-    "shows that a screen is not on this phone when the network %s, and loads it by itself",
+    "shows that a screen is not on this device when the network %s, and loads it by itself",
     async (_n, bad) => {
       network = bad;
       await open();
       await later(SLOW_MS + CHECK_MS + 5_000);
       expect(onlineManager.isOnline()).toBe(false);
-      expect(screen.getByText("Not on this phone")).toBeTruthy();
+      expect(screen.getByText("Not on this device")).toBeTruthy();
       network = works;
       await later(FOUND_AGAIN_MS);
       expect(screen.getByText("shown: Anna")).toBeTruthy();

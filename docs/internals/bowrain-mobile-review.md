@@ -234,16 +234,37 @@ A change to a rule, a term or the voice reaches every block it governs, so a
 context decision does more than any block decision (see [the review
 plan](review-by-leverage.md)). Suggestions shows each project's waiting
 changes as cards in a sideways pager, one card a screen wide (`GET
-/:ws/:id/context/deck`), then each followed project's plan. A card answers three questions in order:
+/:ws/:id/context/deck`), then each followed project's plan.
 
-- **What changes:** the term rule, term, proposed translation, voice rule or
-  note itself, drawn as the context deck draws it.
-- **Where it applies:** its point, the level (this project or every project),
-  the coordinates and any validity window.
-- **Impact:** for a suggested term rule, the blocks the rule reaches and the
-  approvals keeping it would send back for review, which the server measures
-  (`GET /:ws/:id/context/impact?kind=term_rule`); for a candidate term, the
-  blocks that use it. A note or a rule in force changes no text by itself.
+The card is short, so that its buttons are above the tab bar as soon as the tab
+opens, on the smallest phone too (iPhone SE, 375 by 667 points, below the large
+title). It has, from top to bottom:
+
+- **Kind and language**, as chips.
+- **The rule, the term or the note itself**: a rule or a note in at most four
+  lines, a term in two. With a notice above the buttons, every card has two.
+- **Its words**, on one line: the forms, or the words of a voice rule.
+- **Where it applies and what a keep changes**, on one line: the level (this
+  project or every project), the coordinates and any validity window, then the
+  approvals that a suggested term rule sends back for review, which the server
+  measures (`GET /:ws/:id/context/impact?kind=term_rule`). A rule in force and
+  a note have that written instead.
+- **The number of texts with these words** (`POST /:ws/:id/context/uses`), with
+  **Read it in the text**, which opens the document at the first of them.
+  The search covers the source. A term rule without a match has that written,
+  because its word can be one of a translation.
+  A voice rule has the number of its matches and **See where**, which opens the
+  whole card with the excerpts. The app searches only for the card on the
+  screen and the ones beside it.
+
+A tap on the card opens the session (`context.tsx`) at that card, with the
+author, the pattern, the excerpts and the validity. A new part of a suggestion
+belongs there. The flow `e2e/review-tab.yaml` taps Keep without a scroll and
+fails when the tab bar covers the button.
+
+At a large text size the card is longer than the screen, its texts get more
+lines, and the list scrolls to the buttons. The end of the list stops above the
+tab bar.
 
 Home, the Review tab and the review plan count the context the same way: the
 suggestions first, then the terms missing in the languages the person reviews
@@ -252,16 +273,22 @@ missing in other languages on a line below. The server counts all of these
 together (`mine` and `count` of the context step), so the app takes the
 suggestions off to show the two parts.
 
-Drop, Edit and Keep sit at the card's foot, and each is shown only when the
-card's `actions` offers it. Drop asks first. Edit opens the wording (a
-suggested term rule's replacement, or a proposed target term with its other
-forms) and Keep your wording sends a keep with what changed: `text`, and
-`forms` for a proposed target term. Where the card carries `suggests`, the
-buttons say Suggest: somebody else decides the item. A proposed translation
-lists what members suggested for it, and Edit offers each to take over. A
-suggestion a tool recorded, or one the review gate demoted, is a card like any
-other. The project's header opens the full session (`context.tsx`) to swipe
-through the rest.
+Drop, Edit and Keep are at the card's foot, and each is shown only when the
+card's `actions` has it. A voice rule that the reader may keep and not drop has
+the reason above its buttons (`drop_refused`). When a channel or a persona has
+the rule in a style of its own, and with a server that sends no reason, the
+card has **Remove on the web** in place of Drop, which opens the voice profile
+in the browser. Drop asks first, and for a voice rule the question states that
+the drop applies in every project. Edit opens the wording (a suggested term
+rule's replacement, or a proposed target term with its other forms) and Keep
+your wording sends a keep with what changed: `text`, and `forms` for a proposed
+target term. While the wording is open, the list keeps the form and its two
+buttons above the keyboard (`lib/aboveKeyboard.ts`). Where the card carries
+`suggests`, the buttons say Suggest: somebody else decides the item. A proposed
+translation lists what members suggested for it, and Edit offers each to take
+over. A suggestion a tool recorded, or one the review gate demoted, is a card
+like any other. The project's header opens the full session (`context.tsx`) to
+swipe through the rest.
 
 Translations lists the source approvals a push sent for review, then the
 languages waiting, as before.
@@ -467,7 +494,7 @@ Every screen takes what it shows from `useReadState`
    answers 403, 404 or 410, the kept data is no longer shown.
 2. **Loading**: a skeleton in the shape of the content, only while a request can
    run. See [Loading and refreshing](#loading-and-refreshing).
-3. **Not on this phone**: the phone is offline and the data was never loaded
+3. **Not on this device**: the device is offline and the data was never loaded
    or is no longer kept. The screen has no retry button, because it loads by
    itself once there is a connection.
 4. **Failed**: the reason, with a retry.

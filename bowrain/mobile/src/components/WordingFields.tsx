@@ -14,6 +14,13 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 /**
+ * The size of the text in a field, without a line height. The classes `text-lg`
+ * and `text-base` set one, and iOS cuts the letters below the line then.
+ */
+const FIELD_LARGE = "text-[18px]";
+const FIELD = "text-[16px]";
+
+/**
  * The text of a field with its hidden characters written as codes, where it
  * holds any: the field shows them as nothing, or shows the others out of order.
  */
@@ -59,7 +66,7 @@ export function WordingFields({
         autoFocus
         autoCapitalize="none"
         autoCorrect={false}
-        className="border-border text-foreground min-h-12 rounded-xl border px-3 py-2.5 text-lg"
+        className={`border-border text-foreground min-h-12 rounded-xl border px-3 py-2.5 ${FIELD_LARGE}`}
       />
       <HiddenIn text={edit.text} />
       {wording.suggested?.length ? (
@@ -95,7 +102,7 @@ export function WordingFields({
                 autoFocus={form === ""}
                 autoCapitalize="none"
                 autoCorrect={false}
-                className="text-foreground min-w-16 shrink py-2 pl-3 text-base"
+                className={`text-foreground min-w-16 shrink py-2 pl-3 ${FIELD}`}
               />
               <Pressable
                 testID="wording-form-remove"

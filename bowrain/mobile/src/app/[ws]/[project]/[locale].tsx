@@ -608,7 +608,7 @@ export default function DeckScreen() {
                   <ReadNotice
                     testID="deck-more-away"
                     state="away"
-                    title={t("The next cards are not on this phone")}
+                    title={t("The next cards are not on this device")}
                     size="screen"
                   />
                 ) : (
