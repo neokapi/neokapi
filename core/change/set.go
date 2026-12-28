@@ -32,7 +32,11 @@ type Set struct {
 	// Schema is the contract version, SchemaID.
 	Schema string `json:"schema,omitempty"`
 	Mode   Mode   `json:"mode,omitempty"`
-	Gate   Gate   `json:"gate,omitempty"`
+	// WithContent asks a preview for the content each file would have
+	// (DocResult.Content), for a caller in the same process that compares it
+	// with what the file has. It is not part of the wire form.
+	WithContent bool `json:"-"`
+	Gate        Gate `json:"gate,omitempty"`
 	// RequireBasis refuses a write to a derived edition whose authoritative
 	// edition has moved since its sender read it.
 	RequireBasis bool `json:"require_basis,omitempty"`

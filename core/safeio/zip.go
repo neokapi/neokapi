@@ -2,6 +2,7 @@ package safeio
 
 import (
 	"archive/zip"
+	"bytes"
 	"hash/crc32"
 	"io"
 	"math"
@@ -299,6 +300,38 @@ func WriteStored(w *zip.Writer, name string, content []byte) error {
 	}
 	_, err = fw.Write(content)
 	return err
+}
+
+// RewriteEntry writes content to w as the entry f, deflated. When content is
+// what f already contains, it copies the entry with its compressed bytes and
+// its header as they are (CopyEntry).
+func RewriteEntry(w *zip.Writer, f *zip.File, content []byte) error {
+	same, err := entryContains(f, content)
+	if err != nil {
+		return err
+	}
+	if same {
+		return CopyEntry(w, f)
+	}
+	fh := RewriteHeader(&f.FileHeader)
+	fh.Method = zip.Deflate
+	fw, err := w.CreateHeader(fh)
+	if err != nil {
+		return err
+	}
+	_, err = fw.Write(content)
+	return err
+}
+
+// entryContains reports whether content is the content of the entry f. It reads
+// the entry only when the size and the checksum of its header are those of
+// content.
+func entryContains(f *zip.File, content []byte) (bool, error) {
+	if f.UncompressedSize64 != uint64(len(content)) || f.CRC32 != crc32.ChecksumIEEE(content) {
+		return false, nil
+	}
+	was, err := ZipLimits{}.ReadEntry(f)
+	return err == nil && bytes.Equal(was, content), err
 }
 
 // withoutExtraField returns extra with every field carrying id removed. A
