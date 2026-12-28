@@ -283,7 +283,9 @@ func (c *Client) PutContextObjects(ctx context.Context, objs []ContextObjectWire
 }
 
 // contextObjectsDo sends one request through the transport, which refreshes
-// an expired access token and replays the request once.
+// an expired access token and replays the request once. The one write on these
+// routes is a batch of objects. A second one changes nothing, because each
+// operation in it has an id.
 func (c *Client) contextObjectsDo(ctx context.Context, method, target string, body []byte) (*http.Response, error) {
 	var rd io.Reader
 	if body != nil {
@@ -296,7 +298,7 @@ func (c *Client) contextObjectsDo(ctx context.Context, method, target string, bo
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	return c.Do(req)
+	return c.Do(sameEffect(req))
 }
 
 // contextObjectError reads a refusal's error body.

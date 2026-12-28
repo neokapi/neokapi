@@ -253,8 +253,13 @@ changed. kapi turns it into one instruction (pull, then push again)
 A 409 with `both_changed` means that another member changed a field that the
 push changes too. kapi reads the context once more and shows both versions
 ([Terms](../context/terms.md#changed-in-two-places)). A 503
-with `Retry-After` means a dependency such as the AI provider is temporarily
-unavailable. The codes kapi branches on are listed in the
+with `Retry-After` means that the server or a dependency such as the AI provider
+is temporarily unavailable, and that the same request may work a moment later.
+A 502, 503 or 504 from a gateway means that the server is away. kapi repeats a
+request in these two cases when a second one has the same effect
+([a short absence of the server](push-and-pull.md#short-absence)). It does not
+repeat a request after a 503 of the server itself without `Retry-After`, such as
+one about a part the server runs without. The codes kapi branches on are listed in the
 [wire note](../../implementation/server/server-wire.md#errors).
 
 A server that cannot read what a request depends on must return a 5xx. With a
@@ -267,8 +272,8 @@ database or of another service.
 
 - A team can run its own server. The contract is the Apache client code, and
   the series and its notes describe it field by field.
-- kapi works offline with a connected project. No build step waits for the
-  server, and a pull that cannot reach it falls back
+- kapi works offline with a connected project. A build step waits for the
+  server for a limited time, and a pull that cannot reach it falls back
   ([Push, pull and the sync tree](push-and-pull.md#pull-levels)).
 - A new server capability ships without a protocol version. Older clients
   ignore fields they do not read. Newer clients fall back on 404 and 405.

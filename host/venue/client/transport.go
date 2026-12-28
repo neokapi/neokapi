@@ -161,7 +161,8 @@ func (t *Transport) applyAuth(req *http.Request) string {
 // access token when the server returns 401 Unauthorized. For requests with a
 // body (POST/PUT), the body is buffered so it can be replayed on retry after a
 // token refresh. A refused claim token is a *ClaimRefusedError, and an address
-// that the workspace has given up is a *WorkspaceMovedError.
+// that the workspace has given up is a *WorkspaceMovedError. With WithRepeats
+// in its context, the request is also repeated while the server is away.
 func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 	// Buffer the request body so we can replay it after a token refresh.
 	var bodyBytes []byte
@@ -172,10 +173,11 @@ func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 			return nil, fmt.Errorf("buffer request body: %w", err)
 		}
 		req.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(bodyBytes)), nil }
 	}
 
 	sent := t.applyAuth(req)
-	resp, err := t.httpClient.Do(req)
+	resp, err := send(t.httpClient, req)
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +206,7 @@ func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 		}
 		maps.Copy(retryReq.Header, req.Header)
 		t.ApplyAuth(retryReq)
-		if resp, err = t.httpClient.Do(retryReq); err != nil {
+		if resp, err = send(t.httpClient, retryReq); err != nil {
 			return nil, err
 		}
 	}
@@ -281,7 +283,9 @@ func (t *Transport) refreshAfter(ctx context.Context, refused string) error {
 }
 
 // doRefresh calls the /api/v1/auth/refresh endpoint to obtain a new access
-// token and a rotated refresh token. A failure is a *RefreshError.
+// token and a rotated refresh token. A failure is a *RefreshError. It is not
+// marked with sameEffect: the server uses up the refresh token, and revokes the
+// sign-in when a used one arrives again.
 func (t *Transport) doRefresh(ctx context.Context) error {
 	_, refresh := t.tokens()
 	body, _ := json.Marshal(map[string]string{"refresh_token": refresh})
@@ -292,7 +296,7 @@ func (t *Transport) doRefresh(ctx context.Context) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := t.httpClient.Do(req)
+	resp, err := send(t.httpClient, req)
 	if err != nil {
 		return &RefreshError{Err: err}
 	}

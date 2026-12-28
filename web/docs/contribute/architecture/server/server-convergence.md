@@ -165,7 +165,10 @@ that loses the connection reconnects with the last id it received, and the
 server replays only the later events. The client treats a connection that
 closes cleanly before `done`, or is silent too long, as dropped. It never
 treats it as the end of the run. The server sends heartbeats so an idle run
-keeps its connection.
+keeps its connection. A server that is replaced during a run closes the
+connection. The client connects again for as long as it repeats any request
+([a short absence of the server](push-and-pull.md#short-absence)). The run goes
+on meanwhile.
 
 ### Stream state {#stream-state}
 

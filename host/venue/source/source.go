@@ -2,7 +2,6 @@
 package source
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -1357,7 +1356,7 @@ func (c *Connector) pushAssets(
 			// indicates the blob exists (dedup).
 			if !urlResp.Exists && urlResp.UploadURL != "" {
 				// Direct upload to blob storage via SAS URL.
-				if err := uploadToSASURL(ctx, urlResp.UploadURL, urlResp.UploadHeaders, m.Data, m.MimeType); err != nil {
+				if err := apiclient.UploadBlob(ctx, urlResp.UploadURL, urlResp.UploadHeaders, m.Data, m.MimeType); err != nil {
 					note(itemName, m.ID, fmt.Errorf("upload blob: %w", err))
 					continue // best-effort, per asset
 				}
@@ -1423,29 +1422,6 @@ func sizeText(size int64) string {
 // fails every asset and a wall of identical errors reports nothing the first
 // three do not.
 const maxAssetErrorsReported = 3
-
-// uploadToSASURL uploads data directly to a pre-signed URL, with the headers
-// the URL was signed with.
-func uploadToSASURL(ctx context.Context, sasURL string, headers map[string]string, data []byte, contentType string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, sasURL, bytes.NewReader(data))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("x-ms-blob-type", "BlockBlob")
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return fmt.Errorf("SAS upload failed: HTTP %d", resp.StatusCode)
-	}
-	return nil
-}
 
 // Pull retrieves translated content from Bowrain.
 func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venueconn.PullResult, error) {

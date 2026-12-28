@@ -129,7 +129,8 @@ func (c *Client) requestUploadURLs(ctx context.Context, hashes []string) (*uploa
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	resp, err := c.Do(httpReq)
+	// The request signs URLs and stores nothing.
+	resp, err := c.Do(sameEffect(httpReq))
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +226,8 @@ func (c *Client) putDirect(ctx context.Context, url string, headers map[string]s
 	}
 	req.ContentLength = int64(len(data))
 
-	resp, err := c.httpClient.Do(req)
+	// The key is the hash of the content.
+	resp, err := send(c.httpClient, sameEffect(req))
 	if err != nil {
 		return err
 	}
@@ -233,6 +235,29 @@ func (c *Client) putDirect(ctx context.Context, url string, headers map[string]s
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("direct upload HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// UploadBlob writes an asset to object storage through its presigned URL, with
+// the headers the URL was signed with. The key is the hash of the content.
+func UploadBlob(ctx context.Context, url string, headers map[string]string, data []byte, contentType string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("x-ms-blob-type", "BlockBlob")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := send(http.DefaultClient, sameEffect(req))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("SAS upload failed: HTTP %d", resp.StatusCode)
 	}
 	return nil
 }
@@ -246,7 +271,8 @@ func (c *Client) putProxied(ctx context.Context, uploadID string, ch *stagedChun
 		return err
 	}
 	req.Header.Set("Content-Type", "application/octet-stream")
-	resp, err := c.Do(req)
+	// The server stores the chunk under the hash of its content.
+	resp, err := c.Do(sameEffect(req))
 	if err != nil {
 		return err
 	}

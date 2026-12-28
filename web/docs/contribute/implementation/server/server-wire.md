@@ -38,6 +38,39 @@ When a request gets a 401 response, kapi refreshes the token once (see
 [Sign-in](#sign-in)) and sends the request again with its body. While kapi has a
 token, it rejects a redirect to another scheme or host.
 
+### Repeated requests {#repeated-requests}
+
+`client.WithRepeats` puts the repeats in the context of a command, and every
+request under that context uses them (`client/repeat.go`). `kapi push`, `kapi
+pull` and `kapi up` set it, on their own and in the plugin's daemon
+([a short absence of the server](../../architecture/server/push-and-pull.md#short-absence)).
+
+| Value | Default |
+| --- | --- |
+| first pause | 1 second, then twice as long each time |
+| longest pause | 20 seconds |
+| limit | 2 minutes from the first request that failed |
+
+A request is repeated after a 502, 503 or 504 whose body is not the server's own
+[error](#errors), after any of the three with a `Retry-After` in seconds, and
+after a connection that was refused, reset or closed. An address that does not
+resolve and a TLS error are not repeated. The response to a repeatable request
+is read to its end before the command gets it, up to 32 MiB, so a connection
+that breaks within the response counts too.
+
+`GET` requests are repeated. A method that writes marks its request with
+`sameEffect` when the server applies it once however often it arrives:
+
+| Request | Marked |
+| --- | --- |
+| `…/push/init`, `…/push/uploads`, chunk and asset uploads, `POST …/tree`, `POST …/wordings` | yes |
+| `…/push/commit` | when init returned `commit_once` |
+| the record of an asset | on `main`; another stream gets a second row |
+| `…/context/objects`, `…/recipe-changes/<id>/applied` | yes |
+| the start and the cancellation of a run | yes |
+| `/api/v1/auth/refresh` | no; a refresh token that arrives twice revokes the sign-in |
+| projects, claims, streams, tags, tokens, concepts and change sets | no |
+
 ## Sign-in {#sign-in}
 
 | Route | Method | Body and response |
@@ -167,7 +200,8 @@ The response, `client.PushInitResponse`:
 
 | Field | Meaning |
 | --- | --- |
-| `upload_id` | identifies the push in the routes that follow |
+| `upload_id` | identifies the push in the routes that follow, and is its `push_id` with `commit_once` |
+| `commit_once` | the server makes one push of an upload, so a commit that arrives twice returns the same `push_id` |
 | `status` | `unchanged` or `diff_computed` |
 | `context_changed` | the declared context differs from the server's |
 | `undeclared_collections` | `kapi.yaml`-owned collections missing from the push; reported only |
@@ -218,6 +252,23 @@ A record of a block the server does not have is left out.
 | `expected_ref` | the compare-and-swap ref |
 | `content_model_epoch` | recorded on the stream, in the transaction that stores the content |
 | `preview`, `origin`, `head` | a preview push |
+
+The server takes the `upload_id` as the id of the push's job. A commit whose job
+exists returns its id before any other check, because the first commit may have
+moved the freshness ref and removed the chunks. The job counts only when it is a
+push by the same caller to the same stream of the same project. For any other
+`upload_id`, the push gets a new id.
+
+The job of a push also stores the SHA-256 of the commit body, as the client
+sent it, in its `provider_config_id` column, which a push does not use
+otherwise. A second commit with another digest gets a 409
+`upload_already_committed`. What the server adds to the manifest, such as the
+name and the permissions of the caller, is not part of the digest.
+
+When the queue rejects the job of a commit, the server deletes the job and
+returns a 500. It keeps the job when the same commit arrived again in the
+meantime: that commit sets `resent_at` on the job before it sends the message
+again, and the deletion applies only to a queued job without `resent_at`.
 
 The response is 202 with `{stored, new_cursor, push_id, governance}`.
 `governance` is `venue.PushGovernance`: the rejections the server can already
@@ -564,7 +615,10 @@ recycles every text again in each pass and counts it under `via_memory` again.
 The event stream is server-sent events. Each frame is `id: <seq>` and
 `data: <convergence.Event JSON>`. A client that reconnects sends
 `Last-Event-ID` with the last id it received, and the server replays the events
-after it. Comment frames keep an idle connection open. The stream ends after
+after it. Comment frames keep an idle connection open. While the server is away,
+the client opens the stream again with the pauses and the limit of
+[repeated requests](#repeated-requests), and it refreshes an access token that
+expired during the run. The stream ends after
 the event whose `type` is `done`. A clean close before that event counts as a
 dropped connection, and the client reconnects. A stream may also end with a
 frame that contains only `event: closed`: the caller may no longer read the run,
@@ -718,6 +772,7 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | --- | --- | --- |
 | `client_too_old` | 426 | the route belongs to a retired protocol; the body contains `minimum_version` and `install` |
 | `governance_moved` | 409 | a compare-and-swap failed; the body contains `component` |
+| `upload_already_committed` | 409 | the upload was committed before with other content; the earlier push stays, and a new push sends the new content |
 | `stream_lookup_failed` | 503 | the server could not read the stream the request turns on; the request can be sent again |
 | `source_owner_lookup_failed` | 503 | the server could not read who owns the project's source, so it takes no change of it; the request can be sent again |
 | `claim_lookup_failed` | 503 | the server could not check the claim token of the request, which may still work; the request can be sent again |
@@ -729,7 +784,8 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | the context object codes | as listed | see [Context objects](#context-objects) |
 
 A read or a write that fails on the server is a 500 with the request reference,
-or a 503 where the table has a code.
+or a 503 where the table has a code. The three `…_lookup_failed` codes have a
+`Retry-After` header.
 
 A push can be rejected for an older content-model epoch, a source-language
 mismatch, or a preview into the wrong stream kind. These rejections are 400 or
@@ -742,6 +798,7 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | returns 404 or 405 to `POST …/tree` | sends the scope in the query |
 | fails the upload grant | uploads through the proxy route |
 | returns no `parts` at init | rejects a push that contains terms or context objects |
+| returns no `commit_once` at init | sends the commit of a push once |
 | omits `keeps_ids` for the terms it applied | sends the new concepts and relations again until a pull |
 | returns 404 or 405 to `…/context/objects/read` | reads objects one at a time |
 | returns 404, 405 or 501 to `POST …/wordings` | pulls without the `unsent` rule |

@@ -705,7 +705,7 @@ func ProjectContextKey(ctx context.Context, serverURL, token, workspace, project
 			return ProjectIdentity{}, fmt.Errorf("create request: %w", err)
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
-		resp, err := defaultHTTPClient.Do(req)
+		resp, err := send(defaultHTTPClient, req)
 		if err != nil {
 			return ProjectIdentity{}, fmt.Errorf("read project %s: %w", projectID, err)
 		}
@@ -1258,7 +1258,8 @@ func (c *Client) GetAssetUploadURL(ctx context.Context, blobKey, contentType str
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.Do(req)
+	// The request signs a URL and stores nothing.
+	resp, err := c.Do(sameEffect(req))
 	if err != nil {
 		return nil, fmt.Errorf("upload-url request: %w", err)
 	}
@@ -1290,6 +1291,11 @@ func (c *Client) PushAsset(ctx context.Context, asset AssetInput) (*AssetRespons
 	}
 	req.Header.Set("Content-Type", "application/json")
 
+	// Main has one record for each blob, which a second request writes again.
+	// On another stream it would add a second record.
+	if c.ref() == "main" {
+		req = sameEffect(req)
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("push asset request: %w", err)
@@ -1428,7 +1434,7 @@ func (c *Client) DownloadBlob(ctx context.Context, downloadURL string) ([]byte, 
 	if err != nil {
 		return nil, fmt.Errorf("create download request: %w", err)
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := send(c.httpClient, req)
 	if err != nil {
 		return nil, fmt.Errorf("download blob: %w", err)
 	}

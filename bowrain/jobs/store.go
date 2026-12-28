@@ -50,6 +50,13 @@ type JobStore interface {
 	// or a person asked to stop.
 	CompleteJob(ctx context.Context, id string, epoch int64) (owner bool, err error)
 	DeleteJob(ctx context.Context, id string) error
+	// MarkResent records that the message of a queued job is sent again.
+	// Returns false when no queued job has the id.
+	MarkResent(ctx context.Context, id string) (queued bool, err error)
+	// DeleteUnsentJob removes a job whose first message was not sent. It
+	// keeps a job that a worker claimed, and one whose message was sent
+	// again, and then returns false.
+	DeleteUnsentJob(ctx context.Context, id string) (deleted bool, err error)
 	// SetErrorClass records whose a job's failure is (resilience.FailureClass)
 	// beside its error, and whether it was a provider's used-up quota. The
 	// worker writes it before the write that makes the job failed, so a
@@ -926,6 +933,28 @@ func (s *jobStore) DeleteJob(ctx context.Context, id string) error {
 		return fmt.Errorf("delete job: %w", err)
 	}
 	return nil
+}
+
+func (s *jobStore) MarkResent(ctx context.Context, id string) (bool, error) {
+	return s.changedJob(ctx, "mark job sent again", markResentSQL, id)
+}
+
+func (s *jobStore) DeleteUnsentJob(ctx context.Context, id string) (bool, error) {
+	return s.changedJob(ctx, "delete unsent job",
+		`DELETE FROM translation_jobs WHERE id = $1 AND status = 'queued' AND resent_at IS NULL`, id)
+}
+
+// changedJob runs a statement on job id, and reports whether it applied.
+func (s *jobStore) changedJob(ctx context.Context, what, statement, id string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, statement, id)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", what, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", what, err)
+	}
+	return n > 0, nil
 }
 
 func (s *jobStore) SetErrorClass(ctx context.Context, id, class string, quota bool) error {

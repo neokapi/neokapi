@@ -203,7 +203,9 @@ func (c *Client) StartConvergenceRun(ctx context.Context, req StartConvergenceRu
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.Do(httpReq)
+	// One run of a stream is open at a time. A second request returns it, or
+	// opens one that finds nothing left to do.
+	resp, err := c.Do(sameEffect(httpReq))
 	if err != nil {
 		return nil, fmt.Errorf("start convergence run: %w", err)
 	}
@@ -275,7 +277,7 @@ func (c *Client) CancelConvergenceRun(ctx context.Context, runID string) error {
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
 	}
-	resp, err := c.Do(req)
+	resp, err := c.Do(sameEffect(req))
 	if err != nil {
 		return fmt.Errorf("cancel convergence run: %w", err)
 	}
@@ -375,97 +377,90 @@ func (c *Client) GetConvergenceStream(ctx context.Context, stream string) (*Conv
 // frame. Treating that as success would make `kapi up` pull partial results
 // and report a still-running run as finished.
 //
-// So this reconnects on a premature close, and on a connection silent for
-// longer than runStreamIdleBound. Each reconnect resumes from the last seen SSE
+// So this connects again after a premature close, after a connection silent
+// for longer than runStreamIdleBound, and while the server is away, as a
+// repeated request does (WithRepeats, whose limits apply here and whose
+// defaults apply without it). Each connection resumes from the last seen SSE
 // id (Last-Event-ID), so the server replays only the events after it and none
-// is delivered twice. It returns only on the terminal frame, a hard error, an
-// HTTP error, or ctx cancellation.
+// is delivered twice. It returns on the terminal frame, a status about the run
+// itself, the end of the limit, or ctx cancellation. The run goes on without
+// a watch: the server keeps it and its events, and `kapi status` reads them.
 func (c *Client) StreamConvergenceRunEvents(ctx context.Context, runID string, onEvent func(convergence.Event)) error {
-	var lastID string
-	backoff := 500 * time.Millisecond
-	const maxBackoff = 5 * time.Second
-	gatewayFailures := 0
+	o := repeatsOf(ctx)
+	if o == nil {
+		o = newOutage(Repeats{Tell: func(line string) { slog.Warn(line, "run", runID) }})
+	}
+	tries := o.tries()
+	lastID := ""
+	refreshed := false
 	for {
-		done, id, err := c.streamOnce(ctx, runID, lastID, onEvent)
-		if done {
-			return nil // saw the terminal EventDone
-		}
-		if id != "" {
-			lastID = id
-		}
+		began := time.Now()
+		end := c.streamOnce(ctx, runID, lastID, onEvent)
 		switch {
-		case err != nil:
+		case end.done:
+			return nil // saw the terminal EventDone
+		case ctx.Err() != nil:
 			// ctx cancellation / deadline is the caller's signal, not a retry.
-			if ctx.Err() != nil {
-				return ctx.Err()
+			return ctx.Err()
+		case end.connected:
+			// The connection ended before the terminal frame: the run is still
+			// going.
+			o.over()
+			refreshed = false
+			if end.lastID != lastID || time.Since(began) > o.Longest {
+				tries.pause = o.First
 			}
-			// Something between here and the server can answer for itself while
-			// a stage works in silence, and a gateway's 502, 503 or 504 says the
-			// connection did not reach the run rather than anything about the
-			// run. Resuming costs one request and the server replays from the
-			// last event id; failing costs the work the run is still doing.
-			//
-			// Bounded, because a gateway that answers this way forever is a
-			// fault to report rather than to wait on, and said out loud, because
-			// a log that stops without a word is what made this hard to see.
-			var status *StatusError
-			if !errors.As(err, &status) || !transientStreamStatus(status.StatusCode) {
+			lastID = end.lastID
+			if err := tries.rest(ctx); err != nil {
 				return err
 			}
-			gatewayFailures++
-			if gatewayFailures > maxGatewayFailures {
-				return fmt.Errorf("the run's event stream failed at a gateway %d times in a row; the run may still be going: %w",
-					gatewayFailures, err)
+		case end.away:
+			again, err := tries.wait(ctx, end.atLeast)
+			if err != nil {
+				return err
 			}
-			slog.Warn("the run's event stream was interrupted before the server answered; resuming",
-				"run", runID, "status", status.StatusCode, "attempt", gatewayFailures, "resume_from", lastID)
+			if !again {
+				return fmt.Errorf("no response from the server for %s, and the run may still be going: %w", o.Limit, end.err)
+			}
+		case end.refused != "" && !refreshed:
+			// A run can go on for longer than an access token is valid.
+			refreshed = true
+			if err := c.refreshAfter(ctx, end.refused); err != nil {
+				return err
+			}
 		default:
-			gatewayFailures = 0
-		}
-		// Clean EOF before the terminal frame: the run is still going. Wait,
-		// then resume from lastID.
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(backoff):
-		}
-		if backoff < maxBackoff {
-			backoff *= 2
+			return end.err
 		}
 	}
 }
 
-// maxGatewayFailures caps how many times in a row a gateway may answer for the
-// server before this gives up on the stream. The run is not lost when it does:
-// the server keeps it and its events, and `kapi status` reads them.
-const maxGatewayFailures = 5
+// streamEnd is how one connection to a run's event stream ended.
+type streamEnd struct {
+	done      bool   // the terminal EventDone arrived
+	connected bool   // the server accepted the connection
+	lastID    string // the last SSE id seen, for the next connection
 
-// transientStreamStatus reports whether a status came from something between
-// this client and the server rather than from the run. A gateway closing an
-// idle connection, or a proxy with nothing behind it for a moment, answers
-// 502, 503 or 504 without ever reaching the run.
-func transientStreamStatus(code int) bool {
-	switch code {
-	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		return true
-	default:
-		return false
-	}
+	// away reports that the server was away, and atLeast how long the
+	// response says to wait. err is why the connection was not accepted.
+	away    bool
+	atLeast time.Duration
+	err     error
+
+	// refused is the access token of a 401, when the client can refresh it.
+	refused string
 }
 
-// streamOnce reads one SSE connection to exhaustion. It returns done=true when
-// the terminal EventDone arrived, the last SSE id it saw (for resume), and a
-// non-nil err only for a hard/terminal failure. A clean EOF with no terminal
-// frame, or a connection silent past the idle bound, returns (false, lastID,
-// nil) so the caller reconnects and resumes.
-func (c *Client) streamOnce(ctx context.Context, runID, lastID string, onEvent func(convergence.Event)) (bool, string, error) {
+// streamOnce reads one SSE connection to exhaustion. A clean EOF with no
+// terminal frame, a read error, and a connection silent past the idle bound
+// all end it before the run is done.
+func (c *Client) streamOnce(ctx context.Context, runID, lastID string, onEvent func(convergence.Event)) streamEnd {
 	url := c.convergencePrefix() + "/" + runID + "/events"
 	if lastID != "" {
 		url += "?after=" + lastID
 	}
 	// connCtx belongs to this one connection. The idle watchdog cancels it, and
-	// every ctx.Err() check below reads the caller's ctx, so a watchdog cancel
-	// reads as a dropped connection and never as the caller giving up.
+	// the caller reads its own ctx, so a watchdog cancel reads as a dropped
+	// connection and never as the caller giving up.
 	connCtx, cancelConn := context.WithCancel(ctx)
 	defer cancelConn()
 	bound := c.runStreamIdle()
@@ -475,41 +470,35 @@ func (c *Client) streamOnce(ctx context.Context, runID, lastID string, onEvent f
 		cancelConn()
 	})
 	defer idle.Stop()
-	// reconnect is the answer for a connection that ended before the terminal
-	// frame. It names a silent one in the log, because a reconnect nobody can
-	// see is how a dead connection went unexplained.
-	reconnect := func() (bool, string, error) {
-		if silent.Load() {
-			slog.Warn("the run's event stream was silent past its bound; reconnecting",
-				"run", runID, "bound", bound, "resume_from", lastID)
-		}
-		return false, lastID, nil
-	}
 
 	req, err := http.NewRequestWithContext(connCtx, http.MethodGet, url, nil)
 	if err != nil {
-		return false, lastID, fmt.Errorf("create request: %w", err)
+		return streamEnd{err: fmt.Errorf("create request: %w", err)}
 	}
 	req.Header.Set("Accept", "text/event-stream")
 	if lastID != "" {
 		req.Header.Set("Last-Event-ID", lastID)
 	}
-	c.ApplyAuth(req)
+	sent := c.applyAuth(req)
 
 	streamClient := PinnedHTTPClient(0) // no timeout: SSE is long-lived, ctx cancels it
 	resp, err := streamClient.Do(req)
 	if err != nil {
-		// A transport error mid-run is a droppable connection, not a hard
-		// failure. Reconnect and resume, unless ctx was cancelled.
-		if ctx.Err() != nil {
-			return false, lastID, ctx.Err()
+		if silent.Load() {
+			err = fmt.Errorf("no response within %s", bound)
 		}
-		return reconnect()
+		return streamEnd{away: true, err: err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		away, atLeast := serverAway(resp, nil)
 		respBody, _ := io.ReadAll(resp.Body)
-		return false, lastID, NewStatusError("subscribe convergence run events", resp.StatusCode, respBody)
+		end := streamEnd{away: away, atLeast: atLeast,
+			err: NewStatusError("subscribe convergence run events", resp.StatusCode, respBody)}
+		if _, refresh := c.tokens(); resp.StatusCode == http.StatusUnauthorized && refresh != "" {
+			end.refused = sent
+		}
+		return end
 	}
 
 	scanner := bufio.NewScanner(resp.Body)
@@ -541,16 +530,16 @@ func (c *Client) streamOnce(ctx context.Context, runID, lastID string, onEvent f
 			onEvent(ev)
 		}
 		if ev.Type == convergence.EventDone {
-			return true, lastID, nil
+			return streamEnd{done: true, connected: true, lastID: lastID}
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		if ctx.Err() != nil {
-			return false, lastID, ctx.Err()
-		}
-		return reconnect() // read error mid-stream, or the idle bound passed
+	if silent.Load() {
+		// A silent connection is written to the log, because a reconnect that
+		// leaves no trace is hard to explain later.
+		slog.Warn("the run's event stream was silent past its bound; reconnecting",
+			"run", runID, "bound", bound, "resume_from", lastID)
 	}
-	return reconnect() // clean EOF before the terminal frame
+	return streamEnd{connected: true, lastID: lastID}
 }
 
 // runStreamIdleBound is how long a run's event stream may stay silent before
