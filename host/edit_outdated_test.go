@@ -22,6 +22,8 @@ import (
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/storage"
+	"github.com/neokapi/neokapi/core/workspace"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
@@ -390,6 +392,103 @@ func TestUp_ACorrectionStaysWithItsParagraph(t *testing.T) {
 			assert.NotContains(t, p.memory("Pay at the gate."), correction)
 			assert.Zero(t, p.stands().status)
 		})
+	}
+}
+
+// A string catalog has the original and every translation in one file. A
+// correction in it goes outdated with its original as well.
+func TestUp_ACorrectionInACatalogIsOutdatedOnceItsOriginalChanges(t *testing.T) {
+	p := newUntranslatedLoop(t)
+	require.NoError(t, os.Remove(filepath.Join(p.dir, "src", "app.json")))
+	catalog := filepath.Join(p.dir, "src", "App.xcstrings")
+	p.project(func(proj *project.KapiProject) {
+		proj.Collections = []project.Collection{{Name: "app", Path: "src/App.xcstrings", Target: "src/App.xcstrings"}}
+	})
+	require.NoError(t, os.WriteFile(catalog, []byte(`{"sourceLanguage":"en-GB","version":"1.0","strings":{
+  "fleet":{"localizations":{"en-GB":{"stringUnit":{"state":"translated","value":"Fleet"}}}},
+  "save":{"localizations":{"en-GB":{"stringUnit":{"state":"translated","value":"Save"}}}}}}`), 0o644))
+	read := func() string {
+		t.Helper()
+		data, err := os.ReadFile(catalog)
+		require.NoError(t, err)
+		return string(data)
+	}
+	replaces := func(old, new string) {
+		t.Helper()
+		require.Equal(t, 1, strings.Count(read(), old), read())
+		require.NoError(t, os.WriteFile(catalog, []byte(strings.Replace(read(), old, new, 1)), 0o644))
+	}
+	p.up()
+	drafted := p.memory("Fleet")
+	if len(drafted) == 0 {
+		p.up()
+		drafted = p.memory("Fleet")
+	}
+	require.Len(t, drafted, 1, read())
+	replaces(`"`+drafted[0]+`"`, `"Hele flåten"`)
+	p.up()
+	assert.Zero(t, p.stands().status)
+	replaces(`"Fleet"`, `"Our fleet"`)
+	assert.Equal(t, 1, p.stands().status)
+	assert.Equal(t, check.VerdictFailed, p.checks(true).Verdict)
+	p.up()
+	assert.Equal(t, []string{"Hele flåten"}, p.memory("Fleet"))
+	assert.Empty(t, p.memory("Our fleet"), "the correction is not learned for the new original")
+
+	replaces(`"Hele flåten"`, `"Flåten vår"`)
+	p.up()
+	assert.Zero(t, p.stands().status, "a person wrote the translation of the new original")
+	assert.Equal(t, check.VerdictPassed, p.checks(true).Verdict)
+	assert.Contains(t, p.memory("Our fleet"), "Flåten vår")
+}
+
+// A run that cannot put an edit on record stops. It would otherwise mark the
+// file as read, and the edit would never go outdated. The next run records it.
+func TestUp_AnEditThatIsNotOnRecordStopsTheRun(t *testing.T) {
+	p := newEditedLoop(t)
+	p.types("Hele flåten")
+	db, err := storage.Open(filepath.Join(p.a.workspaceDir(), workspace.RegistryFileName))
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.ExecContext(t.Context(), `CREATE TRIGGER no_record BEFORE INSERT ON workspace_ops BEGIN SELECT RAISE(ABORT, 'no record today'); END`)
+	require.NoError(t, err)
+	proj, err := project.Load(p.recipe)
+	require.NoError(t, err)
+	err = p.a.RunDefaultFlowConverge(p.cmd, proj, p.recipe, ConvergeOptions{noChecks: true})
+	require.ErrorContains(t, err, "no record today")
+
+	_, err = db.ExecContext(t.Context(), `DROP TRIGGER no_record`)
+	require.NoError(t, err)
+	p.up()
+	p.source("Our fleet", "Save")
+	assert.Equal(t, 1, p.stands().status)
+}
+
+// A draft that a run replaced can come back into the file, as a branch switch
+// or `git checkout` does. A run made it, so it is no correction: the newer draft
+// is written again, and the earlier one stays out of the content memory.
+func TestMerge_AnEarlierDraftThatCameBackIsNoCorrection(t *testing.T) {
+	for _, run := range []bool{false, true} {
+		for _, read := range []bool{false, true} {
+			t.Run(fmt.Sprintf("kapi up %v, inspected %v", run, read), func(t *testing.T) {
+				p := newEditedLoop(t)
+				first := p.file()["fleet"]
+				p.stores("fleet", "Flåten vår")
+				p.merge()
+				require.Equal(t, "Flåten vår", p.file()["fleet"])
+
+				p.types(first)
+				if read {
+					p.reads()
+				}
+				if run {
+					p.up()
+				}
+				assert.Zero(t, p.merge().LeftAsWritten)
+				assert.Equal(t, "Flåten vår", p.file()["fleet"])
+				assert.Equal(t, []string{"Flåten vår"}, p.memory("Fleet"))
+			})
+		}
 	}
 }
 
