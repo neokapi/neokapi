@@ -6,7 +6,7 @@ require (
 	github.com/daulet/tokenizers v1.27.0
 	github.com/neokapi/neokapi v0.0.0
 	github.com/stretchr/testify v1.12.1
-	github.com/yalue/onnxruntime_go v1.38.0
+	github.com/yalue/onnxruntime_go v1.38.1
 	google.golang.org/grpc v1.86.0
 )
 
