@@ -12,8 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/flow"
+	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 )
@@ -183,4 +185,34 @@ func TestConverge_AnApprovalOfOtherWordsIsNotWrittenBack(t *testing.T) {
 	a, cmd := feedbackApp(t, root)
 	runConverge(t, a, cmd, recipe)
 	assert.Contains(t, readDocs(t, root, "app/nb.json")["app/nb.json"], "Hjelp i havna")
+}
+
+// "waiting for review" counts what a person still has to read: the new texts of
+// a withheld file, and not the ones a person approved in it.
+func TestConverge_ApprovedTextsAreNotCountedAsWaiting(t *testing.T) {
+	_, recipe, root := approvedFilesProject(t,
+		[]project.Collection{{Name: "app", Path: "app/en.json", Target: "app/{lang}.json"}},
+		map[string]string{
+			"app/en.json": `{"title": "Harbor guide", "open": "Open"}`,
+			"app/nb.json": `{"title": "Havneguide", "open": "Åpen"}`,
+		},
+		[]approvedText{{"app/nb.json", "title"}, {"app/nb.json", "open"}})
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	proj.Defaults.Materialize = project.MaterializeOnConverge
+	proj.ShipGate = gate.Gate{"established": {Pct: 100}}
+	require.NoError(t, project.Save(recipe, proj))
+	writeDoc(t, root, "app/en.json", `{"title": "Harbor guide", "open": "Open", "pay": "Pay in cash"}`)
+
+	for _, run := range []string{"first", "second"} {
+		a, cmd := feedbackApp(t, root)
+		out, events := runConverge(t, a, cmd, recipe)
+		require.False(t, out.Converged, "nb waits for a person")
+		assert.Equal(t, 1, out.WaitingForReview, "%s run: the new text", run)
+		for _, ev := range events {
+			if ev.Type == convergence.EventPassDone {
+				assert.Equal(t, 1, ev.WaitingForReview, "%s run, pass %d", run, ev.Pass)
+			}
+		}
+	}
 }

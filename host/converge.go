@@ -153,8 +153,8 @@ type ConvergeOutput struct {
 	// leaves the figure out rather than give it another meaning.
 	Produced *int `json:"produced,omitempty"`
 	// WaitingForReview counts the drafts the run holds for review in locales
-	// short of their ship gate. They are not written to the project, so
-	// Produced leaves them out.
+	// short of their ship gate, without the translations a person approved.
+	// They are not written to the project, so Produced leaves them out.
 	WaitingForReview int `json:"waiting_for_review,omitempty"`
 	// ParkedScopes lists the gated (collection, locale) scopes that remain
 	// short of their gate: per-scope detail under the per-locale rollup, so
@@ -903,6 +903,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 					break
 				}
 				worker.flowReviewFeedback = fb
+				tap.decisions = fb
 				if opts.redraft != nil {
 					worker.flowRedraft = opts.redraft.unitKey(projectDir)
 				}
@@ -1479,7 +1480,8 @@ func withheldLocales(cov []LocaleCoverage) map[string]bool {
 // review: in each withheld locale, the units its last pass produced (drafted
 // with a provider, taken from a stored draft, or recycled from the content
 // memory), at most the locale's unit count. A recycled unit the gate holds
-// waits for review as a drafted one does. A withheld locale gets no files, so
+// waits for review as a drafted one does, unless a person approved that
+// translation in its file already. A withheld locale gets no files, so
 // these units are written nowhere in the project, and the write tally counts
 // none of them.
 func heldDrafts(cov []LocaleCoverage, production map[string]convergence.PassProduction) map[string]int {
@@ -1487,7 +1489,7 @@ func heldDrafts(cov []LocaleCoverage, production map[string]convergence.PassProd
 	held := map[string]int{}
 	for locale := range withheldLocales(cov) {
 		p := production[locale]
-		if n := min(p.ViaAI+p.ViaDraft+p.ViaMemory, units[locale]); n > 0 {
+		if n := min(p.ViaAI+p.ViaDraft+p.ViaMemory, units[locale]) - p.Approved; n > 0 {
 			held[locale] = n
 		}
 	}
