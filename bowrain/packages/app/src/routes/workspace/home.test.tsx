@@ -528,6 +528,30 @@ describe("the drafting of a project", () => {
     },
   );
 
+  it.each([
+    [0, 0, false],
+    [0, 8, true],
+    [1200, 0, true],
+  ])(
+    "starts a run only if it drafts something: %i credits, %i texts from content memory",
+    async (balance, via_memory, starts) => {
+      open("/acme?project=p1", {
+        may: ["view_content", "translate"],
+        estimate: {
+          ...estimate,
+          totals: { ...estimate.totals, pending: 20 + via_memory, via_memory },
+          credits: { ...estimate.credits, balance },
+        },
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText("Your credits");
+      const button = within(dialog).getByRole("button", { name: "Run now" });
+      if (starts) expect(button).toBeEnabled();
+      else expect(button).toBeDisabled();
+    },
+  );
+
   it("says that a run on the workspace's own AI uses no credits", async () => {
     open("/acme?project=p1", {
       may: ["view_content", "translate"],

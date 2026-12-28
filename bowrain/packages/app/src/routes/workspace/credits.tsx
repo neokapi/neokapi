@@ -4,7 +4,7 @@
 import type { ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useApi, type ConvergenceEstimateCredits } from "@neokapi/ui";
+import { useApi, type ConvergenceEstimate, type ConvergenceEstimateCredits } from "@neokapi/ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import { billingPlansQueryOptions } from "../../queries";
 import { allProjects, inProject, type ProjectSearch } from "../project-scope";
@@ -60,6 +60,10 @@ export function CreditsRemedyLink({
     </Link>
   );
 }
+
+/** Whether the AI part of an estimate uses credits the workspace has none of. */
+export const noCreditsLeft = ({ credits, totals }: ConvergenceEstimate) =>
+  !!credits && !credits.unlimited && credits.balance <= 0 && totals.via_ai > 0;
 
 /** An estimate, with two significant digits. */
 export const rounded = (n: number) => Number(n.toPrecision(2));

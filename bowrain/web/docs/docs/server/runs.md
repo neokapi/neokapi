@@ -26,6 +26,7 @@ and about how many [credits](/server/billing-and-credits) that costs. With
 [your own AI key](/server/billing-and-credits#bring-your-own-ai-key) it costs none.
 **Left for a person** counts the texts in
 [documents AI could not draft](#needs-a-person). Click **Run now** once more to start.
+Without credits, you can start a run only when content memory has some of the texts.
 
 You need the permission to translate. There is no button while a run is at work, or while
 the original is not ready: the run then starts by itself.
