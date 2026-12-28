@@ -70,6 +70,17 @@ func TagTransaction(ctx context.Context, key, value string) {
 	}
 }
 
+// CountOnTransaction records a number on whatever transaction ctx is carrying,
+// so that a search can add it up or compare it with the duration.
+func CountOnTransaction(ctx context.Context, key string, n int) {
+	if !sentryEnabled {
+		return
+	}
+	if t := sentry.TransactionFromContext(ctx); t != nil {
+		t.SetData(key, n)
+	}
+}
+
 // workStatus maps a unit of work's error onto a span status.
 //
 // A cancelled context is separated from a failure on purpose: shutting the

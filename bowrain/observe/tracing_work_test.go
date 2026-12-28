@@ -34,6 +34,22 @@ func TestTransaction_NamesTheShapeAndTagsTheInstance(t *testing.T) {
 	assert.Equal(t, sentry.SpanStatusOK, txns[0].Contexts["trace"]["status"])
 }
 
+// A number on a transaction arrives as a number, so a search can add it up.
+func TestCountOnTransaction(t *testing.T) {
+	tr := capture(t)
+	CountOnTransaction(context.Background(), "judged", 7) // no transaction to hold it
+
+	ctx, end := Transaction(context.Background(), "background.task", "ship judge")
+	CountOnTransaction(ctx, "judged", 1200)
+	end(nil)
+
+	txns := tr.transactions()
+	require.Len(t, txns, 1)
+	data, ok := txns[0].Contexts["trace"]["data"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, 1200, data["judged"])
+}
+
 // Shutting the worker down mid-job is an ordinary event, not a failure.
 //
 // Filing a cancelled job as an internal error puts a spike in the failure rate

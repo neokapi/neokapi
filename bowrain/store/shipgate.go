@@ -115,17 +115,26 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 }
 
 // StaleShipGate implements platstore.ShipVerdictStore: the pairs with no
-// verdict that holds, or whose verdict has no voice standing yet.
+// verdict that holds, or whose verdict has no voice standing yet. The last
+// verdict of each, held or not, is read for the pairs of the page alone.
 func (s *PostgresStore) StaleShipGate(ctx context.Context, q platstore.ShipGateQuery, after platstore.ShipGateRef, limit int) ([]platstore.ShipGateStale, error) {
 	if len(q.Locales) == 0 || limit <= 0 {
 		return nil, nil
 	}
 	const staleSQL = `
-		SELECT t.block_id, t.locale, ` + pgShipBasis + shipGatePairs + shipGateScope + `
-			AND (v.block_id IS NULL OR NOT ` + pgShipVoiceHeld + `)
-			AND (t.block_id, t.locale) > ($8, $9)
-		ORDER BY t.block_id, t.locale
-		LIMIT $10`
+		SELECT s.block_id, s.locale, s.basis, COALESCE(l.checks, ''),
+			CASE WHEN s.held THEN '` + string(platstore.ShipGateDueVoice) + `'
+				WHEN l.block_id IS NULL THEN '` + string(platstore.ShipGateDueNew) + `'
+				WHEN l.basis <> s.basis THEN '` + string(platstore.ShipGateDueText) + `'
+				ELSE '` + string(platstore.ShipGateDueRules) + `' END
+		FROM (
+			SELECT t.block_id, t.locale, ` + pgShipBasis + ` AS basis, v.block_id IS NOT NULL AS held` + shipGatePairs + shipGateScope + `
+				AND (v.block_id IS NULL OR NOT ` + pgShipVoiceHeld + `)
+				AND (t.block_id, t.locale) > ($8, $9)
+			ORDER BY t.block_id, t.locale
+			LIMIT $10) s
+		LEFT JOIN ship_verdicts l ON l.project_id = $1 AND l.stream = $2 AND l.block_id = s.block_id AND l.locale = s.locale
+		ORDER BY s.block_id, s.locale`
 	rows, err := s.db.QueryContext(ctx, staleSQL, append(shipGateArgs(q), after.BlockID, after.Locale, limit)...)
 	if err != nil {
 		return nil, fmt.Errorf("list stale ship verdicts: %w", err)
@@ -134,7 +143,7 @@ func (s *PostgresStore) StaleShipGate(ctx context.Context, q platstore.ShipGateQ
 	var stale []platstore.ShipGateStale
 	for rows.Next() {
 		var st platstore.ShipGateStale
-		if err := rows.Scan(&st.BlockID, &st.Locale, &st.Basis); err != nil {
+		if err := rows.Scan(&st.BlockID, &st.Locale, &st.Basis, &st.LastChecks, &st.Due); err != nil {
 			return nil, fmt.Errorf("scan stale ship verdict: %w", err)
 		}
 		stale = append(stale, st)

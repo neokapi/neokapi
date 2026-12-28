@@ -76,6 +76,47 @@ func TestShipStats_ARequestDoesNotWaitForALargePass(t *testing.T) {
 	assert.Empty(t, s.shipJudge.queue, "one changed translation needs no pass")
 }
 
+// A pass counts the translations it judged, those of the stream, and what made
+// each one due. The verdicts of another revision of the checks are counted apart
+// from those under other terms or another voice.
+func TestShipJudge_CountsWhatMadeTranslationsDue(t *testing.T) {
+	s, cs, proj, texts := largeProject(t)
+	pass := func() *shipJudgeWork {
+		t.Helper()
+		w := &shipJudgeWork{shipStream: shipStream{proj.ID, "main"}, locales: []string{"fr"}}
+		more, err := (&shipJudge{s: s, db: cs.DB().DB}).slice(t.Context(), w)
+		require.NoError(t, err)
+		require.False(t, more)
+		return w
+	}
+	exec := func(query string) {
+		t.Helper()
+		_, err := cs.DB().ExecContext(t.Context(), query, proj.ID)
+		require.NoError(t, err)
+	}
+
+	w := pass()
+	assert.Equal(t, shipJudgeDue{platstore.ShipGateDueNew: texts}, w.why)
+	assert.Equal(t, texts, w.stored)
+	assert.Equal(t, texts, w.of)
+	assert.Equal(t, "new", w.why.most())
+
+	w = pass()
+	assert.Empty(t, w.why)
+	assert.Equal(t, "none", w.why.most())
+	assert.Zero(t, w.of, "a pass that finds nothing to judge counts nothing")
+
+	exec(`UPDATE ship_verdicts SET gate = 'before' WHERE project_id=$1`)
+	assert.Equal(t, shipJudgeDue{platstore.ShipGateDueRules: texts}, pass().why)
+
+	exec(`UPDATE ship_verdicts SET gate = 'before', checks = 'before' WHERE project_id=$1`)
+	exec(`UPDATE translations SET updated_at = updated_at + interval '1 second'
+		WHERE project_id=$1 AND block_id = (SELECT min(block_id) FROM translations WHERE project_id=$1)`)
+	w = pass()
+	assert.Equal(t, shipJudgeDue{shipGateDueChecks: texts - 1, platstore.ShipGateDueText: 1}, w.why)
+	assert.Equal(t, "checks", w.why.most())
+}
+
 // stoppingStore ends a pass once it has stored a page.
 type stoppingStore struct {
 	*bstore.PostgresStore
