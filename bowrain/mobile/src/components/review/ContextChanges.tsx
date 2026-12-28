@@ -43,6 +43,7 @@ import {
 } from "../../lib/contextDeck";
 import { openContext } from "../../lib/reviewNav";
 import { ContextChangeCard, PAGER_ROOM } from "./ContextChangeCard";
+import { useReadOnly } from "../../lib/readOnly";
 import { useReadState } from "../../lib/readState";
 import { ownErrorText } from "../../lib/serverError";
 import { useSuggestionChoice } from "../../lib/suggestionChoice";
@@ -96,6 +97,7 @@ export const ProjectChanges = memo(function ProjectChanges({
       client.with({ signal }).contextDeck(entry.workspace, entry.project, { limit: PAGER_LIMIT }),
   });
   const read = useReadState(deck);
+  const readOnly = useReadOnly(entry.workspace);
   const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -254,6 +256,7 @@ export const ProjectChanges = memo(function ProjectChanges({
               scope={scope}
               width={cardWidth}
               busy={busy === contextCardId(item)}
+              readOnly={readOnly !== undefined}
               near={Math.abs(index - page) <= 1}
               beside={
                 marked === undefined
