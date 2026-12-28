@@ -84,9 +84,11 @@ that method returns an error.
 
 The channel capacities and the windows of each parallel stage limit the number
 of Parts in flight inside one tool chain. A tool that buffers its input is the
-exception. AI translation and entity extraction in batched mode, and media
-refine, read all of a document's Parts before they emit any. The layer
-processor keeps one child layer in memory at a time.
+exception. Entity extraction in batched mode, AI translation with neighbour
+context, and media refine read all of a document's Parts before they emit any.
+AI translation without neighbour context keeps the Parts of the requests that
+run or are being filled. The layer processor keeps one child layer in memory at a
+time.
 
 A run's working set also depends on the code around the chain:
 

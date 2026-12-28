@@ -155,11 +155,11 @@ in `core/tools/pseudo.go` and `core/ai/tools/translate.go`.
 
 ## Batching + concurrency {#batching--concurrency}
 
-If your tool has a concurrent or batched path (like `translate`
-with `batchSize > 1` or `concurrency > 1`), wrap that path. Filter
-cached blocks out at the **input**, and write overlays at the
-**output**. Example:
-`core/ai/tools/translate.go::processBatchedWithSession`.
+If your tool has a concurrent or batched path, use the cache in that path
+too. Filter cached blocks out **before** they join a batch, and write each
+overlay as soon as its block is finished. A run that stops then keeps
+everything that was finished. Example:
+`core/ai/tools/translate_groups.go::processGroups`.
 
 ## Store providers {#store-providers}
 

@@ -21,15 +21,30 @@ import (
 	mttools "github.com/neokapi/neokapi/core/mt/tools"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/host/credentials"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	mtprovider "github.com/neokapi/neokapi/providers/mt"
 )
 
 // The plan states about as many tokens as the requests of the run take, in a
 // checkout without a project store and in one with a store, and with a voice,
-// which every request contains.
+// which every request contains. A hosted provider gets several texts in a
+// request, and a local one gets each text on its own.
 func TestUpPlan_StatesTheTokensOfTheRun(t *testing.T) {
-	for name, voice := range map[string]string{"without a voice": "", "with a voice": "  voice: {pack: technical-docs}\n"} {
+	const hosted = "test-plan-hosted"
+	aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: hosted, Label: "Test hosted"},
+		func(cfg aiprovider.Config) aiprovider.LLMProvider { return aiprovider.NewDemoProvider(cfg) })
+	const voice = "  voice: {pack: technical-docs}\n"
+	cases := map[string]struct {
+		voice, provider string
+		requests        []int64
+	}{
+		"local, without a voice":  {"", "demo", []int64{110, 40}},
+		"local, with a voice":     {voice, "demo", []int64{110, 40}},
+		"hosted, without a voice": {"", hosted, []int64{4, 2}},
+		"hosted, with a voice":    {voice, hosted, []int64{4, 2}},
+	}
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			devenvtest.DataRoot(t)
 			t.Setenv("KAPI_NO_PROJECT", "1")
@@ -43,7 +58,7 @@ func TestUpPlan_StatesTheTokensOfTheRun(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 				require.NoError(t, os.WriteFile(path, []byte(body), 0o644))
 			}
-			write("kapi.yaml", "version: v1\nname: tokens\ndefaults:\n  source_language: en\n  target_languages: [nb, de]\n"+voice+
+			write("kapi.yaml", "version: v1\nname: tokens\ndefaults:\n  source_language: en\n  target_languages: [nb, de]\n"+c.voice+
 				"collections:\n  - path: \"en/*.json\"\n    target: \"{lang}/*.json\"\nship_gate: { translated: 100 }\n")
 			document, ui := toolstest.Translations()
 			catalog := func(name string, texts []toolstest.Translation) {
@@ -57,9 +72,15 @@ func TestUpPlan_StatesTheTokensOfTheRun(t *testing.T) {
 			}
 
 			a := processOnlyApp(t)
-			agree := func(texts int) {
+			// The hosted provider has a saved credential. The test provider takes
+			// no key, so none is read from the keychain.
+			a.Credentials = credentials.NewStore(filepath.Join(t.TempDir(), "credentials.json"))
+			_, err = a.Credentials.Upsert(credentials.ProviderConfig{Name: "test", ProviderType: hosted})
+			require.NoError(t, err)
+			a.ToolReg.SetConfigPreprocessor(func(_ string, _ []string, cfg map[string]any) (map[string]any, error) { return cfg, nil })
+			agree := func(texts int, made int64) {
 				t.Helper()
-				out, err := runUp(t, a, filepath.Join(root, "kapi.yaml"), "--plan", "--json", "--provider", "demo")
+				out, err := runUp(t, a, filepath.Join(root, "kapi.yaml"), "--plan", "--json", "--provider", c.provider)
 				require.NoError(t, err, out)
 				var plan UpPlanOutput
 				require.NoError(t, json.Unmarshal([]byte(out), &plan), out)
@@ -75,9 +96,9 @@ func TestUpPlan_StatesTheTokensOfTheRun(t *testing.T) {
 					}
 					took.Add(int64(tool.EstimateTokens(sent.String())))
 				})()
-				out, err = runUp(t, a, filepath.Join(root, "kapi.yaml"), "--provider", "demo")
+				out, err = runUp(t, a, filepath.Join(root, "kapi.yaml"), "--provider", c.provider)
 				require.NoError(t, err, out)
-				require.Positive(t, took.Load(), out)
+				require.Equal(t, made, requests.Load(), out)
 				ratio := float64(plan.Totals.TokenEstimate) / float64(took.Load())
 				t.Logf("%d requests took %d tokens, the plan stated %d: %+.0f%%", requests.Load(), took.Load(), plan.Totals.TokenEstimate, 100*(ratio-1))
 				assert.InDelta(t, 1, ratio, 0.25)
@@ -85,9 +106,9 @@ func TestUpPlan_StatesTheTokensOfTheRun(t *testing.T) {
 
 			catalog("interface.json", ui[:30])
 			catalog("page.json", document[:25])
-			agree(2 * 55)
+			agree(2*55, c.requests[0])
 			catalog("second.json", document[25:45])
-			agree(2 * 20)
+			agree(2*20, c.requests[1])
 		})
 	}
 }

@@ -82,12 +82,8 @@ type AITranslateTool struct {
 	batchSize     int
 	contextPolicy string
 	contextWindow int
-	// docEntries is the document in order, when the tool has it. The batched
-	// path buffers the stream, so it can offer a block its neighbours; the
-	// streaming path cannot, and there a block gets only its key.
-	docEntries  []blockEntry
-	concurrency int
-	onProgress  func(aiprovider.ProgressEvent)
+	concurrency   int
+	onProgress    func(aiprovider.ProgressEvent)
 	// run is the progress and outcome a run counts. A tool and the tools it
 	// drafts placed blocks with share one, so a run reports one count.
 	run *translateRun
@@ -148,6 +144,9 @@ type translateRun struct {
 	// translation was made by this engine whenever it was first made, and what
 	// the run reports is that it cost nothing this time (#2356).
 	reused atomic.Int64
+	// unreadable is set when a reply for several texts was not JSON, so the run
+	// warns about it once.
+	unreadable atomic.Bool
 	// failed holds the units whose reply failed draft validation after the
 	// corrective retry (FailedDrafts).
 	failedMu sync.Mutex
@@ -205,7 +204,6 @@ func (t *AITranslateTool) placedTool(g coreprofile.Governance, key string) *AITr
 	cfg.Placements = nil
 	p := NewAITranslateTool(t.provider, cfg)
 	p.run = t.run
-	p.docEntries = t.docEntries
 	if t.placed == nil {
 		t.placed = map[string]*AITranslateTool{}
 	}
@@ -889,37 +887,31 @@ func aiConfigFingerprint(cfg AITranslateConfig, voiceKey string, promptFP func(p
 	)
 }
 
-// Process overrides BaseTool.Process to support batch + concurrent translation.
-// When batchSize > 1 or concurrency > 1, blocks are grouped into batches of
-// batchSize and processed with up to concurrency goroutines in parallel.
+// Process translates the blocks of the stream. It sends each text in a request
+// of its own when the tool is set to do so (oneByOne), and several to a request
+// otherwise (processGroups).
 func (t *AITranslateTool) Process(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
-	// Neighbour context needs the document in order, and only the batched path
-	// buffers the stream. So `batching: single` + `context: neighbours` routes
-	// here too, and lands on exactly the shape the evidence favours: a large
-	// non-translated context with a small translation unit.
 	if t.oneByOne() {
 		return t.BaseTool.Process(ctx, in, out)
 	}
-	return t.processBatched(ctx, in, out)
+	return t.processGroups(ctx, nil, in, out)
 }
 
 // oneByOne reports whether Process sends each text in a request of its own as
-// it arrives, without reading the document first.
+// it arrives. Neighbour context needs the document in order, so
+// `batching: single` with `context: neighbours` reads the document first and
+// then sends one text to a request, each with its neighbours.
 func (t *AITranslateTool) oneByOne() bool {
-	return t.batchSize <= 1 && t.concurrency <= 1 && t.contextPolicy != ContextNeighbours
+	return t.batchSize == 1 && t.concurrency <= 1 && t.contextPolicy != ContextNeighbours
 }
 
-// SessionProcess consults the session's `targets/<locale>` overlays
-// before calling the LLM. A block whose target is already cached
-// gets hydrated from the overlay and skipped, key for incremental
-// AI translation runs where re-calling the model is expensive.
-// After a fresh translation, the resulting target is written back
-// to the session so the next run can skip it.
+// SessionProcess is Process with the `targets/<locale>` overlays of the
+// session. A block with a stored translation that still answers is served from
+// there and makes no request, so a re-run costs only what changed. Each new
+// translation is stored as soon as it is made.
 //
-// Batch + concurrent paths remain unchanged, they route through
-// Process without session involvement. Users who want session-aware
-// translation run with batchSize/concurrency at defaults (1) so the
-// block-by-block path applies.
+// A run without a pinned batch or a concurrency sends no neighbours here: each
+// text goes out as it arrives, with its key alone.
 func (t *AITranslateTool) SessionProcess(
 	ctx context.Context,
 	sess blockstore.Session,
@@ -929,15 +921,10 @@ func (t *AITranslateTool) SessionProcess(
 	if _, err := t.restampStored(ctx, sess); err != nil {
 		return err
 	}
-	if t.batchSize > 1 || t.concurrency > 1 {
-		// Batched path has its own goroutine fan-out; session-aware
-		// hydration is a sequential optimisation. Let the batch
-		// path run and write overlays on the way out.
-		return t.processBatchedWithSession(ctx, sess, in, out)
+	stored := storedTargetsOf(sess, t.targetLocale)
+	if !t.oneByOne() && (t.contextPolicy != ContextNeighbours || t.batchSize > 1 || t.concurrency > 1) {
+		return t.processGroups(ctx, stored, in, out)
 	}
-
-	overlayKind := blockstore.TargetOverlayKind(t.targetLocale)
-	caps := sess.Capabilities()
 	for {
 		select {
 		case <-ctx.Done():
@@ -946,7 +933,7 @@ func (t *AITranslateTool) SessionProcess(
 			if !ok {
 				return nil
 			}
-			if err := t.sessionHandleBlock(ctx, sess, caps.RandomAccess, overlayKind, part); err != nil {
+			if err := t.sessionHandleBlock(ctx, stored, part); err != nil {
 				return err
 			}
 			select {
@@ -958,71 +945,21 @@ func (t *AITranslateTool) SessionProcess(
 	}
 }
 
-// sessionHandleBlock wraps handleBlock with an overlay lookup before
-// and an overlay write after. Falls back to pass-through for non-
-// Block parts.
-func (t *AITranslateTool) sessionHandleBlock(
-	ctx context.Context,
-	sess blockstore.Session,
-	randomAccess bool,
-	overlayKind string,
-	part *model.Part,
-) error {
+// sessionHandleBlock translates one block, or serves the translation the
+// session has for it. Any other part passes through.
+func (t *AITranslateTool) sessionHandleBlock(ctx context.Context, stored *storedTargets, part *model.Part) error {
 	block, ok := part.Resource.(*model.Block)
-	if !ok || block == nil {
+	if !ok || block == nil || !block.Translatable || t.limitOf(block).Untranslated {
 		return nil
 	}
-	if !block.Translatable || t.limitOf(block).Untranslated {
+	if stored.serve(ctx, t, block) {
 		return nil
 	}
-	if p := t.forBlock(constraint.BlockOf(block)); p != t {
-		return p.sessionHandleBlock(ctx, sess, randomAccess, overlayKind, part)
-	}
-	if block.ID == "" {
-		return tool.WriteAs(ctx, block, t.ToolName, t.translate)
-	}
-	// Key overlays globally-unique per source file (falls back to the raw id for
-	// ad-hoc single-document runs) so multi-file projects don't collide.
-	hash := blockstore.OverlayKey(ctx, block.ID, block.SourceText())
-
-	// The cache key for this block: the tool config, plus the digest of its
-	// neighbourhood when neighbours are being sent.
-	//
-	// The digest keeps sending neighbours correct. A block's translation
-	// depends on text outside the block, and its cache entry must say so.
-	// Otherwise editing one string would leave the strings around it holding
-	// translations produced under a neighbourhood that no longer exists.
-	cacheFP := t.cacheFingerprint(ctx, block)
-
-	// Serve the stored target when it answers this exact source under this
-	// exact configuration (ReusesStoredTarget). A block a redact step read is
-	// neither served nor stored (cachesTarget).
-	cacheable := cachesTarget(block)
-	if randomAccess && cacheable && !t.leavesProducedAlone(ctx, block) {
-		if sc, err := sess.GetOverlay(overlayKind, hash); err == nil && len(sc.Payload) > 0 && t.serveStored(ctx, sess, sc, block) {
-			return nil
-		}
-	}
-
+	cacheFP := stored.fingerprint(ctx, t, block)
 	if err := tool.WriteAs(ctx, block, t.ToolName, t.translate); err != nil {
 		return err
 	}
-
-	if target := block.TargetText(t.targetLocale); cacheable && target != "" {
-		payload, err := json.Marshal(t.storedTarget(ctx, block, target, cacheFP))
-		if err != nil {
-			return fmt.Errorf("translate: encode overlay: %w", err)
-		}
-		if err := sess.PutOverlay(blockstore.Overlay{
-			Kind:      overlayKind,
-			BlockHash: hash,
-			Payload:   payload,
-		}); err != nil && !errors.Is(err, blockstore.ErrReadOnly) {
-			return fmt.Errorf("translate: write overlay: %w", err)
-		}
-	}
-	_ = ctx // ctx reserved for future streaming hooks
-	return nil
+	return stored.keep(ctx, t, block, cacheFP)
 }
 
 // cachesTarget reports whether the session's target cache may serve or keep
@@ -1032,108 +969,6 @@ func (t *AITranslateTool) sessionHandleBlock(
 // and a served target makes no request to fill it.
 func cachesTarget(block *model.Block) bool {
 	return redaction.EntryOf(block) == nil
-}
-
-// processBatchedWithSession funnels the batched path through the
-// same overlay-aware gate. We pre-filter the input channel: blocks
-// whose target is cached get hydrated + forwarded immediately;
-// everything else goes through processBatched, then the results
-// get overlay-written before they're forwarded.
-func (t *AITranslateTool) processBatchedWithSession(
-	ctx context.Context,
-	sess blockstore.Session,
-	in <-chan *model.Part,
-	out chan<- *model.Part,
-) error {
-	overlayKind := blockstore.TargetOverlayKind(t.targetLocale)
-	caps := sess.Capabilities()
-
-	// Filter: split cached vs. needs-translation.
-	toTranslate := make(chan *model.Part, t.batchSize*2)
-
-	forward := func(p *model.Part) bool {
-		select {
-		case toTranslate <- p:
-			return true
-		case <-ctx.Done():
-			return false
-		}
-	}
-	go func() {
-		defer close(toTranslate)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case part, ok := <-in:
-				if !ok {
-					return
-				}
-				block, ok := part.Resource.(*model.Block)
-				if !ok || block == nil || !block.Translatable || block.ID == "" || t.limitOf(block).Untranslated {
-					if !forward(part) {
-						return
-					}
-					continue
-				}
-				// Hydrating from the cache here means deciding, while streaming, that
-				// a block needs no work. With neighbour context that decision cannot
-				// be made yet: the cache entry is only valid for the neighbourhood it
-				// was produced under, and the neighbourhood is not known until the
-				// document has been drained. So in that mode the block goes through
-				// to the batch path, which knows both. A cache miss is a cost; a
-				// cache hit under the wrong neighbourhood is a wrong answer.
-				if caps.RandomAccess && t.contextPolicy != ContextNeighbours && cachesTarget(block) && !t.leavesProducedAlone(ctx, block) {
-					if sc, err := sess.GetOverlay(overlayKind, blockstore.OverlayKey(ctx, block.ID, block.SourceText())); err == nil && len(sc.Payload) > 0 && t.serveStored(ctx, sess, sc, block) {
-						select {
-						case out <- part:
-						case <-ctx.Done():
-							return
-						}
-						continue
-					}
-				}
-				if !forward(part) {
-					return
-				}
-			}
-		}
-	}()
-
-	// processBatched writes the translated parts to batchOut; we wrap each
-	// with the overlay write before forwarding to the caller.
-	batchOut := make(chan *model.Part, t.batchSize*2)
-	done := make(chan error, 1)
-	go func() {
-		done <- t.processBatched(ctx, toTranslate, batchOut)
-		close(batchOut)
-	}()
-
-	for part := range batchOut {
-		if block, ok := part.Resource.(*model.Block); ok && block != nil && block.ID != "" && cachesTarget(block) {
-			if target := block.TargetText(t.targetLocale); target != "" {
-				payload, err := json.Marshal(t.storedTarget(ctx, block, target, t.cacheFingerprint(ctx, block)))
-				if err == nil {
-					if werr := sess.PutOverlay(blockstore.Overlay{
-						Kind:      overlayKind,
-						BlockHash: blockstore.OverlayKey(ctx, block.ID, block.SourceText()),
-						Payload:   payload,
-					}); werr != nil && !errors.Is(werr, blockstore.ErrReadOnly) {
-						return fmt.Errorf("translate: write overlay: %w", werr)
-					}
-				}
-			}
-		}
-		select {
-		case out <- part:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	if err := <-done; err != nil {
-		return err
-	}
-	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -1695,132 +1530,20 @@ func (t *AITranslateTool) rejectionsFor(ctx context.Context, key string) []promp
 // Batch + concurrent processing
 // ---------------------------------------------------------------------------
 
-// blockEntry tracks a translatable block within the batch pipeline.
-type blockEntry struct {
-	index          int              // position in the original parts slice
-	part           *model.Part      // the Part containing the block
-	block          *model.Block     // the Block resource
-	sourceText     string           // text to send to the LLM (placeholder-rendered when inline codes present)
-	hasInlineCodes bool             // whether the source has inline codes (Ph/PcOpen/PcClose/Sub)
-	sourceRuns     []model.Run      // source Run sequence (for placeholder reconstruction)
-	codes          model.ModelCodes // the plain ids sourceText names its inline codes by
-}
-
-// processBatched drains all input parts, groups translatable blocks into
-// batches, translates them concurrently, and writes all parts to the output
-// channel in their original order.
-func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.Part, out chan<- *model.Part) error {
-	// 1. Drain input into a slice.
-	parts, err := tool.ReadAll(ctx, in)
-	if err != nil {
-		return err
-	}
-
-	// 2. Identify translatable blocks.
-	var entries []blockEntry
-	for i, part := range parts {
-		if part.Type != model.PartBlock {
-			continue
-		}
-		block, ok := part.Resource.(*model.Block)
-		if !ok || !block.Translatable || t.limitOf(block).Untranslated {
-			continue
-		}
-		// Translate-after hold: a block held on its un-settled source is
-		// not batched, it passes through untranslated (written to output below).
-		if block.SourceHeld() {
-			continue
-		}
-		// A person's re-draft of one unit drafts that unit alone.
-		if t.grant.LeavesUndrafted(ctx, block.UnitKey()) {
-			continue
-		}
-		if t.leavesProducedAlone(ctx, block) {
-			continue
-		}
-		if NothingToDraft(block.SourceRuns()) {
-			continue
-		}
-		text := modelTextOf(block.SourceRuns())
-		entries = append(entries, blockEntry{
-			index: i, part: part, block: block,
-			sourceText: text.text, hasInlineCodes: text.coded, sourceRuns: text.runs, codes: text.codes,
-		})
-	}
-
-	// Set total for progress reporting since we know the full count.
-	t.run.totalBlocks.Store(int32(len(entries)))
-	// The document, in order: what lets a block be given its neighbours.
-	t.docEntries = entries
-
-	// 3. Group into batches the model can actually answer, and translate them
-	// with bounded concurrency. Packing is by output-token budget, not a fixed
-	// count, see pack.go. A block whose source holds a plural or select is
-	// translated a sequence at a time (translateStructured), so it is a batch
-	// of its own.
-	//
-	// A batch is drafted under one governance, so the blocks a recipe selector
-	// places at points of their own are packed apart, each with the tool built
-	// for its point (forBlock).
-	type placedBatch struct {
-		by      *AITranslateTool
-		entries []blockEntry
-	}
-	var order []*AITranslateTool
-	packed := map[*AITranslateTool][]blockEntry{}
-	var alone []placedBatch
-	for _, e := range entries {
-		by := t.forBlock(constraint.BlockOf(e.block))
-		by.docEntries = entries
-		if model.HasStructuredRuns(e.sourceRuns) {
-			alone = append(alone, placedBatch{by, []blockEntry{e}})
-			continue
-		}
-		if _, ok := packed[by]; !ok {
-			order = append(order, by)
-		}
-		packed[by] = append(packed[by], e)
-	}
-	var batches []placedBatch
-	for _, by := range order {
-		for _, b := range by.packBatches(packed[by]) {
-			batches = append(batches, placedBatch{by, b})
-		}
-	}
-	batches = append(batches, alone...)
-	each := make([][]placedBatch, len(batches))
-	for i, b := range batches {
-		each[i] = []placedBatch{b}
-	}
-	if err := goBatches(each, t.concurrency, func(_ int, batch []placedBatch) error {
-		return batch[0].by.translateBatch(ctx, batch[0].entries)
-	}); err != nil {
-		return err
-	}
-
-	// 5. Write all parts to output in original order.
-	for _, part := range parts {
-		select {
-		case out <- part:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-
-	return nil
-}
-
 // splitAndRetry halves a batch that the model could not answer in one reply and
 // translates each half. Recursion bottoms out at a single block, which takes the
 // per-block path with a budget sized for that block alone; a block still too
 // large there fails the run rather than committing a fragment.
-func (t *AITranslateTool) splitAndRetry(ctx context.Context, entries []blockEntry) error {
+func (t *AITranslateTool) splitAndRetry(ctx context.Context, entries []blockEntry, keep keepFunc) error {
 	mid := len(entries) / 2
-	if err := t.translateBatch(ctx, entries[:mid]); err != nil {
+	if err := t.translateBatch(ctx, entries[:mid], keep); err != nil {
 		return err
 	}
-	return t.translateBatch(ctx, entries[mid:])
+	return t.translateBatch(ctx, entries[mid:], keep)
 }
+
+// keepFunc stores the translation of a finished text (textGroups.keep).
+type keepFunc func(context.Context, blockEntry) error
 
 // batchTranslationSchema returns a JSON schema for structured batch translation output.
 func batchTranslationSchema() aiprovider.JSONSchema {
@@ -2073,9 +1796,10 @@ func (t *AITranslateTool) contextFor(ctx context.Context, id, name, unitKey, uni
 		return prompt.Context{Rejections: t.rejectionsFor(ctx, unitKey), Limit: limit}
 	}
 	pc := prompt.Context{Key: strings.TrimSpace(name), Rejections: t.rejectionsFor(ctx, unitKey), Limit: limit}
-	for i := range t.docEntries {
-		if t.docEntries[i].block != nil && t.docEntries[i].block.ID == id {
-			bc := t.blockContext(ctx, t.docEntries[i].block, t.docEntries, i)
+	doc := documentOf(ctx)
+	for i := range doc {
+		if doc[i].block != nil && doc[i].block.ID == id {
+			bc := t.blockContext(ctx, doc[i].block, doc, i)
 			bc.Limit = limit
 			return bc
 		}
@@ -2181,23 +1905,15 @@ func keyUnder(entry *redaction.SecretAnnotation, address, name string) string {
 	return strings.TrimSpace(name)
 }
 
-// packBatches groups entries into calls. An explicit batchSize override (a
-// recipe pin, or the eval harness sweeping N) is honoured verbatim; otherwise
-// kapi sizes the batch from what the model can emit.
+// batchFill is the rule by which Process groups the texts of a document. A
+// batchSize the caller set (a recipe pin, or the eval harness sweeping N) is
+// taken as it is; otherwise kapi sizes a request from what the model can emit.
 //
 // A block with a previously approved answer batches like any other:
 // BatchSegment.Prior carries its reference inside the batch payload. On a
 // model migration every approved block has a governed prior, so packing such
 // blocks alone would un-batch the whole corpus.
-func (t *AITranslateTool) packBatches(entries []blockEntry) [][]blockEntry {
-	return packWith(entries, t.batchFill())
-}
-
-// batchFill is the rule by which Process groups the texts of a document.
 func (t *AITranslateTool) batchFill() batchFill {
-	if t.oneByOne() {
-		return batchFill{maxBlocks: 1, budget: math.MaxInt}
-	}
 	if t.batchSize > 0 {
 		return batchFill{maxBlocks: t.batchSize, budget: math.MaxInt}
 	}
@@ -2208,9 +1924,18 @@ func (t *AITranslateTool) batchFill() batchFill {
 // structured output. The response is constrained to a JSON schema with
 // index-text pairs, eliminating text parsing ambiguity.
 // Falls back to individual translation for any missing entries.
-func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEntry) error {
+//
+// keep is called for each text as soon as it is finished, so a request that
+// fails later in the batch loses none of them.
+func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEntry, keep keepFunc) error {
+	alone := func(entry blockEntry) error {
+		if err := tool.WriteAs(ctx, entry.block, t.ToolName, t.translate); err != nil {
+			return err
+		}
+		return keep(ctx, entry)
+	}
 	if len(entries) == 1 {
-		return tool.WriteAs(ctx, entries[0].block, t.ToolName, t.translate)
+		return alone(entries[0])
 	}
 
 	// One request carries every block of the batch, so it is redacted under
@@ -2244,7 +1969,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		segments[i].RejectedDrafts = t.rejectionsFor(ctx, entry.block.UnitKey())
 		segments[i].Limit = prompt.SegmentLimitOf(t.limitOf(entry.block))
 	}
-	batchCtx := t.batchContext(entries, t.docEntries)
+	batchCtx := t.batchContext(entries, documentOf(ctx))
 	p := prompt.Translate{
 		SourceLocale:   t.sourceLocale,
 		TargetLocale:   t.targetLocale,
@@ -2289,12 +2014,12 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		// again rather than failing the run: the batch was our choice, not the
 		// user's, so its consequences are ours to absorb.
 		if errors.Is(err, aiprovider.ErrOutputTruncated) && len(entries) > 1 {
-			return t.splitAndRetry(ctx, entries)
+			return t.splitAndRetry(ctx, entries, keep)
 		}
 		// One block of the batch holds a value a redaction rule withholds.
 		// Halving finds it, and the others are translated without it.
 		if _, held := errors.AsType[*redaction.HeldError](err); held && len(entries) > 1 {
-			return t.splitAndRetry(ctx, entries)
+			return t.splitAndRetry(ctx, entries, keep)
 		}
 		return fmt.Errorf("translate batch: %w", err)
 	}
@@ -2304,16 +2029,20 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 	// JSON. Recognise it as *our* batch being too big rather than reporting it as
 	// the model returning garbage.
 	if resp.Truncated && len(entries) > 1 {
-		return t.splitAndRetry(ctx, entries)
+		return t.splitAndRetry(ctx, entries, keep)
 	}
 
 	// Parse structured JSON response. Local models often wrap their output in a
 	// markdown code fence or pad it with prose before/after the JSON, so decode
 	// the first JSON value tolerantly rather than requiring the whole response to
-	// be exactly one JSON document.
+	// be exactly one JSON document. A reply without one has no translation to
+	// use, so each text is drafted on its own below.
 	var result batchResult
 	if err := decodeFirstJSON(resp.Content, &result); err != nil {
-		return fmt.Errorf("translate batch: unmarshal response: %w (raw: %.200q)", err, resp.Content)
+		if t.run.unreadable.CompareAndSwap(false, true) {
+			slog.WarnContext(ctx, "a reply for several texts was not JSON, so each of them is translated on its own; `batching: single` avoids such requests", "error", err)
+		}
+		result = batchResult{}
 	}
 
 	// Map the reply back by the id we asked for, accepting only ids we sent.
@@ -2336,7 +2065,9 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		translations[i] = tr.Text
 	}
 
-	// Apply translations (fall back to individual calls for missing entries).
+	// Apply the usable translations first, then make the individual calls for the
+	// other texts. A call that fails then loses no translation of this reply.
+	var rest []blockEntry
 	for i, entry := range entries {
 		text, ok := translations[i]
 		var codedRuns, targetRuns []model.Run
@@ -2351,9 +2082,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 			// Missing, equal to a draft a reviewer rejected, or not usable as a
 			// translation: drafted on its own, where the rejected wording is
 			// now shown and the reply is held to the same validation.
-			if err := tool.WriteAs(ctx, entry.block, t.ToolName, t.translate); err != nil {
-				return err
-			}
+			rest = append(rest, entry)
 			continue
 		}
 
@@ -2374,10 +2103,17 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		if err != nil {
 			return err
 		}
+		if err := keep(ctx, entry); err != nil {
+			return err
+		}
 		t.run.blockIndex.Add(1)
 		t.emitProgress(true, "")
 	}
-
+	for _, entry := range rest {
+		if err := alone(entry); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
