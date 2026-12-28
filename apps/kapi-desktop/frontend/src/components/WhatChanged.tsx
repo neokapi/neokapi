@@ -1,6 +1,8 @@
 // What changed, on Home: the newest sessions of the operation log, each with
 // who worked, when, and the first of the rules it touched. A session opens in
 // Activity, which lists all of them and holds what a person can do with one.
+// The translations the app recycled by itself are a row among them, at their
+// time.
 //
 // It reads the same answer as Activity, and follows it the same way: the
 // backend emits `workspace:changed` when another process records something.
@@ -21,7 +23,13 @@ import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
 import { qk } from "../lib/queryKeys";
 import { ActorName, SessionCounts, SessionMark, SubjectLine, kindLabel } from "./ContextFeed";
 import { CONTEXT_FEED_LIMIT } from "./ContextFeedPanel";
-import type { ContextFeed, ContextFeedEntry, ContextFeedGroup } from "../types/api";
+import type {
+  ContextActor,
+  ContextFeed,
+  ContextFeedEntry,
+  ContextFeedGroup,
+  RecycledNote,
+} from "../types/api";
 
 /** The most sessions Home shows, and the most rows of one. */
 const SESSIONS = 5;
@@ -63,6 +71,8 @@ export interface WhatChangedProps {
   error?: unknown;
   /** Pre-loaded feed for Storybook and tests, which reach no backend. */
   feed?: ContextFeed;
+  /** The new translations the app added from the content memory, or none. */
+  recycled?: RecycledNote | null;
   /** Open Activity: on one session, or on the newest. */
   onOpen: (session?: string) => void;
 }
@@ -71,6 +81,7 @@ export function WhatChanged({
   projectKey,
   error: keyError,
   feed: given,
+  recycled,
   onOpen,
 }: WhatChangedProps) {
   const key = qk.contextFeed(projectKey ?? "");
@@ -84,7 +95,22 @@ export function WhatChanged({
 
   const feed = given ?? query.data;
   const error = keyError ?? query.error;
-  const changes = changesOf(feed?.groups ?? []);
+  const changes = changesOf(feed?.groups ?? []).slice(0, SESSIONS);
+  const added = recycled && recycled.blocks > 0 ? recycled : null;
+  // The row stands before the first session that is older than it.
+  const older = added
+    ? changes.findIndex(({ group }) => Date.parse(group.last) < Date.parse(added.at))
+    : -1;
+  const place = older < 0 ? changes.length : older;
+  const session = ({ group, rows }: Change) => (
+    <Session
+      key={group.id}
+      group={group}
+      rows={rows}
+      showProject={projectKey === null}
+      onOpen={() => onOpen(group.id)}
+    />
+  );
   return (
     <section data-slot="what-changed" className="space-y-2">
       <div className="flex min-h-6 items-center justify-between gap-3">
@@ -105,24 +131,50 @@ export function WhatChanged({
         <ErrorNotice error={error} title={t("What changed could not be read")} />
       ) : !feed ? (
         <RowsShape look="card" rows={4} mark="icon" second trail />
-      ) : changes.length === 0 ? (
+      ) : changes.length === 0 && !added ? (
         <EmptyState title={t("Nothing has changed yet")} />
       ) : (
         <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border bg-card text-sm">
-          {changes.slice(0, SESSIONS).map(({ group, rows }) => (
-            <Session
-              key={group.id}
-              group={group}
-              rows={rows}
-              showProject={projectKey === null}
-              onOpen={() => onOpen(group.id)}
-            />
-          ))}
+          {changes.slice(0, place).map(session)}
+          {added && <Recycled note={added} />}
+          {changes.slice(place).map(session)}
         </ul>
       )}
     </section>
   );
 }
+
+/** The translations the app added from the content memory when it read the files. */
+function Recycled({ note }: { note: RecycledNote }) {
+  return (
+    <li className="flex gap-3 px-4 py-3" data-slot="what-changed-recycled">
+      <span className="mt-px shrink-0">
+        <SessionMark actor={KAPI} />
+      </span>
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="font-medium">
+            <ActorName actor={KAPI} />
+          </span>
+          <When
+            iso={note.at}
+            relative
+            className="shrink-0 text-xs whitespace-nowrap text-muted-foreground"
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            "{count, plural, one {# block recycled} other {# blocks recycled}}",
+            "new translations from the content memory, added when the app read the files",
+            { count: note.blocks },
+          )}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+const KAPI: ContextActor = { kind: "tool", name: "kapi" };
 
 /** One session: who, when, what it came to, and the first rules it touched. */
 function Session({

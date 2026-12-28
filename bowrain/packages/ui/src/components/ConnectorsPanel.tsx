@@ -267,6 +267,8 @@ export interface ConnectorsPanelProps {
   projectId: string;
   /** Base URL of the connectors docs section (no trailing slash). */
   docsBaseUrl?: string;
+  /** What a row shows about the files of its first import that are not translated yet. */
+  firstImport?: (of: { projectId: string; files: number }) => ReactNode;
 }
 
 export function ConnectorsPanel({
@@ -275,6 +277,7 @@ export function ConnectorsPanel({
   workspaceSlug,
   projectId,
   docsBaseUrl = "https://bowrain.cloud/docs/server/connectors",
+  firstImport,
 }: ConnectorsPanelProps) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -360,6 +363,7 @@ export function ConnectorsPanel({
               statusLoading={statusesQuery.isLoading}
               statusError={statusesQuery.error ? errorMessage(statusesQuery.error) : null}
               onRemove={() => setRemoveTarget(c)}
+              firstImport={firstImport}
             />
           ))}
         </div>
@@ -411,6 +415,7 @@ function ConnectorRow({
   statusLoading,
   statusError,
   onRemove,
+  firstImport,
 }: {
   connector: ConnectorInfo;
   workspaceSlug: string;
@@ -420,6 +425,7 @@ function ConnectorRow({
   statusLoading: boolean;
   statusError: string | null;
   onRemove: () => void;
+  firstImport: ConnectorsPanelProps["firstImport"];
 }) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -483,6 +489,11 @@ function ConnectorRow({
             ) : (
               <StatusLine loading={statusLoading} error={statusError} status={status} />
             )}
+            {!!status?.filesNotTranslated &&
+              firstImport?.({
+                projectId: connector.config?.project_id ?? projectId,
+                files: status.filesNotTranslated,
+              })}
             {!!status?.filesNotRead && (
               <FilesNotRead
                 workspaceSlug={workspaceSlug}

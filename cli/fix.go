@@ -20,9 +20,10 @@ func NewFixCmd(a *App) *cobra.Command {
 replacement in each failing finding of a name, spelling or word rule.
 Each file's fixes are one change set, applied through the change service 'kapi
 apply' uses, so the file keeps its formatting and every byte outside the
-replaced words stays as it is. kapi fix previews each change set first, and a
-file the change service cannot write without changing other bytes is not
-written; its fixes are listed as not fixed.
+replaced words stays as it is. In a Word, PowerPoint, Excel or OpenDocument
+file, this holds for the content of each part of the file. kapi fix previews
+each change set first, and a file the change service cannot write without
+changing other bytes is not written; its fixes are listed as not fixed.
 
 Some findings have no automatic fix: a finding about tone or style, a rule
 with no replacement, words inside a code span, and words that contain a link, a

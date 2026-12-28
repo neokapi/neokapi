@@ -41,6 +41,9 @@ type paragraphText struct {
 	// asWritten: the program that reads the file keeps the white space of the
 	// character data as it is.
 	asWritten bool
+	// quotes are the quotation marks to write as they are, in place of their
+	// character reference.
+	quotes string
 }
 
 // newParagraphText starts at the content of a block's element, which is a
@@ -117,7 +120,7 @@ func (p *paragraphText) read(s string) string {
 func (p *paragraphText) write(out *strings.Builder, prefix, s string) {
 	top := p.top()
 	if !top.flow {
-		out.WriteString(odfEscapeText(s))
+		out.WriteString(odfEscapeText(s, p.quotes))
 		return
 	}
 	for s != "" {
@@ -126,7 +129,7 @@ func (p *paragraphText) write(out *strings.Builder, prefix, s string) {
 			n = len(s)
 		}
 		if n > 0 {
-			out.WriteString(odfEscapeText(s[:n]))
+			out.WriteString(odfEscapeText(s[:n], p.quotes))
 			top.afterSpace = false
 			s = s[n:]
 			continue

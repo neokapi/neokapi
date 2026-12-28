@@ -22,7 +22,13 @@ vi.mock("../hooks/useApi", async () => {
       getConvergePlan: vi.fn().mockResolvedValue({
         plan: {
           scopes: [],
-          totals: { missing_target: 3, memory_exact: 0, ai_remaining: 3, token_estimate: 30 },
+          totals: {
+            missing_target: 3,
+            memory_exact: 0,
+            ai_remaining: 3,
+            to_translate: 3,
+            token_estimate: 30,
+          },
         },
       }),
       getProjectServer: vi.fn().mockResolvedValue(null),

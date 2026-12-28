@@ -3685,6 +3685,16 @@ var Migrations = []storage.Migration{
 	},
 	{
 		Version:     126,
+		Description: "the connector whose first import waits for a person",
+		SQL: `
+			-- connector_id is the connector that brought a file whose
+			-- translation waits for a person (hold_reason first_import), and ''
+			-- in every other row.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS connector_id TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     127,
 		Description: "the stored estimate of each stream, and the transaction that last wrote each annotation",
 		SQL: `
 			-- What a run of the stream would do, as the server counted it when

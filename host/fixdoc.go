@@ -92,7 +92,7 @@ func (a *App) ApplyDocFixes(ctx context.Context, req DocFixRequest) (*DocFixResu
 		root = filepath.Dir(req.Recipe)
 	}
 	for len(ops) > 0 {
-		set := change.Set{Mode: change.ModePreview, Note: req.Note, Ops: make([]change.Op, len(ops))}
+		set := change.Set{Mode: change.ModePreview, WithContent: true, Note: req.Note, Ops: make([]change.Op, len(ops))}
 		for i, o := range ops {
 			set.Ops[i] = o.op
 		}
@@ -118,7 +118,7 @@ func (a *App) ApplyDocFixes(ctx context.Context, req DocFixRequest) (*DocFixResu
 			out.landed(ops, preview)
 			return out, nil
 		}
-		set.Mode = change.ModeApply
+		set.Mode, set.WithContent = change.ModeApply, false
 		var before map[int]string
 		if actor.Kind == change.ActorAgent {
 			before = wordingBefore(ctx, req.Service, set)

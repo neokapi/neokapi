@@ -316,7 +316,7 @@ const APP_SHOTS: AppShot[] = [
     shows: [
       "text=blocks to translate",
       "text=waiting for review",
-      "text=/\\d+ blocks recycled/",
+      "text=/Next run: \\d+ recycled, \\d+ by the AI model/",
       "[data-slot='hero-subscription']",
     ],
     width: 1080,

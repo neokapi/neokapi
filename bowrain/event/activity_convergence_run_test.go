@@ -146,6 +146,16 @@ func TestConvergenceRunSummary(t *testing.T) {
 			want: "drafted 3 translations in 1 language, and some fail a check",
 		},
 		{
+			name: "all drafted except the files of a first import",
+			data: map[string]string{"state": "parked", "stall_reason": "first_import", "locales_count": "2", "produced_count": "4"},
+			want: "drafted 4 translations in 2 languages",
+		},
+		{
+			name: "nothing to draft but the files of a first import",
+			data: map[string]string{"state": "parked", "stall_reason": "first_import"},
+			want: "left out the files of the first import",
+		},
+		{
 			name: "a reason the feed has no words for",
 			data: map[string]string{"state": "parked", "stall_reason": "something_new"},
 			want: "stopped before finishing",

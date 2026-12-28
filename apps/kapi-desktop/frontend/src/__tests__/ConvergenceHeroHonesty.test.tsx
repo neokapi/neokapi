@@ -20,7 +20,13 @@ const convergedPlan: ConvergePlan = {
   plan: {
     flow: "translate",
     scopes: null,
-    totals: { missing_target: 0, memory_exact: 0, ai_remaining: 0, token_estimate: 0 },
+    totals: {
+      missing_target: 0,
+      memory_exact: 0,
+      ai_remaining: 0,
+      to_translate: 0,
+      token_estimate: 0,
+    },
     note: "",
   },
   changedFiles: 0,
@@ -118,6 +124,7 @@ describe("ConvergenceHero honesty", () => {
           missing_target: 0,
           memory_exact: 0,
           ai_remaining: 3,
+          to_translate: 3,
           token_estimate: 12,
           unanswered: 3,
         },

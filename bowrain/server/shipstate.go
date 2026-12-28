@@ -252,6 +252,17 @@ func (c basisCounts) with(t store.DecisionBasisTally) basisCounts {
 	return c
 }
 
+// less returns the counts without those of o.
+func (c basisCounts) less(o basisCounts) basisCounts {
+	c.Stale -= o.Stale
+	c.BasisUnknown -= o.BasisUnknown
+	c.Owed -= o.Owed
+	c.RejectedOwed -= o.RejectedOwed
+	c.Rejected -= o.Rejected
+	c.RejectedForPerson -= o.RejectedForPerson
+	return c
+}
+
 // owed is every unit the convergence loop still owes a draft for. Owed is a
 // subset of Stale and RejectedOwed holds only the rejections Stale does not, so
 // the two are disjoint and each unit is counted once.

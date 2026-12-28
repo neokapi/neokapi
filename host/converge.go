@@ -107,6 +107,12 @@ type ConvergeLocaleResult struct {
 	// carried is NOT restored, so it stays in Stale until someone reviews the
 	// new draft, and the two are reported side by side.
 	Redrafted int `json:"redrafted,omitempty"`
+	// Produced counts the new translations the run wrote to the locale's files.
+	// One that was in a file with the same wording before is not counted.
+	Produced int `json:"produced,omitempty"`
+	// Kept counts the drafts the run newly kept in the workspace home for
+	// review, for a locale that does not ship and has no file yet.
+	Kept int `json:"kept,omitempty"`
 	// Materialized counts the target files written for this locale by the
 	// post-loop materialize step (defaults.materialize: on-converge, or
 	// --materialize). Only shippable locales materialize; a parked locale
@@ -147,8 +153,8 @@ type ConvergeOutput struct {
 	// leaves the figure out rather than give it another meaning.
 	Produced *int `json:"produced,omitempty"`
 	// WaitingForReview counts the drafts the run holds for review in locales
-	// short of their ship gate. They are not written to the project, so
-	// Produced leaves them out.
+	// short of their ship gate, without the translations a person approved.
+	// They are not written to the project, so Produced leaves them out.
 	WaitingForReview int `json:"waiting_for_review,omitempty"`
 	// ParkedScopes lists the gated (collection, locale) scopes that remain
 	// short of their gate: per-scope detail under the per-locale rollup, so
@@ -897,6 +903,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 					break
 				}
 				worker.flowReviewFeedback = fb
+				tap.decisions = fb
 				if opts.redraft != nil {
 					worker.flowRedraft = opts.redraft.unitKey(projectDir)
 				}
@@ -1473,7 +1480,8 @@ func withheldLocales(cov []LocaleCoverage) map[string]bool {
 // review: in each withheld locale, the units its last pass produced (drafted
 // with a provider, taken from a stored draft, or recycled from the content
 // memory), at most the locale's unit count. A recycled unit the gate holds
-// waits for review as a drafted one does. A withheld locale gets no files, so
+// waits for review as a drafted one does, unless a person approved that
+// translation in its file already. A withheld locale gets no files, so
 // these units are written nowhere in the project, and the write tally counts
 // none of them.
 func heldDrafts(cov []LocaleCoverage, production map[string]convergence.PassProduction) map[string]int {
@@ -1481,7 +1489,7 @@ func heldDrafts(cov []LocaleCoverage, production map[string]convergence.PassProd
 	held := map[string]int{}
 	for locale := range withheldLocales(cov) {
 		p := production[locale]
-		if n := min(p.ViaAI+p.ViaDraft+p.ViaMemory, units[locale]); n > 0 {
+		if n := min(p.ViaAI+p.ViaDraft+p.ViaMemory, units[locale]) - p.Approved; n > 0 {
 			held[locale] = n
 		}
 	}
@@ -1605,9 +1613,11 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 				// next delivery finds them.
 				a.printOps.note(lc.Locale + ": short of its ship gate, so kapi up delivers none of its files and none is printed")
 				if a.printOps == nil {
-					if _, kerr := a.keepDrafts(ctx, filepath.Dir(projectPath), model.LocaleID(lc.Locale), false); kerr != nil {
+					kept, kerr := a.keepDrafts(ctx, filepath.Dir(projectPath), model.LocaleID(lc.Locale), false)
+					if kerr != nil {
 						return fmt.Errorf("keep the %s drafts: %w", lc.Locale, kerr)
 					}
+					lc.Kept = kept
 				}
 				continue
 			}
@@ -1681,6 +1691,7 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 		for i := range report.Locales {
 			ran := materialized[report.Locales[i].Locale]
 			report.Locales[i].Materialized = ran.Materialized
+			report.Locales[i].Kept = ran.Kept
 			report.Locales[i].StaleDrafts = ran.StaleDrafts
 			report.Locales[i].UnstampedDrafts = ran.UnstampedDrafts
 		}
@@ -1712,12 +1723,20 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 	// content its file did not hold.
 	produced := a.writeTally.total()
 	out.Produced = &produced
+	byEdition := a.writeTally.byEdition()
+	for i := range out.Locales {
+		for e, n := range byEdition {
+			if e.locale == out.Locales[i].Locale {
+				out.Locales[i].Produced += n
+			}
+		}
+	}
 	if db, derr := a.ProjectDB(ctx, filepath.Dir(projectPath)); derr == nil {
 		if out.UnreadMedia = unreadMedia(ctx, db, a.collectionsOf(proj, projectPath)); len(out.UnreadMedia) > 0 {
 			out.Converged = false
 		}
 	}
-	if err := checkUnitCounts(cov, a.writeTally.byEdition(), facts.held); err != nil {
+	if err := checkUnitCounts(cov, byEdition, facts.held); err != nil {
 		return err
 	}
 

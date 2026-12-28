@@ -63,6 +63,13 @@ type StoppedDrafting struct {
 	MayTryAgain bool `json:"may_try_again,omitempty"`
 	// MayApprove is set when the caller may correct or approve the source text.
 	MayApprove bool `json:"may_approve,omitempty"`
+	// Files is how many files of a first import wait for their translation into
+	// the project's Languages.
+	Files     int `json:"files,omitempty"`
+	Languages int `json:"languages,omitempty"`
+	// MayTranslate is set when the caller may start the translation of a first
+	// import.
+	MayTranslate bool `json:"may_translate,omitempty"`
 }
 
 // StoppedDocument is a document drafting stopped at: in a language it got no
@@ -98,11 +105,34 @@ func (s *Server) HandleStoppedDrafting(c *echo.Context) error {
 		ids = append(ids, p.Project.ID)
 		access[p.Project.ID] = p
 	}
+	wsID, _ := c.Get("workspace_id").(string)
+	imports, err := s.firstImportsOf(c.Request().Context(), wsID, ids)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	for _, p := range projects {
+		// Where a person starts the runs, a first import holds nothing up.
+		if platstore.NormalizeConvergePolicy(p.Project.ConvergePolicy) == platstore.ConvergePolicyManual {
+			continue
+		}
+		stream := cmp.Or(named, projectDefaultStream(p.Project))
+		files := imports[streamKey{p.Project.ID, stream}]
+		if files == 0 {
+			continue
+		}
+		resp.Stopped = append(resp.Stopped, StoppedDrafting{
+			Project: FeedProject{ID: p.Project.ID, Name: p.Project.Name}, Stream: stream, Reason: StallFirstImport,
+			Files: files, Languages: len(p.Project.TargetLanguages), MayTranslate: p.Caller.Project.Has(platauth.PermTranslate),
+		})
+	}
 	stopped, err := s.ConvergenceRunStore.StoppedWork(c.Request().Context(), ids, stoppedDocuments)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	for _, w := range stopped {
+		if w.Reason == StallFirstImport {
+			continue // counted above
+		}
 		p := access[w.ProjectID]
 		if w.Stream != cmp.Or(named, projectDefaultStream(p.Project)) {
 			continue

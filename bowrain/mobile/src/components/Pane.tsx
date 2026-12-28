@@ -1,8 +1,8 @@
 // A column of the window. What a pane holds measures itself by the pane
 // (usePaneWidth), so a map, a table or a swipe has the same proportions in a
 // column of a wide window as on a phone.
-import { router, useGlobalSearchParams, useNavigation } from "expo-router";
-import { StackActions } from "expo-router/react-navigation";
+import { useGlobalSearchParams, useNavigation, useRoute } from "expo-router";
+import { StackActions, type NavigationAction } from "expo-router/react-navigation";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 
@@ -118,6 +118,24 @@ export function useSharePart() {
   return use(PaneContext)?.sharePart;
 }
 
+/** A stack in the state of the navigator around it. */
+interface StackState {
+  key?: string;
+  routes: readonly unknown[];
+}
+
+/**
+ * Closes the pages over the first one of this stack, and of no other. The router's
+ * dismissAll closes those of the stack around it when this one has none.
+ */
+export function closePages(
+  navigation: { dispatch: (action: NavigationAction) => void },
+  stack: StackState | undefined,
+): void {
+  if (!stack?.key || stack.routes.length < 2) return;
+  navigation.dispatch({ ...StackActions.popToTop(), target: stack.key });
+}
+
 /**
  * Opens a row's detail. From a list beside its detail the new one takes the
  * place of what the detail shows, so Back never walks through the rows opened
@@ -126,13 +144,19 @@ export function useSharePart() {
  */
 export function useOpenDetail(): (open: () => void, isOpen?: boolean) => void {
   const beside = useListPane() !== undefined;
+  // A list beside its detail is drawn by the tab's layout, so its route is the tab.
+  const navigation = useNavigation();
+  const { key } = useRoute();
   return useCallback(
     (open, isOpen = false) => {
       if (beside && isOpen) return;
-      if (beside && router.canDismiss()) router.dismissAll();
+      if (beside) {
+        const tab = navigation.getState()?.routes.find((route) => route.key === key);
+        closePages(navigation, tab?.state);
+      }
       open();
     },
-    [beside],
+    [beside, navigation, key],
   );
 }
 
@@ -158,6 +182,6 @@ export function useClosesWithProject(recent: RecentProject | null): void {
     if (!stack?.index) return;
     const open = stack.routes[stack.index].params as RouteParams | undefined;
     if (routeValue(open?.ws) === ws && routeValue(open?.project) === project) return;
-    navigation.dispatch({ ...StackActions.popToTop(), target: stack.key });
+    closePages(navigation, stack);
   }, [navigation, wide, ws, project]);
 }

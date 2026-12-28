@@ -443,11 +443,14 @@ const maxConnectorStatusBatch = 100
 // ConnectorStatusResponse is a connector's sync state, and how the last
 // delivery of its project's translations went. last_delivery is absent before
 // the first one. files_not_read is how many files its syncs stored that are not
-// read for names and terms until a person starts it, absent when there are none.
+// read for names and terms until a person starts it, and files_not_translated how
+// many files of its first import are not translated until a person starts that.
+// Each is absent when there are none.
 type ConnectorStatusResponse struct {
 	venueconn.SyncStatus
-	LastDelivery *bstore.ConnectorLastDelivery `json:"last_delivery,omitempty"`
-	FilesNotRead int                           `json:"files_not_read,omitempty"`
+	LastDelivery       *bstore.ConnectorLastDelivery `json:"last_delivery,omitempty"`
+	FilesNotRead       int                           `json:"files_not_read,omitempty"`
+	FilesNotTranslated int                           `json:"files_not_translated,omitempty"`
 }
 
 // ConnectorStatusBatchResponse answers the batched connector-status read.
@@ -535,11 +538,12 @@ func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe
 	status, err := s.connectorSyncState(ctx, wsID, connID, cfg, probe)
 	if err == nil && cfg != nil {
 		status.FilesNotRead = s.filesLeftOut(ctx, *cfg)
+		status.FilesNotTranslated = s.filesNotTranslated(ctx, *cfg)
 	}
 	return status, err
 }
 
-// connectorSyncState is connectorStatus without the files its syncs left out.
+// connectorSyncState is connectorStatus without the files that wait for a person.
 // cfg is the connector's stored row, or nil without one.
 func (s *Server) connectorSyncState(ctx context.Context, wsID, connID string, cfg *bstore.ConnectorConfig, probe bool) (*ConnectorStatusResponse, error) {
 	if cfg != nil && (!probe || cfg.SecretsNeeded() != nil) {

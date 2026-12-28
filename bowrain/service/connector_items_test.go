@@ -264,3 +264,49 @@ func TestConnectorServiceFetch_TellsWhatItChanged(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, []string{"pages/home"}, changed)
 }
+
+// What runs around storing gets every item before the first one is stored, and
+// afterwards the ones whose texts changed, also when the fetch stopped partway.
+// When it returns an error nothing is stored.
+func TestConnectorServiceFetch_CallsStoringAroundTheStore(t *testing.T) {
+	lite, err := sqlitestore.NewSQLiteStore(sqlitetest.Path(t, "content.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = lite.Close() })
+	ctx := t.Context()
+	p := &store.Project{Name: "site", DefaultSourceLanguage: model.LocaleEnglish}
+	require.NoError(t, lite.CreateProject(ctx, p))
+	cs := &refusingStore{SQLiteStore: lite, refuse: "pages/pricing"}
+	svc := NewConnectorService(cs, connector.NewRegistry())
+	svc.Activate("ws", &freshItemsConnector{id: "site", make: func() []*connector.ContentItem {
+		return []*connector.ContentItem{
+			{Path: "pages/home", Format: "html", Blocks: []*model.Block{model.NewBlock("p1", "Welcome")}},
+			{Path: "pages/pricing", Format: "html", Blocks: []*model.Block{model.NewBlock("p1", "Pricing")}},
+		}
+	}}, p.ID)
+	stored := func() []*store.Item {
+		t.Helper()
+		items, err := lite.ListItems(ctx, p.ID, "main")
+		require.NoError(t, err)
+		return items
+	}
+
+	refuse := errors.New("not now")
+	svc.SetStoring(func(context.Context, Storing) (StoredFunc, error) { return nil, refuse })
+	_, _, err = svc.Sync(ctx, "ws", "site", p.ID)
+	require.ErrorIs(t, err, refuse)
+	assert.Empty(t, stored())
+
+	var changed []string
+	svc.SetStoring(func(_ context.Context, f Storing) (StoredFunc, error) {
+		assert.Equal(t, Storing{WorkspaceID: "ws", ConnectorID: "site", ProjectID: p.ID, Stream: "main",
+			Items: []string{"pages/home", "pages/pricing"}}, f)
+		assert.Empty(t, stored())
+		return func(_ context.Context, names []string) error {
+			changed = names
+			return nil
+		}, nil
+	})
+	_, _, err = svc.Sync(ctx, "ws", "site", p.ID)
+	require.Error(t, err, "the second page does not store")
+	assert.Equal(t, []string{"pages/home"}, changed)
+}

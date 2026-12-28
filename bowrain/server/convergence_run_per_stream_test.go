@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -76,13 +77,17 @@ func TestRunPerStream_EveryStreamWithWorkMainFirst(t *testing.T) {
 	require.Eventually(t, func() bool { return h.frenchTargets(p, "Alpha") == 3 }, 30*time.Second, 50*time.Millisecond)
 }
 
-// pushWork marks each item a push changed in every language, and every item
-// for a push that names none. A push changes the source, so its marks reset
-// the items' draft attempts.
+// pushWork marks each item a push changed in every language, also the ones a
+// sync left out of the reading for names and terms, and every item for a push
+// that lists none. A push changes the source, so its marks reset the items'
+// draft attempts.
 func TestPushWork(t *testing.T) {
 	assert.Equal(t, []bstore.WorkMark{
 		{Item: "a.json", Kind: bstore.WorkDraft, Source: true}, {Item: "b.json", Kind: bstore.WorkDraft, Source: true},
 	}, pushWork(map[string]string{"items": "a.json, b.json,"}))
 	assert.Equal(t, []bstore.WorkMark{{Kind: bstore.WorkDraft, Source: true}},
-		pushWork(map[string]string{"repo": "acme/site"}), "a forge ingest names no items")
+		pushWork(map[string]string{"repo": "acme/site"}), "a sync that changed nothing")
+	assert.Equal(t, []bstore.WorkMark{
+		{Item: "a.json", Kind: bstore.WorkDraft, Source: true}, {Item: "hello, world.md", Kind: bstore.WorkDraft, Source: true},
+	}, pushWork(map[string]string{jobs.DataFilesLeftOut: `["a.json","hello, world.md"]`}))
 }

@@ -31,6 +31,9 @@ func (s *stubJobStore) UpdateJobProgress(ctx context.Context, id string, epoch i
 func (s *stubJobStore) UpdateJobMemorySplit(ctx context.Context, id string, epoch int64, viaMemory, viaAI int) error {
 	return nil
 }
+func (s *stubJobStore) AddJobTokens(ctx context.Context, id string, tokens int) error {
+	return nil
+}
 func (s *stubJobStore) UpdateJobLeftOut(ctx context.Context, id string, epoch int64, leftOut []string) error {
 	return nil
 }
@@ -156,7 +159,7 @@ func (s *stubExtractionStore) FailExtractionJob(ctx context.Context, id string, 
 func (s *stubExtractionStore) CompleteExtractionJob(ctx context.Context, id string, epoch int64) (bool, error) {
 	return true, nil
 }
-func (s *stubExtractionStore) CancelExtractionJob(ctx context.Context, id, reason string) (bool, error) {
+func (s *stubExtractionStore) CancelExtractionJob(ctx context.Context, id, stepID, reason string) (bool, error) {
 	return true, nil
 }
 func (s *stubExtractionStore) SweepStaleProcessing(ctx context.Context, olderThan time.Duration, maxAttempts int) ([]string, int, error) {

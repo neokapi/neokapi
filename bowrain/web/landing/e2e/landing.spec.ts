@@ -40,6 +40,16 @@ test.describe("the page", () => {
     }
   });
 
+  test("opens at the section in the address", async ({ page }) => {
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("about:blank");
+      await page.goto("/#pricing");
+      await expect(page.locator("#pricing h2")).toBeInViewport();
+      await expect(page.locator("#pricing .reveal").first()).toHaveClass(/is-visible/);
+    }
+  });
+
   test("shows the sentence on its page in the hero, with the word marked", async ({ page }) => {
     await page.goto("/");
     const line = page.locator("#hero [data-block-id='invoices']");

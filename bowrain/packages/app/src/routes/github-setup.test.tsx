@@ -75,6 +75,19 @@ const detection = {
   truncated: false,
 };
 
+/** What the translation of the import takes, in a workspace that has the credits for it. */
+const estimate = {
+  locales: [{ locale: "de" }, { locale: "fr" }, { locale: "nb" }],
+  source: { total: 9200, ready: 9200, held: 0 },
+  totals: { pending: 27600, via_memory: 1300, via_ai: 26300, token_estimate: 610000 },
+  credits: {
+    estimated_credits: 610000,
+    balance: 1000000,
+    covers_all_ai: true,
+    covers_ai_units: 26300,
+  },
+};
+
 /** The exact error the founder drill hit: the initial clone failed server-side. */
 const CLONE_FAILURE =
   "git clone: fatal: could not read Username for 'https://github.com': terminal prompts disabled\n: exit status 128";
@@ -111,6 +124,11 @@ function setup({
     bindInstallationRepo: vi.fn().mockResolvedValue({ connector_id: "c-1", project_id: "p-9" }),
     getConnectorStatus: vi.fn().mockResolvedValue({ lastSync: "", errors: [] }),
     fetchConnector: vi.fn().mockResolvedValue({ items_fetched: 0 }),
+    getCallerPermissions: vi.fn().mockResolvedValue({ permissions: ["translate"], languages: [] }),
+    getFirstImport: vi.fn().mockResolvedValue({ files: 512, files_to_read: 512 }),
+    estimateConvergence: vi.fn().mockResolvedValue(estimate),
+    translateFirstImport: vi.fn().mockResolvedValue({ files: 512, files_read: 512 }),
+    billingGetPlans: vi.fn().mockResolvedValue({ plans: [], credit_pack: { purchasable: false } }),
     ...overrides,
   } as unknown as ApiAdapter;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -853,5 +871,181 @@ describe("GithubSetupRoute account link", () => {
     });
 
     await screen.findByText("Your GitHub account is not linked");
+  });
+});
+
+describe("GithubSetupRoute first import", () => {
+  /** The import is complete, and 512 files wait for their translation. */
+  const imported = { lastSync: "2026-12-28T09:00:00Z", errors: [], filesNotTranslated: 512 };
+  const lines = (el: HTMLElement) =>
+    [...el.querySelectorAll("dl > div")].map((line) => line.textContent);
+
+  async function connect(options: Parameters<typeof setup>[0] = {}) {
+    const { overrides, ...rest } = options;
+    const opened = setup({
+      ...rest,
+      overrides: { getConnectorStatus: vi.fn().mockResolvedValue(imported), ...overrides },
+    });
+    fireEvent.click(await screen.findByTestId("create-and-connect-acme/website"));
+    return opened;
+  }
+
+  it("asks with the files at once, and with the credits when they are calculated", async () => {
+    let answer: (e: typeof estimate) => void = () => {};
+    const { api } = await connect({
+      overrides: {
+        estimateConvergence: vi.fn(() => new Promise((resolve) => (answer = resolve))),
+      },
+    });
+    const question = await screen.findByTestId("first-import-question");
+    expect(within(question).getByRole("heading")).toHaveTextContent("Translate the first import?");
+    await waitFor(() =>
+      expect(lines(question)).toEqual([
+        "FilesAlso read for names and terms512",
+        "CreditsBeing calculated",
+      ]),
+    );
+    const start = within(question).getByRole("button", { name: "Translate now" });
+    expect(start).toBeDisabled();
+
+    act(() => answer(estimate));
+    await waitFor(() =>
+      expect(lines(question)).toEqual([
+        "FilesAlso read for names and terms512",
+        "Texts to translateIn 3 languages, 1,300 from content memory27,600",
+        "CreditsYou have 1,000,000About 610,000",
+      ]),
+    );
+    fireEvent.click(start);
+    expect(await screen.findByText("Bowrain translates the files now")).toBeInTheDocument();
+    expect(api.translateFirstImport).toHaveBeenCalledExactlyOnceWith("ada", "p-9");
+  });
+
+  it("keeps showing that the translation started when no file waits any more", async () => {
+    const status = vi.fn().mockResolvedValue(imported);
+    const { queryClient } = await connect({ overrides: { getConnectorStatus: status } });
+    const start = await screen.findByRole("button", { name: "Translate now" });
+    await waitFor(() => expect(start).toBeEnabled());
+    fireEvent.click(start);
+    await screen.findByText("Bowrain translates the files now");
+    status.mockResolvedValue({ ...imported, filesNotTranslated: undefined });
+    await act(() => queryClient.refetchQueries({ queryKey: ["github-setup-import"] }));
+    expect(screen.getByText("Bowrain translates the files now")).toBeInTheDocument();
+  });
+
+  it("starts nothing with Later, and keeps the button", async () => {
+    const { api } = await connect();
+    fireEvent.click(await screen.findByRole("button", { name: "Later" }));
+    expect(screen.queryByTestId("first-import-question")).toBeNull();
+    const line = screen.getByTestId("files-not-translated");
+    expect(line).toHaveTextContent("512 files not translated");
+    expect(api.translateFirstImport).not.toHaveBeenCalled();
+    fireEvent.click(within(line).getByRole("button", { name: "Translate now" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Translate the first import?");
+  });
+
+  it.each([
+    ["nothing is translated", { ...imported, filesNotTranslated: undefined }],
+    ["the import still runs", { ...imported, lastSync: "" }],
+  ])("asks nothing while %s", async (_, status) => {
+    const { api } = await connect({
+      overrides: { getConnectorStatus: vi.fn().mockResolvedValue(status) },
+    });
+    await waitFor(() => expect(api.getConnectorStatus).toHaveBeenCalled());
+    await screen.findByTestId("github-setup-connected");
+    expect(screen.queryByTestId("first-import-question")).toBeNull();
+    expect(api.estimateConvergence).not.toHaveBeenCalled();
+  });
+
+  it("shows the files to a person who may not translate, without a button", async () => {
+    const { api } = await connect({
+      overrides: {
+        getCallerPermissions: vi
+          .fn()
+          .mockResolvedValue({ permissions: ["view_content"], languages: [] }),
+      },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("files-not-translated")).toHaveTextContent(
+        /^512 files not translated$/,
+      ),
+    );
+    expect(api.translateFirstImport).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "credits for a part of the texts",
+      { balance: 200000, covers_all_ai: false, covers_ai_units: 8600 },
+      "CreditsYou have 200,000 · Enough for about 8,600 texts AI settingsAbout 610,000",
+      true,
+    ],
+    [
+      "no credits left",
+      { balance: -20, covers_all_ai: false, covers_ai_units: 0 },
+      "CreditsNone left, about 610,000 credits missing AI settingsAbout 610,000",
+      false,
+    ],
+    ["no credit limit", { unlimited: true, covers_all_ai: true }, "CreditsAbout 610,000", true],
+    ["no billing", undefined, undefined, true],
+  ])("has the line for a workspace with %s", async (_, credits, line, startable) => {
+    await connect({
+      overrides: {
+        estimateConvergence: vi.fn().mockResolvedValue({
+          ...estimate,
+          credits: credits && { ...estimate.credits, ...credits },
+        }),
+      },
+    });
+    const question = await screen.findByTestId("first-import-question");
+    await within(question).findByText("Texts to translate");
+    if (line?.includes("AI settings")) await within(question).findByText("AI settings");
+    expect(lines(question).slice(2)).toEqual(line ? [line] : []);
+    const start = within(question).getByRole("button", { name: "Translate now" });
+    if (startable) expect(start).toBeEnabled();
+    else expect(start).toBeDisabled();
+  });
+
+  it("shows that a translation on the workspace's own AI uses no credits", async () => {
+    await connect({
+      overrides: {
+        estimateConvergence: vi
+          .fn()
+          .mockResolvedValue({ ...estimate, credits: undefined, own_ai: true }),
+      },
+    });
+    const question = await screen.findByTestId("first-import-question");
+    await within(question).findByText("Texts to translate");
+    expect(lines(question).slice(2)).toEqual([
+      "CreditsRuns on your workspace's own AI, no credits used0",
+    ]);
+    expect(within(question).getByRole("button", { name: "Translate now" })).toBeEnabled();
+  });
+
+  it("shows the credits to two significant digits", async () => {
+    await connect({
+      overrides: {
+        estimateConvergence: vi.fn().mockResolvedValue({
+          ...estimate,
+          credits: { ...estimate.credits, estimated_credits: 22431 },
+        }),
+      },
+    });
+    expect(await screen.findByText("About 22,000")).toBeInTheDocument();
+  });
+
+  it("can start without an estimate, and shows why a start failed", async () => {
+    await connect({
+      overrides: {
+        estimateConvergence: vi.fn().mockRejectedValue(new Error("no estimate")),
+        translateFirstImport: vi.fn().mockRejectedValue(new Error("The server is full.")),
+      },
+    });
+    const question = await screen.findByTestId("first-import-question");
+    expect(await within(question).findByText("Could not be calculated")).toBeInTheDocument();
+    fireEvent.click(within(question).getByRole("button", { name: "Translate now" }));
+    expect(
+      await within(question).findByText("The translation was not started"),
+    ).toBeInTheDocument();
   });
 });

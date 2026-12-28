@@ -161,6 +161,11 @@ that language appears in another way, such as a checkout, kapi uses the file.
 `kapi status` lists wording that a person wrote and the file does not have, and
 `kapi merge` adds it.
 
+When the file of a language exists and the language does not meet its gate, a new
+translation is ready but not in the file. `kapi up --plan` shows how many there are.
+**Review** and `kapi status --review` do not list them yet. To review them, run
+`kapi merge`: it writes them to the file before an approval.
+
 ## Options {#running-the-loop-kapi-up}
 
 | Command | What it does |

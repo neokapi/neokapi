@@ -14,9 +14,6 @@ type UsageHooks struct {
 	Store    BillingStore
 	Stripe   *StripeClient
 	Notifier *BillingNotifier
-	// getOwnerEmail resolves workspace owner email for notifications.
-	// Set by the server when wiring up hooks.
-	GetOwnerEmail func(ctx context.Context, workspaceID string) string
 	// Gate is the check whether a workspace may be changed. Optional; nil lets
 	// all work go on.
 	Gate *WriteGate
@@ -78,37 +75,29 @@ func (h *UsageHooks) DeductContainerTime(ctx context.Context, workspaceID string
 	h.reportMeter(ctx, workspaceID, "container_time_usage", int64(duration.Seconds()), OpAutomationRun, refID)
 }
 
-// checkCreditThresholds sends notifications when credits cross warning/exhaustion
-// thresholds. Exhaustion is judged on the FULL spendable balance (plan + trial
-// + purchased) via CheckCredits — not the plan-only allocation — so a workspace
-// that just bought a top-up pack is not wrongly told it is out of credits when
-// only the monthly plan bucket is depleted (Epic 004). The 80%-used warning
-// still tracks the monthly plan allowance, which is what resets and what an
-// upgrade affects (Free workspaces have no plan allocation, so they get no
-// 80% warning — only the exhaustion notice).
+// checkCreditThresholds sends the owner an email when most of the monthly credits are
+// used, and one when none are left. Each is sent once a month.
+//
+// "None left" is the whole balance from CheckCredits (plan, trial and purchased), so
+// a workspace whose monthly credits are used up and that has bought more is not told
+// that its AI work is paused. "Most used" is about the monthly allowance, which is
+// what starts again. A trial has none, so its owner gets the second email only.
 func (h *UsageHooks) checkCreditThresholds(ctx context.Context, workspaceID string) {
-	if h.Notifier == nil || h.GetOwnerEmail == nil {
+	if h.Notifier == nil {
 		return
 	}
 
-	email := h.GetOwnerEmail(ctx, workspaceID)
-	if email == "" {
-		return
-	}
-
-	// Exhaustion: the true spendable balance across both buckets.
 	if spendable, err := h.Store.CheckCredits(ctx, workspaceID); err == nil && spendable <= 0 {
-		h.Notifier.NotifyCreditsExhausted(ctx, email, workspaceID)
+		h.Notifier.NotifyCreditsUsedUp(ctx, workspaceID)
 		return
 	}
 
-	// Warning: 80% of the monthly plan allowance consumed.
 	alloc, err := h.Store.GetCurrentAllocation(ctx, workspaceID)
 	if err != nil || alloc == nil || alloc.CreditsTotal == 0 {
 		return
 	}
-	if usagePct := float64(alloc.CreditsUsed) / float64(alloc.CreditsTotal); usagePct >= 0.8 {
-		h.Notifier.NotifyCreditsWarning(ctx, email, workspaceID, alloc.CreditsUsed, alloc.CreditsTotal)
+	if usagePct := float64(alloc.CreditsUsed) / float64(alloc.CreditsTotal); usagePct >= creditsLowShare {
+		h.Notifier.NotifyCreditsLow(ctx, workspaceID, alloc.CreditsUsed, alloc.CreditsTotal)
 	}
 }
 

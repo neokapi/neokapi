@@ -190,7 +190,8 @@ func TestForgeIngestJob_SuccessStampsAndPublishes(t *testing.T) {
 // event of a push has, so the changed files are read for names and terms. A
 // first import, and a sync that changes more than SyncReadLimit files, list
 // them as left out and have no id, so nothing reads them. These files are
-// recorded for the connector.
+// recorded for the connector. The event of a first import is marked as one, so
+// it starts no translation either.
 func TestForgeIngestJob_ListsTheFilesThatChanged(t *testing.T) {
 	files := func(n int) []string {
 		names := make([]string, n)
@@ -228,6 +229,7 @@ func TestForgeIngestJob_ListsTheFilesThatChanged(t *testing.T) {
 			require.Len(t, evs, 1)
 			data := evs[0].Data
 			assert.Equal(t, "conn1", data["connector_id"])
+			assert.Equal(t, !tt.imported && len(tt.changed) > 0, data[DataFirstImport] == "true")
 			if len(tt.changed) == 0 {
 				assert.NotContains(t, data, "files_count")
 			} else {

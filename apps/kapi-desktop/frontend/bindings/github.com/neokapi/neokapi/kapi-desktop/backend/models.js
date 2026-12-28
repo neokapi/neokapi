@@ -4712,8 +4712,9 @@ export class ConvergePlan {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Recycled is what the last recycle pass in this tab filled from exact
-             * content-memory matches, or nil when none has filled anything.
+             * Recycled is what the last recycle pass in this tab added from exact
+             * content-memory matches, or nil when none has added anything. Home lists
+             * it under "What changed".
              * @member
              * @type {RecycledNote | null | undefined}
              */
@@ -9061,7 +9062,7 @@ export class RecipeGovernanceDTO {
 }
 
 /**
- * RecycledNote is what the last recycle pass in a project tab filled.
+ * RecycledNote is what the last recycle pass in a project tab added.
  */
 export class RecycledNote {
     /**
@@ -9071,7 +9072,8 @@ export class RecycledNote {
     constructor($$source = {}) {
         if (!("blocks" in $$source)) {
             /**
-             * Blocks counts the targets the pass filled from the content memory.
+             * Blocks counts the new translations from the content memory
+             * (host.RecycleResult.Blocks). One that was there before is not counted.
              * @member
              * @type {number}
              */

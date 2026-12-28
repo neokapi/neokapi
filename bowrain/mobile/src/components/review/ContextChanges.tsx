@@ -6,6 +6,10 @@
 // header opens it at the server's first one. The server deals the cards in its
 // order (GET …/context/deck) and records each decision (POST
 // …/context/deck/decide).
+//
+// In a wide window the texts of one card are beside the list: the card on view
+// in the project the person touched last. That card is marked. A tap on another
+// card marks it, and a tap on the marked one opens the session.
 import type {
   ContextCard,
   ContextInboxEntry,
@@ -15,7 +19,7 @@ import type {
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   FlatList,
@@ -40,6 +44,8 @@ import {
 import { openContext } from "../../lib/reviewNav";
 import { ContextChangeCard, PAGER_ROOM } from "./ContextChangeCard";
 import { useReadState } from "../../lib/readState";
+import { useSuggestionChoice } from "../../lib/suggestionChoice";
+import { useLargeText } from "../../lib/textScale";
 import { QueryState } from "../List";
 import { useColumnWidth } from "../Pane";
 
@@ -62,12 +68,18 @@ export const ProjectChanges = memo(function ProjectChanges({
   entry,
   where,
   onDecided,
+  marked,
+  onTouched,
 }: {
   entry: ContextInboxEntry;
   /** The project's name, with its workspace when the list spans several. */
   where: string;
   /** A decision landed; the inbox counts have moved. */
   onDecided: () => void;
+  /** Beside a detail: whether it has the texts of this project's card. Undefined on a phone. */
+  marked?: boolean;
+  /** The person used a card of this project. Undefined on a phone. */
+  onTouched?: (entry: ContextInboxEntry) => void;
 }) {
   const { client } = useAuth();
   const qc = useQueryClient();
@@ -93,12 +105,20 @@ export const ProjectChanges = memo(function ProjectChanges({
     [deck.data, decided],
   );
   const cardWidth = column - GUTTER * 2;
+  const touch = useCallback(() => onTouched?.(entry), [onTouched, entry]);
+  const { large, lines } = useLargeText();
+  const onView = cards[Math.min(page, cards.length - 1)];
+  const { choose } = useSuggestionChoice();
+  useEffect(() => {
+    if (marked) choose(read === "loading" ? undefined : { scope, card: onView });
+  }, [marked, choose, read, scope, onView]);
 
   const decide = useCallback(
     async (card: ContextCard, action: "keep" | "reject", edit?: WordingEdit) => {
       const id = contextCardId(card);
       setBusy(id);
       setNotice(null);
+      touch();
       try {
         const result = await sendContextDecision(
           client,
@@ -135,7 +155,7 @@ export const ProjectChanges = memo(function ProjectChanges({
         setBusy(null);
       }
     },
-    [client, entry.workspace, entry.project, onDecided, qc, deck],
+    [client, entry.workspace, entry.project, onDecided, touch, qc, deck],
   );
 
   const onScroll = useCallback(
@@ -158,10 +178,13 @@ export const ProjectChanges = memo(function ProjectChanges({
         accessibilityRole="button"
         accessibilityHint="Opens every change in this project as a deck to swipe through."
         onPress={() => openContext(entry)}
-        className="flex-row items-center gap-2 px-4 active:opacity-70"
+        className={`gap-2 px-4 active:opacity-70 ${large ? "" : "flex-row items-center"}`}
       >
-        <View className="min-w-0 flex-1">
-          <Text className="text-foreground text-base font-semibold" numberOfLines={1}>
+        <View className={large ? "" : "min-w-0 flex-1"}>
+          <Text
+            className="text-foreground text-base font-semibold"
+            numberOfLines={large ? lines : 1}
+          >
             {where}
           </Text>
           <Text className="text-muted-foreground text-[11px] tabular-nums">
@@ -173,8 +196,10 @@ export const ProjectChanges = memo(function ProjectChanges({
                 )}
           </Text>
         </View>
-        <Text className="text-primary text-sm font-semibold">Session</Text>
-        <Ionicons name="chevron-forward" size={16} color={String(muted)} />
+        <View className="flex-row items-center gap-2">
+          <Text className="text-primary text-sm font-semibold">Session</Text>
+          <Ionicons name="chevron-forward" size={16} color={String(muted)} />
+        </View>
       </Pressable>
 
       {notice ? (
@@ -217,6 +242,7 @@ export const ProjectChanges = memo(function ProjectChanges({
           }}
           // The room above a card is part of the gap to the project's name.
           style={{ marginTop: -PAGER_ROOM.top }}
+          onScrollBeginDrag={touch}
           onScroll={onScroll}
           scrollEventThrottle={32}
           extraData={page}
@@ -227,6 +253,11 @@ export const ProjectChanges = memo(function ProjectChanges({
               width={cardWidth}
               busy={busy === contextCardId(item)}
               near={Math.abs(index - page) <= 1}
+              beside={
+                marked === undefined
+                  ? undefined
+                  : { marked: marked && item === onView, onMark: touch }
+              }
               onOpen={() => openContext(entry, item.item)}
               onKeep={(edit) => void decide(item, "keep", edit)}
               onDrop={() => {

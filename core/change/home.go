@@ -346,6 +346,15 @@ type RecordingStaged interface {
 	RecordID() string
 }
 
+// ContentStaged is a staged change that returns the new content of its files
+// before the commit.
+type ContentStaged interface {
+	Staged
+	// Content is what file i of Files will contain, nil when the change
+	// writes no such file.
+	Content(i int) ([]byte, error)
+}
+
 // Staged is a change held ready to commit.
 type Staged interface {
 	// Files lists the files the change touches.

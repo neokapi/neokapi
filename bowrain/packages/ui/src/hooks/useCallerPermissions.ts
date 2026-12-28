@@ -14,9 +14,13 @@ import type { PermissionName } from "../types/api";
  * regardless; this only decides what to draw.
  */
 export function useCallerPermissions(projectId: string | undefined) {
-  const api = useApi();
   const { activeWorkspace } = useWorkspace();
-  const ws = activeWorkspace?.slug ?? "";
+  return useCallerPermissionsIn(activeWorkspace?.slug ?? "", projectId);
+}
+
+/** The same for a project of a named workspace, for a page outside a workspace. */
+export function useCallerPermissionsIn(ws: string, projectId: string | undefined) {
+  const api = useApi();
 
   const query = useQuery({
     queryKey: ["caller-permissions", ws, projectId],

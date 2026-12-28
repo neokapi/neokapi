@@ -2,7 +2,7 @@
 // the pre-flight estimate, and the request that starts it.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useRouteContext } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AnalyticsEvents,
@@ -27,7 +27,7 @@ import {
 import { t } from "@neokapi/i18n-react/runtime";
 import { convergenceEstimateQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
-import { allProjects } from "../project-scope";
+import { CreditsShort, ownAI, rounded } from "./credits";
 import { sourceRemedy } from "./drafting";
 import type { ScreensScope } from "./project-screens-port";
 
@@ -40,105 +40,86 @@ export interface RunNow {
 
 const formatCount = (n: number) => new Intl.NumberFormat(uiLocaleTag()).format(n);
 
-/** An estimate, with two significant digits. */
-const rounded = (n: number) => Number(n.toPrecision(2));
-
-/** One line of the estimate: what it is, how much, and what follows from it. */
-function Line({ label, value, children }: { label: string; value: number; children?: ReactNode }) {
+/** One line of an estimate: what it is, how much, and what follows from it. */
+export function EstimateLine({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2">
       <dt className="min-w-0">
         {label}
         {children && <span className="block text-xs text-muted-foreground">{children}</span>}
       </dt>
-      <dd className="font-medium tabular-nums">{formatCount(value)}</dd>
+      <dd className="shrink-0 font-medium tabular-nums">
+        {typeof value === "number" ? formatCount(value) : value}
+      </dd>
     </div>
   );
 }
 
 /** What a run would draft, from where, and what the AI part costs. */
 function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: ScreensScope }) {
-  const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const { source, totals, credits } = estimate;
   const needsPerson = totals.needs_person ?? 0;
-  const short = !!credits && !credits.covers_all_ai && totals.via_ai > 0;
-  const setsUpAI = activeWorkspace.role === "owner" || activeWorkspace.role === "admin";
+  const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   return (
     <dl className="divide-y divide-border/60 text-sm">
-      <Line label={t("Texts to draft")} value={totals.pending} />
-      {totals.via_memory > 0 && <Line label={t("From content memory")} value={totals.via_memory} />}
+      <EstimateLine label={t("Texts to draft")} value={totals.pending} />
+      {totals.via_memory > 0 && (
+        <EstimateLine label={t("From content memory")} value={totals.via_memory} />
+      )}
       {totals.via_ai > 0 && (
-        <Line label={t("With AI")} value={totals.via_ai}>
+        <EstimateLine label={t("With AI")} value={totals.via_ai}>
           {estimate.own_ai
-            ? t("Runs on your workspace's own AI, no credits used")
+            ? ownAI()
             : credits &&
               t("About {credits, number} credits", { credits: rounded(credits.estimated_credits) })}
-        </Line>
+        </EstimateLine>
       )}
       {credits && !credits.unlimited && totals.via_ai > 0 && (
-        <Line label={t("Your credits")} value={Math.max(credits.balance, 0)}>
-          {short && (
-            <>
-              <span className="text-warning-ink">
-                {credits.balance > 0
-                  ? t(
-                      "{count, plural, one {Enough for about # text} other {Enough for about # texts}}",
-                      {
-                        count: credits.covers_ai_units,
-                      },
-                    )
-                  : t(
-                      "{count, plural, one {None left, about # credit missing} other {None left, about # credits missing}}",
-                      { count: rounded(credits.estimated_credits - credits.balance) },
-                    )}
-              </span>{" "}
-              {setsUpAI && (
-                <Link
-                  to="/$workspace/settings/connections"
-                  params={{ workspace: scope.ws }}
-                  search={allProjects}
-                  className="text-primary hover:underline"
-                >
-                  {t("AI settings")}
-                </Link>
-              )}
-            </>
+        <EstimateLine label={t("Your credits")} value={Math.max(credits.balance, 0)}>
+          {!credits.covers_all_ai && (
+            <CreditsShort credits={credits} role={activeWorkspace.role} {...scope} />
           )}
-        </Line>
+        </EstimateLine>
       )}
       {needsPerson > 0 && (
-        <Line label={t("Left for a person")} value={needsPerson}>
+        <EstimateLine label={t("Left for a person")} value={needsPerson}>
           {t("AI could not draft these. Translate them yourself, or change the original.")}
-        </Line>
+        </EstimateLine>
       )}
       {source.held > 0 && (
-        <Line label={t("Source texts not ready yet")} value={source.held}>
+        <EstimateLine label={t("Source texts not ready yet")} value={source.held}>
           {sourceRemedy()}
-        </Line>
+        </EstimateLine>
       )}
     </dl>
   );
 }
 
-/** Starts a run of one stream of a project. */
-export function useRunNow(scope: ScreensScope): RunNow {
-  const { ws, projectId, stream } = scope;
+/** What a run would do and cost. It is read only while somebody is asked about it. */
+export function useRunEstimate(
+  { ws, projectId, stream }: Omit<ScreensScope, "stream"> & { stream?: string },
+  asked: boolean,
+) {
   const api = useApi();
-  const queryClient = useQueryClient();
   const { capture } = useAnalytics();
-  const [open, setOpen] = useState(false);
-
-  // Read only while the dialog is open.
-  const estimateQuery = useQuery({
+  const query = useQuery({
     ...convergenceEstimateQueryOptions(api, ws, projectId, stream),
-    enabled: open && !!ws && !!projectId,
+    enabled: asked && !!ws && !!projectId,
   });
-  const estimate = estimateQuery.data;
+  const estimate = query.data;
 
   // Says how much work the run would do, in buckets: never an exact credit
   // amount, a token count, or anything of the content.
   useEffect(() => {
-    if (!open || !estimate) return;
+    if (!asked || !estimate) return;
     const viaMemory = estimate.totals?.via_memory ?? 0;
     const viaAi = estimate.totals?.via_ai ?? 0;
     // Where billing is unconfigured (self-hosted) the estimate carries no
@@ -152,7 +133,19 @@ export function useRunNow(scope: ScreensScope): RunNow {
       ai_units_bucket: countBucket(viaAi),
       memory_leverage_pct_bucket: sharePercentBucket(viaMemory, viaMemory + viaAi),
     });
-  }, [open, estimate, capture]);
+  }, [asked, estimate, capture]);
+  return query;
+}
+
+/** Starts a run of one stream of a project. */
+export function useRunNow(scope: ScreensScope): RunNow {
+  const { ws, projectId, stream } = scope;
+  const api = useApi();
+  const queryClient = useQueryClient();
+  const { capture } = useAnalytics();
+  const [open, setOpen] = useState(false);
+  const estimateQuery = useRunEstimate(scope, open);
+  const estimate = estimateQuery.data;
 
   const start = useMutation({
     mutationFn: () =>

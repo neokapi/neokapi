@@ -136,9 +136,10 @@ type ForgeIngestParams struct {
 // former fire-and-forget forgeIngest goroutine so the durable worker path and
 // the in-process fallback run the exact same logic. On success the connector's
 // last-sync time is stamped (clearing any recorded error) and
-// EventPushCompleted goes out — which starts a convergence run under the
-// project's on-push policy, and the reading of the changed files for names and
-// terms (syncData). On failure the error is recorded on the connector
+// EventPushCompleted goes out. It starts a convergence run under the project's
+// on-push policy, and the reading of the changed files for names and terms
+// (syncData). The event of a first import starts neither: its files wait for a
+// person (HoldFirstImport). On failure the error is recorded on the connector
 // row so the status path surfaces it, and returned for the caller's
 // retry/failure bookkeeping. The files stored before the failure are announced
 // too, because the next attempt finds them unchanged. The connector stays bound
@@ -238,6 +239,9 @@ func syncData(p ForgeIngestParams, changed []string) map[string]string {
 	}
 	data["files_count"] = strconv.Itoa(len(changed))
 	data["items_sample"] = strings.Join(sampleItemNames(changed, 3), ",")
+	if p.FirstImport {
+		data[DataFirstImport] = "true"
+	}
 	if p.leavesOut(changed) {
 		names, _ := json.Marshal(changed) // a list of strings always encodes
 		data[DataFilesLeftOut] = string(names)

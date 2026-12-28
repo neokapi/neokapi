@@ -402,12 +402,15 @@ function OriginLine({ card, onOpen }: { card: Card; onOpen?: () => void }) {
 export function ContextCard({
   card,
   scope,
+  textsBeside = false,
   onOpenOrigin,
   session,
 }: {
   card: Card;
   /** The card's project. Given, a voice rule shows where it matches the project's text. */
   scope?: CardScope;
+  /** The texts the card is about are beside it, with their number (review/CardTexts.tsx). */
+  textsBeside?: boolean;
   onOpenOrigin?: () => void;
   /**
    * The card as a session deals it: the widest reach in the session, which
@@ -504,13 +507,14 @@ export function ContextCard({
 
       <ScrollView contentContainerClassName="gap-5 p-5">
         {large ? chips : null}
-        <ContextBody card={card} scope={scope} />
+        <ContextBody card={card} scope={textsBeside ? undefined : scope} />
 
         {session && session.proposals.length > 0 ? (
           <Proposals proposals={session.proposals} />
         ) : null}
 
-        {session && (card.reach || card.proposed || card.translation) ? (
+        {textsBeside && !card.reach ? null : session &&
+          (card.reach || card.proposed || card.translation) ? (
           <SessionReach card={card} widest={session.widest} channels={session.channels} />
         ) : card.proposed || card.translation ? (
           <Reach card={card} />

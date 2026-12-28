@@ -146,20 +146,24 @@ func (s *Server) HandleReadLeftOut(c *echo.Context) error {
 		return c.JSON(http.StatusPaymentRequired, errInsufficientCredits)
 	}
 
-	job := s.extractionJob(ctx, proj, id.New())
-	job.ConnectorID = req.ConnectorID
-	queued, err := left.QueueLeftOut(ctx, job, req.Files)
+	queued, err := s.queueLeftOut(ctx, left, proj, req.ConnectorID, req.Files)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	out := readLeftOutResponse{}
+	return c.JSON(http.StatusAccepted, readLeftOutResponse{Files: queued, FilesNotRead: s.filesLeftOut(ctx, cfg)})
+}
+
+// queueLeftOut queues the reading of up to files of the files a connector's
+// syncs left out, and returns how many.
+func (s *Server) queueLeftOut(ctx context.Context, left jobs.LeftOutExtractionStore, proj *store.Project, connectorID string, files int) (int, error) {
+	job := s.extractionJob(ctx, proj, id.New())
+	job.ConnectorID = connectorID
+	queued, err := left.QueueLeftOut(ctx, job, files)
 	for _, j := range queued {
 		if err := s.ExtractionQueue.Enqueue(ctx, j.ID); err != nil {
 			// The sweeper queues a job again that no worker received.
 			slog.WarnContext(ctx, "extraction jobs: a file left out could not be enqueued", "job", j.ID, "error", err)
 		}
-		out.Files++
 	}
-	out.FilesNotRead = s.filesLeftOut(ctx, cfg)
-	return c.JSON(http.StatusAccepted, out)
+	return len(queued), err
 }

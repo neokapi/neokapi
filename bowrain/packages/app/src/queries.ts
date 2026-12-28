@@ -191,6 +191,27 @@ export const convergenceEstimateQueryOptions = (
     staleTime: 5_000,
   });
 
+/** How many files of a project's first import wait until a person starts their translation. */
+export const firstImportQueryOptions = (
+  api: ApiAdapter,
+  workspaceSlug: string,
+  projectId: string,
+) =>
+  queryOptions({
+    queryKey: ["first-import", workspaceSlug, projectId],
+    queryFn: () => api.getFirstImport(workspaceSlug, projectId),
+    staleTime: 5_000,
+  });
+
+/** What the server sells. A server without billing answers with an error, which stays. */
+export const billingPlansQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
+  queryOptions({
+    queryKey: ["billing-plans", workspaceSlug],
+    queryFn: () => api.billingGetPlans(workspaceSlug),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
 /**
  * The caller's notifications and how many are unread. The server keeps one list
  * per person, over every workspace they are in.

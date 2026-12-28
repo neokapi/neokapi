@@ -1830,6 +1830,25 @@ export interface StoppedDrafting {
   may_try_again?: boolean;
   /** The caller may correct or approve the source text. */
   may_approve?: boolean;
+  /** The files of a first import that wait for their translation into `languages` languages. */
+  files?: number;
+  languages?: number;
+  /** The caller may start the translation of a first import. */
+  may_translate?: boolean;
+}
+
+/** The files of a project's first import that wait until a person starts their translation. */
+export interface FirstImport {
+  files: number;
+  /** The files that are read for names and terms with it. */
+  files_to_read: number;
+}
+
+/** What starting the translation of a first import did. `run` is the run that takes the files. */
+export interface FirstImportStarted {
+  run?: ConvergenceRun;
+  files: number;
+  files_read: number;
 }
 
 /** The source-first readiness split of a convergence estimate. */
@@ -2526,6 +2545,11 @@ export interface ConnectorSyncStatus {
    * starts it; absent when there are none.
    */
   filesNotRead?: number;
+  /**
+   * Files of its first import that are not translated until a person starts it;
+   * absent when there are none.
+   */
+  filesNotTranslated?: number;
 }
 
 /**

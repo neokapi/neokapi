@@ -85,7 +85,7 @@ type account struct {
 	store   *recordingStore
 	handler *WebhookHandler
 	tracker *funnelTracker
-	mails   *mockSender
+	mails   *sentEmails
 }
 
 func newAccount(t *testing.T, stored Subscription) *account {
@@ -93,11 +93,11 @@ func newAccount(t *testing.T, stored Subscription) *account {
 	srv := stripetest.New()
 	t.Cleanup(srv.Close)
 	srv.Create("customers", stripetest.Object{"id": "cus_1"})
-	a := &account{Server: srv, store: storedOn(stored), tracker: &funnelTracker{}, mails: &mockSender{}}
+	a := &account{Server: srv, store: storedOn(stored), tracker: &funnelTracker{}, mails: &sentEmails{}}
 	a.handler = NewWebhookHandler(a.store, "whsec_test")
 	a.handler.SetSubscriptionReader(NewStripeClient("sk_test_1", WithStripeAPI(srv.URL)))
 	a.handler.SetEventTracker(a.tracker)
-	a.handler.SetNotifier(&BillingNotifier{Sender: a.mails})
+	a.handler.SetNotifier(notifierOf(a.mails))
 	return a
 }
 
@@ -224,7 +224,7 @@ func TestWebhook_FirstPaymentNotComplete(t *testing.T) {
 		)
 
 		assert.Len(t, a.store.upsertedSubs, 1, "%s: the trial stays", status)
-		assert.Empty(t, a.mails.calls, "%s: the declined payment was on the owner's screen", status)
+		assert.Empty(t, a.mails.sent, "%s: the declined payment was on the owner's screen", status)
 	}
 }
 
@@ -269,7 +269,7 @@ func TestWebhook_FailedPayment(t *testing.T) {
 
 		assert.Equal(t, status, a.store.current().Status)
 		assert.Equal(t, PlanTeam, a.store.current().Plan)
-		assert.Len(t, a.mails.calls, mails, status)
+		assert.Len(t, a.mails.sent, mails, status)
 	}
 }
 

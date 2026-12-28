@@ -4519,6 +4519,24 @@ export class ConvergeLocaleResult {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Produced counts the new translations the run wrote to the locale's files.
+             * One that was in a file with the same wording before is not counted.
+             * @member
+             * @type {number | undefined}
+             */
+            this["produced"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Kept counts the drafts the run newly kept in the workspace home for
+             * review, for a locale that does not ship and has no file yet.
+             * @member
+             * @type {number | undefined}
+             */
+            this["kept"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Materialized counts the target files written for this locale by the
              * post-loop materialize step (defaults.materialize: on-converge, or
              * --materialize). Only shippable locales materialize; a parked locale
@@ -4563,7 +4581,7 @@ export class ConvergeLocaleResult {
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType106;
         const $$createField11_0 = $$createType0;
-        const $$createField17_0 = $$createType108;
+        const $$createField19_0 = $$createType108;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
@@ -4572,7 +4590,7 @@ export class ConvergeLocaleResult {
             $$parsedSource["unpaired_files"] = $$createField11_0($$parsedSource["unpaired_files"]);
         }
         if ("unstamped_drafts" in $$parsedSource) {
-            $$parsedSource["unstamped_drafts"] = $$createField17_0($$parsedSource["unstamped_drafts"]);
+            $$parsedSource["unstamped_drafts"] = $$createField19_0($$parsedSource["unstamped_drafts"]);
         }
         return new ConvergeLocaleResult(/** @type {Partial<ConvergeLocaleResult>} */($$parsedSource));
     }
@@ -4633,8 +4651,8 @@ export class ConvergeOutput {
         if (/** @type {any} */(false)) {
             /**
              * WaitingForReview counts the drafts the run holds for review in locales
-             * short of their ship gate. They are not written to the project, so
-             * Produced leaves them out.
+             * short of their ship gate, without the translations a person approved.
+             * They are not written to the project, so Produced leaves them out.
              * @member
              * @type {number | undefined}
              */
@@ -5908,8 +5926,8 @@ export class ServerStream {
         if (/** @type {any} */(false)) {
             /**
              * HoldReason is why a held stream holds work: ai_unavailable,
-             * needs_credits, quota_exceeded, provider_quota, needs_ai_key, read_only
-             * or source_not_ready.
+             * needs_credits, quota_exceeded, provider_quota, needs_ai_key, read_only,
+             * source_not_ready or first_import.
              * @member
              * @type {string | undefined}
              */
@@ -6273,9 +6291,10 @@ export class UpPlanProviderGroup {
  * translation with a rough token estimate.
  * 
  * The three work axes partition the scope's work, so MissingTarget + Stale +
- * Unanswered always equals MemoryExact + Drafts + AIRemaining + OutOfReach:
- * every unit the plan counts is recycled, served from a stored draft, drafted,
- * or beyond what the configured flow can do. A unit that is none of the four is
+ * Unanswered always equals MemoryExact + Drafts + AIRemaining + OutOfReach +
+ * Held: every unit the plan counts is recycled, served from a stored draft,
+ * drafted, beyond what the configured flow can do, or ready in a language that
+ * waits for a person. A unit that is none of the five is
  * not work: it holds a target, no decision of its has moved, and the corpus
  * answers its source, so the pass fills it from the project's own record at no
  * cost.
@@ -6424,6 +6443,36 @@ export class UpPlanScope {
              * @type {number | undefined}
              */
             this["out_of_reach"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Held is the count of counted units whose translation is ready, as an
+             * exact content-memory match or a stored draft, in a language whose files
+             * the next run does not write because it waits for a person
+             * (waitsForPerson). A run changes nothing for them, so they are counted here
+             * and not under MemoryExact or Drafts.
+             * @member
+             * @type {number | undefined}
+             */
+            this["held"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * HeldUnlisted is how many of Held the review list leaves out: their
+             * language file exists, and the workspace home keeps no draft of it.
+             * @member
+             * @type {number | undefined}
+             */
+            this["held_unlisted"] = undefined;
+        }
+        if (!("to_translate" in $$source)) {
+            /**
+             * ToTranslate is the count of units the next run works on: the counted
+             * units without Held. Every surface that offers a run states this number.
+             * @member
+             * @type {number}
+             */
+            this["to_translate"] = 0;
         }
         if (/** @type {any} */(false)) {
             /**

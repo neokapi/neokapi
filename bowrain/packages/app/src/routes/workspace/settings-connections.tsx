@@ -17,6 +17,7 @@ import { projectQueryOptions } from "../../queries";
 import { useProjectScope } from "../project-scope";
 import { AIProviders } from "./ai-providers";
 import { ProjectChoices } from "./choose-project";
+import { FilesNotTranslated } from "./first-import";
 import {
   SettingsLink,
   SettingsPage,
@@ -70,6 +71,9 @@ export function ProjectConnectionsRoute() {
       actions={<WorkspaceSettingsButton />}
       workspaceSlug={activeWorkspace.slug}
       projectId={project.id}
+      firstImport={(of) => (
+        <FilesNotTranslated ws={activeWorkspace.slug} role={activeWorkspace.role} {...of} />
+      )}
     />
   );
 }
