@@ -247,6 +247,15 @@ var Migrations = []storage.Migration{
 			END $$;
 		`,
 	},
+	{
+		Version:     12,
+		Description: "the seats from the next period on",
+		SQL: `
+			-- Fewer seats start at the end of the paid period. The number is here from
+			-- the moment the owner chooses it, and 0 without a planned change.
+			ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS planned_seats INTEGER NOT NULL DEFAULT 0;
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -285,11 +294,11 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 	var plan, status string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
-		        plan, status, seat_count, current_period_start, current_period_end,
+		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
 		        cancel_at, trial_ends_at, created_at, updated_at
 		 FROM subscriptions WHERE workspace_id = $1`, workspaceID).
 		Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
-			&plan, &status, &sub.SeatCount, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
+			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
 			&sub.CancelAt, &sub.TrialEndsAt, &sub.CreatedAt, &sub.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("get subscription: %w", err)
@@ -313,14 +322,15 @@ func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscripti
 		`INSERT INTO subscriptions
 			(id, workspace_id, stripe_customer_id, stripe_subscription_id,
 			 plan, status, seat_count, current_period_start, current_period_end,
-			 cancel_at, trial_ends_at, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+			 cancel_at, trial_ends_at, created_at, updated_at, planned_seats)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		 ON CONFLICT (workspace_id) DO UPDATE SET
 			stripe_customer_id = EXCLUDED.stripe_customer_id,
 			stripe_subscription_id = EXCLUDED.stripe_subscription_id,
 			plan = EXCLUDED.plan,
 			status = EXCLUDED.status,
 			seat_count = EXCLUDED.seat_count,
+			planned_seats = EXCLUDED.planned_seats,
 			current_period_start = EXCLUDED.current_period_start,
 			current_period_end = EXCLUDED.current_period_end,
 			cancel_at = EXCLUDED.cancel_at,
@@ -329,7 +339,7 @@ func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscripti
 		sub.ID, sub.WorkspaceID, sub.StripeCustomerID, sub.StripeSubscriptionID,
 		string(sub.Plan), sub.Status, sub.SeatCount,
 		sub.CurrentPeriodStart, sub.CurrentPeriodEnd,
-		sub.CancelAt, sub.TrialEndsAt, sub.CreatedAt, sub.UpdatedAt)
+		sub.CancelAt, sub.TrialEndsAt, sub.CreatedAt, sub.UpdatedAt, sub.PlannedSeats)
 	if err != nil {
 		return fmt.Errorf("upsert subscription: %w", err)
 	}
@@ -350,6 +360,17 @@ func (s *PgBillingStore) SetStripeCustomer(ctx context.Context, workspaceID, cus
 		id.New(), workspaceID, customerID, string(PlanFree), time.Time{}, time.Now().UTC())
 	if err != nil {
 		return fmt.Errorf("set stripe customer: %w", err)
+	}
+	return nil
+}
+
+// SetPlannedSeats implements BillingStore.
+func (s *PgBillingStore) SetPlannedSeats(ctx context.Context, workspaceID string, seats int) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE subscriptions SET planned_seats = $2, updated_at = $3 WHERE workspace_id = $1`,
+		workspaceID, seats, time.Now().UTC())
+	if err != nil {
+		return fmt.Errorf("set planned seats: %w", err)
 	}
 	return nil
 }
@@ -459,7 +480,7 @@ func (s *PgBillingStore) ExpireTrials(ctx context.Context, now time.Time, limit 
 func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset int) ([]*Subscription, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
-		        plan, status, seat_count, current_period_start, current_period_end,
+		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
 		        cancel_at, trial_ends_at, created_at, updated_at
 		 FROM subscriptions ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
@@ -472,7 +493,7 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 		var sub Subscription
 		var plan, status string
 		if err := rows.Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
-			&plan, &status, &sub.SeatCount, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
+			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
 			&sub.CancelAt, &sub.TrialEndsAt, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan subscription: %w", err)
 		}

@@ -90,6 +90,17 @@ describe("parseAppError(ApiError) — the central code → copy map", () => {
     expect(parsed.hint).toMatch(/add a seat on the Billing page/);
   });
 
+  it("editor_seats_planned has the planned seats and how to undo the change", () => {
+    const parsed = parseAppError(
+      apiErrorFromResponse(
+        403,
+        '{"current":3,"error":"editor_seats_planned","paid":4,"planned":2}',
+      ),
+    );
+    expect(parsed.title).toBe("A change to 2 editor seats is planned, and this change needs 3");
+    expect(parsed.hint).toMatch(/select Undo change on the Billing page/);
+  });
+
   it("only_owner_edits explains a right that the plan suspends", () => {
     const parsed = parseAppError(apiErrorFromResponse(403, '{"error":"only_owner_edits"}'));
     expect(parsed.title).toBe("On this plan, only the owner changes the voice and the terms");

@@ -132,6 +132,12 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
       "The owner can add a seat on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
     ),
   }),
+  editor_seats_planned: (obj) => ({
+    title: plannedSeatsTitle(obj),
+    hint: t(
+      "The owner can select Undo change on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
+    ),
+  }),
   only_owner_edits: () => ({
     title: t("On this plan, only the owner changes the voice and the terms"),
     hint: t("The Team plan has a seat for each editor."),
@@ -209,6 +215,15 @@ function editorSeatsTitle(obj: Record<string, unknown>): string {
   if (!counts) return t("This workspace has no free editor seat");
   return t(
     "{limit, plural, one {This workspace pays for # editor seat, and this change needs {current}} other {This workspace pays for # editor seats, and this change needs {current}}}",
+    counts,
+  );
+}
+
+function plannedSeatsTitle(obj: Record<string, unknown>): string {
+  const counts = limitCounts({ limit: obj.planned, current: obj.current });
+  if (!counts) return t("This workspace has no free editor seat");
+  return t(
+    "{limit, plural, one {A change to # editor seat is planned, and this change needs {current}} other {A change to # editor seats is planned, and this change needs {current}}}",
     counts,
   );
 }

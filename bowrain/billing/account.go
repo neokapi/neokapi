@@ -284,7 +284,7 @@ func (c *StripeClient) scheduledChange(ctx context.Context, schedule *stripe.Sub
 	if err != nil {
 		return nil, err
 	}
-	change := &PlannedChange{Plan: price.Plan, Seats: max(int(phase.Items[0].Quantity), 1), At: time.Unix(phase.StartDate, 0).UTC()}
+	change := &PlannedChange{Plan: price.Plan, Seats: now.PlannedSeats, At: time.Unix(phase.StartDate, 0).UTC()}
 	change.Amount = price.Amount * int64(change.Seats)
 	if change.Plan == "" {
 		change.Plan = now.Plan

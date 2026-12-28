@@ -1275,6 +1275,7 @@ subscriptions.current_period_end timestamp with time zone NULL
 subscriptions.current_period_start timestamp with time zone NULL
 subscriptions.id text NOT NULL
 subscriptions.plan text NOT NULL DEFAULT 'free'::text
+subscriptions.planned_seats integer NOT NULL DEFAULT 0
 subscriptions.seat_count integer NOT NULL DEFAULT 1
 subscriptions.status text NOT NULL DEFAULT 'active'::text
 subscriptions.stripe_customer_id text NULL DEFAULT ''::text

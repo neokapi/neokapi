@@ -21,6 +21,10 @@ type BillingStore interface {
 	// rest of its subscription as it is.
 	SetStripeCustomer(ctx context.Context, workspaceID, customerID string) error
 
+	// SetPlannedSeats stores the number of seats from the next period on, or 0
+	// when no change is planned, and leaves the rest of the subscription as it is.
+	SetPlannedSeats(ctx context.Context, workspaceID string, seats int) error
+
 	// LockBilling locks the workspace's subscription against another change, in
 	// this instance of the server and in the others, and returns the unlock. A
 	// change that reads the subscription and then writes it, or that makes a

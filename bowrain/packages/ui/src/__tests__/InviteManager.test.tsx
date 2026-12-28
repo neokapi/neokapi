@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { EditorSeats } from "@neokapi/bowrain-client";
@@ -74,6 +74,16 @@ describe("the price of an invitation", () => {
       "Takes an editor seat. 2 of 3 are free",
     ],
     [
+      "when fewer seats are planned, and one of them is free",
+      editorSeats(1, { paidSeats: 4, plannedSeats: 2 }),
+      "Takes an editor seat. 1 of 2 are free",
+    ],
+    [
+      "when fewer seats are planned, and all of them are taken",
+      editorSeats(2, { paidSeats: 4, plannedSeats: 2 }),
+      "Not possible while a change to 2 seats is planned",
+    ],
+    [
       "on Free",
       editorSeats(1, { limit: 1 }),
       "Needs the Team plan, $20 a month for each editor plus VAT",
@@ -100,6 +110,24 @@ describe("the price of an invitation", () => {
     await options();
     await userEvent.click(screen.getByRole("option", { name: /^Admin/ }));
     expect(await screen.findByTestId("seat-note")).toHaveTextContent("The workspace owner adds it");
+  });
+
+  it("leads to the undo of a planned change", async () => {
+    const seats = editorSeats(2, { paidSeats: 4, plannedSeats: 2 });
+    const onOpenBilling = vi.fn();
+    await openDialog(true, seats, onOpenBilling);
+    await options();
+    await userEvent.click(screen.getByRole("option", { name: /^Admin/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open Billing" }));
+    expect(onOpenBilling).toHaveBeenCalledOnce();
+    cleanup();
+
+    await openDialog(true, seats);
+    await options();
+    await userEvent.click(screen.getByRole("option", { name: /^Admin/ }));
+    expect(await screen.findByTestId("seat-note")).toHaveTextContent(
+      "The workspace owner can undo that change under Billing.",
+    );
   });
 
   it("is not shown on a server without billing", async () => {

@@ -54,6 +54,11 @@
       "identity": "5a1f2d390152342ab2b734adbddd3b0f",
       "names": ["one trial for an account"]
     },
+    "12": {
+      "description": "the seats from the next period on",
+      "identity": "7fa53d95f1c2ebff09fb6084b0ea030f",
+      "names": ["the seats from the next period on"]
+    },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",

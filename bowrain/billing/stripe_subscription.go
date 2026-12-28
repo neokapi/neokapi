@@ -34,6 +34,8 @@ type StripeSubscription struct {
 	// ScheduleID is the subscription schedule with a change for the end of the
 	// period, if there is one.
 	ScheduleID string
+	// PlannedSeats is the number of seats of that change, and 0 without one.
+	PlannedSeats int
 	// LatestInvoiceID is the invoice of the last payment or change.
 	LatestInvoiceID string
 }
@@ -78,7 +80,7 @@ func (s StripeSubscription) GivesPlan() bool {
 func (s StripeSubscription) IsRecordedIn(sub *Subscription) bool {
 	want := recordOf(sub.WorkspaceID, s)
 	return want.StripeSubscriptionID == sub.StripeSubscriptionID && want.Plan == sub.Plan &&
-		want.Status == sub.Status && want.SeatCount == sub.SeatCount &&
+		want.Status == sub.Status && want.SeatCount == sub.SeatCount && want.PlannedSeats == sub.PlannedSeats &&
 		want.CurrentPeriodEnd.Equal(sub.CurrentPeriodEnd) &&
 		(want.CancelAt == nil) == (sub.CancelAt == nil) &&
 		(want.CancelAt == nil || want.CancelAt.Equal(*sub.CancelAt))
@@ -106,6 +108,9 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 	}
 	if sub.Schedule != nil {
 		s.ScheduleID = sub.Schedule.ID
+		if phase := nextPhase(sub.Schedule); phase != nil {
+			s.PlannedSeats = max(int(phase.Items[0].Quantity), 1)
+		}
 	}
 	if sub.Items != nil && len(sub.Items.Data) > 0 {
 		item := sub.Items.Data[0]
@@ -135,7 +140,9 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 
 // Subscription returns the subscription with this id as Stripe has it now.
 func (c *StripeClient) Subscription(ctx context.Context, id string) (StripeSubscription, error) {
-	sub, err := c.sc.V1Subscriptions.Retrieve(ctx, id, nil)
+	params := &stripe.SubscriptionRetrieveParams{}
+	params.AddExpand("schedule")
+	sub, err := c.sc.V1Subscriptions.Retrieve(ctx, id, params)
 	if missingInStripe(err) {
 		return StripeSubscription{}, ErrNoStripeSubscription
 	}
@@ -151,6 +158,7 @@ func (c *StripeClient) UnfinishedSubscriptions(ctx context.Context, customerID s
 	// Without a status Stripe returns every subscription that is not canceled.
 	params := &stripe.SubscriptionListParams{Customer: stripe.String(customerID)}
 	params.Limit = stripe.Int64(100)
+	params.AddExpand("data.schedule")
 	var subs []StripeSubscription
 	for sub, err := range c.sc.V1Subscriptions.List(ctx, params).All(ctx) {
 		if noCustomerInStripe(err) {

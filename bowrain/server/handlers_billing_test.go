@@ -68,6 +68,10 @@ func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.
 	m.upsertedSub = sub
 	return true, nil
 }
+func (m *mockBillingStore) SetPlannedSeats(_ context.Context, _ string, seats int) error {
+	m.sub.PlannedSeats = seats
+	return nil
+}
 func (m *mockBillingStore) SetStripeCustomer(_ context.Context, _, customerID string) error {
 	m.stripeCustomer = customerID
 	return nil

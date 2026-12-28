@@ -79,6 +79,11 @@ export interface EditorSeats {
   limit?: number;
   /** The seats the workspace pays for. Absent for one that pays for none, such as in a trial. */
   paidSeats?: number;
+  /**
+   * The smaller number of seats from the next period on. Absent when no such change
+   * is planned. A new editor needs a seat in it already.
+   */
+  plannedSeats?: number;
   /** The workspace is in the trial, in which a seat costs nothing. */
   trial: boolean;
   /** The workspace roles that make a person an editor. */
@@ -103,6 +108,7 @@ export interface ServerEditorSeats {
   }[];
   limit: number;
   paid_seats?: number | null;
+  planned_seats?: number | null;
   trial?: boolean;
   roles?: string[];
 }
@@ -122,6 +128,7 @@ export function editorSeatsFromServer(body: ServerEditorSeats): EditorSeats {
     })),
     limit: body.limit < 0 ? undefined : body.limit,
     paidSeats: body.paid_seats ?? undefined,
+    plannedSeats: body.planned_seats ?? undefined,
     trial: body.trial ?? false,
     roles: body.roles ?? [],
   };

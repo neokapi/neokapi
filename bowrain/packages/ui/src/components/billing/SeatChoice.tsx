@@ -1,6 +1,6 @@
 import { t } from "@neokapi/i18n-react/runtime";
 import { Button, SelectItem } from "@neokapi/ui-primitives";
-import { needsSeat, seatCost, type SeatPrice } from "./seatPrice";
+import { needsSeat, seatCost, waitsForUndo, type SeatPrice } from "./seatPrice";
 
 /** A role in a list of roles, with what it costs. */
 export function RoleItem({ value, label, cost }: { value: string; label: string; cost?: string }) {
@@ -35,7 +35,13 @@ export function SeatNote({ known, userId, onOpenBilling }: SeatNoteProps) {
           {t("Open Billing")}
         </Button>
       )}
-      {missing && !onOpenBilling && <p>{t("The workspace owner adds it under Billing.")}</p>}
+      {missing && !onOpenBilling && (
+        <p>
+          {waitsForUndo(known)
+            ? t("The workspace owner can undo that change under Billing.")
+            : t("The workspace owner adds it under Billing.")}
+        </p>
+      )}
     </div>
   );
 }

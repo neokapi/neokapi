@@ -100,3 +100,30 @@ func TestPlatformMetrics_Revenue(t *testing.T) {
 	require.NoError(t, err)
 	assert.InDelta(t, 160.0, metrics.MRR, 0.001)
 }
+
+// A subscription from before the planned number of seats has none, until the next
+// update from Stripe.
+func TestMigration_PlannedSeats(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	ctx := t.Context()
+	before := slices.DeleteFunc(slices.Clone(Migrations), func(m storage.Migration) bool { return m.Version >= 12 })
+	require.NoError(t, storage.MigratePostgresNS(db, "billing_schema_migrations", before))
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO subscriptions (id, workspace_id, stripe_subscription_id, plan, status, seat_count, current_period_start, current_period_end)
+			VALUES ('1', 'acme', 'sub_1', 'team', 'active', 4, NOW(), NOW())`)
+	require.NoError(t, err)
+
+	store, err := NewPgBillingStore(db)
+	require.NoError(t, err)
+	sub, err := store.GetSubscription(ctx, "acme")
+	require.NoError(t, err)
+	assert.Equal(t, 4, sub.SeatCount)
+	assert.Zero(t, sub.PlannedSeats)
+
+	require.NoError(t, store.SetPlannedSeats(ctx, "acme", 2))
+	listed, err := store.ListSubscriptions(ctx, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, 4, listed[0].SeatCount)
+	assert.Equal(t, 2, listed[0].PlannedSeats)
+}

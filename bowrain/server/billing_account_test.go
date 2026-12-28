@@ -424,6 +424,87 @@ func TestBillingAccount_SeatsForEachEditor(t *testing.T) {
 	assert.Equal(t, 3, w.account(t).Subscription.Scheduled.Seats)
 }
 
+// editor adds a person to the workspace as an administrator.
+func (w *stripeWorkspace) editor(t *testing.T, name string) *httptest.ResponseRecorder {
+	t.Helper()
+	u := &platauth.User{Email: name + "@fernwell.test", Name: name}
+	require.NoError(t, w.AuthStore.CreateUser(t.Context(), u))
+	return membersRequest(t, w.Server, http.MethodPost, "/api/v1/"+w.slug+"/members", w.token, map[string]any{"user_id": u.ID, "role": "admin"})
+}
+
+// Fewer seats start at the end of the paid period. From the moment the owner
+// chooses them, a new editor needs a seat in the smaller number.
+func TestBillingAccount_PlannedSeatsCountForNewEditors(t *testing.T) {
+	w := newStripeWorkspace(t)
+	sub := w.buy(t, "team", 4, stripetest.CardWorks)
+	require.Equal(t, http.StatusCreated, w.editor(t, "ada").Code)
+
+	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 2)))
+	assert.Equal(t, 4, w.subscription(t).SeatCount)
+	assert.Equal(t, 2, w.subscription(t).PlannedSeats)
+	w.rejected(t, w.editor(t, "tove"), http.StatusForbidden, codeEditorSeatsPlanned)
+
+	// Stripe refuses another change, and the planned one stays.
+	w.rejected(t, w.call(t, http.MethodPost, "change", `{"plan":"team","seats":3}`), http.StatusConflict, "another change is planned")
+	assert.Equal(t, 2, w.subscription(t).PlannedSeats)
+
+	read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "keep", ""))
+	assert.Zero(t, w.subscription(t).PlannedSeats)
+	require.Equal(t, http.StatusCreated, w.editor(t, "jonas").Code)
+
+	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 3)))
+	require.Equal(t, 3, w.subscription(t).PlannedSeats)
+	w.stripe.Renew(sub, stripetest.CardWorks)
+	w.event(t, "evt_renewal", "customer.subscription.updated", w.stripe.Get(sub))
+	assert.Equal(t, 3, w.subscription(t).SeatCount)
+	assert.Zero(t, w.subscription(t).PlannedSeats, "the change has started")
+}
+
+// A change that Stripe does not make leaves no planned number of seats.
+func TestBillingAccount_PlannedSeatsAfterARefusedChange(t *testing.T) {
+	w := newStripeWorkspace(t)
+	w.buy(t, "team", 4, stripetest.CardWorks)
+	read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "cancel", ""))
+	w.rejected(t, w.call(t, http.MethodPost, "change", `{"plan":"team","seats":2}`), http.StatusConflict, "is cancelled")
+	assert.Zero(t, w.subscription(t).PlannedSeats)
+}
+
+// The page updates a record without the planned number, such as one from before
+// the server stored it.
+func TestBillingAccount_StoresAPlannedChangeOfStripe(t *testing.T) {
+	w := newStripeWorkspace(t)
+	w.buy(t, "team", 4, stripetest.CardWorks)
+	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 2)))
+	require.NoError(t, w.BillingStore.SetPlannedSeats(t.Context(), w.id, 0))
+	w.account(t)
+	assert.Equal(t, 2, w.subscription(t).PlannedSeats)
+}
+
+// Fewer seats and a new editor at the same time: one of the two is refused.
+func TestBillingAccount_FewerSeatsAndANewEditorAtOnce(t *testing.T) {
+	for range 5 {
+		w := newStripeWorkspace(t)
+		w.buy(t, "team", 2, stripetest.CardWorks)
+		var fewer, editor *httptest.ResponseRecorder
+		var wg sync.WaitGroup
+		wg.Go(func() { fewer = w.call(t, http.MethodPost, "change", `{"plan":"team","seats":1}`) })
+		wg.Go(func() { editor = w.editor(t, "ada") })
+		wg.Wait()
+
+		editors, err := w.editorsOf(t.Context(), w.id)
+		require.NoError(t, err)
+		seats := w.subscription(t)
+		if editor.Code == http.StatusCreated {
+			assert.Zero(t, seats.PlannedSeats, fewer.Body.String())
+			assert.Len(t, editors, 2)
+		} else {
+			assert.Equal(t, 1, seats.PlannedSeats, editor.Body.String())
+			assert.Equal(t, http.StatusOK, fewer.Code, fewer.Body.String())
+			assert.Len(t, editors, 1)
+		}
+	}
+}
+
 func TestBillingAccount_CancelAndKeep(t *testing.T) {
 	w := newStripeWorkspace(t)
 	sub := w.buy(t, "team", 3, stripetest.CardWorks)
@@ -435,6 +516,7 @@ func TestBillingAccount_CancelAndKeep(t *testing.T) {
 	assert.True(t, account.Subscription.PeriodEnd.Equal(*account.Subscription.CancelAt))
 	assert.Nil(t, account.Subscription.NextPayment)
 	assert.Nil(t, account.Subscription.Scheduled, "a planned change ends with the plan")
+	assert.Zero(t, w.subscription(t).PlannedSeats)
 	assert.Equal(t, billing.PlanTeam, w.subscription(t).Plan)
 	assert.NotNil(t, w.subscription(t).CancelAt)
 	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team","seats":4}`), http.StatusConflict, "is cancelled")
