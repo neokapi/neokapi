@@ -2040,7 +2040,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 	var result batchResult
 	if err := decodeFirstJSON(resp.Content, &result); err != nil {
 		if t.run.unreadable.CompareAndSwap(false, true) {
-			slog.WarnContext(ctx, "a reply for several texts was not JSON, so each of them is translated on its own; `batching: single` avoids such requests", "error", err)
+			slog.WarnContext(ctx, "a reply for several blocks was not JSON, so each of them is translated on its own; `batching: single` avoids such requests", "error", err)
 		}
 		result = batchResult{}
 	}

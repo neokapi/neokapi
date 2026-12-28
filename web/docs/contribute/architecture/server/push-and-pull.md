@@ -581,7 +581,7 @@ A decision is made once. A checkout that has no record of the document a
 decision was made in, such as a fresh clone, can file it under another text with
 the same words and translation, where equal texts were added or removed. The
 server finds the units that have the decision by the time it was made. It takes
-an approval on no more texts than had it, and no such copy in place of another
+an approval on no more blocks than had it, and no such copy in place of another
 verdict. It rejects the rest with `RefusedRepeatedVerdict` and lists each unit,
 with the verdict it has there. The text itself lands. The checkout then leaves
 its copy out or takes the server's verdict. A rejection that arrives on one more

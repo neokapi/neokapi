@@ -261,7 +261,7 @@ made from:
   block without a record is paired by its position.
 
 **A guessed pair never enters the content memory.** Where the source has more or
-fewer texts than the translated file and no record shows which translation
+fewer blocks than the translated file and no record shows which translation
 belongs to which text, the pair by position is good enough to show. The content
 memory does not store it, and the run reports how many pairs it left out.
 

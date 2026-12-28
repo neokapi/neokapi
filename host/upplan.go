@@ -215,7 +215,7 @@ type UpPlanOutput struct {
 const upPlanNote = "Content-memory leverage counts exact-hash hits only. " + upPlanTokens
 
 // upPlanTokens states what the token estimate counts.
-const upPlanTokens = "The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason."
+const upPlanTokens = "The token estimate is approximate. It counts the instructions, the voice, the blocks and the translations of the AI requests. It leaves out the tokens a model uses to reason."
 
 // upPlanSubscriptionNote replaces the metered-cost framing when the resolved
 // provider bills a personal subscription instead of per-token API usage.

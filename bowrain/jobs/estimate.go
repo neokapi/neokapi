@@ -94,7 +94,7 @@ type EstimateTotals struct {
 
 // estimateNote is the estimation-method disclosure carried in the estimate. It
 // mirrors the CLI plan note so both surfaces describe the same basis.
-const estimateNote = "Source readiness is evaluated against defaults.translate_after; only the ready source is estimated for translation. Content-memory leverage counts exact matches and cosmetic edits of an approved source; the token estimate is about what the AI requests for the remainder bill: the instructions, the texts and their translations. It leaves out reasoning tokens, which some models bill too. No AI provider is called and no run is started."
+const estimateNote = "Source readiness is evaluated against defaults.translate_after; only the ready source is estimated for translation. Content-memory leverage counts exact matches and cosmetic edits of an approved source; the token estimate is about what the AI requests for the remainder bill: the instructions, the blocks and their translations. It leaves out reasoning tokens, which some models bill too. No AI provider is called and no run is started."
 
 // EstimateConvergence computes the side-effect-free pre-flight estimate for a
 // run of one stream of a project ("" is main), the stream a run started from

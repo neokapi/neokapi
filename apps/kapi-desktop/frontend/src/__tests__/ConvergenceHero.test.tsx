@@ -40,7 +40,7 @@ const driftedPlan: ConvergePlan = {
       to_translate: 21,
       token_estimate: 960,
     },
-    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
+    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the blocks and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
   },
   changedFiles: 0,
   removedFiles: 0,
@@ -78,7 +78,7 @@ const convergedPlan: ConvergePlan = {
       to_translate: 0,
       token_estimate: 0,
     },
-    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
+    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the blocks and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
   },
   changedFiles: 0,
   removedFiles: 0,
@@ -513,7 +513,7 @@ describe("ConvergePlanDialog subscription wording", () => {
       ...driftedPlan.plan,
       provider: "claude-code",
       subscription: true,
-      note: "AI work runs on your Claude subscription, so the tokens show the size of the work and are not billed one by one. Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
+      note: "AI work runs on your Claude subscription, so the tokens show the size of the work and are not billed one by one. Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the blocks and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
     },
   };
 

@@ -55,7 +55,7 @@ const DOCS = ["web/docs", "bowrain/web/docs/docs", "README.md", "bowrain/README.
 // placeholder that is an element of its own is absent from the words kapi
 // checks, and leaves two spaces, or one at the start.
 const KIND = "\\s(?:(?:changed|checked|new|open|other|source)\\s)?";
-const COUNTED = "many|number of|numbers of|several|hundreds of|thousands of|two|three|four|five|six|seven|eight|nine|ten";
+const COUNTED = "more|fewer|many|number of|numbers of|several|hundreds of|thousands of|two|three|four|five|six|seven|eight|nine|ten";
 const COUNTS_TEXTS = [
   `(?i)[#}0-9]${KIND}texts\\b`,
   `(?i)(?:#|, number\\}|\\b1)${KIND}text\\b`,

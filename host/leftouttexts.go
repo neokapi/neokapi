@@ -49,7 +49,7 @@ func leftOutLines(tools ...tool.Tool) []string {
 	}
 	for i, h := range held {
 		if i == maxLeftOutLines {
-			lines = append(lines, fmt.Sprintf("no draft for %d more texts, for the same reason", len(held)-i))
+			lines = append(lines, fmt.Sprintf("no draft for %d more blocks, for the same reason", len(held)-i))
 			break
 		}
 		lines = append(lines, "no draft for "+h.Error())
