@@ -547,7 +547,7 @@ export interface DetectedAIProvider {
   provider: string;
   label: string;
   model: string;
-  /** One-line card subtitle (e.g. "signed in on this Mac · uses your Claude subscription"). */
+  /** One-line card subtitle (e.g. "signed in on this computer · uses your Claude subscription"). */
   detail: string;
   /** Bills a personal subscription (claude-code) rather than metered API usage. */
   subscription: boolean;
