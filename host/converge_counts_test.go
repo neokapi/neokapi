@@ -28,6 +28,20 @@ func TestHeldDraftsCountsRecycledUnits(t *testing.T) {
 	assert.Equal(t, map[string]int{"nb": 10, "de": 8}, heldDrafts(cov, production))
 }
 
+// A translation that a person approved is recycled in each run and does not wait
+// for review. A locale with nothing else has no drafts to count.
+func TestHeldDraftsLeavesOutApprovedUnits(t *testing.T) {
+	cov := []LocaleCoverage{
+		{Locale: "nb", Total: 10, Shippable: false},
+		{Locale: "de", Total: 8, Shippable: false},
+	}
+	production := map[string]convergence.PassProduction{
+		"nb": {Done: 10, ViaMemory: 9, ViaAI: 1, Approved: 7},
+		"de": {Done: 8, ViaMemory: 8, Approved: 8},
+	}
+	assert.Equal(t, map[string]int{"nb": 3}, heldDrafts(cov, production))
+}
+
 // The summary refuses counts above a language's units: the written and the
 // held units are disjoint subsets of it.
 func TestCheckUnitCounts(t *testing.T) {
