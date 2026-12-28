@@ -645,27 +645,57 @@ describe("the drafting of a project", () => {
     expect(estimates(asked)).toEqual([read, count, read]);
   });
 
-  it("shows the older numbers where the server starts no count", async () => {
+  it("starts a count each time somebody asks", async () => {
+    const { asked } = open("/acme?project=p1", {
+      may: ["view_content", "translate"],
+      estimate: { ...estimate, stale: true, counted_at },
+    });
+    for (const times of [1, 2]) {
+      fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+      await waitFor(() => expect(asked.filter((request) => request === count)).toHaveLength(times));
+      expect(await screen.findByText("Counted 3 hours ago, changed since")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+  });
+
+  it("shows the older numbers and the reason where the server starts no count", async () => {
     const { asked } = open("/acme?project=p1", {
       may: ["view_content", "translate"],
       estimate: { ...estimate, stale: true },
       refuse: "The workspace is read-only.",
     });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
-    expect(await screen.findByText("Counted 3 hours ago, changed since")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/The workspace is read-only/)).toBeInTheDocument();
+    expect([...dialog.querySelectorAll("dl > div")][0]).toHaveTextContent(
+      "Texts to draftCounted 3 hours ago, changed since28",
+    );
     expect(estimates(asked)).toEqual([read, count]);
   });
 
-  it("shows an error when the count ended without numbers", async () => {
-    open("/acme?project=p1", {
+  it.each([
+    ["without numbers", nothingCounted, 0],
+    ["with older numbers", { ...estimate, stale: true }, 1],
+  ])("shows an error when a count fails %s, and counts again on request", async (_, old, lines) => {
+    const { asked } = open("/acme?project=p1", {
       may: ["view_content", "translate"],
-      estimate: [nothingCounted, { ...nothingCounted, counting: true }, nothingCounted],
+      estimate: [old, { ...old, counting: true }, old, { ...old, counting: true }, estimate],
     });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
-    expect(
-      await screen.findByText("What there is to draft could not be read", {}, { timeout: 4_000 }),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Being counted")).toBeNull();
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("The texts could not be counted", {}, { timeout: 4_000 });
+    expect(within(dialog).queryByText(/eing counted/)).toBeNull();
+    expect(within(dialog).queryAllByText("Counted 3 hours ago, changed since")).toHaveLength(lines);
+    expect(estimates(asked)).toEqual([read, count, read]);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(within(dialog).queryByRole("alert")).toBeNull());
+    await waitFor(() => expect(within(dialog).queryByRole("status")).toBeNull(), {
+      timeout: 4_000,
+    });
+    expect(within(dialog).getByText("28")).toBeInTheDocument();
+    expect(estimates(asked)).toEqual([read, count, read, count, read]);
   });
 
   it.each([
@@ -707,6 +737,7 @@ describe("the drafting of a project", () => {
     open("/acme?project=p1", {
       may: ["view_content", "translate"],
       estimate: {
+        counted_at,
         source: { total: 30, ready: 30, held: 0 },
         totals: { pending: 0, via_memory: 0, via_ai: 0, token_estimate: 0, needs_person: 3 },
       },

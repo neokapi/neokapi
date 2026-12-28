@@ -3722,18 +3722,39 @@ var Migrations = []storage.Migration{
 			-- with a constant default rewrites no rows.
 			ALTER TABLE annotations ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
 
-			-- A merge finds in this column what changed on the parent since
-			-- the branch. In a stream that has a branch, each row gets the
-			-- transaction of its row version: xmin is the lower half of the
-			-- id, and no row is as old as a whole turn of that half.
-			UPDATE annotations a SET written_xid = (
-				SELECT (CASE WHEN v.wrote > v.now THEN v.wrote - 4294967296 ELSE v.wrote END)::text::xid8
-				FROM (SELECT n.now, n.now - n.now % 4294967296 + a.xmin::text::bigint AS wrote
-				      FROM (SELECT pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS now) n) v)
-			WHERE EXISTS (
-				SELECT 1 FROM streams s
-				WHERE s.project_id = a.project_id AND COALESCE(NULLIF(s.parent, ''), 'main') = a.stream
-				  AND s.name <> a.stream AND strpos(s.properties, '"branched_at"') > 0);
+			-- A merge finds in this column whether a row of the parent changed
+			-- since the branch. For each branch with such a row, one of them
+			-- gets the transaction of its row version, which is enough to
+			-- find a change, and 0 is a change for no branch. Writing every
+			-- row would lock a large table for seconds. xmin is the lower
+			-- half of the id, and no row is as old as a whole turn of that
+			-- half. A branch without a readable snapshot is not merged.
+			WITH branches AS MATERIALIZED (
+				SELECT project_id, name, COALESCE(NULLIF(parent, ''), 'main') AS parent,
+				       substring(properties from '\\"snapshot\\":\\"([0-9]+:[0-9]+:[0-9,]*)')::pg_snapshot AS copied
+				FROM streams WHERE strpos(properties, '"branched_at"') > 0
+			), parents AS (
+				SELECT project_id, parent, min(pg_snapshot_xmin(copied)::text::bigint) AS oldest
+				FROM branches WHERE copied IS NOT NULL GROUP BY project_id, parent
+			), versions AS (
+				SELECT a.project_id, a.stream, a.block_id, a.kind, p.oldest, n.now,
+				       n.now - n.now % 4294967296 + a.xmin::text::bigint AS here
+				FROM annotations a
+				JOIN parents p ON p.project_id = a.project_id AND p.parent = a.stream
+				CROSS JOIN (SELECT pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS now) n
+			), written AS MATERIALIZED (
+				SELECT project_id, stream, block_id, kind,
+				       (CASE WHEN here > now THEN here - 4294967296 ELSE here END)::text::xid8 AS wrote
+				FROM versions WHERE CASE WHEN here > now THEN here - 4294967296 ELSE here END >= oldest
+			), changed AS (
+				SELECT w.* FROM branches b CROSS JOIN LATERAL (
+					SELECT * FROM written
+					WHERE written.project_id = b.project_id AND written.stream = b.parent
+					  AND NOT pg_visible_in_snapshot(written.wrote, b.copied)
+					LIMIT 1) w
+			)
+			UPDATE annotations a SET written_xid = c.wrote FROM changed c
+			WHERE a.project_id = c.project_id AND a.stream = c.stream AND a.block_id = c.block_id AND a.kind = c.kind;
 
 			DROP TRIGGER IF EXISTS annotations_written_xid ON annotations;
 			CREATE TRIGGER annotations_written_xid

@@ -21,6 +21,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
@@ -124,6 +125,12 @@ func (h *estimateHarness) translate(source string) {
 	b := h.block("a.json", source)
 	b.SetTargetText("fr", "Une phrase")
 	h.write(b)
+}
+
+// platformModel sets the model of the platform for a workspace without a
+// provider of its own.
+func (h *estimateHarness) platformModel(model string) {
+	h.s.PlatformConfig = platformconfig.NewInMemoryService(platformconfig.Defaults{AIProvider: "openai", AIDefaultModel: model}, nil)
 }
 
 // recount counts the stream, whatever is stored.
@@ -318,7 +325,8 @@ func TestStoredEstimate_StaysAfterAnythingElse(t *testing.T) {
 		"another AI provider": func(_ *testing.T, h *estimateHarness) {
 			h.saved.Store(&bstore.ProviderConfig{Type: "anthropic", Model: "another"})
 		},
-		"another project of the workspace": func(_ *testing.T, h *estimateHarness) { h.projectIn("another", h.ws) },
+		"another default model of the platform": func(_ *testing.T, h *estimateHarness) { h.platformModel("another") },
+		"another project of the workspace":      func(_ *testing.T, h *estimateHarness) { h.projectIn("another", h.ws) },
 		"a push to a pull request": func(_ *testing.T, h *estimateHarness) {
 			h.overlayWith(h.p, "pr-7", "a.json")
 		},
@@ -333,6 +341,7 @@ func TestStoredEstimate_StaysAfterAnythingElse(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newEstimateHarness(t)
 			h.govern("estimate")
+			h.platformModel("one")
 			first := h.count()
 			change(t, h)
 			assert.True(t, first.isCurrent())

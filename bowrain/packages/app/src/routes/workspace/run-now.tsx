@@ -1,7 +1,7 @@
 // Starting a run by hand: the dialog that says what it drafts and costs, from
 // the pre-flight estimate, and the request that starts it.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -73,23 +73,23 @@ function BeingCounted() {
   );
 }
 
-/** When the numbers were counted, if something changed since. */
+/** When the numbers were counted, if something changed since. It stands with the number. */
 export function CountedBefore({ estimate }: { estimate: ConvergenceEstimate }) {
   const { counted_at, counting, stale } = estimate;
   if (!counted_at || !(counting || stale)) return null;
   const { text, title } = formatWhen(counted_at, { relative: true });
   return (
-    <div
+    <span
       role="status"
       title={title}
-      className="flex items-center gap-2 text-xs text-muted-foreground"
+      className="flex items-center gap-2"
       data-slot="counted-before"
     >
       {counting && <LoadingSpinner size="sm" />}
       {counting
         ? t("Counted {when}, being counted again", { when: text })
         : t("Counted {when}, changed since", { when: text })}
-    </div>
+    </span>
   );
 }
 
@@ -104,7 +104,9 @@ function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: S
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   return (
     <dl className="divide-y divide-border/60 text-sm">
-      <EstimateLine label={t("Texts to draft")} value={totals.pending} />
+      <EstimateLine label={t("Texts to draft")} value={totals.pending}>
+        <CountedBefore estimate={estimate} />
+      </EstimateLine>
       {totals.via_memory > 0 && (
         <EstimateLine label={t("From content memory")} value={totals.via_memory} />
       )}
@@ -137,23 +139,65 @@ function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: S
   );
 }
 
-/** What a run would do and cost. It is read only while somebody is asked about it. */
+/** What a run would do and cost, for a question that shows it. */
+export interface RunEstimate {
+  /** The numbers, with `counting` from the moment a count is needed. */
+  estimate?: ConvergenceEstimate;
+  /** Why there are no new numbers. */
+  error: unknown;
+  /** Reads or counts again after an error. */
+  retry: () => void;
+}
+
+/**
+ * What a run would do and cost. It is read only while somebody is asked about it. When
+ * the server has no counts or something changed since, one count starts. The next one
+ * starts when the question is asked again, or by `retry`.
+ */
 export function useRunEstimate(
   { ws, projectId, stream }: Omit<ScreensScope, "stream"> & { stream?: string },
   asked: boolean,
-) {
+): RunEstimate {
   const api = useApi();
+  const queryClient = useQueryClient();
   const { capture } = useAnalytics();
-  const query = useQuery({
-    ...convergenceEstimateQueryOptions(api, ws, projectId, stream),
-    enabled: asked && !!ws && !!projectId,
+  const options = convergenceEstimateQueryOptions(api, ws, projectId, stream);
+  const {
+    data,
+    error: readError,
+    refetch,
+  } = useQuery({ ...options, enabled: asked && !!ws && !!projectId });
+  const {
+    data: begun,
+    error: countError,
+    status,
+    mutate: count,
+    reset,
+  } = useMutation({
+    mutationFn: () => api.countConvergenceEstimate(ws, projectId, stream),
+    // A read from before the count would show that nothing is being counted.
+    onMutate: () => queryClient.cancelQueries({ queryKey: options.queryKey }),
+    onSuccess: (now) => queryClient.setQueryData(options.queryKey, now),
   });
-  const estimate = query.data;
+  const old = !!data && !data.counting && (!data.counted_at || !!data.stale);
+  useEffect(() => {
+    if (!asked) reset();
+    else if (old && status === "idle") count();
+  }, [asked, old, status, count, reset]);
+
+  const withoutCounts =
+    old && status === "success" && begun.counting && begun.counted_at === data.counted_at;
+  const error =
+    readError ??
+    countError ??
+    (withoutCounts ? new Error(t("The texts could not be counted")) : null);
+  const counting = !error && (!!data?.counting || (old && status !== "success"));
+  const estimate = useMemo(() => data && { ...data, counting }, [data, counting]);
 
   // Says how much work the run would do, in buckets: never an exact credit
   // amount, a token count, or anything of the content.
   useEffect(() => {
-    if (!asked || !estimate || estimate.counting) return;
+    if (!asked || !estimate?.counted_at || estimate.counting) return;
     const viaMemory = estimate.totals?.via_memory ?? 0;
     const viaAi = estimate.totals?.via_ai ?? 0;
     // Where billing is unconfigured (self-hosted) the estimate carries no
@@ -168,7 +212,7 @@ export function useRunEstimate(
       memory_leverage_pct_bucket: sharePercentBucket(viaMemory, viaMemory + viaAi),
     });
   }, [asked, estimate, capture]);
-  return query;
+  return { estimate, error, retry: readError ? () => void refetch() : reset };
 }
 
 /** Starts a run of one stream of a project. */
@@ -178,10 +222,9 @@ export function useRunNow(scope: ScreensScope): RunNow {
   const queryClient = useQueryClient();
   const { capture } = useAnalytics();
   const [open, setOpen] = useState(false);
-  const estimateQuery = useRunEstimate(scope, open);
-  const estimate = estimateQuery.data;
+  const { estimate, error, retry } = useRunEstimate(scope, open);
   // Before the first count of a stream has ended, there are no numbers.
-  const counted = estimate?.counting && !estimate.counted_at ? undefined : estimate;
+  const counted = estimate?.counted_at ? estimate : undefined;
 
   const start = useMutation({
     mutationFn: () =>
@@ -207,18 +250,15 @@ export function useRunNow(scope: ScreensScope): RunNow {
           <DialogHeader>
             <DialogTitle>{t("Run now")}</DialogTitle>
           </DialogHeader>
-          {counted ? (
-            <>
-              <Estimate estimate={counted} scope={scope} />
-              <CountedBefore estimate={counted} />
-            </>
-          ) : estimateQuery.error ? (
+          {counted && <Estimate estimate={counted} scope={scope} />}
+          {error ? (
             <ErrorNotice
-              error={estimateQuery.error}
+              error={error}
               title={t("What there is to draft could not be read")}
+              onRetry={retry}
             />
           ) : (
-            <BeingCounted />
+            !counted && <BeingCounted />
           )}
           {start.error && <ErrorNotice error={start.error} title={t("The run was not started")} />}
           <DialogFooter>
