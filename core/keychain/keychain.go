@@ -53,6 +53,15 @@ func Reset() {
 	installTestKeyring()
 }
 
+// KeepInMemory puts an empty in-memory keyring in front of the library for the
+// rest of the process. A tool that runs an app on throwaway data calls it
+// before anything else, such as the recording bridge of Kapi Desktop, so a
+// secret saved there never reaches the person's keychain and is gone when the
+// process ends. The released programs never call it.
+func KeepInMemory() {
+	keyring.MockInit()
+}
+
 // configDirEnv names the directory that holds the whole kapi configuration in
 // place of the person's own.
 const configDirEnv = "KAPI_CONFIG_DIR"

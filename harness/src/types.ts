@@ -55,10 +55,22 @@ export interface DemoManifest {
    *                         auto-connected to a running bowrain-server.
    */
   target?: "desktop" | "web" | "bowrain-desktop";
+  /**
+   * For a Kapi Desktop demo: the width of the app's window in its own pixels
+   * (default 1920). The window keeps the frame's 16:9 shape and fills it, so a
+   * narrower window shows less of the app and larger text.
+   */
+  windowWidth?: number;
   /** Displayed working-directory label in the terminal title bar (cosmetic; default ~/project). */
   cwd?: string;
   /** Ordered commands for a `terminal: "shell"` demo (run via `sh -c`, so globs expand). */
   script?: ScriptStep[];
+  /**
+   * For a scripted shell demo: the width of the terminal, in characters. Each
+   * command then runs in a pseudo-terminal of that width, so kapi fits its
+   * tables to the window of the film. The window has room for 87.
+   */
+  columns?: number;
   /**
    * Repo-relative directory to seed the sandbox from, instead of the demo's own
    * `fixtures/`. A demo that drives a committed sample project points here
@@ -189,6 +201,14 @@ export interface ScriptStep {
    * The terminal echoes it, so the recording shows the answer beside its prompt.
    */
   keys?: string[];
+  /** Clear the window before this command, so it and its output are alone on the screen. */
+  clear?: boolean;
+  /**
+   * A command run just before this one and left out of the recording, for what
+   * happens elsewhere meanwhile: the translator who fills in a file, the
+   * colleague who corrects one. It must exit with 0.
+   */
+  before?: string;
 }
 
 /** How to capture one visual artifact after the Claude run finishes. */
@@ -227,6 +247,12 @@ export interface ArtifactSpec {
   settleMs?: number;
   /** For "report": the kind of kapi report to render. */
   report?: "brand" | "term-check" | "stats" | "glossary" | "catalog" | "markdown" | "json" | "code";
+  /**
+   * For "docx": show the first page as a word processor draws it, cut to this
+   * region of the page. LibreOffice (`soffice`) draws it. Without it, the
+   * document's text is shown on a card.
+   */
+  page?: ZoomRect;
   /** For "report" catalog/json: optional title + subtitle on the rendered card. */
   reportTitle?: string;
   reportSub?: string;
@@ -262,14 +288,16 @@ export interface BeatCrop {
  *   text     terminal scenes: every output line containing one of the strings
  *            is highlighted as it appears
  *   selector desktop scenes: an element the recorder resolves at record time
- *            into a box the renderer draws around
+ *            into a box the renderer draws around. Artifact scenes of source
+ *            html or url: an element of the page, or a list of them, each
+ *            with a box of its own
  *   box      desktop and artifact scenes: a normalized box over the window or
  *            the image
  * A bare string in demo.yaml is shorthand for `text`.
  */
 export interface BeatHighlight {
   text?: string | string[];
-  selector?: string;
+  selector?: string | string[];
   box?: ZoomRect;
 }
 
@@ -328,6 +356,15 @@ export interface NarrationSpec {
    * around them, which for a demo with no anchors is the uniform reveal.
    */
   through?: number;
+  /**
+   * For kind="terminal" in a scripted shell demo: the spoken word at the end of
+   * which the scene's command is entered. The command is typed just before it,
+   * and its output appears just after. A scene with several commands takes a
+   * list, one word for each in order; a word more for each of a command's
+   * `keys` types the answers on their words too. Without it, the scene reveals
+   * its commands and output evenly over its length.
+   */
+  enter?: string | string[];
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -342,8 +379,10 @@ export type TimelineEvent =
   | { i: number; kind: "tool_result"; forId: string; output: string; isError: boolean }
   | { i: number; kind: "skill"; name: string }
   // Scripted-shell demo events (terminal: "shell") — a plain `$ command` + its real output.
-  | { i: number; kind: "command"; text: string }
-  | { i: number; kind: "output"; text: string; isError: boolean }
+  // `clear`: the window is cleared before the command.
+  | { i: number; kind: "command"; text: string; clear?: boolean }
+  // `questions`: the lengths of the text at which the command waited for an answer.
+  | { i: number; kind: "output"; text: string; isError: boolean; questions?: number[] }
   | { i: number; kind: "comment"; text: string }
   // The kapi check Stop hook fired and blocked Claude from finishing, with the
   // gate findings to fix. `findings` are the parsed "ERROR/WARNING [gate] …" lines.
@@ -505,6 +544,7 @@ export interface ScenePresentation {
   /** Normalized; a selector highlight is resolved by the recorder into screencast.json. */
   highlight?: BeatHighlight;
   through?: number;
+  enter?: string | string[];
 }
 
 /** Per-artifact metadata written to public/<id>/artifacts.json. */
@@ -515,6 +555,8 @@ export interface CapturedArtifact {
   image: string;
   width: number;
   height: number;
+  /** Where the elements that scenes mark by selector are in the picture. */
+  boxes?: Record<string, ZoomRect>;
 }
 
 /** Top-level registry written to public/registry.json for the Remotion Root. */
@@ -551,6 +593,12 @@ export interface ScreencastBeat {
    * it will fill.
    */
   zoomAt?: number;
+  /**
+   * How the beat opens, whatever the distance from the shot before it: "wide"
+   * on the whole window, "close" on that shot, from which the camera goes
+   * straight to the beat's own.
+   */
+  opens?: "wide" | "close";
   /** The element the beat's highlight selector resolved to, when it declared one. */
   highlight?: ZoomRect | null;
   /** For a beat filmed in the phone app: its own recording, which tStart and tEnd then count in. */

@@ -1,87 +1,96 @@
 id: 05-ai-checks-guardrail
-title: Find a missing placeholder and a changed product name
-subtitle: A dropped placeholder and a translated product name, found the way a test finds them.
+title: Find the mistakes in a translation
+subtitle: ""
 kind: use-case
 publishAs: kapi-checks-guardrail
-# A scripted plain-shell demo (no Claude): the checks are deterministic, so the
-# commands run for real and their output is recorded exactly.
+# The checks need no model, so the commands run for real. app.de.json has two
+# planted mistakes: a missing {count} and a translated product name. A copy of
+# app.de.fixed.json, made off camera, stands for the person who corrects them.
+#
+# The first check exits with 3, as it would stop a build. `expectExit: 3` makes
+# a take in which it passes fail the capture.
 terminal: shell
 brand: kapi
-cwd: ~/checkout
+cwd: ~/shop
 needsAi: false
+oneshot: true
+columns: 86
 captureTimeoutSec: 120
 aspects:
-  - checks as tests
-  - do-not-translate
-  - placeholder integrity
-  - gate in CI
-outro:
-  line: Add the gate to your CI job.
-  pointer: kapi check --ship
+  - Missing placeholders
+  - Names that stay as they are
 
-# The first check exits 3 on camera, as it would block a merge. `expectExit: 3`
-# makes a take where that check passes fail the capture. Both runs drop stderr,
-# so the recording shows only the findings table and the verdict.
 script:
-  - comment: A prepared German fixture contains two planted defects.
+  - command: cat app.json
   - command: cat app.de.json
-  - comment: Check the translation against the source, the way you run tests.
-  - command: kapi check app.json --target app.de.json --target-lang de --dnt "Acme Cloud" 2>/dev/null
+  - command: kapi check app.json --target app.de.json --target-lang de --dnt "Acme Cloud"
+    clear: true
     expectExit: 3
-  - comment: "A dropped placeholder and a changed product name. Copy the prepared repair."
-  - command: cp -f app.de.fixed.json app.de.json && cat app.de.json
-  - comment: Run the same check again.
-  - command: kapi check app.json --target app.de.json --target-lang de --dnt "Acme Cloud" 2>/dev/null
+  - command: cat app.de.json
+    before: cp -f app.de.fixed.json app.de.json
+    clear: true
+  - command: kapi check app.json --target app.de.json --target-lang de --dnt "Acme Cloud"
+  # The Makefile runs the same check before it builds the app.
+  - command: make app
 
 narration:
   - id: title
     kind: title
     text: >-
-      This prepared example has two planted defects: a dropped placeholder and
-      a changed product name. We run the real checker, then copy a prepared
-      repair to show the same checks passing.
+      Somebody sent you a German translation, and you don't read German. You
+      still want to catch the obvious mistakes.
+
+  - id: english
+    kind: terminal
+    through: 1
+    enter: English
+    hold: 3.6
+    text: >-
+      This is the English,
 
   - id: german
     kind: terminal
     through: 2
-    caption: A prepared target file with two planted defects.
+    enter: German
     text: >-
-      The target file contains a missing count placeholder and a changed
-      protected name. The source and the configured protected term provide
-      the evidence for these checks.
+      and this is the German. Nothing looks wrong at first.
 
   - id: check
     kind: terminal
-    through: 4
-    highlight: { text: [FAILS] }
-    caption: The gate fails, and names both findings.
+    through: 3
+    enter: check
+    highlight: { text: ["Placeholder {count}", "Keep {count}"] }
     text: >-
-      kapi check reads the German against the English and runs the rules the way
-      tests run: protected names and placeholder integrity. The count
-      placeholder is missing, the product name was translated, and the command
-      exits three.
+      Type kapi check. In one line, the number of items in the cart is missing.
 
-  - id: fix
+  - id: check-name
+    kind: terminal
+    through: 3
+    highlight: { text: ["Do-not-translate term", "Keep \"Acme Cloud\""] }
+    text: >-
+      And somebody has translated the product name, Acme Cloud.
+
+  - id: corrected
+    kind: terminal
+    through: 4
+    enter: corrected
+    highlight: { text: ["{count}", "Willkommen"] }
+    hold: 5
+    text: >-
+      Both are corrected here.
+
+  - id: again
+    kind: terminal
+    through: 5
+    enter: again
+    highlight: { text: ["PASS"] }
+    text: >-
+      Check again, and it passes.
+
+  - id: end
     kind: terminal
     through: 6
-    caption: Copy a prepared repair, then run the checks again.
+    enter: check
+    highlight: { text: ["PASS", "Built app"] }
     text: >-
-      The copy command replaces the target with a prepared repair. It restores
-      the placeholder and protected name. This step demonstrates a repair
-      fixture, not an agent diagnosing or writing the correction.
-
-  - id: pass
-    kind: terminal
-    through: 8
-    highlight: { text: [PASS] }
-    caption: Exit 0, from the command that just exited 3.
-    text: >-
-      The same check again, and it passes. The command did not change, the rules
-      did not change, and the target text changed. This pass covers those
-      configured checks, not factual accuracy or overall translation quality.
-
-  - id: outro
-    kind: outro
-    text: >-
-      Put the gate in your continuous integration job. Exit three stops the
-      merge, the way a failing test does.
+      Your developers can run the same check each time they build the app.

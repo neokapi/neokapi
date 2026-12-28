@@ -1,13 +1,8 @@
 #!/usr/bin/env node
-// Seed the bowrain backend with the state the two-user collaboration video
-// (harness/demos/bowrain-web-collaboration) records: one shared workspace, a
-// project with a real HTML file (so the Translate editor has genuine blocks),
-// and a SECOND workspace member (Bob) so the recorder can open a second,
-// off-camera authenticated session in the same file — making Bob's presence
-// avatar appear live on the recorded (Alice) screen via the real collab
-// WebSocket. Nothing about the collaboration is faked: two distinct
-// device-flow users join the same Yjs room and the server relays their
-// awareness to each other.
+// Seed the bowrain backend with the state the two-user review film
+// (harness/demos/bowrain-web-review) records: one shared workspace, a project
+// with a real HTML file, terms and content memory, and a second member of the
+// workspace (Bob), who signs in with the device flow as the first user does.
 //
 // Idempotent-ish: re-running creates a fresh, uniquely-slugged workspace and
 // prints, as JSON to stdout, everything the recorder consumes:

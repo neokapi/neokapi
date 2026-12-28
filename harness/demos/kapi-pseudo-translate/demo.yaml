@@ -1,0 +1,85 @@
+id: kapi-pseudo-translate
+title: See if longer texts fit
+subtitle: ""
+kind: use-case
+publishAs: kapi-pseudo-translate
+# A ticket page (index.html) that reads its texts from en.json. One button has
+# a fixed width, and one text is written in the page instead of the file; the
+# test copy makes both visible.
+terminal: shell
+brand: kapi
+cwd: ~/ferries
+needsAi: false
+oneshot: true
+columns: 84
+captureTimeoutSec: 120
+aspects:
+  - A test copy with longer texts
+  - Texts that are not in the file
+
+script:
+  - command: kapi pseudo-translate en.json
+  - command: cat en_qps.json
+
+artifacts:
+  - id: app
+    caption: The page in English
+    source: url
+    path: /index.html?lang=en
+    width: 1120
+    height: 471
+  - id: app-test-copy
+    caption: The page with the test copy
+    source: url
+    path: /index.html?lang=en_qps
+    width: 1120
+    height: 471
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      You're about to translate your app, and translations are often longer
+      than the English.
+
+  - id: app
+    kind: artifact
+    artifact: app
+    text: >-
+      Check now if they'll fit.
+
+  - id: pseudo
+    kind: terminal
+    through: 2
+    enter: [file, copy]
+    text: >-
+      Type kapi pseudo-translate, and the name of your file. You get a test
+      copy. Every line is longer, and the letters have accents.
+
+  - id: open
+    kind: artifact
+    artifact: app-test-copy
+    text: >-
+      Open your app with the test copy.
+
+  - id: button
+    kind: artifact
+    artifact: app-test-copy
+    highlight: { selector: .pay }
+    text: >-
+      This button is cut off, so it needs more room.
+
+  - id: no-accents
+    kind: artifact
+    artifact: app-test-copy
+    highlight: { selector: .note }
+    text: >-
+      This text has no accents. That means it isn't in your file, and nobody
+      would translate it.
+
+  - id: end
+    kind: artifact
+    artifact: app-test-copy
+    highlight: { selector: [.pay, .note] }
+    text: >-
+      Fix both before you send the texts to a translator.

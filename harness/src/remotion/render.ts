@@ -23,7 +23,8 @@ function buildStamp(): string {
       return "";
     }
   };
-  const version = git("describe", "--tags", "--abbrev=0") || "dev";
+  // kapi's own releases are v<number>; the npm packages have tags of their own.
+  const version = git("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*") || "dev";
   const sha = git("rev-parse", "--short", "HEAD") || "nogit";
   const utc = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
   cachedStamp = `${version} · ${sha} · ${utc}`;
