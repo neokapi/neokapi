@@ -1405,6 +1405,7 @@ tm_entries.stream text NOT NULL DEFAULT ''::text
 tm_entries.unit text NOT NULL DEFAULT ''::text
 tm_entries.updated_at timestamp with time zone NOT NULL DEFAULT now()
 tm_entries.workspace_id text NOT NULL
+tm_entries.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 tm_entry_entities.concept_id text NOT NULL DEFAULT ''::text
 tm_entry_entities.entity_type text NOT NULL
 tm_entry_entities.entry_id text NOT NULL
@@ -2309,6 +2310,7 @@ CREATE INDEX idx_tb_terms_ws_text ON public.tb_terms USING btree (workspace_id, 
 CREATE INDEX idx_tm_entities_concept ON public.tm_entry_entities USING btree (workspace_id, concept_id)
 CREATE INDEX idx_tm_entities_type ON public.tm_entry_entities USING btree (workspace_id, entity_type)
 CREATE INDEX idx_tm_entity_values_text ON public.tm_entry_entity_values USING btree (workspace_id, text_value, locale)
+CREATE INDEX idx_tm_entries_written ON public.tm_entries USING btree (workspace_id, written_xid)
 CREATE INDEX idx_tm_origin_key ON public.tm_entry_origins USING btree (workspace_id, key)
 CREATE INDEX idx_tm_origin_session ON public.tm_entry_origins USING btree (workspace_id, session_id)
 CREATE INDEX idx_tm_origin_source ON public.tm_entry_origins USING btree (workspace_id, source)
