@@ -4,7 +4,7 @@
           segtype="sentence" o-tmf="unknown" adminlang="en"
           srclang="en" datatype="plaintext"/>
   <body>
-    <!-- Exact matches for messages.json (demonstrates TM pre-fill leverage). -->
+    <!-- Translations of texts that are in messages.json. -->
     <tu>
       <tuv xml:lang="en-US"><seg>Save</seg></tuv>
       <tuv xml:lang="fr-FR"><seg>Enregistrer</seg></tuv>
@@ -25,7 +25,7 @@
       <tuv xml:lang="fr-FR"><seg>Content de vous revoir !</seg></tuv>
       <tuv xml:lang="de-DE"><seg>Willkommen zurück!</seg></tuv>
     </tu>
-    <!-- Extra TU that does not appear in messages.json — pre-existing noise. -->
+    <!-- A translation of a text that messages.json does not contain. -->
     <tu>
       <tuv xml:lang="en-US"><seg>File upload</seg></tuv>
       <tuv xml:lang="fr-FR"><seg>Téléversement de fichier</seg></tuv>
