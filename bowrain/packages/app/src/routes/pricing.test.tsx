@@ -46,6 +46,9 @@ describe("the pricing page", () => {
     ).toBeTruthy();
     const editors = within(screen.getByRole("row", { name: /^Editors/ }));
     expect(editors.getByText(price + " per seat per month")).toBeTruthy();
+    const aiCredits = within(screen.getByRole("row", { name: /^AI credits/ }));
+    expect(aiCredits.getByText("Agreed with you")).toBeTruthy();
+    expect(screen.getByText("Additional AI credits")).toBeTruthy();
     expect(screen.getByText("25 markets, 3 brands")).toBeTruthy();
     expect(
       screen.getByText("Try Team for " + catalog.trialDays + " days, without a card."),

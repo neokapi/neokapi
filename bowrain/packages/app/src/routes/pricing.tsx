@@ -104,7 +104,7 @@ function comparison(): ComparisonFeature[] {
         team: t("{credits} per seat each month", {
           credits: formatCredits(team.monthlyCredits),
         }),
-        enterprise: t("Unlimited"),
+        enterprise: t("Agreed with you"),
       },
     },
     { label: t("Members"), values: unlimited },
@@ -267,7 +267,7 @@ export function PricingRoute() {
           name="Enterprise"
           price={t("Custom")}
           description={t("For large organizations")}
-          credits={t("Unlimited credits")}
+          credits={t("Additional AI credits")}
           features={enterpriseFeatures()}
           ctaLabel={t("Contact sales")}
           onSelect={() => (window.location.href = CONTACT)}

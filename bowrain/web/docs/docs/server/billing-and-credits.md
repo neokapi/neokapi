@@ -34,7 +34,7 @@ this page in the same change.
 | | **Team** | **Enterprise** |
 | --- | --- | --- |
 | Price | $20 per seat per month, plus VAT | Custom |
-| AI credits | 3M per seat each month, shared by the workspace | Unlimited |
+| AI credits | 3M per seat each month, shared by the workspace | Agreed with you |
 | Editors | One for each seat you pay for | Unlimited |
 | Translators, reviewers and everybody else | Free | Free |
 | Markets | 25 | Unlimited |
@@ -47,7 +47,7 @@ this page in the same change.
 | Bring your own AI key | Yes | Yes |
 
 The owner subscribes to Team in the app. Enterprise is arranged
-directly and adds dedicated support, custom agreements and SLA terms.
+directly and adds more AI credits, dedicated support, custom agreements and SLA terms.
 
 Three things are never metered, on any plan:
 
@@ -175,7 +175,7 @@ checks and browsing.
 | --- | --- |
 | The trial | Buy a pack, subscribe to Team, or add your own AI key |
 | Team | Wait for the 1st of the month, buy a pack, add a seat, or add your own AI key |
-| Enterprise | Credits are unlimited, so AI work never pauses |
+| Enterprise | Wait for the 1st of the month, ask us for more credits, or add your own AI key |
 
 The owner of a paid workspace also gets an email when 80% of the monthly allowance is used.
 

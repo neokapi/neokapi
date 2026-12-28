@@ -30,7 +30,7 @@ const enterprise = {
   plan: "enterprise" as const,
   name: "Enterprise",
   price: "Custom",
-  credits: "Custom credits",
+  credits: "Additional AI credits",
   ctaLabel: "Contact sales",
   features: [
     { label: "Everything in Team", included: true },
