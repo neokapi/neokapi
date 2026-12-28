@@ -214,6 +214,7 @@ func pinnedEventTypes() []struct {
 		{event.EventContentChanged, "content.changed"},
 		{event.EventContentAccessChanged, "content.access_changed"},
 		{event.EventPlatformConfigChanged, "platform_config.changed"},
+		{event.EventInternalAccountChanged, "account.internal_changed"},
 	}
 }
 
