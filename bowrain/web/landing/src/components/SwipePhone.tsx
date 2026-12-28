@@ -70,6 +70,7 @@ export function SwipePhone({
   return (
     <div
       ref={ref}
+      data-swipe-phone
       className="mx-auto flex aspect-[9/19.5] w-full max-w-[19.5rem] flex-col rounded-[3.1rem] border border-border bg-card p-2 shadow-xl shadow-foreground/5"
     >
       <div className="relative flex flex-1 flex-col overflow-clip rounded-[2.6rem] bg-secondary/60 px-3 sm:px-4 pb-3 pt-3">
@@ -88,7 +89,7 @@ export function SwipePhone({
           >
             <ChevronLeft className="h-4 w-4" />
           </span>
-          <span className="text-sm font-semibold">Review</span>
+          <p className="text-sm font-semibold">Review</p>
           <span className="w-8" />
         </div>
         <p className="mt-3 text-xs font-semibold">
