@@ -436,7 +436,12 @@ func fillBreaksTermRules(conf *MemoryLeverageConfig, v tool.VariantView, candida
 func fillApproved(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 	approved := conf.Approved.ApprovedFor(v.Context(), v.UnitKey())
 	if len(approved) == 0 {
+		// Nobody has judged an edit, so one that lost a placeholder written as
+		// text is left to the steps after it too.
 		approved = conf.Approved.EditedFor(v.Context(), v.UnitKey())
+		if !PlaceholdersCarried(v.SourceText(), model.RunsText(approved)) {
+			return false
+		}
 	}
 	if len(approved) == 0 || !shouldFillTarget(conf, v, edit.None) ||
 		fillWouldDropCodes(v, approved) || fillBreaksTermRules(conf, v, approved) {

@@ -539,7 +539,7 @@ func (o MergeOutput) FormatText(w io.Writer) error {
 // ReplacedEditsLine reports the translations that no run made, and that a run or
 // a merge replaced with a draft. n is above zero.
 func ReplacedEditsLine(n int) string {
-	const why = "The original changed, the translation was rejected, or there is no record of it."
+	const why = "The original changed, the translation was rejected or failed a check, or there is no record of it."
 	if n == 1 {
 		return "1 translation that no run made was replaced with a draft. " + why
 	}
