@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -299,9 +300,11 @@ type editedLoop struct {
 func newEditedLoop(t *testing.T) *editedLoop {
 	t.Helper()
 	a, cmd, recipe, dir := newLoopProject(t, map[string]string{"app.json": `{"fleet":"Fleet","save":"Save"}`})
+	a.SourceLang = "" // the project sets it
 	p := &editedLoop{t: t, a: a, cmd: cmd, recipe: recipe, dir: dir}
 	p.project(func(proj *project.KapiProject) {
 		proj.Defaults.Materialize = project.MaterializeOnConverge
+		proj.Defaults.SourceLanguage = "en-GB"
 		proj.Defaults.TargetLanguages = []model.LocaleID{"nb"}
 		proj.Flows["translate"].Steps[1].Config["skip_matched"] = true
 	})
@@ -548,21 +551,34 @@ func (p *editedLoop) stores(name, text string) {
 // is about the wording that is there, so the draft takes its place, also when a
 // ship gate withholds the language and `kapi merge` writes it. Wording that
 // somebody writes or approves after the request stays.
-func TestMerge_ARequestedDraftReplacesTheEditItWasAskedFor(t *testing.T) {
+func TestMerge_ARequestedDraftReplacesWhatItWasAskedFor(t *testing.T) {
 	const edit = "Hele flåten"
 	for name, tc := range map[string]struct {
-		then func(p *editedLoop)
-		want string // empty: the new draft
+		before func(p *editedLoop)
+		then   func(p *editedLoop)
+		want   string // empty: the new draft
 	}{
 		"nothing happens after the request": {then: func(*editedLoop) {}},
-		"edited again after the request":    {then: func(p *editedLoop) { p.types("Flåten vår") }, want: "Flåten vår"},
-		"approved after the request":        {then: (*editedLoop).approves, want: edit},
+		"approved before the request":       {before: (*editedLoop).approvedEarlier, then: func(*editedLoop) {}},
+		"approved again after the request": {before: (*editedLoop).approvedEarlier, then: func(p *editedLoop) {
+			p.types("Flåten vår")
+			p.approves()
+			p.types(edit)
+			p.approves()
+		}, want: edit},
+		"edited again after the request": {then: func(p *editedLoop) { p.types("Flåten vår") }, want: "Flåten vår"},
+		"approved after the request":     {then: (*editedLoop).approves, want: edit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newEditedLoop(t)
 			p.project(func(proj *project.KapiProject) { proj.ShipGate["established"] = gate.Threshold{Pct: 100} })
 			p.types(edit)
 			p.up()
+			if tc.before != nil {
+				tc.before(p)
+			}
+			// The request is a command of its own, so it starts with no language set.
+			p.a.SourceLang = ""
 			res, err := p.a.Redraft(t.Context(), p.recipe, RedraftRequest{Decision: "decision:src/app.json|fleet|nb"})
 			require.NoError(t, err)
 			require.NotEqual(t, edit, res.Target)
@@ -604,10 +620,24 @@ func (p *editedLoop) approves() {
 	page, err := svc.Read(p.t.Context(), change.ReadRequest{Doc: "src/app.json", Blocks: []string{"fleet"}, Editions: []model.EditionKey{{Locale: "nb"}}})
 	require.NoError(p.t, err)
 	require.Len(p.t, page.Blocks, 1)
-	at := page.Blocks[0].Ref
-	at.Edition = model.EditionKey{Locale: "nb"}
-	res, err := svc.Apply(p.t.Context(), change.Set{Ops: []change.Op{{Kind: change.KindDecide, At: at,
+	ref := page.Blocks[0].Ref
+	ref.Edition = model.EditionKey{Locale: "nb"}
+	res, err := svc.Apply(p.t.Context(), change.Set{Ops: []change.Op{{Kind: change.KindDecide, At: ref,
 		IfMatch: page.Blocks[0].Editions["nb"].Rev, Basis: page.Blocks[0].Rev, Body: &change.Decide{Outcome: change.OutcomeEstablish}}}}, changePerson)
 	require.NoError(p.t, err)
 	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res.Ops)
+}
+
+// approvedEarlier is approves, an hour ago. A record has its time in whole
+// seconds, so two approvals of one test have the same time otherwise.
+func (p *editedLoop) approvedEarlier() {
+	p.t.Helper()
+	p.approves()
+	db, err := p.a.ProjectDB(p.t.Context(), p.dir)
+	require.NoError(p.t, err)
+	all, err := db.Work().All(p.t.Context())
+	require.NoError(p.t, err)
+	require.Len(p.t, all, 1)
+	all[0].Decision.At = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	require.NoError(p.t, db.Work().Put(p.t.Context(), all[0]))
 }

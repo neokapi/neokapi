@@ -181,6 +181,15 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 		}
 	}
 
+	// The approval of a translation counts for the original it was made for, read
+	// in the project's source language and encoding, as the run reads it.
+	a.ResolveSourceLang(proj.Defaults.SourceLanguage)
+	a.ResolveEncoding(proj.Defaults.Encoding)
+	asked, err := a.wordingAskedOver(ctx, projectPath, document, unit, loc)
+	if err != nil {
+		return nil, err
+	}
+
 	var out ConvergeOutput
 	if err := a.RunDefaultFlowConverge(cmd, proj, projectPath, ConvergeOptions{
 		MaxPasses: 1,
@@ -201,7 +210,7 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 	default:
 		return nil, fmt.Errorf("the run left block %s in %s without a new %s draft: the provider returned none (a draft that repeats a rejected one is not kept)", unit, document, loc)
 	}
-	if err := a.noteRequestedDraft(ctx, projectPath, document, unit, loc); err != nil {
+	if err := a.noteRequestedDraft(ctx, projectPath, document, unit, loc, asked); err != nil {
 		return nil, err
 	}
 	return &RedraftResult{
@@ -216,40 +225,72 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 	}, nil
 }
 
-// noteRequestedDraft marks the stored draft of a block with the translation it
-// was asked to replace (blockstore.TargetOverlay.Replaces), where the file still
-// has another one: a ship gate withholds the language, and `kapi merge` writes
-// the draft.
-func (a *App) noteRequestedDraft(ctx context.Context, projectPath, document, unit string, loc model.LocaleID) error {
+// askedOver is the translation that a file has when somebody asks for a new
+// draft of it.
+type askedOver struct {
+	// stored is the address of the block's draft in the block store, empty
+	// where the file has no translation.
+	stored   string
+	revision string
+	approval string
+}
+
+// wordingAskedOver reads the translation a file has now, and its approval. The
+// result is empty for a document or a block that does not exist; the run reports
+// that.
+func (a *App) wordingAskedOver(ctx context.Context, projectPath, document, unit string, loc model.LocaleID) (askedOver, error) {
+	var has askedOver
 	root := filepath.Dir(projectPath)
-	db, err := a.openExistingProjectDB(ctx, root)
-	if err != nil || db == nil {
-		return err
-	}
 	svc, err := a.ChangeService(ctx, ChangeServiceOptions{Project: projectPath})
 	if err != nil {
-		return err
+		return has, err
 	}
 	key := model.EditionKey{Locale: loc}
-	var stored, there string
+	var block string
 	if _, err := svc.ReadEach(ctx, change.ReadRequest{Doc: document, Blocks: []string{unit}, Editions: []model.EditionKey{key}}, func(b *model.Block, _ change.BlockRead) error {
 		if ed, ok := b.Edition(key); ok && model.RunsHaveContent(ed.Runs) {
-			stored = blockstore.StoreKey(blockstore.SourceNamespace(root, filepath.Join(root, filepath.FromSlash(document))), b.ID, b.SourceText())
-			there = model.EditionRevision(b, key)
+			has.stored = blockstore.StoreKey(blockstore.SourceNamespace(root, filepath.Join(root, filepath.FromSlash(document))), b.ID, b.SourceText())
+			has.revision = model.EditionRevision(b, key)
+			block = change.BlockKey(b)
 		}
 		return nil
 	}); err != nil {
-		return fmt.Errorf("read the %s translation of %s: %w", loc, document, err)
+		var missing *change.Error
+		if errors.As(err, &missing) && missing.Code == change.CodeNotFound {
+			return askedOver{}, nil
+		}
+		return has, fmt.Errorf("read the %s translation of %s: %w", loc, document, err)
 	}
-	if stored == "" {
+	if has.stored == "" {
+		return has, nil
+	}
+	settled, err := a.writtenOrApproved(ctx, root, projectPath, document, loc)
+	has.approval = settled[block].approval
+	return has, err
+}
+
+// noteRequestedDraft marks the stored draft of a block with the translation it
+// was asked to replace (blockstore.TargetOverlay.Replaces), where the file still
+// has it: a ship gate withholds the language, and `kapi merge` writes the draft.
+// Wording that was written or approved while the draft was made came after the
+// request, so the draft gets no mark.
+func (a *App) noteRequestedDraft(ctx context.Context, projectPath, document, unit string, loc model.LocaleID, asked askedOver) error {
+	if asked.stored == "" {
 		return nil
+	}
+	if now, err := a.wordingAskedOver(ctx, projectPath, document, unit, loc); err != nil || now != asked {
+		return err
+	}
+	db, err := a.openExistingProjectDB(ctx, filepath.Dir(projectPath))
+	if err != nil || db == nil {
+		return err
 	}
 	sess, err := db.BlocksAutocommit().Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer sess.Close()
-	o, err := sess.GetOverlay(blockstore.TargetOverlayKind(loc), stored)
+	o, err := sess.GetOverlay(blockstore.TargetOverlayKind(loc), asked.stored)
 	if errors.Is(err, blockstore.ErrNotFound) {
 		return nil
 	}
@@ -260,10 +301,10 @@ func (a *App) noteRequestedDraft(ctx context.Context, projectPath, document, uni
 	if err := json.Unmarshal(o.Payload, &draft); err != nil {
 		return fmt.Errorf("read the new draft of %s: %w", unit, err)
 	}
-	if model.RunsRevision(key, draft.Runs) == there {
+	if model.RunsRevision(model.EditionKey{Locale: loc}, draft.Runs) == asked.revision {
 		return nil
 	}
-	draft.Replaces = there
+	draft.Replaces, draft.ReplacesApproval = asked.revision, asked.approval
 	if o.Payload, err = json.Marshal(draft); err != nil {
 		return err
 	}
