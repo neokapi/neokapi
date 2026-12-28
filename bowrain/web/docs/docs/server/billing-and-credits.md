@@ -12,7 +12,7 @@ This page is for the owner of a workspace, who manages the plan in **Settings**,
 
 <!--
 Plan facts come from bowrain/billing/plans.go (PlanLimits, MonthlyAllowance,
-FreeTrialGrantCredits, FreeProjectAbuseCap, CreditPackCredits, PlanFeatures, DefaultTrialDays). The
+FreeTrialGrantCredits, CreditPackCredits, PlanFeatures, DefaultTrialDays). The
 landing renders the same facts from the generated
 bowrain/web/landing/src/generated/plans.json. When plans.go changes, update
 this page in the same change.
@@ -20,22 +20,22 @@ this page in the same change.
 
 ## Plans {#plans}
 
-| | **Free** | **Team** | **Enterprise** |
-| --- | --- | --- | --- |
-| Price | $0 | $20 a month for each editor, plus VAT | Custom |
-| Monthly AI credits | none (200K trial credits, once for each account) | 3M for each editor | Unlimited |
-| Editors | the owner | one for each seat you pay for | Unlimited |
-| All other members | free | free | free |
-| Markets | 2 | 25 | Unlimited |
-| Brands | 1 | 3 | Unlimited |
-| Projects | 3 | Unlimited | Unlimited |
-| Git connectors | no | Yes | Yes |
-| Custom connectors | no | Yes | Yes |
-| API access | Yes | Yes | Yes |
-| SSO / SAML | no | no | Yes |
-| Bring your own AI key | Yes | Yes | Yes |
+| | **Team** | **Enterprise** |
+| --- | --- | --- |
+| Price | $20 a month for each editor, plus VAT | Custom |
+| Monthly AI credits | 3M for each editor | Unlimited |
+| Editors | One for each seat you pay for | Unlimited |
+| All other members | Free | Free |
+| Markets | 25 | Unlimited |
+| Brands | 3 | Unlimited |
+| Projects | Unlimited | Unlimited |
+| Git connectors | Yes | Yes |
+| Custom connectors | Yes | Yes |
+| API access | Yes | Yes |
+| SSO / SAML | No | Yes |
+| Bring your own AI key | Yes | Yes |
 
-Free is free forever. The owner subscribes to Team in the app. Enterprise is arranged
+The owner subscribes to Team in the app. Enterprise is arranged
 directly and adds dedicated support, custom agreements and SLA terms.
 
 Three things are never metered, on any plan:
@@ -50,14 +50,6 @@ Three things are never metered, on any plan:
 
 A **market** is a name for a [group of languages](/server/terminology#markets). A **brand**
 has products, and a product has channels.
-
-### Projects {#projects}
-
-A workspace on Free has up to 3 projects. Archived projects do not count. Team, the trial and
-Enterprise have no limit.
-
-A workspace that moves to Free with more projects keeps all of them. You can create another
-one when it has fewer than 3, or when it is back on Team.
 
 ### Editors {#editors}
 
@@ -82,17 +74,7 @@ make one more, and the message has both numbers. This also applies when you acce
 invitation, change what a role gives, give a role to a team, or restore an archived
 project.
 
-**On Free**, only the owner is an editor. You cannot make somebody an admin or a project
-admin there. Give them the role **Member** in the workspace or **Developer** in a project, or
-subscribe to Team. You can [hand the workspace over](/server/members-and-roles#hand-over) to
-another member without a paid plan.
-
 When you create a project and there is no seat for you, you get the role **Developer** in it.
-
-**When a workspace moves from Team to Free**, the roles of all people stay as they are, but
-only the owner can change the voice and the terms. The other editors can do so again when the
-workspace is back on Team. A change that Bowrain rejects for this reason adds an
-`authz.denied` entry with the effect `suspend` to the audit log.
 
 See [Members and roles](/server/members-and-roles#editors) for how to give somebody a part
 of the content.
@@ -180,7 +162,7 @@ checks and browsing.
 
 | Your plan | How AI work starts again |
 | --- | --- |
-| Free, or the trial | Buy a pack, subscribe to Team, or add your own AI key |
+| The trial | Buy a pack, subscribe to Team, or add your own AI key |
 | Team | Wait for the 1st of the month, buy a pack, add a seat, or add your own AI key |
 | Enterprise | Credits are unlimited, so AI work never pauses |
 

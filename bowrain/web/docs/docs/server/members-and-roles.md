@@ -109,7 +109,7 @@ limit the role to it.
 - A voice profile belongs to the whole workspace, so [changing one](/server/permissions#voice-permission)
   takes an editor without a limit in every project.
 - Each editor takes [a seat](/server/billing-and-credits#editors), also when they look after
-  several parts. On Free, the owner is the only editor.
+  several parts.
 - For a part without an editor of its own, an editor of all the content decides, such as the
   owner.
 

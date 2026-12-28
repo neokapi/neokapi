@@ -7,10 +7,9 @@ export const CONTACT_EMAIL = "hello@bowrain.cloud";
 
 /**
  * Signup URL carrying the intended plan so the app can pre-select it after the
- * OIDC round-trip (the app reads `?plan` at its entry route). Free needs
- * no param — it is the default landing target — so callers pass a plan only for a
- * self-serve paid tier. The server re-validates the plan on checkout; the param
- * is only a hint, never a price.
+ * OIDC round-trip (the app reads `?plan` at its entry route). Callers pass a plan
+ * only for a self-serve tier. The server re-validates the plan on checkout; the
+ * param is only a hint, never a price.
  */
 export function signupUrl(opts?: { plan?: string }): string {
   if (!opts?.plan) return SIGNUP_URL;

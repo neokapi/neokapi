@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Check, Gift, Users, Building2, type LucideIcon } from "lucide-react";
+import { Check, Users, Building2, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { CONTACT_EMAIL, SIGNUP_URL, signupUrl } from "../links";
+import { CONTACT_EMAIL, signupUrl } from "../links";
 import { useReveal } from "../useReveal";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_PLANS } from "../sections";
@@ -16,7 +16,7 @@ import plansCatalog from "../generated/plans.json";
 // Descriptions, icons and CTA labels are authored here and joined to generated
 // fields by plan ID.
 
-type PlanId = "free" | "team" | "enterprise";
+type PlanId = "team" | "enterprise";
 
 type PlanFacts = (typeof plansCatalog.plans)[number];
 
@@ -46,28 +46,6 @@ type Marketing = {
 };
 
 const MARKETING: Record<PlanId, Marketing> = {
-  free: {
-    icon: Gift,
-    name: t("Free"),
-    description: t("For an individual evaluating the platform or running a single project."),
-    priceNote: t("forever"),
-    cta: t("Get started"),
-    features: (f) => [
-      t("{credits} AI trial credits, once for each account", {
-        credits: formatCredits(plansCatalog.trialGrantCredits),
-      }),
-      t("{markets} markets, {brands} brand", { markets: f.maxMarkets, brands: f.maxBrands }),
-      t("{projects} projects", { projects: plansCatalog.freeProjects }),
-      t("One editor, the owner. All other members are free"),
-      t("Unlimited checks"),
-      t("All formats and workflow tools"),
-      t("Content memory and terms"),
-      t("Translate and review together"),
-      t("Bring your own AI key: uses no credits"),
-      t("REST API access"),
-      t("Community support"),
-    ],
-  },
   team: {
     icon: Users,
     name: t("Team"),
@@ -76,7 +54,6 @@ const MARKETING: Record<PlanId, Marketing> = {
     cta: t("Start free trial"),
     featured: true,
     features: (f) => [
-      t("Everything in Free, plus:"),
       t("{credits} AI credits a month for each editor, shared by the workspace", {
         credits: formatCredits(f.monthlyCredits),
       }),
@@ -85,7 +62,13 @@ const MARKETING: Record<PlanId, Marketing> = {
         brands: f.maxBrands,
       }),
       t("Editors may change the voice or the terms. All other members are free"),
+      t("Unlimited projects and checks"),
+      t("All formats and workflow tools"),
+      t("Content memory and terms"),
+      t("Translate and review together"),
       t("Git and custom connectors"),
+      t("REST API access"),
+      t("Bring your own AI key: uses no credits"),
       t("Priority support"),
     ],
   },
@@ -109,16 +92,11 @@ const MARKETING: Record<PlanId, Marketing> = {
 };
 
 /**
- * CTA target for a tier. A self-serve paid tier has `?plan=<id>`, with which the
- * app opens the billing page after signup; Free lands at the app
- * root (no param needed), Enterprise opens a mailto. The self-serve set is read
- * from the generated catalog, so retiring or adding a self-serve plan flows
- * through automatically.
+ * CTA target for a tier. A self-serve plan of the catalog has `?plan=<id>`, with
+ * which the app opens the billing page after signup. Any other opens a mailto.
  */
 function ctaHref(id: PlanId, facts: PlanFacts): string {
-  if (id === "enterprise") return `mailto:${CONTACT_EMAIL}`;
-  if (!facts.selfServe) return SIGNUP_URL;
-  return signupUrl({ plan: id });
+  return facts.selfServe ? signupUrl({ plan: id }) : `mailto:${CONTACT_EMAIL}`;
 }
 
 type Tier = {
@@ -134,29 +112,34 @@ type Tier = {
   features: string[];
 };
 
-// Tier order follows the generated catalog (free → team → enterprise).
-const TIERS: Tier[] = plansCatalog.plans.map((facts): Tier => {
-  const id = facts.id as PlanId;
+const isPlanId = (id: string): id is PlanId => id in MARKETING;
+
+// Tier order follows the generated catalog (team → enterprise). An entry of the
+// catalog without a text here is not for sale.
+const TIERS: Tier[] = plansCatalog.plans.flatMap((facts): Tier[] => {
+  const { id } = facts;
+  if (!isPlanId(id)) return [];
   const m = MARKETING[id];
-  return {
-    id,
-    name: m.name,
-    icon: m.icon,
-    description: m.description,
-    price: priceOf(facts, m),
-    priceNote: m.priceNote,
-    cta: m.cta,
-    ctaHref: ctaHref(id, facts),
-    featured: m.featured,
-    features: m.features(facts),
-  };
+  return [
+    {
+      id,
+      name: m.name,
+      icon: m.icon,
+      description: m.description,
+      price: priceOf(facts, m),
+      priceNote: m.priceNote,
+      cta: m.cta,
+      ctaHref: ctaHref(id, facts),
+      featured: m.featured,
+      features: m.features(facts),
+    },
+  ];
 });
 
 /** The price of a tier. It depends on the buyer when VAT comes on top of it. */
 function priceOf(facts: PlanFacts, m: Marketing): Tier["price"] {
   const { priceCents } = facts;
   if (m.price !== undefined || priceCents === null) return m.price ?? "";
-  if (priceCents === 0) return formatDollars(0);
   return (buyer) => priceFor(buyer, priceCents);
 }
 
@@ -192,7 +175,7 @@ export function Plans() {
           <BuyerSwitch buyer={buyer} country={country} onChange={setBuyer} />
         </div>
 
-        <div className="mt-10 grid gap-6 lg:grid-cols-3">
+        <div className="mt-10 grid max-w-4xl gap-6 md:grid-cols-2">
           {TIERS.map((tier) => {
             const Icon = tier.icon;
             const hasNote = tier.priceNote !== "";
