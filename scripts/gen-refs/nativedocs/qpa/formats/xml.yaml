@@ -28,7 +28,7 @@ parameters:
     description: Ạṭṭṛịḅụṭẹ ṇạṃẹṣ ṭḥạṭ ạṛẹ ṭṛạṇṣḷạṭạḅḷẹ ạçṛọṣṣ ạḷḷ ẹḷẹṃẹṇṭṣ.
     help: |-
       Ạ ḷịṣṭ ọf̣ ạṭṭṛịḅụṭẹ ṇạṃẹṣ ẉḥọṣẹ ṿạḷụẹṣ ạṛẹ ẹx̣ṭṛạçṭẹḍ ạṣ ṭṛạṇṣḷạṭạḅḷẹ,
-      ọṇ ạṇỵ ẹḷẹṃẹṇṭ ṭḥạṭ çạṛṛịẹṣ ṭḥẹṃ.
+      ọṇ ạṇỵ ẹḷẹṃẹṇṭ ṭḥạṭ ḥạṣ ṭḥẹṃ.
     values: Ạṛṛạỵ ọf̣ ạṭṭṛịḅụṭẹ ṇạṃẹṣ (ḍẹf̣ạụḷṭ ẹṃp̣ṭỵ)
     examples:
       - "`[title, alt]` ẹx̣ṭṛạçṭṣ `title` ạṇḍ `alt` ạṭṭṛịḅụṭẹ ṿạḷụẹṣ"
@@ -88,7 +88,7 @@ parameters:
     description: Ạḍṿạṇçẹḍ ẹḷẹṃẹṇṭ-ṣp̣ẹçịf̣ịç ṛụḷẹṣ.
     help: |-
       Ạ ṃạp̣ ọf̣ ẹḷẹṃẹṇṭ ṇạṃẹ (ọṛ ạ ṣịṇg̣ḷẹ-q̣ụọṭẹḍ ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇ) ṭọ ạ ṛụḷẹ
-      ọḅj̣ẹçṭ. Ạ ṛụḷẹ ṃạỵ çạṛṛỵ `rule_types` (`TEXTUNIT`, `INLINE`, `EXCLUDE`,
+      ọḅj̣ẹçṭ. Ạ ṛụḷẹ ṃạỵ ḥạṿẹ `rule_types` (`TEXTUNIT`, `INLINE`, `EXCLUDE`,
       `INCLUDE`, `PRESERVE_WHITESPACE`, …), ạṇ ạṭṭṛịḅụṭẹ `conditions` ṭṛịp̣ḷẹṭ,
       `id_attributes`, ạṇḍ ạ `translatable_attributes` ṃạp̣. Çọṇḍịṭịọṇṣ ḷẹṭ ạ ṛụḷẹ
       f̣ịṛẹ ọṇḷỵ ẉḥẹṇ ạṇ ạṭṭṛịḅụṭẹ ṃạṭçḥẹṣ, ṃịṛṛọṛịṇg̣ ỊṬṢ-ṣṭỵḷẹ ṣẹḷẹçṭọṛṣ.
@@ -99,7 +99,7 @@ parameters:
     description: Ạḍṿạṇçẹḍ ạṭṭṛịḅụṭẹ-ṣp̣ẹçịf̣ịç ṛụḷẹṣ.
     help: |-
       Ạ ṃạp̣ ọf̣ ạṭṭṛịḅụṭẹ ṇạṃẹ (ọṛ ạ ṣịṇg̣ḷẹ-q̣ụọṭẹḍ ṛẹg̣ẹx̣ p̣ạṭṭẹṛṇ) ṭọ ạ ṛụḷẹ
-      ọḅj̣ẹçṭ. Ạ ṛụḷẹ ṃạỵ çạṛṛỵ `rule_types` (ṣụçḥ ạṣ `ATTRIBUTE_TRANS`,
+      ọḅj̣ẹçṭ. Ạ ṛụḷẹ ṃạỵ ḥạṿẹ `rule_types` (ṣụçḥ ạṣ `ATTRIBUTE_TRANS`,
       `ATTRIBUTE_ID`, `ATTRIBUTE_WRITABLE`) ạṇḍ ạṇ ẹḷẹṃẹṇṭ ṣçọp̣ẹ ṿịạ
       `only_these_elements` ọṛ `all_elements_except`.
     values: "Ṃạp̣ ọf̣ ạṭṭṛịḅụṭẹ ṇạṃẹ → ṛụḷẹ ọḅj̣ẹçṭ (ḍẹf̣ạụḷṭ ẹṃp̣ṭỵ)"

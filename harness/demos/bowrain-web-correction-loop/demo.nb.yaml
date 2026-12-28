@@ -1,7 +1,6 @@
 id: bowrain-web-correction-loop
 title: Se gjennom gjentakende rettelser før du lager en regel
 subtitle: Gjentatte rettelser blir kandidater for eksplisitt gjennomgang.
-tagline: the correction-learning loop on bowrain
 kind: use-case
 publishAs: bowrain-web-correction-loop
 terminal: desktop
@@ -14,9 +13,9 @@ outro:
   line: Rettelser gjort via MCP teller også.
   pointer: bowrain.cloud/docs/server/context-voice
 aspects:
-  - Corrections that recur become candidates
-  - The blast radius, before it lands
-  - Promoted into the workspace's terms
+  - Corrections that recur become suggestions
+  - Where the project writes the word, before you decide
+  - Kept in the workspace's terms
 
 narration:
   - id: title

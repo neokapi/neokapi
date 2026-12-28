@@ -13,7 +13,7 @@
         {
           "id": "hygiene.empty",
           "severity": "major",
-          "reports": "The block holds nothing but whitespace. It is the only finding reported for that block, because the rest have nothing to judge.",
+          "reports": "The block contains nothing but whitespace. It is the only finding reported for that block, because the other checks have no text to read.",
           "fix": "Give the block content, or remove the block from the source."
         },
         {
@@ -125,25 +125,25 @@
         {
           "id": "length.max-chars-exceeded",
           "severity": "major",
-          "reports": "The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding names the count and the limit, and for guidance the surface and the slot kind.",
+          "reports": "The block's text has more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding gives the count and the limit, and for guidance the surface and the slot kind.",
           "fix": "Shorten the text, or raise the limit when the ceiling is wrong for this content."
         },
         {
           "id": "length.max-lines-exceeded",
           "severity": "major",
-          "reports": "The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.",
+          "reports": "The block's text takes more lines than its slot allows or its surface's guidance gives. The finding gives the count and the limit.",
           "fix": "Shorten the text or join its lines, or raise the limit when the slot has more room."
         },
         {
           "id": "length.max-words-exceeded",
           "severity": "major",
-          "reports": "The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding names the limit and the count.",
+          "reports": "The block's text has more words than `--max-words` allows, or than a speech surface's guidance gives. The finding gives the limit and the count.",
           "fix": "Shorten the text, or raise the limit when the ceiling is wrong for this content."
         },
         {
           "id": "length.max-seconds-exceeded",
           "severity": "major",
-          "reports": "The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.",
+          "reports": "The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding gives the estimate and the limit.",
           "fix": "Shorten the text, or raise the guidance when the slot has more time."
         }
       ],
@@ -185,13 +185,13 @@
         {
           "id": "pattern.forbidden-pattern",
           "severity": "major",
-          "reports": "The block's source text matches a pattern given with `--forbid`. The finding carries the text it matched.",
+          "reports": "The block's source text matches a pattern given with `--forbid`. The finding contains the text it matched.",
           "fix": "Remove or reword the matched text, or drop the pattern from the run when the text is intended."
         },
         {
           "id": "pattern.pattern-missing",
           "severity": "major",
-          "reports": "The block's source text does not match a pattern given with `--require`. Every block is held to every required pattern.",
+          "reports": "The block's source text does not match a pattern given with `--require`. Every required pattern applies to every block.",
           "fix": "Add the required text to the block, or narrow the run to the files the requirement applies to."
         }
       ],
@@ -232,13 +232,13 @@
         {
           "id": "comment.sentence-length",
           "severity": "minor",
-          "reports": "A sentence in a comment holds more words than the limit under `style.comments` in the voice profile. Over the minor limit the finding is minor; over the major limit it is major. The finding points at the sentence inside its comment and quotes it.",
+          "reports": "A sentence in a comment has more words than the limit under `style.comments` in the voice profile. Over the minor limit the finding is minor; over the major limit it is major. The finding points at the sentence inside its comment and quotes it.",
           "fix": "Split the sentence, or cut the words it does not need."
         },
         {
           "id": "comment.length",
           "severity": "major",
-          "reports": "A comment holds more words than the limit for what it documents. The doc comment of a package or module, a declaration's doc comment and every other comment each have a limit of their own.",
+          "reports": "A comment has more words than the limit for what it documents. The doc comment of a package or module, a declaration's doc comment and every other comment each have a limit of their own.",
           "fix": "Shorten the comment, or move what it explains to the documentation it belongs in."
         },
         {

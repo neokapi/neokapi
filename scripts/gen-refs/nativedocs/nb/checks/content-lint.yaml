@@ -8,7 +8,7 @@ description: "Rapporter teksthygienefeil i én enkelt kildetekst, inkludert tomt
 rules:
   - id: hygiene.empty
     severity: major
-    reports: The block holds nothing but whitespace. It is the only finding reported for that block, because the rest have nothing to judge.
+    reports: The block contains nothing but whitespace. It is the only finding reported for that block, because the other checks have no text to read.
     fix: Give the block content, or remove the block from the source.
   - id: hygiene.leading-whitespace
     severity: minor

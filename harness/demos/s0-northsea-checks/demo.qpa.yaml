@@ -27,16 +27,15 @@ outro:
   pointer: kapi check
 
 # The graph the sample ships is committed here, so the recording starts where a
-# reviewer starts: with the gates, not with the adoption s0-northsea-context
-# already tells.
+# reviewer starts: with the gates, not with the adoption of the context.
 setup:
   - git init -q
   - git config user.email ops@northsea.example
   - git config user.name Northsea
   - git add -A
   - git commit -qm "Northsea content and its context graph"
-  # s0-northsea-context tells the adoption; here the context is already in the
-  # store, so the recording can open on the gates.
+  # The context is in the store before the recording starts, so it opens on the
+  # gates.
   - kapi store import ./context --yes
 
 script:
@@ -93,7 +92,7 @@ narration:
     highlight: { text: [FAILS, REPORTS] }
     caption: "Ọṇẹ f̣ịṇḍịṇg̣ f̣ạịḷṣ, ạṇḍ ṭḥẹ ṛẹṣṭ ṛẹp̣ọṛṭ."
     text: >-
-      Ạ ḅạṇṇẹḍ ẉọṛḍ ọṇ ṭḥẹ ṃạṛḳẹṭịṇg̣ p̣ạg̣ẹ f̣ạịḷṣ ṭḥẹ çḥẹçḳ. Ạ ṛẹṭịṛẹḍ ṭẹṛṃ ṣṭịḷḷ ịṇ ṭḥẹ ḍọçụṃẹṇṭạṭịọṇ ọṇḷỵ ṛẹp̣ọṛṭṣ, ḅẹçạụṣẹ ṭḥẹ p̣ṛọj̣ẹçṭ ṃạṛḳṣ ịṭ ạṣ ṛẹṭịṛẹḍ ṛạṭḥẹṛ ṭḥạṇ f̣ọṛḅịḍḍẹṇ. Ẹṿẹṛỵ f̣ịṇḍịṇg̣ ṇạṃẹṣ ṭḥẹ ṛụḷẹ, ṭḥẹ p̣ọịṇṭ ịṭ ịṣ ṣçọp̣ẹḍ ṭọ, ạṇḍ ṭḥẹ f̣ịx̣.
+      Ạ ḅạṇṇẹḍ ẉọṛḍ ọṇ ṭḥẹ ṃạṛḳẹṭịṇg̣ p̣ạg̣ẹ f̣ạịḷṣ ṭḥẹ çḥẹçḳ. Ạ ṛẹṭịṛẹḍ ṭẹṛṃ ṣṭịḷḷ ịṇ ṭḥẹ ḍọçụṃẹṇṭạṭịọṇ ọṇḷỵ ṛẹp̣ọṛṭṣ, ḅẹçạụṣẹ ṭḥẹ p̣ṛọj̣ẹçṭ ṃạṛḳṣ ịṭ ạṣ ṛẹṭịṛẹḍ ṛạṭḥẹṛ ṭḥạṇ f̣ọṛḅịḍḍẹṇ. Ẹṿẹṛỵ f̣ịṇḍịṇg̣ ṣḥọẉṣ ṭḥẹ ṛụḷẹ, ẉḥẹṛẹ ṭḥẹ ṛụḷẹ ạp̣p̣ḷịẹṣ, ạṇḍ ṭḥẹ f̣ịx̣.
   - id: findings
     kind: artifact
     artifact: findings

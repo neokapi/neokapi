@@ -21,7 +21,7 @@ outro:
   pointer: kapi extract && kapi merge -i out/
 
 # Each comment names exactly what the command below it does. The XLIFF file name
-# is <source-rel-slug>.<src>-to-<tgt>.xliff (host/extract.go), so the pre-fill
+# is <source path with dashes>.<src>-to-<tgt>.xliff (host/extract.go), so the pre-fill
 # beat can name the French file without a wildcard.
 script:
   - comment: A React app's English strings, ready to send out for translation.
@@ -32,7 +32,7 @@ script:
   - command: kapi extract -p kapi.yaml
   - command: ls out/
   - comment: Inside the file, every segment the memory already answers arrives with a target on it.
-  - command: head -20 out/src-locales-en-messages.en-US-to-fr-FR.xliff
+  - command: head -20 out/src-locales-en-messages.json.en-US-to-fr-FR.xliff
   - comment: A translator fills the rest in their CAT tool. Here, a stand-in that writes what a returned file carries.
   - command: ./translator-returns.sh out/*.xliff
   - comment: kapi merge applies the returned XLIFFs back onto the source.

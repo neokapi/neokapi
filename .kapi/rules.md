@@ -38,6 +38,8 @@ Say this, not that:
 - Okapi: The upstream Okapi Framework (Java), which neokapi reimagines and which okapi-bridge exposes. Never translate; capitalized product name. Not the animal of the same name.
 - okapi-bridge: The Java bridge exposing Okapi Framework filters to neokapi over gRPC, and its repository. Never translate; always lowercase and hyphenated.
 
+Things do not act like people. Only people and agents say, name, know, decide, ask, answer, refuse, want, learn or remember. For a file, a rule, a page or a program, use the verb for what happens: "the file sets the language", not "the file says which language it is in".
+
 Code comments follow a voice of their own: run `kapi context <path> --comments` before you write one.
 
 Some folders have rules of their own, each in a file of its own. Read that file before you edit a file in one of them. Claude Code loads it for you when it reads a file in the folder:
@@ -46,7 +48,7 @@ Some folders have rules of their own, each in a file of its own. Read that file 
 - bowrain/mailer/subjects/: a voice of its own. See .claude/rules/kapi-bowrain-mailer-subjects.md.
 - bowrain/mobile/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-mobile-i18n.md.
 - bowrain/packages/app/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-packages-app-i18n.md.
-- bowrain/web/docs/: a voice of its own. See .claude/rules/kapi-bowrain-web-docs.md.
+- bowrain/web/docs/docs/: a voice of its own. See .claude/rules/kapi-bowrain-web-docs-docs.md.
 - bowrain/web/landing/i18n/: a voice of its own. See .claude/rules/kapi-bowrain-web-landing-i18n.md.
 
 Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. `kapi context <path>` gives the full answer for one file when you need more than these rules state.
