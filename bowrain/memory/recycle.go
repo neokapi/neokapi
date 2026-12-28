@@ -98,7 +98,7 @@ func (tm *PostgresStore) backfillCosmeticKeys(ctx context.Context) (int, error) 
 		}
 		if err := tm.db.Transition(ctx, func(r storage.Runner) error {
 			// The recycle pass finds more once a key is filled, and a reader
-			// that compares written_xid asks whether any entry of the workspace
+			// that compares written_xid finds whether any entry of the workspace
 			// was written. One entry of the batch, written again, shows that.
 			if _, err := r.ExecContext(ctx, `
 				UPDATE tm_entries SET updated_at = updated_at

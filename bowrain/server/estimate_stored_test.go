@@ -469,8 +469,8 @@ func TestStoredEstimate_CurrentIncludesAChangeDuringACount(t *testing.T) {
 	assert.Len(t, g.entered, 1, "the joined count was before the change, so there is one more")
 }
 
-// A read that fails leaves something out of the counts. They answer the request
-// that asked, and the next one counts again.
+// A read that fails leaves something out of the counts. The request that
+// started the count gets them, and the next one counts again.
 func TestStoredEstimate_CountsWithAFailedReadAreNotTakenAgain(t *testing.T) {
 	h := newEstimateHarness(t)
 	require.NoError(t, h.memory().Add(t.Context(), estimateMemory("m-1", "Alpha sentence number 1", "Une phrase")))
@@ -496,7 +496,7 @@ func (h *estimateHarness) request(query string) (int, convergenceEstimateView) {
 	return rec.Code, view
 }
 
-// The app asks without waiting. It is told that there are no counts yet, then
+// A request of the app does not wait. First there are no counts yet, then it
 // gets them, and after a change the older ones with a mark until the server has
 // counted again.
 func TestStoredEstimate_AnswersAtOnceWithTheCountsItHas(t *testing.T) {
@@ -613,7 +613,7 @@ func TestStoredEstimate_CloseEndsTheCounts(t *testing.T) {
 	assert.Empty(t, h.estimates().counts)
 }
 
-// A server whose stores cannot tell whether they changed keeps nothing and
+// A server whose stores have no mark of their state keeps nothing and
 // counts for each request.
 func TestStoredEstimate_CountsEachTimeWithoutAMark(t *testing.T) {
 	h := newEstimateHarness(t)

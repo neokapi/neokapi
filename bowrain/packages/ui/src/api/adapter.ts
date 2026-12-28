@@ -1493,7 +1493,7 @@ export interface ApiAdapter {
    * project (main when `stream` is omitted, as for a started run): source
    * readiness first, then per-locale content memory/AI work and credit cost
    * for the ready source, then the workspace balance. Starts no run. It returns
-   * at once with the counts the server has: ask again while they are `counting`.
+   * at once with the counts the server has: send it again while they are `counting`.
    */
   estimateConvergence(
     workspaceSlug: string,

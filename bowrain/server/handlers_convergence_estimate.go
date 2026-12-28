@@ -47,7 +47,7 @@ type convergenceEstimateView struct {
 	// count of a stream has ended, and the counts are then zero.
 	CountedAt time.Time `json:"counted_at,omitzero"`
 	// Counting is true while the server counts again, because something changed
-	// since CountedAt. Ask again for the new counts.
+	// since CountedAt. A later request gets the new counts.
 	Counting bool `json:"counting,omitempty"`
 	// Outdated is true when something changed since CountedAt and the server
 	// waits a while before it counts again.
@@ -213,7 +213,7 @@ func estimateComputedProps(proj *platstore.Project, view convergenceEstimateView
 // memory/AI split and credit cost for the ready source, then the workspace
 // balance. It starts no run and calls no AI provider.
 //
-// The answer has current counts, and waits for them where the server has to
+// The response has current counts, and waits for them where the server has to
 // count. With ?wait=false it has the latest counts at once, marked as counting
 // or outdated where something changed since, and is a 202 when there are none
 // yet.

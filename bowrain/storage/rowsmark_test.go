@@ -88,7 +88,7 @@ func TestRowsMark_DoesNotHoldWhatWasOpenWhenItWasTaken(t *testing.T) {
 }
 
 // Transactions are counted for one database cluster. A mark from another one,
-// or from this one with more transactions than it has now, says nothing.
+// or from this one with more transactions than it has now, does not hold.
 func TestRowsMark_OfAnotherClusterDoesNotHold(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	rows := markedTable(t, db)

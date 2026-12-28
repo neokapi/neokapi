@@ -274,7 +274,7 @@ type estimateLocale struct {
 	recycle  bool
 	rules    []coreprofile.TermRule
 
-	// unread is why the content memory could not be asked about a batch.
+	// unread is why the content memory could not be read for a batch.
 	unread error
 }
 

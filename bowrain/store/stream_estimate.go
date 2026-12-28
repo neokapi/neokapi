@@ -62,8 +62,8 @@ var streamContentRows = []storage.MarkedRows{
 	{Table: "context_objects", Where: "project_id = $1"},
 }
 
-// streamContentSettings is a digest of the rows of project $1 that say how the
-// streams $2 are worked on: a stream, then the ones it took its content over
+// streamContentSettings is a digest of the rows of project $1 with the settings
+// of the streams $2: a stream, then the ones it took its content over
 // from, whose collections it sees. A push writes the governance document again
 // when it holds the same, so its digest stands for it.
 const streamContentSettings = `SELECT md5(COALESCE(string_agg(held, E'\n' ORDER BY held), '')) FROM (

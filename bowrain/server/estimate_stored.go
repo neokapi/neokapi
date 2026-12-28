@@ -77,7 +77,7 @@ type estimateBasis struct {
 	Unread bool `json:"unread,omitempty"`
 }
 
-// markedMemory is a content memory that can tell whether it changed
+// markedMemory is a content memory that finds out whether it changed
 // (the PostgreSQL store).
 type markedMemory interface {
 	Mark(ctx context.Context) (string, error)
@@ -120,7 +120,7 @@ type estimateFailure struct {
 }
 
 // streamEstimates counts what a run of a stream would do, keeps the counts, and
-// answers from them while they hold.
+// returns them while they hold.
 type streamEstimates struct {
 	o *convergenceOrchestrator
 
@@ -160,7 +160,7 @@ func (e *streamEstimates) close(ctx context.Context) {
 	}
 }
 
-// kept is the store of the counts, for a project whose stores can all tell
+// kept is the store of the counts, for a project whose stores all find out
 // whether they changed. ok is false otherwise, and each request then counts.
 func (e *streamEstimates) kept(proj *platstore.Project) (platstore.StreamEstimateStore, bool) {
 	s := e.o.server
@@ -176,7 +176,7 @@ func (e *streamEstimates) kept(proj *platstore.Project) (platstore.StreamEstimat
 	return held, true
 }
 
-// digestedVoices is a voice store that can tell whether a profile changed
+// digestedVoices is a voice store that finds out whether a profile changed
 // (the PostgreSQL store).
 type digestedVoices interface {
 	ProfilesDigest(ctx context.Context) (string, error)

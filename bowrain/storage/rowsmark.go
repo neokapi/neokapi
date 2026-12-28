@@ -19,8 +19,8 @@ type MarkedRows struct {
 }
 
 // RowsMark is a state of the rows of a few tables. A reader takes it before it
-// reads them, keeps it beside what it made of them, and asks later whether it
-// still holds. The answer takes a few index lookups, whatever the rows hold.
+// reads them, keeps it beside what it made of them, and later compares it with
+// the rows (Holds). That takes a few index lookups, whatever the rows hold.
 type RowsMark struct {
 	// Cluster is the database cluster the transactions were counted in, empty
 	// where the server's role may not read its name.
@@ -85,8 +85,8 @@ func (m RowsMark) Holds(ctx context.Context, r Runner, tables []MarkedRows, args
 	return holds, nil
 }
 
-// ClusterName names the database cluster, or nothing where the server's role
-// may not read the name.
+// ClusterName returns the name of the database cluster, or "" where the
+// server's role may not read it.
 func ClusterName(ctx context.Context, r interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }) (string, error) {

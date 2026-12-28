@@ -6,7 +6,7 @@ import (
 )
 
 // StreamEstimate is the stored count of what a run of one stream would do. The
-// server counts it when somebody asks and nothing stored holds, because the
+// server counts it for a request when no stored one holds, because the
 // count reads every text of the stream.
 type StreamEstimate struct {
 	ProjectID string
@@ -43,7 +43,7 @@ type StreamEstimateStore interface {
 }
 
 // StreamEstimates finds the estimate store behind a content store, looking
-// through any decorator that names what it wraps.
+// through any decorator with an Unwrap method.
 func StreamEstimates(cs ContentStore) (StreamEstimateStore, bool) {
 	return Capability[StreamEstimateStore](cs)
 }

@@ -12,7 +12,7 @@ import (
 var markedEntries = []storage.MarkedRows{{Table: "tm_entries", Where: "workspace_id = $1"}}
 
 // Mark returns a mark of what the workspace's content memory holds. A reader
-// takes it before it reads, and asks later whether it still holds.
+// takes it before it reads, and later compares it with the memory (Holds).
 func (tm *PostgresStore) Mark(ctx context.Context) (string, error) {
 	m, err := storage.MarkRows(ctx, tm.db, markedEntries, tm.workspaceID)
 	if err != nil {
