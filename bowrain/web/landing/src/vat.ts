@@ -42,8 +42,60 @@ export const VAT_RATES: Readonly<Record<string, number>> = {
   SK: 23,
 };
 
-/** The country of the browser's languages, or "" when it has none of the list. */
-export function guessCountry(languages: readonly string[]): string {
+/**
+ * The country of each time zone, for the countries of the list. Browsers give
+ * Cyprus its older zone names too.
+ */
+const ZONES: Readonly<Record<string, string>> = {
+  "Asia/Famagusta": "CY",
+  "Asia/Nicosia": "CY",
+  "Atlantic/Azores": "PT",
+  "Atlantic/Madeira": "PT",
+  "Atlantic/Reykjavik": "IS",
+  "Europe/Amsterdam": "NL",
+  "Europe/Athens": "GR",
+  "Europe/Berlin": "DE",
+  "Europe/Bratislava": "SK",
+  "Europe/Brussels": "BE",
+  "Europe/Bucharest": "RO",
+  "Europe/Budapest": "HU",
+  "Europe/Copenhagen": "DK",
+  "Europe/Dublin": "IE",
+  "Europe/Helsinki": "FI",
+  "Europe/Lisbon": "PT",
+  "Europe/Ljubljana": "SI",
+  "Europe/London": "GB",
+  "Europe/Luxembourg": "LU",
+  "Europe/Madrid": "ES",
+  "Europe/Malta": "MT",
+  "Europe/Nicosia": "CY",
+  "Europe/Oslo": "NO",
+  "Europe/Paris": "FR",
+  "Europe/Prague": "CZ",
+  "Europe/Riga": "LV",
+  "Europe/Rome": "IT",
+  "Europe/Sofia": "BG",
+  "Europe/Stockholm": "SE",
+  "Europe/Tallinn": "EE",
+  "Europe/Vienna": "AT",
+  "Europe/Vilnius": "LT",
+  "Europe/Warsaw": "PL",
+  "Europe/Zagreb": "HR",
+  "Europe/Zurich": "CH",
+};
+
+/** The time zone of the browser, or "" when it gives none. */
+export function browserZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+}
+
+/**
+ * The country of the visitor, or "" when it is not in the list. The time zone
+ * comes first, because many people in Europe use a browser in English. The
+ * languages count only when the zone gives no place, such as "UTC".
+ */
+export function guessCountry(zone: string, languages: readonly string[]): string {
+  if (zone.includes("/") && !zone.startsWith("Etc/")) return ZONES[zone] ?? "";
   for (const language of languages) {
     const region = regionOf(language);
     if (region && region in VAT_RATES) return region;

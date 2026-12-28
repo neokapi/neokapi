@@ -5,7 +5,7 @@ import { CONTACT_EMAIL, SIGNUP_URL, signupUrl } from "../links";
 import { useReveal } from "../useReveal";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_PLANS } from "../sections";
-import { formatDollars, guessCountry, withVat } from "../vat";
+import { browserZone, formatDollars, guessCountry, withVat } from "../vat";
 import { BuyerSwitch, vatOf, type Buyer } from "./BuyerSwitch";
 import plansCatalog from "../generated/plans.json";
 
@@ -170,7 +170,7 @@ function vatNote(buyer: Buyer): string {
 export function Plans() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_PLANS);
   const ref = useReveal();
-  const [country] = useState(() => guessCountry(navigator.languages));
+  const [country] = useState(() => guessCountry(browserZone(), navigator.languages));
   const [buyer, setBuyer] = useState<Buyer>({ kind: "company" });
   const packCredits = formatCredits(plansCatalog.creditPack.credits);
   const packPrice = priceFor(buyer, plansCatalog.creditPack.priceCents);

@@ -72,7 +72,8 @@ test.describe("the page", () => {
 });
 
 test.describe("the prices", () => {
-  test.use({ locale: "nb-NO" });
+  // A browser in English on a computer in Norway.
+  test.use({ locale: "en-GB", timezoneId: "Europe/Oslo" });
 
   test("show a private person the price with the VAT of their country", async ({ page }) => {
     await page.goto("/");
