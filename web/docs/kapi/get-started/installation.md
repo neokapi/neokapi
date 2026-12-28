@@ -76,11 +76,16 @@ rules need no AI model. To translate, or to let kapi use AI for a check,
 | --- | --- |
 | Homebrew | `brew upgrade` |
 | WinGet | `winget upgrade Neokapi.Kapi` and `winget upgrade Neokapi.KapiCli` |
-| a direct download of the command line | `kapi update` on macOS and Linux, a new download on Windows |
+| a `.tar.gz` download of the command line | `kapi update` |
+| a `.deb`, `.rpm` or `.zip` download of the command line | the new file from the [Releases](https://github.com/neokapi/neokapi/releases) page |
 
 `kapi update --check` shows whether a newer version is available. The Windows
 builds are signed after a release, so WinGet can offer a version a few days
 later than Homebrew.
+
+Do not run `kapi update` with `sudo` after an install from a `.deb` or `.rpm`
+file. It replaces the program, and the package manager still lists the old
+version.
 
 ## Direct downloads: Kapi Desktop {#install-kapi-desktop}
 
@@ -157,9 +162,17 @@ brew install --cask neokapi/tap/kapi@beta
 ```
 
 The last line installs the beta command line too. For the command line alone,
-install `neokapi/tap/kapi-cli-beta`. Leave
-`kapi-pdfium` installed: both channels use it. A beta build shows `(beta)` in
-`kapi version` and **Kapi (Beta)** in the window title.
+install `neokapi/tap/kapi-cli-beta`. Leave `kapi-pdfium` installed: both
+channels use it.
+
+The version number of a release candidate ends in `-rc` and a number.
+`kapi version` prints it with the word `beta`:
+
+```text
+kapi 1.5.1-rc1 (beta, commit: 58671bb, built: 2026-12-27T02:37:59Z)
+```
+
+In Kapi Desktop, **App settings** shows the version.
 
 To go back to stable:
 
@@ -173,6 +186,6 @@ kapi config set update.channel stable
 Without the last line, kapi and the app keep offering beta versions. To use
 another channel in one shell, set `KAPI_UPDATE_CHANNEL` to `beta` or `stable`.
 
-WinGet has no beta. On Windows and Linux, the beta builds are the files of the
-**Pre-release** entries on the
-[Releases](https://github.com/neokapi/neokapi/releases) page.
+On Linux, you can also download a beta from a **Pre-release** entry on the
+[Releases](https://github.com/neokapi/neokapi/releases) page. WinGet has no
+beta, and most of these entries have no files for Windows.
