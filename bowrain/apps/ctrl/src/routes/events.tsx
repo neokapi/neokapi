@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
+import { ErrorNotice, FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
 import type { FilterField, FilterPreset } from "@neokapi/ui";
 import { listEvents } from "../api";
 import { EventFeed } from "../components/EventFeed";
@@ -35,7 +36,11 @@ export function EventsRoute() {
 
   const typeFilter = filters.find((f) => f.key === "type")?.value;
 
-  const { data: events, isLoading } = useQuery({
+  const {
+    data: events,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["admin", "events", typeFilter],
     queryFn: () =>
       listEvents({
@@ -55,7 +60,11 @@ export function EventsRoute() {
         placeholder="Search events..."
       />
 
-      <EventFeed events={events ?? []} loading={isLoading} />
+      {error && !events ? (
+        <ErrorNotice error={error} title={t("Could not load the events")} variant="panel" />
+      ) : (
+        <EventFeed events={events ?? []} loading={isLoading} />
+      )}
     </PageContainer>
   );
 }

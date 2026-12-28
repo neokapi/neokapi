@@ -1,9 +1,11 @@
 import { useState, useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
+import { ErrorNotice, FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
 import { listUsers, getUser, setInternalAccount } from "../api";
 import { UserDetails } from "../components/UserDetails";
 import { UserTable } from "../components/UserTable";
+import { UserDetailsShape } from "../components/shapes";
 import { useUrlFilters } from "../hooks/useUrlFilters";
 
 export function UsersRoute() {
@@ -12,12 +14,16 @@ export function UsersRoute() {
   const { filters, search, setFilters, setSearch } = useUrlFilters([], "/users");
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
-  const { data: users, isLoading } = useQuery({
+  const {
+    data: users,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["admin", "users", search],
     queryFn: () => listUsers({ q: search || undefined }),
   });
 
-  const { data: userDetail } = useQuery({
+  const { data: userDetail, isLoading: detailLoading } = useQuery({
     queryKey: ["admin", "user", selectedUserId],
     queryFn: () => getUser(selectedUserId!),
     enabled: !!selectedUserId,
@@ -53,13 +59,18 @@ export function UsersRoute() {
         placeholder="Search by email..."
       />
 
-      <UserTable
-        users={users ?? []}
-        loading={isLoading}
-        selectedUserId={selectedUserId}
-        onRowClick={handleRowClick}
-      />
+      {error && !users ? (
+        <ErrorNotice error={error} title={t("Could not load the users")} variant="panel" />
+      ) : (
+        <UserTable
+          users={users ?? []}
+          loading={isLoading}
+          selectedUserId={selectedUserId}
+          onRowClick={handleRowClick}
+        />
+      )}
 
+      {selectedUserId && detailLoading && <UserDetailsShape />}
       {selectedUserId && userDetail && (
         <UserDetails
           detail={userDetail}

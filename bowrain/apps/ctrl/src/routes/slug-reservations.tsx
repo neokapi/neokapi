@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   Button,
   Alert,
   AlertDescription,
+  ErrorNotice,
   useSetBreadcrumb,
-  Loader2,
   CircleCheck,
   PageContainer,
 } from "@neokapi/ui";
 import { listSlugReservations, releaseSlugReservation } from "../api";
+import { ListTableShape } from "../components/shapes";
 
 /**
  * SlugReservationsRoute — admin view for the workspace slug-rename grace
@@ -22,7 +24,11 @@ export function SlugReservationsRoute() {
   const [released, setReleased] = useState<string | null>(null);
   const [error, setError] = useState<string>("");
 
-  const { data, isLoading } = useQuery({
+  const {
+    data,
+    isLoading,
+    error: loadError,
+  } = useQuery({
     queryKey: ["admin", "slug-reservations"],
     queryFn: () => listSlugReservations(),
   });
@@ -65,9 +71,13 @@ export function SlugReservationsRoute() {
       )}
 
       {isLoading ? (
-        <div className="flex items-center gap-2 text-muted-foreground text-sm">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading…
-        </div>
+        <ListTableShape columns={5} rows={4} />
+      ) : loadError && !data ? (
+        <ErrorNotice
+          error={loadError}
+          title={t("Could not load the reservations")}
+          variant="panel"
+        />
       ) : reservations.length === 0 ? (
         <div className="rounded-md border bg-card p-6 text-center text-sm text-muted-foreground">
           No active reservations.

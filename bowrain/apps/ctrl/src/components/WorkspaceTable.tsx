@@ -1,6 +1,7 @@
 import { SubscriptionBadge, cn } from "@neokapi/ui";
 import type { BillingPlan, BillingStatus } from "@neokapi/ui";
 import type { AdminWorkspace } from "../types";
+import { ListTableShape } from "./shapes";
 
 interface WorkspaceTableProps {
   workspaces: AdminWorkspace[];
@@ -29,11 +30,7 @@ function CreditBar({ used, total }: { used: number; total: number }) {
 
 export function WorkspaceTable({ workspaces, loading, onRowClick }: WorkspaceTableProps) {
   if (loading) {
-    return (
-      <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
-        Loading workspaces...
-      </div>
-    );
+    return <ListTableShape columns={6} />;
   }
 
   if (workspaces.length === 0) {

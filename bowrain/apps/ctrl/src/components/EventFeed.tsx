@@ -1,4 +1,4 @@
-import { Badge } from "@neokapi/ui";
+import { Badge, RowCardsShape } from "@neokapi/ui";
 import type { BillingEvent, BillingEventType } from "../types";
 
 const eventBadgeVariant: Record<
@@ -33,11 +33,7 @@ interface EventFeedProps {
 
 export function EventFeed({ events, loading }: EventFeedProps) {
   if (loading) {
-    return (
-      <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
-        Loading events...
-      </div>
-    );
+    return <RowCardsShape rows={8} />;
   }
 
   if (events.length === 0) {

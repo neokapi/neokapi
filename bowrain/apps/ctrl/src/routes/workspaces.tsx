@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useNavigate } from "@tanstack/react-router";
-import { FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
+import { ErrorNotice, FilterBar, useSetBreadcrumb, PageContainer } from "@neokapi/ui";
 import type { FilterField, FilterPreset } from "@neokapi/ui";
 import { listWorkspaces } from "../api";
 import { WorkspaceTable } from "../components/WorkspaceTable";
@@ -47,7 +48,11 @@ export function WorkspacesRoute() {
   const planFilter = filters.find((f) => f.key === "plan")?.value;
   const statusFilter = filters.find((f) => f.key === "status")?.value;
 
-  const { data: workspaces, isLoading } = useQuery({
+  const {
+    data: workspaces,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["admin", "workspaces", search, planFilter, statusFilter],
     queryFn: () =>
       listWorkspaces({
@@ -76,11 +81,15 @@ export function WorkspacesRoute() {
         placeholder="Search workspaces..."
       />
 
-      <WorkspaceTable
-        workspaces={workspaces ?? []}
-        loading={isLoading}
-        onRowClick={handleRowClick}
-      />
+      {error && !workspaces ? (
+        <ErrorNotice error={error} title={t("Could not load the workspaces")} variant="panel" />
+      ) : (
+        <WorkspaceTable
+          workspaces={workspaces ?? []}
+          loading={isLoading}
+          onRowClick={handleRowClick}
+        />
+      )}
     </PageContainer>
   );
 }

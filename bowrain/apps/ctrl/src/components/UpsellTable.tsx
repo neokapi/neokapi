@@ -1,6 +1,7 @@
 import { Badge, SubscriptionBadge } from "@neokapi/ui";
 import type { BillingPlan } from "@neokapi/ui";
 import type { UpsellOpportunity, UpsellSignal } from "../types";
+import { ListTableShape } from "./shapes";
 
 const signalBadge: Record<UpsellSignal, { label: string; className: string }> = {
   credit_exhaustion: {
@@ -37,11 +38,7 @@ interface UpsellTableProps {
 
 export function UpsellTable({ upsells, loading, onRowClick }: UpsellTableProps) {
   if (loading) {
-    return (
-      <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
-        Loading upsell opportunities...
-      </div>
-    );
+    return <ListTableShape columns={7} />;
   }
 
   if (upsells.length === 0) {

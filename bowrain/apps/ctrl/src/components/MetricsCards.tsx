@@ -1,6 +1,7 @@
 import { SubscriptionBadge } from "@neokapi/ui";
 import type { BillingPlan } from "@neokapi/ui";
 import type { PlatformMetrics } from "../types";
+import { MetricsShape } from "./shapes";
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat("en-US", {
@@ -22,16 +23,7 @@ interface MetricsCardsProps {
 
 export function MetricsCards({ metrics, loading }: MetricsCardsProps) {
   if (loading || !metrics) {
-    return (
-      <div className="grid grid-cols-3 gap-4">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="rounded-lg border p-4 space-y-2 animate-pulse">
-            <div className="h-3 w-20 bg-muted rounded" />
-            <div className="h-6 w-16 bg-muted rounded" />
-          </div>
-        ))}
-      </div>
-    );
+    return <MetricsShape />;
   }
 
   return (
