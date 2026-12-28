@@ -35,10 +35,11 @@ import {
   useNode,
   useProjectName,
 } from "../../../../../../lib/explore";
-import { useColumnWidth } from "../../../../../../components/Pane";
-import { clearHeldLink } from "../../../../../../lib/exploreLink";
+import { useColumnWidth, useWide } from "../../../../../../components/Pane";
+import { useLinkedPage } from "../../../../../../lib/linkedPage";
 import { usePullRefresh } from "../../../../../../lib/pullRefresh";
 import { useRecentProject } from "../../../../../../lib/recentProject";
+import { isRefused } from "../../../../../../lib/refusal";
 import { routeValue } from "../../../../../../lib/routeParams";
 import { useNoteShown } from "../../../../../../lib/shownData";
 import { readable } from "../../../../../../lib/wide";
@@ -134,7 +135,6 @@ function WhyLink({ onPress }: { onPress: () => void }) {
 }
 
 export default function NodeScreen() {
-  const qc = useQueryClient();
   const params = useLocalSearchParams<{
     ws: string;
     project: string;
@@ -143,11 +143,42 @@ export default function NodeScreen() {
   }>();
   const ws = routeValue(params.ws) ?? "";
   const project = routeValue(params.project) ?? "";
-  const parsed = parseRef(routeValue(params.ref));
+  useLinkedPage(ws, project);
+  return (
+    <NodePage
+      ws={ws}
+      project={project}
+      at={routeValue(params.ref)}
+      label={routeValue(params.label)}
+    />
+  );
+}
+
+/** The page of one thing in the project, named by its reference (`kind:id`). */
+export function NodePage({
+  ws,
+  project,
+  at,
+  label,
+  onAbsent,
+}: {
+  ws: string;
+  project: string;
+  at: string | undefined;
+  label?: string;
+  /** Called when the thing is gone, or closed to this person. */
+  onAbsent?: () => void;
+}) {
+  const qc = useQueryClient();
+  const parsed = parseRef(at);
   const node = parsed ? refString(parsed) : "";
   const scope = { workspace: ws, project };
   const answer = useNode(scope, node);
   useNoteShown(answer.dataUpdatedAt);
+  const absent = isRefused(answer.error);
+  useEffect(() => {
+    if (absent) onAbsent?.();
+  }, [absent, onAbsent]);
   const recent = useRecentProject();
   const listedName = useProjectName(ws, project);
   const pull = usePullRefresh(() =>
@@ -160,17 +191,19 @@ export default function NodeScreen() {
         ...answer.data.subject,
         ref: {
           ...answer.data.subject.ref,
-          label: answer.data.subject.ref.label || routeValue(params.label),
+          label: answer.data.subject.ref.label || label,
         },
       }
     : undefined;
 
+  const wide = useWide();
   const recentName = recent?.ws === ws && recent.project === project ? recent.name : undefined;
   const steps: TrailChip[] = [
     {
       key: "project",
       label: recentName ?? listedName ?? t("Project"),
-      onPress: () => router.dismissTo("/context"),
+      // In a wide window the project's map is beside the page.
+      onPress: wide ? undefined : () => router.dismissTo("/context"),
     },
     ...(subject
       ? trailOf(subject).map((s, i) => ({
@@ -185,9 +218,6 @@ export default function NodeScreen() {
 
   const kind = parsed?.kind;
   const title = kind ? kindLabel(kind) : t("Explore");
-
-  // A link held through sign-in has reached its page.
-  useEffect(() => clearHeldLink(), []);
 
   return (
     <View collapsable={false} className="bg-background flex-1">

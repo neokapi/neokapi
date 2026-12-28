@@ -46,11 +46,11 @@ describe("labels for server values", () => {
     expect(lensToneLabel("voices", "alert")).toBe("Findings or failing tone");
     expect(lensToneLabel("people", "alert")).toBeUndefined();
     expect(lensToneLabel("people", "attention")).toBe("Waiting or suggested");
-    expect(lensToneLabel("terms", "unanswered")).toBe("Not answered");
+    expect(lensToneLabel("terms", "unanswered")).toBe("Not available");
   });
 
   it("words a kind of change the server could not count as a sentence of its own", () => {
-    expect(opKindUnansweredLabel("push")).toBe("Pushes: not answered");
-    expect(opKindUnansweredLabel("rule")).toBe("Rule changes: not answered");
+    expect(opKindUnansweredLabel("push")).toBe("Pushes: not available");
+    expect(opKindUnansweredLabel("rule")).toBe("Rule changes: not available");
   });
 });

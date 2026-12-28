@@ -8,8 +8,8 @@ export const WIDE = 700;
 /** The widest a single column of text and cards gets. */
 export const READABLE = 720;
 
-/** The classes that hold a scrolling column at READABLE, in the middle of its pane. */
-export const readable = "w-full max-w-180 self-center";
+/** The classes that hold a scrolling column at READABLE, at the left edge, under its title. */
+export const readable = "w-full max-w-180";
 
 export const isWide = (width: number) => width >= WIDE;
 

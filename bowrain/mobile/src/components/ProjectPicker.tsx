@@ -14,7 +14,9 @@ import { useCSSVariable } from "uniwind";
 
 import { Cell, Section } from "./Grouped";
 import { QueryState } from "./List";
+import { Skeleton } from "./Skeleton";
 import { useAuth } from "../lib/auth";
+import { useProjectOpening } from "../lib/linkedPage";
 import { setRecentProject, useRecentProject, type RecentProject } from "../lib/recentProject";
 import { useReadState } from "../lib/readState";
 
@@ -116,8 +118,18 @@ export function ProjectPicker() {
   );
 }
 
-/** A screen about one project, before the person has opened any. */
-export function OpenProjectFirst({ header }: { header?: ReactElement }) {
+/**
+ * A screen about one project, before the person has opened any. Beside a page
+ * that is about to open its project, it is the grey shape of a list.
+ */
+export function OpenProjectFirst({
+  header,
+  title = t("Open a project first"),
+}: {
+  header?: ReactElement;
+  title?: string;
+}) {
+  const opening = useProjectOpening();
   return (
     <ScrollView
       testID="open-project-first"
@@ -126,10 +138,16 @@ export function OpenProjectFirst({ header }: { header?: ReactElement }) {
       contentContainerClassName="gap-6 pt-2 pb-10"
     >
       {header}
-      <Text accessibilityRole="header" className="text-foreground px-8 text-lg font-semibold">
-        Open a project first
-      </Text>
-      <Projects />
+      {opening ? (
+        <Skeleton shape="rows" />
+      ) : (
+        <>
+          <Text accessibilityRole="header" className="text-foreground px-8 text-lg font-semibold">
+            {title}
+          </Text>
+          <Projects />
+        </>
+      )}
     </ScrollView>
   );
 }

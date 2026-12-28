@@ -1,6 +1,6 @@
 // A count the app could not load is shown as not loaded, with a retry, and
 // never as zero: a failed inbox must not tell a person that nothing waits.
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 
 import { startAt } from "./routerMock";
 import { createTestQueryClient, withTestProviders } from "./testProviders";
@@ -149,6 +149,18 @@ describe("what a list has shown", () => {
     ],
   };
 
+  /** The project whose next step is to set up its review. */
+  const setUp = {
+    workspace: "acme",
+    workspaceName: "Acme",
+    project: "p2",
+    projectName: "Docs",
+    followed: [],
+    saved: false,
+    canManage: false,
+    waiting: 4,
+  };
+
   it("keeps its order when a retried inbox would re-sort it", async () => {
     startAt({ ws: "acme" });
     mockAnswers.set("projects", async () => [project, second]);
@@ -165,7 +177,47 @@ describe("what a list has shown", () => {
     expect(order()).toEqual(["project-p1", "project-p2"]);
   });
 
-  it("adds no next step above the workspaces after a failed first answer", async () => {
+  it("has one failure when nothing could be loaded, and one press loads it all", async () => {
+    startAt({});
+    mockAnswers.set("workspaces", fail);
+    mockAnswers.set("reviewHome", fail);
+    await render(withTestProviders(<Workspaces />));
+    const retry = await screen.findByText("Try again");
+    expect(screen.queryByTestId("home-next-place")).toBeNull();
+    expect(screen.queryByTestId("counts-failed")).toBeNull();
+
+    mockAnswers.set("workspaces", async () => [{ id: "w1", name: "Acme", slug: "acme" }]);
+    mockAnswers.set("reviewHome", async () => ({ ...waitsInP2, projects: [setUp] }));
+    await act(async () => fireEvent.press(retry));
+    expect(await screen.findByTestId("workspace-acme")).toBeTruthy();
+    expect(await screen.findByTestId("home-next")).toBeTruthy();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("has the next step in the place of the failure, and the workspaces stay", async () => {
+    mockAnswers.set("workspaces", async () => [{ id: "w1", name: "Acme", slug: "acme" }]);
+    mockAnswers.set("reviewHome", fail);
+    await render(withTestProviders(<Workspaces />));
+    await screen.findByTestId("counts-failed");
+    const place = () => within(screen.getByTestId("home-next-place"));
+    expect(screen.getByTestId("home-next-place").props.className).toContain("min-h-64");
+    expect(place().getByTestId("counts-retry")).toBeTruthy();
+
+    // During the request the place is grey, and the workspaces stay.
+    let answer: (home: unknown) => void = () => undefined;
+    mockAnswers.set("reviewHome", () => new Promise((resolve) => (answer = resolve)));
+    await act(async () => fireEvent.press(screen.getByTestId("counts-retry")));
+    expect(await place().findByTestId("loading-next-step")).toBeTruthy();
+    expect(screen.getByTestId("workspace-acme")).toBeTruthy();
+    expect(screen.queryByTestId("counts-failed")).toBeNull();
+    await act(async () => answer({ ...waitsInP2, projects: [setUp] }));
+    expect(await screen.findByText("4 translations")).toBeTruthy();
+    expect(place().getByTestId("home-next")).toBeTruthy();
+    // The row for the other decks would push the workspaces down.
+    expect(screen.queryByTestId("home-next-more")).toBeNull();
+  });
+
+  it("adds no empty place when the late answer has no next step", async () => {
     mockAnswers.set("workspaces", async () => [{ id: "w1", name: "Acme", slug: "acme" }]);
     mockAnswers.set("reviewHome", fail);
     await render(withTestProviders(<Workspaces />));
@@ -174,5 +226,6 @@ describe("what a list has shown", () => {
     await act(async () => fireEvent.press(screen.getByTestId("counts-retry")));
     await waitFor(() => expect(screen.getByText("4 translations")).toBeTruthy());
     expect(screen.queryByTestId("home-next")).toBeNull();
+    expect(screen.queryByTestId("home-next-place")).toBeNull();
   });
 });

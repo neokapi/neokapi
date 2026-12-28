@@ -22,7 +22,7 @@ import { ExploreMap, MapLegend, tileName, toneOutline, useToneColors } from "./E
 import { LensView } from "./LensView";
 import { Chip, KindIcon } from "./parts";
 import { QueryState } from "../List";
-import { useColumnWidth, useListPane, useOpenDetail, useOpenParam } from "../Pane";
+import { useColumnWidth, useListPane, useOpenDetail } from "../Pane";
 import {
   AxisPicker,
   BandsView,
@@ -32,14 +32,7 @@ import {
   SLICE_MIN_SHARE,
   valueName,
 } from "./SliceViews";
-import {
-  needsALook,
-  openNode,
-  refString,
-  tileRef,
-  useExploreSlice,
-  useTermSearch,
-} from "../../lib/explore";
+import { needsALook, refString, tileRef, useExploreSlice, useTermSearch } from "../../lib/explore";
 import { lensLabel } from "../../lib/labels";
 import { openPeriod } from "../../lib/lens";
 import { defaultGroup, isSlice, tapTile, type SliceFilter } from "../../lib/slice";
@@ -47,6 +40,7 @@ import { usePullRefresh } from "../../lib/pullRefresh";
 import type { RecentProject } from "../../lib/recentProject";
 import { tileTone } from "@neokapi/context-explorer/explore/model.ts";
 import { useReadState } from "../../lib/readState";
+import { useOpenNode } from "./useOpenNode";
 
 /** The lenses: what the map is drawn by. */
 const LENSES = ["places", "terms", "voices", "people", "time"] as const;
@@ -102,8 +96,7 @@ function TermSearch({ recent }: { recent: RecentProject }) {
   const scope = { workspace: recent.ws, project: recent.project };
   const found = useTermSearch(scope, q);
   const searching = q.trim().length >= 2;
-  const openDetail = useOpenDetail();
-  const openRef = useOpenParam("ref");
+  const { open: openTerm, openRef } = useOpenNode(recent.ws, recent.project);
   return (
     <View className="gap-1 px-4">
       <View className="bg-card border-border min-h-11 flex-row items-center gap-2 rounded-xl border px-3">
@@ -141,7 +134,7 @@ function TermSearch({ recent }: { recent: RecentProject }) {
                   testID={`explore-term-${c.id}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: open }}
-                  onPress={() => openDetail(() => openNode(recent.ws, recent.project, ref))}
+                  onPress={() => openTerm(ref)}
                   className={`min-h-11 flex-row items-center gap-2 px-3 py-2.5 active:opacity-70 ${
                     i > 0 ? "border-border border-t" : ""
                   } ${open ? "bg-primary/10" : ""}`}
@@ -215,6 +208,7 @@ export function ProjectMap({
 }) {
   const qc = useQueryClient();
   const openDetail = useOpenDetail();
+  const { open: openPage } = useOpenNode(recent.ws, recent.project);
   const width = useColumnWidth();
   const scope = { workspace: recent.ws, project: recent.project };
   const [groupBy, setGroupBy] = useState<string | undefined>();
@@ -249,7 +243,7 @@ export function ProjectMap({
       return;
     }
     const ref = a?.kind === "open" ? a.ref : a ? undefined : tileRef(tile);
-    if (ref) openDetail(() => openNode(recent.ws, recent.project, ref));
+    if (ref) openPage(ref);
   };
   const draw = { tiles, width: mapWidth, height: mapHeight, nameOf, onOpen: open, isDisabled };
   const kind = slice?.axis?.kind ?? "category";

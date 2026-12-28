@@ -25,7 +25,6 @@ import {
 } from "../../lib/labels";
 import { useCSSVariable } from "uniwind";
 
-import { openNode } from "../../lib/explore";
 import {
   isToolActor,
   LENS_MEASURES,
@@ -43,6 +42,7 @@ import type { SliceFilter } from "../../lib/slice";
 import { QueryState } from "../List";
 import { useToneColors, type ToneColors } from "./ExploreMap";
 import { Chip, KindIcon } from "./parts";
+import { useOpenNode } from "./useOpenNode";
 import { useReadState } from "../../lib/readState";
 
 const MIN_SHARE = 0.04;
@@ -490,6 +490,7 @@ export function LensView({
   const [period, setPeriod] = useState<"day" | "week">("day");
   const query = useLens(scope, lens, filters, period);
   const read = useReadState(query);
+  const { open: openPage } = useOpenNode(scope.workspace, scope.project);
   const answer = query.data;
   // Offline, a period that is not on the phone cannot take the place of this one.
   if (!answer || read === "away") return <QueryState query={query} shape="map" />;
@@ -499,11 +500,7 @@ export function LensView({
       onOpenPeriod(tile);
       return;
     }
-    openNode(scope.workspace, scope.project, {
-      kind: tile.ref.kind,
-      id: tile.ref.id,
-      label: tile.ref.label,
-    });
+    openPage({ kind: tile.ref.kind, id: tile.ref.id, label: tile.ref.label });
   };
   return (
     <View

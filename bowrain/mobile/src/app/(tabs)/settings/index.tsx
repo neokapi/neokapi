@@ -1,6 +1,7 @@
 // The account screen, as a grouped list: who is signed in, the account page
 // on the server, the server itself, the app's appearance, what build and
-// update is running, and signing out.
+// update is running, and signing out. A wide window has the account on the left
+// and the app on the right.
 import { serverHost } from "@neokapi/bowrain-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -11,6 +12,7 @@ import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { Avatar } from "../../../components/feed/Avatar";
 import { Cell, Section } from "../../../components/Grouped";
+import { useWide } from "../../../components/Pane";
 import { appInfo, type AppInfo } from "../../../lib/appInfo";
 import { appearanceLabel } from "../../../lib/labels";
 import { APPEARANCES, setAppearance, useAppearance } from "../../../lib/appearance";
@@ -26,7 +28,6 @@ import {
   SOURCE_LOCALE,
   useChosenLanguage,
 } from "../../../lib/translations";
-import { readable } from "../../../lib/wide";
 
 const APPEARANCE_ICONS = { system: "contrast", light: "sunny", dark: "moon" } as const;
 
@@ -111,6 +112,8 @@ export default function Settings() {
   const qc = useQueryClient();
   const appearance = useAppearance();
   const profile = useProfile();
+  const wide = useWide();
+  const column = wide ? "flex-1 gap-7" : "gap-7";
 
   const [info] = useState(appInfo);
   const { version, build } = info;
@@ -136,84 +139,94 @@ export default function Settings() {
     );
   };
 
+  // The last row on a phone; in a wide window it is under the account.
+  const signOutRow = (
+    <Section>
+      <Cell testID="sign-out" title="Sign out" destructive onPress={confirmSignOut} />
+    </Section>
+  );
+
   return (
     <ScrollView
       testID="account-screen"
       className="bg-background flex-1"
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerClassName={`gap-7 pt-2 pb-12 ${readable}`}
+      contentContainerClassName={`pt-2 pb-12 ${wide ? "flex-row items-start" : "gap-7"}`}
     >
-      <ProfileHeader />
+      <View testID="settings-account" className={column}>
+        <ProfileHeader />
 
-      <Section>
-        <Cell
-          testID="account-name"
-          icon="create"
-          tile="green"
-          title="Name"
-          value={profile.loaded ? (profile.ownName ?? t("Not set")) : undefined}
-          chevron
-          onPress={() => router.push("/settings/name")}
-        />
-        <Cell
-          testID="account-languages"
-          icon="language"
-          tile="amber"
-          title="Languages you review"
-          chevron
-          onPress={() => router.push("/review-languages")}
-        />
-        <Cell
-          testID="account"
-          icon="person"
-          tile="blue"
-          title="Manage account"
-          external
-          accessibilityHint="Opens your account settings in the browser"
-          onPress={() =>
-            session && void WebBrowser.openBrowserAsync(`${session.serverUrl}/settings`)
-          }
-        />
-        <Cell
-          testID="account-server"
-          icon="server"
-          tile="violet"
-          title="Server"
-          value={session ? serverHost(session.serverUrl) : undefined}
-          chevron
-          onPress={() => router.push("/server")}
-        />
-      </Section>
-
-      <Section header={t("Appearance")}>
-        {APPEARANCES.map((a) => (
+        <Section>
           <Cell
-            key={a}
-            testID={`appearance-${a}`}
-            icon={APPEARANCE_ICONS[a]}
-            tile={a === "dark" ? "grey" : a === "light" ? "amber" : "green"}
-            title={appearanceLabel(a)}
-            selected={appearance === a}
-            onPress={() => void setAppearance(a)}
+            testID="account-name"
+            icon="create"
+            tile="green"
+            title="Name"
+            value={profile.loaded ? (profile.ownName ?? t("Not set")) : undefined}
+            chevron
+            onPress={() => router.push("/settings/name")}
           />
-        ))}
-      </Section>
+          <Cell
+            testID="account-languages"
+            icon="language"
+            tile="amber"
+            title="Languages you review"
+            chevron
+            onPress={() => router.push("/review-languages")}
+          />
+          <Cell
+            testID="account"
+            icon="person"
+            tile="blue"
+            title="Manage account"
+            external
+            accessibilityHint="Opens your account settings in the browser"
+            onPress={() =>
+              session && void WebBrowser.openBrowserAsync(`${session.serverUrl}/settings`)
+            }
+          />
+          <Cell
+            testID="account-server"
+            icon="server"
+            tile="violet"
+            title="Server"
+            value={session ? serverHost(session.serverUrl) : undefined}
+            chevron
+            onPress={() => router.push("/server")}
+          />
+        </Section>
+        {wide ? signOutRow : null}
+      </View>
 
-      <LanguageSection />
+      <View testID="settings-app" className={column}>
+        <Section header={t("Appearance")}>
+          {APPEARANCES.map((a) => (
+            <Cell
+              key={a}
+              testID={`appearance-${a}`}
+              icon={APPEARANCE_ICONS[a]}
+              tile={a === "dark" ? "grey" : a === "light" ? "amber" : "green"}
+              title={appearanceLabel(a)}
+              selected={appearance === a}
+              onPress={() => void setAppearance(a)}
+            />
+          ))}
+        </Section>
 
-      <Section header={t("About")}>
-        <Cell
-          testID="about-version"
-          title="Version"
-          value={build ? t("{version} ({build})", { version, build }) : version}
-        />
-        <Cell testID="about-update" title="Update" value={updateLabel(info, activeLocale())} />
-        {info.channel ? <Cell title="Channel" value={info.channel} /> : null}
-      </Section>
+        <LanguageSection />
 
-      <Section>
-        <Cell testID="sign-out" title="Sign out" destructive onPress={confirmSignOut} />
-      </Section>
+        <Section header={t("About")}>
+          <Cell
+            testID="about-version"
+            title="Version"
+            value={build ? t("{version} ({build})", { version, build }) : version}
+          />
+          <Cell testID="about-update" title="Update" value={updateLabel(info, activeLocale())} />
+          {info.channel ? <Cell title="Channel" value={info.channel} /> : null}
+        </Section>
+
+        {wide ? null : signOutRow}
+      </View>
     </ScrollView>
   );
 }

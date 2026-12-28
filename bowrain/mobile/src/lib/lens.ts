@@ -177,7 +177,7 @@ export function unanswered(answer: Pick<LensSummary, "unavailable">, measure: st
 /**
  * How a lens tile is drawn: the shared tone (a break or a failing tone rule
  * is an alert; a suggestion, a finding or a waiting review asks for
- * attention), or not answered when the server answered none of its measures.
+ * attention), or not available when the server sent none of its measures.
  */
 export type LensTone = ReturnType<typeof sharedTone> | "unanswered";
 

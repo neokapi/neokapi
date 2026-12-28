@@ -23,6 +23,7 @@ import {
   dehydrateOptions,
   startDecisionClock,
 } from "../lib/queryClient";
+import { forgetOpened } from "../lib/lastOpened";
 import { setRecentProject } from "../lib/recentProject";
 import { UpdateBanner } from "./UpdateBanner";
 
@@ -76,10 +77,11 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   }, [updates]);
   const updateReady = useUpdateReady(updates);
 
-  // The end of a session drops the responses and the project the app shows, so
-  // the next person on the device starts from nothing. The decisions leave the
-  // device too when the person signed out, which asks first. When the server
-  // ended the session, they stay for the same person's next sign-in.
+  // The end of a session drops the responses, the project the app shows and
+  // what was opened last, so the next person on the device starts from nothing.
+  // The decisions leave the device too when the person signed out, which asks
+  // first. When the server ended the session, they stay for the same person's
+  // next sign-in.
   const signedOut = ready && !session;
   useEffect(() => {
     if (!signedOut) return;
@@ -87,6 +89,7 @@ export function QueryProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
     void persister.removeClient();
     setRecentProject(null);
+    forgetOpened();
   }, [signedOut, ended, queryClient, decisions, persister]);
 
   if (!ready) return null;

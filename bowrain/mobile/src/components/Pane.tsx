@@ -1,10 +1,12 @@
 // A column of the window. What a pane holds measures itself by the pane
 // (usePaneWidth), so a map, a table or a swipe has the same proportions in a
 // column of a wide window as on a phone.
-import { router, useGlobalSearchParams } from "expo-router";
-import { createContext, use, useCallback, useMemo, type ReactNode } from "react";
+import { router, useGlobalSearchParams, useNavigation } from "expo-router";
+import { StackActions } from "expo-router/react-navigation";
+import { createContext, use, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
 
+import type { RecentProject } from "../lib/recentProject";
 import { routeValue } from "../lib/routeParams";
 import { isWide, READABLE } from "../lib/wide";
 
@@ -26,8 +28,10 @@ const PaneContext = createContext<PaneValue | null>(null);
 
 type RouteParams = Record<string, string | string[] | undefined>;
 
-/** The parameters of the route in the detail, for the list beside it. */
+/** The parameters of the page open in the detail, for the list beside it. */
 const OpenContext = createContext<RouteParams | null>(null);
+
+const NOTHING_OPEN: RouteParams = {};
 
 export function Pane({
   width,
@@ -42,18 +46,23 @@ export function Pane({
   return <PaneContext value={value}>{children}</PaneContext>;
 }
 
-/** The pane of a list whose rows open in the pane beside it. */
+/**
+ * The pane of a list whose rows open in the pane beside it. The tab's route
+ * keeps the parameters of a page that is closed, so they count only while a
+ * page is open (`hasPage`).
+ */
 export function ListPane({
   width,
   part,
   setPart,
+  hasPage,
   children,
-}: PanePart & { width: number; children: ReactNode }) {
+}: PanePart & { width: number; hasPage: boolean; children: ReactNode }) {
   const value = useMemo(() => ({ width, list: { part, setPart } }), [width, part, setPart]);
-  const open = useGlobalSearchParams();
+  const params = useGlobalSearchParams();
   return (
     <PaneContext value={value}>
-      <OpenContext value={open}>{children}</OpenContext>
+      <OpenContext value={hasPage ? params : NOTHING_OPEN}>{children}</OpenContext>
     </PaneContext>
   );
 }
@@ -87,6 +96,23 @@ export function useOpenParam(name: string): string | undefined {
   return routeValue(use(OpenContext)?.[name]);
 }
 
+/**
+ * What is open beside a list of this project, as a parameter of its route: the
+ * page opened from the list, or else `first`, what the tab opens on. Undefined
+ * for a page of another project, and where no detail is beside the list.
+ */
+export function useOpenBeside(
+  name: string,
+  project: string,
+  first: string | undefined,
+): string | undefined {
+  const params = use(OpenContext);
+  if (!params) return undefined;
+  const at = routeValue(params.project);
+  if (at === undefined) return first;
+  return at === project ? routeValue(params[name]) : undefined;
+}
+
 /** Tells the list beside this detail which part to show, where there is one. */
 export function useSharePart() {
   return use(PaneContext)?.sharePart;
@@ -95,15 +121,43 @@ export function useSharePart() {
 /**
  * Opens a row's detail. From a list beside its detail the new one takes the
  * place of what the detail shows, so Back never walks through the rows opened
- * before. Anywhere else it opens over the list.
+ * before, and a row that is open beside the list already changes nothing.
+ * Anywhere else it opens over the list.
  */
-export function useOpenDetail(): (open: () => void) => void {
+export function useOpenDetail(): (open: () => void, isOpen?: boolean) => void {
   const beside = useListPane() !== undefined;
   return useCallback(
-    (open) => {
+    (open, isOpen = false) => {
+      if (beside && isOpen) return;
       if (beside && router.canDismiss()) router.dismissAll();
       open();
     },
     [beside],
   );
+}
+
+/**
+ * Called by the first screen of a tab whose list shows one project. In a wide
+ * window the pages over it close when the person changes the project, so the
+ * list and the page beside it are of the same one. A page of the new project
+ * stays open.
+ */
+export function useClosesWithProject(recent: RecentProject | null): void {
+  const navigation = useNavigation();
+  const firstScreen = useListPane() === undefined;
+  const wide = useWide() && firstScreen;
+  const ws = recent?.ws;
+  const project = recent?.project;
+  const shown = useRef({ ws, project });
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = { ws, project };
+    if (!wide || !project || !before.project) return;
+    if (before.ws === ws && before.project === project) return;
+    const stack = navigation.getState();
+    if (!stack?.index) return;
+    const open = stack.routes[stack.index].params as RouteParams | undefined;
+    if (routeValue(open?.ws) === ws && routeValue(open?.project) === project) return;
+    navigation.dispatch({ ...StackActions.popToTop(), target: stack.key });
+  }, [navigation, wide, ws, project]);
 }

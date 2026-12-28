@@ -17,6 +17,7 @@ import { useCSSVariable } from "uniwind";
 import { itemTitle, pointName } from "../../lib/explore";
 import { kindLabel, shelfLabel } from "../../lib/labels";
 import { useLargeText } from "../../lib/textScale";
+import { usePaneWidth } from "../Pane";
 import { MoreSpinner } from "../Spinner";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
@@ -248,6 +249,7 @@ export function Shelf({
   counted?: boolean;
   testID?: string;
 }) {
+  const width = usePaneWidth();
   const items = [...shelf.items, ...(more ?? [])];
   const count = shelf.floor ? t("{count}+", { count: shelf.total }) : String(shelf.total);
   return (
@@ -275,8 +277,10 @@ export function Shelf({
             {empty ?? t("Nothing here yet")}
           </Text>
         ) : (
+          // The cards run to the edge of the window, past the column of the text.
           <FlatList
             horizontal
+            style={{ width }}
             data={items}
             keyExtractor={(it, i) => `${it.ref.kind}:${it.ref.id}:${i}`}
             showsHorizontalScrollIndicator={false}

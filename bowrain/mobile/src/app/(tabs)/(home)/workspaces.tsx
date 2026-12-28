@@ -38,7 +38,9 @@ export default function Home() {
   );
   if (list) return <Overview header={<PaneTitle>{t("Home")}</PaneTitle>} />;
   if (!wide && part === "overview") return <Overview header={switcher} />;
-  if (!recent) return <OpenProjectFirst header={switcher} />;
+  if (!recent) {
+    return <OpenProjectFirst header={switcher} title={t("Choose a project to see its activity")} />;
+  }
   const { ws, project } = recent;
   return (
     <View collapsable={false} className="bg-background flex-1">

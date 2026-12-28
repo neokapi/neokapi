@@ -101,7 +101,7 @@ describe("your content in context", () => {
     expect(await screen.findByText("Since Ada confirmed")).toBeTruthy();
     expect(
       screen.getByText(
-        "Check which products, channels and languages your content belongs to. They decide the rules, terms and voice it gets.",
+        "Check which products, channels and languages your content belongs to. They determine the rules, terms and voice that apply to it.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("New: neokapi / mobile")).toBeTruthy();
