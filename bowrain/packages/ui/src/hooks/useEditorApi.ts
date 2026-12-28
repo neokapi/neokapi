@@ -7,7 +7,6 @@ import type {
   BlockInfo,
   BlockCounts,
   BlockQueryOptions,
-  AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
   MemoryMatchInfo,
@@ -69,12 +68,6 @@ export function useEditorApi() {
   const applyChanges = useCallback(
     async (projectId: string, set: ContentChangeSet): Promise<ChangeResult> =>
       api.applyChanges(ws, projectId, set, activeStream),
-    [api, ws, activeStream],
-  );
-
-  const aiTranslateFile = useCallback(
-    async (req: AITranslateFileRequest): Promise<TranslationStats> =>
-      api.aiTranslateFile(ws, req, activeStream),
     [api, ws, activeStream],
   );
 
@@ -223,7 +216,6 @@ export function useEditorApi() {
       getBlockCounts,
       getBlock,
       applyChanges,
-      aiTranslateFile,
       pseudoTranslateFile,
       memoryTranslateFile,
       getWordCount,
@@ -248,7 +240,6 @@ export function useEditorApi() {
       getBlockCounts,
       getBlock,
       applyChanges,
-      aiTranslateFile,
       pseudoTranslateFile,
       memoryTranslateFile,
       getWordCount,

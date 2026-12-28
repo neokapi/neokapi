@@ -598,7 +598,6 @@ export type {
   ReviewRung,
   ApprovePassingRequest,
   ApprovePassingResult,
-  AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
   ProviderConfig,

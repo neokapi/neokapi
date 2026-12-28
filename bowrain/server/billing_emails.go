@@ -14,27 +14,42 @@ import (
 	"github.com/neokapi/neokapi/bowrain/mailer"
 )
 
-// startTrialReminder starts the emails that owners get before their trial ends. A
-// server without Stripe sends none, because no trial ends there.
-func (s *Server) startTrialReminder() {
-	store, ok := s.BillingStore.(billing.TrialReminderStore)
-	if !ok || s.Mailer == nil || s.AuthStore == nil || s.StripeClient == nil {
-		return
-	}
-	if s.ownOrigin().linkFor(context.Background(), "email before the end of a trial", "/") == "" {
+// startBillingEmails starts the emails about billing that no request sends: the one
+// before the end of a trial, and those about credits that the worker spent.
+func (s *Server) startBillingEmails() {
+	loop := s.billingEmailLoop()
+	if loop == nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	reminder := &billing.TrialReminder{Store: store, Send: s.sendTrialEnding}
 	go func() {
 		defer close(done)
-		reminder.Run(ctx)
+		loop.Run(ctx)
 	}()
-	s.stopTrialReminder = func() {
+	s.stopBillingEmails = func() {
 		cancel()
 		<-done
 	}
+}
+
+// billingEmailLoop is nil when this server sends no emails about billing.
+func (s *Server) billingEmailLoop() *billing.EmailLoop {
+	if s.BillingHooks == nil || s.BillingHooks.Notifier == nil {
+		return nil
+	}
+	if s.ownOrigin().linkFor(context.Background(), "emails about billing", "/") == "" {
+		return nil
+	}
+	loop := &billing.EmailLoop{}
+	if store, ok := s.BillingStore.(billing.CreditReminderStore); ok {
+		loop.Credits = &billing.CreditReminder{Store: store, Hooks: s.BillingHooks}
+	}
+	// Without Stripe, no trial ends.
+	if store, ok := s.BillingStore.(billing.TrialReminderStore); ok && s.StripeClient != nil {
+		loop.Trials = &billing.TrialReminder{Store: store, Send: s.sendTrialEnding}
+	}
+	return loop
 }
 
 // sendTrialEnding sends the owner of a workspace the end of its trial, what follows
