@@ -688,10 +688,15 @@ func (p *editedLoop) stores(name, text string) {
 // somebody writes or approves after the request stays.
 func TestMerge_ARequestedDraftReplacesWhatItWasAskedFor(t *testing.T) {
 	const edit = "Hele flåten"
+	runs := func(p *editedLoop) {
+		p.up()
+		p.up()
+	}
 	for name, tc := range map[string]struct {
 		before func(p *editedLoop)
 		then   func(p *editedLoop)
 		want   string // empty: the new draft
+		stored bool   // a run stored the wording of the file, so the merge has no other draft
 	}{
 		"nothing happens after the request": {then: func(*editedLoop) {}},
 		"approved before the request":       {before: (*editedLoop).approvedEarlier, then: func(*editedLoop) {}},
@@ -701,8 +706,20 @@ func TestMerge_ARequestedDraftReplacesWhatItWasAskedFor(t *testing.T) {
 			p.types(edit)
 			p.approves()
 		}, want: edit},
-		"edited again after the request": {then: func(p *editedLoop) { p.types("Flåten vår") }, want: "Flåten vår"},
-		"approved after the request":     {then: (*editedLoop).approves, want: edit},
+		"edited again after the request":                     {then: func(p *editedLoop) { p.types("Flåten vår") }, want: "Flåten vår"},
+		"approved after the request":                         {then: (*editedLoop).approves, want: edit},
+		"two runs after the request":                         {then: runs},
+		"approved before the request, and two runs after it": {before: (*editedLoop).approvedEarlier, then: runs},
+		"edited again after a run": {then: func(p *editedLoop) {
+			p.up()
+			p.types("Flåten vår")
+			p.up()
+		}, want: "Flåten vår", stored: true},
+		"approved after a run": {then: func(p *editedLoop) {
+			p.up()
+			p.approves()
+			p.up()
+		}, want: edit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newEditedLoop(t)
@@ -724,7 +741,7 @@ func TestMerge_ARequestedDraftReplacesWhatItWasAskedFor(t *testing.T) {
 			assert.Zero(t, left.ReplacedEdits, "somebody asked for it")
 			if tc.want != "" {
 				assert.Equal(t, tc.want, p.file()["fleet"])
-				assert.Equal(t, 1, left.LeftAsWritten)
+				assert.Equal(t, !tc.stored, left.LeftAsWritten == 1, "%d", left.LeftAsWritten)
 			} else {
 				assert.Equal(t, res.Target, p.file()["fleet"])
 				assert.Zero(t, left.LeftAsWritten)
@@ -735,6 +752,24 @@ func TestMerge_ARequestedDraftReplacesWhatItWasAskedFor(t *testing.T) {
 			assert.Equal(t, edit, p.file()["fleet"], "the merge answered the request, so wording put back later stays")
 		})
 	}
+}
+
+// A request is for the original it was made beside. When the original changes
+// before the merge, a run drafts the new one, and that draft is written.
+func TestMerge_ARequestEndsWhenTheOriginalChanges(t *testing.T) {
+	p := newEditedLoop(t)
+	p.project(func(proj *project.KapiProject) { proj.ShipGate["established"] = gate.Threshold{Pct: 100} })
+	p.types("Hele flåten")
+	p.up()
+	p.a.SourceLang = "" // the request is a command of its own
+	res, err := p.a.Redraft(t.Context(), p.recipe, RedraftRequest{Decision: "decision:src/app.json|fleet|nb"})
+	require.NoError(t, err)
+
+	p.source("Our ships", "Save")
+	p.up()
+	p.merge()
+	assert.NotEqual(t, res.Target, p.file()["fleet"])
+	assert.Contains(t, p.file()["fleet"], "ships")
 }
 
 // merge runs `kapi merge` and returns its report.
