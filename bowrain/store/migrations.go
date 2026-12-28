@@ -3670,4 +3670,17 @@ var Migrations = []storage.Migration{
 			ALTER TABLE projects ALTER COLUMN rules_carried_at SET DEFAULT NOW();
 		`,
 	},
+	{
+		Version:     125,
+		Description: "when an import of a connector last completed",
+		SQL: `
+			-- imported_at is when all content of the connector was last stored
+			-- in its project, '' before the first time. last_sync_at is no
+			-- measure for that: a delivery sets it too. A connector that has
+			-- synced counts as imported.
+			ALTER TABLE connector_configs
+				ADD COLUMN IF NOT EXISTS imported_at TEXT NOT NULL DEFAULT '';
+			UPDATE connector_configs SET imported_at = last_sync_at WHERE imported_at = '';
+		`,
+	},
 }

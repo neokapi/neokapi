@@ -85,6 +85,25 @@ returns whether one of its texts changed, and a fetch marks work for those items
 alone. A fetch that fails partway still reports the items it changed, because the
 next one finds them unchanged.
 
+A sync of a repository is announced as a push is, with an id and the items it
+changed. The reading for names and terms, which works item by item, therefore does the
+same after a sync. A project's own rule that drafts after a push does nothing: the run
+the sync starts by itself drafts the same items, and a text must not be paid twice.
+
+Some items must not start such work by themselves, because it is paid and
+nobody chose its size: the items of a first import, and those of a sync that changes
+more than one fixed limit. The event lists them apart, with no id. The reading
+records them for the connector, whose status shows how many there are, and a person
+who may start a run starts it. A first import is one before which no import through
+the connector has completed. A connector pointed at another repository or project
+starts again with none.
+
+Each text is read once. A sync delivered twice finds nothing changed the second time.
+A connector has no record of moves, so a moved file arrives as a new item. When the
+AI has read all its texts in another item, what it found there is copied. After a sync
+that failed, nothing left out can be started: the project may have declared redaction
+since the texts were stored.
+
 Translations in fetched content follow the review rules of a push. A status
 in the content is never a verdict, so a translation marked as reviewed is
 stored as translated. Wording the project already has keeps its status. A

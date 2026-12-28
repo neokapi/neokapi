@@ -67,6 +67,8 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 		Repo:        ingestRepoPath(cfg),
 		Branch:      ingestBranch(cfg),
 		Source:      job.IngestSource(),
+		SyncID:      job.ID,
+		FirstImport: cfg.ImportedAt.IsZero(),
 	}
 	ingestDeps := ForgeIngestDeps{
 		Fetcher:  deps.ConnectorFetcher,

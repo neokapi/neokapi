@@ -224,6 +224,55 @@ func TestConnectorConfigTouchLastSync(t *testing.T) {
 	assert.True(t, ts.Equal(got.LastSyncAt), "a cross-workspace touch must not change the row")
 }
 
+// An import of all content is recorded apart from the last sync, which a
+// delivery sets too. A connector that is pointed at another repository or
+// project has imported nothing from there.
+func TestConnectorConfigImportedAt(t *testing.T) {
+	store, _ := newTestConnectorStore(t, nil)
+	ctx := t.Context()
+	cfg := &bstore.ConnectorConfig{
+		ID: "forge-1", WorkspaceID: "ws-acme", Type: "forge", Name: "site",
+		Config: map[string]string{"repo": "https://github.com/acme/site.git", "project_id": "p1", "patterns": "docs/**"},
+	}
+	importedAt := func() time.Time {
+		t.Helper()
+		got, err := store.Get(ctx, cfg.WorkspaceID, cfg.ID)
+		require.NoError(t, err)
+		return got.ImportedAt
+	}
+	save := func(key, value string) {
+		t.Helper()
+		cfg.Config[key] = value
+		_, err := store.Upsert(ctx, cfg)
+		require.NoError(t, err)
+	}
+	ts := time.Date(2026, 12, 28, 9, 30, 0, 0, time.UTC)
+	imported := func() {
+		t.Helper()
+		require.NoError(t, store.SetImported(ctx, cfg.WorkspaceID, cfg.ID, ts))
+		require.True(t, ts.Equal(importedAt()))
+	}
+
+	save("patterns", "docs/**")
+	require.NoError(t, store.TouchLastSync(ctx, cfg.WorkspaceID, cfg.ID, ts))
+	assert.True(t, importedAt().IsZero(), "a delivery is no import")
+
+	require.NoError(t, store.SetLastError(ctx, cfg.WorkspaceID, cfg.ID, "clone failed"))
+	imported()
+	got, err := store.Get(ctx, cfg.WorkspaceID, cfg.ID)
+	require.NoError(t, err)
+	assert.True(t, ts.Equal(got.LastSyncAt))
+	assert.Empty(t, got.LastError)
+
+	save("patterns", "site/**")
+	assert.True(t, ts.Equal(importedAt()), "other paths of the same repository are the same connection")
+	save("repo", "https://github.com/acme/docs.git")
+	assert.True(t, importedAt().IsZero())
+	imported()
+	save("project_id", "p2")
+	assert.True(t, importedAt().IsZero())
+}
+
 func TestConnectorConfigLastError(t *testing.T) {
 	store, _ := newTestConnectorStore(t, nil)
 	ctx := context.Background()

@@ -43,6 +43,7 @@ import {
   Trash2,
 } from "./icons";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { FilesNotRead } from "./FilesNotRead";
 import { useApi } from "../context/ApiContext";
 import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
@@ -481,6 +482,14 @@ function ConnectorRow({
               </p>
             ) : (
               <StatusLine loading={statusLoading} error={statusError} status={status} />
+            )}
+            {!!status?.filesNotRead && (
+              <FilesNotRead
+                workspaceSlug={workspaceSlug}
+                projectId={connector.config?.project_id ?? projectId}
+                connectorId={connector.id}
+                files={status.filesNotRead}
+              />
             )}
           </div>
         </div>

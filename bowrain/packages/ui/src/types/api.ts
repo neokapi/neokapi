@@ -2501,6 +2501,11 @@ export interface ConnectorSyncStatus {
   errors: string[];
   /** How the last delivery of translations went; absent before the first. */
   lastDelivery?: ConnectorLastDelivery;
+  /**
+   * Files its syncs stored that are not read for names and terms until a person
+   * starts it; absent when there are none.
+   */
+  filesNotRead?: number;
 }
 
 /**

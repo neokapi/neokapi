@@ -32,6 +32,36 @@ type Story = StoryObj<typeof ConnectorsPanel>;
 /** A repository connection carries the pull request comment setting. */
 export const WithRepositoryConnection: Story = {};
 
+/** A first import is not read for names and terms until a person starts it. */
+export const WithFilesNotRead: Story = {
+  decorators: [
+    createProvidersDecorator(undefined, {
+      listConnectors: async () => [
+        { id: "gh-site", name: "acme/site", category: "code", type: "forge" },
+      ],
+      getConnectorStatuses: async (_ws, ids) => ({
+        statuses: Object.fromEntries(
+          ids.map((id) => [
+            id,
+            {
+              connectorId: id,
+              lastSync: "2026-12-28T09:30:00Z",
+              itemCount: 212,
+              fileCount: 212,
+              wordCount: 0,
+              pendingPull: 0,
+              pendingPush: 0,
+              errors: [],
+              filesNotRead: 212,
+            },
+          ]),
+        ),
+        unknown: [],
+      }),
+    }),
+  ],
+};
+
 /** The server can't open the stored password, so the connector needs it again. */
 export const NeedsItsPasswordAgain: Story = {
   decorators: [

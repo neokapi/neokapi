@@ -1985,6 +1985,8 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// Project settings, Bowrain AD-011: /:ws/:id/settings
 	g.GET("/:id/settings/extraction", s.HandleGetExtractionSettings)
 	g.PUT("/:id/settings/extraction", s.HandleUpdateExtractionSettings)
+	// Read the files a connector's syncs left out: /:ws/:id/extraction/read
+	g.POST("/:id/extraction/read", s.HandleReadLeftOut, aiLimit)
 
 	// Measured steerability, model recommendation sweeps: /:ws/:id/model-recommendations
 	g.GET("/:id/model-recommendations", s.HandleGetModelRecommendations)

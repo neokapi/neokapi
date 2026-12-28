@@ -2,11 +2,14 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
-	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -55,12 +58,42 @@ func (j *TranslationJob) IngestConnectorID() string { return j.Model }
 // ("forge-webhook", "github-setup").
 func (j *TranslationJob) IngestSource() string { return j.TargetLocale }
 
-// ConnectorFetcher performs a connector fetch and stores the fetched content
-// into the project — the server's service.ConnectorService satisfies it
-// directly; the worker wraps one with on-demand instantiation from the
-// persisted config.
+// SyncReadLimit is how many changed files of one sync are read for names and
+// terms without a person who starts it. A sync that changes more leaves all of
+// them out, and so does the first import of a connection, whatever its size.
+//
+// It is above what a usual merge changes, and below what a new path in a
+// connection's settings or an edit of a whole folder brings: each file is a
+// model call of its own, paid by the workspace. Of 1,500 merges measured in one
+// repository, half changed at most 3 content files, 95 % at most 34, and 45
+// merges more than 50.
+const SyncReadLimit = 50
+
+// DataFilesLeftOut is the key of the files a sync left out of the reading for
+// names and terms (FilesLeftOut). An event with it has no items and no push id.
+const DataFilesLeftOut = "files_left_out"
+
+// FilesLeftOut returns the files the sync of a push event left out of the
+// reading for names and terms.
+func FilesLeftOut(data map[string]string) []string {
+	if data[DataFilesLeftOut] == "" {
+		return nil
+	}
+	var names []string
+	if err := json.Unmarshal([]byte(data[DataFilesLeftOut]), &names); err != nil {
+		slog.Warn("forge ingest: the list of files left out cannot be read", "error", err)
+		return nil
+	}
+	return names
+}
+
+// ConnectorFetcher fetches all content of a connector and stores it in the
+// project. It returns how many items it read and the names of the ones whose
+// texts changed, also beside an error, for what it stored before the failure. The server's
+// service.ConnectorService satisfies it directly; the worker wraps one with
+// on-demand instantiation from the persisted config.
 type ConnectorFetcher interface {
-	Fetch(ctx context.Context, workspaceID, connectorID, projectID string, opts platconn.FetchOptions) ([]*platconn.ContentItem, error)
+	Sync(ctx context.Context, workspaceID, connectorID, projectID string) (read int, changed []string, err error)
 }
 
 // ConnectorSyncRecorder records ingest outcomes on the persisted connector
@@ -68,6 +101,7 @@ type ConnectorFetcher interface {
 // *bstore.ConnectorConfigStore. Both writes are best-effort: a recording
 // failure never changes the ingest outcome.
 type ConnectorSyncRecorder interface {
+	SetImported(ctx context.Context, workspaceID, configID string, t time.Time) error
 	TouchLastSync(ctx context.Context, workspaceID, configID string, t time.Time) error
 	SetLastError(ctx context.Context, workspaceID, configID, msg string) error
 }
@@ -99,6 +133,11 @@ type ForgeIngestParams struct {
 	Repo        string
 	Branch      string
 	Source      string
+	// SyncID is the id of the sync in the event it publishes, as a push id is
+	// for a push. A job that runs again keeps it.
+	SyncID string
+	// FirstImport reports that no import through the connector has completed.
+	FirstImport bool
 }
 
 // ForgeIngest is the shared fetch+ingest core, extracted from the server's
@@ -106,9 +145,12 @@ type ForgeIngestParams struct {
 // the in-process fallback run the exact same logic. On success the connector's
 // last-sync time is stamped (clearing any recorded error) and
 // EventPushCompleted goes out — which starts a convergence run under the
-// project's on-push policy. On failure the error is recorded on the connector
+// project's on-push policy, and the reading of the changed files for names and
+// terms (syncData). On failure the error is recorded on the connector
 // row so the status path surfaces it, and returned for the caller's
-// retry/failure bookkeeping. The connector stays bound either way.
+// retry/failure bookkeeping. The files stored before the failure are announced
+// too, because the next attempt finds them unchanged. The connector stays bound
+// either way.
 //
 // Idempotency: re-running the same ingest is naturally idempotent — the fetch
 // re-reads the same source tree and StoreBlocks resolves each block to an
@@ -125,8 +167,12 @@ func ForgeIngest(ctx context.Context, deps ForgeIngestDeps, p ForgeIngestParams)
 	if deps.Fetcher == nil {
 		return errors.New("forge ingest: no connector fetcher configured")
 	}
-	if err := containWork(ctx, "forge-ingest", func(ctx context.Context) error {
-		_, err := deps.Fetcher.Fetch(ctx, p.WorkspaceID, p.ConnectorID, p.ProjectID, platconn.FetchOptions{})
+	var (
+		read    int
+		changed []string
+	)
+	if err := containWork(ctx, "forge-ingest", func(ctx context.Context) (err error) {
+		read, changed, err = deps.Fetcher.Sync(ctx, p.WorkspaceID, p.ConnectorID, p.ProjectID)
 		return err
 	}); err != nil {
 		slog.WarnContext(ctx, "forge ingest: fetch failed",
@@ -136,29 +182,76 @@ func ForgeIngest(ctx context.Context, deps ForgeIngestDeps, p ForgeIngestParams)
 				slog.WarnContext(ctx, "forge ingest: record last-error failed", "connector", p.ConnectorID, "error", rerr)
 			}
 		}
+		if len(changed) > 0 {
+			publishSynced(deps.EventBus, p, changed)
+		}
 		return err
 	}
 	if deps.Recorder != nil {
-		if err := deps.Recorder.TouchLastSync(ctx, p.WorkspaceID, p.ConnectorID, time.Now().UTC()); err != nil {
+		// A sync that finds no file imports nothing, so the next one is still
+		// the first import.
+		record := deps.Recorder.SetImported
+		if read == 0 {
+			record = deps.Recorder.TouchLastSync
+		}
+		if err := record(ctx, p.WorkspaceID, p.ConnectorID, time.Now().UTC()); err != nil {
 			slog.WarnContext(ctx, "forge ingest: record last-sync failed", "connector", p.ConnectorID, "error", err)
 		}
 	}
-	if deps.EventBus == nil {
-		return nil
+	publishSynced(deps.EventBus, p, changed)
+	return nil
+}
+
+// publishSynced announces that a sync stored content, as a push does.
+func publishSynced(bus platev.EventBus, p ForgeIngestParams, changed []string) {
+	if bus == nil {
+		return
 	}
-	deps.EventBus.Publish(platev.Event{
+	bus.Publish(platev.Event{
 		ID:        id.New(),
 		Type:      platev.EventPushCompleted,
 		Source:    p.Source,
 		ProjectID: p.ProjectID,
 		Timestamp: time.Now().UTC(),
-		Data: map[string]string{
-			"connector_id": p.ConnectorID,
-			"repo":         p.Repo,
-			"branch":       p.Branch,
-		},
+		Data:      syncData(p, changed),
 	})
-	return nil
+}
+
+// syncData is the data of a sync's event. With an id and the files that
+// changed, the reading for names and terms works on each of them, as after a
+// push. An automation rule that drafts after a push does nothing for an event
+// with a connector.
+//
+// Files the server must not start on by itself (LeavesOut) are listed under
+// DataFilesLeftOut instead, with no id. So those consumers do nothing, and a
+// person starts the reading of the files.
+func syncData(p ForgeIngestParams, changed []string) map[string]string {
+	data := map[string]string{
+		"connector_id": p.ConnectorID,
+		"repo":         p.Repo,
+		"branch":       p.Branch,
+	}
+	if len(changed) == 0 {
+		return data
+	}
+	data["files_count"] = strconv.Itoa(len(changed))
+	data["items_sample"] = strings.Join(sampleItemNames(changed, 3), ",")
+	// The items are a list with commas, so a name with one has no place in it.
+	listable := !slices.ContainsFunc(changed, func(name string) bool { return strings.Contains(name, ",") })
+	if LeavesOut(p.FirstImport, len(changed)) || !listable {
+		names, _ := json.Marshal(changed) // a list of strings always encodes
+		data[DataFilesLeftOut] = string(names)
+		return data
+	}
+	data["push_id"] = p.SyncID
+	data["items"] = strings.Join(changed, ",")
+	return data
+}
+
+// LeavesOut reports whether a sync that changed so many files leaves them out
+// of the reading for names and terms until a person starts it.
+func LeavesOut(firstImport bool, files int) bool {
+	return firstImport || files > SyncReadLimit
 }
 
 // SyncErrorText is what a connector's status shows for a sync that failed: the

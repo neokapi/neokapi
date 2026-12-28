@@ -49,10 +49,21 @@ type ConnectorUseCheck func(ctx context.Context, workspaceID, connectorID, proje
 // the service is used.
 func (s *ConnectorService) SetUseCheck(check ConnectorUseCheck) { s.useCheck = check }
 
-// FetchedFunc hears that a fetch stored content on a project's stream. changed
-// names the items whose texts it changed (connector.StoreFetched), none when
-// the site holds what the project already did.
-type FetchedFunc func(ctx context.Context, workspaceID, projectID, stream string, changed []string)
+// Fetched is what a fetch stored on a project's stream.
+type Fetched struct {
+	WorkspaceID string
+	ConnectorID string
+	ProjectID   string
+	Stream      string
+	// Changed names the items whose texts the fetch changed
+	// (connector.StoreFetched), none when the project had them already.
+	Changed []string
+	// Complete reports that the fetch stored all content of the connector.
+	Complete bool
+}
+
+// FetchedFunc is called with what a fetch stored.
+type FetchedFunc func(ctx context.Context, f Fetched)
 
 // SetFetched sets what every Fetch calls once its content is stored, whichever
 // surface asked for it. A fetch that fails partway calls it for what it stored.
@@ -229,28 +240,46 @@ func (s *ConnectorService) ListContent(ctx context.Context, workspaceID, connect
 // fetch stores the rest, and what this one stored is told to FetchedFunc
 // before the failure is answered.
 func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.FetchOptions) ([]*connector.ContentItem, error) {
-	if projectID == "" {
-		return nil, ErrProjectIDRequired
-	}
-	c, err := s.use(ctx, workspaceID, connectorID, projectID)
-	if err != nil {
-		return nil, err
-	}
-
-	items, err := c.Fetch(ctx, opts)
-	if err != nil {
-		return nil, fmt.Errorf("fetch from %s: %w", connectorID, err)
-	}
-
-	const stream = "main"
-	changed, err := connector.StoreFetched(ctx, s.store, projectID, stream, items)
+	items, changed, err := s.fetch(ctx, workspaceID, connectorID, projectID, opts)
 	if s.fetched != nil && len(items) > 0 {
-		s.fetched(ctx, workspaceID, projectID, stream, changed)
+		s.fetched(ctx, Fetched{
+			WorkspaceID: workspaceID, ConnectorID: connectorID, ProjectID: projectID, Stream: fetchStream,
+			Changed: changed, Complete: err == nil && len(opts.Paths) == 0,
+		})
 	}
 	if err != nil {
 		return nil, err
 	}
 	return items, nil
+}
+
+// Sync is Fetch for all content of the connector, for a caller that announces
+// what the fetch stored itself: it returns how many items it read and the names
+// of the ones whose texts changed, and does not call the FetchedFunc.
+func (s *ConnectorService) Sync(ctx context.Context, workspaceID, connectorID, projectID string) (read int, changed []string, err error) {
+	items, changed, err := s.fetch(ctx, workspaceID, connectorID, projectID, connector.FetchOptions{})
+	return len(items), changed, err
+}
+
+// fetchStream is the stream a fetch stores content in.
+const fetchStream = "main"
+
+// fetch returns the items it read once some of them can be stored, and the
+// names of the ones whose texts changed, also beside an error.
+func (s *ConnectorService) fetch(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.FetchOptions) (items []*connector.ContentItem, changed []string, err error) {
+	if projectID == "" {
+		return nil, nil, ErrProjectIDRequired
+	}
+	c, err := s.use(ctx, workspaceID, connectorID, projectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	items, err = c.Fetch(ctx, opts)
+	if err != nil {
+		return nil, nil, fmt.Errorf("fetch from %s: %w", connectorID, err)
+	}
+	changed, err = connector.StoreFetched(ctx, s.store, projectID, fetchStream, items)
+	return items, changed, err
 }
 
 // ConnectorStatus returns the sync status for a connector.

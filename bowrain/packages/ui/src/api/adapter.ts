@@ -639,6 +639,17 @@ export interface ApiAdapter {
     connectorIds: string[],
     opts?: { probe?: boolean },
   ): Promise<ConnectorStatusBatch>;
+  /**
+   * Start reading, for names and terms, at most `files` of the files the
+   * connector's syncs stored and left unread (ConnectorSyncStatus.filesNotRead).
+   * It uses the workspace's AI.
+   */
+  readConnectorFiles(
+    workspaceSlug: string,
+    projectId: string,
+    connectorId: string,
+    files: number,
+  ): Promise<{ files: number; files_not_read: number }>;
   /** Pull content from the connector into the given project (synchronous). */
   fetchConnector(
     workspaceSlug: string,

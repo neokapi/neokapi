@@ -15,6 +15,10 @@ const (
 	// queue and counts for no step. The project's next extraction trigger
 	// that finds the limit lifted turns it into a queued job.
 	ExtractionStatusHeld ExtractionJobStatus = "held"
+	// ExtractionStatusLeftOut is a file that a sync stored and that is not
+	// read until a person starts it (LeavesOut). It is no job yet, as a held
+	// one, but nothing turns it into one by itself.
+	ExtractionStatusLeftOut ExtractionJobStatus = "left_out"
 )
 
 // ExtractionJob represents an async entity/term extraction request.
@@ -24,17 +28,19 @@ type ExtractionJob struct {
 	// WorkspaceID is the billing identity of the same workspace, which is what
 	// a credit deduction and an ai_usage row are written against. An empty
 	// value meters nothing.
-	WorkspaceID  string              `json:"workspace_id,omitempty"`
-	ProjectID    string              `json:"project_id"`
-	ItemName     string              `json:"item_name"`
-	Locale       string              `json:"locale"`
-	PushID       string              `json:"push_id,omitempty"`
-	StepID       string              `json:"step_id,omitempty"` // automation step ID (Bowrain AD-013)
-	Model        string              `json:"model,omitempty"`
-	Status       ExtractionJobStatus `json:"status"`
-	TotalBlocks  int                 `json:"total_blocks"`
-	DoneBlocks   int                 `json:"done_blocks"`
-	ItemsCreated int                 `json:"items_created"` // review queue items created
+	WorkspaceID string              `json:"workspace_id,omitempty"`
+	ProjectID   string              `json:"project_id"`
+	ItemName    string              `json:"item_name"`
+	Locale      string              `json:"locale"`
+	PushID      string              `json:"push_id,omitempty"`
+	StepID      string              `json:"step_id,omitempty"` // automation step ID (Bowrain AD-013)
+	Model       string              `json:"model,omitempty"`
+	Status      ExtractionJobStatus `json:"status"`
+	// ConnectorID is the connector whose sync left the file out.
+	ConnectorID  string `json:"connector_id,omitempty"`
+	TotalBlocks  int    `json:"total_blocks"`
+	DoneBlocks   int    `json:"done_blocks"`
+	ItemsCreated int    `json:"items_created"` // review queue items created
 	// SkippedBlocks counts the blocks the job did not send to the model
 	// because an earlier extraction had already read the same text under the
 	// same settings.

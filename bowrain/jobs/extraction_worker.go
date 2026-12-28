@@ -338,6 +338,11 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 		keys[i] = scannedBlockKey(sb)
 	}
 	toScan, toScanKeys := storedBlocks, keys
+
+	// The annotations go through the stream's change service, as the tool:
+	// the state each block was read in is recorded before the tool runs.
+	producer := changes.NewProducer(deps.ContentStore, proj, "main", nil, deps.publishChange)
+	producer.Read(storedBlocks)
 	if scans != nil {
 		scanned, err := scans.ScannedBlocks(ctx, job.ProjectID, job.ItemName, settings, keys)
 		if err != nil {
@@ -348,6 +353,18 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 			if !scanned[keys[i]] {
 				toScan = append(toScan, sb)
 				toScanKeys = append(toScanKeys, keys[i])
+			}
+		}
+		if len(scanned) == 0 {
+			moved, err := copyMoved(ctx, deps.ContentStore, scans, job, settings, storedBlocks, keys)
+			if err != nil {
+				return err
+			}
+			if moved {
+				if err := storeMoved(ctx, deps, producer, scans, job, epoch, settings, storedBlocks, keys); err != nil {
+					return err
+				}
+				toScan, toScanKeys = nil, nil
 			}
 		}
 		job.SkippedBlocks = totalBlocks - len(toScan)
@@ -362,11 +379,6 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	if len(toScan) == 0 {
 		return nil
 	}
-
-	// The annotations go through the stream's change service, as the tool:
-	// the state each block was read in is recorded before the tool runs.
-	producer := changes.NewProducer(deps.ContentStore, proj, "main", nil, deps.publishChange)
-	producer.Read(toScan)
 
 	// Resolve AI provider.
 	resolved, err := resolveExtractionProvider(ctx, deps, job, proj)

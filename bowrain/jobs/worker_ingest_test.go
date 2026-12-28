@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/connector"
-	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -25,17 +27,22 @@ type fakeIngestFetcher struct {
 	lastWS   string
 	lastConn string
 	lastProj string
+	// changed are the files a sync finds changed, also when it fails.
+	changed []string
+	// noFiles makes a sync find no file.
+	noFiles bool
 }
 
-func (f *fakeIngestFetcher) Fetch(_ context.Context, ws, conn, proj string, _ platconn.FetchOptions) ([]*platconn.ContentItem, error) {
+func (f *fakeIngestFetcher) Sync(_ context.Context, ws, conn, proj string) (int, []string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
 	f.lastWS, f.lastConn, f.lastProj = ws, conn, proj
-	if f.err != nil {
-		return nil, f.err
+	read := max(1, len(f.changed))
+	if f.noFiles {
+		read = 0
 	}
-	return []*platconn.ContentItem{{ID: "en.json"}}, nil
+	return read, f.changed, f.err
 }
 
 func (f *fakeIngestFetcher) callCount() int {
@@ -140,6 +147,109 @@ func TestForgeIngestJob_SuccessStampsAndPublishes(t *testing.T) {
 	assert.Equal(t, "conn1", evs[0].Data["connector_id"])
 	assert.Equal(t, "acme/site", evs[0].Data["repo"])
 	assert.Equal(t, "main", evs[0].Data["branch"])
+}
+
+// The event of a sync has the sync's id and the files that changed, as the
+// event of a push has, so the changed files are read for names and terms. A
+// first import, and a sync that changes more than SyncReadLimit files, list
+// them as left out and have no id, so nothing reads them.
+func TestForgeIngestJob_ListsTheFilesThatChanged(t *testing.T) {
+	files := func(n int) []string {
+		names := make([]string, n)
+		for i := range names {
+			names[i] = fmt.Sprintf("docs/page-%03d.md", i)
+		}
+		return names
+	}
+	tests := []struct {
+		name     string
+		imported bool
+		changed  []string
+		leftOut  bool
+	}{
+		{"nothing changed", true, nil, false},
+		{"one file", true, files(1), false},
+		{"as many as the limit", true, files(SyncReadLimit), false},
+		{"one more than the limit", true, files(SyncReadLimit + 1), true},
+		{"a first import of one file", false, files(1), true},
+		{"a first import that finds nothing", false, nil, false},
+		{"a name with a comma", true, []string{"docs/hello, world.md"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			deps, cfgs, bus := newIngestFixture(t, &fakeIngestFetcher{changed: tt.changed})
+			seedIngestConnector(t, cfgs)
+			if tt.imported {
+				require.NoError(t, cfgs.SetImported(t.Context(), "ws1", "conn1", time.Now()))
+			}
+			job := NewForgeIngestJob("ws1", "conn1", "proj1", "forge-webhook")
+			require.NoError(t, deps.JobStore.CreateJob(t.Context(), job))
+			require.NoError(t, processJobWithDeps(t.Context(), deps, job.ID))
+
+			evs := bus.published()
+			require.Len(t, evs, 1)
+			data := evs[0].Data
+			assert.Equal(t, "conn1", data["connector_id"])
+			if len(tt.changed) == 0 {
+				assert.NotContains(t, data, "files_count")
+			} else {
+				assert.Equal(t, strconv.Itoa(len(tt.changed)), data["files_count"])
+				assert.Contains(t, data["items_sample"], tt.changed[0])
+			}
+			if tt.leftOut {
+				assert.Equal(t, tt.changed, FilesLeftOut(data))
+				assert.NotContains(t, data, "items")
+				assert.NotContains(t, data, "push_id")
+				return
+			}
+			assert.Empty(t, FilesLeftOut(data))
+			if len(tt.changed) > 0 {
+				assert.Equal(t, strings.Join(tt.changed, ","), data["items"])
+				assert.Equal(t, job.ID, data["push_id"])
+			}
+		})
+	}
+}
+
+// Only an import that completed counts: the files stored before a failure are
+// announced, because the next attempt finds them unchanged, and that attempt is
+// still the first import.
+func TestForgeIngestJob_AnnouncesWhatItStoredBeforeAFailure(t *testing.T) {
+	fetcher := &fakeIngestFetcher{changed: []string{"a.md"}, err: errors.New("store fetched item \"b.md\": connection reset")}
+	deps, cfgs, bus := newIngestFixture(t, fetcher)
+	seedIngestConnector(t, cfgs)
+	job := NewForgeIngestJob("ws1", "conn1", "proj1", "forge-webhook")
+	require.NoError(t, deps.JobStore.CreateJob(t.Context(), job))
+
+	require.Error(t, processJobWithDeps(t.Context(), deps, job.ID))
+	cfg, err := cfgs.Get(t.Context(), "ws1", "conn1")
+	require.NoError(t, err)
+	assert.True(t, cfg.ImportedAt.IsZero())
+
+	fetcher.changed, fetcher.err = []string{"b.md"}, nil
+	require.NoError(t, processJobWithDeps(t.Context(), deps, job.ID))
+	cfg, err = cfgs.Get(t.Context(), "ws1", "conn1")
+	require.NoError(t, err)
+	assert.False(t, cfg.ImportedAt.IsZero())
+
+	evs := bus.published()
+	require.Len(t, evs, 2)
+	assert.Equal(t, []string{"a.md"}, FilesLeftOut(evs[0].Data))
+	assert.Equal(t, []string{"b.md"}, FilesLeftOut(evs[1].Data))
+}
+
+// A sync that finds no file imports nothing, for example with a wrong path in
+// the settings, so the sync that finds the files is the first import.
+func TestForgeIngestJob_WithoutFilesIsNoImport(t *testing.T) {
+	deps, cfgs, _ := newIngestFixture(t, &fakeIngestFetcher{noFiles: true})
+	seedIngestConnector(t, cfgs)
+	job := NewForgeIngestJob("ws1", "conn1", "proj1", "forge-webhook")
+	require.NoError(t, deps.JobStore.CreateJob(t.Context(), job))
+	require.NoError(t, processJobWithDeps(t.Context(), deps, job.ID))
+	cfg, err := cfgs.Get(t.Context(), "ws1", "conn1")
+	require.NoError(t, err)
+	assert.False(t, cfg.LastSyncAt.IsZero())
+	assert.True(t, cfg.ImportedAt.IsZero())
 }
 
 func TestForgeIngestJob_FetchFailureRetriesThenFails(t *testing.T) {

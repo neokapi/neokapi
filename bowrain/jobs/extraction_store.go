@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/core/id"
 )
 
 // ExtractionJobStore persists extraction job state.
@@ -78,7 +79,7 @@ type ExtractionJobStore interface {
 //
 // Baseline is version 4, above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 7.
+// repaired. Retired numbers are never reused; the next migration is version 9.
 var ExtractionMigrations = []storage.Migration{
 	{
 		Version:     4,
@@ -192,6 +193,22 @@ var ExtractionMigrations = []storage.Migration{
 			ALTER TABLE IF EXISTS extraction_scanned_blocks ALTER COLUMN item_name TYPE TEXT COLLATE "C";
 		`,
 	},
+	{
+		Version:     8,
+		Description: "files a sync left out, and the file a text was read in",
+		SQL: `
+			-- The connector whose sync left a file out ('left_out'), and one
+			-- such row for a file and locale.
+			ALTER TABLE extraction_jobs ADD COLUMN IF NOT EXISTS connector_id TEXT NOT NULL DEFAULT '';
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_extraction_jobs_left_out_once
+				ON extraction_jobs(project_id, item_name, locale) WHERE status = 'left_out';
+			-- A block key ends with the hash of the block's text
+			-- (scannedBlockKey). This finds the file a text was read in, for a
+			-- file that was moved (FileWithTexts).
+			CREATE INDEX IF NOT EXISTS idx_extraction_scanned_blocks_text
+				ON extraction_scanned_blocks(project_id, settings, right(block_key, 64));
+		`,
+	},
 }
 
 // supersededExtraction is the error a job is closed with when a queued job of
@@ -236,7 +253,7 @@ func (s *extractionJobStore) HoldExtractionJob(ctx context.Context, job *Extract
 		return false, fmt.Errorf("hold extraction job: %w", err)
 	}
 	n, _ := res.RowsAffected()
-	return n > 0, nil
+	return n > 0, s.takeLeftOut(ctx, job)
 }
 
 // dropCoveredHeld deletes the held extractions, of the project or the
@@ -273,6 +290,103 @@ func (s *extractionJobStore) ReleaseHeldExtractionJobs(ctx context.Context, proj
 		out = append(out, j)
 	}
 	return out, rows.Err()
+}
+
+// LeftOutExtractionStore is the optional capability of an ExtractionJobStore
+// that keeps the files a sync left out of the reading for names and terms
+// (LeavesOut), so a person can start it.
+type LeftOutExtractionStore interface {
+	// LeaveOut records the files of job's project, connector and locale as left
+	// out. A file with a job that has not started is not recorded, because that
+	// job reads it. It returns how many it recorded.
+	LeaveOut(ctx context.Context, job *ExtractionJob, files []string) (int, error)
+	// CountLeftOut returns how many files with content the connector's syncs
+	// left out of a project.
+	CountLeftOut(ctx context.Context, projectID, connectorID string) (int, error)
+	// QueueLeftOut turns at most limit of those files into queued jobs with the
+	// push id, the locale and the model of job, the oldest first, and returns
+	// them. The caller enqueues them.
+	QueueLeftOut(ctx context.Context, job *ExtractionJob, limit int) ([]*ExtractionJob, error)
+}
+
+var _ LeftOutExtractionStore = (*extractionJobStore)(nil)
+
+// hasContent is the SQL condition that the file of a row of extraction_jobs has
+// content on the stream an extraction reads.
+const hasContent = `EXISTS (SELECT 1 FROM blocks b
+	WHERE b.project_id = extraction_jobs.project_id
+	  AND b.stream = 'main'
+	  AND b.item_name = extraction_jobs.item_name)`
+
+func (s *extractionJobStore) LeaveOut(ctx context.Context, job *ExtractionJob, files []string) (int, error) {
+	ids := make([]string, len(files))
+	for i := range ids {
+		ids[i] = id.New()
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO extraction_jobs
+			(id, workspace_slug, workspace_id, project_id, item_name, locale, model, connector_id, status, created_at, updated_at)
+		 SELECT f.id, $3, $4, $5, f.name, $6, $7, $8, 'left_out', $9, $9
+		 FROM unnest($1::text[], $2::text[]) AS f(id, name)
+		 WHERE NOT EXISTS (SELECT 1 FROM extraction_jobs q
+			WHERE q.project_id = $5 AND q.item_name = f.name AND q.locale = $6 AND q.status IN ('queued', 'held'))
+		 ON CONFLICT (project_id, item_name, locale) WHERE status = 'left_out' DO UPDATE SET connector_id = EXCLUDED.connector_id`,
+		ids, files, job.WorkspaceSlug, job.WorkspaceID, job.ProjectID, job.Locale, job.Model, job.ConnectorID, time.Now().UTC())
+	if err != nil {
+		return 0, fmt.Errorf("record files left out: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+func (s *extractionJobStore) CountLeftOut(ctx context.Context, projectID, connectorID string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM extraction_jobs
+		 WHERE project_id = $1 AND connector_id = $2 AND status = 'left_out' AND `+hasContent,
+		projectID, connectorID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count files left out: %w", err)
+	}
+	return n, nil
+}
+
+func (s *extractionJobStore) QueueLeftOut(ctx context.Context, job *ExtractionJob, limit int) ([]*ExtractionJob, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`UPDATE extraction_jobs
+		 SET status = 'queued', push_id = $1, locale = $2, model = $3, workspace_slug = $4, updated_at = $5
+		 WHERE id IN (
+			SELECT id FROM extraction_jobs
+			WHERE project_id = $6 AND connector_id = $7 AND status = 'left_out' AND `+hasContent+` AND NOT `+queuedSibling+`
+			ORDER BY created_at, item_name LIMIT $8 FOR UPDATE SKIP LOCKED)
+		 RETURNING id, item_name`,
+		job.PushID, job.Locale, job.Model, job.WorkspaceSlug, time.Now().UTC(),
+		job.ProjectID, job.ConnectorID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("queue files left out: %w", err)
+	}
+	defer rows.Close()
+	var out []*ExtractionJob
+	for rows.Next() {
+		j := *job
+		j.Status = ExtractionStatusQueued
+		if err := rows.Scan(&j.ID, &j.ItemName); err != nil {
+			return nil, fmt.Errorf("scan queued file: %w", err)
+		}
+		out = append(out, &j)
+	}
+	return out, rows.Err()
+}
+
+// takeLeftOut deletes the left-out row of a file that got a job, whatever
+// asked for it: the job reads the file.
+func (s *extractionJobStore) takeLeftOut(ctx context.Context, job *ExtractionJob) error {
+	if _, err := s.db.ExecContext(ctx,
+		`DELETE FROM extraction_jobs WHERE project_id = $1 AND item_name = $2 AND locale = $3 AND status = 'left_out'`,
+		job.ProjectID, job.ItemName, job.Locale); err != nil {
+		return fmt.Errorf("drop a file left out that has a job: %w", err)
+	}
+	return nil
 }
 
 var _ HeldExtractionBacklog = (*extractionJobStore)(nil)
@@ -364,7 +478,7 @@ func (s *extractionJobStore) CreateExtractionJob(ctx context.Context, job *Extra
 	if err != nil {
 		return fmt.Errorf("insert extraction job: %w", err)
 	}
-	return nil
+	return s.takeLeftOut(ctx, job)
 }
 
 func (s *extractionJobStore) GetExtractionJob(ctx context.Context, id string) (*ExtractionJob, error) {

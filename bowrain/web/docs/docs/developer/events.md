@@ -63,7 +63,7 @@ webhook delivery live in `bowrain/event`.
 | `item.created` / `item.deleted` | An item is added or removed                 |
 | `item.retired`               | A push to `main` found files gone from the source and retired their items. One event per push: `items` lists them and `count` is their number |
 | `connector.pull.completed`   | A pull from a connector completes              |
-| `connector.push.completed`   | A push completes                               |
+| `connector.push.completed`   | A push or the sync of a repository completes. `items` lists the files it changed. A sync that is [too large to start work by itself](/developer/architecture/connectors#where-connectors-run) has `files_left_out` instead |
 | `connector.push.sent_for_review` | A push stores no content and sends source approvals for review |
 | `source.preview.pushed`      | A preview push lands in an overlay stream, which drafts with AI only once drafting is turned on |
 | `connector.sync.completed`   | A connector sync completes                     |

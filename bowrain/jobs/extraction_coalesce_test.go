@@ -33,8 +33,8 @@ const scanWorkspace = "ws-scan"
 
 func newScanHarness(t *testing.T, blocks int) *scanHarness {
 	t.Helper()
-	cs, projectID := newExtractionFixture(t, blocks)
 	db := pgtest.NewTestDB(t)
+	cs, projectID := newExtractionFixtureOn(t, db, blocks)
 	js, err := NewExtractionJobStore(db)
 	require.NoError(t, err)
 	qs, err := NewQuotaStore(db)

@@ -102,6 +102,11 @@
       "description": "item names sort as blocks does",
       "identity": "4bbbb9eb20e3ea1bc7da9fd982a5c479",
       "names": ["item names sort as blocks does"]
+    },
+    "8": {
+      "description": "files a sync left out, and the file a text was read in",
+      "identity": "5913e633c07ec63c9591ca61dbec3e9a",
+      "names": ["files a sync left out, and the file a text was read in"]
     }
   },
   "jobs_schema_migrations": {
@@ -569,6 +574,11 @@
       "identity": "1762d964dfe886e15f3a0e3f08a57729",
       "names": ["the texts and the rules a check tally was counted under"]
     },
+    "77": {
+      "description": "when an import of a connector last completed",
+      "identity": "7f7d499f8c4ace7256e53c5af31ead88",
+      "names": ["when an import of a connector last completed"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -707,6 +717,11 @@
       "description": "which projects' earlier answers about rules changed the terms",
       "identity": "c22c4504150be9916cd490a46f081b5e",
       "names": ["which projects' earlier answers about rules changed the terms"]
+    },
+    "125": {
+      "description": "when an import of a connector last completed",
+      "identity": "f32c3ca0325a82cd21c551e7a1be8f5d",
+      "names": ["when an import of a connector last completed"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
