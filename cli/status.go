@@ -29,6 +29,10 @@ an error, because target-language drift is normal, expected work.
 This is the informational counterpart to 'kapi check --ship' (the quality
 gate), and it never fails.
 
+With --review --earlier-original, it lists the approved translations that were
+made for an earlier version of the original, so that you can reject the ones
+that no longer fit.
+
 Text output lists the first 50 rows of the grid and of the --review worklist,
 and counts the rest. --all lists every row; --json always includes every row.`,
 		Args: cobra.NoArgs,

@@ -260,7 +260,9 @@ original. An approval of it needs `basis`, the block's own `rev` in `kapi inspec
 and only after somebody compared the two texts. Without it the whole change set is
 refused (`stale`, subcode `earlier_original`). Subcode `newer_edition` means that a
 newer translation is ready and not in the file: `kapi merge` writes it, then review
-that one.
+that one. `kapi status --review --earlier-original` lists the approved translations
+that were made for an earlier original, each beside both originals: a person rejects
+the ones that no longer fit.
 
 Over MCP, each `review_queue` row has the `ref` a decision names, and
 `review_block` reads it with the `rev` of the edition under review, and the

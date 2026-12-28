@@ -220,26 +220,7 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 	}
 	docs := a.documentIndexOrEmpty(ctx, root)
 	var items []ReviewQueueItem
-	// The units are read on a pool of workers and taken up here in their
-	// order, so the queue is the one a serial pass lists.
-	read := func(ctx context.Context, i int) unitBlocks {
-		blocks, missing, err := a.bilingualBlocks(ctx, units[i])
-		return unitBlocks{blocks: blocks, missing: missing, err: err}
-	}
-	err = orderedEach(ctx, len(units), checkWorkers(), read, func(i int, r unitBlocks) error {
-		u, blocks, berr := units[i], r.blocks, r.err
-		if berr != nil {
-			if errors.Is(berr, errTargetUnreadable) {
-				return nil // can't read the target (e.g. a compiled .mo), so it is not reviewable per unit
-			}
-			if unread.skipUnit(nil, berr, root, u) {
-				return nil
-			}
-			return berr
-		}
-		if r.missing {
-			return nil // nothing translated for this locale yet
-		}
+	err = a.eachTranslation(ctx, root, units, unread, func(u VerifyUnit, blocks []*model.Block) error {
 		loc := model.LocaleID(u.Locale)
 		recorded := reviewed.document(docs.Scope(root, u.SourcePath), blocks, u.Locale)
 		var checks *DocumentChecks
@@ -310,6 +291,30 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 		return items[i].Key < items[j].Key
 	})
 	return items, nil
+}
+
+// eachTranslation reads the units on a pool of workers and hands each one's
+// blocks, with the translation overlaid, to take in the order of the units. A
+// unit with no translation yet is left out, and so is one whose translation
+// has no blocks to review, such as a compiled .mo file. One whose source no
+// installed reader opens is recorded in unread, and fails the pass with unread
+// nil.
+func (a *App) eachTranslation(ctx context.Context, root string, units []VerifyUnit, unread *UnreadSet, take func(u VerifyUnit, blocks []*model.Block) error) error {
+	read := func(ctx context.Context, i int) unitBlocks {
+		blocks, missing, err := a.bilingualBlocks(ctx, units[i])
+		return unitBlocks{blocks: blocks, missing: missing, err: err}
+	}
+	return orderedEach(ctx, len(units), checkWorkers(), read, func(i int, r unitBlocks) error {
+		switch {
+		case errors.Is(r.err, errTargetUnreadable), r.err != nil && unread.skipUnit(nil, r.err, root, units[i]):
+			return nil
+		case r.err != nil:
+			return r.err
+		case r.missing:
+			return nil
+		}
+		return take(units[i], r.blocks)
+	})
 }
 
 // unitBlocks is one unit's read: its blocks with the translation overlaid,

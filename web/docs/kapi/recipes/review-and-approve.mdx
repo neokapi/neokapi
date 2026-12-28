@@ -105,6 +105,16 @@ changed since. To approve it as it is, compare it with the original of now, and 
 
 Without `basis`, kapi rejects the approval and applies nothing from the file.
 
+To list the approved translations that were made for an earlier version of the
+original:
+
+```bash
+kapi status --review --earlier-original
+```
+
+Each one is shown with both originals and the date of the approval. These approvals
+count. Reject the translations that no longer fit.
+
 To see who approved a translation:
 
 ```bash

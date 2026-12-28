@@ -4316,6 +4316,9 @@
             "all": {
               "usage": "print every row in text output; by default text output is a summary, and --json is always complete"
             },
+            "earlier-original": {
+              "usage": "with --review, list the approved translations that were made for an earlier version of the original, each beside both originals, instead of the blocks awaiting review"
+            },
             "emit": {
               "usage": "with --ship, write the manifest to this path (e.g. ship.json) instead of stdout"
             },
@@ -4341,7 +4344,7 @@
               "usage": "source language (overrides the project's source_language)"
             }
           },
-          "long": "Show how far the project's content has progressed and whether it clears the\nproject's gates: a derived dashboard, like git status. The status is\nrecomputed from the working tree on every run; nothing is tracked as state.\n\nA project with target languages also gets per-language coverage: for each\ntarget locale, how much of the content is translated and whether it clears\nits ship gate. A locale that is behind is reported as pending rather than as\nan error, because target-language drift is normal, expected work.\n\nThis is the informational counterpart to 'kapi check --ship' (the quality\ngate), and it never fails.\n\nText output lists the first 50 rows of the grid and of the --review worklist,\nand counts the rest. --all lists every row; --json always includes every row.",
+          "long": "Show how far the project's content has progressed and whether it clears the\nproject's gates: a derived dashboard, like git status. The status is\nrecomputed from the working tree on every run; nothing is tracked as state.\n\nA project with target languages also gets per-language coverage: for each\ntarget locale, how much of the content is translated and whether it clears\nits ship gate. A locale that is behind is reported as pending rather than as\nan error, because target-language drift is normal, expected work.\n\nThis is the informational counterpart to 'kapi check --ship' (the quality\ngate), and it never fails.\n\nWith --review --earlier-original, it lists the approved translations that were\nmade for an earlier version of the original, so that you can reject the ones\nthat no longer fit.\n\nText output lists the first 50 rows of the grid and of the --review worklist,\nand counts the rest. --all lists every row; --json always includes every row.",
           "short": "Show how ready the project's content is against its gates"
         },
         "store": {
