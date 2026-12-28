@@ -64,7 +64,7 @@ func TestAvoidedWords(t *testing.T) {
 		},
 		{
 			"a rule of the language applies in its regions", cartConcept(false, forbidden), "fr-CA", "Votre panier d'achat est vide",
-			[]want{{"panier d'achat", `Forbidden term "panier d'achat" found (fr-CA)`, "", true}},
+			[]want{{"panier d'achat", `Forbidden term "panier d'achat" found (fr-CA)`, `Use "panier" instead`, true}},
 		},
 		{"a rule of one region leaves another alone", cartConcept(false, termtypes.Term{Text: "panier d'achat", Locale: "fr-CA", Status: model.TermForbidden}), "fr-FR", "Votre panier d'achat est vide", nil},
 		{"a word to avoid in the source language", cartConcept(false, forbidden), "fr", "Le mot basket est anglais", nil},

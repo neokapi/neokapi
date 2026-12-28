@@ -118,54 +118,63 @@ annotations.payload jsonb NOT NULL DEFAULT '{}'::jsonb
 annotations.project_id text NOT NULL
 annotations.stream text NOT NULL DEFAULT 'main'::text
 annotations.updated_at timestamp with time zone NOT NULL DEFAULT now()
+annotations.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 annotations_p0.block_id text NOT NULL
 annotations_p0.kind text NOT NULL
 annotations_p0.payload jsonb NOT NULL DEFAULT '{}'::jsonb
 annotations_p0.project_id text NOT NULL
 annotations_p0.stream text NOT NULL DEFAULT 'main'::text
 annotations_p0.updated_at timestamp with time zone NOT NULL DEFAULT now()
+annotations_p0.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 annotations_p1.block_id text NOT NULL
 annotations_p1.kind text NOT NULL
 annotations_p1.payload jsonb NOT NULL DEFAULT '{}'::jsonb
 annotations_p1.project_id text NOT NULL
 annotations_p1.stream text NOT NULL DEFAULT 'main'::text
 annotations_p1.updated_at timestamp with time zone NOT NULL DEFAULT now()
+annotations_p1.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 annotations_p2.block_id text NOT NULL
 annotations_p2.kind text NOT NULL
 annotations_p2.payload jsonb NOT NULL DEFAULT '{}'::jsonb
 annotations_p2.project_id text NOT NULL
 annotations_p2.stream text NOT NULL DEFAULT 'main'::text
 annotations_p2.updated_at timestamp with time zone NOT NULL DEFAULT now()
+annotations_p2.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 annotations_p3.block_id text NOT NULL
 annotations_p3.kind text NOT NULL
 annotations_p3.payload jsonb NOT NULL DEFAULT '{}'::jsonb
 annotations_p3.project_id text NOT NULL
 annotations_p3.stream text NOT NULL DEFAULT 'main'::text
 annotations_p3.updated_at timestamp with time zone NOT NULL DEFAULT now()
+annotations_p3.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 annotations_p4.block_id text NOT NULL
 annotations_p4.kind text NOT NULL
 annotations_p4.payload jsonb NOT NULL DEFAULT '{}'::jsonb
 annotations_p4.project_id text NOT NULL
 annotations_p4.stream text NOT NULL DEFAULT 'main'::text
 annotations_p4.updated_at timestamp with time zone NOT NULL DEFAULT now()
+annotations_p4.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 annotations_p5.block_id text NOT NULL
 annotations_p5.kind text NOT NULL
 annotations_p5.payload jsonb NOT NULL DEFAULT '{}'::jsonb
 annotations_p5.project_id text NOT NULL
 annotations_p5.stream text NOT NULL DEFAULT 'main'::text
 annotations_p5.updated_at timestamp with time zone NOT NULL DEFAULT now()
+annotations_p5.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 annotations_p6.block_id text NOT NULL
 annotations_p6.kind text NOT NULL
 annotations_p6.payload jsonb NOT NULL DEFAULT '{}'::jsonb
 annotations_p6.project_id text NOT NULL
 annotations_p6.stream text NOT NULL DEFAULT 'main'::text
 annotations_p6.updated_at timestamp with time zone NOT NULL DEFAULT now()
+annotations_p6.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 annotations_p7.block_id text NOT NULL
 annotations_p7.kind text NOT NULL
 annotations_p7.payload jsonb NOT NULL DEFAULT '{}'::jsonb
 annotations_p7.project_id text NOT NULL
 annotations_p7.stream text NOT NULL DEFAULT 'main'::text
 annotations_p7.updated_at timestamp with time zone NOT NULL DEFAULT now()
+annotations_p7.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 api_tokens.created_at timestamp with time zone NOT NULL DEFAULT now()
 api_tokens.expires_at timestamp with time zone NULL
 api_tokens.id text NOT NULL
@@ -1246,6 +1255,15 @@ store_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now
 store_schema_migrations.description text NOT NULL
 store_schema_migrations.identity text NOT NULL DEFAULT ''::text
 store_schema_migrations.version integer NOT NULL
+stream_estimates.basis jsonb NULL
+stream_estimates.content jsonb NULL
+stream_estimates.counted_at timestamp with time zone NULL
+stream_estimates.counts jsonb NULL
+stream_estimates.project_id text NOT NULL
+stream_estimates.started_at timestamp with time zone NULL
+stream_estimates.started_basis jsonb NULL
+stream_estimates.started_content jsonb NULL
+stream_estimates.stream text NOT NULL
 stream_members.added_at timestamp with time zone NOT NULL DEFAULT now()
 stream_members.project_id text NOT NULL
 stream_members.stream text NOT NULL
@@ -1406,6 +1424,7 @@ tm_entries.stream text NOT NULL DEFAULT ''::text
 tm_entries.unit text NOT NULL DEFAULT ''::text
 tm_entries.updated_at timestamp with time zone NOT NULL DEFAULT now()
 tm_entries.workspace_id text NOT NULL
+tm_entries.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 tm_entry_entities.concept_id text NOT NULL DEFAULT ''::text
 tm_entry_entities.entity_type text NOT NULL
 tm_entry_entities.entry_id text NOT NULL
@@ -2037,6 +2056,8 @@ ship_verdicts ship_verdicts_project_id_fkey FOREIGN KEY (project_id) REFERENCES 
 sod_settings sod_settings_pkey PRIMARY KEY (workspace_id)
 sod_settings sod_settings_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 store_schema_migrations store_schema_migrations_pkey PRIMARY KEY (version)
+stream_estimates stream_estimates_pkey PRIMARY KEY (project_id, stream)
+stream_estimates stream_estimates_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 stream_members stream_members_pkey PRIMARY KEY (project_id, stream, user_id)
 stream_members stream_members_project_id_stream_fkey FOREIGN KEY (project_id, stream) REFERENCES streams(project_id, name) ON DELETE CASCADE
 stream_tags stream_tags_pkey PRIMARY KEY (id)
@@ -2139,20 +2160,28 @@ workspaces workspaces_slug_key UNIQUE (slug)
 # indexes
 CREATE INDEX annotations_p0_project_id_stream_block_id_idx ON public.annotations_p0 USING btree (project_id, stream, block_id)
 CREATE INDEX annotations_p0_project_id_stream_kind_updated_at_idx ON public.annotations_p0 USING btree (project_id, stream, kind, updated_at DESC)
+CREATE INDEX annotations_p0_project_id_stream_written_xid_idx ON public.annotations_p0 USING btree (project_id, stream, written_xid)
 CREATE INDEX annotations_p1_project_id_stream_block_id_idx ON public.annotations_p1 USING btree (project_id, stream, block_id)
 CREATE INDEX annotations_p1_project_id_stream_kind_updated_at_idx ON public.annotations_p1 USING btree (project_id, stream, kind, updated_at DESC)
+CREATE INDEX annotations_p1_project_id_stream_written_xid_idx ON public.annotations_p1 USING btree (project_id, stream, written_xid)
 CREATE INDEX annotations_p2_project_id_stream_block_id_idx ON public.annotations_p2 USING btree (project_id, stream, block_id)
 CREATE INDEX annotations_p2_project_id_stream_kind_updated_at_idx ON public.annotations_p2 USING btree (project_id, stream, kind, updated_at DESC)
+CREATE INDEX annotations_p2_project_id_stream_written_xid_idx ON public.annotations_p2 USING btree (project_id, stream, written_xid)
 CREATE INDEX annotations_p3_project_id_stream_block_id_idx ON public.annotations_p3 USING btree (project_id, stream, block_id)
 CREATE INDEX annotations_p3_project_id_stream_kind_updated_at_idx ON public.annotations_p3 USING btree (project_id, stream, kind, updated_at DESC)
+CREATE INDEX annotations_p3_project_id_stream_written_xid_idx ON public.annotations_p3 USING btree (project_id, stream, written_xid)
 CREATE INDEX annotations_p4_project_id_stream_block_id_idx ON public.annotations_p4 USING btree (project_id, stream, block_id)
 CREATE INDEX annotations_p4_project_id_stream_kind_updated_at_idx ON public.annotations_p4 USING btree (project_id, stream, kind, updated_at DESC)
+CREATE INDEX annotations_p4_project_id_stream_written_xid_idx ON public.annotations_p4 USING btree (project_id, stream, written_xid)
 CREATE INDEX annotations_p5_project_id_stream_block_id_idx ON public.annotations_p5 USING btree (project_id, stream, block_id)
 CREATE INDEX annotations_p5_project_id_stream_kind_updated_at_idx ON public.annotations_p5 USING btree (project_id, stream, kind, updated_at DESC)
+CREATE INDEX annotations_p5_project_id_stream_written_xid_idx ON public.annotations_p5 USING btree (project_id, stream, written_xid)
 CREATE INDEX annotations_p6_project_id_stream_block_id_idx ON public.annotations_p6 USING btree (project_id, stream, block_id)
 CREATE INDEX annotations_p6_project_id_stream_kind_updated_at_idx ON public.annotations_p6 USING btree (project_id, stream, kind, updated_at DESC)
+CREATE INDEX annotations_p6_project_id_stream_written_xid_idx ON public.annotations_p6 USING btree (project_id, stream, written_xid)
 CREATE INDEX annotations_p7_project_id_stream_block_id_idx ON public.annotations_p7 USING btree (project_id, stream, block_id)
 CREATE INDEX annotations_p7_project_id_stream_kind_updated_at_idx ON public.annotations_p7 USING btree (project_id, stream, kind, updated_at DESC)
+CREATE INDEX annotations_p7_project_id_stream_written_xid_idx ON public.annotations_p7 USING btree (project_id, stream, written_xid)
 CREATE INDEX context_assignments_assignee ON public.context_assignments USING btree (assignee)
 CREATE INDEX context_session_holds_session ON public.context_session_holds USING btree (session_id)
 CREATE INDEX context_sessions_project ON public.context_sessions USING btree (project_id, started_at)
@@ -2173,6 +2202,7 @@ CREATE INDEX idx_ai_usage_workspace_id ON public.ai_usage USING btree (workspace
 CREATE INDEX idx_ai_usage_workspace_period ON public.ai_usage USING btree (workspace_slug, created_at)
 CREATE INDEX idx_annotations_project_block ON ONLY public.annotations USING btree (project_id, stream, block_id)
 CREATE INDEX idx_annotations_project_kind ON ONLY public.annotations USING btree (project_id, stream, kind, updated_at DESC)
+CREATE INDEX idx_annotations_written ON ONLY public.annotations USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_api_tokens_user ON public.api_tokens USING btree (user_id)
 CREATE INDEX idx_api_tokens_workspace ON public.api_tokens USING btree (workspace_id)
 CREATE INDEX idx_assets_project_item ON public.assets USING btree (project_id, item_name)
@@ -2310,6 +2340,7 @@ CREATE INDEX idx_tb_terms_ws_text ON public.tb_terms USING btree (workspace_id, 
 CREATE INDEX idx_tm_entities_concept ON public.tm_entry_entities USING btree (workspace_id, concept_id)
 CREATE INDEX idx_tm_entities_type ON public.tm_entry_entities USING btree (workspace_id, entity_type)
 CREATE INDEX idx_tm_entity_values_text ON public.tm_entry_entity_values USING btree (workspace_id, text_value, locale)
+CREATE INDEX idx_tm_entries_written ON public.tm_entries USING btree (workspace_id, written_xid)
 CREATE INDEX idx_tm_origin_key ON public.tm_entry_origins USING btree (workspace_id, key)
 CREATE INDEX idx_tm_origin_session ON public.tm_entry_origins USING btree (workspace_id, session_id)
 CREATE INDEX idx_tm_origin_source ON public.tm_entry_origins USING btree (workspace_id, source)
@@ -2571,6 +2602,7 @@ CREATE UNIQUE INDEX ship_gate_failures_pkey ON public.ship_gate_failures USING b
 CREATE UNIQUE INDEX ship_verdicts_pkey ON public.ship_verdicts USING btree (project_id, stream, block_id, locale)
 CREATE UNIQUE INDEX sod_settings_pkey ON public.sod_settings USING btree (workspace_id)
 CREATE UNIQUE INDEX store_schema_migrations_pkey ON public.store_schema_migrations USING btree (version)
+CREATE UNIQUE INDEX stream_estimates_pkey ON public.stream_estimates USING btree (project_id, stream)
 CREATE UNIQUE INDEX stream_members_pkey ON public.stream_members USING btree (project_id, stream, user_id)
 CREATE UNIQUE INDEX stream_tags_pkey ON public.stream_tags USING btree (id)
 CREATE UNIQUE INDEX streams_pkey ON public.streams USING btree (project_id, name)

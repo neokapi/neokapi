@@ -25,9 +25,7 @@ export function HandOverDialog({ name, open, pending, onConfirm, onClose }: Hand
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{t("Hand over the workspace to {name}?", { name })}</DialogTitle>
-          <DialogDescription>
-            {t("On this plan, the owner is the only editor. Both roles change at the same time.")}
-          </DialogDescription>
+          <DialogDescription>{t("Both roles change at the same time.")}</DialogDescription>
         </DialogHeader>
         <dl className="divide-y divide-border/50 rounded-md border border-border/50 text-sm">
           <RoleAfter

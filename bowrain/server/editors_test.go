@@ -53,18 +53,18 @@ type seatsFixture struct {
 	sub                  *billing.Subscription
 }
 
-// onFree is a workspace without a paid plan.
-func onFree(t *testing.T) *seatsFixture {
+// withoutPlan is a workspace without a plan, on a server that takes no payment.
+func withoutPlan(t *testing.T) *seatsFixture {
 	t.Helper()
 	srv, owner, slug, ws, pid := newProjectMembersTestServer(t)
-	setPlan(t, srv, ws, billing.PlanFree)
+	setPlan(t, srv, ws, billing.PlanNone)
 	return &seatsFixture{t: t, srv: srv, owner: owner, slug: slug, ws: ws, pid: pid}
 }
 
 // onTeam is a workspace on Team that pays for seats.
 func onTeam(t *testing.T, seats int) *seatsFixture {
 	t.Helper()
-	f := onFree(t)
+	f := withoutPlan(t)
 	setPlan(t, f.srv, f.ws, billing.PlanTeam)
 	f.sub = &billing.Subscription{WorkspaceID: f.ws, Plan: billing.PlanTeam, Status: "active", StripeSubscriptionID: "sub_1", SeatCount: seats}
 	f.srv.BillingStore = &mockBillingStore{sub: f.sub}
@@ -120,7 +120,6 @@ type editorList struct {
 			Team        string `json:"team"`
 		} `json:"projects"`
 	} `json:"editors"`
-	Limit     int      `json:"limit"`
 	PaidSeats *int     `json:"paid_seats"`
 	Planned   *int     `json:"planned_seats"`
 	Trial     bool     `json:"trial"`
@@ -257,29 +256,18 @@ func (f *seatsFixture) deny(kind platauth.DenySubjectType, id string) string {
 	return rule.ID
 }
 
-// On Free, only the owner is an editor. Each way to make another one is refused
-// with an offer, and nothing is stored.
-func TestEditors_FreeHasOnlyTheOwner(t *testing.T) {
+// A trial has a seat for everybody, so each way to make an editor works.
+func TestEditors_ATrialNeedsNoSeat(t *testing.T) {
 	for name, way := range waysToEdit {
 		t.Run(name, func(t *testing.T) {
-			f := onFree(t)
+			f := onTeam(t, 1)
+			f.sub.Status, f.sub.StripeSubscriptionID = "trialing", ""
 			change := way.prepare(f, f.person("person", platauth.RoleMember))
 			require.Equal(t, []string{"PM Admin"}, f.editorNames(), "nobody is an editor before the change")
 
 			rec := change()
 
-			require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-			var refused struct {
-				Error, Message string
-				Current, Limit int
-			}
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refused))
-			assert.Equal(t, codeEditorLimitReached, refused.Error)
-			assert.Equal(t, 2, refused.Current)
-			assert.Equal(t, 1, refused.Limit)
-			assert.Contains(t, refused.Message, "Team")
-			assert.Contains(t, refused.Message, "Developer")
-			assert.Equal(t, []string{"PM Admin"}, f.editorNames(), "a refused change must not be written")
+			assert.Equal(t, way.done, rec.Code, rec.Body.String())
 		})
 	}
 }
@@ -334,7 +322,7 @@ func TestEditors_FewerSeatsPlanned(t *testing.T) {
 // Everybody who does not change the voice or the terms is free, on every plan
 // and in any number.
 func TestEditors_EverybodyElseIsFree(t *testing.T) {
-	f := onFree(t)
+	f := onTeam(t, 1)
 	for i, role := range []string{"developer", "translator", "reviewer", "observer"} {
 		id := f.user(role)
 		rec := f.ask(http.MethodPost, "/members", map[string]any{"user_id": id, "role": []string{"member", "viewer"}[i%2]})
@@ -347,46 +335,22 @@ func TestEditors_EverybodyElseIsFree(t *testing.T) {
 	assert.Equal(t, []string{"PM Admin"}, f.editorNames())
 }
 
-// After a trial, the rights of the other editors stay stored and have no effect.
-// They work again when the workspace is on Team.
-func TestEditors_BackToFree(t *testing.T) {
-	f := onFree(t)
-	setPlan(t, f.srv, f.ws, billing.PlanTeam)
+// The plan of a workspace takes no right away from an editor. A read-only workspace
+// rejects every change for a reason of its own (writeGate).
+func TestEditors_ThePlanTakesNoRights(t *testing.T) {
+	f := onTeam(t, 3)
 	admin := f.person("admin", platauth.RoleAdmin)
 	lead := f.person("lead", platauth.RoleMember)
 	require.Equal(t, http.StatusCreated, f.join(lead, "project-admin").Code)
-	addTerm := func(userID string) *httptest.ResponseRecorder {
-		return membersRequest(t, f.srv, http.MethodPost, "/api/v1/"+f.slug+"/concepts", f.signIn(userID), AddConceptRequest{
-			ProjectID: f.pid, Terms: []TermInfoResponse{{Text: "seat " + userID, Locale: "en", Status: "approved"}},
-		})
-	}
-	for _, id := range []string{admin, lead} {
-		rec := addTerm(id)
-		require.Less(t, rec.Code, http.StatusBadRequest, rec.Body.String())
-	}
 
-	setPlan(t, f.srv, f.ws, billing.PlanFree)
-
-	for _, id := range []string{admin, lead} {
-		rec := addTerm(id)
-		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-		assert.Contains(t, rec.Body.String(), codeOnlyOwnerEdits)
-	}
-	rec := f.ask(http.MethodPost, "/concepts", AddConceptRequest{
-		ProjectID: f.pid, Terms: []TermInfoResponse{{Text: "owned", Locale: "en", Status: "approved"}},
-	})
-	assert.Less(t, rec.Code, http.StatusBadRequest, "the owner: %s", rec.Body)
-	assert.Len(t, f.srv.changeSetReviewers(t.Context(), f.ws, nil), 1, "only the owner is asked for a review")
-	stored, err := f.srv.AuthStore.GetProjectMembership(t.Context(), f.pid, lead)
-	require.NoError(t, err)
-	assert.Equal(t, f.role("project-admin"), stored.RoleID)
-	assert.Len(t, f.editorNames(), 3, "the page lists the stored editors, each of whom takes a seat on Team")
-
-	setPlan(t, f.srv, f.ws, billing.PlanTeam)
-	assert.Contains(t, f.srv.changeSetReviewers(t.Context(), f.ws, nil), admin)
-	for _, id := range []string{admin, lead} {
-		rec := addTerm(id)
-		assert.Less(t, rec.Code, http.StatusBadRequest, rec.Body.String())
+	for _, plan := range []billing.Plan{billing.PlanTeam, billing.PlanNone, billing.PlanEnterprise} {
+		setPlan(t, f.srv, f.ws, plan)
+		for name, id := range map[string]string{"admin": admin, "lead": lead} {
+			rec := f.addTerm(id, name+" on "+string(plan))
+			assert.Less(t, rec.Code, http.StatusBadRequest, "%s on %s: %s", name, plan, rec.Body)
+		}
+		assert.Contains(t, f.srv.changeSetReviewers(t.Context(), f.ws, nil), admin, plan)
+		assert.Len(t, f.editorNames(), 3, plan)
 	}
 }
 
@@ -494,7 +458,7 @@ func TestEditors_TheCreatorOfAProject(t *testing.T) {
 
 // The administrators of the platform take a seat for a person too.
 func TestEditors_AddedByAnAdministrator(t *testing.T) {
-	f := onFree(t)
+	f := onTeam(t, 1)
 	id := f.user("helper")
 	add := func(role string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"user_id":"`+id+`","role":"`+role+`"}`))
@@ -507,7 +471,7 @@ func TestEditors_AddedByAnAdministrator(t *testing.T) {
 	}
 	rec := add("admin")
 	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), codeEditorLimitReached)
+	assert.Contains(t, rec.Body.String(), codeEditorSeatsReached)
 	rec = add("member")
 	assert.Less(t, rec.Code, http.StatusBadRequest, rec.Body.String())
 }
@@ -526,7 +490,6 @@ func TestListEditors(t *testing.T) {
 
 	got := f.editors(f.owner)
 
-	assert.Equal(t, -1, got.Limit)
 	assert.Equal(t, []string{"owner", "admin"}, got.Roles)
 	require.NotNil(t, got.PaidSeats)
 	assert.Equal(t, 5, *got.PaidSeats)
@@ -551,11 +514,10 @@ func TestListEditors(t *testing.T) {
 		"lead": "Project Admin of Members Test ()", "teammate": "Project Admin of Members Test (Brand)",
 	}, reasons)
 
-	setPlan(t, f.srv, f.ws, billing.PlanFree)
-	free := f.editors(f.owner)
-	assert.Equal(t, 1, free.Limit)
-	assert.Nil(t, free.PaidSeats)
-	assert.False(t, free.Trial)
+	setPlan(t, f.srv, f.ws, billing.PlanNone)
+	none := f.editors(f.owner)
+	assert.Nil(t, none.PaidSeats)
+	assert.False(t, none.Trial)
 
 	setPlan(t, f.srv, f.ws, billing.PlanTeam)
 	f.sub.Status, f.sub.StripeSubscriptionID = "trialing", ""
@@ -567,7 +529,7 @@ func TestListEditors(t *testing.T) {
 // Team has a seat for each editor, and the owner is the first. Everybody else is
 // free.
 func TestCheckoutSeats(t *testing.T) {
-	f := onFree(t)
+	f := withoutPlan(t)
 	seats := func(requested int) (int, error) { return f.srv.checkoutSeats(t.Context(), f.ws, requested) }
 	got, err := seats(0)
 	require.NoError(t, err)
@@ -699,7 +661,7 @@ func TestPaidSeats_OnlyForASubscription(t *testing.T) {
 		"team, no subscription":      {billing.PlanTeam, &mockBillingStore{}, seats(0, 0), false, nil},
 		"team, no billing":           {billing.PlanTeam, nil, seats(0, 0), false, nil},
 		"team, unreadable":           {billing.PlanTeam, &unreadableBilling{err: broken}, seats(0, 0), false, broken},
-		"free":                       {billing.PlanFree, &mockBillingStore{sub: bought}, seats(0, 0), false, nil},
+		"no plan":                    {billing.PlanNone, &mockBillingStore{sub: bought}, seats(0, 0), false, nil},
 		"enterprise":                 {billing.PlanEnterprise, &mockBillingStore{sub: bought}, seats(0, 0), false, nil},
 		"a plan that is gone":        {billing.Plan("pro"), &mockBillingStore{sub: bought}, seats(0, 0), false, nil},
 	} {
@@ -748,61 +710,21 @@ func TestGrantCannotExceedTheGrantorsReach(t *testing.T) {
 	})
 }
 
-func TestFreeProjectsAreGuardedNotMetered(t *testing.T) {
+// A workspace has as many projects as it needs, on every plan. With a number of
+// projects in a plan, people would divide their content by it.
+func TestProjectsAreNoPlanLimit(t *testing.T) {
 	srv, jwt, wsSlug, wsID, _ := newProjectMembersTestServer(t)
-	e := srv.GetEcho()
-
-	create := func(name string) *httptest.ResponseRecorder {
-		body := `{"name":"` + name + `","default_source_language":"en","target_languages":["fr"]}`
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/"+wsSlug+"/projects", strings.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+jwt)
-		rec := httptest.NewRecorder()
-		e.ServeHTTP(rec, req)
-		return rec
-	}
-
-	t.Run("free stops at the abuse cap", func(t *testing.T) {
-		setPlan(t, srv, wsID, billing.PlanFree)
-		// The fixture already created one, so the cap is reached partway through.
-		created := 1
-		for i := range billing.FreeProjectAbuseCap + 1 {
-			rec := create("Free " + string(rune('A'+i)))
-			if created >= billing.FreeProjectAbuseCap {
-				require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-				assert.Contains(t, rec.Body.String(), "project_limit_reached")
-				return
-			}
-			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-			created++
-		}
-		t.Fatalf("the abuse cap never engaged")
-	})
-
-	t.Run("a paid plan is not bounded", func(t *testing.T) {
-		// Projects are not a meter: no paid plan sells more of them, and a card
-		// is its own abuse control.
-		setPlan(t, srv, wsID, billing.PlanTeam)
+	for _, plan := range []billing.Plan{billing.PlanNone, billing.PlanTeam, billing.PlanEnterprise} {
+		setPlan(t, srv, wsID, plan)
 		for i := range 4 {
-			rec := create("Team " + string(rune('A'+i)))
+			rec := membersRequest(t, srv, http.MethodPost, "/api/v1/"+wsSlug+"/projects", jwt, map[string]any{
+				"name": fmt.Sprintf("%s %d", plan, i), "default_source_language": "en", "target_languages": []string{"fr"},
+			})
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 		}
-	})
-}
-
-func TestProjectCapIsNotAPlanFeature(t *testing.T) {
-	t.Parallel()
-
-	// The guard must never surface as a plan limit. The moment a project count
-	// appears beside markets and brands, customers contort their structure to
-	// fit the bill — the thing dropping the old meter was for.
-	for _, p := range []billing.Plan{billing.PlanFree, billing.PlanTeam, billing.PlanEnterprise} {
-		assert.Equal(t, -1, billing.GetLimit(p, "max-projects"), "plan %s", p)
-		info := billing.DescribePlan(p, false, false)
-		assert.NotContains(t, planInfoJSON(t, info), "project")
+		assert.Equal(t, -1, billing.GetLimit(plan, "max-projects"), "plan %s", plan)
+		assert.NotContains(t, planInfoJSON(t, billing.DescribePlan(plan, false, false)), "project")
 	}
-	assert.Equal(t, billing.FreeProjectAbuseCap, billing.ProjectAbuseCap(billing.PlanFree))
-	assert.Equal(t, -1, billing.ProjectAbuseCap(billing.PlanTeam))
 }
 
 func planInfoJSON(t *testing.T, info billing.PlanInfo) string {

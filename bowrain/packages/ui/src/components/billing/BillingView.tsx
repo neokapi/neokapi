@@ -39,14 +39,7 @@ import type {
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { ApiError } from "../../errors/ApiError";
 import { EditorList } from "./EditorList";
-import {
-  formatCount,
-  formatCredits,
-  formatDay,
-  formatMoney,
-  isUnlimited,
-  monthText,
-} from "./format";
+import { formatCredits, formatDay, formatMoney, isUnlimited, monthText } from "./format";
 import { InvoiceTable } from "./InvoiceTable";
 import { PaymentPanel, type PaymentFormProps } from "./PaymentPanel";
 import { PlanChange, type SeatPlan } from "./PlanChange";
@@ -421,11 +414,6 @@ export function BillingView({
                   {t("Payment is not open yet. Until then, your trial does not end.")}
                 </Fact>
               )}
-              {plans?.free_project_limit !== undefined && (
-                <Fact label={t("Projects")}>
-                  {t("Up to {count}", { count: formatCount(plans.free_project_limit) })}
-                </Fact>
-              )}
               {sub ? (
                 <PaidFacts
                   sub={sub}
@@ -513,7 +501,7 @@ export function BillingView({
                   "An editor may change the voice or the terms, for all of your content or a part of it. All other members are free.",
                 )}
               </p>
-              <EditorList seats={seats} readOnly={readOnly} />
+              <EditorList seats={seats} />
             </CardContent>
           </Card>
         </section>

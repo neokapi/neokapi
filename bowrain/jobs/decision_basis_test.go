@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -13,6 +14,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// loadDecisionLedger is what an estimate goes on with (readDecisionLedger).
+func loadDecisionLedger(ctx context.Context, cs store.ContentStore, projectID, stream string) decisionLedger {
+	ledger, _ := readDecisionLedger(ctx, cs, projectID, stream)
+	return ledger
+}
 
 // basisFixture is the three-way shape every test in this file needs, seeded in a
 // real PostgreSQL store. One unit's translation records a basis naming wording

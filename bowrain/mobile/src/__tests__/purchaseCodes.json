@@ -1,11 +1,7 @@
 [
   "credits_exhausted",
-  "editor_limit_reached",
   "editor_seats_planned",
   "editor_seats_reached",
-  "former_owner_edits",
-  "only_owner_edits",
-  "project_limit_reached",
   "upgrade_required",
   "workspace_read_only"
 ]

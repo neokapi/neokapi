@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -61,6 +62,23 @@ type ConvergenceEstimate struct {
 	Totals EstimateTotals `json:"totals"`
 	// Note documents the estimation basis for agents reading the JSON.
 	Note string `json:"note"`
+
+	// Unread is why the first read that failed did, where the count went on
+	// without what it reads. Nil when everything was read.
+	Unread error `json:"-"`
+}
+
+// goOnWithout records that the count goes on without something it could not
+// read, and logs it.
+func (e *ConvergenceEstimate) goOnWithout(ctx context.Context, proj *store.Project, stream string, err error) {
+	if err == nil {
+		return
+	}
+	if e.Unread == nil {
+		e.Unread = err
+	}
+	slog.WarnContext(ctx, "estimate: a read failed, and the count goes on without it",
+		"project", proj.ID, "stream", stream, "error", err)
 }
 
 // EstimateTotals is the cross-locale rollup of the per-locale work.
@@ -174,6 +192,10 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		return est, err
 	}
 
+	if rules != nil && est.Unread == nil {
+		est.Unread = rules.unread
+	}
+
 	// Per-locale translation work over the READY source only: a held block
 	// never translates regardless of scope, so it must not inflate the credit
 	// estimate the user consents to. This is the source-readiness-first
@@ -184,7 +206,8 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	// is the run's own (decisionLedger.needsDraft), so a stale unit is priced
 	// here exactly because the run will re-draft it.
 	if len(open) > 0 {
-		ledger := loadDecisionLedger(ctx, cs, proj.ID, stream)
+		ledger, err := readDecisionLedger(ctx, cs, proj.ID, stream)
+		est.goOnWithout(ctx, proj, stream, err)
 		requests := newEstimateRequests(binding, cs, proj, stream)
 		for ids := range slices.Chunk(open, store.DefaultBlockBatch) {
 			ready, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: stream, IDs: ids})
@@ -208,6 +231,7 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		}
 		for _, loc := range locales {
 			loc.work.TokenEstimate = loc.requests.tokens()
+			est.goOnWithout(ctx, proj, stream, loc.unread)
 		}
 	}
 
@@ -249,6 +273,9 @@ type estimateLocale struct {
 	resolved bool
 	recycle  bool
 	rules    []coreprofile.TermRule
+
+	// unread is why the content memory could not be read for a batch.
+	unread error
 }
 
 // add counts one batch of ready blocks into the locale's work.
@@ -291,6 +318,8 @@ func (l *estimateLocale) add(ctx context.Context, tm memory.Store, tb terms.Term
 		if rerr == nil {
 			l.work.ViaMemory += res.memoryCount
 			remainder = filterStoredByRemainder(pending, res.remainder)
+		} else {
+			l.unread = fmt.Errorf("read the content memory: %w", rerr)
 		}
 	}
 	l.work.ViaAI += len(remainder)

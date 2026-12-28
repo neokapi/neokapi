@@ -511,12 +511,37 @@ func termImpact(ctx context.Context, before, after terms.Terminology, locale mod
 // conceptTerm is a term by its concept and its lowered text.
 type conceptTerm struct{ concept, term string }
 
+// lookupIn finds the terms of locale that text uses, and those of the language
+// beneath it (terms.LookupLocales), as a check of the text does. A word that both
+// languages record is the regional one.
+func lookupIn(ctx context.Context, tb terms.Terminology, locale model.LocaleID, text string) ([]terms.TermMatch, error) {
+	type use struct {
+		text  string
+		start int
+	}
+	seen := map[use]bool{}
+	var out []terms.TermMatch
+	for _, l := range terms.LookupLocales(locale) {
+		matches, err := tb.LookupAll(ctx, text, terms.LookupOptions{SourceLocale: l})
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range matches {
+			if u := (use{strings.ToLower(m.Term.Text), m.Position.Start}); !seen[u] {
+				seen[u] = true
+				out = append(out, m)
+			}
+		}
+	}
+	return out, nil
+}
+
 // termSignatures returns the resolution signature of every term of the lookup
 // locale that occurs in text, keyed by concept ID + lowered term text so the
 // same designation is comparable across the before and after snapshots.
 func termSignatures(ctx context.Context, tb terms.Terminology, locale model.LocaleID, text string) (map[conceptTerm]termSig, error) {
 	out := map[conceptTerm]termSig{}
-	matches, err := tb.LookupAll(ctx, text, terms.LookupOptions{SourceLocale: locale})
+	matches, err := lookupIn(ctx, tb, locale, text)
 	if err != nil {
 		return nil, err
 	}
@@ -524,7 +549,7 @@ func termSignatures(ctx context.Context, tb terms.Terminology, locale model.Loca
 		key := conceptTerm{m.Concept.ID, strings.ToLower(m.Term.Text)}
 		out[key] = termSig{
 			status:      m.Term.Status,
-			replacement: resolveReplacement(ctx, tb, m.Concept, locale),
+			replacement: resolveReplacement(ctx, tb, m.Concept, m.Term.Locale),
 		}
 	}
 	return out, nil
@@ -595,7 +620,7 @@ func (e *Engine) ConceptUsage(ctx context.Context, workspaceID, conceptID string
 	walkErr := e.walkBlocks(ctx, workspaceID, opts, func(p *store.Project, stream string, b *venue.StoredBlock, locale model.LocaleID, text, colID, colName string) error {
 		t.scan()
 
-		matches, err := cTB.LookupAll(ctx, text, terms.LookupOptions{SourceLocale: locale})
+		matches, err := lookupIn(ctx, cTB, locale, text)
 		if err != nil {
 			return err
 		}

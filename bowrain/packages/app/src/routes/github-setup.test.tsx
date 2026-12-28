@@ -77,6 +77,7 @@ const detection = {
 
 /** What the translation of the import takes, in a workspace that has the credits for it. */
 const estimate = {
+  counted_at: "2026-12-28T10:00:00Z",
   locales: [{ locale: "de" }, { locale: "fr" }, { locale: "nb" }],
   source: { total: 9200, ready: 9200, held: 0 },
   totals: { pending: 27600, via_memory: 1300, via_ai: 26300, token_estimate: 610000 },
@@ -429,18 +430,17 @@ describe("GithubSetupRoute project path", () => {
     await screen.findByTestId("importing-acme/website");
   });
 
-  it("shows the project-limit copy and reference when Create & connect hits the plan limit", async () => {
+  it("shows why the server rejected Create & connect, with the reference", async () => {
     setup({
       overrides: {
         createProject: vi.fn().mockRejectedValue(
           apiErrorFromResponse(
             403,
             JSON.stringify({
-              current: 1,
-              error: "project_limit_reached",
-              limit: 1,
-              message: "This workspace's plan allows 1 project(s) and it already has 1.",
-              reference: "req-limit-1",
+              error: "The trial of this workspace has ended.",
+              code: "workspace_read_only",
+              reason: "trial_ended",
+              reference: "req-read-only-1",
             }),
           ),
         ),
@@ -450,13 +450,13 @@ describe("GithubSetupRoute project path", () => {
     fireEvent.click(await screen.findByTestId("create-and-connect-acme/website"));
 
     const notice = await screen.findByTestId("connect-error-acme/website");
-    expect(notice).toHaveTextContent("This workspace's plan allows 1 project and already has 1");
-    expect(notice).toHaveTextContent("Create a new workspace, choose another, or get in touch.");
+    expect(notice).toHaveTextContent("The trial of this workspace has ended");
+    expect(notice).toHaveTextContent("The owner can subscribe under Settings, Billing.");
     expect(screen.getByTestId("connect-error-acme/website-reference")).toHaveTextContent(
-      "req-limit-1",
+      "req-read-only-1",
     );
     // Never the raw JSON the incident showed.
-    expect(notice.textContent).not.toContain('{"current"');
+    expect(notice.textContent).not.toContain('{"error"');
   });
 });
 

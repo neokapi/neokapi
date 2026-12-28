@@ -162,6 +162,13 @@ without one. It is left out when no block of the item has a verdict. The ETag
 covers the content, the order, the verdicts and the missing translations
 (`bowsync.TreeTag`).
 
+The server compresses this response and the response to a pull. It uses zstd
+when `Accept-Encoding` lists it, else gzip, else none. The client sends no
+`Accept-Encoding` of its own for the tree, so Go's transport requests gzip and
+unpacks it. The three hashes of each block make up most of the tree, and
+compression halves its size. The header has the length of the response, and an
+error before the first byte is an error status.
+
 With `languages`, a request gets the blocks that have no translation in each of
 them. The response repeats the languages it covers. `refused_languages` lists
 those the caller may not translate into. `lacks` maps a language to positions in
@@ -589,7 +596,8 @@ uses 14 days.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/convergence/estimate?stream=<s>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits?, own_ai?, note}`; `totals` adds up the same counts and has `needs_person?`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units}`, and a client shows no balance when `unlimited` is true. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
+| `<P>/convergence/estimate?stream=<s>&wait=<bool>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits?, own_ai?, note, counted_at?, stale?, counting?}`; `totals` adds up the same counts and has `needs_person?`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units}`, and a client shows no balance when `unlimited` is true. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
+| `<P>/convergence/estimate?stream=<s>` | POST | starts a count; the response of the `GET`; 202 while the server counts |
 | `<P>/convergence/runs` | POST | `{trigger, locales?, stream?, scope?, confirmed?}` → a run; 201 when started, 200 with the run already going |
 | `<P>/convergence/runs?limit=<n>` | GET | runs, newest first |
 | `<P>/convergence/runs/<id>` | GET | a run |
@@ -605,6 +613,22 @@ source-only collection and the texts without an item are left out of every count
 translation job for them. For the same reason `pending` leaves out the items that
 need a person in the language. Their open texts are counted in
 `totals.needs_person`.
+
+The server stores the counts of each stream with the state of what they were
+counted from. A `GET` compares it with the present state, which reads no text, and
+writes nothing. Without `wait`, the response has current counts: when the stored
+ones are stale or missing, the server counts, and the client waits. `kapi up` sends
+this request. With `wait=false` the response comes at once with the stored counts.
+`counted_at` is the time of the count, `stale` is true when something changed since,
+and `counting` is true while the server counts the stream. Before the first count
+of a stream has ended, `counted_at` is absent and the counts are 0.
+
+`POST <P>/convergence/estimate?stream=<s>` starts a count and returns what
+`wait=false` returns: a `202` while the server counts, and a `200` when the stored
+counts are current. It takes the permission of the `GET`. A client then sends the
+`GET` about once a second until `counting` is false. Of several requests for one
+stream, one starts a count. The server also starts a count after a first import and
+after a run. Credits, balance and `own_ai` are worked out for each request.
 
 `token_estimate` is about how many tokens the AI requests of the run bill, input
 and output (`jobs.requestCounts`). It is the count of

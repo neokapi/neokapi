@@ -138,18 +138,20 @@ nothing of this section applies.
 
 A plan has a price for each editor. An editor is a person who may change the voice
 or the terms, for the whole workspace or a part of it, and the owner is one. The
-same function counts the editors for the limit, the payment and the page, so the
+same function counts the editors for a grant, the payment and the page, so the
 three always agree. Machine tokens take no seat.
 
 - A grant that would make more editors than the workspace has seats is rejected,
   and nothing is written. When the editors cannot be counted, the grant is
   rejected too.
-- A plan can include the owner as the only editor. The rights of other people are
-  then stored and have no effect, and return with a plan that has seats.
-- On such a plan, a workspace changes its owner in one transaction. A member becomes
-  the owner, and the former owner loses each role that takes a seat. The change is
-  rejected when the workspace would have more editors after it than before. On every
-  other plan, the owner makes a second owner first, and then changes their own role.
+- A workspace that pays for no seats can have any number of editors, such as in the
+  trial. The first payment then needs a seat for each of them.
+- An owner can hand the workspace over in one transaction, on every plan and in a
+  read-only workspace. A member becomes the owner, and the former owner loses each
+  role in the workspace and its projects that takes a seat. One seat is enough for
+  the change. It is rejected when it needs more seats than the workspace pays for.
+- The owner can also make a second owner first, and then change their own role. The
+  second owner takes a seat of their own.
 - Each paid seat adds credits for the time that was paid. A paid invoice adds
   them once, in whatever order and however often its events arrive.
 

@@ -22,7 +22,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export class ApiError extends Error {
-  /** Stable machine code — the envelope's `error` field (e.g. `project_limit_reached`). */
+  /** Stable machine code — the envelope's `error` field (e.g. `editor_seats_reached`). */
   readonly code?: string;
   /**
    * Per-request correlation ID: the envelope's `reference` (or legacy

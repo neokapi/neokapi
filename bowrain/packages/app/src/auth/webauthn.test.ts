@@ -20,9 +20,9 @@ describe("isElevationRequired", () => {
 
   it("is false for an unrelated ApiError", () => {
     const err = new ApiError({
-      message: "Project limit reached",
+      message: "This workspace has no free editor seat.",
       status: 403,
-      code: "project_limit_reached",
+      code: "editor_seats_reached",
       bodyText: "",
     });
     expect(isElevationRequired(err)).toBe(false);

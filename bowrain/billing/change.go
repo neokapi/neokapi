@@ -108,7 +108,7 @@ var (
 // The plans are compared by what they include, not by their price.
 func (s StripeSubscription) startsAtOnce(plan Plan, seats int) bool {
 	if plan != s.Plan {
-		return slices.Index(planOrder, plan) > slices.Index(planOrder, s.Plan)
+		return slices.Index(Plans, plan) > slices.Index(Plans, s.Plan)
 	}
 	return seats > s.Seats
 }

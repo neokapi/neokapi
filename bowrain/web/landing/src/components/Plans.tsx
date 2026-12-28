@@ -163,9 +163,11 @@ export function Plans() {
         <div className="max-w-3xl">
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
           <p className="mt-4 text-lg font-medium">Try Team for {trialDays} days, without a card.</p>
-          <p className="mt-1 text-muted-foreground">
-            Payment is not open yet, and your trial does not end before it is.
-          </p>
+          {!plansCatalog.paymentOpen && (
+            <p className="mt-1 text-muted-foreground">
+              Payment is not open yet, and your trial does not end before it is.
+            </p>
+          )}
         </div>
 
         <dl className="mt-8 grid max-w-4xl gap-6 text-sm leading-relaxed md:grid-cols-3 md:gap-8">

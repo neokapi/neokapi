@@ -14,9 +14,8 @@ Paths on this page start in `bowrain/`.
 1. `core/auth` defines roles, permission bits, scopes and coordinate
    filters. `auth` contains the membership store and identity provider
    adapters. A coordinate filter can constrain only part of a point.
-2. `principal/principal.go` combines membership, applicable denials,
-   plan restrictions and token scopes. An unreadable scope produces an
-   error. `server/principal.go` attaches this result to the request.
+2. `principal/principal.go` combines membership, applicable denials and
+   token scopes. An unreadable scope produces an error. `server/principal.go` attaches this result to the request.
 3. `auth/review_authority.go` resolves authority for a worker receiving
    a pushed approval outside a request. Check the project and language
    of the change along with the membership. The block's editing access
@@ -53,8 +52,9 @@ chained insert keyed by event ID.
 | When does a trial end? | `ExpireTrials` in `billing/postgres.go` sets the plan to `free` after `trial_ends_at`, and returns nothing while payment is closed. `billing.TrialSweeper` calls it from the worker when it starts and then at an interval. While payment is closed, `OpenTrials` puts a workspace whose plan is `free` into a trial. |
 | Who gets the email before the end of a trial? | The owner, once for each end. `billing.TrialReminder` runs once an hour in the server, which has the mail settings (`billing.EmailLoop`). `ClaimEndingTrials` in `billing/trialreminder.go` returns the trials that end within `TrialReminderTime` and writes them to the table `billing_notices` in the same statement, so one of several servers sends the email. A trial whose email was not sent is taken out of the table and tried again. |
 | Who gets the emails about credits and payments? | `billing.BillingNotifier` sends each one once for its occasion, with the same table. The owner gets one per month when most of the monthly credits are used, and one when none are left. Credits that the server spends lead to the email at once (`UsageHooks`). For the credits that the worker spends, `billing.CreditReminder` in the same hourly loop reads the workspaces with one query (`CreditEmailsDue`) and applies the same rule. The address on the invoice gets one for each invoice whose payment failed. `server/billing_emails.go` writes them, and sends none without `BOWRAIN_APP_PUBLIC_URL`. |
-| Who takes a seat? | `principal.Editors` returns everybody who may change the voice or the terms in the workspace or in a project. `server/editors.go` compares the number with the plan and the paid seats before a grant, and `GET /billing/editors` returns the list with the reasons. On Free, `principal.Suspends` takes these permissions from everybody except the owner. |
-| How does a workspace on Free change its owner? | `POST /api/v1/:ws/members/:uid/hand-over` in `server/hand_over.go`. It runs under the lock for editors, and `HandOver` in `auth/postgres.go` writes both workspace roles, the project roles of the former owner and the audit entry `member.owner_changed` in one transaction. |
+| Who takes a seat? | `principal.Editors` returns everybody who may change the voice or the terms in the workspace or in a project. `server/editors.go` compares the number with the paid seats before a grant, and `GET /billing/editors` returns the list with the reasons. A workspace that pays for no seats, such as one in its trial, can have any number. |
+| How does a workspace change its owner in one step? | `POST /api/v1/:ws/members/:uid/hand-over` in `server/hand_over.go`, which also works in a read-only workspace. It runs under the lock for editors, and `HandOver` in `auth/postgres.go` writes both workspace roles, the project roles of the former owner and the audit entry `member.owner_changed` in one transaction. |
+| When are the credits of a new month added? | With their first use. `CheckCredits` and `DeductCredits` in `billing/postgres.go` add them when the month has none yet, in the server and in the worker, for the plan and the seats of the subscription (`EnsureMonthlyAllocation`). Several calls at the same moment add them once. A trial and a workspace without a plan get none. |
 | When are the credits of a seat added? | An invoice for added seats is paid once, and `billing/seats.go` adds the credits for the paid part of the month under the id of that invoice. |
 | Which key is used? | `jobs/resolved_provider.go` separates the provider from its source. The workspace resolver takes the durable workspace ID and saved configuration ID. |
 | Does the call count? | `ResolvedProvider.Metered` delegates to the provider classification. Metered jobs use `jobs/quota.go`. `jobs/quota_reserve.go` can reserve capacity per translation chunk. |

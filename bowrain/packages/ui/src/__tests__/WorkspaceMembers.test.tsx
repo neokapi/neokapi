@@ -31,6 +31,11 @@ function renderMembers(role: Workspace["role"], over: Partial<ApiAdapter> = {}) 
     })),
     billingGetEditors: vi.fn(async () => editorSeats(1, { paidSeats: 1 })),
     billingGetPlans: vi.fn(async () => plans),
+    getWorkspacePermissions: vi.fn(async () => ({
+      permissions: [],
+      languages: [],
+      suggests_voices: false,
+    })),
     ...over,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -94,20 +99,32 @@ describe("WorkspaceMembers", () => {
     expect(screen.queryByRole("combobox", { name: "Role of Ada Lovelace" })).toBeNull();
   });
 
-  describe("on Free, where the owner is the only editor", () => {
-    const free = { billingGetEditors: vi.fn(async () => editorSeats(1, { limit: 1 })) };
+  describe("in a read-only workspace, where a role cannot be changed", () => {
+    const readOnly = {
+      billingGetEditors: vi.fn(async () => editorSeats(1)),
+      getWorkspacePermissions: vi.fn(async () => ({
+        permissions: [],
+        languages: [],
+        suggests_voices: false,
+        read_only: { reason: "trial_ended" as const, message: "" },
+      })),
+    };
     const chooseOwner = async (api: ReturnType<typeof renderMembers>) => {
       await row("Sam Okafor");
-      await waitFor(() => expect(api.billingGetPlans).toHaveBeenCalled());
+      await waitFor(() => expect(api.getWorkspacePermissions).toHaveBeenCalled());
       await userEvent.click(screen.getByRole("combobox", { name: "Role of Sam Okafor" }));
       const owner = screen.getByRole("option", { name: /^Owner/ });
       expect(owner).toHaveTextContent("OwnerHands over the workspace");
+      expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+        "OwnerHands over the workspace",
+        "Member",
+      ]);
       await userEvent.click(owner);
       return screen.findByRole("dialog");
     };
 
     it("shows both roles before it hands over the workspace", async () => {
-      const api = renderMembers("owner", free);
+      const api = renderMembers("owner", readOnly);
       const dialog = await chooseOwner(api);
 
       expect(dialog).toHaveTextContent("Hand over the workspace to Sam Okafor?");
@@ -127,7 +144,7 @@ describe("WorkspaceMembers", () => {
     });
 
     it("changes nothing when the owner cancels", async () => {
-      const api = renderMembers("owner", free);
+      const api = renderMembers("owner", readOnly);
       const dialog = await chooseOwner(api);
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -137,31 +154,29 @@ describe("WorkspaceMembers", () => {
 
     it("shows why the server rejected it", async () => {
       const api = renderMembers("owner", {
-        ...free,
+        ...readOnly,
         handOverWorkspace: vi.fn(async () => {
           throw apiErrorFromResponse(
             409,
-            '{"error":"former_owner_edits","message":"You would still be able to change the terms."}',
+            '{"error":"already_owner","message":"This member is already an owner of the workspace."}',
           );
         }),
       });
       const dialog = await chooseOwner(api);
       await userEvent.click(within(dialog).getByRole("button", { name: "Hand over" }));
       expect(
-        await screen.findByText("You would still be an editor of this workspace"),
+        await screen.findByText("This member is already an owner of the workspace."),
       ).toBeInTheDocument();
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(onHandedOver).not.toHaveBeenCalled();
     });
 
-    it("still needs Team for an admin", async () => {
-      const api = renderMembers("owner", free);
-      await row("Sam Okafor");
-      await waitFor(() => expect(api.billingGetPlans).toHaveBeenCalled());
-      await userEvent.click(screen.getByRole("combobox", { name: "Role of Sam Okafor" }));
-      expect(screen.getByRole("option", { name: /^Admin/ })).toHaveTextContent(
-        "Needs the Team plan",
-      );
+    it("lets an admin remove a person and change no role", async () => {
+      renderMembers("admin", readOnly);
+      const sam = await row("Sam Okafor");
+      await waitFor(() => expect(within(sam).queryByRole("combobox")).toBeNull());
+      expect(sam).toHaveTextContent("Member");
+      expect(within(sam).getByRole("button", { name: "Remove Sam Okafor" })).toBeInTheDocument();
     });
   });
 

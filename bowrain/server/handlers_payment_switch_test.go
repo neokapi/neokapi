@@ -95,7 +95,7 @@ func TestPaymentSwitch(t *testing.T) {
 	assert.True(t, ends.Equal(*s.subscription(t, own).TrialEndsAt))
 
 	s.endTrials(t)
-	assert.Equal(t, billing.PlanFree, s.subscription(t, own).Plan)
+	assert.Equal(t, billing.PlanNone, s.subscription(t, own).Plan)
 	kept := s.subscription(t, given)
 	assert.Equal(t, billing.PlanEnterprise, kept.Plan)
 	assert.Equal(t, "active", kept.Status)
@@ -158,7 +158,7 @@ func TestAdminPlan(t *testing.T) {
 	s.assertPlan(t, id, billing.PlanEnterprise)
 	assert.Nil(t, s.readOnly(t.Context(), id))
 	setAdminPlan(t, s, admin, own, "free")
-	s.assertPlan(t, id, billing.PlanFree)
+	s.assertPlan(t, id, billing.PlanNone)
 	assert.NotNil(t, s.readOnly(t.Context(), id))
 	setAdminPlan(t, s, admin, own, "team")
 	assert.Nil(t, s.readOnly(t.Context(), id))

@@ -242,7 +242,7 @@ func (s *Server) autoSettleActorOf(ctx context.Context, ws *platauth.Workspace, 
 	}
 	a.role = m.Role
 	a.access, _ = s.resolvePrincipal(ctx, principal.Request{
-		UserID: a.By, ProjectID: proj.ID, WorkspaceID: ws.ID, Role: m.Role, Plan: ws.Plan,
+		UserID: a.By, ProjectID: proj.ID, WorkspaceID: ws.ID, Role: m.Role,
 	})
 	if !a.access.Project.Has(platauth.PermReview) {
 		a.Skip = autoSettleNoPermission

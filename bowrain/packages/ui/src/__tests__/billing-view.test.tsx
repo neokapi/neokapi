@@ -96,17 +96,6 @@ describe("the plan of a workspace", () => {
     expect(screen.getByText("4242")).toBeInTheDocument();
   });
 
-  it("shows how many projects the workspace can have when the server sends a limit", () => {
-    show({ plans: { ...unsold, free_project_limit: 3 }, mode: "unsold" });
-    expect(screen.getByText("Projects").nextElementSibling).toHaveTextContent("Up to 3");
-  });
-
-  it("shows no number of projects without a limit", () => {
-    show();
-    expect(screen.getByText("Your plan")).toBeInTheDocument();
-    expect(screen.queryByText("Projects")).toBeNull();
-  });
-
   it("shows the end of the trial and what follows it", () => {
     show();
     const end = screen.getByText("Trial ends").nextElementSibling;
@@ -177,15 +166,12 @@ describe("the editors of a workspace", () => {
     ]);
   });
 
-  it("have no effect on a plan with one editor, apart from the owner", () => {
-    show({ overview: overview("free"), mode: "unsold", seats: editorSeats(2, { limit: 1 }) });
-    expect(reasons()[0]).not.toContain("No effect on this plan");
-    expect(reasons()[1]).toContain("No effect on this plan");
-  });
-
-  it("are not marked in a read-only workspace, where nobody can change anything", () => {
-    show({ overview: readOnly("trial_ended"), seats: editorSeats(2, { limit: 1 }) });
-    expect(reasons().join()).not.toContain("No effect");
+  it("are listed in a read-only workspace too, because each takes a seat of a subscription", () => {
+    show({ overview: readOnly("trial_ended"), seats: editorSeats(2) });
+    expect(reasons()).toEqual([
+      expect.stringMatching(/Mika AaltonenOwner$/),
+      expect.stringMatching(/Tove LundProject Admin in Website$/),
+    ]);
   });
 
   it("show no project that the reader may not open", () => {

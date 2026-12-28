@@ -197,12 +197,10 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
-	// Git connectors are a paid feature (AD-018), and the plan matrix has said so
-	// since it was written, but nothing enforced it, so a Free workspace could
-	// add one. The gate has to live here rather than on the route: every connector
-	// type shares this endpoint, and the type only becomes known once the body is
-	// bound. It runs before the service check so entitlement never depends on how
-	// the server happens to be wired.
+	// Git connectors are a feature of a plan. The gate is here rather than on the
+	// route, because every connector type shares this endpoint and the body has the
+	// type. It runs before the service check, so it applies however the server is
+	// wired.
 	if feature, ok := connectorFeature[req.Type]; ok {
 		if err := billing.RequireFeature(c, feature, s.billingGuardEvent()); err != nil {
 			return err
@@ -275,8 +273,8 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 		connType = existing.Type
 	}
 
-	// The git billing gate applies to updates too. A Free workspace must not be
-	// able to reconfigure its way into a git connector.
+	// The gate applies to updates too, because an update can change the type of a
+	// connector to git.
 	if feature, ok := connectorFeature[connType]; ok {
 		if err := billing.RequireFeature(c, feature, s.billingGuardEvent()); err != nil {
 			return err

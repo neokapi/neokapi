@@ -435,3 +435,64 @@ func TestResolveTermGate_RecipeTermRules(t *testing.T) {
 	assert.Equal(t, 1, fr.FailingChecks)
 	assert.Zero(t, fr.NotGovernedBlocks)
 }
+
+// A concept that has a term to use in a language governs the regions of that
+// language, so a word to avoid in fr applies to a translation into fr-CA.
+func TestTermGate_GovernsTheRegionsOfALanguage(t *testing.T) {
+	ctx := t.Context()
+	tb := terms.NewInMemoryStore()
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
+		ID: "cart", Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
+			{Text: "cart", Locale: "en", Status: model.TermPreferred},
+			{Text: "panier", Locale: "fr", Status: model.TermPreferred},
+			{Text: "panier d'achat", Locale: "fr", Status: model.TermForbidden},
+		},
+	}))
+	gate := testTermGate(t, tb, "regions")
+	for loc, governed := range map[model.LocaleID]bool{"fr": true, "fr-CA": true, "de": false} {
+		assert.Equal(t, governed, gate.termsGoverned("", loc), loc)
+	}
+
+	for target, want := range map[string]platstore.TermCompliance{
+		"Votre panier d'achat est vide": platstore.TermComplianceViolation,
+		"Votre panier est vide":         platstore.TermComplianceCompliant,
+	} {
+		b := &model.Block{Translatable: true}
+		b.SetSourceText("Your cart is empty")
+		b.SetTargetText("fr-CA", target)
+		assert.Equal(t, want, gate.compliance(ctx, b, "", "fr-CA"), target)
+	}
+}
+
+// A rendering inside a word to avoid is no use of the rendering, so a page marks
+// the term as missing there.
+func TestTermGate_OverlaysInsideAWordToAvoid(t *testing.T) {
+	tb := terms.NewInMemoryStore()
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
+		ID: "cart", Source: termtypes.TermSourceTerminology,
+		Terms: []termtypes.Term{
+			{Text: "cart", Locale: "en", Status: model.TermPreferred},
+			{Text: "panier", Locale: "fr", Status: model.TermPreferred},
+			{Text: "panier d'achat", Locale: "fr", Status: model.TermForbidden},
+		},
+	}))
+	gate := testTermGate(t, tb, "overlays")
+	source := []model.Run{model.TextR("Your cart is empty")}
+	for target, used := range map[string]string{
+		"Votre panier d'achat est vide":          "false",
+		"Votre panier est vide":                  "true",
+		"Votre panier (panier d'achat) est vide": "true",
+	} {
+		overlays, err := gate.termOverlays(t.Context(), source, []model.Run{model.TextR(target)}, "fr")
+		require.NoError(t, err)
+		require.NotEmpty(t, overlays, target)
+		assert.Equal(t, used, overlays[0].Spans[0].Props["satisfied"], target)
+		if used == "false" {
+			assert.Len(t, overlays, 1, "no span over the translation: %s", target)
+		}
+	}
+	overlays, err := gate.termOverlays(t.Context(), source, source, "de")
+	require.NoError(t, err)
+	assert.Nil(t, overlays, "no rule requires a term in de")
+}

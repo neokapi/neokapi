@@ -139,9 +139,8 @@ func (s *Server) mayWatchProject(c *echo.Context, workspaceID, projectID string)
 	}
 	userID, _ := c.Get("user_id").(string)
 	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
 	p, err := s.resolvePrincipal(ctx, requestPrincipal(c, principal.Request{
-		UserID: userID, ProjectID: projectID, WorkspaceID: workspaceID, Role: role, Plan: plan,
+		UserID: userID, ProjectID: projectID, WorkspaceID: workspaceID, Role: role,
 	}))
 	if principal.Unresolved(err) {
 		return permissionsUnavailable(c, err)

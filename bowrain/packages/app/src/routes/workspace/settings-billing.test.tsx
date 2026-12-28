@@ -60,7 +60,6 @@ const plansOf = (more: object = {}, purchasable = true) => ({
       monthly_credits: 1,
       max_markets: 1,
       max_brands: 1,
-      max_editors: -1,
       per_seat: true,
       current: false,
       purchasable,

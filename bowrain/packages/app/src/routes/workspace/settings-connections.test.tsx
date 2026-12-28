@@ -34,6 +34,7 @@ function open(held: Partial<ConnectorSyncStatus>, may: PermissionName[] = ["tran
     getCallerPermissions: { permissions: may, languages: [] },
     getFirstImport: { files: 512, files_to_read: 0 },
     estimateConvergence: {
+      counted_at: "2026-12-28T10:00:00Z",
       locales: [{ locale: "fr" }],
       source: { total: 9, ready: 9, held: 0 },
       totals: { pending: 9, via_memory: 0, via_ai: 9, token_estimate: 100 },

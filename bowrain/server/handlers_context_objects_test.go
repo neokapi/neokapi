@@ -292,8 +292,6 @@ func TestContextObjectRoutes_RemoteConformance_Postgres(t *testing.T) {
 	srv, token := newTestServer(t)
 	hs := httptest.NewServer(srv.GetEcho())
 	t.Cleanup(hs.Close)
-	// Projects are stored directly: the free plan's project limit would stop
-	// the API's create after three.
 	createProject := func(t *testing.T) string {
 		p := &platstore.Project{
 			Name: "ctx", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"},

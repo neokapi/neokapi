@@ -45,7 +45,7 @@ func addConnectorAs(t *testing.T, plan billing.Plan, connectorType string) int {
 // but no route ever enforced it, so a Free workspace could add one. The paid
 // plan's headline connector was free.
 func TestAddConnector_GitRequiresPaidPlan(t *testing.T) {
-	code := addConnectorAs(t, billing.PlanFree, "git")
+	code := addConnectorAs(t, billing.PlanNone, "git")
 
 	assert.Equal(t, http.StatusForbidden, code, "a Free workspace must not be able to add a git connector")
 }
@@ -60,7 +60,7 @@ func TestAddConnector_GitAllowedOnTeam(t *testing.T) {
 // the gate must not invent a paywall around types nobody advertises as paid.
 func TestAddConnector_UngatedTypesAreNotPaywalled(t *testing.T) {
 	for _, typ := range []string{"wordpress", "figma", "hubspot"} {
-		code := addConnectorAs(t, billing.PlanFree, typ)
+		code := addConnectorAs(t, billing.PlanNone, typ)
 		assert.NotEqual(t, http.StatusForbidden, code, "connector type %q is not a paid feature", typ)
 	}
 }

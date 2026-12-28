@@ -17,14 +17,10 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
-// A plan has a number of editors: the people who may change the voice or the
-// terms (principal.Editors). Everybody else is free on every plan.
-//
-//   - Free has one editor, the owner. The rights of other people to change the
-//     voice and the terms, as after a trial, are stored and have no effect until
-//     the workspace has another plan (principal.Resolver).
-//   - Team has a price for each editor. The workspace pays for its seats first,
-//     and a change that makes somebody an editor needs a free one.
+// Team has a price for each editor: a person who may change the voice or the terms
+// (principal.Editors). The workspace pays for its seats first, and a change that
+// makes somebody an editor needs a free one. Everybody else is free. A trial and
+// Enterprise have as many editors as the workspace needs.
 //
 // Every change that can make somebody an editor passes through takeSeats: a
 // member, an invitation, a role in a project or a team, the permissions of a
@@ -40,18 +36,10 @@ import (
 
 // Error codes for a change that makes somebody an editor.
 const (
-	codeEditorLimitReached = "editor_limit_reached"
 	codeEditorSeatsReached = "editor_seats_reached"
 	codeEditorSeatsPlanned = "editor_seats_planned"
 	codeEditorCountFailed  = "editor_count_failed"
 )
-
-// editorLimitError refuses another editor on a plan that has a fixed number.
-type editorLimitError struct{ Current, Limit int }
-
-func (e *editorLimitError) Error() string {
-	return fmt.Sprintf("the workspace would have %d editors, and its plan has %d", e.Current, e.Limit)
-}
 
 // editorSeatsError refuses another editor when every seat is taken.
 type editorSeatsError struct {
@@ -69,9 +57,8 @@ func (e *editorSeatsError) Error() string {
 // noFreeSeat reports that err refuses another editor, and not that the editors
 // could not be counted.
 func noFreeSeat(err error) bool {
-	_, limit := errors.AsType[*editorLimitError](err)
-	_, seats := errors.AsType[*editorSeatsError](err)
-	return limit || seats
+	_, full := errors.AsType[*editorSeatsError](err)
+	return full
 }
 
 // staffing is who may do what in a workspace, and its projects that are not
@@ -116,21 +103,20 @@ func (s *Server) editorsOf(ctx context.Context, wsID string) ([]principal.Editor
 
 // takeSeats checks a change of who may do what in a workspace, before it is made.
 // change edits the staffing into what it is after the change. The error is an
-// *editorLimitError or an *editorSeatsError when somebody becomes an editor and
-// has no seat (noFreeSeat), and otherwise a failure to count. A change that makes
-// nobody an editor passes, also in a workspace with more editors than seats.
+// *editorSeatsError when somebody becomes an editor and has no seat (noFreeSeat),
+// and otherwise a failure to count. A change that makes nobody an editor passes,
+// also in a workspace with more editors than seats.
 //
 // Without an error the workspace is locked until the caller calls release, after
 // it made the change. So two changes at the same time cannot both take the last
 // seat.
 func (s *Server) takeSeats(ctx context.Context, wsID, plan string, change func(st *staffing)) (release func(), err error) {
 	free := func() {}
-	limit := billing.GetLimit(billing.Plan(plan), billing.LimitMaxEditors)
 	_, pays, err := s.paidSeats(ctx, wsID, plan)
 	if err != nil {
 		return nil, err
 	}
-	if wsID == "" || s.AuthStore == nil || limit < 0 && !pays {
+	if wsID == "" || s.AuthStore == nil || !pays {
 		return free, nil
 	}
 	unlock, err := s.lockSeats(ctx, wsID)
@@ -142,48 +128,38 @@ func (s *Server) takeSeats(ctx context.Context, wsID, plan string, change func(s
 			unlock()
 		}
 	}()
-	// The number is read under the lock, because another change can set it.
-	paid, pays, err := s.paidSeats(ctx, wsID, plan)
-	if err != nil {
-		return nil, err
-	}
 	before, err := s.staffingOf(ctx, wsID)
 	if err != nil {
 		return nil, err
 	}
 	after := staffing{access: before.access.Clone(), projects: append([]string(nil), before.projects...)}
 	change(&after)
-	had, err := before.editors(ctx)
-	if err != nil {
+	if err := s.checkSeats(ctx, wsID, plan, before, after); err != nil {
 		return nil, err
-	}
-	has, err := after.editors(ctx)
-	if err != nil {
-		return nil, err
-	}
-	switch {
-	case !addsEditor(had, has):
-		return unlock, nil
-	case limit >= 0 && len(has) > limit:
-		return nil, &editorLimitError{Current: len(has), Limit: limit}
-	case pays && len(has) > paid.forEditors():
-		return nil, &editorSeatsError{Current: len(has), seatCount: paid}
 	}
 	return unlock, nil
 }
 
-// addsEditor reports whether after has a person that before does not have.
-func addsEditor(before, after []principal.Editor) bool {
-	had := make(map[string]bool, len(before))
-	for _, e := range before {
-		had[e.UserID] = true
+// checkSeats returns an *editorSeatsError for a change after which the workspace has
+// more editors than before it, and more than it pays for. The caller has the lock of
+// the seats, because another change can set their number.
+func (s *Server) checkSeats(ctx context.Context, wsID, plan string, before, after staffing) error {
+	paid, pays, err := s.paidSeats(ctx, wsID, plan)
+	if err != nil {
+		return err
 	}
-	for _, e := range after {
-		if !had[e.UserID] {
-			return true
-		}
+	had, err := before.editors(ctx)
+	if err != nil {
+		return err
 	}
-	return false
+	has, err := after.editors(ctx)
+	if err != nil {
+		return err
+	}
+	if pays && len(has) > len(had) && len(has) > paid.forEditors() {
+		return &editorSeatsError{Current: len(has), seatCount: paid}
+	}
+	return nil
 }
 
 // seatCount is the number of seats that a workspace pays for.
@@ -320,10 +296,6 @@ func seatsRefused(c *echo.Context, wsID string, err error) error {
 		_ = apierror.WriteSentence(c, http.StatusForbidden, apierror.CodeWorkspaceReadOnly, details)
 		return errAccessDenied
 	}
-	if e, ok := errors.AsType[*editorLimitError](err); ok {
-		_ = apiErr(c, http.StatusForbidden, codeEditorLimitReached, map[string]any{"current": e.Current, "limit": e.Limit})
-		return errAccessDenied
-	}
 	if e, ok := errors.AsType[*editorSeatsError](err); ok {
 		if e.Planned > 0 {
 			_ = apiErr(c, http.StatusForbidden, codeEditorSeatsPlanned, map[string]any{"current": e.Current, "paid": e.Paid, "planned": e.Planned})
@@ -351,12 +323,10 @@ type workspaceEditorPlace struct {
 	ProjectName string `json:"project_name"`
 }
 
-// EditorsResponse has the people who take an editor's seat, and how many the
-// workspace may have.
+// EditorsResponse has the people who take an editor's seat, and the seats that the
+// workspace pays for.
 type EditorsResponse struct {
 	Editors []workspaceEditor `json:"editors"`
-	// Limit is the number of editors that the plan has, or -1.
-	Limit int `json:"limit"`
 	// PaidSeats is the number of seats the workspace pays for. It is null for a
 	// workspace that pays for none, such as one in a trial.
 	PaidSeats *int `json:"paid_seats"`
@@ -407,7 +377,6 @@ func (s *Server) HandleListEditors(c *echo.Context) error {
 	}
 	resp := EditorsResponse{
 		Editors: make([]workspaceEditor, 0, len(editors)),
-		Limit:   billing.GetLimit(billing.Plan(plan), billing.LimitMaxEditors),
 		Roles:   roles,
 	}
 	seats, pays, err := s.paidSeats(ctx, wsID, plan)

@@ -14,6 +14,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/venue"
@@ -186,7 +187,7 @@ var branchStreamCopies = []streamCopy{
 	{table: "blocks", columns: "id, project_id, item_name, item_id, source_id, name, type, mime_type, translatable, " +
 		"content_hash, context_hash, source_revision, source_json, overlays, word_count, properties, owner_id, access, position, stored_at", stamp: "updated_at"},
 	{table: "translations", columns: "project_id, block_id, locale, text, target_json, provider, metadata", stamp: "updated_at"},
-	{table: "annotations", columns: "project_id, block_id, kind, payload", stamp: "updated_at", rowVersion: true},
+	{table: "annotations", columns: "project_id, block_id, kind, payload", stamp: "updated_at"},
 	{table: "overlays_ext", columns: "project_id, block_id, kind, payload", stamp: "updated_at", rowVersion: true},
 	{table: "pre_reviews", columns: "project_id, block_id, locale, score, reviewer, reasons, revision, created_at"},
 	{table: "unit_decisions", columns: "project_id, item_id, item_name, unit, variant, status, " +
@@ -481,7 +482,7 @@ var erasedWithAStream = []string{
 	"convergence_activity", "convergence_runs", "convergence_streams", "convergence_work",
 	"ship_feed", "ship_gate_failures", "ship_verdicts", "voice_days",
 	"block_texts", "context_reach", "item_check_tallies", "item_coordinates", "item_coordinate_state",
-	"review_deck_facts", "review_plan_snapshots",
+	"review_deck_facts", "review_plan_snapshots", "stream_estimates",
 }
 
 // eraseStream removes everything filed under a stream's name. stream_members
@@ -711,18 +712,7 @@ func (s *PostgresStore) ClusterName(ctx context.Context) (string, error) {
 
 // clusterOf is ClusterName against an arbitrary runner.
 func clusterOf(ctx context.Context, tx Runner) (string, error) {
-	var may bool
-	if err := tx.QueryRowContext(ctx, `SELECT has_function_privilege('pg_control_system()', 'execute')`).Scan(&may); err != nil {
-		return "", fmt.Errorf("name the database cluster: %w", err)
-	}
-	if !may {
-		return "", nil
-	}
-	var name string
-	if err := tx.QueryRowContext(ctx, `SELECT system_identifier::text FROM pg_control_system()`).Scan(&name); err != nil {
-		return "", fmt.Errorf("name the database cluster: %w", err)
-	}
-	return name, nil
+	return storage.ClusterName(ctx, tx)
 }
 
 // stateToCopy names the state of a parent the transaction reads, for the branch

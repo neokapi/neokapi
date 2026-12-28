@@ -25,11 +25,11 @@ type Trial struct {
 }
 
 // NewTrial returns the trial of the two settings. A value that cannot be used is
-// replaced with the default, so a wrong setting does not stop a sign-up. Free is
-// such a value, because a workspace on it is read-only once payment is open.
+// replaced with the default, so a wrong setting does not stop a sign-up. No plan is
+// such a value, because a workspace without one is read-only once payment is open.
 func NewTrial(plan string, days int) Trial {
 	trial := Trial{Plan: Plan(plan), Days: days}
-	if !ValidPlans[trial.Plan] || trial.Plan == PlanFree {
+	if !ValidPlans[trial.Plan] || trial.Plan == PlanNone {
 		trial.Plan = DefaultTrialPlan
 	}
 	if trial.Days <= 0 {

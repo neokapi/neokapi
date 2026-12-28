@@ -223,7 +223,7 @@ func (s *Server) HandleAdminUpdatePlatformConfig(c *echo.Context) error {
 	if req.WorkspaceDefaults != nil {
 		if req.WorkspaceDefaults.Plan != nil {
 			// The plan of a trial. A workspace without one is read-only.
-			if plan := billing.Plan(*req.WorkspaceDefaults.Plan); !billing.ValidPlans[plan] || plan == billing.PlanFree {
+			if plan := billing.Plan(*req.WorkspaceDefaults.Plan); !billing.ValidPlans[plan] || plan == billing.PlanNone {
 				return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid workspace_defaults.plan: " + *req.WorkspaceDefaults.Plan})
 			}
 			if err := set(platformconfig.KeyDefaultPlan, *req.WorkspaceDefaults.Plan); err != nil {

@@ -26,14 +26,14 @@ type trialPlans struct {
 
 func (p *trialPlans) GetSubscription(context.Context, string) (*billing.Subscription, error) {
 	ended := time.Now().Add(-time.Hour)
-	return &billing.Subscription{Plan: billing.PlanFree, Status: "active", TrialEndsAt: &ended}, nil
+	return &billing.Subscription{Plan: billing.PlanNone, Status: "active", TrialEndsAt: &ended}, nil
 }
 
 func (p *trialPlans) WorkspacePlan(context.Context, string) (billing.Plan, error) {
 	if p.checks.Add(1) <= p.endsAfter || p.subscribed.Load() {
 		return billing.PlanTeam, nil
 	}
-	return billing.PlanFree, nil
+	return billing.PlanNone, nil
 }
 
 func (p *trialPlans) gate() *billing.WriteGate {

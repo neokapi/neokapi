@@ -229,6 +229,24 @@ func (s *PostgresVoiceStore) Revisions(ctx context.Context, ids []string) (map[s
 	return out, rows.Err()
 }
 
+// ProfilesDigest is a digest of the workspace's profiles, of what each holds
+// and of the names they had before. It moves with every write that changes the
+// profile a binding resolves to, and it reads no profile's content.
+func (s *PostgresVoiceStore) ProfilesDigest(ctx context.Context) (string, error) {
+	ws, err := s.workspace()
+	if err != nil {
+		return "", err
+	}
+	var digest string
+	if err := s.run().QueryRowContext(ctx, `SELECT md5(COALESCE(string_agg(held, E'\n' ORDER BY held), '')) FROM (
+			SELECT jsonb_build_array(id, version, revision)::text AS held FROM voice_profiles WHERE workspace_id = $1
+			UNION ALL SELECT jsonb_build_array(old_id, new_id)::text FROM voice_profile_renames WHERE workspace_id = $1) voices`,
+		ws).Scan(&digest); err != nil {
+		return "", fmt.Errorf("read which voice profiles there are: %w", err)
+	}
+	return digest, nil
+}
+
 // UpdateProfileAt writes profile when the stored profile is still at revision
 // base, archives the version it replaces, and gives it the next version and a
 // new revision. It holds the profile's row for the whole write, so two

@@ -132,7 +132,7 @@ func RequestID(c *echo.Context) string {
 // (the stable wire contract); the human sentence for "message" comes from
 // MessageFor; "reference" is the request's correlation ID. Optional detail
 // maps are merged in at the top level, so historical payloads such as
-// {"error":"project_limit_reached","current":2,"limit":1} keep their fields
+// {"error":"editor_seats_reached","current":2,"paid":1} keep their fields
 // byte-for-byte while gaining "message" and "reference".
 func Write(c *echo.Context, status int, code string, details ...map[string]any) error {
 	var detail map[string]any
@@ -188,7 +188,6 @@ var messages = map[string]string{
 	"insufficient permissions":           lacksPermission,
 	"insufficient project permissions":   lacksPermission,
 	"insufficient workspace permissions": lacksPermission,
-	"only_owner_edits":                   "On this workspace's plan, only the owner changes the voice and the terms. The Team plan has a seat for each editor.",
 
 	// Step-up / passkeys.
 	"elevation_required":                   "This action requires a recent security verification. Verify again to continue.",
@@ -232,8 +231,6 @@ var messages = map[string]string{
 	// A stored grant that does not parse stays refused until someone repairs
 	// it, so this sentence names who can, rather than suggesting a retry.
 	"already_owner":                "This member is already an owner of the workspace.",
-	"former_owner_edits":           "You would still be able to change the voice or the terms, through one of your teams or the role Member. On this plan, only the owner may. Leave the team or change what its role gives, and try again.",
-	"hand_over_on_free":            "This workspace changes its owner in two steps: make the member an owner, and then change your own role.",
 	"editor_count_failed":          "The editors of this workspace could not be counted, so nothing was changed. Try again.",
 	"permissions_scope_unreadable": "Your stored access to this project can't be read. A workspace admin must repair your project membership before you can continue.",
 
@@ -257,17 +254,6 @@ func MessageFor(code string, details map[string]any) string {
 			part = strings.ToUpper(p[:1]) + p[1:]
 		}
 		return part + " could not be read just now. Try again."
-	case "project_limit_reached":
-		// Free's project ceiling is an abuse guard rather than a plan feature
-		// (see billing.ProjectAbuseCap), so the sentence does not offer an
-		// upgrade the way a metered limit's would.
-		if limit, ok := details["limit"]; ok {
-			return fmt.Sprintf("A free workspace can have %v projects and this one already has %v. Get in touch if you need more.",
-				limit, detailOr(details, "current", limit))
-		}
-		return "A free workspace cannot have more projects. Get in touch if you need more."
-	case "editor_limit_reached":
-		return "On this workspace's plan, only the owner changes the voice and the terms, and this role does both. The Team plan has a seat for each editor. Without it, give the person the role Member in the workspace or Developer in a project."
 	case "editor_seats_reached":
 		if paid, ok := details["paid"]; ok {
 			return fmt.Sprintf("This change needs %v editor seats, and the workspace pays for %v. The owner can add a seat on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",

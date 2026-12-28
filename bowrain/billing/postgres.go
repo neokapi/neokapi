@@ -413,7 +413,7 @@ func (s *PgBillingStore) SetStripeCustomer(ctx context.Context, workspaceID, cus
 		 ON CONFLICT (workspace_id) DO UPDATE SET
 			stripe_customer_id = EXCLUDED.stripe_customer_id,
 			updated_at = EXCLUDED.updated_at`,
-		id.New(), workspaceID, customerID, string(PlanFree), time.Time{}, time.Now().UTC())
+		id.New(), workspaceID, customerID, string(PlanNone), time.Time{}, time.Now().UTC())
 	if err != nil {
 		return fmt.Errorf("set stripe customer: %w", err)
 	}
@@ -530,7 +530,7 @@ func (s *PgBillingStore) ExpireTrials(ctx context.Context, now time.Time, limit 
 			  WHERE w.id = downgraded.workspace_id AND w.plan IS DISTINCT FROM $3
 		 )
 		 SELECT workspace_id, stripe_customer_id FROM downgraded`,
-		now.UTC(), limit, string(PlanFree), platformconfig.KeyPaymentOpen)
+		now.UTC(), limit, string(PlanNone), platformconfig.KeyPaymentOpen)
 	if err != nil {
 		return nil, fmt.Errorf("expire trials: %w", err)
 	}
@@ -605,6 +605,27 @@ func (s *PgBillingStore) GetCurrentAllocation(ctx context.Context, workspaceID s
 	return &alloc, nil
 }
 
+// monthCredits returns this month's plan allocation, and creates it first for the plan
+// and the seats of the workspace's subscription (EnsureMonthlyAllocation). It returns
+// nil for a workspace without monthly credits.
+//
+// CheckCredits and DeductCredits call it, so the first use of a new month creates its
+// credits, in the server or in the worker.
+func (s *PgBillingStore) monthCredits(ctx context.Context, workspaceID string) (*CreditAllocation, error) {
+	alloc, err := s.GetCurrentAllocation(ctx, workspaceID)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return alloc, err
+	}
+	sub, err := s.GetSubscription(ctx, workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return EnsureMonthlyAllocation(ctx, s, workspaceID, sub.Plan)
+}
+
 // allocationRow is a locked credit_allocations row being drawn from in DeductCredits.
 type allocationRow struct {
 	id    string
@@ -639,6 +660,9 @@ func (a allocationRow) avail() int64 {
 func (s *PgBillingStore) DeductCredits(ctx context.Context, workspaceID string, amount int64, op string, refID string) error {
 	if amount <= 0 {
 		return nil
+	}
+	if _, err := s.monthCredits(ctx, workspaceID); err != nil {
+		return fmt.Errorf("deduct credits: %w", err)
 	}
 
 	now := time.Now().UTC()
@@ -781,26 +805,19 @@ func (s *PgBillingStore) applyDeduction(ctx context.Context, tx *sql.Tx, workspa
 
 // CheckCredits returns the workspace's total spendable balance: this month's
 // remaining plan allowance plus all non-expiring credits (the one-time trial
-// grant and purchased packs, Epic 004).
+// grant and purchased packs, Epic 004). The first check of a month creates the
+// allowance (monthCredits).
 //
 // Only a workspace with NO credit rows at all yields the "no allocation" error
 // (callers — the enqueue pre-check, QuotaGuard — degrade to allowing the
 // request). A workspace whose buckets exist but are spent returns the real,
-// possibly zero-or-negative balance and IS blocked: with the Free plan's
-// recurring allowance gone, "trial grant fully spent" is the steady state of a
-// free workspace and must read as out-of-credits, not as unmetered.
+// possibly zero-or-negative balance and IS blocked: a trial has no recurring
+// allowance, so a workspace that has spent its trial grant is out of credits and
+// not unmetered.
 func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (int64, error) {
-	now := time.Now().UTC()
-	ms := MonthStart(now)
-	me := MonthEnd(now)
-
-	var planRemaining int64
-	planErr := s.db.QueryRowContext(ctx,
-		`SELECT credits_total - credits_used FROM credit_allocations
-		 WHERE workspace_id = $1 AND week_start = $2 AND week_end = $3 AND source = 'plan'`,
-		workspaceID, ms, me).Scan(&planRemaining)
-	if planErr != nil && !errors.Is(planErr, sql.ErrNoRows) {
-		return 0, fmt.Errorf("get plan credits: %w", planErr)
+	month, err := s.monthCredits(ctx, workspaceID)
+	if err != nil {
+		return 0, fmt.Errorf("check credits: %w", err)
 	}
 
 	var nonExpiringRows int
@@ -812,13 +829,13 @@ func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (
 		return 0, fmt.Errorf("sum non-expiring credits: %w", err)
 	}
 
-	if errors.Is(planErr, sql.ErrNoRows) {
+	if month == nil {
 		if nonExpiringRows == 0 {
 			return 0, errNoAllocation
 		}
 		return nonExpiringRemaining, nil
 	}
-	return planRemaining + nonExpiringRemaining, nil
+	return month.CreditsTotal - month.CreditsUsed + nonExpiringRemaining, nil
 }
 
 // chargedQuery, grantedQuery and seatsGrantedQuery look a reference up in its
@@ -1391,11 +1408,9 @@ func (s *PgBillingStore) GetPlatformMetrics(ctx context.Context) (*PlatformMetri
 	var m PlatformMetrics
 
 	// Active workspaces: those that actually consumed credits this month (a
-	// debit ledger entry). Allocation presence no longer works as an activity
-	// proxy: with the Free tier's recurring allowance gone, only paid plans
-	// have current-period plan allocations, and the non-expiring trial /
-	// purchased rows carry a sentinel period spanning "now" that would count
-	// every workspace ever created (Epic 004).
+	// debit ledger entry). An allocation is no sign of activity: only paid plans
+	// have one for the current period, and the rows of a trial or a purchase have a
+	// period without an end, so they would count every workspace ever created.
 	err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(DISTINCT workspace_id) FROM credit_ledger
 		 WHERE created_at >= $1 AND amount < 0`, MonthStart(time.Now().UTC())).Scan(&m.ActiveWorkspaces)
@@ -1413,8 +1428,8 @@ func (s *PgBillingStore) GetPlatformMetrics(ctx context.Context) (*PlatformMetri
 		return nil, fmt.Errorf("mrr: %w", err)
 	}
 
-	// Credit utilization across this month's plan allocations (paid plans —
-	// Free has no recurring allocation to utilize).
+	// Credit utilization across this month's plan allocations, which only paid
+	// plans have.
 	now := time.Now().UTC()
 	ms := MonthStart(now)
 	me := MonthEnd(now)

@@ -41,12 +41,25 @@ func NewAvoidedWords(ctx context.Context, store terms.Terminology, source, local
 	if err != nil || len(canaries) == 0 {
 		return nil, err
 	}
-	w := &AvoidedWords{store: store, locale: locale, canaries: canaries}
+	w := AvoidedWordsIn(store, source, locale)
+	w.canaries = canaries
+	return w, nil
+}
+
+// AvoidedWordsIn is NewAvoidedWords without the canaries, for a caller that
+// reports no proof of the check. It reads nothing from store before a
+// translation is checked, and returns a check also when store records no word to
+// avoid in the language.
+func AvoidedWordsIn(store terms.Terminology, source, locale model.LocaleID) *AvoidedWords {
+	if store == nil || locale == "" {
+		return nil
+	}
+	w := &AvoidedWords{store: store, locale: locale}
 	shared := terms.LookupLocales(locale)
 	if slices.ContainsFunc(terms.LookupLocales(source), func(l model.LocaleID) bool { return slices.Contains(shared, l) }) {
 		w.source = source
 	}
-	return w, nil
+	return w
 }
 
 // Findings reports each word to avoid in target, the translation of source. It
@@ -54,20 +67,60 @@ func NewAvoidedWords(ctx context.Context, store terms.Terminology, source, local
 // of a finding inside a form contains the form. The language is in the message
 // and in the metadata ("language"), and the position is over target.
 func (w *AvoidedWords) Findings(ctx context.Context, source, target []model.Run) ([]check.Finding, error) {
-	if w == nil {
-		return nil, nil
-	}
-	inSource, err := w.inSource(ctx, source)
+	uses, err := w.uses(ctx, source, target)
 	if err != nil {
 		return nil, err
 	}
 	var out []check.Finding
+	for _, u := range uses {
+		f := findingsFor([]terms.Occurrence{u.Occurrence}, u.in.Text, nil)[0]
+		if !u.Spelled {
+			f.Position = u.in.Anchor(u.Start, u.End)
+		}
+		if f.Metadata == nil {
+			f.Metadata = map[string]string{}
+		}
+		f.Metadata["language"] = string(w.locale)
+		f.Message = fmt.Sprintf("%s (%s)", f.Message, w.locale)
+		if in := u.in.ChoicesIn(u.Start, u.End); len(in) > 0 {
+			f.Message = fmt.Sprintf("%s (in the %s form)", f.Message, in[0].Key)
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// Uses are the words Findings reports, as the terms store records them.
+func (w *AvoidedWords) Uses(ctx context.Context, source, target []model.Run) ([]terms.Occurrence, error) {
+	uses, err := w.uses(ctx, source, target)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]terms.Occurrence, 0, len(uses))
+	for _, u := range uses {
+		out = append(out, u.Occurrence)
+	}
+	return out, nil
+}
+
+// avoidedUse is one word to avoid and the reading it is in.
+type avoidedUse struct {
+	terms.Occurrence
+	in model.FormReading
+}
+
+// uses finds the words to avoid in every form of target that are no finding on
+// the original.
+func (w *AvoidedWords) uses(ctx context.Context, source, target []model.Run) ([]avoidedUse, error) {
+	if w == nil {
+		return nil, nil
+	}
+	var out []avoidedUse
 	for _, r := range model.FormReadings(target) {
 		found, err := w.locate(ctx, r, w.locale)
 		if err != nil {
 			return nil, err
 		}
-		found = slices.DeleteFunc(found, func(o terms.Occurrence) bool { return inSource[declaredTerm{o.ConceptID, o.Term}] })
 		// A reading that varies one form repeats the text around it, which is
 		// already read in the default reading.
 		if r.Varied != nil {
@@ -75,23 +128,18 @@ func (w *AvoidedWords) Findings(ctx context.Context, source, target []model.Run)
 				return !slices.ContainsFunc(r.ChoicesIn(o.Start, o.End), func(c model.FormChoice) bool { return c.Run == r.Varied.Run })
 			})
 		}
-		for i, f := range findingsFor(found, r.Text, nil) {
-			o := found[i]
-			if !o.Spelled {
-				f.Position = r.Anchor(o.Start, o.End)
-			}
-			if f.Metadata == nil {
-				f.Metadata = map[string]string{}
-			}
-			f.Metadata["language"] = string(w.locale)
-			f.Message = fmt.Sprintf("%s (%s)", f.Message, w.locale)
-			if in := r.ChoicesIn(o.Start, o.End); len(in) > 0 {
-				f.Message = fmt.Sprintf("%s (in the %s form)", f.Message, in[0].Key)
-			}
-			out = append(out, f)
+		for _, o := range found {
+			out = append(out, avoidedUse{o, r})
 		}
 	}
-	return out, nil
+	if len(out) == 0 {
+		return nil, nil
+	}
+	inSource, err := w.inSource(ctx, source)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(out, func(u avoidedUse) bool { return inSource[declaredTerm{u.ConceptID, u.Term}] }), nil
 }
 
 // declaredTerm is a term as a concept declares it.

@@ -83,11 +83,6 @@ describe("the price of an invitation", () => {
       editorSeats(2, { paidSeats: 4, plannedSeats: 2 }),
       "Not possible while a change to 2 seats is planned",
     ],
-    [
-      "on Free",
-      editorSeats(1, { limit: 1 }),
-      "Needs the Team plan, $20 a month for each editor plus VAT",
-    ],
   ])("is on the role that takes a seat, %s", async (_, seats, price) => {
     await openDialog(true, seats);
     expect(await options()).toEqual(["Member", `Admin${price}`, "Viewer"]);

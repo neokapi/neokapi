@@ -64,12 +64,12 @@ func TestSubscription_FieldDefaults(t *testing.T) {
 	sub := &Subscription{
 		WorkspaceID:      "ws-test",
 		StripeCustomerID: "cus_test",
-		Plan:             PlanFree,
+		Plan:             PlanNone,
 		Status:           "active",
 		SeatCount:        1,
 	}
 
-	assert.Equal(t, PlanFree, sub.Plan)
+	assert.Equal(t, PlanNone, sub.Plan)
 	assert.Equal(t, "active", sub.Status)
 	assert.Equal(t, 1, sub.SeatCount)
 	assert.Nil(t, sub.CancelAt)
@@ -174,7 +174,7 @@ func TestUpsellOpportunity_Signals(t *testing.T) {
 	for _, sig := range signals {
 		opp := UpsellOpportunity{
 			WorkspaceID:   "ws-1",
-			CurrentPlan:   PlanFree,
+			CurrentPlan:   PlanNone,
 			Signal:        sig,
 			Score:         80,
 			SuggestedPlan: PlanTeam,

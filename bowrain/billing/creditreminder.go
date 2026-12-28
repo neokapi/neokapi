@@ -2,8 +2,6 @@ package billing
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -76,25 +74,6 @@ func (r *CreditReminder) remind(ctx context.Context, now time.Time) {
 		return
 	}
 	for _, workspaceID := range due {
-		if err := r.Hooks.ensureMonth(ctx, workspaceID); err != nil {
-			slog.WarnContext(ctx, "cannot read the credits of a workspace", "workspace", workspaceID, "error", err)
-			continue
-		}
 		r.Hooks.checkCreditThresholds(ctx, workspaceID)
 	}
-}
-
-// ensureMonth creates the credits of this month for a paid workspace that has none
-// yet. A request for the workspace does the same, and in a new month the worker can
-// be there first.
-func (h *UsageHooks) ensureMonth(ctx context.Context, workspaceID string) error {
-	sub, err := h.Store.GetSubscription(ctx, workspaceID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	_, err = EnsureMonthlyAllocation(ctx, h.Store, workspaceID, sub.Plan)
-	return err
 }

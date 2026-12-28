@@ -184,10 +184,14 @@ export const olderPromptQueryOptions = (
     staleTime: 5 * 60_000,
   });
 
+/** How often the estimate is read while the server counts the texts. */
+const ESTIMATE_POLL_MS = 1_000;
+
 // The provider-free pre-flight estimate for the next convergence run of one
 // stream of a project (epic 019): fetched when the run-now consent dialog opens,
 // for the stream the dialog starts a run of. Short staleTime so a re-open
-// reflects a freshly-settled source or an added credit pack.
+// reflects a freshly-settled source or an added credit pack. The server returns
+// the counts it has stored. useRunEstimate starts a new count.
 export const convergenceEstimateQueryOptions = (
   api: ApiAdapter,
   workspaceSlug: string,
@@ -198,6 +202,8 @@ export const convergenceEstimateQueryOptions = (
     queryKey: ["convergenceEstimate", workspaceSlug, projectId, stream ?? "main"],
     queryFn: () => api.estimateConvergence(workspaceSlug, projectId, stream),
     staleTime: 5_000,
+    refetchInterval: ({ state }) =>
+      state.data?.counting && !state.error ? ESTIMATE_POLL_MS : false,
   });
 
 /** How many files of a project's first import wait until a person starts their translation. */

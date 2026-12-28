@@ -9,6 +9,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/termslog"
+	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
@@ -63,6 +64,26 @@ func (k *termsKept) done() {
 	if k.last != nil {
 		k.publish(*k.last)
 	}
+}
+
+// conceptsImported publishes the concepts an import writes: wrote takes each one,
+// and done is called when the import has ended, also with an error. There is one
+// event for each concept, as for any other write of one, so what follows a change
+// of the terms also follows an import: approved translations are checked again.
+// The feed has one entry for the import.
+func (s *Server) conceptsImported(c *echo.Context) (wrote func(concept termtypes.Concept, created bool), done func()) {
+	wsID, _ := c.Get("workspace_id").(string)
+	actor, _ := c.Get("user_id").(string)
+	kept := termsKept{decision: id.New(), publish: func(ev knowledge.MergeEvent) {
+		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{ev})
+	}}
+	return func(concept termtypes.Concept, created bool) {
+		t, op := knowledge.EventConceptUpdated, platev.ContextOpEdit
+		if created {
+			t, op = knowledge.EventConceptCreated, platev.ContextOpAdd
+		}
+		kept.add(conceptEdited(t, wsID, actor, op, concept, ""))
+	}, kept.done
 }
 
 // conceptChange is what op did to concept, as the feed shows it, and the project

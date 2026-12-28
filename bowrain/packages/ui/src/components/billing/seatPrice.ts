@@ -47,13 +47,8 @@ export function makesEditor(permissions: readonly string[] | undefined): boolean
  */
 export function seatCost(known: SeatPrice | undefined, userId?: string): string | undefined {
   if (!known || known.seats.editors.some((e) => e.userId === userId)) return undefined;
-  const { limit, paidSeats, plannedSeats, trial, editors } = known.seats;
+  const { paidSeats, plannedSeats, trial, editors } = known.seats;
   const price = known.price && formatMoney(known.price.amount, known.price.currency, true);
-  if (limit !== undefined && editors.length >= limit) {
-    return price
-      ? t("Needs the Team plan, {price} a month for each editor plus VAT", { price })
-      : t("On this plan, only the owner is an editor");
-  }
   if (plannedSeats !== undefined && editors.length >= plannedSeats) {
     return t(
       "{count, plural, one {Not possible while a change to # seat is planned} other {Not possible while a change to # seats is planned}}",
@@ -83,6 +78,6 @@ export function waitsForUndo(known: SeatPrice | undefined): boolean {
 /** Whether the workspace has no seat for one more editor, so the owner acts under Billing first. */
 export function needsSeat(known: SeatPrice | undefined, userId?: string): boolean {
   if (!known || known.seats.editors.some((e) => e.userId === userId)) return false;
-  const { limit, paidSeats, plannedSeats, editors } = known.seats;
-  return editors.length >= Math.min(limit ?? Infinity, plannedSeats ?? paidSeats ?? Infinity);
+  const { paidSeats, plannedSeats, editors } = known.seats;
+  return editors.length >= (plannedSeats ?? paidSeats ?? Infinity);
 }

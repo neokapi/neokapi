@@ -4,10 +4,9 @@
 //
 // A Principal's permissions are the effective ones: the member's role where
 // the effect lands (a project membership, or the workspace role with the
-// workspace's override), minus the deny rules, minus an editor's permissions that
-// the plan suspends, intersected with an API token's scopes, without review for a
-// tool. An unreadable scope resolves to an error, never to the role's full
-// permissions.
+// workspace's override), minus the deny rules, intersected with an API token's
+// scopes, without review for a tool. An unreadable scope resolves to an error, never
+// to the role's full permissions.
 //
 // The kinds of operation, their effects and contextop.PersonDecides stay in
 // core/contextop; this package only answers who acts and what they hold.
@@ -24,7 +23,6 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
-	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 )
@@ -78,10 +76,6 @@ type Principal struct {
 	// grants reach (empty: everywhere).
 	Languages   []string                 `json:"languages,omitempty"`
 	Coordinates platauth.CoordinateReach `json:"coordinates,omitempty"`
-	// Suspended are the permissions that the principal was given and that the
-	// workspace's plan suspends: on a plan with one editor, only the owner
-	// changes the voice and the terms. Project and Workspace leave them out.
-	Suspended platauth.Permission `json:"suspended,omitempty"`
 }
 
 // Standing is what a principal holds on one project: what it may do, and the
@@ -199,7 +193,6 @@ func (p Principal) InProjects(projects []string, at func(projectID string) (Prin
 func (p Principal) Without(perm platauth.Permission) Principal {
 	p.Project &^= perm
 	p.Workspace &^= perm
-	p.Suspended &^= perm
 	p.Elsewhere = p.elsewhere(func(there Standing) Standing {
 		there.Permissions &^= perm
 		return there
@@ -288,7 +281,6 @@ func (p Principal) Actor() optypes.Actor {
 func (p Principal) Narrow(perms platauth.Permission, languages []string, reach platauth.CoordinateReach) Principal {
 	p.Project &= perms
 	p.Workspace &= perms
-	p.Suspended &= perms
 	p.Elsewhere = p.elsewhere(func(there Standing) Standing {
 		return Standing{Permissions: there.Permissions & perms, Coordinates: narrowReach(there.Coordinates, reach)}
 	})
@@ -363,7 +355,7 @@ func Unresolved(err error) bool {
 func failedRead(err error) bool { return err != nil && !errors.Is(err, sql.ErrNoRows) }
 
 // Store is what the resolver reads: memberships, role templates, overrides,
-// deny rules, the workspace's plan and API tokens.
+// deny rules and API tokens.
 type Store interface {
 	ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error)
 	ListProjectGrants(ctx context.Context, userID string) (map[string]platauth.ProjectGrant, error)
@@ -371,7 +363,6 @@ type Store interface {
 	GetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) (platauth.Permission, bool, error)
 	ResolveDenies(ctx context.Context, workspaceID, projectID, userID string, wsRole platauth.Role) (platauth.Permission, error)
 	ListProjectDenies(ctx context.Context, workspaceID, userID string, wsRole platauth.Role) (map[string]platauth.Permission, error)
-	GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error)
 	GetAPITokenByID(ctx context.Context, id string) (*platauth.APIToken, error)
 }
 
@@ -392,14 +383,9 @@ type Request struct {
 	// empty for a workspace resource. WorkspaceID is the workspace; when
 	// empty it is the project's.
 	UserID, ProjectID, WorkspaceID string
-	// Role and Plan are the member's workspace role and the workspace's plan
-	// when the caller already read them; otherwise they are looked up.
+	// Role is the member's workspace role when the caller already read it;
+	// otherwise it is looked up.
 	Role platauth.Role
-	Plan string
-	// Stored asks for the permissions as they are stored, without what the plan
-	// suspends. What a person may give or take away is judged by them, and so is
-	// who takes a seat.
-	Stored bool
 	// Tool names the tool of a tool token, TokenID the token. Scopes is the
 	// token's scopes as stored; with ScopesRead false and a TokenID, the
 	// token is loaded for them.
@@ -455,26 +441,13 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 			role = m.Role
 		}
 	}
-	plan := req.Plan
-	if req.Stored {
-		plan = ""
-	} else if plan == "" && p.WorkspaceID != "" {
-		// The plan may suspend permissions, so a failed read is not "no plan".
-		ws, err := r.Store.GetWorkspace(ctx, p.WorkspaceID)
-		if failedRead(err) {
-			return p, fmt.Errorf("read the workspace's plan: %w", err)
-		}
-		if err == nil && ws != nil {
-			plan = ws.Plan
-		}
-	}
 
 	// The workspace: the role's permissions, with the workspace's override.
 	wsGrant, err := r.RoleGrant(ctx, p.WorkspaceID, role)
 	if err != nil {
 		return p, err
 	}
-	wsPerms, wsSuspended, err := r.effective(ctx, p.WorkspaceID, "", req.UserID, role, plan, wsGrant)
+	wsPerms, err := r.effective(ctx, p.WorkspaceID, "", req.UserID, role, wsGrant)
 	if err != nil {
 		return p, err
 	}
@@ -493,13 +466,13 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 			return p, fmt.Errorf("resolve project permissions: %w", err)
 		}
 	}
-	perms, suspended := wsPerms, wsSuspended
+	perms := wsPerms
 	if req.ProjectID != "" {
-		if perms, suspended, err = r.effective(ctx, p.WorkspaceID, req.ProjectID, req.UserID, role, plan, grant); err != nil {
+		if perms, err = r.effective(ctx, p.WorkspaceID, req.ProjectID, req.UserID, role, grant); err != nil {
 			return p, err
 		}
 	}
-	p.Workspace, p.Project, p.Suspended = wsPerms, perms, wsSuspended|suspended
+	p.Workspace, p.Project = wsPerms, perms
 	p.Languages, p.Coordinates = grant.Languages, grant.Coordinates
 
 	if scopes != "" {
@@ -534,9 +507,6 @@ func (r *Resolver) InWorkspace(ctx context.Context, req Request) (func(projectID
 	if read.membership, err = r.Store.GetMembership(ctx, req.WorkspaceID, req.UserID); failedRead(err) {
 		return nil, fmt.Errorf("read workspace membership: %w", err)
 	}
-	if read.workspace, err = r.Store.GetWorkspace(ctx, req.WorkspaceID); failedRead(err) {
-		return nil, fmt.Errorf("read the workspace's plan: %w", err)
-	}
 	role := req.Role
 	if role == "" && read.membership != nil {
 		role = read.membership.Role
@@ -564,7 +534,6 @@ func (r *Resolver) InWorkspace(ctx context.Context, req Request) (func(projectID
 type readStore struct {
 	Store
 	membership *platauth.Membership
-	workspace  *platauth.Workspace
 	override   platauth.Permission
 	overridden bool
 	grants     map[string]platauth.ProjectGrant
@@ -573,10 +542,6 @@ type readStore struct {
 
 func (s *readStore) GetMembership(context.Context, string, string) (*platauth.Membership, error) {
 	return s.membership, nil
-}
-
-func (s *readStore) GetWorkspace(context.Context, string) (*platauth.Workspace, error) {
-	return s.workspace, nil
 }
 
 func (s *readStore) GetWorkspaceRoleOverride(context.Context, string, platauth.Role) (platauth.Permission, bool, error) {
@@ -613,29 +578,17 @@ func (r *Resolver) RoleGrant(ctx context.Context, workspaceID string, role plata
 	return *platauth.DefaultPermissionsForRole(role), nil
 }
 
-// effective subtracts the deny rules from a grant, and what the plan suspends,
-// which it returns as well. Deny rules that cannot be read are an error.
-func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID string, role platauth.Role, plan string, grant platauth.ResolvedPermission) (perms, suspended platauth.Permission, err error) {
-	perms = grant.Permissions
-	if workspaceID != "" {
-		denied, err := r.Store.ResolveDenies(ctx, workspaceID, projectID, userID, role)
-		if err != nil {
-			return 0, 0, fmt.Errorf("read deny rules: %w", err)
-		}
-		perms &^= denied
+// effective subtracts the deny rules from a grant. Deny rules that cannot be read are
+// an error.
+func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID string, role platauth.Role, grant platauth.ResolvedPermission) (platauth.Permission, error) {
+	if workspaceID == "" {
+		return grant.Permissions, nil
 	}
-	suspended = perms & Suspends(plan, role)
-	return perms &^ suspended, suspended, nil
-}
-
-// Suspends returns the permissions that a workspace's plan suspends for a
-// workspace role. On a plan with one editor, only the owner changes the voice and
-// the terms.
-func Suspends(plan string, role platauth.Role) platauth.Permission {
-	if role == platauth.RoleOwner || !billing.OnlyOwnerEdits(billing.Plan(plan)) {
-		return 0
+	denied, err := r.Store.ResolveDenies(ctx, workspaceID, projectID, userID, role)
+	if err != nil {
+		return 0, fmt.Errorf("read deny rules: %w", err)
 	}
-	return platauth.EditorPermissions
+	return grant.Permissions &^ denied, nil
 }
 
 // scopes reads the request's token scopes as stored, empty for no token or a
