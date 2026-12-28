@@ -132,7 +132,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	}
 
 	var edits []projector.Edit
-	var written []writtenUnit
+	var written, replaced []writtenUnit
 	writes := r.app.newLoopWrites(ctx, r.root)
 	for _, doc := range order {
 		transitions := byDoc[doc]
@@ -168,6 +168,9 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 			e.Transitions = append(e.Transitions, editTransition(t, keep))
 			if writesTranslation(t) && !leavesOriginal(rec.Origin, t) && r.translates(doc, t.Block) {
 				written = append(written, unitOf(t.Ref))
+				if rec.Actor.Kind == change.ActorTool && rec.Origin != history.OriginPull && replacesEdit(writes, e.Doc.Key, t) {
+					replaced = append(replaced, unitOf(t.Ref))
+				}
 			}
 		}
 		edits = append(edits, e)
@@ -177,6 +180,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	// observed record describes a change made outside kapi.
 	if rec.Origin != history.OriginObserved {
 		r.app.writeTally.add(written...)
+		r.app.writeTally.replace(replaced...)
 	}
 	if len(edits) == 0 {
 		return "", nil
@@ -309,6 +313,27 @@ func leavesOriginal(origin string, t change.Transition) bool {
 	return ok && ed.Origin == (model.Origin{}) && coretools.TargetKeepsSource(t.Block.SourceRuns(), ed.Runs)
 }
 
+// replacesEdit reports whether t, a write of a run or of a merge from the
+// project store, replaced a translation that no run made: one with an edit on
+// record, or one with nothing on record. A translation that has the words of an
+// edit replaces none, and neither does one written over the original text.
+func replacesEdit(writes *loopWrites, doc string, t change.Transition) bool {
+	if t.Block == nil || t.BeforeRev == "" || t.BeforeRev == model.AbsentRevision {
+		return false
+	}
+	key := t.Block.EditionKeyOf(t.Ref.Edition)
+	if t.BeforeRev == model.RunsRevision(key, t.Block.SourceRuns()) {
+		return false
+	}
+	edition := editionText(key)
+	edited, recorded := writes.edited(doc, edition, t.Ref.Block, t.BeforeRev)
+	if recorded && !edited {
+		return false
+	}
+	again, _ := writes.edited(doc, edition, t.Ref.Block, t.AfterRev)
+	return !again
+}
+
 // editsInside reports whether t changed part of a translation: its words, a
 // format or a code, by operations that name no source. The translation is
 // still made from the source it was made from. set_content is written from the
@@ -388,6 +413,9 @@ func unitOf(ref change.Ref) writtenUnit {
 type unitWriteTally struct {
 	mu    sync.Mutex
 	units map[writtenUnit]struct{}
+	// replaced has the units whose earlier translation no run made
+	// (replacesEdit).
+	replaced map[writtenUnit]struct{}
 }
 
 func (t *unitWriteTally) add(units ...writtenUnit) {
@@ -402,6 +430,30 @@ func (t *unitWriteTally) add(units ...writtenUnit) {
 	for _, u := range units {
 		t.units[u] = struct{}{}
 	}
+}
+
+// replace counts units whose earlier translation no run made, once each.
+func (t *unitWriteTally) replace(units ...writtenUnit) {
+	if t == nil || len(units) == 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.replaced == nil {
+		t.replaced = map[writtenUnit]struct{}{}
+	}
+	for _, u := range units {
+		t.replaced[u] = struct{}{}
+	}
+}
+
+func (t *unitWriteTally) replacedTotal() int {
+	if t == nil {
+		return 0
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.replaced)
 }
 
 func (t *unitWriteTally) total() int {

@@ -536,6 +536,17 @@ func (o MergeOutput) FormatText(w io.Writer) error {
 	return nil
 }
 
+// ReplacedEditsLine reports the translations that no run made, and that a run or
+// a merge replaced with a draft. n is above zero.
+func ReplacedEditsLine(n int) string {
+	if n == 1 {
+		return "Replaced 1 edited translation with a draft. " +
+			"Its original changed, it was rejected, it failed a check, or kapi has no record of it."
+	}
+	return fmt.Sprintf("Replaced %d edited translations with drafts. "+
+		"Their originals changed, they were rejected, they failed a check, or kapi has no record of them.", n)
+}
+
 // MergeStoreOutput represents the result of `kapi merge` with no -i in a
 // project: localized files materialized from the project block store.
 type MergeStoreOutput struct {
@@ -546,8 +557,15 @@ type MergeStoreOutput struct {
 	Stale int `json:"stale,omitempty"`
 	// Unstamped names each file and locale whose stored drafts an earlier
 	// kapi wrote, which Stale counts too.
-	Unstamped        []UnstampedDrafts `json:"unstamped,omitempty"`
-	FromProjectStore bool              `json:"from_project_store"`
+	Unstamped []UnstampedDrafts `json:"unstamped,omitempty"`
+	// LeftAsWritten is how many texts keep the translation their file has,
+	// because it was edited or approved for the present source. There is another
+	// draft of each in the store, and the merge wrote none of them.
+	LeftAsWritten int `json:"left_as_written,omitempty"`
+	// ReplacedEdits is how many stored drafts were written over a translation
+	// that no run made (ReplacedEditsLine).
+	ReplacedEdits    int  `json:"replaced_edits,omitempty"`
+	FromProjectStore bool `json:"from_project_store"`
 	// Warnings name the declared files the merge did not write because no
 	// installed reader opens their format (check.WarningFormatNoReader).
 	Warnings []check.Warning `json:"warnings,omitempty"`
@@ -582,6 +600,15 @@ func (o MergeStoreOutput) FormatText(w io.Writer) error {
 	}
 	if o.Note != "" {
 		fmt.Fprintf(w, "  %s\n", o.Note)
+	}
+	switch {
+	case o.LeftAsWritten == 1:
+		fmt.Fprintln(w, "  1 text left as it is: its translation was edited or approved, and the stored draft is different.")
+	case o.LeftAsWritten > 1:
+		fmt.Fprintf(w, "  %d texts left as they are: their translations were edited or approved, and the stored drafts are different.\n", o.LeftAsWritten)
+	}
+	if o.ReplacedEdits > 0 {
+		fmt.Fprintf(w, "  %s\n", ReplacedEditsLine(o.ReplacedEdits))
 	}
 	for _, u := range o.Unstamped {
 		fmt.Fprintf(w, "  %s\n", u.Line())

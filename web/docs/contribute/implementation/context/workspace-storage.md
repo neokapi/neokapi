@@ -631,6 +631,23 @@ release requires the head that the delivery read. So an edit that arrives in
 between is delivered by reading again. A run that delivers a locale first
 replaces the drafts from an earlier run with its own.
 
+For a block that the workspace home does not store, a delivery writes the
+draft in the block store (`materializeEdition`). The draft stays in the block
+store after the file has other wording. So before a draft replaces wording in
+the file, the delivery reads the record of the text
+(`reviewedDocument.writtenOrApproved`). It leaves the wording in place when it
+was approved for the present source, or edited for that source and not rejected
+since, by a person or by an agent. An edit made outside kapi counts when an
+earlier change to the same text is on record. An edit of a text without any
+record is replaced by the draft. The record of a pull has no author, so a
+translation that `kapi pull` brought counts as the draft of a run until it is
+approved.
+
+The recorder counts each edit that a run or a delivery replaced
+(`editRecorder.Record`, `unitWriteTally`): wording that an edit on record left,
+or wording with nothing on record. `kapi up` and `kapi merge` print the count,
+and it is `replaced_edits` in their JSON.
+
 A translation's file can also appear in other ways. A person writes it,
 `kapi pull` or a checkout adds it, or a pass writes it after `kapi.yaml`
 switched to `manual`. The end of every run **settles** such an edition. The
