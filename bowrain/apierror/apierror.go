@@ -277,10 +277,14 @@ func MessageFor(code string, details map[string]any) string {
 		}
 		return readOnlyMessage(details) + " You can still read and export everything."
 	case "credits_exhausted":
+		text := "This workspace has no AI credits left."
 		if at, ok := details["resets_at"]; ok {
-			return fmt.Sprintf("This workspace has no AI credits left. The next ones come at %v.", at)
+			text += fmt.Sprintf(" The next ones come at %v.", at)
 		}
-		return "This workspace has no AI credits left. The owner can get more on the Billing page."
+		if can, _ := details["can_buy"].(bool); can {
+			text += " The owner can get more on the Billing page."
+		}
+		return text
 	case CodeAIUnavailable:
 		if s, ok := details["retry_after_seconds"]; ok {
 			return fmt.Sprintf("The AI service is temporarily unavailable. This work is queued and will be retried automatically in about %v seconds.", s)

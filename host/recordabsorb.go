@@ -639,10 +639,14 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 			// retain that valid pair for future reuse. If the earlier source is no longer
 			// available, skip the pair rather than record an incorrect association.
 			//
-			// Either of the following conditions establishes that the pair is superseded.
+			// Any of the following conditions establishes that the pair is superseded.
 			blessed, superseded, serr := supersededSource(b, u, e, basis, blesses, srcRuns, tgtRuns, prior, corpus)
 			if serr != nil {
 				return read, serr
+			}
+			if hash, earlier := recorded.earlierOriginal(b); earlier && !superseded && !approvesTarget(e, applies) {
+				blessed, _ = prior.runsFor("", hash, b)
+				superseded = true
 			}
 			if superseded {
 				res.Superseded++

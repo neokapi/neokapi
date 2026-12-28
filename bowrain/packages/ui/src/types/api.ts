@@ -1895,6 +1895,8 @@ export interface ConvergenceEstimateCredits {
   unlimited?: boolean;
   covers_all_ai: boolean;
   covers_ai_units: number;
+  /** Whether the owner can buy credits. Absent on an older server. */
+  purchasable?: boolean;
 }
 
 /**

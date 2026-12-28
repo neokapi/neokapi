@@ -128,8 +128,13 @@ An agent can score a translation, but only a person can approve it.
    and its original as a reference.
 3. The new translation waits for review.
 
-This applies to each translation, no matter who wrote it. If the old translation still
-fits, approve it in **Review** before the run, where you see it beside the new original.
+This applies to a translation that a run made, that you wrote in kapi or Kapi Desktop, or
+that somebody approved. If you corrected a translation in its file with another program,
+approve the correction. Without an approval, the correction can stay in the file after its
+original changes, and `kapi status` does not show it as stale.
+
+If the old translation still fits, approve it in **Review** before the run, where you see
+it beside the new original.
 **Approve all that pass** leaves these texts out. If you change the original back before
 the run, the approval applies again.
 
@@ -181,6 +186,9 @@ that lost a placeholder. The command that writes the file shows how many edits i
 
 A translation that `kapi pull` brought stays when somebody approved it on the server.
 Without an approval, a stored draft can replace it.
+
+When you ask for a new draft of a text you edited or approved, `kapi merge` writes that
+draft over it. It leaves wording that you write or approve after you asked.
 
 ## Options {#running-the-loop-kapi-up}
 

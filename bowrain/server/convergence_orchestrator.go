@@ -1812,11 +1812,10 @@ func (e *stallError) Error() string { return e.message }
 const StallNeedsCredits convergence.StallReason = "needs_credits"
 
 // errStallNeedsCredits is the typed refusal a zero-credit platform-key
-// production returns instead of a silent empty job list. Its message is the
-// same two-ways-forward copy the enqueue handler surfaces.
+// production returns instead of a silent empty job list.
 var errStallNeedsCredits = &stallError{
 	reason:  StallNeedsCredits,
-	message: "out of platform credits. Buy a credit pack, wait for the 1st of the month, or configure your own AI provider key",
+	message: "this workspace has no AI credits left. Work so far is saved; it continues when the workspace has credits again, or an AI key of its own under Settings, Connections",
 	hold:    true,
 }
 

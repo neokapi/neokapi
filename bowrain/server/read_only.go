@@ -109,6 +109,11 @@ func (s *Server) paymentOpen() bool {
 	return s.StripeClient != nil && s.PlatformConfig != nil && s.PlatformConfig.Payment().Open
 }
 
+// sellsCredits reports whether an owner can buy a credit pack.
+func (s *Server) sellsCredits() bool {
+	return s.paymentOpen() && s.Config.StripeCreditPriceID != ""
+}
+
 // writeGate is the check whether a workspace may be changed, and nil on a server
 // without billing.
 func (s *Server) writeGate() *billing.WriteGate {
