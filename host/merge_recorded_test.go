@@ -265,6 +265,13 @@ func TestMerge_ASecondMergeLeavesTheWordingTheFirstOneDelivered(t *testing.T) {
 	}
 }
 
+func TestReplacedEditsLine(t *testing.T) {
+	assert.Equal(t, "Replaced 1 translation that did not come from kapi with a draft. "+
+		"Its original changed, it was rejected, it failed a check, or kapi has no record of it.", output.ReplacedEditsLine(1))
+	assert.Equal(t, "Replaced 3 translations that did not come from kapi with drafts. "+
+		"Their originals changed, they were rejected, they failed a check, or kapi has no record of them.", output.ReplacedEditsLine(3))
+}
+
 func TestMergeStoreOutput_TextsLeftAsWritten(t *testing.T) {
 	text := func(left int) string {
 		var out bytes.Buffer

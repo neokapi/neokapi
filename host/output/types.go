@@ -539,11 +539,12 @@ func (o MergeOutput) FormatText(w io.Writer) error {
 // ReplacedEditsLine reports the translations that no run made, and that a run or
 // a merge replaced with a draft. n is above zero.
 func ReplacedEditsLine(n int) string {
-	const why = "The original changed, the translation was rejected or failed a check, or there is no record of it."
 	if n == 1 {
-		return "1 translation that no run made was replaced with a draft. " + why
+		return "Replaced 1 translation that did not come from kapi with a draft. " +
+			"Its original changed, it was rejected, it failed a check, or kapi has no record of it."
 	}
-	return fmt.Sprintf("%d translations that no run made were replaced with drafts. %s", n, why)
+	return fmt.Sprintf("Replaced %d translations that did not come from kapi with drafts. "+
+		"Their originals changed, they were rejected, they failed a check, or kapi has no record of them.", n)
 }
 
 // MergeStoreOutput represents the result of `kapi merge` with no -i in a
