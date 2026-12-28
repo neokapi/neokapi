@@ -1,6 +1,7 @@
 package check
 
 import (
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -219,4 +220,25 @@ func TestSentenceStart(t *testing.T) {
 	} {
 		assert.Equal(t, tt.want, sentenceStart(text, tt.pos), "at %d", tt.pos)
 	}
+}
+
+// containsTopLabel finds a label after any full stop of the text, as a search
+// for each label does.
+func TestContainsTopLabel(t *testing.T) {
+	pieces := []string{".", ".", "com", "co", "c", "o", "md", "io", "i", "kapi", " ", "é"}
+	r := rand.New(rand.NewPCG(1, 2))
+	found := 0
+	for range 20000 {
+		var b strings.Builder
+		for range r.IntN(8) {
+			b.WriteString(pieces[r.IntN(len(pieces))])
+		}
+		text := b.String()
+		want := slices.ContainsFunc(hostTopLabels, func(label string) bool { return strings.Contains(text, "."+label) })
+		require.Equal(t, want, containsTopLabel(text), text)
+		if want {
+			found++
+		}
+	}
+	assert.Positive(t, found)
 }
