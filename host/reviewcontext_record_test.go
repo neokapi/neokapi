@@ -1,6 +1,7 @@
 package host
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/state"
 )
@@ -95,6 +97,31 @@ func TestReviewContext_ProvenanceReadsTheBlockHistory(t *testing.T) {
 		assert.Equal(t, model.OriginAgent, rc.Provenance.Origin.Kind)
 		assert.Equal(t, "claude", rc.Provenance.Origin.Engine)
 		assert.Equal(t, "s1", rc.Provenance.Origin.Reference)
+	})
+
+	t.Run("a pulled translation has the maker the venue states", func(t *testing.T) {
+		for i, made := range []model.Origin{
+			{Kind: model.OriginHuman},
+			{Kind: model.OriginAgent, Engine: "claude"},
+			{Kind: model.OriginAI, Engine: "demo", Tool: "translate", ContextFingerprint: "of-the-venue"},
+		} {
+			cur, err := svc.Read(ctx, change.ReadRequest{Doc: "docs/fr/guide.md"})
+			require.NoError(t, err)
+			pull, err := f.app.ChangeService(ctx, ChangeServiceOptions{Project: f.recipe, Origin: history.OriginPull})
+			require.NoError(t, err)
+			set := change.Set{Ops: []change.Op{setTo(at, cur.Blocks[len(cur.Blocks)-1].Rev, fmt.Sprintf("Le gadget, version %d.", i))}}
+			puller := change.Actor{Kind: change.ActorTool, Name: "pull"}
+			as := WithChangeActor(WithStatedOrigins(WithStatedBases(ctx, set), []StatedOrigin{{At: at, Origin: made}}), puller)
+			res, err := pull.Apply(as, set, puller)
+			require.NoError(t, err)
+			require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+
+			rc := f.app.AssembleReviewContext(ctx, unit(t))
+			require.NotNil(t, rc.Provenance.Origin)
+			assert.Equal(t, made.Kind, rc.Provenance.Origin.Kind)
+			assert.Equal(t, made.Engine, rc.Provenance.Origin.Engine)
+			assert.Empty(t, rc.Provenance.Origin.ContextFingerprint, "the venue's context says nothing about the rules here")
+		}
 	})
 
 	t.Run("a change made outside kapi since the record leaves the ledger's origin", func(t *testing.T) {

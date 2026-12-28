@@ -530,7 +530,9 @@ during the run reads as drift. A run that reproduces a person's or an agent's
 wording records nothing over their write. `kapi pull` records a server's
 translation with a basis only where the server's record states that it was made
 from the source in the checkout (`host.WithStatedBases`). It records any other
-pulled translation without a basis. Kapi Desktop, `kapi apply`, ksed, the MCP
+pulled translation without a basis. The producer of the row is the maker that
+the server states: its kind, engine and tool (`host.WithStatedOrigins`). The
+row has no governing context of the server. Kapi Desktop, `kapi apply`, ksed, the MCP
 edit tools and the browser engine edit content through the change service. So
 their edits reach the same recorder under their own origins.
 
@@ -645,9 +647,11 @@ the source changed as well, nothing on record shows which of the two came first,
 so the draft replaces the edit. The same holds after a decision on that wording
 for another source, and for a text without any record. A copy of the source is no
 edit when an earlier change replaced that copy with a translation. `git checkout`,
-or another checkout of the project, then brought the copy back. The record of a pull has
-no author, so a translation that `kapi pull` brought counts as the draft of a run
-until it is approved.
+or another checkout of the project, then brought the copy back.
+
+A translation that `kapi pull` brought counts as an edit when a person or an agent
+wrote it on the server. When the record of the pull has no maker, it counts as the
+draft of a run. A record from kapi 1.6.0 or earlier has none.
 
 Somebody can ask for a new draft of an edited text (`App.Redraft`). Where a ship
 gate withholds the language, the stored draft then has the revision of the
