@@ -253,7 +253,7 @@ func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 	// counted deleted once whether or not its bytes are later dropped.
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
-	s.trackEvent(userID, analytics.EventProjectDeleted, analytics.Props(wsID, pid))
+	s.trackPersonEvent(c.Request().Context(), userID, analytics.EventProjectDeleted, analytics.Props(wsID, pid))
 
 	return c.NoContent(http.StatusNoContent)
 }

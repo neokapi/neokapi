@@ -108,6 +108,7 @@ func keptConflictsFrom(found []host.KeptConflict) []KeptConflict {
 // holds. The file is the translation's home, so the workspace keeps no copy
 // beside it.
 func (a *App) ReleaseKeptWording(tabID, doc, locale string, blocks []string) error {
+	a.actionUsed("resolve_conflict")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return fmt.Errorf("project tab %q not found", tabID)
@@ -135,6 +136,7 @@ type DocumentRebase struct {
 // the project, over onto the document's head through the change service,
 // and leaves the blocks the head changed too as the conflict's blocks.
 func (a *App) RebaseKeptDocument(tabID, doc, edit string) (DocumentRebase, error) {
+	a.actionUsed("resolve_conflict")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return DocumentRebase{}, fmt.Errorf("project tab %q not found", tabID)
@@ -154,6 +156,7 @@ func (a *App) RebaseKeptDocument(tabID, doc, edit string) (DocumentRebase, error
 // DiscardKeptDocument drops the write edit to doc, a document of a KPZ in
 // the project, and keeps the document as its head holds it.
 func (a *App) DiscardKeptDocument(tabID, doc, edit string) error {
+	a.actionUsed("resolve_conflict")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return fmt.Errorf("project tab %q not found", tabID)
@@ -188,6 +191,7 @@ func (a *App) GetWorkspaceDocumentConflicts() ([]KeptConflict, error) {
 // RebaseWorkspaceDocument rebases the write edit to doc, a .kpz's document
 // named by the .kpz's absolute path, onto the document's head.
 func (a *App) RebaseWorkspaceDocument(doc, edit string) (DocumentRebase, error) {
+	a.actionUsed("resolve_conflict")
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()
 	rb, err := a.hostEngine().RebaseKeptDocument(ctx, "", doc, edit, "desktop")
@@ -200,6 +204,7 @@ func (a *App) RebaseWorkspaceDocument(doc, edit string) (DocumentRebase, error) 
 // DiscardWorkspaceDocument drops the write edit to doc, a .kpz's document
 // named by the .kpz's absolute path, and keeps the document as it stands.
 func (a *App) DiscardWorkspaceDocument(doc, edit string) error {
+	a.actionUsed("resolve_conflict")
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()
 	return a.hostEngine().DiscardKeptDocument(ctx, "", doc, edit, "desktop")
@@ -210,6 +215,7 @@ func (a *App) DiscardWorkspaceDocument(doc, edit string) error {
 // the result (kapi.change-result/v1): how the workspace home decides a block a
 // rebase left. Every content operation names that one document.
 func (a *App) ApplyWorkspaceDocument(changeSet string) (string, error) {
+	a.actionUsed("resolve_conflict")
 	set, err := change.Decode(strings.NewReader(changeSet))
 	if err != nil {
 		if ce, ok := errors.AsType[*change.Error](err); ok && ce != nil {

@@ -137,6 +137,7 @@ import type {
   EmailChangeRequestResponse,
   EmailChangeConfirmResponse,
   GitHubAccount,
+  UsageData,
   AccountSecurity,
   PasskeyListResponse,
   PasskeyRegisterStartResponse,
@@ -279,6 +280,12 @@ export interface ApiAdapter {
   checkSlug(slug: string): Promise<SlugCheckResponse>;
   requestEmailChange(newEmail: string): Promise<EmailChangeRequestResponse>;
   confirmEmailChange(token: string): Promise<EmailChangeConfirmResponse>;
+  /** Stores the caller's answer about usage data. It counts at once for what the
+   * server sends. */
+  answerUsageData(allowed: boolean): Promise<UsageData>;
+  /** Records that this sign-in shows the question about usage data. `ask` is
+   * false when it may not: the question comes back in one later sign-in only. */
+  askUsageData(): Promise<{ ask: boolean }>;
   /** The caller's linked GitHub account. */
   getGitHubAccount(): Promise<GitHubAccount>;
   /**

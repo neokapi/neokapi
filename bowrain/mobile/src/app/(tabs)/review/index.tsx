@@ -29,7 +29,7 @@ import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { ContextEntryCard, LanguageCard } from "../../../components/home/HomeCards";
-import { EmptyState, SkeletonCards } from "../../../components/home/parts";
+import { EmptyState } from "../../../components/home/parts";
 import { PlanCard } from "../../../components/home/PlanCard";
 import { QueryState } from "../../../components/List";
 import { PartSwitch } from "../../../components/PartSwitch";
@@ -163,9 +163,7 @@ export default function ReviewInbox() {
 
   const read = useReadState(inbox);
   let empty = null;
-  if (read === "loading") {
-    empty = <SkeletonCards />;
-  } else if (read === "ready" && inbox.data === null) {
+  if (read === "ready" && inbox.data === null) {
     empty = (
       <EmptyState
         icon="server"
@@ -295,7 +293,7 @@ export default function ReviewInbox() {
           ListFooterComponent={contextFooter}
           refreshing={pull.refreshing}
           onRefresh={pull.onRefresh}
-          ListEmptyComponent={empty ?? <QueryState query={inbox} />}
+          ListEmptyComponent={empty ?? <QueryState query={inbox} shape="review-card" />}
         />
       ) : (
         <FlatList
@@ -309,7 +307,7 @@ export default function ReviewInbox() {
           ListHeaderComponent={contentHeader}
           refreshing={pull.refreshing}
           onRefresh={pull.onRefresh}
-          ListEmptyComponent={empty ?? <QueryState query={inbox} />}
+          ListEmptyComponent={empty ?? <QueryState query={inbox} shape="cards" />}
         />
       )}
     </View>

@@ -113,6 +113,9 @@ type App struct {
 	// mcpRecipePath retains the explicitly resolved recipe for MCP calls.
 	mcpRecipePath string
 
+	// mcpCalls counts the tool calls of a kapi mcp session (MCPToolCalls).
+	mcpCalls mcpToolCalls
+
 	// mcpStartDir is the directory `kapi mcp` was started in: with the roots
 	// a client declares, the only directories a call may reach (mcp_roots.go).
 	mcpStartDir string

@@ -179,7 +179,11 @@ export default function Touched() {
         }
         renderItem={({ item }) => <TouchedRow item={item} ws={ws} project={project} />}
         ListEmptyComponent={
-          <QueryState query={touched} empty={t("Nothing to list for this entry")} />
+          <QueryState
+            query={touched}
+            shape="text-cards"
+            empty={t("Nothing to list for this entry")}
+          />
         }
         ListFooterComponent={<MoreRows query={touched} />}
       />

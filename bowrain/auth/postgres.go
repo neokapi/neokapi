@@ -991,8 +991,7 @@ func (s *PostgresAuthStore) GetRoleTemplate(ctx context.Context, workspaceID, ro
 func (s *PostgresAuthStore) ListRoleTemplates(ctx context.Context, workspaceID string) ([]*platauth.RoleTemplate, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, name, display_name, description, permissions, is_builtin, position, created_at, updated_at
-		 FROM role_templates WHERE workspace_id = $1
-		 ORDER BY position, name`, workspaceID)
+		 FROM role_templates WHERE workspace_id = $1`, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list role templates: %w", err)
 	}
@@ -1006,6 +1005,7 @@ func (s *PostgresAuthStore) ListRoleTemplates(ctx context.Context, workspaceID s
 		}
 		result = append(result, rt)
 	}
+	platauth.SortRoleTemplates(result)
 	return result, rows.Err()
 }
 

@@ -56,6 +56,7 @@ type App struct {
 
 	app       *application.App
 	formatReg *registry.FormatRegistry
+	usage     usageData
 	toolReg   *registry.ToolRegistry
 	schemaReg *fmtschema.SchemaRegistry
 	pluginDir string
@@ -223,6 +224,7 @@ func NewApp() *App {
 	// for recording at construction time, so one built earlier would never
 	// report. Nothing in this constructor builds one.
 	app.aiActivityStop = aiprovider.AddRecorder(app.aiActivity.add)
+	formatReg.SetOnUse(app.formatUsed)
 
 	// Wire AI defaulting + credential resolution, exactly like the CLI: first
 	// fill the default provider/model (ai.provider/ai.model) for AI tools that
@@ -382,6 +384,7 @@ func (a *App) ServiceStartup(ctx context.Context, options application.ServiceOpt
 // ServiceShutdown is called by Wails v3 during application shutdown.
 func (a *App) ServiceShutdown() error {
 	a.logger.Println("service shutting down")
+	a.reportUsageAtClose()
 	a.stopWatching()
 	if a.wsWatcher != nil {
 		a.wsWatcher.Stop()
@@ -477,6 +480,7 @@ type TabInfo struct {
 // <folder>/kapi.yaml. The name is not stored in the YAML: the display name is
 // derived from the folder name. Users can override it later on the project page.
 func (a *App) NewProject(name, sourceLang string, targetLangs []string, savePath string) (*TabInfo, error) {
+	a.actionUsed("create_project")
 	if err := dataroot.CheckBuild(); err != nil {
 		return nil, err
 	}
@@ -736,6 +740,7 @@ func (a *App) UpdateProject(tabID string, proj *project.KapiProject) error {
 		return fmt.Errorf("tab %q not found", tabID)
 	}
 	recipeChanged := !sameRecipe(op.Project, proj)
+	a.languagesUsed(op.Project, proj)
 	if proj != nil {
 		// The recipe the frontend sends is the tab's own as edited, so a save
 		// writes it over the file the tab read.
@@ -898,12 +903,14 @@ type SavedProjectSnapshot struct {
 
 // SaveProject writes a project to its file path.
 func (a *App) SaveProject(tabID string) error {
+	a.actionUsed("save_project")
 	_, err := a.persistProject(tabID, nil, "", false)
 	return err
 }
 
 // SaveProjectAs writes a project to a new file path.
 func (a *App) SaveProjectAs(tabID, path string) error {
+	a.actionUsed("save_project")
 	if path == "" {
 		return errors.New("project destination is empty")
 	}
@@ -972,6 +979,7 @@ func (a *App) persistProject(tabID string, snapshot *project.KapiProject, path s
 		a.startWatcher(op)
 		a.emitEvent("project:recipe-written", map[string]any{"tabID": tabID, "path": path})
 	}
+	a.languagesUsed(previous, &recipe)
 	if !sameRecipe(previous, &recipe) {
 		a.emitEvent("project-recipe-changed", tabID)
 	}
@@ -1129,6 +1137,7 @@ func (a *App) GetFlow(tabID, name string) *flow.StepsSpec {
 
 // SaveFlow saves or updates a flow in a project tab.
 func (a *App) SaveFlow(tabID, name string, spec *flow.StepsSpec) error {
+	a.actionUsed("edit_flow")
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -1145,6 +1154,7 @@ func (a *App) SaveFlow(tabID, name string, spec *flow.StepsSpec) error {
 
 // DeleteFlow removes a flow from a project tab.
 func (a *App) DeleteFlow(tabID, name string) error {
+	a.actionUsed("delete_flow")
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -1612,6 +1622,7 @@ func (a *App) GetPresetDetails(name string) map[string]any {
 // ApplyPreset applies a framework preset to a project tab,
 // setting content mappings, exclude patterns, and format presets.
 func (a *App) ApplyPreset(tabID, presetName string) (*project.KapiProject, error) {
+	a.actionUsed("apply_preset")
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -1703,6 +1714,7 @@ func (a *App) ListFormatPresets(format string) []FormatPresetInfo {
 
 // SaveFormatPreset saves a user format preset to ~/.config/kapi/format-presets/{format}/{name}.json.
 func (a *App) SaveFormatPreset(formatName, presetName string, config map[string]any) error {
+	a.actionUsed("save_format_preset")
 	if formatName == "" || presetName == "" {
 		return errors.New("format name and preset name are required")
 	}
@@ -1720,6 +1732,7 @@ func (a *App) SaveFormatPreset(formatName, presetName string, config map[string]
 
 // DeleteFormatPreset deletes a user format preset.
 func (a *App) DeleteFormatPreset(formatName, presetName string) error {
+	a.actionUsed("delete_format_preset")
 	if formatName == "" || presetName == "" {
 		return errors.New("format name and preset name are required")
 	}
@@ -1836,6 +1849,7 @@ type FormatPartInfo struct {
 
 // RunFormatReader runs a format reader on a file and returns the parts.
 func (a *App) RunFormatReader(formatName string, filePath string, config map[string]any) ([]FormatPartInfo, error) {
+	a.actionUsed("try_format")
 	if formatName == "" {
 		return nil, errors.New("format name is required")
 	}

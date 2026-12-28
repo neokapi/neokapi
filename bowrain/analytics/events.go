@@ -4,17 +4,18 @@ import "time"
 
 // Server-side event taxonomy (roadmap epic 018, workstreams A/D).
 //
-// Event names are snake_case domain_action. Every event captured through
-// PostHogClient.CaptureEvent automatically carries the mandatory taxonomy
-// properties (surface: "server", app_version) and, when a workspace_id
-// property is present, the PostHog "workspace" group association.
+// Event names are snake_case domain_action. What a person did goes through
+// PostHogClient.CapturePersonEvent, which sends it only when that person said
+// yes to usage data, and an event that belongs to no person goes through
+// CaptureEvent. Both add the mandatory taxonomy properties (surface: "server",
+// app_version) and, when a workspace_id property is present, the PostHog
+// "workspace" group association.
 //
 // The event taxonomy is documented outside this repository; what stays enforced
 // here is the shape: events_test.go fails a name that is not snake_case
 // domain_action. Events never carry content, file paths, or source text.
 const (
 	// Identity and workspace lifecycle.
-	EventUserSignup       = "user_signup"
 	EventUserLogin        = "user_login"
 	EventWorkspaceCreated = "workspace_created"
 	EventProjectCreated   = "project_created"
@@ -83,13 +84,6 @@ const (
 	PropWorkspaceID = "workspace_id"
 	// PropProjectID scopes an event to a project.
 	PropProjectID = "project_id"
-	// PropAcquisitionSource names the channel an account arrived through — the
-	// campaign the landing stamped, or the site that referred the visitor. It
-	// rides user_signup only: where an account came from is knowable once, and
-	// repeating it on every login would let the last visit overwrite the first.
-	// Absent when the visitor arrived with nothing to say, and on the signup
-	// flows with no browser to carry it (device code, desktop).
-	PropAcquisitionSource = "acquisition_source"
 
 	// SurfaceServer is the surface value for all bowrain-server events.
 	SurfaceServer = "server"

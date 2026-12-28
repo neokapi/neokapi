@@ -162,7 +162,7 @@ export default function CoordinatesScreen() {
     return (
       <View className="bg-background flex-1">
         <Stack.Screen options={{ title: t("Your content in context") }} />
-        <QueryState query={map} size="screen" />
+        <QueryState query={map} shape="map" size="screen" />
       </View>
     );
   }

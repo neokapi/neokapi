@@ -5,7 +5,9 @@ const posthog = {
   init: vi.fn(),
   capture: vi.fn(),
   register: vi.fn(),
-  has_opted_out_capturing: vi.fn(() => false),
+  identify: vi.fn(),
+  group: vi.fn(),
+  set_config: vi.fn(),
 };
 vi.mock("posthog-js", () => ({ default: posthog }));
 
@@ -13,14 +15,15 @@ describe("Bowrain Desktop analytics", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
     localStorage.clear();
   });
 
   it("captures explicit events only, whatever the analytics project is set to", async () => {
     vi.stubEnv("VITE_POSTHOG_KEY", "phc_test");
-    const { initAnalytics } = await import("./analytics");
-    initAnalytics();
+    const { startUsageData } = await import("./analytics");
+    startUsageData("u-1");
     expect(posthog.init).toHaveBeenCalledWith(
       "phc_test",
       expect.objectContaining({
@@ -32,14 +35,27 @@ describe("Bowrain Desktop analytics", () => {
         capture_exceptions: false,
       }),
     );
+    expect(posthog.identify).toHaveBeenCalledWith("u-1");
   });
 
   it("does nothing in a build without a key", async () => {
     vi.stubEnv("VITE_POSTHOG_KEY", "");
-    const { initAnalytics, captureEvent } = await import("./analytics");
-    initAnalytics();
+    const { startUsageData, captureEvent, usageDataAvailable } = await import("./analytics");
+    startUsageData("u-1");
     captureEvent("app_opened");
+    expect(usageDataAvailable()).toBe(false);
     expect(posthog.init).not.toHaveBeenCalled();
     expect(posthog.capture).not.toHaveBeenCalled();
+  });
+
+  it("does nothing on a machine with Do Not Track, also after a yes", async () => {
+    vi.stubEnv("VITE_POSTHOG_KEY", "phc_test");
+    vi.stubGlobal("doNotTrack", "1");
+    localStorage.setItem("ph_phc_test_posthog", "{}");
+    const { startUsageData, usageDataAvailable } = await import("./analytics");
+    startUsageData("u-1");
+    expect(usageDataAvailable()).toBe(false);
+    expect(posthog.init).not.toHaveBeenCalled();
+    expect(localStorage).toHaveLength(0);
   });
 });

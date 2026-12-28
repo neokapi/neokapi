@@ -105,7 +105,7 @@ func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, 
 	def := run.Definition
 	nodes, err := s.storeFlowToolNodes(def)
 	if err != nil {
-		s.trackDefinitionRun(run, 0, time.Since(start), "failed")
+		s.trackDefinitionRun(ctx, run, 0, time.Since(start), "failed")
 		return res, err
 	}
 
@@ -166,13 +166,13 @@ func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, 
 
 		release, err := s.AcquireCapacity(ctx, storedBlocksWeight(blocks))
 		if err != nil {
-			s.trackDefinitionRun(run, res.Blocks, time.Since(start), "failed")
+			s.trackDefinitionRun(ctx, run, res.Blocks, time.Since(start), "failed")
 			return res, err
 		}
 		written, denied, kept, err := s.runItemPasses(ctx, def, nodes, aiRun, proj, stream, blocks, current, locales, run.Judge)
 		release()
 		if err != nil {
-			s.trackDefinitionRun(run, res.Blocks, time.Since(start), "failed")
+			s.trackDefinitionRun(ctx, run, res.Blocks, time.Since(start), "failed")
 			return res, fmt.Errorf("item %q: %w", item, err)
 		}
 		res.Items++
@@ -182,7 +182,7 @@ func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, 
 		res.Kept += kept
 	}
 
-	s.trackDefinitionRun(run, res.Blocks, time.Since(start), "completed")
+	s.trackDefinitionRun(ctx, run, res.Blocks, time.Since(start), "completed")
 	return res, nil
 }
 
@@ -503,10 +503,9 @@ func flowInAnalytics(id string) string {
 }
 
 // trackDefinitionRun captures flow_run_completed for a store-backed run
-// (fire-and-forget, nil-safe; never carries content). The actor is the
-// distinct id when one is known, otherwise the project as for every other
-// server-started flow.
-func (s *FlowService) trackDefinitionRun(run FlowRun, blocks int, d time.Duration, outcome string) {
+// (fire-and-forget, nil-safe; never carries content). A run that a person
+// started is an event of theirs, and any other one belongs to the project.
+func (s *FlowService) trackDefinitionRun(ctx context.Context, run FlowRun, blocks int, d time.Duration, outcome string) {
 	if s.tracker == nil {
 		return
 	}
@@ -518,9 +517,9 @@ func (s *FlowService) trackDefinitionRun(run FlowRun, blocks int, d time.Duratio
 	if run.Source != "" {
 		props["source"] = run.Source
 	}
-	distinct := run.Actor
-	if distinct == "" {
-		distinct = run.ProjectID
+	if run.Actor == "" {
+		s.tracker.CaptureEvent(run.ProjectID, analytics.EventFlowRunCompleted, props)
+		return
 	}
-	track(s.tracker, distinct, analytics.EventFlowRunCompleted, props)
+	track(ctx, s.tracker, run.Actor, analytics.EventFlowRunCompleted, props)
 }

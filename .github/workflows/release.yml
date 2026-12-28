@@ -40,6 +40,10 @@ permissions:
 env:
   # The same Go flags as a make-driven local build; see scripts/lib/goflags.mk.
   GOFLAGS: -trimpath
+  # The public write-only key of the PostHog project that gets the usage data of
+  # kapi and Kapi Desktop. A program with the key sends usage data only after a
+  # person says yes (host/telemetry); one without it never does.
+  TELEMETRY_KEY: phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD
 
 jobs:
   # Resolve the release version + tag once, for both trigger modes:
@@ -183,7 +187,7 @@ jobs:
         run: |
           VERSION="${REF_NAME#v}"
           echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "LDFLAGS=-s -w -X github.com/neokapi/neokapi/core/version.Version=${VERSION} -X github.com/neokapi/neokapi/core/version.Commit=${GH_SHA::7} -X github.com/neokapi/neokapi/core/version.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "LDFLAGS=-s -w -X github.com/neokapi/neokapi/core/version.Version=${VERSION} -X github.com/neokapi/neokapi/core/version.Commit=${GH_SHA::7} -X github.com/neokapi/neokapi/core/version.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X github.com/neokapi/neokapi/host/telemetry.apiKey=${TELEMETRY_KEY}" >> "$GITHUB_OUTPUT"
 
       - name: Create //go:embed placeholders
         shell: bash
@@ -311,6 +315,13 @@ jobs:
           go run ./core/i18n/gen/catalogs
           mkdir -p out
           ( cd kapi && go build -tags fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o ../out/kapi.exe ./cmd/kapi )
+
+      - name: Check that kapi has the telemetry key
+        shell: bash
+        run: |
+          bin=out/kapi
+          [ "$RUNNER_OS" != Windows ] || bin=out/kapi.exe
+          bash scripts/check-telemetry-key.sh "$bin" "$TELEMETRY_KEY"
 
       # The license texts of the libraries this binary is built from, which every
       # download carries. The script reads the binary back and fails when one of
@@ -948,7 +959,7 @@ jobs:
             echo "VERSION=${REF_NAME#v}"
             echo "COMMIT=${GH_SHA::7}"
             echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            echo "LDFLAGS=-w -s -X github.com/neokapi/neokapi/core/version.Version=${REF_NAME#v} -X github.com/neokapi/neokapi/core/version.Commit=${GH_SHA::7} -X github.com/neokapi/neokapi/core/version.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "LDFLAGS=-w -s -X github.com/neokapi/neokapi/core/version.Version=${REF_NAME#v} -X github.com/neokapi/neokapi/core/version.Commit=${GH_SHA::7} -X github.com/neokapi/neokapi/core/version.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ) -X github.com/neokapi/neokapi/host/telemetry.apiKey=${TELEMETRY_KEY}"
           } >> "$GITHUB_OUTPUT"
 
       # macOS and Linux build ICU from source with the trimmed data set
@@ -1043,12 +1054,11 @@ jobs:
       - name: Build Kapi Desktop frontend
         working-directory: apps/kapi-desktop/frontend
         env:
-          # Public client-side key (same project as _build-web.yml). Keys this
-          # release build's opt-out desktop analytics (D1: default ON, first-run
-          # notice + settings toggle, DNT honored); dev/self-builds are keyless
-          # and silent.
-          VITE_POSTHOG_KEY: phc_9TMOqaMSUH5wE6xPTeTKjYBBJWVRdzOlUMahZAr7twD
-          VITE_POSTHOG_HOST: https://eu.i.posthog.com
+          # For posthog-js in the window, which the app does not start. Events
+          # go through the Go backend. The host is an address of ours that passes
+          # events on to PostHog in the EU.
+          VITE_POSTHOG_KEY: ${{ env.TELEMETRY_KEY }}
+          VITE_POSTHOG_HOST: https://relay.bowrain.cloud
         run: vp run build:dev
 
       # The bundle that ships. A chunk that fails to load turns every backend
@@ -1144,6 +1154,13 @@ jobs:
           GOOS=darwin GOARCH=arm64 go build -tags production,fts5 -trimpath -buildvcs=false -ldflags="${BUILD_LDFLAGS}" -o bin/Kapi 2>&1 | tee build.log
           # Every object records the macOS minimum the app declares.
           ../../scripts/check-macho-minimum.sh --log build.log bin/Kapi "$HOME"/icu-static/lib/libicu*.a
+
+      - name: Check that Kapi Desktop has the telemetry key
+        shell: bash
+        run: |
+          app=apps/kapi-desktop/bin/Kapi
+          [ "$RUNNER_OS" != Windows ] || app="$app.exe"
+          bash scripts/check-telemetry-key.sh "$app" "$TELEMETRY_KEY"
 
       # The app is embedded and built: a library in it that the file leaves out
       # fails the release.

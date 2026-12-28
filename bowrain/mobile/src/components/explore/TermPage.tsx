@@ -94,9 +94,7 @@ function BreaksTheTerm({
     <View className="gap-2.5 py-3" testID="explore-shelf-breaks">
       <SectionHeader title="Breaks the term" count={uses.data ? breaks.length : undefined} />
       {!uses.data ? (
-        <View className="px-5">
-          <QueryState query={uses} size="inline" />
-        </View>
+        <QueryState query={uses} shape="shelf" size="section" />
       ) : breaks.length === 0 ? (
         <Text className="text-muted-foreground px-5 text-base">
           No use reaches for a discouraged spelling

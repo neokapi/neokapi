@@ -37,7 +37,7 @@ import {
   clearIntendedPlan,
   type IntendedPlan,
 } from "./intended-plan";
-import { stashAcquisitionSource } from "./acquisition";
+import { followUsageAnswer } from "../usage-data";
 import { documentsSearch } from "./workspace/documents-address";
 import { feedSearch } from "./workspace/feed-address";
 import { changeAddress, reviewSearch } from "./workspace/review-address";
@@ -75,16 +75,12 @@ export interface RouterContext {
   queryClient: QueryClient;
   api: ApiAdapter;
   /**
-   * The host's analytics seam, reached from `beforeLoad` so the signed-in user
-   * is announced the moment the bootstrap says there is one — ahead of the
-   * `$pageview` that same route resolution goes on to fire. Components reach
-   * analytics through `useAnalytics()` instead; a route needs the seam directly
-   * only because it runs before anything mounts. Optional: a shell that wires
-   * no analytics (desktop) leaves it undefined.
-   *
-   * On the web host `identify` is also what starts analytics at all, so no
-   * route may reach for `capture` on a path where the visitor has no session —
-   * there is nothing running to capture into, by design (#1940).
+   * The host's analytics seam, reached from `beforeLoad` so usage data follows
+   * the person's answer (`followUsageAnswer`) before the route resolution fires
+   * its `$pageview`. Components reach analytics through `useAnalytics()`
+   * instead; a route needs the seam directly only because it runs before
+   * anything mounts. Without a session, or before a yes, nothing runs, and a
+   * `capture` is dropped.
    */
   analytics?: PlatformAdapter["analytics"];
 }
@@ -133,12 +129,6 @@ const indexRoute = createRoute({
     // does not have to wait for the bootstrap at all.
     if (search.plan) stashIntendedPlan({ plan: search.plan });
 
-    // The campaign or referrer this visit arrived with, stashed for the same
-    // round-trip and for the same reason: the visitor who needs it is the one
-    // with no session, and every line after an await is unreachable on that
-    // path. It depends on the current URL alone.
-    stashAcquisitionSource();
-
     // Fire all three bootstrap fetches at once — config only decides how the
     // OTHER two are consumed, so waiting for it before starting them just
     // serializes the waterfall. In standalone mode the user/workspaces
@@ -172,20 +162,16 @@ const indexRoute = createRoute({
 
     if (!user) {
       // A visitor with no session leaves for the identity provider unmeasured
-      // and unmarked. Analytics do not exist yet on this path — starting them
-      // to record the hop would write a year-long identifier on the domain the
-      // landing and documentation sites publish as cookieless, for someone who
-      // has not signed in (#1940).
+      // and unmarked, and nothing of an earlier session stays behind.
+      followUsageAnswer(analytics, null);
       window.location.href = "/api/v1/auth/login";
       await new Promise(() => {}); // Prevent render while redirecting
       throw new Error("unreachable");
     }
 
-    // A session exists — the first point at which it does. Announcing the user
-    // here is what starts analytics on the web host, and it happens before this
-    // resolution fires its own `$pageview`, so the opening event of the session
-    // is not the one spent starting up.
-    analytics?.identify?.({ id: user.id });
+    // A session exists, with the person's answer about usage data. After a yes
+    // this starts it before the resolution fires its own `$pageview`.
+    followUsageAnswer(analytics, user);
 
     const workspaces = await workspacesPromise;
 
@@ -373,6 +359,7 @@ const workspaceRoute = createRoute({
       const [fetchedUser, fetchedWorkspaces] = await Promise.all([userPromise, workspacesPromise]);
 
       if (!fetchedUser) {
+        followUsageAnswer(analytics, null);
         // A link into a workspace (an Explore page someone shared) opens again
         // after sign-in.
         signIn();
@@ -386,11 +373,9 @@ const workspaceRoute = createRoute({
         throw redirect({ to: "/welcome", search: { return_to: undefined }, replace: true });
       }
 
-      // The session is established. On the web host this is what starts
-      // analytics; a direct hit on a workspace URL reaches here without ever
-      // passing through the index route, so the announcement has to live on
-      // both entries.
-      analytics?.identify?.({ id: fetchedUser.id });
+      // A direct hit on a workspace URL reaches here without ever passing
+      // through the index route, so both entries follow the person's answer.
+      followUsageAnswer(analytics, fetchedUser);
 
       user = fetchedUser;
       workspaces = fetchedWorkspaces;

@@ -15,8 +15,9 @@ import { projectKey, summarize, useInboxCounts, useReviewHome } from "../../lib/
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { RecentProject } from "../../lib/recentProject";
 import { LanguageCard } from "../home/HomeCards";
-import { CountsNotice, EmptyState, SkeletonCards } from "../home/parts";
+import { CountsNotice, EmptyState } from "../home/parts";
 import { QueryState } from "../List";
+import { Skeleton } from "../Skeleton";
 import { combineReads, useReadState } from "../../lib/readState";
 
 export function LanguageList({
@@ -94,7 +95,7 @@ export function LanguageList({
       ListHeaderComponent={header}
       ListEmptyComponent={
         !settled ? (
-          <SkeletonCards testID="languages-loading" />
+          <Skeleton shape="cards" />
         ) : read === "ready" ? (
           <EmptyState
             icon={mayReview ? "language-outline" : "lock-closed-outline"}
@@ -105,7 +106,7 @@ export function LanguageList({
             }
           />
         ) : (
-          <QueryState query={permsRead === "ready" ? projects : perms} />
+          <QueryState query={permsRead === "ready" ? projects : perms} shape="cards" />
         )
       }
       ListFooterComponent={

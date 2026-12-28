@@ -283,7 +283,7 @@ function DetailsBody({
       ) : null}
 
       {read !== "ready" ? (
-        <QueryState query={ctx} size="inline" />
+        <QueryState query={ctx} shape="lines" size="inline" />
       ) : (
         <>
           {before.length + after.length > 0 ? (

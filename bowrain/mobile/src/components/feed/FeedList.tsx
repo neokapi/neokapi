@@ -109,6 +109,7 @@ export function FeedList({
       ListEmptyComponent={
         <QueryState
           query={feed}
+          shape="feed"
           empty={
             empty ??
             t(

@@ -1156,27 +1156,31 @@ func matchGlobPath(pattern, path string) bool {
 	return matchParts(patParts, pathParts)
 }
 
+// matchParts matches the segments of a path against those of a pattern. After a
+// segment that does not match, it continues from the last `**` with one more
+// segment in it, so the time it takes grows with the length of the two and not
+// with the number of `**` in the pattern.
 func matchParts(pat, path []string) bool {
-	if len(pat) == 0 {
-		return len(path) == 0
-	}
-	if pat[0] == "**" {
-		// ** matches zero or more segments
-		// Try matching remaining pattern against every suffix of path
-		for i := 0; i <= len(path); i++ {
-			if matchParts(pat[1:], path[i:]) {
-				return true
-			}
+	p, star, from := 0, -1, 0
+	for s := 0; s < len(path); {
+		switch {
+		case p < len(pat) && pat[p] == "**":
+			star, from = p, s
+			p++
+		case p < len(pat) && (pat[p] == "*" || pat[p] == path[s]):
+			p++
+			s++
+		case star >= 0:
+			from++
+			p, s = star+1, from
+		default:
+			return false
 		}
-		return false
 	}
-	if len(path) == 0 {
-		return false
+	for p < len(pat) && pat[p] == "**" {
+		p++
 	}
-	if pat[0] == "*" || pat[0] == path[0] {
-		return matchParts(pat[1:], path[1:])
-	}
-	return false
+	return p == len(pat)
 }
 
 func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *model.Part) bool {

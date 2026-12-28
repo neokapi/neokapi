@@ -34,6 +34,9 @@ COPY bins/${TARGETARCH}/LICENSE bins/${TARGETARCH}/NOTICE bins/${TARGETARCH}/THI
 # (host/pluginhost/discover.go scans /usr/share/kapi/plugins), so
 # server-connected projects need zero install steps.
 COPY plugins/${TARGETARCH}/bowrain/ /usr/share/kapi/plugins/bowrain/
+# No usage data: a container keeps no answer, so an interactive one would show
+# the question at every run (web/docs/reference/telemetry.md).
+ENV KAPI_TELEMETRY=0
 # No ENTRYPOINT, by design: CI executors (GitLab docker executor, GitHub
 # job containers) run job scripts through a shell, and an ENTRYPOINT ["kapi"]
 # turns that into `kapi sh -c …` → "unknown command sh". This is a CI-first

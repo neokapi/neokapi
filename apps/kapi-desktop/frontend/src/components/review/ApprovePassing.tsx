@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
+import { captureAction } from "../../analytics";
 import { api } from "../../hooks/useApi";
 import { rowRef } from "../../lib/reviewQueue";
 import type { ReviewItem, ReviewUnitDetail } from "../../types/api";
@@ -73,6 +74,7 @@ export function ApprovePassing({
       }
       showError(t("The approvals stopped at {key}", { key: item.key }), new Error(why));
     };
+    captureAction("approve_all_passing");
     setDone(0);
     stopped.current = false;
     try {

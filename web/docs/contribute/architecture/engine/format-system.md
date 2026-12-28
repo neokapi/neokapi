@@ -181,6 +181,14 @@ Any other token is an engine: the reference then means that engine's format for
 the same extensions (`FormatRegistry.EngineFormat`). The registry resolves the
 reference to the appropriate factory.
 
+The registry reports which formats are in use (`FormatRegistry.SetOnUse`). A
+format counts as read when a caller gets a reader for it, and as written when a
+writer gets its output (`format.OutputObservable`). A writer that embeds
+`BaseFormatWriter` reports its output with no code of its own. The formats inside
+a container count too. A caller that needs only the metadata of a reader uses
+`InspectReader`, which is not reported. The programs count formats this way for
+[usage data](../../../reference/telemetry.md).
+
 ### Format detection {#format-detection}
 
 `Detect(path, DetectOptions)` resolves the format for a path.

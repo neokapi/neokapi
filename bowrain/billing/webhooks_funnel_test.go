@@ -1,6 +1,7 @@
 package billing
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -26,6 +27,12 @@ func (f *funnelTracker) CaptureEvent(distinctID, event string, properties map[st
 		event      string
 		props      map[string]any
 	}{distinctID, event, properties})
+}
+
+// CapturePersonEvent is recorded under its own name, so that a payment event
+// attributed to a person fails the tests that look for it.
+func (f *funnelTracker) CapturePersonEvent(_ context.Context, personID, event string, properties map[string]any) {
+	f.CaptureEvent(personID, "person:"+event, properties)
 }
 
 func (f *funnelTracker) names() []string {

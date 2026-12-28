@@ -13,8 +13,7 @@ import (
 )
 
 // CommandReport describes one completed top-level command execution: what
-// ran, how it ended, and how long it took. It carries no arguments, flag
-// values, or paths.
+// ran, how it ended, and how long it took.
 type CommandReport struct {
 	// Root is the command Run executed; Executed is the subcommand that
 	// actually ran (nil when execution failed before command resolution).
@@ -32,8 +31,8 @@ type CommandReport struct {
 var commandReporter func(CommandReport)
 
 // SetCommandReporter installs the reporter Run invokes after each top-level
-// command completes. kapi/cmd/kapi wires the opt-out telemetry reporter
-// here; binaries that don't call it get no reporting at all.
+// command completes. kapi/cmd/kapi wires the telemetry reporter here; binaries
+// that don't call it get no reporting at all.
 func SetCommandReporter(fn func(CommandReport)) {
 	commandReporter = fn
 }

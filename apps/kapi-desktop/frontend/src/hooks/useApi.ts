@@ -626,15 +626,17 @@ export const api = {
       ui_language?: string;
       samples_dismissed?: boolean;
       start_here_dismissed?: boolean;
-      telemetry_disabled?: boolean;
-      telemetry_notice_shown?: boolean;
-      machine_id?: string;
     }>("GetSettings"),
   saveSettings: (s: Record<string, unknown>) => call<void>("SaveSettings", s),
-  // Telemetry is shared with the kapi CLI: these write the same config store
-  // `kapi telemetry on|off` writes, not settings.json.
+  // Usage data shares its answer with the kapi command line, in the kapi
+  // configuration file rather than in the app's settings.json.
+  /** Whether a yes would send anything, and whether there is one. */
+  getTelemetry: () => call<{ available: boolean; on: boolean }>("GetTelemetry"),
   setTelemetryEnabled: (enabled: boolean) => call<void>("SetTelemetryEnabled", enabled),
-  markTelemetryNoticeShown: () => call<void>("MarkTelemetryNoticeShown"),
+  /** Send what waits from earlier. Returns whether to show the question now. */
+  startTelemetry: () => call<boolean>("StartTelemetry"),
+  reportUsage: (event: string, fields: Record<string, string>) =>
+    call<void>("ReportUsage", event, fields),
   dismissSamples: () => call<void>("DismissSamples"),
   /** Hide the home's Start here steps; Settings brings them back. */
   dismissStartHere: () => call<void>("DismissStartHere"),

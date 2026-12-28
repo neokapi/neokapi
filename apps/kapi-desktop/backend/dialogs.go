@@ -187,6 +187,7 @@ func seedDirAndName(current string) (dir, name string) {
 // project it contains. A kapi project is a folder holding a kapi.yaml recipe,
 // so the user picks the folder rather than a branded file.
 func (a *App) OpenProjectDialog() (*TabInfo, error) {
+	a.actionUsed("open_project_folder")
 	if a.app == nil {
 		return nil, nil
 	}
@@ -211,6 +212,7 @@ func (a *App) OpenProjectDialog() (*TabInfo, error) {
 // kapi.yaml into the chosen folder. The recipe filename is fixed, so "save as"
 // relocates the project to a new folder and derives the project name from it.
 func (a *App) SaveProjectDialog(tabID string) (*TabInfo, error) {
+	a.actionUsed("save_project")
 	saved, err := a.saveProjectInFolder(tabID, nil)
 	if err != nil || saved == nil {
 		return nil, err
@@ -220,6 +222,7 @@ func (a *App) SaveProjectDialog(tabID string) (*TabInfo, error) {
 
 // SaveProjectSnapshot writes the submitted recipe. A canceled folder selection leaves the tab unchanged.
 func (a *App) SaveProjectSnapshot(tabID string, snapshot *project.KapiProject, saveAs bool) (*SavedProjectSnapshot, error) {
+	a.actionUsed("save_project")
 	if snapshot == nil {
 		return nil, errors.New("project snapshot is required")
 	}

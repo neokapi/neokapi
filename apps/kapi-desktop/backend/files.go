@@ -187,6 +187,7 @@ func (a *App) ListProjectFiles(tabID string) ([]ProjectFileInfo, error) {
 //     adds content pattern input/* → output/{lang}/*.
 //   - "empty": No-op, just keeps the empty project.
 func (a *App) ApplyTemplate(tabID, template string) error {
+	a.actionUsed("apply_template")
 	basePath := a.GetBasePath(tabID)
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -226,6 +227,7 @@ func (a *App) ApplyTemplate(tabID, template string) error {
 // If destDir is non-empty, places the file under that subdirectory (e.g. "input").
 // Returns the relative path of the copied file.
 func (a *App) CopyFileToProject(tabID, srcPath, destDir string) (string, error) {
+	a.actionUsed("add_file")
 	basePath := a.GetBasePath(tabID)
 	if basePath == "" {
 		return "", errors.New("project has no base path")

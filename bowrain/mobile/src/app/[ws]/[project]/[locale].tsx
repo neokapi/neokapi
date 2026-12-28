@@ -35,7 +35,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 import { SafeAreaView } from "../../../components/SafeArea";
 
-import { ActionBar } from "../../../components/ActionBar";
+import { ActionBar, ActionBarSpace } from "../../../components/ActionBar";
 import { ContextSheet, type InContextActions } from "../../../components/ContextSheet";
 import { InContextView } from "../../../components/InContextView";
 import { Pane } from "../../../components/Pane";
@@ -488,14 +488,16 @@ export default function DeckScreen() {
                     testID="deck-remaining"
                     className="text-foreground text-sm font-semibold"
                     accessibilityLabel={
-                      counts
-                        ? t(
-                            "{count, plural, one {1 card here, {total} waiting} other {{count, number} cards here, {total} waiting}}",
-                            { count: view.swipe.length, total: counts.total },
-                          )
-                        : t("{count, plural, one {1 card} other {{count, number} cards}}", {
-                            count: view.swipe.length,
-                          })
+                      read === "loading"
+                        ? undefined
+                        : counts
+                          ? t(
+                              "{count, plural, one {1 card here, {total} waiting} other {{count, number} cards here, {total} waiting}}",
+                              { count: view.swipe.length, total: counts.total },
+                            )
+                          : t("{count, plural, one {1 card} other {{count, number} cards}}", {
+                              count: view.swipe.length,
+                            })
                     }
                   >
                     {total > 0
@@ -552,7 +554,7 @@ export default function DeckScreen() {
 
               <View className="flex-1 px-5 pt-3 pb-6">
                 {read !== "ready" ? (
-                  <QueryState query={deck} size="screen" />
+                  <QueryState query={deck} shape="review-card" size="screen" />
                 ) : top ? (
                   <View className="flex-1">
                     {behind
@@ -629,6 +631,8 @@ export default function DeckScreen() {
                   else onAction(a);
                 }}
               />
+            ) : read === "loading" && mode === "cards" ? (
+              <ActionBarSpace />
             ) : null}
 
             <FixSheet

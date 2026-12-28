@@ -96,19 +96,41 @@ the amount, to protect against abuse. A
 [context scan](/server/context-scan#credits-and-quota) that somebody starts uses Bowrain's
 provider.
 
-## Analytics {#analytics}
+## Usage data {#analytics}
 
-The web app and the server can send usage events to PostHog, at its EU address by default.
+Bowrain sends usage data about you only after you say yes. It asks once after you sign in,
+and once more at a later sign-in if you don't answer. Until you say yes, and after a no,
+nothing about your use goes to PostHog, and your browser stores no identifier for it.
+
+Your answer belongs to your account. It counts in every browser, in the desktop app and on
+the server, and also for what you do in the phone app, with `kapi` or through an AI
+assistant. Change it in **User Settings**, under **Usage data**. After a no, Bowrain stops
+sending at once and removes what it stored in your browser. Another browser or the desktop
+app that is open at that moment follows when you load a page or start the app again.
+
+After a yes, Bowrain sends usage data to PostHog. On bowrain.cloud, the web app and the
+desktop app send it to `relay.bowrain.cloud`, an address of ours that passes it on to PostHog
+in the EU. The server sends its events to PostHog in the EU directly. This is all that is sent:
 
 | Sent | Never sent |
 | --- | --- |
-| Which kind of page is opened and what kind of button is clicked | Your name and your email address |
+| Which kind of page you open, and what kind of button you click | Your name and your email address |
 | Events such as a new project, a run, a review decision, a change of plan | The name and the address of a workspace or a project |
-| An id of your account, of the workspace and of the project | Your content, and file names and paths |
+| An id of your account, of the workspace, of the project and of a text block | Your content, and file names and paths |
 | Languages, outcomes and counts | What you search for, or the text of what you click |
+| Your type of browser or app, the size of its window and your time zone | A recording of the screen |
 
-A server without an analytics key sends nothing. The documentation and the landing page use
-no cookies and respect the browser's Do Not Track setting.
+As with every web request, your IP address reaches PostHog. For bowrain.cloud, PostHog is set
+to discard it and stores none with a new event.
+
+The desktop app records no clicks. It also sends nothing on a computer with Do Not Track set.
+
+Two things don't depend on your answer. The server counts events that belong to a workspace
+and to no person, such as a payment that Stripe reports. Error reports go to Sentry, without
+your name, your email address or your content.
+
+A server without an analytics key sends no usage data and doesn't ask. The documentation and
+the landing page use no cookies and respect the browser's Do Not Track setting.
 
 ## Take your content out {#your-content-ownership-and-export}
 

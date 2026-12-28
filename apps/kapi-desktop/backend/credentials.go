@@ -46,6 +46,7 @@ func (a *App) ListProviders() []ProviderInfo {
 // are the shared host path, so the desktop cannot persist a provider the CLI
 // would refuse.
 func (a *App) SaveProvider(req ProviderSaveRequest) (*ProviderInfo, error) {
+	a.actionUsed("save_ai_provider")
 	if a.credentials == nil {
 		return nil, errors.New("credential store not initialized")
 	}
@@ -72,6 +73,7 @@ func (a *App) SaveProvider(req ProviderSaveRequest) (*ProviderInfo, error) {
 // (clearing the flag on the provider's other keys). Used when a provider has
 // more than one saved key so a run resolves deterministically.
 func (a *App) SetProviderDefault(id string) error {
+	a.actionUsed("select_ai_provider")
 	if a.credentials == nil {
 		return errors.New("credential store not initialized")
 	}
@@ -81,6 +83,7 @@ func (a *App) SetProviderDefault(id string) error {
 
 // DeleteProvider removes a provider config and its API key.
 func (a *App) DeleteProvider(id string) error {
+	a.actionUsed("delete_ai_provider")
 	if a.credentials == nil {
 		return errors.New("credential store not initialized")
 	}
@@ -93,6 +96,7 @@ func (a *App) DeleteProvider(id string) error {
 // exists; cloud providers still require a key in the keychain. The keyless
 // decision is the shared host path, so the desktop and the CLI agree.
 func (a *App) TestProvider(id string) (bool, error) {
+	a.actionUsed("test_ai_provider")
 	if a.credentials == nil {
 		return false, errors.New("credential store not initialized")
 	}

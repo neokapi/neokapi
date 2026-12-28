@@ -1627,6 +1627,11 @@ user_forge_accounts.forge text NOT NULL
 user_forge_accounts.linked_at timestamp with time zone NOT NULL DEFAULT now()
 user_forge_accounts.login text NOT NULL
 user_forge_accounts.user_id text NOT NULL
+user_usage_data.allowed boolean NULL
+user_usage_data.answered_at timestamp with time zone NULL
+user_usage_data.asked_session text NOT NULL DEFAULT ''::text
+user_usage_data.times_asked integer NOT NULL DEFAULT 0
+user_usage_data.user_id text NOT NULL
 users.avatar_url text NOT NULL DEFAULT ''::text
 users.created_at timestamp with time zone NOT NULL DEFAULT now()
 users.email text NOT NULL
@@ -2084,6 +2089,8 @@ unit_decisions unit_decisions_pkey PRIMARY KEY (project_id, stream, item_id, uni
 user_forge_accounts user_forge_accounts_forge_account_id_key UNIQUE (forge, account_id)
 user_forge_accounts user_forge_accounts_pkey PRIMARY KEY (user_id, forge)
 user_forge_accounts user_forge_accounts_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+user_usage_data user_usage_data_pkey PRIMARY KEY (user_id)
+user_usage_data user_usage_data_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 users users_email_key UNIQUE (email)
 users users_pkey PRIMARY KEY (id)
 version_blocks version_blocks_pkey PRIMARY KEY (version_id, block_id)
@@ -2588,6 +2595,7 @@ CREATE UNIQUE INDEX unclaimed_projects_pkey ON public.unclaimed_projects USING b
 CREATE UNIQUE INDEX unit_decisions_pkey ON public.unit_decisions USING btree (project_id, stream, item_id, unit, variant)
 CREATE UNIQUE INDEX user_forge_accounts_forge_account_id_key ON public.user_forge_accounts USING btree (forge, account_id)
 CREATE UNIQUE INDEX user_forge_accounts_pkey ON public.user_forge_accounts USING btree (user_id, forge)
+CREATE UNIQUE INDEX user_usage_data_pkey ON public.user_usage_data USING btree (user_id)
 CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)
 CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
 CREATE UNIQUE INDEX version_blocks_pkey ON public.version_blocks USING btree (version_id, block_id)

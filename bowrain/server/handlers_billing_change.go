@@ -354,9 +354,9 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 	if err != nil {
 		return refusedOr(c, http.StatusConflict, err)
 	}
-	if s.PostHogClient != nil && body.Kind == billing.PayPlan {
+	if body.Kind == billing.PayPlan {
 		userID, _ := c.Get("user_id").(string)
-		s.PostHogClient.CaptureEvent(userID, analytics.EventCheckoutStarted, map[string]any{
+		s.trackPersonEvent(ctx, userID, analytics.EventCheckoutStarted, map[string]any{
 			"workspace_id": wsID,
 			"plan":         string(req.Plan),
 			"seats":        req.Seats,

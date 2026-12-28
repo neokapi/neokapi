@@ -23,11 +23,11 @@ export VERSION     ?= $(shell git describe --tags --match 'v[0-9]*' --always --d
 export COMMIT      := $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 export BUILD_DATE  := $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 export VERSION_PKG := github.com/neokapi/neokapi/core/version
-# Opt-out CLI telemetry (epic 018, workstream G): release builds bake the
-# PostHog project key (and optionally a first-party endpoint) into
-# host/telemetry via ldflags. Both are OPTIONAL — unset, dev and self-built
-# binaries carry no key and emit nothing. Set KAPI_POSTHOG_KEY (and, for a
-# proxy host, KAPI_POSTHOG_ENDPOINT) in the release environment to enable.
+# Usage data, sent only after a person says yes: a build with a PostHog project
+# key can send it, and a build without one never does. release.yml sets the key
+# in its own ldflags. For a make build, set KAPI_POSTHOG_KEY, and
+# KAPI_POSTHOG_ENDPOINT for another address than telemetry.DefaultEndpoint, such
+# as a local server in a test.
 export TELEMETRY_PKG := github.com/neokapi/neokapi/host/telemetry
 LDFLAGS_X := -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).BuildDate=$(BUILD_DATE)
 ifneq ($(strip $(KAPI_POSTHOG_KEY)),)
@@ -1642,6 +1642,8 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/ReviewRuns.tsx" \
 	--src "src/components/RuleExamples.tsx" \
 	--src "src/components/RunEditor.tsx" \
+	--src "src/components/Skeleton.tsx" \
+	--src "src/components/Spinner.tsx" \
 	--src "src/components/SplitLayout.tsx" \
 	--src "src/components/SwipeCard.tsx" \
 	--src "src/components/RunText.tsx" \
@@ -1821,6 +1823,7 @@ L10N_MAIL_RENDER_SPEC_SH := ':(glob)bowrain/mailer/templates/*.html'
 
 L10N_DERIVED := \
 	core/i18n/builtins/metadata.json \
+	host/telemetry/names.json \
 	host/i18n/commands.json \
 	core/i18n/catalogs/qps.json \
 	host/i18n/catalogs/qps.json \
@@ -1882,8 +1885,11 @@ bowrain-mobile-extract: i18n-react-build ## Extract the mobile app's moved scree
 kapi-i18n-generate: i18n-catalogs ## Regenerate core/i18n/builtins/metadata.json from the Go registries
 	go generate ./core/i18n/...
 
-kapi-cli-i18n-generate: i18n-catalogs ## Regenerate host/i18n/commands.json from the cobra command tree
+kapi-cli-i18n-generate: i18n-catalogs telemetry-names ## Regenerate host/i18n/commands.json from the cobra command tree
 	cd cli && go generate ./i18ngen/...
+
+telemetry-names: i18n-catalogs ## Regenerate host/telemetry/names.json, the names that usage data may contain
+	cd kapi && go generate ./usagenames
 
 l10n-extract: kapi-desktop-extract bowrain-app-extract bowrain-ctrl-extract emails-extract landing-extract bowrain-mobile-extract kapi-i18n-generate kapi-cli-i18n-generate ## Stage 1: every SOURCE catalog kapi.yaml declares (no target languages)
 	@echo "✓ source catalogs extracted — every collection kapi.yaml declares now has content"
@@ -3560,7 +3566,7 @@ help: ## Show this help
         kapi-desktop-bindings bowrain-desktop-bindings wails-bindings check-wails-bindings \
         check-kapi-desktop-bindings check-bowrain-desktop-bindings wails3-cli \
         bowrain-app-extract bowrain-ctrl-extract bowrain-mobile-extract \
-        kapi-i18n-generate kapi-cli-i18n-generate i18n-react-build i18n-catalogs \
+        kapi-i18n-generate kapi-cli-i18n-generate telemetry-names i18n-react-build i18n-catalogs \
         l10n l10n-build l10n-extract l10n-converge l10n-pseudo l10n-compile \
         l10n-verify l10n-derived-paths l10n-loop-owned-paths l10n-owned-paths l10n-loop-locale-paths \
         l10n-extract-globs check-app-wording check-docs-wording verb-sweep l10n-extract-warnings-check l10n-extract-warnings-baseline l10n-review-export \

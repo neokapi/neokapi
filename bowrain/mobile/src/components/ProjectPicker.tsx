@@ -57,7 +57,7 @@ function WorkspaceProjects({
     return (
       <Section header={workspace.name}>
         <View className="px-4 py-1">
-          <QueryState query={query} size="inline" />
+          <QueryState query={query} shape="lines" size="inline" />
         </View>
       </Section>
     );
@@ -95,7 +95,7 @@ function Projects({ onPicked }: { onPicked?: () => void }) {
       queryFn: ({ signal }) => client.with({ signal }).projects(w.slug),
     })),
   });
-  if (!workspaces.data) return <QueryState query={workspaces} />;
+  if (!workspaces.data) return <QueryState query={workspaces} shape="sections" />;
   return workspaces.data.map((w, i) => {
     const query = projects[i];
     return query ? (

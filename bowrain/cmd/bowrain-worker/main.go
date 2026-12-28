@@ -380,7 +380,14 @@ func runWorker(dbURL string) error {
 	// rejection of the provisioning placeholder: a token that reads as
 	// configured builds a client whose every enqueue is dropped in silence.
 	if phKey := os.Getenv("POSTHOG_API_KEY"); analytics.IsProjectAPIKey(phKey) {
-		phClient, err := analytics.NewPostHogClient(phKey, os.Getenv("POSTHOG_HOST"))
+		// The worker sends what a person did only when that person said yes, as
+		// the server does. Without the auth store it reads no answer and sends
+		// no such event.
+		var consent analytics.Consent
+		if authStore != nil {
+			consent = auth.UsageDataConsent(authStore)
+		}
+		phClient, err := analytics.NewPostHogClient(phKey, os.Getenv("POSTHOG_HOST"), consent)
 		if err != nil {
 			slog.Warn("failed to init PostHog client, analytics disabled", "error", err)
 		} else {

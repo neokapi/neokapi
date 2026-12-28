@@ -15,6 +15,10 @@ defaults:
     - ja
     - nb
     - ar
+  # A translated file is written only when its language is ready to ship. Until
+  # then, what the content memory fills in stays a draft in the workspace, and
+  # the committed files hold translated text alone.
+  materialize: on-converge
   # The house voice. Bound here as well as on the profile below, so the default
   # point is governed too rather than falling through to nothing. The terms and
   # the content memory need no binding: the import reads them into the

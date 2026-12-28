@@ -15,7 +15,7 @@ import (
 // binary version: a plain upgrade should not prompt when the sample itself did
 // not change.
 var Revision = map[string]int{
-	"kapimart": 8, // r8: declared places and the Oslo youth campaign
+	"kapimart": 9, // r9: a translated file is written once its language is ready to ship
 }
 
 // CurrentRevision returns the embedded content revision for a sample (0 if the

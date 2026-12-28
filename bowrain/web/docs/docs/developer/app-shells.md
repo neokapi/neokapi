@@ -39,11 +39,13 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
 - Live updates over a same-origin event stream.
 - The **Open in Bowrain Desktop** banner on a project and on a document, which
   opens the same page in the desktop app through a `bowrain:` link.
-- Error reporting and product analytics for the hosted service. The shared app
-  passes on the id of an account and of a workspace, and no name or email
-  address (`bowrain/packages/app/src/platform.tsx`). An event contains the
-  pattern of a page in place of its address
-  (`bowrain/packages/app/src/page-pattern.ts`).
+- Error reporting and [usage data](/server/security-and-privacy#analytics) for
+  the hosted service. The shared app starts and stops usage data with the
+  account's answer; each shell supplies the client
+  (`bowrain/packages/app/src/usage-data.tsx`). The shared app passes on the id
+  of an account and of a workspace, and no name or email address
+  (`bowrain/packages/app/src/platform.tsx`). An event contains the pattern of a
+  page in place of its address (`bowrain/packages/app/src/page-pattern.ts`).
 
 ## What the desktop shell adds {#what-the-desktop-shell-adds}
 
@@ -67,8 +69,7 @@ the Bearer token from the OS keychain. Uploads behave as in the browser.
   with that prefix, and opens the same page in the app. The app opens it only on
   the server you are signed in to. For another server it shows a prompt first,
   and sends that server nothing until you confirm.
-- Native menus, the in-app updater, and a telemetry notice with an opt-out in
-  Settings.
+- Native menus and the in-app updater.
 - A flow that needs a browser origin, such as registering a passkey or paying
   for a plan, opens the same page of the web app in the browser.
 

@@ -390,7 +390,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 	// Track checkout started event.
 	if s.PostHogClient != nil {
 		userID, _ := c.Get("user_id").(string)
-		s.PostHogClient.CaptureEvent(userID, analytics.EventCheckoutStarted, map[string]any{
+		s.PostHogClient.CapturePersonEvent(c.Request().Context(), userID, analytics.EventCheckoutStarted, map[string]any{
 			"workspace_id": wsID,
 			"plan":         string(plan),
 			"seats":        seats,

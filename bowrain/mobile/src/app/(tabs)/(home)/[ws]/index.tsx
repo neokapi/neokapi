@@ -11,7 +11,8 @@ import { t } from "@neokapi/i18n-react/runtime";
 
 import { QueryState } from "../../../../components/List";
 import { ProjectCard } from "../../../../components/home/HomeCards";
-import { CountsNotice, EmptyState, SkeletonCards } from "../../../../components/home/parts";
+import { CountsNotice, EmptyState } from "../../../../components/home/parts";
+import { Skeleton } from "../../../../components/Skeleton";
 import { useAuth } from "../../../../lib/auth";
 import {
   anyWaiting,
@@ -115,11 +116,11 @@ function ProjectList({ ws }: { ws: string }) {
         onRefresh={pull.onRefresh}
         ListEmptyComponent={
           settling ? (
-            <SkeletonCards testID="projects-loading" />
+            <Skeleton shape="cards" />
           ) : read === "ready" ? (
             <EmptyState icon="folder-open-outline" title="This workspace has no projects." />
           ) : (
-            <QueryState query={projects} />
+            <QueryState query={projects} shape="cards" />
           )
         }
         ListFooterComponent={

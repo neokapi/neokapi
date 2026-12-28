@@ -173,7 +173,7 @@ export function DocumentList({
         read === "ready" ? (
           <EmptyState icon="document-text-outline" title={t("No documents yet")} />
         ) : (
-          <QueryState query={files} />
+          <QueryState query={files} shape="rows" />
         )
       }
       ListFooterComponent={<MoreRows query={files} />}

@@ -22,6 +22,8 @@ func (r *FormatRegistry) RegisterReader(name FormatID, factory FormatReaderFacto
 func (r *FormatRegistry) RegisterWriter(name FormatID, factory FormatWriterFactory)
 func (r *FormatRegistry) NewReader(name FormatID) (format.DataFormatReader, error)
 func (r *FormatRegistry) NewWriter(name FormatID) (format.DataFormatWriter, error)
+func (r *FormatRegistry) InspectReader(name FormatID) (format.DataFormatReader, error)
+func (r *FormatRegistry) SetOnUse(fn func(name FormatID, write bool))
 func (r *FormatRegistry) FormatInfos() []FormatInfo
 func (r *FormatRegistry) Detect(path string, opts DetectOptions) (FormatID, error)
 ```

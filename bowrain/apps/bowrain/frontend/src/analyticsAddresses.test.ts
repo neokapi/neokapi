@@ -33,8 +33,8 @@ it("sends no title and no address, of this page or of one before it", async () =
   window.history.replaceState(null, "", "/merger/one#/merger/p/one");
   document.title = "merger.md · Bowrain";
 
-  const { initAnalytics, captureEvent } = await import("./analytics");
-  initAnalytics();
+  const { startUsageData, captureEvent } = await import("./analytics");
+  startUsageData("u-1");
   captureEvent("$pageview", { path_pattern: "/$workspace/p/$projectId" });
   window.history.pushState(null, "", "/merger/two#/merger/p/two");
   captureEvent("$pageview", { path_pattern: "/$workspace" });

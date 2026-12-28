@@ -5,6 +5,7 @@ import type { ReviewInboxLanguage } from "@neokapi/bowrain-client";
 import { render, screen } from "@testing-library/react-native";
 
 import { ContextEntryCard, LanguageCard } from "../components/home/HomeCards";
+import { NO_WORDS } from "../components/Skeleton";
 
 const nb: ReviewInboxLanguage = {
   workspace: "acme",
@@ -29,6 +30,10 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 function atScale(fontScale: number) {
   mockScale.current = fontScale;
 }
+
+/** The empty text that gives a line its height while its words load. */
+const loadingLine = () =>
+  screen.getByText(NO_WORDS, { normalizer: (text) => text, includeHiddenElements: true });
 
 describe("rows at the largest text sizes", () => {
   it("keeps the context row to its lines at an ordinary size", async () => {
@@ -63,18 +68,19 @@ describe("rows at the largest text sizes", () => {
 
   it("gives the context row's detail the same lines while loading and once loaded", async () => {
     atScale(3.1);
-    const row = (detail: string) => (
+    const row = (detail?: string) => (
       <ContextEntryCard
         count={3}
         title="Context"
         detail={detail}
+        loading={detail === undefined}
         detailLines={1}
         onPress={() => {}}
       />
     );
     const loaded = "1 voice · 12 terms · 4 rules · 3 notes";
-    const view = await render(row("Loading"));
-    const before = screen.getByText("Loading").props;
+    const view = await render(row());
+    const before = loadingLine().props;
     await view.rerender(row(loaded));
     const after = screen.getByText(loaded).props;
     expect(after.numberOfLines).toBe(before.numberOfLines);
@@ -92,7 +98,7 @@ describe("rows at the largest text sizes", () => {
   it("gives a language card's status line the legend's two lines while loading", async () => {
     atScale(3.1);
     await render(<LanguageCard locale="nb" loading onPress={() => {}} />);
-    const loading = screen.getByText("Loading").props;
+    const loading = loadingLine().props;
     expect(loading.numberOfLines).toBe(2);
     expect(loading.style).toMatchObject({ minHeight: 2 * 16 * 3.1 });
   });

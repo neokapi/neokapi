@@ -88,6 +88,9 @@ Two flags add tools that are in no set, for debugging:
 			// the first request as well: a server that starts and reads
 			// nothing is still a session somebody may want to review.
 			server.AddReceivingMiddleware(a.MCPSessionMiddleware())
+			// How often each tool was called, for the usage data that kapi
+			// sends after a yes (cli/telemetry_cmd.go).
+			server.AddReceivingMiddleware(a.MCPCallsMiddleware())
 			// Every call reaches only the start directory and the roots the
 			// client declares (host/mcp_roots.go).
 			server.AddReceivingMiddleware(a.MCPRootsMiddleware())

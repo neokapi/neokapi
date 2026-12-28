@@ -63,6 +63,7 @@ func (a *App) DeeperLookModel(tabID string) (*DeeperLookModelDTO, error) {
 // what it proposes as suggestions. With no model connected it refuses with
 // host.ErrNoAIProvider, which the Overview answers by offering to connect one.
 func (a *App) DeeperLook(tabID string) (*DeeperLookDTO, error) {
+	a.actionUsed("deeper_look")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)

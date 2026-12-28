@@ -66,9 +66,7 @@ export default function PinSheet() {
         ) : null}
       </View>
       {read !== "ready" ? (
-        <View className="px-6">
-          <QueryState query={pinned} size="inline" />
-        </View>
+        <QueryState query={pinned} shape="grouped-rows" size="section" />
       ) : (pinned.data ?? []).length > 0 ? (
         <View className="bg-card mx-4 overflow-hidden rounded-2xl">
           {(pinned.data ?? []).map((c, i) => {

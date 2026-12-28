@@ -17,18 +17,33 @@ func setBuildInfo(t *testing.T, key, ep string) {
 	t.Cleanup(func() { Configure(prevKey, prevEndpoint) })
 }
 
-// clearLatticeEnv neutralizes every environment switch in the opt-out
-// lattice (the test runner itself often sets CI=true) and isolates the
-// config store in a temp dir.
+// clearLatticeEnv clears every environment variable that turns telemetry off
+// (the test runner itself often sets CI=true) and isolates the configuration in
+// a temporary folder. The configuration has no answer yet.
 func clearLatticeEnv(t *testing.T) *config.AppConfig {
 	t.Helper()
 	t.Setenv(EnvOptOut, "")
 	t.Setenv(EnvDoNotTrack, "")
 	t.Setenv(EnvCI, "")
 	t.Setenv("KAPI_TELEMETRY_ENABLED", "")
+	t.Setenv("KAPI_TELEMETRY_CONSENT", "")
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	return loadConfig(t)
+}
+
+// loadConfig reads the configuration file as a program does when it starts.
+func loadConfig(t *testing.T) *config.AppConfig {
+	t.Helper()
 	cfg := config.NewAppConfig()
 	require.NoError(t, cfg.Load())
+	return cfg
+}
+
+// answeredYes is clearLatticeEnv for a person who has said yes.
+func answeredYes(t *testing.T) *config.AppConfig {
+	t.Helper()
+	cfg := clearLatticeEnv(t)
+	require.NoError(t, SetConsent(cfg, true))
 	return cfg
 }

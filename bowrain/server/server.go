@@ -1108,7 +1108,7 @@ func NewServer(cfg Config) *Server {
 		if host == "" {
 			host = analytics.DefaultHost
 		}
-		phClient, err := analytics.NewPostHogClient(cfg.PostHogAPIKey, host)
+		phClient, err := analytics.NewPostHogClient(cfg.PostHogAPIKey, host, s.usageDataConsent)
 		if err != nil {
 			slog.Warn("failed to init PostHog client, analytics disabled", "error", err)
 		} else {
@@ -1429,6 +1429,9 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		authProtected.GET("/me/review", s.HandleReviewInbox)
 		authProtected.POST("/me/onboarding", s.HandleCompleteOnboarding)
 		authProtected.POST("/me/email", s.HandleRequestEmailChange)
+		// Whether the apps and the server may send how the caller uses Bowrain.
+		authProtected.PUT("/me/usage-data", s.HandleAnswerUsageData)
+		authProtected.POST("/me/usage-data/ask", s.HandleAskUsageData)
 		authProtected.GET("/me/github", s.HandleGetGitHubAccount)
 		authProtected.GET("/me/github/link-url", s.HandleGitHubLinkURL)
 		authProtected.POST("/me/github", s.HandleLinkGitHubAccount)

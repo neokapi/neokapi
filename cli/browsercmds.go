@@ -62,9 +62,9 @@ var browserGaps = map[string]browserGap{
 		reason: "the browser build grants execution trust to every project, since a project on a page cannot start a subprocess, so there is no record to list or change",
 	},
 	"telemetry": {
-		short:  "Show or change anonymous usage telemetry (status, on, off)",
+		short:  "Show or change whether kapi sends usage data (status, on, off)",
 		group:  "advanced",
-		reason: "the browser build never collects or reports telemetry, so there is nothing to configure",
+		reason: "the browser build sends no usage data, so there is nothing to change",
 	},
 	"update": {
 		short:  "Update kapi to the latest release",

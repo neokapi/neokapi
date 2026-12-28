@@ -4396,16 +4396,16 @@
         },
         "telemetry": {
           "example": "  kapi telemetry status\n  kapi telemetry off",
-          "long": "The released kapi has no telemetry key and sends nothing. The same is true of a\nkapi that you compile yourself, unless you build it with a key.\n\nA build with a key collects anonymous usage telemetry to guide development: the\nname of the built-in command that ran, a coarse duration bucket, the exit class,\nthe kapi version, and the operating system and architecture, keyed by a random\nanonymous ID. It never collects arguments, flag values, file paths, file\ncontents, or project names.\n\nTelemetry is disabled by any of: 'kapi telemetry off', KAPI_TELEMETRY=0,\nDO_NOT_TRACK=1, a CI environment, a build made with -tags notelemetry, or a\nbuild without a telemetry key.\n\nSee https://neokapi.github.io/reference/telemetry for the full event list.",
+          "long": "kapi sends usage data only after you say yes. You get the question in a terminal\nor in Kapi Desktop, and one answer counts for both. 'kapi telemetry on' and\n'kapi telemetry off' change it at any time.\n\nAfter a yes, kapi sends the name of the built-in command that ran and the names\nof the options you set, the built-in formats it read and wrote, the tools that\nan assistant called in 'kapi mcp', a coarse duration, the exit class, the kapi\nversion, the operating system and the architecture, with a random identifier.\nKapi Desktop sends the pages you open, the actions you use, such as \"approve\",\nand the built-in flows you run as well. Neither sends arguments, option values, file paths, file contents, or the names\nof your projects or of your own flows, formats and checks. The data goes to an\naddress of ours, and from there to PostHog in the EU.\n\nNothing is sent with KAPI_TELEMETRY=0 or DO_NOT_TRACK=1, in a CI environment,\nfrom a build made with -tags notelemetry, or from a build without a telemetry\nkey, such as one that you compile yourself.\n\nSee https://neokapi.github.io/reference/telemetry for every event and property.",
           "off": {
-            "short": "Disable anonymous usage telemetry (persists to the global config file)"
+            "short": "Stop kapi and Kapi Desktop from sending usage data, and delete what is not sent yet"
           },
           "on": {
-            "short": "Enable anonymous usage telemetry (persists to the global config file)"
+            "short": "Let kapi and Kapi Desktop send usage data"
           },
-          "short": "Show or change anonymous usage telemetry (status, on, off)",
+          "short": "Show or change whether kapi sends usage data (status, on, off)",
           "status": {
-            "short": "Show whether telemetry is enabled, why, and the exact payload shape"
+            "short": "Show whether kapi sends usage data, why, and what an event contains"
           }
         },
         "terms": {

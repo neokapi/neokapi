@@ -994,10 +994,18 @@ CI and the harness recorder use the same isolation contract.
 
 The desktop's own preferences are in a *separate* root,
 `<UserConfigDir>/kapi-desktop`, which `KAPI_DESKTOP_CONFIG_DIR` overrides. The
-preferences are the theme, the interface language, hidden and custom locales,
-telemetry consent and the session's open tabs. The split is deliberate. The
+preferences are the theme, the interface language, hidden and custom locales
+and the session's open tabs. The split is deliberate. The
 CLI should not read a window preference, and resetting one root should not
 affect the other.
+
+The answer to the question about usage data is in the shared configuration file,
+because one answer counts for the CLI and the desktop. The frontend reports an
+event to the Go backend, which sends it with the package that the CLI uses
+(`host/telemetry`). The backend counts each action of a person when the frontend
+calls the method for it. A method that changes something is either in the list of
+actions or in a list of exceptions with a reason, and a test compares both lists
+with the methods. No analytics library runs in the window.
 
 ### Reuse of framework primitives {#it-reuses-framework-primitives-rather-than-re-deriving-them}
 

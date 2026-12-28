@@ -167,6 +167,7 @@ import type {
   EmailChangeRequestResponse,
   EmailChangeConfirmResponse,
   GitHubAccount,
+  UsageData,
   AccountSecurity,
   PasskeyListResponse,
   PasskeyRegisterStartResponse,
@@ -629,6 +630,17 @@ export class RestApiAdapter implements ApiAdapter {
       method: "POST",
       body: JSON.stringify({ new_email: newEmail }),
     });
+  }
+
+  async answerUsageData(allowed: boolean): Promise<UsageData> {
+    return this.fetchJSON("/api/v1/auth/me/usage-data", {
+      method: "PUT",
+      body: JSON.stringify({ allowed }),
+    });
+  }
+
+  async askUsageData(): Promise<{ ask: boolean }> {
+    return this.fetchJSON("/api/v1/auth/me/usage-data/ask", { method: "POST" });
   }
 
   async getGitHubAccount(): Promise<GitHubAccount> {

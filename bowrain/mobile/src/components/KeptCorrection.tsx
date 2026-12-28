@@ -6,7 +6,7 @@ import type { Run } from "@neokapi/kapi-format";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 
 import { markBusy } from "../lib/busy";
 import type { DecisionNotice, DecisionVars, Standing } from "../lib/decisions";
@@ -16,6 +16,7 @@ import { editable, fromSegments, RunEditor, toSegments } from "./RunEditor";
 import { RunText } from "./RunText";
 import { SafeAreaView } from "./SafeArea";
 import { Section } from "./Section";
+import { Skeleton } from "./Skeleton";
 import { useReadState } from "../lib/readState";
 
 export interface KeptCorrectionProps {
@@ -120,8 +121,8 @@ export function KeptCorrectionBody({
           <Text className="text-foreground text-base">{reasonText(now)}</Text>
         ) : null}
 
-        {standing.fetchStatus === "fetching" ? <ActivityIndicator /> : null}
-        {read === "away" || (read === "failed" && !standing.isFetching) ? (
+        {read === "loading" ? <Skeleton shape="text-cards" inset={false} /> : null}
+        {read === "away" || read === "failed" ? (
           gone ? (
             <Text testID="kept-gone" className="text-muted-foreground">
               This text is no longer in the project.

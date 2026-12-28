@@ -118,7 +118,7 @@ func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Works
 	props := analytics.Props(w.ID, "")
 	props["plan"] = string(trial.Plan)
 	props["trial_days"] = trial.Days
-	s.trackEvent(userID, analytics.EventTrialStarted, props)
+	s.trackPersonEvent(ctx, userID, analytics.EventTrialStarted, props)
 
 	updated, err := s.AuthStore.GetWorkspace(ctx, w.ID)
 	if err != nil {
@@ -729,6 +729,6 @@ func (s *Server) createProject(ctx context.Context, userID string, p *store.Proj
 	props := analytics.Props(p.WorkspaceID, p.ID)
 	props["source_language"] = string(p.DefaultSourceLanguage)
 	props["target_count"] = len(p.TargetLanguages)
-	s.trackEvent(userID, analytics.EventProjectCreated, props)
+	s.trackPersonEvent(ctx, userID, analytics.EventProjectCreated, props)
 	return nil
 }

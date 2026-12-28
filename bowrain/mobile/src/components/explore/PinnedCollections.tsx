@@ -151,7 +151,7 @@ export function PinnedCollections({
           list.map((c) => <CollectionCard key={c.id} c={c} recent={recent} />)
         )
       ) : (
-        <QueryState query={pinned} />
+        <QueryState query={pinned} shape="text-cards" />
       )}
       <Text className="text-muted-foreground px-6 pt-2 text-sm uppercase">New collection</Text>
       <OnlineOnly className="mx-4">

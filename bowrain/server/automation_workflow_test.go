@@ -406,7 +406,7 @@ func TestFindMembersForLocale(t *testing.T) {
 	require.NoError(t, err)
 
 	// Review mode: find reviewers for fr-FR.
-	result := srv.findMembersForLocale(ctx, members, "fr-FR", "review", nil)
+	result, _ := srv.findMembersForLocale(ctx, members, "fr-FR", "review", nil)
 	userIDs := extractUserIDs(result)
 	assert.Contains(t, userIDs, frReviewer)
 	assert.Contains(t, userIDs, allLangsReviewer)
@@ -414,11 +414,11 @@ func TestFindMembersForLocale(t *testing.T) {
 
 	// Translate mode: find translators for de-DE.
 	// de-DE translator + all-langs reviewer (reviewer role has PermTranslate too).
-	result = srv.findMembersForLocale(ctx, members, "de-DE", "translate", nil)
+	result, _ = srv.findMembersForLocale(ctx, members, "de-DE", "translate", nil)
 	assert.Len(t, result, 2)
 
 	// Review mode for ja-JP: only all-langs reviewer matches.
-	result = srv.findMembersForLocale(ctx, members, "ja-JP", "review", nil)
+	result, _ = srv.findMembersForLocale(ctx, members, "ja-JP", "review", nil)
 	userIDs = extractUserIDs(result)
 	assert.Contains(t, userIDs, allLangsReviewer)
 	assert.Len(t, result, 1)
@@ -440,10 +440,15 @@ func TestFindMembersForLocaleNarrowsByRegion(t *testing.T) {
 
 	members, err := srv.AuthStore.ListProjectMembers(ctx, projID)
 	require.NoError(t, err)
+	chosen := func(points []map[string]string) []string {
+		found, everyPart := srv.findMembersForLocale(ctx, members, "fr-FR", "review", points)
+		assert.True(t, everyPart)
+		return extractUserIDs(found)
+	}
 
 	t.Run("a push into one brand reaches that brand's people", func(t *testing.T) {
 		points := []map[string]string{{"brand": "acme", "channel": "support"}}
-		userIDs := extractUserIDs(srv.findMembersForLocale(ctx, members, "fr-FR", "review", points))
+		userIDs := chosen(points)
 		assert.Contains(t, userIDs, acme)
 		assert.Contains(t, userIDs, everywhere, "an unbounded member receives everything")
 		assert.NotContains(t, userIDs, other)
@@ -451,7 +456,7 @@ func TestFindMembersForLocaleNarrowsByRegion(t *testing.T) {
 
 	t.Run("a push touching both reaches both", func(t *testing.T) {
 		points := []map[string]string{{"brand": "acme"}, {"brand": "other"}}
-		userIDs := extractUserIDs(srv.findMembersForLocale(ctx, members, "fr-FR", "review", points))
+		userIDs := chosen(points)
 		assert.Contains(t, userIDs, acme)
 		assert.Contains(t, userIDs, other)
 		assert.Contains(t, userIDs, everywhere)
@@ -460,7 +465,7 @@ func TestFindMembersForLocaleNarrowsByRegion(t *testing.T) {
 	t.Run("silence about the region widens rather than narrows", func(t *testing.T) {
 		// A push whose collections did not resolve tells us nothing about where
 		// its content sits. Routing to nobody would lose the work silently.
-		userIDs := extractUserIDs(srv.findMembersForLocale(ctx, members, "fr-FR", "review", nil))
+		userIDs := chosen(nil)
 		assert.Contains(t, userIDs, acme)
 		assert.Contains(t, userIDs, other)
 		assert.Contains(t, userIDs, everywhere)
@@ -471,7 +476,7 @@ func TestFindMembersForLocaleNarrowsByRegion(t *testing.T) {
 		// point, outside the reach of an editor of acme and inside the reach of
 		// a member without a limit.
 		points := []map[string]string{{}}
-		userIDs := extractUserIDs(srv.findMembersForLocale(ctx, members, "fr-FR", "review", points))
+		userIDs := chosen(points)
 		assert.Equal(t, []string{everywhere}, userIDs)
 	})
 }
@@ -548,6 +553,60 @@ func TestCreateReviewTasks_EditorsComeAfterReviewers(t *testing.T) {
 			srv.createReviewTasks(ctx,
 				event.AutomationAction{Type: "create_review_tasks", Config: map[string]string{"mode": "review"}},
 				platev.Event{ProjectID: projID, Data: map[string]string{"push_id": "p1", "items": "acme.json"}}, "")
+
+			res, err := srv.TaskStore.List(ctx, bstore.TaskQuery{WorkspaceID: wsID, ProjectID: projID, Type: "review"})
+			require.NoError(t, err)
+			var got []string
+			for _, task := range filterTasksByLocale(res.Tasks, "fr-FR") {
+				got = append(got, task.AssigneeID)
+			}
+			assert.ElementsMatch(t, tt.want, got)
+		})
+	}
+}
+
+// A push into two brands gets the people of each: a reviewer of one brand does
+// not take the place of the people of the other. Somebody who is chosen for both
+// gets one task.
+func TestCreateReviewTasks_EachBrandGetsItsPeople(t *testing.T) {
+	const owner = "admin-1"
+	acme := platauth.CoordinateFilter{"brand": "acme"}
+	other := platauth.CoordinateFilter{"brand": "other"}
+	type member struct {
+		role string
+		at   platauth.CoordinateFilter
+	}
+	tests := []struct {
+		name    string
+		members []member
+		want    []string
+	}{
+		{"a reviewer of one brand, an editor of the other", []member{{"reviewer", acme}, {"editor", other}},
+			[]string{"user-reviewer-all-brand-acme", "user-editor-all-brand-other"}},
+		{"a reviewer of one brand, an editor of all of the content", []member{{"reviewer", acme}, {"editor", nil}},
+			[]string{"user-reviewer-all-brand-acme", "user-editor-all"}},
+		{"a reviewer of one brand, nobody for the other", []member{{"reviewer", acme}},
+			[]string{"user-reviewer-all-brand-acme", owner}},
+		{"a reviewer of all of the content", []member{{"reviewer", nil}, {"editor", other}},
+			[]string{"user-reviewer-all"}},
+		{"an editor of all of the content", []member{{"editor", nil}}, []string{"user-editor-all"}},
+		{"nobody", nil, []string{owner}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, _, wsID := newWorkflowTestServer(t)
+			ctx := t.Context()
+			projID := createWorkflowProject(t, srv, wsID, map[string]string{"workflow_enabled": "true"})
+			textWaiting(t, srv, projID, "main", "fr-FR")
+			pushedAt(t, srv, projID, "acme.json", acme)
+			pushedAt(t, srv, projID, "other.json", other)
+			for _, m := range tt.members {
+				addProjectMemberAt(t, srv, wsID, projID, m.role, nil, m.at)
+			}
+
+			srv.createReviewTasks(ctx,
+				event.AutomationAction{Type: "create_review_tasks", Config: map[string]string{"mode": "review"}},
+				platev.Event{ProjectID: projID, Data: map[string]string{"push_id": "p1", "items": "acme.json,other.json"}}, "")
 
 			res, err := srv.TaskStore.List(ctx, bstore.TaskQuery{WorkspaceID: wsID, ProjectID: projID, Type: "review"})
 			require.NoError(t, err)

@@ -1,48 +1,21 @@
-// Opt-out desktop analytics (roadmap epic 018, workstream F; decision D1).
+// Usage data of the desktop app. It runs only for a person who said yes to it,
+// which is an answer of their account (usage-data.tsx in the shared app).
 //
-// posthog-js keyed by VITE_POSTHOG_KEY at build time — dev and self-builds are
-// keyless and silent (no analytics code runs). Capture is gated on the
-// persisted telemetry setting (default ON, npm-style first-run notice in
-// App.tsx, toggle in the settings page) and on Do Not Track. The desktop never
-// reports concrete URLs, file paths, project names, or content: pageviews
-// carry the matched route *pattern* only, and every URL-ish default property
-// is scrubbed from every event before it leaves the app.
-import posthog from "posthog-js";
+// posthog-js is keyed by VITE_POSTHOG_KEY at build time: dev and self-builds are
+// keyless and silent (no analytics code runs), and so is an app on a machine
+// with Do Not Track set. The desktop never reports concrete URLs, file paths,
+// project names, or content: pageviews carry the matched route *pattern* only,
+// and every URL-ish default property is scrubbed from every event before it
+// leaves the app.
+import posthog, { PostHog } from "posthog-js";
+import { forgetPostHog, silencePostHog } from "@neokapi/ui/analytics/posthog-stop.ts";
 
 const POSTHOG_KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const POSTHOG_HOST = (import.meta.env.VITE_POSTHOG_HOST as string) || "https://eu.i.posthog.com";
 
-// Persisted alongside the app's other local UI state (the shared app keeps its
-// zustand-persist state under "bowrain-ui" in the same webview localStorage).
-const STORAGE_KEY = "bowrain-telemetry";
-
-interface TelemetryState {
-  /** Opt-out flag; absent/anything-but-false means enabled (default ON). */
-  enabled: boolean;
-  /** Whether the one-time first-run notice has been shown. */
-  noticeShown: boolean;
-}
-
-function readState(): TelemetryState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<TelemetryState>;
-      return { enabled: parsed.enabled !== false, noticeShown: parsed.noticeShown === true };
-    }
-  } catch {
-    // Unreadable state falls back to the defaults below.
-  }
-  return { enabled: true, noticeShown: false };
-}
-
-function writeState(state: TelemetryState): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Persistence is best-effort; the in-session behavior still applies.
-  }
-}
+// What versions before the question kept here: whether the statistics were on,
+// and whether their notice was shown.
+const FORMER_SETTING = "bowrain-telemetry";
 
 // The OS-level DO_NOT_TRACK convention surfaces in the webview as
 // navigator.doNotTrack (with legacy spellings); honor any of them.
@@ -59,32 +32,56 @@ function doNotTrack(): boolean {
 // address's hash route contains workspace slugs and project ids.
 const TELLS_WHERE = /^title$|(url|pathname|host|referrer|referring_domain)$/;
 
-let initialized = false;
+/** The client that runs, and the account it runs for. */
+let running: typeof posthog | undefined;
+let account: string | undefined;
+/** A client that was stopped never runs again, so a later yes gets a new one. */
+let used = false;
 
 /** True when a key is baked into this build and Do Not Track is not set. */
-export function analyticsAvailable(): boolean {
+export function usageDataAvailable(): boolean {
   return Boolean(POSTHOG_KEY) && !doNotTrack();
 }
 
-export function isTelemetryEnabled(): boolean {
-  return readState().enabled;
+/**
+ * Starts usage data for the account `userId`, whose person said yes. Nothing
+ * else starts it, so before a yes, and after a no, PostHog receives no request
+ * and the app stores nothing for it. The account id is the only thing about the
+ * person that is sent.
+ */
+export function startUsageData(userId: string): void {
+  if (!usageDataAvailable()) {
+    stopUsageData();
+    return;
+  }
+  if (running && account === userId) return;
+  if (running) stopUsageData();
+  const client = used ? new PostHog() : posthog;
+  used = true;
+  init(client);
+  running = client;
+  account = userId;
+  client.identify(userId);
 }
 
-export function isNoticeShown(): boolean {
-  return readState().noticeShown;
+/** Stops usage data at once and removes everything stored for it. */
+export function stopUsageData(): void {
+  const client = running;
+  running = undefined;
+  account = undefined;
+  if (client) silencePostHog(client);
+  else forgetPostHog();
+  try {
+    localStorage.removeItem(FORMER_SETTING);
+  } catch {
+    // A webview without storage holds nothing in it.
+  }
 }
 
-export function markNoticeShown(): void {
-  writeState({ ...readState(), noticeShown: true });
-}
-
-/** Initialize analytics if the build has a key, DNT is unset, and the setting is on. */
-export function initAnalytics(): void {
-  if (initialized || !analyticsAvailable() || !isTelemetryEnabled()) return;
-  posthog.init(POSTHOG_KEY!, {
+function init(client: typeof posthog): void {
+  client.init(POSTHOG_KEY!, {
     api_host: POSTHOG_HOST,
-    // localStorage keeps a random anonymous distinct id stable across
-    // launches (machine-id semantics); no cross-site cookies.
+    // The identifier stays in the webview's own storage; no cross-site cookies.
     persistence: "localStorage",
     respect_dnt: true,
     autocapture: false,
@@ -107,48 +104,16 @@ export function initAnalytics(): void {
       return properties;
     },
   });
-  // A previous in-session disable persists posthog's own opt-out flag; clear
-  // it now that the setting is on again.
-  if (posthog.has_opted_out_capturing()) posthog.opt_in_capturing();
   // Mandatory taxonomy property discriminating this surface on every event.
-  posthog.register({ surface: "bowrain-desktop" });
-  initialized = true;
+  client.register({ surface: "bowrain-desktop" });
 }
 
-/** Persist the telemetry setting and apply it to the live client. */
-export function setTelemetryEnabled(enabled: boolean): void {
-  writeState({ ...readState(), enabled });
-  if (!analyticsAvailable()) return;
-  if (enabled) {
-    if (initialized) {
-      posthog.opt_in_capturing();
-    } else {
-      initAnalytics();
-    }
-  } else if (initialized) {
-    posthog.opt_out_capturing();
-  }
-}
-
-/** Capture an explicit event. No-op unless analytics initialized. */
+/** Capture an explicit event. It is dropped unless usage data runs. */
 export function captureEvent(event: string, properties?: Record<string, unknown>): void {
-  if (!initialized) return;
-  posthog.capture(event, properties);
+  running?.capture(event, properties);
 }
 
 /** Associate the session with a PostHog group (e.g. the server workspace). */
 export function groupAnalytics(type: string, key: string): void {
-  if (!initialized) return;
-  posthog.group(type, key);
-}
-
-/** Identify by user id only — a local client never sends email or name. */
-export function identifyUser(id: string): void {
-  if (!initialized) return;
-  posthog.identify(id);
-}
-
-export function resetAnalytics(): void {
-  if (!initialized) return;
-  posthog.reset();
+  running?.group(type, key);
 }

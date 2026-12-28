@@ -3,7 +3,6 @@ package server
 import (
 	"fmt"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -19,7 +18,7 @@ import (
 // signUps is a server on a new database, for people who sign up.
 type signUps struct {
 	*Server
-	received func() string
+	sent func() []map[string]any
 }
 
 func newSignUps(t *testing.T) signUps {
@@ -29,18 +28,15 @@ func newSignUps(t *testing.T) signUps {
 	cfg.DatabaseURL = pgtest.NewEmptyDatabase(t)
 	srv := shutdownOnCleanup(t, NewServer(cfg))
 	require.NoError(t, srv.StartupError())
-	address, received := postHogStandIn(t)
-	client, err := analytics.NewPostHogClient("phc_test", address)
-	require.NoError(t, err)
-	srv.PostHogClient = client
-	return signUps{srv, received}
+	return signUps{srv, sentToPostHog(t, srv)}
 }
 
-// person creates an account and returns its token.
+// person creates an account that said yes to usage data, and returns its token.
 func (s signUps) person(t *testing.T, name string) string {
 	t.Helper()
 	u := &platauth.User{ID: name, Email: name + "@fernwell.test", Name: name}
 	require.NoError(t, s.AuthStore.CreateUser(t.Context(), u))
+	require.NoError(t, s.usageData().AnswerUsageData(t.Context(), u.ID, true))
 	token, err := platauth.GenerateToken(u, s.Config.JWTSecret, time.Hour)
 	require.NoError(t, err)
 	return token
@@ -100,12 +96,16 @@ func (s signUps) assertCredits(t *testing.T, w map[string]any) {
 	assert.Equal(t, int64(billing.FreeTrialGrantCredits), credits)
 }
 
-// assertTrials checks how many trials were reported. Call it last: it closes the
-// client that sends the events.
+// assertTrials checks how many trials were reported since the last call.
 func (s signUps) assertTrials(t *testing.T, want int) {
 	t.Helper()
-	require.NoError(t, s.PostHogClient.Close())
-	assert.Equal(t, want, strings.Count(s.received(), `"event":"`+analytics.EventTrialStarted+`"`))
+	started := 0
+	for _, event := range s.sent() {
+		if event["event"] == analytics.EventTrialStarted {
+			started++
+		}
+	}
+	assert.Equal(t, want, started)
 }
 
 // The workspace of the sign-up has the trial of the account, and the next one

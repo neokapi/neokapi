@@ -111,6 +111,7 @@ func (a *App) ChannelMap(tabID string) (*ChannelMapResult, error) {
 
 // DeclareChannel adds a channel to a profile and writes the recipe.
 func (a *App) DeclareChannel(tabID, profile, channel string) (*project.KapiProject, error) {
+	a.actionUsed("add_channel")
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	op := a.projects[tabID]
@@ -134,6 +135,7 @@ func (a *App) DeclareChannel(tabID, profile, channel string) (*project.KapiProje
 // RenameChannel renames a profile-declared channel, moves the collections that
 // named it, and writes the recipe.
 func (a *App) RenameChannel(tabID, profile, oldChannel, newChannel string) (*project.KapiProject, error) {
+	a.actionUsed("rename_channel")
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	op := a.projects[tabID]

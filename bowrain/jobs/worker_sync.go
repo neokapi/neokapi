@@ -794,14 +794,10 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// Fire-and-forget analytics after the push succeeded (epic 018 workstream
 	// D). Counts are bucketed; item names and content never leave the server.
 	if deps.Tracker != nil {
-		actor := manifest.ActorID
-		if actor == "" {
-			actor = "server"
-		}
 		props := analytics.Props("", projectID)
 		props["item_count"] = len(allItemNames)
 		props["block_count_bucket"] = analytics.CountBucket(totalStored)
-		deps.Tracker.CaptureEvent(actor, analytics.EventContentPushed, props)
+		trackPushed(ctx, deps.Tracker, manifest.ActorID, props)
 	}
 
 	emitLog(deps, job.StepID, "info",
@@ -810,6 +806,17 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		nil)
 
 	return nil
+}
+
+// trackPushed captures content_pushed. A push of a person, from an app or with
+// a token of theirs, is an event of that person, and one without a person, such
+// as a push with a claim token, is an event of the server.
+func trackPushed(ctx context.Context, t EventTracker, personID string, props map[string]any) {
+	if personID == "" {
+		t.CaptureEvent("server", analytics.EventContentPushed, props)
+		return
+	}
+	t.CapturePersonEvent(ctx, personID, analytics.EventContentPushed, props)
 }
 
 // sampleItemNames returns at most n item names, for a compact preview stored

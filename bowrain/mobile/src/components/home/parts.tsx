@@ -1,9 +1,8 @@
 // The small pieces the Home screens share: the count pill, the locale badge,
-// the section header, the empty state and the skeleton shown while a list
-// loads.
+// the section header and the empty state.
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { type ComponentProps, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Text, useWindowDimensions, View } from "react-native";
+import type { ComponentProps } from "react";
+import { Text, useWindowDimensions, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
@@ -15,7 +14,7 @@ const LINE_HEIGHT = { sm: 20, xs: 16 } as const;
 
 /**
  * Text that takes exactly `lines` lines whatever it says, so a row keeps its
- * height when "Loading" gives way to what loaded: cut to that many lines, and
+ * height when its content has loaded: cut to that many lines, and
  * never shorter. The system scales the line height with the text, so the
  * minimum height is scaled the same way.
  */
@@ -184,66 +183,5 @@ export function EmptyState({
       <Text className="text-foreground text-center text-lg font-semibold">{title}</Text>
       {body ? <Text className="text-muted-foreground text-center text-base">{body}</Text> : null}
     </View>
-  );
-}
-
-/** True while the person has asked the system to reduce motion. */
-function useReduceMotion(): boolean {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isReduceMotionEnabled?.()
-      .then((v) => live && setReduce(v))
-      .catch(() => undefined);
-    const sub = AccessibilityInfo.addEventListener?.("reduceMotionChanged", setReduce);
-    return () => {
-      live = false;
-      sub?.remove();
-    };
-  }, []);
-  return reduce;
-}
-
-/**
- * Placeholder cards in the shape of the list that is loading. They pulse
- * slowly, and hold still when the system asks for reduced motion.
- */
-export function SkeletonCards({ count = 3, testID }: { count?: number; testID?: string }) {
-  const reduce = useReduceMotion();
-  const pulse = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (reduce) return;
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 0.5, duration: 700, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse, reduce]);
-  return (
-    <Animated.View
-      testID={testID}
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel="Loading"
-      style={{ opacity: pulse }}
-    >
-      <View className="gap-3 px-4 pt-2">
-        {Array.from({ length: count }, (_, i) => (
-          <View
-            key={i}
-            className="bg-card border-border flex-row items-center gap-3 rounded-3xl border p-4"
-          >
-            <View className="bg-muted h-11 w-11 rounded-xl" />
-            <View className="flex-1 gap-2">
-              <View className="bg-muted h-4 w-2/3 rounded-full" />
-              <View className="bg-muted h-3 w-1/3 rounded-full" />
-            </View>
-          </View>
-        ))}
-      </View>
-    </Animated.View>
   );
 }

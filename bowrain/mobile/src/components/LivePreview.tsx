@@ -27,7 +27,7 @@ import {
 import { flattenRuns } from "@neokapi/kapi-format";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { t } from "@neokapi/i18n-react/runtime";
 
@@ -36,6 +36,7 @@ import { SafeAreaView } from "./SafeArea";
 import { useOnline } from "../lib/online";
 import { useReadState } from "../lib/readState";
 import { ReadNotice } from "./List";
+import { Skeleton } from "./Skeleton";
 
 /** The message a story posts with the strings it shows. */
 export const PREVIEW_FOUND_MESSAGE = "neokapi-preview-found";
@@ -320,8 +321,8 @@ export function LiveView({
     body = <ReadNotice state="away" size="screen" />;
   } else if (read === "loading") {
     body = (
-      <View testID="live-loading" className="flex-1 items-center justify-center">
-        <ActivityIndicator />
+      <View className="bg-background flex-1 pt-6">
+        <Skeleton testID="live-loading" shape="document" />
       </View>
     );
   } else if (read === "failed" || !story || !preview) {

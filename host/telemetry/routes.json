@@ -1,0 +1,19 @@
+[
+  "all/content",
+  "all/context",
+  "all/review",
+  "app-settings",
+  "history",
+  "home",
+  "projects/checks",
+  "projects/content-document",
+  "projects/content-documents",
+  "projects/content-languages",
+  "projects/context",
+  "projects/context-rules",
+  "projects/map",
+  "projects/project-settings",
+  "projects/review-queue",
+  "projects/runner",
+  "projects/setup"
+]

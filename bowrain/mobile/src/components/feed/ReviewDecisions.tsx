@@ -74,8 +74,8 @@ export function ReviewDecisions({
 
   if (read !== "ready" || !decisions.data) {
     return (
-      <View className="px-4 py-2">
-        <QueryState query={decisions} size="inline" />
+      <View className="pt-4">
+        <QueryState query={decisions} shape="text-cards" size="section" />
       </View>
     );
   }

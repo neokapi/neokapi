@@ -10,9 +10,10 @@ import { FlatList, View } from "react-native";
 
 import { QueryState } from "../List";
 import { useOpenDetail, useOpenParam } from "../Pane";
+import { Skeleton } from "../Skeleton";
 import { WorkspaceCard } from "./HomeCards";
 import { CaughtUpCard, NextUpCard } from "./NextUpCard";
-import { CountsNotice, EmptyState, SectionHeader, SkeletonCards } from "./parts";
+import { CountsNotice, EmptyState, SectionHeader } from "./parts";
 import { UnreadableDecisions, UnsavedDecisions } from "../DecisionStorage";
 import { useAuth } from "../../lib/auth";
 import {
@@ -149,11 +150,11 @@ export function Overview({ header }: { header?: ReactElement }) {
         }
         ListEmptyComponent={
           settling ? (
-            <SkeletonCards testID="workspaces-loading" />
+            <Skeleton shape="home" />
           ) : read === "ready" ? (
             <EmptyState icon="business-outline" title="You are not a member of any workspace." />
           ) : (
-            <QueryState query={workspaces} />
+            <QueryState query={workspaces} shape="home" />
           )
         }
         ListFooterComponent={

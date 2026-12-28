@@ -23,12 +23,20 @@ type capturedEvent struct {
 	distinctID string
 	event      string
 	props      map[string]any
+	// person is true for what a person did, which is sent only after a yes.
+	person bool
 }
 
 func (r *recordingTracker) CaptureEvent(distinctID, event string, properties map[string]any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.events = append(r.events, capturedEvent{distinctID, event, properties})
+	r.events = append(r.events, capturedEvent{distinctID, event, properties, false})
+}
+
+func (r *recordingTracker) CapturePersonEvent(_ context.Context, personID, event string, properties map[string]any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, capturedEvent{personID, event, properties, true})
 }
 
 func (r *recordingTracker) captured() []capturedEvent {
@@ -69,6 +77,7 @@ func TestFlowServiceExecuteFlow_TracksFlowRunCompleted(t *testing.T) {
 	ev := rec.find(analytics.EventFlowRunCompleted)
 	require.NotNil(t, ev, "flow_run_completed not captured")
 	assert.Equal(t, "server", ev.distinctID, "no project scope falls back to server")
+	assert.False(t, ev.person)
 	assert.Equal(t, "custom", ev.props["flow"], "the caller chose the name of this flow")
 	assert.Equal(t, "completed", ev.props["outcome"])
 	assert.Equal(t, 1, ev.props["part_count"])

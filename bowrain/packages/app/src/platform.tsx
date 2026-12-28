@@ -20,20 +20,22 @@ export interface PlatformAdapter {
   /** Open a URL outside the app (a new browser tab, or the OS browser). */
   openExternal(url: string): void;
   /**
-   * Product analytics, backed by PostHog. The web shell always provides it
-   * (key-gated); the desktop shell provides it gated on the persisted
-   * telemetry setting (opt-out with first-run notice, decision D1). Call
-   * sites must optional-chain (`platform.analytics?.capture(...)`). Event
-   * names live in the shared `AnalyticsEvents` module (@neokapi/ui) — never
-   * inline literals — and props carry ids/enum-ish values only.
+   * Usage data, backed by PostHog. It runs only for a person who said yes to it
+   * (usage-data.tsx), and every other call before that is dropped. Call sites
+   * must optional-chain (`platform.analytics?.capture(...)`). Event names live
+   * in the shared `AnalyticsEvents` module (@neokapi/ui) — never inline
+   * literals — and props carry ids/enum-ish values only.
    */
   analytics?: {
+    /** True when this build can send usage data at all. */
+    available: boolean;
     /**
-     * The person who is signed in, by the id of their account. Analytics get no
-     * name and no email address, so a shell has none to pass on.
+     * Starts it for the account `userId`. Repeated calls do nothing. Analytics
+     * get no name and no email address, so a shell has none to pass on.
      */
-    identify(user: { id: string }): void;
-    reset(): void;
+    start(userId: string): void;
+    /** Stops it at once and removes everything stored for it in this browser. */
+    stop(): void;
     /**
      * Fire-and-forget product event ($pageview, feature_entered, …).
      *
@@ -51,15 +53,6 @@ export interface PlatformAdapter {
     ): void;
     /** Associate the session with a PostHog group (e.g. "workspace"), by its id alone. */
     group(type: string, key: string): void;
-    /**
-     * Local-client telemetry opt-out control (desktop shells only; absent on
-     * the web, where the privacy policy covers the cloud app). When present,
-     * the settings page renders a usage-statistics toggle.
-     */
-    optOut?: {
-      enabled(): boolean;
-      setEnabled(enabled: boolean): void;
-    };
   };
   /** Desktop working-copy connectivity. */
   connectivity?: {

@@ -200,6 +200,8 @@ export { placeItem, places } from "./components/places";
 export type { Place, PlaceItem, PlaceTabItem } from "./components/places";
 export { ProjectPicker } from "./components/ProjectPicker";
 export type { ProjectPickerProps } from "./components/ProjectPicker";
+export { UsageDataQuestion, UsageDataSetting, USAGE_DATA_DOCS_URL } from "./components/UsageData";
+export type { UsageDataQuestionProps, UsageDataSettingProps } from "./components/UsageData";
 export { AppShell } from "./components/AppShell";
 export type { AppShellProps } from "./components/AppShell";
 export { CreateWorkspaceDialog } from "./components/CreateWorkspaceDialog";
@@ -693,6 +695,7 @@ export type {
   SlugCheckResponse,
   EmailChangeRequestResponse,
   GitHubAccount,
+  UsageData,
   EmailChangeConfirmResponse,
   AccountSecurity,
   Passkey,

@@ -227,7 +227,11 @@ type WorkerDeps struct {
 // EventTracker captures product analytics events (implemented by
 // *analytics.PostHogClient).
 type EventTracker interface {
+	// CaptureEvent takes an event that belongs to no person.
 	CaptureEvent(distinctID, event string, properties map[string]any)
+	// CapturePersonEvent takes what a person did, and drops it unless they
+	// said yes to usage data.
+	CapturePersonEvent(ctx context.Context, personID, event string, properties map[string]any)
 }
 
 // maxJobAttempts returns the configured retry budget or the default.

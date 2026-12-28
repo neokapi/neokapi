@@ -25,6 +25,7 @@ const compiledOut = false
 // or fails the running command.
 type Client struct {
 	distinctID string
+	surface    string
 	base       map[string]any
 	spool      string
 
@@ -32,9 +33,9 @@ type Client struct {
 	closed bool
 }
 
-// New returns a Client, or nil when the opt-out lattice disables telemetry
-// (Resolve). The nil client is safe to use: Capture and Close are no-ops on
-// it, so callers never branch, and it writes nothing.
+// New returns a Client, or nil when telemetry is off (Resolve), which includes
+// every state before a yes. The nil client is safe to use: Capture and Close do
+// nothing on it, so callers never branch, and it writes nothing.
 func New(cfg *config.AppConfig, opts Options) *Client {
 	st := Resolve(cfg)
 	if !st.Enabled {
@@ -43,21 +44,29 @@ func New(cfg *config.AppConfig, opts Options) *Client {
 	}
 	id := opts.DistinctID
 	if id == "" {
-		id = MachineID(cfg)
+		id = machineID(cfg)
 	}
 	return &Client{
 		distinctID: id,
+		surface:    opts.Surface,
 		base: map[string]any{
 			"surface":     opts.Surface,
 			"app_version": opts.Version,
 			"os":          runtime.GOOS,
 			"arch":        runtime.GOARCH,
+			"$lib":        "neokapi-host-telemetry",
+			// PostHog stores the address that a request comes from as $ip and
+			// looks up a place for it, unless the event has these two.
+			"$ip":            "0.0.0.0",
+			"$geoip_disable": true,
 		},
 		spool: SpoolDir(),
 	}
 }
 
-// Capture records an event in the spool. It never waits on the network.
+// Capture records an event in the spool. It never waits on the network. It
+// drops an event that Events does not list for this surface, and it replaces or
+// drops every value from outside the list of its field.
 // Safe on a nil or closed client.
 func (c *Client) Capture(name string, props map[string]any) {
 	if c == nil {
@@ -68,10 +77,12 @@ func (c *Client) Capture(name string, props map[string]any) {
 	if c.closed {
 		return
 	}
-	merged := make(map[string]any, len(c.base)+len(props)+1)
+	merged, ok := sent(c.surface, name, props)
+	if !ok {
+		debugf("%s is not an event of %s", name, c.surface)
+		return
+	}
 	maps.Copy(merged, c.base)
-	maps.Copy(merged, props)
-	merged["$lib"] = "neokapi-host-telemetry"
 	ev := spooledEvent{
 		// The uuid lets the endpoint drop a copy of an event sent twice: a
 		// command that exits while its send is in flight cannot tell whether

@@ -227,6 +227,11 @@ type Report struct {
 	// Truncated reports that the pull request changes more files than the
 	// report reads.
 	Truncated bool
+	// ManifestNotUsed is the path of a kapi.yaml at the head that is not valid.
+	// The report selected and read the files with the kapi.yaml of the last push
+	// (ManifestOfLastPush), or without one.
+	ManifestNotUsed    string
+	ManifestOfLastPush bool
 }
 
 func (r Report) totals() CollectionImpact {
@@ -310,6 +315,14 @@ func (r Report) body(heading bool) string {
 	default:
 		fmt.Fprintf(&b, "This pull request adds %s, changes %d and removes %d (%s to translate).\n",
 			plural(t.New, "block", "blocks"), t.Changed, t.Removed, plural(t.Words, "word", "words"))
+	}
+	if r.ManifestNotUsed != "" {
+		instead := "without it, so the numbers can be wrong"
+		if r.ManifestOfLastPush {
+			instead = "with the <code>kapi.yaml</code> of the last push, so the numbers do not cover a change to that file"
+		}
+		fmt.Fprintf(&b, "\nBowrain could not use %s at the head of this pull request, because it is not valid. "+
+			"The files were selected and read %s.\n", verbatim(r.ManifestNotUsed), instead)
 	}
 
 	if t.New+t.Changed+t.Removed > 0 {

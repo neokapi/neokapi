@@ -3,12 +3,15 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { ApiError } from "@neokapi/bowrain-client";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { UseInfiniteQueryResult, UseQueryResult } from "@tanstack/react-query";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { useOnline } from "../lib/online";
 import { useReadState, type ReadQuery, type ReadState } from "../lib/readState";
 import { isRefused } from "../lib/refusal";
+import { readable } from "../lib/wide";
+import { Skeleton, type SkeletonShape } from "./Skeleton";
+import { MoreSpinner } from "./Spinner";
 
 /** A list row. A row that opens another screen shows a chevron. */
 export function Row({
@@ -48,10 +51,11 @@ export function Row({
 
 /**
  * How a notice is laid out. `page`: below other content, or in a list.
- * `screen`: alone, in the middle of a screen that does not scroll. `inline`: a
- * part of a screen or a sheet, beside other content.
+ * `screen`: alone on a screen that does not scroll. `section`: a part of a
+ * page, with the page's side padding. `inline`: a part of something that has
+ * its own side padding, such as a sheet.
  */
-export type NoticeSize = "page" | "screen" | "inline";
+export type NoticeSize = "page" | "screen" | "section" | "inline";
 
 /** Why there is nothing to show, for a failed read. */
 function failureText(error: unknown): string {
@@ -60,20 +64,56 @@ function failureText(error: unknown): string {
   return t("Could not load this. Check your connection.");
 }
 
+/** The skeleton of a first load, laid out as the content will be. */
+function FirstLoad({
+  shape,
+  size,
+  testID,
+}: {
+  shape: SkeletonShape;
+  size: NoticeSize;
+  testID?: string;
+}) {
+  // The deck and the session of suggestions have their own padding around a
+  // card, and start below their header.
+  if (size === "screen" && shape === "review-card") {
+    return <Skeleton testID={testID} shape={shape} inset={false} />;
+  }
+  if (size !== "screen") {
+    return <Skeleton testID={testID} shape={shape} inset={size !== "inline"} />;
+  }
+  // iOS headers are transparent, so what a screen draws at its top is in a
+  // scroll view, which starts below the header. Scrolling stays enabled: iOS
+  // gives a scroll view that cannot scroll no space for the header.
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerClassName={`pt-4 ${readable}`}
+    >
+      <Skeleton testID={testID} shape={shape} />
+    </ScrollView>
+  );
+}
+
 /**
- * What stands where data is missing: a spinner while it loads, a line that it
- * is not on this phone when there is no connection, or the failure with a
- * retry. What is not on the phone loads by itself once the phone is online.
+ * What a screen shows where data is missing: a skeleton in the shape of the content
+ * while it loads, a line that it is not on this phone when there is no
+ * connection, or the failure with a retry. What is not on the phone loads by
+ * itself once the phone is online.
  */
 export function ReadNotice({
   state,
+  shape,
   error,
   onRetry,
   title,
   size = "page",
   testID,
-}: {
-  state: ReadState;
+}: (
+  | { state: ReadState; shape: SkeletonShape }
+  // A notice that is never loading has no shape.
+  | { state: Exclude<ReadState, "loading">; shape?: undefined }
+) & {
   error?: unknown;
   onRetry?: () => void;
   /** What is not on the phone, where "Not on this phone" needs more. */
@@ -82,19 +122,17 @@ export function ReadNotice({
   testID?: string;
 }) {
   const muted = useCSSVariable("--color-muted-foreground");
-  const inline = size === "inline";
+  const inline = size === "inline" || size === "section";
   const fill = size === "screen" ? "flex-1 justify-center" : "";
-  const box = inline ? "items-start gap-1 py-2" : `items-center gap-3 p-8 ${fill}`;
+  const box = inline
+    ? `items-start gap-1 py-2 ${size === "section" ? "px-5" : ""}`
+    : `items-center gap-3 p-8 ${fill}`;
   const text = `text-muted-foreground ${inline ? "text-sm" : "text-center text-base"}`;
   switch (state) {
     case "ready":
       return null;
     case "loading":
-      return (
-        <View testID={testID} className={inline ? "py-4" : `items-center p-8 ${fill}`}>
-          <ActivityIndicator accessibilityLabel={t("Loading")} />
-        </View>
-      );
+      return shape ? <FirstLoad shape={shape} size={size} testID={testID} /> : null;
     case "away":
       return (
         <View testID={testID ?? "not-on-phone"} accessible className={box}>
@@ -135,10 +173,13 @@ export function ReadNotice({
 /** The states of a query without data, and the empty state of one with none in it. */
 export function QueryState({
   query,
+  shape,
   empty,
   size,
 }: {
   query: ReadQuery & Pick<UseQueryResult, "refetch">;
+  /** The shape of the content that will be here, for its first load. */
+  shape: SkeletonShape;
   empty?: string | false;
   size?: NoticeSize;
 }) {
@@ -147,6 +188,7 @@ export function QueryState({
     return (
       <ReadNotice
         state={state}
+        shape={shape}
         error={query.error}
         onRetry={() => void query.refetch()}
         size={size}
@@ -180,10 +222,5 @@ export function MoreRows({
       </Text>
     );
   }
-  if (!query.isFetchingNextPage) return null;
-  return (
-    <View className="items-center p-4">
-      <ActivityIndicator accessibilityLabel={t("Loading")} />
-    </View>
-  );
+  return query.isFetchingNextPage ? <MoreSpinner /> : null;
 }
