@@ -35,6 +35,10 @@ the agent host markers, so kapi treats the run as a person's; set
 `KAPI_SANDBOX_AS_AGENT=1` to verify what kapi refuses an agent. It passes
 kapi's exit code through.
 
+To test the kapi of a release, set `KAPI_SANDBOX_BIN` to its absolute path. A step
+that only a person may do, such as an approval, runs through this script and
+nowhere else. Never set `KAPI_ACTOR=person` yourself.
+
 Three shell traps: `PIPESTATUS` is empty in zsh, so use `set -o pipefail`
 before a pipe. Use `/bin/cp` and `/bin/mv`, because the interactive aliases
 prompt and do nothing. Give files outside the sandbox project as absolute paths.
