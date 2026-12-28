@@ -178,16 +178,23 @@ func TestListPlans_NoStripeMeansNothingPurchasable(t *testing.T) {
 	}
 }
 
-// The Billing page shows how many projects Free has. The number is beside the
-// plans: no plan sells more projects (see TestProjectCapIsNotAPlanFeature).
+// The Billing page shows how many projects a workspace can have on a server that puts
+// every workspace on Free. The number is beside the plans: no plan sells more projects
+// (see TestProjectCapIsNotAPlanFeature).
 func TestListPlans_HasTheProjectsOfFree(t *testing.T) {
-	rec := listPlans(t, checkoutServer(t, Config{}))
-
-	var resp struct {
-		FreeProjectLimit int `json:"free_project_limit"`
+	limit := func(plan billing.Plan) *int {
+		var resp struct {
+			FreeProjectLimit *int `json:"free_project_limit"`
+		}
+		rec := listPlans(t, checkoutServer(t, Config{WorkspacePlan: plan}))
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		return resp.FreeProjectLimit
 	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	assert.Equal(t, billing.ProjectAbuseCap(billing.PlanFree), resp.FreeProjectLimit)
+	if got := limit(billing.PlanFree); assert.NotNil(t, got) {
+		assert.Equal(t, billing.ProjectAbuseCap(billing.PlanFree), *got)
+	}
+	assert.Nil(t, limit(""), "a workspace has a trial or a subscription, and neither has a limit")
+	assert.Nil(t, limit(billing.PlanEnterprise))
 }
 
 func TestListPlans_MarksCurrentPlan(t *testing.T) {

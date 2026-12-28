@@ -2,24 +2,26 @@ import type { BillingPlan } from "../../types/api";
 import { cn } from "@neokapi/ui-primitives";
 import { Check, X } from "lucide-react";
 
+/** A plan that a workspace can subscribe to. */
+type SoldPlan = Exclude<BillingPlan, "free">;
+
 export interface ComparisonFeature {
   label: string;
-  values: Record<BillingPlan, string | boolean>;
+  values: Record<SoldPlan, string | boolean>;
 }
 
 export interface PlanComparisonTableProps {
   features: ComparisonFeature[];
-  recommendedPlan?: BillingPlan;
+  recommendedPlan?: SoldPlan;
   className?: string;
 }
 
-const planLabels: Record<BillingPlan, string> = {
-  free: "Free",
+const planLabels: Record<SoldPlan, string> = {
   team: "Team",
   enterprise: "Enterprise",
 };
 
-const plans: BillingPlan[] = ["free", "team", "enterprise"];
+const plans: SoldPlan[] = ["team", "enterprise"];
 
 function CellValue({ value }: { value: string | boolean }) {
   if (typeof value === "boolean") {

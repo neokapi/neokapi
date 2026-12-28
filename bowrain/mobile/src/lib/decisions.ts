@@ -40,6 +40,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import { errorText } from "./serverError";
+
 export const DECISION_KEY = ["decision"] as const;
 export const LOG_KEY = ["decision-log"] as const;
 
@@ -165,9 +167,9 @@ export async function sendDecision(c: BowrainClient, v: DecisionVars): Promise<D
       };
     }
     case "held":
-      return { id: v.id, outcome: "held", message: outcome.error?.message };
+      return { id: v.id, outcome: "held", message: errorText(outcome.error) };
     case "self_reviewed":
-      return { id: v.id, outcome: "self_reviewed", message: outcome.error.message };
+      return { id: v.id, outcome: "self_reviewed", message: errorText(outcome.error) };
     case "stale":
       // A correction sent again after its first answer was lost is refused
       // by its own first attempt: the edition already holds its text.
@@ -175,9 +177,9 @@ export async function sendDecision(c: BowrainClient, v: DecisionVars): Promise<D
         const confirmed = await confirmStanding(c, v);
         if (confirmed) return confirmed;
       }
-      return { id: v.id, outcome: "stale", message: outcome.op.error?.message };
+      return { id: v.id, outcome: "stale", message: errorText(outcome.op.error) };
     case "refused":
-      return { id: v.id, outcome: "refused", message: outcome.error.message };
+      return { id: v.id, outcome: "refused", message: errorText(outcome.error) };
   }
 }
 
@@ -229,13 +231,13 @@ async function confirmStanding(
       };
     }
     case "held":
-      return { id: v.id, outcome: "held", message: confirmed.error?.message };
+      return { id: v.id, outcome: "held", message: errorText(confirmed.error) };
     case "self_reviewed":
-      return { id: v.id, outcome: "self_reviewed", message: confirmed.error.message };
+      return { id: v.id, outcome: "self_reviewed", message: errorText(confirmed.error) };
     case "stale":
-      return { id: v.id, outcome: "stale", message: confirmed.op.error?.message };
+      return { id: v.id, outcome: "stale", message: errorText(confirmed.op.error) };
     case "refused":
-      return { id: v.id, outcome: "refused", message: confirmed.error.message };
+      return { id: v.id, outcome: "refused", message: errorText(confirmed.error) };
   }
 }
 
@@ -375,13 +377,13 @@ export function registerDecisionDefaults(qc: QueryClient): void {
       settle(qc, v.id, {
         id: v.id,
         outcome: "refused",
-        message: err instanceof Error ? err.message : undefined,
+        message: errorText(err),
       });
       addNotice(qc, {
         id: v.id,
         kind: "refused",
         card: v.card,
-        message: err instanceof Error ? err.message : undefined,
+        message: errorText(err),
         vars: v,
       });
     },
@@ -397,7 +399,8 @@ export function registerDecisionDefaults(qc: QueryClient): void {
       );
       if (outcome.status !== "applied") {
         throw new Error(
-          outcome.status === "refused" ? outcome.error.message : "the decision could not be undone",
+          (outcome.status === "refused" && errorText(outcome.error)) ||
+            "the decision could not be undone",
         );
       }
       return outcome;
@@ -415,7 +418,7 @@ export function registerDecisionDefaults(qc: QueryClient): void {
         id: `${v.id}:withdraw`,
         kind: "refused",
         card: v.card,
-        message: err instanceof Error ? err.message : undefined,
+        message: errorText(err),
       });
     },
     onSettled: (_r: unknown, _e: unknown, v: WithdrawVars | undefined) => {

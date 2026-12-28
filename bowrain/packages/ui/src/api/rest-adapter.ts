@@ -66,6 +66,7 @@ import type {
   ProjectInfo,
   CallerPermissions,
   WorkspacePermissions,
+  WorkspaceReadOnly,
   ProjectReadOptions,
   UploadFilesResult,
   ConfigResponse,
@@ -3330,6 +3331,8 @@ export class RestApiAdapter implements ApiAdapter {
       spendable_credits?: number;
       month_resets_at: string;
       subscription?: BillingSubscriptionDTO;
+      payment_open?: boolean;
+      read_only?: WorkspaceReadOnly | null;
     }>(this.billingEp(workspaceSlug));
 
     return {
@@ -3354,6 +3357,8 @@ export class RestApiAdapter implements ApiAdapter {
       spendableCredits: raw.spendable_credits ?? raw.credits_remaining,
       stripeCustomerId: raw.subscription?.stripe_customer_id || undefined,
       stripeSubscriptionId: raw.subscription?.stripe_subscription_id || undefined,
+      paymentOpen: raw.payment_open ?? false,
+      readOnly: raw.read_only ?? undefined,
     };
   }
 

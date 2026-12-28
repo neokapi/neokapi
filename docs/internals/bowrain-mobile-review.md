@@ -661,6 +661,21 @@ app.
   web, so a link to the account page may satisfy it (*unverified*; confirm
   with App Review before submission).
 
+## The text of a server error
+
+Every screen takes the text of a server error from `errorText`
+(`src/lib/serverError.ts`). It is the server's sentence, with one exception. The App
+Store Review Guidelines (3.1.1(a)) don't allow a call to action for a purchase outside
+the app, except in the US storefront. So the app has a sentence of its own for each
+code whose sentence is about a subscription, a payment, a plan or an editor seat. It
+has the fact, such as "This workspace is read-only. You can read everything, but you
+can't change it.", and no way to buy.
+
+`src/__tests__/purchaseCodes.json` lists these codes. The Go test
+`TestPurchaseCodes_ThePhoneAppHasThemAll` compares the list with the sentences of
+`bowrain/apierror`, and `serverError.test.ts` checks that the app has a sentence for
+each code. The same test searches the texts of the app for the words of a purchase.
+
 ## What the server needs
 
 1. **A deck endpoint:** the pending-review entries for a reviewer and

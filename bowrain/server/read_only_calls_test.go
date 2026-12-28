@@ -28,9 +28,42 @@ import (
 	"github.com/neokapi/neokapi/bowrain/observe"
 	pb "github.com/neokapi/neokapi/bowrain/proto/v1"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/convergence"
 )
 
 const trialEnded = "The trial of this workspace has ended. The owner can subscribe under Settings, Billing. You can still read and export everything."
+
+// The list of stopped drafting offers an action only where the server accepts it.
+func TestReadOnly_StoppedDraftingOffersNoAction(t *testing.T) {
+	w := newWorkspaceInTrial(t)
+	ctx := t.Context()
+	project, err := w.ContentStore.GetProject(ctx, w.project)
+	require.NoError(t, err)
+	project.ConvergePolicy = ""
+	require.NoError(t, w.ContentStore.UpdateProject(ctx, project))
+	hold := func(stream, locale, reason string) {
+		require.NoError(t, w.ConvergenceRunStore.HoldWork(ctx, w.project, stream, locale, []string{"guide.md"}, reason))
+	}
+	hold("main", "", StallFirstImport)
+	hold("source", "nb", convergence.StallSourceNotReady)
+	for range bstore.MaxDraftAttempts {
+		_, err := w.ConvergenceRunStore.RecordDraftAttempt(ctx, w.project, "person", "guide.md", "nb", 0, true)
+		require.NoError(t, err)
+	}
+	for _, open := range []bool{true, false} {
+		if !open {
+			w.endTrials(t)
+		}
+		for stream, action := range map[string]string{
+			"main": "may_translate", "source": "may_approve", "person": "may_try_again",
+		} {
+			stopped := w.must(t, http.MethodGet, "/drafting?project_id="+w.project+"&stream="+stream, "")["stopped"].([]any)
+			if assert.Len(t, stopped, 1, stream) {
+				assert.Equal(t, open, stopped[0].(map[string]any)[action] == true, "%s, open: %v", action, open)
+			}
+		}
+	}
+}
 
 // Payment that is closed keeps each workspace open, whatever the date is. A paid plan
 // opens a workspace, and the end of that plan makes it read-only again.
@@ -39,7 +72,9 @@ func TestReadOnly_FollowsPaymentAndThePlan(t *testing.T) {
 	assertOpen := func(open bool, reason string) {
 		t.Helper()
 		rec := w.send(t, http.MethodPost, "/concepts", `{"terms":[{"text":"pump","locale":"en"}]}`)
+		waiting, _ := w.must(t, http.MethodGet, "/api/v1/auth/me/review", "")["read_only"].([]any)
 		if open {
+			assert.Equal(t, []any{}, waiting)
 			assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 			assert.Nil(t, w.must(t, http.MethodGet, "/permissions", "")["read_only"])
 			assert.Nil(t, w.must(t, http.MethodGet, "/billing", "")["read_only"])
@@ -50,8 +85,16 @@ func TestReadOnly_FollowsPaymentAndThePlan(t *testing.T) {
 			state, _ := w.must(t, http.MethodGet, path, "")["read_only"].(map[string]any)
 			assert.Equal(t, reason, state["reason"], path)
 			assert.NotEmpty(t, state["message"], path)
+			if assert.Len(t, waiting, 1) {
+				assert.Equal(t, map[string]any{
+					"workspace": "fernwell", "workspace_name": waiting[0].(map[string]any)["workspace_name"],
+					"reason": state["reason"], "message": state["message"],
+				}, waiting[0])
+			}
 		}
 	}
+	paymentOpen := func() any { return w.must(t, http.MethodGet, "/api/v1/config", "")["payment_open"] }
+	assert.Equal(t, true, paymentOpen())
 	assertOpen(false, "trial_ended")
 
 	now := time.Now()
@@ -60,6 +103,7 @@ func TestReadOnly_FollowsPaymentAndThePlan(t *testing.T) {
 	assert.EqualValues(t, 1, trials)
 	require.NoError(t, w.PlatformConfig.Refresh(t.Context()))
 	assertOpen(true, "")
+	assert.Equal(t, false, paymentOpen())
 	assert.NotContains(t, w.must(t, http.MethodGet, "/billing", "")["subscription"], "trial_ends_at",
 		"while payment is closed, a trial has no end")
 

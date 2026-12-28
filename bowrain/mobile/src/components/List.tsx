@@ -9,6 +9,7 @@ import { useCSSVariable } from "uniwind";
 import { useOnline } from "../lib/online";
 import { useReadState, type ReadQuery, type ReadState } from "../lib/readState";
 import { isRefused } from "../lib/refusal";
+import { ownErrorText } from "../lib/serverError";
 import { readable } from "../lib/wide";
 import { Skeleton, type SkeletonShape } from "./Skeleton";
 import { MoreSpinner } from "./Spinner";
@@ -59,6 +60,8 @@ export type NoticeSize = "page" | "screen" | "section" | "inline";
 
 /** Why there is nothing to show, for a failed read. */
 function failureText(error: unknown): string {
+  const own = ownErrorText(error);
+  if (own) return own;
   if (isRefused(error)) return t("This is gone, or you do not have access to it.");
   if (error instanceof ApiError) return t("Could not load this.");
   return t("Could not load this. Check your connection.");

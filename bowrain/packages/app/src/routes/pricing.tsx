@@ -8,10 +8,13 @@ import {
   formatMoney,
   PlanCard,
   PlanComparisonTable,
+  useApi,
 } from "@neokapi/ui";
 import type { ComparisonFeature, PlanFeature } from "@neokapi/ui";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import catalog from "../generated/plans.json";
+import { paymentOpenQueryOptions } from "../queries";
 
 // The prices, the credits, the limits and the features come from plans.json, which
 // `go generate ./billing` writes from billing/plans.go. A number is never written
@@ -19,7 +22,7 @@ import catalog from "../generated/plans.json";
 // any plan.
 
 type CatalogPlan = (typeof catalog.plans)[number];
-type PlanId = "free" | "team" | "enterprise";
+type PlanId = "team" | "enterprise";
 
 function planOf(id: PlanId): CatalogPlan {
   const plan = catalog.plans.find((p) => p.id === id);
@@ -27,7 +30,6 @@ function planOf(id: PlanId): CatalogPlan {
   return plan;
 }
 
-const free = planOf("free");
 const team = planOf("team");
 const enterprise = planOf("enterprise");
 
@@ -53,35 +55,20 @@ function featureRow(label: string, feature: string): ComparisonFeature {
   return {
     label,
     values: {
-      free: free.features.includes(feature),
       team: team.features.includes(feature),
       enterprise: enterprise.features.includes(feature),
     },
   };
 }
 
-function freeFeatures(): PlanFeature[] {
-  return [
-    { label: limitsText(free), included: true },
-    {
-      label: t("{count, plural, one {# project} other {# projects}}", {
-        count: catalog.freeProjects,
-      }),
-      included: true,
-    },
-    { label: t("One editor, the owner"), included: true },
-    { label: t("Unlimited members"), included: true },
-    { label: t("Bring your own AI key"), included: true },
-    { label: t("API access"), included: free.features.includes("api-access") },
-    { label: t("Git connectors"), included: free.features.includes("connectors-git") },
-  ];
-}
-
 function teamFeatures(): PlanFeature[] {
   return [
-    { label: t("Everything in Free"), included: true },
     { label: limitsText(team), included: true },
+    { label: t("Unlimited projects"), included: true },
     { label: t("As many editors as you pay for"), included: true },
+    { label: t("Unlimited members"), included: true },
+    { label: t("Bring your own AI key"), included: true },
+    { label: t("API access"), included: team.features.includes("api-access") },
     {
       label: t("Git and custom connectors"),
       included:
@@ -103,54 +90,35 @@ function enterpriseFeatures(): PlanFeature[] {
 }
 
 function comparison(): ComparisonFeature[] {
-  const everyPlan = { free: true, team: true, enterprise: true };
+  const everyPlan = { team: true, enterprise: true };
+  const unlimited = { team: t("Unlimited"), enterprise: t("Unlimited") };
   return [
     {
       label: t("AI credits"),
       values: {
-        free: t("{credits}, once", { credits: formatCredits(catalog.trialGrantCredits) }),
         team: t("{credits} a month for each editor", {
           credits: formatCredits(team.monthlyCredits),
         }),
         enterprise: t("Unlimited"),
       },
     },
-    {
-      label: t("Members"),
-      values: { free: t("Unlimited"), team: t("Unlimited"), enterprise: t("Unlimited") },
-    },
+    { label: t("Members"), values: unlimited },
     {
       label: t("Editors"),
       values: {
-        free: t("The owner"),
         team: t("{price} a month each", { price: dollars(team.priceCents) }),
         enterprise: limit(enterprise.maxEditors),
       },
     },
     {
       label: t("Markets"),
-      values: {
-        free: limit(free.maxMarkets),
-        team: limit(team.maxMarkets),
-        enterprise: limit(enterprise.maxMarkets),
-      },
+      values: { team: limit(team.maxMarkets), enterprise: limit(enterprise.maxMarkets) },
     },
     {
       label: t("Brands"),
-      values: {
-        free: limit(free.maxBrands),
-        team: limit(team.maxBrands),
-        enterprise: limit(enterprise.maxBrands),
-      },
+      values: { team: limit(team.maxBrands), enterprise: limit(enterprise.maxBrands) },
     },
-    {
-      label: t("Projects"),
-      values: {
-        free: String(catalog.freeProjects),
-        team: t("Unlimited"),
-        enterprise: t("Unlimited"),
-      },
-    },
+    { label: t("Projects"), values: unlimited },
     featureRow(t("Git connectors"), "connectors-git"),
     featureRow(t("Custom connectors"), "connectors-custom"),
     featureRow(t("API access"), "api-access"),
@@ -159,13 +127,26 @@ function comparison(): ComparisonFeature[] {
   ];
 }
 
-function questions(): { q: string; a: string }[] {
+/** The questions, with the answers for a server that does or does not take payments. */
+function questions(paymentClosed: boolean): { q: string; a: string }[] {
   const price = dollars(team.priceCents);
   const monthly = formatCredits(team.monthlyCredits);
   const trial = formatCredits(catalog.trialGrantCredits);
   const pack = formatCredits(catalog.creditPack.credits);
   const packPrice = dollars(catalog.creditPack.priceCents);
   return [
+    {
+      q: t("How does the trial work?"),
+      a: [
+        t(
+          "The first workspace of your account starts with {days} days of Team and {trial} AI credits, without a card. After the trial, the workspace is read-only until the owner subscribes. You can still read, search, download and export everything, and kapi pull works. Nothing is deleted.",
+          { days: catalog.trialDays, trial },
+        ),
+        paymentClosed && noEndText(),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    },
     {
       q: t("What do you pay for on Team?"),
       a: t(
@@ -176,7 +157,7 @@ function questions(): { q: string; a: string }[] {
     {
       q: t("Can I add and remove editors at any time?"),
       a: t(
-        "Yes, on the Billing page of your workspace. A new seat starts at once: you pay for the rest of the month, and get its credits for the same time. Fewer seats, or a cancelled plan, apply at the end of the month you have paid for.",
+        "Yes, on the Billing page of your workspace. A new seat starts at once: you pay for the rest of the month, and get its credits for the same time. Fewer seats, or a cancelled plan, apply at the end of the month you have paid for. After a cancelled plan ends, the workspace is read-only, and nothing is deleted.",
       ),
     },
     {
@@ -187,30 +168,33 @@ function questions(): { q: string; a: string }[] {
       ),
     },
     {
-      q: t("Which credits does a workspace on Free get?"),
-      a: t(
-        "Your account gets {trial} trial credits once, in the first workspace that you create. They do not expire. A workspace that you create later starts without credits.",
-        { trial },
-      ),
+      q: t("Can I create more workspaces?"),
+      a: paymentClosed
+        ? t(
+            "Yes. Payment is not open yet, so a further workspace needs no subscription. It has no AI credits.",
+          )
+        : t(
+            "Yes. A further workspace has no trial and no credits. It needs a subscription before its first change.",
+          ),
     },
     {
       q: t("What happens when the credits run out?"),
-      a: t(
-        "AI work pauses, and everything else continues. On Team it starts again on the 1st of the month. On every plan you can buy a credit pack: {pack} credits for {packPrice} plus VAT, which do not expire. Nothing is ever bought by itself.",
-        { pack, packPrice },
-      ),
+      a: [
+        t(
+          "AI work pauses, and everything else continues. On Team it starts again on the 1st of the month.",
+        ),
+        paymentClosed
+          ? t("Credit packs are not for sale yet.")
+          : t(
+              "You can also buy a credit pack: {pack} credits for {packPrice} plus VAT, which do not expire. Nothing is ever bought by itself.",
+              { pack, packPrice },
+            ),
+      ].join(" "),
     },
     {
       q: t("Can I use my own AI key?"),
       a: t(
-        "Yes, on every plan. Drafting and work with terms then run on your key and use no credits, and you pay your provider. A context scan that you start and a rewrite in the phone app still run on Bowrain's AI.",
-      ),
-    },
-    {
-      q: t("Is there a free trial?"),
-      a: t(
-        "Yes. The first workspace of your account starts with {days} days of Team, without a card. Its AI work uses the {trial} trial credits. After the trial it moves to Free and keeps its content, voice, terms and the credits that are left.",
-        { days: catalog.trialDays, trial },
+        "Yes, in the trial and on every plan. Drafting and work with terms then run on your key and use no credits, and you pay your provider. A context scan that you start and a rewrite in the phone app still run on Bowrain's AI.",
       ),
     },
     {
@@ -220,6 +204,11 @@ function questions(): { q: string; a: string }[] {
       ),
     },
   ];
+}
+
+/** The trial on a server that takes no payments. */
+function noEndText(): string {
+  return t("Payment is not open yet. Until then, your trial does not end.");
 }
 
 function Question({ question, answer }: { question: string; answer: string }) {
@@ -241,28 +230,19 @@ function Question({ question, answer }: { question: string; answer: string }) {
 }
 
 export function PricingRoute() {
+  const { data: paymentOpen } = useQuery(paymentOpenQueryOptions(useApi()));
+  const paymentClosed = paymentOpen === false;
   return (
     <div className="mx-auto max-w-6xl px-4 py-12">
       <div className="mb-12 text-center">
         <h1 className="text-3xl font-bold text-foreground sm:text-4xl">Plans and prices</h1>
         <p className="mt-3 text-lg text-muted-foreground">
-          Start on Free. On Team you pay for each editor, and all other members are free.
+          {t("Try Team for {days} days, without a card.", { days: catalog.trialDays })}
         </p>
+        {paymentClosed && <p className="mt-1 text-sm text-muted-foreground">{noEndText()}</p>}
       </div>
 
-      <div className="mb-16 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        <PlanCard
-          plan="free"
-          name="Free"
-          price={dollars(free.priceCents)}
-          description={t("For trying Bowrain, or a small project")}
-          credits={t("{credits} trial credits, once for each account", {
-            credits: formatCredits(catalog.trialGrantCredits),
-          })}
-          features={freeFeatures()}
-          ctaLabel={t("Get started")}
-          onSelect={() => (window.location.href = "/api/v1/auth/login")}
-        />
+      <div className="mb-16 mx-auto grid max-w-4xl grid-cols-1 gap-6 sm:grid-cols-2">
         <PlanCard
           plan="team"
           name="Team"
@@ -274,8 +254,8 @@ export function PricingRoute() {
           })}
           recommended
           features={teamFeatures()}
-          ctaLabel={t("Start with Team")}
-          onSelect={() => (window.location.href = "/?plan=team")}
+          ctaLabel={t("Start your trial")}
+          onSelect={() => (window.location.href = "/api/v1/auth/login")}
         />
         <PlanCard
           plan="enterprise"
@@ -301,7 +281,7 @@ export function PricingRoute() {
           Frequently asked questions
         </h2>
         <div className="divide-y divide-border">
-          {questions().map((item) => (
+          {questions(paymentClosed).map((item) => (
             <Question key={item.q} question={item.q} answer={item.a} />
           ))}
         </div>

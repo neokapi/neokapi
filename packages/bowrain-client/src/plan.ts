@@ -190,6 +190,7 @@ export interface PlanScan {
  * - waiting_quota: the workspace used its monthly AI limit, which resets at
  *   `quotaResetsAt`.
  * - waiting_credits: the workspace has no AI credits left.
+ * - read_only: the workspace accepts no changes until its owner subscribes.
  * - no_ai: the platform has no AI provider configured.
  */
 export type PlanScanWaiting =
@@ -197,6 +198,7 @@ export type PlanScanWaiting =
   | "waiting_push"
   | "waiting_quota"
   | "waiting_credits"
+  | "read_only"
   | "no_ai";
 
 export const PLAN_SCAN_WAITING: readonly PlanScanWaiting[] = [
@@ -204,6 +206,7 @@ export const PLAN_SCAN_WAITING: readonly PlanScanWaiting[] = [
   "waiting_push",
   "waiting_quota",
   "waiting_credits",
+  "read_only",
   "no_ai",
 ];
 
@@ -218,15 +221,23 @@ export function planScanWaitingOf(v: string | undefined): PlanScanWaiting | unde
  * The state of the job proposing target terms, as the context step shows it:
  * queued or processing while it runs, or, while concepts wait for a proposed
  * term and no job runs, why none starts: waiting_quota (the monthly AI limit,
- * which resets at `quotaResetsAt`), waiting_credits or no_ai.
+ * which resets at `quotaResetsAt`), waiting_credits, read_only (the workspace
+ * accepts no changes until its owner subscribes) or no_ai.
  */
-export type PlanProposals = "queued" | "processing" | "waiting_quota" | "waiting_credits" | "no_ai";
+export type PlanProposals =
+  | "queued"
+  | "processing"
+  | "waiting_quota"
+  | "waiting_credits"
+  | "read_only"
+  | "no_ai";
 
 const PLAN_PROPOSALS: readonly PlanProposals[] = [
   "queued",
   "processing",
   "waiting_quota",
   "waiting_credits",
+  "read_only",
   "no_ai",
 ];
 
@@ -238,7 +249,7 @@ export function planProposalsOf(v: string | undefined): PlanProposals | undefine
 /**
  * Why a level the plan skips for `next` only waits: the context's term scan
  * runs (queued, processing), or it cannot start (waiting_content,
- * waiting_quota, waiting_credits, no_ai). other_languages: the context's
+ * waiting_quota, waiting_credits, read_only, no_ai). other_languages: the context's
  * open decisions are target terms missing only in languages the person does
  * not follow, which other reviewers decide; `locales` names them.
  */
@@ -248,6 +259,7 @@ export type PlanWaitReason =
   | "waiting_content"
   | "waiting_quota"
   | "waiting_credits"
+  | "read_only"
   | "no_ai"
   | "other_languages";
 
@@ -257,6 +269,7 @@ const PLAN_WAIT_REASONS: readonly PlanWaitReason[] = [
   "waiting_content",
   "waiting_quota",
   "waiting_credits",
+  "read_only",
   "no_ai",
   "other_languages",
 ];
@@ -372,7 +385,7 @@ export interface ReviewPlan {
     /** The last job the server started to propose target terms, if any. */
     proposals?: PlanScan;
     /** Why no proposal job runs while pairs wait. */
-    proposalsWaiting?: Extract<PlanProposals, "waiting_quota" | "waiting_credits" | "no_ai">;
+    proposalsWaiting?: Exclude<PlanProposals, "queued" | "processing">;
   };
   exceptions: {
     /** Findings in the source at the last project-wide check; null before one. */
@@ -757,7 +770,8 @@ function autoSettleFromServer(a: {
 }
 
 function proposalsWaitingOf(v: string | undefined): ReviewPlan["context"]["proposalsWaiting"] {
-  return v === "waiting_quota" || v === "waiting_credits" || v === "no_ai" ? v : undefined;
+  const state = planProposalsOf(v);
+  return state === "queued" || state === "processing" ? undefined : state;
 }
 
 export function planFromServer(p: ServerReviewPlan): ReviewPlan {

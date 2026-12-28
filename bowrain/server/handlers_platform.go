@@ -13,15 +13,23 @@ import (
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 )
 
+// publicConfigResponse is the public configuration with whether the server takes
+// payments, which depends on its Stripe key too.
+type publicConfigResponse struct {
+	platformconfig.PublicSnapshot
+	PaymentOpen bool `json:"payment_open"`
+}
+
 // HandleGetPublicConfig returns the unauthenticated, public-safe subset of the
 // instance-wide platform configuration: whether signups are open, any
-// maintenance banner, and, when the customer model-choice feature is enabled,
-// the enabled models and the default. The web app calls this on bootstrap to render
-// the signup gate, maintenance banner, and (optionally) a model picker.
+// maintenance banner, whether payment is open, and, when the customer model-choice
+// feature is enabled, the enabled models and the default. The web app calls this on
+// bootstrap to render the signup gate, maintenance banner, and (optionally) a model
+// picker, and its pricing page shows from it whether a trial ends.
 //
 // GET /api/v1/config
 func (s *Server) HandleGetPublicConfig(c *echo.Context) error {
-	return c.JSON(http.StatusOK, s.PlatformConfig.PublicSnapshot())
+	return c.JSON(http.StatusOK, publicConfigResponse{s.PlatformConfig.PublicSnapshot(), s.paymentOpen()})
 }
 
 // HandleAdminGetPlatformConfig returns the full admin-facing platform

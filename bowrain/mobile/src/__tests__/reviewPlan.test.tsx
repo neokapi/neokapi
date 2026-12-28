@@ -331,6 +331,12 @@ describe("review plan", () => {
       await screen.findByText("Term proposals wait for AI credits: this workspace has none left"),
     ).toBeTruthy();
 
+    mockPlan.mockResolvedValue(plan({ proposals: "read_only" }));
+    await render(withTestProviders(<ReviewPlanScreen />));
+    expect(
+      await screen.findByText("Term proposals wait, because this workspace is read-only"),
+    ).toBeTruthy();
+
     mockPlan.mockResolvedValue(plan());
     await render(withTestProviders(<ReviewPlanScreen />));
     await screen.findByTestId("plan-list");

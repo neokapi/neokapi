@@ -1,5 +1,5 @@
 // The session opened at a card that was tapped on the Review tab.
-import type { ContextCard, ContextDeck } from "@neokapi/bowrain-client";
+import { ApiError, type ContextCard, type ContextDeck } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import Suggestions from "../app/[ws]/[project]/context";
@@ -96,6 +96,27 @@ it("opens at the tapped card when the session did not deal it", async () => {
   expect(mockDecide.mock.calls[0][2]).toMatchObject({ item: last.item, action: "keep" });
   // The others follow in the order the session dealt them.
   expect(await screen.findByText("The first note.")).toBeTruthy();
+});
+
+describe("in a read-only workspace", () => {
+  const message = "The trial of this workspace has ended. The owner can subscribe under Settings.";
+  const rejected = new ApiError(403, message, { error: message, code: "workspace_read_only" });
+  const fact = "This workspace is read-only. You can read everything, but you can't change it.";
+
+  it("shows why no session starts", async () => {
+    mockStart.mockRejectedValue(rejected);
+    await open("b");
+    expect(await screen.findByText(fact)).toBeTruthy();
+    expect(screen.queryByText(/subscribe/)).toBeNull();
+  });
+
+  it("shows why a decision was not saved", async () => {
+    mockDecide.mockRejectedValue(rejected);
+    await open("b");
+    await screen.findByText("The second note.");
+    await fireEvent.press(screen.getByTestId("action-approve"));
+    expect(await screen.findByTestId("context-notice")).toHaveTextContent(new RegExp(fact));
+  });
 });
 
 it("has the tab read its cards again after a decision, and only then", async () => {
