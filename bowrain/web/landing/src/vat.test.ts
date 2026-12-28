@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { countries, formatDollars, guessCountry, VAT_RATES, withVat } from "./vat";
+import { browserZone, countries, formatDollars, guessCountry, VAT_RATES, withVat } from "./vat";
 
 describe("the price with VAT", () => {
   it.each([
@@ -15,14 +15,29 @@ describe("the price with VAT", () => {
 
 describe("the country", () => {
   it.each([
-    [["nb-NO", "en-US"], "NO"],
-    [["en-US", "de-DE"], "DE"],
-    [["zh-Hant-TW"], ""],
-    [["en"], ""],
-    [["not a language"], ""],
-    [[], ""],
-  ])("for %j is %j", (languages, want) => {
-    expect(guessCountry(languages)).toBe(want);
+    ["Europe/Oslo", ["en-GB"], "NO"],
+    ["Europe/Vienna", ["de-DE"], "AT"],
+    ["Europe/Oslo", [], "NO"],
+    ["America/New_York", ["en-GB"], ""],
+    ["Asia/Taipei", ["zh-Hant-TW"], ""],
+    ["UTC", ["nb-NO", "en-US"], "NO"],
+    ["Etc/GMT-1", ["en-US", "de-DE"], "DE"],
+    ["", ["en"], ""],
+    ["", ["not a language"], ""],
+    ["", [], ""],
+  ])("in the zone %j with the languages %j is %j", (zone, languages, want) => {
+    expect(guessCountry(zone, languages)).toBe(want);
+  });
+
+  it("comes from the zone the browser gives", () => {
+    expect(browserZone()).not.toBe("");
+  });
+
+  it("can be found by a zone for every country with a rate", () => {
+    const zones = [...Intl.supportedValuesOf("timeZone"), "Europe/Nicosia"];
+    const found = new Set(zones.map((zone) => guessCountry(zone, [])));
+    found.delete("");
+    expect([...found].sort()).toEqual(Object.keys(VAT_RATES).sort());
   });
 
   it("has a name for every rate, in the order of the names", () => {
