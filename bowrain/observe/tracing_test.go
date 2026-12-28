@@ -347,6 +347,56 @@ func TestTracing_EndToEndThroughInitSentry(t *testing.T) {
 	assert.Equal(t, "store.GetBlocks whole-stream", txns[0].Spans[0].Description)
 }
 
+// The sample rate of the server applies to a request from the web app too.
+//
+// The web app records a tenth of its traces and sends its choice with each
+// request. With that choice in force, nine of ten requests that people make in
+// the browser are missing from the server's transactions.
+func TestTracing_TheBrowsersChoiceDoesNotApply(t *testing.T) {
+	const trace, span = "d49d9bf66f13450b81f65bc51cf49c03", "1cc4b26ab9094ef0"
+	for _, tc := range []struct {
+		name    string
+		rate    float64
+		sampled string // the last part of the browser's sentry-trace header
+		want    int
+	}{
+		{"not recorded in the browser", 1.0, "-0", 1},
+		{"recorded in the browser", 1.0, "-1", 1},
+		{"no choice in the browser", 1.0, "", 1},
+		{"recorded in the browser, server off", 0, "-1", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prevHub, prevEnabled := sentry.CurrentHub(), sentryEnabled
+			t.Cleanup(func() {
+				sentry.SetHubOnContext(context.Background(), prevHub)
+				sentryEnabled = prevEnabled
+			})
+			tr := &captureTransport{}
+			require.True(t, InitSentry(SentryConfig{DSN: "https://key@example.invalid/1", TracesSampleRate: tc.rate}))
+			opts := sentry.CurrentHub().Client().Options()
+			opts.Transport = tr
+			client, err := sentry.NewClient(opts)
+			require.NoError(t, err)
+			sentry.CurrentHub().BindClient(client)
+
+			e := echo.New()
+			e.Use(TracingMiddleware())
+			e.GET("/x", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+			req := httptest.NewRequest(http.MethodGet, "/x", nil)
+			req.Header.Set(sentry.SentryTraceHeader, trace+"-"+span+tc.sampled)
+			req.Header.Set(sentry.SentryBaggageHeader, "sentry-trace_id="+trace+",sentry-sample_rate=0.1")
+			e.ServeHTTP(httptest.NewRecorder(), req)
+
+			txns := tr.transactions()
+			require.Len(t, txns, tc.want)
+			if tc.want == 1 {
+				assert.Equal(t, trace, txns[0].Contexts["trace"]["trace_id"].(sentry.TraceID).String(),
+					"the request stays in the trace that the browser started")
+			}
+		})
+	}
+}
+
 // A transaction says which kind of credential the request carried and which
 // client sent it, read after the handler, where the auth middleware has set
 // them.
