@@ -89,7 +89,8 @@ whose answer waits in an open change, appears once too, as the change. A
 translation the server proposes gives way to a member's suggestion for the same
 concept and language, for a reader who may keep that suggestion
 (`settledBySuggestion` in `server/suggested_terms.go`). The logs of the
-workspace are read once for a request (`admission.ReadWorkspace`).
+workspace are read once for a request, and only when they changed since the last
+one ([The suggestions a server keeps in memory](#kept-suggestions)).
 
 The entry has an address and one line. The page reads the rest when it opens the
 entry. For a proposed term, `server/handlers_context_uses.go` finds where the project
@@ -99,6 +100,29 @@ addresses and no text, and stops at a number of blocks or at a time limit.
 
 A test in `server/handlers_queue_test.go` checks that no member sees or counts an
 entry they have no permission to decide.
+
+### The suggestions a server keeps in memory {#kept-suggestions}
+
+To find what a suggestion about a term would change, the server replays the logs of
+all projects of the workspace. It keeps the result (`server/kept_suggested.go`), and
+the queue, the deck and the card of a suggestion share it.
+
+- Each request first lists the logs (`admission.ListWorkspace`), which costs two
+  queries. The result is used while the position of the listing is the same
+  (`Listed.Position`). A new operation, a verdict or a judgement in any log of the
+  workspace gives another position. So does a project that joins the workspace, leaves
+  it or is archived.
+- The position comes from the database, so a change that another server writes counts at
+  the next request too. Each server keeps a result of its own, and a new one starts with
+  none.
+- The result holds nothing about the reader. Permissions, the terms in the terms store and
+  the proposals of the server are read for each request.
+- When a log refers to content that is not stored yet, or when a suggestion cannot be
+  read, the server keeps nothing. That content can arrive without a new operation.
+- A server keeps 32 MB in all and 8 MB for one workspace. For a workspace with more, each
+  request replays the logs. A result that no request has used for an hour is dropped.
+- In a trace, the span `context log: read suggested terms` has `kept` 1 when the logs
+  were not replayed, and `whole` 0 when the result could not be kept.
 
 ## Decide a term {#terms}
 

@@ -100,6 +100,9 @@ type Server struct {
 	sourceReads sharedReads[*keptSource]
 	// keptSources is what those reads left for the next count.
 	keptSources keptSources
+	// keptSuggested is the terms that members suggested, as the logs of a
+	// workspace were last replayed for them.
+	keptSuggested keptSuggested
 	// projectWordings finds a wording in all translations of a project.
 	projectWordings projectWordings
 	// contextLogs keeps each project's context ledger log as last read,
