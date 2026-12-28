@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/version"
@@ -52,13 +53,26 @@ func (s Source) Managed() bool {
 	}
 }
 
+// Installer returns what installed this binary, for a message to the user.
+func (s Source) Installer() string {
+	switch s {
+	case SourceDeb:
+		return "a .deb file"
+	case SourceRPM:
+		return "an .rpm file"
+	default:
+		return string(s)
+	}
+}
+
 // Detect resolves the install source using, in order of confidence:
 //
 //  1. the KAPI_INSTALL_SOURCE env override (tests, power users);
 //  2. the build-time version.InstallSource ldflag (most reliable — stamped per
 //     packaging channel at release time);
 //  3. path heuristics on the running executable;
-//  4. SourceUnknown.
+//  4. the files the Linux package kapi-cli installs;
+//  5. SourceUnknown.
 func Detect() Source {
 	if env := strings.TrimSpace(os.Getenv("KAPI_INSTALL_SOURCE")); env != "" {
 		return Source(strings.ToLower(env))
@@ -73,13 +87,14 @@ func Detect() Source {
 		if s := sourceFromPath(exe); s != SourceUnknown {
 			return s
 		}
+		return sourceFromPackage("/", exe)
 	}
 	return SourceUnknown
 }
 
 // sourceFromPath infers the install source from the executable's location.
-// Package-manager layouts are unambiguous; deb/rpm are deliberately left to
-// the build-time stamp (a binary in /usr/bin tells us nothing reliable).
+// The path of a .deb or .rpm install, /usr/bin/kapi, can also hold a copy of the
+// archive's binary, so sourceFromPackage looks for the package's files.
 func sourceFromPath(exe string) Source {
 	// Normalize both separators so Windows backslash paths match regardless of
 	// the host OS running this check (filepath.ToSlash only rewrites the host's
@@ -97,6 +112,34 @@ func sourceFromPath(exe string) Source {
 	default:
 		return SourceUnknown
 	}
+}
+
+// The program and the records of the Linux packages (packaging/nfpm.yaml),
+// below the root of the file system.
+const (
+	packagedKapi    = "usr/bin/kapi"
+	packagedLicense = "usr/share/doc/kapi-cli/LICENSE"
+	dpkgFileList    = "var/lib/dpkg/info/kapi-cli.list"
+)
+
+// sourceFromPackage returns SourceDeb or SourceRPM when the package kapi-cli
+// installed exe. dpkg keeps a list of a package's files. An rpm database takes
+// a program to read, so an rpm install is a kapi in /usr/bin with the package's
+// license file and no dpkg list.
+func sourceFromPackage(root, exe string) Source {
+	if exe != filepath.Join(root, packagedKapi) {
+		return SourceUnknown
+	}
+	if files, err := os.ReadFile(filepath.Join(root, dpkgFileList)); err == nil {
+		if slices.Contains(strings.Split(string(files), "\n"), "/"+packagedKapi) {
+			return SourceDeb
+		}
+		return SourceUnknown
+	}
+	if _, err := os.Stat(filepath.Join(root, packagedLicense)); err == nil {
+		return SourceRPM
+	}
+	return SourceUnknown
 }
 
 // CanSelfReplace reports whether the CLI may overwrite its own binary in place.

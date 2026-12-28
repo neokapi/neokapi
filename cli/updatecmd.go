@@ -130,7 +130,7 @@ SHA-256 and cosign signature, and replaces the binary in place.
 // updated through winget.
 func windowsWingetNotice(channel string) string {
 	return fmt.Sprintf("The Windows build of kapi is installed and updated through winget. Update it with:\n\n    %s\n",
-		selfupdate.UpgradeCommand(selfupdate.SourceWinget, channel))
+		selfupdate.UpgradeCommand(selfupdate.SourceWinget, channel, ""))
 }
 
 func channelLabel(channel string) string {
@@ -144,16 +144,18 @@ func channelLabel(channel string) string {
 // optionally executing it when --run is set and the manager supports automation.
 func runManagedUpgrade(cmd *cobra.Command, source selfupdate.Source, channel, latest string, run bool) error {
 	out := cmd.OutOrStdout()
-	upgradeCmd := selfupdate.UpgradeCommand(source, channel)
+	upgradeCmd := selfupdate.UpgradeCommand(source, channel, latest)
+	argv := selfupdate.UpgradeArgv(source, channel)
 
 	if !run {
 		fmt.Fprintf(out, "kapi %s → %s is available.\n", version.Version, latest)
-		fmt.Fprintf(out, "This kapi was installed via %s; update it with:\n\n    %s\n\n", source, upgradeCmd)
-		fmt.Fprintln(out, "Re-run with --run to do that now.")
+		fmt.Fprintf(out, "This kapi was installed with %s; update it with:\n\n    %s\n\n", source.Installer(), upgradeCmd)
+		if len(argv) > 0 {
+			fmt.Fprintln(out, "Re-run with --run to do that now.")
+		}
 		return nil
 	}
 
-	argv := selfupdate.UpgradeArgv(source, channel)
 	if len(argv) == 0 {
 		// apt/dnf need sudo or a TTY, so kapi never runs those unattended.
 		fmt.Fprintf(out, "Run this to update kapi (needs elevated privileges):\n\n    %s\n", upgradeCmd)
