@@ -41,7 +41,7 @@ Reading a format, running tools over the content, binding flows, and writing the
 | Eval | Status | Latest result | Measured | Results | Command |
 | --- | --- | --- | --- | --- | --- |
 | Filter parity against upstream Okapi | partial |  |  |  | `/format-ops parity-publish` |
-| Format and output maturity | measured | 0/38 formats at L4 (gap) | 2026-12-21 | `web/static/data/format-maturity.json`, site page `/format-maturity` | `make check-content-maturity` |
+| Format and output maturity | measured | 0/38 formats at L4 (gap) | 2026-12-28 | `web/static/data/format-maturity.json`, site page `/format-maturity` | `make check-content-maturity` |
 | Engine throughput | measured | 23.7× faster on the 697 files both engines read | 2026-08-27 | `bench/results/pseudobench.json` | `make bench-stress` |
 | What a local model costs to run | measured |  | 2026-08-26 | `bench/results/ml-benchmark.json` | `python3 scripts/ml-benchmark.py` |
 | How much of a document each converter keeps | partial | 98.2% of text kept, in its weakest format (.pptx) (warn) | 2026-08-27 | `bench/results/conversion-eval.json` | `make conversion-eval` |
