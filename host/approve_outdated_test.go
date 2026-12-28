@@ -9,9 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
 )
 
 // outdatedFixture is a finished project whose greeting has changed since its
@@ -31,10 +33,9 @@ func outdatedFixture(t *testing.T, approvedBefore, byAFlow bool) *reapprovalFixt
 	return f
 }
 
-// An approval that does not name the original as it reads is refused for a
-// translation of an earlier one, and the language stays below its gate. The
-// same approval applies once it names the original, because a person can keep a
-// translation that still fits.
+// An approval of a translation of an earlier original is refused without the
+// revision of the current one, and the language stays below its gate. With that
+// revision it applies, because a person can keep a translation that still fits.
 func TestApprove_ATranslationOfAnEarlierTextNeedsTheCurrentOne(t *testing.T) {
 	for name, tc := range map[string]struct{ approvedBefore, byAFlow bool }{
 		"approved before": {approvedBefore: true, byAFlow: true},
@@ -110,7 +111,7 @@ func TestReviewQueue_MarksATranslationOfAnEarlierText(t *testing.T) {
 	assert.Contains(t, buf.String(), "1 block(s) marked `source changed`")
 }
 
-// A ship gate holds the new translation of a changed text, so the file still
+// A ship gate withholds the new translation of a changed text, so the file still
 // has the earlier one. Nobody can approve that, even beside the current
 // original, until `kapi merge` has written the new one.
 func TestApprove_TheEarlierTranslationWhileANewerOneIsHeld(t *testing.T) {
@@ -156,5 +157,124 @@ func TestApprove_TheEarlierTranslationWhileANewerOneIsHeld(t *testing.T) {
 
 	merge()
 	op = approve()
+	assert.Equal(t, change.OpApplied, op.Status, "%+v", op.Error)
+}
+
+// While the ledger, the block history or the stored translations cannot be read,
+// kapi cannot tell whether a translation fits its original. An approval of it
+// then needs the revision of the original, and nothing is recorded without one.
+func TestApprove_NeedsTheOriginalWhileTheRecordsAreUnread(t *testing.T) {
+	for _, table := range []string{"unit_decision", "block_history"} {
+		t.Run(table, func(t *testing.T) {
+			f := newReapprovalFixture(t, "fp-produced")
+			require.Zero(t, f.staleUnits(t), "the translation is of the current text")
+			svc, at, rev, err := readReviewUnit(t.Context(), f.app, f.recipe, f.ref)
+			require.NoError(t, err)
+			approve := func() change.OpResult {
+				res, err := svc.Apply(t.Context(), change.Set{Ops: approveOp(at, rev, "")}, reviewPerson)
+				require.NoError(t, err)
+				return res.Ops[0]
+			}
+			db, err := f.app.ProjectDB(t.Context(), f.root)
+			require.NoError(t, err)
+			_, err = db.Raw().ExecContext(t.Context(), "ALTER TABLE "+table+" RENAME TO unread")
+			require.NoError(t, err)
+
+			op := approve()
+			require.Equal(t, change.OpRefused, op.Status)
+			assert.Equal(t, change.SubcodeEarlierOriginal, op.Error.Subcode)
+			assert.Contains(t, op.Error.Message, table, "the message has the reason")
+			require.NotNil(t, op.Current)
+			assert.Equal(t, "Hello there", op.Current.Text)
+
+			_, err = db.Raw().ExecContext(t.Context(), "ALTER TABLE unread RENAME TO "+table)
+			require.NoError(t, err)
+			st, err := f.app.OpenProjectState(t.Context(), f.root)
+			require.NoError(t, err)
+			_, recorded := st.Get(t.Context(), f.key)
+			assert.False(t, recorded, "nothing is recorded")
+			op = approve()
+			assert.Equal(t, change.OpApplied, op.Status, "%+v", op.Error)
+		})
+	}
+}
+
+// A stored draft that cannot be read can be a newer translation, so the approval
+// of an earlier one is refused, even beside the current original.
+func TestApprove_IsRefusedWhileTheStoredDraftIsUnread(t *testing.T) {
+	f := outdatedFixture(t, false, true)
+	svc, at, rev, err := readReviewUnit(t.Context(), f.app, f.recipe, f.ref)
+	require.NoError(t, err)
+	page, err := svc.Read(t.Context(), change.ReadRequest{Doc: at.Doc, Blocks: []string{at.Block}})
+	require.NoError(t, err)
+	var kind, key string
+	_, err = svc.ReadEach(t.Context(), change.ReadRequest{Doc: at.Doc, Blocks: []string{at.Block}}, func(b *model.Block, _ change.BlockRead) error {
+		kind, key, _ = storedTargetKey(VerifyUnit{ProjectRoot: f.root, SourcePath: filepath.Join(f.root, "locales", "en", "app.json"), Locale: "fr"}, b)
+		return nil
+	})
+	require.NoError(t, err)
+	store := f.app.storedTargetStore(t.Context(), f.root)
+	require.NotNil(t, store)
+	put := func(payload string) {
+		sess, err := store.Begin(t.Context())
+		require.NoError(t, err)
+		defer sess.Close()
+		require.NoError(t, sess.PutOverlay(blockstore.Overlay{Kind: kind, BlockHash: key, Payload: []byte(payload)}))
+		require.NoError(t, sess.Commit())
+	}
+	approve := func() change.OpResult {
+		res, err := svc.Apply(t.Context(), change.Set{Ops: approveOp(at, rev, page.Blocks[0].Rev)}, reviewPerson)
+		require.NoError(t, err)
+		return res.Ops[0]
+	}
+
+	put(`{"text":`)
+	op := approve()
+	require.Equal(t, change.OpRefused, op.Status)
+	assert.Equal(t, change.CodeUnreachable, op.Error.Code)
+	assert.Contains(t, op.Error.Message, "unexpected end of JSON input")
+	assert.Equal(t, 1, f.staleUnits(t))
+
+	put(`{}`)
+	op = approve()
+	assert.Equal(t, change.OpApplied, op.Status, "%+v", op.Error)
+}
+
+// An operation finds its document by the path. The key under which the ledger
+// has the document is no reference, so no approval passes the check by it.
+func TestApprove_ByTheKeyOfTheDocumentFindsNoDocument(t *testing.T) {
+	f := outdatedFixture(t, false, true)
+	svc, at, rev, err := readReviewUnit(t.Context(), f.app, f.recipe, f.ref)
+	require.NoError(t, err)
+	at.Doc = f.scope
+	res, err := svc.Apply(t.Context(), change.Set{Ops: approveOp(at, rev, "")}, reviewPerson)
+	require.NoError(t, err)
+	require.Equal(t, change.OpRefused, res.Ops[0].Status)
+	assert.Equal(t, change.CodeNotFound, res.Ops[0].Error.Code)
+}
+
+// The rule holds for a project whose manifest has another name than kapi.yaml.
+func TestApprove_InAProjectWithAnotherManifest(t *testing.T) {
+	root := writeStalenessProjectWith(t, "")
+	f := &reapprovalFixture{app: &App{}, root: root, recipe: filepath.Join(root, "variant.yaml"),
+		ref: ReviewUnitRef{File: "locales/fr/app.json", Key: "greeting", Locale: "fr"}}
+	f.app.InitRegistries()
+	require.NoError(t, os.Rename(filepath.Join(root, project.RecipeFileName), f.recipe))
+	recordFlowWrite(t, f.app, f.recipe, "locales/en/app.json", "fr", model.Origin{Kind: model.OriginAI})
+	f.rewriteSource(t, "Goodbye")
+	svc, at, rev, err := readReviewUnit(t.Context(), f.app, f.recipe, f.ref)
+	require.NoError(t, err)
+	page, err := svc.Read(t.Context(), change.ReadRequest{Doc: at.Doc, Blocks: []string{at.Block}})
+	require.NoError(t, err)
+	approve := func(basis string) change.OpResult {
+		res, err := svc.Apply(t.Context(), change.Set{Ops: approveOp(at, rev, basis)}, reviewPerson)
+		require.NoError(t, err)
+		return res.Ops[0]
+	}
+	op := approve("")
+	require.Equal(t, change.OpRefused, op.Status)
+	assert.Equal(t, change.SubcodeEarlierOriginal, op.Error.Subcode)
+	assert.Contains(t, op.Error.Message, "was made for an earlier text", "the records are read")
+	op = approve(page.Blocks[0].Rev)
 	assert.Equal(t, change.OpApplied, op.Status, "%+v", op.Error)
 }

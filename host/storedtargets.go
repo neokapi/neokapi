@@ -65,32 +65,38 @@ func (a *App) storedTargetStore(ctx context.Context, root string) blockstore.Sto
 // source as it reads, and b has another one. That is so for a language that a
 // ship gate withholds: its new drafts are in the project's store until the
 // gate passes or `kapi merge` writes them. rel is the document's path in the
-// project.
-func (a *App) newerDraft(ctx context.Context, root, rel string, b *model.Block, locale model.LocaleID) bool {
+// project. An error means that the store could not be read.
+func (a *App) newerDraft(ctx context.Context, root, rel string, b *model.Block, locale model.LocaleID) (bool, error) {
 	kind, key, ok := storedTargetKey(VerifyUnit{ProjectRoot: root, SourcePath: filepath.Join(root, filepath.FromSlash(rel)), Locale: string(locale)}, b)
 	if !ok {
-		return false
+		return false, nil
 	}
-	store := a.storedTargetStore(ctx, root)
-	if store == nil {
-		return false
-	}
-	sess, err := store.Begin(ctx)
+	db, err := a.openExistingProjectDB(ctx, root)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("open the stored targets: %w", err)
+	}
+	if db == nil {
+		return false, nil
+	}
+	sess, err := db.BlocksAutocommit().Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read the stored targets: %w", err)
 	}
 	defer sess.Close()
 	o, err := sess.GetOverlay(kind, key)
+	if errors.Is(err, blockstore.ErrNotFound) {
+		return false, nil
+	}
 	if err != nil {
-		return false
+		return false, fmt.Errorf("read %s overlay for block %s: %w", kind, key, err)
 	}
 	var stored blockstore.TargetOverlay
-	if json.Unmarshal(o.Payload, &stored) != nil {
-		return false
+	if err := json.Unmarshal(o.Payload, &stored); err != nil {
+		return false, fmt.Errorf("read %s overlay for block %s: %w", kind, key, err)
 	}
 	draft, current := stored.For(b, locale)
 	text := draft.TargetText()
-	return current && strings.TrimSpace(text) != "" && text != b.TargetText(locale)
+	return current && strings.TrimSpace(text) != "" && text != b.TargetText(locale), nil
 }
 
 // unstampedDrafts counts, per target locale, the blocks of the project's

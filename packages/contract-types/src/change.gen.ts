@@ -899,7 +899,7 @@ export const CHANGE_ERROR_CODES: readonly ChangeErrorCode[] = ["invalid", "not_f
  *   edition, and the approval does not give the current one as its basis. The
  *   result has the current one. Read both, and send its revision as basis.
  * - `newer_edition`: the edition was made for an earlier authoritative edition,
- *   and a newer one waits outside the document. Write that one first, and
+ *   and the document does not have the newer one yet. Write that one first, and
  *   decide on it.
  */
 export type ChangeErrorSubcode =

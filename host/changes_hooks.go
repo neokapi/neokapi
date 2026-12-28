@@ -100,20 +100,21 @@ func (r *lazyRecorder) before(prepare func() error) func() error {
 // there is no history, so a read shows no basis and a history lists nothing.
 // The history is read from the project store when one is open or exists; a
 // project with no store has recorded no change, and neither question creates
-// one.
-func (a *App) changeHistory(root string) *blockHistory {
+// one. recipe is the manifest the service was opened with.
+func (a *App) changeHistory(root, recipe string) *blockHistory {
 	if root == "" {
 		return nil
 	}
-	return &blockHistory{app: a, root: root}
+	return &blockHistory{app: a, root: root, recipe: recipe}
 }
 
 // blockHistory reads the block history, keyed as the recorder keys a change
 // (editRecorder): the document's key, the block's key, and the edition's key
 // in its text form.
 type blockHistory struct {
-	app  *App
-	root string
+	app    *App
+	root   string
+	recipe string
 
 	mu     sync.Mutex
 	hist   *history.Store
@@ -130,17 +131,27 @@ var (
 // before the project had one, as a long-lived surface's is, finds the store a
 // later change created.
 func (h *blockHistory) open(ctx context.Context) *history.Store {
+	hist, _ := h.openOrError(ctx)
+	return hist
+}
+
+// openOrError is open with the error of a store that is there and cannot be
+// read. A project with no store has no error.
+func (h *blockHistory) openOrError(ctx context.Context) (*history.Store, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.hist == nil {
-		db := h.app.existingProjectDB(ctx, h.root)
-		if db == nil {
-			return nil
+		db, err := h.app.openExistingProjectDB(ctx, h.root)
+		if err != nil || db == nil {
+			return nil, err
 		}
-		h.hist, h.ledger = db.History(), db.Work()
-		h.docs = h.app.documentIndexOrEmpty(ctx, h.root)
+		docs, err := h.app.DocumentIndex(ctx, h.root)
+		if err != nil {
+			return nil, err
+		}
+		h.hist, h.ledger, h.docs = db.History(), db.Work(), docs
 	}
-	return h.hist
+	return h.hist, nil
 }
 
 // key names edition k of b in doc as the recorder recorded it.
@@ -285,36 +296,55 @@ func (d *documentStates) Approves(b *model.Block, k model.EditionKey) bool {
 }
 
 // Outdated grades the translation as `kapi status` does (reviewedDocument), so
-// an approval is refused for the texts that status counts as outdated. A newer
-// translation waits when a run made one that the file does not have
-// (App.newerDraft).
-func (d *documentStates) Outdated(b *model.Block, k model.EditionKey) (outdated, replaced bool) {
-	if k.Canonical() != model.Variant(k.Locale).Canonical() || d.h.open(d.ctx) == nil {
-		return false, false
+// an approval is refused for the texts that status counts as outdated. A
+// project with no store, and a document that the project does not translate,
+// have no records.
+func (d *documentStates) Outdated(b *model.Block, k model.EditionKey) (bool, error) {
+	if k.Canonical() != model.Variant(k.Locale).Canonical() {
+		return false, nil
 	}
-	if doc := d.reviewedIn(k); doc == nil || !doc.outdated(b) {
-		return false, false
+	if hist, err := d.h.openOrError(d.ctx); err != nil || hist == nil {
+		return false, err
 	}
-	return true, d.h.app.newerDraft(d.ctx, d.h.root, d.doc.Doc, b, k.Locale)
+	doc, err := d.reviewedIn(k)
+	if err != nil || doc == nil {
+		return false, err
+	}
+	outdated := doc.outdated(b)
+	return outdated, doc.index.loop.readError()
+}
+
+// Replaced reports whether a run made a translation that the file does not
+// have (App.newerDraft).
+func (d *documentStates) Replaced(b *model.Block, k model.EditionKey) (bool, error) {
+	return d.h.app.newerDraft(d.ctx, d.h.root, d.doc.Doc, b, k.Locale)
 }
 
 // reviewedIn is the document with its records in edition k, or nil for a
-// document that cannot be read.
-func (d *documentStates) reviewedIn(k model.EditionKey) *reviewedDocument {
+// document that the project does not translate into it. The document is read
+// once, and again after an error.
+func (d *documentStates) reviewedIn(k model.EditionKey) (*reviewedDocument, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	edition := editionText(k)
-	doc, ok := d.reviewed[edition]
-	if !ok {
-		if blocks, read := d.h.app.translatedBlocks(d.ctx, d.h.root, d.doc.Doc, k); read {
-			doc, _ = d.h.app.reviewedDocumentAt(d.ctx, d.h.root, d.h.ledger, d.h.docKey(d.doc), d.doc.Doc, blocks, string(k.Locale))
-		}
-		if d.reviewed == nil {
-			d.reviewed = map[string]*reviewedDocument{}
-		}
-		d.reviewed[edition] = doc
+	if doc, ok := d.reviewed[edition]; ok {
+		return doc, nil
 	}
-	return doc
+	blocks, translated, err := d.h.app.translatedBlocks(d.ctx, d.h.root, d.h.recipe, d.doc.Doc, k)
+	if err != nil {
+		return nil, err
+	}
+	var doc *reviewedDocument
+	if translated {
+		if doc, err = d.h.app.reviewedDocumentAt(d.ctx, d.h.root, d.h.ledger, d.h.docKey(d.doc), d.doc.Doc, blocks, string(k.Locale)); err != nil {
+			return nil, err
+		}
+	}
+	if d.reviewed == nil {
+		d.reviewed = map[string]*reviewedDocument{}
+	}
+	d.reviewed[edition] = doc
+	return doc, nil
 }
 
 // decidedAs lists the names under which the ledger holds an entry about the

@@ -137,7 +137,7 @@ func (a *App) earlierApprovals(ctx context.Context, proj *project.KapiProject, p
 }
 
 // documentApprovals reads the decisions the ledger has for one document in one
-// language, once, for the first unit that asks for them.
+// language, once, for the first unit that needs them.
 type documentApprovals struct {
 	ctx    context.Context
 	st     *state.WorkStore

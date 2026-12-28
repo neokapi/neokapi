@@ -188,6 +188,11 @@ and then reviewed. A correction and its approval in one change set need no more,
 because the correction is made for the current edition. The host reports both states
 through `EditionStates`. A host without that hook gets no such check.
 
+A failed read never approves. An edition counts as made for an earlier authoritative
+edition when the host cannot read its records, and the message includes the reason.
+When the host cannot read whether a newer edition is stored, the service rejects the
+approval as `unreachable`. An edition without any record is accepted.
+
 Positions also refer to that content. An edit's `start` and `end`, a run
 `range`, and the run index a `path` walks through all refer to the edition at
 the revision the sender read. The applier moves each position through the
