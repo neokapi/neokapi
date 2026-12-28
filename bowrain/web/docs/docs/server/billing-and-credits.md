@@ -84,7 +84,8 @@ project.
 
 **On Free**, only the owner is an editor. You cannot make somebody an admin or a project
 admin there. Give them the role **Member** in the workspace or **Developer** in a project, or
-subscribe to Team.
+subscribe to Team. You can [hand the workspace over](/server/members-and-roles#hand-over) to
+another member without a paid plan.
 
 When you create a project and there is no seat for you, you get the role **Developer** in it.
 

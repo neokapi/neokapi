@@ -19,6 +19,7 @@ import { ErrorNotice } from "../errors";
 import { RoleItem } from "./billing/SeatChoice";
 import { editorSeatsKey, seatCost, useSeatPrice } from "./billing/seatPrice";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { HandOverDialog } from "./HandOverDialog";
 import { SettingsSection } from "./SettingsSection";
 import { Users } from "./icons";
 
@@ -36,18 +37,30 @@ const roleLabels = (): Record<Role, string> => ({
  * roles and removes people. Only an owner changes an owner, or makes one, so an
  * admin reads those rows.
  */
-export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
+export function WorkspaceMembers({
+  workspace,
+  onHandedOver,
+}: {
+  workspace: Workspace;
+  /** Called when the reader has handed the workspace over, with the role they have now. */
+  onHandedOver?: (role: Role) => void;
+}) {
   const api = useApi();
   const queryClient = useQueryClient();
   const { data: members, isLoading, error } = useWorkspaceMembers();
   const [removing, setRemoving] = useState<Membership | null>(null);
+  const [heir, setHeir] = useState<Membership | null>(null);
   const labels = roleLabels();
   const isOwner = workspace.role === "owner";
   const manages = isOwner || workspace.role === "admin";
 
   const seats = useSeatPrice(manages ? workspace.slug : "");
-  const costOf = (role: Role, userId: string) =>
-    seats?.seats.roles.includes(role) ? seatCost(seats, userId) : undefined;
+  // With one editor, a new owner takes the place of the reader.
+  const handsOver = isOwner && seats?.seats.limit === 1;
+  const costOf = (role: Role, userId: string) => {
+    if (role === "owner" && handsOver) return t("Hands over the workspace");
+    return seats?.seats.roles.includes(role) ? seatCost(seats, userId) : undefined;
+  };
 
   const settled = () =>
     Promise.all([
@@ -63,7 +76,24 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
     mutationFn: (id: string) => api.removeMember(workspace.slug, id),
     onSettled: settled,
   });
-  const failed = changeRole.error ?? remove.error;
+  const handOver = useMutation({
+    mutationFn: (id: string) => api.handOverWorkspace(workspace.slug, id),
+    onSuccess: (done) => onHandedOver?.(done.former_owner_role),
+    onSettled: async () => {
+      setHeir(null);
+      await settled();
+    },
+  });
+  const failed = changeRole.error ?? remove.error ?? handOver.error;
+
+  const choose = (m: Membership, role: Role) => {
+    if (role === "owner" && m.role !== "owner" && handsOver) {
+      handOver.reset();
+      setHeir(m);
+    } else {
+      changeRole.mutate({ id: m.user_id, role });
+    }
+  };
 
   // Only an owner changes an owner, and a workspace keeps at least one.
   const owners = members?.filter((m) => m.role === "owner").length ?? 0;
@@ -106,12 +136,7 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
                   </span>
                   {canChange(m) ? (
                     <>
-                      <Select
-                        value={m.role}
-                        onValueChange={(role) =>
-                          changeRole.mutate({ id: m.user_id, role: role as Role })
-                        }
-                      >
+                      <Select value={m.role} onValueChange={(role) => choose(m, role as Role)}>
                         <SelectTrigger
                           size="sm"
                           className="w-28"
@@ -150,6 +175,13 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
           )}
         </Card>
       )}
+      <HandOverDialog
+        name={heir ? memberLabel(heir) : ""}
+        open={heir !== null}
+        pending={handOver.isPending}
+        onConfirm={() => heir && handOver.mutate(heir.user_id)}
+        onClose={() => setHeir(null)}
+      />
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => {

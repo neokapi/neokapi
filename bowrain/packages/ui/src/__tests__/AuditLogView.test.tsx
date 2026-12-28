@@ -41,6 +41,30 @@ describe("AuditLogView", () => {
     expect(screen.getByText("project_member u-sam")).toBeInTheDocument();
   });
 
+  it("shows both people of a hand-over, also when one has left", () => {
+    const handedOver = (id: number, from: string, to: string) => ({
+      ...entry,
+      id,
+      event_type: "member.owner_changed",
+      resource_type: "workspace_member",
+      resource_id: "u-gone",
+      data: JSON.stringify({ from_user: "u-ada", from_name: from, to_user: "u-sam", to_name: to }),
+    });
+    render(
+      <AuditLogView
+        title="Audit log"
+        entries={[handedOver(1, "Ada Lovelace", "Kim Ito"), handedOver(2, "", "")]}
+        nameOf={nameOf}
+        link={link}
+      />,
+    );
+    expect(
+      screen.getByText("Handed over the workspace from Ada Lovelace to Kim Ito"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Handed over the workspace from Ada to Sam")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("Not a member");
+  });
+
   it("says that the owner approved their own work alone", () => {
     const alone = (event_type: string, data: Record<string, string>) => ({
       ...entry,

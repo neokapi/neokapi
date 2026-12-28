@@ -196,6 +196,12 @@ export interface Membership {
   user?: MemberUser;
 }
 
+/** The owner of a workspace after a hand-over, and the role of the former one. */
+export interface HandOverResponse {
+  owner: string;
+  former_owner_role: Membership["role"];
+}
+
 /** API token (stored; no plaintext) */
 export interface ApiToken {
   id: string;

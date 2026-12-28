@@ -8,6 +8,7 @@ import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { TooltipProvider } from "@neokapi/ui-primitives";
 import type { ApiAdapter } from "../api/adapter";
+import { apiErrorFromResponse } from "../errors";
 import type { Membership, Workspace } from "../types/api";
 import { editorSeats, plans } from "../stories/billing/billingFixtures";
 
@@ -16,12 +17,18 @@ const members: Membership[] = [
   { user_id: "u2", workspace_id: "w", role: "member", user: { id: "u2", name: "Sam Okafor" } },
 ];
 
+const onHandedOver = vi.fn();
+
 function renderMembers(role: Workspace["role"], over: Partial<ApiAdapter> = {}) {
   const workspace = { id: "w", slug: "northsea", name: "Northsea", role } as Workspace;
   const api = {
     listMembers: vi.fn(async () => members),
     updateMemberRole: vi.fn(async () => undefined),
     removeMember: vi.fn(async () => undefined),
+    handOverWorkspace: vi.fn(async (_: string, to: string) => ({
+      owner: to,
+      former_owner_role: "member" as const,
+    })),
     billingGetEditors: vi.fn(async () => editorSeats(1, { paidSeats: 1 })),
     billingGetPlans: vi.fn(async () => plans),
     ...over,
@@ -36,7 +43,8 @@ function renderMembers(role: Workspace["role"], over: Partial<ApiAdapter> = {}) 
       </ApiProvider>
     </QueryClientProvider>
   );
-  render(<WorkspaceMembers workspace={workspace} />, { wrapper });
+  onHandedOver.mockReset();
+  render(<WorkspaceMembers workspace={workspace} onHandedOver={onHandedOver} />, { wrapper });
   return api;
 }
 
@@ -84,6 +92,91 @@ describe("WorkspaceMembers", () => {
     await row("Ada Lovelace");
     expect(screen.queryByRole("button", { name: "Remove Ada Lovelace" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Role of Ada Lovelace" })).toBeNull();
+  });
+
+  describe("on Free, where the owner is the only editor", () => {
+    const free = { billingGetEditors: vi.fn(async () => editorSeats(1, { limit: 1 })) };
+    const chooseOwner = async (api: ReturnType<typeof renderMembers>) => {
+      await row("Sam Okafor");
+      await waitFor(() => expect(api.billingGetPlans).toHaveBeenCalled());
+      await userEvent.click(screen.getByRole("combobox", { name: "Role of Sam Okafor" }));
+      const owner = screen.getByRole("option", { name: /^Owner/ });
+      expect(owner).toHaveTextContent("OwnerHands over the workspace");
+      await userEvent.click(owner);
+      return screen.findByRole("dialog");
+    };
+
+    it("shows both roles before it hands over the workspace", async () => {
+      const api = renderMembers("owner", free);
+      const dialog = await chooseOwner(api);
+
+      expect(dialog).toHaveTextContent("Hand over the workspace to Sam Okafor?");
+      expect([...dialog.querySelectorAll("dl > div")].map((line) => line.textContent)).toEqual([
+        "Sam OkaforOwnerManages the members and the plan, and changes the voice and the terms.",
+        "YouMemberIn a project where you are an admin or an editor, you become a developer.",
+      ]);
+      expect(dialog).toHaveTextContent("Only Sam Okafor can make you the owner again.");
+      expect(api.handOverWorkspace).not.toHaveBeenCalled();
+
+      await userEvent.click(within(dialog).getByRole("button", { name: "Hand over" }));
+      await waitFor(() => expect(api.handOverWorkspace).toHaveBeenCalledWith("northsea", "u2"));
+      await waitFor(() => expect(onHandedOver).toHaveBeenCalledWith("member"));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(api.updateMemberRole).not.toHaveBeenCalled();
+      expect(api.listMembers).toHaveBeenCalledTimes(2);
+    });
+
+    it("changes nothing when the owner cancels", async () => {
+      const api = renderMembers("owner", free);
+      const dialog = await chooseOwner(api);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(api.handOverWorkspace).not.toHaveBeenCalled();
+      expect(await row("Sam Okafor")).toHaveTextContent("Member");
+    });
+
+    it("shows why the server rejected it", async () => {
+      const api = renderMembers("owner", {
+        ...free,
+        handOverWorkspace: vi.fn(async () => {
+          throw apiErrorFromResponse(
+            409,
+            '{"error":"former_owner_edits","message":"You would still be able to change the terms."}',
+          );
+        }),
+      });
+      const dialog = await chooseOwner(api);
+      await userEvent.click(within(dialog).getByRole("button", { name: "Hand over" }));
+      expect(
+        await screen.findByText("You would still be an editor of this workspace"),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(onHandedOver).not.toHaveBeenCalled();
+    });
+
+    it("still needs Team for an admin", async () => {
+      const api = renderMembers("owner", free);
+      await row("Sam Okafor");
+      await waitFor(() => expect(api.billingGetPlans).toHaveBeenCalled());
+      await userEvent.click(screen.getByRole("combobox", { name: "Role of Sam Okafor" }));
+      expect(screen.getByRole("option", { name: /^Admin/ })).toHaveTextContent(
+        "Needs the Team plan",
+      );
+    });
+  });
+
+  it("makes a second owner on Team, with their seat", async () => {
+    const api = renderMembers("owner", {
+      billingGetEditors: vi.fn(async () => editorSeats(1, { paidSeats: 2 })),
+    });
+    await row("Sam Okafor");
+    await userEvent.click(screen.getByRole("combobox", { name: "Role of Sam Okafor" }));
+    await userEvent.click(screen.getByRole("option", { name: /^Owner/ }));
+    await waitFor(() =>
+      expect(api.updateMemberRole).toHaveBeenCalledWith("northsea", "u2", "owner"),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.handOverWorkspace).not.toHaveBeenCalled();
   });
 
   it("calls an account without a name an unnamed member, and never shows its id", async () => {

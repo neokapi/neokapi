@@ -1,5 +1,5 @@
-import { useNavigate, useRouteContext } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate, useRouteContext, useRouter } from "@tanstack/react-router";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   Card,
   GovernanceSettings,
@@ -9,10 +9,11 @@ import {
   RoleTemplateManager,
   WorkspaceMembers,
   useApi,
+  type Workspace,
 } from "@neokapi/ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { WorkspaceRouteContext } from "..";
-import { projectQueryOptions } from "../../queries";
+import { projectQueryOptions, workspacesQueryOptions } from "../../queries";
 import { useProjectScope } from "../project-scope";
 import { SettingsLink, SettingsPage, useSettingsTitle, useSettingsTrail } from "./settings-page";
 
@@ -32,14 +33,28 @@ function useOpenBilling(): (() => void) | undefined {
 /** The people of the workspace, and what they may do. */
 export function WorkspacePeopleRoute() {
   const navigate = useNavigate();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const api = useApi();
   const { activeWorkspace, sendsEmail } = useWorkspaceRoute();
   const params = { workspace: activeWorkspace.slug };
   const manages = activeWorkspace.role === "owner" || activeWorkspace.role === "admin";
   const openBilling = useOpenBilling();
 
+  // The route reads the reader's role from the list of workspaces.
+  const changeRole = async (role: Workspace["role"]) => {
+    queryClient.setQueryData(workspacesQueryOptions(api).queryKey, (all) =>
+      all?.map((w) => (w.id === activeWorkspace.id ? { ...w, role } : w)),
+    );
+    await router.invalidate();
+  };
+
   return (
     <SettingsPage page={t("People")}>
-      <WorkspaceMembers workspace={activeWorkspace} />
+      <WorkspaceMembers
+        workspace={activeWorkspace}
+        onHandedOver={(role) => void changeRole(role)}
+      />
       <InviteManager
         workspace={activeWorkspace}
         sendsEmail={sendsEmail}
