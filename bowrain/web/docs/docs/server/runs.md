@@ -26,6 +26,7 @@ and about how many [credits](/server/billing-and-credits) that costs. With
 [your own AI key](/server/billing-and-credits#bring-your-own-ai-key) it costs none.
 **Left for a person** counts the texts in
 [documents AI could not draft](#needs-a-person). Click **Run now** once more to start.
+Without credits, you can start a run only when content memory has some of the texts.
 
 On a large project the numbers can be from an earlier count. A line below them then shows
 when they were counted, and they change when the new count is ready.

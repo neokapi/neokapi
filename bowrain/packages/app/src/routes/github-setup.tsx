@@ -128,16 +128,16 @@ function newProjectData(name: string): ProjectFormData {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <PageContainer width="narrow" className="pt-12">
-      <Card className="p-8">
+      <Card className="p-5 sm:p-8">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
             <GitPullRequest className="h-5 w-5 text-primary" />
           </div>
           <div>
             <h1 className="text-xl font-semibold leading-tight">Connect your repositories</h1>
             <p className="text-sm text-muted-foreground">
-              Translations come back as one pull request the loop keeps up to date, with no CI and
-              no tokens.
+              Bowrain sends translations back as one pull request, and updates it when something
+              changes.
             </p>
           </div>
         </div>

@@ -3717,6 +3717,20 @@ var Migrations = []storage.Migration{
 			-- so whether it is current depends on them too. Adding a column
 			-- with a constant default rewrites no rows.
 			ALTER TABLE annotations ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+
+			-- A merge finds in this column what changed on the parent since
+			-- the branch. In a stream that has a branch, each row gets the
+			-- transaction of its row version: xmin is the lower half of the
+			-- id, and no row is as old as a whole turn of that half.
+			UPDATE annotations a SET written_xid = (
+				SELECT (CASE WHEN v.wrote > v.now THEN v.wrote - 4294967296 ELSE v.wrote END)::text::xid8
+				FROM (SELECT n.now, n.now - n.now % 4294967296 + a.xmin::text::bigint AS wrote
+				      FROM (SELECT pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS now) n) v)
+			WHERE EXISTS (
+				SELECT 1 FROM streams s
+				WHERE s.project_id = a.project_id AND COALESCE(NULLIF(s.parent, ''), 'main') = a.stream
+				  AND s.name <> a.stream AND strpos(s.properties, '"branched_at"') > 0);
+
 			DROP TRIGGER IF EXISTS annotations_written_xid ON annotations;
 			CREATE TRIGGER annotations_written_xid
 				BEFORE INSERT OR UPDATE ON annotations

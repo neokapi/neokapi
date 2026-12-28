@@ -46,12 +46,14 @@ Under a session it uses the sequential skip-and-hydrate path. It reads any
 existing overlay, skips Blocks that are already translated, and writes the
 result back.
 
-The batched path reads all input Parts and selects the translatable Blocks. It
-groups them and translates each group in a single `ChatStructured()` call. It
-then writes all Parts downstream in their original order. If an entry is
-missing from the structured response, the tool translates that block with an
-individual call. The batched path uses the same session overlay cache. It
-filters out cached Blocks first and writes overlays on the way out.
+The batched path groups the translatable Blocks while it reads the input, and
+translates each group in a single `ChatStructured()` call. It writes the Parts
+downstream in their original order, as soon as each and every Part before it are
+finished. If an entry is missing from the structured response, the tool translates
+that block with an individual call. The batched path uses the same session overlay
+cache. A cached Block joins no group, and each new translation is written as an
+overlay as soon as it is finished
+([grouping](../multilingual/prompts-and-batching.md#grouping)).
 
 ## The MT translate tool {#the-mt-translate-tool}
 

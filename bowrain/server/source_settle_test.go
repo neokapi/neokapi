@@ -164,6 +164,24 @@ func TestGateItemsBySource_None(t *testing.T) {
 	assert.Empty(t, blocked)
 }
 
+// A pass that works every item of the stream holds those that wait for their
+// source. A source-only item waits for nothing.
+func TestProduce_HoldsNoSourceOnlyItem(t *testing.T) {
+	s, cs, runStore := sourceFirstHarness(t)
+	mkProject(t, cs, "p", nil)
+	require.NoError(t, cs.CreateCollection(t.Context(), &platstore.Collection{ID: "notes", ProjectID: "p", Name: "notes", Kind: platstore.CollectionUploaded,
+		ConnectorConfig: map[string]string{platstore.CollectionConfigSourceOnly: "true"}}))
+	storeSourceBlock(t, cs, "p", "app.json", "a1", " ", model.SourceStatusNew)
+	storeSourceBlock(t, cs, "p", "notes.json", "n1", " ", model.SourceStatusNew)
+	require.NoError(t, cs.StoreItem(t.Context(), "p", "main", &platstore.Item{ProjectID: "p", Name: "notes.json", Format: "json", CollectionID: "notes"}))
+
+	_, err := s.convergence.produceFunc("p", "main", "")(t.Context(), "fr", 1, convergence.NewEmitter(nil))
+	require.ErrorIs(t, err, errStallSourceNotReady)
+	held, err := runStore.HeldWork(t.Context(), "p", "main")
+	require.NoError(t, err)
+	assert.Equal(t, map[string][][2]string{convergence.StallSourceNotReady: {{"app.json", "fr"}}}, held)
+}
+
 // TestReGateOnSourceChange: a settled, approved block whose source content
 // changes is reset below the gate on the next settle — re-gating ONLY that
 // block, not its unchanged sibling (epic 019 acceptance #6).

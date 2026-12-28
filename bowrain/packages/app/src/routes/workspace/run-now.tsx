@@ -28,7 +28,7 @@ import {
 import { t } from "@neokapi/i18n-react/runtime";
 import { convergenceEstimateQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
-import { CreditsShort, ownAI, rounded } from "./credits";
+import { CreditsShort, noCreditsLeft, ownAI, rounded } from "./credits";
 import { sourceRemedy } from "./drafting";
 import type { ScreensScope } from "./project-screens-port";
 
@@ -92,6 +92,13 @@ export function CountedBefore({ estimate }: { estimate: ConvergenceEstimate }) {
     </div>
   );
 }
+
+/**
+ * Whether a run drafts any text: there are texts to draft, and either the
+ * content memory has some of them or there are credits for the AI.
+ */
+const draftsSomething = (estimate: ConvergenceEstimate) =>
+  estimate.totals.pending > 0 && (estimate.totals.via_memory > 0 || !noCreditsLeft(estimate));
 
 /** What a run would draft, from where, and what the AI part costs. */
 function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: ScreensScope }) {
@@ -223,7 +230,7 @@ export function useRunNow(scope: ScreensScope): RunNow {
             </Button>
             <Button
               data-slot="run-now-confirm"
-              disabled={!counted || counted.totals.pending === 0 || start.isPending}
+              disabled={!counted || !draftsSomething(counted) || start.isPending}
               onClick={() => start.mutate()}
             >
               {t("Run now")}

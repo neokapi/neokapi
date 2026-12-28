@@ -636,6 +636,12 @@ reads a text in full, with its translations, only when the status of the text
 changes or the text was not settled at its present wording. It then settles the
 text again and writes the result.
 
+The texts of a source-only collection are settled too, so that an approval ends
+when the wording changes. They are left out of `blocked_on_source` and are never
+on hold. Before a run queues the drafts of a language, it reads the originals of
+the items with open work with the same query, and puts an item on hold when none
+of its texts is ready.
+
 A run (`client.ConvergenceRun`) contains `id`, `project_id`, `stream`,
 `trigger`, `state` (`running`, `converged`, `parked`, `canceled`, `failed`),
 `passes`, `locales` (`convergence.LocaleStanding`), `failing_checks`, `error`,

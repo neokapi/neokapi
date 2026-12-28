@@ -750,7 +750,7 @@
     },
     "127": {
       "description": "the stored estimate of each stream, and the transaction that last wrote each annotation",
-      "identity": "7bd08872ae9c7b9916d7545b30fb8424",
+      "identity": "95a45de1320fed86014d93658caf2649",
       "names": [
         "the stored estimate of each stream, and the transaction that last wrote each annotation"
       ]

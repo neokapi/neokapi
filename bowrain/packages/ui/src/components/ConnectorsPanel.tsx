@@ -96,7 +96,7 @@ const CONNECTOR_TYPES: ConnectorType[] = [
     label: "GitHub",
     category: "Code",
     description:
-      "Deliver this project's translations to a GitHub repository as one pull request the loop keeps up to date. Uses the server's GitHub App. Install it on the repository first; there are no tokens to paste.",
+      "Send this project's translations to a GitHub repository as one pull request, updated when something changes. Uses the server's GitHub App. Install it on the repository first; there are no tokens to paste.",
     docsSlug: "",
     icon: <GitPullRequest className="size-4" />,
     projectScoped: true,

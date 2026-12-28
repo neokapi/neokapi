@@ -1475,13 +1475,19 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		if err != nil {
 			return convergence.PassProduction{}, fmt.Errorf("list items: %w", err)
 		}
+		// A source-only item owes no translation, so it gets no job and is
+		// held for no reason.
+		sourceOnly, err := sourceOnlyItems(ctx, s.ContentStore, projectID, runStream(stream))
+		if err != nil {
+			return convergence.PassProduction{}, err
+		}
 		waiting, err := o.firstImportItems(ctx, projectID, stream)
 		if err != nil {
 			return convergence.PassProduction{}, err
 		}
 		var itemNames []string
 		for _, it := range items {
-			if !waiting[it.Name] {
+			if !sourceOnly[it.Name] && !waiting[it.Name] {
 				itemNames = append(itemNames, it.Name)
 			}
 		}

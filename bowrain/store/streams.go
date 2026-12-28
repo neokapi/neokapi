@@ -181,15 +181,13 @@ type streamCopy struct {
 // such a decision goes to main (promoteOverlayDecisions).
 //
 // rowVersion marks a table without a written_xid column. The transaction that
-// wrote a row is then the one its row version names (rowVersionXid). The column
-// of the annotations is younger than some branches, and holds 0 for a row
-// written before it, so a merge asks the row version there too.
+// wrote a row is then the one its row version names (rowVersionXid).
 var branchStreamCopies = []streamCopy{
 	{table: "items", columns: "id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at", stamp: "updated_at", where: itemIsLive},
 	{table: "blocks", columns: "id, project_id, item_name, item_id, source_id, name, type, mime_type, translatable, " +
 		"content_hash, context_hash, source_revision, source_json, overlays, word_count, properties, owner_id, access, position, stored_at", stamp: "updated_at"},
 	{table: "translations", columns: "project_id, block_id, locale, text, target_json, provider, metadata", stamp: "updated_at"},
-	{table: "annotations", columns: "project_id, block_id, kind, payload", stamp: "updated_at", rowVersion: true},
+	{table: "annotations", columns: "project_id, block_id, kind, payload", stamp: "updated_at"},
 	{table: "overlays_ext", columns: "project_id, block_id, kind, payload", stamp: "updated_at", rowVersion: true},
 	{table: "pre_reviews", columns: "project_id, block_id, locale, score, reviewer, reasons, revision, created_at"},
 	{table: "unit_decisions", columns: "project_id, item_id, item_name, unit, variant, status, " +

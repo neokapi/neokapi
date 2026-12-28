@@ -38,7 +38,7 @@ export function GitHubAccountLinkReturn({ code, state }: { code: string; state: 
     <PageContainer width="narrow" className="pt-12">
       <Card className="space-y-4 p-8">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
             <GitPullRequest className="h-5 w-5 text-primary" />
           </div>
           <h1 className="text-xl font-semibold leading-tight">Link your GitHub account</h1>

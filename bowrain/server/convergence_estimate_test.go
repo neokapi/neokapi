@@ -15,6 +15,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/ai/tools/toolstest"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -232,13 +233,15 @@ func TestConvergenceEstimate_CountsTheTextsARunHandsOut(t *testing.T) {
 		require.NoError(t, h.cs.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: item, Format: "json", CollectionID: collection}))
 		require.NoError(t, h.cs.StoreBlocksForItem(ctx, p.ID, "main", item, blocks))
 	}
+	require.NoError(t, h.cs.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: "blank.json", Format: "json", CollectionID: "notes"}))
+	require.NoError(t, h.cs.StoreBlocksForItem(ctx, p.ID, "main", "blank.json", []*model.Block{text("blank.0", " ")}))
 	require.NoError(t, h.cs.StoreBlocks(ctx, p.ID, "main", []*model.Block{text("adrift", "A text in no item")}))
 	// targets counts the translations by language, and the texts that have one
 	// by item.
 	targets := func() (byLanguage map[string]int, items map[string]bool) {
 		blocks, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p.ID, Stream: "main"})
 		require.NoError(t, err)
-		require.Len(t, blocks, 8)
+		require.Len(t, blocks, 9)
 		byLanguage, items = map[string]int{}, map[string]bool{}
 		for _, sb := range blocks {
 			for _, l := range p.TargetLanguages {
@@ -255,7 +258,9 @@ func TestConvergenceEstimate_CountsTheTextsARunHandsOut(t *testing.T) {
 	require.NoError(t, err)
 	before, _ := targets()
 
-	h.await(h.start(h.s, p.ID).ID)
+	run := h.await(h.start(h.s, p.ID).ID)
+	assert.Equal(t, est.Source.Held, run.BlockedOnSource, "the run holds what the estimate said")
+	assert.Empty(t, h.held(p.ID, convergence.StallSourceNotReady), "a document with a ready text is not held, and neither is a source-only one")
 	after, items := targets()
 	assert.Equal(t, map[string]bool{"app.json": true, "loose.json": true}, items)
 	estimated, tokens := map[string]int{}, 0

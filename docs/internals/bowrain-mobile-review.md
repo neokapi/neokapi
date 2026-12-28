@@ -834,6 +834,11 @@ layout, and a layout changes while the window is resized.
   with its decisions on the right. A decision made in the document moves the
   deck on, as one on the card does. The sheet of a card holds the details alone.
   The first load has the same two columns, with a skeleton in each.
+- The Pages view has the page on the left, and the list of pages where the card
+  is in the other view. The first page is open until a row is pressed, and the
+  row of the open page is marked. A page stays on view when its last translation
+  is decided and its row leaves the list. Both the column and the page screen of
+  a narrow window draw `src/components/PageSections.tsx`.
 - The fix sheet covers the card's column, so the document stays readable beside
   it. Until the sheet is closed the document takes no decision, because a second
   Fix there would drop what is written. In a narrow window it is a sheet over the
