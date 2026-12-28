@@ -367,47 +367,56 @@ func TestReviewRecheck_ConceptForbiddenTermDemotesAndRequeues(t *testing.T) {
 	assert.Empty(t, runs, "replay still starts no run (no loop)")
 }
 
-// TestReviewRecheck_ConceptLeavesUngovernedLanguageAlone: a concept with no term
-// in the source language answers for no target language (terms.RuleForConcept),
-// so the terms govern nothing in fr and the ship gate holds no fr target to them.
-// The recheck agrees: the event demotes nothing, even over a term the concept
-// marks forbidden in fr.
-func TestReviewRecheck_ConceptLeavesUngovernedLanguageAlone(t *testing.T) {
-	s, wsID, _ := newRecheckHarness(t)
-	ctx := context.Background()
+// TestReviewRecheck_ConceptWithOnlyWordsToAvoid: a concept with no term in the source
+// language requires nothing of a translation (terms.RuleForConcept). A word that it
+// forbids still applies in the language of that word, and in no other. So an approved
+// fr target with a word forbidden in fr goes back to review, and one with a word
+// forbidden in de stays approved.
+func TestReviewRecheck_ConceptWithOnlyWordsToAvoid(t *testing.T) {
+	for forbiddenIn, want := range map[model.LocaleID]struct {
+		status  model.TargetStatus
+		pending int
+	}{
+		"fr": {model.TargetStatusDraft, 1},
+		"de": {model.TargetStatusEstablished, 0},
+	} {
+		t.Run(string(forbiddenIn), func(t *testing.T) {
+			s, wsID, _ := newRecheckHarness(t)
+			ctx := t.Context()
 
-	b1 := reviewedBlock("b1", "Use the app", "Utiliser l'application")
-	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{b1})
-	require.Equal(t, model.TargetStatusEstablished, frStatus(t, s, projID, ids["Use the app"]))
+			b1 := reviewedBlock("b1", "Use the app", "Utiliser l'application")
+			projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{b1})
+			require.Equal(t, model.TargetStatusEstablished, frStatus(t, s, projID, ids["Use the app"]))
 
-	tb, err := s.wsStores.getTerms(t.Context(), "rc")
-	require.NoError(t, err)
-	cid := id.New()
-	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
-		ID:     cid,
-		Source: termtypes.TermSourceTerminology,
-		Terms: []termtypes.Term{
-			{Text: "utiliser", Locale: "fr", Status: model.TermForbidden},
-			{Text: "employer", Locale: "fr", Status: model.TermPreferred},
-		},
-	}))
+			tb, err := s.wsStores.getTerms(ctx, "rc")
+			require.NoError(t, err)
+			cid := id.New()
+			require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
+				ID:     cid,
+				Source: termtypes.TermSourceTerminology,
+				Terms: []termtypes.Term{
+					{Text: "utiliser", Locale: forbiddenIn, Status: model.TermForbidden},
+					{Text: "employer", Locale: forbiddenIn, Status: model.TermPreferred},
+				},
+			}))
 
-	ev := platev.Event{
-		ID:          id.New(),
-		Type:        knowledge.EventConceptTermStatusChanged,
-		Source:      "knowledge",
-		WorkspaceID: wsID,
-		Data:        map[string]string{"concept_id": cid},
-		Timestamp:   time.Now().UTC(),
+			ev := platev.Event{
+				ID:          id.New(),
+				Type:        knowledge.EventConceptTermStatusChanged,
+				Source:      "knowledge",
+				WorkspaceID: wsID,
+				Data:        map[string]string{"concept_id": cid},
+				Timestamp:   time.Now().UTC(),
+			}
+			s.EventBus.Publish(ev)
+
+			// The recheck has run over the concept when it returns, so what it left is
+			// its result.
+			require.NoError(t, awaitRecheck(t, s, ev.ID))
+			assert.Equal(t, want.status, frStatus(t, s, projID, ids["Use the app"]))
+			assert.Equal(t, want.pending, frPendingCount(t, s, projID))
+		})
 	}
-	s.EventBus.Publish(ev)
-
-	// The recheck has run over the concept when it returns, so what it left is
-	// what it decided.
-	require.NoError(t, awaitRecheck(t, s, ev.ID))
-	assert.Equal(t, model.TargetStatusEstablished, frStatus(t, s, projID, ids["Use the app"]),
-		"a language the terms do not govern keeps its approved target")
-	assert.Equal(t, 0, frPendingCount(t, s, projID), "nothing re-enters review")
 }
 
 // TestReviewRecheck_ConceptMandatedTermAbsenceDemotesAndRequeues (RV-F) is the

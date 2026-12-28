@@ -143,7 +143,7 @@ func (v *twoVoices) agree(t *testing.T, want map[string]held) {
 
 	stats, err := v.s.shipStats(t.Context(), v.project(t), "main", v.wsID)
 	require.NoError(t, err)
-	assertCompliant(t, localeByCode(t, stats.LocaleStats, "fr"), passing, 0, 0, float64(passing)/float64(len(want)), platstore.ComplianceBasisVoice)
+	assertCompliant(t, localeByCode(t, stats.LocaleStats, "fr"), passing, 0, 0, float64(passing)/float64(len(want)), platstore.ComplianceBasisVoiceTerms)
 
 	_, preview := callApprovePassing(t, v.s, v.wsID, v.projID, v.userID, `{"dry_run":true}`)
 	assert.Equal(t, passing, preview.Approved, "approve passing")
@@ -157,9 +157,9 @@ func TestVoice_TwoCollectionsHoldTheSameWordsToTheirOwnVoice(t *testing.T) {
 	stats, err := v.s.shipStats(t.Context(), v.project(t), "main", v.wsID)
 	require.NoError(t, err)
 	strict := localeByCode(t, collByID(t, stats.CollectionStats, v.strict.ID).Locales, "fr")
-	assertCompliant(t, strict, 0, 0, 0, 0, platstore.ComplianceBasisVoice)
+	assertCompliant(t, strict, 0, 0, 0, 0, platstore.ComplianceBasisVoiceTerms)
 	open := localeByCode(t, collByID(t, stats.CollectionStats, v.open.ID).Locales, "fr")
-	assertCompliant(t, open, 1, 0, 0, 1, platstore.ComplianceBasisVoice)
+	assertCompliant(t, open, 1, 0, 0, 1, platstore.ComplianceBasisVoiceTerms)
 
 	_, res := callApprovePassing(t, v.s, v.wsID, v.projID, v.userID, `{}`)
 	assert.Equal(t, 1, res.Approved)
@@ -278,11 +278,12 @@ func leavesOpenUnchecked(t *testing.T, v *twoVoices, voice string) {
 	assert.Nil(t, checks.Voice)
 	assert.NotEmpty(t, checks.VoiceUnresolved, "the checks at the place say the same")
 
-	gate := testGate(t, v.s, v.project(t), v.wsID, "fr")
+	gate := testGate(t, v.s, v.project(t), v.wsID, "fr", "de")
 	at := gate.voiceFor(openDoc, "fr")
 	require.True(t, at.unusable)
-	assert.True(t, gate.termsGoverned(v.open.ID, "fr"))
-	assert.False(t, gate.termsGoverned(v.strict.ID, "fr"))
+	// There are no terms in German, so only the voice can govern there.
+	assert.True(t, gate.termsGoverned(v.open.ID, "de"))
+	assert.False(t, gate.termsGoverned(v.strict.ID, "de"))
 	block := v.block(t, openDoc)
 	assert.Equal(t, platstore.TermComplianceUnchecked, gate.compliance(t.Context(), block, openDoc, "fr"))
 	gate = gate.withDeclared(coreprofile.RecipeTermRules{All: []coreprofile.TermRule{{Term: "Save", Replacement: "Enregistrer"}}})
