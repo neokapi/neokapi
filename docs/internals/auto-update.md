@@ -188,7 +188,9 @@ them. `Detect()` looks at the files of the package `kapi-cli` when kapi runs as
 a `.deb`, and `/usr/share/doc/kapi-cli/LICENSE` without that list means an
 `.rpm`. For both, `kapi update` prints the command that installs the file of the
 new release (`curl -fLO <url> && sudo apt install ./<file>`, or `sudo dnf
-install <url>`), and the program is left as it is, also under `sudo`.
+install <url>`), and the program is left as it is, also under `sudo`. With neither
+sign, a kapi that runs as `/usr/bin/kapi` is not replaced either: `kapi update`
+prints the link to the page of the release.
 
 **Windows and the index:** the Windows CLI is Authenticode-signed and published
 out of band (`scripts/publish-windows-signed.sh`), and `cli.json` carries no
