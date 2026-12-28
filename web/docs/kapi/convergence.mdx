@@ -136,17 +136,16 @@ changed original at the same time, it cannot detect which came first, and does n
 text as stale.
 
 If the old translation still fits, approve it in **Review** before the run, where you see
-it beside the new original.
-**Approve all that pass** leaves these texts out. If you change the original back before
-the run, the approval applies again.
+it beside the new original. **Approve all that pass** leaves these texts out. If you change
+the original back before the run, the approval applies again.
 
 If a [ship gate](/kapi/recipes/ship-gates-and-ci) withholds the language, the file keeps
 the old translation until the gate passes, and kapi rejects an approval of it. `kapi merge`
 writes the new translation to the file, so that you can review it.
 
-A translation that somebody made or edited outside kapi has no such record. kapi pairs
-the file with its original by key or by place, and lists a file that it cannot pair.
-Translate that file again with `kapi up`, or approve in **Review** what is right.
+A text that was only ever translated outside kapi has no record. kapi pairs the file
+with its original by key or by place, and lists a file that it cannot pair. Translate that
+file again with `kapi up`, or approve in **Review** what is right.
 
 The records are on your machine. A clone on another machine has none, so `kapi up` leaves
 the translation of a changed original there as it is.
