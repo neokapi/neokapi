@@ -18,7 +18,9 @@ import {
   CoordinateChip,
   EmptyState,
   ErrorNotice,
-  LoadingSpinner,
+  LinesShape,
+  LoadingFrame,
+  TextShape,
   Select,
   SelectContent,
   SelectItem,
@@ -82,7 +84,14 @@ export function AgentContextPane({ tabID, path }: AgentContextPaneProps) {
           description="Choose a file above to read what an agent is told about it."
         />
       ) : answerQuery.isLoading ? (
-        <LoadingSpinner />
+        <LoadingFrame className="space-y-5">
+          {[1, 3, 4].map((lines) => (
+            <div key={lines} className="space-y-2">
+              <TextShape size="xs" className="w-16" />
+              <LinesShape lines={lines} />
+            </div>
+          ))}
+        </LoadingFrame>
       ) : answerQuery.error ? (
         <ErrorNotice error={answerQuery.error} title="This file's context could not be read" />
       ) : answerQuery.data ? (

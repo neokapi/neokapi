@@ -3,8 +3,8 @@
 // Terms and Content memory both list their named stores this way.
 
 import {
+  RowsShape,
   SimpleTooltip,
-  Skeleton,
   When,
   uiLocaleTag,
   type ResourceInfo,
@@ -47,11 +47,14 @@ function formatSize(bytes: number): string {
 export function StoreList({ stores, loading, icon, onOpen, "aria-label": label }: StoreListProps) {
   if (loading) {
     return (
-      <div className="flex flex-col gap-1" aria-busy>
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-10 w-full rounded-md" />
-        ))}
-      </div>
+      <RowsShape
+        look="list"
+        rows={3}
+        mark="icon"
+        trail
+        className="-m-2"
+        rowClassName="min-h-10 px-3 py-2"
+      />
     );
   }
   if (stores.length === 0) return null;

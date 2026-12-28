@@ -8,7 +8,11 @@ import {
   Input,
   Label,
   Badge,
+  LoadingFrame,
+  RowsShape,
   SelectableList,
+  TableShape,
+  TextShape,
   type SelectableListColumn,
   type SelectableListAction,
 } from "@neokapi/ui-primitives";
@@ -208,7 +212,20 @@ export function LocaleSettings() {
   const hiddenCount = entries.filter((e) => e.isHidden).length;
   const customCount = entries.filter((e) => e.isCustom).length;
 
-  if (loading) return null;
+  if (loading) {
+    return (
+      <div className="p-6">
+        <h1 className="text-xl font-semibold">Languages</h1>
+        <LoadingFrame className="max-w-2xl space-y-4">
+          <div className="mt-1 mb-4">
+            <TextShape className="w-32" />
+          </div>
+          <RowsShape look="card" rows={1} second />
+          <TableShape columns={3} rows={8} />
+        </LoadingFrame>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6">

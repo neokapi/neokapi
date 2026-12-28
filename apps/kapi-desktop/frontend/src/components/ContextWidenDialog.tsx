@@ -26,7 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
   ErrorNotice,
-  LoadingSpinner,
+  LinesShape,
 } from "@neokapi/ui-primitives";
 import { api } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
@@ -150,7 +150,7 @@ export function ContextWidenDialog({
           {reachQuery.error ? (
             <ErrorNotice error={reachQuery.error} title="The rule's reach could not be read" />
           ) : !reach ? (
-            <LoadingSpinner />
+            <LinesShape lines={4} />
           ) : (
             <>
               {to === "workspace" && <ProjectReach preview={reach} />}

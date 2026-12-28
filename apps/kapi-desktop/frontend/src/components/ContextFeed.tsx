@@ -59,7 +59,7 @@ import {
   ListDetailList,
   ListDetailPane,
   ListDetailToolbar,
-  LoadingSpinner,
+  ListDetailShape,
   Select,
   SelectContent,
   SelectItem,
@@ -346,11 +346,7 @@ export function ContextFeedList({
     );
   }
   if (!feed && loading) {
-    return (
-      <div className="p-6">
-        <LoadingSpinner />
-      </div>
-    );
+    return <ListDetailShape listWidth={340} />;
   }
   if (groups.length === 0) {
     return (

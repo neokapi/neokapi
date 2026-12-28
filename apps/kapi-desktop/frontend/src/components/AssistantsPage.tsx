@@ -32,6 +32,8 @@ import {
   EmptyState,
   ErrorNotice,
   LoadingSpinner,
+  RowsShape,
+  SubtitleShape,
   PageHeader,
   SectionHeading,
   SimpleTooltip,
@@ -137,9 +139,9 @@ export function AssistantsPage({
         help="assistants"
         title={t("Assistants")}
         subtitle={
-          view &&
-          !view.needs_checkout &&
-          view.rules !== undefined && <PitchLine rules={view.rules} />
+          view
+            ? !view.needs_checkout && view.rules !== undefined && <PitchLine rules={view.rules} />
+            : query.isLoading && <SubtitleShape />
         }
         actions={
           view && (
@@ -165,7 +167,12 @@ export function AssistantsPage({
       {query.error && !given ? (
         <ErrorNotice error={query.error} title="The assistants could not be read" />
       ) : !view ? (
-        query.isLoading && <LoadingSpinner />
+        query.isLoading && (
+          <section>
+            <SectionHeading className="mb-1">Assistants</SectionHeading>
+            <RowsShape rows={5} mark="avatar" second trail rowClassName="py-2.5" />
+          </section>
+        )
       ) : (
         <>
           <section data-slot="assistants-hosts" ref={hostsRef}>

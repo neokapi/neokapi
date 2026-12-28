@@ -27,7 +27,10 @@ import {
   Card,
   CardContent,
   Markdown,
-  Skeleton,
+  FieldsShape,
+  LoadingFrame,
+  TableShape,
+  TextShape,
   Input,
   Tabs,
   TabsList,
@@ -35,7 +38,6 @@ import {
   TabsContent,
   ScrollArea,
   PageHeader,
-  ItemCard,
   SimpleTooltip,
   Table,
   TableBody,
@@ -169,24 +171,10 @@ export function FormatsPage({
       </div>
 
       {loading && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <ItemCard key={i}>
-              <div className="flex items-start gap-3">
-                <Skeleton className="mt-0.5 h-5 w-5 shrink-0 rounded" />
-                <div className="min-w-0 flex-1">
-                  <Skeleton className="h-4 w-2/3" />
-                  <div className="mt-2 flex gap-1">
-                    <Skeleton className="h-4 w-10 rounded" />
-                    <Skeleton className="h-4 w-10 rounded" />
-                    <Skeleton className="h-4 w-12 rounded" />
-                  </div>
-                  <Skeleton className="mt-2 h-3 w-24" />
-                </div>
-              </div>
-            </ItemCard>
-          ))}
-        </div>
+        <LoadingFrame>
+          <TextShape size="xs" className="mb-2 w-28" />
+          <TableShape rows={10} />
+        </LoadingFrame>
       )}
 
       {!loading && (
@@ -705,9 +693,17 @@ function FormatDetail({
 
       {/* Configuration schema */}
       {loadingSchema && (
-        <div className="py-8 text-center text-sm text-muted-foreground animate-pulse">
-          Loading configuration schema...
-        </div>
+        <LoadingFrame className="space-y-3">
+          <div className="flex h-9 items-center gap-6">
+            <TextShape className="w-16" />
+            <TextShape className="w-24" />
+          </div>
+          <Card className="max-w-xl">
+            <CardContent className="p-4">
+              <FieldsShape />
+            </CardContent>
+          </Card>
+        </LoadingFrame>
       )}
 
       {!loadingSchema && (schema || hasDocumentation) && (

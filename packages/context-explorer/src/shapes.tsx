@@ -42,7 +42,7 @@ export function ContextExplorerShape() {
           <Skeleton className="h-8 w-48" />
         </div>
       </div>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <PaneShape />
         <PaneShape />
         <PaneShape />

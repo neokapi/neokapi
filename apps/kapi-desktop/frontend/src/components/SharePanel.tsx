@@ -21,6 +21,7 @@ import {
   Button,
   ErrorNotice,
   LoadingSpinner,
+  RowsShape,
   PageHeader,
   SimpleTooltip,
   When,
@@ -150,7 +151,14 @@ export function SharePanel({
       />
     );
   }
-  if (!view) return query.isLoading ? <LoadingSpinner /> : null;
+  if (!view) {
+    return query.isLoading ? (
+      <div>
+        <PageHeader help="share" className="mb-5" title={t("Sharing")} />
+        <RowsShape look="card" rows={RUNGS.length} mark="icon" second />
+      </div>
+    ) : null;
+  }
 
   const reached = reachedRungs(view);
   const current = currentRung(view);

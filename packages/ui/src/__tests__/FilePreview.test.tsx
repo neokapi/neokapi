@@ -80,13 +80,14 @@ describe("FilePreview — the shell", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("shows the loading line, and the host's own wording when it supplies one", () => {
+  it("shows the shape of a document while it loads, and the document after that", () => {
     const { rerender } = render(<FilePreview {...base} open loading tree={tree} />);
-    expect(screen.getByText(/Reading locales\/en\.json/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Loading");
     expect(screen.queryByRole("tab", { name: /preview/i })).toBeNull();
 
-    rerender(<FilePreview {...base} open loading loadingLabel="Inspecting it…" tree={tree} />);
-    expect(screen.getByText("Inspecting it…")).toBeTruthy();
+    rerender(<FilePreview {...base} open tree={tree} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("tab", { name: /preview/i })).toBeTruthy();
   });
 
   it("shows the error instead of the document", () => {

@@ -21,7 +21,7 @@ import {
   TabsList,
   TabsTrigger,
   TabsContent,
-  LoadingSpinner,
+  RowsShape,
   SimpleTooltip,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -59,6 +59,11 @@ interface InstallStatus {
 export interface PluginManagerProps {
   /** Pre-loaded installed plugins for Storybook — skips api.listPlugins(). */
   plugins?: PluginInfo[];
+}
+
+/** The cards of the plugins, while the list loads. */
+function PluginsShape() {
+  return <RowsShape look="cards" rows={3} mark="icon" second trail />;
 }
 
 export function PluginManager({ plugins: propPlugins }: PluginManagerProps = {}) {
@@ -285,7 +290,9 @@ export function PluginManager({ plugins: propPlugins }: PluginManagerProps = {})
 
       <Tabs defaultValue="installed" onValueChange={setTab}>
         <TabsList variant="line" className="mb-4">
-          <TabsTrigger value="installed">Installed ({plugins.length})</TabsTrigger>
+          <TabsTrigger value="installed">
+            {loading ? t("Installed") : t("Installed ({count})", { count: plugins.length })}
+          </TabsTrigger>
           <TabsTrigger value="available">Available</TabsTrigger>
         </TabsList>
 
@@ -304,7 +311,7 @@ export function PluginManager({ plugins: propPlugins }: PluginManagerProps = {})
 
         <TabsContent value="installed">
           {loading ? (
-            <LoadingSpinner text="Loading plugins..." className="py-8" />
+            <PluginsShape />
           ) : (
             <div className="space-y-2">
               {filtered.map((plugin) => {
@@ -339,7 +346,7 @@ export function PluginManager({ plugins: propPlugins }: PluginManagerProps = {})
 
         <TabsContent value="available">
           {loadingAvailable ? (
-            <LoadingSpinner text="Loading plugin registry..." className="py-8" />
+            <PluginsShape />
           ) : (
             <div className="space-y-2">
               {available.map((plugin) => {

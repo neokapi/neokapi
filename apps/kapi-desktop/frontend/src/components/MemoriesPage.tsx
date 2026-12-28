@@ -16,7 +16,10 @@ import {
   Label,
   Input,
   PageContainer,
+  ListDetailShape,
   PageHeader,
+  SearchShape,
+  SubtitleShape,
   SimpleTooltip,
   type MemoryAdapter,
   type ResourceInfo,
@@ -80,7 +83,8 @@ export function MemoriesPage({
 
   // Project-scoped content-memory handle + source locale (auto-selects the project's own content memory
   // rather than a blank picker). Read-only server state via react-query.
-  const projectHandle = useProjectHandles(tabID).memoryHandle ?? null;
+  const handles = useProjectHandles(tabID);
+  const projectHandle = handles.memoryHandle ?? null;
   const projectQuery = useQuery({
     queryKey: qk.project(tabID ?? ""),
     queryFn: () => api.getProject(tabID!),
@@ -196,6 +200,24 @@ export function MemoriesPage({
       refreshResources();
     }
   }, [handle, refreshResources]);
+
+  // Until the first answer it is not known whether the project has a store. The
+  // page then has the shape of an open store, not that of the empty picker.
+  if (!activeHandle && !store && handles.loading) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <PageHeader
+          help="voice-and-terms"
+          className="mb-0 shrink-0 px-6 pt-5 pb-3"
+          title="Content memory"
+          subtitle={<SubtitleShape />}
+        />
+        <div className="min-h-0 flex-1 border-t border-border">
+          <ListDetailShape listWidth={380} above={<SearchShape filters={false} />} />
+        </div>
+      </div>
+    );
+  }
 
   // An open store, project-scoped or named: the header, then the pairs as a
   // list beside a detail pane filling the rest of the page.

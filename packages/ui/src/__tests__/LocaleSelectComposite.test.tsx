@@ -96,6 +96,12 @@ describe("MultiLocaleSelect (composite)", () => {
     expect(container!.querySelector("input")).toBeNull();
     expect(container!.textContent).toContain("All locales selected");
   });
+
+  it("keeps the picker in place, closed, while the locales load", () => {
+    render(<MultiLocaleSelect value={["en"]} onChange={vi.fn()} locales={[]} loading />);
+    expect(container!.querySelector("input")!.disabled).toBe(true);
+    expect(container!.textContent).not.toContain("All locales selected");
+  });
 });
 
 describe("locale names", () => {

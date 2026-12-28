@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowLeft, FileWarning, Loader2 } from "lucide-react";
+import { ArrowLeft, FileWarning } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { cn } from "../../lib/utils";
 import { Badge } from "../ui/badge";
@@ -13,6 +13,7 @@ import {
   SheetTitle,
 } from "../ui/sheet";
 import { ViewTab, ViewTabGroup } from "../ui/view-tab";
+import { DocumentShape } from "../LoadingShapes";
 import DocumentViewer, { type DocumentViewerProps } from "./DocumentViewer";
 import type { BlockAttrs } from "./FormatPreview";
 import type { PreviewHighlights } from "./highlights";
@@ -104,8 +105,6 @@ export interface FilePreviewProps {
   children?: React.ReactNode;
 
   loading?: boolean;
-  /** What the loading line says. Defaults to naming the file. */
-  loadingLabel?: React.ReactNode;
   error?: string | null;
   /** Drawn when nothing is loading, nothing failed, and there is no body. */
   empty?: React.ReactNode;
@@ -182,7 +181,6 @@ export default function FilePreview({
   viewer,
   children,
   loading = false,
-  loadingLabel,
   error,
   empty,
   scrollBody = true,
@@ -366,12 +364,7 @@ export default function FilePreview({
           ref={bodyRef}
           className={cn("min-h-0 flex-1 px-4", scrollBody && "overflow-auto pb-4")}
         >
-          {loading && (
-            <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" />
-              {loadingLabel ?? <>Reading {filename}…</>}
-            </div>
-          )}
+          {loading && <DocumentShape className="py-4" />}
           {!loading && error && (
             <div className="flex items-center gap-2 py-8 text-sm text-destructive">
               <FileWarning className="size-4" />

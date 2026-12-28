@@ -8,7 +8,7 @@
 import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { Button, ErrorNotice, LoadingSpinner, PageHeader } from "@neokapi/ui-primitives";
+import { Button, ErrorNotice, ListDetailShape, PageHeader } from "@neokapi/ui-primitives";
 import { api } from "../hooks/useApi";
 import { useProjectKey } from "../hooks/useProjectKey";
 import { pageCommand } from "../lib/places";
@@ -76,6 +76,6 @@ function ProjectActivity({ tabID, defaultSelected }: { tabID: string; defaultSel
       />
     );
   }
-  if (isPending) return <LoadingSpinner />;
+  if (isPending) return <ListDetailShape listWidth={340} />;
   return <p className="px-6 py-4 text-sm text-muted-foreground">Nothing is recorded yet.</p>;
 }

@@ -105,7 +105,7 @@ export interface LanguagesSectionProps {
  */
 export function LanguagesSection({ project, onUpdate, untitled }: LanguagesSectionProps) {
   const defaults = project.defaults ?? {};
-  const { locales } = useLocales();
+  const { locales, loading } = useLocales();
   const updateDefaults = (patch: Partial<typeof defaults>) => {
     onUpdate({ ...project, defaults: { ...defaults, ...patch } });
   };
@@ -132,6 +132,7 @@ export function LanguagesSection({ project, onUpdate, untitled }: LanguagesSecti
             value={defaults.target_languages ?? []}
             onChange={(v) => updateDefaults({ target_languages: v })}
             locales={locales}
+            loading={loading}
           />
         </SettingsRow>
       </div>

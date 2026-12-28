@@ -33,7 +33,10 @@ import {
   PageHeader,
   SectionHeading,
   Separator,
-  Skeleton,
+  LinesShape,
+  LoadingFrame,
+  RowsShape,
+  TextShape,
   SimpleTooltip,
   cn,
   toast,
@@ -475,10 +478,14 @@ export function VoicePage({ tabID, result, editable = true, save, valueSets }: V
         )}
 
         {!result && query.isLoading && (
-          <div className="mt-4 space-y-2">
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-64 w-full" />
-          </div>
+          <LoadingFrame className="mt-4 grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+            <RowsShape look="list" rows={4} second className="-m-2" />
+            <div className="space-y-4">
+              <TextShape size="xl" className="w-48" />
+              <LinesShape lines={4} />
+              <LinesShape />
+            </div>
+          </LoadingFrame>
         )}
 
         {data && (

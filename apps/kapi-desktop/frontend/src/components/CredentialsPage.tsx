@@ -17,7 +17,9 @@ import {
   Label,
   Input,
   PageHeader,
-  LoadingSpinner,
+  LoadingFrame,
+  RowsShape,
+  TextShape,
   Dialog,
   DialogContent,
   DialogHeader,
@@ -277,7 +279,16 @@ export function CredentialsPage({
       )}
 
       {loading ? (
-        <LoadingSpinner text="Loading AI models..." className="py-8" />
+        <LoadingFrame className="space-y-6">
+          {[3, 2].map((models) => (
+            <div key={models}>
+              <div className="mb-2 border-b border-border pb-2">
+                <TextShape className="w-32" />
+              </div>
+              <RowsShape look="cards" rows={models} mark="icon" second rowClassName="p-3" />
+            </div>
+          ))}
+        </LoadingFrame>
       ) : (
         <div className="space-y-6">
           {/* Detected — keyless providers found on this machine, one click to select. */}

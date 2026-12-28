@@ -9,7 +9,15 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Pencil, Plus, X } from "lucide-react";
-import { Badge, Button, CoordinateChip, Input, SimpleTooltip, toast } from "@neokapi/ui-primitives";
+import {
+  Badge,
+  Button,
+  CoordinateChip,
+  Input,
+  RowsShape,
+  SimpleTooltip,
+  toast,
+} from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { call } from "../../hooks/useApi";
 import { qk } from "../../lib/queryKeys";
@@ -194,7 +202,9 @@ export function ChannelMap({ tabID, onUpdate, channels: injected }: ChannelMapPr
 
   return (
     <div className="space-y-3" data-testid="channel-map">
-      {rows.length === 0 ? (
+      {query.isLoading ? (
+        <RowsShape rows={2} trail />
+      ) : rows.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t(
             "No channels yet. A collection is at the project's own point until you give it a channel.",
