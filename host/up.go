@@ -64,6 +64,9 @@ func formatPlanLine(plan UpPlanOutput) string {
 		}
 		return "plan: every block has a committed target with a match in the content memory, so this run verifies gates"
 	}
+	if t.ToTranslate == 0 && t.OutdatedFiles == 0 && t.Held > 0 {
+		return fmt.Sprintf("plan: nothing to translate · %d translation(s) ready, not written: %s", t.Held, plan.heldWaits()) + aside
+	}
 	// The kinds of work the run will do, then what it costs. Each kind is named
 	// on its own. A stale unit holds a translation of an earlier source, and
 	// the run spends a provider call replacing it. An unanswered unit holds a
@@ -71,27 +74,28 @@ func formatPlanLine(plan UpPlanOutput) string {
 	// The leverage and token figures cover all of them, because the run treats
 	// them alike.
 	var work []string
-	if t.MissingTarget > 0 {
-		work = append(work, fmt.Sprintf("%d block(s) missing", t.MissingTarget))
+	of := t.work()
+	if of.missing > 0 {
+		work = append(work, fmt.Sprintf("%d block(s) missing", of.missing))
 	}
-	if t.Stale > 0 {
+	if of.stale > 0 {
 		// A run whose flow drafts nothing leaves the ones the content memory
 		// does not answer as they are.
 		doing := "re-drafting "
 		if !plan.FlowDrafts {
 			doing = ""
 		}
-		work = append(work, fmt.Sprintf("%s%d stale block(s): their source reads differently now than when the translation was made", doing, t.Stale))
+		work = append(work, fmt.Sprintf("%s%d stale block(s): their source reads differently now than when the translation was made", doing, of.stale))
 	}
 	if t.OutdatedFiles > 0 {
 		work = append(work, fmt.Sprintf("writing %d translated file(s) again: their source lost a text or has its texts in another order", t.OutdatedFiles))
 	}
-	if t.Unanswered > 0 {
+	if of.unanswered > 0 {
 		doing := "drafting "
 		if !plan.FlowDrafts {
 			doing = ""
 		}
-		work = append(work, fmt.Sprintf("%s%d block(s) with no match in the content memory", doing, t.Unanswered))
+		work = append(work, fmt.Sprintf("%s%d block(s) with no match in the content memory", doing, of.unanswered))
 	}
 	// Stored AI translations are named the way the run's own per-locale line
 	// names them, and only when there are any: a run that serves nothing from
@@ -107,6 +111,9 @@ func formatPlanLine(plan UpPlanOutput) string {
 	}
 	if t.OutOfReach > 0 {
 		line += fmt.Sprintf(" · %d left as they are: this run drafts nothing", t.OutOfReach)
+	}
+	if t.Held > 0 {
+		line += fmt.Sprintf(" · %d ready, not written: %s", t.Held, plan.heldWaits())
 	}
 	if plan.Provider != "" {
 		if plan.Subscription {

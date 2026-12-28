@@ -769,10 +769,26 @@ returns a stored draft when the project block store has a translation of the
 same source, made under its current configuration fingerprint and the
 applicable governing context (`blockstore.TargetOverlay.ReusableFor`). The plan
 runs the same check with a producer built in the same way as a pass builds one
-(`tool.StoredTargetReuser`). So both use one function for it. The
-plan counts such a block as a **stored draft**, at zero tokens. On the run
-after the drafting run, the whole draft set of a locale that is not delivered
-yet counts this way.
+(`tool.StoredTargetReuser`), and binds the source file as a pass does, so that
+the producer reads the same earlier version of the block. So both use one
+function for it. The plan counts such a block as a **stored draft**, at zero
+tokens.
+
+Under `materialize: on-converge`, some languages stay withheld whatever the next
+run translates, because only a person can clear the gate (`waitsForPerson`). The
+plan compares the shortfall in the coverage with what the run can add. In such a
+language, a block with an exact match or a stored draft is **held** (`held`): a
+run changes nothing for it, so it is neither recycled nor a stored draft. Two
+groups are held:
+
+- a block whose language file exists. The workspace home keeps no draft of it, so
+  the review list does not have it (`held_unlisted`);
+- a block whose draft the workspace home keeps already.
+
+A match for a block of a language without a file is work once, because the run
+stores it in the workspace home. `to_translate` is every counted block without
+the held ones. The first line of `kapi up`, the table of `kapi up --plan` and
+the button in Kapi Desktop all use it.
 
 The block store is a cache. The workspace home keeps each draft that is not
 delivered yet with the stamp that its producer uses to return it: the

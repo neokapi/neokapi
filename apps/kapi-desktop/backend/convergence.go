@@ -82,8 +82,9 @@ type ConvergePlan struct {
 	// cleared); VersionStale: the store was written by another kapi version.
 	StoreMissing bool `json:"storeMissing"`
 	VersionStale bool `json:"versionStale"`
-	// Recycled is what the last recycle pass in this tab filled from exact
-	// content-memory matches, or nil when none has filled anything.
+	// Recycled is what the last recycle pass in this tab added from exact
+	// content-memory matches, or nil when none has added anything. Home lists
+	// it under "What changed".
 	Recycled *RecycledNote `json:"recycled,omitempty"`
 }
 

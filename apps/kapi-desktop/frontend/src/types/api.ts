@@ -2025,6 +2025,14 @@ export interface UpPlanScope {
   /** Produced units the content memory does not answer — `recycle` cannot fill
    *  them, so the pass drafts over what is on disk. */
   unanswered?: number;
+  /** Units whose translation is ready, in a language that waits for a person:
+   *  the next run leaves them as they are. */
+  held?: number;
+  /** Of the held units, the ones that the review list does not show, because
+   *  their language file exists. */
+  held_unlisted?: number;
+  /** Units the next run works on: every counted one without the held ones. */
+  to_translate: number;
   /** Units the plan cannot price: the content memory does not answer them, and
    *  this checkout has no project store yet, so whether the run passes over
    *  their language is not known. */
@@ -2070,7 +2078,8 @@ export interface ConvergePlan {
   recycled?: RecycledNote;
 }
 
-/** Targets a sync filled from exact content-memory matches (backend RecycledNote). */
+/** The new translations a sync added from exact content-memory matches (backend
+ *  RecycledNote). */
 export interface RecycledNote {
   blocks: number;
   at: string;

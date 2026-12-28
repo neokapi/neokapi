@@ -213,13 +213,16 @@ project with one language you add the first language here: pick it under
   translations. For exactly the same text it uses the one in the [content
   memory](#voice-and-terms), and your AI model translates the rest. It is the
   same as `kapi up`. Then you approve the result in [Review](#decide).
-- **Plan…** shows the work and an estimate of the tokens before anything runs.
+- **Plan…** shows the work and an estimate of the tokens before anything runs. The
+  column **Ready** counts translations of a language that waits for a person. A run
+  does not change them.
 - Click the number of languages **not shipping yet** to see each of them with the
   reason.
 
 In a project with [`materialize: on-converge`](/kapi/convergence#materialize), the
 app also fills in the matches from the content memory by itself, when you open the
-project and when a file changes. It uses no AI model for this.
+project and when a file changes. It uses no AI model for this. **What changed** on
+**Home** shows how many new translations it added.
 
 See [Add languages](/kapi/get-started/add-languages).
 

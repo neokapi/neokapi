@@ -82,6 +82,9 @@ func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block) (r
 	if p == nil {
 		return false, false, nil
 	}
+	// A run binds the source file to each call, and a producer reads the text's
+	// earlier version and its rejections by that file.
+	ctx = blockstore.WithSourceRel(ctx, blockstore.SourceNamespace(u.ProjectRoot, u.SourcePath))
 	stored, ok, err := p.storedTarget(ctx, u, b)
 	if err != nil || !ok {
 		return false, false, err

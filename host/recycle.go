@@ -3,8 +3,6 @@ package host
 import (
 	"context"
 	"io"
-
-	"github.com/neokapi/neokapi/core/convergence"
 )
 
 // RecycleOptions are the knobs of RecycleExactMatches.
@@ -18,8 +16,10 @@ type RecycleOptions struct {
 
 // RecycleResult is what a recycle-only pass filled.
 type RecycleResult struct {
-	// Blocks counts the targets filled from the content memory, over every
-	// locale.
+	// Blocks counts the new translations from the content memory, over every
+	// locale: those written to a file, and those newly kept for review. One that
+	// was there before is not counted, and neither is one that a ship gate
+	// withholds from an existing file.
 	Blocks int `json:"blocks"`
 	// ByLocale splits Blocks by target locale.
 	ByLocale map[string]int `json:"by_locale,omitempty"`
@@ -46,24 +46,26 @@ func (a *App) RecycleExactMatches(ctx context.Context, projectPath, sourceLang s
 		return RecycleResult{}, nil
 	}
 
-	res := RecycleResult{ByLocale: map[string]int{}}
-	_, err = a.RunUp(ctx, projectPath, sourceLang, UpOptions{
+	out, err := a.RunUp(ctx, projectPath, sourceLang, UpOptions{
 		MaxPasses:   1,
 		NoExtract:   opts.NoExtract,
 		RecycleOnly: true,
 		LogWriter:   opts.LogWriter,
-		OnEvent: func(ev convergence.Event) {
-			if ev.Type == convergence.EventLocaleDone && ev.ViaMemory > 0 {
-				res.ByLocale[ev.Locale] += ev.ViaMemory
-				res.Blocks += ev.ViaMemory
-			}
-		},
 	})
 	if err != nil {
 		return RecycleResult{}, err
 	}
-	if res.Blocks == 0 {
-		res.ByLocale = nil
+	var res RecycleResult
+	for _, lc := range out.Locales {
+		n := lc.Produced + lc.Kept
+		if n == 0 {
+			continue
+		}
+		if res.ByLocale == nil {
+			res.ByLocale = map[string]int{}
+		}
+		res.ByLocale[lc.Locale] = n
+		res.Blocks += n
 	}
 	return res, nil
 }
