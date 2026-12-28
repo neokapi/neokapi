@@ -794,6 +794,7 @@ layout, and a layout changes while the window is resized.
 - The review deck has the card's text in its document on the left, and the card
   with its decisions on the right. A decision made in the document moves the
   deck on, as one on the card does. The sheet of a card holds the details alone.
+  The first load has the same two columns, with a skeleton in each.
 - The fix sheet covers the card's column, so the document stays readable beside
   it. Until the sheet is closed the document takes no decision, because a second
   Fix there would drop what is written. In a narrow window it is a sheet over the
