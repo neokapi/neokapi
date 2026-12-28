@@ -394,6 +394,9 @@ collection's point, most specific first:
 | voice | `profiles.<name>.voice` → the profile stored under `<name>` → `defaults.voice` |
 | terms | `--termstore` → `profiles.<name>.termstore` → the project's own terms |
 
+Outside a project, a command that takes `--termstore` uses the `terms.db` of the
+current folder.
+
 Resolution reads stored context by name. Use
 [`kapi store import`](/reference/commands/store-import) to load context
 files from a checkout before they affect governance.

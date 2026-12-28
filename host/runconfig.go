@@ -45,13 +45,19 @@ func addTraceFlag(cmd Command) {
 	cmd.Flags().String("trace", "", "write flow trace JSON to file (for flow visualization)")
 }
 
+// The help lines of --termstore and --memory, on every command that takes one.
+const (
+	TermstoreFlagUsage = "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)"
+	MemoryFlagUsage    = "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)"
+)
+
 func addStoreFlags(cmd Command) {
-	cmd.Flags().String("memory", "", "named Memory for recycle flow (resolves from KAPI_HOME)")
+	cmd.Flags().String("memory", "", MemoryFlagUsage)
 	addTermstoreFlag(cmd)
 }
 
 func addTermstoreFlag(cmd Command) {
-	cmd.Flags().String("termstore", "", "named terms store for term-lookup/enforce (resolves from KAPI_HOME)")
+	cmd.Flags().String("termstore", "", TermstoreFlagUsage)
 }
 
 func addStrictFlags(cmd Command) {

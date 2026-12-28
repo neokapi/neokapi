@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"github.com/neokapi/neokapi/host"
 	"github.com/spf13/cobra"
 )
 
@@ -60,7 +61,7 @@ did not run.`,
 	f.String("pack", "", "built-in voice starter pack")
 	f.Bool("voice", false, "also run the voice/style-similarity check (needs the kapi-check plugin and a profile with examples); its findings have no automatic fix")
 	f.Float64("voice-min", DefaultVoiceSimilarity, "voice-similarity cutoff (cosine, 0-1) below which a block is flagged off-voice")
-	f.String("termstore", "", "named terms or terms-store path the checks read (defaults to the project terms store)")
+	f.String("termstore", "", host.TermstoreFlagUsage)
 	a.AddSourceLangFlag(f)
 	AddProjectFlag(cmd)
 	return cmd

@@ -96,7 +96,8 @@ kapi exec term-check app.fr.xliff --target-lang fr --termstore product
 kapi exec recycle app.json --target-lang fr --memory ./memory.db
 ```
 
-Without the option, `kapi exec recycle` outside a project uses `./memory.db`.
+Without the option, a command outside a project uses `./terms.db` and `./memory.db` when they
+exist, and prints the file it uses.
 
 ## In the browser {#in-the-browser}
 

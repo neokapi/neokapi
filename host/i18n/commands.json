@@ -147,7 +147,7 @@
               "usage": "locale of the --target file (e.g. de)"
             },
             "termstore": {
-              "usage": "named terms or terms-store path the terminology checks read (defaults to the project terms store)"
+              "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)"
             },
             "validate": {
               "usage": "reader structure/encoding validation: off|report|strict (report folds structure.*/encoding.* findings into the Report; strict also makes a major structure/encoding problem fail)"
@@ -2524,7 +2524,7 @@
                 "usage": "YAML or JSON file of term rules to check against instead of the project's terms store: a `term_rules:` list of {term, replacement}, the shape the MCP tool takes"
               },
               "termstore": {
-                "usage": "named terms or path to a terms store (defaults to the project terms store)"
+                "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)"
               },
               "trace": {
                 "usage": "write flow trace JSON to file (for flow visualization)"
@@ -3191,7 +3191,7 @@
               "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
             },
             "termstore": {
-              "usage": "named terms or terms-store path the checks read (defaults to the project terms store)"
+              "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)"
             },
             "voice": {
               "usage": "also run the voice/style-similarity check (needs the kapi-check plugin and a profile with examples); its findings have no automatic fix"
@@ -3991,7 +3991,7 @@
               "usage": "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")"
             },
             "memory": {
-              "usage": "named Memory for recycle flow (resolves from KAPI_HOME)"
+              "usage": "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)"
             },
             "model": {
               "usage": "AI model name"
@@ -4027,7 +4027,7 @@
               "usage": "target language (e.g. fr, de-DE); one per run"
             },
             "termstore": {
-              "usage": "named terms store for term-lookup/enforce (resolves from KAPI_HOME)"
+              "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)"
             },
             "trace": {
               "usage": "write flow trace JSON to file (for flow visualization)"
@@ -4218,7 +4218,7 @@
               "usage": "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")"
             },
             "memory": {
-              "usage": "named Memory for recycle flow (resolves from KAPI_HOME)"
+              "usage": "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)"
             },
             "model": {
               "usage": "AI model name"
@@ -4254,7 +4254,7 @@
               "usage": "target language (e.g. fr, de-DE); one per run"
             },
             "termstore": {
-              "usage": "named terms store for term-lookup/enforce (resolves from KAPI_HOME)"
+              "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)"
             },
             "trace": {
               "usage": "write flow trace JSON to file (for flow visualization)"
@@ -4744,7 +4744,7 @@
               "usage": "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")"
             },
             "memory": {
-              "usage": "named Memory for recycle flow (resolves from KAPI_HOME)"
+              "usage": "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)"
             },
             "model": {
               "usage": "AI model name"
@@ -4780,7 +4780,7 @@
               "usage": "target language (e.g. fr, de-DE); one per run"
             },
             "termstore": {
-              "usage": "named terms store for term-lookup/enforce (resolves from KAPI_HOME)"
+              "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)"
             },
             "trace": {
               "usage": "write flow trace JSON to file (for flow visualization)"
@@ -4901,7 +4901,7 @@
               "usage": "after the loop, write target-language files from the project store for every shippable locale (forces defaults.materialize: on-converge)"
             },
             "memory": {
-              "usage": "named Memory for recycle flow (resolves from KAPI_HOME)"
+              "usage": "named content memory or path to a .db (default: the content memory of the project, or ./memory.db outside one)"
             },
             "model": {
               "usage": "AI model name"
@@ -4943,7 +4943,7 @@
               "usage": "alias for --fail-on-unknown"
             },
             "termstore": {
-              "usage": "named terms store for term-lookup/enforce (resolves from KAPI_HOME)"
+              "usage": "named terms store or path to a .db (default: the terms of the project, or ./terms.db outside one)"
             },
             "timeout": {
               "usage": "for a run on the server: maximum time to wait for it to finish before pulling available results"
