@@ -446,8 +446,9 @@ func withStripeCustomer[T any](s *Server, c *echo.Context, wsID, customerID stri
 	return do(customerID)
 }
 
-// checkoutSeats returns the number of seats to buy: one for each editor of the
-// workspace (principal.Editors), the owner among them. A request may be for more.
+// checkoutSeats returns the number of seats to pay for: one for each editor of the
+// workspace (principal.Editors), the owner among them. A request may be for more,
+// and one for fewer is rejected.
 func (s *Server) checkoutSeats(ctx context.Context, wsID string, requested int) (int, error) {
 	editors, err := s.editorsOf(ctx, wsID)
 	if err != nil {
@@ -457,7 +458,7 @@ func (s *Server) checkoutSeats(ctx context.Context, wsID string, requested int) 
 		requested = max(len(editors), billing.MinSeats)
 	}
 	if requested < len(editors) {
-		return 0, refusal.Newf("seats (%d) is fewer than the workspace's editors (%d)", requested, len(editors))
+		return 0, refusal.Newf("the workspace has %d editors, so it needs at least %d seats", len(editors), len(editors))
 	}
 	return planSeats(requested)
 }

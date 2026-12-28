@@ -57,6 +57,7 @@ const actions: BillingActions = {
   refresh: fn(async () => true),
   openStripe: fn(async () => {}),
   openInBrowser: fn(async () => {}),
+  openPeople: fn(),
 };
 
 const meta: Meta<typeof BillingView> = {
@@ -134,16 +135,17 @@ export const OneSeatMore: Story = {
   },
 };
 
-/** Fewer seats than editors: a note below the seats explains the effect. */
+/** Fewer seats, down to one for each editor. */
 export const FewerSeats: Story = {
   ...Team,
   play: async ({ canvas, userEvent }) => {
-    const less = canvas.getByRole("button", { name: "One seat less" });
-    await userEvent.click(less);
-    await userEvent.click(less);
+    await userEvent.click(canvas.getByRole("button", { name: "One seat less" }));
     await canvas.findByRole("button", { name: "Change on February 1, 2027" });
   },
 };
+
+/** More editors than seats, after a change of the seats at Stripe. */
+export const MoreEditorsThanSeats: Story = { args: paying(paid({ seats: 2 }), 3) };
 
 /** An earlier credit pays a part of the change. */
 export const WithACredit: Story = {

@@ -234,6 +234,21 @@ describe("the editors on the billing page", () => {
     expect((await screen.findByTestId("editor-list")).textContent).toContain("Ada");
   });
 
+  it("lead to the members, where the owner changes a role", async () => {
+    openPage({
+      billingGetOverview: async () => overviewOf("team", 3, true),
+      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
+      billingGetAccount: async () => ({ ...accountOf(paid(3)), editors: 3 }),
+      billingGetInvoices: async () => [],
+      billingGetEditors: async () => seats,
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Open People" }));
+    expect(navigate).toHaveBeenCalledWith({
+      to: "/$workspace/settings/people",
+      params: { workspace: "acme" },
+    });
+  });
+
   it("are read again after a change of the plan", async () => {
     search = { payment: "cs_1" };
     const calls = openPage({

@@ -96,6 +96,23 @@ func TestProvision_Tax(t *testing.T) {
 	assert.Equal(t, map[any]any{teamLookupKey: "exclusive", creditPackLookupKey: "exclusive"}, behaviors)
 }
 
+// An account that was set up earlier gets the names and the metadata of today. The
+// payment form and the invoices show the name of a product.
+func TestProvision_RepairsNamesAndMetadata(t *testing.T) {
+	srv, sc := testAccount(t)
+	savedPortal(srv)
+	team := srv.Create("products", stripetest.Object{"active": true, "name": "Bowrain Team", "tax_code": taxCode, "metadata": stripetest.Object{"bowrain_type": "team"}})
+	pack := srv.Create("products", stripetest.Object{"active": true, "name": "Bowrain Credits 200K", "tax_code": taxCode, "metadata": stripetest.Object{"bowrain_type": "credit_pack"}})
+	srv.Create("prices", stripetest.Object{"id": "price_pack", "lookup_key": creditPackLookupKey, "active": true, "unit_amount": 500, "tax_behavior": "exclusive", "metadata": stripetest.Object{"bowrain_credits": "200000", "note": "kept"}})
+
+	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
+
+	assert.Equal(t, stripetest.Object{"bowrain_credits": "500000", "note": "kept"}, srv.Get("price_pack")["metadata"])
+	assert.Equal(t, "Bowrain Team", srv.Get(team)["name"])
+	assert.Equal(t, "Bowrain Credits 500K", srv.Get(pack)["name"])
+	assert.Equal(t, taxCode, srv.Get(pack)["tax_code"])
+}
+
 // A price with the VAT in it stops the run: Stripe cannot change it, and the
 // server would sell at a price that is lower by the VAT.
 func TestProvision_StopsAtAPriceWithVAT(t *testing.T) {

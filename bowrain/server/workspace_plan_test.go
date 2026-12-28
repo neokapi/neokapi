@@ -34,6 +34,23 @@ func TestWorkspacePlan_OwnServer(t *testing.T) {
 	own.assertPlan(t, personal["id"].(string), billing.PlanEnterprise)
 }
 
+// Without the setting, the start of the server moves no workspace, with a key of
+// Stripe and without one.
+func TestWorkspacePlan_WithoutTheSetting(t *testing.T) {
+	s := newSignUps(t)
+	ada := s.person(t, "ada")
+	trial, free := s.onboard(t, ada, "ada"), s.create(t, ada, "second")
+
+	for _, key := range []string{"", "sk_test_1"} {
+		cfg := s.Config
+		cfg.StripeSecretKey = key
+		again := signUps{shutdownOnCleanup(t, NewServer(cfg)), s.sent}
+		require.NoError(t, again.StartupError())
+		again.assertTrial(t, trial)
+		again.assertFree(t, free)
+	}
+}
+
 // assertPlan checks that a workspace has a plan without a trial, in its record and
 // in the plan that the limits are read from.
 func (s signUps) assertPlan(t *testing.T, id string, plan billing.Plan) {

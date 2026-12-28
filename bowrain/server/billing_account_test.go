@@ -16,6 +16,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 )
 
 const noAccount = `{"subscription":null,"card":null,"editors":1}`
@@ -396,6 +397,31 @@ func TestBillingAccount_Decrease(t *testing.T) {
 	w.halfPeriod(sub)
 	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 5)))
 	assert.Equal(t, 5, w.account(t).Subscription.Seats)
+}
+
+// Each editor takes a seat, so the owner cannot buy fewer seats than the workspace
+// has editors, nor go below them later.
+func TestBillingAccount_SeatsForEachEditor(t *testing.T) {
+	w := newStripeWorkspace(t)
+	for _, name := range []string{"ada", "tove"} {
+		u := &platauth.User{Email: name + "@fernwell.test", Name: name}
+		require.NoError(t, w.AuthStore.CreateUser(t.Context(), u))
+		require.NoError(t, w.AuthStore.AddMember(t.Context(), w.id, u.ID, platauth.RoleAdmin))
+	}
+	const refused = "the workspace has 3 editors, so it needs at least 3 seats"
+	two := `{"kind":"plan","plan":"team","seats":2,"return_url":"https://app.test/billing"}`
+	w.rejected(t, w.call(t, http.MethodPost, "payments", two), http.StatusBadRequest, refused)
+	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team","seats":2}`), http.StatusBadRequest, refused)
+
+	w.buy(t, "team", 5, stripetest.CardWorks)
+	sent := len(w.stripe.Requests())
+	for _, route := range []string{"preview", "change"} {
+		w.rejected(t, w.call(t, http.MethodPost, route, `{"plan":"team","seats":2}`), http.StatusBadRequest, refused)
+	}
+	assert.Empty(t, w.changesSince(sent), "Stripe gets no request")
+
+	read[billing.PaymentOutcome](t, w.change(t, w.preview(t, "team", 3)))
+	assert.Equal(t, 3, w.account(t).Subscription.Scheduled.Seats)
 }
 
 func TestBillingAccount_CancelAndKeep(t *testing.T) {

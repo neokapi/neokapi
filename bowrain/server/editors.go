@@ -29,8 +29,10 @@ import (
 // Every change that can make somebody an editor passes through takeSeats: a
 // member, an invitation, a role in a project or a team, the permissions of a
 // role, a deny rule that goes away, and a project that is restored. A workspace
-// can have more editors than seats, after a change of its plan or after the owner
-// reduced the seats. Those editors stay, and the next new one is refused.
+// buys a seat for each of its editors, and cannot go below that (checkoutSeats). It
+// can have more editors than seats all the same, after a change of its plan by an
+// administrator or of its seats at Stripe. Those editors stay, and the next new one
+// is rejected.
 
 // Error codes for a change that makes somebody an editor.
 const (

@@ -65,6 +65,8 @@ export interface BillingActions {
   openStripe: (page: PlanChoice | "credits" | "manage") => Promise<void>;
   /** Opens this page in the browser. */
   openInBrowser: () => Promise<void>;
+  /** Opens the members of the workspace with their roles. */
+  openPeople: () => void;
 }
 
 /**
@@ -252,7 +254,9 @@ export function BillingView({
     void run(
       t("The plan did not change"),
       preview.atOnce
-        ? t("You are on {plan}", { plan: planNames[choice.plan] })
+        ? t("{count, plural, one {You have # seat now} other {You have # seats now}}", {
+            count: choice.seats,
+          })
         : t("Your plan changes on {day}", { day: formatDay(preview.startsAt) }),
       () => actions.change(preview),
       actions.keep,
@@ -464,6 +468,7 @@ export function BillingView({
               previewKey={previewKey}
               onPreview={inPage ? actions.preview : undefined}
               onConfirm={confirmChange}
+              onOpenPeople={actions.openPeople}
               busy={busy || payment?.kind === "plan"}
             />
             {panel("plan")}

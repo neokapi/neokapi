@@ -149,9 +149,8 @@ type planChange struct {
 	DueNow        int64        `json:"due_now"`
 }
 
-// bindPlanChange reads the plan and the seats of a request. The owner may choose
-// fewer seats than the workspace has editors: those keep their permissions, and
-// the next new one is refused.
+// bindPlanChange reads the plan and the seats of a request. Each editor of the
+// workspace takes a seat, so a request for fewer seats than editors is rejected.
 func (s *Server) bindPlanChange(c *echo.Context) (planChange, string, error) {
 	var req planChange
 	if err := c.Bind(&req); err != nil {
@@ -161,7 +160,10 @@ func (s *Server) bindPlanChange(c *echo.Context) (planChange, string, error) {
 	if err != nil {
 		return req, "", err
 	}
-	req.Seats, err = planSeats(req.Seats)
+	if _, err = planSeats(req.Seats); err == nil {
+		wsID, _ := c.Get("workspace_id").(string)
+		req.Seats, err = s.checkoutSeats(c.Request().Context(), wsID, req.Seats)
+	}
 	if err != nil {
 		return req, "", answered(refusedOr(c, http.StatusBadRequest, err))
 	}

@@ -61,7 +61,7 @@ export function SeatsField({
         }}
         onBlur={() => {
           const seats = Number.parseInt(text, 10);
-          const next = Number.isFinite(seats) ? inRange(seats) : value;
+          const next = Number.isFinite(seats) && seats !== value ? inRange(seats) : value;
           setText(String(next));
           if (next !== value) onChange(next);
         }}
