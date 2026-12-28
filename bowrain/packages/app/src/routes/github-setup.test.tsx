@@ -77,6 +77,7 @@ const detection = {
 
 /** What the translation of the import takes, in a workspace that has the credits for it. */
 const estimate = {
+  counted_at: "2026-12-28T10:00:00Z",
   locales: [{ locale: "de" }, { locale: "fr" }, { locale: "nb" }],
   source: { total: 9200, ready: 9200, held: 0 },
   totals: { pending: 27600, via_memory: 1300, via_ai: 26300, token_estimate: 610000 },

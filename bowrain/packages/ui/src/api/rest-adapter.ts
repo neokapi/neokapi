@@ -3271,6 +3271,18 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
+  async countConvergenceEstimate(
+    workspaceSlug: string,
+    projectId: string,
+    stream?: string,
+  ): Promise<ConvergenceEstimate> {
+    const query = stream ? `?stream=${encodeURIComponent(stream)}` : "";
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/convergence/estimate${query}`,
+      { method: "POST" },
+    );
+  }
+
   // ── Notification Preferences (Bowrain AD-014) ─────────────────────────────────
 
   async getNotificationPreferences(

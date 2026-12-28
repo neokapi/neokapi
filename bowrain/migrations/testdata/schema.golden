@@ -1255,12 +1255,15 @@ store_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now
 store_schema_migrations.description text NOT NULL
 store_schema_migrations.identity text NOT NULL DEFAULT ''::text
 store_schema_migrations.version integer NOT NULL
-stream_estimates.basis jsonb NOT NULL
-stream_estimates.counted_at timestamp with time zone NOT NULL
-stream_estimates.counts jsonb NOT NULL
+stream_estimates.basis jsonb NULL
+stream_estimates.content jsonb NULL
+stream_estimates.counted_at timestamp with time zone NULL
+stream_estimates.counts jsonb NULL
 stream_estimates.project_id text NOT NULL
+stream_estimates.started_at timestamp with time zone NULL
+stream_estimates.started_basis jsonb NULL
+stream_estimates.started_content jsonb NULL
 stream_estimates.stream text NOT NULL
-stream_estimates.took_ms bigint NOT NULL
 stream_members.added_at timestamp with time zone NOT NULL DEFAULT now()
 stream_members.project_id text NOT NULL
 stream_members.stream text NOT NULL

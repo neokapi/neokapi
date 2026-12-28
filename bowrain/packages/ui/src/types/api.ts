@@ -1909,10 +1909,10 @@ export interface ConvergenceEstimate {
   note?: string;
   /** When the texts were counted. Absent before the first count of the stream has ended. */
   counted_at?: string;
-  /** Whether the server counts again now, because something changed since `counted_at`. */
+  /** Whether something changed since `counted_at`. */
+  stale?: boolean;
+  /** Whether the server counts the texts now. */
   counting?: boolean;
-  /** Whether something changed since `counted_at` and the server counts again later. */
-  outdated?: boolean;
 }
 
 // The convergence event protocol is the framework's (core/convergence.Event),

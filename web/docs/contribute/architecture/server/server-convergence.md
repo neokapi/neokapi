@@ -134,12 +134,13 @@ client shows no balance for it. Texts that a run leaves to a person are counted
 apart from the work of the run.
 
 An estimate includes every change that the server accepted before the request.
-The count reads every text of the stream, so a server can keep the counts and
+The count reads every text of the stream, so a server can store the counts and
 return them until the content, the rules or the content memory change. The cost
-and the balance are those of the moment of the request. A client can also ask
-without waiting for a count. It then gets the kept counts with the time they were
-counted at and a mark when something changed since, and asks again until the
-counts are current.
+and the balance are those of the moment of the request. A client can also read the
+stored counts without waiting. They then have the time they were counted at and a
+mark when something changed since. Reading an estimate changes nothing on the
+server. A client that needs new counts sends a request to count the stream. One
+count is going on for a stream at a time, for all clients.
 
 A run reports its state, its completed passes, a status for each language, and
 its current loop phase. It ends in one of four states:

@@ -373,6 +373,7 @@ describe("work that stands still", () => {
         locales: [{ locale: "de" }, { locale: "nb" }],
         source: { total: 30, ready: 30, held: 0 },
         totals: { pending: 60, via_memory: 0, via_ai: 60, token_estimate: 5000 },
+        counted_at: "2026-12-28T10:00:00Z",
       },
     });
     const title = await screen.findByText("First import not translated");
@@ -411,7 +412,11 @@ describe("work that stands still", () => {
     });
     open("/acme", {
       stopped: [waiting],
-      estimate: [{ ...numbers(4), counting: true }, numbers(60)],
+      estimate: [
+        { ...numbers(4), stale: true },
+        { ...numbers(4), stale: true, counting: true },
+        numbers(60),
+      ],
     });
     fireEvent.click(await screen.findByRole("button", { name: "Translate now" }));
     const dialog = await screen.findByRole("dialog");
@@ -503,7 +508,9 @@ describe("the drafting of a project", () => {
     expect(screen.queryByRole("button", { name: "Run now" })).toBeNull();
   });
 
+  const counted_at = new Date(Date.now() - 3 * 3_600_000).toISOString();
   const estimate = {
+    counted_at,
     source: { total: 30, ready: 28, held: 2 },
     totals: { pending: 28, via_memory: 8, via_ai: 20, token_estimate: 5000 },
     credits: { estimated_credits: 5012, balance: 1200, covers_all_ai: false, covers_ai_units: 5 },
@@ -552,16 +559,18 @@ describe("the drafting of a project", () => {
     },
   );
 
-  const counted_at = new Date(Date.now() - 3 * 3_600_000).toISOString();
-  const none = { pending: 0, via_memory: 0, via_ai: 0, token_estimate: 0 };
+  const nothingCounted = {
+    source: { total: 0, ready: 0, held: 0 },
+    totals: { pending: 0, via_memory: 0, via_ai: 0, token_estimate: 0 },
+  };
+  const estimates = (asked: string[]) => asked.filter((a) => a.includes("/convergence/estimate"));
+  const read = "GET /p1/convergence/estimate?wait=false&stream=main";
+  const count = "POST /p1/convergence/estimate?stream=main";
 
   it("waits for the numbers while the server counts the texts for the first time", async () => {
-    open("/acme?project=p1", {
+    const { asked } = open("/acme?project=p1", {
       may: ["view_content", "translate"],
-      estimate: [
-        { source: { total: 0, ready: 0, held: 0 }, totals: none, counting: true },
-        { ...estimate, counted_at },
-      ],
+      estimate: [nothingCounted, { ...nothingCounted, counting: true }, estimate],
     });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
     const dialog = await screen.findByRole("dialog");
@@ -571,14 +580,16 @@ describe("the drafting of a project", () => {
     await within(dialog).findByText("Texts to draft", {}, { timeout: 4_000 });
     expect(within(dialog).queryByRole("status")).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Run now" })).toBeEnabled();
+    expect(estimates(asked)).toEqual([read, count, read]);
   });
 
   it("shows the older numbers while the server counts again", async () => {
     const { asked } = open("/acme?project=p1", {
       may: ["view_content", "translate"],
       estimate: [
-        { ...estimate, counted_at, counting: true },
-        { ...estimate, totals: { ...estimate.totals, pending: 31 }, counted_at },
+        { ...estimate, stale: true },
+        { ...estimate, stale: true, counting: true },
+        { ...estimate, totals: { ...estimate.totals, pending: 31 } },
       ],
     });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
@@ -590,17 +601,47 @@ describe("the drafting of a project", () => {
     expect(within(dialog).getByRole("button", { name: "Run now" })).toBeEnabled();
     await within(dialog).findByText("31", {}, { timeout: 4_000 });
     expect(within(dialog).queryByRole("status")).toBeNull();
-    const estimates = asked.filter((a) => a.includes("/convergence/estimate"));
-    expect(estimates).toEqual(Array(2).fill("GET /p1/convergence/estimate?wait=false&stream=main"));
+    expect(estimates(asked)).toEqual([read, count, read]);
   });
 
-  it("says when the numbers are older than the last change", async () => {
-    open("/acme?project=p1", {
+  it("starts one count, and shows the numbers that changed during it", async () => {
+    const { asked } = open("/acme?project=p1", {
       may: ["view_content", "translate"],
-      estimate: { ...estimate, counted_at, outdated: true },
+      estimate: [
+        { ...estimate, stale: true },
+        { ...estimate, stale: true, counting: true },
+        { ...estimate, totals: { ...estimate.totals, pending: 31 }, stale: true },
+      ],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    expect(
+      await screen.findByText("Counted 3 hours ago, changed since", {}, { timeout: 4_000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("31")).toBeInTheDocument();
+    expect(estimates(asked)).toEqual([read, count, read]);
+  });
+
+  it("shows the older numbers where the server starts no count", async () => {
+    const { asked } = open("/acme?project=p1", {
+      may: ["view_content", "translate"],
+      estimate: { ...estimate, stale: true },
+      refuse: "The workspace is read-only.",
     });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
     expect(await screen.findByText("Counted 3 hours ago, changed since")).toBeInTheDocument();
+    expect(estimates(asked)).toEqual([read, count]);
+  });
+
+  it("shows an error when the count ended without numbers", async () => {
+    open("/acme?project=p1", {
+      may: ["view_content", "translate"],
+      estimate: [nothingCounted, { ...nothingCounted, counting: true }, nothingCounted],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    expect(
+      await screen.findByText("What there is to draft could not be read", {}, { timeout: 4_000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Being counted")).toBeNull();
   });
 
   it.each([
@@ -691,6 +732,7 @@ describe("the drafting of a project", () => {
     open("/acme?project=p1", {
       may: ["view_content", "translate"],
       estimate: {
+        counted_at,
         source: { total: 2, ready: 0, held: 2 },
         totals: { pending: 0, via_memory: 0, via_ai: 0, token_estimate: 0 },
       },

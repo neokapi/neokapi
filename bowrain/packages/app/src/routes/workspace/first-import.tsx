@@ -152,7 +152,7 @@ function Numbers({ scope, question }: { scope: FirstImportScope; question: Quest
           }
         />
       )}
-      {estimate?.outdated && (
+      {estimate?.stale && (
         <div className="py-2">
           <CountedBefore estimate={estimate} />
         </div>

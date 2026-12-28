@@ -73,10 +73,10 @@ function BeingCounted() {
   );
 }
 
-/** When the numbers were counted, where something changed since. */
+/** When the numbers were counted, if something changed since. */
 export function CountedBefore({ estimate }: { estimate: ConvergenceEstimate }) {
-  const { counted_at, counting, outdated } = estimate;
-  if (!counted_at || !(counting || outdated)) return null;
+  const { counted_at, counting, stale } = estimate;
+  if (!counted_at || !(counting || stale)) return null;
   const { text, title } = formatWhen(counted_at, { relative: true });
   return (
     <div

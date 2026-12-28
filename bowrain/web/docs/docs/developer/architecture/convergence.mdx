@@ -74,21 +74,24 @@ The set counts drafts that leave an item still owing work. After a fixed
 number, the row is left to a person and runs skip it. A source change or a
 person's translation returns it; a manager can also send it back.
 
-## An estimate keeps its counts {#kept-estimates}
+## An estimate has stored counts {#stored-estimates}
 
-What a run would do is counted from every text of the stream. Bowrain keeps these
+What a run would do is counted from every text of the stream. Bowrain stores these
 counts for each stream, with what they were counted from: the content, the
 settings, the terms, the voices, the content memory and the release of the server.
 
-- **Each request compares, and no event announces a change.** The counts are
-  current while everything they were counted from is unchanged. A write that
-  announces nothing makes them out of date too.
-- **A page does not wait for a count.** It shows the older numbers with their
-  time while the server counts again. One count serves everybody who asks.
-- **The price is not kept.** The AI provider, the credits and the balance belong to
+- **Each read compares, and no event announces a change.** The counts are current
+  while everything they were counted from is unchanged. A write that announces
+  nothing makes them stale too.
+- **Reading writes nothing.** A count that is stored starts with a request to count
+  the stream, and after a run or a first import. One count of a stream is going on
+  at a time, on whatever server.
+- **A page does not wait for a count.** It shows the older numbers with their time
+  while the server counts again.
+- **The price is not stored.** The AI provider, the credits and the balance belong to
   the request, so another provider or a new price needs no new count.
-- **An incomplete count is not kept as current.** When a part of the content or the
-  rules can't be read, the next request counts again.
+- **Incomplete counts are never current.** When a part of the content or the rules
+  can't be read, the counts are stale from the start.
 
 ## A ship state counts verdicts {#ship-state-verdicts}
 
@@ -141,6 +144,6 @@ again.
 
 ## Implementation pages {#implementation-pages}
 
-- [The reconciler](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the kept verdicts, the kept estimates, the routes
+- [The reconciler](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the kept verdicts, the stored estimates, the routes
 - [Event System](/developer/events): the run events and the activity summary
 - [Server API](/developer/server#runs): the routes for runs, and the responses of the [public list of ready languages](/developer/server#ship-verdicts)

@@ -4,7 +4,8 @@ import {
   queryOptions,
   type QueryClient,
 } from "@tanstack/react-query";
-import type { ApiAdapter, DocumentsRequest } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
+import type { ApiAdapter, ConvergenceEstimate, DocumentsRequest } from "@neokapi/ui";
 
 export const configQueryOptions = (api: ApiAdapter) =>
   queryOptions({
@@ -175,23 +176,46 @@ export const olderPromptQueryOptions = (
     staleTime: 5 * 60_000,
   });
 
+/** How often the estimate is read while the server counts the texts. */
+const ESTIMATE_POLL_MS = 1_000;
+
 // The provider-free pre-flight estimate for the next convergence run of one
 // stream of a project (epic 019): fetched when the run-now consent dialog opens,
 // for the stream the dialog starts a run of. Short staleTime so a re-open
-// reflects a freshly-settled source or an added credit pack. The server returns
-// the counts it has, and they are read again until it has counted the texts.
+// reflects a freshly-settled source or an added credit pack.
+//
+// The server returns the counts it has stored. When there are none or they are
+// stale, the query starts a count, once, and then reads until it has ended.
 export const convergenceEstimateQueryOptions = (
   api: ApiAdapter,
   workspaceSlug: string,
   projectId: string,
   stream?: string,
-) =>
-  queryOptions({
-    queryKey: ["convergenceEstimate", workspaceSlug, projectId, stream ?? "main"],
-    queryFn: () => api.estimateConvergence(workspaceSlug, projectId, stream),
+) => {
+  const queryKey = ["convergenceEstimate", workspaceSlug, projectId, stream ?? "main"];
+  return queryOptions({
+    queryKey,
+    queryFn: async ({ client }) => {
+      const before = client.getQueryState<ConvergenceEstimate>(queryKey);
+      const waits =
+        !!before?.data?.counting && Date.now() - before.dataUpdatedAt < 10 * ESTIMATE_POLL_MS;
+      const stored = await api.estimateConvergence(workspaceSlug, projectId, stream);
+      if (stored.counting || (stored.counted_at && !stored.stale)) return stored;
+      if (!waits) {
+        try {
+          return await api.countConvergenceEstimate(workspaceSlug, projectId, stream);
+        } catch (error) {
+          if (!stored.counted_at) throw error;
+        }
+      }
+      if (!stored.counted_at) throw new Error(t("The texts could not be counted"));
+      return stored;
+    },
     staleTime: 5_000,
-    refetchInterval: ({ state }) => (state.data?.counting && !state.error ? 2_000 : false),
+    refetchInterval: ({ state }) =>
+      state.data?.counting && !state.error ? ESTIMATE_POLL_MS : false,
   });
+};
 
 /** How many files of a project's first import wait until a person starts their translation. */
 export const firstImportQueryOptions = (
