@@ -130,7 +130,8 @@ func heldWord(cs store.ContentStore) PointCheckBinding {
 
 // wholeStreamEstimate is the estimate as it was computed from one read of the
 // whole stream. The test holds it as the reference the walk must reproduce.
-func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory.Store, proj *store.Project, stream string) (ConvergenceEstimate, error) {
+// admits reports whether the gate lets a source through.
+func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory.Store, proj *store.Project, stream string, admits func(sb *venue.StoredBlock) bool) (ConvergenceEstimate, error) {
 	est := ConvergenceEstimate{Note: estimateNote}
 	gate := store.TranslateAfterFor(proj)
 	est.Source.Gate = gate
@@ -145,9 +146,11 @@ func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory
 			continue
 		}
 		est.Source.Total++
-		if gate.AdmitsBlock(sb.Block) {
+		if admits(sb) {
 			est.Source.Ready++
-			ready = append(ready, sb)
+			if sb.Block.AsksForTranslation() {
+				ready = append(ready, sb)
+			}
 		} else {
 			est.Source.Held++
 		}
@@ -194,21 +197,23 @@ func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory
 // and answers with exactly the numbers the whole-stream read gave, on a
 // project several batches long and in both stores.
 func TestEstimateConvergence_WalksTheStreamAndKeepsTheEstimate(t *testing.T) {
-	const n = 3*store.DefaultBlockBatch + 137
+	const n = 4*store.DefaultBlockBatch + 137
 	estimateStores(t, func(t *testing.T, cs store.ContentStore) {
 		ctx := t.Context()
 		tm := seedLargeEstimateProject(t, cs, "proj-large", n)
 		proj, err := cs.GetProject(ctx, "proj-large")
 		require.NoError(t, err)
 
-		want, err := wholeStreamEstimate(ctx, cs, tm, proj, "main")
+		want, err := wholeStreamEstimate(ctx, cs, tm, proj, "main", func(sb *venue.StoredBlock) bool {
+			return store.TranslateAfterFor(proj).AdmitsBlock(sb.Block)
+		})
 		require.NoError(t, err)
 
 		bounded := &boundedReads{ContentStore: cs}
 		got, err := EstimateConvergence(ctx, bounded, tm, nil, heldWord(bounded), proj, "")
 		require.NoError(t, err)
 		assert.Equal(t, want, got)
-		assert.GreaterOrEqual(t, bounded.reads, 4, "the stream is read a batch at a time")
+		assert.GreaterOrEqual(t, bounded.reads, 4, "the texts with open work are read a batch at a time")
 
 		// The fixture reaches every branch the estimate counts.
 		assert.Equal(t, n-(n+16)/17, got.Source.Total, "untranslatable blocks are not counted")

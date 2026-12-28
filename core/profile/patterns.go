@@ -23,6 +23,12 @@ type PatternHit struct {
 	End         int    // byte offset into the searched text (exclusive)
 }
 
+// compiledPattern is a regex and what a text needs for the regex to match in it.
+type compiledPattern struct {
+	re   *regexp.Regexp
+	need *patternNeed
+}
+
 // patternCache holds the compiled form of every regex a profile has been matched
 // with, keyed by the regex source. Profiles are matched once per block, so
 // recompiling a pack's patterns for each block would dominate a corpus pass; the
@@ -30,21 +36,30 @@ type PatternHit struct {
 // profiles a process loads. A source that does not compile caches a nil entry:
 // ValidateProfile is where an author learns their regex is broken, and the
 // matcher must not re-attempt (or panic on) it once per block.
-var patternCache sync.Map // map[string]*regexp.Regexp
+var patternCache sync.Map // map[string]*compiledPattern
 
 // compilePattern returns the compiled form of a regex source, or nil when the
 // source does not compile.
 func compilePattern(src string) *regexp.Regexp {
+	if p := patternOf(src); p != nil {
+		return p.re
+	}
+	return nil
+}
+
+// patternOf returns the compiled form of a regex source with what a match of
+// it needs, or nil when the source does not compile.
+func patternOf(src string) *compiledPattern {
 	if cached, ok := patternCache.Load(src); ok {
-		re, _ := cached.(*regexp.Regexp)
-		return re
+		p, _ := cached.(*compiledPattern)
+		return p
 	}
-	re, err := regexp.Compile(src)
-	if err != nil {
-		re = nil
+	var p *compiledPattern
+	if re, err := regexp.Compile(src); err == nil {
+		p = &compiledPattern{re: re, need: needOf(src)}
 	}
-	patternCache.Store(src, re)
-	return re
+	patternCache.Store(src, p)
+	return p
 }
 
 // MatchPatterns returns every prohibited-pattern hit in text under the profile's
@@ -84,18 +99,14 @@ func matchPatternText(p *VoiceProfile, t PatternText) []PatternHit {
 	if p == nil || text == "" {
 		return nil
 	}
-	// Where code sits, computed once: a scoped rule needs it and an unscoped
-	// one does not pay for it.
+	// The byte ranges of code and of URLs, which are addresses (check.URLSpans).
+	// Both are computed for the first match of any rule: most texts have none.
 	var spans []span
-	for _, pat := range p.Style.ProhibitedPatterns {
-		if pat.Scope != "" {
-			spans = t.codeSpans()
-			break
-		}
-	}
+	var urls [][2]int
+	located := false
 
-	// A URL is an address, not prose (check.URLSpans).
-	urls := check.URLSpans(text)
+	// The text as the needs of the patterns are looked up in it.
+	folded, ascii := "", false
 
 	var hits []PatternHit
 	for _, pat := range p.Style.ProhibitedPatterns {
@@ -103,9 +114,17 @@ func matchPatternText(p *VoiceProfile, t PatternText) []PatternHit {
 		if src == "" {
 			continue
 		}
-		re := compilePattern(src)
-		if re == nil {
+		compiled := patternOf(src)
+		if compiled == nil {
 			continue
+		}
+		if compiled.need != nil {
+			if folded == "" {
+				folded, ascii = foldText(text), isASCII(text)
+			}
+			if !compiled.need.met(folded, ascii) {
+				continue
+			}
 		}
 		var notAfter *regexp.Regexp
 		if src := strings.TrimSpace(pat.NotAfter); src != "" {
@@ -115,7 +134,11 @@ func matchPatternText(p *VoiceProfile, t PatternText) []PatternHit {
 		}
 
 		var found []PatternHit
-		for _, m := range re.FindAllStringIndex(text, -1) {
+		matches := compiled.re.FindAllStringIndex(text, -1)
+		if len(matches) > 0 && !located {
+			spans, urls, located = t.codeSpans(), check.URLSpans(text), true
+		}
+		for _, m := range matches {
 			// A zero-width match marks no text, so it can neither be shown to a
 			// reader nor anchored to a run.
 			if m[0] == m[1] {
