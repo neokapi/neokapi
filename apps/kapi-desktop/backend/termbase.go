@@ -150,6 +150,7 @@ func (a *App) OpenTerms(path string) (string, error) {
 
 // OpenTermsDialog shows a native file dialog to open a terms store.
 func (a *App) OpenTermsDialog() (string, error) {
+	a.actionUsed("open_terms_file")
 	if a.app == nil {
 		return "", nil
 	}
@@ -168,6 +169,7 @@ func (a *App) OpenTermsDialog() (string, error) {
 
 // CreateTerms creates a new empty terms at the given path.
 func (a *App) CreateTerms(path string) (string, error) {
+	a.actionUsed("create_terms")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", fmt.Errorf("create directory: %w", err)
 	}
@@ -176,6 +178,7 @@ func (a *App) CreateTerms(path string) (string, error) {
 
 // CreateNamedTerms creates a named terms store under the config dir's terms/.
 func (a *App) CreateNamedTerms(name string) (string, error) {
+	a.actionUsed("create_terms")
 	dir := namedResourceDir("terms")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", fmt.Errorf("create terms stores directory: %w", err)
@@ -268,6 +271,7 @@ func (a *App) GetConcept(handle, conceptID string) *ConceptDTO {
 
 // AddConcept adds a new concept to the terms store.
 func (a *App) AddConcept(handle string, req AddConceptRequest) error {
+	a.actionUsed("add_term")
 	tb, ok := a.tbHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("terms handle %q not found", handle)
@@ -292,6 +296,7 @@ func (a *App) AddConcept(handle string, req AddConceptRequest) error {
 
 // UpdateConcept updates an existing concept.
 func (a *App) UpdateConcept(handle string, req UpdateConceptRequest) error {
+	a.actionUsed("edit_term")
 	tb, ok := a.tbHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("terms handle %q not found", handle)
@@ -317,6 +322,7 @@ func (a *App) UpdateConcept(handle string, req UpdateConceptRequest) error {
 
 // DeleteConcept deletes a single concept.
 func (a *App) DeleteConcept(handle, conceptID string) error {
+	a.actionUsed("delete_term")
 	tb, ok := a.tbHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("terms handle %q not found", handle)
@@ -326,6 +332,7 @@ func (a *App) DeleteConcept(handle, conceptID string) error {
 
 // DeleteConcepts deletes multiple concepts.
 func (a *App) DeleteConcepts(handle string, conceptIDs []string) error {
+	a.actionUsed("delete_term")
 	tb, ok := a.tbHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("terms handle %q not found", handle)

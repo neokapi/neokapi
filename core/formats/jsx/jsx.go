@@ -394,6 +394,8 @@ type Writer struct {
 	// Accumulated blocks grouped by document id/path.
 	pending map[string]*pendingDoc
 	order   []string
+
+	onOutput func()
 }
 
 type pendingDoc struct {
@@ -429,13 +431,24 @@ func (w *Writer) IsInterchange() bool { return true }
 // SetOutput configures an output path.
 func (w *Writer) SetOutput(path string) error {
 	w.outPath = path
+	w.reportOutput()
 	return nil
 }
 
 // SetOutputWriter configures an io.Writer as output.
 func (w *Writer) SetOutputWriter(out io.Writer) error {
 	w.out = out
+	w.reportOutput()
 	return nil
+}
+
+// OnOutput implements format.OutputObservable.
+func (w *Writer) OnOutput(fn func()) { w.onOutput = fn }
+
+func (w *Writer) reportOutput() {
+	if w.onOutput != nil {
+		w.onOutput()
+	}
 }
 
 // SetLocale sets the target locale.

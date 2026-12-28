@@ -211,7 +211,7 @@ func StartFlush(cfg *config.AppConfig) <-chan struct{} {
 		close(done)
 		return done
 	}
-	endpoint, key := resolvedEndpoint(), apiKey
+	endpoint, key := Endpoint(), apiKey
 	go func() {
 		defer close(done)
 		defer r.Close()

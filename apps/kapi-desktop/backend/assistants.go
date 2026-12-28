@@ -229,6 +229,7 @@ func (a *App) assistantHosts(ctx context.Context, recipe, root string) ([]Assist
 // as created, updated or kept, so a second call reports nothing written.
 // Claude Desktop connects through ConnectAgentHost.
 func (a *App) ConnectAssistant(tabID, hostName string) (*host.ConnectResult, error) {
+	a.actionUsed("connect_assistant")
 	op, _, root, err := a.checkoutOf(tabID)
 	if err != nil {
 		return nil, err

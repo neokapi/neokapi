@@ -160,6 +160,7 @@ func (a *App) ShareView(tabID string) (*ShareView, error) {
 // the sync `kapi context sync` runs. A place that cannot be reached returns
 // the host's error as it is, with nothing changed here.
 func (a *App) SyncProjectContext(tabID string) (*host.ContextSyncResult, error) {
+	a.actionUsed("sync_context")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)

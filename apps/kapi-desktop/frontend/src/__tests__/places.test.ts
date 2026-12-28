@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
+import knownRoutes from "../../../../../host/telemetry/routes.json";
 import { desktopView, documentOf, documentView } from "../lib/screenTargets";
 import {
   addressOf,
   analyticsRoute,
+  analyticsRoutes,
   markedTab,
   needsProject,
   pageCommand,
@@ -219,5 +221,11 @@ describe("the route a page view is counted under", () => {
     ["review", undefined, true, "all/review"],
   ] as const)("%s:%s is new and gets its own", (place, page, all, route) => {
     expect(analyticsRoute(place, page, all)).toBe(route);
+  });
+
+  // The backend counts a page whose route is not in routes.json as "other", so
+  // a new page needs its route there.
+  it("is in the list of the backend", () => {
+    expect(knownRoutes).toEqual(analyticsRoutes());
   });
 });

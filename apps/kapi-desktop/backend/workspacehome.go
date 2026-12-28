@@ -335,6 +335,7 @@ func (a *App) WorkspaceRemovalFor(key string) (*WorkspaceRemoval, error) {
 // disappeared as a side effect of something else is the loss this separation
 // exists to prevent.
 func (a *App) ForgetWorkspaceProject(key string) error {
+	a.actionUsed("remove_project")
 	if key == "" {
 		return errors.New("name the project to remove")
 	}
@@ -384,6 +385,7 @@ func (a *App) closeTabsForProject(key workspace.ProjectKey) {
 // and running kapi once reunites the two: the checkout registers against the
 // same key and the context is already in place.
 func (a *App) OpenWorkspaceContext(key string) (*TabInfo, error) {
+	a.actionUsed("open_project_context")
 	if key == "" {
 		return nil, errors.New("name the project to open")
 	}

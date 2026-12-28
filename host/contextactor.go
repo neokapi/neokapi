@@ -132,6 +132,29 @@ func detectAgentHost(getenv func(string) string) AgentHostMarker {
 	return AgentHostMarker{}
 }
 
+// otherAgentMarkers are variables that further agents export to the commands
+// they run. They are not in agentHostMarkers, because nothing is attributed to
+// an agent on their account: they only stop kapi from asking a question that no
+// person would read (AgentInEnvironment).
+var otherAgentMarkers = []string{
+	"AI_AGENT", "CURSOR_AGENT", "GEMINI_CLI", "CODEX_SANDBOX", "OPENCODE", "AUGMENT_AGENT",
+}
+
+// AgentInEnvironment reports whether an agent runs this command, as far as the
+// environment shows: a host in the table, one of the variables that further
+// agents export, or a KAPI_ variable that names an agent.
+func AgentInEnvironment(getenv func(string) string) bool {
+	if detectAgentHost(getenv).Name != "" {
+		return true
+	}
+	for _, name := range append([]string{EnvAgentName, EnvAgentSession}, otherAgentMarkers...) {
+		if strings.TrimSpace(getenv(name)) != "" {
+			return true
+		}
+	}
+	return strings.EqualFold(strings.TrimSpace(getenv(EnvActor)), string(optypes.ActorAgent))
+}
+
 // agentActor builds the agent's identity: the name it goes by, and the session
 // that groups one run of it.
 func agentActor(getenv func(string) string, agentHost AgentHostMarker) optypes.Actor {

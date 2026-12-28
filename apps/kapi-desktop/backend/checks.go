@@ -142,6 +142,7 @@ type CheckRunResult struct {
 // It is the run a person asks for. One over the whole project takes the step
 // "Check the files" (OverviewSummary).
 func (a *App) RunChecks(tabID string, filter ProjectFilter) (*CheckRunResult, error) {
+	a.actionUsed("run_checks")
 	return a.runChecks(tabID, filter, checkScope{asked: true})
 }
 

@@ -55,13 +55,22 @@ func (a *App) changeServiceFor(ctx context.Context, tabID string, editions []mod
 	if op.Project == nil || op.Path == "" {
 		return nil, errors.New("project has no kapi.yaml loaded")
 	}
-	source := project.NewProjectContext(op.Project, op.Path).SourceLocale
+	source := sourceLanguageOf(op)
 	return a.hostEngine().ChangeService(ctx, host.ChangeServiceOptions{
 		Project:      op.Path,
 		Origin:       "desktop",
 		SourceLocale: source,
 		TargetLocale: host.SoleTargetLocale(editions, source),
 	})
+}
+
+// sourceLanguageOf returns the language that the documents of an open project
+// are written in, and "" without a project.
+func sourceLanguageOf(op *openProject) model.LocaleID {
+	if op == nil || op.Project == nil || op.Path == "" {
+		return ""
+	}
+	return project.NewProjectContext(op.Project, op.Path).SourceLocale
 }
 
 // Read reads a page of a document's blocks: request is a change.ReadRequest
@@ -106,6 +115,7 @@ func (a *App) Apply(tabID, changeSet string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	a.changesUsed(set, sourceLanguageOf(a.getOpenProject(tabID)))
 	res, err := svc.Apply(host.WithChangeActor(ctx, desktopActor), set, desktopActor)
 	if err != nil {
 		if ce, ok := errors.AsType[*change.Error](err); ok && ce != nil {

@@ -17,6 +17,7 @@ import (
 // name must be one of sample.List() — currently "kapimart".
 // If the project already exists on disk, it is opened without re-scaffolding.
 func (a *App) CreateSampleProject(name string) (*TabInfo, error) {
+	a.actionUsed("create_sample")
 	displayName, ok := sample.DisplayName[name]
 	if !ok {
 		return nil, fmt.Errorf("unknown sample project %q", name)
@@ -127,6 +128,7 @@ func (a *App) GetSampleInfo(tabID string) SampleInfo {
 // dangles on a closed tab or a renamed path. Only valid for projects
 // scaffolded from a sample.
 func (a *App) ResetSampleProject(tabID string) (*TabInfo, error) {
+	a.actionUsed("reset_sample")
 	op := a.getOpenProject(tabID)
 	if op == nil || op.Path == "" {
 		return nil, fmt.Errorf("tab %q not found", tabID)
@@ -176,6 +178,7 @@ func (a *App) ResetSampleProject(tabID string) (*TabInfo, error) {
 // embedded revision without re-scaffolding ("keep current"), so the desktop
 // stops offering the upgrade for this copy.
 func (a *App) AcknowledgeSampleRevision(tabID string) error {
+	a.actionUsed("keep_sample")
 	op := a.getOpenProject(tabID)
 	if op == nil || op.Path == "" {
 		return fmt.Errorf("tab %q not found", tabID)

@@ -69,6 +69,7 @@ type ReviewAIActionResult struct {
 // ai.provider/ai.model defaults + credential store); with none configured a
 // friendly error tells the user to choose one in App settings.
 func (a *App) ReviewAIAction(tabID, locale, file, key, action, instruction string) (*ReviewAIActionResult, error) {
+	a.actionUsed("ai_help")
 	canon, lerr := requireLocale(locale)
 	if lerr != nil {
 		return nil, lerr
@@ -387,6 +388,7 @@ type PreReviewResult struct {
 // tool registry and credential store, and each model call runs under the
 // block's activity scope.
 func (a *App) RunAIPreReview(tabID, locale string, scope PreReviewScope) (*PreReviewResult, error) {
+	a.actionUsed("ai_pre_review")
 	canon, lerr := canonicalLocale(locale)
 	if lerr != nil {
 		return nil, lerr

@@ -1,21 +1,22 @@
-// Package telemetry implements anonymous, opt-out usage telemetry for the
-// kapi CLI and other local clients built on the host runtime (roadmap epic
-// 018, workstream G).
+// Package telemetry sends usage data from the kapi command line and Kapi
+// Desktop, after a person has said yes to the question that each of them shows
+// (consent.go).
 //
-// The package is deliberately minimal and cobra-free: each event is written
-// to a spool in the user cache directory (spool.go), and a later command
-// posts the spool to a PostHog-compatible /batch endpoint from a background
-// goroutine over plain net/http. No process waits for the network at exit.
-// Failures are silent; capture never blocks the command being run.
+// The package is cobra-free: each event is written to a folder in the user
+// cache directory (spool.go), and a later start posts the waiting events to a
+// PostHog-compatible /batch endpoint from a background goroutine over plain
+// net/http. No process waits for the network at exit. A failure is never shown,
+// and recording an event never blocks the program.
 //
-// Privacy invariants (see web/docs/reference/telemetry.mdx):
-//   - the only identifier is a random machine UUID persisted in the kapi
-//     config store, with no hostname, no username and no PII;
-//   - event properties never include arguments, flag values, file paths,
-//     project names, or content;
-//   - telemetry is disabled if ANY switch in the opt-out lattice fires
-//     (see Resolve), including builds without a baked-in key and builds
-//     made with the `notelemetry` tag.
+// What holds for every event (see web/docs/reference/telemetry.md):
+//   - nothing is stored or sent, and no identifier is made, before a yes;
+//   - the only identifier is a random UUID, with no hostname, username or other
+//     personal data in it, and a no deletes it;
+//   - every name in an event comes from a list in this program (events.go).
+//     Arguments, option values, file paths, project names, and the names of a
+//     project's own flows, formats and checks are never sent;
+//   - nothing is sent when ANY switch turns telemetry off (Resolve), from a
+//     build without a key, or from a build made with the `notelemetry` tag.
 package telemetry
 
 import (
@@ -29,63 +30,51 @@ import (
 	"github.com/neokapi/neokapi/host/config"
 )
 
-// apiKey and endpoint are set with -ldflags in a build made with
-// KAPI_POSTHOG_KEY and KAPI_POSTHOG_ENDPOINT (see the root Makefile). The
-// release workflow sets neither, so a released kapi has no key. With no key,
-// Resolve reports telemetry as disabled and New returns nil.
+// apiKey and endpoint are set with -ldflags. The release workflow sets the key
+// for the kapi command line and for Kapi Desktop, and the root Makefile sets
+// both from KAPI_POSTHOG_KEY and KAPI_POSTHOG_ENDPOINT. With no key, Resolve
+// reports telemetry as off and New returns nil.
 var (
 	apiKey   string
 	endpoint string
 )
 
-// DefaultEndpoint is the ingestion host used when no endpoint is baked in
-// alongside the key.
-const DefaultEndpoint = "https://eu.i.posthog.com"
+// DefaultEndpoint receives the events of a build that sets no endpoint. It is an
+// address of ours, which passes them on to PostHog in the EU.
+const DefaultEndpoint = "https://relay.bowrain.cloud"
 
-// Config keys in the kapi config store (~/.config/kapi/kapi.yaml).
+// Environment variables that turn telemetry off.
 const (
-	// KeyEnabled persists the `kapi telemetry on|off` choice. Absent means on
-	// (telemetry is opt-out); any of "false", "0", "off", "no" means off.
-	KeyEnabled = "telemetry.enabled"
-	// KeyNoticeShown records that the one-time first-run notice was printed.
-	KeyNoticeShown = "telemetry.notice_shown"
-	// KeyMachineID stores the random anonymous machine UUID.
-	KeyMachineID = "telemetry.machine_id"
-)
-
-// Environment variables in the opt-out lattice.
-const (
-	// EnvOptOut disables telemetry when set to "0" or "false".
+	// EnvOptOut turns telemetry off when set to "0" or "false".
 	EnvOptOut = "KAPI_TELEMETRY"
-	// EnvDoNotTrack is the cross-tool console DNT convention: any non-empty
-	// value other than "0" disables telemetry.
+	// EnvDoNotTrack is the convention that several tools share: any value other
+	// than "0" turns telemetry off.
 	EnvDoNotTrack = "DO_NOT_TRACK"
-	// EnvCI marks a CI environment; telemetry auto-disables there.
+	// EnvCI marks a CI environment, where telemetry is off.
 	EnvCI = "CI"
 )
 
-// Stable reasons reported by Resolve for `kapi telemetry status`.
+// The reasons that Resolve reports, each one line for `kapi telemetry status`.
 const (
-	ReasonEnabled    = "enabled"
-	ReasonBuildTag   = "this binary was built without telemetry (notelemetry build tag)"
-	ReasonConfigOff  = "turned off in config (kapi telemetry off)"
-	ReasonEnvOptOut  = "KAPI_TELEMETRY is set to 0/false"
+	ReasonEnabled    = "you said yes"
+	ReasonNotAsked   = "you have not answered yet, and kapi sends nothing before a yes"
+	ReasonConfigOff  = "you said no"
+	ReasonBuildTag   = "this build has no telemetry (notelemetry build tag)"
+	ReasonEnvOptOut  = "KAPI_TELEMETRY is set to 0 or false"
 	ReasonDoNotTrack = "DO_NOT_TRACK is set"
-	ReasonCI         = "CI environment detected"
+	ReasonCI         = "CI is set"
 	ReasonNoKey      = "this build has no telemetry key and sends nothing"
 )
 
-// Status is the resolved telemetry state plus the first opt-out switch that
-// fired (or ReasonEnabled).
+// Status is whether telemetry is on, and the reason.
 type Status struct {
 	Enabled bool
 	Reason  string
 }
 
-// Options configures a Client. Surface is the taxonomy surface property
-// (e.g. "cli"); Version is the application version stamped on every event.
-// DistinctID overrides the persisted machine ID (tests); when empty the
-// machine ID from the config store is used.
+// Options configures a Client. Surface is the program that sends the events
+// (SurfaceCLI or SurfaceDesktop), and Version is its version. DistinctID
+// replaces the stored identifier in a test.
 type Options struct {
 	Surface    string
 	Version    string
@@ -100,32 +89,58 @@ func Configure(key, ep string) {
 	endpoint = ep
 }
 
-// Resolve evaluates the opt-out lattice. Telemetry is disabled if ANY of the
-// switches fires; the returned Status carries the first match so status
-// output can explain why. cfg may be nil (only the persisted-config switch
-// is skipped then).
+// Resolve reports whether telemetry is on. It is on when a person has said yes
+// and nothing else turns it off. The reason is the first switch that turns it
+// off. cfg may be nil.
 func Resolve(cfg *config.AppConfig) Status {
 	if compiledOut {
 		return Status{Reason: ReasonBuildTag}
 	}
-	if reason := turnedOff(cfg); reason != "" {
+	consent := ConsentOf(cfg)
+	if consent == No {
+		return Status{Reason: ReasonConfigOff}
+	}
+	if reason := notAvailable(); reason != "" {
 		return Status{Reason: reason}
 	}
-	if v := os.Getenv(EnvCI); v != "" && v != "0" && !strings.EqualFold(v, "false") {
-		return Status{Reason: ReasonCI}
-	}
-	if apiKey == "" {
-		return Status{Reason: ReasonNoKey}
+	if consent != Yes {
+		return Status{Reason: ReasonNotAsked}
 	}
 	return Status{Enabled: true, Reason: ReasonEnabled}
 }
 
-// turnedOff returns the reason for the first switch with which a person turned
-// telemetry off, and "" when none is set. cfg may be nil.
-func turnedOff(cfg *config.AppConfig) string {
-	if cfg != nil && configOff(cfg.GetString(KeyEnabled)) {
-		return ReasonConfigOff
+// Available reports whether a yes would send usage data: this build can send,
+// and nothing in the environment turns telemetry off. A program offers the
+// choice only then.
+func Available() bool { return notAvailable() == "" }
+
+// notAvailable returns the reason why a yes would send nothing, and "" when
+// there is none.
+func notAvailable() string {
+	if compiledOut {
+		return ReasonBuildTag
 	}
+	if reason := environmentOff(); reason != "" {
+		return reason
+	}
+	if v := os.Getenv(EnvCI); v != "" && v != "0" && !strings.EqualFold(v, "false") {
+		return ReasonCI
+	}
+	if apiKey == "" {
+		return ReasonNoKey
+	}
+	return ""
+}
+
+// turnedOff reports whether a person turned telemetry off, with a no or with an
+// environment variable. cfg may be nil.
+func turnedOff(cfg *config.AppConfig) bool {
+	return ConsentOf(cfg) == No || environmentOff() != ""
+}
+
+// environmentOff returns the reason for the first environment variable with
+// which a person turned telemetry off, and "" when none is set.
+func environmentOff() string {
 	if v := os.Getenv(EnvOptOut); v == "0" || strings.EqualFold(v, "false") {
 		return ReasonEnvOptOut
 	}
@@ -135,22 +150,10 @@ func turnedOff(cfg *config.AppConfig) string {
 	return ""
 }
 
-// configOff reports whether a persisted telemetry.enabled value means "off".
-// An absent value (empty string) means on: telemetry is opt-out.
-func configOff(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "false", "0", "off", "no":
-		return true
-	default:
-		return false
-	}
-}
-
-// MachineID returns the anonymous machine UUID, generating and persisting a
-// fresh random one via the kapi config store on first use. Persistence is
-// best-effort: if the config file cannot be written the ID is still returned
-// (and regenerated next run).
-func MachineID(cfg *config.AppConfig) string {
+// machineID returns the random identifier, and makes and stores it at the first
+// event. When the configuration file cannot be written, the next program makes
+// another one. Only New calls it, after Resolve has reported a yes.
+func machineID(cfg *config.AppConfig) string {
 	if cfg != nil {
 		if id := cfg.GetString(KeyMachineID); id != "" {
 			return id
@@ -183,9 +186,9 @@ func DurationBucket(d time.Duration) string {
 	}
 }
 
-// resolvedEndpoint returns the ingestion host: the ldflags override when
-// set, else DefaultEndpoint.
-func resolvedEndpoint() string {
+// Endpoint returns the address that receives the events: the one set
+// with -ldflags, else DefaultEndpoint.
+func Endpoint() string {
 	if endpoint != "" {
 		return strings.TrimRight(endpoint, "/")
 	}

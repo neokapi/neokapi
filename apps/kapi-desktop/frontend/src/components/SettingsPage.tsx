@@ -12,7 +12,6 @@ import {
   PageHeader,
   SettingsRow,
 } from "@neokapi/ui-primitives";
-import { analyticsAvailable, setTelemetryEnabled } from "../analytics";
 import { DevPseudoCard } from "./DevPseudoCard";
 import { CredentialsPage } from "./CredentialsPage";
 import { PluginManager } from "./PluginManager";
@@ -67,7 +66,8 @@ export function SettingsPage({
   const [uiLanguage, setUILanguage] = useState<UILanguage>(propLang ?? "en");
   const [loading, setLoading] = useState(!propTheme);
   const [version, setVersion] = useState<VersionInfo | null>(null);
-  const [telemetryOn, setTelemetryOn] = useState(true);
+  // The switch shows only where a yes sends something (GetTelemetry).
+  const [telemetry, setTelemetry] = useState<{ available: boolean; on: boolean } | null>(null);
   const [licensesOpen, setLicensesOpen] = useState(false);
   const [startHereRead, setStartHereRead] = useState(false);
   const startHereDismissed = propStartHere ?? startHereRead;
@@ -95,7 +95,6 @@ export function SettingsPage({
           setTheme(t);
           const l = (settings.ui_language || "en") as UILanguage;
           setUILanguage(l);
-          setTelemetryOn(!settings.telemetry_disabled);
           setStartHereRead(!!settings.start_here_dismissed);
         }
       })
@@ -133,13 +132,23 @@ export function SettingsPage({
     [showError],
   );
 
+  useEffect(() => {
+    api
+      .getTelemetry()
+      .then(setTelemetry)
+      .catch((err) => {
+        showError("Failed to load the usage data setting", err);
+      });
+  }, [showError]);
+
   const handleTelemetryChange = useCallback(
-    async (next: boolean) => {
-      setTelemetryOn(next);
+    async (on: boolean) => {
+      setTelemetry({ available: true, on });
       try {
-        await setTelemetryEnabled(next);
+        await api.setTelemetryEnabled(on);
       } catch (err) {
-        showError("Failed to save telemetry setting", err);
+        setTelemetry({ available: true, on: !on });
+        showError("Failed to save the usage data setting", err);
       }
     },
     [showError],
@@ -219,18 +228,16 @@ export function SettingsPage({
                 </Button>
               </SettingsRow>
 
-              {/* Usage statistics (D1 opt-out) — only meaningful in builds that
-                carry an analytics key; keyless builds never emit anything. */}
-              {analyticsAvailable() && (
+              {telemetry?.available && (
                 <SettingsRow
-                  label={t("Usage statistics")}
+                  label={t("Usage data")}
                   help={t(
-                    "Screen views and feature use; never your content, project names or paths.",
+                    "Which commands, options, formats and screens you use, and where you click on three of the screens. Never your texts, file names or project names. This counts for the kapi command line too.",
                   )}
                 >
                   <Switch
-                    aria-label={t("Share anonymous usage statistics")}
-                    checked={telemetryOn}
+                    aria-label={t("Send usage data")}
+                    checked={telemetry.on}
                     onCheckedChange={(checked) => void handleTelemetryChange(checked)}
                   />
                 </SettingsRow>

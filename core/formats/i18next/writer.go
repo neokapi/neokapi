@@ -68,6 +68,9 @@ func (w *Writer) SetOutput(path string) error { return w.inner.SetOutput(path) }
 // SetOutputWriter configures an io.Writer as output on the inner writer.
 func (w *Writer) SetOutputWriter(out io.Writer) error { return w.inner.SetOutputWriter(out) }
 
+// OnOutput sets the function that the inner writer calls when it gets an output.
+func (w *Writer) OnOutput(fn func()) { w.inner.OnOutput(fn) }
+
 // SetLocale sets the target locale on the inner writer.
 func (w *Writer) SetLocale(locale model.LocaleID) {
 	w.Locale = locale

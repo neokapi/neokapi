@@ -277,6 +277,7 @@ func newDaemonWriter(pool *DaemonPool, plugin *Plugin, formatName string) *daemo
 func (w *daemonWriter) SetOutput(path string) error {
 	w.outPath = absOrSelf(path)
 	w.outWriter = nil
+	w.ReportOutput()
 	return nil
 }
 
@@ -285,6 +286,7 @@ func (w *daemonWriter) SetOutput(path string) error {
 func (w *daemonWriter) SetOutputWriter(writer io.Writer) error {
 	w.outWriter = writer
 	w.outPath = ""
+	w.ReportOutput()
 	return nil
 }
 

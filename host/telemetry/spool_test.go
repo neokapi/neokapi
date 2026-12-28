@@ -91,7 +91,7 @@ func spooledCount(t *testing.T) int {
 }
 
 func TestCaptureSpoolsAndAFlushSendsIt(t *testing.T) {
-	cfg := clearLatticeEnv(t)
+	cfg := answeredYes(t)
 	srv := newBatchServer(t)
 	setBuildInfo(t, "phc_test", srv.URL)
 
@@ -130,7 +130,7 @@ func TestCaptureSpoolsAndAFlushSendsIt(t *testing.T) {
 }
 
 func TestOptedOutWritesNothingAndSendsNothing(t *testing.T) {
-	cfg := clearLatticeEnv(t)
+	cfg := answeredYes(t)
 	srv := newBatchServer(t)
 	setBuildInfo(t, "phc_test", srv.URL)
 	t.Setenv(EnvOptOut, "0")
@@ -147,7 +147,7 @@ func TestOptedOutWritesNothingAndSendsNothing(t *testing.T) {
 }
 
 func TestOptingOutDiscardsWhatWasRecorded(t *testing.T) {
-	cfg := clearLatticeEnv(t)
+	cfg := answeredYes(t)
 	srv := newBatchServer(t)
 	setBuildInfo(t, "phc_test", srv.URL)
 
@@ -163,7 +163,7 @@ func TestOptingOutDiscardsWhatWasRecorded(t *testing.T) {
 }
 
 func TestRecordingNeverWaitsOnTheNetwork(t *testing.T) {
-	cfg := clearLatticeEnv(t)
+	cfg := answeredYes(t)
 	release := make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -176,7 +176,7 @@ func TestRecordingNeverWaitsOnTheNetwork(t *testing.T) {
 	// A flush is in flight against the hung endpoint, as at the start of a
 	// command; recording and closing still return at once.
 	c := New(cfg, Options{Surface: "cli", Version: "test"})
-	c.Capture("cli_first_run", nil)
+	c.Capture("cli_command_run", nil)
 	done := StartFlush(cfg)
 
 	start := time.Now()
@@ -196,7 +196,7 @@ func TestRecordingNeverWaitsOnTheNetwork(t *testing.T) {
 }
 
 func TestFailedSendKeepsTheEvents(t *testing.T) {
-	cfg := clearLatticeEnv(t)
+	cfg := answeredYes(t)
 	srv := newBatchServer(t)
 	setBuildInfo(t, "phc_test", srv.URL)
 	c := New(cfg, Options{Surface: "cli", Version: "test"})
@@ -246,7 +246,7 @@ func TestSpoolCapDropsTheOldest(t *testing.T) {
 }
 
 func TestConcurrentFlushesSendEachEventOnce(t *testing.T) {
-	cfg := clearLatticeEnv(t)
+	cfg := answeredYes(t)
 	srv := newBatchServer(t)
 	setBuildInfo(t, "phc_test", srv.URL)
 	c := New(cfg, Options{Surface: "cli", Version: "test"})
@@ -273,7 +273,7 @@ func TestConcurrentFlushesSendEachEventOnce(t *testing.T) {
 }
 
 func TestAbandonedClaimIsSentLater(t *testing.T) {
-	cfg := clearLatticeEnv(t)
+	cfg := answeredYes(t)
 	srv := newBatchServer(t)
 	setBuildInfo(t, "phc_test", srv.URL)
 	c := New(cfg, Options{Surface: "cli", Version: "test"})
@@ -298,7 +298,7 @@ func TestFreshClaimOfAnExitedSenderIsSentAtOnce(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("kapi cannot ask whether another process exited on Windows; such a claim waits for claimStale")
 	}
-	cfg := clearLatticeEnv(t)
+	cfg := answeredYes(t)
 	srv := newBatchServer(t)
 	setBuildInfo(t, "phc_test", srv.URL)
 	c := New(cfg, Options{Surface: "cli", Version: "test"})

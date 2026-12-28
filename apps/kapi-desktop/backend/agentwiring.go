@@ -140,6 +140,7 @@ func (a *App) AgentHosts(tabID string) ([]AgentHostStatus, error) {
 // Claude Desktop gets kapi's server in the person's own configuration, with
 // every other key kept.
 func (a *App) ConnectAgentHost(tabID, hostName string) (*host.AgentWiringResult, error) {
+	a.actionUsed("connect_assistant")
 	op, recipe, root, err := a.checkoutOf(tabID)
 	if err != nil {
 		return nil, err
@@ -211,6 +212,7 @@ func (a *App) RulesFiles(tabID string) ([]RulesFileView, error) {
 // WriteRulesFiles writes a tab's project's rules files, as `kapi context sync
 // --files-only` does, and reports what it wrote.
 func (a *App) WriteRulesFiles(tabID string) (*host.RulesFilesResult, error) {
+	a.actionUsed("write_rules_files")
 	op, recipe, root, err := a.checkoutOf(tabID)
 	if err != nil {
 		return nil, err

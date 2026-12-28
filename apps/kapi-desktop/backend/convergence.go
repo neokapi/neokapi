@@ -128,6 +128,7 @@ func (a *App) BringUpToDate(tabID string) error {
 // BringUpToDateWith is BringUpToDate started with an explicit provider,
 // credential or model, as `kapi up --provider` starts it.
 func (a *App) BringUpToDateWith(tabID string, opts RunAIOptions) error {
+	a.actionUsed("translate")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return fmt.Errorf("project tab %q not found", tabID)

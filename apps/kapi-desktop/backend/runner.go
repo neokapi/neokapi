@@ -229,6 +229,7 @@ func (a *App) RunFlow(tabID, flowName string, inputPaths []string, targetLangs [
 // model, applied to the flow's steps by the rule `kapi run --provider`
 // applies: a step that names its own keeps it.
 func (a *App) RunFlowWith(tabID, flowName string, inputPaths []string, targetLangs []string, opts RunAIOptions) error {
+	a.actionUsed("run_flow")
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return fmt.Errorf("tab %q not found", tabID)
@@ -347,10 +348,12 @@ var cancelWait = 5 * time.Second
 // CancelRun cancels the active run and waits, up to cancelWait, for it to stop
 // and publish its final events.
 func (a *App) CancelRun() {
+	a.actionUsed("cancel_run")
 	a.cancelRun("")
 }
 
 func (a *App) CancelProjectRun(tabID string) {
+	a.actionUsed("cancel_run")
 	if tabID != "" {
 		a.cancelRun(tabID)
 	}

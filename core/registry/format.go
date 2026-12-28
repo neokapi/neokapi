@@ -189,6 +189,9 @@ type FormatRegistry struct {
 	onMissMu     sync.Mutex
 	onMissLoaded bool
 
+	// onUse is called with the id of a format that is read or written (SetOnUse).
+	onUse func(name FormatID, write bool)
+
 	// engineOverride is the engine the host forces for every detection (the
 	// --engine flag) and defaultEngine the one it configured as the default
 	// (formats.engine), both as registry sources. See Resolve for where each
@@ -220,6 +223,34 @@ func (r *FormatRegistry) SetOnMiss(fn func()) {
 	r.onMiss = fn
 	r.mu.Unlock()
 	r.onMissLoaded = false
+}
+
+// SetOnUse registers a callback that gets the canonical id of each format that
+// is read or written: when NewReader returns a reader, and when a writer from
+// NewWriter gets its output (format.OutputObservable). It covers the formats
+// inside a container too. It may be called from several goroutines at once.
+func (r *FormatRegistry) SetOnUse(fn func(name FormatID, write bool)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onUse = fn
+}
+
+// used calls the onUse callback, if there is one.
+func (r *FormatRegistry) used(name FormatID, write bool) {
+	r.mu.RLock()
+	fn := r.onUse
+	r.mu.RUnlock()
+	if fn != nil {
+		fn(r.resolveAlias(name), write)
+	}
+}
+
+// observed reports the use of w once it gets an output.
+func (r *FormatRegistry) observed(name FormatID, w format.DataFormatWriter) format.DataFormatWriter {
+	if o, ok := w.(format.OutputObservable); ok {
+		o.OnOutput(func() { r.used(name, true) })
+	}
+	return w
 }
 
 // triggerOnMiss calls the onMiss callback if one is set and has not yet fired
@@ -731,6 +762,16 @@ func openFile(path string) (io.ReadSeeker, error) {
 // If no reader is found and an onMiss callback is set, it triggers
 // lazy loading (e.g., starting bridge processes) and retries once.
 func (r *FormatRegistry) NewReader(name FormatID) (format.DataFormatReader, error) {
+	reader, err := r.InspectReader(name)
+	if err == nil {
+		r.used(name, false)
+	}
+	return reader, err
+}
+
+// InspectReader returns a reader as NewReader does, for a caller that reads its
+// metadata and gives it no document. It does not call the SetOnUse callback.
+func (r *FormatRegistry) InspectReader(name FormatID) (format.DataFormatReader, error) {
 	if f := r.findReader(name); f != nil {
 		return withResolver(r, f()), nil
 	}
@@ -760,12 +801,12 @@ func withResolver[T any](r *FormatRegistry, v T) T {
 // lazy loading (e.g., starting bridge processes) and retries once.
 func (r *FormatRegistry) NewWriter(name FormatID) (format.DataFormatWriter, error) {
 	if f := r.findWriter(name); f != nil {
-		return withResolver(r, f()), nil
+		return r.observed(name, withResolver(r, f())), nil
 	}
 	// Trigger lazy loading and retry once.
 	if r.triggerOnMiss() {
 		if f := r.findWriter(name); f != nil {
-			return withResolver(r, f()), nil
+			return r.observed(name, withResolver(r, f())), nil
 		}
 	}
 	return nil, fmt.Errorf("%w writer: %s", ErrUnknownFormat, name)

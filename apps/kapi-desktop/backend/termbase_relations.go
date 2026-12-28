@@ -160,6 +160,7 @@ func (a *App) GetRelations(handle, conceptID string) ([]RelationDTO, error) {
 // (must be a known graph.Label*) and that both concepts exist, returning an
 // error otherwise. The relation type is normalised to its upper form.
 func (a *App) AddRelation(handle string, req AddRelationRequest) (RelationDTO, error) {
+	a.actionUsed("add_term_relation")
 	tb, ok := a.tbHandles.Get(handle)
 	if !ok {
 		return RelationDTO{}, fmt.Errorf("terms handle %q not found", handle)
@@ -181,6 +182,7 @@ func (a *App) AddRelation(handle string, req AddRelationRequest) (RelationDTO, e
 
 // RemoveRelation deletes a relation by ID.
 func (a *App) RemoveRelation(handle, relationID string) error {
+	a.actionUsed("delete_term_relation")
 	tb, ok := a.tbHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("terms handle %q not found", handle)
@@ -198,6 +200,7 @@ func (a *App) RemoveRelation(handle, relationID string) error {
 // persists the concept. This is the author's own local copy: any known status
 // is accepted with no governance gate (governance runs on the server, on push).
 func (a *App) SetTermStatus(handle string, req SetTermStatusRequest) error {
+	a.actionUsed("set_term_status")
 	tb, ok := a.tbHandles.Get(handle)
 	if !ok {
 		return fmt.Errorf("terms handle %q not found", handle)

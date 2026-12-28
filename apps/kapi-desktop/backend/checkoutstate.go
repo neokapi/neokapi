@@ -33,6 +33,7 @@ func (a *App) MarkCheckoutStateShown(tabID string, names []string) error {
 // changed since is refused, and the dialog shows it again. removeSource
 // removes an import's copies from the checkout.
 func (a *App) ApplyCheckoutStateTransfer(tabID, name, digest string, removeSource bool) (output.StateTransferOutput, error) {
+	a.actionUsed("move_project_state")
 	path, err := a.checkoutRecipe(tabID)
 	if err != nil {
 		return output.StateTransferOutput{}, err

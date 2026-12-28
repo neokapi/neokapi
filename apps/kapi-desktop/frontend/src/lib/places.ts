@@ -215,6 +215,24 @@ export function analyticsRoute(place: Place, page: string | undefined, all: bool
   return `projects/${route ?? (page ? `${place}-${page}` : place)}`;
 }
 
+/**
+ * Every route that a page view can have, sorted. host/telemetry/routes.json has
+ * the same list, and the backend counts a page with another route as "other".
+ */
+export function analyticsRoutes(): string[] {
+  const routes = new Set<string>();
+  for (const place of PLACES) {
+    for (const page of Object.keys(PROJECT_PAGES[place])) {
+      routes.add(analyticsRoute(place, page, false));
+    }
+    routes.add(analyticsRoute(place, undefined, true));
+    for (const page of Object.keys(ALL_PAGES[place] ?? {})) {
+      routes.add(analyticsRoute(place, page, true));
+    }
+  }
+  return [...routes].sort();
+}
+
 /** The pages that were there before the places, by the route they had. */
 const PROJECT_ROUTES: Readonly<Record<string, string>> = {
   "home:overview": "map",

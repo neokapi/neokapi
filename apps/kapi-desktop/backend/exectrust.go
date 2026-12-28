@@ -18,6 +18,7 @@ func (a *App) PendingExecTrust(tabID string) (*host.ExecTrustRequest, error) {
 // as the dialog showed them (digest). A project that changed since is not
 // recorded, and the dialog asks again.
 func (a *App) ApproveExecTrust(tabID, digest string) error {
+	a.actionUsed("allow_commands")
 	path, err := a.checkoutRecipe(tabID)
 	if err != nil {
 		return err

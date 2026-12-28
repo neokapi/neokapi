@@ -65,6 +65,7 @@ func (a *App) MarkProjectContextDigestSeen(tabID string) (string, error) {
 // suggestions in one collection, as the digest groups them. It returns how
 // many were kept.
 func (a *App) KeepContextGroup(projectKey string, ids []string) (int, error) {
+	a.actionUsed("keep_suggestion_group")
 	if len(ids) == 0 {
 		return 0, errors.New("name the suggestions to keep")
 	}
@@ -90,6 +91,7 @@ func (a *App) KeepContextGroup(projectKey string, ids []string) (int, error) {
 // rival rules are set aside and the chosen one is kept, with the edit the
 // person made to it.
 func (a *App) ChooseContextSide(req ContextDecisionRequest) (*ContextFeedEntry, error) {
+	a.actionUsed("choose_rule")
 	project, err := contextProjectKey(req.Project)
 	if err != nil {
 		return nil, err

@@ -142,8 +142,8 @@ export function kapiIsolationEnv(): Record<string, string> {
     // A walkthrough depicts a person working, and kapi reads a coding agent's
     // marker variables out of the shell this runs in.
     KAPI_ACTOR: "person",
-    // Demo recordings must never emit telemetry or show the first-run
-    // notice, even against a keyed release build.
+    // A recording sends no usage data and shows no question about it, also
+    // with a release build, which has a telemetry key.
     KAPI_TELEMETRY: "0",
   };
 }

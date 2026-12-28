@@ -206,6 +206,7 @@ func (a *App) searchRegistry(query string) ([]AvailablePlugin, error) {
 // InstallPlugin downloads and installs a plugin asynchronously, emitting
 // "plugin-installing" / "plugin-installed" / "plugin-error" events.
 func (a *App) InstallPlugin(name string) {
+	a.actionUsed("install_plugin")
 	a.emitEvent("plugin-installing", map[string]string{"name": name})
 
 	go func() {
@@ -247,6 +248,7 @@ func (a *App) InstallPlugin(name string) {
 // time (installed.json) instead of reinstalling with defaults, so a plugin
 // tracking beta or pinned to a constraint stays on its track.
 func (a *App) UpdatePlugin(name string) {
+	a.actionUsed("update_plugin")
 	a.emitEvent("plugin-installing", map[string]string{"name": name})
 
 	go func() {
@@ -286,6 +288,7 @@ func (a *App) UpdatePlugin(name string) {
 // whichever was given to the plugin's declared name before delegating, so the
 // uninstall button works regardless of which identifier the UI threads through.
 func (a *App) RemovePlugin(idOrName string) error {
+	a.actionUsed("remove_plugin")
 	if a.host() == nil {
 		return fmt.Errorf("remove %s: plugins not loaded", idOrName)
 	}

@@ -283,7 +283,7 @@ func newFormatsInfoCmd(a *App) *cobra.Command {
 			}
 
 			// Check if the format declares a config kind.
-			if reader, err := a.FormatReg.NewReader(registry.FormatID(filterID)); err == nil {
+			if reader, err := a.FormatReg.InspectReader(registry.FormatID(filterID)); err == nil {
 				if cfg := reader.Config(); cfg != nil {
 					if ckp, ok := cfg.(format.ConfigKindProvider); ok {
 						out.ConfigKind = string(ckp.ConfigKind())

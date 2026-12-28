@@ -56,6 +56,28 @@ type BaseFormatWriter struct {
 	// which cannot report one itself; the next SetOutput, SetOutputWriter or
 	// Close returns it.
 	encodingErr error
+
+	// onOutput is called when the writer gets an output (OnOutput).
+	onOutput func()
+}
+
+// OutputObservable is a writer that reports when it gets an output. A writer
+// without one writes nothing: some passes make a writer only to look at what
+// it can do, or to read a document the way a write would.
+type OutputObservable interface {
+	// OnOutput sets the function that SetOutput and SetOutputWriter call.
+	OnOutput(fn func())
+}
+
+// OnOutput implements OutputObservable.
+func (b *BaseFormatWriter) OnOutput(fn func()) { b.onOutput = fn }
+
+// ReportOutput calls the OnOutput function, if there is one. A writer that has
+// SetOutput and SetOutputWriter methods of its own calls it from them.
+func (b *BaseFormatWriter) ReportOutput() {
+	if b.onOutput != nil {
+		b.onOutput()
+	}
 }
 
 // Name returns the format identifier.
@@ -83,12 +105,14 @@ func (b *BaseFormatWriter) SetOutput(path string) error {
 	}
 	b.OutputFile = f
 	b.rawOutput = f
+	b.ReportOutput()
 	return b.applyOutputWrap()
 }
 
 // SetOutputWriter configures an io.Writer as output.
 func (b *BaseFormatWriter) SetOutputWriter(w io.Writer) error {
 	b.rawOutput = w
+	b.ReportOutput()
 	return b.applyOutputWrap()
 }
 

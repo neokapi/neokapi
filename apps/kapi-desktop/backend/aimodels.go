@@ -86,6 +86,7 @@ func (a *App) aiConfigPreprocessor() func(string, []string, map[string]any) (map
 // it is inferred from the model name (convention over configuration). Pass an
 // empty model to clear the default.
 func (a *App) SetDefaultModel(model, provider string) error {
+	a.actionUsed("select_ai_model")
 	model = strings.TrimSpace(model)
 	provider = strings.TrimSpace(provider)
 
