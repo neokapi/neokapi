@@ -159,6 +159,7 @@ const answers = {
   listWorkspaces: async () => [SAMPLE_WORKSPACE],
   listProjects: async () => SAMPLE_PROJECTS,
   getProject: async (_ws, id) => SAMPLE_PROJECTS.find((p) => p.id === id) ?? SAMPLE_PROJECTS[0],
+  confirmReviewCoordinates: async () => {},
   getCallerPermissions: async () => ({ permissions: [...ALL_PERMISSIONS], languages: [] }),
   getWorkspacePermissions: async () => ({
     permissions: [...ALL_PERMISSIONS],

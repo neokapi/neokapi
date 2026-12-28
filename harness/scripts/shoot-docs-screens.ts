@@ -552,7 +552,7 @@ const WEB_SHOTS: WebShot[] = [
     open: async (c) => {
       await go(c, `/review?project=${c.pid}`, '[data-slot="review-item"]');
       await c.page.getByRole("button", { name: "Review plan" }).click();
-      await c.page.getByRole("dialog").getByText("Exceptions", { exact: true }).waitFor({ timeout: 20_000 });
+      await c.page.getByRole("dialog").getByText("Failed checks", { exact: true }).waitFor({ timeout: 20_000 });
     },
     title: /^Review · /,
   },
