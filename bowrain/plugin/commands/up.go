@@ -878,12 +878,16 @@ func printEstimate(w io.Writer, est *apiclient.ConvergenceEstimate) {
 	if c := est.Credits; c != nil && c.Unlimited {
 		fmt.Fprintf(w, "  Credits: ~%d credits for the AI work. This workspace has no credit limit.\n", c.EstimatedCredits)
 	} else if c != nil {
-		fmt.Fprintf(w, "  Credits: ~%d credits for the AI work (~$%.2f at the price of a credit pack); balance %d",
-			c.EstimatedCredits, c.EstimatedUSD, c.Balance)
-		if c.CoversAllAI {
-			fmt.Fprintln(w, ", covering all AI work.")
-		} else {
-			fmt.Fprintf(w, ", covering ~%d of %d AI translations. Add credits to translate the rest.\n", c.CoversAIUnits, est.Totals.ViaAI)
+		fmt.Fprintf(w, "  Credits: ~%d credits for the AI work (~$%.2f at the price of a credit pack)",
+			c.EstimatedCredits, c.EstimatedUSD)
+		switch {
+		case c.CoversAllAI:
+			fmt.Fprintf(w, "; balance %d, covering all AI work.\n", c.Balance)
+		case c.Balance <= 0:
+			fmt.Fprintln(w, ". The credits of this workspace are used up. Add credits to translate with AI.")
+		default:
+			fmt.Fprintf(w, "; balance %d, covering ~%d of %d AI translations. Add credits to translate the rest.\n",
+				c.Balance, c.CoversAIUnits, est.Totals.ViaAI)
 		}
 	}
 }

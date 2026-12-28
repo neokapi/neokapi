@@ -1862,6 +1862,7 @@ export interface ConvergenceEstimateTotals {
 export interface ConvergenceEstimateCredits {
   estimated_credits: number;
   estimated_usd: number;
+  /** The credits left. Below zero when the workspace used more than it had. */
   balance: number;
   /** Whether the workspace has no credit limit. The balance is then no number to show. */
   unlimited?: boolean;

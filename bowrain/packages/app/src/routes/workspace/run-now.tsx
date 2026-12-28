@@ -66,13 +66,15 @@ function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: S
         </Line>
       )}
       {credits && !credits.unlimited && totals.via_ai > 0 && (
-        <Line label={t("Your credits")} value={credits.balance}>
+        <Line label={t("Your credits")} value={Math.max(credits.balance, 0)}>
           {short && (
             <>
               <span className="text-warning-ink">
-                {t("{count, plural, one {Enough for # text} other {Enough for # texts}}", {
-                  count: credits.covers_ai_units,
-                })}
+                {credits.balance > 0
+                  ? t("{count, plural, one {Enough for # text} other {Enough for # texts}}", {
+                      count: credits.covers_ai_units,
+                    })
+                  : t("No AI credits left")}
               </span>{" "}
               <Link
                 to="/$workspace/settings/billing"
