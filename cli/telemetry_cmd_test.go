@@ -277,6 +277,41 @@ func TestTurningTelemetryOffSendsNothing(t *testing.T) {
 	assert.Len(t, events, 1)
 }
 
+// With KAPI_TELEMETRY=1, a yes sends events and `kapi telemetry status` prints
+// the stored answer.
+func TestTelemetryVariableSetToOneSendsAfterAYes(t *testing.T) {
+	srv, received := telemetryTestServer(t)
+	setupReporterEnv(t, srv.URL)
+	t.Setenv(telemetry.EnvOptOut, "1")
+	root, lookup := telemetryTestTree()
+	run := func() []usageEvent {
+		NewTelemetryReporter(&App{})(CommandReport{Root: root, Executed: lookup["stats"], ExitCode: ExitOK})
+		<-StartTelemetryFlush(&App{}, lookup["stats"])
+		events, _ := received()
+		return events
+	}
+	status := func() string {
+		var out bytes.Buffer
+		cmd := NewTelemetryCmd(&App{})
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{"status"})
+		require.NoError(t, cmd.Execute())
+		return out.String()
+	}
+
+	assert.Empty(t, run(), "the variable is no yes")
+	assert.Contains(t, status(), "Your answer: not asked\n")
+	answerYes(t)
+	assert.Contains(t, status(), "Telemetry: on ("+telemetry.ReasonEnabled+")\nYour answer: yes\n")
+	assert.Len(t, run(), 1)
+	require.NoError(t, telemetry.SetConsent(nil, false))
+	assert.Contains(t, status(), "Telemetry: off ("+telemetry.ReasonConfigOff+")\nYour answer: no\n")
+	assert.Len(t, run(), 1, "nothing more after a no")
+	t.Setenv(telemetry.EnvOptOut, "0")
+	answerYes(t)
+	assert.Contains(t, status(), "Telemetry: off ("+telemetry.ReasonEnvOptOut+")\nYour answer: yes\n")
+}
+
 func TestTelemetryReporterSkipsExcludedCommands(t *testing.T) {
 	setupReporterEnv(t, "http://127.0.0.1:1")
 	answerYes(t)

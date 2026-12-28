@@ -150,6 +150,37 @@ func TestShouldAskOnlyWhereAYesWouldSend(t *testing.T) {
 	assert.False(t, ShouldAsk(nil))
 }
 
+// KAPI_TELEMETRY turns telemetry off or leaves it to the answer. The answer,
+// the count of the questions and the identifier are read whatever its value is.
+func TestTheVariableHidesNoStoredValue(t *testing.T) {
+	for _, value := range []string{"", "1", "0", "false", "true"} {
+		off := value == "0" || value == "false"
+		t.Run("KAPI_TELEMETRY="+value, func(t *testing.T) {
+			clearLatticeEnv(t)
+			setBuildInfo(t, "phc_test", "")
+			t.Setenv(EnvOptOut, value)
+
+			require.NoError(t, CountAsk(loadConfig(t)))
+			assert.Equal(t, 1, loadConfig(t).GetInt(KeyTimesAsked))
+			assert.Equal(t, !off, ShouldAsk(loadConfig(t)), "the question comes once more")
+			require.NoError(t, CountAsk(loadConfig(t)))
+			assert.Equal(t, 2, loadConfig(t).GetInt(KeyTimesAsked))
+			assert.False(t, ShouldAsk(loadConfig(t)), "and then no more")
+
+			require.NoError(t, SetConsent(loadConfig(t), true))
+			assert.Equal(t, Yes, ConsentOf(loadConfig(t)))
+			assert.Equal(t, !off, Resolve(loadConfig(t)).Enabled)
+			id := machineID(loadConfig(t))
+			assert.Equal(t, id, machineID(loadConfig(t)), "one identifier for every start")
+
+			require.NoError(t, SetConsent(loadConfig(t), false))
+			assert.Equal(t, No, ConsentOf(loadConfig(t)))
+			assert.False(t, ShouldAsk(loadConfig(t)), "a no is final")
+			assert.Empty(t, loadConfig(t).GetString(KeyMachineID))
+		})
+	}
+}
+
 // A program that cannot count the question does not show it.
 func TestCountAskReportsAConfigurationThatCannotBeWritten(t *testing.T) {
 	cfg := clearLatticeEnv(t)
