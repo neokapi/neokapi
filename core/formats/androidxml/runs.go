@@ -177,12 +177,33 @@ func pairedType(name string) string {
 	return "fmt"
 }
 
-// appendTextRuns splits decoded character data into TextRuns and PlaceholderRuns,
-// lifting every printf specifier (%s, %1$d, %%) into an opaque Ph code so it
-// survives translation untouched.
+// appendTextRuns splits decoded character data into TextRuns and PlaceholderRuns.
+// Every printf specifier (%s, %1$d, %%) is an opaque code, and so is every
+// escape for a line break or a tab, which has the type of the code it stands
+// for. A code of either kind survives translation untouched.
 func appendTextRuns(runs *[]model.Run, text string, nextPh func() string) {
-	*runs = format.AppendPlaceholderRuns(*runs, text, printfSpecifierRe, nextPh)
+	last := 0
+	for i := 0; i+1 < len(text); i++ {
+		if text[i] != '\\' {
+			continue
+		}
+		// The character after a backslash belongs to the escape, so the "n" of
+		// `\\n` (a backslash and an "n") is text.
+		if typ, ok := breakEscapes[text[i+1]]; ok {
+			*runs = format.AppendPlaceholderRuns(*runs, text[last:i], printfSpecifierRe, nextPh)
+			esc := text[i : i+2]
+			*runs = append(*runs, model.Run{Ph: &model.PlaceholderRun{
+				ID: nextPh(), Type: typ, Data: esc, Equiv: esc,
+			}})
+			last = i + 2
+		}
+		i++
+	}
+	*runs = format.AppendPlaceholderRuns(*runs, text[last:], printfSpecifierRe, nextPh)
 }
+
+// breakEscapes are the escapes that end a word, with the type of their code.
+var breakEscapes = map[byte]string{'n': "struct:break", 't': "struct:tab"}
 
 // matchEndInner finds the matching end tag for the start tag at innerToks[start]
 // within an inner token span, honouring nesting. Returns -1 if unbalanced.
