@@ -41,7 +41,7 @@ import { PartSwitch } from "../../../components/PartSwitch";
 import { CardTexts } from "../../../components/review/CardTexts";
 import { ProjectChanges } from "../../../components/review/ContextChanges";
 import { LanguageCollections } from "../../../components/review/LanguageCollections";
-import { ReadOnlyLines } from "../../../components/review/ReadOnlyLines";
+import { ReadOnlyLines } from "../../../components/ReadOnly";
 import { PaneTitle } from "../../../components/SplitLayout";
 import { UnreadableDecisions, UnsavedDecisions } from "../../../components/DecisionStorage";
 import { FormsList, useScrollBy } from "../../../lib/aboveKeyboard";
@@ -185,13 +185,10 @@ function ReviewInbox({
   // A cache written before the inbox carried sources has none.
   const sources = (inbox.data?.sources ?? []).filter((s) => s.proposals > 0);
   const projects = inbox.data?.projects ?? [];
-  const showWorkspace =
-    new Set([
-      ...languages.map((l) => l.workspace),
-      ...context.map((c) => c.workspace),
-      ...sources.map((s) => s.workspace),
-      ...projects.map((p) => p.workspace),
-    ]).size > 1;
+  const listed = [...languages, ...context, ...sources, ...projects].map((one) => one.workspace);
+  const showWorkspace = new Set(listed).size > 1;
+  const readOnly = inbox.data?.readOnly ?? [];
+  const nameReadOnly = new Set([...listed, ...readOnly.map((w) => w.workspace)]).size > 1;
   // The project whose card has its texts beside the list: the one touched last.
   const [touched, setTouched] = useState<string>();
   const onTouched = useCallback((e: ContextInboxEntry) => setTouched(projectOf(e)), []);
@@ -348,7 +345,7 @@ function ReviewInbox({
       {title}
       <UnreadableDecisions />
       <UnsavedDecisions />
-      <ReadOnlyLines workspaces={inbox.data?.readOnly} />
+      <ReadOnlyLines workspaces={readOnly} named={nameReadOnly} />
       {switcher}
     </View>
   );
@@ -371,7 +368,7 @@ function ReviewInbox({
       {title}
       <UnreadableDecisions />
       <UnsavedDecisions />
-      <ReadOnlyLines workspaces={inbox.data?.readOnly} />
+      <ReadOnlyLines workspaces={readOnly} named={nameReadOnly} />
       {switcher}
       {sources.map((s) => (
         <ContextEntryCard

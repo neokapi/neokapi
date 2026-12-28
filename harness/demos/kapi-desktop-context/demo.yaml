@@ -1,6 +1,6 @@
 id: kapi-desktop-context
-title: Decide what your assistants suggest
-subtitle: Coding assistants suggest rules as they work. You keep the right ones.
+title: Keep the rules you want
+subtitle: ""
 kind: use-case
 publishAs: kapi-desktop-context
 terminal: desktop
@@ -8,81 +8,86 @@ brand: desktop
 needsAi: false
 # One continuous narration read: uniform voice speed and tone across scenes.
 oneshot: true
+windowWidth: 1024
 aspects:
-  - Suggestions on Home
+  - Suggestions
   - Review
   - What an assistant reads
 
-# The sample comes with two assistant sessions (claude-code, then codex). The
-# walk creates it on camera and decides on its suggestions.
-#
-# Cue words the walk waits for, by beat: overview (row, decide), decide (codex,
-# claude-code), keep (places, press), word (check, press), choose (codex,
-# claude-code's, keep), assistant (for, basket).
-outro:
-  line: Open Review, and press A on the first suggestion that is right.
-
+# The sample store has the suggestions of two assistant sessions in it
+# (claude-code, then codex). The recorder opens it off camera.
 narration:
   - id: title
     kind: title
     text: >-
-      Coding assistants such as Claude Code record suggested writing rules
-      while they work in your project. You'll choose which ones become rules.
+      Claude Code has been editing your texts, and it has suggested some writing
+      rules. Go through them, and keep the ones you agree with.
 
-  - id: overview
+  - id: home
     kind: desktop
-    beat: overview
-    caption: Suggestions wait on Home.
+    beat: home
     text: >-
-      Click Try with KapiMart to open the sample. On Home, the Suggestions list
-      shows one row per suggestion. The Decide button shows the count.
+      We'll use a sample store called KapiMart.
 
-  - id: decide
+  - id: open
     kind: desktop
-    beat: decide
-    caption: One question per suggestion.
+    beat: open
+    hold: 3
     text: >-
-      Click Decide. Review opens, with one question for each suggestion. The
-      first is a conflict: codex suggested log in, and claude-code suggested
-      sign in.
+      Click the suggestions here.
 
-  - id: keep
+  - id: name
     kind: desktop
-    beat: keep
-    caption: Keep the most used spelling.
+    beat: name
     text: >-
-      Select KapiMart. The first option is the spelling used most in the
-      project. The line below the spellings shows how many places a check would
-      report. Press A to keep it.
+      This one is about the name of the store.
 
-  - id: word
+  - id: spelled
     kind: desktop
-    beat: word
-    caption: Keep a word as a rule.
+    beat: spelled
     text: >-
-      Next, select basket. Cart appears throughout the store's text, so
-      claude-code suggested a rule against basket. The line shows what a check would
-      report. Press A to keep it.
+      Most pages already have it spelled this way. Press A to keep it.
 
-  - id: choose
+  - id: cart
     kind: desktop
-    beat: choose
-    caption: Pick one side, and keep it.
+    beat: cart
     text: >-
-      Now the conflict. codex suggested log in. claude-code's suggestion, sign
-      in, comes from an edit a person made. Pick sign in, and press A to keep
-      it.
+      Your customers put things in a cart. So Claude Code suggests never using
+      the word basket. Keep that one too.
 
-  - id: assistant
+  - id: sign-in
     kind: desktop
-    beat: assistant
-    caption: What an assistant reads for a file.
+    beat: sign-in
     text: >-
-      In Settings, open Assistants and pick a file, for example the store's
-      interface file. This is what an assistant reads before it edits that
-      file, and basket is now listed as a word to avoid.
+      Claude Code suggests sign in. Codex, another assistant, suggests log in.
 
-  - id: outro
-    kind: outro
+  - id: pick
+    kind: desktop
+    beat: pick
     text: >-
-      Open Review and press A on each suggestion you want as a rule.
+      Your colleague already uses sign in, so pick that, and press A.
+
+  - id: settings
+    kind: desktop
+    beat: settings
+    text: >-
+      Now open Settings,
+
+  - id: assistants
+    kind: desktop
+    beat: assistants
+    hold: 3.4
+    text: >-
+      then Assistants.
+
+  - id: reads
+    kind: desktop
+    beat: reads
+    text: >-
+      This is what Claude Code reads before it edits a page.
+
+  - id: basket
+    kind: desktop
+    beat: basket
+    text: >-
+      Basket is on the list of words to avoid.

@@ -1,7 +1,8 @@
 // A round button for every gesture, laid out the way the card moves: Reject on
 // the left, Approve on the right, Fix between them, with Undo and Later
 // smaller at the edges. A card the person wrote offers no Approve: the server
-// refuses that approval under a separation-of-duties policy.
+// refuses that approval under a separation-of-duties policy. In a read-only
+// workspace the buttons that decide are shown and take no press.
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps } from "react";
 import { Pressable, View } from "react-native";
@@ -78,6 +79,7 @@ export function ActionBar({
   onUndo,
   canReject = true,
   showFix = true,
+  readOnly = false,
   labels,
 }: {
   canApprove: boolean;
@@ -88,6 +90,8 @@ export function ActionBar({
   canReject?: boolean;
   /** Whether the Fix button is shown. Shown unless false. */
   showFix?: boolean;
+  /** The workspace accepts no changes, so no button decides. */
+  readOnly?: boolean;
   /** Labels and hints in place of the translation deck's. */
   labels?: Partial<
     Record<"approve" | "approveHint" | "approveDenied" | "reject" | "rejectHint", string>
@@ -100,6 +104,7 @@ export function ActionBar({
     "--color-muted-foreground",
   ]);
   const gap = buttonGap(usePaneWidth());
+  const closed = readOnly ? t("This workspace is read-only.") : undefined;
   return (
     <View
       testID="action-bar"
@@ -122,8 +127,12 @@ export function ActionBar({
         color={String(reject)}
         size="lg"
         label={labels?.reject ?? t("Reject")}
-        hint={labels?.rejectHint ?? t("Asks for a new draft, with a reason. Same as swiping left.")}
-        disabled={!canReject}
+        hint={
+          closed ??
+          labels?.rejectHint ??
+          t("Asks for a new draft, with a reason. Same as swiping left.")
+        }
+        disabled={!canReject || readOnly}
         onPress={() => onAction("reject")}
       />
       {showFix ? (
@@ -133,7 +142,8 @@ export function ActionBar({
           color={String(corrective)}
           size="md"
           label="Fix"
-          hint="Opens the fix sheet to correct the translation."
+          hint={closed ?? t("Opens the fix sheet to correct the translation.")}
+          disabled={readOnly}
           onPress={() => onAction("fix")}
         />
       ) : null}
@@ -144,12 +154,13 @@ export function ActionBar({
         size="lg"
         label={labels?.approve ?? t("Approve")}
         hint={
-          canApprove
+          closed ??
+          (canApprove
             ? (labels?.approveHint ?? t("Approves the translation. Same as swiping right."))
             : (labels?.approveDenied ??
-              t("You wrote this translation, so another reviewer approves it."))
+              t("You wrote this translation, so another reviewer approves it.")))
         }
-        disabled={!canApprove}
+        disabled={!canApprove || readOnly}
         onPress={() => onAction("approve")}
       />
       <RoundButton

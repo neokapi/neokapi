@@ -470,6 +470,7 @@ func (a *App) Init() error {
 	// times (`kapi check` reads it twice before it reads a file), and a
 	// warning repeated three times reads as a fault in the warning.
 	var warned sync.Map
+	project.PresetWarnings = a.presetWarnings
 	project.OnKeyWarnings = func(recipePath string, warnings []string) {
 		for _, w := range warnings {
 			if _, seen := warned.LoadOrStore([3]string{recipePath, "key", w}, true); seen {

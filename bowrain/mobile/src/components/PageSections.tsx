@@ -14,7 +14,7 @@ import { InContextView, type InContextViewProps, type LoadContainer } from "./In
 
 export interface PageSectionsProps extends Pick<
   InContextViewProps,
-  "decided" | "fixing" | "onApprove" | "onFix" | "loadIndex" | "loadConcept"
+  "decided" | "readOnly" | "onApprove" | "onFix" | "loadIndex" | "loadConcept"
 > {
   page: OpenedPage;
   scope: ProjectScope;

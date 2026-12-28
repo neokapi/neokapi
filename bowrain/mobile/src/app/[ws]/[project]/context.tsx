@@ -7,6 +7,9 @@
 // it (components/review/CardTexts.tsx). Once every card is decided or
 // put off, the summary says what the session moved. Leaving the screen or
 // backgrounding the app ends the session and releases its cards.
+//
+// A read-only workspace has no sessions. The screen then shows the deck's cards
+// to read, one after the other, and the buttons that decide take no press.
 import type {
   CoAuthored,
   ContextCard as Card,
@@ -33,8 +36,9 @@ import { ContextCard } from "../../../components/ContextCard";
 import { SinceCard, Summary } from "../../../components/ContextSession";
 import { OriginSheet } from "../../../components/OriginSheet";
 import { Pane } from "../../../components/Pane";
+import { ReadOnlyNote } from "../../../components/ReadOnly";
 import { CardTexts } from "../../../components/review/CardTexts";
-import { contextChangesKey } from "../../../components/review/ContextChanges";
+import { contextChangesKey, PAGER_LIMIT } from "../../../components/review/ContextChanges";
 import { SafeAreaView } from "../../../components/SafeArea";
 import {
   StackedCard,
@@ -67,17 +71,23 @@ import {
 import { ReadNotice } from "../../../components/List";
 import { NO_WORDS } from "../../../components/Skeleton";
 import { OnlineOnly } from "../../../components/OnlineOnly";
+import { inboxKey } from "../../../lib/home";
 import { useOnline } from "../../../lib/online";
-import { ownErrorText } from "../../../lib/serverError";
+import { useReadOnly, type ReadOnly } from "../../../lib/readOnly";
+import { ownErrorText, readOnlyOf } from "../../../lib/serverError";
 import { useUses } from "../../../lib/uses";
 import { deckColumn, isWide, READABLE } from "../../../lib/wide";
 import { useWordForms, type FormAnswer } from "../../../lib/wordForms";
 
 const STACK = 2;
 
+/** The cards on the screen: those of a session, or the deck's in a read-only workspace. */
+type Dealt = Pick<ContextSession, "cards" | "bound" | "held_by_others" | "since">;
+
 type Phase =
   | { kind: "starting" }
   | { kind: "session"; session: ContextSession }
+  | { kind: "reading"; session: Dealt }
   | { kind: "ending"; session: ContextSession }
   | { kind: "summary"; end: ContextSessionEnd }
   | { kind: "failed"; error?: unknown };
@@ -87,7 +97,7 @@ type Phase =
  * shows it, for a card that is not among the first ones of the project.
  */
 function askedCard(
-  session: ContextSession,
+  session: Dealt,
   qc: QueryClient,
   ws: string,
   project: string,
@@ -96,7 +106,12 @@ function askedCard(
   const dealt = session.cards.find(isAsked);
   if (dealt) return dealt;
   const shown = qc.getQueryData<ContextDeck>(contextChangesKey(ws, project))?.cards.find(isAsked);
-  return shown && { ...shown, channels: [], proposals: [] };
+  return shown && outsideSession(shown);
+}
+
+/** A card without what only a session has. */
+function outsideSession(card: Card): Dealt["cards"][number] {
+  return { ...card, channels: [], proposals: [] };
 }
 
 export default function ContextSessionScreen() {
@@ -126,6 +141,25 @@ export default function ContextSessionScreen() {
   const [coauthored, setCoAuthored] = useState<CoAuthored | undefined>(undefined);
   const coauthoredRef = useRef(coauthored);
   coauthoredRef.current = coauthored;
+  // The inbox has the read-only workspaces. A rejected session or decision shows
+  // it too, while the inbox is older than that.
+  const known = useReadOnly(ws);
+  const [rejected, setRejected] = useState<ReadOnly>();
+  const readOnly = known ?? rejected;
+  const closed = known !== undefined;
+  const closedRef = useRef(closed);
+  closedRef.current = closed;
+  /** Whether an error is the server's rejection of a change in a read-only workspace. */
+  const isRejected = useCallback(
+    (error: unknown) => {
+      const why = readOnlyOf(error);
+      if (!why) return false;
+      setRejected(why);
+      void qc.invalidateQueries({ queryKey: inboxKey });
+      return true;
+    },
+    [qc],
+  );
   const drag = useSharedValue(0);
   const swipeRef = useRef<SwipeCardHandle>(null);
 
@@ -152,9 +186,19 @@ export default function ContextSessionScreen() {
     [],
   );
 
+  /** The deck's cards, to read. */
+  const readDeck = useCallback(async (): Promise<Dealt> => {
+    const deck = await client.contextDeck(ws, project, {
+      limit: PAGER_LIMIT,
+      coauthored: coauthoredRef.current,
+    });
+    return { cards: deck.cards.map(outsideSession), bound: true, held_by_others: 0 };
+  }, [client, ws, project]);
+
   const start = useCallback(async () => {
     endQuietly();
     setPhase({ kind: "starting" });
+    setRejected(undefined);
     setDecided([]);
     setLater([]);
     setNotice(null);
@@ -163,24 +207,36 @@ export default function ContextSessionScreen() {
       setPhase({ kind: "failed" });
       return;
     }
+    /** The card that was tapped, then the others in their order. */
+    const opened = <T extends Dealt>(dealt: T): T => {
+      const first = asked.current && askedCard(dealt, qc, ws, project, isAsked);
+      setShowSince(!first && sinceHasNews(dealt.since));
+      return first
+        ? { ...dealt, cards: [first, ...dealt.cards.filter((c) => !isAsked(c))] }
+        : dealt;
+    };
     try {
-      const session = await client.startContextSession(ws, project, {
-        coauthored: coauthoredRef.current,
-      });
+      if (closedRef.current) {
+        setPhase({ kind: "reading", session: opened(await readDeck()) });
+        return;
+      }
+      let session: ContextSession;
+      try {
+        session = await client.startContextSession(ws, project, {
+          coauthored: coauthoredRef.current,
+        });
+      } catch (error) {
+        if (!isRejected(error)) throw error;
+        setPhase({ kind: "reading", session: opened(await readDeck()) });
+        return;
+      }
       if (session.cards.length > 0) live.current = session.session.id;
       else void client.endContextSession(ws, project, session.session.id).catch(() => {});
-      const first = asked.current && askedCard(session, qc, ws, project, isAsked);
-      setShowSince(!first && sinceHasNews(session.since));
-      setPhase({
-        kind: "session",
-        session: first
-          ? { ...session, cards: [first, ...session.cards.filter((c) => !isAsked(c))] }
-          : session,
-      });
+      setPhase({ kind: "session", session: opened(session) });
     } catch (error) {
       setPhase({ kind: "failed", error });
     }
-  }, [client, ws, project, endQuietly, qc, isAsked]);
+  }, [client, ws, project, endQuietly, qc, isAsked, readDeck, isRejected]);
 
   // Start on open; end on leaving. Sending the app to the background ends the
   // session, and coming back starts a new one.
@@ -206,6 +262,13 @@ export default function ContextSessionScreen() {
     };
   }, []);
 
+  // A workspace that accepts changes again has sessions again.
+  const wasClosed = useRef(closed);
+  useEffect(() => {
+    if (wasClosed.current && !closed) void startRef.current();
+    wasClosed.current = closed;
+  }, [closed]);
+
   // The Review tab shows the same cards, so it reads them again after a decision.
   useEffect(() => {
     const pending = inFlight.current;
@@ -226,16 +289,23 @@ export default function ContextSessionScreen() {
     else if (waitsForConnection.current) void startRef.current();
   }, [online, phase.kind]);
 
-  const session = phase.kind === "session" || phase.kind === "ending" ? phase.session : null;
+  const session: Dealt | null =
+    phase.kind === "session" || phase.kind === "ending" || phase.kind === "reading"
+      ? phase.session
+      : null;
   const cards = session?.cards ?? [];
   const view = useMemo(
     () => contextDeckView(cards, new Set(decided), later),
     [cards, decided, later],
   );
   const through =
-    session !== null && cards.length > 0 && sessionThrough(cards, new Set(decided), later);
+    !readOnly &&
+    session !== null &&
+    cards.length > 0 &&
+    sessionThrough(cards, new Set(decided), later);
   const top = through ? undefined : view[0];
   const behind = through ? [] : view.slice(1, 1 + STACK);
+  const onlyCard = view.length === 1;
   const widest = useMemo(() => widestReach(cards), [cards]);
   const added = useMemo(
     () => new Set((session?.since?.added ?? []).map((a) => `${a.item.kind}:${a.item.id}`)),
@@ -278,6 +348,7 @@ export default function ContextSessionScreen() {
         })
         .catch((err: unknown) => {
           // The card counts as put off, with what the server said.
+          isRejected(err);
           const id = contextCardId(d);
           setDecided((ids) => ids.filter((x) => x !== id));
           setLater((ids) => [...ids.filter((x) => x !== id), id]);
@@ -290,7 +361,7 @@ export default function ContextSessionScreen() {
         .finally(() => inFlight.current.delete(p));
       inFlight.current.add(p);
     },
-    [client, ws, project, qc],
+    [client, ws, project, qc, isRejected],
   );
 
   const record = useCallback(
@@ -347,6 +418,8 @@ export default function ContextSessionScreen() {
         const id = contextCardId(top);
         if (isAsked(top)) asked.current = undefined;
         setLater((ids) => [...ids.filter((x) => x !== id), id]);
+        // The only card is the next one too, so it comes back.
+        if (onlyCard) swipeRef.current?.restore("up");
       } else if (action === "reject") {
         Alert.alert(copy.retireTitle, copy.retireText, [
           {
@@ -358,13 +431,20 @@ export default function ContextSessionScreen() {
         ]);
       }
     },
-    [top, record, copy, isAsked, formsLeft],
+    [top, record, copy, isAsked, formsLeft, onlyCard],
   );
 
   const canKeep = top?.actions.includes("keep") ?? false;
   const canReject = top?.actions.includes("reject") ?? false;
-  const handled = new Set([...decided, ...later]).size;
+  const decides = online && !readOnly;
   const total = cards.length;
+  // While the cards are only read, they come round again, so the count is the
+  // place of the card on view.
+  const handled = readOnly
+    ? top
+      ? cards.findIndex((c) => contextCardId(c) === topId)
+      : 0
+    : new Set([...decided, ...later]).size;
   const starting = phase.kind === "starting";
   const sinceCard = showSince && session?.since && !through ? session.since : null;
   // A wide window has the texts of the card beside it, and the same two columns
@@ -417,7 +497,7 @@ export default function ContextSessionScreen() {
           style={split ? { width: column } : undefined}
         >
           <Pane width={split ? column : Math.min(width, READABLE)}>
-            {phase.kind === "session" || starting ? (
+            {phase.kind === "session" || phase.kind === "reading" || starting ? (
               <View className="px-5 pt-2">
                 <CoAuthoredToggle
                   value={coauthored}
@@ -500,11 +580,11 @@ export default function ContextSessionScreen() {
                   <SwipeCard
                     key={contextCardId(top)}
                     ref={swipeRef}
-                    canApprove={canKeep && online}
-                    canReject={canReject && online}
+                    canApprove={canKeep && decides}
+                    canReject={canReject && decides}
                     canFix={false}
                     onApproveRefused={() => {
-                      if (!online) return;
+                      if (!decides) return;
                       // The card states its own reason; repeating it in a banner
                       // shows the same sentence twice.
                       if (keepRefusedShown(top)) {
@@ -522,7 +602,7 @@ export default function ContextSessionScreen() {
                       card={top}
                       scope={{ ws, project }}
                       textsBeside={split}
-                      wordForms={wordForms}
+                      wordForms={wordForms && { ...wordForms, fixed: readOnly !== undefined }}
                       session={sessionCard(top)}
                       onOpenOrigin={() => {
                         void Haptics.selectionAsync();
@@ -544,8 +624,11 @@ export default function ContextSessionScreen() {
               onClose={() => setOriginOf(null)}
             />
 
+            {readOnly && top && !sinceCard ? <ReadOnlyNote readOnly={readOnly} /> : null}
+
             {top?.translation && canKeep && !sinceCard && online ? (
               <TranslationEdit
+                readOnly={readOnly !== undefined}
                 translation={top.translation}
                 keep={suggests ? copy.keep : t("Keep your wording")}
                 edit={wording}
@@ -561,6 +644,7 @@ export default function ContextSessionScreen() {
                 <ActionBar
                   canApprove={canKeep}
                   canReject={canReject}
+                  readOnly={readOnly !== undefined}
                   showFix={false}
                   canUndo={false}
                   onUndo={() => {}}
@@ -590,12 +674,15 @@ export default function ContextSessionScreen() {
  * words and keeps those instead of the proposal.
  */
 function TranslationEdit({
+  readOnly,
   translation,
   keep,
   edit,
   onEdit,
   onKeep,
 }: {
+  /** The workspace accepts no changes: Edit is shown and takes no press. */
+  readOnly: boolean;
   translation: ContextTranslation;
   /** What the button that keeps the edit says. */
   keep: string;
@@ -609,15 +696,16 @@ function TranslationEdit({
         testID="context-translation-edit"
         accessibilityRole="button"
         accessibilityHint="Change the wording before you keep it."
+        disabled={readOnly}
         onPress={() => onEdit({ text: translation.proposed })}
         hitSlop={8}
-        className="self-center px-4 pb-2 active:opacity-70"
+        className={`self-center px-4 pb-2 ${readOnly ? "opacity-35" : "active:opacity-70"}`}
       >
         <Text className="text-primary text-sm font-medium">Edit</Text>
       </Pressable>
     );
   }
-  const empty = edit.text.trim() === "";
+  const cannotSave = readOnly || edit.text.trim() === "";
   return (
     <View className="gap-2 px-5 pb-2">
       <WordingFields
@@ -634,10 +722,10 @@ function TranslationEdit({
         <Pressable
           testID="context-translation-save"
           accessibilityRole="button"
-          disabled={empty}
+          disabled={cannotSave}
           onPress={() => onKeep(edit)}
           hitSlop={8}
-          className={empty ? "opacity-50" : "active:opacity-70"}
+          className={cannotSave ? "opacity-50" : "active:opacity-70"}
         >
           <Text className="text-primary text-sm font-semibold">{keep}</Text>
         </Pressable>

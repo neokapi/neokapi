@@ -4,9 +4,10 @@ import type { ContextCard, ContextDecision, RuleConsequence } from "@neokapi/bow
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import Suggestions from "../app/[ws]/[project]/context";
+import { inboxKey } from "../lib/home";
 import { offersForms } from "../lib/wordForms";
 import { startAt } from "./routerMock";
-import { withTestProviders } from "./testProviders";
+import { createTestQueryClient, withTestProviders } from "./testProviders";
 
 jest.mock("expo-router", () => jest.requireActual("./routerMock").expoRouter);
 
@@ -31,6 +32,8 @@ jest.mock("../lib/auth", () => {
       held_by_others: 0,
     }),
     endContextSession: () => new Promise(() => undefined),
+    // A read-only workspace has no session, so the screen reads the deck.
+    contextDeck: async () => ({ cards: mockCards() }),
     feed: async () => ({ entries: [] }),
     decideContext: (ws: string, p: string, d: ContextDecision) => mockDecide(ws, p, d),
     ruleConsequence: (ws: string, p: string, id: string) => mockConsequence(ws, p, id),
@@ -90,6 +93,16 @@ describe("a session's card", () => {
     await fireEvent.press(screen.getByTestId("action-approve"));
     await waitFor(() => expect(mockDecide).toHaveBeenCalledTimes(1));
     expect(mockDecide.mock.calls[0][2]).toMatchObject({ word_forms: [portals], exact: true });
+  });
+
+  it("takes out no form in a read-only workspace", async () => {
+    const qc = createTestQueryClient();
+    qc.setQueryData(inboxKey, { readOnly: [{ workspace: "acme", reason: "trial_ended" }] });
+    await render(withTestProviders(<Suggestions />, qc));
+    const remove = await screen.findByLabelText("Leave out clients");
+    expect(remove).toBeDisabled();
+    await fireEvent.press(remove);
+    expect(screen.getByTestId("word-form")).toHaveTextContent("clients → guests");
   });
 
   it("asks about the next card's own forms", async () => {

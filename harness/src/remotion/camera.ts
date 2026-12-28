@@ -62,7 +62,9 @@ const mix = (a: Cam, b: Cam, t: number): Cam => ({ s: lerp(a.s, b.s, t), tx: ler
  * and eases back out before it ends. Where the neighbouring beat's shot is
  * close (`staysZoomed`), the camera pans between the two instead. The move
  * in starts no earlier than `readyFrame`, the frame at which the region's
- * elements are on screen.
+ * elements are on screen. With `holdEnd` the beat ends on its shot, as the last
+ * one of a film does. `fromPrev` and `intoNext` pan between the two shots
+ * however far apart they are.
  */
 export function cameraAt(
   frame: number,
@@ -72,14 +74,15 @@ export function cameraAt(
   prev: Cam | null,
   next: Cam | null,
   geo: CardGeometry,
-  readyFrame = 0,
+  move: { readyFrame?: number; holdEnd?: boolean; fromPrev?: boolean; intoNext?: boolean } = {},
 ): Cam {
+  const { readyFrame = 0, holdEnd = false } = move;
   if (!shot) return WIDE;
-  const fromPrev = staysZoomed(prev, shot, geo);
-  const intoNext = staysZoomed(shot, next, geo);
+  const fromPrev = move.fromPrev ? prev !== null : staysZoomed(prev, shot, geo);
+  const intoNext = move.intoNext ? next !== null : staysZoomed(shot, next, geo);
   let delay = fromPrev ? 0 : 0.35 * fps;
   let zoomIn = (fromPrev ? 0.7 : 1.0) * fps;
-  let zoomOut = intoNext ? 0 : 0.8 * fps;
+  let zoomOut = intoNext || holdEnd ? 0 : 0.8 * fps;
   // A short beat compresses its moves rather than overlapping them, and keeps
   // at least a third of its length on the zoomed shot.
   const budget = durationFrames * 0.66;

@@ -16,6 +16,8 @@ export type FormAnswer = Pick<ContextDecision, "word_forms" | "exact">;
 
 /** The forms a card shows, and what the reviewer does with them. */
 export interface WordForms {
+  /** No form can be taken out, as in a read-only workspace. */
+  fixed?: boolean;
   /** The forms the reviewer left in. */
   left: readonly FormOffer[];
   /** One was taken out, which undo puts back. */

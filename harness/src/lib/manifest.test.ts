@@ -61,6 +61,37 @@ test("loadManifest rejects an exit declaration that is not exit codes", () => {
 
 const DESKTOP = `title: A walk\nsubtitle: one line\nkind: use-case\nneedsAi: false\nterminal: desktop\n`;
 
+test("loadManifest takes a window width for Kapi Desktop demos only", () => {
+  const beat = `narration:\n  - id: a\n    kind: desktop\n    beat: a\n    text: Words.\n`;
+  assert.equal(loads("01-alpha", `${DESKTOP}windowWidth: 1024\n${beat}`).windowWidth, 1024);
+  for (const bad of ["1000", "320", "2048", '"1024"']) {
+    assert.throws(() => loads("01-alpha", `${DESKTOP}windowWidth: ${bad}\n${beat}`), /windowWidth must be a multiple of 16/, bad);
+  }
+  assert.throws(() => loads("01-alpha", `${DESKTOP}target: web\nwindowWidth: 1024\n${beat}`), /Kapi Desktop demos only/);
+  assert.throws(() => loads("01-alpha", `${HEAD}windowWidth: 1024\nscript:\n  - command: ls\n`), /Kapi Desktop demos only/);
+});
+
+test("loadManifest takes a terminal width for scripted shell demos only", () => {
+  const script = `script:\n  - command: ls\n`;
+  assert.equal(loads("01-alpha", `${HEAD}columns: 84\n${script}`).columns, 84);
+  for (const bad of ["30", "88", "80.5", '"84"']) {
+    assert.throws(() => loads("01-alpha", `${HEAD}columns: ${bad}\n${script}`), /columns must be a whole number/, bad);
+  }
+  assert.throws(() => loads("01-alpha", `${DESKTOP}columns: 84\nnarration:\n  - id: a\n    kind: desktop\n    beat: a\n    text: Words.\n`), /scripted shell demos only/);
+});
+
+test("loadManifest takes enter for the words on which a scene types its steps", () => {
+  const scene = (fields: string) =>
+    `${HEAD}script:\n  - command: ls\n  - command: rules\n    keys: [k]\nnarration:\n  - id: a\n    kind: terminal\n    text: Type ls, then rules, and press k.\n${fields}`;
+  assert.equal(loads("01-alpha", scene("    through: 1\n    enter: ls\n")).narration[0]!.enter, "ls");
+  assert.doesNotThrow(() => loads("01-alpha", scene("    through: 2\n    enter: [ls, rules]\n")));
+  assert.doesNotThrow(() => loads("01-alpha", scene("    through: 2\n    enter: [ls, rules, k]\n")));
+  assert.throws(() => loads("01-alpha", scene("    through: 1\n    enter: cat\n")), /"cat" is not one/);
+  assert.throws(() => loads("01-alpha", scene("    through: 2\n    enter: [rules, ls]\n")), /in their order/);
+  assert.throws(() => loads("01-alpha", scene("    through: 2\n    enter: ls\n")), /1 word\(s\) for 2 command\(s\) and 1 answer\(s\)/);
+  assert.throws(() => loads("01-alpha", scene("    enter: ls\n")), /enter needs through/);
+});
+
 function loads(id: string, yaml: string): ReturnType<typeof loadManifest> {
   const root = demoTree(id, yaml);
   try {

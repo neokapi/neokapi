@@ -29,8 +29,9 @@ export function WordFormsLine({ forms }: { forms: WordForms }) {
             accessibilityLabel={t("Leave out {form}", "a form of a word, on Suggestions", {
               form: shown(f.form),
             })}
+            disabled={forms.fixed}
             onPress={() => forms.leaveOut(f.form)}
-            className="min-h-11 min-w-11 items-center justify-center active:opacity-70"
+            className={`min-h-11 min-w-11 items-center justify-center ${forms.fixed ? "opacity-35" : "active:opacity-70"}`}
           >
             <Ionicons name="close" size={16} color={muted} />
           </Pressable>
@@ -40,8 +41,9 @@ export function WordFormsLine({ forms }: { forms: WordForms }) {
         <Pressable
           testID="word-forms-undo"
           accessibilityRole="button"
+          disabled={forms.fixed}
           onPress={forms.undo}
-          className="min-h-11 justify-center px-2 active:opacity-70"
+          className={`min-h-11 justify-center px-2 ${forms.fixed ? "opacity-35" : "active:opacity-70"}`}
         >
           <Text className="text-primary text-sm font-medium">
             {t("Undo", "put back the forms that were left out")}

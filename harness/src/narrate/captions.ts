@@ -176,6 +176,23 @@ export function sliceCaptions(all: TimedCaption[], fromMs: number, toMs: number)
     .map((c) => ({ ...c, startMs: c.startMs - fromMs, endMs: Math.min(c.endMs, toMs) - fromMs, timestampMs: c.timestampMs === null ? null : c.timestampMs - fromMs }));
 }
 
+/** The least time a caption word gets when it is moved inside its scene. */
+const MIN_WORD_MS = 200;
+
+/**
+ * A scene's own words, re-based to the scene's start and kept inside its span.
+ * The cut between two scenes is measured from the pause in the audio, and the
+ * transcript can time the last word of a sentence past it. The word is still
+ * the scene's: by time alone it would open the next scene's captions.
+ */
+export function captionsWithin(own: TimedCaption[], fromMs: number, toMs: number): TimedCaption[] {
+  return own.map((c) => {
+    const startMs = Math.max(fromMs, Math.min(c.startMs, toMs - MIN_WORD_MS));
+    const endMs = Math.max(startMs, Math.min(c.endMs, toMs));
+    return { ...c, startMs: startMs - fromMs, endMs: endMs - fromMs, timestampMs: c.timestampMs === null ? null : Math.round((startMs + endMs) / 2) - fromMs };
+  });
+}
+
 /**
  * The captions a scene shows: the script's words as written, timed by the
  * transcript (see scriptCaptions), in the Caption shape with the leading
@@ -201,6 +218,18 @@ function applyBoundaries(spokenIdx: number[], scenes: NarrationScene[], boundari
     s.audioTo = to / 1000;
     s.durationSec = (to - from) / 1000;
   });
+}
+
+/** Less time than this for a word is too short for speech. */
+const SHORTEST_WORD_MS = 100;
+
+/**
+ * The scenes whose span is too short for their words. A speech model can leave
+ * out a sentence of the script; the cuts around it then have no time between
+ * them, and the film would show the scene without its words.
+ */
+export function unspokenScenes(texts: string[], boundariesMs: number[]): number[] {
+  return texts.flatMap((text, k) => (boundariesMs[k + 1]! - boundariesMs[k]! < tokenize(text).length * SHORTEST_WORD_MS ? [k] : []));
 }
 
 /**
@@ -241,15 +270,18 @@ export async function attachCaptions(draft: NarrationDraft, ctx: CaptionContext)
       boundaries = snapToPauses(boundaries, await detectPauses(wav));
       sceneTiming = "measured";
       ctx.log(`aligned ${Math.round(coverage * 100)}% of the script to the transcript; scene cuts measured`);
+      const unspoken = unspokenScenes(texts, boundaries).map((k) => scenes[spokenIdx[k]!]!.id);
+      if (unspoken.length > 0) throw new Error(`${ctx.id}: the narration has no words for ${unspoken.join(", ")}. Run the narrate stage again with --force`);
     } else {
       ctx.log(`! aligned only ${Math.round(coverage * 100)}% of the script to the transcript; scene cuts by word share`);
     }
     applyBoundaries(spokenIdx, scenes, boundaries);
     // The captions carry the script's words timed by the transcript when the
     // two align; a transcript that could not be aligned is shown as heard.
-    const timed = coverage >= MIN_ALIGNMENT_COVERAGE ? captionsForScenes(texts, all).captions.flat() : all;
+    const own = coverage >= MIN_ALIGNMENT_COVERAGE ? captionsForScenes(texts, all).captions : null;
     spokenIdx.forEach((sceneIdx, k) => {
-      file.scenes.push({ id: scenes[sceneIdx]!.id, captions: sliceCaptions(timed, boundaries[k]!, boundaries[k + 1]!) });
+      const [from, to] = [boundaries[k]!, boundaries[k + 1]!];
+      file.scenes.push({ id: scenes[sceneIdx]!.id, captions: own ? captionsWithin(own[k]!, from, to) : sliceCaptions(all, from, to) });
     });
     fs.writeFileSync(captionsPath, JSON.stringify(file, null, 2));
     ctx.log(`captions: ${file.scenes.reduce((n, s) => n + s.captions.length, 0)} words over ${file.scenes.length} scenes`);

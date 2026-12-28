@@ -423,6 +423,7 @@ export function ContextChangeCard({
   scope,
   width,
   busy,
+  readOnly = false,
   near = true,
   beside,
   onKeep,
@@ -434,6 +435,8 @@ export function ContextChangeCard({
   width: number;
   /** A decision about the card is on its way. */
   busy?: boolean;
+  /** The workspace accepts no changes: the buttons are shown and take no press. */
+  readOnly?: boolean;
   /** The card is on the screen or beside it. Only then is the project searched for its words. */
   near?: boolean;
   /**
@@ -473,6 +476,7 @@ export function ContextChangeCard({
   // One notice has room above the tab bar. The whole card has both reasons.
   const noDrop = refused ? undefined : dropRefusedReason(card);
   const opens = !beside || beside.marked;
+  const cannotSave = busy || readOnly || editing?.text.trim() === "";
 
   return (
     <View
@@ -579,9 +583,9 @@ export function ContextChangeCard({
               <Pressable
                 testID="change-edit-save"
                 accessibilityRole="button"
-                disabled={busy || editing.text.trim() === ""}
+                disabled={cannotSave}
                 onPress={() => onKeep(editing)}
-                className={`bg-approve ${button} ${busy || editing.text.trim() === "" ? "opacity-50" : ""}`}
+                className={`bg-approve ${button} ${cannotSave ? "opacity-50" : ""}`}
               >
                 <Text className="text-approve-foreground text-sm font-semibold">
                   {card.suggests ? copy.keep : t("Keep your wording")}
@@ -592,13 +596,13 @@ export function ContextChangeCard({
         </View>
       ) : (
         <OnlineOnly>
-          <View className={row}>
+          <View className={`${row} ${readOnly ? "opacity-35" : ""}`}>
             {canDrop ? (
               <Pressable
                 testID="change-drop"
                 accessibilityRole="button"
                 accessibilityHint={copy.retire}
-                disabled={busy}
+                disabled={busy || readOnly}
                 onPress={onDrop}
                 className={`border-reject border ${button}`}
               >
@@ -610,6 +614,7 @@ export function ContextChangeCard({
                 testID="change-remove-web"
                 accessibilityRole="link"
                 accessibilityHint="Opens the voice profile in your browser."
+                disabled={readOnly}
                 onPress={() =>
                   void WebBrowser.openBrowserAsync(
                     voiceUrl(session.serverUrl, scope.workspace, onWeb),
@@ -627,7 +632,7 @@ export function ContextChangeCard({
                 testID="change-edit"
                 accessibilityRole="button"
                 accessibilityHint="Change the wording before you keep it."
-                disabled={busy}
+                disabled={busy || readOnly}
                 onPress={() => {
                   beside?.onMark();
                   setEditing({ text: wording.proposed });
@@ -642,7 +647,7 @@ export function ContextChangeCard({
                 testID="change-keep"
                 accessibilityRole="button"
                 accessibilityHint={copy.keep}
-                disabled={busy}
+                disabled={busy || readOnly}
                 onPress={() => onKeep(undefined, wordForms?.answer)}
                 className={`bg-approve ${button}`}
               >

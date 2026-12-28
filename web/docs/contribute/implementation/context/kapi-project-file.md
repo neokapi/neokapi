@@ -597,7 +597,11 @@ unknown blocks and ignores them. The plugin that owns a block decodes it from
 `Extras`. `KapiProject.KeyWarnings` reports an unknown key that is one edit
 away from a known field of the same struct, together with that field. So a
 typo such as `source:` for `source_language:` cannot silently load as a
-monolingual project. `requires:` (a map of plugin name to semver constraint)
+monolingual project. A key under `defaults:` that resembles a gate of the top
+level, such as `gate:`, gives a warning too. The host adds the warnings about
+tool presets (`project.PresetWarnings`). It compares each preset with the schema
+of the tool and with `ComponentSchema.Unlisted`, the settings that a tool reads
+and its schema leaves out. `requires:` (a map of plugin name to semver constraint)
 controls loading. A `kapi.yaml` with `requires: { myplugin: "^1.0" }` fails to load
 in a binary that has not registered the `myplugin` extension.
 
