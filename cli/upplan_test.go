@@ -70,7 +70,7 @@ func seedPlanEntryInto(t *testing.T, db *projectdb.DB, id, source, target string
 
 // TestUpPlan_MemoryLeverageAndTokenEstimate: --plan reports, per locale, the units
 // missing a target split into exact content-memory hits and remaining AI work with a
-// chars/4 token estimate, and writes nothing.
+// estimate of its tokens, and writes nothing.
 func TestUpPlan_MemoryLeverageAndTokenEstimate(t *testing.T) {
 	a := processOnlyApp(t)
 	recipe, root := planFixture(t, []model.LocaleID{"nb-NO"}, gate.Gate{"translated": gate.Threshold{Pct: 100}})
@@ -87,8 +87,9 @@ func TestUpPlan_MemoryLeverageAndTokenEstimate(t *testing.T) {
 	assert.Equal(t, 2, s.MissingTarget, "both fixture units lack targets")
 	assert.Equal(t, 1, s.MemoryExact, `"Hello, world." has an exact content-memory hit`)
 	assert.Equal(t, 1, s.AIRemaining, `"Goodbye." remains for AI`)
-	// "Goodbye." is 8 chars → ceil(8/4) = 2 estimated tokens.
-	assert.Equal(t, 2, s.TokenEstimate)
+	// The request that translates "Goodbye." contains the instructions, which
+	// are far longer than the text (TestUpPlan_StatesTheTokensOfTheRun).
+	assert.Greater(t, s.TokenEstimate, 100)
 	assert.Equal(t, plan.Totals.MissingTarget, s.MissingTarget)
 	assert.NotEmpty(t, plan.Note, "the estimation method is disclosed")
 
@@ -172,7 +173,7 @@ func TestUpPlan_TextTable(t *testing.T) {
 	assert.Contains(t, out, "dry run")
 	assert.Contains(t, out, "content memory exact")
 	assert.Contains(t, out, "total")
-	assert.Contains(t, out, "chars / 4", "the token heuristic is disclosed")
+	assert.Contains(t, out, "the instructions, the voice, the texts and the translations", "the table states what the tokens count")
 	assert.Regexp(t, `(?m)^\s*locale\s+missing\s`, out, "the first column holds the locale")
 	assert.NotRegexp(t, `(?i)\bscope\b`, out)
 }

@@ -57,16 +57,17 @@ kapi up --plan
 
 ```text
   locale  missing  stale  content memory exact  drafted by flow  ~tokens
-  de      7        0      0                     7                70
-  fr      0        1      0                     1                7
+  de      7        0      0                     7                1.2k
+  fr      0        1      0                     1                180
 ```
 
 (The output has a few more columns.) `missing` is text without a translation. `stale`
 is text whose original changed. `drafted by flow` is what goes to the model.
 
-The number of tokens is the length of the text divided by 4. It leaves out the
-instructions, the terms and the answer of the model, so the bill is higher. A plan
-writes nothing and calls no model.
+The number of tokens is an estimate. It counts what kapi sends to the model and what
+comes back: the instructions, your voice profile, the texts and the translations. It
+leaves out your terms and the tokens a model uses to reason, so the bill can be higher.
+A plan writes nothing and calls no model.
 
 For files outside a project, `kapi inspect --stats docs/*.md` counts the words.
 
