@@ -846,7 +846,6 @@ func TestMerge_ARequestedDraftReplacesWhatItWasAskedFor(t *testing.T) {
 	}
 }
 
-<<<<<<< origin/main
 // A request is for the original it was made beside. When the original changes
 // before the merge, a run drafts the new one, and that draft is written.
 func TestMerge_ARequestEndsWhenTheOriginalChanges(t *testing.T) {
@@ -865,8 +864,6 @@ func TestMerge_ARequestEndsWhenTheOriginalChanges(t *testing.T) {
 	assert.Contains(t, p.file()["fleet"], "ships")
 }
 
-=======
->>>>>>> 9ab0c31b329f995d73121b5e92e2361765220473
 // puts replaces the Norwegian file outside kapi, as `git checkout` does.
 func (p *editedLoop) puts(texts string) {
 	p.t.Helper()

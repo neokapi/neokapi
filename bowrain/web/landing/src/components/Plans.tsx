@@ -199,11 +199,7 @@ export function Plans() {
           </div>
         </dl>
 
-<<<<<<< origin/main
         <div className="mt-10 grid gap-6 md:grid-cols-2">
-=======
-        <div className="mt-10 grid max-w-4xl gap-6 md:grid-cols-2">
->>>>>>> 9ab0c31b329f995d73121b5e92e2361765220473
           {TIERS.map((tier) => {
             const Icon = tier.icon;
             const hasNote = tier.priceNote !== "";
