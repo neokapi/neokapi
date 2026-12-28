@@ -78,7 +78,7 @@ func TestAIRoutes_WithoutCredits(t *testing.T) {
 		res := decodeJSON[fixCandidatesResponse](t, rec)
 		require.Len(t, res.Candidates, 1)
 		assert.Equal(t, reviewdeck.FixMemory, res.Candidates[0].Kind)
-		assert.Equal(t, []string{"no AI rewrite: This workspace has no AI credits left. The owner can get more on the Billing page."}, res.Notes)
+		assert.Equal(t, []string{"no AI rewrite: this workspace has no AI credits left"}, res.Notes)
 		assert.Zero(t, store.charges)
 	})
 }

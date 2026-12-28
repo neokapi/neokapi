@@ -11,7 +11,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
@@ -112,7 +111,7 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 	// Without credits there is no rewrite. The other fixes use no AI and stay.
 	if withAI && billing.OutOfCredits(c, s.BillingStore, s.billingGuardEvent()) {
 		withAI = false
-		notes = append(notes, "no AI rewrite: "+apierror.MessageFor("credits_exhausted", nil))
+		notes = append(notes, noCreditsNote)
 	}
 	profile, perr := s.fixVoiceProfile(ctx, proj, stream, sb.ItemName, target)
 	if perr != nil {
@@ -166,6 +165,10 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 		FixCandidatesResult: *res,
 	})
 }
+
+// noCreditsNote is the note of a review without AI credits. The phone app shows it, so
+// it does not lead to a purchase (App Store Review Guidelines 3.1.1(a)).
+const noCreditsNote = "no AI rewrite: this workspace has no AI credits left"
 
 // fixNote words why a kind of candidate is missing. A refusal and a model that
 // answered with nothing say so themselves, and a provider's failure gets the
