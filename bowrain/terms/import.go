@@ -34,13 +34,18 @@ type ImportConflict struct {
 
 // ImportReport is what an import did with each row of its file.
 type ImportReport struct {
-	Created   int              `json:"created"`
-	Updated   int              `json:"updated"`
+	// Created and Updated count the concepts the import changed in the
+	// workspace's terms.
+	Created int `json:"created"`
+	Updated int `json:"updated"`
+	// Suggested counts the concepts that wait for a person, new ones and changes.
+	// The workspace's terms are as they were until somebody keeps one.
+	Suggested int              `json:"suggested"`
 	Unchanged int              `json:"unchanged"`
 	Conflicts []ImportConflict `json:"conflicts,omitempty"`
 }
 
-// Imported counts the concepts the import wrote.
+// Imported counts the concepts the import changed in the workspace's terms.
 func (r ImportReport) Imported() int { return r.Created + r.Updated }
 
 // ImportIDProperty is the property an import records on each concept it
@@ -63,10 +68,19 @@ type ImportSource struct {
 	// Name is the file's name, By who runs the import, and At when.
 	Name, By string
 	At       time.Time
-	// Wrote, when set, is called with each concept the import has written, as
-	// the store has it, and whether the import created it. It is called once the
-	// import is stored, in the order of the rows.
-	Wrote func(c termtypes.Concept, created bool)
+	// Waits reports whether the write of a concept stands as a suggestion. It is
+	// called once the import is stored. Without it, every write is in force.
+	Waits func(conceptID string) bool
+	// Wrote, when set, is called with each concept the import has written. It is
+	// called once the import is stored, in the order of the rows.
+	Wrote func(ImportedRow)
+}
+
+// ImportedRow is a concept as an import wrote it: Created for a new one, and
+// Suggested for one that waits for a person.
+type ImportedRow struct {
+	Concept            termtypes.Concept
+	Created, Suggested bool
 }
 
 // ImportRows writes the concepts of a terms file to st, as the import src.
@@ -110,9 +124,18 @@ func ImportRows(ctx context.Context, st Store, rows []fw.ImportRow, src ImportSo
 	if err != nil {
 		return ImportReport{}, err
 	}
-	if src.Wrote != nil {
-		for _, w := range plan.writes {
-			src.Wrote(w.Concept, w.Prior == nil)
+	for _, w := range plan.writes {
+		row := ImportedRow{Concept: w.Concept, Created: w.Prior == nil, Suggested: src.Waits != nil && src.Waits(w.Concept.ID)}
+		switch {
+		case row.Suggested:
+			plan.report.Suggested++
+		case row.Created:
+			plan.report.Created++
+		default:
+			plan.report.Updated++
+		}
+		if src.Wrote != nil {
+			src.Wrote(row)
 		}
 	}
 	return plan.report, nil
@@ -185,14 +208,12 @@ func (p *importPlan) row(ctx context.Context, row fw.ImportRow) error {
 	}
 	switch outcome {
 	case importCreated:
-		p.report.Created++
 		p.writes = append(p.writes, ImportedConcept{Concept: next})
 		p.stored[id] = HeldConcept{Concept: next}
 		for _, t := range row.Concept.Terms {
 			p.holders[termKey(t.Text, t.Locale)] = id
 		}
 	case importUpdated:
-		p.report.Updated++
 		at := p.stored[id]
 		p.writes = append(p.writes, ImportedConcept{Concept: next, Prior: &at.Concept, Revision: at.Revision})
 	case importUnchanged:
