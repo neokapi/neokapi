@@ -2,149 +2,150 @@ package billing
 
 import (
 	"context"
-	"strings"
+	"errors"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 )
 
-type mockSendCall struct {
-	To, Subject, Body string
+// sentEmails records the emails of a BillingNotifier, and fails while err is set.
+type sentEmails struct {
+	mu   sync.Mutex
+	sent []string
+	err  error
 }
 
-type mockSender struct {
-	calls []mockSendCall
-}
-
-func (m *mockSender) Send(_ context.Context, to, subject, body string) error {
-	m.calls = append(m.calls, mockSendCall{To: to, Subject: subject, Body: body})
+func (m *sentEmails) add(line string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
+	m.sent = append(m.sent, line)
 	return nil
 }
 
-func TestNotifyCreditsWarning(t *testing.T) {
-	sender := &mockSender{}
-	n := &BillingNotifier{Sender: sender}
+func (m *sentEmails) SendCreditsLow(_ context.Context, ws string, _, _ int64, resetAt time.Time) error {
+	if !resetAt.Equal(MonthEnd(time.Now().UTC())) {
+		return errors.New("the credits start again with the next month")
+	}
+	return m.add("low " + ws)
+}
 
+func (m *sentEmails) SendCreditsUsedUp(_ context.Context, ws string) error {
+	return m.add("used up " + ws)
+}
+
+func (m *sentEmails) SendPaymentDue(_ context.Context, ws, email string) error {
+	return m.add("payment " + ws + " " + email)
+}
+
+// noticesInMemory is a NoticeStore for the tests of the callers.
+type noticesInMemory struct {
+	mu     sync.Mutex
+	claims []string
+}
+
+func (s *noticesInMemory) ClaimNotice(_ context.Context, ws string, notice Notice, occasion string, _ time.Time) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := ws + " " + string(notice) + " " + occasion
+	if slices.Contains(s.claims, key) {
+		return false, nil
+	}
+	s.claims = append(s.claims, key)
+	return true, nil
+}
+
+func (s *noticesInMemory) ReleaseNotice(_ context.Context, ws string, notice Notice, occasion string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := ws + " " + string(notice) + " " + occasion
+	s.claims = slices.DeleteFunc(s.claims, func(k string) bool { return k == key })
+	return nil
+}
+
+func notifierOf(mails *sentEmails) *BillingNotifier {
+	return &BillingNotifier{Store: &noticesInMemory{}, Mailer: mails}
+}
+
+func TestBillingNotifier_OnceForAnOccasion(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	store, err := NewPgBillingStore(db)
+	require.NoError(t, err)
+	mails := &sentEmails{}
+	n := &BillingNotifier{Store: store, Mailer: mails}
 	ctx := t.Context()
-	n.NotifyCreditsWarning(ctx, "user@example.com", "ws-1", 800, 1000)
 
-	require.Len(t, sender.calls, 1)
-	call := sender.calls[0]
+	var requests sync.WaitGroup
+	for range 8 {
+		requests.Go(func() { n.NotifyCreditsLow(ctx, "a", 850, 1000) })
+	}
+	requests.Wait()
+	assert.Equal(t, []string{"low a"}, mails.sent)
 
-	assert.Equal(t, "user@example.com", call.To)
-	assert.Contains(t, call.Subject, "credits")
-	assert.Contains(t, strings.ToLower(call.Subject), "running low")
+	n.NotifyCreditsLow(ctx, "b", 850, 1000)
+	n.NotifyCreditsUsedUp(ctx, "a")
+	n.NotifyCreditsUsedUp(ctx, "a")
+	n.NotifyPaymentDue(ctx, "buyer@example.com", "a", "in_1")
+	n.NotifyPaymentDue(ctx, "buyer@example.com", "a", "in_1")
+	n.NotifyPaymentDue(ctx, "buyer@example.com", "a", "in_2")
+	assert.Equal(t, []string{
+		"low a", "low b", "used up a", "payment a buyer@example.com", "payment a buyer@example.com",
+	}, mails.sent)
 
-	// Body should contain the percentage
-	assert.Contains(t, call.Body, "80%")
-	// Body should contain used/total counts
-	assert.Contains(t, call.Body, "800")
-	assert.Contains(t, call.Body, "1000")
-	// The warning tracks the monthly plan allowance.
-	assert.Contains(t, call.Body, "monthly")
-	// Body should contain the reset date (next month start).
-	resetAt := MonthEnd(time.Now().UTC())
-	assert.Contains(t, call.Body, resetAt.Format("Monday, January 2"))
-	// Body should contain upgrade link
-	assert.Contains(t, call.Body, "https://app.bowrain.cloud/pricing")
+	// The next month is another occasion.
+	_, err = db.ExecContext(ctx, `UPDATE billing_notices SET occasion = '2020-01' WHERE notice = $1`, string(NoticeCreditsLow))
+	require.NoError(t, err)
+	n.NotifyCreditsLow(ctx, "a", 850, 1000)
+	assert.Len(t, mails.sent, 6)
 }
 
-func TestNotifyCreditsWarning_NilReceiver(t *testing.T) {
-	var n *BillingNotifier
-	assert.NotPanics(t, func() {
-		n.NotifyCreditsWarning(t.Context(), "user@example.com", "ws-1", 800, 1000)
-	})
+func TestBillingNotifier_SendsAfterAFailure(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	store, err := NewPgBillingStore(db)
+	require.NoError(t, err)
+	mails := &sentEmails{err: errors.New("the mail server is away")}
+	n := &BillingNotifier{Store: store, Mailer: mails}
+
+	// The person closes the page while the email is sent.
+	ctx, cancel := context.WithCancel(t.Context())
+	n.Mailer = canceling{mails, cancel}
+	n.NotifyCreditsUsedUp(ctx, "a")
+	require.Empty(t, mails.sent)
+
+	mails.err = nil
+	n.Mailer = mails
+	n.NotifyCreditsUsedUp(t.Context(), "a")
+	n.NotifyCreditsUsedUp(t.Context(), "a")
+	assert.Equal(t, []string{"used up a"}, mails.sent)
 }
 
-func TestNotifyCreditsWarning_NilSender(t *testing.T) {
-	n := &BillingNotifier{Sender: nil}
-	assert.NotPanics(t, func() {
-		n.NotifyCreditsWarning(t.Context(), "user@example.com", "ws-1", 800, 1000)
-	})
+// canceling ends the request before the email fails.
+type canceling struct {
+	BillingMailer
+	cancel func()
 }
 
-func TestNotifyCreditsExhausted(t *testing.T) {
-	sender := &mockSender{}
-	n := &BillingNotifier{Sender: sender}
-
-	ctx := t.Context()
-	n.NotifyCreditsExhausted(ctx, "admin@example.com", "ws-2")
-
-	require.Len(t, sender.calls, 1)
-	call := sender.calls[0]
-
-	assert.Equal(t, "admin@example.com", call.To)
-	assert.Contains(t, call.Subject, "exhausted")
-
-	// Body should contain the reset date (next month start; paid plans only).
-	resetAt := MonthEnd(time.Now().UTC())
-	assert.Contains(t, call.Body, resetAt.Format("Monday, January 2"))
-	// Body should contain upgrade link
-	assert.Contains(t, call.Body, "https://app.bowrain.cloud/pricing")
-	// Body should contain buy/billing link
-	assert.Contains(t, call.Body, "https://app.bowrain.cloud/billing")
+func (m canceling) SendCreditsUsedUp(ctx context.Context, ws string) error {
+	m.cancel()
+	return m.BillingMailer.SendCreditsUsedUp(ctx, ws)
 }
 
-func TestNotifyCreditsExhausted_NilReceiver(t *testing.T) {
-	var n *BillingNotifier
-	assert.NotPanics(t, func() {
-		n.NotifyCreditsExhausted(t.Context(), "user@example.com", "ws-1")
-	})
-}
-
-func TestNotifyPaymentFailed(t *testing.T) {
-	sender := &mockSender{}
-	n := &BillingNotifier{Sender: sender}
-
-	ctx := t.Context()
-	n.NotifyPaymentFailed(ctx, "billing@example.com", "ws-3")
-
-	require.Len(t, sender.calls, 1)
-	call := sender.calls[0]
-
-	assert.Equal(t, "billing@example.com", call.To)
-	assert.Contains(t, call.Subject, "Payment failed")
-
-	// Body should mention updating payment method
-	assert.Contains(t, call.Body, "update your payment method")
-	// Body should contain the billing link
-	assert.Contains(t, call.Body, "https://app.bowrain.cloud/billing")
-}
-
-func TestNotifyPaymentFailed_NilReceiver(t *testing.T) {
-	var n *BillingNotifier
-	assert.NotPanics(t, func() {
-		n.NotifyPaymentFailed(t.Context(), "user@example.com", "ws-1")
-	})
-}
-
-func TestNotifySubscriptionChanged(t *testing.T) {
-	sender := &mockSender{}
-	n := &BillingNotifier{Sender: sender}
-
-	ctx := t.Context()
-	n.NotifySubscriptionChanged(ctx, "owner@example.com", "ws-4", PlanTeam, "active")
-
-	require.Len(t, sender.calls, 1)
-	call := sender.calls[0]
-
-	assert.Equal(t, "owner@example.com", call.To)
-	assert.Contains(t, call.Subject, "subscription")
-	assert.Contains(t, call.Subject, "updated")
-
-	// Body should contain plan name
-	assert.Contains(t, call.Body, string(PlanTeam))
-	// Body should contain status
-	assert.Contains(t, call.Body, "active")
-	// Body should contain billing link
-	assert.Contains(t, call.Body, "https://app.bowrain.cloud/billing")
-}
-
-func TestNotifySubscriptionChanged_NilReceiver(t *testing.T) {
-	var n *BillingNotifier
-	assert.NotPanics(t, func() {
-		n.NotifySubscriptionChanged(t.Context(), "user@example.com", "ws-1", PlanFree, "active")
-	})
+func TestBillingNotifier_WithoutEmails(t *testing.T) {
+	for name, n := range map[string]*BillingNotifier{"no notifier": nil, "no mailer": {Store: &noticesInMemory{}}} {
+		t.Run(name, func(t *testing.T) {
+			require.NotPanics(t, func() {
+				n.NotifyCreditsLow(t.Context(), "a", 850, 1000)
+				n.NotifyCreditsUsedUp(t.Context(), "a")
+				n.NotifyPaymentDue(t.Context(), "buyer@example.com", "a", "in_1")
+			})
+		})
+	}
 }

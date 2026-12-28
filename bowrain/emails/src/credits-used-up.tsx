@@ -29,30 +29,25 @@ import {
   footerText,
 } from "./theme";
 
-interface PaymentFailedEmailProps {
+interface CreditsUsedUpEmailProps {
+  /** Human-readable name of the workspace. */
   workspaceName: string;
-  invoiceAmount: string;
-  currency: string;
-  updatePaymentURL: string;
+  /** Deep link to the Billing page of the workspace. */
+  billingURL: string;
 }
 
 /**
- * Branded payment-failed email for Bowrain.
+ * The email that the owner gets once a month, when the workspace has no credits left.
  *
  * Props are populated at build time with Go text/template tokens
- * (e.g. workspaceName = "{{.WorkspaceName}}") so the rendered HTML
- * doubles as a Go template. The mailer package fills in real values at
- * send time using text/template.Execute().
+ * (e.g. workspaceName = "{{.WorkspaceName}}") so the rendered HTML doubles as a
+ * Go template. Every sentence stays static English JSX so the i18n pipeline can
+ * extract it.
  */
-export const PaymentFailedEmail = ({
-  workspaceName,
-  invoiceAmount,
-  currency,
-  updatePaymentURL,
-}: PaymentFailedEmailProps) => (
+export const CreditsUsedUpEmail = ({ workspaceName, billingURL }: CreditsUsedUpEmailProps) => (
   <Html lang="en" dir="ltr">
     <Head />
-    <Preview>Payment failed for {workspaceName}</Preview>
+    <Preview>AI work is paused, and everything else continues</Preview>
     <Body style={main}>
       <Container style={container}>
         {/* ── Header ─────────────────────────────────── */}
@@ -64,26 +59,22 @@ export const PaymentFailedEmail = ({
         {/* ── Body ───────────────────────────────────── */}
         <Section style={card}>
           <Heading as="h1" style={h1}>
-            Payment failed for your subscription
+            Your AI credits are used up
           </Heading>
 
           <Text style={paragraph}>
-            We were unable to process the payment of{" "}
-            <strong>
-              {invoiceAmount} {currency}
-            </strong>{" "}
-            for the workspace <strong>{workspaceName}</strong>.
+            The workspace <strong>{workspaceName}</strong> has no AI credits left. AI work, such as
+            drafting translations, is paused. Everything else continues.
           </Text>
 
           <Text style={paragraph}>
-            Your subscription is still active, but you have a <strong>7-day grace period</strong> to
-            update your payment method. If the payment is not resolved within this period, your
-            subscription will be downgraded to the free plan.
+            With your own AI provider, under Connections in Settings, drafting and work with terms
+            use no credits.
           </Text>
 
           <Section style={btnWrapper}>
-            <Button href={updatePaymentURL} style={btn}>
-              Update Payment Method
+            <Button href={billingURL} style={btn}>
+              Open Billing
             </Button>
           </Section>
 
@@ -92,26 +83,24 @@ export const PaymentFailedEmail = ({
           <Text style={fallback}>
             Button not working? Copy and paste this link into your browser:
           </Text>
-          <Link href={updatePaymentURL} style={link}>
-            {updatePaymentURL}
+          <Link href={billingURL} style={link}>
+            {billingURL}
           </Link>
         </Section>
 
         {/* ── Footer ─────────────────────────────────── */}
         <Section style={footer}>
           <Text style={footerText}>© Bowrain. All rights reserved.</Text>
-          <Text style={footerText}>
-            You received this email because you are an admin of this workspace.
-          </Text>
+          <Text style={footerText}>You received this email because you own this workspace.</Text>
         </Section>
       </Container>
     </Body>
   </Html>
 );
 
-export default PaymentFailedEmail;
+export default CreditsUsedUpEmail;
 
-// ── Local styles (payment-failed-specific) ───────────────────────────────────
+// ── Local styles ─────────────────────────────────────────────────────────────
 
 const h1: React.CSSProperties = {
   color: "#0f172a",

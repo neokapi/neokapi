@@ -1174,14 +1174,8 @@ func NewServer(cfg Config) *Server {
 	// Build billing hooks for credit deduction + Stripe meter reporting (Bowrain AD-018).
 	// Must be after Stripe client init so StripeClient is available.
 	if s.BillingStore != nil {
-		// Build billing notifier for email notifications.
-		var notifier *billing.BillingNotifier
-		if s.EmailSender != nil {
-			notifier = &billing.BillingNotifier{
-				Sender: s.EmailSender,
-				Store:  s.BillingStore,
-			}
-		}
+		// The emails about credits and payments. Nil when this server sends none.
+		notifier := s.billingNotifier()
 
 		// Wire notifier to webhook handler.
 		if s.WebhookHandler != nil && notifier != nil {
@@ -1193,12 +1187,6 @@ func NewServer(cfg Config) *Server {
 			Stripe:   s.StripeClient, // may be nil; hooks handle that
 			Notifier: notifier,
 			Gate:     s.writeGate(),
-		}
-
-		// Wire owner email resolver for credit threshold notifications.
-		if s.AuthStore != nil {
-			resolver := &ownerEmailResolver{authStore: s.AuthStore}
-			billingHooks.GetOwnerEmail = resolver.GetOwnerEmail
 		}
 
 		s.BillingHooks = billingHooks
