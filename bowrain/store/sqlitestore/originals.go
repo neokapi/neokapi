@@ -31,14 +31,14 @@ func (s *SQLiteStore) EachOriginal(ctx context.Context, query platstore.Original
 				min(NULLIF(json_extract(t.target_json, '$.derived.rev'), '')) AS first_rev,
 				max(NULLIF(json_extract(t.target_json, '$.derived.rev'), '')) AS last_rev
 			FROM translations t
-			WHERE t.project_id = ?1 AND t.stream = ?2
+			WHERE ?4 > 0 AND t.project_id = ?1 AND t.stream = ?2
 				AND substr(t.locale, 1, instr(t.locale || ';', ';') - 1) IN (SELECT value FROM json_each(?3))
 			GROUP BY t.block_id) w ON w.block_id = b.id
 		 LEFT JOIN (
 			SELECT DISTINCT b.id FROM unit_decisions d
 			JOIN blocks b ON b.project_id = d.project_id AND b.stream = d.stream
 				AND b.item_name = d.item_name AND b.source_id = d.unit
-			WHERE d.project_id = ?1 AND d.stream = ?2 AND NOT `+draftCurrent+`
+			WHERE ?4 > 0 AND d.project_id = ?1 AND d.stream = ?2 AND NOT `+draftCurrent+`
 				AND (d.review_state = '`+venue.ReviewStateRejected+`' OR `+basisStale+`)) o ON o.id = b.id
 		 LEFT JOIN (
 			SELECT a.block_id, json_group_object(a.kind, CAST(a.payload AS TEXT)) AS annotations FROM annotations a
