@@ -25,6 +25,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/observe"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/safehttp"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
@@ -276,6 +277,11 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 				"job_id", jobID)
 			return nil
 		}
+		if errors.Is(err, resilience.ErrReadOnly) {
+			emitContextScanLog(deps, jobID, "warn", err.Error(), nil)
+			slog.InfoContext(ctx, "brand-scan stopped: the workspace is read-only", "job_id", jobID)
+			return nil
+		}
 		emitContextScanLog(deps, jobID, "error", "Context scan failed: "+err.Error(), nil)
 		return err
 	}
@@ -308,6 +314,10 @@ func contextScanCounted(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob, epoch int64) error {
 	stopHeartbeat := startLeaseHeartbeat(ctx, deps.Store, job.ID, epoch)
 	defer stopHeartbeat()
+
+	if err := deps.BillingHooks.ReadOnly(ctx, job.WorkspaceID); err != nil {
+		return err
+	}
 
 	var req ContextScanRequest
 	// A request naming work this worker does not know fails: read past, it

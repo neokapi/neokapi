@@ -589,6 +589,7 @@ func TestCheckoutSeats(t *testing.T) {
 	// A smaller number is refused before Stripe is called.
 	f.srv.StripeClient = billing.NewStripeClient("sk_test_fake")
 	f.srv.Config.StripeTeamPriceID = "price_team"
+	f.srv.PlatformConfig = openedPayment()
 	f.srv.BillingStore = &mockBillingStore{}
 	rec := checkoutRequestIn(t, f.srv, f.ws, `{"plan":"team","seats":2,"success_url":"https://x/ok"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)

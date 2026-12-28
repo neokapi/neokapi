@@ -75,7 +75,7 @@ describe("UsageBar", () => {
 // ---------------------------------------------------------------------------
 describe("SubscriptionBadge", () => {
   it.each<[BillingPlan, string]>([
-    ["free", "Free"],
+    ["free", "No plan"],
     ["team", "Team"],
     ["enterprise", "Enterprise"],
   ])("renders plan label for %s", (plan, label) => {

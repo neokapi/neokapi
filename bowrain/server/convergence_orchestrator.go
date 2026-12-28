@@ -1488,6 +1488,12 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 		itemNames = producible
 
+		// A read-only workspace gets no translation, recycled or drafted.
+		if s.readOnly(ctx, proj.WorkspaceID) != nil {
+			o.holdWork(ctx, projectID, stream, locale, itemNames, StallReadOnly)
+			return stands, errStallReadOnly
+		}
+
 		// An overlay recycles once per view and drafts
 		// nothing: what recycling left owing is held (convergence_overlay.go).
 		overlay, err := o.overlayPass(ctx, projectID, stream, runID, locale, itemNames)
@@ -1776,6 +1782,20 @@ const StallQuotaExceeded convergence.StallReason = "quota_exceeded"
 var errStallQuotaExceeded = &stallError{
 	reason:  StallQuotaExceeded,
 	message: "this workspace has reached its monthly AI usage limit. Work so far is saved; it continues when the limit resets or is raised",
+	hold:    true,
+}
+
+// StallReadOnly is the platform-only stall reason for a workspace that became
+// read-only while it had content to translate: its trial or its subscription ended.
+// Work so far is saved, and the rest is held until the workspace has a plan again.
+// The wire value is fixed: it is carried on run events and persisted on run rows.
+const StallReadOnly convergence.StallReason = "read_only"
+
+// errStallReadOnly is what a production returns in a read-only workspace, so the run
+// parks once and nothing is written or queued.
+var errStallReadOnly = &stallError{
+	reason:  StallReadOnly,
+	message: "this workspace is read-only. Work so far is saved; it continues when the owner subscribes under Settings, Billing",
 	hold:    true,
 }
 

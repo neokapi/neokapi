@@ -64,9 +64,9 @@ func (m *mockBillingStore) UpsertSubscription(_ context.Context, sub *billing.Su
 	m.upsertedSub = sub
 	return nil
 }
-func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.Subscription, _ int64) (bool, error) {
+func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.Subscription, _ int64, _ bool) (bool, bool, error) {
 	m.upsertedSub = sub
-	return true, nil
+	return true, true, nil
 }
 func (m *mockBillingStore) SetPlannedSeats(_ context.Context, _ string, seats int) error {
 	m.sub.PlannedSeats = seats
@@ -225,8 +225,9 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		c := e.NewContext(req, rec)
 		c.Set("workspace_id", "ws-1")
 		c.Set("workspace_plan", plan)
-		handler := MonthlyAllocationMiddleware(store, func(_ context.Context, wsID string) {
+		handler := MonthlyAllocationMiddleware(store, func(_ context.Context, wsID, plan string) string {
 			checked = append(checked, wsID)
+			return plan
 		})(func(c *echo.Context) error {
 			return c.String(http.StatusOK, "ok")
 		})

@@ -426,6 +426,9 @@ func (r *Remote) refusal(verb, name string, err error) error {
 	if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
 		return moved
 	}
+	if readOnly, ok := errors.AsType[*apiclient.WorkspaceReadOnlyError](err); ok {
+		return readOnly
+	}
 	var e *apiclient.ContextObjectError
 	if !errors.As(err, &e) {
 		return fmt.Errorf("%w: bowrain %s %s: %w", workspace.ErrRemoteUnreachable, verb, name, err)

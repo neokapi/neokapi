@@ -11,6 +11,9 @@ export function ClaimRoute() {
       onClaimed={() =>
         navigate({ to: "/$workspace", params: { workspace: "default" }, replace: true })
       }
+      onCreateWorkspace={() =>
+        navigate({ to: "/welcome", search: { return_to: `/claim/${token ?? ""}` } })
+      }
     />
   );
 }

@@ -187,7 +187,7 @@ export const sampleEvents: BillingEvent[] = [
     type: "subscription_canceled",
     workspace_id: "ws_umbrella",
     workspace_name: "Umbrella Corp",
-    detail: "Downgraded to Free at period end",
+    detail: "Subscription ended with its paid period",
     created_at: "2026-07-03T11:00:00Z",
   },
 ];

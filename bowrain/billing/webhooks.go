@@ -695,8 +695,8 @@ func subscriptionOf(event stripe.Event) (StripeSubscription, error) {
 	return stripeSubscription(&sub), nil
 }
 
-// recordEnd records that the workspace's subscription ended and the workspace is
-// on Free.
+// recordEnd records that the workspace's subscription ended. The workspace then has
+// no plan and is read-only (WriteGate).
 func (h *WebhookHandler) recordEnd(ctx context.Context, change recordChange) error {
 	ended := PlanFree
 	if change.before != nil {
@@ -710,7 +710,7 @@ func (h *WebhookHandler) recordEnd(ctx context.Context, change recordChange) err
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
 		WorkspaceID: workspaceID,
 		EventType:   "subscription_deleted",
-		Detail:      "Subscription canceled, downgraded to free",
+		Detail:      "The subscription ended. The workspace is read-only until its owner subscribes",
 	})
 }
 

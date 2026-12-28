@@ -78,6 +78,9 @@ func printFailure(ran *cobra.Command, err error) {
 		// The line to change says it all. The steps before it do not help.
 		err = moved
 	}
+	if readOnly, ok := errors.AsType[*apiclient.WorkspaceReadOnlyError](err); ok {
+		err = readOnly
+	}
 	if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 		cli.PrintCommandError(ran, err, 1)
 	}

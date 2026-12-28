@@ -62,10 +62,11 @@ func TestPlanGuard(t *testing.T) {
 type mockBillingStore struct {
 	remaining int64
 	err       error
+	sub       *Subscription
 }
 
 func (m *mockBillingStore) GetSubscription(context.Context, string) (*Subscription, error) {
-	return nil, nil
+	return m.sub, nil
 }
 func (m *mockBillingStore) UpsertSubscription(context.Context, *Subscription) error { return nil }
 func (m *mockBillingStore) SetStripeCustomer(context.Context, string, string) error { return nil }
@@ -108,8 +109,8 @@ func (m *mockBillingStore) GrantSeatCredits(context.Context, string, int64, stri
 func (m *mockBillingStore) GrantPurchasedCredits(context.Context, string, int64, string) (bool, error) {
 	return true, nil
 }
-func (m *mockBillingStore) StartTrial(context.Context, string, *Subscription, int64) (bool, error) {
-	return false, nil
+func (m *mockBillingStore) StartTrial(context.Context, string, *Subscription, int64, bool) (bool, bool, error) {
+	return false, false, nil
 }
 func (m *mockBillingStore) HasTrialCredits(context.Context, string) (bool, error) {
 	return true, nil
@@ -215,19 +216,26 @@ func TestQuotaGuard_RetryAfterHeader(t *testing.T) {
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
 }
 
-// Only a plan with monthly credits has a time for the next ones.
+// Only a workspace with monthly credits has a time for the next ones. A trial has
+// the features of Team and its credits once.
 func TestQuotaGuard_NextCredits(t *testing.T) {
-	for plan, has := range map[Plan]bool{PlanFree: false, PlanTeam: true} {
+	for _, tc := range []struct {
+		plan   Plan
+		status string
+		has    bool
+	}{{PlanFree, "active", false}, {PlanTeam, "active", true}, {PlanTeam, "trialing", false}} {
+		plan, has := tc.plan, tc.has
 		rec := httptest.NewRecorder()
 		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
 		c.Set(contextKeyWorkspacePlan, string(plan))
 		c.Set("workspace_id", "ws-123")
-		handler := QuotaGuard(&mockBillingStore{remaining: 0})(func(c *echo.Context) error {
+		store := &mockBillingStore{remaining: 0, sub: &Subscription{Plan: plan, Status: tc.status}}
+		handler := QuotaGuard(store)(func(c *echo.Context) error {
 			return c.String(http.StatusOK, "ok")
 		})
 		require.NoError(t, handler(c))
 		require.Equal(t, http.StatusTooManyRequests, rec.Code)
-		assert.Equal(t, has, strings.Contains(rec.Body.String(), `"resets_at"`), "%s: %s", plan, rec.Body)
+		assert.Equal(t, has, strings.Contains(rec.Body.String(), `"resets_at"`), "%s %s: %s", plan, tc.status, rec.Body)
 	}
 }
 

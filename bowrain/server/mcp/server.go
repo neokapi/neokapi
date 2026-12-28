@@ -65,7 +65,8 @@ type MembershipChecker interface {
 	// member of the workspace or may not view the content of the project the
 	// call names, and principal.ErrNotPermitted for a member who does not hold
 	// what the call needs. A token that no longer stands, or whose scopes
-	// cannot be read, is a refusal that says so. Any other error is a read that
+	// cannot be read, is a refusal that says so, and so is a call that would
+	// change a workspace that is read-only. Any other error is a read that
 	// failed.
 	Authorize(ctx context.Context, c Call) (principal.Principal, error)
 }
@@ -85,9 +86,10 @@ func (v InView) has(projectID string) bool {
 
 // Call is a call to judge: what is called, by whom, on what, and what it
 // needs. ProjectID is empty for a call on the workspace, and TokenID for a
-// person's own sign-in.
+// person's own sign-in. Route is the REST route that does the same, such as
+// "GET /:ws/concepts", and empty when no route does.
 type Call struct {
-	Name                   string
+	Name, Route            string
 	UserID, TokenID        string
 	WorkspaceID, ProjectID string
 	Need                   principal.Need

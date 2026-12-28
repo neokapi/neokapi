@@ -20,14 +20,19 @@ import {
 interface ClaimPageProps {
   token: string;
   onClaimed: () => void;
+  /** Opens the page that creates a workspace, which returns here. */
+  onCreateWorkspace: () => void;
 }
+
+/** The server's code for a person who owns no workspace of their own. */
+const NO_WORKSPACE = "no personal workspace found";
 
 /** Set a short-lived cookie so the server redirects back here after OIDC. */
 function setReturnPathCookie(path: string) {
   document.cookie = `bowrain_return_path=${encodeURIComponent(path)}; path=/; max-age=600; SameSite=Lax`;
 }
 
-export function ClaimPage({ token, onClaimed }: ClaimPageProps) {
+export function ClaimPage({ token, onClaimed, onCreateWorkspace }: ClaimPageProps) {
   const api = useApi();
   const { user, setUser } = useAuth();
   const { setWorkspaces, setActiveWorkspace } = useWorkspace();
@@ -145,6 +150,30 @@ export function ClaimPage({ token, onClaimed }: ClaimPageProps) {
             <CardContent className="flex flex-col gap-4">
               <Button onClick={onClaimed} className="w-full" size="lg">
                 Go to workspace
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  if ((error?.cause as { code?: unknown } | undefined)?.code === NO_WORKSPACE) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center p-4">
+        <p className="mb-6 text-sm font-medium text-muted-foreground">Bowrain</p>
+        <div className="w-full max-w-md">
+          <Card>
+            <CardHeader className="items-center text-center">
+              <CardTitle className="text-xl font-semibold">Claim Project</CardTitle>
+              <CardDescription>
+                A claimed project goes into your own workspace, and you have none yet. Create one,
+                and Bowrain adds the project to it.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button onClick={onCreateWorkspace} className="w-full" size="lg">
+                Create your workspace
               </Button>
             </CardContent>
           </Card>

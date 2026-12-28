@@ -55,7 +55,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
-    throw new Error(`API error: ${response.status}`);
+    const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error || `API error: ${response.status}`);
   }
 
   // Handle 204 No Content
@@ -364,6 +365,27 @@ export function updatePlatformConfig(
     method: "PUT",
     body: JSON.stringify(update),
   });
+}
+
+/** Whether the platform sells its plans, and what a change of that does. */
+export interface PaymentState {
+  open: boolean;
+  opened_at?: string;
+  /** How many workspaces get the days of a trial when payment opens. */
+  trials: number;
+  trial_days: number;
+  /** Why payment cannot open now. */
+  not_ready?: string;
+  /** The Stripe key is one of the test mode. */
+  test_mode: boolean;
+}
+
+export function getPayment(): Promise<PaymentState> {
+  return request("/payment");
+}
+
+export function setPayment(open: boolean): Promise<PaymentState> {
+  return request("/payment", { method: "PUT", body: JSON.stringify({ open }) });
 }
 
 // ---------------------------------------------------------------------------

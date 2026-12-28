@@ -1,5 +1,7 @@
 package platformconfig
 
+import "time"
+
 // Config keys. Flat, dotted, VSCode-settings style. Each maps to a JSON value in
 // the platform_config table; the Service exposes a typed accessor per key and
 // falls back to Defaults when a key is unset.
@@ -15,6 +17,13 @@ const (
 	KeyDefaultPlan      = "workspace.default_plan" // string: plan for new workspaces
 	KeyTrialDays        = "workspace.trial_days"   // int: trial length for new workspaces
 	KeyFeatures         = "features"               // map[string]bool: instance-wide feature default toggles
+
+	// KeyPaymentOpen is set in ctrl, by a person: the server sells its plans, and
+	// a trial has an end. Unset is closed. billing.PgBillingStore writes both keys
+	// together with the end of each trial, so no other code may set them.
+	KeyPaymentOpen     = "billing.payment_open"      // bool
+	KeyPaymentOpenedAt = "billing.payment_opened_at" // string: RFC 3339, the last time it was opened
+
 	// KeyModelSweeps gates measured steerability (model recommendation sweeps):
 	// both the sweep endpoints (refresh) and the worker's consumption of a
 	// measured recommendation respect it. Default OFF — the founder flips it in
@@ -70,6 +79,12 @@ type WorkspaceDefaults struct {
 	TrialDays int    `json:"trial_days"`
 }
 
+// PaymentSettings is whether the server sells its plans, and since when.
+type PaymentSettings struct {
+	Open     bool       `json:"open"`
+	OpenedAt *time.Time `json:"opened_at,omitempty"`
+}
+
 // Snapshot is the full admin-facing view of platform configuration: the resolved
 // settings plus the model catalog for the current provider (so the UI can render
 // onboard/offboard without a separate call).
@@ -78,6 +93,7 @@ type Snapshot struct {
 	Signups           SignupSettings     `json:"signups"`
 	Maintenance       Maintenance        `json:"maintenance"`
 	WorkspaceDefaults WorkspaceDefaults  `json:"workspace_defaults"`
+	Payment           PaymentSettings    `json:"payment"`
 	Features          map[string]bool    `json:"features"`
 	ModelSweeps       ModelSweepSettings `json:"model_sweeps"`
 	Resilience        ResilienceSettings `json:"resilience"`

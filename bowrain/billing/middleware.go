@@ -1,6 +1,7 @@
 package billing
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"strings"
@@ -151,7 +152,7 @@ func QuotaGuard(store BillingStore, onBlock ...GuardEventFunc) echo.MiddlewareFu
 			}
 
 			if remaining <= 0 {
-				return creditsExhaustedResponse(c, plan, onBlock...)
+				return creditsExhaustedResponse(c, store, plan, onBlock...)
 			}
 
 			return next(c)
@@ -161,10 +162,10 @@ func QuotaGuard(store BillingStore, onBlock ...GuardEventFunc) echo.MiddlewareFu
 
 // creditsExhaustedResponse writes the standard 429 credits-exhausted payload
 // (with a Retry-After of the next monthly reset) and fires the optional analytics
-// callback. The body has the time of the next credits only for a plan with monthly
-// credits: Free gets its credits once. Shared by
+// callback. The body has the time of the next credits only for a workspace with
+// monthly credits, which a trial has not. Shared by
 // QuotaGuard (middleware) and GuardSyncCredits (handler).
-func creditsExhaustedResponse(c *echo.Context, plan Plan, onBlock ...GuardEventFunc) error {
+func creditsExhaustedResponse(c *echo.Context, store BillingStore, plan Plan, onBlock ...GuardEventFunc) error {
 	retryAfter := MonthEnd(time.Now().UTC())
 	c.Response().Header().Set("Retry-After", retryAfter.Format(time.RFC1123))
 	if len(onBlock) > 0 && onBlock[0] != nil {
@@ -175,10 +176,21 @@ func creditsExhaustedResponse(c *echo.Context, plan Plan, onBlock ...GuardEventF
 		})
 	}
 	details := map[string]any{"retry_after": int(time.Until(retryAfter).Seconds())}
-	if MonthlyCredits[plan] > 0 {
+	if MonthlyCredits[plan] > 0 && !inTrial(c, store) {
 		details["resets_at"] = retryAfter.Format(time.RFC3339)
 	}
 	return apierror.Write(c, http.StatusTooManyRequests, "credits_exhausted", details)
+}
+
+// inTrial reports whether the workspace of the request is in a trial. A record that
+// cannot be read counts as one, so the answer never has a date that is not certain.
+func inTrial(c *echo.Context, store BillingStore) bool {
+	workspaceID, _ := c.Get("workspace_id").(string)
+	sub, err := store.GetSubscription(c.Request().Context(), workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false
+	}
+	return err != nil || (sub != nil && sub.Status == "trialing")
 }
 
 // GuardSyncCredits enforces the credit gate from inside a handler, where
@@ -213,7 +225,7 @@ func GuardSyncCredits(c *echo.Context, store BillingStore, byo bool, onBlock ...
 		return nil
 	}
 	if remaining <= 0 {
-		return creditsExhaustedResponse(c, plan, onBlock...)
+		return creditsExhaustedResponse(c, store, plan, onBlock...)
 	}
 	return nil
 }

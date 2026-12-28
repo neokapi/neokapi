@@ -82,7 +82,8 @@ var providerHoldReasons = []string{convergence.StallNeedsAIKey, StallProviderQuo
 // jobs failed on an account rather than on its item: the platform's AI
 // outage (ai_unavailable), the workspace's own provider refusing for a quota
 // (provider_quota) or for another account reason (needs_ai_key), the
-// workspace's usage limit (quota_exceeded) or its credits (needs_credits).
+// workspace's usage limit (quota_exceeded), its credits (needs_credits) or the end of
+// its plan (read_only).
 // The rest of the run would meet the same refusal. The outage wins over the
 // others, because it alerts the operators. nil when every failure is the
 // item's own.
@@ -105,6 +106,8 @@ func aiOutageStop(jobList []*jobs.TranslationJob) *stallError {
 			this = errStallQuotaExceeded
 		case resilience.FailureNeedsCredits:
 			this = errStallNeedsCredits
+		case resilience.FailureReadOnly:
+			this = errStallReadOnly
 		}
 		if stop == nil {
 			stop = this

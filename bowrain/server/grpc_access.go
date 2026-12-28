@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
@@ -25,7 +26,8 @@ type grpcAccess struct {
 	// the caller may see.
 	listed bool
 	// route is the REST route the method matches. Empty where none does the
-	// same.
+	// same. A workspace that is read-only rejects the method when it would
+	// reject the route, and a method without a route.
 	route string
 }
 
@@ -76,6 +78,12 @@ func (g *GRPCServer) authorize(ctx context.Context, method, workspaceID, project
 		return ctx, status.Errorf(codes.PermissionDenied, "%s is not available", method)
 	}
 	p, err := g.srv.authorizeCaller(ctx, who, workspaceID, projectID, access.need)
+	if err == nil {
+		err = g.srv.gateCall(ctx, workspaceID, access.route)
+	}
+	if why, ok := errors.AsType[*billing.ReadOnlyError](err); ok {
+		return ctx, status.Error(codes.FailedPrecondition, why.Error())
+	}
 	switch {
 	case errors.Is(err, principal.ErrNoMember):
 		return ctx, status.Error(codes.NotFound, missing)

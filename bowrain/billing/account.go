@@ -127,6 +127,20 @@ func (c *StripeClient) Price(ctx context.Context, id string) (Price, error) {
 	return price, nil
 }
 
+// CanSell reports whether a plan can be sold: the key reads the price, and the price
+// is in use and belongs to the plan. test is true for a key of Stripe's test mode,
+// where no payment is real. It always asks Stripe.
+func (c *StripeClient) CanSell(ctx context.Context, plan Plan, priceID string) (test bool, err error) {
+	p, err := c.sc.V1Prices.Retrieve(ctx, priceID, nil)
+	if err != nil {
+		return false, fmt.Errorf("read price %s: %w", priceID, err)
+	}
+	if !p.Active || priceOf(p).Plan != plan {
+		return !p.Livemode, fmt.Errorf("price %s is not in use for the plan %s", priceID, plan)
+	}
+	return !p.Livemode, nil
+}
+
 func priceOf(p *stripe.Price) Price {
 	price := Price{ID: p.ID, Amount: p.UnitAmount, Currency: string(p.Currency)}
 	if plan := Plan(p.Metadata["bowrain_plan"]); ValidPlans[plan] {

@@ -623,7 +623,7 @@ func nextPlanLevel(p reviewPlanResponse) (string, []planWaitDTO) {
 
 // contextWaitReason names why a context level that has not started has
 // nothing to decide yet: the term scan runs (queued or processing), or it
-// cannot start (waiting_content, waiting_quota, waiting_credits or no_ai),
+// cannot start (waiting_content, waiting_quota, waiting_credits, read_only or no_ai),
 // with when the AI limit resets for waiting_quota. It is "" for a level a
 // person can act on, including one whose scan starts with the next push or
 // failed, which a person may start again.
@@ -637,7 +637,7 @@ func contextWaitReason(k planContextDTO) (reason, quotaResetsAt string) {
 	switch k.ScanWaiting {
 	case scanWaitingQuota:
 		return k.ScanWaiting, k.QuotaResetsAt
-	case scanWaitingContent, scanWaitingCredits, scanNoAI:
+	case scanWaitingContent, scanWaitingCredits, scanReadOnly, scanNoAI:
 		return k.ScanWaiting, ""
 	}
 	return "", ""

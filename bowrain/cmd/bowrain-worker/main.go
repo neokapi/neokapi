@@ -539,6 +539,16 @@ func runWorker(dbURL string) error {
 		if err := pcSvc.Refresh(ctx); err != nil {
 			slog.Warn("platform_config: initial worker load failed (serving env defaults)", "error", err)
 		}
+		// A workspace whose trial or subscription ended is read-only once payment
+		// is open: jobs that were queued before stop with that reason.
+		if hooks := translationDeps.BillingHooks; hooks != nil {
+			if plans, ok := hooks.Store.(billing.WriteGateStore); ok {
+				hooks.Gate = &billing.WriteGate{
+					PaymentOpen: func() bool { return pcSvc.Payment().Open },
+					Store:       plans,
+				}
+			}
+		}
 		// Circuit-breaker thresholds. The worker keeps its own registry, so it
 		// trips on what it observes rather than inheriting the server's view;
 		// the two run different call volumes against the same upstreams.
@@ -765,7 +775,7 @@ func runWorker(dbURL string) error {
 
 	// Extractions held while a workspace was over its AI usage limit are
 	// queued once the limit allows, also for a project nobody pushes again.
-	if heldReleaser := jobs.NewHeldExtractionReleaser(pgES, pgQS, extractionQueue, 0); heldReleaser != nil {
+	if heldReleaser := jobs.NewHeldExtractionReleaser(pgES, pgQS, translationDeps.BillingHooks, extractionQueue, 0); heldReleaser != nil {
 		g.Go(func() error {
 			slog.Info("starting held-extraction releaser")
 			return heldReleaser.Run(ctx)

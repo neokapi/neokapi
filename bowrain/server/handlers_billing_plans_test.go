@@ -26,10 +26,11 @@ func checkoutServer(t *testing.T, cfg Config) *Server {
 	authStore := newMockAuthStoreForBilling()
 	authStore.workspaces["ws-1"] = &platauth.Workspace{ID: "ws-1", Plan: "free"}
 	return &Server{
-		Config:       cfg,
-		BillingStore: &mockBillingStore{},
-		StripeClient: billing.NewStripeClient("sk_test_fake", billing.WithStripeAPI(account.URL)),
-		AuthStore:    authStore,
+		Config:         cfg,
+		BillingStore:   &mockBillingStore{},
+		StripeClient:   billing.NewStripeClient("sk_test_fake", billing.WithStripeAPI(account.URL)),
+		PlatformConfig: openedPayment(),
+		AuthStore:      authStore,
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
+	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 )
 
@@ -44,9 +45,16 @@ func newStripeWorkspace(t *testing.T) *stripeWorkspace {
 	srv.Config.StripeTeamPriceID = "price_team"
 	srv.Config.StripeCreditPriceID = "price_credits"
 	srv.Config.StripePublishableKey = "pk_test_1"
+	srv.PlatformConfig = openedPayment()
 	w := &stripeWorkspace{Server: srv, stripe: account, token: token, slug: slug, id: wsID}
 	w.useStripe()
 	return w
+}
+
+// openedPayment is the settings of a platform where somebody has opened payment.
+func openedPayment() *platformconfig.Service {
+	return platformconfig.NewInMemoryService(platformconfig.Defaults{DefaultPlan: "team", TrialDays: 14},
+		map[string]any{platformconfig.KeyPaymentOpen: true})
 }
 
 // useStripe gives the server a new client of the Stripe account.
@@ -207,7 +215,8 @@ func TestBilling_PaymentInProgress(t *testing.T) {
 // end.
 func TestBilling_CustomerDuringATrial(t *testing.T) {
 	w := newStripeWorkspace(t)
-	require.True(t, billing.StartTrial(t.Context(), w.BillingStore, "kari", w.id, billing.NewTrial("team", 14), w.planSyncer()))
+	started, _ := billing.StartTrial(t.Context(), w.BillingStore, "kari", w.id, billing.NewTrial("team", 14), w.planSyncer())
+	require.True(t, started)
 	before := w.subscription(t)
 
 	answerOf(t, w.checkout(t, "team"))

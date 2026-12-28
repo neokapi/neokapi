@@ -1,4 +1,5 @@
-import { Alert, AlertDescription, Badge, Switch } from "@neokapi/ui";
+import { Alert, AlertDescription, Badge, SubscriptionBadge, Switch } from "@neokapi/ui";
+import type { BillingPlan } from "@neokapi/ui";
 import type { AdminUserDetail } from "../types";
 
 interface UserDetailsProps {
@@ -57,7 +58,7 @@ export function UserDetails({
               </div>
               <div className="flex items-center gap-2">
                 {ws.role && <Badge variant="outline">{ws.role}</Badge>}
-                <Badge variant="secondary">{ws.plan}</Badge>
+                <SubscriptionBadge plan={ws.plan as BillingPlan} />
               </div>
             </div>
           ))}

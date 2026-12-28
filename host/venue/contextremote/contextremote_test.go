@@ -180,6 +180,22 @@ func TestAServerWithoutMarkersServesNoJudgements(t *testing.T) {
 	require.NotErrorIs(t, err, workspace.ErrNoJudgements)
 }
 
+// The error of a workspace that is read-only has the server's sentence as its text,
+// and states nothing about the role of the person.
+func TestPutIntoAWorkspaceThatIsReadOnly(t *testing.T) {
+	const ended = "The trial of this workspace has ended."
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":"` + ended + `","message":"` + ended + `","code":"workspace_read_only"}`))
+	}))
+	t.Cleanup(hs.Close)
+	r, err := New(Options{URL: hs.URL + "/ws/prj", Token: "t"})
+	require.NoError(t, err)
+	err = r.Put(t.Context(), workspace.Object{Name: workspace.SegmentName("w1", "000000000000000000000001"), Data: []byte("{}\n")})
+	require.EqualError(t, err, ended)
+	require.NotErrorIs(t, err, workspace.ErrRemoteUnreachable, "the push is not tried again")
+}
+
 // A server older than listing from a position ignores since and answers with
 // every name. The remote reports no position, so a pull lists every name the
 // next time too. A newer server's position and its part of the names pass

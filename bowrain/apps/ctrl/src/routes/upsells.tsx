@@ -14,7 +14,7 @@ const UPSELL_FIELDS: FilterField[] = [
     label: "Current Plan",
     hint: "filter by current plan",
     values: [
-      { value: "free", label: "Free" },
+      { value: "free", label: "No plan" },
       { value: "team", label: "Team" },
     ],
   },
