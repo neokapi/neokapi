@@ -109,10 +109,10 @@ func (c *Connector) followSource(ctx context.Context, services *pullServices, it
 		return false, nil, nil
 	}
 	// Each operation gives a block what its file already holds, so the set
-	// changes no translation and states no basis: the record of each one
+	// changes no translation and states no basis and no maker: the record of each one
 	// stays as it was.
 	set := change.Set{Gate: change.GateReport, Note: "pull " + locale + ": follow the source", Ops: ops}
-	res, err := c.applyPull(ctx, services, svc, locale, nil, set)
+	res, err := c.applyPull(ctx, services, svc, locale, nil, set, nil)
 	if err != nil {
 		return false, nil, err
 	}

@@ -1937,7 +1937,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 			}
 			gate.record = c.recordedHolds(ctx, gated, loc, decisions, fixed || from == 0 && offline == nil, approved)
 			if edition {
-				wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, gate, unsent, pulledBases(blocks, loc, decisions), mediaRepl)
+				wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, gate, unsent, pulledBases(blocks, loc, decisions), pulledOrigins(blocks, loc), mediaRepl)
 			} else {
 				p := projection{source: absSource, out: absOut, format: formatName, locale: loc,
 					targets: pulledTargets(gated, loc), brought: targetMap, anew: fixed, gate: gate, media: mediaRepl}
