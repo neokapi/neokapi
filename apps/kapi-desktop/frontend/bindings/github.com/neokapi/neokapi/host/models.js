@@ -4633,8 +4633,8 @@ export class ConvergeOutput {
         if (/** @type {any} */(false)) {
             /**
              * WaitingForReview counts the drafts the run holds for review in locales
-             * short of their ship gate. They are not written to the project, so
-             * Produced leaves them out.
+             * short of their ship gate, without the translations a person approved.
+             * They are not written to the project, so Produced leaves them out.
              * @member
              * @type {number | undefined}
              */
