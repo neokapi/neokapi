@@ -19,6 +19,16 @@ func (s *SQLiteStore) EachOriginal(ctx context.Context, query platstore.Original
 	if err != nil {
 		return fmt.Errorf("read originals: %w", err)
 	}
+	args := []any{query.ProjectID, storeutil.DefaultStream(query.Stream), string(languages), all, storeutil.WhiteSpace}
+	inItems := ""
+	if query.Items != nil {
+		items, err := json.Marshal(query.Items)
+		if err != nil {
+			return fmt.Errorf("read originals: %w", err)
+		}
+		inItems = ` AND b.item_name IN (SELECT value FROM json_each(?6))`
+		args = append(args, string(items))
+	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT b.id, b.project_id, b.item_name, b.source_id, b.name, b.type, b.mime_type, b.translatable,
 			b.content_hash, b.context_hash, b.source_revision, b.source_json, b.properties, b.overlays, b.stored_at, b.updated_at,
@@ -43,8 +53,7 @@ func (s *SQLiteStore) EachOriginal(ctx context.Context, query platstore.Original
 		 LEFT JOIN (
 			SELECT a.block_id, json_group_object(a.kind, CAST(a.payload AS TEXT)) AS annotations FROM annotations a
 			WHERE a.project_id = ?1 AND a.stream = ?2 GROUP BY a.block_id) n ON n.block_id = b.id
-		 WHERE b.project_id = ?1 AND b.stream = ?2 AND b.translatable`,
-		query.ProjectID, storeutil.DefaultStream(query.Stream), string(languages), all, storeutil.WhiteSpace)
+		 WHERE b.project_id = ?1 AND b.stream = ?2 AND b.translatable`+inItems, args...)
 	if err != nil {
 		return fmt.Errorf("read originals: %w", err)
 	}

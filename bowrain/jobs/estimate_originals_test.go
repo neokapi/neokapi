@@ -277,6 +277,22 @@ func TestEachOriginal(t *testing.T) {
 					return nil
 				}))
 				assert.Equal(t, len(want), alone)
+
+				require.Greater(t, len(want), 1)
+				for _, items := range [][]string{{want[0].ItemName}, {want[0].ItemName, want[len(want)-1].ItemName, "no such item"}, {}} {
+					var some, wantSome []string
+					require.NoError(t, cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID, Stream: stream, Items: items, Languages: languages}, func(sb *venue.StoredBlock, o bool) error {
+						some = append(some, sb.Block.ID)
+						assert.Equal(t, open[sb.Block.ID], o, "open as in the read of every item: %s", sb.Block.Name)
+						return nil
+					}))
+					for _, sb := range want {
+						if slices.Contains(items, sb.ItemName) {
+							wantSome = append(wantSome, sb.Block.ID)
+						}
+					}
+					assert.ElementsMatch(t, wantSome, some, items)
+				}
 			})
 		}
 
