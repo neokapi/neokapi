@@ -99,7 +99,7 @@ func (x *reviewFeedbackIndex) load(ctx context.Context) error {
 		return err
 	}
 	x.st = st
-	units, err := x.a.UnitsFromProject(x.proj, x.root, "")
+	units, err := x.a.deliveredUnits(x.proj, x.root)
 	if err != nil {
 		x.err = err
 		return err
