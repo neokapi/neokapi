@@ -193,7 +193,7 @@ func TestEstimateConvergence_IsTheEstimateFromEveryTextReadInFull(t *testing.T) 
 								rules.SettleSource(ctx, sb)
 							}
 							return store.SourceReady(gate, sb)
-						})
+						}, "notes.json")
 						require.NoError(t, err)
 
 						got, err := EstimateConvergence(ctx, cs, tm, nil, binding, proj, stream)

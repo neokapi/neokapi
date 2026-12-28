@@ -43,7 +43,7 @@ type EstimateLocaleWork struct {
 // translate vs. held below the level (need settling / source review).
 type SourceReadiness struct {
 	Gate  model.TranslateAfterLevel `json:"gate"`  // resolved translate_after level
-	Total int                       `json:"total"` // translatable source blocks considered
+	Total int                       `json:"total"` // translatable source blocks a run would translate
 	Ready int                       `json:"ready"` // blocks at or above the level
 	Held  int                       `json:"held"`  // blocks below the level (settle first)
 }
@@ -86,6 +86,9 @@ const estimateNote = "Source readiness is evaluated against defaults.translate_a
 // memory/AI work. So it holds one batch of blocks and the ids of the open ones,
 // whatever the stream's size.
 //
+// It counts the texts a run hands out: none of a source-only collection
+// (store.SourceOnlyItems), and none without an item.
+//
 // tm may be nil (no content-memory leverage: every pending unit reads as AI
 // work). It never writes to the store and never calls an AI provider. tb is the
 // workspace terms: a match that breaks one of its rules is priced as AI work,
@@ -121,12 +124,20 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		}
 	}
 
+	sourceOnly, err := store.SourceOnlyItems(ctx, cs, proj.ID, stream)
+	if err != nil {
+		return est, fmt.Errorf("estimate: %w", err)
+	}
+
 	// Partition source blocks by the gate. A disabled gate (none) admits every
 	// block, so Ready == Total and nothing is held. The estimate then covers
 	// the whole corpus, matching the run's raw-MT behavior.
 	var open []string
 	query := store.OriginalsQuery{ProjectID: proj.ID, Stream: stream, Languages: proj.TargetLanguages}
-	err := cs.EachOriginal(ctx, query, func(sb *venue.StoredBlock, asks bool) error {
+	err = cs.EachOriginal(ctx, query, func(sb *venue.StoredBlock, asks bool) error {
+		if sb.ItemName == "" || sourceOnly[sb.ItemName] {
+			return nil
+		}
 		est.Source.Total++
 		// A run settles the source before it holds any of it, so a text that
 		// arrived since the last run, or whose rules changed since, is judged
