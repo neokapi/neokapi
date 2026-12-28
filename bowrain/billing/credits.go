@@ -88,8 +88,9 @@ func MonthEnd(t time.Time) time.Time {
 
 // EnsureMonthlyAllocation lazily creates the current month's plan allocation
 // for a PAID plan if one does not already exist, and returns it. It is invoked
-// on every workspace-scoped request (MonthlyAllocationMiddleware), so the
-// fast path is a single read.
+// on every workspace-scoped request (MonthlyAllocationMiddleware) and with every
+// check and charge of credits (PgBillingStore.monthCredits), so the fast path is a
+// single read.
 //
 // Two deliberate skips (both return (nil, nil)):
 //

@@ -102,6 +102,46 @@ func TestHold_CreditsHoldWorkUntilTheWorkspaceHasCredits(t *testing.T) {
 	assert.Positive(t, h.jobsOf(p))
 }
 
+// A paid workspace used up its credits last month, and nobody opens the app. The
+// slow recheck of the held work finds the credits of the new month, and the worker
+// drafts with them.
+func TestHold_TheCreditsOfANewMonthReleaseWork(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	bill, err := billing.NewPgBillingStore(h.db)
+	require.NoError(t, err)
+	h.s.BillingStore = bill
+	h.workerBilling.Store = bill
+	const ws = "ws-month"
+	require.NoError(t, bill.UpsertSubscription(ctx, &billing.Subscription{
+		WorkspaceID: ws, Plan: billing.PlanTeam, Status: "active", SeatCount: 2, StripeSubscriptionID: "sub_1",
+	}))
+	_, err = bill.GrantTrialCredits(ctx, ws, 0)
+	require.NoError(t, err)
+	require.NoError(t, bill.DeductCredits(ctx, ws, 2*billing.TeamCreditsPerEditor, "ai_translation", "earlier work"))
+	p := h.projectIn("month", ws)
+
+	r := h.await(h.start(h.s, p).ID)
+	assert.Equal(t, bstore.ConvergenceRunParked, r.State)
+	assert.Equal(t, StallNeedsCredits, r.StallReason)
+	h.s.convergence.releaseBudgetHolds(ctx, "")
+	assert.Equal(t, 1, h.runCount(p), "the month has not ended")
+
+	_, err = h.db.ExecContext(ctx,
+		`UPDATE credit_allocations
+		 SET week_start = week_start - INTERVAL '1 month', week_end = week_end - INTERVAL '1 month'
+		 WHERE workspace_id = $1 AND source = 'plan'`, ws)
+	require.NoError(t, err)
+	h.s.convergence.releaseBudgetHolds(ctx, "")
+	released := h.awaitRelease(p, r.ID)
+	assert.Equal(t, bstore.ConvergenceRunConverged, released.State)
+	assert.Equal(t, 6, h.frenchTargets(p, "sentence"))
+	assert.Empty(t, h.held(p, StallNeedsCredits))
+	alloc, err := bill.GetCurrentAllocation(ctx, ws)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2*billing.TeamCreditsPerEditor), alloc.CreditsTotal)
+}
+
 // switchPlan is a billing store whose workspaces have no plan until a test gives
 // them one.
 type switchPlan struct {
