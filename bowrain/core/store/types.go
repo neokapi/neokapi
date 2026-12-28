@@ -948,8 +948,8 @@ const (
 	// project's terminology.
 	TermComplianceCompliant TermCompliance = "compliant"
 	// TermComplianceViolation: the target uses a forbidden or competitor term,
-	// or omits a rendering its source concept mandates for the locale. The
-	// server will not auto-approve it.
+	// or omits a rendering its source concept mandates for the locale, and the
+	// rule is one that fails. The server will not auto-approve it.
 	TermComplianceViolation TermCompliance = "violation"
 )
 

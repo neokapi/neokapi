@@ -255,7 +255,8 @@ func (s *Server) recheckRuleViolations(ctx context.Context, wsID, profileID, ter
 		}
 		var promoted []coreprofile.TermRule
 		for _, r := range rules {
-			if strings.ToLower(r.Term) == lowerTerm {
+			// A rule that only reports takes no approval back.
+			if strings.ToLower(r.Term) == lowerTerm && !r.Advisory {
 				promoted = append(promoted, r)
 			}
 		}

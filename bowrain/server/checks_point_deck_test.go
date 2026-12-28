@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // TestReviewDeck_FailsATranslationWhereADeriveFailsIt: the review deck and a
@@ -83,5 +84,50 @@ func assertOneVerdict(ctx context.Context, t *testing.T, srv *Server, proj *plat
 		assert.Equal(t, wantFail, derived, "the derive's verdict on %s", item)
 		assert.Equal(t, derived, facts.Failing > 0,
 			"the deck's verdict on %s matches the derive's (%d failing findings, rules %+v)", item, facts.Failing, facts.Rules)
+	}
+}
+
+// A translation that breaks a rule that only reports is one to read closer, with
+// the rule in the counts and its message on the card. One that breaks a rule
+// that fails needs the desk.
+func TestReviewDeck_ARuleThatOnlyReports(t *testing.T) {
+	for name, tc := range map[string]struct {
+		advisory bool
+		group    reviewdeck.DeckGroup
+		failing  int
+		standing platstore.TermCompliance
+		note     string
+	}{
+		"a forbidden word": {false, reviewdeck.DeckDesk, 1, platstore.TermComplianceViolation, "uses a term the terms store rejects, or misses one it requires"},
+		"an advisory word": {true, reviewdeck.DeckCloser, 0, platstore.TermComplianceCompliant, `"dings" is not to be used in nb; use "duppeditt"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tb := terms.NewInMemoryStore()
+			require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-dings", Advisory: tc.advisory, Terms: []termtypes.Term{
+				{Text: "gadget", Locale: "en", Status: model.TermPreferred},
+				{Text: "duppeditt", Locale: "nb", Status: model.TermPreferred},
+				{Text: "dings", Locale: "nb", Status: model.TermForbidden},
+			}}))
+			b := model.NewBlock("b1", "The key is a chip.")
+			b.Translatable = true
+			b.SetTargetText("nb", "Nøkkelen er en dings.")
+			policy := reviewdeck.DeckPolicy{}.WithDefaults()
+			facts := deckFactsFor(t.Context(), &venue.StoredBlock{Block: b, ItemName: "a.txt"},
+				platstore.ReviewDeckEntry{BlockID: "b1", ItemName: "a.txt", Locale: "nb"}, "nb",
+				jobs.PointChecks{SourceLocale: "en", TargetLocale: "nb", Terms: tb}, nil, nil, policy, deckPolicyKey(policy))
+
+			assert.Equal(t, string(tc.group), facts.Group)
+			assert.Equal(t, 1, facts.Findings)
+			assert.Equal(t, tc.failing, facts.Failing)
+			assert.Equal(t, tc.standing, facts.TermCompliance)
+			require.Len(t, facts.Rules, 1)
+			assert.Equal(t, "dings", facts.Rules[0].Subject)
+			assert.Equal(t, !tc.advisory, facts.Rules[0].Fails)
+
+			gate := newTermGate("en", termSnapshot{terms: tb})
+			assert.Equal(t, []deckNote{{Kind: "term", Text: tc.note}}, (&Server{}).deckNotes(t.Context(), b, "a.txt", "nb", facts, gate, &platstore.Project{}, nil))
+			assert.Equal(t, tc.advisory, blockApproveBlocker(t.Context(), b, "a.txt", "nb", gate) == approveBlockerNone,
+				"a rule that only reports keeps no translation from automatic approval")
+		})
 	}
 }

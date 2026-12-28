@@ -235,9 +235,10 @@ func (d *viewDecision) reaches(sb *venue.StoredBlock, locale string) bool {
 // madeFail reports whether a translation fails because of the decision: it breaks
 // the rule of a term the decision changed. A decision that can reach any text
 // names no rule. It answers for the translations that are drafted again now, and
-// a failure that was there before it is not its doing.
+// a failure that was there before it is not its doing. A rule that only reports
+// makes no translation fail.
 func (d *viewDecision) madeFail(v jobs.PointVerdict, redraft bool) bool {
-	if d.Everything && redraft || slices.Contains(d.Concepts, v.TermRule.ConceptID) {
+	if d.Everything && redraft || v.TermRule.Fails && slices.Contains(d.Concepts, v.TermRule.ConceptID) {
 		return true
 	}
 	for _, f := range v.Findings {
