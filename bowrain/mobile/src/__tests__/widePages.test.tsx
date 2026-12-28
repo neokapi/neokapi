@@ -236,7 +236,7 @@ it("opens the fix sheet over the list, beside the page, which only reads until i
 it("has a translation wait again when its approval is undone", async () => {
   await openPages(IPAD);
   await fireEvent.press(await page().findByTestId("context-approve"));
-  expect(page().queryByTestId("context-approve")).toBeNull();
+  await waitFor(() => expect(page().queryByTestId("context-approve")).toBeNull());
   await fireEvent.press(screen.getByTestId("undo-snackbar-undo"));
   expect(await page().findByTestId("context-approve")).toBeTruthy();
 });
@@ -252,7 +252,7 @@ it("has a translation wait again after Undo on the page's own screen", async () 
   });
   await render(withTestProviders(<PageScreen />, createDecisionTestClient()));
   await fireEvent.press(await screen.findByTestId("context-approve"));
-  expect(screen.queryByTestId("context-approve")).toBeNull();
+  await waitFor(() => expect(screen.queryByTestId("context-approve")).toBeNull());
   await fireEvent.press(screen.getByTestId("undo-snackbar-undo"));
   expect(await screen.findByTestId("context-approve")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("page-done"));
