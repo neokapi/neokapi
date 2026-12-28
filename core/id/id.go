@@ -5,7 +5,10 @@
 // application workloads without requiring coordination.
 package id
 
-import "crypto/rand"
+import (
+	"crypto/rand"
+	"strings"
+)
 
 const base62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
@@ -15,6 +18,14 @@ const base62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 // 256 - (256 % 62) = 256 - 8 = 248.
 const rejectThreshold = 256 - (256 % len(base62))
 
+// length is how many characters an ID has.
+const length = 8
+
+// Valid reports whether s has the form of an ID that New makes.
+func Valid(s string) bool {
+	return len(s) == length && strings.Trim(s, base62) == ""
+}
+
 // New generates a short random ID (8 chars, base62-encoded).
 //
 // Panic rationale: crypto/rand.Read failing indicates a fundamental OS-level
@@ -23,7 +34,7 @@ const rejectThreshold = 256 - (256 % len(base62))
 // IDs, which is worse than crashing. This matches the Go standard library
 // convention (e.g., crypto/rand.Prime panics on read failure).
 func New() string {
-	out := make([]byte, 8)
+	out := make([]byte, length)
 	var buf [1]byte
 	for i := range out {
 		for {

@@ -62,7 +62,8 @@ func (c *Client) neverHad(ctx context.Context, language string, asked []venue.As
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.Do(req)
+	// A read, by POST for its size.
+	resp, err := c.Do(sameEffect(req))
 	if err != nil {
 		return nil, err
 	}

@@ -125,7 +125,8 @@ func (c *Client) fetchTree(ctx context.Context, method, endpoint string, body []
 	if body != nil {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := c.Do(httpReq)
+	// A read, also by POST.
+	resp, err := c.Do(sameEffect(httpReq))
 	if err != nil {
 		return nil, err
 	}

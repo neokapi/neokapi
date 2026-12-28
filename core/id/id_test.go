@@ -25,3 +25,10 @@ func TestNew_Unique(t *testing.T) {
 		seen[id] = struct{}{}
 	}
 }
+
+func TestValid(t *testing.T) {
+	assert.True(t, Valid(New()))
+	for _, s := range []string{"", "u1", "test-upload", "abcdefg", "abcdefghi", "abcd/fgh", "abcdefgé"} {
+		assert.False(t, Valid(s), s)
+	}
+}

@@ -23,6 +23,8 @@ translation that would break its file.
 
 Every step is idempotent. A push retried after any failure sends nothing the
 server already has. A pull retried from the same cursor writes the same files.
+Within one command, kapi repeats a request by itself while the server is
+[away for a moment](#short-absence).
 
 For each block, the server records the source text that the file contained in the
 last push: its **base**. A block that only the checkout changed lands. When both
@@ -120,7 +122,7 @@ has no cache, and a push from another machine makes the cache wrong.
 hash, the collections `kapi.yaml` declares, the content-model epoch it reads
 into, and the source language. The server returns:
 
-- an upload id;
+- an upload id, which is also the id of the push;
 - whether anything differs;
 - the collections it stores that `kapi.yaml` no longer declares;
 - the **parts** it accepts in addition to content;
@@ -139,7 +141,9 @@ commit.
 
 **Commit** sends one manifest. It lists the chunks, the metadata for each
 item, and every part in the next section. The server returns 202 with a push
-id and applies the manifest in one transaction. The checkout then polls the
+id and applies the manifest in one transaction. A commit of the same upload
+that arrives again returns the same push id, and the server applies the push
+once. The checkout then polls the
 push's **status** until the push has been applied or has failed:
 
 - **applied**: the server stored the push. The checkout records what it sent
@@ -157,6 +161,37 @@ server has confirmed that it was applied. An interrupted command leaves that
 record too. `kapi status` requests its state from the server: a push that landed
 since counts its content as sent, and any other is listed with its state and its
 reason.
+
+### A short absence of the server {#short-absence}
+
+A server is away for a moment when it is replaced or restarted. `kapi push`,
+`kapi pull` and `kapi up` wait for it and print one line. They repeat a request
+that ended with 502, 503 or 504, or whose connection broke, with growing pauses
+for about two minutes. The limit covers one absence, however many requests fall
+into it. After that the command ends as it does for a server that cannot be
+reached: a pull writes the [last known](#pull-levels) translations, and a push
+fails.
+
+A request is repeated only when a second one has the same effect as the first:
+
+| Request | Why a second one changes nothing more |
+| --- | --- |
+| every read | it stores nothing |
+| the init of a push | it compares and stores nothing |
+| a chunk or an asset file | its name is the hash of its bytes |
+| the commit of a push | one upload is one push |
+| a batch of context objects | each operation has its own id |
+| a mark on an applied settings change | the first mark stays |
+| the start and the cancellation of a run | a stream has one open run at a time |
+
+Every other write is sent again only when no connection was made, because the
+server then has nothing of it. A 4xx is never repeated, and neither is a
+request that ran into its time limit, because the server may still work on it.
+A 503 that the server itself sends is repeated when it has a `Retry-After`
+header, and not before the time in it.
+
+Other commands, such as `kapi status`, send each request once and report at once
+that the server is away.
 
 ### Push contents {#what-a-push-carries}
 
@@ -872,8 +907,9 @@ surface. A plugin that exchanges context declares the manifest feature
   not confirm a push, the next push sends the content again.
 - A push takes as long as the server needs to apply it. A build that pushes
   fails when the server rejects its push, and not at a later run.
-- During a server outage, a build uses the last known translations and does
-  not fail.
+- A server that is replaced while a build pushes or pulls delays the build and
+  does not fail it. During a longer outage, a build uses the last known
+  translations and does not fail.
 - An edit made on the server and one made in a checkout are both kept, unless both
   change the source text of the same block. A person decides only the texts that
   the two sides changed differently.

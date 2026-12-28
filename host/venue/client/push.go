@@ -69,7 +69,12 @@ type PushInitRequest struct {
 
 // PushInitResponse is the response from the init endpoint.
 type PushInitResponse struct {
+	// UploadID is the id of the upload. With CommitOnce it is also the id of
+	// the push: the server makes one push of an upload, however often its
+	// commit arrives. A server older than the field makes one push for each
+	// commit, so the commit is then sent once.
 	UploadID           string   `json:"upload_id"`
+	CommitOnce         bool     `json:"commit_once"`
 	Status             string   `json:"status"` // "unchanged", "diff_computed"
 	ChangedItems       []string `json:"changed_items"`
 	NewItems           []string `json:"new_items"`
@@ -495,7 +500,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 			}
 			return resp, nil
 		}
-		commitResp, err := c.pushCommit(ctx, PushCommitRequest{
+		commitResp, err := c.pushCommit(ctx, initResp, PushCommitRequest{
 			Stream:         c.stream,
 			Decisions:      decisions,
 			Writes:         settings.writes,
@@ -617,8 +622,7 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 	if err != nil {
 		return nil, fmt.Errorf("marshal items: %w", err)
 	}
-	commitResp, err := c.pushCommit(ctx, PushCommitRequest{
-		UploadID: initResp.UploadID,
+	commitResp, err := c.pushCommit(ctx, initResp, PushCommitRequest{
 		// The server takes the stream from the authorized route path; this
 		// field only matters to a deployment whose commit route carries no ref.
 		Stream:            c.stream,
@@ -707,7 +711,8 @@ func (c *Client) pushInit(ctx context.Context, req PushInitRequest) (*PushInitRe
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	resp, err := c.Do(httpReq)
+	// Init compares and stores nothing.
+	resp, err := c.Do(sameEffect(httpReq))
 	if err != nil {
 		return nil, err
 	}
@@ -724,7 +729,9 @@ func (c *Client) pushInit(ctx context.Context, req PushInitRequest) (*PushInitRe
 // that stores a push or none of it.
 const PushCommitOp = "push commit"
 
-func (c *Client) pushCommit(ctx context.Context, req PushCommitRequest) (*SyncPushResponse, error) {
+// pushCommit commits the upload that init opened.
+func (c *Client) pushCommit(ctx context.Context, init *PushInitResponse, req PushCommitRequest) (*SyncPushResponse, error) {
+	req.UploadID = init.UploadID
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal push commit request: %w", err)
@@ -735,6 +742,9 @@ func (c *Client) pushCommit(ctx context.Context, req PushCommitRequest) (*SyncPu
 		return nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	if init.CommitOnce && init.UploadID != "" {
+		httpReq = sameEffect(httpReq)
+	}
 	resp, err := c.Do(httpReq)
 	if err != nil {
 		return nil, err

@@ -145,6 +145,11 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 	// reaches this server.
 	transport := s.chunkTransport(c.Request().Context())
 
+	// The id of this upload, which is also the id of the push its commit makes,
+	// so a commit that arrives twice is one push (pushOfUpload). An unchanged
+	// push has one too, because it may still commit decisions and context.
+	uploadID := id.New()
+
 	// Fast path: root hash comparison. It answers "unchanged" only when the
 	// declared context matches too. Otherwise the push proceeds carrying no
 	// chunks and a manifest that is nothing but the context.
@@ -152,7 +157,8 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		unchanged, err := diffEngine.CheckRootHash(c.Request().Context(), req.ProjectID, req.Stream, req.RootHash)
 		if err == nil && unchanged {
 			return c.JSON(http.StatusOK, map[string]any{
-				"upload_id":              "",
+				"upload_id":              uploadID,
+				"commit_once":            true,
 				"status":                 "unchanged",
 				"context_changed":        false,
 				"undeclared_collections": ctxDiff.Undeclared,
@@ -169,10 +175,9 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	uploadID := id.New()
-
 	return c.JSON(http.StatusOK, map[string]any{
 		"upload_id":              uploadID,
+		"commit_once":            true,
 		"status":                 "diff_computed",
 		"changed_items":          itemDiff.ChangedItems,
 		"new_items":              itemDiff.NewItems,
@@ -355,6 +360,28 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		}
 	}
 
+	// accepted writes the response to a stored commit, with what this request
+	// can already say the platform will not accept.
+	accepted := func(pushID string) error {
+		resp := map[string]any{"push_id": pushID, "status": "queued"}
+		if precheck := s.precheckPushVerdicts(c, parts["decisions"], sourceLanguage); !precheck.Empty() {
+			resp["governance"] = precheck
+		}
+		return c.JSON(http.StatusAccepted, resp)
+	}
+
+	// A commit that arrived before gets the response of the first one. This
+	// comes before the checks below, because the first commit may have changed
+	// what they compare: the governance ref moves, and the worker removes the
+	// chunks it applied.
+	pushID, committed, err := s.pushOfUpload(c.Request().Context(), &manifest)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if committed {
+		return accepted(pushID)
+	}
+
 	// A stream keeps its kind: a preview lands only in an overlay, and an
 	// overlay takes nothing else.
 	if r, err := s.pushStreamRefusal(c.Request().Context(), &manifest, parts); err != nil {
@@ -425,8 +452,6 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		return err
 	}
 
-	pushID := id.New()
-
 	// Serialize manifest for the worker: the handler's fields, and the parts
 	// it passes on as the body carried them.
 	manifestJSON, err := encodePushManifest(&manifest.pushCommitHead, parts)
@@ -450,7 +475,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 			WorkspaceSlug: manifest.WorkspaceSlug,
 			WorkspaceID:   workspaceID,
 			ProjectID:     manifest.ProjectID,
-			ItemName:      "__sync_push__",
+			ItemName:      jobs.SyncPushItemName,
 			Stream:        manifest.Stream,
 			TargetLocale:  manifest.Stream, // display only; the worker reads the manifest
 			Model:         ref.Key,         // manifest blob key
@@ -462,23 +487,74 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 			CreatedBy: manifest.ActorID,
 		}
 		if err := s.JobStore.CreateJob(c.Request().Context(), job); err != nil {
+			// The same commit may have made the job between the look above
+			// and this insert.
+			if same, committed, lookErr := s.pushOfUpload(c.Request().Context(), &manifest); lookErr == nil && committed {
+				return accepted(same)
+			}
 			return apiErr(c, http.StatusInternalServerError, "failed to create push job")
 		}
 		if err := s.JobQueue.Enqueue(c.Request().Context(), pushID); err != nil {
-			_ = s.JobStore.DeleteJob(c.Request().Context(), pushID)
-			return apiErr(c, http.StatusInternalServerError, "failed to enqueue push job")
+			// The same commit may have arrived again during the attempt and
+			// put the job in the queue. Its push stays.
+			if deleted, delErr := s.JobStore.DeleteUnsentJob(c.Request().Context(), pushID); delErr != nil || deleted {
+				return apiErr(c, http.StatusInternalServerError, "failed to enqueue push job")
+			}
 		}
 	}
 
-	resp := map[string]any{
-		"push_id": pushID,
-		"status":  "queued",
+	return accepted(pushID)
+}
+
+// pushOfUpload returns the id of the push that the commit m makes, and whether
+// an earlier commit of the same upload made it already.
+//
+// The id of an upload is the id of its push. A client whose connection broke
+// during the commit sends the commit again, and both make one push. The id
+// comes from the client, so an earlier push counts only when the same caller
+// made it to the same stream of the same project. In every other case, and
+// for a client that sends no id of init, the push gets a new id.
+func (s *Server) pushOfUpload(ctx context.Context, m *pushCommitManifest) (pushID string, committed bool, err error) {
+	if s.JobStore == nil || !id.Valid(m.UploadID) {
+		return id.New(), false, nil
 	}
-	// What this request can already say the platform will not accept.
-	if precheck := s.precheckPushVerdicts(c, parts["decisions"], sourceLanguage); !precheck.Empty() {
-		resp["governance"] = precheck
+	job, err := s.JobStore.GetJob(ctx, m.UploadID)
+	if noSuch(err) {
+		return m.UploadID, false, nil
 	}
-	return c.JSON(http.StatusAccepted, resp)
+	if err != nil {
+		return "", false, fmt.Errorf("look push %s up: %w", m.UploadID, err)
+	}
+	if job.ItemName != jobs.SyncPushItemName || job.ProjectID != m.ProjectID ||
+		job.Stream != m.Stream || job.CreatedBy != m.ActorID {
+		return id.New(), false, nil
+	}
+	if job.Status != jobs.StatusQueued || s.JobQueue == nil {
+		return job.ID, true, nil
+	}
+	// A server that stopped between the job row and the queue left a job
+	// without a message in the queue, so the message is sent again. A job
+	// with two messages runs once, because one worker claims it. The mark
+	// comes first: the commit that made the job deletes it when the queue
+	// rejects it, but not after the mark.
+	queued, err := s.JobStore.MarkResent(ctx, job.ID)
+	if err != nil {
+		return "", false, fmt.Errorf("look push %s up: %w", job.ID, err)
+	}
+	if !queued {
+		// Between the look and the mark a worker claimed the job, or the
+		// other commit deleted it.
+		if _, err := s.JobStore.GetJob(ctx, job.ID); noSuch(err) {
+			return job.ID, false, nil
+		} else if err != nil {
+			return "", false, fmt.Errorf("look push %s up: %w", job.ID, err)
+		}
+		return job.ID, true, nil
+	}
+	if err := s.JobQueue.Enqueue(ctx, job.ID); err != nil {
+		return "", false, fmt.Errorf("enqueue push %s: %w", job.ID, err)
+	}
+	return job.ID, true, nil
 }
 
 // requestReviewReach is what the request may review: whether its resolved

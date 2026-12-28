@@ -222,7 +222,7 @@ var heldByShareSQL = shareCTE + `
 		 FROM translation_jobs WHERE id = $1)
 	FROM me, r`
 
-// markResentSQL records that held job $1's message is sent again.
+// markResentSQL records that the message of queued job $1 is sent again.
 const markResentSQL = `UPDATE translation_jobs SET resent_at = NOW() WHERE id = $1 AND status = 'queued'`
 
 // resendWaiterSQL chooses one queued job that held claim $1 and was not seen

@@ -47,6 +47,12 @@ func (s *stubJobStore) FailJob(ctx context.Context, id string, epoch int64, errM
 	return true, nil
 }
 func (s *stubJobStore) DeleteJob(ctx context.Context, id string) error { return nil }
+func (s *stubJobStore) MarkResent(ctx context.Context, id string) (bool, error) {
+	return false, nil
+}
+func (s *stubJobStore) DeleteUnsentJob(ctx context.Context, id string) (bool, error) {
+	return false, nil
+}
 func (s *stubJobStore) SetErrorClass(ctx context.Context, id, class string, quota bool) error {
 	return nil
 }

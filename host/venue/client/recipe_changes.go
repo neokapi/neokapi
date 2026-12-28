@@ -85,7 +85,7 @@ func (c *Client) MarkRecipeChangeApplied(ctx context.Context, changeID string) e
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
 	}
-	resp, err := c.Do(req)
+	resp, err := c.Do(sameEffect(req))
 	if err != nil {
 		return fmt.Errorf("mark kapi.yaml change applied: %w", err)
 	}

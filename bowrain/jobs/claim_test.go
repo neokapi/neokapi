@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"context"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -90,4 +91,43 @@ func TestClaimExtractionJob_OnlyOneWins(t *testing.T) {
 	ok2, _, err := store.ClaimExtractionJob(ctx, job.ID)
 	require.NoError(t, err)
 	assert.False(t, ok2)
+}
+
+// The commit of a push can arrive twice. The first one deletes its job when
+// the queue rejects it, but only while no other commit sent the message and
+// no worker claimed the job.
+func TestDeleteUnsentJob(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before  func(ctx context.Context, store JobStore, id string) (bool, error)
+		deleted bool
+	}{
+		"not sent": {
+			before:  func(context.Context, JobStore, string) (bool, error) { return true, nil },
+			deleted: true,
+		},
+		"sent again": {before: func(ctx context.Context, store JobStore, id string) (bool, error) {
+			return store.MarkResent(ctx, id)
+		}},
+		"claimed": {before: func(ctx context.Context, store JobStore, id string) (bool, error) {
+			claimed, _, err := store.ClaimJob(ctx, id)
+			return claimed, err
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			store := newTestJobStore(t)
+			require.NoError(t, store.CreateJob(ctx, &TranslationJob{ID: "push", ProjectID: "p1", ItemName: SyncPushItemName, Status: StatusQueued}))
+			applied, err := tc.before(ctx, store, "push")
+			require.NoError(t, err)
+			require.True(t, applied)
+
+			deleted, err := store.DeleteUnsentJob(ctx, "push")
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.deleted, deleted)
+			queued, err := store.MarkResent(ctx, "push")
+			require.NoError(t, err)
+			assert.Equal(t, name == "sent again", queued, "only a queued job takes the mark")
+		})
+	}
 }

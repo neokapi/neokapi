@@ -77,6 +77,7 @@ reports the pending work, content-memory leverage, and a token estimate per loca
 }
 
 func runUp(cmd *cobra.Command, _ []string) error {
+	cmd.SetContext(RepeatRequests(cmd.Context(), cmd.ErrOrStderr()))
 	projectPath, err := cli.RequireProjectPath(cmd)
 	if err != nil {
 		return err

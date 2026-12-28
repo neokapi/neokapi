@@ -537,6 +537,7 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	if err := commands.RefuseRedactedPush(req.GetProject().GetRoot()); err != nil {
 		return nil, err
 	}
+	ctx = commands.RepeatRequests(ctx, os.Stderr)
 	var adopted string
 	if !req.GetDryRun() && !req.GetPreview() {
 		var err error
@@ -636,6 +637,7 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}
+	ctx = commands.RepeatRequests(ctx, os.Stderr)
 	if req.GetBundle() == "" && !req.GetDryRun() {
 		if _, err := d.adoptIdentity(ctx, req.GetProject().GetRoot()); err != nil {
 			return nil, err

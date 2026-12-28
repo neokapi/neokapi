@@ -181,13 +181,15 @@ func ownerUnavailable(c *echo.Context, err error) error {
 	return lookupFailed(c, codeOwnerLookupFailed, err)
 }
 
-// lookupFailed answers a 503 with code and logs the cause.
+// lookupFailed answers a 503 with code and logs the cause. The read may work a
+// moment later, so the response says when to send the request again.
 func lookupFailed(c *echo.Context, code string, err error) error {
 	if resp, ok := unavailableErr(c, err); ok {
 		return resp
 	}
 	slog.ErrorContext(c.Request().Context(), "a read the request turns on failed",
 		"code", code, "path", c.Path(), "reference", apierror.RequestID(c), "error", err)
+	c.Response().Header().Set("Retry-After", streamRetryAfter)
 	return apiErr(c, http.StatusServiceUnavailable, code)
 }
 

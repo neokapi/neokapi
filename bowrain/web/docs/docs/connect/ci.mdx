@@ -98,7 +98,14 @@ commit.
 
 ## When the server cannot be reached {#when-the-server-does-not-answer}
 
-A build does not fail because a server is down. If Bowrain cannot be reached,
+`kapi push`, `kapi pull` and `kapi up` wait for up to two minutes when the
+server is away for a moment, for example during an update:
+
+```text
+No response from the server. Trying again.
+```
+
+A pull does not fail because a server is down. If Bowrain still cannot be reached,
 a pull writes the translations of the last pull that reached it. With none
 recorded, your files keep what they had. The output shows which it wrote:
 
