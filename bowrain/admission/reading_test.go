@@ -175,7 +175,7 @@ func TestListWorkspace_ThePositionFollowsTheLogs(t *testing.T) {
 					if err != nil {
 						return err
 					}
-					read, err := listed.Read(ctx)
+					read, err := listed.Read(ctx, tx)
 					if err != nil {
 						return err
 					}
