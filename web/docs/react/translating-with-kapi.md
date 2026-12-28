@@ -49,6 +49,21 @@ provider. The other translations stay as they are, also the ones a person has ed
 | what the next run would translate | `kapi up --plan` |
 | how far each language is | `kapi status` |
 
+### One file for all languages {#one-file-for-all-languages}
+
+Without a `kapi.yaml`, `kapi translate` adds each language to the `.kbf.json` files that
+`extract` wrote. There is no `i18n/fr/` folder then:
+
+```bash
+npm run extract
+kapi translate i18n/ --target-lang fr
+kapi translate i18n/ --target-lang de
+npm run compile
+```
+
+The next `extract` keeps the translation of every text that has not changed. This needs
+`@neokapi/i18n-react` 3.0.1 or later.
+
 ## With a translator {#with-a-translator}
 
 A translator can work in the app or in a file:

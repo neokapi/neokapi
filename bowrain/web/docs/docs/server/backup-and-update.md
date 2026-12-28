@@ -112,10 +112,10 @@ version [can't use it](#running-an-older-version).
 
 5. Open `/api/v1/health` on your server, and check the version.
 
-### After 1.5.1: set the plan of your workspaces {#workspace-plan}
+### From 1.5.1 or earlier: set the plan of your workspaces {#workspace-plan}
 
-In a release after 1.5.1, only the owner of a workspace on Free can change the voice and the
-terms. The current `compose.yaml` puts every workspace on Enterprise, without limits. If you
+Since 1.6.0, only the owner of a workspace on Free can change the voice and the terms. The
+current `compose.yaml` puts every workspace on Enterprise, without limits. If you
 keep an older `compose.yaml`, a workspace is on Free after its trial. To avoid that, add
 this to the `environment` of `bowrain-server`:
 
