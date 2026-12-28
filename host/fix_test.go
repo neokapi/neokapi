@@ -380,3 +380,61 @@ func TestApplyUnifiedDiff(t *testing.T) {
 	_, ok = applyUnifiedDiff("x\ny\n", diff)
 	assert.False(t, ok, "a diff of another text does not apply")
 }
+
+// A form of a rejected word takes the matching form of the word to use, and a
+// form the rule gives no counterpart for is left for a person. The rules reach
+// kapi fix through the project's terms and through a voice file alike.
+func TestFixFiles_AFormTakesTheMatchingForm(t *testing.T) {
+	const voice = `name: Forms Voice
+terms:
+  - term: client
+    forms: [clients]
+    replacement: guest
+    replacement_forms: [guests]
+  - term: vendor
+    forms: [vendors]
+    replacement: supplier
+`
+	const (
+		guide = "Clients book online. Each client gets a mail, and clients' vendors do too.\n\nAsk your vendor.\n"
+		fixed = "Guests book online. Each guest gets a mail, and guests' vendors do too.\n\nAsk your supplier.\n"
+	)
+	check := func(t *testing.T, res *FixResult, path string) {
+		t.Helper()
+		assert.Equal(t, fixed, fixedBytes(t, path))
+		assert.Equal(t, 4, res.Fixed)
+		assert.Empty(t, res.NotFixed)
+		require.Len(t, res.NeedsRewrite, 1)
+		left := res.NeedsRewrite[0]
+		assert.Equal(t, "vendors", left.Location.Snippet)
+		assert.Nil(t, left.Fix)
+		assert.Equal(t, `Use the matching form of "supplier" instead`, left.Suggestion)
+		require.NotNil(t, res.Remaining)
+		assert.Equal(t, 1, res.Remaining.Failing)
+	}
+
+	t.Run("in a project", func(t *testing.T) {
+		f := newFixFixture(t)
+		require.NoError(t, os.WriteFile(layoutVoicePath(t, f.root), []byte(voice), 0o644))
+		readProjectContext(t, f.root)
+		require.NoError(t, os.WriteFile(f.guide, []byte(guide), 0o644))
+		res, err := f.app.FixFiles(f.command(t, nil), FixOptions{Paths: []string{f.guide}})
+		require.NoError(t, err)
+		check(t, res, f.guide)
+	})
+
+	t.Run("with a voice file", func(t *testing.T) {
+		isolateCheckExecution(t)
+		dir := t.TempDir()
+		t.Chdir(dir)
+		require.NoError(t, os.WriteFile("voice.yaml", []byte(voice), 0o644))
+		require.NoError(t, os.WriteFile("guide.md", []byte(guide), 0o644))
+		app := &App{SourceLang: "en"}
+		t.Cleanup(app.Shutdown)
+		cmd := commitCommand(t, "")
+		cmd.Flags().String("profile-file", "voice.yaml", "")
+		res, err := app.FixFiles(cmd, FixOptions{Paths: []string{"guide.md"}})
+		require.NoError(t, err)
+		check(t, res, "guide.md")
+	})
+}

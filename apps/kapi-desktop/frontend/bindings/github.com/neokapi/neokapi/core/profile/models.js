@@ -1183,7 +1183,9 @@ export class TermRule {
             /**
              * ReplacementForms are the surface forms Replacement takes in the language
              * it is written in: the Norwegian plural "varsler" for "varsel". A check
-             * that holds a text to Replacement accepts any of them as Replacement.
+             * that holds a text to Replacement accepts any of them as Replacement, and
+             * a fix of one of the rule's Forms writes the one with the same ending
+             * (ReplacementFor).
              * @member
              * @type {string[] | undefined}
              */

@@ -869,8 +869,9 @@ includes an edit in the review pane or the document view, a check finding's
 fix, and Approve and Reject as `decide`
 ([Kapi Desktop](../surfaces/kapi-desktop.md)).
 
-When a rule specifies a replacement, `kapi check` attaches to the finding the
-operation that applies it (`check.Fix`). The operation is a `replace_text` of
+When a rule gives the words to write in place of the ones found
+([Word rules](../context/voice-profiles.md#word-rules-are-terms)), `kapi check`
+attaches to the finding the operation that applies them (`check.Fix`). The operation is a `replace_text` of
 the flagged words, at the run range the checker reported, under the revision of
 the block's own edition that the check read. Sent unchanged, it lands while the
 block still contains what the check read. Once the block changes, the service

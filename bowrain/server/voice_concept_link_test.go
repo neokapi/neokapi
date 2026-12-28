@@ -117,16 +117,17 @@ func TestPromoteRuleToTerms_UsesProjectSourceLocale(t *testing.T) {
 
 // A starter pack's terms land in the terms store: a rule naming a term as a
 // forbidden term (a competitor's name, or advisory, when the rule says so), a
-// rule naming only a replacement as a preferred term.
+// rule naming only a replacement as a preferred term. Each term lands with its
+// forms, those of a replacement on the preferred term.
 func TestLandWordRules_WritesThePacksTerms(t *testing.T) {
 	srv := linkTestServer(t)
 	ctx := context.Background()
 
 	n, err := srv.landWordRules(ctx, "acme", "ws-acme", []coreprofile.TermRule{
-		{Term: "utilize", Replacement: "use"},
+		{Term: "utilize", Forms: []string{"utilizes"}, Replacement: "use", ReplacementForms: []string{"uses"}},
 		{Term: "Globex", Competitor: true},
 		{Term: "simply", Advisory: true},
-		{Replacement: "workspace"},
+		{Replacement: "workspace", ReplacementForms: []string{"workspaces"}},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 4, n)
@@ -136,6 +137,8 @@ func TestLandWordRules_WritesThePacksTerms(t *testing.T) {
 		byTerm[r.Term] = r
 	}
 	assert.Equal(t, "use", byTerm["utilize"].Replacement)
+	assert.Equal(t, []string{"utilizes"}, byTerm["utilize"].Forms)
+	assert.Equal(t, []string{"uses"}, byTerm["utilize"].ReplacementForms)
 	assert.True(t, byTerm["Globex"].Competitor)
 	assert.True(t, byTerm["simply"].Advisory)
 
@@ -145,7 +148,9 @@ func TestLandWordRules_WritesThePacksTerms(t *testing.T) {
 	require.NoError(t, err)
 	ci := terms.IndexOfTerm(concepts, "workspace", "en")
 	require.GreaterOrEqual(t, ci, 0, "a preferred form lands as a preferred term")
-	assert.Equal(t, model.TermPreferred, concepts[ci].Terms[terms.TermIndex(&concepts[ci], "workspace", "en")].Status)
+	workspace := concepts[ci].Terms[terms.TermIndex(&concepts[ci], "workspace", "en")]
+	assert.Equal(t, model.TermPreferred, workspace.Status)
+	assert.Equal(t, []string{"workspaces"}, workspace.Forms)
 
 	// Landing the same rules again changes nothing.
 	n, err = srv.landWordRules(ctx, "acme", "ws-acme", []coreprofile.TermRule{{Term: "utilize", Replacement: "use"}})

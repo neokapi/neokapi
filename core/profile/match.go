@@ -43,10 +43,14 @@ type VocabHit struct {
 	Category    Dimension
 	Fails       bool
 	Term        string
-	Replacement string
-	Note        string
-	ConceptID   string // knowledge-graph concept this rule denotes; empty for standalone profiles
-	Scope       string // where the rule applies (TermRule.Scope); empty means everywhere
+	Replacement string // the form to use, as the rule states it
+	// Write is what to write in place of the matched words: the replacement, or
+	// the form of it that fits a declared form (TermRule.ReplacementFor). Empty
+	// when the rule does not give it, and no edit is built from the hit then.
+	Write     string
+	Note      string
+	ConceptID string // knowledge-graph concept this rule denotes; empty for standalone profiles
+	Scope     string // where the rule applies (TermRule.Scope); empty means everywhere
 	// From names where the rule is held when that is not the terms store: a
 	// starter pack ("pack technical-docs"), a voice file, the workspace.
 	From  string
@@ -85,6 +89,10 @@ type TermRuleSet struct {
 	// reported everywhere a rule would be and can never fail a check. The
 	// rule's own Advisory takes effect once it is established.
 	Suggested bool
+	// OtherWords marks a set whose rules list other words to avoid under
+	// Forms, each with the one replacement, rather than the forms of one word.
+	// The rules of the context log are stated so (contextop.ObservedRule).
+	OtherWords bool
 }
 
 // matchTermRules returns every hit in text under the given rule sets. Matching
@@ -144,12 +152,17 @@ func matchTermRules(sets []TermRuleSet, text string, applies func(scope string, 
 				if spanWithinAny(h, replacementSpans) {
 					continue
 				}
+				write := rule.Replacement
+				if !set.OtherWords {
+					write = rule.ReplacementFor(text[h[0]:h[1]])
+				}
 				hits = append(hits, VocabHit{
 					Kind:        kind,
 					Category:    category,
 					Fails:       fails,
 					Term:        rule.Term,
 					Replacement: rule.Replacement,
+					Write:       write,
 					Note:        rule.Note,
 					ConceptID:   rule.ConceptID,
 					Scope:       rule.Scope,
@@ -273,14 +286,19 @@ func HitsToFindings(hits []VocabHit, text string, runs []model.Run) []VoiceFindi
 			}
 			f.Metadata["term"] = hit.Term
 		}
-		if hit.Replacement != "" {
-			f.Suggestion = fmt.Sprintf("Use %q instead", hit.Replacement)
-			// Carry the preferred term as a structured replacement so a host (the
+		switch {
+		case hit.Write != "":
+			f.Suggestion = fmt.Sprintf("Use %q instead", hit.Write)
+			// Carry what to write as a structured replacement so a host (the
 			// desktop Checks panel) can offer a one-click fix alongside the message.
 			if f.Metadata == nil {
 				f.Metadata = make(map[string]string)
 			}
-			f.Metadata["replacement"] = hit.Replacement
+			f.Metadata["replacement"] = hit.Write
+		case hit.Replacement != "":
+			// The words are a form of the term and the rule lists no form of the
+			// replacement for it, so a person or an agent writes the form.
+			f.Suggestion = fmt.Sprintf("Use the matching form of %q instead", hit.Replacement)
 		}
 		// Link the finding to the knowledge-graph concept this rule denotes, so a
 		// host can pivot from the violation to the concept story. Empty for

@@ -44,6 +44,7 @@ func SourceWordRules(concepts []termtypes.Concept, loc model.LocaleID) []profile
 				Scope:      c.TextScope(),
 			}
 			rule.Replacement = Replacement(c, t)
+			rule.ReplacementForms = formsOf(c, rule.Replacement, loc)
 			out = append(out, rule)
 		}
 	}

@@ -94,14 +94,15 @@ func (a *App) landWordRules(ctx context.Context, tb terms.Terminology, rules []c
 	touched := map[int]bool{}
 	for _, rule := range rules {
 		d := termDecision{
-			Text:        rule.Term,
-			Locale:      locale,
-			Status:      model.TermForbidden,
-			Replacement: rule.Replacement,
-			Advisory:    rule.Advisory,
-			TextScope:   rule.Scope,
-			Competitor:  rule.Competitor,
-			Forms:       rule.Forms,
+			Text:             rule.Term,
+			Locale:           locale,
+			Status:           model.TermForbidden,
+			Replacement:      rule.Replacement,
+			ReplacementForms: rule.ReplacementForms,
+			Advisory:         rule.Advisory,
+			TextScope:        rule.Scope,
+			Competitor:       rule.Competitor,
+			Forms:            rule.Forms,
 		}
 		if strings.TrimSpace(rule.Term) == "" {
 			d = termDecision{Text: rule.Replacement, Locale: locale, Status: model.TermPreferred, Forms: rule.ReplacementForms}

@@ -66,7 +66,11 @@ type Occurrence struct {
 	// nothing. A store match resolves it through the concept's preferred term
 	// in the same language before falling back to the term's note.
 	Replacement string
-	Note        string
+	// Write is what to write in place of these words: Replacement, or the form
+	// of it that fits a declared form (profile.TermRule.ReplacementFor). Empty
+	// when the declaration does not give it.
+	Write string
+	Note  string
 	// ConceptID ties the occurrence to the concept in the terms store and the
 	// graph. Empty for a rule that names none, which a standalone profile with
 	// no backing store is entitled to.
@@ -174,6 +178,7 @@ func ruleOccurrences(req LocateRequest) []Occurrence {
 			Spelled:        h.Spelled != "",
 			Term:           h.Term,
 			Replacement:    h.Replacement,
+			Write:          h.Write,
 			Note:           h.Note,
 			ConceptID:      h.ConceptID,
 			Fails:          h.Fails,
@@ -265,12 +270,14 @@ func storeOccurrences(ctx context.Context, req LocateRequest) ([]Occurrence, err
 			if err != nil {
 				return nil, err
 			}
+			rule := profile.TermRule{Term: m.Term.Text, Replacement: replacement, ReplacementForms: formsOf(concept, replacement, req.Locale)}
 			out = append(out, Occurrence{
 				Anchor:         anchor,
 				Text:           surface,
 				Spelled:        spelled,
 				Term:           m.Term.Text,
 				Replacement:    replacement,
+				Write:          rule.ReplacementFor(surface),
 				Note:           UsageNote(m.Term.Note),
 				ConceptID:      m.Concept.ID,
 				Category:       profile.DimensionVocabulary,
@@ -288,6 +295,18 @@ func storeOccurrences(ctx context.Context, req LocateRequest) ([]Occurrence, err
 		}
 	}
 	return out, nil
+}
+
+// formsOf are the forms c declares for its term text in locale's language, nil
+// when c has no such term.
+func formsOf(c termtypes.Concept, text string, locale model.LocaleID) []string {
+	langs := LookupLocales(locale)
+	for _, t := range c.Terms {
+		if strings.EqualFold(t.Text, text) && InLocales(t.Locale, langs) {
+			return NormalizeForms(t.Text, t.Forms)
+		}
+	}
+	return nil
 }
 
 // wholeConcept is the concept a match denotes with its terms and properties.
@@ -376,6 +395,7 @@ func (o Occurrence) Hit() profile.VocabHit {
 		Fails:       o.Fails,
 		Term:        o.Term,
 		Replacement: o.Replacement,
+		Write:       o.Write,
 		Note:        o.Note,
 		ConceptID:   o.ConceptID,
 		From:        o.From,

@@ -20,6 +20,9 @@ type Decision struct {
 	Locale      model.LocaleID
 	Status      model.TermStatus
 	Replacement string
+	// ReplacementForms are the other surface shapes the replacement takes. They
+	// are written on the replacement's term when it has none.
+	ReplacementForms []string
 	// Replaces names the concept the term joins: a concept id, or the text of a
 	// term that concept already declares.
 	Replaces string
@@ -156,6 +159,14 @@ func UpsertDecision(concepts []termtypes.Concept, d Decision) (out []termtypes.C
 			Status: model.TermPreferred,
 		})
 		changed = true
+	}
+	// The forms of the replacement go on its term, unless the term has forms
+	// already: those are the decided ones.
+	if forms := NormalizeForms(d.Replacement, d.ReplacementForms); len(forms) > 0 {
+		if ti := TermIndex(c, d.Replacement, d.Locale); ti >= 0 && len(c.Terms[ti].Forms) == 0 {
+			c.Terms[ti].Forms = forms
+			changed = true
+		}
 	}
 
 	if d.DoNotTranslate != nil && c.DoNotTranslate != *d.DoNotTranslate {
