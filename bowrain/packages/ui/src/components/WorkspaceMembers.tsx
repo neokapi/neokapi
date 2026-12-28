@@ -9,7 +9,7 @@ import {
   SelectContent,
   SelectTrigger,
   SelectValue,
-  Skeleton,
+  RowsShape,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useApi } from "../context/ApiContext";
@@ -90,7 +90,7 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
       {!error && (
         <Card className="overflow-hidden p-0">
           {isLoading ? (
-            <Skeleton className="m-4 h-6" />
+            <RowsShape rows={2} mark="avatar" trail rowClassName="min-h-12 px-4 py-2" />
           ) : (
             <ul className="divide-y divide-border/50">
               {members?.map((m) => (

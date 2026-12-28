@@ -24,6 +24,7 @@ import { ErrorNotice } from "../errors";
 import { RoleItem, SeatNote } from "./billing/SeatChoice";
 import { seatCost, useSeatPrice } from "./billing/seatPrice";
 import { SettingsSection } from "./SettingsSection";
+import { SettingsTableShape } from "./skeletons";
 import { UserPlus, Trash2, Copy, Clock } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
 
@@ -138,7 +139,7 @@ export function InviteManager({ workspace, sendsEmail = true, onOpenBilling }: I
 
         <Card className="p-4">
           {loading ? (
-            <div className="text-sm text-muted-foreground">Loading invites...</div>
+            <SettingsTableShape columns={4} rows={1} />
           ) : invites.length === 0 ? (
             <div className="py-2 text-center text-sm text-muted-foreground">
               No pending invitations

@@ -14,6 +14,7 @@ import {
   CircleCheck,
   Loader2,
   type ClaimProjectResponse,
+  CenteredCardShape,
 } from "@neokapi/ui";
 
 interface ClaimPageProps {
@@ -88,7 +89,7 @@ export function ClaimPage({ token, onClaimed }: ClaimPageProps) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center p-4">
         <p className="mb-6 text-sm font-medium text-muted-foreground">Bowrain</p>
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <CenteredCardShape />
       </div>
     );
   }

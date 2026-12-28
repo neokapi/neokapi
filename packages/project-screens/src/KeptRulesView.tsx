@@ -4,17 +4,12 @@
 // rows is split under a heading per kind.
 
 import { t } from "@neokapi/i18n-react/runtime";
-import {
-  EmptyState,
-  ErrorNotice,
-  LoadingSpinner,
-  SectionHeading,
-  When,
-} from "@neokapi/ui-primitives";
+import { EmptyState, ErrorNotice, SectionHeading, When } from "@neokapi/ui-primitives";
 import { RecordedBy } from "./RecordedBy";
 import { shown } from "@neokapi/kapi-format";
 import { KindMark, kindWord } from "./RulesHere";
 import type { ContextActor, KeptRule } from "./types";
+import { KeptRulesShape } from "./shapes";
 
 /** A list holding more rules than this is split under a heading per kind. */
 export const GROUP_ABOVE = 12;
@@ -61,7 +56,7 @@ export function KeptRulesView({ rules, error, nameOf }: KeptRulesViewProps) {
       {error ? (
         <ErrorNotice error={error} title={t("The kept rules could not be read")} />
       ) : !rules ? (
-        <LoadingSpinner />
+        <KeptRulesShape />
       ) : rules.length === 0 ? (
         <EmptyState title={t("No rule kept yet.")} />
       ) : rules.length > GROUP_ABOVE ? (

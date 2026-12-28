@@ -1,4 +1,4 @@
-import { Badge, Button, cn } from "@neokapi/ui-primitives";
+import { Badge, Button, cn, LinesShape } from "@neokapi/ui-primitives";
 import { ArrowRight, Plus, BookOpen } from "lucide-react";
 import { BlockTermMatch } from "../../types/api";
 import type { VisualEditorMode } from "./visual-editor-types";
@@ -53,11 +53,7 @@ export function TermSidebar({
       </div>
 
       {/* Loading state */}
-      {loading && (
-        <div className="flex items-center justify-center py-6">
-          <div className="h-4 w-4 rounded-full border-2 border-muted-foreground/30 border-t-primary animate-spin" />
-        </div>
-      )}
+      {loading && <LinesShape lines={4} />}
 
       {/* Empty state */}
       {!loading && termMatches.length === 0 && (

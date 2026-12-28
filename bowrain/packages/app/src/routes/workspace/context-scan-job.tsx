@@ -3,7 +3,7 @@ import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router"
 import {
   ContextScanProgress,
   ContextScanReview,
-  DashboardSkeleton,
+  FormSkeleton,
   PageHeader,
   useApi,
   useContextScanJob,
@@ -70,7 +70,7 @@ export function ContextScanJobRoute() {
   );
 
   if (isLoading || !job) {
-    return <DashboardSkeleton />;
+    return <FormSkeleton />;
   }
 
   if (job.status === "completed" && job.draft) {

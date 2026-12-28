@@ -24,6 +24,7 @@ import {
   beginElevation,
 } from "./webauthn";
 import { usePlatform } from "../platform";
+import { RowsShape } from "@neokapi/ui-primitives";
 
 /**
  * SecurityCard — self-service passkey (WebAuthn) management.
@@ -225,9 +226,7 @@ export function SecurityCard() {
             </AlertDescription>
           </Alert>
         ) : passkeysLoading ? (
-          <div className="text-muted-foreground flex items-center gap-2 text-sm">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading passkeys…
-          </div>
+          <RowsShape rows={1} mark="icon" second trail rowClassName="rounded-md border p-3" />
         ) : passkeys.length === 0 ? (
           <div className="text-muted-foreground text-sm">
             No passkeys yet. Add one to sign in without a password.

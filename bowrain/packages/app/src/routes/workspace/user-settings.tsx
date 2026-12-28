@@ -34,6 +34,7 @@ import { SecurityCard } from "../../auth/SecurityCard";
 import { GitHubAccountCard } from "../../auth/GitHubAccountCard";
 import { usePlatform } from "../../platform";
 import { UsageDataCard } from "../../usage-data";
+import { FieldsShape } from "@neokapi/ui-primitives";
 
 /** The licenses a desktop app holds. The web app has none of its own to show. */
 function LicensesCard() {
@@ -200,7 +201,7 @@ function WorkspaceNotifications({ workspace, many }: { workspace: Workspace; man
           {digest ? (
             <NotificationSettings settings={digest} onChange={changeDigest} saving={savingDigest} />
           ) : (
-            <div className="text-sm text-muted-foreground">Loading notification settings…</div>
+            <FieldsShape rows={2} />
           )}
         </>
       )}

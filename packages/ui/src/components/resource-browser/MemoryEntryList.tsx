@@ -4,6 +4,7 @@ import type { MemoryEntryDTO, MemoryPointDTO } from "./types";
 import { Pagination } from "./Pagination";
 import { MemoryGroupedEntry } from "./MemoryGroupedEntry";
 import { ItemCard } from "../ui/item-card";
+import { LinesShape, LoadingFrame } from "../LoadingShapes";
 import { withHint, PAGE_SIZE } from "./memory-browser-helpers";
 
 interface MemoryEntryListProps {
@@ -55,14 +56,13 @@ export function MemoryEntryList({
     <>
       {/* Loading skeleton */}
       {loading && !initialLoadDone && (
-        <div className="flex flex-col gap-2">
+        <LoadingFrame className="flex flex-col gap-2">
           {[0, 1, 2].map((i) => (
-            <ItemCard key={i} className="animate-pulse p-3">
-              <div className="mb-2 h-3 w-3/4 rounded bg-muted" />
-              <div className="h-3 w-2/3 rounded bg-muted" />
+            <ItemCard key={i} className="p-3">
+              <LinesShape lines={2} />
             </ItemCard>
           ))}
-        </div>
+        </LoadingFrame>
       )}
 
       {/* Empty state */}

@@ -5,7 +5,7 @@
 // of the product.
 
 import type { ReactNode } from "react";
-import { Badge, Skeleton, cn } from "@neokapi/ui-primitives";
+import { Badge, LoadingFrame, RowsShape, cn } from "@neokapi/ui-primitives";
 import { ErrorHint } from "@neokapi/concept-ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Info, Link2, TriangleAlert } from "lucide-react";
@@ -132,11 +132,9 @@ export function AddressChip({ address, className }: { address: string; className
 /** The placeholder a pane shows while its answer is in flight. */
 export function PaneSkeleton({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="space-y-2" data-testid="pane-loading">
-      {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className="h-8 w-full" />
-      ))}
-    </div>
+    <LoadingFrame data-testid="pane-loading">
+      <RowsShape rows={rows} second />
+    </LoadingFrame>
   );
 }
 

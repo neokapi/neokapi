@@ -13,12 +13,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Button, ErrorNotice, useApi, useCallerPermissions, useLocales } from "@neokapi/ui";
 import {
-  LoadingSpinner,
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
+  LinesShape,
 } from "@neokapi/ui-primitives";
 import { invalidateProjectQueries, invalidateReviewLanguages } from "../../queries";
 import { followJob, JobFailed, useFollowing } from "./follow-job";
@@ -699,7 +699,7 @@ export function ReviewPlanPanel({ ws, projectId, stream }: ReviewPlanPanelProps)
   if (!api.getReviewPlan) return null;
   return (
     <>
-      {plan.isPending && <LoadingSpinner />}
+      {plan.isPending && <LinesShape lines={4} />}
       {plan.error && (
         <ErrorNotice
           error={plan.error}

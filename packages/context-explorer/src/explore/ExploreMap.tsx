@@ -33,6 +33,7 @@ import type {
 } from "../types";
 import { LENSES } from "../types";
 import { NoteStrip, PaneError, PaneSkeleton } from "../atoms";
+import { MapShape } from "../shapes";
 import { FocusTrail } from "./FocusTrail";
 import { axisLabel, sliceValueLabel } from "./labels";
 import { MapLegend, ProjectMap } from "./ProjectMap";
@@ -93,7 +94,7 @@ function PointMap({ source, project, point, onZoom, onOpen, className }: Explore
       : [{ ref: { kind: "point" as const, id: zoom }, label: zoom || t("Project default") }];
 
   return (
-    <div className={cn("flex flex-col gap-3", className)} data-testid="explore-map">
+    <div className={cn("@container flex flex-col gap-3", className)} data-testid="explore-map">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <FocusTrail
           project={project}
@@ -108,7 +109,7 @@ function PointMap({ source, project, point, onZoom, onOpen, className }: Explore
         )}
       </div>
       {map.loading ? (
-        <PaneSkeleton rows={5} />
+        <MapShape />
       ) : map.error ? (
         <PaneError error={map.error} />
       ) : map.data ? (
@@ -250,7 +251,7 @@ function SlicedMap({
   const viewProps = { tiles: data?.tiles ?? [], axis, onOpen: tap };
 
   return (
-    <div className={cn("flex flex-col gap-3", className)} data-testid="explore-map">
+    <div className={cn("@container flex flex-col gap-3", className)} data-testid="explore-map">
       <SliceTrail
         project={project}
         where={state.where}
@@ -302,7 +303,7 @@ function SlicedMap({
       ) : answer.error ? (
         <PaneError error={answer.error} />
       ) : !data || state.groupBy === undefined ? (
-        <PaneSkeleton rows={5} />
+        <MapShape />
       ) : (
         <div
           className={cn("flex flex-col gap-3", !current && "opacity-60")}

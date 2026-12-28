@@ -71,7 +71,7 @@ export function PageHeader({
             <h1 className="text-xl font-semibold">{title}</h1>
             {help && <HelpButton topic={help} />}
           </div>
-          {subtitle && <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>}
+          {subtitle && <div className="mt-0.5 text-xs text-muted-foreground">{subtitle}</div>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

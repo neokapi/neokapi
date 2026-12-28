@@ -10,7 +10,6 @@ import {
   EmptyState,
   SectionHeading,
   SimpleTooltip,
-  Skeleton,
   When,
   cn,
 } from "@neokapi/ui-primitives";
@@ -18,6 +17,7 @@ import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Folder } from "../../com
 import type { VoiceRollupEntry, VoiceTrend } from "../../voice/types";
 import { useVoiceProfiles, useVoiceRollup } from "../../hooks/useVoiceApi";
 import { DEFAULT_MIN_SCORE, barForProfile, scoreTextClass } from "../../voice/complianceBar";
+import { ComplianceProjectsShape } from "../../components/skeletons";
 
 export interface RollupMatrixProps {
   /** Opens a project's own page. Rows carry no button when omitted. */
@@ -43,7 +43,7 @@ export function RollupMatrix({ onOpenProject }: RollupMatrixProps) {
         <SectionHeading>Projects</SectionHeading>
       </div>
       {isLoading ? (
-        <Skeleton className="mt-2 h-32 w-full" />
+        <ComplianceProjectsShape />
       ) : rows.length === 0 ? (
         <EmptyState
           className="mt-2"

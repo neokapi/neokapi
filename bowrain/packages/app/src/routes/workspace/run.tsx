@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ConvergenceRunView,
   ErrorNotice,
-  TablePageSkeleton,
+  RunSkeleton,
   useApi,
   useCallerPermissions,
   type ConvergenceRun,
@@ -248,7 +248,7 @@ export function RunRoute() {
       </PageContainer>
     );
   }
-  if (!run) return <TablePageSkeleton />;
+  if (!run) return <RunSkeleton />;
 
   const may = (permission: "translate" | "manage_project") => !!permissions && can(permission);
   const cause = startedBy(run.trigger);

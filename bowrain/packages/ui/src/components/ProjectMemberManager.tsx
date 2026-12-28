@@ -26,6 +26,7 @@ import { memberLabel } from "../hooks/useMembersApi";
 import { RoleItem, SeatNote } from "./billing/SeatChoice";
 import { editorSeatsKey, makesEditor, seatCost, useSeatPrice } from "./billing/seatPrice";
 import { SettingsSection } from "./SettingsSection";
+import { SettingsTableShape } from "./skeletons";
 import { Users, UserPlus, Trash2, Pencil } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
 
@@ -208,7 +209,7 @@ export function ProjectMemberManager({
       <SettingsSection
         title={t("Members")}
         icon={<Users size={14} />}
-        count={members.length}
+        count={loading ? undefined : members.length}
         data-testid="project-member-manager"
         action={
           <Button size="sm" onClick={handleOpenAdd} data-testid="project-member-add-btn">
@@ -223,7 +224,7 @@ export function ProjectMemberManager({
 
         <Card className="p-4">
           {loading ? (
-            <div className="text-sm text-muted-foreground">Loading members...</div>
+            <SettingsTableShape columns={5} rows={2} />
           ) : members.length === 0 ? (
             <div className="py-8 text-center text-sm text-muted-foreground">No project members</div>
           ) : (

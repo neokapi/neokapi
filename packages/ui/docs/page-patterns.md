@@ -158,6 +158,23 @@ In the phone app, `QueryState` takes the shape as a required argument
 (`bowrain/mobile/src/components/Skeleton.tsx`), and a test fails when a screen
 draws a spinner of its own.
 
+In the web app and Kapi Desktop, the shapes are in
+`packages/ui/src/components/LoadingShapes.tsx`: rows, a table, a list with a
+detail pane, a document, fields, lines of text and the title row of a page. The
+Storybook shows them under **Patterns/Loading**.
+
+- **One picture for the page and its content.** A route draws the skeleton of
+  its page while the code of the page loads
+  (`bowrain/packages/ui/src/components/skeletons.tsx`). The page then draws the
+  same shape in the place of its content. Export the shape of the content, and
+  use it in both.
+- **Put what the page has without the content outside the shape.** The title,
+  the search and the buttons are there as soon as the code of the page is.
+- **An empty state is for content that was read.** While the content is on its
+  way, a page does not show "No terms" or a count of 0.
+- `LoadingFrame` has the label for a screen reader. A frame inside another
+  frame adds no second label, so shapes can be put together.
+
 ## Hierarchy
 
 - A page has one title, through `PageHeader`. Groups inside it take

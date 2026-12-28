@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
+import { LinesShape } from "../LoadingShapes";
 
 /**
  * The files a desktop build puts in its bundle: the license of the app with
@@ -50,7 +51,7 @@ function LicenseTexts() {
     return () => reading.abort();
   }, []);
 
-  if (!texts) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!texts) return <LinesShape lines={6} />;
   if (texts.length === 0) {
     return <p className="text-sm">This build of the app does not contain the license texts.</p>;
   }

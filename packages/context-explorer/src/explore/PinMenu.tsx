@@ -12,6 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   cn,
+  LinesShape,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Pin } from "lucide-react";
@@ -94,7 +95,7 @@ export function PinMenu({
       <PopoverContent align="end" className="w-64">
         <p className="text-xs font-medium text-muted-foreground">{t("Pin to a collection")}</p>
         {collections === undefined ? (
-          <p className="text-xs text-muted-foreground">{t("Loading collections…")}</p>
+          <LinesShape lines={2} />
         ) : collections.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t("No collections yet.")}</p>
         ) : (

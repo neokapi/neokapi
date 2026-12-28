@@ -5,6 +5,7 @@ import { useApi } from "../context/ApiContext";
 import type { AutomationHistoryEntry } from "../types/api";
 import { Loader2 } from "./icons";
 import { ruleLabel } from "./ruleLabel";
+import { RowCardsShape } from "./skeletons";
 
 /** Executions per request; the server pages on an opaque (started_at, id) cursor. */
 const PAGE_SIZE = 25;
@@ -55,7 +56,7 @@ export function AutomationHistory({ workspaceSlug, projectId, ruleNames }: Autom
   });
 
   if (isLoading) {
-    return <div className="py-8 text-center text-sm text-muted-foreground">Loading history...</div>;
+    return <RowCardsShape />;
   }
 
   if (error) {

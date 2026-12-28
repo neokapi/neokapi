@@ -53,6 +53,7 @@ import type {
   ConnectorSyncStatus,
   PullRequestCommentMode,
 } from "../types/api";
+import { ConnectionsShape, RowCardsShape } from "./skeletons";
 
 // ---------------------------------------------------------------------------
 // Connector type catalog
@@ -341,9 +342,8 @@ export function ConnectorsPanel({
       )}
 
       {isLoading ? (
-        <div className="mt-4 flex flex-col gap-3">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
+        <div className="mt-4">
+          <ConnectionsShape />
         </div>
       ) : list.length === 0 ? (
         <EmptyState onAdd={() => setAddOpen(true)} docsBaseUrl={docsBaseUrl} />
@@ -786,11 +786,7 @@ function ContentBrowserSheet({
 
         <div className="mt-4 flex-1 overflow-y-auto">
           {isLoading ? (
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-14 w-full" />
-              <Skeleton className="h-14 w-full" />
-              <Skeleton className="h-14 w-full" />
-            </div>
+            <RowCardsShape rows={5} />
           ) : error ? (
             <Card className="border-destructive/40 bg-destructive/10 text-destructive flex items-start gap-2 p-3 text-sm">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />

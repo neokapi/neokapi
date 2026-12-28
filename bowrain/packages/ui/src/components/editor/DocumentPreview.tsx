@@ -28,7 +28,7 @@ import {
   pseudoWrap,
 } from "@neokapi/editor";
 import { blocksToContentTree } from "../../preview/toContentTree";
-import { cn } from "@neokapi/ui-primitives";
+import { cn, DocumentShape } from "@neokapi/ui-primitives";
 import { Languages } from "../icons";
 
 /** How many blocks one page of the preview's document fetch carries. */
@@ -538,11 +538,8 @@ export function DocumentPreview({
 
   if (loading) {
     return (
-      <div
-        className="flex items-center justify-center h-full text-[var(--text-secondary)] text-sm"
-        data-testid="preview-loading"
-      >
-        Loading preview...
+      <div data-testid="preview-loading">
+        <DocumentShape className="p-6" />
       </div>
     );
   }

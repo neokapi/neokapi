@@ -1,4 +1,4 @@
-import { Button, cn } from "@neokapi/ui-primitives";
+import { Button, cn, LinesShape } from "@neokapi/ui-primitives";
 import type { MemoryMatchInfo, BlockTermMatch, EntityInfo } from "../../types/api";
 import { ArrowRight } from "../icons";
 import { entityLabel, memoryScoreClass, termStatusClass } from "@neokapi/editor";
@@ -48,7 +48,7 @@ export function ContextPanel({
 
   return (
     <div className={cn("overflow-auto p-3", className)} data-testid="context-panel">
-      {loading && <div className="text-center py-3 text-xs text-muted-foreground">Loading...</div>}
+      {loading && <LinesShape lines={4} className="pb-3" />}
 
       {/* Memory Matches */}
       {showMemory && (

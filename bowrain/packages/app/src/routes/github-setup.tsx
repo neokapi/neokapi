@@ -23,12 +23,14 @@ import {
   type RepoDetection,
   type Workspace,
   PageContainer,
+  RowCardsShape,
 } from "@neokapi/ui";
 import { projectsQueryOptions, workspacesQueryOptions } from "../queries";
 import { importPhaseFromStatus } from "./import-phase";
 import { inProject } from "./project-scope";
 import { coerceInstallationId } from "./installation-id";
 import { GITHUB_LINK_STATE_PREFIX, GitHubAccountLinkReturn } from "./github-account-link";
+import { LinesShape } from "@neokapi/ui-primitives";
 
 /**
  * GitHub App post-install landing: GitHub redirects here (the app's Setup URL)
@@ -141,14 +143,6 @@ function Shell({ children }: { children: React.ReactNode }) {
         {children}
       </Card>
     </PageContainer>
-  );
-}
-
-function Spinner() {
-  return (
-    <div className="flex justify-center py-8">
-      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-    </div>
   );
 }
 
@@ -504,7 +498,7 @@ function InstallationSetup() {
   if (checkingAuth) {
     return (
       <Shell>
-        <Spinner />
+        <LinesShape lines={2} />
       </Shell>
     );
   }
@@ -533,7 +527,7 @@ function InstallationSetup() {
   if (workspaces.isLoading) {
     return (
       <Shell>
-        <Spinner />
+        <LinesShape lines={2} />
       </Shell>
     );
   }
@@ -604,7 +598,7 @@ function InstallationSetup() {
           disabled={false}
         />
         {signIn.data && <SignInOutcome result={signIn.data} workspace={activeSlug} />}
-        {signIn.isLoading ? <Spinner /> : signInCard}
+        {signIn.isLoading ? <RowCardsShape rows={1} /> : signInCard}
       </Shell>
     );
   }
@@ -622,7 +616,7 @@ function InstallationSetup() {
         disabled={importingRepo !== null}
       />
 
-      {(repos.isLoading || signIn.isLoading) && <Spinner />}
+      {(repos.isLoading || signIn.isLoading) && <RowCardsShape />}
       {signIn.data && <SignInOutcome result={signIn.data} workspace={activeSlug} />}
 
       {/* The installation is not this workspace's: it was installed outside

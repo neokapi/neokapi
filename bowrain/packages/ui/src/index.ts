@@ -384,15 +384,38 @@ export type { StreamEditDialogProps } from "./components/StreamEditDialog";
 export { StreamMergeDialog } from "./components/StreamMergeDialog";
 export type { StreamMergeDialogProps } from "./components/StreamMergeDialog";
 
-// Skeletons
+// What a page, and a part of a page, shows while it loads for the first time
 export {
-  DashboardSkeleton,
-  HomeSkeleton,
+  AppliesSkeleton,
+  ArchivedProjectsSkeleton,
+  AuditLogSkeleton,
+  AutomationsSkeleton,
+  BrowserSkeleton,
+  ComplianceSkeleton,
+  ConnectionsSkeleton,
+  DocumentSkeleton,
+  DocumentsSkeleton,
   EditorSkeleton,
-  TablePageSkeleton,
-  VoiceProfilesSkeleton,
-  SettingsSkeleton,
   ExplorerSkeleton,
+  FeedEntrySkeleton,
+  FormSkeleton,
+  HomeSkeleton,
+  PinnedSkeleton,
+  PlaceSkeleton,
+  ProjectDocumentsSkeleton,
+  ProjectExplorerSkeleton,
+  ProjectPeopleSkeleton,
+  ReviewSkeleton,
+  RulesSkeleton,
+  RunSkeleton,
+  SettingsListSkeleton,
+  SettingsSkeleton,
+  SettingsTableSkeleton,
+  VoiceProfileSkeleton,
+  VoiceProfilesSkeleton,
+  CenteredCardShape,
+  RowCardsShape,
+  StandingShape,
 } from "./components/skeletons";
 
 // Editor components: the read-only block views are in @neokapi/editor.

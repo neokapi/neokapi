@@ -36,6 +36,18 @@ export type {
 export type { OverviewPort, ProjectScreensPort, ScreenNavigation, ScreenTarget } from "./port";
 export { opens } from "./port";
 
+export {
+  DecideShape,
+  DocumentChecksShape,
+  DocumentsTableShape,
+  KeptRulesShape,
+  NeedsYouShape,
+  OverviewShape,
+  ReviewFiltersShape,
+  ReviewQueueShape,
+  ReviewShape,
+} from "./shapes";
+
 export { ConflictLine, ConflictQuestion, RuleLine, RuleSentence, themeLabel } from "./DigestRule";
 export { RecordedBy, RecordedMark, memberName, toolName, unnamedMember } from "./RecordedBy";
 

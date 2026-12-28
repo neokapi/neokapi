@@ -21,9 +21,9 @@ import {
   ListDetailEmpty,
   ListDetailPane,
   ListDetailToolbar,
-  LoadingSpinner,
   LocaleLabel,
   When,
+  DetailShape,
 } from "@neokapi/ui-primitives";
 import { Check, Globe, Pencil, Plus } from "../../components/icons";
 import { ErrorNotice } from "../../errors";
@@ -115,11 +115,7 @@ export function ConceptDetail({
 
   if (!concept) {
     if (full.isLoading) {
-      return (
-        <div className="p-6">
-          <LoadingSpinner />
-        </div>
-      );
+      return <DetailShape />;
     }
     if (full.error && !isNotFound(full.error)) {
       return (

@@ -18,7 +18,7 @@ import {
   type PassageAddress,
   type ProjectInfo,
 } from "@neokapi/ui";
-import { ListDetailPane, LoadingSpinner } from "@neokapi/ui-primitives";
+import { ListDetailPane, DetailShape } from "@neokapi/ui-primitives";
 import type { PassageRead } from "@neokapi/ui-primitives/passage";
 import { QuestionScreen, type QueueEntry } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -168,11 +168,7 @@ function InProject({ entry, scope, waits: _waits, picked: _picked, ws, ...pane }
     );
   }
   if (!project) {
-    return (
-      <ListDetailPane>
-        <LoadingSpinner />
-      </ListDetailPane>
-    );
+    return <DetailShape />;
   }
   return (
     <StreamProvider key={stream} initialStream={stream}>

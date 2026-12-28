@@ -36,7 +36,13 @@ import type {
   SliceState,
   TextLink,
 } from "@neokapi/context-explorer";
-import { Button, EmptyState, ToggleGroup, ToggleGroupItem } from "@neokapi/ui-primitives";
+import {
+  Button,
+  EmptyState,
+  ToggleGroup,
+  ToggleGroupItem,
+  LinesShape,
+} from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Activity, Focus, Map as MapIcon, Pin } from "lucide-react";
 import { useApi } from "../context/ApiContext";
@@ -332,7 +338,7 @@ function ChooseProject({
   loading: boolean;
   onChoose: (id: string) => void;
 }) {
-  if (loading) return null;
+  if (loading) return <LinesShape lines={2} className="mx-auto w-full max-w-xl" />;
   return (
     <div className="mx-auto w-full max-w-xl">
       <EmptyState

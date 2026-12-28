@@ -541,14 +541,14 @@ describe("TermSidebar", () => {
     expect(screen.getByText("2")).toBeInTheDocument();
   });
 
-  it("shows loading spinner when loading", async () => {
-    const { container } = await renderComponent({
+  it("shows the shape of its terms while they load", async () => {
+    await renderComponent({
       termMatches: [],
       onInsertTerm: vi.fn(),
       loading: true,
     });
-    const spinner = container.querySelector(".animate-spin");
-    expect(spinner).not.toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading");
+    expect(screen.queryByText("No terminology matches")).toBeNull();
   });
 
   it("shows 'No target term defined' for matches without target terms", async () => {

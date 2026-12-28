@@ -28,6 +28,7 @@ import {
   type QueueFilter,
   type QueueKind,
 } from "./queue";
+import { NeedsYouShape } from "./shapes";
 
 /** Work that stands still until the reader does something. */
 export interface PausedWork {
@@ -188,7 +189,7 @@ export function NeedsYou({
         {error ? (
           <ErrorNotice error={error} title={t("What waits for you could not be read")} />
         ) : (
-          <LoadingSpinner />
+          <NeedsYouShape />
         )}
       </section>
     );

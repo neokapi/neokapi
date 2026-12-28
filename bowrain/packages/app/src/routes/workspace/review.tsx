@@ -21,13 +21,12 @@ import {
 import {
   Button,
   ListDetailEmpty,
-  ListDetailPane,
-  LoadingSpinner,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  DetailShape,
 } from "@neokapi/ui-primitives";
 import {
   QUEUE_KINDS,
@@ -399,15 +398,7 @@ export function ReviewRoute() {
               waits={!!listed || open !== addressed}
               onAnswered={(answer) => answered(open, answer)}
               onOpenChange={openChange}
-              gone={
-                mayBeAhead ? (
-                  <ListDetailPane>
-                    <LoadingSpinner />
-                  </ListDetailPane>
-                ) : (
-                  gone
-                )
-              }
+              gone={mayBeAhead ? <DetailShape /> : gone}
             />
           )
         }

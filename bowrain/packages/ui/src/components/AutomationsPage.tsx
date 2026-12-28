@@ -6,6 +6,7 @@ import type { AutomationRule, AutomationCondition, AutomationAction } from "../t
 import { AutomationRuleEditor } from "./AutomationRuleEditor";
 import { AutomationHistory } from "./AutomationHistory";
 import { t } from "@neokapi/i18n-react/runtime";
+import { RowCardsShape } from "./skeletons";
 
 // ---------------------------------------------------------------------------
 // Component
@@ -144,9 +145,7 @@ export function AutomationsPage({ workspaceSlug, projectId }: AutomationsPagePro
           </Button>
         </div>
 
-        {isLoading && (
-          <div className="py-8 text-center text-sm text-muted-foreground">Loading rules...</div>
-        )}
+        {isLoading && <RowCardsShape />}
 
         {error && (
           <div className="py-8 text-center text-sm text-destructive">

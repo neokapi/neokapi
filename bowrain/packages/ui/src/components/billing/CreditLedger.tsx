@@ -1,6 +1,6 @@
 import type { CreditLedgerEntry } from "../../types/api";
 import { t } from "@neokapi/i18n-react/runtime";
-import { Button, cn } from "@neokapi/ui-primitives";
+import { Button, cn, RowsShape } from "@neokapi/ui-primitives";
 import { isUnlimited } from "./format";
 
 /** The chip value that clears the operation filter. */
@@ -156,9 +156,15 @@ export function CreditLedger({
             ))}
             {entries.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-6 text-center text-sm text-muted-foreground">
-                  {loading ? "Loading transactions…" : "No transactions found"}
-                </td>
+                {loading ? (
+                  <td colSpan={5}>
+                    <RowsShape rows={4} trail />
+                  </td>
+                ) : (
+                  <td colSpan={5} className="py-6 text-center text-sm text-muted-foreground">
+                    No transactions found
+                  </td>
+                )}
               </tr>
             )}
           </tbody>

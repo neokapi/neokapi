@@ -12,19 +12,13 @@ import {
   type FeedLedShow,
   type FeedLedText,
 } from "@neokapi/bowrain-client";
-import {
-  Button,
-  CountToggle,
-  EmptyState,
-  LoadingSpinner,
-  PageHeader,
-  cn,
-} from "@neokapi/ui-primitives";
+import { Button, CountToggle, EmptyState, PageHeader, cn } from "@neokapi/ui-primitives";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { FeedCard, type FeedLinkProps } from "./FeedCard";
 import { FeedText } from "./FeedText";
 import { languageName } from "./labels";
+import { FeedTextsShape } from "../components/skeletons";
 
 const PAGE = 50;
 
@@ -90,7 +84,7 @@ export function FeedLedToView({
   if (error) {
     body = <ErrorNotice error={error} title={t("These texts could not be read")} />;
   } else if (isPending) {
-    body = <LoadingSpinner />;
+    body = <FeedTextsShape />;
   } else if (items.length === 0) {
     body = <EmptyState title={t("No texts")} />;
   } else {

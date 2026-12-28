@@ -27,18 +27,19 @@ import {
   Button,
   EmptyState,
   Input,
-  LoadingSpinner,
   PageHeader,
   ToggleGroup,
   ToggleGroupItem,
   cn,
   uiLocaleTag,
+  LinesShape,
 } from "@neokapi/ui-primitives";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { PinButton } from "../context-explorer/PinButton";
 import { FeedCard } from "./FeedCard";
 import { FeedText } from "./FeedText";
+import { FeedTextsShape } from "../components/skeletons";
 
 /** Items per page. */
 const PAGE = 50;
@@ -100,7 +101,7 @@ function MoreLikeThis({
     enabled: !!api.getContextSimilar,
     staleTime: 60_000,
   });
-  if (similar.isLoading) return <LoadingSpinner className="my-2" />;
+  if (similar.isLoading) return <LinesShape lines={2} className="my-2 border-l pl-2" />;
   if (similar.error) {
     return <p className="px-2 py-1 text-[11px] text-destructive">{similar.error.message}</p>;
   }
@@ -285,7 +286,7 @@ export function FeedTouchedView({
       />
     );
   } else if (touched.isLoading) {
-    body = <LoadingSpinner />;
+    body = <FeedTextsShape />;
   } else if (items.length === 0) {
     body = (
       <EmptyState

@@ -17,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
   cn,
+  LinesShape,
 } from "@neokapi/ui-primitives";
 import { useResource } from "@neokapi/concept-ui";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -93,7 +94,7 @@ function DimensionSelect({ dimension }: { dimension: Dimension }) {
         data-slot="scope-locale"
         value={value ?? ""}
         onChange={(next) => setDimension(dimension, next || undefined)}
-        clearLabel={loading ? t("Loading…") : t("Any language")}
+        clearLabel={t("Any language")}
         locales={options.map((option) => ({
           code: option.value,
           displayName: option.label ?? resolveLocaleName(option.value),
@@ -116,7 +117,8 @@ function DimensionSelect({ dimension }: { dimension: Dimension }) {
         <SelectValue placeholder={dimensionLabel(dimension)} />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={ANY}>{loading ? t("Loading…") : ANY_LABEL[dimension]()}</SelectItem>
+        <SelectItem value={ANY}>{ANY_LABEL[dimension]()}</SelectItem>
+        {loading && <LinesShape lines={2} className="px-2 py-1" />}
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>
             {option.label ?? option.value}

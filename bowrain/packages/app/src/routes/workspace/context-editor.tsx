@@ -17,6 +17,7 @@ import {
   VoiceIsSuggested,
   whoDecidesVoices,
   Button,
+  VoiceProfileSkeleton,
 } from "@neokapi/ui";
 import type { CreateVoiceProfileRequest, StarterPackMeta, VoiceProfile } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
@@ -128,11 +129,7 @@ export function ContextEditorRoute() {
   }, []);
 
   if (!isNew && !profile) {
-    return (
-      <div className="flex items-center justify-center h-64 text-sm text-muted-foreground">
-        Loading profile...
-      </div>
-    );
+    return <VoiceProfileSkeleton />;
   }
 
   const wizardProfile = isNew ? undefined : (profile ?? undefined);

@@ -12,6 +12,7 @@ import {
   type ModelSweepMeasurement,
 } from "@neokapi/ui";
 import { modelRecommendationsQueryOptions } from "../../queries";
+import { TableShape } from "@neokapi/ui-primitives";
 
 /**
  * Model quality — measured steerability. Bowrain periodically translates a
@@ -57,7 +58,7 @@ export function ModelQualityCard({ ws, projectId }: { ws: string; projectId: str
       </CardHeader>
       <CardContent className="space-y-4">
         {isPending ? (
-          <p className="text-sm text-muted-foreground">Loading measurements…</p>
+          <TableShape columns={4} rows={3} />
         ) : locales.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             No measurements yet. Refresh to run the first sweep across this project's target
