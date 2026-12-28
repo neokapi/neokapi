@@ -2,7 +2,7 @@ id: 09-toolbox-find-replace
 title: Rename a product in every file
 subtitle: ""
 kind: use-case
-publishAs: toolbox-explainer
+publishAs: kapi-rename-product
 # Two commands over three files: find, and change. Both run for real.
 terminal: shell
 brand: kapi

@@ -47,8 +47,8 @@ in env.
 | Asset family | Embedded on | Produced by | Lands in |
 |---|---|---|---|
 | kapi walkthrough scenes (`web/walkthroughs/<id>.scene.yaml`) | `web/docs/walkthroughs/<id>.mdx` | `scripts/walkthrough-gen/gen.ts` emits the VHS tape and the playground embed from the scene spec; `vhs` records the tape in `web/scenes/<id>/` | `web/static/video/kapi/` |
-| kapi shell recordings (`kapi-checks-guardrail`, `toolbox-explainer`, `kapi-pseudo-translate`) | checks / toolbox pages | harness demos `05`, `09` and `kapi-pseudo-translate` (scripted shell) | `web/static/video/kapi/` |
-| Kapi Desktop clips (`kapi-desktop-*`) | no page | harness desktop demos `kapi-desktop-{context,projects,config,review}` | `web/static/video/kapi/` |
+| kapi shell recordings (`kapi-first-project`, `kapi-send-to-translator`, `kapi-rename-product`, `kapi-check-translation`, `kapi-pseudo-translate`) | `kapi/get-started/first-project.mdx`, `kapi/bilingual-workflow.mdx`, `toolbox/overview.mdx`, `framework/checks/rule-checks.md`, `kapi/recipes/pseudo-translate.mdx` | harness demos `kapi-cli-first-project`, `kapi-bilingual-workflow`, `09-toolbox-find-replace`, `05-ai-checks-guardrail`, `kapi-pseudo-translate` (scripted shell) | `web/static/video/kapi/` |
+| Kapi Desktop clips (`kapi-{connect-ai,translate-folder,keep-rules,review-translation}`) | `kapi/recipes/choose-a-translation-provider.mdx`, `kapi/get-started/add-languages.mdx`, `kapi/suggestions.mdx`, `kapi/recipes/review-and-approve.mdx` | harness desktop demos `kapi-desktop-{context,projects,config,review}` | `web/static/video/kapi/` |
 | bowrain CLI videos (`/video/bowrain-cli/bowrain-cli-*`) | `connect/index.mdx` | harness demo `bowrain-cli-getting-started` (needs a server) | `bowrain/web/docs/static/video/bowrain-cli/` |
 | bowrain web framed videos (`/video/bowrain-web/bowrain-web-*`) | `server/context-voice.mdx` | harness demos `bowrain-web-{editor,governance,review,correction-loop}` (need a server) | `bowrain/web/docs/static/video/bowrain-web/` |
 | bowrain desktop framed videos (`/video/bowrain-desktop/bowrain-desktop-*`) | no page | harness demos `bowrain-desktop-{dashboard,automations}` | `bowrain/web/docs/static/video/bowrain-desktop/` |
@@ -71,8 +71,9 @@ for id in context projects config review; do
 done
 
 # shell recordings (scripted, no AI and no stack)
-vpx tsx src/cli/run.ts 05-ai-checks-guardrail --force --theme=both
-vpx tsx src/cli/run.ts 09-toolbox-find-replace --force --theme=both
+for id in kapi-cli-first-project kapi-bilingual-workflow 09-toolbox-find-replace 05-ai-checks-guardrail kapi-pseudo-translate; do
+  vpx tsx src/cli/run.ts $id --force --theme=both
+done
 cd ..
 
 # publish to the CDN (videos + images), then make it live. The sync takes the
@@ -158,10 +159,8 @@ for id in dashboard automations; do
   vpx tsx src/cli/run.ts bowrain-desktop-$id --force --theme=both \
     --docs-dir=../bowrain/web/docs/static/video/bowrain-desktop
 done
-for id in getting-started auth-and-workspaces; do
-  vpx tsx src/cli/run.ts bowrain-cli-$id --force --theme=both \
-    --docs-dir=../bowrain/web/docs/static/video/bowrain-cli
-done
+vpx tsx src/cli/run.ts bowrain-cli-getting-started --force --theme=both \
+  --docs-dir=../bowrain/web/docs/static/video/bowrain-cli
 cd ..
 ```
 
@@ -204,8 +203,8 @@ CDN against the local file and re-publish until they match.
 
 ```bash
 # example: compare one asset on the CDN
-live=$(curl -sI "$DOCS_CDN_URL/kapi/video/kapi/kapi-desktop-projects-dark.webm" | awk '/content-length/{print $2}' | tr -d '\r')
-local=$(stat -f%z web/static/video/kapi/kapi-desktop-projects-dark.webm)
+live=$(curl -sI "$DOCS_CDN_URL/kapi/video/kapi/kapi-translate-folder-dark.webm" | awk '/content-length/{print $2}' | tr -d '\r')
+local=$(stat -f%z web/static/video/kapi/kapi-translate-folder-dark.webm)
 echo "live=$live local=$local"
 ```
 

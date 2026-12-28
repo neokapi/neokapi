@@ -2,7 +2,7 @@ id: kapi-desktop-context
 title: Keep the rules you want
 subtitle: ""
 kind: use-case
-publishAs: kapi-desktop-context
+publishAs: kapi-keep-rules
 terminal: desktop
 brand: desktop
 needsAi: false
