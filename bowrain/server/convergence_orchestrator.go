@@ -637,6 +637,8 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	}()
 
 	standing := convergence.NewStanding()
+	before := o.foldEvents(ctx, run.ID, standing)
+	passesBefore := standing.Passes()
 	emit := convergence.NewEmitter(func(ev convergence.Event) {
 		standing.Observe(ev)
 		// Track the run's live loop position (theme D): the stage the event was
@@ -690,26 +692,34 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	o.awaitPushApplies(ctx, run, emit)
 	items, all := vw.read(ctx)
 	o.runSettleSource(ctx, run, emit, items, all)
+	o.adoptJobs(ctx, run, before, vw, emit)
 
 	// Each derive reads every mark made before it began, and settles the
-	// source of the items it adds.
+	// source of the items it adds. The first one ends the pass another server
+	// left open.
 	derive := funcs.Derive
 	funcs.Derive = func(ctx context.Context) (convergence.PassState, error) {
 		items, all := vw.read(ctx)
 		o.runSettleSource(ctx, run, emit, items, all)
-		return derive(ctx)
+		state, err := derive(ctx)
+		if open := openPass(before); err == nil && open != nil {
+			o.endPass(ctx, run, open, state, emit)
+		}
+		return state, err
 	}
 
 	res, loopErr := convergence.Loop(ctx, convergence.LoopOptions{
-		UntilGate: true,
-		MaxPasses: 5,
-		Jobs:      4, // per-pass locale concurrency
+		UntilGate:    true,
+		PassesBefore: passesBefore,
+		MaxPasses:    5,
+		Jobs:         4, // per-pass locale concurrency
 	}, funcs, emit)
 
 	// A server that stops, or lost the stream's lease, leaves the view open
-	// for the server that takes the stream next. That server drives it from
-	// the start, so the work this one read stays read and nothing is
-	// announced.
+	// for the server that takes the stream next. That server derives the
+	// work again and continues the run's events and jobs
+	// (convergence_adopted.go), so the work this one read stays read and
+	// nothing is announced.
 	if errors.Is(context.Cause(ctx), errServerStopping) {
 		run.Passes = standing.Passes()
 		run.FailingChecks = standing.FailingChecks()
@@ -1493,7 +1503,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			}
 		}
 
-		pushID := id.New()
+		pushID := passJobs(runID, pass, locale)
 		// A gate that refuses (credits, the monthly AI quota, the platform's
 		// AI outage) returns a hold. Content memory first answers what it can,
 		// with no AI spend (recycleBeforeHold); the items it did not finish
@@ -1507,7 +1517,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			var recycled convergence.PassProduction
 			if recyclesBeforeHold(hold.reason) {
 				var rerr error
-				recycled, itemNames, rerr = o.recycleBeforeHold(ctx, proj, stream, locale, itemNames, pass, emit)
+				recycled, itemNames, rerr = o.recycleBeforeHold(ctx, proj, stream, locale, itemNames, pushID, pass, emit)
 				if rerr != nil {
 					return recycled, rerr
 				}

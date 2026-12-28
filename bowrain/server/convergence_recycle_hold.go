@@ -9,7 +9,6 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/convergence"
-	"github.com/neokapi/neokapi/core/id"
 )
 
 // recyclesBeforeHold reports whether work a gate holds for reason is first
@@ -25,14 +24,13 @@ func recyclesBeforeHold(reason convergence.StallReason) bool {
 	return false
 }
 
-// recycleBeforeHold queues recycle-only jobs for the items a budget gate
-// refused, waits for them, and returns what they produced and the items
+// recycleBeforeHold queues recycle-only jobs, as pushID, for the items a budget
+// gate refused, waits for them, and returns what they produced and the items
 // content memory did not finish. Recycling is exact and cosmetic matches only,
 // as every job recycles; no provider is called. A run stopped while the jobs
 // wait takes back the ones that never started.
-func (o *convergenceOrchestrator) recycleBeforeHold(ctx context.Context, proj *platstore.Project, stream, locale string, items []string, pass int, emit *convergence.Emitter) (convergence.PassProduction, []string, error) {
+func (o *convergenceOrchestrator) recycleBeforeHold(ctx context.Context, proj *platstore.Project, stream, locale string, items []string, pushID string, pass int, emit *convergence.Emitter) (convergence.PassProduction, []string, error) {
 	s := o.server
-	pushID := id.New()
 	providerConfigID, model := s.translationJobProvider(ctx, proj)
 	ids, err := s.queueTranslationJobs(ctx, proj, runStream(stream), items, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "", providerConfigID, model, true)
 	if err != nil {

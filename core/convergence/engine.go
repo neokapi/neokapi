@@ -119,15 +119,20 @@ type LoopOptions struct {
 	// UntilGate loops passes until every gated scope ships or a pass stalls;
 	// false runs a single pass.
 	UntilGate bool
-	// MaxPasses caps the loop (>= 1).
+	// MaxPasses caps the passes of the loop (>= 1).
 	MaxPasses int
+	// PassesBefore is how many passes the run had before this loop, when the
+	// loop goes on with a run that another server left. Its own passes are
+	// numbered after them.
+	PassesBefore int
 	// Jobs is the per-pass locale concurrency (>= 1).
 	Jobs int
 }
 
-// LoopResult is the loop's outcome: how many passes ran and the final
+// LoopResult is the loop's outcome: how many passes the run had and the final
 // standing. Parked work is a normal outcome, never an error.
 type LoopResult struct {
+	// Passes includes the ones before this loop (LoopOptions.PassesBefore).
 	Passes int
 	Final  PassState
 	// Produced is the sum of the passes' ProducedDelta: the units this run
@@ -152,7 +157,8 @@ func Loop(ctx context.Context, opts LoopOptions, f LoopFuncs, emit *Emitter) (Lo
 		emit = NewEmitter(nil)
 	}
 
-	passes := 0
+	passes := opts.PassesBefore
+	lastPass := opts.PassesBefore + opts.MaxPasses
 	produced := 0
 	for {
 		// A cancelled run (Ctrl-C, a UI's Cancel, a server shutdown) stops
@@ -192,7 +198,7 @@ func Loop(ctx context.Context, opts LoopOptions, f LoopFuncs, emit *Emitter) (Lo
 		passStart := Event{
 			Type:      EventPassStart,
 			Pass:      passes,
-			MaxPasses: opts.MaxPasses,
+			MaxPasses: lastPass,
 			Pending:   state.Pending,
 		}
 		if synced != nil {
@@ -257,7 +263,7 @@ func Loop(ctx context.Context, opts LoopOptions, f LoopFuncs, emit *Emitter) (Lo
 			Type:             EventPassDone,
 			Stage:            StageChecks,
 			Pass:             passes,
-			MaxPasses:        opts.MaxPasses,
+			MaxPasses:        lastPass,
 			Produced:         after.Produced,
 			ProducedDelta:    delta,
 			WaitingForReview: after.WaitingForReview,
@@ -278,7 +284,7 @@ func Loop(ctx context.Context, opts LoopOptions, f LoopFuncs, emit *Emitter) (Lo
 		// makes: a recheck that ran only once the pass covered its locale
 		// demotes units, and the pass that drafts them is still to come.
 		stalled := after.Produced+after.WaitingForReview <= beforeProgress && after.NewlyOwed == 0
-		if passes >= opts.MaxPasses || stalled {
+		if passes >= lastPass || stalled {
 			return LoopResult{Passes: passes, Final: after, Produced: produced}, nil
 		}
 	}

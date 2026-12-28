@@ -162,3 +162,30 @@ func TestLoopTakesAnotherPassForNewlyOwedWork(t *testing.T) {
 		assert.Equal(t, 2, res.Passes)
 	})
 }
+
+// A loop that goes on with a run numbers its passes after the ones the run
+// had, and has as many passes as any other loop.
+func TestLoopGoesOnAfterThePassesOfTheRun(t *testing.T) {
+	var events []convergence.Event
+	produced := 0
+	res, err := convergence.Loop(context.Background(), convergence.LoopOptions{UntilGate: true, PassesBefore: 3, MaxPasses: 2},
+		convergence.LoopFuncs{
+			Derive: func(context.Context) (convergence.PassState, error) {
+				produced++ // every pass makes progress, so only the cap ends the loop
+				return convergence.PassState{Pending: []string{"fr"}, Produced: produced}, nil
+			},
+			Produce: func(_ context.Context, _ string, pass int, _ *convergence.Emitter) (convergence.PassProduction, error) {
+				return convergence.PassProduction{Done: pass}, nil
+			},
+		}, convergence.NewEmitter(func(ev convergence.Event) { events = append(events, ev) }))
+	require.NoError(t, err)
+	assert.Equal(t, 5, res.Passes)
+	var started []int
+	for _, ev := range events {
+		if ev.Type == convergence.EventPassStart {
+			started = append(started, ev.Pass)
+			assert.Equal(t, 5, ev.MaxPasses)
+		}
+	}
+	assert.Equal(t, []int{4, 5}, started)
+}

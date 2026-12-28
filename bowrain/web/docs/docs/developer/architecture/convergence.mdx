@@ -34,7 +34,10 @@ Every server runs a **reconciler**. It looks for streams with marks, main
 first, and works each under a **lease** stored in PostgreSQL. A lease gives
 one server a stream at a time, and any number of servers share the load. A
 server that stops gives up its leases and leaves its runs open for another to
-adopt. A server that crashes loses its leases when they expire.
+adopt. A server that crashes loses its leases when they expire. The next server
+continues the run. It starts from the stored events, waits for the drafting jobs
+that still run, and ends the run with the counts, review tasks and delivery of
+all of its work.
 
 The reconciler does not draft. It enqueues drafting jobs, which the worker
 runs against the AI provider, and it reads their results back to determine the

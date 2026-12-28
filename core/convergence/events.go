@@ -7,6 +7,9 @@ type EventType string
 // passes; within a pass every pending locale runs the default flow (possibly
 // concurrently), and after the pass coverage is re-derived with the project's
 // bound checks. The stream ends with exactly one EventDone.
+//
+// A server run can change servers. The next server ends the pass the last one
+// left open and numbers its own after it, so the sequence reads as one run.
 const (
 	// EventPassStart opens the pass numbered by Pass (1-based, capped at MaxPasses) over the
 	// Pending locales. ExtractedFiles/ExtractedBlocks report the pre-pass
@@ -69,8 +72,8 @@ const (
 
 // Run states reported by EventDone. A run ends converged (every gated scope
 // shippable) or parked (work remains for a human) on the happy path. Failed
-// (the loop errored, e.g. a provider outage) and canceled (stopped by a user
-// or a server restart) are terminal error states. They stay distinct so a
+// (the loop errored, e.g. a provider outage) and canceled (stopped by a
+// person) are terminal error states. They stay distinct so a
 // caller does not mistake a broken run for parked work and exit 0.
 const (
 	RunConverged = "converged"
