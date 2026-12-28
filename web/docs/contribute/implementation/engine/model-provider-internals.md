@@ -2,7 +2,7 @@
 sidebar_position: 18
 id: model-provider-internals
 title: "Model provider internals (providers/ai, providers/mt)"
-description: The model catalog checks, the block-by-block and batched paths of the translate tool, the steps of the MT translate tool, why the credential resolver clears the endpoint, and where the app config file is read from.
+description: The model catalog checks, the parameters an OpenAI endpoint rejects, the block-by-block and batched paths of the translate tool, the steps of the MT translate tool, why the credential resolver clears the endpoint, and where the app config file is read from.
 keywords: [model catalog, modelcheck, translate tool, batching, MTTranslateTool, credentials, base_url, app config, implementation note]
 architecture: ../../architecture/engine/model-providers.md
 ---
@@ -28,6 +28,25 @@ catalogued model. It is an ordinary unit test and runs in `make test`. The
 `/models` page is generated from the catalog and checked by
 `make check-reference-docs`, so it cannot describe a model that is missing
 from the catalog.
+
+## Parameters an OpenAI endpoint rejects {#rejected-parameters}
+
+The OpenAI and the Azure OpenAI provider share one request path
+(`providers/ai/openai_chat.go`). They differ in the address and the sign-in. Only the
+OpenAI provider sends a reasoning effort, because the API version that the Azure
+provider uses has no such parameter.
+
+Reasoning models accept `max_completion_tokens` and reject `max_tokens`, while many
+other endpoints accept only `max_tokens`. OpenAI's own address gets the first form, and
+every other address gets the second. When an endpoint returns a 400 error that has the
+name of a parameter in `param`, the provider repeats the request once in the other
+form, or without the parameter for `temperature` and `reasoning_effort`. It keeps that
+form for its later requests. A request with two rejected parameters fails, and the next
+request succeeds.
+
+`max_completion_tokens` limits the reasoning and the reply together, so the provider
+adds room for the reasoning. An Azure deployment can have a name that is not in the
+catalog. After it has rejected `max_tokens`, its limit is `NonStreamingMaxOutputTokens`.
 
 ## Media resolution {#media-resolution}
 
