@@ -47,6 +47,8 @@ func runFrameHarness(t *testing.T) (*Server, *bstore.ConvergenceRunStore, *frame
 		AuthStore:           newSrcAuthStore(),
 	}
 	s.convergence = newConvergenceOrchestrator(s)
+	// A run counts its stream in the background. The count ends before the database closes.
+	t.Cleanup(func() { s.convergence.Close(context.Background()) })
 	return s, runStore, frames
 }
 
