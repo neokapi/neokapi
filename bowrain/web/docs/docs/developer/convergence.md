@@ -269,13 +269,14 @@ public list, the voice summary and the gate events use the same ones.
   of the stream, the settings of the project, the stream and its collections, the
   revision of the terms, and the voices. After any change to these, the server counts
   again. A change that another server writes is found at the next request too.
-- Notes, the content memory and the context files of the project are not compared,
-  because no count comes from them.
+- Notes, the content memory and the project's context log are not compared, because no
+  count comes from them.
 - While translations wait for the pass, the server keeps the counts for five seconds.
   When a turn of the pass ends on the same server, the counts are dropped at once. When
   no translation waits, the stored verdicts change only with the content or the rules.
 - A server keeps 64 MB in all and 32 MB for one stream. For a stream with more, each
-  request counts. Counts that no request has used for an hour are dropped.
+  request counts. The server drops counts that no request has used for an hour, and those
+  of a stream or project that is deleted.
 - In a trace, the span `ship stats: compare kept counts` has `kept` 1 when nothing was
   counted.
 

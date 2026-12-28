@@ -23,7 +23,8 @@ import (
 )
 
 // dashboardHarness is an estimateHarness whose six texts are all translated into
-// French, one of them with its own text, and whose main stream has a decision.
+// French, one of them with its own text, and whose main stream has a decision. It
+// has a second collection, Help, without a file.
 type dashboardHarness struct{ *estimateHarness }
 
 func newDashboardHarness(t *testing.T) *dashboardHarness {
@@ -41,6 +42,7 @@ func newDashboardHarness(t *testing.T) *dashboardHarness {
 		}
 	}
 	h.decide("Alpha.1", venue.ReviewStateApproved, model.TargetStatusEstablished)
+	require.NoError(t, h.cs.CreateCollection(t.Context(), &platstore.Collection{ProjectID: h.p, Name: "Help"}))
 	return h
 }
 
@@ -113,10 +115,9 @@ func dashboardChanges() map[string]dashboardChange {
 		"a push that removes a file":    {numbers: true, change: asEstimate("a push that removes a file")},
 		"a push that retires a file":    {numbers: true, change: asEstimate("a push that retires a file")},
 		"an original edited in the app": {numbers: true, change: asEstimate("an original edited in the app")},
-		"a file in another collection": {numbers: true, change: func(t *testing.T, h *dashboardHarness) {
-			c := &platstore.Collection{ProjectID: h.p, Name: "Help"}
-			require.NoError(t, h.cs.CreateCollection(t.Context(), c))
-			h.exec(`UPDATE items SET collection_id = $2 WHERE project_id = $1 AND name = 'b.json'`, h.p, c.ID)
+		"a file in another collection": {numbers: true, change: func(_ *testing.T, h *dashboardHarness) {
+			h.exec(`UPDATE items SET collection_id = (SELECT id FROM collections WHERE project_id = $1 AND name = 'Help')
+				WHERE project_id = $1 AND name = 'b.json'`, h.p)
 		}},
 
 		// Translations.

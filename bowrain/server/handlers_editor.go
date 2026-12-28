@@ -353,6 +353,7 @@ func (s *Server) HandlePermanentlyDeleteProject(c *echo.Context) error {
 	if err := s.ContentStore.DeleteProject(ctx, pid); err != nil {
 		return serverErr(c, err)
 	}
+	s.keptDashboards.dropWhere(func(k dashboardKey) bool { return k.project == pid })
 	// Archiving requested a revocation already; this one finds the project
 	// gone, and covers one archived before revocation existed.
 	s.requestContentRevoke(c, proj.WorkspaceID, pid, "deleted")

@@ -32,6 +32,7 @@ func shipFeedServer(t *testing.T) (*Server, *bstore.PostgresStore, *platstore.Pr
 	t.Helper()
 	srv, _ := newTestServerWithWorkspace(t, platauth.WorkspaceTypeTeam)
 	cs := srv.ContentStore.(*bstore.PostgresStore)
+	srv.wsStores.pgDB = cs.DB() // the terms have a revision there, so the counts are kept
 	proj := &platstore.Project{
 		Name: "Feed", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb", "de"},
 		WorkspaceID: "test-ws", Properties: map[string]string{ShipFeedProperty: "true"},
