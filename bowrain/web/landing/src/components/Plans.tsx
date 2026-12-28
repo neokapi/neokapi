@@ -48,16 +48,16 @@ const MARKETING: Record<PlanId, Marketing> = {
     icon: Users,
     name: t("Team"),
     description: t("For one person or a whole team, with connectors and automation."),
-    priceNote: t("a month for each editor"),
+    priceNote: t("per seat per month"),
     cta: t("Start your trial"),
     // A new account is in the trial at once, so the link has no plan to pay for.
     ctaHref: SIGNUP_URL,
     featured: true,
     features: (f) => [
       t(
-        "Editors may change the voice and the terms. Translators, reviewers and everybody else are free",
+        "Only editors take a seat: they may change the voice and the terms. Translators, reviewers and everybody else are free",
       ),
-      t("{credits} AI credits a month for each editor, shared by the workspace", {
+      t("{credits} AI credits per seat each month, shared by the workspace", {
         credits: formatCredits(f.monthlyCredits),
       }),
       t("Up to {markets} markets across {brands} brands", {

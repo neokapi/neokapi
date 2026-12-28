@@ -97,6 +97,7 @@ for (const { place, timezoneId, vat } of [
       await page.goto("/");
       const pricing = page.locator("#pricing");
       await expect(pricing.getByText("$20", { exact: true })).toBeVisible();
+      await expect(pricing.getByText("per seat per month", { exact: true })).toBeVisible();
       await expect(pricing.getByText(vat, { exact: true })).toBeVisible();
       await expect(pricing.getByRole("radio")).toHaveCount(0);
       await expect(pricing.getByRole("combobox")).toHaveCount(0);
