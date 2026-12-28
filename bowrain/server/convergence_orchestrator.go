@@ -1412,9 +1412,9 @@ func (f failingCounts) byLocaleName() map[string]map[string]int {
 func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) func(context.Context, string, int, *convergence.Emitter) (convergence.PassProduction, error) {
 	s := o.server
 	return func(ctx context.Context, locale string, pass int, emit *convergence.Emitter) (convergence.PassProduction, error) {
-		// The last poll's token sum is the pass's total (a job's tokens_used is
-		// written when it finishes), banked on every exit path so a canceled pass
-		// still reports what it burned before the cancel.
+		// The last poll's token sum is the pass's total (a job's tokens_used grows
+		// with each chunk), added on every exit path so a canceled pass still
+		// reports what it used before the cancel.
 		passTokens := 0
 		defer func() { o.addRunTokens(runID, passTokens) }()
 
