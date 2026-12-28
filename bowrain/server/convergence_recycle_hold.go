@@ -46,6 +46,9 @@ func (o *convergenceOrchestrator) recycleBeforeHold(ctx context.Context, proj *p
 			o.holdUnstartedJobs(context.WithoutCancel(ctx), pushID)
 		}
 	}()
+	progress := &localeProgress{emit: emit, pass: pass, locale: locale, count: func(ctx context.Context) (int, error) {
+		return o.localeTranslatedBlocks(ctx, proj, stream, locale)
+	}}
 	for {
 		if err := ctx.Err(); err != nil {
 			return convergence.PassProduction{}, items, err
@@ -54,19 +57,13 @@ func (o *convergenceOrchestrator) recycleBeforeHold(ctx context.Context, proj *p
 		if err != nil {
 			return convergence.PassProduction{}, items, fmt.Errorf("poll recycling jobs: %w", err)
 		}
-		inProgress, viaMemory := 0, 0
+		inProgress := 0
 		for _, j := range jobList {
-			viaMemory += j.ViaMemory
 			if j.Status != jobs.StatusCompleted && j.Status != jobs.StatusFailed {
 				inProgress++
 			}
 		}
-		split := passSplit(o.localeTranslatedBlocks(ctx, proj, stream, locale), viaMemory, 0)
-		emit.Emit(convergence.Event{
-			Type: convergence.EventUnitProgress, Stage: convergence.StageAITranslate,
-			Pass: pass, Locale: locale, Done: split.Done,
-			ViaMemory: split.ViaMemory, ViaAI: split.ViaAI, ViaDraft: split.ViaDraft,
-		})
+		split := progress.update(ctx, jobList)
 		if inProgress == 0 {
 			return split, stillOwing(jobList, items), nil
 		}
