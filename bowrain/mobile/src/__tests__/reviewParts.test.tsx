@@ -188,25 +188,19 @@ beforeEach(() => {
 describe("a workspace that accepts no changes", () => {
   const closed = { workspace: "acme", workspace_name: "Acme", message: "" };
 
-  it("is named above both parts, with why and what the owner can do", async () => {
-    mockHome.mockResolvedValue({ ...home, readOnly: [{ ...closed, reason: "trial_ended" }] });
+  it.each([
+    ["trial_ended", "because its trial has ended"],
+    ["subscription_ended", "because its plan has ended"],
+    ["payment_failed", "because its plan has ended"],
+    ["no_subscription", "because it has no plan"],
+  ] as const)("is named above both parts, with the reason: %s", async (reason, why) => {
+    mockHome.mockResolvedValue({ ...home, readOnly: [{ ...closed, reason }] });
     await render(withTestProviders(<ReviewInbox />));
-    const line =
-      "Acme is read-only, because its trial has ended. The owner can subscribe in Bowrain on the web.";
+    const line = `Acme is read-only, ${why}. You can still read everything.`;
     expect(await screen.findByText(line)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("review-part-translations"));
     expect(await screen.findByTestId("inbox-content")).toBeTruthy();
     expect(screen.getByText(line)).toBeTruthy();
-  });
-
-  it("leads to the open invoice after a failed payment", async () => {
-    mockHome.mockResolvedValue({ ...home, readOnly: [{ ...closed, reason: "payment_failed" }] });
-    await render(withTestProviders(<ReviewInbox />));
-    expect(
-      await screen.findByText(
-        "Acme is read-only, because its last payment failed. The owner can pay the open invoice in Bowrain on the web.",
-      ),
-    ).toBeTruthy();
   });
 
   it("has no line for an inbox that an earlier version stored", async () => {

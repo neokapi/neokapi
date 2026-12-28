@@ -334,9 +334,7 @@ describe("review plan", () => {
     mockPlan.mockResolvedValue(plan({ proposals: "read_only" }));
     await render(withTestProviders(<ReviewPlanScreen />));
     expect(
-      await screen.findByText(
-        "Term proposals wait for a subscription: this workspace is read-only",
-      ),
+      await screen.findByText("Term proposals wait, because this workspace is read-only"),
     ).toBeTruthy();
 
     mockPlan.mockResolvedValue(plan());

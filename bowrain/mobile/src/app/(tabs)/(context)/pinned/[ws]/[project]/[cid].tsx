@@ -35,6 +35,7 @@ import { languageLabel } from "../../../../../../lib/feed";
 import { pinnedKey, usePinned, usePinnedChanges } from "../../../../../../lib/pinned";
 import { usePullRefresh } from "../../../../../../lib/pullRefresh";
 import { routeValue } from "../../../../../../lib/routeParams";
+import { ownErrorText } from "../../../../../../lib/serverError";
 import { useOnline } from "../../../../../../lib/online";
 import { OnlineOnly } from "../../../../../../components/OnlineOnly";
 import { useNoteShown } from "../../../../../../lib/shownData";
@@ -318,7 +319,8 @@ export default function PinnedCollectionScreen() {
             ) : null}
             {refused ? (
               <Text testID="pinned-refused" className="text-reject px-5 text-sm">
-                Only the collection's creator or a project manager can rename or delete it
+                {ownErrorText(changes.rename.error ?? changes.remove.error) ??
+                  t("Only the collection's creator or a project manager can rename or delete it")}
               </Text>
             ) : changes.rename.isError || changes.remove.isError || changes.unpin.isError ? (
               <Text className="text-reject px-5 text-sm">That did not go through. Try again.</Text>
