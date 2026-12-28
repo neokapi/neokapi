@@ -317,8 +317,8 @@ func TestScope_AManualProjectsPushMarksWorkForTheNextRun(t *testing.T) {
 	h.awaitSettled(p) // the run cleared the row it answered
 }
 
-// A run reports how many texts of a language are translated at every poll of
-// its jobs. The count is the dashboard's: a source-only collection is left
+// A run reports how many texts of a language are translated while its jobs
+// work. The count is the dashboard's: a source-only collection is left
 // out, and a view of some items counts those items.
 func TestLocaleTranslatedBlocks_CountsWhatTheDashboardCounts(t *testing.T) {
 	h := newOutageHarness(t)
@@ -347,8 +347,12 @@ func TestLocaleTranslatedBlocks_CountsWhatTheDashboardCounts(t *testing.T) {
 	stats, err := editorGetDashboardStats(ctx, cs, proj, "main")
 	require.NoError(t, err)
 	assert.Equal(t, 5, localeByCode(t, stats.LocaleStats, "fr").TranslatedBlocks)
-	assert.Equal(t, 5, h.s.convergence.localeTranslatedBlocks(ctx, proj, "main", "fr"))
+	translated, err := h.s.convergence.localeTranslatedBlocks(ctx, proj, "main", "fr")
+	require.NoError(t, err)
+	assert.Equal(t, 5, translated)
 
 	some := withViewWork(ctx, &viewWork{rows: map[workKey]bstore.WorkRow{{"c.json", ""}: {Item: "c.json", Kind: bstore.WorkDraft}}})
-	assert.Equal(t, 3, h.s.convergence.localeTranslatedBlocks(some, proj, "main", "fr"))
+	translated, err = h.s.convergence.localeTranslatedBlocks(some, proj, "main", "fr")
+	require.NoError(t, err)
+	assert.Equal(t, 3, translated)
 }

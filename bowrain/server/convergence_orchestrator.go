@@ -1417,7 +1417,11 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 		// What the locale has already, for a pass that drafts nothing there: a
 		// run held before its first draft says how far the locale is.
-		stands := passSplit(o.localeTranslatedBlocks(ctx, proj, stream, locale), 0, 0)
+		count := func(ctx context.Context) (int, error) {
+			return o.localeTranslatedBlocks(ctx, proj, stream, locale)
+		}
+		translated, _ := count(ctx) // a count that fails reports nothing
+		stands := passSplit(translated, 0, 0)
 		if stands.Done > 0 {
 			emit.Emit(convergence.Event{
 				Type: convergence.EventUnitProgress, Pass: pass, Locale: locale,
@@ -1537,13 +1541,13 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// needs_work again, and the run clears it when it ends.
 		o.releaseHeldItems(ctx, projectID, stream, locale, itemNames)
 		// Job completion is the "this pass is done producing" signal; the
-		// translated-BLOCK count is the reported progress. Each poll refreshes
-		// the run's last_activity from the newest job updated_at so a "slow but
-		// alive" run is distinguishable from a stalled one. Each translation
-		// job records how many blocks it recycled from the project's content
-		// memory and how many it sent to the AI translator. The splits are
-		// summed across the locale's jobs, and every other translated block
-		// is one the store already held (passSplit).
+		// translated-BLOCK count is the reported progress, counted again when a
+		// job moved on (localeProgress). Each translation job records how many
+		// blocks it recycled from the project's content memory and how many it
+		// sent to the AI translator. The splits are summed across the locale's
+		// jobs, and every other translated block is one the store already held
+		// (passSplit).
+		progress := &localeProgress{count: count, emit: emit, pass: pass, locale: locale}
 		var split convergence.PassProduction
 		// A run that stops while its jobs wait (canceled, failed in a
 		// sibling locale, or left for another server) takes back the jobs
@@ -1565,11 +1569,8 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 				return split, fmt.Errorf("poll jobs: %w", err)
 			}
 			inProgress := 0
-			viaMemory, viaAI := 0, 0
 			tokens := 0
 			for _, j := range jobList {
-				viaMemory += j.ViaMemory
-				viaAI += j.ViaAI
 				tokens += j.TokensUsed
 				if j.Status != jobs.StatusCompleted && j.Status != jobs.StatusFailed {
 					inProgress++
@@ -1577,12 +1578,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 			}
 			o.sayLeftOut(ctx, projectID, stream, runID, pass, jobList, emit)
 			passTokens = tokens
-			split = passSplit(o.localeTranslatedBlocks(ctx, proj, stream, locale), viaMemory, viaAI)
-			emit.Emit(convergence.Event{
-				Type: convergence.EventUnitProgress, Stage: convergence.StageAITranslate,
-				Pass: pass, Locale: locale, Done: split.Done,
-				ViaMemory: split.ViaMemory, ViaAI: split.ViaAI, ViaDraft: split.ViaDraft,
-			})
+			split = progress.update(ctx, jobList)
 			// A job the platform's AI service refused means the rest of the
 			// run would meet the same refusal, and so would every later pass.
 			// Hold the work now. The push's queued jobs stay: each recycles
@@ -1625,19 +1621,19 @@ func passSplit(translated, viaMemory, viaAI int) convergence.PassProduction {
 }
 
 // localeTranslatedBlocks returns the current translated-block count for a
-// locale: of the whole stream, or of the items a view derives. A run asks at
-// every poll of its jobs, so the store counts and no block is read. A
-// source-only collection owes no translation, and the locale's total leaves
+// locale: of the whole stream, or of the items a view derives. A run asks
+// whenever one of its jobs moves on, so the store counts and no block is read.
+// A source-only collection owes no translation, and the locale's total leaves
 // its items out too.
-func (o *convergenceOrchestrator) localeTranslatedBlocks(ctx context.Context, proj *platstore.Project, stream, locale string) int {
+func (o *convergenceOrchestrator) localeTranslatedBlocks(ctx context.Context, proj *platstore.Project, stream, locale string) (int, error) {
 	cs := o.server.ContentStore
 	translated, err := cs.CountItemTranslations(ctx, proj.ID, runStream(stream), locale)
 	if err != nil {
-		return 0
+		return 0, err
 	}
 	skip, err := sourceOnlyItems(ctx, cs, proj.ID, runStream(stream))
 	if err != nil {
-		return 0
+		return 0, err
 	}
 	vw := viewWorkFrom(ctx)
 	total := 0
@@ -1646,7 +1642,7 @@ func (o *convergenceOrchestrator) localeTranslatedBlocks(ctx context.Context, pr
 			total += n
 		}
 	}
-	return total
+	return total, nil
 }
 
 // workspaceSlug best-effort resolves a project's workspace slug for job quota
