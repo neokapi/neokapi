@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21",
+  "generated_at": "2026-12-28",
   "target_level": "L4",
   "source": "Repository audit and Prose probe with prior quality reviews retained",
   "scorer_version": 5,
@@ -109,15 +109,15 @@
         "K3": 0
       },
       "corpus": {
-        "C0": 23,
-        "C1": 15,
+        "C0": 22,
+        "C1": 16,
         "C2": 0,
         "C3": 0
       },
       "security": {
         "S0": 7,
-        "S1": 26,
-        "S2": 5,
+        "S1": 25,
+        "S2": 6,
         "S3": 0,
         "S4": 0
       },
@@ -1237,7 +1237,7 @@
         "docs": "complete",
         "vocabmap": "complete",
         "vocabtypes": "complete",
-        "writecells": "none",
+        "writecells": "partial",
         "equivalence": "none",
         "preview": "none",
         "identity": "none",
@@ -2798,7 +2798,7 @@
         "docs": "complete",
         "vocabmap": "complete",
         "vocabtypes": "complete",
-        "writecells": "none",
+        "writecells": "partial",
         "equivalence": "complete",
         "preview": "complete",
         "identity": "complete",
@@ -4543,7 +4543,7 @@
         "vocabulary": "V1",
         "editor": "E0",
         "knowledge": "K1",
-        "corpus": "C0",
+        "corpus": "C1",
         "security": "S1",
         "structure": "G4",
         "prose": "P0"
@@ -4553,7 +4553,7 @@
         "vocabulary": "V2",
         "editor": "E1",
         "knowledge": "K2",
-        "corpus": "C1",
+        "corpus": "C2",
         "security": "S2",
         "structure": "—",
         "prose": "P1"
@@ -4582,7 +4582,7 @@
         "refs": "partial",
         "citations": "none",
         "contextpack": "none",
-        "corpusmanifest": "partial",
+        "corpusmanifest": "complete",
         "fetchwiring": "partial",
         "acceptance": "none",
         "sweep": "none",
@@ -4651,14 +4651,14 @@
           ]
         },
         "corpus": {
-          "level": "C0",
-          "next": "C1",
-          "floor": "C0",
-          "ceiling": "C0",
+          "level": "C1",
+          "next": "C2",
+          "floor": "C1",
+          "ceiling": "C1",
           "derived_from": "dimensions",
           "delta": null,
           "blocking_gaps": [
-            "cover the test fixtures in corpus.yaml"
+            "reference a fetched Tier B fixture in spec.yaml or record a reviewed exemption"
           ]
         },
         "security": {
@@ -7712,7 +7712,7 @@
         "editor": "E0",
         "knowledge": "K1",
         "corpus": "C1",
-        "security": "S1",
+        "security": "S2",
         "structure": "G0",
         "prose": "P2"
       },
@@ -7722,7 +7722,7 @@
         "editor": "E1",
         "knowledge": "K2",
         "corpus": "C2",
-        "security": "S2",
+        "security": "S3",
         "structure": "G1",
         "prose": "P3"
       },
@@ -7755,7 +7755,7 @@
         "acceptance": "none",
         "sweep": "none",
         "safeio": "complete",
-        "fuzz": "none",
+        "fuzz": "complete",
         "sweepclean": "none",
         "sustained": "none",
         "metaplane": "none",
@@ -7832,14 +7832,14 @@
           ]
         },
         "security": {
-          "level": "S1",
-          "next": "S2",
-          "floor": "S1",
-          "ceiling": "S1",
+          "level": "S2",
+          "next": "S3",
+          "floor": "S2",
+          "ceiling": "S2",
           "derived_from": "dimensions",
           "delta": null,
           "blocking_gaps": [
-            "run a fuzz target with committed seeds"
+            "record a clean corpus sweep"
           ]
         },
         "structure": {
