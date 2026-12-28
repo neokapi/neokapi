@@ -460,6 +460,8 @@ it. The matching rules are:
 - word boundaries are Unicode-aware, an underscore continues a word, scripts
   written without word separators take no boundary rule, and a multi-word term
   matches across any whitespace;
+- a line break or a tab ends a word in every format, also where the format
+  keeps it as markup, such as `<br>`;
 - placeholders are syntax, so `{vessel}` contains no term;
 - where two declared terms cover the same characters, the longer one is
   reported and the shorter one is suppressed. If a project declares

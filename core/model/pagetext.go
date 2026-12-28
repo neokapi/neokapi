@@ -41,12 +41,15 @@ var fieldMarkupRe = sync.OnceValue(func() *regexp.Regexp {
 // fieldCharacters is what a run that is a character of its own shows.
 var fieldCharacters = map[string]string{"tab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "\u2011"}
 
+// noBreakHyphen is the subtype of Word's hyphen that ends no line.
+const noBreakHyphen = "openxml:noBreakHyphen"
+
 // fixedTexts are the texts of the codes whose text never changes, by subtype.
 // Word draws a soft hyphen only where it breaks a line.
 var fixedTexts = map[string]string{
-	"openxml:noBreakHyphen": "\u2011",
-	"openxml:softHyphen":    "",
-	"openxml:bidi":          "",
+	noBreakHyphen:        "\u2011",
+	"openxml:softHyphen": "",
+	"openxml:bidi":       "",
 }
 
 // silentFields mark a place for an index or a table, and show nothing where
@@ -199,6 +202,33 @@ func PageTexts(runs []Run) map[*PlaceholderRun]string {
 		}
 	}
 	return texts
+}
+
+// breakTagRe matches the tag of a line break in HTML. A reader that keeps inline
+// HTML as it is gives the tag no type of its own, and Markdown gives it as a
+// pair of codes with nothing between them.
+var breakTagRe = regexp.MustCompile(`(?i)^<br(\s[^<>]*)?/?>$`)
+
+// SeparatorText returns the character a page shows for an inline code that ends
+// a word and has no words of its own: a line break ("\n"), a tab ("\t") and a
+// hyphen that ends no line. It is false for every other run. RunsText gives
+// such a code no width, so the words on its two sides are one word there: a
+// search for words puts the character between them.
+func SeparatorText(r Run) (string, bool) {
+	switch {
+	case r.PcOpen != nil:
+		if breakTagRe.MatchString(r.PcOpen.Data) {
+			return "\n", true
+		}
+	case r.Ph == nil:
+	case r.Ph.SubType == noBreakHyphen:
+		return fixedTexts[noBreakHyphen], true
+	case tabTypeRe.MatchString(r.Ph.Type):
+		return "\t", true
+	case CodeKindOf(r.Ph.Type, r.Ph.SubType) == CodeKindBreak, breakTagRe.MatchString(r.Ph.Data):
+		return "\n", true
+	}
+	return "", false
 }
 
 // ownPageText is the text of a placeholder no other code of the sequence bears

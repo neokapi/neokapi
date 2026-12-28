@@ -118,9 +118,12 @@ func NewDNTCheckTool(cfg *DNTCheckConfig) *tool.BaseTool {
 			return nil
 		}
 
-		source := v.SourceText()
-		target := v.TargetText(conf.TargetLocale)
+		// Both texts are read as the page shows them, so a term beside a line
+		// break, a tab or a character reference is a word of its own.
 		sourceRuns := v.SourceRuns()
+		search := profile.NewSearchText(v.SourceText(), sourceRuns)
+		source := search.Text
+		target := profile.NewSearchText(v.TargetText(conf.TargetLocale), v.TargetRuns(conf.TargetLocale)).Text
 
 		var findings []check.Finding
 		for _, term := range conf.EffectiveTerms() {
@@ -132,7 +135,7 @@ func NewDNTCheckTool(cfg *DNTCheckConfig) *tool.BaseTool {
 			if len(hits) == 0 {
 				continue // term not present in source — nothing to preserve
 			}
-			preserved := strings.Contains(target, term)
+			preserved := len(check.FindContained(target, term, true)) > 0
 			if !preserved && conf.CaseInsensitive {
 				preserved = check.ContainsTerm(target, term)
 			}
@@ -144,7 +147,7 @@ func NewDNTCheckTool(cfg *DNTCheckConfig) *tool.BaseTool {
 				Fails:        true,
 				Message:      fmt.Sprintf("Do-not-translate term %q is missing from the %s target: it appears to have been translated or altered", term, conf.TargetLocale),
 				Suggestion:   fmt.Sprintf("Keep %q verbatim in the target", term),
-				Position:     model.RangeAnchorForBytes(sourceRuns, hits[0][0], hits[0][1]),
+				Position:     model.RangeAnchorForBytes(sourceRuns, search.ToText(hits[0][0]), search.ToText(hits[0][1])),
 				OriginalText: source[hits[0][0]:hits[0][1]],
 				// Record the verbatim term so a host can show what must be
 				// preserved. We deliberately do NOT set Metadata["replacement"]:

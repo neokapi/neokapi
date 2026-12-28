@@ -32,6 +32,11 @@ func TestMatchTermRulesInRunsReadsCharacterReferences(t *testing.T) {
 	markdown := func(id, data, disp string) model.Run {
 		return model.PhR(model.PlaceholderRun{ID: id, Type: "code:html", SubType: "md:entity", Data: data, Disp: disp})
 	}
+	coded := func(typ, subType string) model.Run {
+		return model.PhR(model.PlaceholderRun{ID: "8", Type: typ, SubType: subType})
+	}
+	brOpen := model.PcOpenR(model.PcOpenRun{ID: "7", Type: "fmt:html", SubType: "md:html-inline", Data: "<br>"})
+	brClose := model.PcCloseR(model.PcCloseRun{ID: "7", Type: "fmt:html", SubType: "md:html-inline"})
 	cases := []struct {
 		name string
 		runs []model.Run
@@ -50,6 +55,14 @@ func TestMatchTermRulesInRunsReadsCharacterReferences(t *testing.T) {
 		{"a Markdown reference that spells the last letter", []model.Run{model.TextR("the caf"), markdown("1", "&eacute;", "é"), model.TextR(" menu")}, []string{"spelled:café"}, []int{4}},
 		{"inline HTML in Markdown keeps its zero width", []model.Run{model.TextR("util"), markdown("1", "<wbr>", "<wbr>"), model.TextR("ize")}, []string{"utilize"}, []int{0}},
 		{"a bold word keeps its zero-width codes", []model.Run{model.TextR("We "), open, model.TextR("utilize"), closing, model.TextR(" it"), entity("1", "&amp;")}, []string{"utilize"}, []int{3}},
+		{"beside a line break", []model.Run{model.TextR("We utilize"), coded("struct:break", "br"), model.TextR("utilize it")}, []string{"utilize", "utilize"}, []int{3, 10}},
+		{"beside a tab of a Word file", []model.Run{model.TextR("One"), coded("struct:tab", "openxml:tab"), model.TextR("utilize"), coded("struct:tab", "openxml:tab"), model.TextR("two")}, []string{"utilize"}, []int{3}},
+		{"beside the other two breaks of a Word file", []model.Run{model.TextR("One"), coded("struct:break", "openxml:br:standalone"), model.TextR("utilize"), coded("code:markup", "openxml:cr"), model.TextR("two")}, []string{"utilize"}, []int{3}},
+		{"beside a line break of an OpenDocument file", []model.Run{model.TextR("One"), coded("lb", ""), model.TextR("utilize it")}, []string{"utilize"}, []int{3}},
+		{"beside a line break of inline HTML in Markdown", []model.Run{model.TextR("One"), brOpen, brClose, model.TextR("utilize it")}, []string{"utilize"}, []int{3}},
+		{"beside a line break of an Android string", []model.Run{model.TextR("One"), model.PhR(model.PlaceholderRun{ID: "8", Type: "code", Data: "<br/>"}), model.TextR("utilize it")}, []string{"utilize"}, []int{3}},
+		{"beside a hyphen that ends no line", []model.Run{model.TextR("re"), coded("code:markup", "openxml:noBreakHyphen"), model.TextR("utilize it")}, []string{"utilize"}, []int{2}},
+		{"a soft hyphen and a bookmark keep their zero width", []model.Run{model.TextR("util"), coded("code:markup", "openxml:softHyphen"), model.TextR("i"), coded("struct:bookmark", "openxml:bookmarkStart"), model.TextR("ze it")}, []string{"utilize"}, []int{0}},
 		{"codes that are not references join the text", []model.Run{model.TextR("util"), open, model.TextR("ize"), closing, model.TextR("more")}, nil, nil},
 	}
 	for _, tc := range cases {
@@ -86,6 +99,29 @@ func TestMatchTermRulesInRunsAnchorsInTheTextRun(t *testing.T) {
 	assert.Equal(t, model.RangeAnchorForBytes(runs, 6, 13), findings[0].Position)
 	assert.Equal(t, "café", findings[1].OriginalText)
 	assert.Equal(t, model.Anchor{}, findings[1].Position)
+}
+
+// The words of a term on the two sides of a line break or a tab are the term,
+// as they are across a line of plain text, and the range covers both.
+func TestMatchTermRulesInRunsAcrossALineBreak(t *testing.T) {
+	rules := []TermRuleSet{{Rules: []TermRule{{Term: "translation memory", Replacement: "content memory"}}}}
+	for _, typ := range []string{"struct:break", "struct:tab"} {
+		runs := []model.Run{model.TextR("Our translation"), model.PhR(model.PlaceholderRun{ID: "1", Type: typ}), model.TextR("memory is new")}
+		text := model.RunsText(runs)
+		hits := MatchTermRulesInRuns(rules, text, runs)
+		require.Len(t, hits, 1, typ)
+		assert.Equal(t, [2]int{4, 21}, [2]int{hits[0].Start, hits[0].End}, typ)
+	}
+}
+
+// A plural with no "other" form is read in the form model.RunsText reads.
+func TestSearchTextReadsTheDefaultForm(t *testing.T) {
+	runs := []model.Run{model.PluralR(model.PluralRun{Pivot: "n", Forms: map[model.PluralForm][]model.Run{
+		model.PluralOne: {model.TextR("one"), entity("1", "&amp;"), model.TextR("utilize")},
+	}})}
+	s := NewSearchText(model.RunsText(runs), runs)
+	assert.Equal(t, "one&utilize", s.Text)
+	assert.Equal(t, len("oneutilize"), s.ToText(len(s.Text)))
 }
 
 // Text the runs do not flatten to is searched as given.

@@ -1455,18 +1455,19 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 		return nil, err
 	}
 
-	sourceText := sb.Block.SourceText()
-	if sourceText == "" {
+	if sb.Block.SourceText() == "" {
 		return nil, nil
 	}
 
-	return termMatchesIn(ctx, tb, proj, sourceText, model.LocaleID(targetLocale))
+	return termMatchesIn(ctx, tb, proj, sb.Block.SourceRuns(), model.LocaleID(targetLocale))
 }
 
-// termMatchesIn is where the terms of tb stand in a source text of the
-// project, each with the wordings its concept has for locale.
-func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Project, sourceText string, locale model.LocaleID) ([]BlockTermMatchResponse, error) {
-	matches, err := tb.LookupAll(ctx, sourceText, terms.LookupOptions{
+// termMatchesIn is where the terms of tb are in a source of the project, each
+// with the wordings its concept has for locale. The offsets index the text of
+// the runs (model.RunsText).
+func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Project, source []model.Run, locale model.LocaleID) ([]BlockTermMatchResponse, error) {
+	search := coreprofile.SearchTextOf(source)
+	matches, err := tb.LookupAll(ctx, search.Text, terms.LookupOptions{
 		SourceLocale: proj.DefaultSourceLanguage,
 		TargetLocale: locale,
 		ProjectID:    proj.ID,
@@ -1487,8 +1488,8 @@ func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Projec
 			TargetTerms: targetTerms,
 			Domain:      m.Concept.Domain,
 			Status:      string(m.Term.Status),
-			Start:       m.Position.Start,
-			End:         m.Position.End,
+			Start:       search.ToText(m.Position.Start),
+			End:         search.ToText(m.Position.End),
 			ProjectID:   m.Concept.ProjectID,
 
 			DoNotTranslate: m.Concept.DoNotTranslate,

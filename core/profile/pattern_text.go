@@ -29,6 +29,9 @@ type PatternText struct {
 	// real maps each byte offset of text, and its end, to the matching offset
 	// in RunsText. Nil for a plain string, where the two are the same.
 	real []int
+	// coded marks the bytes of text that an inline code stands for (codeText).
+	// Nil when there are none.
+	coded map[int]bool
 }
 
 // PlainPatternText is the projection of a plain string: the string itself.
@@ -45,6 +48,8 @@ func PlainPatternText(text string) PatternText {
 //
 //   - a collapsed inline code span becomes a backtick, the span's text, and a
 //     backtick, and its range is recorded as code;
+//   - a character reference, a line break, a tab and a no-break hyphen become
+//     the characters the page shows, as in SearchText;
 //   - every other inline code (a placeholder, a link or emphasis marker, a sub
 //     run) contributes no text, as in RunsText;
 //   - a literal U+FFFC that stands for no code is text.
@@ -55,6 +60,7 @@ func RunsPatternText(runs []model.Run) PatternText {
 
 	var buf strings.Builder
 	var code []span
+	var coded map[int]bool
 	real := make([]int, 0, len(hygiene)+1)
 	// Between two sentinels the hygiene text and RunsText advance together.
 	copyText := func(from, to int) {
@@ -91,13 +97,23 @@ func RunsPatternText(runs []model.Run) PatternText {
 			buf.WriteByte('`')
 			code = append(code, span{spanStart, buf.Len()})
 		}
+		if shown, ok := codeText(run); ok {
+			if coded == nil {
+				coded = map[int]bool{}
+			}
+			for range len(shown) {
+				coded[len(real)] = true
+				real = append(real, view.RealOffset(i))
+			}
+			buf.WriteString(shown)
+		}
 		i += size
 		start = i
 	}
 	copyText(start, len(hygiene))
 	real = append(real, view.RealOffset(len(hygiene)))
 
-	return PatternText{text: buf.String(), code: code, real: real}
+	return PatternText{text: buf.String(), code: code, real: real, coded: coded}
 }
 
 // Text returns the projected text the pattern rules are matched against.
@@ -119,6 +135,30 @@ func (t PatternText) RealOffset(off int) int {
 	}
 	return t.real[off]
 }
+
+// spelled returns the text of a match [start, end) as the page shows it when an
+// inline code stands for its first or last character, and "" when the block's
+// own text has both. White space at an end is left out first, so a word that a
+// match reaches from the line break before it is that word.
+func (t PatternText) spelled(start, end int) string {
+	if len(t.coded) == 0 {
+		return ""
+	}
+	from, to := start, end
+	for from < to && t.coded[from] && isBreakSpace(t.text[from]) {
+		from++
+	}
+	for to > from && t.coded[to-1] && isBreakSpace(t.text[to-1]) {
+		to--
+	}
+	if from == to || t.coded[from] || t.coded[to-1] {
+		return t.text[start:end]
+	}
+	return ""
+}
+
+// isBreakSpace reports whether b is the byte of a line break, a tab or a space.
+func isBreakSpace(b byte) bool { return b == '\n' || b == '\t' || b == ' ' }
 
 // codeSpans returns where code sits in the projection: the spans the runs
 // declare and the backtick spans and fences spelled in the text.

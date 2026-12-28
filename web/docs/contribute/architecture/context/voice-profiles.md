@@ -227,7 +227,9 @@ check enforces.
 ### Pattern scope {#pattern-scope}
 
 A prohibited pattern means "this text must not contain X". That applies to
-each block, so the pattern is matched per block, beside the word rules. A
+each block, so the pattern is matched per block, beside the word rules. It is
+matched in the text that a page shows: a line break, a tab and a character
+reference such as `&mdash;` are characters of that text. A
 required pattern means "this text must contain X", for example a call to
 action or a trademark line. That applies to the whole document. Required
 patterns are evaluated once over a file's content. kapi reports one finding

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
@@ -146,7 +145,13 @@ func NewTermCheckTool(cfg *TermCheckConfig) *tool.BaseTool {
 // content to term rules outside a pipeline calls it, so it reports exactly
 // what the tool reports.
 func TermCheckViolations(cfg *TermCheckConfig, source, target string) (errs, warns []string) {
-	for _, use := range TermCheckUses(cfg, source, target) {
+	return usesViolations(cfg, TermCheckUses(cfg, source, target))
+}
+
+// usesViolations sorts the uses the target does not satisfy into the messages
+// that fail and those that only warn.
+func usesViolations(cfg *TermCheckConfig, uses []TermUse) (errs, warns []string) {
+	for _, use := range uses {
 		if use.Satisfied {
 			continue
 		}
@@ -185,8 +190,22 @@ type TermUse struct {
 // TermCheckOverlays draws from it, so a surface that shows where a term sits
 // shows what the check decided.
 func TermCheckUses(cfg *TermCheckConfig, source, target string) []TermUse {
-	targetText := check.PlaceholderText(target)
-	uses := sourceUses(source, cfg)
+	return termUses(cfg, profile.SearchText{Text: source}, profile.SearchText{Text: target})
+}
+
+// uses is TermCheckUses for a pair of readings. Both are read in their search
+// text (profile.SearchText), where a character reference, a line break and a
+// tab are the characters the page shows, so a term beside one is a use of it.
+// The ranges index the readings' texts.
+func (r termReading) uses(cfg *TermCheckConfig) []TermUse {
+	return termUses(cfg, profile.NewSearchText(r.source.Text, r.source.Runs()), profile.NewSearchText(r.target.Text, r.target.Runs()))
+}
+
+// termUses is the decision for two search texts, with the ranges of the texts
+// they were built from.
+func termUses(cfg *TermCheckConfig, source, target profile.SearchText) []TermUse {
+	targetText := check.PlaceholderText(target.Text)
+	uses := sourceUses(source.Text, cfg)
 	out := make([]TermUse, 0, len(uses))
 	for _, use := range uses {
 		rule := cfg.TermRules[use.index]
@@ -196,9 +215,20 @@ func TermCheckUses(cfg *TermCheckConfig, source, target string) []TermUse {
 		} else {
 			hits = renderingSpans(targetText, rule.Renderings(), casedFor(cfg, rule))
 		}
-		out = append(out, TermUse{Index: use.index, Rule: rule, Source: use.spans, Target: hits, Satisfied: len(hits) > 0})
+		out = append(out, TermUse{
+			Index: use.index, Rule: rule, Satisfied: len(hits) > 0,
+			Source: textSpans(source, use.spans), Target: textSpans(target, hits),
+		})
 	}
 	return out
+}
+
+// textSpans maps ranges of a search text to the text it was built from.
+func textSpans(s profile.SearchText, spans [][2]int) [][2]int {
+	for i, sp := range spans {
+		spans[i] = [2]int{s.ToText(sp[0]), s.ToText(sp[1])}
+	}
+	return spans
 }
 
 // termReading pairs a reading of the source with the reading of the
@@ -247,7 +277,7 @@ func termReadings(sourceRuns, targetRuns []model.Run) []termReading {
 // translation is checked against the matching form of the source
 // (termReadings), and a violation in one form names it. For content with no
 // plural or select it reports exactly what TermCheckViolations reports over the
-// flat texts.
+// texts a page shows.
 func TermCheckRunViolations(cfg *TermCheckConfig, sourceRuns, targetRuns []model.Run) (errs, warns []string) {
 	seen := map[string]bool{}
 	add := func(list *[]string, msgs []string, form string) {
@@ -262,7 +292,7 @@ func TermCheckRunViolations(cfg *TermCheckConfig, sourceRuns, targetRuns []model
 		}
 	}
 	for _, r := range termReadings(sourceRuns, targetRuns) {
-		e, w := TermCheckViolations(cfg, r.source.Text, r.target.Text)
+		e, w := usesViolations(cfg, r.uses(cfg))
 		add(&errs, e, r.form)
 		add(&warns, w, r.form)
 	}
@@ -276,7 +306,7 @@ func TermCheckRunViolations(cfg *TermCheckConfig, sourceRuns, targetRuns []model
 func TermCheckRunMissed(cfg *TermCheckConfig, sourceRuns, targetRuns []model.Run) []profile.TermRule {
 	missed := make([]bool, len(cfg.TermRules))
 	for _, r := range termReadings(sourceRuns, targetRuns) {
-		for _, use := range TermCheckUses(cfg, r.source.Text, r.target.Text) {
+		for _, use := range r.uses(cfg) {
 			if !use.Satisfied && !use.Rule.Advisory {
 				missed[use.Index] = true
 			}
@@ -337,7 +367,7 @@ func TermCheckOverlaysBeside(cfg *TermCheckConfig, sourceRuns, targetRuns []mode
 		}
 	}
 	for _, r := range termReadings(sourceRuns, targetRuns) {
-		for _, use := range TermCheckUses(cfg, r.source.Text, r.target.Text) {
+		for _, use := range r.uses(cfg) {
 			rs, ok := byRule[use.Index]
 			if !ok {
 				rs = &ruleSpans{rule: use.Rule, seen: map[string]bool{}}
@@ -523,7 +553,7 @@ func keptVerbatim(target string, rule profile.TermRule, occurrences []string) bo
 func verbatimSpans(target string, rule profile.TermRule, occurrences []string) [][2]int {
 	var hits [][2]int
 	for _, s := range append(rule.AllForms(), occurrences...) {
-		hits = append(hits, occurrencesOf(target, s, true)...)
+		hits = append(hits, check.FindContained(target, s, true)...)
 	}
 	return outermostSpans(hits)
 }
@@ -550,9 +580,9 @@ func rendered(target string, renderings []profile.Rendering, caseSensitive bool)
 func renderingSpans(target string, renderings []profile.Rendering, caseSensitive bool) [][2]int {
 	var hits [][2]int
 	for _, r := range renderings {
-		hits = append(hits, occurrencesOf(target, r.Text, caseSensitive)...)
+		hits = append(hits, check.FindContained(target, r.Text, caseSensitive)...)
 		for _, f := range r.Forms {
-			hits = append(hits, occurrencesOf(target, f, caseSensitive)...)
+			hits = append(hits, check.FindContained(target, f, caseSensitive)...)
 		}
 	}
 	return outermostSpans(hits)
@@ -592,25 +622,6 @@ func declaresForms(renderings []profile.Rendering) bool {
 		}
 	}
 	return false
-}
-
-// occurrencesOf returns the byte ranges of every occurrence of term in text.
-// Without caseSensitive a letter matches any of its cases (strings.EqualFold).
-// A blank term occurs nowhere.
-func occurrencesOf(text, term string, caseSensitive bool) [][2]int {
-	if strings.TrimSpace(term) == "" {
-		return nil
-	}
-	var hits [][2]int
-	for i := 0; i+len(term) <= len(text); {
-		window := text[i : i+len(term)]
-		if window == term || (!caseSensitive && strings.EqualFold(window, term)) {
-			hits = append(hits, [2]int{i, i + len(term)})
-		}
-		_, size := utf8.DecodeRuneInString(text[i:])
-		i += size
-	}
-	return hits
 }
 
 // outermostSpans sorts ranges by position and drops any range that lies

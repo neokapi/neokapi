@@ -216,13 +216,20 @@ sweep's term traps look terms up with `check.FindTerm` directly.
 runs it is flattened from, and searches the search text (`profile.SearchText`).
 The HTML, Markdown and WebVTT readers keep a character reference such as `&amp;`
 or `&eacute;` as an inline code. In the search text, the reference is replaced by the character it
-encodes. Each hit is mapped back to offsets in the block's text. If a reference
+encodes. A line break, a tab and a hyphen that ends no line are inline codes too,
+and `model.SeparatorText` gives the character for each. A word beside `<br>` in
+HTML or Markdown, or beside a tab in a Word file, is therefore a word of its own.
+Every other code has no width: `<b>util</b>ize` is one word. Each hit is mapped back to offsets in the block's text. If a reference
 encodes the first or last character of a hit (`caf&eacute;` for `café`), the hit
 has `Spelled`, the words as the page displays them. No span of the block's text
 contains those words, so the hit has no position and no surface builds an edit
 from it (`check.Fix`, the rewrite and the blast radius skip it).
 `profile.MatchTermRulesInText` takes text without runs, such as text submitted
 for checking, and reads a reference written in it as literal characters.
+
+The pattern rules of a voice read the same characters (`profile.RunsPatternText`),
+and so do `term-check` and `dnt-check`, on both sides of a translation. A caller
+that looks terms up in a store passes `profile.SearchTextOf(runs)`.
 
 **Many terms, many texts.** The in-memory store lists the terms that a set of
 lookup options makes eligible once, and indexes them with `check.FormIndex`. The
@@ -249,7 +256,8 @@ of two rules cover the same words, only the longer one is required.
 
 **Target side.** A required rule is satisfied when the target contains the
 preferred rendering, any admitted or approved term of the concept, or a declared
-form of one. Containment keeps Norwegian and German compounds working
+form of one, with any white space between two words (`check.FindContained`).
+Containment keeps Norwegian and German compounds working
 ("kaiplassene", "Liegeplatzplan"). It also accepts a different word that happens
 to contain a rendering, such as "tilleggskrav" for `tillegg`. This is the
 accepted cost of supporting compounds. A form that changes the word, such as

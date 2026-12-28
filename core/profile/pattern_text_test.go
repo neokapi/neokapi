@@ -1,11 +1,14 @@
 package profile_test
 
 import (
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 )
@@ -26,6 +29,10 @@ func ptBoldOpen(id string) model.Run {
 
 func ptBoldClose(id string) model.Run {
 	return model.Run{PcClose: &model.PcCloseRun{ID: id, Type: "fmt:bold", Data: "**"}}
+}
+
+func ptCoded(typ, data string) model.Run {
+	return model.Run{Ph: &model.PlaceholderRun{ID: "9", Type: typ, Data: data}}
 }
 
 func ptPh(id string) model.Run {
@@ -59,6 +66,16 @@ func TestRunsPatternText(t *testing.T) {
 			want: "Hello  there.",
 		},
 		{
+			name: "a line break, a tab and a character reference are their characters",
+			runs: []model.Run{ptText("One"), ptCoded("struct:break", "<br>"), ptText("two"), ptCoded("struct:tab", ""), ptText("three"), ptCoded("code:entity", "&mdash;"), ptText("four")},
+			want: "One\ntwo\tthree—four",
+		},
+		{
+			name: "a line break of inline HTML in Markdown is a line break",
+			runs: []model.Run{ptText("One"), {PcOpen: &model.PcOpenRun{ID: "1", Type: "fmt:html", Data: "<br />"}}, {PcClose: &model.PcCloseRun{ID: "1", Type: "fmt:html"}}, ptText("two")},
+			want: "One\ntwo",
+		},
+		{
 			name: "a literal object replacement character is text",
 			runs: []model.Run{ptText("a￼b")},
 			want: "a￼b",
@@ -83,7 +100,7 @@ func TestRunsPatternText(t *testing.T) {
 			for i := range len(pt.Text()) {
 				off := pt.RealOffset(i)
 				require.LessOrEqual(t, off, len(real))
-				if pt.Text()[i] != '`' {
+				if !strings.ContainsRune("`\n\t—", []rune(pt.Text()[i:])[0]) && utf8.RuneStart(pt.Text()[i]) {
 					assert.Equal(t, pt.Text()[i], real[off], "byte %d", i)
 				}
 			}
@@ -136,6 +153,43 @@ func TestMatchPatternsInRunsAgreesWithPlainText(t *testing.T) {
 				assert.Equal(t, tt.wantSnip, f.OriginalText)
 				assert.Equal(t, tt.wantSnip, model.RunsText(f.Position.ExtractRuns(tt.runs)))
 			}
+		})
+	}
+}
+
+// A pattern reads a line break, a tab and a character reference as the page
+// shows them. A match with a character of its own text at both ends has a
+// position there. One that begins or ends in a code is quoted as the page shows
+// it, with no position.
+func TestMatchPatternsInRunsReadsBreaksAndReferences(t *testing.T) {
+	br, tab, dash := ptCoded("struct:break", "<br>"), ptCoded("struct:tab", ""), ptCoded("code:entity", "&mdash;")
+	tests := []struct {
+		name    string
+		regex   string
+		runs    []model.Run
+		want    string
+		spelled bool
+	}{
+		{"a word after a line break", `\bsimply\b`, []model.Run{ptText("One"), br, ptText("simply works")}, "simply", false},
+		{"a word before a tab", `\bsimply\b`, []model.Run{ptText("It simply"), tab, ptText("works")}, "simply", false},
+		{"a word with the white space before it", `\ssimply`, []model.Run{ptText("One"), br, ptText("simply works")}, "simply", false},
+		{"a dash written as a reference", `—`, []model.Run{ptText("one"), dash, ptText("two")}, "—", true},
+		{"a dash written as a reference, with a word", `—\w+`, []model.Run{ptText("one"), dash, ptText("two")}, "—two", true},
+		{"a tab", `\t`, []model.Run{ptText("one"), tab, ptText("two")}, "\t", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &profile.VoiceProfile{Style: profile.StyleRules{ProhibitedPatterns: []profile.Pattern{{Regex: tt.regex}}}}
+			findings := profile.PatternFindings(p, model.RunsText(tt.runs), tt.runs)
+			require.Len(t, findings, 1)
+			f := findings[0]
+			assert.Equal(t, tt.want, f.OriginalText)
+			if tt.spelled {
+				assert.Equal(t, model.Anchor{}, f.Position)
+				assert.Equal(t, "true", f.Metadata[check.MetaSpelled])
+				return
+			}
+			assert.Equal(t, tt.want, model.RunsText(f.Position.ExtractRuns(tt.runs)))
 		})
 	}
 }

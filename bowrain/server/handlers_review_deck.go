@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 	"github.com/neokapi/neokapi/terms"
@@ -733,7 +734,7 @@ func (s *Server) deckNotes(ctx context.Context, b *model.Block, item string, loc
 	if tb == nil {
 		return notes
 	}
-	matches, err := tb.LookupAll(ctx, b.SourceText(), terms.LookupOptions{
+	matches, err := tb.LookupAll(ctx, coreprofile.SearchTextOf(b.SourceRuns()).Text, terms.LookupOptions{
 		SourceLocale: proj.DefaultSourceLanguage, TargetLocale: loc, ProjectID: proj.ID,
 	})
 	if err != nil {

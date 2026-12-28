@@ -155,6 +155,21 @@ func TestEvaluateChangeSet_TermStatusForbiddenFlagsBlocks(t *testing.T) {
 
 // TestEvaluateChangeSet_SampleNamesItsTranslation: a sentence that a
 // translation raised is read in that translation.
+// The terms of a block are looked for as a check looks for them: a word beside
+// a line break is found, in the original and in a translation.
+func TestBlockText_ALineBreakIsBetweenTheWords(t *testing.T) {
+	br := model.PhR(model.PlaceholderRun{ID: "1", Type: "struct:break", Data: "<br>"})
+	b := &model.Block{ID: "b1"}
+	b.SetSourceRuns([]model.Run{model.TextR("One"), br, model.TextR("synergy")})
+	b.SetTargetRuns("de-DE", []model.Run{model.TextR("Eine"), br, model.TextR("Synergie")})
+	sb, p := &venue.StoredBlock{Block: b}, &store.Project{DefaultSourceLanguage: "en-US"}
+	assert.Equal(t, "One\nsynergy", blockText(sb, p, "en-US"))
+	assert.Equal(t, "Eine\nSynergie", blockText(sb, p, "de-DE"))
+	b.SourceLocale = "en-US"
+	assert.Equal(t, "One\nsynergy", blockText(sb, nil, "en-US"))
+	assert.Empty(t, blockText(sb, nil, "fr-FR"))
+}
+
 func TestEvaluateChangeSet_SampleNamesItsTranslation(t *testing.T) {
 	tb := terms.NewInMemoryStore()
 	require.NoError(t, tb.AddConcept(t.Context(), concept("c1", term("dings", "de-DE", model.TermAdmitted))))

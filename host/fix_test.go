@@ -438,3 +438,30 @@ terms:
 		check(t, res, "guide.md")
 	})
 }
+
+// A word beside a line break is found and written, and the break stays.
+func TestFixFiles_AWordBesideALineBreak(t *testing.T) {
+	const voice = "name: Breaks Voice\nterms:\n  - term: client\n    replacement: guest\n"
+	files := map[string][2]string{
+		"page.html":   {"<p>One<br>client<br/>and more</p>\n", "<p>One<br>guest<br/>and more</p>\n"},
+		"guide.md":    {"One<br>client<br/>more\n\nOne  \nclient and\\\nclient more\n", "One<br>guest<br/>more\n\nOne  \nguest and\\\nguest more\n"},
+		"strings.xml": {"<resources><string name=\"a\">One<br/>client</string></resources>\n", "<resources><string name=\"a\">One<br/>guest</string></resources>\n"},
+	}
+	for name, file := range files {
+		t.Run(name, func(t *testing.T) {
+			isolateCheckExecution(t)
+			t.Chdir(t.TempDir())
+			require.NoError(t, os.WriteFile("voice.yaml", []byte(voice), 0o644))
+			require.NoError(t, os.WriteFile(name, []byte(file[0]), 0o644))
+			app := &App{SourceLang: "en"}
+			t.Cleanup(app.Shutdown)
+			cmd := commitCommand(t, "")
+			cmd.Flags().String("profile-file", "voice.yaml", "")
+			res, err := app.FixFiles(cmd, FixOptions{Paths: []string{name}})
+			require.NoError(t, err)
+			assert.Equal(t, file[1], fixedBytes(t, name))
+			assert.Empty(t, res.NotFixed)
+			assert.Empty(t, res.NeedsRewrite)
+		})
+	}
+}

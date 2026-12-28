@@ -119,6 +119,35 @@ func TestBlockTermVerdict_ARuleThatOnlyReports(t *testing.T) {
 	}
 }
 
+// A word beside a line break is a word of its own: a word to avoid in the
+// translation, and a term of the original that the translation has to use.
+func TestBlockTermVerdict_AWordBesideALineBreak(t *testing.T) {
+	tb := fwterms.NewInMemoryStore()
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-dings", Terms: []termtypes.Term{{Text: "dings", Locale: "nb", Status: model.TermForbidden}}}))
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-chip", Terms: []termtypes.Term{
+		{Text: "chip", Locale: "en", Status: model.TermPreferred}, {Text: "brikke", Locale: "nb", Status: model.TermPreferred},
+	}}))
+	br := model.PhR(model.PlaceholderRun{ID: "1", Type: "struct:break", Data: "<br>"})
+	tests := []struct {
+		name    string
+		target  []model.Run
+		subject string
+	}{
+		{"a word to avoid", []model.Run{model.TextR("Ny"), br, model.TextR("dings og brikke")}, "dings"},
+		{"a term that is missing", []model.Run{model.TextR("Ny"), br, model.TextR("ting")}, "chip"},
+		{"a term that is there", []model.Run{model.TextR("Ny"), br, model.TextR("brikke")}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := model.NewRunsBlock("b1", []model.Run{model.TextR("New"), br, model.TextR("chip")})
+			b.SetTargetRuns("nb", tc.target)
+			_, tally, err := BlockTermVerdict(t.Context(), b, "en", "nb", tb, nil, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.subject, tally.Subject)
+		})
+	}
+}
+
 // brokenTerms is a terms store whose reads fail.
 type brokenTerms struct{ *fwterms.InMemoryStore }
 

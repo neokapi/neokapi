@@ -408,3 +408,32 @@ func TestTermEnforceTool_ScopedRelation(t *testing.T) {
 	assert.Equal(t, "false", result.Properties["term-enforce-passed"])
 	assert.Contains(t, result.Properties["term-enforce-errors"], "Session en direct")
 }
+
+// A term beside a line break is looked up and enforced as a word of its own,
+// and its annotation covers the word.
+func TestTermTools_ATermBesideALineBreak(t *testing.T) {
+	tb := terms.NewInMemoryStore()
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{
+		ID: "c-save", Domain: "software",
+		Terms: []termtypes.Term{
+			{Text: "Save", Locale: model.LocaleEnglish, Status: model.TermPreferred},
+			{Text: "Tout sauvegarder", Locale: model.LocaleFrench, Status: model.TermPreferred},
+		},
+	}))
+	br := model.PhR(model.PlaceholderRun{ID: "1", Type: "struct:break", Data: "<br>"})
+	source := []model.Run{model.TextR("Click"), br, model.TextR("Save now")}
+
+	lookup := terms.NewTermLookupTool(tb, terms.TermLookupConfig{SourceLocale: model.LocaleEnglish, TargetLocale: model.LocaleFrench})
+	assert.Equal(t, "1", processBlock(t, lookup, model.NewRunsBlock("b1", source)).Properties["term-count"])
+
+	enforce := terms.NewTermEnforceTool(tb, terms.TermEnforceConfig{SourceLocale: model.LocaleEnglish, TargetLocale: model.LocaleFrench})
+	for target, passed := range map[string]string{"Tout|sauvegarder": "true", "Tout|enregistrer": "false"} {
+		block := model.NewRunsBlock("b1", source)
+		before, after, _ := strings.Cut(target, "|")
+		block.SetTargetRuns(model.LocaleFrench, []model.Run{model.TextR(before), br, model.TextR(after)})
+		result := processBlock(t, enforce, block)
+		assert.Equal(t, passed, result.Properties["term-enforce-passed"], target)
+		spans := result.OverlayOf(model.OverlayTerm).Spans
+		assert.Equal(t, model.RangeAnchorForBytes(source, len("Click"), len("ClickSave")), spans[0].Range)
+	}
+}
