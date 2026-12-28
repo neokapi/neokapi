@@ -312,9 +312,15 @@ const APP_SHOTS: AppShot[] = [
       await sidebar(page, "Content");
       await subTab(page, "Languages");
     },
-    shows: ["text=blocks to translate", "text=waiting for review", "text=/\\d+ blocks recycled/"],
+    // On a Claude subscription, the run line has no estimate of the tokens.
+    shows: [
+      "text=blocks to translate",
+      "text=waiting for review",
+      "text=/\\d+ blocks recycled/",
+      "[data-slot='hero-subscription']",
+    ],
     width: 1080,
-    height: 340,
+    height: 356,
   },
   {
     name: "assistants-connected",
@@ -323,7 +329,11 @@ const APP_SHOTS: AppShot[] = [
       await sidebar(page, "Settings");
       await subTab(page, "Assistants");
     },
-    shows: ["[data-slot='assistants-page']", "[data-host='claude-code'] >> text=Update", "text=Connected"],
+    shows: [
+      "[data-host='claude-code'][data-connected]:not([data-outdated])",
+      "[data-host='cursor'][data-connected]",
+      "[data-host='claude-desktop'] [data-slot='assistant-host-connect']",
+    ],
     width: 1080,
     height: 700,
   },

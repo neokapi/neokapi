@@ -107,14 +107,16 @@ running app. Set up the sandbox of the
 
 - Write a `.gitconfig` with a made-up `user.name` into the sandbox's `home`
   before the import, because the app shows the name of the person who works in it.
-- Build the bridge with the version of the coming release:
-  `-ldflags "-X github.com/neokapi/neokapi/core/version.Version=v<version>"`. A
-  build without a release version offers no **Update** on the Assistants page.
+- Create the folder `Library/Application Support/Claude` in the sandbox's `home`,
+  as on a Mac with Claude Desktop. Without it, that row has no **Connect** button.
 - Open two projects: compass, and the sample of the app with
   `{"method":"CreateSampleProject","args":["kapimart"]}` on the bridge.
-- In compass, run `kapi connect claude` with an older release, which leaves files
-  to update, and `kapi connect cursor` with the current build. In KapiMart, run
-  `kapi connect claude` with the current build.
+- In compass, run `kapi connect claude` and `kapi connect cursor`. In KapiMart,
+  run `kapi connect claude`.
+- Select a Claude subscription as the AI model, with
+  `{"method":"SetDefaultModel","args":["sonnet","claude-code"]}` on the bridge,
+  and delete `provider: demo` from the flow in your copy of compass, which
+  overrides it. The Languages page then shows no estimate of the tokens.
 
 Then take the pictures:
 
