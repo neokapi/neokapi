@@ -168,7 +168,9 @@ a machine can't finish *waits for review* (reported, exit 0), so neither blocks 
 The summary's `produced` counts the translation units this run wrote, each
 counted once when it is written: a unit filled, and a unit redrafted after its
 source changed. `waiting for review` counts the drafts not written because they need review
-first, apart from it. The result record has both as `produced` and `waiting_for_review`. A run
+first, apart from it. The result record has both as `produced` and `waiting_for_review`.
+Its `not_in_files` counts the translations that wait and that the language files do not
+have: `kapi merge` writes them. A run
 over a project with nothing new reports `produced 0`, whatever waits for
 review, and a run that fails part-way says on stderr how many units it wrote
 before it failed. A server run (kapi-bowrain)

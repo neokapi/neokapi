@@ -4662,11 +4662,21 @@ export class ConvergeOutput {
             /**
              * WaitingForReview counts the drafts the run holds for review in locales
              * short of their ship gate, without the translations a person approved.
-             * They are not written to the project, so Produced leaves them out.
+             * The run does not write them to the project, so Produced leaves them out.
              * @member
              * @type {number | undefined}
              */
             this["waiting_for_review"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * NotInFiles counts the translations the run made in those locales that the
+             * language files do not have: `kapi merge` writes them. WaitingForReview also
+             * counts those that a merge wrote before.
+             * @member
+             * @type {number | undefined}
+             */
+            this["not_in_files"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -4927,53 +4937,53 @@ export class ConvergeOutput {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType110;
-        const $$createField7_0 = $$createType112;
-        const $$createField21_0 = $$createType114;
-        const $$createField22_0 = $$createType116;
-        const $$createField23_0 = $$createType118;
-        const $$createField24_0 = $$createType120;
-        const $$createField25_0 = $$createType122;
-        const $$createField26_0 = $$createType124;
-        const $$createField27_0 = $$createType126;
-        const $$createField28_0 = $$createType128;
-        const $$createField29_0 = $$createType130;
-        const $$createField30_0 = $$createType132;
+        const $$createField8_0 = $$createType112;
+        const $$createField22_0 = $$createType114;
+        const $$createField23_0 = $$createType116;
+        const $$createField24_0 = $$createType118;
+        const $$createField25_0 = $$createType120;
+        const $$createField26_0 = $$createType122;
+        const $$createField27_0 = $$createType124;
+        const $$createField28_0 = $$createType126;
+        const $$createField29_0 = $$createType128;
+        const $$createField30_0 = $$createType130;
+        const $$createField31_0 = $$createType132;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("locales" in $$parsedSource) {
             $$parsedSource["locales"] = $$createField3_0($$parsedSource["locales"]);
         }
         if ("parked_scopes" in $$parsedSource) {
-            $$parsedSource["parked_scopes"] = $$createField7_0($$parsedSource["parked_scopes"]);
+            $$parsedSource["parked_scopes"] = $$createField8_0($$parsedSource["parked_scopes"]);
         }
         if ("context" in $$parsedSource) {
-            $$parsedSource["context"] = $$createField21_0($$parsedSource["context"]);
+            $$parsedSource["context"] = $$createField22_0($$parsedSource["context"]);
         }
         if ("warnings" in $$parsedSource) {
-            $$parsedSource["warnings"] = $$createField22_0($$parsedSource["warnings"]);
+            $$parsedSource["warnings"] = $$createField23_0($$parsedSource["warnings"]);
         }
         if ("unread_media" in $$parsedSource) {
-            $$parsedSource["unread_media"] = $$createField23_0($$parsedSource["unread_media"]);
+            $$parsedSource["unread_media"] = $$createField24_0($$parsedSource["unread_media"]);
         }
         if ("findings" in $$parsedSource) {
-            $$parsedSource["findings"] = $$createField24_0($$parsedSource["findings"]);
+            $$parsedSource["findings"] = $$createField25_0($$parsedSource["findings"]);
         }
         if ("pre_review" in $$parsedSource) {
-            $$parsedSource["pre_review"] = $$createField25_0($$parsedSource["pre_review"]);
+            $$parsedSource["pre_review"] = $$createField26_0($$parsedSource["pre_review"]);
         }
         if ("older_prompt" in $$parsedSource) {
-            $$parsedSource["older_prompt"] = $$createField26_0($$parsedSource["older_prompt"]);
+            $$parsedSource["older_prompt"] = $$createField27_0($$parsedSource["older_prompt"]);
         }
         if ("run" in $$parsedSource) {
-            $$parsedSource["run"] = $$createField27_0($$parsedSource["run"]);
+            $$parsedSource["run"] = $$createField28_0($$parsedSource["run"]);
         }
         if ("stream" in $$parsedSource) {
-            $$parsedSource["stream"] = $$createField28_0($$parsedSource["stream"]);
+            $$parsedSource["stream"] = $$createField29_0($$parsedSource["stream"]);
         }
         if ("watch" in $$parsedSource) {
-            $$parsedSource["watch"] = $$createField29_0($$parsedSource["watch"]);
+            $$parsedSource["watch"] = $$createField30_0($$parsedSource["watch"]);
         }
         if ("unwritten" in $$parsedSource) {
-            $$parsedSource["unwritten"] = $$createField30_0($$parsedSource["unwritten"]);
+            $$parsedSource["unwritten"] = $$createField31_0($$parsedSource["unwritten"]);
         }
         return new ConvergeOutput(/** @type {Partial<ConvergeOutput>} */($$parsedSource));
     }

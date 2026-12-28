@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -135,6 +136,54 @@ func (d *draftDeliveries) drafts(locale model.LocaleID) []*flowDoc {
 	}
 	slices.SortFunc(out, func(a, b *flowDoc) int { return strings.Compare(a.ref, b.ref) })
 	return out
+}
+
+// draftsNotInFiles counts the translations that docs, the latest drafts of a
+// run, have and their files do not. Wording of a file that `kapi merge` leaves
+// as it is (App.writtenOrApproved) counts as the text's translation, also where
+// the draft is different. recipe is the manifest of the project. It reads the
+// files, so the run's draft tree is closed by then.
+func (a *App) draftsNotInFiles(ctx context.Context, recipe string, docs []*flowDoc) (int, error) {
+	n := 0
+	for _, doc := range docs {
+		texts := doc.notInFile()
+		if len(texts) > 0 && doc.exists {
+			settled, err := a.writtenOrApproved(ctx, filepath.Dir(recipe), recipe, doc.ref, doc.edition.Locale)
+			if err != nil {
+				return 0, err
+			}
+			texts = slices.DeleteFunc(texts, func(key string) bool {
+				_, left := settled[key]
+				return left
+			})
+		}
+		n += len(texts)
+	}
+	return n, nil
+}
+
+// notInFile lists, by block key, the texts whose translation the run made and
+// the file does not have. The run read the file before it started, together with
+// the drafts of the workspace home where the document has no file yet, so a
+// document without a file lists every translation of the run.
+func (doc *flowDoc) notInFile() []string {
+	doc.mu.Lock()
+	defer doc.mu.Unlock()
+	text := editionText(doc.edition)
+	made := map[string]bool{}
+	for key, lb := range doc.left {
+		if ed, ok := lb.editions[text]; ok && ed.rev != model.AbsentRevision {
+			made[key] = true
+		}
+	}
+	if !doc.exists {
+		for at := range doc.producers {
+			if at[1] == text {
+				made[at[0]] = true
+			}
+		}
+	}
+	return slices.Collect(maps.Keys(made))
 }
 
 // take returns and forgets the delivery of a destination in locale.
