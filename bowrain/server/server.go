@@ -1540,6 +1540,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		wsSpecific.GET("/members", s.HandleListMembers)
 		wsSpecific.POST("/members", s.HandleAddMember)
 		wsSpecific.PUT("/members/:uid/role", s.HandleUpdateMemberRole)
+		wsSpecific.POST("/members/:uid/hand-over", s.HandleHandOver)
 		wsSpecific.DELETE("/members/:uid", s.HandleRemoveMember)
 
 		// Unified change-event stream (SSE), keeps web views fresh on any

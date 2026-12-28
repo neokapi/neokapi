@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -459,6 +460,75 @@ func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID 
 		return s.unchangedMember(ctx, workspaceID, userID, role, may)
 	}
 	return nil
+}
+
+// HandOver implements AuthStore. The owners are locked first, as in UpdateRole and
+// RemoveMember, so of two changes at the same time the second one reads what the
+// first one left.
+func (s *PostgresAuthStore) HandOver(ctx context.Context, workspaceID string, h HandOver) error {
+	if !platauth.ValidRoles[h.Role] || h.Role == platauth.RoleOwner {
+		return refusal.Newf("invalid role: %s", h.Role)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin the hand-over: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	owners, err := ownersOf(ctx, tx, workspaceID)
+	switch {
+	case err != nil:
+		return err
+	case !slices.Contains(owners, h.From):
+		return ErrOwnerOnly
+	case slices.Contains(owners, h.To):
+		return ErrAlreadyOwner
+	}
+	for _, change := range []struct {
+		userID string
+		role   platauth.Role
+	}{{h.To, platauth.RoleOwner}, {h.From, h.Role}} {
+		res, err := tx.ExecContext(ctx,
+			`UPDATE workspace_members SET role=$3 WHERE workspace_id=$1 AND user_id=$2`,
+			workspaceID, change.userID, string(change.role))
+		if err != nil {
+			return fmt.Errorf("hand over the workspace: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return fmt.Errorf("membership not found: %w", cmp.Or(err, sql.ErrNoRows))
+		}
+	}
+	if len(h.ProjectRoles) > 0 {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE project_members SET role_id=$3 WHERE workspace_id=$1 AND user_id=$2 AND role_id = ANY($4)`,
+			workspaceID, h.From, h.ProjectRole, h.ProjectRoles); err != nil {
+			return fmt.Errorf("change the project roles of the former owner: %w", err)
+		}
+	}
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
+		return fmt.Errorf("commit the hand-over: %w", err)
+	}
+	return nil
+}
+
+// ownersOf returns the owners of a workspace and locks their rows.
+func ownersOf(ctx context.Context, tx *sql.Tx, workspaceID string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, lockOwners, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("read the owners: %w", err)
+	}
+	defer rows.Close()
+	var owners []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("read the owners: %w", err)
+		}
+		owners = append(owners, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the owners: %w", err)
+	}
+	return owners, nil
 }
 
 func (s *PostgresAuthStore) ListMembers(ctx context.Context, workspaceID string) ([]*platauth.Membership, error) {

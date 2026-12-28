@@ -372,6 +372,7 @@ const (
 	EventMemberAdded         EventType = "member.added"
 	EventMemberRemoved       EventType = "member.removed"
 	EventMemberRoleChanged   EventType = "member.role_changed"
+	EventOwnerChanged        EventType = "member.owner_changed"
 	EventRoleTemplateCreated EventType = "role.template.created"
 	EventRoleTemplateUpdated EventType = "role.template.updated"
 	EventRoleTemplateDeleted EventType = "role.template.deleted"

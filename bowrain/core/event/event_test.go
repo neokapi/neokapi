@@ -194,6 +194,7 @@ func pinnedEventTypes() []struct {
 		{event.EventMemberAdded, "member.added"},
 		{event.EventMemberRemoved, "member.removed"},
 		{event.EventMemberRoleChanged, "member.role_changed"},
+		{event.EventOwnerChanged, "member.owner_changed"},
 		{event.EventRoleTemplateCreated, "role.template.created"},
 		{event.EventRoleTemplateUpdated, "role.template.updated"},
 		{event.EventRoleTemplateDeleted, "role.template.deleted"},

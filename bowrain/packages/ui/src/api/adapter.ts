@@ -34,6 +34,7 @@ import type {
 import type {
   User,
   Workspace,
+  HandOverResponse,
   Membership,
   ProjectInfo,
   CallerPermissions,
@@ -322,6 +323,8 @@ export interface ApiAdapter {
   addMember(workspaceSlug: string, userId: string, role: string): Promise<void>;
   updateMemberRole(workspaceSlug: string, userId: string, role: string): Promise<void>;
   removeMember(workspaceSlug: string, userId: string): Promise<void>;
+  /** Makes a member the owner in place of the reader, on a plan with one editor. */
+  handOverWorkspace(workspaceSlug: string, userId: string): Promise<HandOverResponse>;
 
   // Invites
   listInvites(workspaceSlug: string): Promise<Invite[]>;

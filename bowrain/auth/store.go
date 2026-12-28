@@ -35,6 +35,9 @@ var (
 	// is not an owner would make an owner or change or remove one.
 	ErrOwnerOnly = errors.New("only an owner can make or change an owner")
 
+	// ErrAlreadyOwner is returned by HandOver when the member is an owner.
+	ErrAlreadyOwner = errors.New("the member is already an owner")
+
 	// ErrRoleBeyond is returned by UpdateRole and RemoveMember when the member
 	// has a role the caller may not change.
 	ErrRoleBeyond = errors.New("the member's role is not one the caller may change")
@@ -47,6 +50,18 @@ var (
 	// workspace does not have.
 	ErrRoleGone = errors.New("the workspace has no such role")
 )
+
+// HandOver is a change of the owner of a workspace: the member To becomes the
+// owner, and From gets other roles at the same time.
+type HandOver struct {
+	From, To string
+	// Role is the workspace role that From gets.
+	Role platauth.Role
+	// ProjectRoles are the roles that From loses in every project of the
+	// workspace, by id. ProjectRole is the one they get there.
+	ProjectRoles []string
+	ProjectRole  string
+}
 
 // StandingJudge decides whether a change that takes something from somebody may
 // be made, from what they hold afterwards. A store calls it inside the
@@ -112,6 +127,11 @@ type AuthStore interface {
 	// removes the member's roles in the workspace's projects.
 	RemoveMember(ctx context.Context, workspaceID, userID string, may []platauth.Role) error
 	UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, may []platauth.Role) error
+	// HandOver makes a member the owner in place of another one. Every change of
+	// it is made, or none. It returns ErrOwnerOnly when h.From is no owner any
+	// more, ErrAlreadyOwner when h.To is one, and sql.ErrNoRows when h.To is no
+	// member.
+	HandOver(ctx context.Context, workspaceID string, h HandOver) error
 	ListMembers(ctx context.Context, workspaceID string) ([]*platauth.Membership, error)
 	GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error)
 

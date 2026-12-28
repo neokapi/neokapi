@@ -3,6 +3,7 @@ import { WorkspaceMembers } from "../../components/WorkspaceMembers";
 import { createProvidersDecorator } from "../decorators";
 import type { Membership } from "../../types/api";
 import { sampleWorkspace, viewerWorkspace } from "./fixtures";
+import { editorSeats } from "../billing/billingFixtures";
 
 const member = (id: string, name: string, role: Membership["role"]): Membership => ({
   user_id: id,
@@ -43,6 +44,16 @@ type Story = StoryObj<typeof WorkspaceMembers>;
 export const Team: Story = { decorators: [holding(team)] };
 
 export const OnePerson: Story = { decorators: [holding([ada])] };
+
+/** On Free, the role Owner opens the dialog that hands the workspace over. */
+export const OneEditor: Story = {
+  decorators: [
+    createProvidersDecorator(undefined, {
+      listMembers: async () => [ada, member("u-2", "Sam Okafor", "member")],
+      billingGetEditors: async () => editorSeats(1, { limit: 1 }),
+    }),
+  ],
+};
 
 /** A viewer reads the list. */
 export const Viewer: Story = {

@@ -813,6 +813,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     addMember: noop,
     updateMemberRole: noop,
     removeMember: noop,
+    handOverWorkspace: async (_workspace, owner) => ({ owner, former_owner_role: "member" }),
 
     // --- Invites --------------------------------------------------------
     listInvites: async () => [],

@@ -61,6 +61,7 @@ import type { ChangeResult, ContentChangeSet } from "@neokapi/editor";
 import type {
   User,
   Workspace,
+  HandOverResponse,
   Membership,
   ProjectInfo,
   CallerPermissions,
@@ -774,6 +775,12 @@ export class RestApiAdapter implements ApiAdapter {
   async removeMember(workspaceSlug: string, userId: string): Promise<void> {
     await this.fetchJSON(`/api/v1/${workspaceSlug}/members/${userId}`, {
       method: "DELETE",
+    });
+  }
+
+  async handOverWorkspace(workspaceSlug: string, userId: string): Promise<HandOverResponse> {
+    return this.fetchJSON(`/api/v1/${workspaceSlug}/members/${userId}/hand-over`, {
+      method: "POST",
     });
   }
 

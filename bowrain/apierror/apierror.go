@@ -205,6 +205,9 @@ var messages = map[string]string{
 	"claim_lookup_failed":        "The claim token could not be checked just now. This is temporary, so try again.",
 	// A stored grant that does not parse stays refused until someone repairs
 	// it, so this sentence names who can, rather than suggesting a retry.
+	"already_owner":                "This member is already an owner of the workspace.",
+	"former_owner_edits":           "You would still be able to change the voice or the terms, through one of your teams or the role Member. On this plan, only the owner may. Leave the team or change what its role gives, and try again.",
+	"hand_over_on_free":            "This workspace changes its owner in two steps: make the member an owner, and then change your own role.",
 	"editor_count_failed":          "The editors of this workspace could not be counted, so nothing was changed. Try again.",
 	"permissions_scope_unreadable": "Your stored access to this project can't be read. A workspace admin must repair your project membership before you can continue.",
 

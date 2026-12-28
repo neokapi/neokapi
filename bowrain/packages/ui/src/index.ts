@@ -570,6 +570,7 @@ export type { AutomationRunFrame, AutomationRunLive } from "./hooks/useAutomatio
 export type {
   User,
   Workspace,
+  HandOverResponse,
   Membership,
   ConvergePolicy,
   ProjectInfo,

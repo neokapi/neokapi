@@ -137,6 +137,12 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
       "The owner can select Undo change on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
     ),
   }),
+  former_owner_edits: () => ({
+    title: t("You would still be an editor of this workspace"),
+    hint: t(
+      "One of your teams, or the role Member, can change the voice or the terms. Leave the team or change what its role gives, and try again.",
+    ),
+  }),
   only_owner_edits: () => ({
     title: t("On this plan, only the owner changes the voice and the terms"),
     hint: t("The Team plan has a seat for each editor."),

@@ -173,12 +173,26 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "content.access_changed": "Changed who may edit a text",
 };
 
+/** A workspace that changed its owner in one step. Its description has both names. */
+const OWNER_CHANGED = "member.owner_changed";
+
 /** Whether the owner approved work of their own, which nobody else could approve. */
 function ownerAlone(data: Record<string, string>): boolean {
   return data.review_basis === "solo_owner" || data.basis === "solo_owner";
 }
 
-function describeEvent(eventType: string, data: Record<string, string>): string {
+function describeEvent(
+  eventType: string,
+  data: Record<string, string>,
+  nameOf: (id: string) => string,
+): string {
+  if (eventType === OWNER_CHANGED) {
+    // The names are the ones of that day, also for somebody who has left.
+    return t("Handed over the workspace from {from} to {to}", {
+      from: data.from_name || nameOf(data.from_user ?? ""),
+      to: data.to_name || nameOf(data.to_user ?? ""),
+    });
+  }
   if (eventType === "context.self_review" && ownerAlone(data)) return "Kept their own work";
   if (eventType === "changeset.abandoned" && data.nothing_left) {
     return "Closed a change that had nothing left to do";
@@ -481,9 +495,10 @@ export function AuditLogView({
               const diffKeys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]));
               // The member the entry is about, by name. Anything else it is about is
               // a code, which the details hold.
-              const about = entry.resource_type?.endsWith("_member")
-                ? nameOf(entry.resource_id ?? "")
-                : "";
+              const about =
+                entry.resource_type?.endsWith("_member") && entry.event_type !== OWNER_CHANGED
+                  ? nameOf(entry.resource_id ?? "")
+                  : "";
 
               return (
                 <div
@@ -522,7 +537,7 @@ export function AuditLogView({
                       </div>
 
                       <p className="text-sm text-foreground/80 mt-0.5">
-                        {describeEvent(entry.event_type, data)}
+                        {describeEvent(entry.event_type, data, nameOf)}
                         {entry.at && (
                           <span className="text-muted-foreground" onClick={stayClosed}>
                             {" · "}
