@@ -483,3 +483,113 @@ func TestUp_LeavesTheEditOfEachFile(t *testing.T) {
 		}
 	}
 }
+
+// Two texts can have the same original, and a run can write the words of an edit
+// into the other one, from the content memory. The edit is still an edit.
+func TestMerge_LeavesAnEditThatARunCopiedIntoAnEqualText(t *testing.T) {
+	const edit = "Hele flåten"
+	p := newEditedLoop(t)
+	p.source("Fleet", "Fleet")
+	p.up()
+	drafted := p.file()["fleet"]
+	p.project(func(proj *project.KapiProject) { proj.ShipGate["established"] = gate.Threshold{Pct: 100} })
+	p.types(edit)
+	p.up()
+	p.merge()
+	require.Equal(t, map[string]string{"fleet": edit, "save": edit}, p.file(), "the run copied the edit")
+
+	// A later run stores a draft again that differs from the edit.
+	p.stores("fleet", drafted)
+	assert.Equal(t, 1, p.merge().LeftAsWritten)
+	assert.Equal(t, edit, p.file()["fleet"])
+}
+
+// stores puts a draft of a text into the block store.
+func (p *editedLoop) stores(name, text string) {
+	p.t.Helper()
+	db, err := p.a.ProjectDB(p.t.Context(), p.dir)
+	require.NoError(p.t, err)
+	sess, err := db.BlocksAutocommit().Begin(p.t.Context())
+	require.NoError(p.t, err)
+	defer sess.Close()
+	svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe})
+	require.NoError(p.t, err)
+	_, err = svc.ReadEach(p.t.Context(), change.ReadRequest{Doc: "src/app.json", Blocks: []string{name}}, func(b *model.Block, _ change.BlockRead) error {
+		payload, err := json.Marshal(blockstore.TargetOverlay{Text: text, Status: string(model.TargetStatusDraft), Source: blockstore.SourceStamp(b.SourceText())})
+		if err != nil {
+			return err
+		}
+		return sess.PutOverlay(blockstore.Overlay{Kind: blockstore.TargetOverlayKind("nb"),
+			BlockHash: blockstore.StoreKey(filepath.Join("src", "app.json"), b.ID, b.SourceText()), Payload: payload})
+	})
+	require.NoError(p.t, err)
+	require.NoError(p.t, sess.Commit())
+}
+
+// A person can ask for a new draft of a text that somebody edited. The request
+// is about the wording that is there, so the draft takes its place, also when a
+// ship gate withholds the language and `kapi merge` writes it. Wording that
+// somebody writes or approves after the request stays.
+func TestMerge_ARequestedDraftReplacesTheEditItWasAskedFor(t *testing.T) {
+	const edit = "Hele flåten"
+	for name, tc := range map[string]struct {
+		then func(p *editedLoop)
+		want string // empty: the new draft
+	}{
+		"nothing happens after the request": {then: func(*editedLoop) {}},
+		"edited again after the request":    {then: func(p *editedLoop) { p.types("Flåten vår") }, want: "Flåten vår"},
+		"approved after the request":        {then: (*editedLoop).approves, want: edit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newEditedLoop(t)
+			p.project(func(proj *project.KapiProject) { proj.ShipGate["established"] = gate.Threshold{Pct: 100} })
+			p.types(edit)
+			p.up()
+			res, err := p.a.Redraft(t.Context(), p.recipe, RedraftRequest{Decision: "decision:src/app.json|fleet|nb"})
+			require.NoError(t, err)
+			require.NotEqual(t, edit, res.Target)
+			require.Equal(t, edit, p.file()["fleet"], "the language is withheld")
+
+			tc.then(p)
+			left := p.merge()
+			assert.Zero(t, left.ReplacedEdits, "somebody asked for it")
+			if tc.want != "" {
+				assert.Equal(t, tc.want, p.file()["fleet"])
+				assert.Equal(t, 1, left.LeftAsWritten)
+			} else {
+				assert.Equal(t, res.Target, p.file()["fleet"])
+				assert.Zero(t, left.LeftAsWritten)
+			}
+
+			p.types(edit)
+			assert.Equal(t, 1, p.merge().LeftAsWritten)
+			assert.Equal(t, edit, p.file()["fleet"], "the merge answered the request, so wording put back later stays")
+		})
+	}
+}
+
+// merge runs `kapi merge` and returns its report.
+func (p *editedLoop) merge() output.MergeStoreOutput {
+	p.t.Helper()
+	cmd, stdout, stderr := mergeCommand(p.t, p.recipe)
+	require.NoError(p.t, p.a.MergeFromProjectStore(cmd), stderr.String())
+	var out output.MergeStoreOutput
+	require.NoError(p.t, json.Unmarshal(stdout.Bytes(), &out), stdout.String())
+	return out
+}
+
+// approves records a person's approval of the wording the file has.
+func (p *editedLoop) approves() {
+	p.t.Helper()
+	svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe, Origin: "desktop"})
+	require.NoError(p.t, err)
+	page, err := svc.Read(p.t.Context(), change.ReadRequest{Doc: "src/app.json", Blocks: []string{"fleet"}, Editions: []model.EditionKey{{Locale: "nb"}}})
+	require.NoError(p.t, err)
+	require.Len(p.t, page.Blocks, 1)
+	at := page.Blocks[0].Ref
+	at.Edition = model.EditionKey{Locale: "nb"}
+	res, err := svc.Apply(p.t.Context(), change.Set{Ops: []change.Op{{Kind: change.KindDecide, At: at,
+		IfMatch: page.Blocks[0].Editions["nb"].Rev, Basis: page.Blocks[0].Rev, Body: &change.Decide{Outcome: change.OutcomeEstablish}}}}, changePerson)
+	require.NoError(p.t, err)
+	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res.Ops)
+}

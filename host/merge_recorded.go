@@ -14,13 +14,26 @@ import (
 // stays in the store after somebody has put other wording in the file or
 // approved the wording there, so the merge leaves such a text as it is.
 
+// settledWording is why a merge leaves the wording of a file as it is.
+type settledWording int
+
+const (
+	// notSettled: a draft may replace the wording.
+	notSettled settledWording = iota
+	// editedWording: an edit for the present original. A draft that somebody
+	// asked for afterwards replaces it (blockstore.TargetOverlay.Replaces).
+	editedWording
+	// approvedWording: approved for the present original. No draft replaces it.
+	approvedWording
+)
+
 // writtenOrApproved finds the texts of a document whose translation into locale
 // was edited or approved for the original as it is now
 // (reviewedDocument.writtenOrApproved). recipe is the manifest of the project
 // at root, ref is the document's path in it, and the result has the texts by
 // their key in the change service (change.BlockKey). A project with no store
 // has no record of either.
-func (a *App) writtenOrApproved(ctx context.Context, root, recipe, ref string, locale model.LocaleID) (map[string]bool, error) {
+func (a *App) writtenOrApproved(ctx context.Context, root, recipe, ref string, locale model.LocaleID) (map[string]settledWording, error) {
 	db, err := a.openExistingProjectDB(ctx, root)
 	if err != nil {
 		return nil, fmt.Errorf("open the records of the project: %w", err)
@@ -39,10 +52,10 @@ func (a *App) writtenOrApproved(ctx context.Context, root, recipe, ref string, l
 	if err != nil {
 		return nil, fmt.Errorf("read the decisions on the %s translation of %s: %w", locale, ref, err)
 	}
-	out := map[string]bool{}
+	out := map[string]settledWording{}
 	for _, b := range blocks {
-		if b.Translatable && doc.writtenOrApproved(b) {
-			out[change.BlockKey(b)] = true
+		if w := doc.writtenOrApproved(b); b.Translatable && w != notSettled {
+			out[change.BlockKey(b)] = w
 		}
 	}
 	return out, doc.index.loop.readError()
@@ -52,11 +65,14 @@ func (a *App) writtenOrApproved(ctx context.Context, root, recipe, ref string, l
 // original the block has now, or is an edit made for that original and not
 // rejected since. It makes no difference who approved or edited it: a person or
 // an agent. The draft of a run is no edit.
-func (d *reviewedDocument) writtenOrApproved(b *model.Block) bool {
-	if e, _, applies := d.grade(b); applies {
-		return e.status == model.TargetStatusEstablished
+func (d *reviewedDocument) writtenOrApproved(b *model.Block) settledWording {
+	switch e, _, applies := d.grade(b); {
+	case applies && e.status == model.TargetStatusEstablished:
+		return approvedWording
+	case !applies && d.edited(b):
+		return editedWording
 	}
-	return d.edited(b)
+	return notSettled
 }
 
 // edited reports whether the block's translation is an edit made for the
@@ -71,9 +87,12 @@ func (d *reviewedDocument) edited(b *model.Block) bool {
 		return true // made outside kapi, and not read since
 	}
 	// A later write can leave the same wording, as a merge does that delivers
-	// an edit made in the workspace.
+	// an edit made in the workspace. It can also be of another text with the same
+	// original, where a run copied the edit, so the changes on record for this
+	// text count as well.
+	own := blockKey(b)
 	for _, r := range d.index.loop.touching(d.scope, localeEdition(d.locale), read.Revision) {
-		if r.After == read.Revision && r.Block == row.Block && editedFor(r, read) {
+		if r.After == read.Revision && (r.Block == row.Block || r.Block == own) && editedFor(r, read) {
 			return true
 		}
 	}

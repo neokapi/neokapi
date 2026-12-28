@@ -643,6 +643,12 @@ record is replaced by the draft. The record of a pull has no author, so a
 translation that `kapi pull` brought counts as the draft of a run until it is
 approved.
 
+Somebody can ask for a new draft of an edited text (`App.Redraft`). Where a ship
+gate withholds the language, the stored draft then has the revision of the
+translation it was asked to replace (`TargetOverlay.Replaces`). The next
+delivery writes the draft over an edit with that revision. It leaves wording that
+somebody wrote or approved after the request. In both cases it clears the field.
+
 The recorder counts each edit that a run or a delivery replaced
 (`editRecorder.Record`, `unitWriteTally`): wording that an edit on record left,
 or wording with nothing on record. `kapi up` and `kapi merge` print the count,
