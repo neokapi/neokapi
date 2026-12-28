@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -67,6 +69,14 @@ describe("the payment switch", () => {
     await vi.waitFor(() => expect(dialog()).toBeNull());
     expect(requests[1]).toEqual({ method: "PUT", body: '{"open":true}' });
     expect(container.textContent).toContain("Close payment");
+  });
+
+  it("links to a checklist that is in this repository", async () => {
+    await show(closed);
+    const href = container.querySelector("a")?.getAttribute("href") ?? "";
+    const path = href.split("/neokapi/neokapi/blob/main/")[1];
+    expect(path).toMatch(/\.md$/);
+    expect(existsSync(join(import.meta.dirname, "../../../../..", path))).toBe(true);
   });
 
   it("changes nothing when the person cancels", async () => {

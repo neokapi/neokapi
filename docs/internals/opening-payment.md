@@ -1,0 +1,127 @@
+# The day payment opens in Bowrain
+
+Payment opens with a switch on the **Platform** page of the control plane (ctrl), in the
+card **Payment**. This checklist has the steps around the switch, with what to look at
+after each one. The card links to it.
+
+The switch changes the app. The website and the docs follow the constant
+`SitePaymentOpen` in `bowrain/billing/plans_catalog.go`, because both are built before
+anybody opens them.
+
+| What | Follows | Changes when |
+| --- | --- | --- |
+| The app: **Billing**, the pricing page, the trials, read-only workspaces | The switch | You press **Open payment** |
+| `https://bowrain.cloud/`, the pricing section | The constant | The change is on `main` |
+| `https://bowrain.cloud/docs/`, the page [Billing and credits](../../bowrain/web/docs/docs/server/billing-and-credits.md) | The constant | The change is on `docs/stable` |
+
+## Before the day
+
+- [ ] **Prepare the texts.** On a branch, set `SitePaymentOpen` to `true`. Run
+      `go generate ./billing` in `bowrain/`, and commit the constant and the two
+      `plans.json` files. Open the pull request, and leave it open until step 4.
+      Look at its preview: the pricing section and the docs page no longer have the
+      sentence "Payment is not open yet".
+- [ ] **Check that the docs can follow.** `docs/stable` needs
+      `bowrain/web/docs/src/components/BeforePayment.tsx`. A release of Bowrain that
+      has this file moves the branch to it.
+- [ ] **Activate the Stripe account** for live payments, and turn on Managed Payments
+      there. Without it, Stripe rejects each payment form.
+- [ ] **Create the live objects** in the account:
+
+      ```bash
+      read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY   # paste the live key
+      go run ./bowrain/cmd/stripe-provision \
+        -webhook-url https://app.bowrain.cloud/api/webhooks/stripe -env prod
+      ```
+
+      The command prints the two prices, the webhook secret and the commands that
+      store them. It also lists what to set by hand in the Stripe Dashboard. Do these
+      steps, and run it again: the second run changes nothing. Then close the shell.
+- [ ] **Practise it once.** Do steps 2 and 3 on a test server whose Stripe key is in test
+      mode, with a test card.
+- [ ] **Choose the time.** A trial ends 14 days after the switch, so take a day whose
+      14th day after it is a working day.
+
+## 1. Give the server the live keys
+
+- [ ] Store `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_TEAM_PRICE_ID` and
+      `STRIPE_CREDIT_PRICE_ID` with the commands from above.
+- [ ] Set `STRIPE_PUBLISHABLE_KEY` in the infrastructure repository. The owner then pays
+      inside the app.
+- [ ] Deploy the server and the worker again. A running task keeps the old values.
+
+The keys alone sell nothing. Look at:
+
+- [ ] ctrl, **Platform**, **Payment**: the card shows **Closed**, without a line "Not
+      ready" and without the mark **Stripe test mode**. The button **Open payment** is on.
+- [ ] The app, **Settings**, **Billing** of any workspace: it still shows that payment is
+      not open.
+- [ ] Stripe: the webhook endpoint is enabled.
+
+## 2. Open payment
+
+- [ ] In ctrl, press **Open payment**. The window shows how many workspaces have no
+      subscription, and the days that each one gets. Confirm it.
+
+Look at:
+
+- [ ] The card shows **Open** and the time.
+- [ ] A workspace in its trial: **Billing** shows an end of the trial 14 days from now or
+      later, and the owner can subscribe.
+- [ ] A workspace without a subscription, also an old one: it still accepts changes, and
+      nobody sees the strip of a read-only workspace.
+- [ ] The app's pricing page (`/pricing`): the sentence "Payment is not open yet" is gone.
+- [ ] The log of the server has one line "payment was opened or closed", with your address.
+
+## 3. Pay once yourself
+
+Use a workspace of your own and a real card.
+
+- [ ] Subscribe to Team with one seat, inside the app. The form shows the price of
+      the pricing page plus the VAT.
+- [ ] **Billing** shows Team, the card, the invoice and the credits of the seat.
+- [ ] Buy one credit pack. The credits are there after the payment.
+- [ ] The receipt has come by email, from Link.
+- [ ] In Stripe, each event of the webhook has the response 200.
+- [ ] Cancel the plan. **Billing** shows the last day of the plan. Press **Keep Team**, and
+      cancel again.
+- [ ] Refund both payments in Stripe.
+
+When one of these fails, [close payment](#when-something-is-wrong) before you look for
+the cause.
+
+## 4. Publish the texts
+
+- [ ] Merge the pull request with the constant. The push to `main` deploys the website
+      (`deploy-landing.yml`).
+- [ ] Put the same commit on `docs/stable` with `git cherry-pick -x`, and push the branch.
+      The push deploys the docs. If `plans.json` conflicts, run the command from the
+      preparation again on this branch. See
+      [Documentation release channels](docs-release-channels.md).
+
+Look at both in a private window:
+
+- [ ] `https://bowrain.cloud/#pricing` no longer has the sentence "Payment is not open yet".
+- [ ] `https://bowrain.cloud/docs/server/billing-and-credits` starts with the plans, without
+      the note.
+
+## 5. The days after
+
+- [ ] Day 1: Stripe has no failed webhook event, and Sentry has no new error of the billing
+      routes.
+- [ ] Day 11: the owners of the trials get an email, three days before the end. Look at the
+      one that comes to your own workspace.
+- [ ] Day 14: the first trials end. A workspace without a subscription shows the strip with
+      the reason, opens and exports everything, and rejects a change. Its owner can still
+      subscribe, and the workspace accepts changes again at once.
+
+## When something is wrong
+
+Press **Close payment** in the same card. From that moment nobody can subscribe or buy
+credits, read-only workspaces accept changes again, and the trials have no end.
+Subscriptions stay as they are, and Stripe continues to charge them: refund or cancel them
+in Stripe when you need to. The dates of the trials stay stored, so a second opening gives
+nobody a shorter time.
+
+If payment stays closed, set the constant back to `false` in the same two places as in
+step 4.
