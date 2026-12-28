@@ -178,7 +178,8 @@ func checkCommonSchema() *schema.ComponentSchema {
 				Default:     checkModeRules,
 			},
 		},
-		Groups: []schema.ParameterGroup{{ID: "qa", Label: "Quality check", Fields: []string{checkModeField}}},
+		Unlisted: []string{},
+		Groups:   []schema.ParameterGroup{{ID: "qa", Label: "Quality check", Fields: []string{checkModeField}}},
 	}
 }
 
