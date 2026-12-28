@@ -257,7 +257,7 @@ export function usePausedWork(ws: string, picked?: ScreensScope): PausedWork[] {
           { count: older.count },
         ),
         detail: t("Translating them again costs about {credits, number} credits", {
-          credits: older.credits,
+          credits: Number(older.credits.toPrecision(2)),
         }),
         action: <OlderPromptChoice {...picked} />,
       });

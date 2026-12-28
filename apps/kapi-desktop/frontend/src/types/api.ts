@@ -2029,7 +2029,8 @@ export interface UpPlanScope {
    *  this checkout has no project store yet, so whether the run passes over
    *  their language is not known. */
   unread_targets?: number;
-  /** Rough input-token estimate for the remaining AI work (chars/4). */
+  /** About how many tokens the AI requests for the remaining work take, input
+   *  and output. */
   token_estimate: number;
 }
 
@@ -2041,7 +2042,7 @@ export interface UpPlanOutput {
   /** The AI provider a converge run would use (shared ai.provider default). */
   provider?: string;
   /** True when that provider bills a personal subscription (claude-code) —
-   * the token estimate is scale, not a metered API cost. */
+   * the tokens show the size of the work and are not billed one by one. */
   subscription?: boolean;
   /** Target languages are set but no collection has a target path, so a run
    * writes no translation. An empty plan then is not one with the work done. */
@@ -2054,7 +2055,7 @@ export interface UpPlanOutput {
     changed?: string[];
     removed?: string[];
   };
-  /** Discloses the estimation heuristic (Memory exact-hash only, chars/4 tokens). */
+  /** States what the estimate counts. */
   note: string;
 }
 

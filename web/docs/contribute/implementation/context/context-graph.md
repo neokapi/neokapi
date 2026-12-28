@@ -287,9 +287,17 @@ The other inputs are the governing profile, channel, voice binding and terms
 store, the point's coordinates, the language and whether the proposed term
 rule applies there. A project's files therefore resolve once per distinct governance, and not once
 per file. A file whose item declares its own channel is graded at its own
-point. The re-draft rate is the mean `tool.EstimateTokens` over the source of
-the blocks read. When a collection contains 100 or fewer translatable blocks,
-every one of them is read.
+point.
+
+`source_tokens` is the mean `tool.EstimateTokens` over the source of the blocks
+read, times the translatable blocks. When a collection contains 100 or fewer
+translatable blocks, every one of them is read. `token_estimate` counts the
+[AI requests](../multilingual/prompts-and-batching.md#token-count) for as many of
+those blocks as the change makes stale. `Sources.Drafting` returns the counter for
+a collection and a language. `navDrafting` in `host/drafttokens.go` builds it with
+the drafting step of the project's flow, and `graph.Drafting` on the server with
+the configuration of a translation job. Where there is no counter, as with machine
+translation, the estimate counts the source alone.
 
 Explain lists each layer of the governance ladder with the `kapi.yaml` key that
 declared it, its state (`governs`, `out_of_window` or `not_reached`) and its

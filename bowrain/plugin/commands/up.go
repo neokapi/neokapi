@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -917,11 +918,7 @@ func printEstimatedWork(w io.Writer, est *apiclient.ConvergenceEstimate) {
 
 // rounded formats an estimate of tokens or credits with two significant digits.
 func rounded[N int | int64](n N) string {
-	unit := N(1)
-	for n/unit >= 100 {
-		unit *= 10
-	}
-	return grouped((n + unit/2) / unit * unit)
+	return grouped(tool.RoundEstimate(n))
 }
 
 // grouped formats a count with a comma between each three digits.

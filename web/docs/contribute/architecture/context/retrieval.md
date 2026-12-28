@@ -249,7 +249,9 @@ uses narrow read interfaces:
 
 A local project builds those sources over its own stores. A server
 builds them over its stores. Both call the same functions, so local and
-remote queries return the same results. The parity rule of the primitives applies. The CLI
+remote queries return the same results. The exception is the price of re-drafting in an
+impact result. Each side counts the AI requests that it would make itself, and the two
+send their texts in requests of different sizes. The parity rule of the primitives applies. The CLI
 command (`kapi context neighbours`, `similar`, `map`, `impact`, `explain`,
 `decision`), the MCP tool (`context_neighbours`, `context_similar`,
 `context_map`, `context_impact`, `context_explain`, `context_decision`, in the
