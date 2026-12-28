@@ -589,7 +589,7 @@ uses 14 days.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/convergence/estimate?stream=<s>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits, note}`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units}`, and a client shows no balance when `unlimited` is true. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
+| `<P>/convergence/estimate?stream=<s>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits?, own_ai?, note}`; `totals` adds up the same counts and has `needs_person?`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units}`, and a client shows no balance when `unlimited` is true. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
 | `<P>/convergence/runs` | POST | `{trigger, locales?, stream?, scope?, confirmed?}` → a run; 201 when started, 200 with the run already going |
 | `<P>/convergence/runs?limit=<n>` | GET | runs, newest first |
 | `<P>/convergence/runs/<id>` | GET | a run |
@@ -602,7 +602,17 @@ settles each one. The query also marks the texts that may need a draft. Only
 those are read in full and looked up in the content memory. The texts of a
 source-only collection and the texts without an item are left out of every count
 (`store.SourceOnlyItems`, which a run uses too), because no run creates a
-translation job for them.
+translation job for them. For the same reason `pending` leaves out the items that
+need a person in the language. Their open texts are counted in
+`totals.needs_person`.
+
+`credits` is absent when the run spends none: the workspace drafts with a
+provider of its own, or the stream drafts nothing. The worker takes credits by
+the same rule (`jobs.ResolvedProvider.SpendsCredits`). `own_ai` is true for the
+workspace with a provider of its own, so that a client can show why there are no
+credits. A server without billing returns neither field. For a stream that drafts
+nothing, `via_ai` and `token_estimate` are 0, the texts count only as `pending`,
+and `own_ai` is absent.
 
 A run (`client.ConvergenceRun`) contains `id`, `project_id`, `stream`,
 `trigger`, `state` (`running`, `converged`, `parked`, `canceled`, `failed`),

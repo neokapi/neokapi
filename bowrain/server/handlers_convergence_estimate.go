@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -35,8 +36,13 @@ type convergenceEstimateView struct {
 	// Totals rolls the per-locale work up across locales.
 	Totals jobs.EstimateTotals `json:"totals"`
 	// Credits is the credit/$ estimate for the AI remainder plus the workspace
-	// balance and coverage. Nil when billing is not configured (self-hosted).
+	// balance and coverage. Nil when a run spends no credits (the workspace drafts
+	// with its own provider, or the stream drafts nothing), and when billing is
+	// not configured (self-hosted).
 	Credits *convergenceCreditsView `json:"credits,omitempty"`
+	// OwnAI is true when the workspace drafts with an AI provider of its own, so
+	// that a run spends no credits. It is false for a stream that drafts nothing.
+	OwnAI bool `json:"own_ai,omitempty"`
 	// Note documents the estimation basis for agents reading the JSON.
 	Note string `json:"note"`
 }
@@ -82,9 +88,18 @@ func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, 
 		}
 	}
 
-	est, err := jobs.EstimateConvergence(ctx, s.ContentStore, tm, tb, s.sourceRules(proj), proj, runStream(stream))
+	// A stream that drafts nothing calls no provider.
+	draftsNothing, err := jobs.DraftsNothing(ctx, s.ContentStore, proj.ID, runStream(stream))
+	if err != nil {
+		return convergenceEstimateView{}, fmt.Errorf("read the stream: %w", err)
+	}
+	est, err := jobs.EstimateConvergence(ctx, s.ContentStore, tm, tb, s.sourceRules(proj), proj, runStream(stream),
+		o.leftToAPerson(ctx, proj.ID, stream).skip)
 	if err != nil {
 		return convergenceEstimateView{}, err
+	}
+	if draftsNothing {
+		est = est.WithoutAI()
 	}
 
 	view := convergenceEstimateView{
@@ -93,7 +108,13 @@ func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, 
 		Totals:  est.Totals,
 		Note:    est.Note,
 	}
-	view.Credits = o.creditsEstimate(ctx, proj, est)
+	if !draftsNothing {
+		provider := s.jobProvider(ctx, proj)
+		view.OwnAI = provider.Source == jobs.ProviderSourceBYO
+		if provider.SpendsCredits() {
+			view.Credits = o.creditsEstimate(ctx, proj, est)
+		}
+	}
 	return view, nil
 }
 

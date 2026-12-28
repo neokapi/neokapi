@@ -1856,6 +1856,8 @@ export interface ConvergenceEstimateTotals {
   via_memory: number;
   via_ai: number;
   token_estimate: number;
+  /** Texts without a translation that a run leaves to a person. They are not in `pending`. */
+  needs_person?: number;
 }
 
 /** The credit/$ side of the estimate: AI cost, workspace balance, coverage. */
@@ -1880,7 +1882,10 @@ export interface ConvergenceEstimate {
   source: ConvergenceSourceReadiness;
   locales?: ConvergenceEstimateLocale[];
   totals: ConvergenceEstimateTotals;
+  /** Absent when a run spends no credits, or the server has no billing. */
   credits?: ConvergenceEstimateCredits;
+  /** Whether the workspace drafts with an AI provider of its own, which uses no credits. */
+  own_ai?: boolean;
   note?: string;
 }
 

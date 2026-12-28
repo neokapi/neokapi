@@ -105,7 +105,10 @@ type ConvergenceEstimate struct {
 	Locales []ConvergenceEstimateLocale `json:"locales,omitempty"`
 	Totals  ConvergenceEstimateTotals   `json:"totals"`
 	Credits *ConvergenceEstimateCredits `json:"credits,omitempty"`
-	Note    string                      `json:"note,omitempty"`
+	// OwnAI is true when the workspace drafts with an AI provider of its own. A
+	// run then spends no credits.
+	OwnAI bool   `json:"own_ai,omitempty"`
+	Note  string `json:"note,omitempty"`
 }
 
 // ConvergenceSourceReadiness is the source-first split: ready vs. held on the
@@ -133,6 +136,9 @@ type ConvergenceEstimateTotals struct {
 	ViaMemory     int `json:"via_memory"`
 	ViaAI         int `json:"via_ai"`
 	TokenEstimate int `json:"token_estimate"`
+	// NeedsPerson is the texts without a translation that a run leaves to a
+	// person, after repeated drafts failed. They are not in Pending.
+	NeedsPerson int `json:"needs_person,omitempty"`
 }
 
 // ConvergenceEstimateCredits is the credit/$ side: the AI remainder's cost, the

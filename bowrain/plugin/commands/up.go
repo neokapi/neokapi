@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -369,7 +370,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) (retErr error) {
 	}
 	if !proceed {
 		if !app.Quiet && !jsonOut {
-			fmt.Fprintln(stderr, "Aborted, no run started. Settle your source or add credits, then re-run kapi up.")
+			fmt.Fprintln(stderr, "Aborted, no run started.")
 		}
 		return nil
 	}
@@ -869,25 +870,57 @@ func printEstimate(w io.Writer, est *apiclient.ConvergenceEstimate) {
 		fmt.Fprintf(w, "  Source: all %d blocks ready.\n", src.Total)
 	}
 
+	printEstimatedWork(w, est)
+	if n := est.Totals.NeedsPerson; n == 1 {
+		fmt.Fprintln(w, "  Left for a person: 1 text that AI could not draft. Translate it yourself, or change the original.")
+	} else if n > 1 {
+		fmt.Fprintf(w, "  Left for a person: %s texts that AI could not draft. Translate them yourself, or change the originals.\n", grouped(n))
+	}
+}
+
+// printEstimatedWork renders what the run translates and what that costs.
+func printEstimatedWork(w io.Writer, est *apiclient.ConvergenceEstimate) {
 	if est.Totals.Pending == 0 {
 		fmt.Fprintln(w, "  Translate: nothing pending over the ready source.")
 		return
 	}
-	fmt.Fprintf(w, "  Translate (ready source): %d pending · content memory %d (free) · AI %d · ~%d tokens.\n",
-		est.Totals.Pending, est.Totals.ViaMemory, est.Totals.ViaAI, est.Totals.TokenEstimate)
-	if c := est.Credits; c != nil && c.Unlimited {
-		fmt.Fprintf(w, "  Credits: ~%d credits for the AI work. This workspace has no credit limit.\n", c.EstimatedCredits)
-	} else if c != nil {
-		fmt.Fprintf(w, "  Credits: ~%d credits for the AI work (~$%.2f at the price of a credit pack)",
-			c.EstimatedCredits, c.EstimatedUSD)
-		switch {
-		case c.CoversAllAI:
-			fmt.Fprintf(w, "; balance %d, covering all AI work.\n", c.Balance)
-		case c.Balance <= 0:
-			fmt.Fprintln(w, ". The credits of this workspace are used up. Add credits to translate with AI.")
-		default:
-			fmt.Fprintf(w, "; balance %d, covering ~%d of %d AI translations. Add credits to translate the rest.\n",
-				c.Balance, c.CoversAIUnits, est.Totals.ViaAI)
-		}
+	fmt.Fprintf(w, "  Translate (ready source): %s pending · content memory %s (free) · AI %s · ~%s tokens.\n",
+		grouped(est.Totals.Pending), grouped(est.Totals.ViaMemory), grouped(est.Totals.ViaAI), grouped(est.Totals.TokenEstimate))
+	if est.Totals.ViaAI == 0 {
+		return
 	}
+	if est.OwnAI {
+		fmt.Fprintln(w, "  Credits: none needed. The workspace uses its own AI.")
+		return
+	}
+	c := est.Credits
+	if c == nil {
+		return
+	}
+	if c.Unlimited {
+		fmt.Fprintf(w, "  Credits: ~%s credits for the AI work. This workspace has no credit limit.\n", grouped(c.EstimatedCredits))
+		return
+	}
+	fmt.Fprintf(w, "  Credits: ~%s credits for the AI work (~$%.2f at the price of a credit pack)",
+		grouped(c.EstimatedCredits), c.EstimatedUSD)
+	switch {
+	case c.CoversAllAI:
+		fmt.Fprintf(w, "; balance %s, covering all AI work.\n", grouped(c.Balance))
+	case c.Balance <= 0:
+		fmt.Fprintf(w, ". The credits of this workspace are used up, and ~%s are missing. To translate, add an AI key of your own in the workspace settings.\n",
+			grouped(c.EstimatedCredits-c.Balance))
+	default:
+		fmt.Fprintf(w, "; balance %s, covering ~%s of %s AI translations. To translate the rest, add an AI key of your own in the workspace settings.\n",
+			grouped(c.Balance), grouped(c.CoversAIUnits), grouped(est.Totals.ViaAI))
+	}
+}
+
+// grouped formats a count with a comma between each three digits.
+func grouped[N int | int64](n N) string {
+	s := strconv.FormatInt(int64(n), 10)
+	digits := len(strings.TrimPrefix(s, "-"))
+	for i := len(s) - 3; digits > 3; i, digits = i-3, digits-3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }

@@ -22,16 +22,63 @@ func TestPrintEstimate_Credits(t *testing.T) {
 		return after
 	}
 
-	assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack); balance 1200, covering all AI work.\n",
+	assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack); balance 1,200, covering all AI work.\n",
 		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 1200, CoversAllAI: true}))
-	assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack); balance 10, covering ~2 of 4 AI translations. Add credits to translate the rest.\n",
+	assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack); balance 10, covering ~2 of 4 AI translations. To translate the rest, add an AI key of your own in the workspace settings.\n",
 		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 10, CoversAIUnits: 2}))
-	for _, balance := range []int64{0, -5000} {
-		assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack). The credits of this workspace are used up. Add credits to translate with AI.\n",
+	for balance, missing := range map[int64]string{0: "~20", -5000: "~5,020"} {
+		assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack). The credits of this workspace are used up, and "+missing+" are missing. To translate, add an AI key of your own in the workspace settings.\n",
 			line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: balance}))
 	}
 	assert.Equal(t, "~20 credits for the AI work. This workspace has no credit limit.\n",
 		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 1<<62 - 1, Unlimited: true, CoversAllAI: true}))
+}
+
+// A run with no AI work needs no credits, so the estimate shows no balance.
+func TestPrintEstimate_NoCreditsWithoutAIWork(t *testing.T) {
+	var out strings.Builder
+	printEstimate(&out, &apiclient.ConvergenceEstimate{
+		Totals:  apiclient.ConvergenceEstimateTotals{Pending: 4, ViaMemory: 4},
+		Credits: &apiclient.ConvergenceEstimateCredits{Balance: -5000, CoversAllAI: true},
+	})
+	assert.Contains(t, out.String(), "4 pending")
+	assert.NotContains(t, out.String(), "Credits")
+}
+
+// A workspace on an AI provider of its own needs no credits for the AI work.
+func TestPrintEstimate_OwnAI(t *testing.T) {
+	var out strings.Builder
+	printEstimate(&out, &apiclient.ConvergenceEstimate{
+		Totals: apiclient.ConvergenceEstimateTotals{Pending: 196, ViaAI: 196, TokenEstimate: 5145},
+		OwnAI:  true,
+	})
+	assert.Contains(t, out.String(), "196 pending · content memory 0 (free) · AI 196 · ~5,145 tokens.\n")
+	assert.Contains(t, out.String(), "  Credits: none needed. The workspace uses its own AI.\n")
+
+	out.Reset()
+	printEstimate(&out, &apiclient.ConvergenceEstimate{Totals: apiclient.ConvergenceEstimateTotals{Pending: 4, ViaMemory: 4}, OwnAI: true})
+	assert.NotContains(t, out.String(), "Credits")
+}
+
+// A text that a run leaves to a person is shown, also when the run has nothing
+// else to do.
+func TestPrintEstimate_LeftForAPerson(t *testing.T) {
+	print := func(totals apiclient.ConvergenceEstimateTotals) string {
+		var out strings.Builder
+		printEstimate(&out, &apiclient.ConvergenceEstimate{Totals: totals})
+		return out.String()
+	}
+	assert.Contains(t, print(apiclient.ConvergenceEstimateTotals{NeedsPerson: 1200}),
+		"  Translate: nothing pending over the ready source.\n  Left for a person: 1,200 texts that AI could not draft. Translate them yourself, or change the originals.\n")
+	assert.Contains(t, print(apiclient.ConvergenceEstimateTotals{Pending: 2, ViaAI: 2, NeedsPerson: 1}),
+		"  Left for a person: 1 text that AI could not draft. Translate it yourself, or change the original.\n")
+	assert.NotContains(t, print(apiclient.ConvergenceEstimateTotals{Pending: 2}), "Left for a person")
+}
+
+func TestGrouped(t *testing.T) {
+	for n, want := range map[int]string{0: "0", 999: "999", 1000: "1,000", -999: "-999", -1000: "-1,000", 1359815: "1,359,815", -51802: "-51,802"} {
+		assert.Equal(t, want, grouped(n))
+	}
 }
 
 // TestRunNeedsConfirm covers the `kapi up` server-run confirmation gate (epic

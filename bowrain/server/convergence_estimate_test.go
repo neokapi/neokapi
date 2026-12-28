@@ -4,10 +4,15 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -259,4 +264,137 @@ func TestConvergenceEstimate_CountsTheTextsARunHandsOut(t *testing.T) {
 	assert.Equal(t, 4, est.Source.Total)
 	assert.Equal(t, 3, est.Source.Ready)
 	assert.Equal(t, 1, est.Source.Held)
+}
+
+// TestConvergenceEstimate_ShowsCreditsWhereARunSpendsThem compares the estimate
+// with the credit ledger after the run, for a language and the pseudo language,
+// on every kind of provider a workspace drafts with. A workspace on a provider
+// of its own drafts with a balance below zero and enters nothing in the ledger.
+func TestConvergenceEstimate_ShowsCreditsWhereARunSpendsThem(t *testing.T) {
+	const ws = "ws-spend"
+	own := func(provider aiprovider.ProviderID, url string) *bstore.ProviderConfig {
+		return &bstore.ProviderConfig{ID: "own", WorkspaceID: ws, Type: string(provider), BaseURL: url}
+	}
+	for name, tc := range map[string]struct {
+		own      *bstore.ProviderConfig
+		used     int64 // credits used before the run, of the 1,000,000 granted
+		platform bool  // the run is on the AI of the platform
+		held     bool  // the run stops for credits
+	}{
+		"the AI of the platform":                  {platform: true},
+		"the AI of the platform, no credits left": {used: 1_050_000, platform: true, held: true},
+		"an AI key of its own":                    {own: own(outageFakeProvider, "")},
+		"an AI key of its own, no credits left":   {own: own(outageFakeProvider, ""), used: 1_050_000},
+		"its own simulated AI, no credits left":   {own: own(aiprovider.PseudoAI, "latency=none"), used: 1_050_000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newOutageHarnessWith(t, func(d *jobs.WorkerDeps) { d.PseudoAI = jobs.ParsePseudoAIAccess(ws) })
+			ctx := t.Context()
+			h.saved.Store(tc.own)
+			credits, err := billing.NewPgBillingStore(pgtest.NewTestDB(t))
+			require.NoError(t, err)
+			require.NoError(t, credits.GrantCredits(ctx, ws, 1_000_000, billing.SourcePurchased))
+			require.NoError(t, credits.DeductCredits(ctx, ws, tc.used, "ai_translation", "an earlier run"))
+			h.s.BillingStore, h.workerBilling.Store = credits, credits
+			balance, err := credits.CheckCredits(ctx, ws)
+			require.NoError(t, err)
+			require.Equal(t, 1_000_000-tc.used, balance)
+
+			proj, err := h.cs.GetProject(ctx, h.projectIn("spend", ws))
+			require.NoError(t, err)
+			proj.TargetLanguages = []model.LocaleID{"fr", "qpa"}
+			require.NoError(t, h.cs.UpdateProject(ctx, proj))
+
+			est, err := h.s.convergence.buildConvergenceEstimate(ctx, proj, "")
+			require.NoError(t, err)
+			run := h.await(h.start(h.s, proj.ID).ID)
+
+			// The credits the run entered in the ledger, by language.
+			spent := map[string]int64{}
+			entries, err := credits.GetLedger(ctx, ws, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+			require.NoError(t, err)
+			for _, e := range entries {
+				if e.Amount >= 0 || e.ReferenceID == "an earlier run" {
+					continue
+				}
+				id, _, _ := strings.Cut(e.ReferenceID, ":")
+				job, err := h.jobs.GetJob(ctx, id)
+				require.NoError(t, err)
+				spent[job.TargetLocale] -= e.Amount
+			}
+
+			drafted := 6
+			if tc.held {
+				drafted = 0
+				assert.Equal(t, StallNeedsCredits, run.StallReason)
+			} else {
+				require.Equal(t, bstore.ConvergenceRunConverged, run.State)
+			}
+			require.Len(t, est.Locales, 2)
+			for _, l := range est.Locales {
+				assert.Equal(t, 6, l.Pending, l.Locale)
+				assert.Equal(t, 6, l.ViaAI, l.Locale)
+				assert.Positive(t, l.TokenEstimate, l.Locale)
+				assert.Equal(t, drafted, h.targetsIn(proj.ID, model.LocaleID(l.Locale)), l.Locale)
+				assert.Equal(t, tc.platform && !tc.held, spent[l.Locale] > 0, l.Locale)
+			}
+			assert.Equal(t, 12, est.Totals.ViaAI)
+			assert.Equal(t, !tc.platform, est.OwnAI)
+			if !tc.platform {
+				assert.Nil(t, est.Credits)
+				return
+			}
+			require.NotNil(t, est.Credits)
+			assert.Equal(t, balance, est.Credits.Balance)
+			assert.Positive(t, est.Credits.EstimatedCredits)
+			assert.Equal(t, !tc.held, est.Credits.CoversAllAI)
+			assert.Zero(t, est.Credits.CoversAIUnits)
+		})
+	}
+}
+
+// A stream that drafts nothing takes what content memory holds. Its run spends
+// no credits.
+func TestConvergenceEstimate_NoCreditsForAStreamThatDraftsNothing(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := t.Context()
+	h.s.BillingStore = balanceBillingStore{mockBillingStore: &mockBillingStore{}, balance: 1000}
+	p := h.projectIn("preview", "ws-preview")
+	h.overlayWith(p, "pr/1", "c.json")
+	proj, err := h.cs.GetProject(ctx, p)
+	require.NoError(t, err)
+	est, err := h.s.convergence.buildConvergenceEstimate(ctx, proj, "pr/1")
+	require.NoError(t, err)
+	assert.Positive(t, est.Totals.Pending)
+	assert.Zero(t, est.Totals.ViaAI)
+	assert.Zero(t, est.Totals.TokenEstimate)
+	assert.Nil(t, est.Credits)
+
+	h.saved.Store(&bstore.ProviderConfig{ID: "own", WorkspaceID: "ws-preview", Type: string(outageFakeProvider)})
+	onMain, err := h.s.convergence.buildConvergenceEstimate(ctx, proj, "")
+	require.NoError(t, err)
+	assert.True(t, onMain.OwnAI)
+	est, err = h.s.convergence.buildConvergenceEstimate(ctx, proj, "pr/1")
+	require.NoError(t, err)
+	assert.False(t, est.OwnAI)
+}
+
+// A run drafts no item that needs a person in the language. The estimate leaves
+// its texts out of the work and counts them apart.
+func TestConvergenceEstimate_LeavesOutWhatNeedsAPerson(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := t.Context()
+	proj, err := h.cs.GetProject(ctx, needsPersonProject(t, h, "left-to-a-person"))
+	require.NoError(t, err)
+	proj.TargetLanguages = append(proj.TargetLanguages, "de")
+	require.NoError(t, h.cs.UpdateProject(ctx, proj))
+
+	est, err := h.s.convergence.buildConvergenceEstimate(ctx, proj, "")
+	require.NoError(t, err)
+	require.Len(t, est.Locales, 1, "French has only the item that needs a person")
+	assert.Equal(t, "de", est.Locales[0].Locale)
+	assert.Equal(t, 6, est.Locales[0].Pending)
+	assert.Equal(t, 6, est.Totals.Pending)
+	assert.Equal(t, 6-h.targetsIn(proj.ID, "fr"), est.Totals.NeedsPerson, "the French texts without a translation")
+	assert.Equal(t, 3, est.Totals.NeedsPerson)
 }

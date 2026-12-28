@@ -87,14 +87,23 @@ func (s *Server) translationJobProvider(ctx context.Context, proj *store.Project
 // is neither counted nor refused, so the quota gates ask this first. Whatever
 // cannot be read answers yes.
 func (s *Server) projectAIMetered(ctx context.Context, proj *store.Project) bool {
+	return s.jobProvider(ctx, proj).Metered()
+}
+
+// jobProvider returns the provider the AI jobs a project starts run on, without
+// a client to call it: the workspace's own provider config when it has one, and
+// the platform provider otherwise. A provider that cannot be read counts as a
+// platform provider that costs something.
+func (s *Server) jobProvider(ctx context.Context, proj *store.Project) jobs.ResolvedProvider {
 	cfg, own, err := s.workspaceProviderConfig(ctx, proj.WorkspaceID)
 	if own {
-		return aiprovider.IsMetered(aiprovider.ProviderID(cfg.Type))
+		return jobs.ResolvedProvider{Source: jobs.ProviderSourceBYO, Provider: aiprovider.ProviderID(cfg.Type)}
 	}
-	if err != nil || s.PlatformConfig == nil {
-		return true
+	platform := jobs.ResolvedProvider{Source: jobs.ProviderSourcePlatform}
+	if err == nil && s.PlatformConfig != nil {
+		platform.Provider = aiprovider.ProviderID(s.platformProviderConfigForWorkspace(ctx, proj.WorkspaceID).Provider)
 	}
-	return aiprovider.IsMetered(aiprovider.ProviderID(s.platformProviderConfigForWorkspace(ctx, proj.WorkspaceID).Provider))
+	return platform
 }
 
 // draftedByMessage names the provider and model that draft a project's
