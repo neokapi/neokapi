@@ -50,6 +50,10 @@ var echoSentinels = []error{
 	echo.ErrServiceUnavailable,
 }
 
+// StatusClientClosed is the status recorded for a request whose client ended it
+// before the answer. net/http has no name for it, and no client reads it.
+const StatusClientClosed = 499
+
 // AsHTTPError returns the HTTP error err carries: the first *echo.HTTPError in
 // its chain, or, for one of Echo's predefined errors such as echo.ErrNotFound,
 // an *echo.HTTPError with that status and its standard status text as the

@@ -243,6 +243,9 @@ func failureMessage(err error, status int) string {
 	if err != nil {
 		return err.Error()
 	}
+	if status == apierror.StatusClientClosed {
+		return "Client Closed Request"
+	}
 	return http.StatusText(status)
 }
 

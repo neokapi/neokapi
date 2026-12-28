@@ -418,6 +418,21 @@ func (c *Client) GetConceptStory(ctx context.Context, conceptID string) (*Concep
 	return &out, nil
 }
 
+// ListRelations returns every relation between the concepts the client may see
+// (GET /api/v1/:ws/concepts/relations). known is false for a server from before
+// the route: there ListConceptRelations reads the relations of one concept.
+func (c *Client) ListRelations(ctx context.Context) (relations []termtypes.ConceptRelation, known bool, err error) {
+	q := url.Values{}
+	if pid := c.ProjectID(); pid != "" {
+		q.Set("project", pid)
+	}
+	err = c.getWorkspaceJSON(ctx, "/concepts/relations", q, &relations)
+	if se, ok := errors.AsType[*StatusError](err); ok && (se.StatusCode == http.StatusNotFound || se.StatusCode == http.StatusMethodNotAllowed) {
+		return nil, false, nil
+	}
+	return relations, err == nil, err
+}
+
 // ListConceptRelations returns the relations touching a concept in either
 // direction (GET /api/v1/:ws/concepts/:cid/relations), optionally scoped by
 // asOf (RFC3339) and market. A client bound to a project names it, so the

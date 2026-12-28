@@ -11,6 +11,7 @@ import (
 
 	sentry "github.com/getsentry/sentry-go"
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -142,6 +143,7 @@ func TestTracing_SeparatesRefusalFromFailure(t *testing.T) {
 		{"unauthorized", http.StatusUnauthorized, sentry.SpanStatusUnauthenticated},
 		{"forbidden", http.StatusForbidden, sentry.SpanStatusPermissionDenied},
 		{"rate limited", http.StatusTooManyRequests, sentry.SpanStatusResourceExhausted},
+		{"ended by the client", apierror.StatusClientClosed, sentry.SpanStatusCanceled},
 		{"server error", http.StatusInternalServerError, sentry.SpanStatusInternalError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

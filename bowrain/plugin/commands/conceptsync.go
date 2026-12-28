@@ -50,9 +50,7 @@ const (
 	conceptPullPageSize = 200
 
 	// conceptPullRelationConcurrency bounds the number of concurrent relation
-	// fetches issued while snapshotting the workspace graph, so a large
-	// workspace is pulled in O(pages + concepts/concurrency) round-trips rather
-	// than one serial request per concept.
+	// fetches issued to a server that answers for one concept at a time.
 	conceptPullRelationConcurrency = 8
 )
 
@@ -268,18 +266,24 @@ func fetchServerConcepts(ctx context.Context, client *apiclient.Client) ([]termt
 		}
 	}
 
-	relations, err := fetchConceptRelations(ctx, client, conceptIDs)
+	relations, all, err := client.ListRelations(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("list workspace relations: %w", err)
+	}
+	if !all {
+		if relations, err = fetchConceptRelations(ctx, client, conceptIDs); err != nil {
+			return nil, nil, err
+		}
 	}
 	// Keep only edges whose endpoints were pulled (the terms store rejects dangling
-	// relations).
+	// relations), in one order.
 	kept := make([]termtypes.ConceptRelation, 0, len(relations))
 	for _, rel := range relations {
 		if known[rel.SourceID] && known[rel.TargetID] {
 			kept = append(kept, rel)
 		}
 	}
+	sort.Slice(kept, func(i, j int) bool { return kept[i].ID < kept[j].ID })
 	return concepts, kept, nil
 }
 
@@ -343,8 +347,9 @@ func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termty
 }
 
 // fetchConceptRelations fetches the typed relations touching every concept in
-// conceptIDs using a bounded parallel fan-out, de-duplicated by relation ID and
-// sorted by ID so the pull stays deterministic despite the concurrent fetch.
+// conceptIDs from a server without the route for all relations
+// (Client.ListRelations), using a bounded parallel fan-out, de-duplicated by
+// relation ID.
 func fetchConceptRelations(ctx context.Context, client *apiclient.Client, conceptIDs []string) ([]termtypes.ConceptRelation, error) {
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(conceptPullRelationConcurrency)
@@ -373,12 +378,7 @@ func fetchConceptRelations(ctx context.Context, client *apiclient.Client, concep
 			return nil
 		})
 	}
-	if err := g.Wait(); err != nil {
-		return nil, err
-	}
-
-	sort.Slice(relations, func(i, j int) bool { return relations[i].ID < relations[j].ID })
-	return relations, nil
+	return relations, g.Wait()
 }
 
 // buildBaseline snapshots the pulled concepts + relations into the diff-relevant

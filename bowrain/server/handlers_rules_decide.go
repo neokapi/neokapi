@@ -671,10 +671,6 @@ func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
-// statusClientClosed is the status logged for a request its client gave up,
-// which no client reads.
-const statusClientClosed = 499
-
 // countErr answers for a count that did not come to its end. A page ends its
 // request when the reader goes on before the count is there, and that is no
 // failure of the server.

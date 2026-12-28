@@ -85,6 +85,14 @@ func TestConcepts_HiddenFromACallerDeniedItsProjects(t *testing.T) {
 	rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/concepts/c-open/relations", memberToken, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.NotContains(t, rec.Body.String(), "c-hidden", "a relation to a hidden concept is hidden")
+	for query, want := range map[string]int{"": http.StatusOK, "?project=p-open": http.StatusOK, "?project=p-hidden": http.StatusNotFound} {
+		rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/concepts/relations"+query, memberToken, "")
+		require.Equal(t, want, rec.Code, query+": "+rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "c-hidden", "a relation to a hidden concept is hidden in the list of all")
+	}
+	rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/concepts/relations", ownerToken, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "c-hidden")
 
 	for _, cid := range []string{"c-all", "c-open"} {
 		for _, path := range []string{"", "/story", "/relations", "/blast-radius", "/observations", "/comments"} {

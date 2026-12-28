@@ -3,13 +3,16 @@ package commands
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -137,6 +140,9 @@ func conceptSyncServer(t *testing.T) (*httptest.Server, *conceptSyncRecorder) {
 
 	mux.HandleFunc("GET /api/v1/{ws}/concepts", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(apiclient.ConceptSearchResult{Concepts: concepts, TotalCount: len(concepts)})
+	})
+	mux.HandleFunc("GET /api/v1/{ws}/concepts/relations", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]termtypes.ConceptRelation{relation})
 	})
 	mux.HandleFunc("GET /api/v1/{ws}/concepts/{cid}/relations", func(w http.ResponseWriter, r *http.Request) {
 		cid := r.PathValue("cid")
@@ -531,4 +537,66 @@ func TestPullConceptsAgainRecordsNothing(t *testing.T) {
 	_, _, err = conceptPull(t.Context(), c.proj, false)
 	require.NoError(t, err)
 	assert.Equal(t, held, c.newestOp(t))
+}
+
+// A pull reads the relations with one request, however many concepts the
+// workspace has. A server from before that route is asked about each concept,
+// and the pull gets the same relations.
+func TestFetchServerConcepts_ReadsTheRelationsWithOneRequest(t *testing.T) {
+	const count = 30
+	var concepts []apiclient.ConceptInfo
+	var relations []termtypes.ConceptRelation
+	name := func(i int) string { return fmt.Sprintf("c-%02d", i) }
+	for i := range count {
+		concepts = append(concepts, apiclient.ConceptInfo{
+			ID: name(i), Terms: []apiclient.TermInfo{{Text: name(i), Locale: "en", Status: "approved"}},
+			CreatedAt: "2026-01-01T10:00:00Z", UpdatedAt: "2026-01-02T10:00:00Z",
+		})
+		if i > 0 {
+			relations = append(relations, termtypes.ConceptRelation{
+				ID: fmt.Sprintf("r-%02d", i), SourceID: name(i - 1), TargetID: name(i), RelationType: graph.LabelRelated,
+			})
+		}
+	}
+	// One relation leads to a concept the workspace did not list.
+	relations = append(relations, termtypes.ConceptRelation{ID: "r-99", SourceID: name(0), TargetID: "c-hidden", RelationType: graph.LabelRelated})
+
+	fetch := func(oldServer bool) (kept []termtypes.ConceptRelation, all, each int32) {
+		var askedAll, askedEach atomic.Int32
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /api/v1/{ws}/concepts", func(w http.ResponseWriter, _ *http.Request) {
+			_ = json.NewEncoder(w).Encode(apiclient.ConceptSearchResult{Concepts: concepts, TotalCount: count})
+		})
+		mux.HandleFunc("GET /api/v1/{ws}/concepts/relations", func(w http.ResponseWriter, r *http.Request) {
+			askedAll.Add(1)
+			if oldServer {
+				http.NotFound(w, r)
+				return
+			}
+			backwards := slices.Clone(relations)
+			slices.Reverse(backwards)
+			_ = json.NewEncoder(w).Encode(backwards)
+		})
+		mux.HandleFunc("GET /api/v1/{ws}/concepts/{cid}/relations", func(w http.ResponseWriter, r *http.Request) {
+			askedEach.Add(1)
+			touching := slices.DeleteFunc(slices.Clone(relations), func(rel termtypes.ConceptRelation) bool {
+				return rel.SourceID != r.PathValue("cid") && rel.TargetID != r.PathValue("cid")
+			})
+			_ = json.NewEncoder(w).Encode(touching)
+		})
+		srv := httptest.NewServer(mux)
+		defer srv.Close()
+		_, kept, err := fetchServerConcepts(t.Context(), apiclient.NewWorkspaceClient(srv.URL, "acme", "p1", "token"))
+		require.NoError(t, err)
+		return kept, askedAll.Load(), askedEach.Load()
+	}
+
+	got, all, each := fetch(false)
+	assert.Equal(t, relations[:count-1], got)
+	assert.EqualValues(t, 1, all)
+	assert.Zero(t, each)
+
+	fromOld, _, each := fetch(true)
+	assert.Equal(t, got, fromOld)
+	assert.EqualValues(t, count, each)
 }
