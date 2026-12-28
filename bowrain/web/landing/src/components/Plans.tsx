@@ -164,7 +164,7 @@ export function Plans() {
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
           <p className="mt-4 text-lg font-medium">Try Team for {trialDays} days, without a card.</p>
           <p className="mt-1 text-muted-foreground">
-            Payment is not open yet. Until then, your trial does not end.
+            Payment is not open yet, and your trial does not end before it is.
           </p>
         </div>
 

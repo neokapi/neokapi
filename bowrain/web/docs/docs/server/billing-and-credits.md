@@ -11,8 +11,8 @@ This page is for the owner of a workspace, who manages the plan in **Settings**,
 **Billing**.
 
 :::note[Payment is not open yet]
-You cannot subscribe or buy credits yet. Until then, your trial does not end. When payment
-opens, each trial has at least 14 days from that day.
+You cannot subscribe or buy credits yet, and your trial does not end before you can. When
+payment opens, each trial has at least 14 days from that day.
 :::
 
 <!--
