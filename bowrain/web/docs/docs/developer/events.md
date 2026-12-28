@@ -100,7 +100,7 @@ webhook delivery live in `bowrain/event`.
 | `forge.draft_label.refused` | Someone who may not turn drafting on adds the `bowrain:draft` label to a pull request. The data has `repo`, `pr`, `pr_url`, `sender` (the GitHub login), `stream` and `workspace_slug`. The project's managers are notified |
 | `stream.created` / `stream.merged` / `stream.deleted` / `stream.locked` / `stream.unlocked` / `stream.tagged` | A stream changes |
 | `member.*`, `role.template.*`, `invite.*`, `token.*`, `auth.*`, `authz.denied` | Membership and access |
-| `rollback.performed`, `platform_config.changed` | Administration               |
+| `rollback.performed`, `platform_config.changed`, `account.internal_changed` | Administration |
 
 The canonical list is the `EventType` constants in
 `bowrain/core/event/event.go`. The automation editor offers only the types an

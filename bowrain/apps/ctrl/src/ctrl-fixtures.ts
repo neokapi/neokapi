@@ -9,6 +9,7 @@
 
 import type {
   AdminUser,
+  AdminUserDetail,
   AdminWorkspace,
   BillingEvent,
   PlatformMetrics,
@@ -121,27 +122,32 @@ export const sampleUsers: AdminUser[] = [
     id: "usr_1",
     email: "ops@acme.example",
     name: "Alex Operator",
-    workspace_count: 3,
-    last_login: "2026-07-04T18:22:00Z",
+    internal_account: false,
     created_at: "2025-01-12T09:00:00Z",
   },
   {
     id: "usr_2",
     email: "admin@globex.example",
     name: "Blake Admin",
-    workspace_count: 1,
-    last_login: "2026-07-05T07:10:00Z",
+    internal_account: false,
     created_at: "2025-03-04T14:30:00Z",
   },
   {
     id: "usr_3",
     email: "peter@initech.example",
     name: "Peter Gibbons",
-    workspace_count: 2,
-    last_login: null,
+    internal_account: true,
     created_at: "2025-05-21T11:15:00Z",
   },
 ];
+
+export const sampleUserDetail: AdminUserDetail = {
+  user: sampleUsers[0],
+  workspaces: [
+    { id: "ws_acme", name: "Acme Docs", slug: "acme", role: "owner", plan: "team" },
+    { id: "ws_hooli", name: "Hooli", slug: "hooli", role: "member", plan: "free" },
+  ],
+};
 
 export const sampleEvents: BillingEvent[] = [
   {

@@ -78,8 +78,18 @@ func (c *PostHogClient) CapturePersonEvent(ctx context.Context, personID, event 
 // CapturePersonEvents tracks an action that did the same thing several times,
 // as one event for each element of properties. It reads the answer once.
 func (c *PostHogClient) CapturePersonEvents(ctx context.Context, personID, event string, properties []map[string]any) {
-	if c == nil || c.client == nil || c.consent == nil || personID == "" || len(properties) == 0 {
+	if len(properties) == 0 || !c.mayReport(ctx, personID, event) {
 		return
+	}
+	for _, p := range properties {
+		c.CaptureEvent(personID, event, p)
+	}
+}
+
+// mayReport reads whether the person said yes to usage data.
+func (c *PostHogClient) mayReport(ctx context.Context, personID, event string) bool {
+	if c == nil || c.client == nil || c.consent == nil || personID == "" {
+		return false
 	}
 	// The action is done, so the end of its request does not drop the event.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), consentTimeout)
@@ -87,14 +97,22 @@ func (c *PostHogClient) CapturePersonEvents(ctx context.Context, personID, event
 	yes, err := c.consent(ctx, personID)
 	if err != nil {
 		slog.WarnContext(ctx, "usage event dropped: the person's answer could not be read", "event", event, "error", err)
+		return false
+	}
+	return yes
+}
+
+// MarkInternalPerson records at PostHog whether the person's account is an
+// internal or a test one. PostHog leaves these persons out of its figures by
+// that property. Like an event of the person, it is sent only after their yes.
+func (c *PostHogClient) MarkInternalPerson(ctx context.Context, personID string, internal bool) {
+	if !c.mayReport(ctx, personID, "$identify") {
 		return
 	}
-	if !yes {
-		return
-	}
-	for _, p := range properties {
-		c.CaptureEvent(personID, event, p)
-	}
+	_ = c.client.Enqueue(posthog.Identify{
+		DistinctId: personID,
+		Properties: posthog.NewProperties().Set("$internal_or_test_user", internal),
+	})
 }
 
 // CaptureEvent tracks an event that belongs to no person, such as a payment of

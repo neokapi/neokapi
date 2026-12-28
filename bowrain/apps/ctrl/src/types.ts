@@ -65,23 +65,25 @@ export interface WorkspaceNote {
 export interface AdminUser {
   id: string;
   email: string;
-  name: string;
-  workspace_count: number;
-  last_login: string | null;
+  /** Missing until the person set a name. */
+  name?: string;
+  /** The mark "Internal or test account". */
+  internal_account: boolean;
   created_at: string;
 }
 
-export interface AdminUserDetail extends AdminUser {
-  workspaces: UserWorkspaceMembership[];
+export interface AdminUserDetail {
+  user: AdminUser;
+  workspaces: UserWorkspace[] | null;
 }
 
-export interface UserWorkspaceMembership {
-  workspace_id: string;
-  workspace_name: string;
-  workspace_slug: string;
-  role: string;
+/** A workspace of the person, with their role in it. */
+export interface UserWorkspace {
+  id: string;
+  name: string;
+  slug: string;
+  role?: string;
   plan: string;
-  joined_at: string;
 }
 
 export interface PlatformMetrics {

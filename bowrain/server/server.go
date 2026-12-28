@@ -1673,6 +1673,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		adminGroup.POST("/workspaces/:id/members", s.HandleAdminAddMember)
 		adminGroup.GET("/users", s.HandleAdminListUsers)
 		adminGroup.GET("/users/:id", s.HandleAdminGetUser)
+		adminGroup.PUT("/users/:id/internal-account", s.HandleAdminMarkInternalAccount)
 		adminGroup.GET("/metrics", s.HandleAdminGetMetrics)
 		adminGroup.GET("/health", s.HandleAdminHealth)
 		adminGroup.GET("/events", s.HandleAdminListEvents)

@@ -190,6 +190,11 @@ explained in [A GitHub App of your own](/server/your-own-github-app).
 | `POSTHOG_API_KEY`, `POSTHOG_HOST` | _(empty)_ | Both. Usage data to PostHog, only about [people who said yes](/server/security-and-privacy#analytics). Without a key, Bowrain sends none and doesn't ask |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `STRIPE_TEAM_PRICE_ID`, `STRIPE_CREDIT_PRICE_ID` | _(empty)_ | Billing with Stripe. Your own server needs none of them |
 
+An administrator can mark an account as an **Internal or test account** on the **Users** page
+of the admin site. PostHog then gets the person property `$internal_or_test_user`, so you can
+leave these accounts out of your figures. Bowrain sends it only for a person who said yes to
+usage data, and the Bowrain apps don't show the mark.
+
 ## Rate limits {#rate-limiting}
 
 These limit the requests from one address. A value that is not a whole number above

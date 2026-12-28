@@ -81,6 +81,9 @@ func (s *Server) HandleAnswerUsageData(c *echo.Context) error {
 	if err := s.usageData().AnswerUsageData(ctx, userID, *req.Allowed); err != nil {
 		return serverErr(c, err)
 	}
+	if *req.Allowed {
+		s.reportInternalAccount(ctx, userID)
+	}
 	return s.answerWithUsageData(c, userID)
 }
 

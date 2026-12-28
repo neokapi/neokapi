@@ -167,6 +167,14 @@ export function getUser(id: string): Promise<AdminUserDetail> {
   return request(`/users/${encodeURIComponent(id)}`);
 }
 
+/** Sets or removes the mark "Internal or test account". */
+export function setInternalAccount(id: string, internal: boolean): Promise<AdminUser> {
+  return request(`/users/${encodeURIComponent(id)}/internal-account`, {
+    method: "PUT",
+    body: JSON.stringify({ internal_account: internal }),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Platform
 // ---------------------------------------------------------------------------
