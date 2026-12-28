@@ -17,7 +17,7 @@
   "dependencies": {
     "@neokapi/ui": "*",
     "@tailwindcss/vite": "^4.3.5",
-    "keycloakify": "^11.16.7",
+    "keycloakify": "^11.16.8",
     "lucide-react": "^1.95.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

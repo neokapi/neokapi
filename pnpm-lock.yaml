@@ -497,8 +497,8 @@ importers:
         specifier: ^4.3.5
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(typescript@7.1.2))
       keycloakify:
-        specifier: ^11.16.7
-        version: 11.16.7
+        specifier: ^11.16.8
+        version: 11.16.8
       lucide-react:
         specifier: ^1.95.0
         version: 1.95.0(@types/react@19.3.4)(react@19.3.1)
@@ -11073,8 +11073,8 @@ packages:
   jsonfile@6.2.1:
     resolution: {integrity: sha512-zwOTdL3rFQ/lRdBnntKVOX6k5cKJwEc1HdilT71BWEu7J41gXIB2MRp+vxduPSwZJPWBxEzv4yH1wYLJGUHX4Q==}
 
-  keycloakify@11.16.7:
-    resolution: {integrity: sha512-FUyVAHDb/Rm8i1q4qC1reArvDJpJGTpLrmogdiOtO5vrRuuvWeONhiMGmjKiGpG0XMAc8dtuBRnKnDUvd/edzg==}
+  keycloakify@11.16.8:
+    resolution: {integrity: sha512-iMlUNoDi+0LjPEEBQsWZXahLsKFpw5iD3vJP+oeHTJ5MpPv8NN7jMzbbj16YMLRBgCQOOCWvRnjxs/qwRdT1Sw==}
     hasBin: true
 
   keyv@4.5.4:
@@ -25670,7 +25670,7 @@ snapshots:
     optionalDependencies:
       graceful-fs: 4.2.11
 
-  keycloakify@11.16.7:
+  keycloakify@11.16.8:
     dependencies:
       tsafe: 1.8.12
 
