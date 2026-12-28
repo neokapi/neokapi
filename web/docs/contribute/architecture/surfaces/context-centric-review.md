@@ -81,9 +81,13 @@ that already exist, and serves it unchanged to every client.
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
 | Provenance | origin of the current target; the current decision, with identity, time and note; whether that decision was recorded against source wording that has changed since | `core/state` |
 
-The findings on a translation include each word that the terms say to avoid in
-its language, with the rule, severity and message that `kapi check` reports. A
-word to avoid in the original is a finding on the original only.
+The findings on a translation include each required term that is missing from it,
+a do-not-translate term included, and each word to avoid in its language. Both
+have the severity and message that `kapi check` reports. The checks use every
+term rule of the point, also when the Point layer contains only a part of a long
+list. A word to avoid in the original is a finding on the original only. A text
+that has no translation yet gets no finding for a missing term. If the terms
+cannot be read, each translation gets a failing finding with the reason.
 
 The findings include a text that nobody translated: a translation that is the
 same as its source, by the rule that `kapi check` applies. An approval of the
