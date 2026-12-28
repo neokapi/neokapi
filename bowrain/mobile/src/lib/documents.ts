@@ -10,6 +10,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 
 import { useAuth } from "./auth";
+import { rememberOpened } from "./lastOpened";
 
 /** The query key of a project's files, narrowed to a collection when one is given. */
 export function documentsKey(scope: ProjectScope, collection?: string) {
@@ -66,6 +67,7 @@ export function openText(
 
 /** Opens a file in the Content tab, readable in the languages it is translated into. */
 export function openDocument(ws: string, project: string, doc: ProjectDocument): void {
+  rememberOpened("content", { ws, project, item: doc.item, locales: doc.locales });
   router.push({
     pathname: "/content/[ws]/[project]/document",
     params: { ws, project, item: doc.item, locales: doc.locales.join(",") },

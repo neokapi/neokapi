@@ -255,7 +255,7 @@ describe("the lens chips", () => {
     expect(screen.queryByTestId("explore-axis-product")).toBeNull();
     expect(screen.getByText("Approved")).toBeTruthy();
     expect(screen.queryByText("Forbidden")).toBeNull();
-    expect(screen.getByText("3 breaks · Suggestions: not answered")).toBeTruthy();
+    expect(screen.getByText("3 breaks · Suggestions: not available")).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("explore-lens-row-term:vessel"));
     expect(mockPush).toHaveBeenCalledWith({
@@ -312,7 +312,7 @@ describe("the lens chips", () => {
       periods: 14,
     });
     // Pushes were not counted under a filter: the key says so rather than showing none.
-    expect(screen.getByText("Pushes: not answered")).toBeTruthy();
+    expect(screen.getByText("Pushes: not available")).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("explore-period-tile-2026-12-07"));
     expect(mockPush).toHaveBeenCalledWith({

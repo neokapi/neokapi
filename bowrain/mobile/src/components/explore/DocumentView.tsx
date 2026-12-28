@@ -5,7 +5,7 @@
 // no translation in that language reads as its source, muted.
 import type { ProjectScope } from "@neokapi/bowrain-client";
 import type { PassageMark } from "@neokapi/contract-types";
-import { useCallback, useMemo, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
   FlatList,
   Pressable,
@@ -47,6 +47,8 @@ export interface DocumentViewProps {
   locales: string[];
   /** The reading to open in: a locale, or empty for the source. */
   initialLocale?: string;
+  /** Called when the project has no such document. */
+  onAbsent?: () => void;
 }
 
 export function DocumentView({ initialLocale = "", ...document }: DocumentViewProps) {
@@ -62,13 +64,17 @@ function Reading({
   locales,
   locale,
   onLocale,
+  onAbsent,
 }: Omit<DocumentViewProps, "initialLocale"> & {
   locale: string;
   onLocale: (locale: string) => void;
 }) {
   const asked = locale || undefined;
   const read = useDocument(scope, { doc: item, block: unit, edition: asked });
-  const { passage, starts } = read;
+  const { passage, starts, absent } = read;
+  useEffect(() => {
+    if (absent) onAbsent?.();
+  }, [absent, onAbsent]);
   const online = useOnline();
   useNoteShown(read.pages.dataUpdatedAt);
   const rows = useMemo(() => (passage ? documentRows(passage, starts) : []), [passage, starts]);
@@ -152,7 +158,7 @@ function Reading({
         contentContainerClassName={readable}
       >
         {header}
-        {read.absent ? (
+        {absent ? (
           <Text testID="explore-document-absent" className="text-foreground px-5 text-base">
             {t("This document is not in the project.")}
           </Text>

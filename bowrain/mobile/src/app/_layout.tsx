@@ -21,6 +21,7 @@ import { AuthProvider, useAuth } from "../lib/auth";
 import { OfflineFrame } from "../components/OfflineLine";
 import { QueryProvider } from "../components/QueryProvider";
 import { wireAppSignals } from "../lib/queryClient";
+import { loadLastOpened } from "../lib/lastOpened";
 import { loadRecentProject } from "../lib/recentProject";
 import { useRenderRoute } from "../lib/renderLocations";
 
@@ -28,6 +29,7 @@ void SplashScreen.preventAutoHideAsync();
 wireAppSignals();
 void loadAppearance();
 loadRecentProject();
+loadLastOpened();
 
 // A deep link to the deck opens it over the tabs, so Back leads into the app.
 export const unstable_settings = { anchor: "(tabs)" };

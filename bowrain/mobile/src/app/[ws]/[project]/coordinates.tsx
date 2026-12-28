@@ -191,8 +191,8 @@ export default function CoordinatesScreen() {
         refreshControl={<RefreshControl {...pull} />}
       >
         <Text testID="coordinates-lead" className="text-foreground px-5 pb-2 text-sm leading-5">
-          Check which products, channels and languages your content belongs to. They decide the
-          rules, terms and voice it gets.
+          Check which products, channels and languages your content belongs to. They determine the
+          rules, terms and voice that apply to it.
         </Text>
         <Text className="text-muted-foreground px-5 pb-3 text-sm leading-5">
           {t("{source} into {targets}", {

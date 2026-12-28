@@ -16,6 +16,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { router } from "expo-router";
 
 import { useAuth } from "./auth";
+import { rememberOpened } from "./lastOpened";
 import { filterKey, PROBE_AXIS, readMap, type SliceFilter } from "./slice";
 
 export { parseRef, refString };
@@ -236,24 +237,27 @@ export function itemTitle(item: NavItem, projectDefault: string): string {
   return ref.label || ref.id;
 }
 
-/**
- * A project's name from its workspace's projects, in the cache Home reads too, or
- * undefined until they are read. A page opened by a link reads them itself.
- */
-export function useProjectName(ws: string, project: string): string | undefined {
+/** The projects of a workspace, in the cache Home reads too. */
+export function useProjectsOf(ws: string, enabled = true) {
   const { client } = useAuth();
-  const projects = useQuery({
+  return useQuery({
     queryKey: ["projects", ws],
     queryFn: ({ signal }) => client.with({ signal }).projects(ws),
-    enabled: ws !== "",
+    enabled: enabled && ws !== "",
   });
-  return projects.data?.find((p) => p.id === project)?.name;
+}
+
+/**
+ * A project's name from its workspace's projects, or undefined until they are
+ * read. A page opened by a link reads them itself.
+ */
+export function useProjectName(ws: string, project: string): string | undefined {
+  return useProjectsOf(ws).data?.find((p) => p.id === project)?.name;
 }
 
 /** Opens a node's page in the Context tab. */
 export function openNode(ws: string, project: string, ref: RelationSubject) {
-  router.push({
-    pathname: "/explore/[ws]/[project]/node",
-    params: { ws, project, ref: refString(ref), label: ref.label ?? "" },
-  });
+  const place = { ws, project, ref: refString(ref), label: ref.label ?? "" };
+  rememberOpened("context", place);
+  router.push({ pathname: "/explore/[ws]/[project]/node", params: place });
 }

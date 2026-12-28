@@ -735,7 +735,7 @@ keeps its place while another is open.
 | Home, Activity | the feed of the project the person last opened. A review entry opens on its decisions, with Undo on the reader's own; a push or a context change opens its own feed of everything it touched, with Open, More like this and Pin on each item | `GET /:ws/:id/feed`, `GET /:ws/:id/feed/:entry/decisions`, `GET /:ws/:id/feed/:entry/touched` |
 | Review | two parts: Suggestions, each project's waiting context changes as cards decided in place; and Translations, every language the person may review, across projects and workspaces, where anything waits, most waiting first | `GET /auth/me/review` (below), `GET /:ws/:id/context/deck`, `GET /:ws/:id/context/impact` |
 | Content | two parts, for the project the person last opened: Documents, its files by name, a page of 100 at a time, narrowed to a collection, each opening the document screen; and Languages, the languages the person may review with what each deck holds | `GET /:ws/:id/dashboard/:ref?sort=name&limit=&offset=&collection=`, `GET /:ws/:id/permissions`, `GET /auth/me/review` |
-| Context, Explore | the map of the project the person last opened, grouped by any axis its files sit on ("Group by": brand, market, collection, file and the rest), its tiles sized by blocks and outlined by state. Tapping a value filters to it and groups by the next axis; the trail holds the filters. An ordered axis draws as a sequence, a range as bands, and a geo axis as tiles grouped under the places that contain them. A "Needs a look" shelf lists the slice's tiles that ask for one, and a term search finds terms. The lens chips lay the same filters out by terms (sized by blocks, outlined by breaks and suggestions, under their status), voice profiles (by blocks; findings, failing tone, suggestions), people (by decisions; waiting reviews and suggestions, agents and tools marked) or time (a strip of days or weeks stacked by kind; a period opens its feed). A measure the server could not answer reads as not answered. Each thing opened gets a page: its card, the trail of places above it, and a shelf per kind of connection; a voice profile's page lists the places it governs, its rules, findings, revisions and suggestions | `GET /:ws/:id/context/map?group_by=&where=`, `.../lens?lens=&where=`, `GET /:ws/:id/feed?since=&until=`, `.../neighbours`, `.../similar`, `.../explain`, `GET /:ws/concepts?q=`, `GET /:ws/context/concepts/:cid/projects` |
+| Context, Explore | the map of the project the person last opened, grouped by any axis its files sit on ("Group by": brand, market, collection, file and the rest), its tiles sized by blocks and outlined by state. Tapping a value filters to it and groups by the next axis; the trail holds the filters. An ordered axis draws as a sequence, a range as bands, and a geo axis as tiles grouped under the places that contain them. A "Needs a look" shelf lists the slice's tiles that ask for one, and a term search finds terms. The lens chips lay the same filters out by terms (sized by blocks, outlined by breaks and suggestions, under their status), voice profiles (by blocks; findings, failing tone, suggestions), people (by decisions; waiting reviews and suggestions, agents and tools marked) or time (a strip of days or weeks stacked by kind; a period opens its feed). A measure the server cannot count reads "not available". Each thing opened gets a page: its card, the trail of places above it, and a shelf per kind of connection; a voice profile's page lists the places it governs, its rules, findings, revisions and suggestions | `GET /:ws/:id/context/map?group_by=&where=`, `.../lens?lens=&where=`, `GET /:ws/:id/feed?since=&until=`, `.../neighbours`, `.../similar`, `.../explain`, `GET /:ws/concepts?q=`, `GET /:ws/context/concepts/:cid/projects` |
 | Context, Pinned | the team's pinned collections in the project the person last opened; a collection's items, Preview a change to a pinned term, Share, Rename and Delete | `GET`, `POST`, `PATCH` and `DELETE /:ws/:id/context/pinned`, `GET /:ws/:id/context/impact` |
 | Settings | who is signed in, the languages reviewed in each project, the server, the appearance, the version, and Sign out | `GET /auth/me` |
 
@@ -743,8 +743,12 @@ The tabs have the names Bowrain web and Kapi Desktop use, and a tab with two
 parts holds a switch at the top of its first screen. The part on view is in
 the route (`part`), so a link can name it. Activity, Content and Context show
 the project the person last opened. The button at the top names it and opens
-the sheet that picks another, and before any project is open the screen says
-"Open a project first" and lists them.
+the sheet that picks another. Before any project is open, Content and Context
+list the projects under "Open a project first", and Activity lists them under
+"Choose a project to see its activity". A document or a page of Context that a
+link opens has its project in the link, so it opens that project when none is
+open yet (`useLinkedPage`). It does so once the workspace lists the project, so a
+project the person has no access to stays closed.
 
 Review carries a badge with what waits for the person everywhere, the number
 Home's workspaces add up to. It is read from the inbox the screens hold and
@@ -812,10 +816,21 @@ layout, and a layout changes while the window is resized.
   the tab's stack on the right (`src/components/SplitLayout.tsx`). A row of the
   list takes the place of what the detail shows, and the row of what is open is
   marked: it compares itself with the parameters of the route on view
-  (`useOpenParam`). The tiles of the Context map are not marked. Home has the
+  (`useOpenParam`, `useOpenBeside`), and pressing it changes nothing. The tiles of
+  the Context map are not marked. Home has the
   activity of the project opened last beside the workspaces until something is
   opened.
-- Every other screen is one column of at most 720 points in the middle.
+- Content opens on the document the person opened the last time in the project, or
+  else on the first one in the list. Context opens on the page they opened the
+  last time, and shows a short text until there is one. The two are kept on the
+  device and dropped on sign-out (`src/lib/lastOpened.ts`). What a tab opens on
+  stays the same until the app starts again, so Back from something opened later
+  leads to it.
+- When the person changes the project, the pages open in Content and Context close
+  (`useClosesWithProject`), so the list and the page beside it are of one project.
+- Settings has the account and Sign out on the left, and the app on the right.
+- Every other screen is one column of at most 720 points, at the left edge under
+  its title. A row of cards that scrolls sideways runs on to the edge of the window.
 
 The stack and the deck keep their place in the tree in both layouts, so an open
 document, a half-written correction and its reason stay while the window is
@@ -898,16 +913,21 @@ the inbox decides the next step above the workspaces, the order of the
 projects and what each card says. A failed attempt counts as an answer, so a
 failing inbox costs one attempt. Once a list shows, it holds still while the
 screen is on view: an inbox that answers later fills the cards in place,
-but the projects keep their order and no next step arrives above the
-workspaces until the next visit or pull (`useHeldLayout`). A card's height
+but the projects keep their order (`useHeldLayout`). The next step has a place
+above the workspaces, as high as the card of a review deck. The place is grey
+during a request, has the retry after a failure, and shows the next step once the
+inbox is loaded, so the workspaces stay where they are. Only a card with more
+lines than that moves them. Without a connection there is no such place, and
+the next step waits for the next visit or pull. A card's height
 does not depend on its counts: a workspace card's summary is one line and a
 project card always has two status lines.
 
 A count the app could not load is never shown as zero. When the inbox
 failed, or the server has no inbox route, the workspace, project and
 language cards and a project's two rows say "Not loaded" in place of their
-counts, a project card's language badges are outlined rather than dimmed,
-and a line below the list offers a retry. When the counts on the device
+counts, and a project card's language badges are outlined rather than dimmed.
+Home has the retry in the place of the next step, and the other lists have it on
+a line below them. When the counts on the device
 could not be refreshed, they stay, and the line says they may be out of
 date. The Review tab shows its load failure with a retry.
 

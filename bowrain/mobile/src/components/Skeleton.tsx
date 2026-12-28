@@ -151,16 +151,25 @@ function Feed({ inset }: ShapeProps) {
   );
 }
 
-/** Home: the card of the next step with its button, then the titled workspaces. */
-function Home({ inset }: ShapeProps) {
+/** The card of the next step on Home, with its button. */
+function NextStep({ inset }: ShapeProps) {
   return (
     <View className={side(inset)}>
-      <View className="bg-card border-border gap-4 rounded-3xl border p-5 pt-6.5">
+      <View className="bg-card border-border min-h-64 justify-between gap-4 rounded-3xl border p-5 pt-6.5">
         <Bar className="h-4 w-1/4" />
         <MarkAndName />
         <Bar className="h-4 w-3/4" />
         <View className="bg-border h-[50px] rounded-2xl" />
       </View>
+    </View>
+  );
+}
+
+/** Home: the card of the next step, then the titled workspaces. */
+function Home({ inset }: ShapeProps) {
+  return (
+    <View className={side(inset)}>
+      <NextStep inset={false} />
       <Bar className="mx-1 mt-8 mb-3 h-5 w-2/5" />
       <View className="bg-card border-border rounded-3xl border p-4">
         <MarkAndName />
@@ -420,6 +429,7 @@ function Line({ inset }: ShapeProps) {
 const SHAPES = {
   cards: Cards,
   home: Home,
+  "next-step": NextStep,
   feed: Feed,
   "text-cards": TextCards,
   rows: Rows,

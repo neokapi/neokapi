@@ -24,6 +24,8 @@ export function useHeldLayout(ready: boolean, order: readonly string[], aboveSho
   return {
     order: heldOrder(held?.order ?? null, order),
     above: held === null ? aboveShown : held.above && aboveShown,
+    /** The list has been on view since the layout was taken. */
+    shown: held !== null,
     release,
   };
 }

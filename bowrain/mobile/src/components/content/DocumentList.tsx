@@ -10,13 +10,14 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { documentName, documentsOf, openDocument, useDocuments } from "../../lib/documents";
+import { useOpensOn } from "../../lib/lastOpened";
 import { useOpened } from "../../lib/parts";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { RecentProject } from "../../lib/recentProject";
 import { Chip } from "../explore/parts";
 import { EmptyState } from "../home/parts";
 import { MoreRows, QueryState } from "../List";
-import { useOpenDetail, useOpenParam } from "../Pane";
+import { useOpenBeside, useOpenDetail } from "../Pane";
 import { useReadState } from "../../lib/readState";
 
 const DocumentRow = memo(function DocumentRow({
@@ -120,10 +121,11 @@ export function DocumentList({
   if (last && last.collections !== collections) setCollections(last.collections);
 
   const openDetail = useOpenDetail();
-  const openItem = useOpenParam("item");
+  const openItem = useOpenBeside("item", project, useOpensOn("content", recent)?.item);
   const open = useCallback(
-    (doc: ProjectDocument) => openDetail(() => openDocument(ws, project, doc)),
-    [openDetail, ws, project],
+    (doc: ProjectDocument) =>
+      openDetail(() => openDocument(ws, project, doc), doc.item === openItem),
+    [openDetail, ws, project, openItem],
   );
   const renderItem = useCallback(
     ({ item }: { item: ProjectDocument }) => (

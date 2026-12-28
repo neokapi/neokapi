@@ -10,10 +10,10 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { DocumentView } from "./DocumentView";
 import { useAuth } from "../../lib/auth";
 import { documentLinkOf } from "../../lib/exploreLink";
+import { useLinkedPage } from "../../lib/linkedPage";
 import { routeValue } from "../../lib/routeParams";
 
 export function DocumentScreen() {
-  const { session } = useAuth();
   const params = useLocalSearchParams<{
     ws: string;
     project: string;
@@ -28,6 +28,39 @@ export function DocumentScreen() {
   const unit = routeValue(params.unit);
   const locale = routeValue(params.locale) ?? "";
   const locales = (routeValue(params.locales) ?? "").split(",").filter(Boolean);
+  useLinkedPage(ws, project);
+  return (
+    <DocumentPage
+      ws={ws}
+      project={project}
+      item={item}
+      unit={unit}
+      locale={locale}
+      locales={locales}
+    />
+  );
+}
+
+/** A document with its title and the link to the web in the header. */
+export function DocumentPage({
+  ws,
+  project,
+  item,
+  unit,
+  locale = "",
+  locales,
+  onAbsent,
+}: {
+  ws: string;
+  project: string;
+  item: string;
+  unit?: string;
+  locale?: string;
+  locales: string[];
+  /** Called when the project has no such document. */
+  onAbsent?: () => void;
+}) {
+  const { session } = useAuth();
   const web = session
     ? documentLinkOf({
         server: session.serverUrl,
@@ -65,6 +98,7 @@ export function DocumentScreen() {
         unit={unit}
         locales={locales}
         initialLocale={locale}
+        onAbsent={onAbsent}
       />
     </>
   );

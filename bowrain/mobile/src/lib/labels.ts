@@ -374,7 +374,7 @@ const LENS_ALERT: Phrases = {
 const LENS_TONES: Record<string, (lens: string) => string | undefined> = {
   alert: (lens) => entryOf(LENS_ALERT, lens)?.(),
   attention: (lens) => entryOf(LENS_WAITING, lens)?.(),
-  unanswered: () => t("Not answered"),
+  unanswered: () => t("Not available"),
 };
 
 /**
@@ -429,14 +429,14 @@ export function measureLabel(measure: string, count: number): string {
 }
 
 const UNANSWERED: Phrases = {
-  breaks: () => t("Breaks: not answered"),
-  suggestions: () => t("Suggestions: not answered"),
-  findings: () => t("Findings: not answered"),
-  failing_tone: () => t("Failing tone rules: not answered"),
-  waiting: () => t("Waiting: not answered"),
+  breaks: () => t("Breaks: not available"),
+  suggestions: () => t("Suggestions: not available"),
+  findings: () => t("Findings: not available"),
+  failing_tone: () => t("Failing tone rules: not available"),
+  waiting: () => t("Waiting: not available"),
 };
 
-/** A measure the server did not answer for a tile. */
+/** A measure of a tile that the server's answer leaves out. */
 export function unansweredLabel(measure: string): string {
   return phrase(UNANSWERED, measure);
 }
@@ -455,11 +455,11 @@ export function opKindName(kind: string): string {
 }
 
 const OP_KINDS_UNANSWERED: Phrases = {
-  decision: () => t("Decisions: not answered"),
-  rule: () => t("Rule changes: not answered"),
-  suggestion: () => t("Suggestions: not answered"),
-  check: () => t("Checks: not answered"),
-  push: () => t("Pushes: not answered"),
+  decision: () => t("Decisions: not available"),
+  rule: () => t("Rule changes: not available"),
+  suggestion: () => t("Suggestions: not available"),
+  check: () => t("Checks: not available"),
+  push: () => t("Pushes: not available"),
 };
 
 /** A kind of change the server could not count in the time lens. */
@@ -491,7 +491,7 @@ const SHELVES: Phrases = {
   in_collection: () => t("In collection"),
   same_document: () => t("Next to it in the file"),
   blessed_by: () => t("Decided"),
-  blesses: () => t("Decides"),
+  blesses: () => t("Applies to"),
   decided_by: () => t("Decided by"),
   decided: () => t("Decisions"),
   holds: () => t("Contains"),

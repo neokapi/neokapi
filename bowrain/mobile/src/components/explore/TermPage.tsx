@@ -78,7 +78,7 @@ function WhereUsed({
   );
 }
 
-/** "Breaks the term": the uses that reach for a spelling the project discourages. */
+/** "Breaks the term": the texts written with a spelling to avoid. */
 function BreaksTheTerm({
   scope,
   concept,
@@ -97,7 +97,7 @@ function BreaksTheTerm({
         <QueryState query={uses} shape="shelf" size="section" />
       ) : breaks.length === 0 ? (
         <Text className="text-muted-foreground px-5 text-base">
-          No use reaches for a discouraged spelling
+          Nobody uses a spelling to avoid
         </Text>
       ) : (
         <ScrollView

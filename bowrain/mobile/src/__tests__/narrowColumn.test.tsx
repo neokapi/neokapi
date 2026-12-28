@@ -59,7 +59,7 @@ describe("the lenses of the map", () => {
   it("wrap in the list beside a page, so every one is in view", async () => {
     await render(
       withTestProviders(
-        <ListPane width={380} setPart={() => undefined}>
+        <ListPane width={380} hasPage={false} setPart={() => undefined}>
           {map}
         </ListPane>,
       ),

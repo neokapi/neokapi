@@ -257,7 +257,7 @@ export function VoicePage({
           node={node}
           shelf={rules}
           title="Rules"
-          empty={rules.note ? t("Not answered here") : t("No rules")}
+          empty={rules.note ? t("Not available here") : t("No rules")}
           row={RuleRow}
         />
       ) : null}

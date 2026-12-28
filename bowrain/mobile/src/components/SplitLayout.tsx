@@ -32,6 +32,9 @@ export function SplitLayout({
   const [shown, sharePart] = useState<PanePart>(NO_PART);
   const wide = isWide(width);
   const column = listColumn(width);
+  const segments: readonly string[] = useSegments();
+  // The segments are of the screen on view: this tab's, past its first one.
+  const hasPage = segments[1] === tab && segments[2] !== root;
   return (
     <View collapsable={false} className="bg-background flex-1 flex-row">
       {wide ? (
@@ -42,7 +45,7 @@ export function SplitLayout({
           className="border-border border-r"
           style={{ width: column }}
         >
-          <ListPane width={column} part={shown.part} setPart={shown.setPart}>
+          <ListPane width={column} part={shown.part} setPart={shown.setPart} hasPage={hasPage}>
             {/* The detail beside it has the offline line. */}
             <OfflineFrame line={false}>{list}</OfflineFrame>
           </ListPane>
@@ -52,7 +55,7 @@ export function SplitLayout({
         <Pane width={wide ? width - column : width} sharePart={sharePart}>
           {children}
         </Pane>
-        {wide && DRAWS_BACK ? <DetailBack tab={tab} root={root} /> : null}
+        {wide && DRAWS_BACK && hasPage ? <DetailBack /> : null}
       </View>
     </View>
   );
@@ -75,12 +78,9 @@ export function useDetailOptions() {
 const TITLE_ROW = 76;
 const BACK_SIZE = 44;
 
-function DetailBack({ tab, root }: { tab: string; root?: string }) {
-  const segments: readonly string[] = useSegments();
+function DetailBack() {
   const { top } = useSafeAreaInsets();
   const primary = String(useCSSVariable("--color-primary"));
-  // The segments are of the screen on view: this tab's, past its first one.
-  if (segments[1] !== tab || segments[2] === root) return null;
   return (
     <Pressable
       testID="detail-back"

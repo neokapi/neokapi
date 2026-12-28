@@ -2,7 +2,7 @@
 // shown, what is not is named once, and nothing stays on a spinner.
 import type { ContextCard, DeckCard } from "@neokapi/bowrain-client";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { Text } from "react-native";
 
 import Deck from "../app/[ws]/[project]/[locale]";
@@ -21,6 +21,7 @@ import {
   createTestQueryClient,
   withTestProviders,
 } from "./testProviders";
+import { IPAD, PHONE, resizeTo } from "./window";
 
 jest.mock("expo-router", () => jest.requireActual("./routerMock").expoRouter);
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
@@ -284,6 +285,22 @@ describe("Settings", () => {
     await render(withTestProviders(<Settings />));
     expect(await screen.findByTestId("account-name")).toBeTruthy();
     expect(screen.queryByText("Not set")).toBeNull();
+  });
+
+  it("has the account beside the app in a wide window", async () => {
+    await resizeTo(IPAD);
+    await render(withTestProviders(<Settings />));
+    const account = within(screen.getByTestId("settings-account"));
+    const app = within(screen.getByTestId("settings-app"));
+    expect(account.getByTestId("account-server")).toBeTruthy();
+    expect(app.getByTestId("appearance-dark")).toBeTruthy();
+    expect(account.getByTestId("sign-out")).toBeTruthy();
+    expect(screen.getByTestId("settings-app").props.className).toContain("flex-1");
+    // On a phone signing out is the last row of the screen.
+    await resizeTo(PHONE);
+    expect(app.getByTestId("sign-out")).toBeTruthy();
+    expect(screen.getAllByTestId("sign-out")).toHaveLength(1);
+    expect(screen.getByTestId("settings-app").props.className).not.toContain("flex-1");
   });
 
   it("does not take a new name without a connection", async () => {
