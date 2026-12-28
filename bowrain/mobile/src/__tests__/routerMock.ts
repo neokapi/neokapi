@@ -35,6 +35,7 @@ export const expoRouter = {
   router,
   useRouter: () => router,
   useNavigation: () => router,
+  useRoute: () => ({ key: "the-screen" }),
   Stack: { Screen: () => null },
   Redirect: () => null,
   useLocalSearchParams: () => useSyncExternalStore(subscribe, () => params),

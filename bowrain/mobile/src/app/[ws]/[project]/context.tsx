@@ -3,7 +3,8 @@
 // with what changed since the team's last session, or at the card that was
 // tapped on the Review tab. Right keeps a card, left retires it after a
 // confirmation, up puts it at the end, and a proposed translation can be
-// edited before it is kept. Once every card is decided or
+// edited before it is kept. In a wide window the texts of the card are beside
+// it (components/review/CardTexts.tsx). Once every card is decided or
 // put off, the summary says what the session moved. Leaving the screen or
 // backgrounding the app ends the session and releases its cards.
 import type {
@@ -21,7 +22,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, Pressable, Text, View } from "react-native";
+import { Alert, AppState, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
@@ -31,6 +32,8 @@ import { CoAuthoredToggle } from "../../../components/CoAuthoredToggle";
 import { ContextCard } from "../../../components/ContextCard";
 import { SinceCard, Summary } from "../../../components/ContextSession";
 import { OriginSheet } from "../../../components/OriginSheet";
+import { Pane } from "../../../components/Pane";
+import { CardTexts } from "../../../components/review/CardTexts";
 import { contextChangesKey } from "../../../components/review/ContextChanges";
 import { SafeAreaView } from "../../../components/SafeArea";
 import {
@@ -65,6 +68,8 @@ import { ReadNotice } from "../../../components/List";
 import { NO_WORDS } from "../../../components/Skeleton";
 import { OnlineOnly } from "../../../components/OnlineOnly";
 import { useOnline } from "../../../lib/online";
+import { useUses, wordsOf } from "../../../lib/uses";
+import { deckColumn, isWide, READABLE } from "../../../lib/wide";
 
 const STACK = 2;
 
@@ -356,6 +361,14 @@ export default function ContextSessionScreen() {
   const total = cards.length;
   const starting = phase.kind === "starting";
   const sinceCard = showSince && session?.since && !through ? session.since : null;
+  // A wide window has the texts of the card beside it, and the same two columns
+  // while the session starts, so the card has its final place.
+  const { width } = useWindowDimensions();
+  const column = deckColumn(width);
+  const split = isWide(width) && (starting || (top !== undefined && !sinceCard));
+  const scope = useMemo(() => ({ workspace: ws, project }), [ws, project]);
+  // The texts of the next card are looked up ahead.
+  useUses(scope, behind[0] ? wordsOf(behind[0]) : [], split);
   const sessionCard = (c: (typeof cards)[number]) => ({
     widest,
     channels: c.channels,
@@ -372,161 +385,189 @@ export default function ContextSessionScreen() {
           headerShadowVisible: false,
         }}
       />
-      {phase.kind === "session" || starting ? (
-        <View className="px-5 pt-2">
-          <CoAuthoredToggle
-            value={coauthored}
-            onChange={(next) => {
-              void Haptics.selectionAsync();
-              setCoAuthored(next);
-              coauthoredRef.current = next;
-              void start();
-            }}
-          />
-        </View>
-      ) : null}
-
-      {starting || total > 0 ? (
+      {/* The card is the second column in both layouts, so its place in a swipe and an
+          open edit stay as they are while the window is resized. */}
+      <View className="flex-1 flex-row justify-center">
+        {split ? (
+          <View key="texts" testID="context-texts" className="border-border flex-1 border-r">
+            <Pane width={width - column}>
+              {top ? (
+                <CardTexts key={contextCardId(top)} scope={scope} card={top} />
+              ) : (
+                <ReadNotice state="loading" shape="document" size="screen" />
+              )}
+            </Pane>
+          </View>
+        ) : null}
         <View
-          accessibilityElementsHidden={starting}
-          importantForAccessibility={starting ? "no-hide-descendants" : "auto"}
-          className="gap-2 px-5 pt-2 pb-1"
+          key="card"
+          testID="context-column"
+          className={split ? "overflow-hidden" : "max-w-180 flex-1"}
+          style={split ? { width: column } : undefined}
         >
-          <Text testID="context-progress" className="text-foreground text-sm font-semibold">
-            {total > 0
-              ? t("{position} of {total}", { position: Math.min(handled + 1, total), total })
-              : NO_WORDS}
-          </Text>
-          <View
-            className="bg-muted h-1 overflow-hidden rounded-full"
-            importantForAccessibility="no"
-          >
-            <View
-              className="from-prism-1 via-prism-3 to-prism-5 h-1 rounded-full bg-linear-to-r"
-              style={{ width: `${total > 0 ? (handled / total) * 100 : 0}%` }}
+          <Pane width={split ? column : Math.min(width, READABLE)}>
+            {phase.kind === "session" || starting ? (
+              <View className="px-5 pt-2">
+                <CoAuthoredToggle
+                  value={coauthored}
+                  onChange={(next) => {
+                    void Haptics.selectionAsync();
+                    setCoAuthored(next);
+                    coauthoredRef.current = next;
+                    void start();
+                  }}
+                />
+              </View>
+            ) : null}
+
+            {starting || total > 0 ? (
+              <View
+                accessibilityElementsHidden={starting}
+                importantForAccessibility={starting ? "no-hide-descendants" : "auto"}
+                className="gap-2 px-5 pt-2 pb-1"
+              >
+                <Text testID="context-progress" className="text-foreground text-sm font-semibold">
+                  {total > 0
+                    ? t("{position} of {total}", { position: Math.min(handled + 1, total), total })
+                    : NO_WORDS}
+                </Text>
+                <View
+                  className="bg-muted h-1 overflow-hidden rounded-full"
+                  importantForAccessibility="no"
+                >
+                  <View
+                    className="from-prism-1 via-prism-3 to-prism-5 h-1 rounded-full bg-linear-to-r"
+                    style={{ width: `${total > 0 ? (handled / total) * 100 : 0}%` }}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {session && !session.bound ? (
+              <Text className="text-muted-foreground px-5 pb-2 text-xs">
+                Push this project from kapi before you keep items.
+              </Text>
+            ) : null}
+
+            {notice ? (
+              <View
+                testID="context-notice"
+                className="bg-warning mx-4 mb-2 gap-1 rounded-xl px-3 py-2"
+              >
+                <Text className="text-warning-foreground text-sm">{notice}</Text>
+                <Pressable accessibilityRole="button" onPress={() => setNotice(null)}>
+                  <Text className="text-warning-foreground text-sm font-semibold">Dismiss</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            <View className="flex-1 px-5 pt-3 pb-6">
+              {starting ? (
+                <ReadNotice state="loading" shape="review-card" size="screen" />
+              ) : phase.kind === "ending" ? (
+                <ReadNotice state="loading" shape="lines" size="inline" />
+              ) : phase.kind === "failed" ? (
+                <ReadNotice
+                  state={online ? "failed" : "away"}
+                  onRetry={() => void start()}
+                  size="screen"
+                />
+              ) : phase.kind === "summary" ? (
+                <Summary end={phase.end} onMore={() => void start()} onStop={() => router.back()} />
+              ) : sinceCard ? (
+                <SinceCard since={sinceCard} onStart={() => setShowSince(false)} />
+              ) : top ? (
+                <View className="flex-1">
+                  {behind
+                    .map((c, i) => (
+                      <StackedCard key={contextCardId(c)} depth={i + 1} progress={drag}>
+                        <ContextCard card={c} session={sessionCard(c)} />
+                      </StackedCard>
+                    ))
+                    .reverse()}
+                  <SwipeCard
+                    key={contextCardId(top)}
+                    ref={swipeRef}
+                    canApprove={canKeep && online}
+                    canReject={canReject && online}
+                    canFix={false}
+                    onApproveRefused={() => {
+                      if (!online) return;
+                      // The card states its own reason; repeating it in a banner
+                      // shows the same sentence twice.
+                      if (keepRefusedShown(top)) {
+                        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                        return;
+                      }
+                      const reason = keepRefusedReason(top);
+                      if (reason) setNotice(keepRefusedText(reason, canReject));
+                    }}
+                    stamps={{ approve: copy.keep, reject: copy.retire }}
+                    onAction={onAction}
+                    progress={drag}
+                  >
+                    <ContextCard
+                      card={top}
+                      scope={{ ws, project }}
+                      textsBeside={split}
+                      session={sessionCard(top)}
+                      onOpenOrigin={() => {
+                        void Haptics.selectionAsync();
+                        setOriginOf(top);
+                      }}
+                    />
+                  </SwipeCard>
+                </View>
+              ) : (
+                <Empty heldByOthers={session?.held_by_others ?? 0} coauthored={coauthored} />
+              )}
+            </View>
+
+            <OriginSheet
+              card={originOf}
+              load={(op, cursor, signal) =>
+                client.with({ signal }).contextOrigin(ws, project, op, { cursor, limit: 50 })
+              }
+              onClose={() => setOriginOf(null)}
             />
-          </View>
-        </View>
-      ) : null}
 
-      {session && !session.bound ? (
-        <Text className="text-muted-foreground px-5 pb-2 text-xs">
-          Push this project from kapi before you keep items.
-        </Text>
-      ) : null}
-
-      {notice ? (
-        <View testID="context-notice" className="bg-warning mx-4 mb-2 gap-1 rounded-xl px-3 py-2">
-          <Text className="text-warning-foreground text-sm">{notice}</Text>
-          <Pressable accessibilityRole="button" onPress={() => setNotice(null)}>
-            <Text className="text-warning-foreground text-sm font-semibold">Dismiss</Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      <View className="flex-1 px-5 pt-3 pb-6">
-        {starting ? (
-          <ReadNotice state="loading" shape="review-card" size="screen" />
-        ) : phase.kind === "ending" ? (
-          <ReadNotice state="loading" shape="lines" size="inline" />
-        ) : phase.kind === "failed" ? (
-          <ReadNotice
-            state={online ? "failed" : "away"}
-            onRetry={() => void start()}
-            size="screen"
-          />
-        ) : phase.kind === "summary" ? (
-          <Summary end={phase.end} onMore={() => void start()} onStop={() => router.back()} />
-        ) : sinceCard ? (
-          <SinceCard since={sinceCard} onStart={() => setShowSince(false)} />
-        ) : top ? (
-          <View className="flex-1">
-            {behind
-              .map((c, i) => (
-                <StackedCard key={contextCardId(c)} depth={i + 1} progress={drag}>
-                  <ContextCard card={c} session={sessionCard(c)} />
-                </StackedCard>
-              ))
-              .reverse()}
-            <SwipeCard
-              key={contextCardId(top)}
-              ref={swipeRef}
-              canApprove={canKeep && online}
-              canReject={canReject && online}
-              canFix={false}
-              onApproveRefused={() => {
-                if (!online) return;
-                // The card states its own reason; repeating it in a banner
-                // shows the same sentence twice.
-                if (keepRefusedShown(top)) {
-                  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-                  return;
-                }
-                const reason = keepRefusedReason(top);
-                if (reason) setNotice(keepRefusedText(reason, canReject));
-              }}
-              stamps={{ approve: copy.keep, reject: copy.retire }}
-              onAction={onAction}
-              progress={drag}
-            >
-              <ContextCard
-                card={top}
-                scope={{ ws, project }}
-                session={sessionCard(top)}
-                onOpenOrigin={() => {
-                  void Haptics.selectionAsync();
-                  setOriginOf(top);
-                }}
+            {top?.translation && canKeep && !sinceCard && online ? (
+              <TranslationEdit
+                translation={top.translation}
+                keep={suggests ? copy.keep : t("Keep your wording")}
+                edit={wording}
+                onEdit={setWording}
+                onKeep={(edited) => record(top, "keep", edited)}
               />
-            </SwipeCard>
-          </View>
-        ) : (
-          <Empty heldByOthers={session?.held_by_others ?? 0} coauthored={coauthored} />
-        )}
+            ) : null}
+
+            {starting ? <ActionBarSpace /> : null}
+
+            {top && !sinceCard ? (
+              <OnlineOnly className="mx-5 min-h-18">
+                <ActionBar
+                  canApprove={canKeep}
+                  canReject={canReject}
+                  showFix={false}
+                  canUndo={false}
+                  onUndo={() => {}}
+                  labels={{
+                    approve: copy.keep,
+                    approveHint: copy.keepHint,
+                    approveDenied: keepRefusedText(keepRefusedReason(top) ?? "own_work", canReject),
+                    reject: copy.retire,
+                    rejectHint: copy.retireHint,
+                  }}
+                  onAction={(a) => {
+                    if (swipeRef.current) swipeRef.current.swipe(a);
+                    else onAction(a);
+                  }}
+                />
+              </OnlineOnly>
+            ) : null}
+          </Pane>
+        </View>
       </View>
-
-      <OriginSheet
-        card={originOf}
-        load={(op, cursor, signal) =>
-          client.with({ signal }).contextOrigin(ws, project, op, { cursor, limit: 50 })
-        }
-        onClose={() => setOriginOf(null)}
-      />
-
-      {top?.translation && canKeep && !sinceCard && online ? (
-        <TranslationEdit
-          translation={top.translation}
-          keep={suggests ? copy.keep : t("Keep your wording")}
-          edit={wording}
-          onEdit={setWording}
-          onKeep={(edited) => record(top, "keep", edited)}
-        />
-      ) : null}
-
-      {starting ? <ActionBarSpace /> : null}
-
-      {top && !sinceCard ? (
-        <OnlineOnly className="mx-5 min-h-18">
-          <ActionBar
-            canApprove={canKeep}
-            canReject={canReject}
-            showFix={false}
-            canUndo={false}
-            onUndo={() => {}}
-            labels={{
-              approve: copy.keep,
-              approveHint: copy.keepHint,
-              approveDenied: keepRefusedText(keepRefusedReason(top) ?? "own_work", canReject),
-              reject: copy.retire,
-              rejectHint: copy.retireHint,
-            }}
-            onAction={(a) => {
-              if (swipeRef.current) swipeRef.current.swipe(a);
-              else onAction(a);
-            }}
-          />
-        </OnlineOnly>
-      ) : null}
     </SafeAreaView>
   );
 }

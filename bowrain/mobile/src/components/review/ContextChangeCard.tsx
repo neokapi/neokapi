@@ -358,11 +358,11 @@ interface UsesProps {
   near: boolean;
 }
 
-/** The texts that have the words of a term or a term rule. */
-function WordUses({ card, scope, near }: UsesProps) {
+/** The texts that have the words of a term or a term rule. `linked` opens the first of them. */
+function WordUses({ card, scope, near, linked }: UsesProps & { linked: boolean }) {
   const uses = useUses(scope, wordsOf(card), near);
   const read = useReadState(uses);
-  const first = uses.data?.places[0];
+  const first = linked ? uses.data?.places[0] : undefined;
   if (uses.data) {
     return (
       <UsesLine
@@ -378,14 +378,14 @@ function WordUses({ card, scope, near }: UsesProps) {
 }
 
 /** The excerpts a voice rule matches, which the whole card lists. */
-function RuleMatches({ card, scope, near, onOpen }: UsesProps & { onOpen: () => void }) {
+function RuleMatches({ card, scope, near, onOpen }: UsesProps & { onOpen?: () => void }) {
   const found = useRuleExamples(scope, card, near);
   const read = useReadState(found);
   if (found.data) {
     return (
       <UsesLine
         text={matchesText(found.data)}
-        link={found.data.examples.length > 0 ? t("See where") : undefined}
+        link={onOpen && found.data.examples.length > 0 ? t("See where") : undefined}
         onPress={onOpen}
       />
     );
@@ -405,6 +405,7 @@ export function ContextChangeCard({
   width,
   busy,
   near = true,
+  beside,
   onKeep,
   onDrop,
   onOpen,
@@ -416,6 +417,11 @@ export function ContextChangeCard({
   busy?: boolean;
   /** The card is on the screen or beside it. Only then is the project searched for its words. */
   near?: boolean;
+  /**
+   * In a list beside a detail, which has the texts of the marked card. A tap on
+   * a card that is not marked marks it.
+   */
+  beside?: { marked: boolean; onMark: () => void };
   /** Keep the card, with the reviewer's own wording when they edited it. */
   onKeep: (edit?: WordingEdit) => void;
   onDrop: () => void;
@@ -442,19 +448,24 @@ export function ContextChangeCard({
   const before = keptBeforeText(card.lapsed);
   // One notice has room above the tab bar. The whole card has both reasons.
   const noDrop = refused ? undefined : dropRefusedReason(card);
+  const opens = !beside || beside.marked;
 
   return (
     <View
       testID="change-card"
-      style={{ width, boxShadow: PAGER_SHADOW }}
-      className="bg-card border-border gap-3 rounded-[24px] border p-4"
+      // The mark is a wider line, which takes its room from the padding.
+      style={{ width, padding: beside?.marked ? 15 : 16, boxShadow: PAGER_SHADOW }}
+      className={`bg-card gap-3 rounded-[24px] ${beside?.marked ? "border-primary border-2" : "border-border border"}`}
     >
       <Pressable
         testID="change-open"
         accessibilityRole="button"
-        accessibilityHint="Opens the whole card."
+        accessibilityHint={
+          opens ? t("Opens the whole card.") : t("Shows its texts beside the list.")
+        }
+        accessibilityState={beside && { selected: beside.marked }}
         disabled={editing !== null}
-        onPress={onOpen}
+        onPress={opens ? onOpen : beside?.onMark}
         className="gap-3 active:opacity-70"
       >
         <View className="flex-row items-center gap-2">
@@ -471,7 +482,10 @@ export function ContextChangeCard({
             {card.language ? <Chip label={card.language.toUpperCase()} /> : null}
           </View>
           {editing === null ? (
-            <Ionicons name="chevron-forward" size={16} color={String(muted)} />
+            // Its room stays, so a card has the same lines with the mark and without.
+            <View className={opens ? "" : "opacity-0"}>
+              <Ionicons name="chevron-forward" size={16} color={String(muted)} />
+            </View>
           ) : null}
         </View>
         <View className="gap-1">
@@ -490,9 +504,9 @@ export function ContextChangeCard({
       </Pressable>
 
       {editing !== null ? null : card.pattern ? (
-        <RuleMatches card={card} scope={scope} near={near} onOpen={onOpen} />
+        <RuleMatches card={card} scope={scope} near={near} onOpen={beside ? undefined : onOpen} />
       ) : wordsOf(card).length > 0 ? (
-        <WordUses card={card} scope={scope} near={near} />
+        <WordUses card={card} scope={scope} near={near} linked={!beside} />
       ) : null}
 
       {before ? (
@@ -589,7 +603,10 @@ export function ContextChangeCard({
                 accessibilityRole="button"
                 accessibilityHint="Change the wording before you keep it."
                 disabled={busy}
-                onPress={() => setEditing({ text: wording.proposed })}
+                onPress={() => {
+                  beside?.onMark();
+                  setEditing({ text: wording.proposed });
+                }}
                 className={`bg-muted ${button}`}
               >
                 <Text className="text-foreground text-sm font-semibold">Edit</Text>
