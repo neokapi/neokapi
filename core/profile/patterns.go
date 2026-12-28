@@ -23,10 +23,11 @@ type PatternHit struct {
 	End         int    // byte offset into the searched text (exclusive)
 }
 
-// compiledPattern is a regex and what a text needs for the regex to match in it.
+// compiledPattern is a compiled regex and the words a match of it needs
+// (neededWords).
 type compiledPattern struct {
-	re   *regexp.Regexp
-	need *patternNeed
+	re    *regexp.Regexp
+	words []string
 }
 
 // patternCache holds the compiled form of every regex a profile has been matched
@@ -47,8 +48,8 @@ func compilePattern(src string) *regexp.Regexp {
 	return nil
 }
 
-// patternOf returns the compiled form of a regex source with what a match of
-// it needs, or nil when the source does not compile.
+// patternOf returns the compiled form of a regex source and the words it needs,
+// or nil when the source does not compile.
 func patternOf(src string) *compiledPattern {
 	if cached, ok := patternCache.Load(src); ok {
 		p, _ := cached.(*compiledPattern)
@@ -56,7 +57,7 @@ func patternOf(src string) *compiledPattern {
 	}
 	var p *compiledPattern
 	if re, err := regexp.Compile(src); err == nil {
-		p = &compiledPattern{re: re, need: needOf(src)}
+		p = &compiledPattern{re: re, words: neededWords(src)}
 	}
 	patternCache.Store(src, p)
 	return p
@@ -105,8 +106,7 @@ func matchPatternText(p *VoiceProfile, t PatternText) []PatternHit {
 	var urls [][2]int
 	located := false
 
-	// The text as the needs of the patterns are looked up in it.
-	folded, ascii := "", false
+	searched := newWordText(text)
 
 	var hits []PatternHit
 	for _, pat := range p.Style.ProhibitedPatterns {
@@ -115,16 +115,8 @@ func matchPatternText(p *VoiceProfile, t PatternText) []PatternHit {
 			continue
 		}
 		compiled := patternOf(src)
-		if compiled == nil {
+		if compiled == nil || !searched.mayMatch(compiled.words) {
 			continue
-		}
-		if compiled.need != nil {
-			if folded == "" {
-				folded, ascii = foldText(text), isASCII(text)
-			}
-			if !compiled.need.met(folded, ascii) {
-				continue
-			}
 		}
 		var notAfter *regexp.Regexp
 		if src := strings.TrimSpace(pat.NotAfter); src != "" {
