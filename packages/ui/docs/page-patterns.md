@@ -235,6 +235,25 @@ Storybook shows them under **Patterns/Loading**.
 - Stories cover empty, one item, many items and long content, in light and
   dark.
 
+## Whole pages in Storybook
+
+A component can look right on its own and still stand on a page that is too full.
+So every page of the Bowrain web app has a story under **Pages**, drawn by the app
+itself: the router, the navigation and the page. Only the server is invented.
+
+```tsx
+export const OneProject: Story = { args: { path: "/acme/review?project=help" } };
+```
+
+- `bowrain/packages/app/src/stories/AppPage.tsx` draws the page at an address.
+  `sample-workspace.ts` beside it is the invented company, Acme. A story adds
+  answers of its own with `api`, and opens a panel with `press`.
+- `pages.test.tsx` fails when a route has no story.
+- The same test counts the words that a page has in sentences, which are texts of
+  eight words or more. A new page has at most 20. `page-words.json` lists the
+  pages with more. Their numbers go down and never up: when a page needs an
+  explanation, one of the five places above has room for it.
+
 ## Components
 
 - **`PageContainer`** is the column every page sits in, at one of four

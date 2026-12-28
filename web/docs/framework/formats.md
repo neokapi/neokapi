@@ -166,7 +166,7 @@ translatable; see [kconv](/toolbox/kconv) and
 
 ## Plugin formats {#plugin-formats}
 
-[Plugins](/contribute/plugins) can register additional readers and writers
+[Plugins](/kapi/plugins#read-more-files) can register additional readers and writers
 alongside the built-in set: the `kapi-pdfium` plugin adds the PDF reader, for
 example. Once installed, a plugin's formats participate in detection, `kapi
 formats`, and flows exactly like the built-in ones.

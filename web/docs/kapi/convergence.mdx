@@ -148,6 +148,12 @@ A translation that somebody made or edited outside kapi has no such record. kapi
 the file with its original by key or by place, and lists a file that it cannot pair.
 Translate that file again with `kapi up`, or approve in **Review** what is right.
 
+The records are on your machine. A clone on another machine has none, so `kapi up` leaves
+the translation of a changed original there as it is.
+[Sync with your team](/kapi/context-portability#sharing-context-through-a-backend) first,
+which brings the records too. For a runner, see
+[kapi in CI](/kapi/convergence-in-ci#changed-originals).
+
 ## What you pay for {#the-run-is-live}
 
 `kapi up --plan` shows the tokens for each language, and calls no model.
