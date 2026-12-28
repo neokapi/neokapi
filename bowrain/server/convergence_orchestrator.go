@@ -1625,32 +1625,28 @@ func passSplit(translated, viaMemory, viaAI int) convergence.PassProduction {
 }
 
 // localeTranslatedBlocks returns the current translated-block count for a
-// locale: of the whole stream, or of the items a view derives.
+// locale: of the whole stream, or of the items a view derives. A run asks at
+// every poll of its jobs, so the store counts and no block is read. A
+// source-only collection owes no translation, and the locale's total leaves
+// its items out too.
 func (o *convergenceOrchestrator) localeTranslatedBlocks(ctx context.Context, proj *platstore.Project, stream, locale string) int {
-	stats, err := editorGetDashboardStats(ctx, o.server.ContentStore, proj, runStream(stream))
+	cs := o.server.ContentStore
+	translated, err := cs.CountItemTranslations(ctx, proj.ID, runStream(stream), locale)
 	if err != nil {
 		return 0
 	}
-	if vw := viewWorkFrom(ctx); !wholeOrNil(vw) {
-		n := 0
-		for _, it := range stats.ItemStats {
-			if !vw.covers(it.ItemName, locale) {
-				continue
-			}
-			for _, ls := range it.Locales {
-				if ls.Locale == locale {
-					n += ls.TranslatedBlocks
-				}
-			}
-		}
-		return n
+	skip, err := sourceOnlyItems(ctx, cs, proj.ID, runStream(stream))
+	if err != nil {
+		return 0
 	}
-	for _, ls := range stats.LocaleStats {
-		if ls.Locale == locale {
-			return ls.TranslatedBlocks
+	vw := viewWorkFrom(ctx)
+	total := 0
+	for item, n := range translated {
+		if !skip[item] && vw.covers(item, locale) {
+			total += n
 		}
 	}
-	return 0
+	return total
 }
 
 // workspaceSlug best-effort resolves a project's workspace slug for job quota

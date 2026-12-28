@@ -316,3 +316,39 @@ func TestScope_AManualProjectsPushMarksWorkForTheNextRun(t *testing.T) {
 	assert.Positive(t, theOutageFake.callsWith("Bravo sentence rewritten"))
 	h.awaitSettled(p) // the run cleared the row it answered
 }
+
+// A run reports how many texts of a language are translated at every poll of
+// its jobs. The count is the dashboard's: a source-only collection is left
+// out, and a view of some items counts those items.
+func TestLocaleTranslatedBlocks_CountsWhatTheDashboardCounts(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := t.Context()
+	cs := h.s.ContentStore
+	p := h.project("translated-count")
+	require.NoError(t, cs.CreateCollection(ctx, &platstore.Collection{ID: "notes", ProjectID: p, Name: "notes", Kind: platstore.CollectionUploaded,
+		ConnectorConfig: map[string]string{platstore.CollectionConfigSourceOnly: "true"}}))
+	add := func(item, collection string, translated, open int) {
+		require.NoError(t, cs.StoreItem(ctx, p, "main", &platstore.Item{Name: item, Format: "json", CollectionID: collection}))
+		blocks := make([]*model.Block, translated+open)
+		for i := range blocks {
+			blocks[i] = model.NewBlock(id.New(), "A sentence of "+item)
+			if i < translated {
+				blocks[i].SetTargetText("fr", "Une phrase")
+			}
+		}
+		require.NoError(t, cs.StoreBlocksForItem(ctx, p, "main", item, blocks))
+	}
+	add("c.json", "", 3, 1)
+	add("d.json", "", 2, 0)
+	add("notes.json", "notes", 4, 0)
+	proj, err := cs.GetProject(ctx, p)
+	require.NoError(t, err)
+
+	stats, err := editorGetDashboardStats(ctx, cs, proj, "main")
+	require.NoError(t, err)
+	assert.Equal(t, 5, localeByCode(t, stats.LocaleStats, "fr").TranslatedBlocks)
+	assert.Equal(t, 5, h.s.convergence.localeTranslatedBlocks(ctx, proj, "main", "fr"))
+
+	some := withViewWork(ctx, &viewWork{rows: map[workKey]bstore.WorkRow{{"c.json", ""}: {Item: "c.json", Kind: bstore.WorkDraft}}})
+	assert.Equal(t, 3, h.s.convergence.localeTranslatedBlocks(some, proj, "main", "fr"))
+}

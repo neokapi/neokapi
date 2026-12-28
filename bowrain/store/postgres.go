@@ -2214,6 +2214,35 @@ func (s *PostgresStore) CountItemBlocks(ctx context.Context, projectID, stream s
 	return out, nil
 }
 
+// CountItemTranslations counts each item's translated blocks in SQL. The items
+// join is the one of GetBlockStats.
+func (s *PostgresStore) CountItemTranslations(ctx context.Context, projectID, stream, locale string) (map[string]int, error) {
+	defer observe.StartSpan(ctx, "db.query", "store.CountItemTranslations")()
+
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT b.item_name, count(*)
+		 FROM blocks b
+		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.name = b.item_name
+		 JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id
+		 WHERE b.project_id = $1 AND b.stream = $2 AND t.locale = $3
+			AND `+storeutil.PgAsksForTranslation+` AND NOT (`+pgUnwritten+`)
+		 GROUP BY b.item_name`, projectID, storeutil.DefaultStream(stream), locale)
+	if err != nil {
+		return nil, fmt.Errorf("count item translations: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var name string
+		var n int
+		if err := rows.Scan(&name, &n); err != nil {
+			return nil, fmt.Errorf("scan item translations: %w", err)
+		}
+		out[name] = n
+	}
+	return out, rows.Err()
+}
+
 // itemCounts are an item's totals, and how many of its blocks are
 // translatable.
 type itemCounts struct {

@@ -95,3 +95,53 @@ func TestListBlockHashesOverDamagedProperties(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{"kept": "0123456789abcdef", "malformed": "", "empty": ""}, got)
 }
+
+// The count per item answers what the block stats answer, for each language: a
+// translation somebody emptied is none, and neither is one of a block with
+// nothing to translate.
+func TestItemTranslationsMatchBlockStats(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	for _, item := range []string{"a.json", "b.json", "none.json"} {
+		require.NoError(t, s.StoreItem(ctx, p.ID, "", &platstore.Item{Name: item, Format: "json", ItemType: "file"}))
+	}
+	block := func(id, source string, targets map[model.LocaleID]string) *model.Block {
+		b := model.NewBlock(id, source)
+		for loc, text := range targets {
+			b.SetTargetText(loc, text)
+		}
+		return b
+	}
+	kept := block("a3", "ACME", map[model.LocaleID]string{"nb": "ACME"})
+	kept.Translatable = false
+	emptied := block("a4", "Save", nil)
+	emptied.SetTargetRuns("nb", nil)
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "", "a.json", []*model.Block{
+		block("a1", "Open", map[model.LocaleID]string{"nb": "Åpne", "de": "Öffnen"}),
+		block("a2", "Close", map[model.LocaleID]string{"nb": "Lukk"}),
+		kept, emptied,
+	}))
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "", "b.json", []*model.Block{
+		block("b1", "Settings", map[model.LocaleID]string{"de": "Einstellungen"}),
+	}))
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "", "none.json", []*model.Block{block("n1", "Help", nil)}))
+
+	stats, err := s.GetBlockStats(ctx, p.ID, "")
+	require.NoError(t, err)
+	want := map[string]map[string]int{"nb": {}, "de": {}, "fr": {}}
+	for _, row := range stats {
+		for _, loc := range row.TargetLocales {
+			if row.Translatable {
+				want[loc][row.ItemName]++
+			}
+		}
+	}
+	assert.Equal(t, map[string]int{"a.json": 2}, want["nb"])
+	assert.Equal(t, map[string]int{"a.json": 1, "b.json": 1}, want["de"])
+	for loc, counts := range want {
+		got, err := s.CountItemTranslations(ctx, p.ID, "", loc)
+		require.NoError(t, err)
+		assert.Equal(t, counts, got, loc)
+	}
+}
