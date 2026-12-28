@@ -214,7 +214,8 @@ func (s *Server) HandleAdminUpdatePlatformConfig(c *echo.Context) error {
 
 	if req.WorkspaceDefaults != nil {
 		if req.WorkspaceDefaults.Plan != nil {
-			if !billing.ValidPlans[billing.Plan(*req.WorkspaceDefaults.Plan)] {
+			// The plan of a trial. A workspace without one is read-only.
+			if plan := billing.Plan(*req.WorkspaceDefaults.Plan); !billing.ValidPlans[plan] || plan == billing.PlanFree {
 				return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid workspace_defaults.plan: " + *req.WorkspaceDefaults.Plan})
 			}
 			if err := set(platformconfig.KeyDefaultPlan, *req.WorkspaceDefaults.Plan); err != nil {
@@ -291,20 +292,25 @@ func (s *Server) HandleAdminUpdatePlatformConfig(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	// Fan-out: tell every server and worker to reload its cached settings.
-	if s.EventBus != nil {
-		s.EventBus.Publish(platev.Event{
-			Type:   platev.EventPlatformConfigChanged,
-			Source: "server",
-			Actor:  adminEmail,
-			Data:   map[string]string{"keys": joinKeys(updates)},
-		})
-	}
+	s.announceSettings(adminEmail, joinKeys(updates))
 
 	return c.JSON(http.StatusOK, platformConfigResponse{
 		Snapshot:   s.PlatformConfig.Snapshot(),
 		Persistent: true,
 		Defaults:   s.PlatformConfig.DefaultsValue(),
+	})
+}
+
+// announceSettings has every server and worker reload the settings of the platform.
+func (s *Server) announceSettings(adminEmail, keys string) {
+	if s.EventBus == nil {
+		return
+	}
+	s.EventBus.Publish(platev.Event{
+		Type:   platev.EventPlatformConfigChanged,
+		Source: "server",
+		Actor:  adminEmail,
+		Data:   map[string]string{"keys": keys},
 	})
 }
 

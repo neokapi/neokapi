@@ -56,6 +56,8 @@ const (
 	scanWaitingQuota = "waiting_quota"
 	// scanWaitingCredits: the workspace has no AI credits left.
 	scanWaitingCredits = "waiting_credits"
+	// scanReadOnly: the workspace is read-only until its owner subscribes.
+	scanReadOnly = "read_only"
 	// scanNoAI: the platform has no AI provider configured.
 	scanNoAI = "no_ai"
 )

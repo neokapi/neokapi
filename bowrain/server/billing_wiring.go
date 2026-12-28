@@ -16,19 +16,34 @@ func (s *Server) planSyncer() *auth.PlanSyncer {
 }
 
 // applyWorkspacePlan puts the workspaces of a server that sells no plans on the plan
-// of its setting.
+// of its setting. Without that setting, and while payment is closed, it puts the
+// workspaces without a plan into a trial.
 func (s *Server) applyWorkspacePlan() error {
-	plan := s.Config.WorkspacePlan
 	store, ok := s.BillingStore.(*billing.PgBillingStore)
-	if plan == "" || !ok {
+	if !ok {
 		return nil
 	}
-	moved, err := store.MoveWorkspacesToPlan(context.Background(), plan)
-	if err != nil {
+	ctx := context.Background()
+	if plan := s.Config.WorkspacePlan; plan != "" {
+		moved, err := store.MoveWorkspacesToPlan(ctx, plan)
+		if moved > 0 {
+			slog.Info("the workspaces are on the plan of BOWRAIN_WORKSPACE_PLAN", "plan", plan, "moved", moved)
+		}
 		return err
 	}
-	if moved > 0 {
-		slog.Info("the workspaces are on the plan of BOWRAIN_WORKSPACE_PLAN", "plan", plan, "moved", moved)
+	if s.paymentOpen() {
+		return nil
+	}
+	if s.PlatformConfig.Payment().Open {
+		slog.Error("payment is open in the platform settings, but the server has no Stripe key, so nobody can subscribe and no workspace is read-only")
+	}
+	opened, err := store.OpenTrials(ctx, s.trial(), "")
+	if err != nil {
+		// The next request to such a workspace does it (ensureStartPlan).
+		slog.Error("cannot put the workspaces without a plan into a trial", "error", err)
+	}
+	if opened > 0 {
+		slog.Info("the workspaces without a plan are in a trial", "opened", opened)
 	}
 	return nil
 }

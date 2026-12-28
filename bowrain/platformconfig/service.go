@@ -264,6 +264,16 @@ func (s *Service) Maintenance() Maintenance {
 func (s *Service) DefaultPlan() string { return s.getString(KeyDefaultPlan, s.defaults.DefaultPlan) }
 func (s *Service) TrialDays() int      { return s.getInt(KeyTrialDays, s.defaults.TrialDays) }
 
+// Payment returns whether the server sells its plans, and since when. A server
+// also needs a Stripe key for it.
+func (s *Service) Payment() PaymentSettings {
+	p := PaymentSettings{Open: s.getBool(KeyPaymentOpen, false)}
+	if at, err := time.Parse(time.RFC3339, s.getString(KeyPaymentOpenedAt, "")); err == nil {
+		p.OpenedAt = &at
+	}
+	return p
+}
+
 // GlobalFeatures returns the instance-wide feature default toggles. These layer
 // UNDER per-workspace overrides (override wins) and OVER the plan matrix.
 func (s *Service) GlobalFeatures() map[string]bool { return s.getStringBoolMap(KeyFeatures) }
@@ -308,6 +318,7 @@ func (s *Service) Snapshot() Snapshot {
 		Signups:           SignupSettings{Open: s.SignupsOpen()},
 		Maintenance:       s.Maintenance(),
 		WorkspaceDefaults: WorkspaceDefaults{Plan: s.DefaultPlan(), TrialDays: s.TrialDays()},
+		Payment:           s.Payment(),
 		Features:          s.GlobalFeatures(),
 		ModelSweeps:       ModelSweepSettings{Enabled: s.ModelSweepsEnabled()},
 		Resilience:        s.ResilienceSettings(),

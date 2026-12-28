@@ -217,6 +217,9 @@ func (s *Server) HandlePreviewPlanChange(c *echo.Context) error {
 	change := billing.ChangeRequest{SubscriptionID: sub.StripeSubscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats}
 	var preview billing.ChangePreview
 	if change.SubscriptionID == "" {
+		if err := s.purchaseReady(c, wsID, billing.PayPlan); err != nil {
+			return err
+		}
 		preview, err = s.StripeClient.PreviewFirstPayment(ctx, change)
 	} else {
 		preview, err = s.StripeClient.PreviewChange(ctx, change)
@@ -340,6 +343,9 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 		return s.openCardForm(c, req)
 	default:
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown kind: must be one of plan, credit_pack, card"})
+	}
+	if err := s.purchaseReady(c, wsID, body.Kind); err != nil {
+		return err
 	}
 
 	unlock, err := s.BillingStore.LockBilling(ctx, wsID)

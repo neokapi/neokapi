@@ -108,6 +108,13 @@ const (
 	// caller reaches for identifies the protocol it speaks, so the server can
 	// name the version that fixes it without the client sending one.
 	CodeClientTooOld = "client_too_old"
+
+	// CodeWorkspaceReadOnly is a write in a workspace whose trial or subscription
+	// has ended (billing.WriteGate). Nothing was written, and a repeated request
+	// gets the same answer until the owner subscribes. Detail field: "reason", one
+	// of billing.ReadOnlyReason. "joining" is true for a person who accepts an
+	// invitation, and who cannot read the workspace yet.
+	CodeWorkspaceReadOnly = "workspace_read_only"
 )
 
 // RequestID returns the per-request correlation ID set by
@@ -263,6 +270,11 @@ func MessageFor(code string, details map[string]any) string {
 			return fmt.Sprintf("This workspace's plan does not include this feature; it requires the %v plan or higher.", p)
 		}
 		return "This workspace's plan does not include this feature."
+	case CodeWorkspaceReadOnly:
+		if details["joining"] == true {
+			return readOnlyMessage(details)
+		}
+		return readOnlyMessage(details) + " You can still read and export everything."
 	case "credits_exhausted":
 		if at, ok := details["resets_at"]; ok {
 			return fmt.Sprintf("This workspace has no AI credits left. The next ones come at %v.", at)
@@ -309,6 +321,20 @@ func MessageFor(code string, details map[string]any) string {
 		return m
 	}
 	return code
+}
+
+// readOnlyMessage is why a workspace is read-only, and what its owner can do.
+func readOnlyMessage(details map[string]any) string {
+	switch details["reason"] {
+	case "trial_ended":
+		return "The trial of this workspace has ended. The owner can subscribe under Settings, Billing."
+	case "subscription_ended":
+		return "The subscription of this workspace has ended. The owner can subscribe again under Settings, Billing."
+	case "payment_failed":
+		return "The last payment for this workspace failed. The owner can pay the open invoice under Settings, Billing."
+	default:
+		return "This workspace has no subscription. The owner can subscribe under Settings, Billing."
+	}
 }
 
 // detailOr returns details[key] when present, else the fallback.

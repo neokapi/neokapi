@@ -116,6 +116,10 @@ func (zeroCreditBillingStore) HasTrialCredits(context.Context, string) (bool, er
 	return true, nil // granted (and spent): this store is the exhausted state
 }
 
+func (zeroCreditBillingStore) GetSubscription(context.Context, string) (*billing.Subscription, error) {
+	return &billing.Subscription{Plan: billing.PlanTeam, Status: "trialing"}, nil
+}
+
 func (zeroCreditBillingStore) GetFeatureOverrides(context.Context, string) ([]billing.FeatureOverride, error) {
 	return nil, nil
 }

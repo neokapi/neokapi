@@ -3,17 +3,28 @@ package billing
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+// Payment is open, so a trial ends at its date.
 func newTrialTestStore(t *testing.T) *PgBillingStore {
+	t.Helper()
+	store := newClosedStore(t)
+	setting(t, store, platformconfig.KeyPaymentOpen, true)
+	return store
+}
+
+// newClosedStore is newTrialTestStore on a server that takes no payment.
+func newClosedStore(t *testing.T) *PgBillingStore {
 	t.Helper()
 	db := pgtest.NewTestDB(t)
 	// ExpireTrials keeps workspaces.plan in step with the downgrade in the same
@@ -23,15 +34,25 @@ func newTrialTestStore(t *testing.T) *PgBillingStore {
 	_, err := db.ExecContext(context.Background(),
 		`CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, plan TEXT NOT NULL DEFAULT 'free')`)
 	require.NoError(t, err)
+	_, err = platformconfig.NewStore(db)
+	require.NoError(t, err)
 	store, err := NewPgBillingStore(db)
 	require.NoError(t, err)
 	return store
 }
 
+// setting writes one platform setting.
+func setting(t *testing.T, store *PgBillingStore, key string, value any) {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	require.NoError(t, err)
+	require.NoError(t, platformconfig.Write(t.Context(), store.db, key, raw, "test"))
+}
+
 // startTrial starts the trial of a workspace that a new account creates.
 func startTrial(t *testing.T, store *PgBillingStore, workspaceID string) {
 	t.Helper()
-	require.True(t, StartTrial(t.Context(), store, "owner of "+workspaceID, workspaceID, NewTrial("", 0), nil))
+	require.True(t, startsTrial(t.Context(), store, "owner of "+workspaceID, workspaceID, NewTrial("", 0), nil))
 }
 
 // seedWorkspace inserts a workspace cache row so ExpireTrials's plan-cache sync
@@ -114,7 +135,8 @@ func TestExpireTrials_OnlyDueTrials(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, PlanFree, got.Plan)
 	assert.Equal(t, "active", got.Status)
-	assert.Nil(t, got.TrialEndsAt)
+	require.NotNil(t, got.TrialEndsAt, "the record keeps the date, which is the reason for the read-only state")
+	assert.WithinDuration(t, past, *got.TrialEndsAt, time.Second)
 
 	live, err := store.GetSubscription(ctx, "ws-live")
 	require.NoError(t, err)
@@ -264,7 +286,7 @@ func TestTrialSweeper_EndsATrialOfAPlanThatIsGone(t *testing.T) {
 // The default plan of new workspaces is a stored setting too.
 func TestStartTrial_OfAPlanThatIsGone(t *testing.T) {
 	store := newTrialTestStore(t)
-	require.True(t, StartTrial(t.Context(), store, "u-1", "ws-1", NewTrial("pro", 14), nil))
+	require.True(t, startsTrial(t.Context(), store, "u-1", "ws-1", NewTrial("pro", 14), nil))
 	sub, err := store.GetSubscription(t.Context(), "ws-1")
 	require.NoError(t, err)
 	assert.Equal(t, DefaultTrialPlan, sub.Plan)
@@ -289,7 +311,7 @@ func TestStartTrial_OnceForAnAccount(t *testing.T) {
 	started := make([]bool, 6)
 	for i := range started {
 		wg.Go(func() {
-			started[i] = StartTrial(ctx, store, "kari", fmt.Sprintf("ws-%d", i), NewTrial("", 0), nil)
+			started[i] = startsTrial(ctx, store, "kari", fmt.Sprintf("ws-%d", i), NewTrial("", 0), nil)
 		})
 	}
 	wg.Wait()
@@ -307,9 +329,9 @@ func TestStartTrial_OnceForAnAccount(t *testing.T) {
 		assert.Zero(t, credits(t, store, fmt.Sprintf("ws-%d", i)))
 	}
 	assert.Equal(t, 1, trials)
-	assert.False(t, StartTrial(ctx, store, "kari", "later", NewTrial("", 0), nil))
+	assert.False(t, startsTrial(ctx, store, "kari", "later", NewTrial("", 0), nil))
 	assert.Zero(t, credits(t, store, "later"))
-	assert.True(t, StartTrial(ctx, store, "ola", "olas", NewTrial("", 0), nil), "another account has its own trial")
+	assert.True(t, startsTrial(ctx, store, "ola", "olas", NewTrial("", 0), nil), "another account has its own trial")
 	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "olas"))
 
 	events, err := store.ListBillingEvents(ctx, 10, 0, "trial_credits_granted")
@@ -329,14 +351,14 @@ func TestStartTrial_WithItsCreditsOrNotAtAll(t *testing.T) {
 	_, err := store.db.ExecContext(ctx, `ALTER TABLE credit_ledger RENAME TO credit_ledger_hidden`)
 	require.NoError(t, err)
 
-	require.False(t, StartTrial(ctx, store, "kari", "ws-1", NewTrial("", 0), nil))
+	require.False(t, startsTrial(ctx, store, "kari", "ws-1", NewTrial("", 0), nil))
 
 	_, err = store.db.ExecContext(ctx, `ALTER TABLE credit_ledger_hidden RENAME TO credit_ledger`)
 	require.NoError(t, err)
 	has, err := store.HasTrialCredits(ctx, "ws-1")
 	require.NoError(t, err)
 	assert.False(t, has)
-	require.True(t, StartTrial(ctx, store, "kari", "ws-1", NewTrial("", 0), nil))
+	require.True(t, startsTrial(ctx, store, "kari", "ws-1", NewTrial("", 0), nil))
 	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "ws-1"))
 }
 
@@ -348,14 +370,14 @@ func TestStartTrial_KeepsASubscription(t *testing.T) {
 		WorkspaceID: "paid", Plan: PlanTeam, Status: "active", SeatCount: 3, StripeSubscriptionID: "sub_1",
 	}))
 
-	assert.False(t, StartTrial(ctx, store, "kari", "paid", NewTrial("", 0), nil))
+	assert.False(t, startsTrial(ctx, store, "kari", "paid", NewTrial("", 0), nil))
 
 	sub, err := store.GetSubscription(ctx, "paid")
 	require.NoError(t, err)
 	assert.Equal(t, "active", sub.Status)
 	assert.Equal(t, 3, sub.SeatCount)
 	assert.Zero(t, credits(t, store, "paid"))
-	assert.True(t, StartTrial(ctx, store, "kari", "new", NewTrial("", 0), nil))
+	assert.True(t, startsTrial(ctx, store, "kari", "new", NewTrial("", 0), nil))
 	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "new"))
 }
 
@@ -390,9 +412,9 @@ func TestMigration_CreditsOncePerAccount(t *testing.T) {
 	assert.Equal(t, "trial_grant", entries[0].Operation)
 	assert.Equal(t, int64(FreeTrialGrantCredits), entries[0].BalanceAfter)
 
-	assert.False(t, StartTrial(ctx, store, "kari", "second", NewTrial("", 0), nil))
+	assert.False(t, startsTrial(ctx, store, "kari", "second", NewTrial("", 0), nil))
 	assert.Zero(t, credits(t, store, "second"))
-	assert.True(t, StartTrial(ctx, store, "ola", "first", NewTrial("", 0), nil), "who only is a member has created none")
+	assert.True(t, startsTrial(ctx, store, "ola", "first", NewTrial("", 0), nil), "who only is a member has created none")
 }
 
 // An account that has a workspace, or had one from its sign-up, gets no trial with
@@ -410,6 +432,6 @@ func TestMigration_OneTrialForAnAccount(t *testing.T) {
 	require.NoError(t, err)
 
 	for user, want := range map[string]bool{"signed-up": false, "older-owner": false, "invited": true} {
-		assert.Equal(t, want, StartTrial(ctx, store, user, "new of "+user, NewTrial("", 0), nil), user)
+		assert.Equal(t, want, startsTrial(ctx, store, user, "new of "+user, NewTrial("", 0), nil), user)
 	}
 }

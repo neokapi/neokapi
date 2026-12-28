@@ -139,6 +139,9 @@ func (s *Server) draftedByMessage(ctx context.Context, proj *store.Project) stri
 // limit counts only for a provider that costs something. While that provider
 // cannot be read, only the limit is checked: the job reads the provider again.
 func (s *Server) termWorkBlocked(ctx context.Context, wsID string) (string, time.Time) {
+	if s.readOnly(ctx, wsID) != nil {
+		return scanReadOnly, time.Time{}
+	}
 	cfg, own, err := s.workspaceProviderConfig(ctx, wsID)
 	onPlatform := !own && err == nil
 	if onPlatform && (s.PlatformConfig == nil || s.PlatformConfig.AIProvider() == "") {

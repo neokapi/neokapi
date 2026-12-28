@@ -57,6 +57,11 @@ func TestAIOutageStop(t *testing.T) {
 			reason: StallQuotaExceeded,
 		},
 		{
+			name:   "the end of the workspace's plan holds",
+			jobs:   []*jobs.TranslationJob{done, failed("the trial of this workspace has ended", resilience.FailureReadOnly), queued},
+			reason: StallReadOnly,
+		},
+		{
 			name:   "the workspace's credits hold",
 			jobs:   []*jobs.TranslationJob{failed("the workspace is out of credits", resilience.FailureNeedsCredits)},
 			reason: StallNeedsCredits,

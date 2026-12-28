@@ -295,11 +295,15 @@ func (s *Server) guardMember(c *echo.Context, userID string, role platauth.Role)
 	return s.guardEditors(c, func(st *staffing) { st.access.Members[userID] = role })
 }
 
-// admitMember is takeSeats for a person who accepts an invitation.
+// admitMember is takeSeats for a person who accepts an invitation. Nobody joins a
+// workspace that is read-only: the error is a *billing.ReadOnlyError.
 func (s *Server) admitMember(ctx context.Context, wsID, userID string, role platauth.Role) (release func(), err error) {
 	workspace, err := s.AuthStore.GetWorkspace(ctx, wsID)
 	if err != nil {
 		return nil, fmt.Errorf("read the workspace's plan: %w", err)
+	}
+	if why := s.writeGate().CheckPlan(ctx, wsID, billing.Plan(workspace.Plan)); why != nil {
+		return nil, why
 	}
 	return s.takeSeats(ctx, wsID, workspace.Plan, func(st *staffing) { st.access.Members[userID] = role })
 }
@@ -307,9 +311,15 @@ func (s *Server) admitMember(ctx context.Context, wsID, userID string, role plat
 // invited is the person of an invitation, whom the server does not know yet.
 const invited = "\x00invited"
 
-// seatsRefused writes the response for an error of takeSeats, and returns
-// errAccessDenied.
+// seatsRefused writes the response for an error of takeSeats or admitMember, and
+// returns errAccessDenied.
 func seatsRefused(c *echo.Context, wsID string, err error) error {
+	if e, ok := errors.AsType[*billing.ReadOnlyError](err); ok {
+		details := e.Details()
+		details["joining"] = true
+		_ = apiErr(c, http.StatusForbidden, apierror.CodeWorkspaceReadOnly, details)
+		return errAccessDenied
+	}
 	if e, ok := errors.AsType[*editorLimitError](err); ok {
 		_ = apiErr(c, http.StatusForbidden, codeEditorLimitReached, map[string]any{"current": e.Current, "limit": e.Limit})
 		return errAccessDenied

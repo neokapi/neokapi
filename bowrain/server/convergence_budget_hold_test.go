@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -99,6 +100,52 @@ func TestHold_CreditsHoldWorkUntilTheWorkspaceHasCredits(t *testing.T) {
 	assert.Equal(t, 6, h.frenchTargets(p, "sentence"))
 	assert.Empty(t, h.held(p, StallNeedsCredits))
 	assert.Positive(t, h.jobsOf(p))
+}
+
+// switchPlan is a billing store whose workspaces have no plan until a test gives
+// them one.
+type switchPlan struct {
+	switchBilling
+	subscribed atomic.Bool
+}
+
+func (b *switchPlan) WorkspacePlan(context.Context, string) (billing.Plan, error) {
+	if b.subscribed.Load() {
+		return billing.PlanTeam, nil
+	}
+	return billing.PlanFree, nil
+}
+
+// Content that arrived before the end of a trial is held in a read-only workspace,
+// and nothing is written, also not from content memory. The subscription of the
+// owner releases it.
+func TestHold_ReadOnlyHoldsWorkUntilTheOwnerSubscribes(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := context.Background()
+	bill := &switchPlan{mockBillingStore: &mockBillingStore{}}
+	bill.balance.Store(1_000)
+	h.s.StripeClient, h.s.PlatformConfig = billing.NewStripeClient("sk_test_1"), openedPayment()
+	h.s.BillingStore = bill
+	p := h.projectIn("ended", "ws-ended")
+
+	r := h.await(h.start(h.s, p).ID)
+	assert.Equal(t, bstore.ConvergenceRunParked, r.State)
+	assert.Equal(t, StallReadOnly, r.StallReason)
+	assert.Equal(t, errStallReadOnly.message, r.Error)
+	assert.ElementsMatch(t, []string{"a.json/fr", "b.json/fr"}, h.held(p, StallReadOnly))
+	all, err := h.jobs.ListJobs(ctx, "ws-ended", nil, 10)
+	require.NoError(t, err)
+	assert.Empty(t, all)
+
+	h.s.convergence.releaseBudgetHolds(ctx, "")
+	assert.Equal(t, 1, h.runCount(p), "the workspace is still read-only")
+
+	bill.subscribed.Store(true)
+	h.s.releaseWorkspaceBudgetHolds(ctx, "ws-ended")
+	released := h.awaitRelease(p, r.ID)
+	assert.Equal(t, bstore.ConvergenceRunConverged, released.State)
+	assert.Equal(t, 6, h.frenchTargets(p, "sentence"))
+	assert.Empty(t, h.held(p, StallReadOnly))
 }
 
 // A workspace over its monthly AI quota holds its work the same way, and the

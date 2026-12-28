@@ -119,7 +119,7 @@ func (s *Server) checkSourceWhenDue(ctx context.Context, proj *platstore.Project
 // checkSourceWhen starts a check when due says that the project needs one.
 func (s *Server) checkSourceWhen(ctx context.Context, proj *platstore.Project, wsSlug string, due sourceCheckDue) {
 	checks, ok := s.JobStore.(jobs.ProjectChecks)
-	if !ok || s.JobQueue == nil || proj.WorkspaceID == "" {
+	if !ok || s.JobQueue == nil || proj.WorkspaceID == "" || s.readOnly(ctx, proj.WorkspaceID) != nil {
 		return
 	}
 	tallies, ok := platstore.ItemCheckTallies(s.ContentStore)

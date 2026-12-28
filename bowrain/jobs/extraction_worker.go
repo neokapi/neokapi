@@ -15,6 +15,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/observe"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/ai/ner"
 	"github.com/neokapi/neokapi/core/ai/tools"
@@ -265,11 +266,23 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 				err = fmt.Errorf("%w; the file is queued again when the limit allows it", err)
 			}
 		}
+		// The file of a read-only workspace is held too, until its owner
+		// subscribes.
+		if errors.Is(err, resilience.ErrReadOnly) {
+			holdFile(ctx, deps, job)
+		}
 		owner, ferr := deps.ExtractionJobStore.FailExtractionJob(ctx, jobID, epoch, err.Error())
 		if ferr != nil {
 			slog.Warn("extraction failure bookkeeping failed", "job_id", jobID, "error", ferr)
 		} else if !owner {
 			slog.Info("extraction lease lost; leaving fresh owner's run untouched", "job_id", jobID)
+			return nil
+		}
+		if errors.Is(err, resilience.ErrReadOnly) {
+			// The workspace's own state, which its pages show: no failure to
+			// report, and nobody is told about each file.
+			emitExtractionLog(deps, job.StepID, "warn", err.Error(), map[string]string{"item": job.ItemName})
+			slog.InfoContext(ctx, "extraction stopped: the workspace is read-only", "job_id", jobID)
 			return nil
 		}
 		emitExtractionLog(deps, job.StepID, "error",
@@ -304,6 +317,9 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 }
 
 func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *ExtractionJob, epoch int64) error {
+	if err := deps.BillingHooks.ReadOnly(ctx, job.WorkspaceID); err != nil {
+		return err
+	}
 	proj, err := deps.ContentStore.GetProject(ctx, job.ProjectID)
 	if err != nil {
 		return fmt.Errorf("get project: %w", err)

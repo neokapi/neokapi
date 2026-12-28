@@ -25,6 +25,7 @@ func TestBilling_TakesAnOwnerWhoManagesTheWorkspace(t *testing.T) {
 	srv.StripeClient = billing.NewStripeClient("sk_test_fake", billing.WithStripeAPI(account.URL))
 	srv.WebhookHandler = billing.NewWebhookHandler(srv.BillingStore, "whsec_test")
 	srv.Config.StripeCreditPriceID = "price_credits"
+	srv.PlatformConfig = openedPayment()
 	for name, scopes := range map[string]string{
 		"read": `["read"]`, "manage": `["manage"]`, "bound": `["project:` + env.pid + `:*"]`, "full": `["*"]`,
 	} {

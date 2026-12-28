@@ -12,10 +12,12 @@ type BillingStore interface {
 	UpsertSubscription(ctx context.Context, sub *Subscription) error
 	ListSubscriptions(ctx context.Context, limit, offset int) ([]*Subscription, error)
 
-	// StartTrial creates the subscription of a trial and grants its one-time
-	// credits, when the account userID had no trial before and the workspace has no
-	// subscription. started is false otherwise, and nothing changes then.
-	StartTrial(ctx context.Context, userID string, sub *Subscription, credits int64) (started bool, err error)
+	// StartTrial creates the subscription of a trial for a workspace that has
+	// none. The account userID gets the one-time credits with its first trial, and
+	// credited is true then. With further, a workspace of an account that had its
+	// trial gets one too, with a balance of 0. started is false for a workspace
+	// that got no trial, and nothing changes then.
+	StartTrial(ctx context.Context, userID string, sub *Subscription, credits int64, further bool) (started, credited bool, err error)
 
 	// SetStripeCustomer stores the workspace's Stripe customer and leaves the
 	// rest of its subscription as it is.

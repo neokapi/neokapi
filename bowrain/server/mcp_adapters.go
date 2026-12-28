@@ -7,6 +7,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -42,6 +43,12 @@ func (a *mcpMembershipAdapter) Authorize(ctx context.Context, c mcpserver.Call) 
 	}
 	who := caller{userID: c.UserID, tokenID: c.TokenID, path: mcpPath}
 	p, err := a.s.authorizeCaller(ctx, who, c.WorkspaceID, c.ProjectID, c.Need)
+	if err == nil {
+		err = a.s.gateCall(ctx, c.WorkspaceID, c.Route)
+	}
+	if why, ok := errors.AsType[*billing.ReadOnlyError](err); ok {
+		return p, refusal.New(why.Error())
+	}
 	return p, callerRefusal(ctx, err)
 }
 

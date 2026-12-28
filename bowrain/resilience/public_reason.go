@@ -29,6 +29,9 @@ const (
 	// ReasonUsageLimit is told when the workspace has used its monthly AI
 	// usage limit (FailureUsageLimit).
 	ReasonUsageLimit = "AI usage limit reached. This workspace has used its monthly AI usage, so this work was not drafted."
+	// ReasonReadOnly is told when the workspace became read-only before or
+	// during the work (FailureReadOnly).
+	ReasonReadOnly = "This workspace is read-only. What was drafted is kept, and the rest continues when the owner subscribes under Settings, Billing."
 )
 
 // PublicReason is the reason a failure is given to the people waiting on the
@@ -55,6 +58,8 @@ func PublicReason(class FailureClass, msg string) string {
 		return ReasonNeedsCredits
 	case FailureUsageLimit:
 		return ReasonUsageLimit
+	case FailureReadOnly:
+		return ReasonReadOnly
 	}
 	return msg
 }

@@ -85,6 +85,7 @@ type AutomationEngine struct {
 	rules         []AutomationRule
 	executor      ActionExecutor
 	claims        EventClaims
+	mayRun        func(platev.Event) bool
 	maxChainDepth int
 	paused        atomic.Bool
 	sub           *platev.Subscription
@@ -108,6 +109,14 @@ func (e *AutomationEngine) SetEventClaims(c EventClaims) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.claims = c
+}
+
+// SetGate sets the check that every event which matches a rule has to pass. An event
+// that does not pass runs no action, now or later. Without a check, each one passes.
+func (e *AutomationEngine) SetGate(mayRun func(platev.Event) bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.mayRun = mayRun
 }
 
 // AddRule registers an automation rule.
@@ -176,7 +185,7 @@ func (e *AutomationEngine) handleEvent(event platev.Event) error {
 	}
 	rules := make([]AutomationRule, len(e.rules))
 	copy(rules, e.rules)
-	claims := e.claims
+	claims, mayRun := e.claims, e.mayRun
 	e.mu.RUnlock()
 
 	var actions []AutomationAction
@@ -199,6 +208,9 @@ func (e *AutomationEngine) handleEvent(event platev.Event) error {
 	}
 	if len(actions) == 0 || e.executor == nil {
 		// Nothing to do, so nothing to claim: most events match no rule.
+		return nil
+	}
+	if mayRun != nil && !mayRun(event) {
 		return nil
 	}
 

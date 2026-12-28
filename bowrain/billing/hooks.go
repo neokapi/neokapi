@@ -17,6 +17,27 @@ type UsageHooks struct {
 	// getOwnerEmail resolves workspace owner email for notifications.
 	// Set by the server when wiring up hooks.
 	GetOwnerEmail func(ctx context.Context, workspaceID string) string
+	// Gate is the check whether a workspace may be changed. Optional; nil lets
+	// all work go on.
+	Gate *WriteGate
+}
+
+// ReadOnly returns a *ReadOnlyError when the workspace is read-only, for work that
+// waited in a queue or runs for long. A plan that cannot be read is logged and lets
+// the work go on.
+func (h *UsageHooks) ReadOnly(ctx context.Context, workspaceID string) error {
+	if h == nil {
+		return nil
+	}
+	why, err := h.Gate.Check(ctx, workspaceID)
+	if err != nil {
+		slog.WarnContext(ctx, "cannot read whether a workspace is read-only", "workspace", workspaceID, "error", err)
+		return nil
+	}
+	if why != nil {
+		return why
+	}
+	return nil
 }
 
 // DeductTokens deducts token credits and reports to Stripe Meters.

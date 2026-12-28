@@ -27,6 +27,10 @@ import (
 // full balance across every bucket (plan, trial grant and purchased packs).
 // QuotaGuard enforces that number, and the client shows a Free workspace its
 // remaining trial credits from it.
+//
+// payment_open reports whether the server sells its plans. While it is false, a trial
+// has no end, and subscription.trial_ends_at is left out. read_only is there for a
+// workspace that is read-only, with the reason and the sentence for the person.
 // GET /api/v1/:ws/billing
 func (s *Server) HandleGetBilling(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -76,7 +80,9 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 		"credits_remaining": creditsRemaining,
 		"spendable_credits": spendable,
 		"month_resets_at":   monthEnd,
-		"subscription":      sub,
+		"subscription":      s.shownSubscription(sub),
+		"payment_open":      s.paymentOpen(),
+		"read_only":         s.readOnlyState(ctx, wsID),
 	})
 }
 
@@ -236,7 +242,8 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // render exactly the upgrade paths that are actually purchasable here.
 //
 // The amounts are read from Stripe, where the prices are (DECISIONS L4). A plan
-// is purchasable only when its Stripe price is configured. On a self-hosted or
+// is purchasable only when its Stripe price is configured and payment is open in the
+// settings of the platform. On a self-hosted or
 // not-yet-provisioned deployment every plan comes back purchasable=false and the
 // UI shows no upgrade buttons rather than buttons that 503.
 //
@@ -265,7 +272,7 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 	defer cancel()
 	plans := make([]billing.PlanInfo, 0, len(billing.ValidPlans))
 	for _, p := range []billing.Plan{billing.PlanFree, billing.PlanTeam, billing.PlanEnterprise} {
-		purchasable := s.StripeClient != nil && s.priceForPlan(p) != ""
+		purchasable := s.paymentOpen() && s.priceForPlan(p) != ""
 		info := billing.DescribePlan(p, purchasable, p == current)
 		if purchasable {
 			info.Price = s.stripePrice(ctx, s.priceForPlan(p))
@@ -273,7 +280,7 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 		plans = append(plans, info)
 	}
 	pack := map[string]any{"credits": billing.CreditPackCredits, "purchasable": false, "price": nil}
-	if s.StripeClient != nil && s.Config.StripeCreditPriceID != "" {
+	if s.paymentOpen() && s.Config.StripeCreditPriceID != "" {
 		pack["purchasable"], pack["price"] = true, s.stripePrice(ctx, s.Config.StripeCreditPriceID)
 	}
 	publishableKey := ""
@@ -363,6 +370,9 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 	priceID := s.priceForPlan(plan)
 	if priceID == "" {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "plan " + req.Plan + " is not purchasable on this deployment"})
+	}
+	if err := s.purchaseReady(c, wsID, billing.PayPlan); err != nil {
+		return err
 	}
 
 	ctx := c.Request().Context()
@@ -468,6 +478,52 @@ func (s *Server) checkoutSeats(ctx context.Context, wsID string, requested int) 
 	return planSeats(requested)
 }
 
+// errPaymentClosed rejects a purchase on a server where nobody has opened payment.
+const errPaymentClosed = "payment is not open yet"
+
+// purchaseReady writes the response for a purchase that is not possible, and the
+// caller returns its error. While payment is closed the server sells nothing. The
+// owner of an existing subscription still manages it. Credits are for a workspace
+// that can use them, so a read-only one has to subscribe first.
+func (s *Server) purchaseReady(c *echo.Context, wsID string, kind billing.PaymentKind) error {
+	if !s.paymentOpen() {
+		return answered(c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errPaymentClosed}))
+	}
+	if kind == billing.PayCredits {
+		if why := s.readOnly(c.Request().Context(), wsID); why != nil {
+			return answered(rejectReadOnly(c, why))
+		}
+	}
+	return nil
+}
+
+// shownSubscription is a billing record as the API returns it. While payment is
+// closed a trial has no end, so the stored date is left out.
+func (s *Server) shownSubscription(sub *billing.Subscription) *billing.Subscription {
+	if sub == nil || sub.TrialEndsAt == nil || s.paymentOpen() {
+		return sub
+	}
+	shown := *sub
+	shown.TrialEndsAt = nil
+	return &shown
+}
+
+// readOnlyState is why a workspace is read-only, as the API returns it beside what a
+// person may do.
+type readOnlyState struct {
+	Reason  billing.ReadOnlyReason `json:"reason"`
+	Message string                 `json:"message"`
+}
+
+// readOnlyState returns nil for a workspace that may be changed.
+func (s *Server) readOnlyState(ctx context.Context, wsID string) *readOnlyState {
+	why := s.readOnly(ctx, wsID)
+	if why == nil {
+		return nil
+	}
+	return &readOnlyState{Reason: why.Reason, Message: why.Error()}
+}
+
 // HandleCreatePortal creates a Stripe Customer Portal session and returns the URL.
 // POST /api/v1/:ws/billing/portal
 func (s *Server) HandleCreatePortal(c *echo.Context) error {
@@ -555,6 +611,9 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()
+	if err := s.purchaseReady(c, wsID, billing.PayCredits); err != nil {
+		return err
+	}
 
 	var req struct {
 		SuccessURL string `json:"success_url"`

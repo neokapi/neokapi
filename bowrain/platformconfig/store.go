@@ -107,12 +107,19 @@ func (s *Store) SetMany(ctx context.Context, values map[string]json.RawMessage, 
 	return nil
 }
 
-// execer is satisfied by both *storage.PgDB (via its embedded *sql.DB) and *sql.Tx.
-type execer interface {
+// Execer is satisfied by both *storage.PgDB (via its embedded *sql.DB) and *sql.Tx.
+type Execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-func (s *Store) setWith(ctx context.Context, e execer, key string, value json.RawMessage, updatedBy string) error {
+func (s *Store) setWith(ctx context.Context, e Execer, key string, value json.RawMessage, updatedBy string) error {
+	return Write(ctx, e, key, value, updatedBy)
+}
+
+// Write upserts one key in the transaction of a caller that changes rows of its own
+// with the setting. The caller refreshes its Service after the commit. value must
+// be valid JSON.
+func Write(ctx context.Context, e Execer, key string, value json.RawMessage, updatedBy string) error {
 	if !json.Valid(value) {
 		return fmt.Errorf("platform_config: value for %q is not valid JSON", key)
 	}

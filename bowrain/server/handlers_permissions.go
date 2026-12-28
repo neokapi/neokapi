@@ -45,6 +45,9 @@ type WorkspacePermissionsResponse struct {
 	// stands as a suggestion. A voice belongs to the whole workspace, so the
 	// change takes effect only where the caller manages voices in all of it.
 	SuggestsVoices bool `json:"suggests_voices"`
+	// ReadOnly is there while the workspace is read-only, whatever the caller's
+	// permissions are.
+	ReadOnly *readOnlyState `json:"read_only,omitempty"`
 }
 
 // HandleGetWorkspacePermissions answers with what the caller may do in the
@@ -59,7 +62,12 @@ func (s *Server) HandleGetWorkspacePermissions(c *echo.Context) error {
 	if p, err = s.withLogProjects(c, p); err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, WorkspacePermissionsResponse{permissionsOf(p, p.At("")), admission.SuggestsVoices(p)})
+	wsID, _ := c.Get("workspace_id").(string)
+	return c.JSON(http.StatusOK, WorkspacePermissionsResponse{
+		CallerPermissionsResponse: permissionsOf(p, p.At("")),
+		SuggestsVoices:            admission.SuggestsVoices(p),
+		ReadOnly:                  s.readOnlyState(c.Request().Context(), wsID),
+	})
 }
 
 func permissionsOf(p principal.Principal, perms platauth.Permission) CallerPermissionsResponse {

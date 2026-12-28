@@ -761,9 +761,6 @@ func NewServer(cfg Config) *Server {
 			s.KnowledgeStore = pg.Knowledge
 			s.GraphStore = pg.GraphStore
 			s.BillingStore = pg.Billing
-			if err := s.applyWorkspacePlan(); err != nil {
-				s.startupErr = err
-			}
 			s.PlatformConfig = platformconfig.NewService(pg.PlatformConfig, platformConfigDefaults(cfg))
 			if cfg.JWTSecret != "" {
 				s.AuthStore = pg.Auth
@@ -786,6 +783,12 @@ func NewServer(cfg Config) *Server {
 	// stay in voice_profiles_legacy for reference. None is written into a log
 	// or a row on the server's account: a voice manager's push or edit brings
 	// a profile back.
+
+	// The runs, the automations and the subscriptions to events ask whether a
+	// workspace may be changed (paymentOpen), so the client is there before them.
+	if cfg.StripeSecretKey != "" {
+		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey, cfg.StripeOptions...)
+	}
 
 	// Always provide a platform settings service; env-only (no persistence) when
 	// no DB store initialized, so every reader can call it unconditionally.
@@ -851,6 +854,7 @@ func NewServer(cfg Config) *Server {
 	s.runManager = s.newRunManager()
 	s.AutomationEngine = event.NewAutomationEngine(s.EventBus, s.runManager.Execute)
 	s.AutomationEngine.SetEventClaims(s.eventClaims())
+	s.AutomationEngine.SetGate(s.automationMayRun)
 	s.registerDefaultAutomations()
 
 	// Server-side convergence (strategy 2026-07-kapi-up doc 03): the run engine
@@ -1085,9 +1089,8 @@ func NewServer(cfg Config) *Server {
 		}
 	}
 
-	// Initialize Stripe client (Bowrain AD-018).
-	if cfg.StripeSecretKey != "" {
-		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey)
+	// Wire Stripe's webhooks (Bowrain AD-018).
+	if s.StripeClient != nil {
 		if s.BillingStore != nil {
 			// The Billing page applies its changes through it too, so it is there
 			// without a webhook secret, and then rejects every event.
@@ -1103,6 +1106,10 @@ func NewServer(cfg Config) *Server {
 			// PostHog wiring deferred to after PostHog init below.
 		}
 		slog.Info("Stripe billing enabled")
+	}
+	// It needs the settings of the platform and the Stripe client.
+	if err := s.applyWorkspacePlan(); err != nil {
+		s.startupErr = err
 	}
 
 	// Initialize PostHog client (Bowrain AD-018).
@@ -1175,6 +1182,7 @@ func NewServer(cfg Config) *Server {
 			Store:    s.BillingStore,
 			Stripe:   s.StripeClient, // may be nil; hooks handle that
 			Notifier: notifier,
+			Gate:     s.writeGate(),
 		}
 
 		// Wire owner email resolver for credit threshold notifications.
@@ -1492,6 +1500,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			// so the sync handlers' permission checks enforce rather than fail
 			// open, and a scoped token cannot push or pull past its scopes.
 			flatSyncGroup.Use(s.ProjectAccessMiddleware())
+			flatSyncGroup.Use(s.WriteGateMiddleware())
 			flatSyncGroup.GET("/pull", s.HandleSyncPull)
 			flatSyncGroup.GET("/ref", s.HandleSyncRef)
 			flatSyncGroup.GET("/blocks", s.HandleSyncGetBlocks)
@@ -1513,6 +1522,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			flatProjectGroup := v1.Group("/projects")
 			flatProjectGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore, s.openClaim))
 			flatProjectGroup.Use(s.ProjectAccessMiddleware())
+			flatProjectGroup.Use(s.WriteGateMiddleware())
 			s.registerConvergenceRoutes(flatProjectGroup)
 		}
 
@@ -1534,6 +1544,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			// under per-workspace admin grants) so PlanGuard and client-surfaced
 			// entitlements honor both.
 			wsSpecific.Use(FeatureOverridesMiddleware(s.BillingStore, s.PlatformConfig.GlobalFeatures))
+			wsSpecific.Use(s.WriteGateMiddleware())
 		}
 		wsSpecific.GET("", s.HandleGetWorkspace)
 		wsSpecific.PUT("", s.HandleUpdateWorkspace)
@@ -1705,6 +1716,8 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		// maintenance banner, new-workspace defaults, global feature flags).
 		adminGroup.GET("/platform", s.HandleAdminGetPlatformConfig)
 		adminGroup.PUT("/platform", s.HandleAdminUpdatePlatformConfig)
+		adminGroup.GET("/payment", s.HandleAdminGetPayment)
+		adminGroup.PUT("/payment", s.HandleAdminSetPayment)
 	}
 
 	// MCP server (voice resources, tools, prompts via Streamable HTTP).
