@@ -91,6 +91,9 @@ type ContextScanWorkerDeps struct {
 	// (EventContextScanCompleted), so the server can propose target terms for
 	// what the scan left. Optional; nil announces nothing.
 	EventBus platev.EventBus
+	// Outage records a suspected AI outage when a job fails on the platform's
+	// AI account. Optional; nil records nothing.
+	Outage *AIOutageStore
 
 	// formatRegistry backs the git connector's file parsing; built lazily.
 	formatRegistryOnce sync.Once
@@ -264,6 +267,7 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 				emitContextScanLog(deps, jobID, "warn", "Transient error, retrying: "+err.Error(), nil)
 				return &transientError{err: err}
 			}
+			suspectOutageOfTermWork(ctx, deps.Outage, jobID, err)
 			emitContextScanLog(deps, jobID, "error", "Context scan failed after retries: "+err.Error(), nil)
 			return err
 		}
@@ -277,6 +281,7 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 				"job_id", jobID)
 			return nil
 		}
+		suspectOutageOfTermWork(ctx, deps.Outage, jobID, err)
 		if errors.Is(err, resilience.ErrReadOnly) {
 			emitContextScanLog(deps, jobID, "warn", err.Error(), nil)
 			slog.InfoContext(ctx, "brand-scan stopped: the workspace is read-only", "job_id", jobID)

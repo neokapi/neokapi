@@ -1,7 +1,9 @@
 package httputil
 
 import (
+	"bytes"
 	"crypto/tls"
+	"io"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -47,6 +49,22 @@ func NewResilientClient() *http.Client {
 	}
 }
 
+// maxFinalBody is how much of a response's body the rule of
+// [NewResilientClientUnless] reads.
+const maxFinalBody = 64 << 10
+
+// NewResilientClientUnless is [NewResilientClient] for a service with rejections that a
+// further attempt cannot change, such as a used-up quota sent as a 429. final
+// gets the status and the start of the body of a response that would be tried
+// again. When it reports true, the client returns that response at once, with
+// its whole body.
+func NewResilientClientUnless(final func(status int, body []byte) bool) *http.Client {
+	return &http.Client{
+		Timeout:   DefaultTimeout,
+		Transport: &retryTransport{base: defaultTransport(), maxRetries: MaxRetries, final: final},
+	}
+}
+
 // NewResilientTransport layers the same retry and rate-limit awareness
 // [NewResilientClient] applies over base, for a caller that has to own its own
 // dialing (a vetted dialer, a unix socket) and would otherwise have to
@@ -63,6 +81,9 @@ func NewResilientTransport(base http.RoundTripper) http.RoundTripper {
 type retryTransport struct {
 	base       http.RoundTripper
 	maxRetries int
+	// final reports whether a response that would be tried again is the last
+	// one. Optional; nil tries every such response again.
+	final func(status int, body []byte) bool
 }
 
 func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -96,6 +117,9 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				return resp, nil
 			}
 			if attempt < t.maxRetries {
+				if t.isFinal(resp) {
+					return resp, nil
+				}
 				wait := backoff(attempt)
 				// Respect Retry-After header if present, capped to a sane maximum
 				// so a server-controlled value cannot stall the client.
@@ -117,6 +141,20 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	return resp, err
+}
+
+// isFinal applies the final rule to resp and leaves the body whole for the
+// caller.
+func (t *retryTransport) isFinal(resp *http.Response) bool {
+	if t.final == nil {
+		return false
+	}
+	start, _ := io.ReadAll(io.LimitReader(resp.Body, maxFinalBody))
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(start), resp.Body), resp.Body}
+	return t.final(resp.StatusCode, start)
 }
 
 // wait sleeps for d but aborts early if the request's context is cancelled,
