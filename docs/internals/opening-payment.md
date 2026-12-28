@@ -16,6 +16,24 @@ anybody opens them.
 
 ## Before the day
 
+- [ ] **Get Stripe's approval.** Activate the Stripe account for live payments, and turn on
+      Managed Payments there. Stripe has to approve the live account for it. Start with
+      this step: without the approval, Stripe rejects each payment form.
+- [ ] **Put `bowrain-hq` on Enterprise.** In ctrl, open **Workspaces**, then the workspace,
+      then **Change Plan**. Our own workspace then has no trial that ends. Do it before the
+      switch.
+- [ ] **Speak with the accountant.** Ask how to book the payouts, the fees and the refunds.
+      The customer buys from Link, which adds the VAT and writes the invoice.
+- [ ] **Compare the seats.** In the Stripe sandbox, subscribe with several editors in the
+      workspace. The number of seats in the payment form, in **Billing** and in Stripe is
+      the same.
+- [ ] **Look at the phone app.** It has no price, no button and no link for a purchase, and
+      no sentence that leads to one (Apple's App Store Review Guidelines, 3.1.1). Look at a
+      read-only workspace, and at a workspace without AI credits. A new error code of the
+      server about payment needs a text of its own in `bowrain/mobile/src/lib/serverError.ts`.
+- [ ] **Prepare the infrastructure.** Open the pull request with `STRIPE_PUBLISHABLE_KEY` in
+      the infrastructure repository. A merge to `main` applies there by itself, so leave it
+      open until step 1.
 - [ ] **Prepare the texts.** On a branch, set `SitePaymentOpen` to `true`. Run
       `go generate ./billing` in `bowrain/`, and commit the constant and the two
       `plans.json` files. Open the pull request, and leave it open until step 4.
@@ -24,8 +42,6 @@ anybody opens them.
 - [ ] **Check that the docs can follow.** `docs/stable` needs
       `bowrain/web/docs/src/components/BeforePayment.tsx`. A release of Bowrain that
       has this file moves the branch to it.
-- [ ] **Activate the Stripe account** for live payments, and turn on Managed Payments
-      there. Without it, Stripe rejects each payment form.
 - [ ] **Create the live objects** in the account:
 
       ```bash
@@ -46,8 +62,8 @@ anybody opens them.
 
 - [ ] Store `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_TEAM_PRICE_ID` and
       `STRIPE_CREDIT_PRICE_ID` with the commands from above.
-- [ ] Set `STRIPE_PUBLISHABLE_KEY` in the infrastructure repository. The owner then pays
-      inside the app.
+- [ ] Merge the pull request with `STRIPE_PUBLISHABLE_KEY` in the infrastructure repository,
+      and wait until it is applied. The owner then pays inside the app.
 - [ ] Deploy the server and the worker again. A running task keeps the old values.
 
 The keys alone sell nothing. Look at:
