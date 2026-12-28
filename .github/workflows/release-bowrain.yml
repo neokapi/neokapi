@@ -1568,14 +1568,14 @@ jobs:
           exit "$status"
 
   # A release that GITHUB_TOKEN publishes starts no `release: published`
-  # workflow, so the follow-up workflows are dispatched here, once the release
-  # carries its assets. release-docs runs for a GA tag, and for a prerelease
-  # while its own X.Y.Z has no stable release (the rule its release-event path
-  # applies).
+  # workflow, so release-docs.yml is dispatched here, once the release has its
+  # assets. This job is skipped for a release candidate: release-docs.yml fails
+  # without the Windows files, which are signed by hand for a final release
+  # only. A person can still start it for the tag of a candidate.
   dispatch-followups:
     name: Start the release follow-up workflows
     needs: [setup, verify-release-assets]
-    if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.build_only != 'true' && needs.verify-release-assets.result == 'success' }}
+    if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.build_only != 'true' && needs.setup.outputs.prerelease != 'true' && needs.verify-release-assets.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1586,17 +1586,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ needs.setup.outputs.tag }}
-          PRERELEASE: ${{ needs.setup.outputs.prerelease }}
         run: |
           set -euo pipefail
-          docs=true
-          if [ "$PRERELEASE" = "true" ]; then
-            stable="${TAG%-*}"
-            if gh release view "$stable" --repo "$REPO" >/dev/null 2>&1; then docs=false; fi
-          fi
-          if [ "$docs" = true ]; then
-            gh workflow run release-docs.yml --repo "$REPO" --ref main -f tag="$TAG"
-            echo "Dispatched release-docs.yml for $TAG"
-          else
-            echo "$TAG is a candidate for a released version; release-docs not dispatched"
-          fi
+          gh workflow run release-docs.yml --repo "$REPO" --ref main -f tag="$TAG"
+          echo "Dispatched release-docs.yml for $TAG"
