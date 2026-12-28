@@ -126,10 +126,13 @@ The function form works identically with `--code`, `--script-file`, and the YAML
 
 ## CLI usage {#cli-usage}
 
+The file is the argument of the command. The command writes the result to the same file. Add
+`-o <file>` to write it to another file.
+
 ### Inline code {#inline-code}
 
 ```bash
-kapi exec script -i input.xliff --code 'if (part.type === "block") {
+kapi exec script input.xliff --code 'if (part.type === "block") {
   var text = part.block.source[0].content.text;
   if (text.length > 100) { skip(); }
 }'
@@ -138,7 +141,7 @@ kapi exec script -i input.xliff --code 'if (part.type === "block") {
 ### Script file {#script-file}
 
 ```bash
-kapi exec script -i input.xliff --script-file filter.js
+kapi exec script input.xliff --script-file filter.js
 ```
 
 Where `filter.js` contains:

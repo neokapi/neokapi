@@ -635,6 +635,8 @@ export type {
 
 // Page-pattern primitives (docs/page-patterns.md): labelled counts, who did
 // something, what kind of thing a digest row is, and the list-and-detail shape
+export { StepList } from "./components/ui/step-list";
+export type { StepItem, StepListProps, StepState } from "./components/ui/step-list";
 export { StatRow } from "./components/ui/stat-row";
 export type { StatItem, StatRowProps, StatTone } from "./components/ui/stat-row";
 export { ActorMark, KNOWN_ACTORS, actorInitials, actorLabel } from "./components/ui/actor-mark";

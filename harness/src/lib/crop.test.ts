@@ -18,7 +18,7 @@ const web = { web: true, chapter: true, aspect: WIDTH / HEIGHT };
 test("isWebDemo splits the browser demos from the native apps", () => {
   assert.equal(isWebDemo("bowrain-web-review"), true);
   assert.equal(isWebDemo("bowrain-desktop-automations"), false);
-  assert.equal(isWebDemo("kapi-desktop-flows"), false);
+  assert.equal(isWebDemo("kapi-desktop-projects"), false);
 });
 
 test("height binds before width on both targets", () => {

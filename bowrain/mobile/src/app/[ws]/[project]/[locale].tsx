@@ -42,6 +42,7 @@ import { ContextSheet, type InContextActions } from "../../../components/Context
 import { InContextView } from "../../../components/InContextView";
 import { Pane } from "../../../components/Pane";
 import { PageSections } from "../../../components/PageSections";
+import { ReadOnlyNote } from "../../../components/ReadOnly";
 import { PagesList } from "../../../components/PagesList";
 import { DecisionNotices } from "../../../components/DecisionNotices";
 import { DeskList } from "../../../components/DeskList";
@@ -90,6 +91,7 @@ import { useReadState } from "../../../lib/readState";
 import { QueryState, ReadNotice } from "../../../components/List";
 import { useOfflineText } from "../../../components/OfflineLine";
 import { useOnline } from "../../../lib/online";
+import { canUndoIn, useReadOnly } from "../../../lib/readOnly";
 
 /** How many cards wait visibly behind the top one. */
 const STACK = 2;
@@ -128,6 +130,7 @@ export default function DeckScreen() {
   const { client } = useAuth();
   const qc = useQueryClient();
   const online = useOnline();
+  const readOnly = useReadOnly(ws);
   const [pageBackground, pageForeground] = useCSSVariable([
     "--color-background",
     "--color-foreground",
@@ -193,7 +196,7 @@ export default function DeckScreen() {
     [log, inDeck, since],
   );
   const last = lastDecision(log, inDeck);
-  const canUndo = last !== null && planUndo(qc, last) !== null;
+  const canUndo = last !== null && canUndoIn(readOnly, planUndo(qc, last));
   // The decisions that stand here: an undone one leaves the count.
   const madeHere = log.filter(
     (e) =>
@@ -228,6 +231,7 @@ export default function DeckScreen() {
   const view = useMemo(() => deckView(cards, new Set(decided), later), [cards, decided, later]);
   const top = view.swipe[0];
   const behind = view.swipe.slice(1, 1 + STACK);
+  const onlyCard = view.swipe.length === 1;
   const ordered = deck.data?.pages[0]?.ordered ?? true;
   const counts = deck.data?.pages[0]?.counts;
   // With every page read, the cards themselves are the count.
@@ -332,15 +336,18 @@ export default function DeckScreen() {
       setEntering(null);
       if (action === "approve") record(top, "approve");
       else if (action === "context") setDetails(top);
-      else if (action === "later") setLater((l) => [...l.filter((k) => k !== top.key), top.key]);
-      else
+      else if (action === "later") {
+        setLater((l) => [...l.filter((k) => k !== top.key), top.key]);
+        // The only card is the next one too, so it comes back.
+        if (onlyCard) swipeRef.current?.restore("up");
+      } else
         setFixing({
           card: top,
           mode: action === "reject" ? "reject" : "fix",
           flown: action === "reject",
         });
     },
-    [top, record],
+    [top, record, onlyCard],
   );
 
   const onUndo = () => {
@@ -366,6 +373,7 @@ export default function DeckScreen() {
       setFixing({ card, mode: "fix", flown: false });
     },
     decided: decidedBlocks,
+    readOnly: readOnly !== undefined,
     loadIndex: (collectionId, signal) => client.with({ signal }).storyIndex(scope, collectionId),
     loadConcept: (conceptId, signal) => client.with({ signal }).concept(scope.workspace, conceptId),
   };
@@ -452,7 +460,7 @@ export default function DeckScreen() {
                   load={inContext.loadContainer}
                   onApprove={inContext.onApprove}
                   onFix={inContext.onFix}
-                  fixing={fixing !== null}
+                  readOnly={fixing !== null || readOnly !== undefined}
                   decided={inContext.decided}
                   loadIndex={inContext.loadIndex}
                   loadConcept={inContext.loadConcept}
@@ -466,7 +474,7 @@ export default function DeckScreen() {
                   load={inContext.loadContainer}
                   onApprove={inContext.onApprove}
                   onFix={inContext.onFix}
-                  fixing={fixing !== null}
+                  readOnly={fixing !== null || readOnly !== undefined}
                   decided={inContext.decided}
                   loadIndex={inContext.loadIndex}
                   loadConcept={inContext.loadConcept}
@@ -606,7 +614,9 @@ export default function DeckScreen() {
                     <SwipeCard
                       key={cardId(top)}
                       ref={swipeRef}
-                      canApprove={!top.ownWork}
+                      canApprove={!top.ownWork && !readOnly}
+                      canReject={!readOnly}
+                      canFix={!readOnly}
                       onAction={onAction}
                       progress={drag}
                       enterFrom={entering?.id === cardId(top) ? entering.from : null}
@@ -655,9 +665,14 @@ export default function DeckScreen() {
               <UndoSnackbar entry={last} online={online} onUndo={onUndo} />
             ) : null}
 
+            {readOnly && (page || (top && mode === "cards")) ? (
+              <ReadOnlyNote readOnly={readOnly} />
+            ) : null}
+
             {top && mode === "cards" ? (
               <ActionBar
                 canApprove={!top.ownWork}
+                readOnly={readOnly !== undefined}
                 canUndo={canUndo}
                 onUndo={onUndo}
                 onAction={(a) => {

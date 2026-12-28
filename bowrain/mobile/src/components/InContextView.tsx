@@ -45,8 +45,11 @@ export interface InContextViewProps {
   onApprove: (card: DeckCard) => void;
   /** Fix or reject a unit: the deck opens its fix sheet for it. */
   onFix: (card: DeckCard) => void;
-  /** A correction is open beside the document, which only reads until it is closed. */
-  fixing?: boolean;
+  /**
+   * No text takes a decision: a correction is open beside the document, or the
+   * workspace accepts no changes.
+   */
+  readOnly?: boolean;
   /**
    * Blocks decided in this session, so they read as decided. An undone decision
    * leaves the set, and its block waits again. Without the set, the view counts
@@ -70,7 +73,7 @@ export function InContextView({
   load,
   onApprove,
   onFix,
-  fixing = false,
+  readOnly = false,
   decided,
   footer,
   loadIndex,
@@ -215,7 +218,7 @@ export function InContextView({
             loadIndex={loadIndex}
             start={selected}
             isDone={isDone}
-            fixing={fixing}
+            readOnly={readOnly}
             onApprove={approve}
             onFix={(u) => {
               setLive(false);
@@ -254,7 +257,7 @@ export function InContextView({
                 selected={u.blockId === selected}
                 done={isDone(u)}
                 onSelect={() => setSelected(u.blockId)}
-                fixing={fixing}
+                readOnly={readOnly}
                 onApprove={() => approve(u)}
                 onFix={() => onFix(cardOfUnit(u, card.locale, card.collectionId))}
               />
@@ -265,9 +268,9 @@ export function InContextView({
             <Pressable
               testID="context-approve-all"
               accessibilityRole="button"
-              disabled={fixing}
+              disabled={readOnly}
               onPress={() => waiting.forEach(approve)}
-              className={`bg-approve/15 mt-2 items-center rounded-xl py-3 ${fixing ? "opacity-40" : ""}`}
+              className={`bg-approve/15 mt-2 items-center rounded-xl py-3 ${readOnly ? "opacity-40" : ""}`}
             >
               <Text className="text-foreground text-base font-semibold">
                 {t(
@@ -305,7 +308,7 @@ function Unit({
   focus,
   selected,
   done,
-  fixing,
+  readOnly,
   onSelect,
   onApprove,
   onFix,
@@ -316,7 +319,7 @@ function Unit({
   focus: boolean;
   selected: boolean;
   done: boolean;
-  fixing: boolean;
+  readOnly: boolean;
   onSelect: () => void;
   onApprove: () => void;
   onFix: () => void;
@@ -378,11 +381,11 @@ function Unit({
         </View>
       </View>
       {selected && waiting ? (
-        <View className={`flex-row gap-2 pl-4 ${fixing ? "opacity-40" : ""}`}>
+        <View className={`flex-row gap-2 pl-4 ${readOnly ? "opacity-40" : ""}`}>
           <Pressable
             testID="context-approve"
             accessibilityRole="button"
-            disabled={fixing}
+            disabled={readOnly}
             onPress={onApprove}
             className="bg-approve/15 rounded-lg px-4 py-2"
           >
@@ -391,7 +394,7 @@ function Unit({
           <Pressable
             testID="context-fix"
             accessibilityRole="button"
-            disabled={fixing}
+            disabled={readOnly}
             onPress={onFix}
             className="bg-muted rounded-lg px-4 py-2"
           >

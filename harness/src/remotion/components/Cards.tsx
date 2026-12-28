@@ -58,10 +58,7 @@ const Lockup: React.FC<{ size?: number; brand?: Brand }> = ({ size = 1, brand = 
         <span style={{ color: theme.text, fontWeight: 600 }}>Desktop</span>
       </>
     ) : brand === "bowrain" ? null : (
-      <>
-        <span style={{ color: theme.faint, fontWeight: 400 }}>·</span>
-        <span style={{ color: theme.text, fontWeight: 600 }}>toolbox</span>
-      </>
+      <span style={{ color: theme.text, fontWeight: 600 }}>in the terminal</span>
     )}
   </div>
 );

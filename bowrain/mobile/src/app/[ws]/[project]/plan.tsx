@@ -361,9 +361,7 @@ export default function ReviewPlanScreen() {
     const name = auto?.byName ?? auto?.by ?? "";
     let autoLine: string | null = null;
     if (auto?.skip === "no_one")
-      autoLine = t(
-        "No translation is approved after a run until a manager sets the involvement or confirms where context applies",
-      );
+      autoLine = t("No translation is approved after a run until a manager confirms step 1");
     else if (auto?.skip === "no_permission")
       autoLine = t(
         "No translation is approved after a run: {name} no longer has review access to this project",
@@ -423,7 +421,7 @@ export default function ReviewPlanScreen() {
           return (
             <Action
               testID="plan-context-action"
-              label="Review context"
+              label="Review terms and rules"
               onPress={() =>
                 router.push({ pathname: "/[ws]/[project]/context", params: { ws, project } })
               }

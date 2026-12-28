@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
-import type { DemoLocaleOverlay, DemoManifest, NarrationSpec, ZoomRect } from "../types.ts";
+import type { ArtifactSpec, DemoLocaleOverlay, DemoManifest, NarrationSpec, ScriptStep, ZoomRect } from "../types.ts";
+import { cueWord } from "./cue-word.ts";
 import { DEMOS_DIR } from "./paths.ts";
 
 /** A generated localized sidecar next to demo.yaml: demo.<bcp47>.yaml. */
@@ -77,12 +78,12 @@ function isSelectorList(v: unknown): v is string | string[] {
 }
 
 /**
- * The per-beat picture fields (hold, crop, zoom, highlight, through), checked
+ * The per-beat picture fields (hold, crop, zoom, highlight, through, enter), checked
  * against the scene kind they apply to so a typo fails the load rather than
  * rendering a video that quietly ignores it. A bare-string highlight is
  * normalized to its object form here, once, for every consumer.
  */
-function validateBeatFields(n: NarrationSpec, where: string, ctx: { isShell: boolean; scriptSteps: number }): void {
+function validateBeatFields(n: NarrationSpec, where: string, ctx: { isShell: boolean; script: ScriptStep[]; artifacts: ArtifactSpec[]; lastThrough: number }): void {
   if (n.hold !== undefined && !(typeof n.hold === "number" && Number.isFinite(n.hold) && n.hold >= 0)) {
     throw new Error(`${where}: hold must be a number of seconds, 0 or more`);
   }
@@ -117,8 +118,12 @@ function validateBeatFields(n: NarrationSpec, where: string, ctx: { isShell: boo
       if (n.kind !== "terminal") throw new Error(`${where}: highlight.text applies to terminal scenes only`);
       if (!isSelectorList(h.text)) throw new Error(`${where}: highlight.text must be a non-empty string or a list of them`);
     } else if (k === "selector") {
-      if (n.kind !== "desktop") throw new Error(`${where}: highlight.selector applies to desktop scenes only`);
-      if (typeof h.selector !== "string" || !h.selector.trim()) throw new Error(`${where}: highlight.selector must be a non-empty selector`);
+      const page = ctx.artifacts.find((a) => a.id === n.artifact)?.source;
+      if (n.kind !== "desktop" && !(n.kind === "artifact" && (page === "html" || page === "url"))) {
+        throw new Error(`${where}: highlight.selector applies to desktop scenes and to artifacts of source html or url only`);
+      }
+      if (!isSelectorList(h.selector)) throw new Error(`${where}: highlight.selector must be a non-empty selector or a list of them`);
+      if (n.kind === "desktop" && typeof h.selector !== "string") throw new Error(`${where}: highlight.selector takes one selector in a desktop scene`);
     } else {
       if (n.kind !== "desktop" && n.kind !== "artifact") throw new Error(`${where}: highlight.box applies to desktop and artifact scenes only`);
       if (!isUnitRect(h.box)) throw new Error(`${where}: highlight.box needs x, y, w and h in [0,1], inside the frame, with w and h above 0`);
@@ -127,8 +132,26 @@ function validateBeatFields(n: NarrationSpec, where: string, ctx: { isShell: boo
   if (n.through !== undefined) {
     if (n.kind !== "terminal") throw new Error(`${where}: through applies to terminal scenes only`);
     if (!ctx.isShell) throw new Error(`${where}: through counts script steps, so it applies to scripted shell demos only`);
-    if (!Number.isInteger(n.through) || n.through < 1 || n.through > ctx.scriptSteps) {
-      throw new Error(`${where}: through must be a step number from 1 to ${ctx.scriptSteps} (the script has ${ctx.scriptSteps} steps)`);
+    const steps = ctx.script.length;
+    if (!Number.isInteger(n.through) || n.through < 1 || n.through > steps) {
+      throw new Error(`${where}: through must be a step number from 1 to ${steps} (the script has ${steps} steps)`);
+    }
+  }
+  if (n.enter !== undefined) {
+    if (n.kind !== "terminal" || !ctx.isShell) throw new Error(`${where}: enter applies to the terminal scenes of a scripted shell demo only`);
+    if (n.through === undefined) throw new Error(`${where}: enter needs through, the step the scene types`);
+    const enter = [n.enter].flat();
+    const text = (n.text ?? "").split(/\s+/).map(cueWord);
+    let at = 0;
+    for (const word of enter) {
+      const found = typeof word === "string" ? text.indexOf(cueWord(word), at) : -1;
+      if (found < 0) throw new Error(`${where}: enter must be words of the scene's text, in their order; "${String(word)}" is not one`);
+      at = found + 1;
+    }
+    const steps = ctx.script.slice(ctx.lastThrough, n.through).filter((s) => s.command !== undefined);
+    const answers = steps.reduce((sum, s) => sum + (s.keys?.length ?? 0), 0);
+    if (enter.length !== steps.length && enter.length !== steps.length + answers) {
+      throw new Error(`${where}: enter has ${enter.length} word(s) for ${steps.length} command(s)${answers ? ` and ${answers} answer(s)` : ""}`);
     }
   }
 }
@@ -164,6 +187,18 @@ export function loadManifest(id: string, demosDir: string = DEMOS_DIR): DemoMani
   } else if (!isDesktop && !m.prompt) {
     throw new Error(`demo ${id}: prompt is required (or set terminal: shell/desktop)`);
   }
+  if (m.columns !== undefined) {
+    if (!isShell) throw new Error(`demo ${id}: columns applies to scripted shell demos only`);
+    if (!(Number.isInteger(m.columns) && m.columns >= 40 && m.columns <= 87)) {
+      throw new Error(`demo ${id}: columns must be a whole number from 40 to 87, the width of the film's terminal`);
+    }
+  }
+  if (m.windowWidth !== undefined) {
+    if (!isDesktop || (m.target ?? "desktop") !== "desktop") throw new Error(`demo ${id}: windowWidth applies to Kapi Desktop demos only`);
+    if (!(Number.isInteger(m.windowWidth) && m.windowWidth >= 640 && m.windowWidth <= 1920 && m.windowWidth % 16 === 0)) {
+      throw new Error(`demo ${id}: windowWidth must be a multiple of 16 from 640 to 1920`);
+    }
+  }
   m.artifacts ??= [];
   m.narration ??= [];
   m.aspects ??= [];
@@ -176,7 +211,12 @@ export function loadManifest(id: string, demosDir: string = DEMOS_DIR): DemoMani
       if (v !== undefined && typeof v !== "string") throw new Error(`demo ${id}: outro.${k} must be a string`);
     }
   }
-  const scriptSteps = Array.isArray(m.script) ? m.script.length : 0;
+  for (const a of m.artifacts) {
+    if (a.page === undefined) continue;
+    if (a.source !== "docx") throw new Error(`demo ${id}: artifact "${a.id}": page applies to a docx artifact only`);
+    if (!isUnitRect(a.page)) throw new Error(`demo ${id}: artifact "${a.id}": page needs x, y, w and h in [0,1], inside the page, with w and h above 0`);
+  }
+  const script = Array.isArray(m.script) ? m.script : [];
   let lastThrough = 0;
   for (const n of m.narration) {
     const where = `demo ${id}: narration scene "${n.id}"`;
@@ -189,7 +229,7 @@ export function loadManifest(id: string, demosDir: string = DEMOS_DIR): DemoMani
     if (n.kind === "desktop" && !n.beat) {
       throw new Error(`${where} is kind=desktop but has no beat id`);
     }
-    validateBeatFields(n, where, { isShell, scriptSteps });
+    validateBeatFields(n, where, { isShell, script, artifacts: m.artifacts, lastThrough });
     if (n.through !== undefined) {
       if (n.through < lastThrough) {
         throw new Error(`${where} declares through: ${n.through}, earlier than a previous scene's ${lastThrough}; the reveal never runs backwards`);

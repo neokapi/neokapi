@@ -1,0 +1,10 @@
+version: v1
+name: Garden Store
+defaults:
+  source_language: en
+  target_languages: [fr, de]
+collections:
+  - name: Store pages
+    content:
+      - path: "pages/en/*.md"
+        target: "pages/{lang}"

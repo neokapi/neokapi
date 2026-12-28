@@ -9,6 +9,9 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { cueWord } from "./cue-word.ts";
+
+export { cueWord };
 
 /** One word of a beat's narration and when it starts, in seconds from the beat's start. */
 export interface Cue {
@@ -22,11 +25,6 @@ interface NarrationFile {
 
 interface CaptionsFile {
   scenes?: Array<{ id: string; captions?: Array<{ text: string; startMs: number }> }>;
-}
-
-/** A word as cues compare it: lower case, without the punctuation around it. */
-export function cueWord(word: string): string {
-  return word.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 }
 
 /** Beat id → the words spoken over it, in order, from a parsed narration and its captions. */
@@ -44,10 +42,10 @@ export function cuesFrom(narration: NarrationFile, captions: CaptionsFile): Reco
   return out;
 }
 
-/** When `word` is first spoken over a beat, or undefined when it is not. */
-export function cueAt(cues: Cue[] | undefined, word: string): number | undefined {
+/** When `word` is spoken over a beat for the `nth` time (from 1), or undefined when it is not. */
+export function cueAt(cues: Cue[] | undefined, word: string, nth = 1): number | undefined {
   const want = cueWord(word);
-  return cues?.find((c) => c.word === want)?.at;
+  return cues?.filter((c) => c.word === want)[nth - 1]?.at;
 }
 
 /**

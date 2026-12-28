@@ -2,7 +2,9 @@ package schema
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -32,6 +34,7 @@ func FromStruct(cfg any, meta ToolMeta) *ComponentSchema {
 	}
 
 	t := v.Type()
+	s.Unlisted = []string{}
 	groups := make(map[string]*ParameterGroup)
 	var groupOrder []string
 
@@ -41,19 +44,22 @@ func FromStruct(cfg any, meta ToolMeta) *ComponentSchema {
 			continue
 		}
 
-		// Skip fields with schema:"-"
-		if field.Tag.Get("schema") == "-" {
-			continue
-		}
-
-		// Skip interface, func, and channel types
+		// Skip func and channel types: no config map sets them.
 		kind := field.Type.Kind()
-		if kind == reflect.Interface || kind == reflect.Func || kind == reflect.Chan {
+		if kind == reflect.Func || kind == reflect.Chan {
 			continue
 		}
 
-		prop := fieldToProperty(field, v.Field(i))
+		// Leave out fields with schema:"-", interfaces and types with no
+		// property of their own. A config map can still set them.
+		var prop *PropertySchema
+		if field.Tag.Get("schema") != "-" && kind != reflect.Interface {
+			prop = fieldToProperty(field, v.Field(i))
+		}
 		if prop == nil {
+			if field.Tag.Get("json") != "-" {
+				s.Unlisted = append(s.Unlisted, fieldName(field))
+			}
 			continue
 		}
 
@@ -83,6 +89,15 @@ func FromStruct(cfg any, meta ToolMeta) *ComponentSchema {
 
 	s.BuildRawJSON()
 	return s
+}
+
+// SettingNames returns, in alphabetical order, the config names that a component
+// with this schema reads. complete is false when the schema does not record
+// which names it leaves out, so a name that is missing here can still be one.
+func (s *ComponentSchema) SettingNames() (names []string, complete bool) {
+	names = slices.AppendSeq(slices.Clone(s.Unlisted), maps.Keys(s.Properties))
+	slices.Sort(names)
+	return slices.Compact(names), s.Unlisted != nil
 }
 
 // fieldToProperty converts a struct field to a PropertySchema.

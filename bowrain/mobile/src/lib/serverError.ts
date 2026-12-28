@@ -9,6 +9,7 @@ import { ApiError } from "@neokapi/bowrain-client";
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { entryOf } from "./labels";
+import type { ReadOnly } from "./readOnly";
 
 const noMoreEditors = () =>
   t("No more people can change the voice and the terms in this workspace.");
@@ -34,6 +35,14 @@ export function ownErrorText(error: unknown): string | undefined {
     if (own) return own();
   }
   return undefined;
+}
+
+/** The read-only state of a workspace, from a change the server rejected because of it. */
+export function readOnlyOf(error: unknown): ReadOnly | undefined {
+  const { code, reason } = ((error instanceof ApiError && error.body) || {}) as ReadOnly & {
+    code?: unknown;
+  };
+  return code === "workspace_read_only" ? { reason } : undefined;
 }
 
 /** The text of an error: of a request that failed, or of a change that was rejected. */

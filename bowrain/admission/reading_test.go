@@ -2,6 +2,7 @@ package admission_test
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"testing"
 	"time"
@@ -156,4 +157,97 @@ func TestGate_AnAnswerIsOfItsSuggestionsKind(t *testing.T) {
 	admitted, open := answers(projector.KindTerms)
 	assert.Len(t, admitted, 1)
 	assert.Empty(t, open)
+}
+
+// The position of a workspace's logs is the same for every project that asks,
+// and each write to a log and each change of the projects gives another one. An
+// object that a write refers to arrives without another position, so a reading
+// that missed it reports that.
+func TestListWorkspace_ThePositionFollowsTheLogs(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			own, other := sharedWorkspace(t, s)
+			list := func(project admission.Project) (at [32]byte, whole bool) {
+				t.Helper()
+				require.NoError(t, s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
+					listed, err := admission.ListWorkspace(ctx, tx, project)
+					if err != nil {
+						return err
+					}
+					read, err := listed.Read(ctx)
+					if err != nil {
+						return err
+					}
+					_, _, err = read.Lands(ctx, own.ID, projector.TermsChange{DeleteConcepts: []string{"c-own"}})
+					at, whole = listed.Position(), read.Whole()
+					return err
+				}))
+				return at, whole
+			}
+			seen := map[[32]byte]string{}
+			now := func(what string) {
+				t.Helper()
+				at, whole := list(own)
+				assert.True(t, whole, what)
+				assert.Empty(t, seen[at], "%s has a position of its own", what)
+				seen[at] = what
+				again, _ := list(admission.Project{ID: other, Key: otherKey})
+				assert.Equal(t, at, again, "%s: the other project is at the same position", what)
+			}
+			push := func(p platauth.Permission, want contextop.Outcome, id string) {
+				t.Helper()
+				op := changeOp(t, projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: id}}})
+				judged, err := admit(t, s, person(own.ID, p), own, admission.Batch{Ops: []workspace.Op{op}, Pushed: true})
+				require.NoError(t, err)
+				require.Equal(t, []string{op.ID}, judged.IDs(want))
+			}
+			put := func(projectID string, by platstore.Pusher, name string, data []byte) {
+				t.Helper()
+				require.NoError(t, s.PutContextObjects(t.Context(), projectID, by, []platstore.ContextObject{{Name: name, Data: data}}))
+			}
+			segment := func(k workspace.ProjectKey, writer string, payload []byte) (string, []byte) {
+				t.Helper()
+				op := changeOp(t, projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-" + writer}}})
+				op.Project = k
+				if payload != nil {
+					op.Payload = payload
+				}
+				data, err := workspace.EncodeSegment([]workspace.Op{op})
+				require.NoError(t, err)
+				return workspace.SegmentName(writer, op.ID), data
+			}
+
+			now("the logs as they were")
+			push(platauth.PermAll, contextop.Admitted, "c-new")
+			now("a write in effect")
+			push(platauth.PermViewContent|platauth.PermTranslate, contextop.Suggested, "c-idea")
+			now("a suggestion")
+			file, data := segment(otherKey, "w2", nil)
+			put(other, platstore.Member("seeder"), file, data)
+			now("a write in the other project")
+			marker, err := admission.JudgementObject([]string{workspace.NewOpID(time.Now(), "")})
+			require.NoError(t, err)
+			put(other, platstore.ServerPusher(), marker.Name, marker.Data)
+			now("a judgement")
+			joined := &platstore.Project{Name: "Joined", DefaultSourceLanguage: model.LocaleEnglish, WorkspaceID: "ws-shared"}
+			require.NoError(t, s.CreateProject(t.Context(), joined))
+			before, _ := list(own)
+			assert.NotEmpty(t, seen[before], "a project without a log changes nothing")
+			_, err = s.BindContextKey(t.Context(), joined.ID, "a-third-key")
+			require.NoError(t, err)
+			now("a project that joins")
+
+			steps := []byte(`[{"put_concepts":[{"id":"c-late"}]}]`)
+			file, data = segment(key, "w3", fmt.Appendf(nil, `{"origin":{"by":"test"},"blob":%q}`, workspace.BlobAddress(steps)))
+			put(own.ID, platstore.Member("seeder"), file, data)
+			missing, whole := list(own)
+			assert.False(t, whole)
+			assert.Empty(t, seen[missing])
+			put(own.ID, platstore.Member("seeder"), workspace.BlobObjectName(workspace.BlobAddress(steps)), steps)
+			there, whole := list(own)
+			assert.True(t, whole)
+			assert.Equal(t, missing, there)
+		})
+	}
 }

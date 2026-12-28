@@ -186,7 +186,7 @@ describe("NextUpCard", () => {
         onOpen={() => {}}
       />,
     );
-    expect(screen.getByText("Review context")).toBeTruthy();
+    expect(screen.getByText("Review terms and rules")).toBeTruthy();
     expect(screen.getByText("4 suggestions")).toBeTruthy();
   });
 
@@ -199,7 +199,7 @@ describe("NextUpCard", () => {
       />,
     );
     expect(screen.getByText("Nothing to decide yet")).toBeTruthy();
-    expect(screen.getByText("Context")).toBeTruthy();
+    expect(screen.getByText("Terms and rules")).toBeTruthy();
     expect(screen.getByText("Waits for the AI limit to reset on December 1, 2026")).toBeTruthy();
     expect(screen.queryByTestId("home-next-open")).toBeNull();
   });
