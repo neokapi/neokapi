@@ -282,6 +282,7 @@ const config: Config = {
             from: "/kapi/desktop/recipes/review-your-assistants-suggestions",
             to: "/kapi/context-decisions",
           },
+          { from: "/kapi/desktop/recipes/manage-plugins", to: "/kapi/plugins" },
           { from: "/kapi/recipes/estimate-cost", to: "/kapi/recipes/translate-content" },
           { from: "/kapi/recipes/prepare-content", to: "/kapi/recipes/translate-content" },
           { from: "/kapi/recipes/resumable-workspace", to: "/kapi/bilingual-workflow" },
