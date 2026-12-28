@@ -468,9 +468,10 @@ func TestStoredEstimate_CountsOnceForAllWhoAsk(t *testing.T) {
 	for _, s := range []*Server{h.s, another, h.s, another, h.s} {
 		asking.Go(func() {
 			got, err := s.convergence.estimates.begin(t.Context(), proj, "main")
-			assert.NoError(t, err)
-			assert.True(t, got.counting)
-			assert.Zero(t, got.at)
+			if assert.NoError(t, err) {
+				assert.True(t, got.counting)
+				assert.Zero(t, got.at)
+			}
 		})
 	}
 	asking.Wait()
