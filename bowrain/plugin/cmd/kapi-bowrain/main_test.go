@@ -59,5 +59,6 @@ func TestPrintFailure(t *testing.T) {
 	assert.Contains(t, text, "Keep theirs:  kapi context review --choose 0wsv3p9c2t\nError: push after local run: nothing was sent")
 	assert.Contains(t, failed(t, both, "--json"), `"code": "both_changed"`)
 	assert.Equal(t, "Error: no server\n", failed(t, errors.New("no server")))
+	assert.Equal(t, "Error: The trial of this workspace has ended.\n", failed(t, fmt.Errorf("push: push init: %w", readOnlyAnswer(t))))
 	assert.Empty(t, failed(t, &exec.ExitError{}), "the command that failed has said why")
 }

@@ -108,7 +108,7 @@ func TestReadOnly_Join(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-	assert.Equal(t, apierror.CodeWorkspaceReadOnly, body["error"])
+	assert.Equal(t, apierror.CodeWorkspaceReadOnly, body["code"])
 	assert.Equal(t, "The trial of this workspace has ended. The owner can subscribe under Settings, Billing.", body["message"],
 		"somebody who has not joined cannot read anything there")
 
@@ -127,7 +127,7 @@ func TestReadOnly_Claim(t *testing.T) {
 
 	code, body := claimWith(t, w.Server, w.token, token)
 	assert.Equal(t, http.StatusForbidden, code)
-	assert.Equal(t, apierror.CodeWorkspaceReadOnly, body["error"])
+	assert.Equal(t, apierror.CodeWorkspaceReadOnly, body["code"])
 	assert.Equal(t, trialEnded, body["message"])
 
 	w.subscribe(t, w.id)
@@ -161,10 +161,14 @@ func TestReadOnly_ForgeWebhook(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	store, err := jobs.NewJobStore(w.wsStores.pgDB)
-	require.NoError(t, err)
-	w.JobStore, w.JobQueue = store, jobs.NewChannelQueue(4)
-	w.GitHubApp = testGitHubApp(t)
+	app := testGitHubApp(t)
+	withJobs := func() {
+		t.Helper()
+		store, err := jobs.NewJobStore(w.wsStores.pgDB)
+		require.NoError(t, err)
+		w.JobStore, w.JobQueue, w.GitHubApp = store, jobs.NewChannelQueue(4), app
+	}
+	withJobs()
 	queued := func() int {
 		all, err := w.JobStore.ListJobs(t.Context(), w.id, nil, 10)
 		require.NoError(t, err)
@@ -185,7 +189,8 @@ func TestReadOnly_ForgeWebhook(t *testing.T) {
 	require.Equal(t, 2, queued(), "the trial still runs")
 
 	w.endTrials(t)
-	before := settledContents(t, w.Server)
+	before := w.settle(t)
+	withJobs()
 	deliver("forge/site", "push", "s3cret", push)
 	deliver("github-app", "push", "app-secret", push)
 	for _, action := range []string{"opened", "labeled", "closed"} {
@@ -193,7 +198,8 @@ func TestReadOnly_ForgeWebhook(t *testing.T) {
 	}
 	w.prImpact.wait()
 	assert.Equal(t, 2, queued())
-	assert.Equal(t, before, settledContents(t, w.Server))
+	assert.Equal(t, before, w.settle(t))
+	withJobs()
 
 	w.subscribe(t, w.id)
 	deliver("forge/site", "push", "s3cret", push)
@@ -252,14 +258,14 @@ func TestReadOnly_GRPC(t *testing.T) {
 // push sent before is no content yet.
 func TestReadOnly_PushStopsBeforeTheCommit(t *testing.T) {
 	w := newWorkspaceInTrial(t)
-	before := settledContents(t, w.Server)
+	before := w.settle(t)
 	w.endTrials(t)
 	for _, step := range []string{"POST push/init", "POST push/uploads", "PUT push/chunks/up1/0", "POST push/commit"} {
 		method, path, _ := strings.Cut(step, " ")
 		rec := w.send(t, method, fmt.Sprintf("/%s/sync/main/%s", w.project, path), `{}`)
 		assert.True(t, rejected(t, step, rec), "%s: %d %s", step, rec.Code, rec.Body.String())
 	}
-	after := settledContents(t, w.Server)
+	after := w.settle(t)
 	for _, table := range []string{"blocks", "items", "convergence_work", "translation_jobs"} {
 		require.NotEmpty(t, before[table], table)
 		assert.Equal(t, before[table], after[table], table)

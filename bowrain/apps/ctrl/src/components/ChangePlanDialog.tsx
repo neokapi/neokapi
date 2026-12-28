@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   Button,
   Label,
@@ -14,6 +15,8 @@ import { updatePlan } from "../api";
 import { capture } from "../analytics";
 
 const PLANS = ["free", "team", "enterprise"] as const;
+
+const planName = (plan: string) => (plan === "free" ? t("No plan") : plan);
 
 interface ChangePlanDialogProps {
   open: boolean;
@@ -47,7 +50,7 @@ export function ChangePlanDialog({
         <DialogHeader>
           <DialogTitle>Change Plan</DialogTitle>
           <DialogDescription>
-            Current plan: {currentPlan}. Select a new plan for this workspace.
+            Current plan: {planName(currentPlan)}. Select a new plan for this workspace.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
@@ -64,10 +67,16 @@ export function ChangePlanDialog({
                       : "border-border hover:bg-muted"
                   }`}
                 >
-                  {plan}
+                  {planName(plan)}
                 </button>
               ))}
             </div>
+            {selectedPlan === "free" && (
+              <p className="text-sm text-muted-foreground">
+                While payment is closed, the workspace gets a trial. While payment is open, it is
+                read-only.
+              </p>
+            )}
           </div>
           {mutation.error && (
             <p className="text-sm text-destructive">

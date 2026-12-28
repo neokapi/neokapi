@@ -203,5 +203,5 @@ func (s *Server) gateCall(ctx context.Context, workspaceID, route string) error 
 
 // rejectReadOnly answers a change in a workspace that is read-only.
 func rejectReadOnly(c *echo.Context, why *billing.ReadOnlyError) error {
-	return apiErr(c, http.StatusForbidden, apierror.CodeWorkspaceReadOnly, why.Details())
+	return apierror.WriteSentence(c, http.StatusForbidden, apierror.CodeWorkspaceReadOnly, why.Details())
 }

@@ -441,6 +441,9 @@ func answerAlone(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler 
 	if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
 		return nil, status.Error(codes.FailedPrecondition, moved.Error())
 	}
+	if readOnly, ok := errors.AsType[*apiclient.WorkspaceReadOnlyError](err); ok {
+		return nil, status.Error(codes.FailedPrecondition, readOnly.Error())
+	}
 	if _, ok := errors.AsType[*host.GovernanceConflictError](err); ok {
 		return nil, status.Error(codes.FailedPrecondition, err.Error())
 	}

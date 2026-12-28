@@ -317,7 +317,7 @@ func seatsRefused(c *echo.Context, wsID string, err error) error {
 	if e, ok := errors.AsType[*billing.ReadOnlyError](err); ok {
 		details := e.Details()
 		details["joining"] = true
-		_ = apiErr(c, http.StatusForbidden, apierror.CodeWorkspaceReadOnly, details)
+		_ = apierror.WriteSentence(c, http.StatusForbidden, apierror.CodeWorkspaceReadOnly, details)
 		return errAccessDenied
 	}
 	if e, ok := errors.AsType[*editorLimitError](err); ok {

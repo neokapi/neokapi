@@ -161,7 +161,8 @@ func (t *Transport) applyAuth(req *http.Request) string {
 // access token when the server returns 401 Unauthorized. For requests with a
 // body (POST/PUT), the body is buffered so it can be replayed on retry after a
 // token refresh. A refused claim token is a *ClaimRefusedError, and an address
-// that the workspace has given up is a *WorkspaceMovedError. With WithRepeats
+// that the workspace has given up is a *WorkspaceMovedError, and a change in a
+// workspace that is read-only is a *WorkspaceReadOnlyError. With WithRepeats
 // in its context, the request is also repeated while the server is away.
 func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 	// Buffer the request body so we can replay it after a token refresh.
@@ -211,7 +212,11 @@ func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 		}
 	}
 
-	return movedAnswer(resp, req.Method+" "+req.URL.Path)
+	op := req.Method + " " + req.URL.Path
+	if resp, err = movedAnswer(resp, op); err != nil {
+		return nil, err
+	}
+	return readOnlyAnswer(resp, op)
 }
 
 // DoJSON issues a request against an absolute path under the server base URL,

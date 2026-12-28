@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
+	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
 // withStripe gives the server a key of a Stripe account that is in memory, with the
@@ -185,12 +186,13 @@ func (w *readOnlyWorkspace) path(route string) string {
 func rejected(t *testing.T, route string, rec *httptest.ResponseRecorder) bool {
 	t.Helper()
 	var body map[string]any
-	if json.Unmarshal(rec.Body.Bytes(), &body) != nil || body["error"] != apierror.CodeWorkspaceReadOnly {
+	if json.Unmarshal(rec.Body.Bytes(), &body) != nil || body["code"] != apierror.CodeWorkspaceReadOnly {
 		return false
 	}
 	assert.Equal(t, http.StatusForbidden, rec.Code, route)
 	assert.Equal(t, "trial_ended", body["reason"], route)
 	assert.Equal(t, "The trial of this workspace has ended. The owner can subscribe under Settings, Billing. You can still read and export everything.", body["message"], route)
+	assert.Equal(t, body["message"], body["error"], "%s: the released phone app shows this field", route)
 	return true
 }
 
@@ -272,7 +274,7 @@ func TestReadOnly_EveryRoute(t *testing.T) {
 	require.Greater(t, len(writes), 100)
 	require.Greater(t, len(reads), 100)
 
-	before := settledContents(t, w.Server)
+	before := w.settle(t)
 	for _, route := range writes {
 		method, path, _ := strings.Cut(route, " ")
 		rec := w.send(t, method, w.path(path), `{}`)
@@ -296,7 +298,7 @@ func TestReadOnly_EveryRoute(t *testing.T) {
 		assert.NotEmpty(t, before[table], "%s is on a list, and the database has no such table", table)
 		delete(before, table)
 	}
-	after := settledContents(t, w.Server)
+	after := w.settle(t)
 	for _, table := range slices.Sorted(maps.Keys(before)) {
 		assert.Equal(t, before[table], after[table], "a GET has changed the rows of %s", table)
 	}
@@ -317,24 +319,18 @@ var computed = map[string]string{
 	"review_plan_snapshots": "the review plan of a project",
 }
 
-// settledContents is contents after the server has stored what follows from the
-// requests before, such as the audit log: two reads in a row are then the same.
-func settledContents(t *testing.T, s *Server) map[string]string {
+// settle stops the server, returns a hash of the rows of every table, and starts a
+// server on the same database. A server that has stopped has stored everything that
+// follows from its requests, such as the audit log.
+func (w *readOnlyWorkspace) settle(t *testing.T) map[string]string {
 	t.Helper()
-	last := contents(t, s)
-	require.Eventually(t, func() bool {
-		now := contents(t, s)
-		same := maps.Equal(last, now)
-		last = now
-		return same
-	}, 30*time.Second, 300*time.Millisecond)
-	return last
-}
+	require.NoError(t, w.Shutdown(t.Context()))
+	db, err := storage.OpenPostgres(w.Config.DatabaseURL)
+	require.NoError(t, err)
+	defer db.Close()
+	defer func() { w.signUps = w.restart(t) }()
 
-// contents is a hash of the rows of every table.
-func contents(t *testing.T, s *Server) map[string]string {
-	t.Helper()
-	rows, err := s.lockDB.QueryContext(t.Context(), `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`)
+	rows, err := db.QueryContext(t.Context(), `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`)
 	require.NoError(t, err)
 	defer rows.Close()
 	var tables []string
@@ -347,7 +343,7 @@ func contents(t *testing.T, s *Server) map[string]string {
 	out := map[string]string{}
 	for _, name := range tables {
 		var sum string
-		require.NoError(t, s.lockDB.QueryRowContext(t.Context(),
+		require.NoError(t, db.QueryRowContext(t.Context(),
 			`SELECT count(*) || ' ' || COALESCE(md5(string_agg(t::text, '|' ORDER BY t::text)), '') FROM "`+name+`" t`).Scan(&sum), name)
 		out[name] = sum
 	}

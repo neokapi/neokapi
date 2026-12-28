@@ -34,9 +34,11 @@ import {
   type PlatformConfigResponse,
   type PlatformConfigUpdate,
 } from "../api";
+import { PaymentCard } from "../components/PaymentCard";
 import { PlatformShape } from "../components/shapes";
 
-const PLANS = ["free", "team", "enterprise"] as const;
+// The plans that a trial can have.
+const PLANS = ["team", "enterprise"] as const;
 
 // Known gated features (mirrors billing.Feature). An instance-wide flag layers
 // OVER the plan matrix but UNDER per-workspace overrides.
@@ -144,6 +146,7 @@ function PlatformSettings({
       <ModelSweepsCard snapshot={snapshot} readOnly={readOnly} onSaved={onSaved} />
       <SignupsCard snapshot={snapshot} readOnly={readOnly} onSaved={onSaved} />
       <MaintenanceCard snapshot={snapshot} readOnly={readOnly} onSaved={onSaved} />
+      {persistent && <PaymentCard />}
       <WorkspaceDefaultsCard snapshot={snapshot} readOnly={readOnly} onSaved={onSaved} />
       <FeaturesCard snapshot={snapshot} readOnly={readOnly} onSaved={onSaved} />
     </PageContainer>
@@ -606,14 +609,14 @@ function WorkspaceDefaultsCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>New-workspace defaults</CardTitle>
+        <CardTitle>Trial</CardTitle>
         <CardDescription>
-          The plan and trial length applied when a new workspace is created.
+          The plan of a trial, and how long it lasts while payment is open.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
-          <Label htmlFor="default-plan">Default plan</Label>
+          <Label htmlFor="default-plan">Plan</Label>
           <Select value={plan} onValueChange={setPlan} disabled={readOnly}>
             <SelectTrigger id="default-plan">
               <SelectValue placeholder="Select plan" />
@@ -628,7 +631,7 @@ function WorkspaceDefaultsCard({
           </Select>
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="trial-days">Trial length (days)</Label>
+          <Label htmlFor="trial-days">Days</Label>
           <Input
             id="trial-days"
             type="number"

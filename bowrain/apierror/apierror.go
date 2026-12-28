@@ -111,7 +111,8 @@ const (
 
 	// CodeWorkspaceReadOnly is a write in a workspace whose trial or subscription
 	// has ended (billing.WriteGate). Nothing was written, and a repeated request
-	// gets the same answer until the owner subscribes. Detail field: "reason", one
+	// gets the same answer until the owner subscribes. It is written with
+	// WriteSentence, so it is in "code". Detail field: "reason", one
 	// of billing.ReadOnlyReason. "joining" is true for a person who accepts an
 	// invitation, and who cannot read the workspace yet.
 	CodeWorkspaceReadOnly = "workspace_read_only"
@@ -142,6 +143,20 @@ func Write(c *echo.Context, status int, code string, details ...map[string]any) 
 	maps.Copy(body, detail)
 	body["error"] = code
 	body["message"] = MessageFor(code, detail)
+	if ref := RequestID(c); ref != "" {
+		body["reference"] = ref
+	}
+	return c.JSON(status, body)
+}
+
+// WriteSentence writes the envelope for a person: "error" and "message" are the
+// sentence, and the stable code is in "code". The released phone app and other
+// clients show "error" for a code that they do not have a text for.
+func WriteSentence(c *echo.Context, status int, code string, detail map[string]any) error {
+	body := make(map[string]any, len(detail)+4)
+	maps.Copy(body, detail)
+	sentence := MessageFor(code, detail)
+	body["error"], body["message"], body["code"] = sentence, sentence, code
 	if ref := RequestID(c); ref != "" {
 		body["reference"] = ref
 	}

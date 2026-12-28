@@ -228,6 +228,11 @@ type Server struct {
 	// Set by Start() when gRPC multiplexing is active (h2c mode).
 	httpServer *http.Server
 
+	// shutdownOnce lets Shutdown close everything once, and shutdownErr is its
+	// result.
+	shutdownOnce sync.Once
+	shutdownErr  error
+
 	// AutomationEngine evaluates automation rules on events. Nil when event system is not wired up.
 	AutomationEngine *event.AutomationEngine
 
@@ -2348,7 +2353,14 @@ func (s *Server) Start(addr string) error {
 //  2. Stop background workers (digest, deadline, progress, etc.)
 //  3. Close event infrastructure (automation engine, audit logger, event bus)
 //  4. Close data connections (stores, queues, analytics)
+//
+// A second call waits for the first and returns its result.
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.shutdownOnce.Do(func() { s.shutdownErr = s.shutdown(ctx) })
+	return s.shutdownErr
+}
+
+func (s *Server) shutdown(ctx context.Context) error {
 	var firstErr error
 	collectErr := func(name string, err error) {
 		if err != nil {

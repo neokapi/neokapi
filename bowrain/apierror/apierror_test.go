@@ -64,6 +64,19 @@ func TestWrite_NoDetailsNoRequestID(t *testing.T) {
 	assert.False(t, hasRef, "no reference key when the middleware did not run")
 }
 
+// A client that shows "error" shows a sentence, and one that has a text of its own
+// finds the code.
+func TestWriteSentence(t *testing.T) {
+	c, rec := newCtx(t, true)
+
+	require.NoError(t, WriteSentence(c, http.StatusForbidden, CodeWorkspaceReadOnly, map[string]any{
+		"reason": "trial_ended", "code": "spoofed",
+	}))
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	sentence := "The trial of this workspace has ended. The owner can subscribe under Settings, Billing. You can still read and export everything."
+	assert.JSONEq(t, `{"error":"`+sentence+`","message":"`+sentence+`","code":"workspace_read_only","reason":"trial_ended","reference":"req-42"}`, rec.Body.String())
+}
+
 func TestWrite_DetailKeysNeverOverrideEnvelope(t *testing.T) {
 	c, rec := newCtx(t, true)
 
