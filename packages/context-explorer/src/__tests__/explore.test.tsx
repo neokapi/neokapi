@@ -79,6 +79,38 @@ describe("ExploreMap with slices", () => {
     expect(within(picker).getByRole("button", { name: /File/ })).toBeInTheDocument();
   });
 
+  it("draws no tiles for the answer it only takes the axes from", async () => {
+    const source = makeSliceSource();
+    const answers: (() => void)[] = [];
+    source.mapSlice = (req) => new Promise((resolve) => answers.push(() => resolve(sliceFor(req))));
+    const { container } = render(
+      <ExploreMap source={source} project="KapiMart" onOpen={vi.fn()} />,
+    );
+    const shapes = () => container.querySelectorAll("[data-slot='skeleton']").length;
+    const answer = async (i: number) => {
+      await waitFor(() => expect(answers).toHaveLength(i + 1));
+      answers[i]();
+    };
+    expect(shapes()).toBeGreaterThan(0);
+
+    await answer(0);
+    // The axes are in their row. The map keeps its shape until its own answer is there.
+    expect(await screen.findAllByTestId("axis-chip")).toHaveLength(SLICE_AXES.length);
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(screen.queryAllByTestId("map-tile")).toHaveLength(0);
+    expect(shapes()).toBeGreaterThan(0);
+
+    await answer(1);
+    await waitFor(() => expect(tileOf("kapimart")).toBeDefined());
+    expect(shapes()).toBe(0);
+
+    // From here on, the tiles stay until the next ones arrive.
+    await userEvent.click(screen.getByRole("button", { name: /Channel/ }));
+    await waitFor(() => expect(answers).toHaveLength(3));
+    expect(tileOf("kapimart")).toBeDefined();
+    expect(shapes()).toBe(0);
+  });
+
   it("turns a tapped tile into a chip, regroups, and removes the chip again", async () => {
     const source = makeSliceSource();
     const onSlice = vi.fn();

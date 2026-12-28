@@ -125,7 +125,7 @@ describe("ReviewPage: suggestions", () => {
     vi.spyOn(api, "reviewQueue").mockReturnValue(texts.promise);
     open({ items: undefined });
     await waitFor(() => expect(rows()).toHaveLength(DECIDE_VIEW.decisions.length));
-    expect(screen.getByText("Reading more…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Loading more" })).toBeDisabled();
     texts.resolve({ pending: [TEXT] } as never);
     await waitFor(() => expect(rows()).toHaveLength(DECIDE_VIEW.decisions.length + 1));
     expect(selected()).toBe(questionId(DECIDE_VIEW.decisions[0]));
@@ -143,7 +143,7 @@ describe("ReviewPage: suggestions", () => {
     open({ items: undefined, languages: false });
     await waitFor(() => expect(rows()).toHaveLength(DECIDE_VIEW.decisions.length));
     expect(queue).not.toHaveBeenCalled();
-    expect(screen.queryByText("Reading more…")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Loading more" })).toBeNull();
   });
 
   it("opens on the suggestion a row of Home names", async () => {

@@ -116,6 +116,33 @@ describe("the first load of a page", () => {
     expect(screen.queryByRole("button", { name: "New Terms" })).toBeNull();
   });
 
+  it.each([
+    ["Terms", "getTermsStats", <TermsPage tabID="t1" />, "3 concepts"],
+    ["Content memory", "getMemoryStats", <MemoriesPage tabID="t1" />, "3 entries"],
+  ] as const)(
+    "%s has the line below its title in each step, so that the list stays in place",
+    async (title, stats, page, count) => {
+      let handles: (value: never) => void = nothing;
+      let counted: (value: never) => void = nothing;
+      vi.spyOn(api, "getProjectHandles").mockReturnValue(new Promise((r) => (handles = r)));
+      const asked = vi.spyOn(api, stats).mockReturnValue(new Promise((r) => (counted = r)));
+      render(<ErrorProvider>{page}</ErrorProvider>);
+      /** What is below the title: a grey shape, or a text. */
+      const below = () => {
+        const line = screen.getByRole("heading", { level: 1, name: title }).parentElement!
+          .nextElementSibling;
+        if (!line) return "nothing";
+        return line.querySelector("[data-slot='skeleton']") ? "shape" : line.textContent;
+      };
+      expect(below()).toBe("shape");
+      handles({ tabID: "t1", memoryHandle: "m1", termsHandle: "t1" } as never);
+      await waitFor(() => expect(asked).toHaveBeenCalled());
+      expect(below()).toBe("shape");
+      counted({ count: 3, entry_count: 3 } as never);
+      await waitFor(() => expect(below()).toBe(count));
+    },
+  );
+
   it("shows no count of plugins before the list is there", () => {
     neverReturns(["listPlugins"]);
     render(

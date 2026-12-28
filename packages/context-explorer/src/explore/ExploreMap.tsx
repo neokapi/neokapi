@@ -28,12 +28,13 @@ import type {
   LensSummary,
   LensTile,
   MapAxis,
+  MapSummary,
   MapTile,
   RelationSubject,
 } from "../types";
 import { LENSES } from "../types";
 import { NoteStrip, PaneError, PaneSkeleton } from "../atoms";
-import { MapShape } from "../shapes";
+import { AxisRowShape, MapShape } from "../shapes";
 import { FocusTrail } from "./FocusTrail";
 import { axisLabel, sliceValueLabel } from "./labels";
 import { MapLegend, ProjectMap } from "./ProjectMap";
@@ -155,6 +156,9 @@ function SlicedMap({
   const auto = useRef(false);
   // The names of the values the reader has filtered by, for the trail.
   const names = useRef(new Map<string, string>());
+  // The answer that was only needed for the list of axes. It is set until the
+  // answer for the axis the map opens on is there, and its tiles are not drawn.
+  const [forAxes, setForAxes] = useState<MapSummary>();
 
   // Follow a slice the surface moves to on its own, such as the browser's Back.
   const asked = `${slice?.groupBy ?? ""}|${slice?.lens ?? ""}|${slice?.period ?? ""}|${(slice?.where ?? []).map(formatFilter).join("\n")}`;
@@ -213,9 +217,11 @@ function SlicedMap({
     if (!data || !current || !data.axes) return;
     if (state.groupBy === undefined) {
       // Nothing picked yet: group by the coarsest axis that splits the project.
+      setForAxes(data);
       setState((s) => ({ ...s, groupBy: defaultAxis(data.axes!, s.where) }));
       return;
     }
+    setForAxes(undefined);
     if (auto.current && shouldAdvance(data.axes, state.where, state.groupBy)) {
       move({ ...state, groupBy: nextAxis(data.axes, state.where, state.groupBy) });
     }
@@ -225,6 +231,8 @@ function SlicedMap({
 
   const axis = current ? data?.axis : undefined;
   const axes: MapAxis[] = data?.axes ?? [];
+  const opening = !data || state.groupBy === undefined || (!current && data === forAxes);
+  const axesLoading = !data && !answer.error;
 
   const tap = (tile: MapTile) => {
     if (tile.ref.kind === "document") {
@@ -266,7 +274,7 @@ function SlicedMap({
           move({ ...state, where: withoutFilter(state.where, i) });
         }}
       />
-      {(source.lens || axes.length > 0) && (
+      {(source.lens || axes.length > 0 || axesLoading) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {source.lens && (
             <LensPicker
@@ -277,8 +285,15 @@ function SlicedMap({
               }}
             />
           )}
-          {lens === "places" && axes.length > 0 && (
-            <AxisPicker axes={axes} value={state.groupBy} onPick={pick} where={state.where} />
+          {/* A row of its own, so that the number of axes does not move the map. */}
+          {lens === "places" && (axes.length > 0 || axesLoading) && (
+            <div className="basis-full">
+              {axes.length > 0 ? (
+                <AxisPicker axes={axes} value={state.groupBy} onPick={pick} where={state.where} />
+              ) : (
+                <AxisRowShape />
+              )}
+            </div>
           )}
           {lens === "time" && (
             <PeriodPicker
@@ -302,8 +317,8 @@ function SlicedMap({
         />
       ) : answer.error ? (
         <PaneError error={answer.error} />
-      ) : !data || state.groupBy === undefined ? (
-        <MapShape />
+      ) : opening ? (
+        <MapShape counts />
       ) : (
         <div
           className={cn("flex flex-col gap-3", !current && "opacity-60")}

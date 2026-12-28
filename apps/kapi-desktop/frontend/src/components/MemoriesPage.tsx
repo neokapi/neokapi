@@ -233,7 +233,7 @@ export function MemoriesPage({
           subtitle={
             count !== undefined
               ? t("{count, plural, one {# entry} other {# entries}}", { count })
-              : memoryPath || undefined
+              : memoryPath || (statsQuery.isLoading ? <SubtitleShape /> : undefined)
           }
           backButton={
             isProject ? undefined : (

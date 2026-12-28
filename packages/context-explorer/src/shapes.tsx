@@ -3,11 +3,48 @@
 
 import { LoadingFrame, RowsShape, Skeleton, TextShape } from "@neokapi/ui-primitives";
 
-/** The map of a project, as tall as the drawing that takes its place. */
-export function MapShape() {
+/**
+ * The map of a project, as tall as the drawing that takes its place, with the
+ * legend below it. A map of slices has the line with its counts above it.
+ */
+export function MapShape({ counts = false }: { counts?: boolean }) {
   return (
-    <LoadingFrame>
+    <LoadingFrame className="flex flex-col gap-3">
+      {counts && <TextShape size="xs" className="w-36" />}
       <Skeleton className="h-[clamp(220px,34cqw,380px)] w-full rounded-lg" />
+      <div className="flex h-[1.5em] items-center text-[11px]">
+        <Skeleton className="h-2.5 w-80" />
+      </div>
+    </LoadingFrame>
+  );
+}
+
+/** The row of axes to group the map by. */
+export function AxisRowShape() {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <TextShape size="xs" className="me-1 w-12" />
+      {Array.from({ length: 8 }, (_, i) => (
+        <Skeleton key={i} className="h-7 w-20 rounded-full" />
+      ))}
+    </div>
+  );
+}
+
+/** The map with its trail, its lenses and its axes, while the project itself is not known yet. */
+export function ProjectMapShape() {
+  return (
+    <LoadingFrame className="@container flex flex-col gap-3">
+      <Skeleton className="h-7 w-24 rounded-full" />
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {Array.from({ length: 5 }, (_, i) => (
+            <Skeleton key={i} className="h-7 w-20 rounded-full" />
+          ))}
+        </div>
+        <AxisRowShape />
+      </div>
+      <MapShape counts />
     </LoadingFrame>
   );
 }

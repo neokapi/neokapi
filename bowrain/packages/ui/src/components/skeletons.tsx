@@ -21,7 +21,7 @@ import {
   TableShape,
   TextShape,
 } from "@neokapi/ui-primitives";
-import { ContextExplorerShape, MapShape } from "@neokapi/context-explorer";
+import { ContextExplorerShape, ProjectMapShape } from "@neokapi/context-explorer";
 import {
   DocumentChecksShape,
   DocumentsTableShape,
@@ -321,15 +321,7 @@ export function ProjectExplorerSkeleton() {
       <PageContainer width="wide">
         <ContextHeaderShape actions={3} />
         <div className="flex flex-col gap-8">
-          <div className="@container flex flex-col gap-3">
-            <TextShape className="w-32" />
-            <div className="flex gap-1.5">
-              {Array.from({ length: 5 }, (_, i) => (
-                <Skeleton key={i} className="h-7 w-20 rounded-full" />
-              ))}
-            </div>
-            <MapShape />
-          </div>
+          <ProjectMapShape />
           <ContextExplorerShape />
         </div>
       </PageContainer>

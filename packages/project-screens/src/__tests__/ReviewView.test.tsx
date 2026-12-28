@@ -55,6 +55,18 @@ describe("the review queue", () => {
     ]);
   });
 
+  it("shows a spinner at the end of the list while more rows load", () => {
+    const onMore = vi.fn();
+    const { rerender, ...props } = renderReview({ onMore });
+    expect(screen.getByRole("button", { name: "Show more" })).toBeEnabled();
+    expect(document.querySelector("[data-slot='more-rows'] svg")).toBeNull();
+    rerender(<ReviewView {...props} onMore={onMore} loadingMore />);
+    const more = screen.getByRole("button", { name: "Loading more" });
+    expect(more).toBeDisabled();
+    expect(more).toHaveAttribute("aria-busy", "true");
+    expect(more.querySelector("svg")).not.toBeNull();
+  });
+
   it("reads on before it says that nothing waits, when a page held nothing to list", () => {
     const onMore = vi.fn();
     const { rerender, ...props } = renderReview({

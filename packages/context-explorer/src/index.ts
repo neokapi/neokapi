@@ -16,7 +16,7 @@
 // ── The shell ──
 export { ContextExplorer } from "./ContextExplorer";
 export type { ContextExplorerProps } from "./ContextExplorer";
-export { ContextExplorerShape, MapShape } from "./shapes";
+export { ContextExplorerShape, ProjectMapShape } from "./shapes";
 export type { TextLink, TextLinkProps, TextPlace } from "./textLink";
 
 // ── Scope: the provider, the ladder, the filter bar ──
