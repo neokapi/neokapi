@@ -293,7 +293,7 @@ func (a *App) MergeFromProjectStore(cmd Command) error {
 	unread.warn(a, cmd)
 	warnings := append(unread.warnings(), stale.Unnamed...)
 	out := output.MergeStoreOutput{Written: written, Stale: stale.Blocks, Unstamped: stale.Unstamped, LeftAsWritten: stale.Left,
-		ReplacedEdits: a.writeTally.replacedTotal(), FromProjectStore: true, Warnings: warnings}
+		ReplacedEdits: a.writeTally.replacedTotal() - stale.Asked, FromProjectStore: true, Warnings: warnings}
 	// A merge that wrote nothing says what it compared and why.
 	if written == 0 && stale.Blocks == 0 && stale.Left == 0 {
 		_, pulls := serverBinding(proj)
@@ -569,6 +569,8 @@ type materializeReport struct {
 	// Left counts the stored drafts that were not written because the wording in
 	// the file was edited or approved.
 	Left int
+	// Asked counts the edits replaced with a draft that somebody asked for.
+	Asked int
 	// Unnamed names each source with a target nothing was written to
 	// (unsafeTargetWarning).
 	Unnamed []check.Warning
@@ -593,6 +595,7 @@ type materializeScope struct {
 
 func (s *materializeReport) add(file string, locale model.LocaleID, e editionWrite) {
 	s.Left += len(e.left)
+	s.Asked += e.asked
 	s.Blocks += e.stale.blocks
 	if e.stale.unstamped > 0 {
 		s.Unstamped = append(s.Unstamped, output.UnstampedDrafts{File: file, Locale: string(locale), Blocks: e.stale.unstamped})
@@ -609,7 +612,7 @@ func (s *materializeReport) add(file string, locale model.LocaleID, e editionWri
 // that the file now holds.
 func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, store blockstore.Store, root, recipe, ref string, source, locale model.LocaleID) (editionWrite, *workhome.Held, error) {
 	edition := model.EditionKey{Locale: locale}
-	recorded := func() (map[string]bool, error) {
+	recorded := func() (map[string]settledWording, error) {
 		return a.writtenOrApproved(ctx, root, recipe, ref, locale)
 	}
 	wroteAny := false

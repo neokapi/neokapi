@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -199,6 +201,9 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 	default:
 		return nil, fmt.Errorf("the run left block %s in %s without a new %s draft: the provider returned none (a draft that repeats a rejected one is not kept)", unit, document, loc)
 	}
+	if err := a.noteRequestedDraft(ctx, projectPath, document, unit, loc); err != nil {
+		return nil, err
+	}
 	return &RedraftResult{
 		Document: document,
 		Unit:     unit,
@@ -209,6 +214,63 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 		Engine:   drafted.Origin.Engine,
 		Flow:     redraftFlowName,
 	}, nil
+}
+
+// noteRequestedDraft marks the stored draft of a block with the translation it
+// was asked to replace (blockstore.TargetOverlay.Replaces), where the file still
+// has another one: a ship gate withholds the language, and `kapi merge` writes
+// the draft.
+func (a *App) noteRequestedDraft(ctx context.Context, projectPath, document, unit string, loc model.LocaleID) error {
+	root := filepath.Dir(projectPath)
+	db, err := a.openExistingProjectDB(ctx, root)
+	if err != nil || db == nil {
+		return err
+	}
+	svc, err := a.ChangeService(ctx, ChangeServiceOptions{Project: projectPath})
+	if err != nil {
+		return err
+	}
+	key := model.EditionKey{Locale: loc}
+	var stored, there string
+	if _, err := svc.ReadEach(ctx, change.ReadRequest{Doc: document, Blocks: []string{unit}, Editions: []model.EditionKey{key}}, func(b *model.Block, _ change.BlockRead) error {
+		if ed, ok := b.Edition(key); ok && model.RunsHaveContent(ed.Runs) {
+			stored = blockstore.StoreKey(blockstore.SourceNamespace(root, filepath.Join(root, filepath.FromSlash(document))), b.ID, b.SourceText())
+			there = model.EditionRevision(b, key)
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("read the %s translation of %s: %w", loc, document, err)
+	}
+	if stored == "" {
+		return nil
+	}
+	sess, err := db.BlocksAutocommit().Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer sess.Close()
+	o, err := sess.GetOverlay(blockstore.TargetOverlayKind(loc), stored)
+	if errors.Is(err, blockstore.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the new draft of %s: %w", unit, err)
+	}
+	var draft blockstore.TargetOverlay
+	if err := json.Unmarshal(o.Payload, &draft); err != nil {
+		return fmt.Errorf("read the new draft of %s: %w", unit, err)
+	}
+	if model.RunsRevision(key, draft.Runs) == there {
+		return nil
+	}
+	draft.Replaces = there
+	if o.Payload, err = json.Marshal(draft); err != nil {
+		return err
+	}
+	if err := sess.PutOverlay(o); err != nil {
+		return fmt.Errorf("store the new draft of %s: %w", unit, err)
+	}
+	return sess.Commit()
 }
 
 // resolveRedraft reads the document, unit and language a request names.
