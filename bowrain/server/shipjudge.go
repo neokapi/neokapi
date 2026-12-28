@@ -9,12 +9,14 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/core/model"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -37,12 +39,21 @@ const (
 // (applyShipStates), judging what changed since the last pass when that is
 // little enough to wait for. The rest it leaves to the background pass.
 func (s *Server) shipStats(ctx context.Context, proj *store.Project, stream, wsID string) (*store.TranslationDashboardStats, error) {
-	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, stream)
+	countCtx, span := shipSpan(ctx, "count texts")
+	stats, err := editorGetDashboardStats(countCtx, s.ContentStore, proj, stream)
+	if stats != nil {
+		span.SetAttr("texts", strconv.Itoa(stats.TotalBlocks))
+		span.SetAttr("files", strconv.Itoa(len(stats.ItemStats)))
+	}
+	span.End(err)
 	if err != nil {
 		return nil, err
 	}
 	locales := ratedLocales(stats)
-	gate, err := s.resolveTermGate(ctx, proj, stream, wsID, localeIDs(locales))
+	gateCtx, span := shipSpan(ctx, "read rules")
+	gate, err := s.resolveTermGate(gateCtx, proj, stream, wsID, localeIDs(locales))
+	span.SetAttr("languages", strconv.Itoa(len(locales)))
+	span.End(err)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +61,11 @@ func (s *Server) shipStats(ctx context.Context, proj *store.Project, stream, wsI
 	if s.shipJudge != nil {
 		budget = shipJudgeInline
 	}
-	pass, err := applyShipStates(ctx, s.ContentStore, proj.ID, stream, gate, stats, budget)
+	stateCtx, span := shipSpan(ctx, "derive states")
+	pass, err := applyShipStates(stateCtx, s.ContentStore, proj.ID, stream, gate, stats, budget)
+	span.SetAttr("judged", strconv.Itoa(pass.judged))
+	span.SetAttr("waiting", strconv.Itoa(pass.waiting))
+	span.End(err)
 	if err != nil {
 		return nil, err
 	}
@@ -62,6 +77,13 @@ func (s *Server) shipStats(ctx context.Context, proj *store.Project, stream, wsI
 		s.shipJudge.later(proj.ID, runStream(stream), shipJudgeAfterEdit)
 	}
 	return stats, nil
+}
+
+// shipSpan traces one step of reading a stream's coverage and ship states. A
+// trace leaves the workspace, so a span holds the step and counts, and no text,
+// name or id.
+func shipSpan(ctx context.Context, step string) (context.Context, coreobserve.Span) {
+	return coreobserve.Start(ctx, "ship.stats", "ship stats: "+step)
 }
 
 // shipPass says what deriving a stream's ship states did about the pairs that
@@ -102,29 +124,48 @@ func deriveShipGate(ctx context.Context, cs store.ContentStore, projectID, strea
 	}
 
 	q := shipGateQuery(projectID, stream, gate, locales)
-	rollup, err = vs.ShipGateRollup(ctx, q)
+	rollup, err = tracedRollup(ctx, vs, q)
 	if err != nil {
 		return rollup, judged, fmt.Errorf("roll up ship-gate verdicts: %w", err)
 	}
 	if waiting := rollup.Pending(); waiting == 0 || waiting > budget {
 		return rollup, judged, nil
 	}
+	if judged, err = judgeWaiting(ctx, cs, vs, q, gate); err != nil {
+		return rollup, judged, err
+	}
+	if rollup, err = tracedRollup(ctx, vs, q); err != nil {
+		return rollup, judged, fmt.Errorf("roll up ship-gate verdicts: %w", err)
+	}
+	return rollup, judged, nil
+}
+
+// judgeWaiting judges every pair that waits, a page at a time, and counts them.
+func judgeWaiting(ctx context.Context, cs store.ContentStore, vs store.ShipVerdictStore, q store.ShipGateQuery, gate *termGate) (judged int, err error) {
+	ctx, span := shipSpan(ctx, "judge")
+	defer func() {
+		span.SetAttr("judged", strconv.Itoa(judged))
+		span.End(err)
+	}()
 	var after store.ShipGateRef
 	for {
 		page, err := judgeShipGatePage(ctx, cs, vs, q, gate, after)
 		if err != nil {
-			return rollup, judged, err
+			return judged, err
 		}
 		if page.done {
-			break
+			return judged, nil
 		}
 		judged += page.stored
 		after = page.last
 	}
-	if rollup, err = vs.ShipGateRollup(ctx, q); err != nil {
-		return rollup, judged, fmt.Errorf("roll up ship-gate verdicts: %w", err)
-	}
-	return rollup, judged, nil
+}
+
+func tracedRollup(ctx context.Context, vs store.ShipVerdictStore, q store.ShipGateQuery) (store.ShipGateRollup, error) {
+	ctx, span := shipSpan(ctx, "tally verdicts")
+	rollup, err := vs.ShipGateRollup(ctx, q)
+	span.End(err)
+	return rollup, err
 }
 
 // shipGateQuery asks for the verdicts judged under gate, each collection's
