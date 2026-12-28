@@ -81,29 +81,29 @@ test.describe("the page", () => {
   });
 });
 
-test.describe("the prices", () => {
-  // A browser in English on a computer in Norway.
-  test.use({ locale: "en-GB", timezoneId: "Europe/Oslo" });
+// A browser in English, on computers in two countries.
+for (const { place, timezoneId, vat } of [
+  {
+    place: "Norway",
+    timezoneId: "Europe/Oslo",
+    vat: "without VAT, $25 with 25% VAT (Norway)",
+  },
+  { place: "New York", timezoneId: "America/New_York", vat: "plus VAT where it applies" },
+]) {
+  test.describe(`the price in ${place}`, () => {
+    test.use({ locale: "en-GB", timezoneId });
 
-  test("show a private person the price with the VAT of their country", async ({ page }) => {
-    await page.goto("/");
-    const pricing = page.locator("#pricing");
-    await expect(pricing).toContainText("$20");
-    await expect(pricing).toContainText("plus VAT where it applies");
-
-    await pricing.getByText("Private persons").click();
-    await expect(pricing.getByLabel("Country")).toHaveValue("NO");
-    await expect(pricing).toContainText("$25");
-    await expect(pricing).toContainText("with 25% VAT (Norway)");
-
-    await pricing.getByLabel("Country").selectOption({ label: "Germany" });
-    await expect(pricing).toContainText("$23.80");
-
-    await pricing.getByText("Companies").click();
-    await expect(pricing).toContainText("$20");
-    await expect(pricing.getByLabel("Country")).toHaveCount(0);
+    test("is the same for everybody, with a line about VAT", async ({ page }) => {
+      await page.goto("/");
+      const pricing = page.locator("#pricing");
+      await expect(pricing.getByText("$20", { exact: true })).toBeVisible();
+      await expect(pricing.getByText("per seat per month", { exact: true })).toBeVisible();
+      await expect(pricing.getByText(vat, { exact: true })).toBeVisible();
+      await expect(pricing.getByRole("radio")).toHaveCount(0);
+      await expect(pricing.getByRole("combobox")).toHaveCount(0);
+    });
   });
-});
+}
 
 test.describe("signup attribution", () => {
   test("carries inbound utm parameters across to the app", async ({ page }) => {
