@@ -5,6 +5,7 @@ import {
   AnalyticsEvents,
   Badge,
   Button,
+  ChangeButton,
   Card,
   ChevronDown,
   ErrorNotice,
@@ -29,6 +30,7 @@ import { projectsQueryOptions, workspacesQueryOptions } from "../queries";
 import { importPhaseFromStatus } from "./import-phase";
 import { FirstImportQuestion } from "./workspace/first-import";
 import { inProject } from "./project-scope";
+import { ReadOnlyStrip, ReadOnlyWorkspace } from "./read-only";
 import { coerceInstallationId } from "./installation-id";
 import { GITHUB_LINK_STATE_PREFIX, GitHubAccountLinkReturn } from "./github-account-link";
 import { LinesShape } from "@neokapi/ui-primitives";
@@ -125,7 +127,8 @@ function newProjectData(name: string): ProjectFormData {
   };
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+/** The page around its content, with the buttons off while `workspace` accepts no changes. */
+function Shell({ workspace, children }: { workspace?: Workspace; children: React.ReactNode }) {
   return (
     <PageContainer width="narrow" className="pt-12">
       <Card className="p-5 sm:p-8">
@@ -141,7 +144,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             </p>
           </div>
         </div>
-        {children}
+        <ReadOnlyWorkspace slug={workspace?.slug ?? ""}>{children}</ReadOnlyWorkspace>
       </Card>
     </PageContainer>
   );
@@ -561,14 +564,14 @@ function InstallationSetup() {
           ? ". Sign in with GitHub as an owner of the account it is installed on to connect it."
           : " to the Bowrain app's installations you administer on GitHub."}
       </p>
-      <Button
+      <ChangeButton
         className="mt-4"
         disabled={startSignIn.isPending}
         onClick={() => startSignIn.mutate()}
         data-testid="github-sign-in"
       >
         {startSignIn.isPending ? "Opening GitHub…" : "Sign in with GitHub"}
-      </Button>
+      </ChangeButton>
       {startSignIn.isError && (
         <ErrorNotice error={startSignIn.error} title="Could not open GitHub" variant="inline" />
       )}
@@ -589,15 +592,23 @@ function InstallationSetup() {
     </Card>
   );
 
+  const activeWorkspace = workspaces.data?.find((w) => w.slug === activeSlug);
+  const readOnly = activeWorkspace && (
+    <div className="mb-5 empty:hidden">
+      <ReadOnlyStrip workspace={activeWorkspace} />
+    </div>
+  );
+
   if (!installationId) {
     return (
-      <Shell>
+      <Shell workspace={activeWorkspace}>
         <WorkspaceSection
           workspaces={workspaces.data ?? []}
           activeSlug={activeSlug}
           onSelect={setWorkspaceSlug}
           disabled={false}
         />
+        {readOnly}
         {signIn.data && <SignInOutcome result={signIn.data} workspace={activeSlug} />}
         {signIn.isLoading ? <RowCardsShape rows={1} /> : signInCard}
       </Shell>
@@ -606,16 +617,16 @@ function InstallationSetup() {
 
   const projectList = projects.data?.map((p) => ({ id: p.id, name: p.name })) ?? [];
   const unboundCount = repos.data?.filter((r) => !r.connector_id).length ?? 0;
-  const activeWorkspace = workspaces.data?.find((w) => w.slug === activeSlug);
 
   return (
-    <Shell>
+    <Shell workspace={activeWorkspace}>
       <WorkspaceSection
         workspaces={workspaces.data ?? []}
         activeSlug={activeSlug}
         onSelect={setWorkspaceSlug}
         disabled={importingRepo !== null}
       />
+      {readOnly}
 
       {(repos.isLoading || signIn.isLoading) && <RowCardsShape />}
       {signIn.data && <SignInOutcome result={signIn.data} workspace={activeSlug} />}
@@ -943,14 +954,14 @@ function RepoRow({
           importPhase === "failed" ? (
             <div className="flex shrink-0 items-center gap-2">
               <Badge variant="destructive">import failed</Badge>
-              <Button
+              <ChangeButton
                 size="sm"
                 variant="outline"
                 onClick={() => retryFetch.mutate()}
                 data-testid={`retry-import-${repo.full_name}`}
               >
                 Retry import
-              </Button>
+              </ChangeButton>
             </div>
           ) : importPhase === "ready" ? (
             <div
@@ -1036,7 +1047,7 @@ function RepoRow({
                   data-testid={`new-project-name-${repo.full_name}`}
                   className="h-8 w-40"
                 />
-                <Button
+                <ChangeButton
                   size="sm"
                   aria-disabled={locked}
                   disabled={locked || !newName.trim() || createAndBind.isPending || bind.isPending}
@@ -1044,17 +1055,17 @@ function RepoRow({
                   data-testid={`create-and-connect-${repo.full_name}`}
                 >
                   {createAndBind.isPending ? "Creating…" : "Create & connect"}
-                </Button>
+                </ChangeButton>
               </>
             ) : (
-              <Button
+              <ChangeButton
                 size="sm"
                 aria-disabled={locked}
                 disabled={locked || !projectId || bind.isPending}
                 onClick={() => bind.mutate(projectId)}
               >
                 {bind.isPending ? "Connecting…" : "Connect"}
-              </Button>
+              </ChangeButton>
             )}
           </div>
         )}

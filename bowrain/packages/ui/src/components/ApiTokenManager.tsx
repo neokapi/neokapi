@@ -2,6 +2,7 @@ import {
   Alert,
   AlertDescription,
   Button,
+  ChangeButton,
   Card,
   Dialog,
   DialogContent,
@@ -288,14 +289,14 @@ export function ApiTokenManager({ workspace }: ApiTokenManagerProps) {
         icon={<KeyRound size={14} />}
         data-testid="api-token-manager"
         action={
-          <Button
+          <ChangeButton
             variant="outline"
             size="sm"
             onClick={() => setShowDialog(true)}
             data-testid="token-open-dialog-btn"
           >
             Create token
-          </Button>
+          </ChangeButton>
         }
       >
         {error && (

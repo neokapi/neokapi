@@ -24,8 +24,6 @@ import {
   CardHeader,
   CardTitle,
   useApi,
-  ReadOnlyNotice,
-  useWorkspacePermissions,
   type User,
   type Place,
   type Workspace,
@@ -42,6 +40,7 @@ import { queueTotal } from "@neokapi/project-screens";
 import { useUIStore } from "../stores/ui-store";
 import { pageFromPath, pageTarget } from "./places";
 import { allProjects, inProject, usePickedSearch, useProjectScope } from "./project-scope";
+import { ReadOnlyStrip, ReadOnlyWorkspace } from "./read-only";
 import {
   currentUserQueryOptions,
   projectQueryOptions,
@@ -94,24 +93,6 @@ function ConnectedTopBar({
       onSettings={onSettings}
       connectionState={connectivity.state}
       onRetryConnection={connectivity.retry}
-    />
-  );
-}
-
-/** Why the workspace accepts no changes, above each page, until the owner subscribes. */
-function ReadOnlyStrip({ workspace }: { workspace: Workspace }) {
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const { data } = useWorkspacePermissions();
-  if (!data?.read_only) return null;
-  const billing = `/${workspace.slug}/settings/billing`;
-  const subscribe = () =>
-    void navigate({ to: "/$workspace/settings/billing", params: { workspace: workspace.slug } });
-  return (
-    <ReadOnlyNotice
-      reason={data.read_only.reason}
-      owner={workspace.role === "owner"}
-      onSubscribe={pathname === billing ? undefined : subscribe}
     />
   );
 }
@@ -374,61 +355,63 @@ export function WorkspaceLayout() {
         initialWorkspace={activeWorkspace}
         initialWorkspaces={workspaces}
       >
-        <StreamActionsProvider>
-          <AppShell
-            workspaces={workspaces}
-            activeWorkspace={activeWorkspace}
-            onSelectWorkspace={handleSelectWorkspace}
-            onCreateWorkspace={serverMode === "server" ? () => setShowCreateWs(true) : undefined}
-            place={place}
-            tab={tab}
-            onOpen={openPage}
-            counts={{ review: queueTotal(reviewCounts) }}
-            projectName={projectId ? (project?.name ?? projectId) : undefined}
-            breadcrumbs={breadcrumbs}
-            pickerSlot={
-              <>
-                <ProjectPicker projects={projects} projectId={projectId} onPick={pickProject} />
-                {project && (
-                  <PickedStream
-                    project={project}
-                    stream={stream}
-                    onStreamChange={handleStreamChange}
-                  />
-                )}
-              </>
-            }
-            headerSlot={
-              <ConnectedTopBar
-                user={user}
-                onSignOut={serverMode === "server" ? requestSignOut : undefined}
-                onSettings={
-                  serverMode === "server"
-                    ? () =>
-                        void navigate({
-                          to: "/$workspace/user-settings",
-                          params: { workspace: ws },
-                        })
-                    : undefined
-                }
-                workspaceSlug={ws}
-              />
-            }
-            noticeSlot={
-              serverMode === "server" && (
+        <ReadOnlyWorkspace slug={serverMode === "server" ? ws : ""}>
+          <StreamActionsProvider>
+            <AppShell
+              workspaces={workspaces}
+              activeWorkspace={activeWorkspace}
+              onSelectWorkspace={handleSelectWorkspace}
+              onCreateWorkspace={serverMode === "server" ? () => setShowCreateWs(true) : undefined}
+              place={place}
+              tab={tab}
+              onOpen={openPage}
+              counts={{ review: queueTotal(reviewCounts) }}
+              projectName={projectId ? (project?.name ?? projectId) : undefined}
+              breadcrumbs={breadcrumbs}
+              pickerSlot={
                 <>
-                  <ReadOnlyStrip workspace={activeWorkspace} />
-                  <UsageDataPrompt />
+                  <ProjectPicker projects={projects} projectId={projectId} onPick={pickProject} />
+                  {project && (
+                    <PickedStream
+                      project={project}
+                      stream={stream}
+                      onStreamChange={handleStreamChange}
+                    />
+                  )}
                 </>
-              )
-            }
-            contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}
-          >
-            <StreamProvider initialStream={stream} onStreamChange={handleStreamChange}>
-              <Outlet />
-            </StreamProvider>
-          </AppShell>
-        </StreamActionsProvider>
+              }
+              headerSlot={
+                <ConnectedTopBar
+                  user={user}
+                  onSignOut={serverMode === "server" ? requestSignOut : undefined}
+                  onSettings={
+                    serverMode === "server"
+                      ? () =>
+                          void navigate({
+                            to: "/$workspace/user-settings",
+                            params: { workspace: ws },
+                          })
+                      : undefined
+                  }
+                  workspaceSlug={ws}
+                />
+              }
+              noticeSlot={
+                serverMode === "server" && (
+                  <>
+                    <ReadOnlyStrip workspace={activeWorkspace} />
+                    <UsageDataPrompt />
+                  </>
+                )
+              }
+              contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}
+            >
+              <StreamProvider initialStream={stream} onStreamChange={handleStreamChange}>
+                <Outlet />
+              </StreamProvider>
+            </AppShell>
+          </StreamActionsProvider>
+        </ReadOnlyWorkspace>
 
         {signOutDialog}
         <CreateWorkspaceDialog

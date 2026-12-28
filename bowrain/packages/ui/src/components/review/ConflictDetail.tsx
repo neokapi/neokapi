@@ -152,6 +152,7 @@ export function ConflictDetail({
           id: "review-edit",
           label: t("Write another"),
           role: "other",
+          startsChange: true,
           shortcut: "e",
           onAct: () => {
             setTyped(flattenRuns(conflict.server_runs));

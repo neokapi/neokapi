@@ -6,6 +6,7 @@ import {
   useProviderApi,
   Badge,
   Button,
+  ChangeButton,
   Card,
   CardContent,
   ConfirmDialog,
@@ -179,9 +180,9 @@ export function AIProviders() {
         "Flows can use these providers. Automatic translation runs on the one saved last and uses no credits. A saved API key is never shown again.",
       )}
       action={
-        <Button variant="outline" size="sm" onClick={openAdd}>
+        <ChangeButton variant="outline" size="sm" onClick={openAdd}>
           Add provider
-        </Button>
+        </ChangeButton>
       }
     >
       <Card>

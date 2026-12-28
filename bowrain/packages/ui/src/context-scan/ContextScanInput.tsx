@@ -1,4 +1,4 @@
-import { Button, Card, Input, Label, Textarea } from "@neokapi/ui-primitives";
+import { Button, ChangeButton, Card, Input, Label, Textarea } from "@neokapi/ui-primitives";
 import { useCallback, useRef, useState } from "react";
 import type { ContextScanRequest, SkippedFile } from "../types/api";
 import { useApi } from "../context/ApiContext";
@@ -392,7 +392,7 @@ export function ContextScanInput({ onStarted, initialRequest }: ContextScanInput
               ? "The scan drafts a voice profile and candidate terms. Nothing is saved until you approve."
               : "Add at least one source to start."}
         </p>
-        <Button
+        <ChangeButton
           data-testid="context-scan-start"
           onClick={handleStart}
           disabled={!hasSource || phase !== "idle"}
@@ -410,7 +410,7 @@ export function ContextScanInput({ onStarted, initialRequest }: ContextScanInput
           ) : (
             "Scan my brand"
           )}
-        </Button>
+        </ChangeButton>
       </div>
     </div>
   );

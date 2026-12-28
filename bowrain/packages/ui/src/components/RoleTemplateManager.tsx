@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  ChangeButton,
   Card,
   Dialog,
   DialogContent,
@@ -151,10 +152,10 @@ export function RoleTemplateManager({ title, workspace }: RoleTemplateManagerPro
       <PageHeader
         title={title}
         actions={
-          <Button size="sm" onClick={handleCreate} data-testid="role-create-btn">
+          <ChangeButton size="sm" onClick={handleCreate} data-testid="role-create-btn">
             <Plus className="h-3.5 w-3.5 mr-1" />
             Create role
-          </Button>
+          </ChangeButton>
         }
       />
       <Card className="p-4" data-testid="role-template-manager">

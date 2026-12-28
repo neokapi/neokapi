@@ -12,7 +12,15 @@ import {
   type KeyboardEvent as FieldKeyEvent,
   type ReactNode,
 } from "react";
-import { Button, ListDetailToolbar, Popover, PopoverTrigger, cn } from "@neokapi/ui-primitives";
+import {
+  Button,
+  ChangeButton,
+  ListDetailToolbar,
+  Popover,
+  PopoverTrigger,
+  cn,
+  useChangesOff,
+} from "@neokapi/ui-primitives";
 import { AskWhy, type Why } from "./AskWhy";
 
 /** One act of a decision. */
@@ -28,6 +36,8 @@ export interface DecisionAction {
    * answers that are as good as each other. other decides nothing.
    */
   role: "confirm" | "refuse" | "choice" | "other";
+  /** An other act that starts a change. It is off where changes are off, as every decision is. */
+  startsChange?: boolean;
   /** What the act does, under its button, where a person has to know it first. */
   effect?: string;
   disabled?: boolean;
@@ -126,18 +136,24 @@ export interface DecisionActsProps extends Pick<
   size?: "sm" | "xs";
 }
 
+/** Whether an act changes something: every decision does. */
+const changes = (a: Pick<DecisionAction, "role" | "startsChange">): boolean =>
+  a.role !== "other" || !!a.startsChange;
+
 /**
  * The acts open on an item, each on its button and its key. The act that
  * confirms comes last.
  */
 export function DecisionActs({
-  actions = [],
+  actions: given = [],
   busy = false,
   keyboard = true,
   size = "sm",
   "data-slot": slot = "decision-actions",
   className,
 }: DecisionActsProps) {
+  const off = useChangesOff() !== undefined;
+  const actions = given.map((a) => (off && changes(a) ? { ...a, disabled: true } : a));
   // The act whose question is open.
   const [asking, setAsking] = useState<string>();
   useDecisionKeys(
@@ -196,6 +212,7 @@ function DecisionButton({
   id,
   label,
   role,
+  startsChange,
   effect,
   shortcut,
   disabled,
@@ -215,8 +232,9 @@ function DecisionButton({
   className?: string;
 }) {
   const says = useId();
+  const ActButton = changes({ role, startsChange }) ? ChangeButton : Button;
   const act = (
-    <Button
+    <ActButton
       size={size}
       variant={VARIANT[role]}
       data-slot={id}
@@ -231,7 +249,7 @@ function DecisionButton({
     >
       {label}
       {shortcut && <Shortcut k={shortcut} />}
-    </Button>
+    </ActButton>
   );
   const button = asksWhy ? (
     <Popover open={asking} onOpenChange={onAsking}>

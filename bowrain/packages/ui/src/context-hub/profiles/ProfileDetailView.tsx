@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { Badge, Button, Card, Skeleton, cn } from "@neokapi/ui-primitives";
+import { Badge, Button, ChangeButton, Card, Skeleton, cn } from "@neokapi/ui-primitives";
 import { ContextHub } from "../shell/ContextHub";
 import { EmptyState, formatRelative } from "../shell/atoms";
 import { CoordinateReadout } from "./Coordinates";
@@ -240,9 +240,9 @@ export function ProfileDetailView({
                 rather than split across points it never distinguished.
               </p>
               {onScanVoice && (
-                <Button variant="outline" size="sm" onClick={onScanVoice}>
+                <ChangeButton variant="outline" size="sm" onClick={onScanVoice}>
                   <Sparkles className="mr-1.5 size-3.5" /> Scan your brand
-                </Button>
+                </ChangeButton>
               )}
             </div>
           </Section>

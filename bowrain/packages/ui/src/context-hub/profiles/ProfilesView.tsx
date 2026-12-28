@@ -1,4 +1,4 @@
-import { Button } from "@neokapi/ui-primitives";
+import { ChangeButton } from "@neokapi/ui-primitives";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import { ContextHub } from "../shell/ContextHub";
 import { EmptyState } from "../shell/atoms";
@@ -61,9 +61,9 @@ export function ProfilesView({ onOpenProfile, onScanVoice, serverUrl }: Profiles
       width="wide"
       actions={
         onScanVoice && (
-          <Button variant="outline" size="sm" onClick={onScanVoice}>
+          <ChangeButton variant="outline" size="sm" onClick={onScanVoice}>
             <Sparkles className="mr-1.5 size-3.5" /> Scan your brand
-          </Button>
+          </ChangeButton>
         )
       }
     >

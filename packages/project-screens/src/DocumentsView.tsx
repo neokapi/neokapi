@@ -13,6 +13,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import {
   ALL_LANGUAGES,
   Button,
+  ChangeButton,
   EmptyState,
   ErrorNotice,
   FindField,
@@ -30,6 +31,7 @@ import {
   cn,
   formatLocale,
   uiLocaleTag,
+  useChangesOff,
   SubtitleShape,
 } from "@neokapi/ui-primitives";
 import { StandingToggles } from "@neokapi/ui-primitives/passage";
@@ -155,7 +157,8 @@ export function DocumentsView({
   notice,
   className,
 }: DocumentsViewProps) {
-  const drop = useDrop(onUpload);
+  const off = useChangesOff();
+  const drop = useDrop(off === undefined ? onUpload : undefined);
   // The only language of a project is no choice, and narrows nothing.
   const choice = languages.length > 1;
   const filtered = narrowed || !!(filter.text || filter.standing || (choice && filter.locale));
@@ -556,7 +559,7 @@ function UploadButton({
           if (files.length > 0) onFiles(files);
         }}
       />
-      <Button
+      <ChangeButton
         size="sm"
         variant={variant}
         disabled={busy}
@@ -566,7 +569,7 @@ function UploadButton({
       >
         <Upload aria-hidden />
         {children}
-      </Button>
+      </ChangeButton>
     </>
   );
 }

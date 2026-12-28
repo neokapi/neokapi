@@ -3,6 +3,7 @@
   "components": {
     "Badge": "span",
     "Button": "button",
+    "ChangeButton": "button",
     "ConfirmDeleteButton": "button",
 
     "Card": "div",
@@ -52,6 +53,7 @@
     "SelectGroup": "optgroup",
 
     "DropdownMenuItem": "button",
+    "ChangeMenuItem": "button",
     "DropdownMenuLabel": "label",
     "DropdownMenuCheckboxItem": "button",
     "DropdownMenuRadioItem": "button",

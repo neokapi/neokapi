@@ -1,4 +1,4 @@
-import { Card } from "@neokapi/ui-primitives";
+import { Card, useChangesOff } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback } from "react";
 import { Globe, Plus, X } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -47,6 +47,7 @@ export function WorkspaceLanguageSettings({ workspace, onUpdate }: WorkspaceLang
     workspace.languages && workspace.languages.length > 0 ? workspace.languages : DEFAULT_LANGUAGES,
   );
   const [adding, setAdding] = useState(false);
+  const off = useChangesOff();
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -112,7 +113,8 @@ export function WorkspaceLanguageSettings({ workspace, onUpdate }: WorkspaceLang
             <span className="text-muted-foreground text-[11px]">{lang}</span>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || off !== undefined}
+              title={off}
               onClick={() => handleRemove(lang)}
               className="ml-0.5 rounded-full p-0.5 hover:bg-muted-foreground/20 transition-colors disabled:opacity-50 bg-transparent border-none cursor-pointer"
               aria-label={`Remove ${lang}`}
@@ -129,7 +131,8 @@ export function WorkspaceLanguageSettings({ workspace, onUpdate }: WorkspaceLang
         ) : (
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || off !== undefined}
+            title={off}
             onClick={() => setAdding(true)}
             className="inline-flex items-center gap-1 rounded-full border border-dashed border-muted-foreground/40 px-3 py-1 text-sm text-muted-foreground hover:border-foreground hover:text-foreground transition-colors disabled:opacity-50 bg-transparent cursor-pointer"
           >
