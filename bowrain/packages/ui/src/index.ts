@@ -557,7 +557,7 @@ export type {
 
 // Hooks
 export { useProjectApi, useProjects } from "./hooks/useProjectApi";
-export { useCallerPermissions } from "./hooks/useCallerPermissions";
+export { useCallerPermissions, useCallerPermissionsIn } from "./hooks/useCallerPermissions";
 export { useWorkspacePermissions } from "./hooks/useWorkspacePermissions";
 export { useEditorApi } from "./hooks/useEditorApi";
 export { useProviderConfigs, useProviderApi } from "./hooks/useProviderApi";
@@ -692,6 +692,8 @@ export type {
   ConvergenceRun,
   ConvergenceStream,
   StoppedDrafting,
+  FirstImport,
+  FirstImportStarted,
   ConvergenceStreamState,
   ConvergenceRunState,
   ConvergenceLocaleStanding,

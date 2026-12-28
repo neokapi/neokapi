@@ -30,7 +30,9 @@ import (
 // from the same persisted, tenant-supplied config the server does, so a
 // registry that knew the local-filesystem connectors would reopen there
 // exactly what RegisterServer closes on the server.
-func newIngestFetcher(cs store.ContentStore, configs *bstore.ConnectorConfigStore, installs *bstore.ForgeInstallationStore) *workerConnectorFetcher {
+//
+// work records the files of a first import, which wait for a person.
+func newIngestFetcher(cs store.ContentStore, configs *bstore.ConnectorConfigStore, installs *bstore.ForgeInstallationStore, work jobs.FirstImportStore) *workerConnectorFetcher {
 	formatReg := registry.NewFormatRegistry()
 	formats.RegisterAll(formatReg)
 	connReg := platconn.NewRegistry()
@@ -66,10 +68,9 @@ func newIngestFetcher(cs store.ContentStore, configs *bstore.ConnectorConfigStor
 		}
 	}
 
-	return &workerConnectorFetcher{
-		svc:     service.NewConnectorService(cs, connReg),
-		configs: configs,
-	}
+	svc := service.NewConnectorService(cs, connReg)
+	svc.SetStoring(jobs.HoldFirstImport(configs, work))
+	return &workerConnectorFetcher{svc: svc, configs: configs}
 }
 
 // workerConnectorFetcher satisfies jobs.ConnectorFetcher: it instantiates the

@@ -116,7 +116,7 @@ count.
 
 | Uses credits | When it starts |
 | --- | --- |
-| Drafting translations in a run | By itself after a push, an uploaded file or new content from a connected site, unless the project [waits](/server/staying-up-to-date#draft-at-once-or-wait). Also when somebody starts a run |
+| Drafting translations in a run | By itself after a push, an uploaded file or new content from a connected site, unless the project [waits](/server/staying-up-to-date#draft-at-once-or-wait). The [first import](/server/connectors/github#first-import) of a repository always waits until somebody starts it. Also when somebody starts a run |
 | Reading new content for terms, and proposing them in your languages | By itself, after a push or when a language is added. Also when somebody starts it. The first import of a repository, and a sync that changes many files, [wait until somebody starts it](/server/connectors/github#names-and-terms) |
 | A [context scan](/server/context-scan#credits-and-quota) | When somebody starts one. A scan for terms also starts by itself after a push, for a new project or when its content has grown |
 | **Suggest a rewrite** in the [phone app](/server/review-on-your-phone#fix-a-translation) | When somebody taps it |

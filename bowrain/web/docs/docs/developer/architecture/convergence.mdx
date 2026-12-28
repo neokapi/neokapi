@@ -47,14 +47,16 @@ next pass.
 
 Before a job is queued, gates check that it can succeed: the workspace has
 credits and is under its AI limit, the AI service is up, the source is
-settled, and a preview has drafting on. A gate that isn't met moves the rows to
+settled, a preview has drafting on, and a person started the translation of a
+[first import](/developer/architecture/connectors#where-connectors-run). A gate that isn't met moves the rows to
 **held** with its reason and starts nothing. Each reason has one releaser:
 
 - a change to the workspace's credits, or a recheck every minute, for credits
   and the monthly limit;
 - the outage monitor, for the AI service;
 - a source review, for unsettled source;
-- turning drafting on, for a preview.
+- turning drafting on, for a preview;
+- the person who starts it, for a first import.
 
 A release returns the rows to the set and opens a run in one transaction.
 If the stream already has a run, the release joins it. Work released after

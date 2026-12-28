@@ -21,7 +21,7 @@ the project, open **General** in **Settings**, and set **When new content arrive
 
 | Setting | What happens |
 | --- | --- |
-| **Draft translations at once** (the default) | Each upload, push or fetch starts a run |
+| **Draft translations at once** (the default) | Each upload, push or fetch starts a run. The [first import](/server/connectors/github#first-import) of a repository waits for you |
 | **Wait until somebody starts a run** | The content is stored and nothing is spent. The next run picks up everything since the last one |
 
 In a project with a `kapi.yaml` the setting is `server.converge`, `on-push` or `manual`.
@@ -32,7 +32,7 @@ If you change it in the app, the next `kapi pull` writes it into the file.
 | Where your content is | What starts a run |
 | --- | --- |
 | Uploaded files | Adding a file |
-| A [connected repository](/server/connectors/github) | A push to its branch. The results come as a pull request |
+| A [connected repository](/server/connectors/github) | A push to its branch. The results come as a pull request. The [first import](/server/connectors/github#first-import) waits until somebody selects **Translate now** |
 | A website or a design file | **Fetch now** on the connector |
 | A checkout with kapi | `kapi push`, or [`kapi up`](/connect/commands#up), which also pulls the results |
 | Any of them | [**Run now**](/server/runs#run-now) on the project's **Home** |

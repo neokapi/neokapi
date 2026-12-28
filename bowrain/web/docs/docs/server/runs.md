@@ -37,12 +37,13 @@ reason ends.
 
 | Reason | What to do |
 | --- | --- |
-| **No AI credits left** | The owner selects **Buy credits**. See [Billing and credits](/server/billing-and-credits) |
+| **No AI credits left** | The owner selects **Buy credits**, or an owner or admin adds your workspace's own key under **AI settings**. See [Billing and credits](/server/billing-and-credits) |
 | **The monthly AI limit is reached** | Wait for the first of the month. Whoever runs the Bowrain server can raise the limit |
 | **The AI provider rejects the key** | An owner or admin corrects your workspace's key under **AI settings** |
 | **The AI provider's quota is used up** | An owner or admin raises it at your AI provider |
 | **The AI service is not available** | Nothing. Bowrain keeps trying |
 | **Drafting waits for the source text** | Correct or approve the original. **Needs you** lists the documents. [Why](/server/review-rules#source-review-the-first-worklist) |
+| **First import not translated** | Press **Translate now**. You see the number of files and the credits first. [Why](/server/connectors/github#first-import) |
 | **Drafting is off for this stream** | The stream belongs to a [pull request](/server/pull-request-previews) without drafts. Turn drafting on there, or wait until it is merged |
 
 If **Languages** still shows texts to draft after you added credits, click **Run now**.
@@ -97,6 +98,7 @@ stream main held (needs_credits) · 120 held · 2 need a person · 14 owed
 | `provider_quota` | The AI provider's quota is used up |
 | `ai_unavailable` | The AI service is not available |
 | `source_not_ready` | Drafting waits for the source text |
+| `first_import` | First import not translated |
 
 *Held* texts wait for the reason to end. *Owed* texts have not been drafted yet.
 

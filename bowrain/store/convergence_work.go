@@ -62,6 +62,10 @@ const MaxDraftAttempts = 3
 // writes the mark as read: it opens no view of its own, and the stream's next
 // view derives it. Decisions are the ids of the decisions that ask for a check
 // mark, comma-separated (Decision.ID).
+//
+// A file of a first import (FirstImportHold) stays held through a mark. Only a
+// mark for a change to the source of that file releases it, and only in a
+// project that converges on push: elsewhere a person starts the next run.
 type WorkMark struct {
 	Item      string
 	Locale    string
@@ -96,13 +100,14 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 				`UPDATE convergence_work
 				 SET source_generation = source_generation + 1, attempts = 0, state = $5, hold_reason = '', updated_at = $6
 				 WHERE project_id = $1 AND stream = $2
-				   AND ($3 = '' OR item = $3) AND ($4 = '' OR locale = $4)`,
-				projectID, stream, m.Item, m.Locale, WorkNeedsWork, now); err != nil {
+				   AND ($3 = '' OR item = $3) AND ($4 = '' OR locale = $4)
+				   AND NOT (state = $7 AND hold_reason = $8 AND ($3 = '' OR `+manualProject+`))`,
+				projectID, stream, m.Item, m.Locale, WorkNeedsWork, now, WorkHeld, FirstImportHold); err != nil {
 				return fmt.Errorf("mark work: reset draft attempts: %w", err)
 			}
 		}
-		decisions, ids := withDecisions(m.Decisions, 11)
-		args := append([]any{projectID, stream, m.Item, m.Locale, kind, now, WorkHeld, WorkNeedsWork, m.Read, strings.Join(ids, ",")}, asArgs(ids)...)
+		decisions, ids := withDecisions(m.Decisions, 12)
+		args := append([]any{projectID, stream, m.Item, m.Locale, kind, now, WorkHeld, WorkNeedsWork, m.Read, strings.Join(ids, ","), FirstImportHold}, asArgs(ids)...)
 		//nolint:gosec // decisions is fixed literals and $N tokens; every value binds through args
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO convergence_work (project_id, stream, item, locale, kind, generation, read_generation, marked_at, updated_at, decisions)
@@ -112,8 +117,8 @@ func (s *ConvergenceRunStore) MarkWork(ctx context.Context, projectID, stream st
 				read_generation = CASE WHEN $9 AND convergence_work.read_generation = convergence_work.generation
 					THEN convergence_work.generation + 1 ELSE convergence_work.read_generation END,
 				kind = CASE WHEN convergence_work.kind = 'draft' THEN 'draft' ELSE excluded.kind END,
-				state = CASE WHEN convergence_work.state = $7 THEN $8 ELSE convergence_work.state END,
-				hold_reason = '',
+				state = CASE WHEN convergence_work.state = $7 AND convergence_work.hold_reason <> $11 THEN $8 ELSE convergence_work.state END,
+				hold_reason = CASE WHEN convergence_work.state = $7 AND convergence_work.hold_reason = $11 THEN $11 ELSE '' END,
 				marked_at = excluded.marked_at,
 				updated_at = excluded.updated_at,
 				decisions = `+decisions, args...); err != nil {

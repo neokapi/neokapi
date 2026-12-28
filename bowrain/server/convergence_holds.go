@@ -17,7 +17,8 @@ import (
 // drafted with that reason, queues nothing, and parks. An item whose source is
 // all below the translate_after level is held with source_not_ready. A held
 // row starts no run, and a view of some items that ends while its stream
-// holds work parks with the hold's reason.
+// holds work parks with the hold's reason. The files of a first import are held
+// with first_import when they arrive (convergence_first_import.go).
 
 // Releases. A release moves a stream's held rows back to needs_work and starts the
 // stream's run:
@@ -33,11 +34,15 @@ import (
 //     the project's source_not_ready work (releaseSourceHolds).
 //   - A change to a workspace's AI provider configuration releases its
 //     provider_quota and needs_ai_key work (releaseProviderHolds).
+//   - A person who starts a run releases the first_import work of the stream
+//     (startByPerson, releaseFirstImport).
 
 // Marks. A mark on a held row (a push, a new language, a source text edited or
 // approved here, a changed term or voice) returns it to needs_work too: the run it
 // starts asks the gate again. A changed term marks every item with a source that
 // fails, because the term that held it may be gone and names no text any more.
+// Of these, a first_import row takes only a mark for a changed source of its own
+// file (store.MarkWork).
 
 // triggerHoldReleased is the trigger of a run started by a release.
 const triggerHoldReleased = "hold_released"
@@ -84,7 +89,7 @@ func (o *convergenceOrchestrator) streamHoldReason(ctx context.Context, projectI
 // carries for the hold's reason, the one the run that held the work carried.
 // A reason with no sentence of its own gives none.
 func holdMessage(reason string) string {
-	for _, stop := range []*stallError{errStallNeedsCredits, errStallQuotaExceeded, errStallReadOnly, errStallDraftingOff, errStallProviderQuota, errStallNeedsAIKey, outageHold("")} {
+	for _, stop := range []*stallError{errStallNeedsCredits, errStallQuotaExceeded, errStallReadOnly, errStallDraftingOff, errStallProviderQuota, errStallNeedsAIKey, errStallFirstImport, outageHold("")} {
 		if stop.reason == reason {
 			return stop.message
 		}

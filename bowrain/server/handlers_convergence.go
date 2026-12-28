@@ -156,7 +156,7 @@ func (s *Server) HandleStartConvergenceRun(c *echo.Context) error {
 	if err != nil {
 		return runRedraftErr(c, err)
 	}
-	run, created, err := s.convergence.StartRun(c.Request().Context(), c.Param("id"), req.Stream, trigger, req.Locales)
+	run, created, err := s.convergence.startByPerson(c.Request().Context(), c.Param("id"), req.Stream, trigger, req.Locales)
 	if err != nil {
 		return serverErr(c, err)
 	}
