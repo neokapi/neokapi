@@ -436,3 +436,43 @@ func TestUp_ReportsAnEditThatADraftReplaced(t *testing.T) {
 		})
 	}
 }
+
+// Two files can have the same original with a different edit in each, and the
+// content memory has one answer for it. A run that writes both files again
+// leaves each edit in its own file.
+func TestUp_LeavesTheEditOfEachFile(t *testing.T) {
+	a, cmd, recipe, dir := newLoopProject(t, map[string]string{
+		"menu.json":  `{"fleet":"Fleet","save":"Save"}`,
+		"title.json": `{"fleet":"Fleet","save":"Save"}`,
+	})
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	proj.Defaults.TargetLanguages = []model.LocaleID{"nb"}
+	proj.Flows["translate"].Steps[1].Config["skip_matched"] = true
+	require.NoError(t, project.Save(recipe, proj))
+	converge(t, a, cmd, recipe)
+
+	edits := map[string]string{"menu.json": "Hele flåten", "title.json": "Flåten vår"}
+	for name, text := range edits {
+		target := filepath.Join(dir, "out", "nb", name)
+		data, err := os.ReadFile(target)
+		require.NoError(t, err)
+		var texts map[string]string
+		require.NoError(t, json.Unmarshal(data, &texts))
+		texts["fleet"] = text
+		data, err = json.Marshal(texts)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(target, data, 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "src", name), []byte(`{"fleet":"Fleet","save":"Save the plan"}`), 0o644))
+	}
+	for range 2 {
+		out := converge(t, a, cmd, recipe)
+		assert.Zero(t, out.ReplacedEdits)
+		for name, text := range edits {
+			data, err := os.ReadFile(filepath.Join(dir, "out", "nb", name))
+			require.NoError(t, err)
+			assert.Contains(t, string(data), text, name)
+			assert.Contains(t, string(data), "plan", "%s has a draft of the changed text", name)
+		}
+	}
+}

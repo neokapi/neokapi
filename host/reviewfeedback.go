@@ -371,9 +371,9 @@ func (a *App) applyReviewFeedback(toolName string, config map[string]any, cmd Co
 	grant := a.flowReviewFeedback
 	grant.Redraft = a.flowRedraft
 	if toolName != "recycle" {
-		grant.Approved = nil
+		grant.Approved, grant.Edited = nil, nil
 	}
-	if (len(grant.Units) == 0 && len(grant.Approved) == 0 && grant.Redraft == "") || !reviewFeedbackTools[toolName] {
+	if (len(grant.Units) == 0 && len(grant.Approved) == 0 && len(grant.Edited) == 0 && grant.Redraft == "") || !reviewFeedbackTools[toolName] {
 		return config, nil
 	}
 	out := make(map[string]any, len(config)+1)
