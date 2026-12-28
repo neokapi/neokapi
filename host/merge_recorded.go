@@ -80,6 +80,11 @@ func (d *reviewedDocument) writtenOrApproved(b *model.Block) (settledWording, bo
 // the translation beside that original. Where the original changed as well,
 // nothing on record shows which of the two came first, and the wording does not
 // count. The same holds after a decision on this wording for another original.
+//
+// A file can have a copy of the original where a translation is missing. Once a
+// change translated the copy, `git checkout` or another checkout of the project
+// can bring it back. The translation is then missing again, and nobody edited
+// the text.
 func (d *reviewedDocument) edited(b *model.Block) bool {
 	read := d.reading(b)
 	row, ok := d.write(b)
@@ -95,17 +100,23 @@ func (d *reviewedDocument) edited(b *model.Block) bool {
 	}
 
 	own, edition := blockKey(b), localeEdition(d.locale)
+	changes := d.index.loop.touching(d.scope, edition, read.Revision)
+	ofText := func(r history.Row) bool { return r.Block == row.Block || r.Block == own }
+	// The changes are oldest first.
+	translated := slices.IndexFunc(changes, func(r history.Row) bool {
+		return ofText(r) && r.Before == read.Revision && r.After != read.Revision &&
+			r.ContentHash == state.SourceHash(b.TargetText(model.LocaleID(d.locale)))
+	})
 	// Somebody put the wording there outside kapi, after the latest change.
 	last, found := d.index.loop.last(d.scope, own, edition)
-	outside := found && last.After != read.Revision && after(last)
+	outside := found && last.After != read.Revision && after(last) && translated < 0
 	// A later write can leave the same wording, as a merge does that delivers
 	// an edit made in the workspace. It can also be of another text with the same
 	// original, where a run copied the edit, so the changes on record for this
 	// text count as well.
 	recorded := false
-	changes := d.index.loop.touching(d.scope, edition, read.Revision)
-	for _, r := range changes {
-		if r.After != read.Revision || (r.Block != row.Block && r.Block != own) {
+	for i, r := range changes {
+		if r.After != read.Revision || !ofText(r) {
 			continue
 		}
 		recorded = true
@@ -114,6 +125,9 @@ func (d *reviewedDocument) edited(b *model.Block) bool {
 		}
 		if outside || (r.Basis != "" && read.HoldsBasis(r.Basis)) {
 			return true
+		}
+		if translated >= 0 && translated < i {
+			continue
 		}
 		if before, ok := d.replacedBy(r); ok && r.Basis == "" && hadOriginal(r, read) && after(before) {
 			return true

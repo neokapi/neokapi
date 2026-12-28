@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { browserZone, countries, formatDollars, guessCountry, VAT_RATES, withVat } from "./vat";
+import { browserZone, countryName, formatDollars, guessCountry, VAT_RATES, withVat } from "./vat";
 
 describe("the price with VAT", () => {
   it.each([
@@ -40,11 +40,9 @@ describe("the country", () => {
     expect([...found].sort()).toEqual(Object.keys(VAT_RATES).sort());
   });
 
-  it("has a name for every rate, in the order of the names", () => {
-    const list = countries("en");
-    expect(list).toHaveLength(Object.keys(VAT_RATES).length);
-    expect(list[0].name).toBe("Austria");
-    expect(list.find(({ code }) => code === "GB")?.name).toBe("United Kingdom");
-    expect(list.every(({ code, name }) => name !== code)).toBe(true);
+  it("has a name for every rate", () => {
+    expect(countryName("GB", "en")).toBe("United Kingdom");
+    expect(countryName("NO", "nb")).toBe("Norge");
+    for (const code of Object.keys(VAT_RATES)) expect(countryName(code, "en")).not.toBe(code);
   });
 });
