@@ -205,8 +205,8 @@ type versionedDocument struct {
 	// named holds the texts by key, and by id where no other has it as a key.
 	named map[string]*model.Block
 	// left holds the writes that left a translation, with the source that each
-	// names or was beside, latest first: of each text by its name, and of all of them under "". Each
-	// translation is read once (leaving).
+	// names or was beside, latest first: of each text by its name, and of all of
+	// them under "". Each translation is read once (leaving).
 	left map[string]map[string][]history.Row
 	// decided holds the sources of the decided translations, by the translation,
 	// and one says which translations one text had (ofOneText).

@@ -186,8 +186,7 @@ func (r *observedRead) movedEdit(ctx context.Context, at history.Reach) bool {
 	left := func(e history.Row) bool {
 		return e.Block != at.Block && r.now[[2]string{e.Block, at.Edition}] != at.Rev
 	}
-	return slices.ContainsFunc(r.writes.editsWithoutSource(r.key, at.Edition, at.Rev), left) &&
-		(reconcile.InList(at.Block) || r.writes.namesByPlace(r.key))
+	return slices.ContainsFunc(r.writes.editsWithoutSource(r.key, at.Edition, at.Rev), left) && r.writes.takesNames(r.key, at.Block)
 }
 
 // Done records, as one observed edit of the document, the editions whose

@@ -70,13 +70,15 @@ func (d *reviewedDocument) reading(b *model.Block) state.Reading {
 // write is the recorded change that left the block's translation
 // (loopWrites.wroteIn).
 func (d *reviewedDocument) write(b *model.Block) (history.Row, bool) {
-	read := d.reading(b)
-	return d.index.loop.wroteIn(d.scope, blockKey(b), localeEdition(d.locale), read, func() *heldTexts {
-		if d.held == nil {
-			d.held = textsIn(d.blocks, d.reading)
-		}
-		return d.held
-	})
+	return d.index.loop.wroteIn(d.scope, blockKey(b), localeEdition(d.locale), d.reading(b), d.texts)
+}
+
+// texts lists the document's texts by the translation each has.
+func (d *reviewedDocument) texts() *heldTexts {
+	if d.held == nil {
+		d.held = textsIn(d.blocks, d.reading)
+	}
+	return d.held
 }
 
 // written lists the latest flow write of each translation of a document as the

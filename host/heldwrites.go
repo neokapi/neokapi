@@ -70,7 +70,7 @@ func (w *loopWrites) wroteIn(doc, block, edition string, read state.Reading, tex
 	if row.Block == block || read.HoldsBasis(row.Basis) {
 		return row, ok
 	}
-	if held := texts(); held != nil && (reconcile.InList(block) || w.namesByPlace(doc)) {
+	if held := texts(); held != nil && w.takesNames(doc, block) {
 		left, known := held.left[read.Revision]
 		if !known {
 			left = unclaimed(holdersOf(w.touching(doc, edition, read.Revision), read.Revision), held.byRev[read.Revision])
@@ -95,11 +95,17 @@ func (w *loopWrites) renamedEdit(doc, block, edition string, read state.Reading,
 	if len(edits) == 0 || slices.ContainsFunc(edits, func(r history.Row) bool { return r.Block != edits[0].Block }) {
 		return history.Row{}, false
 	}
-	if !reconcile.InList(block) && !w.namesByPlace(doc) {
+	if !w.takesNames(doc, block) {
 		return history.Row{}, false
 	}
 	held := texts()
 	return edits[0], held != nil && len(held.byRev[read.Revision]) == 1
+}
+
+// takesNames reports whether a text of a document is named by its place in it. It
+// takes the name of another text once a text above it is added or removed.
+func (w *loopWrites) takesNames(doc, block string) bool {
+	return reconcile.InList(block) || w.namesByPlace(doc)
 }
 
 // namesByPlace reports whether the project claims a document and its format

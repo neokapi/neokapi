@@ -373,11 +373,16 @@ func (d *reviewedDocument) recordedWrite(b *model.Block) (reviewedEntry, bool) {
 // source may have changed before a read found the edit. A copy of the source is
 // no translation of it, because a file can have one where a translation is
 // missing. Where the latest change left another translation beside the present
-// source, somebody put the edit back beside that source.
+// source, somebody put the edit back beside that source. A text named by its
+// place can have taken the name of the edit, so the edit is of this block only
+// where no other text has the translation.
 func (d *reviewedDocument) besideEarlier(b *model.Block, row history.Row) bool {
 	read := d.reading(b)
 	if !editWithoutSource(row) || row.After != read.Revision || hadOriginal(row, read) ||
 		row.ContentHash == state.SourceHash(b.TargetText(model.LocaleID(d.locale))) {
+		return false
+	}
+	if d.index.loop.takesNames(d.scope, blockKey(b)) && len(d.texts().byRev[read.Revision]) > 1 {
 		return false
 	}
 	last, ok := d.index.loop.last(d.scope, blockKey(b), localeEdition(d.locale))

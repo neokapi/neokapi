@@ -629,7 +629,7 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 		}
 		res.Documents++
 		if observer != nil {
-			if edits := a.observedEdits(ctx, observer, u, blocks, over); edits != nil {
+			if edits := a.observedEdits(ctx, observer, u, blocks); edits != nil {
 				read.edits = append(read.edits, edits)
 			}
 		}
@@ -735,16 +735,16 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 	return read, nil
 }
 
-// observedEdits shows the translations of u to the observer. A missing
-// translation and one paired with its source by place alone are left out.
-func (a *App) observedEdits(ctx context.Context, observer *editObserver, u recordUnit, blocks []*model.Block, over Overlaid) *observedRead {
+// observedEdits shows the translations of u to the observer. It returns nil for a
+// document with nothing on record.
+func (a *App) observedEdits(ctx context.Context, observer *editObserver, u recordUnit, blocks []*model.Block) *observedRead {
 	edition := model.EditionKey{Locale: u.locale}
 	edits := observer.read(ctx, change.DocInfo{Doc: u.sourceRel, Format: u.format}, localeEdition(string(u.locale)))
 	if edits == nil {
 		return nil
 	}
 	for _, b := range blocks {
-		if b.Translatable && b.TargetText(u.locale) != "" && !over.Guessed[b] {
+		if b.Translatable {
 			edits.Saw(b, []model.EditionKey{edition})
 		}
 	}

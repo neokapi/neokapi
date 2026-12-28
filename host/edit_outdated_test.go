@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/core/workspace"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
@@ -114,6 +116,11 @@ func TestUp_ACorrectionInTheFileIsOutdatedOnceItsOriginalChanges(t *testing.T) {
 	reads := map[string]func(p *editedLoop){
 		"a run read it":   func(p *editedLoop) { p.up() },
 		"inspect read it": (*editedLoop).reads,
+		"a run that writes no files read it": func(p *editedLoop) {
+			p.project(func(proj *project.KapiProject) { proj.Defaults.Materialize = project.MaterializeManual })
+			p.up()
+			p.project(func(proj *project.KapiProject) { proj.Defaults.Materialize = project.MaterializeOnConverge })
+		},
 		"approved, then corrected again": func(p *editedLoop) {
 			p.types("Flåten")
 			p.approvedEarlier()
@@ -196,6 +203,14 @@ func TestUp_TheCorrectionIsThePreviousVersion(t *testing.T) {
 			assert.Equal(t, rules, strings.Contains(sent[0], offlineBefore), sent[0])
 			assert.Equal(t, rules, strings.Contains(sent[0], correction), sent[0])
 			assert.NotContains(t, sent[0], drafted)
+
+			loop.merge()
+			versionsOf := p.a.newTextVersions(p.recipe, p.a.ReviewMemory(t.Context(), p.dir))
+			doc, err := versionsOf.file(t.Context(), "src/app.json", "nb")
+			require.NoError(t, err)
+			said := doc.said(doc.named["offline"])
+			require.NotEmpty(t, said, "the record has the correction before the new draft")
+			assert.Equal(t, loop.revisionOf(correction), said[0].revision)
 		})
 	}
 }
@@ -395,6 +410,102 @@ func TestUp_ACorrectionStaysWithItsParagraph(t *testing.T) {
 	}
 }
 
+// An earlier kapi recorded approvals with the original alone. Such an approval
+// goes on showing that the original changed, also after a read found a
+// correction beside the new original.
+func TestUp_ACorrectionBesideALaterOriginalLeavesAnEarlierRecord(t *testing.T) {
+	const correction = "Hele flåten"
+	p := newEditedLoop(t)
+	db, err := p.a.ProjectDB(t.Context(), p.dir)
+	require.NoError(t, err)
+	require.NoError(t, db.Work().Put(t.Context(), state.UnitState{
+		Unit: "fleet", Variant: model.EditionKey{Locale: "nb"}, Status: model.TargetStatusEstablished,
+		Scope: p.a.documentIndexOrEmpty(t.Context(), p.dir).Key("src/app.json"), Basis: p.original(),
+		Decision: state.Decision{ReviewState: "approved", At: time.Now().UTC().Format(time.RFC3339)},
+	}))
+	p.source("Our fleet", "Save")
+	p.types(correction)
+	assert.Equal(t, 1, p.stands().status)
+	p.reads()
+	require.True(t, p.onRecord(correction))
+	assert.Equal(t, 1, p.stands().status)
+}
+
+// In a format that names a text by its place, a text that somebody adds can get
+// the name and the wording of a correction. Neither of them is outdated then.
+func TestUp_ANewTextWithTheWordingOfACorrectionIsNotOutdated(t *testing.T) {
+	const correction = "Betal her."
+	p := newUntranslatedLoop(t)
+	p.project(func(proj *project.KapiProject) {
+		proj.Collections = append(proj.Collections, project.Collection{Name: "docs", Path: "docs/*.md", Target: "out/{lang}/{path}.md"})
+	})
+	writes := func(original, translation []string) {
+		t.Helper()
+		for path, paragraphs := range map[string][]string{filepath.Join("docs", "guide.md"): original, filepath.Join("out", "nb", "guide.md"): translation} {
+			if paragraphs == nil {
+				continue
+			}
+			path = filepath.Join(p.dir, path)
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+			require.NoError(t, os.WriteFile(path, []byte(strings.Join(paragraphs, "\n\n")+"\n"), 0o644))
+		}
+	}
+	writes([]string{"# Harbor", "Pay at the desk."}, nil)
+	p.up()
+	writes([]string{"# Harbor", "Pay at the desk."}, []string{"# Havn", correction})
+	p.up()
+	for _, original := range [][]string{
+		{"# Harbor", "Pay here.", "Pay at the desk."},
+		{"# Harbor", "Pay at the desk.", "Pay here."},
+		{"# Harbor", "Pay here.", "Pay at the counter."},
+	} {
+		writes(original, []string{"# Havn", correction, correction})
+		assert.Zero(t, p.stands().status, "%v", original)
+	}
+	versions := p.a.newTextVersions(p.recipe, p.a.ReviewMemory(t.Context(), p.dir))
+	doc, err := versions.file(t.Context(), "docs/guide.md", "nb")
+	require.NoError(t, err)
+	last, ok := doc.write(doc.blocks[2])
+	assert.False(t, ok && last.After == p.revisionOf(correction), "the record does not show whose correction it is")
+	p.up()
+	assert.Zero(t, p.stands().status)
+}
+
+// A translated file that lacks a text can show a translation beside the original
+// of its neighbor, and kapi records it there. The translation is not outdated
+// once the file is complete.
+func TestUp_AFileThatLackedATextIsNotOutdated(t *testing.T) {
+	for how, read := range map[string]func(p *editedLoop){
+		"a run read it": func(p *editedLoop) { p.up() },
+		"inspect read it": func(p *editedLoop) {
+			svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe})
+			require.NoError(p.t, err)
+			_, err = svc.Read(p.t.Context(), change.ReadRequest{Doc: "docs/guide.md", Editions: []model.EditionKey{{Locale: "nb"}}})
+			require.NoError(p.t, err)
+		},
+	} {
+		t.Run(how, func(t *testing.T) {
+			p := newUntranslatedLoop(t)
+			p.project(func(proj *project.KapiProject) {
+				proj.Defaults.Materialize = project.MaterializeManual
+				proj.Collections = []project.Collection{{Name: "docs", Path: "docs/*.md", Target: "out/{lang}/{path}.md"}}
+			})
+			source, target := filepath.Join(p.dir, "docs", "guide.md"), filepath.Join(p.dir, "out", "nb", "guide.md")
+			require.NoError(t, os.MkdirAll(filepath.Dir(source), 0o755))
+			require.NoError(t, os.WriteFile(source, []byte("Bring your papers.\n\nPay at the desk.\n\nLeave the key.\n"), 0o644))
+			p.up()
+			p.merge()
+			require.NoError(t, os.WriteFile(target, []byte("Betal i kassen.\n\nLegg igjen nøkkelen.\n"), 0o644))
+			read(p)
+			require.NoError(t, os.WriteFile(target, []byte("Ta med papirene.\n\nBetal i kassen.\n\nLegg igjen nøkkelen.\n"), 0o644))
+			for range 2 {
+				assert.Equal(t, standing{ships: true}, p.stands())
+				p.up()
+			}
+		})
+	}
+}
+
 // A string catalog has the original and every translation in one file. A
 // correction in it goes outdated with its original as well.
 func TestUp_ACorrectionInACatalogIsOutdatedOnceItsOriginalChanges(t *testing.T) {
@@ -455,6 +566,7 @@ func TestUp_AnEditThatIsNotOnRecordStopsTheRun(t *testing.T) {
 	proj, err := project.Load(p.recipe)
 	require.NoError(t, err)
 	err = p.a.RunDefaultFlowConverge(p.cmd, proj, p.recipe, ConvergeOptions{noChecks: true})
+	require.ErrorContains(t, err, "record the edits of src/app.json")
 	require.ErrorContains(t, err, "no record today")
 
 	_, err = db.ExecContext(t.Context(), `DROP TRIGGER no_record`)
@@ -573,6 +685,19 @@ func TestCheckShip_FailsForWhatStatusWithholds(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A run that names other gates leaves the ship gate out where the project
+// declares none, also with a gate on the originals.
+func TestCheckShip_AnotherGateAloneAddsNoShipGate(t *testing.T) {
+	p := newEditedLoop(t)
+	p.project(func(proj *project.KapiProject) {
+		proj.ShipGate, proj.SourceGate = nil, gate.Gate{"written": {Pct: 100}}
+	})
+	named := p.checks(true, gateChecks)
+	assert.True(t, hasGate(named, gateSource))
+	assert.False(t, hasGate(named, gateShip))
+	assert.True(t, hasGate(p.checks(true), gateShip))
 }
 
 // A project no longer drafts a frozen language, so its translations fall behind.
