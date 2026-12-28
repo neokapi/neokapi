@@ -43,6 +43,11 @@ type TermCheckConfig struct {
 	SourceLocale  model.LocaleID `json:"source_locale,omitempty"  schema:"-"`
 	TargetLocale  model.LocaleID `json:"target_locale,omitempty"  schema:"-"`
 	CaseSensitive bool           `json:"case_sensitive,omitempty" schema:"title=Case Sensitive,description=Whether term matching is case-sensitive"`
+
+	// Indexes finds the rules that can apply to a text. Set the same one in every
+	// config of a run. Without it the check looks for the term of every rule, which
+	// is the cheaper way for a few texts. The findings are the same.
+	Indexes *TermRuleIndexes `json:"-" schema:"-"`
 }
 
 // casedFor reports whether a bilingual rule matches in its own casing: when
@@ -113,6 +118,9 @@ func NewTermCheckFromConfig(config map[string]any, targetLang string) (tool.Tool
 // replacement: it is satisfied when the target keeps the term verbatim, as the
 // term, a declared form or the source's own occurrence, in that casing.
 func NewTermCheckTool(cfg *TermCheckConfig) *tool.BaseTool {
+	if cfg.Indexes == nil {
+		cfg.Indexes = &TermRuleIndexes{}
+	}
 	t := &tool.BaseTool{
 		ToolName:        "term-check",
 		ToolDescription: "Verifies terminology usage in translations against the project's term rules",
@@ -458,20 +466,24 @@ type sourceUse struct {
 // Every rule that names a term takes part in the longest-declared-match rule,
 // because each is a declaration about which words belong to which term. Both
 // readings keep every offset, so their spans compare.
+//
+// With an index of the rules (TermRuleIndexes), only the terms that can occur in
+// the source are looked for. The result is the same.
 func sourceUses(source string, conf *TermCheckConfig) []sourceUse {
 	prose := check.PrepareText(check.TermText(source))
 	var kept *check.PreparedText
-	english := terms.BaseLanguage(conf.SourceLocale) == "en"
+	if slices.ContainsFunc(conf.TermRules, func(r profile.TermRule) bool { return r.DoNotTranslate }) {
+		kept = check.PrepareText(check.PlaceholderText(source))
+	}
+	english := englishSource(conf)
 	var spans []check.DeclaredSpan
-	for i, rule := range conf.TermRules {
+	for _, i := range conf.Indexes.possible(conf, prose, kept) {
+		rule := conf.TermRules[i]
 		if strings.TrimSpace(rule.Term) == "" {
 			continue
 		}
 		p := prose
 		if rule.DoNotTranslate {
-			if kept == nil {
-				kept = check.PrepareText(check.PlaceholderText(source))
-			}
 			p = kept
 		}
 		cased := casedFor(conf, rule)

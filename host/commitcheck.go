@@ -207,7 +207,7 @@ func (a *App) newCommitResolution(ctx context.Context, cmd Command, in commitPro
 	}
 	vocab := a.checkTermsAt(ctx, cmd, in.recipe, in.proj)
 	vocab.sourceLocale = in.source
-	opts := checkRunOptions{sourceLocale: in.source, editionsOnly: true}
+	opts := checkRunOptions{sourceLocale: in.source, editionsOnly: true, termIndexes: &coretools.TermRuleIndexes{}}
 	return &checkResolution{voice: voice, vocab: vocab, opts: opts}, nil
 }
 

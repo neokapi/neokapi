@@ -36,14 +36,17 @@ func BlockTermVerdict(ctx context.Context, block *model.Block, srcLoc, tgtLoc mo
 	if err != nil {
 		return store.TermComplianceUnchecked, store.RuleTally{}, err
 	}
-	return BlockTermVerdictUnder(ctx, block, srcLoc, tgtLoc, tb, profile, mandated)
+	return BlockTermVerdictUnder(ctx, block, tb, profile, &coretools.TermCheckConfig{TermRules: mandated, SourceLocale: srcLoc, TargetLocale: tgtLoc})
 }
 
 // BlockTermVerdictUnder is BlockTermVerdict for a caller that judges many
 // translations: it derives the rules a translation must render once
-// (MandatedTermRules) and passes them with each.
-func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile, mandated []coreprofile.TermRule) (store.TermCompliance, store.RuleTally, error) {
-	if tb == nil && coreprofile.BlockRuleCount(profile) == 0 && len(mandated) == 0 {
+// (MandatedTermRules), and passes the term-check of them with each. mandated
+// also sets the languages, and its Indexes keep the check from looking for every
+// term in every text.
+func BlockTermVerdictUnder(ctx context.Context, block *model.Block, tb terms.Terminology, profile *coreprofile.VoiceProfile, mandated *coretools.TermCheckConfig) (store.TermCompliance, store.RuleTally, error) {
+	tgtLoc := mandated.TargetLocale
+	if tb == nil && coreprofile.BlockRuleCount(profile) == 0 && len(mandated.TermRules) == 0 {
 		return store.TermComplianceNotGoverned, store.RuleTally{}, nil
 	}
 	if block == nil {
@@ -79,7 +82,7 @@ func BlockTermVerdictUnder(ctx context.Context, block *model.Block, srcLoc, tgtL
 	// ABSENCE (terms and the recipe's rules): the source uses a concept or a
 	// declared rule whose mandated rendering for the target locale, or whose
 	// do-not-translate term, is missing from the target.
-	if missed := targetMissedMandatedTerms(mandated, block.SourceRuns(), block.TargetRuns(tgtLoc), srcLoc, tgtLoc); len(missed) > 0 {
+	if missed := targetMissedMandatedTerms(mandated, block.SourceRuns(), block.TargetRuns(tgtLoc)); len(missed) > 0 {
 		r := missed[0]
 		msg := fmt.Sprintf("%q is to be translated as %q", r.Term, r.Replacement)
 		if r.DoNotTranslate {
@@ -148,7 +151,7 @@ func MandatedTermRules(ctx context.Context, tb terms.Terminology, declared []cor
 
 // targetMissedMandatedTerms returns the rules the target VIOLATES by ABSENCE:
 // the source uses a rule's term, and the target holds none of the renderings
-// the rule accepts for tgtLoc. It determines exactly what the term-check tool
+// the rule accepts for its language. It determines exactly what the term-check tool
 // determines, by asking coretools.TermCheckRunMissed, form by form, so a
 // translation the CLI gate passes misses nothing here and one it fails misses a
 // rule. That includes an admitted or approved term, a declared form of any
@@ -156,13 +159,9 @@ func MandatedTermRules(ctx context.Context, tb terms.Terminology, declared []cor
 // read as syntax, and a do-not-translate term, which the target must keep
 // verbatim. Redirection through USE_INSTEAD / REPLACED_BY relations is not
 // followed, as in term-check.
-func targetMissedMandatedTerms(rules []coreprofile.TermRule, sourceRuns, targetRuns []model.Run, srcLoc, tgtLoc model.LocaleID) []coreprofile.TermRule {
-	if len(rules) == 0 || strings.TrimSpace(model.RunsText(sourceRuns)) == "" || strings.TrimSpace(model.RunsText(targetRuns)) == "" {
+func targetMissedMandatedTerms(mandated *coretools.TermCheckConfig, sourceRuns, targetRuns []model.Run) []coreprofile.TermRule {
+	if len(mandated.TermRules) == 0 || strings.TrimSpace(model.RunsText(sourceRuns)) == "" || strings.TrimSpace(model.RunsText(targetRuns)) == "" {
 		return nil
 	}
-	return coretools.TermCheckRunMissed(&coretools.TermCheckConfig{
-		TermRules:    rules,
-		SourceLocale: srcLoc,
-		TargetLocale: tgtLoc,
-	}, sourceRuns, targetRuns)
+	return coretools.TermCheckRunMissed(mandated, sourceRuns, targetRuns)
 }

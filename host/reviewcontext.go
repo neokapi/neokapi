@@ -132,6 +132,8 @@ type ReviewPointResolver struct {
 
 	mu    sync.Mutex
 	cache map[[3]string]reviewPointEntry
+	// indexes is shared by the term checks of the documents.
+	indexes coretools.TermRuleIndexes
 
 	// identity settles a translation identical to its source, resolved on the
 	// first document whose findings are asked for.
@@ -466,7 +468,11 @@ func (r *ReviewPointResolver) document(ctx context.Context, entry reviewPointEnt
 		avoided:      avoided, termsErr: cmp.Or(entry.termsErr, err),
 	}
 	if len(entry.rules) > 0 {
-		d.required = coretools.NewTermCheckTool(&coretools.TermCheckConfig{TermRules: entry.rules, SourceLocale: source, TargetLocale: loc})
+		cfg := &coretools.TermCheckConfig{TermRules: entry.rules, SourceLocale: source, TargetLocale: loc}
+		if r != nil {
+			cfg.Indexes = &r.indexes
+		}
+		d.required = coretools.NewTermCheckTool(cfg)
 	}
 	return d
 }

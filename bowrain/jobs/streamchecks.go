@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
+	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -49,6 +50,8 @@ type StreamChecks struct {
 	names  map[string]string              // collection id to name
 	places map[streamPlaceKey]streamPlace // what is in force there
 
+	indexes coretools.TermRuleIndexes // shared by the term checks of the places
+
 	sources map[string]sourcePlace // collection id to what its sources are held to
 
 	// source is the project's source language.
@@ -71,7 +74,7 @@ type streamPlaceKey struct {
 // terms, which mandated and the voice answer for.
 type streamPlace struct {
 	checks   PointChecks
-	mandated []coreprofile.TermRule
+	mandated *coretools.TermCheckConfig
 	voice    *coreprofile.VoiceProfile
 }
 
@@ -150,7 +153,7 @@ func (c *StreamChecks) Failing(ctx context.Context, sb *venue.StoredBlock, local
 			failing = append(failing, f.Category)
 		}
 	}
-	verdict, rule, err := BlockTermVerdictUnder(ctx, sb.Block, at.checks.SourceLocale, locale, c.terms, at.voice, at.mandated)
+	verdict, rule, err := BlockTermVerdictUnder(ctx, sb.Block, c.terms, at.voice, at.mandated)
 	if err != nil {
 		return nil, err
 	}
@@ -180,8 +183,11 @@ func (c *StreamChecks) place(ctx context.Context, item string, locale model.Loca
 		if err != nil {
 			return streamPlace{}, err
 		}
-		at = streamPlace{mandated: mandated, voice: checks.Voice}
-		checks.Kept, checks.TermRules = coreprofile.ProtectedTerms(at.mandated), nil
+		at = streamPlace{
+			mandated: &coretools.TermCheckConfig{TermRules: mandated, SourceLocale: checks.SourceLocale, TargetLocale: locale, Indexes: &c.indexes},
+			voice:    checks.Voice,
+		}
+		checks.Kept, checks.TermRules = coreprofile.ProtectedTerms(mandated), nil
 		at.checks = checks
 		c.places[key] = at
 	}

@@ -146,6 +146,7 @@ func (a *App) loopCheckExclusions(ctx context.Context, cmd Command, proj *projec
 				TermRules:    rules,
 				SourceLocale: model.LocaleID(a.SourceLocale()),
 				TargetLocale: model.LocaleID(u.Locale),
+				Indexes:      &termRules.indexes,
 			})
 		}
 

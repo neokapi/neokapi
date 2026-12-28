@@ -1716,6 +1716,7 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 			TermRules:    rules,
 			SourceLocale: model.LocaleID(a.SourceLocale()),
 			TargetLocale: model.LocaleID(u.Locale),
+			Indexes:      &termRules.indexes,
 		}
 		tc := coretools.NewTermCheckTool(cfg)
 		execution.termMatching(coretools.TermCheckMatching(cfg))
@@ -1819,6 +1820,8 @@ type unitTermRules struct {
 	// depend only on the profile it resolves to, and the recipe's rules only on
 	// the locale.
 	cache map[[2]string][]coreprofile.TermRule
+	// indexes is shared by the term checks of the units (TermCheckConfig).
+	indexes coretools.TermRuleIndexes
 	// declared is the recipe's own term rules, read once per resolver.
 	declared *coreprofile.RecipeTermRules
 	// held says that proj is the project to read, rather than the one cmd names.
