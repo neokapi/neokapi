@@ -2,6 +2,7 @@ package safeio
 
 import (
 	"archive/zip"
+	"hash/crc32"
 	"io"
 	"math"
 	"strings"
@@ -278,6 +279,25 @@ func CopyEntry(w *zip.Writer, f *zip.File) error {
 		return w.Copy(f)
 	}
 	_, err := w.CreateHeader(RewriteHeader(&f.FileHeader))
+	return err
+}
+
+// WriteStored writes an entry whose content is stored as it is, with no extra
+// field and no data descriptor. OpenDocument and EPUB packages need this form
+// for their mimetype entry, so that the type is at a fixed place at the start
+// of the file.
+func WriteStored(w *zip.Writer, name string, content []byte) error {
+	fw, err := w.CreateRaw(&zip.FileHeader{
+		Name:               name,
+		Method:             zip.Store,
+		CRC32:              crc32.ChecksumIEEE(content),
+		CompressedSize64:   uint64(len(content)),
+		UncompressedSize64: uint64(len(content)),
+	})
+	if err != nil {
+		return err
+	}
+	_, err = fw.Write(content)
 	return err
 }
 

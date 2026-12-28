@@ -170,6 +170,12 @@ func TestRegistryPair_UntranslatedPackageIsByteExact(t *testing.T) {
 			styles: masterPageStyles("Help"),
 		},
 		{
+			name: "a paragraph of tabs and spaces keeps its markup",
+			content: odtBody(
+				`<text:p><text:tab/></text:p><text:p> <text:s text:c="4"/><!-- note --></text:p><text:p>Body</text:p>`),
+			styles: masterPageStyles(`<text:tab/><text:tab/>`),
+		},
+		{
 			name: "a malformed space count keeps its original markup",
 			content: odtBody(
 				`<text:p>A<text:s text:c="3x"/>B<text:s text:c="0"/>C</text:p>`),

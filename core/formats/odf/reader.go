@@ -16,7 +16,6 @@ import (
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/safeio"
-	"github.com/neokapi/neokapi/core/xmlesc"
 )
 
 // ODF XML namespaces.
@@ -261,12 +260,6 @@ type odfParser struct {
 	skelBuf       bytes.Buffer
 }
 
-func (p *odfParser) skelText(s string) {
-	if p.skeletonStore != nil {
-		p.skelBuf.WriteString(s)
-	}
-}
-
 func (p *odfParser) skelRef(id string) {
 	if p.skeletonStore != nil {
 		if p.skelBuf.Len() > 0 {
@@ -330,6 +323,7 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 	// Track nesting for context
 	var elementStack []xml.Name
 	var b *runBuilder
+	var text *paragraphText
 	var idCounter int
 	inTranslatable := false
 	var translatableDepth int
@@ -376,6 +370,10 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 				inTranslatable = true
 				translatableDepth = len(elementStack)
 				b = newRunBuilder()
+				text = newParagraphText(t.Name.Space == nsText && isParagraph(t.Name.Local))
+				// Calc reads the character data of a cell as it is written,
+				// and writes several spaces that way in a formatted cell.
+				text.asWritten = docType == odfTypeSpreadsheet
 				idCounter = 0
 				inlineIDStack = inlineIDStack[:0]
 				translatableStartRaw = tokRaw
@@ -393,12 +391,14 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 						// Fall back to the generic inline path on
 						// decode error so we don't drop content.
 						idCounter++
-						b.AddPcOpen(fmt.Sprintf("s%d", idCounter), inlineSpanTypeFor(t.Name), string(tokRaw))
+						b.AddPcOpen(codeID(idCounter), inlineSpanTypeFor(t.Name), string(tokRaw))
+						text.open(inlineSpanTypeFor(t.Name))
 						inlineIDStack = append(inlineIDStack, idCounter)
 						break
 					}
 					idCounter++
-					b.AddPh(fmt.Sprintf("s%d", idCounter), "x-"+t.Name.Local, sub)
+					b.AddPh(codeID(idCounter), "x-"+t.Name.Local, sub)
+					text.visible()
 					// elementStack was pushed for this StartElement;
 					// the subtree consume read past the matching
 					// EndElement, so pop the entry here.
@@ -409,15 +409,18 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 					// Preserve the same shape so the writer splices the
 					// original self-closing element back into the output.
 					idCounter++
-					b.AddPh(fmt.Sprintf("s%d", idCounter), "lb", string(tokRaw))
+					b.AddPh(codeID(idCounter), lineBreakType, string(tokRaw))
+					text.visible()
 					inlineIDStack = append(inlineIDStack, 0)
 				case t.Name.Space == nsText && t.Name.Local == "tab":
 					// Upstream Okapi extracts the tab as a literal "\t"
 					// character (ODFFilter.java:615-618), not a code.
 					b.AddText("\t")
+					text.visible()
 					inlineIDStack = append(inlineIDStack, 0)
 				case t.Name.Space == nsText && t.Name.Local == "s":
 					b.AddText(strings.Repeat(" ", spaceCount(t.Attr)))
+					text.visible()
 					inlineIDStack = append(inlineIDStack, 0)
 				default:
 					// Generic inline element: preserve its full opening
@@ -430,7 +433,8 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 					// in toExtract/toProtect/subFlow.
 					idCounter++
 					spanType := inlineSpanTypeFor(t.Name)
-					b.AddPcOpen(fmt.Sprintf("s%d", idCounter), spanType, string(tokRaw))
+					b.AddPcOpen(codeID(idCounter), spanType, string(tokRaw))
+					text.open(spanType)
 					inlineIDStack = append(inlineIDStack, idCounter)
 				}
 			} else {
@@ -440,7 +444,7 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 		case xml.CharData:
 			switch {
 			case inTranslatable:
-				b.AddText(string(t))
+				b.AddText(text.read(string(t)))
 			case r.cfg.ExtractNonTranslatableContent() &&
 				isAccessibilityTextParent(elementStack) &&
 				strings.TrimSpace(string(t)) != "":
@@ -474,7 +478,7 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 
 						// Skeleton: write element open, ref, element close
 						p.skelRaw(translatableStartRaw)
-						p.skelOriginal(renderSourceRunsForODF(runs),
+						p.skelOriginal(renderRunsForODF(runs, translatableStartRaw),
 							string(data[translatableContentStart:tokStart]))
 						p.skelRef(blockID)
 						p.skelRaw(tokRaw)
@@ -491,9 +495,10 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 						applyFrameGeometry(block, frameStack, pageNum)
 						r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
 					} else {
-						// Keep the empty element in the skeleton.
+						// Keep the element in the skeleton with the bytes of its
+						// content: a paragraph of tabs and spaces has elements.
 						p.skelRaw(translatableStartRaw)
-						p.skelText(xmlesc.Text(plain))
+						p.skelRaw(data[translatableContentStart:tokStart])
 						p.skelRaw(tokRaw)
 					}
 					inTranslatable = false
@@ -505,7 +510,10 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 					inlineIDStack = inlineIDStack[:len(inlineIDStack)-1]
 					if id > 0 {
 						spanType := inlineSpanTypeFor(t.Name)
-						b.AddPcCloseData(fmt.Sprintf("s%d", id), spanType, string(tokRaw))
+						b.AddPcCloseData(codeID(id), spanType, string(tokRaw))
+						if closed := text.close(); !closed.inline && closed.filled {
+							text.visible()
+						}
 					}
 				}
 			} else {

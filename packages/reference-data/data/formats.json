@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T11:25:38Z",
+  "generatedAt": "2026-12-28T12:04:52Z",
   "kind": "format",
   "entries": [
     {
@@ -2700,6 +2700,7 @@
         ],
         "processingNotes": [
           "The ODF variant (text, spreadsheet, presentation, graphics) is auto-detected from the package `mimetype` entry.",
+          "Tabs, line breaks and repeated spaces of an edited paragraph are written as the elements OpenDocument has for them, so the layout they give stays as it is.",
           "Presentation notes are extracted by default; the surrounding XML and package structure are preserved as skeleton.",
           "Each sub-document inside the ZIP archive is processed independently."
         ],

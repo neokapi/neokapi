@@ -29,7 +29,7 @@ func containerSweepFormats(t *testing.T) []escapeSweepEntry {
 	t.Helper()
 	return []escapeSweepEntry{
 		{id: "epub", source: zipFixture(t, "epub.tmpl"), rejects: notRepresentableInXML, skip: xmlFlowWhitespace},
-		{id: "odf", source: zipFixture(t, "odf.tmpl"), rejects: notRepresentableInXML, skip: xmlFlowWhitespace},
+		{id: "odf", source: zipFixture(t, "odf.tmpl"), rejects: notRepresentableInXML, skip: odfLineBreaks},
 		{id: "openxml", source: zipFixture(t, "openxml.tmpl"), rejects: notRepresentableInXML, skip: xmlFlowWhitespace},
 	}
 }
@@ -40,6 +40,13 @@ var xmlFlowWhitespace = map[rune]string{
 	'\t': "the text flow carries a tab as an element of its own or collapses it",
 	'\n': "the text flow carries a line break as an element of its own or collapses it",
 	'\r': "the text flow carries a line break as an element of its own or collapses it",
+}
+
+// odfLineBreaks is the white space an OpenDocument paragraph gives back as a
+// code: a line break is an element. A tab comes back as the character.
+var odfLineBreaks = map[rune]string{
+	'\n': "the reader gives a line break as a code",
+	'\r': "the reader gives a line break as a code",
 }
 
 // zipFixture packs an operations-matrix container template into a ZIP, with
