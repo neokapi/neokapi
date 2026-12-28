@@ -75,10 +75,12 @@ type termGate struct {
 	termsFP string            // digest of the snapshot, for the gate fingerprint
 	// concepts is what tb indexes. Other gates read the same ones, so nothing
 	// changes them. governs caches per target locale whether any of them answers
-	// for it, and mandated the rules a translation must render (mandatedRules).
+	// for it, and mandated the term-check of the rules a translation must render
+	// (mandatedCheck), which share indexes.
 	concepts []termtypes.Concept
 	governs  map[model.LocaleID]bool
-	mandated map[model.LocaleID][]coreprofile.TermRule
+	mandated map[model.LocaleID]*coretools.TermCheckConfig
+	indexes  coretools.TermRuleIndexes
 	// voices are the voices in force, nil where the server keeps none.
 	voices *gateVoices
 	// declared is the term rules the project's recipe declares, as the last
@@ -121,7 +123,7 @@ func (g *termGate) keptTexts(tgtLoc model.LocaleID) []string {
 	if kept, ok := g.kept[tgtLoc]; ok {
 		return kept
 	}
-	kept := slices.Concat(coreprofile.ProtectedTerms(g.mandatedRules(tgtLoc)), g.dnt)
+	kept := slices.Concat(coreprofile.ProtectedTerms(g.mandatedCheck(tgtLoc).TermRules), g.dnt)
 	g.kept[tgtLoc] = kept
 	return kept
 }
@@ -139,7 +141,7 @@ func (g *termGate) declaredFor(loc model.LocaleID) []coreprofile.TermRule {
 // verdict was computed under.
 func newTermGate(srcLoc model.LocaleID, snap termSnapshot) *termGate {
 	g := &termGate{srcLoc: srcLoc, termsFP: snap.fp,
-		governs: map[model.LocaleID]bool{}, mandated: map[model.LocaleID][]coreprofile.TermRule{},
+		governs: map[model.LocaleID]bool{}, mandated: map[model.LocaleID]*coretools.TermCheckConfig{},
 		kept: map[model.LocaleID][]string{}}
 	if snap.terms != nil {
 		g.tb, g.concepts = snap.terms, snap.terms.Shared()
@@ -296,7 +298,7 @@ func (g *termGate) termVerdict(ctx context.Context, block *model.Block, item str
 		tb = g.tb
 	}
 	voice := g.voiceFor(item, tgtLoc)
-	c, rule, _ := jobs.BlockTermVerdictUnder(ctx, block, g.srcLoc, tgtLoc, tb, voice.profile, g.mandatedRules(tgtLoc))
+	c, rule, _ := jobs.BlockTermVerdictUnder(ctx, block, tb, voice.profile, g.mandatedCheck(tgtLoc))
 	if voice.unusable && c != store.TermComplianceViolation {
 		// The voice may hold word rules, and nothing could read them.
 		return store.TermComplianceUnchecked, rule
@@ -304,37 +306,38 @@ func (g *termGate) termVerdict(ctx context.Context, block *model.Block, item str
 	return c, rule
 }
 
-// mandatedRules are the rules a translation into tgtLoc must render: those the
-// terms snapshot's concepts impose and those the recipe declares, a declared
-// rule standing in for a concept's rule on the same term, as kapi's terms gate
-// resolves them. They are derived once, because a pass asks for each
-// translation. A declared rule marked advisory reports in kapi and never makes
-// a violation here.
-func (g *termGate) mandatedRules(tgtLoc model.LocaleID) []coreprofile.TermRule {
-	if rules, ok := g.mandated[tgtLoc]; ok {
-		return rules
+// mandatedCheck is the term-check of the rules a translation into tgtLoc must
+// render: those the terms snapshot's concepts impose and those the recipe
+// declares, a declared rule standing in for a concept's rule on the same term,
+// as kapi's terms gate resolves them. It is made once, because a pass asks for
+// each translation. A declared rule marked advisory reports in kapi and never
+// makes a violation here.
+func (g *termGate) mandatedCheck(tgtLoc model.LocaleID) *coretools.TermCheckConfig {
+	if cfg, ok := g.mandated[tgtLoc]; ok {
+		return cfg
 	}
 	var rules []coreprofile.TermRule
 	if g.snapshotGoverns(tgtLoc) {
 		rules = terms.RulesFromConcepts(g.concepts, g.srcLoc, tgtLoc)
 	}
 	rules = coreprofile.WithDeclaredTermRules(rules, g.declaredFor(tgtLoc))
-	g.mandated[tgtLoc] = rules
-	return rules
+	cfg := &coretools.TermCheckConfig{TermRules: rules, SourceLocale: g.srcLoc, TargetLocale: tgtLoc, Indexes: &g.indexes}
+	g.mandated[tgtLoc] = cfg
+	return cfg
 }
 
 // termCheckConfig is the term-check a translation into tgtLoc is held to
-// (mandatedRules). It is nil when nothing governs tgtLoc by terms, and for a nil
+// (mandatedCheck). It is nil when nothing governs tgtLoc by terms, and for a nil
 // gate.
 func (g *termGate) termCheckConfig(tgtLoc model.LocaleID) *coretools.TermCheckConfig {
 	if g == nil {
 		return nil
 	}
-	rules := g.mandatedRules(tgtLoc)
-	if len(rules) == 0 {
+	cfg := g.mandatedCheck(tgtLoc)
+	if len(cfg.TermRules) == 0 {
 		return nil
 	}
-	return &coretools.TermCheckConfig{TermRules: rules, SourceLocale: g.srcLoc, TargetLocale: tgtLoc}
+	return cfg
 }
 
 // snapshotGoverns reports whether the terms snapshot governs tgtLoc: whether at

@@ -902,7 +902,7 @@ func (a *App) newCheckResolution(cmd Command, execution *checkExecution) (*check
 		voice.close()
 		return nil, err
 	}
-	opts := checkRunOptions{formats: formats, execution: execution, sourceLocale: a.SourceLocale(), identity: &targetIdentity{}, translations: &sync.Mutex{}}
+	opts := checkRunOptions{formats: formats, execution: execution, sourceLocale: a.SourceLocale(), identity: &targetIdentity{}, translations: &sync.Mutex{}, termIndexes: &coretools.TermRuleIndexes{}}
 	opts.maxChars, _ = cmd.Flags().GetInt("max-chars")
 	opts.maxWords, _ = cmd.Flags().GetInt("max-words")
 	opts.forbid, _ = cmd.Flags().GetStringSlice("forbid")
@@ -1102,6 +1102,9 @@ type checkRunOptions struct {
 	// project decided, enforced beside the profile's own lists. nil for a run
 	// with no project or no terminology.
 	terms terms.Terminology
+	// termIndexes is shared by the term checks of the run's translations, and nil
+	// for a check of one file.
+	termIndexes *coretools.TermRuleIndexes
 	// constraints are the length and modality constraints in force at the
 	// file's point. Each block is held to them combined with its own format
 	// facts; --max-chars overrides the character limit (check.LengthLimits).
@@ -1599,7 +1602,7 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 	if len(termRules) > 0 || words != nil {
 		start = time.Now()
 		before := len(diags)
-		cfg := &coretools.TermCheckConfig{TermRules: termRules, SourceLocale: model.LocaleID(opts.source(a)), TargetLocale: loc}
+		cfg := &coretools.TermCheckConfig{TermRules: termRules, SourceLocale: model.LocaleID(opts.source(a)), TargetLocale: loc, Indexes: opts.termIndexes}
 		tc := coretools.NewTermCheckTool(cfg)
 		for _, b := range blocks {
 			if err := RunCheckTool(ctx, tc, b); err != nil {

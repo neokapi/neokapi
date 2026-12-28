@@ -240,6 +240,13 @@ every term the matcher can find: each word of a match starts and ends where a
 word of the text does. A write to the store discards the list. The SQL stores
 read the terms for each call and scan for all of them (`LookupAllTiered`).
 
+`term-check` uses the same index for the source side. `tools.TermRuleIndexes`
+holds one for each set of rules a run checks texts against, and the configs of the
+run share it (`TermCheckConfig.Indexes`). It is built when the first text is
+checked, from the terms, their forms and whether the source is English. These are
+compared again for each text, so a rule that changed is indexed again. A config
+without `Indexes` scans for every rule, with the same findings.
+
 **Source side of `term-check`.** An English source also finds a term's regular
 inflections, the endings -s, -es, -ed and -ing and -d after a final e, so "Two
 new alerts" uses `alert`. A derivation is a separate word ("translation" uses

@@ -98,6 +98,9 @@ type MemoryLeverageConfig struct {
 	// placed holds the configs built for placed blocks (at), one per
 	// distinct governance.
 	placed *placedConfigs
+	// indexes finds the term rules that can apply to a text
+	// (fillBreaksTermRules).
+	indexes *TermRuleIndexes
 }
 
 // placedConfigs is the configs a recycle run built for its placed blocks.
@@ -253,6 +256,7 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 	cfg.profileID, cfg.profileVersion, cfg.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
 	cfg.placed = &placedConfigs{by: map[string]*MemoryLeverageConfig{}}
+	cfg.indexes = &TermRuleIndexes{}
 
 	t := &tool.BaseTool{
 		ToolName:        "recycle",
@@ -418,6 +422,7 @@ func fillBreaksTermRules(conf *MemoryLeverageConfig, v tool.VariantView, candida
 		TermRules:    conf.TermRules,
 		SourceLocale: conf.SourceLocale,
 		TargetLocale: conf.TargetLocale,
+		Indexes:      conf.indexes,
 	}, v.SourceRuns(), candidate)
 	return len(errs) > 0
 }
