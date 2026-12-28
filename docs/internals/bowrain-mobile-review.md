@@ -491,6 +491,10 @@ one step:
 - The database file is compacted last (`VACUUM`), and SQLite overwrites what is
   deleted (`secure_delete`).
 
+The web cache of iOS is off, so the responses are in that one place only. A
+local Expo module (`modules/web-cache`) sets this before the rest of the app
+starts.
+
 When the decisions cannot be read at a start, because the database is busy, the
 app reads them again and adds the ones made meanwhile. Until then it writes no
 decisions.
