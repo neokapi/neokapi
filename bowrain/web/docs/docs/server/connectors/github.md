@@ -58,7 +58,9 @@ shows what the translation takes, on the page where you connected the repository
 Press **Translate now** to start, or **Later**. The question stays until somebody starts
 the translation, and nothing is lost. You find it on the project's **Home**, and next to
 the connector under **Connections** in **Settings**. You need to be allowed to
-[translate in the project](/server/permissions).
+[translate in the project](/server/permissions). [`kapi up`](/connect/commands#up) starts
+this translation too, and in a [pipeline](/connect/ci) it starts without a question, also
+on a schedule.
 
 What you push after the first import is translated by itself, unless the project
 [waits for you](/server/staying-up-to-date#draft-at-once-or-wait). A push that changes a

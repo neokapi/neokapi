@@ -31,7 +31,7 @@ export function ContextOnboarding({
           <CardContent className="flex flex-col gap-4 px-6 py-6 md:flex-row md:items-center md:justify-between">
             <div className="min-w-0">
               <div className="mb-2 flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                   <Sparkles className="h-5 w-5 text-primary" />
                 </div>
                 <h3 className="text-base font-semibold">Scan your brand instead</h3>
