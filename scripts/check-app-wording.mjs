@@ -20,6 +20,11 @@
 // for ours. Both have to fail, so a run whose setting or reader is broken
 // cannot pass.
 //
+// The unit of content is a block on every surface (see brand-communication.md),
+// so a sentence that counts "texts" fails too. The rule is a pattern in a voice
+// profile that this script writes. One planted sentence has to fail by it, and
+// one with ordinary uses of "text" has to pass.
+//
 // Usage:
 //     node scripts/check-app-wording.mjs --kapi bin/kapi --dir DIR --surface DIR...
 //     node scripts/check-app-wording.mjs --kapi bin/kapi --dir DIR --docs
@@ -44,6 +49,20 @@ const SITES = ["web", "bowrain/web/docs"];
 // The documentation and the READMEs. The scripts of the walkthrough videos are
 // not here: their words change when a video is recorded again.
 const DOCS = ["web/docs", "bowrain/web/docs/docs", "README.md", "bowrain/README.md"];
+
+// What counts "texts": a number, a placeholder or a word such as "many" before
+// the word. In a plural message the number is "#" or a placeholder. A
+// placeholder that is an element of its own is absent from the words kapi
+// checks, and leaves two spaces, or one at the start.
+const KIND = "\\s(?:(?:changed|checked|new|open|other|source)\\s)?";
+const COUNTED = "many|number of|numbers of|several|hundreds of|thousands of|two|three|four|five|six|seven|eight|nine|ten";
+const COUNTS_TEXTS = [
+  `(?i)[#}0-9]${KIND}texts\\b`,
+  `(?i)(?:#|, number\\}|\\b1)${KIND}text\\b`,
+  `(?i)\\b(?:${COUNTED})${KIND}texts\\b`,
+  "\\bother \\{texts\\}",
+  `(?:^|\\s)${KIND}texts\\b`,
+];
 
 const { values } = parseArgs({
   options: {
@@ -115,8 +134,25 @@ const PLANTED = "planted.json";
 const planted = {
   "wording.thing-as-person": "The file says which language it is in.",
   "wording.project-verb": "The file holds the terms.",
+  "voice.style": "The push changed 3 texts.",
 };
-writeFileSync(join(work, PLANTED), JSON.stringify(planted));
+const ORDINARY = "Paste text, or compare the original text with the new one.";
+writeFileSync(join(work, PLANTED), JSON.stringify({ ...planted, ordinary: ORDINARY }));
+
+const VOICE = "voice.yaml";
+writeFileSync(
+  join(work, VOICE),
+  JSON.stringify({
+    name,
+    style: {
+      prohibited_patterns: COUNTS_TEXTS.map((regex) => ({
+        regex,
+        description: "The unit is a block",
+        fails: true,
+      })),
+    },
+  }),
+);
 
 // The manifest is written as JSON, which is YAML too. The two command
 // inventories are read the way the root manifest declares them.
@@ -161,30 +197,35 @@ writeFileSync(
   ),
 );
 
-const run = spawnSync(kapi, ["check", "-p", join(work, "kapi.yaml"), "--json"], {
-  cwd: work,
-  encoding: "utf8",
-  maxBuffer: 1 << 28,
-});
+const run = spawnSync(
+  kapi,
+  ["check", "-p", join(work, "kapi.yaml"), "--profile-file", join(work, VOICE), "--json"],
+  { cwd: work, encoding: "utf8", maxBuffer: 1 << 28 },
+);
 if (run.error) fail(`${kapi}: ${run.error.message}`);
 // 0 passed and 3 found something. Any other code means that the check did not run.
 if (run.status !== 0 && run.status !== 3) fail(`kapi check stopped with ${run.status}\n${run.stderr}${run.stdout}`);
 const report = JSON.parse(run.stdout);
-const isPlanted = (f) => f.location.file === PLANTED;
+const fileOf = (f) => relative(work, resolve(work, f.location.file));
+const isPlanted = (f) => fileOf(f) === PLANTED;
 for (const [rule, sentence] of Object.entries(planted)) {
   if (!report.findings.some((f) => isPlanted(f) && f.rule === rule && f.fails)) {
     fail(`no finding for the planted sentence "${sentence}"`);
   }
 }
+const ordinary = report.findings.find((f) => isPlanted(f) && f.location.block === "ordinary");
+if (ordinary) fail(`"${ordinary.message}" is reported for the planted sentence "${ORDINARY}"`);
 const failing = report.findings.filter((f) => f.fails && !isPlanted(f));
-for (const { message, suggestion, location } of failing) {
+for (const finding of failing) {
+  const { message, suggestion, location } = finding;
+  const file = fileOf(finding);
   // The block of an app's text and the key of a site's are the place in the
   // source file.
-  const place = ["sites.json", "cli/commands.json", "cli/metadata.json"].includes(location.file)
+  const place = ["sites.json", "cli/commands.json", "cli/metadata.json"].includes(file)
     ? location.block
-    : `${location.file.replace(/^apps\//, "")}: ${location.block}`;
-  console.error(`${place}\n    ${message}. ${suggestion}.`);
+    : `${file.replace(/^apps\//, "")}: ${location.block}`;
+  console.error(`${place}\n    ${suggestion ? `${message}. ${suggestion}` : message}.`);
 }
-const texts = report.target.blocks - Object.keys(planted).length;
-if (failing.length > 0) fail(`${failing.length} findings in ${texts} texts`);
-console.log(`${name}: ${texts} texts passed`);
+const blocks = report.target.blocks - Object.keys(planted).length - 1;
+if (failing.length > 0) fail(`${failing.length} findings in ${blocks} blocks`);
+console.log(`${name}: ${blocks} blocks passed`);

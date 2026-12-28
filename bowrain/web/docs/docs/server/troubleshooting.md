@@ -17,9 +17,9 @@ transfer everything again, also what has not changed, use `kapi push --force` or
 
 | What you see | Why, and what to do |
 | --- | --- |
-| **A correction was not saved** | Somebody changed the text after you read it. **See your correction** shows both. **Save my version** writes yours over it, and **Keep the current text** leaves it. Your wording stays on the phone until you choose. |
+| **A correction was not saved** | Somebody changed the block after you read it. **See your correction** shows both. **Save my version** writes yours over it, and **Keep the current text** leaves it. Your wording stays on the phone until you choose. |
 | **A translation has no card** | It takes more than the phone shows: it was rejected, it fails a check, it is long, or the original changed after it was approved. Open [Review](/server/review) on a computer. |
-| **You cannot approve a text you wrote** | Your workspace requires a second person. See [Members and roles](/server/members-and-roles#governance-controls). |
+| **You cannot approve a block you wrote** | Your workspace requires a second person. See [Members and roles](/server/members-and-roles#governance-controls). |
 | **A change to a term is still waiting after you kept it** | A colleague's change to the same rule waits for review, so your answer is saved as a suggestion. |
 | **The app is in the wrong language** | It follows the language of the phone. Change it in the phone's settings, under Bowrain. |
 
@@ -32,8 +32,8 @@ transfer everything again, also what has not changed, use `kapi push --force` or
 | **No Edit on the original** | The text comes from a repository or a connected tool. Correct it there, and the next push or sync brings it to Bowrain. |
 | **Nothing is checked here** | No voice is set for the document. [Set it for the project](/server/context#the-steps). |
 | **No translation is ready yet**, in the download | The file gets approved translations. Approve them first, or let the project [ship without review](/server/review-rules#ship-states). |
-| **The text could not be read**, from a link | You may not see this project. Ask a project manager for [access](/server/members-and-roles#project-level-members). |
-| **billing.md is no longer in the project**, from a link | The document, or the text the link points to, was removed after the link was copied. |
+| **The block could not be read**, from a link | You may not see this project. Ask a project manager for [access](/server/members-and-roles#project-level-members). |
+| **billing.md is no longer in the project**, from a link | The document, or the block the link points to, was removed after the link was copied. |
 
 ## Drafting {#drafting}
 
@@ -53,8 +53,8 @@ See [Billing and credits](/server/billing-and-credits).
 
 ### AI could not draft some documents {#files-need-a-person}
 
-Three drafts of a document in one language left texts open, so Bowrain stopped drafting it.
-Translate the open texts, or change the original. If the cause was a fault that has been
+Three drafts of a document in one language left blocks open, so Bowrain stopped drafting it.
+Translate the open blocks, or change the original. If the cause was a fault that has been
 fixed, a member who manages the project selects **Try again** under **Needs you** on
 **Home**. A document that a person has translated in since then stays with that person.
 

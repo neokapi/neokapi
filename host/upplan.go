@@ -300,7 +300,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		}
 	}
 	if o.Totals.OutdatedFiles > 0 {
-		fmt.Fprintf(w, "\n  %d translated file(s) contain a text the source no longer has, or contain its texts in another order. "+
+		fmt.Fprintf(w, "\n  %d translated file(s) contain a block the source no longer has, or contain its blocks in another order. "+
 			"The run writes them from the source again.\n", o.Totals.OutdatedFiles)
 	}
 	if work.unanswered > 0 {

@@ -200,7 +200,7 @@ test.describe("Governance chrome", () => {
     // The affected text is shown in its document, with where it stands among
     // the others.
     await expect(change.getByRole("heading", { name: "Where it applies" })).toBeVisible();
-    const look = change.getByRole("button", { name: "Find the texts it affects" });
+    const look = change.getByRole("button", { name: "Find the blocks it affects" });
     if (await look.isVisible()) await look.click();
     await expect(change.locator("[data-passage-place]")).toContainText(TERM, { timeout: 30_000 });
     await expect(change.getByRole("status").filter({ hasText: "1 of 2" })).toBeVisible();

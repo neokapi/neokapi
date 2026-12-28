@@ -12,7 +12,7 @@ afterEach(cleanup);
 const at = (id: string) =>
   within(document.querySelector<HTMLElement>(`[data-passage-unit="${id}"]`)!);
 const place = () => within(document.querySelector<HTMLElement>("[data-passage-place]")!);
-const OTHERS = "Other texts in this file";
+const OTHERS = "Other blocks in this file";
 
 describe("PassageView: a workbook", () => {
   it("shows a text in each of its cells, and says at the first how many others there are", () => {

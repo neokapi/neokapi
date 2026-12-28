@@ -150,7 +150,7 @@ export function UnitEditSection({
           }
           readOnlyReason={
             read && !read.ops.includes("set_content")
-              ? t("This format does not write a change to this text.")
+              ? t("This format does not write a change to this block.")
               : undefined
           }
           autoFocus

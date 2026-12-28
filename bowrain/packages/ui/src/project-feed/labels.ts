@@ -57,7 +57,7 @@ export function unitLabel(key: string, count: number): string {
     case "files":
       return t("{count, plural, one {file} other {files}}", { count });
     case "blocks":
-      return t("{count, plural, one {text} other {texts}}", { count });
+      return t("{count, plural, one {block} other {blocks}}", { count });
     case "passes":
       return t("{count, plural, one {pass} other {passes}}", { count });
     case "locales":
@@ -350,7 +350,7 @@ function pushSentence(e: FeedEntry, actor: Actor): ReactNode {
   }
   if (c.pushes) {
     return tx(
-      "{actor} pushed {times, plural, one {# time} other {# times}}, {count, plural, one {# text} other {# texts}}",
+      "{actor} pushed {times, plural, one {# time} other {# times}}, {count, plural, one {# block} other {# blocks}}",
       { actor, times: c.pushes, count: c.blocks },
     );
   }
@@ -373,7 +373,7 @@ function pushSentence(e: FeedEntry, actor: Actor): ReactNode {
     case undefined:
       return tx("{actor} synced the repository", { actor });
   }
-  return tx("{count, plural, one {{actor} pushed # text} other {{actor} pushed # texts}}", {
+  return tx("{count, plural, one {{actor} pushed # block} other {{actor} pushed # blocks}}", {
     actor,
     count: c.blocks,
   });
@@ -499,7 +499,7 @@ function reviewedOneKind(kind: string, actor: Actor, count: number, language: st
   switch (kind) {
     case "edited":
       return tx(
-        "{count, plural, one {{actor} changed # text in {language}} other {{actor} changed # texts in {language}}}",
+        "{count, plural, one {{actor} changed # block in {language}} other {{actor} changed # blocks in {language}}}",
         values,
       );
     case "rejected":

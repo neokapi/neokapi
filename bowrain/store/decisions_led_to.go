@@ -412,7 +412,7 @@ func (s *ConvergenceRunStore) textsIn(ctx context.Context, p LedToScope, id, sho
 			SELECT (SELECT count(*) FROM kept), COALESCE((SELECT json_agg(json_build_object('block', x.block_id, 'locale', x.locale)) FROM (
 				SELECT * FROM kept ORDER BY item_name, position, block_id, locale LIMIT $4 OFFSET $5) x), '[]')::text`
 	default:
-		return nil, 0, fmt.Errorf("a decision has no texts called %q", show)
+		return nil, 0, fmt.Errorf("a decision has no blocks called %q", show)
 	}
 	var page string
 	err = s.db.QueryRowContext(ctx, query, args...).Scan(&total, &page)

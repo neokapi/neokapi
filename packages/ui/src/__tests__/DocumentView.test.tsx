@@ -299,7 +299,7 @@ describe("DocumentView", () => {
     render(<Page open={{ doc: DOC, block: "p-99", edition: "nb" }} read={read} />);
     expect(await screen.findByRole("heading", { name: "Send an alert" })).toBeTruthy();
     expect(place()).toBeNull();
-    const said = "The text this link leads to is no longer in the document.";
+    const said = "The block this link leads to is no longer in the document.";
     expect(screen.getByText(said)).toBeTruthy();
     expect(asked.map((r) => r.ref)).toEqual([
       { doc: DOC, block: "p-99", edition: "nb" },

@@ -168,7 +168,7 @@ func (r *ActivityRecorder) fileEdits(ctx context.Context, ev platev.Event) error
 			ActorID: ev.Actor, ActorName: ev.Data["actor_name"], ActorKind: kind, Session: ev.Data["session"],
 			Type: bstore.ActivityReviewSummary, Kind: bstore.FeedKindReviewSummary,
 			EntityType: "locale", EntityID: language, Locales: []string{language},
-			Summary:   "changed texts in " + LanguageInSentence(language),
+			Summary:   "changed blocks in " + LanguageInSentence(language),
 			Data:      map[string]string{"locale": language, "stream": ev.Data["stream"]},
 			CreatedAt: ev.Timestamp, Counts: map[string]int{"edited": 1},
 		}

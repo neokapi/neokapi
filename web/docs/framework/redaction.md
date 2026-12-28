@@ -79,7 +79,7 @@ translation. The originals stay on your machine.
    `Email <x id="p1"/> the <x id="p2"/> launch date.`
 
 A new or changed rule applies from the next run. kapi does not translate finished
-texts again because of it.
+blocks again because of it.
 
 ## What each command does {#workflows}
 
@@ -127,7 +127,7 @@ The translator must keep the placeholders. The originals never leave your machin
 run `kapi merge` on the machine that made the extract. To add rules for one extract,
 use `--redact-rules <file>`.
 
-If a text still contains a value after redaction, kapi leaves it out of the file and
+If a block still contains a value after redaction, kapi leaves it out of the file and
 prints a warning with its number.
 
 ## Let a model find the names {#detection}
@@ -201,7 +201,7 @@ before stays on the server.
 | --- | --- |
 | <span id="what-the-policy-covers" />Which parts of a request are redacted? | [What the rules cover](/framework/redaction-reference#what-the-policy-covers) |
 | <span id="how-a-rule-finds-a-value" />Does a rule find a name in bold, or in a link? | [How a rule finds a value](/framework/redaction-reference#how-a-rule-finds-a-value) |
-| <span id="texts-kapi-leaves-out" />Why does a text have no translation? | [Texts kapi leaves out](/framework/redaction-reference#texts-kapi-leaves-out) |
+| <span id="texts-kapi-leaves-out" />Why does a block have no translation? | [Blocks kapi leaves out](/framework/redaction-reference#texts-kapi-leaves-out) |
 | <span id="where-the-originals-live" /><span id="how-it-stays-local" />Where are the originals, and what may I delete? | [Where the originals are](/framework/redaction-reference#where-the-originals-live) |
 | <span id="redacted-kpz-packages" />Can I redact a `.kpz` package? | [Packages](/framework/redaction-reference#redacted-kpz-packages) |
 | <span id="turning-a-rule-on-or-off" />What happens when I change a rule? | [When a rule changes](/framework/redaction-reference#turning-a-rule-on-or-off) |

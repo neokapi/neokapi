@@ -386,7 +386,7 @@ describe("PassageView: what it cannot show", () => {
   it("keeps the place when its words are gone, and says so", () => {
     render(<PassageView passage={wordsGone} />);
     expect(place().textContent).toContain(
-      "The wording has changed. “emergency message” is no longer in this text.",
+      "The wording has changed. “emergency message” is no longer in this block.",
     );
     expect(document.querySelector("[data-passage-words]")).toBeNull();
   });

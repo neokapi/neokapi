@@ -169,7 +169,7 @@ refused, nothing in the change set is written, the refused operation has an
   no longer matches. The result's `current` is the re-read: resend against its
   `rev`. The difference is another editor's change; keep it, and tell the
   user.
-  Without `current`, another block has the text you read, because a text was
+  Without `current`, another block has the text you read, because a block was
   added or removed above it. The message names that block. Run `kapi inspect`
   again and send the change there.
 - **`guard`**: your edited `text` drops, invents, duplicates or unbalances an

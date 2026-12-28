@@ -109,7 +109,10 @@ same way:
 
 A *block* is the addressable unit of content. Write *block* where an older text
 says *unit* or *content unit*; *unit* survives only in identifiers a user never
-sees. *Home* (the place an edition's text is kept: a file, the workspace, a
+sees. Never write *text*, *string* or *segment* for it on a user surface: a push
+changes 11 blocks, and a reviewer opens a block. *Text* is the words in a block or
+a document, as in "the original text" and "paste text". If you could number it, it
+is a block. *Home* (the place an edition's text is kept: a file, the workspace, a
 platform stream) is contributor vocabulary and reaches users only as a field in
 a result.
 
@@ -322,7 +325,8 @@ same for the package and installer descriptions and the product lines; both run 
 command help and the sites' own pages for plain wording, in the `l10n.yml`
 workflow after the extract. `make check-docs-wording` checks the documentation and
 the READMEs for the verbs this repository avoids. Both use the `avoid` list of
-`scripts/verb-sweep/verbs.yaml`.
+`scripts/verb-sweep/verbs.yaml`. Both also fail on a sentence that counts texts,
+such as "3 texts" or "how many texts", with the message "The unit is a block".
 
 The plain-wording check has a fixed list of verbs. Run `make verb-sweep` before a
 release to find new ones: it uses a sentence parser, and prints each verb that has

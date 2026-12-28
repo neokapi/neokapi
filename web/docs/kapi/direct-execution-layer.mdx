@@ -33,7 +33,7 @@ kapi exec term-check app.json --target app.fr.json --target-lang fr
 A check that compares a translation with its original needs both. Give the original first
 and the translation with `--target`. A file that contains both, such as XLIFF, needs no
 `--target`. When `term-check` or `review` finds no translation, it did not run and the exit
-code is `4`. `qa` lists each text as empty instead.
+code is `4`. `qa` lists each block as empty instead.
 
 `kapi exec` only reports: it exits with `0` also when it finds a problem. To stop a build, use
 [`kapi check`](/kapi/recipes/verify-content). `kapi exec translate` only translates. It does

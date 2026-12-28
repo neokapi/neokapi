@@ -1041,10 +1041,10 @@ function CountState({
       )}
       <span>
         {status === "counting"
-          ? t("Counting the texts this changes…", "a suggestion, before its uses are counted")
-          : t("The count failed. The number of texts is unknown.")}
+          ? t("Counting the blocks this changes…", "a suggestion, before its uses are counted")
+          : t("The count failed. The number of blocks is unknown.")}
       </span>
-      {pickToGoOn && <span>{t("Pick a side to go on without it.", "the count of texts")}</span>}
+      {pickToGoOn && <span>{t("Pick a side to go on without it.", "the count of blocks")}</span>}
       {status === "failed" && onAgain && (
         <Button variant="link" size="xs" className="h-auto p-0" onClick={onAgain}>
           Count again

@@ -137,7 +137,7 @@ const CONVERGED_REPORT: ConvergenceReport = {
   review: [],
 };
 
-/** Texts to translate, translations waiting for review and languages held
+/** Blocks to translate, translations waiting for review and languages held
  *  back: three counts, each leading to where it is dealt with, and an armed
  *  "Catch up". */
 export const Drifted: Story = {

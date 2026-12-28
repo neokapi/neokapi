@@ -100,7 +100,7 @@ export function MarkSheet({
       <SafeAreaView className="bg-background flex-1">
         <View className="flex-row items-center justify-between px-4 py-3">
           <Text accessibilityRole="header" className="text-foreground text-lg font-semibold">
-            About this text
+            About this block
           </Text>
           <Pressable testID="passage-marks-done" accessibilityRole="button" onPress={onClose}>
             <Text className="text-primary text-base font-semibold">Done</Text>

@@ -73,9 +73,9 @@ func TestPrintEstimate_LeftForAPerson(t *testing.T) {
 		return out.String()
 	}
 	assert.Contains(t, print(apiclient.ConvergenceEstimateTotals{NeedsPerson: 1200}),
-		"  Translate: nothing pending over the ready source.\n  Left for a person: 1,200 texts that AI could not draft. Translate them yourself, or change the originals.\n")
+		"  Translate: nothing pending over the ready source.\n  Left for a person: 1,200 blocks that AI could not draft. Translate them yourself, or change the originals.\n")
 	assert.Contains(t, print(apiclient.ConvergenceEstimateTotals{Pending: 2, ViaAI: 2, NeedsPerson: 1}),
-		"  Left for a person: 1 text that AI could not draft. Translate it yourself, or change the original.\n")
+		"  Left for a person: 1 block that AI could not draft. Translate it yourself, or change the original.\n")
 	assert.NotContains(t, print(apiclient.ConvergenceEstimateTotals{Pending: 2}), "Left for a person")
 }
 

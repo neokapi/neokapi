@@ -180,7 +180,7 @@ describe("feed card sentences", () => {
       stream: "main",
     });
     expect(actorName(own)).toBe("You");
-    expect(entrySentence(own, "en")).toBe("You pushed 12 texts to main");
+    expect(entrySentence(own, "en")).toBe("You pushed 12 blocks to main");
     expect(entryMeta(own, "en")).toMatch(/^You/);
     const waiting = entry({
       kind: "convergence_activity",
@@ -273,7 +273,7 @@ describe("feed card sentences", () => {
     );
     const push = entry({ counts: { blocks: 600 } });
     expect(foldedSentence({ key: "k", entries: [push, push] }, "en")).toBe(
-      "Ada pushed 2 times, 1,200 texts",
+      "Ada pushed 2 times, 1,200 blocks",
     );
   });
 
@@ -290,7 +290,7 @@ describe("feed card sentences", () => {
       "Ada approved 5 translations in Norwegian Bokmål",
     );
     expect(review({ rejected: 1 })).toBe("Ada rejected 1 translation in Norwegian Bokmål");
-    expect(review({ edited: 2 })).toBe("Ada changed 2 texts in Norwegian Bokmål");
+    expect(review({ edited: 2 })).toBe("Ada changed 2 blocks in Norwegian Bokmål");
     expect(review({ edited: 1, approved: 1 }, 1)).toBe(
       "Ada reviewed 1 translation in Norwegian Bokmål",
     );
@@ -317,7 +317,7 @@ describe("feed card sentences", () => {
       entrySentence(entry({ kind: "change_set", state: "merged", name: "{actor}" }), "en"),
     ).toBe("Ada put “{actor}” into effect");
     expect(entrySentence(entry({ counts: { blocks: 2 }, stream: "{count}" }), "en")).toBe(
-      "Ada pushed 2 texts to {count}",
+      "Ada pushed 2 blocks to {count}",
     );
   });
 
@@ -371,7 +371,7 @@ describe("feed rows", () => {
     const meta = entryMeta(entry({ counts: { files: 3, blocks: 40 } }), "en");
     const parts = meta.split(" · ");
     expect(parts).toHaveLength(3);
-    expect(parts.slice(0, 2)).toEqual(["Ada", "40 texts"]);
+    expect(parts.slice(0, 2)).toEqual(["Ada", "40 blocks"]);
     expect(
       entryMeta(entry({ kind: "context_change", counts: { term_rule: 1, add: 1 } }), "en"),
     ).toContain("1 term rule");

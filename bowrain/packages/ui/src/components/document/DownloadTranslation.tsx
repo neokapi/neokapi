@@ -235,9 +235,12 @@ function Ready({ about }: { about: FileTranslation }) {
         <p className="font-medium">{t("No translation is ready yet.")}</p>
         {about.waiting > 0 && (
           <p className="text-muted-foreground">
-            {t("{count, plural, one {# text waits for review.} other {# texts wait for review.}}", {
-              count: about.waiting,
-            })}
+            {t(
+              "{count, plural, one {# block waits for review.} other {# blocks wait for review.}}",
+              {
+                count: about.waiting,
+              },
+            )}
           </p>
         )}
       </>
@@ -255,9 +258,9 @@ function Counts({
   return (
     <ul className="space-y-1">
       <li>
-        {t("{translated} of {texts, plural, one {# text} other {# texts}} translated", {
+        {t("{translated} of {blocks, plural, one {# block} other {# blocks}} translated", {
           translated,
-          texts,
+          blocks: texts,
         })}
       </li>
       {waiting > 0 && (
@@ -280,24 +283,24 @@ function Differs({ matched, inFile, inDocument }: Difference) {
       <p className="font-medium">
         {matched > 0
           ? t("This file differs from the document.")
-          : t("This file has none of the document's texts.")}
+          : t("This file has none of the document's blocks.")}
       </p>
       <ul className="space-y-1">
         <li>
           {t(
-            "{matched} of {texts, plural, one {# text in this file matches} other {# texts in this file match}} the document",
-            { matched, texts: inFile },
+            "{matched} of {blocks, plural, one {# block in this file matches} other {# blocks in this file match}} the document",
+            { matched, blocks: inFile },
           )}
         </li>
         <li className="text-muted-foreground">
-          {t("The document has {texts, plural, one {# text} other {# texts}}", {
-            texts: inDocument,
+          {t("The document has {blocks, plural, one {# block} other {# blocks}}", {
+            blocks: inDocument,
           })}
         </li>
       </ul>
       {matched > 0 && (
         <p className="text-muted-foreground">
-          {t("Only the texts that match get their translation.")}
+          {t("Only the blocks that match get their translation.")}
         </p>
       )}
     </>

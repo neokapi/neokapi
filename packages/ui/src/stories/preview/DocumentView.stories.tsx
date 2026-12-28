@@ -135,7 +135,7 @@ export const WithFixesToSuggest: Story = {
 export const WithARefusedFix: Story = {
   args: { at: { doc: DOC, block: "b2" } },
   render: (args) => (
-    <Fixable {...args} how="write" refuse="Somebody changed this text. You now see it as it is." />
+    <Fixable {...args} how="write" refuse="Somebody changed this block. You now see it as it is." />
   ),
 };
 

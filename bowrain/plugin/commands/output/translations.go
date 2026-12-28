@@ -30,9 +30,9 @@ func WriteTranslations(w io.Writer, t *connector.PushedTranslations, dryRun bool
 			left, countTranslations(n), byLanguage(t.Refused), thatLanguage(t.Refused))
 	}
 	if n := len(t.UnpairedFiles); n > 0 {
-		holds := "they contain more or fewer texts than their originals"
+		holds := "they contain more or fewer blocks than their originals"
 		if n == 1 {
-			holds = "it contains more or fewer texts than its original"
+			holds = "it contains more or fewer blocks than its original"
 		}
 		fmt.Fprintf(w, "%s translations in %s, because %s and no record shows which belong together: %s\n",
 			left, countFiles(n), holds, nameSome(t.UnpairedFiles, n))

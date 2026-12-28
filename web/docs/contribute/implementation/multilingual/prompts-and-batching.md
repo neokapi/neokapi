@@ -110,11 +110,11 @@ of all its blocks ([Token sharing](../context/redaction.md#token-sharing)).
 requests of the tool. You add the blocks of each document in their order, and
 `Total` returns the tokens. No request is made.
 
-- **Grouping.** `batchFill` groups the texts into requests for the tool and for
-  the counter. The argument `handout` is the number of texts the caller gives the
-  tool at a time, because a request never contains texts of two handouts.
+- **Grouping.** `batchFill` groups the blocks into requests for the tool and for
+  the counter. The argument `handout` is the number of blocks the caller gives the
+  tool at a time, because a request never contains blocks of two handouts.
 - **Instructions.** Their size comes from the rendered prompt, with the voice and
-  the reply schema. A request for one text has the shorter instructions of the
+  the reply schema. A request for one block has the shorter instructions of the
   single prompt.
 - **Texts.** A text counts with its inline codes and its key. Four characters
   count as one token (`tool.EstimateTokens`), and a translation counts 1.35 times

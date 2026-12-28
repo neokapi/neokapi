@@ -163,7 +163,7 @@ describe("a text that changed again while somebody read it", () => {
   it("shows the texts as they are now, and the next answer holds for them", async () => {
     const { answers, onAnswered } = open(conflictTexts, stale(moved));
     await userEvent.click(act("take-pushed"));
-    expect(await screen.findByText(/A text changed after you opened this/)).toBeInTheDocument();
+    expect(await screen.findByText(/A block changed after you opened this/)).toBeInTheDocument();
     expect(cell("review-pushed-text")).toHaveTextContent("An invoice names every seat.");
     expect(onAnswered).not.toHaveBeenCalled();
     await userEvent.click(act("take-pushed"));
@@ -176,7 +176,7 @@ describe("a text that changed again while somebody read it", () => {
     press("e");
     await write(" Ask us.");
     await save();
-    expect(await screen.findByText(/A text changed after you opened this/)).toBeInTheDocument();
+    expect(await screen.findByText(/A block changed after you opened this/)).toBeInTheDocument();
     expect(cell("review-pushed-text")).toHaveTextContent("An invoice names every seat.");
     expect(field()).toHaveTextContent("Each invoice lists every seat on your plan. Ask us.");
     await save();
@@ -193,7 +193,7 @@ describe("a text that changed again while somebody read it", () => {
     press("e");
     await write(" Ask us.");
     await save();
-    expect(await screen.findByText("The file no longer has this text")).toBeInTheDocument();
+    expect(await screen.findByText("The file no longer has this block")).toBeInTheDocument();
     expect(cell("review-typed")).toHaveTextContent(
       "Each invoice lists every seat on your plan. Ask us.",
     );
@@ -237,7 +237,7 @@ describe("a text that changed again while somebody read it", () => {
     press("e");
     await write(" Ask us.");
     reactAct(() => becomes(moved));
-    expect(screen.getByText(/A text changed after you opened this/)).toBeInTheDocument();
+    expect(screen.getByText(/A block changed after you opened this/)).toBeInTheDocument();
     expect(cell("review-pushed-text")).toHaveTextContent("An invoice names every seat.");
     expect(field()).toHaveTextContent("Ask us.");
     reactAct(() => becomes(undefined));

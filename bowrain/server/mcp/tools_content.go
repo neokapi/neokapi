@@ -58,7 +58,7 @@ func (s *MCPServer) registerContentTools() { //nolint:funlen // tool registratio
 
 	addTool(s, &mcp.Tool{
 		Name:        "diff_streams",
-		Description: "Compare a stream with its parent: the texts and translations that read differently, or that only one of them has, each with its place in its document.",
+		Description: "Compare a stream with its parent: the blocks and translations that read differently, or that only one of them has, each with its place in its document.",
 	}, s.handleDiffStreams)
 
 	addTool(s, &mcp.Tool{
@@ -323,7 +323,7 @@ type diffStreamsOutput struct {
 type streamChange struct {
 	ChangeType string `json:"change_type" jsonschema:"added, modified or removed"`
 	Doc        string `json:"doc" jsonschema:"the document"`
-	Block      string `json:"block" jsonschema:"the text's place in the document"`
+	Block      string `json:"block" jsonschema:"the block's place in the document"`
 	Edition    string `json:"edition,omitempty" jsonschema:"the language of a translation, left out for the text itself"`
 	Source     string `json:"source"`
 	Text       string `json:"text,omitempty" jsonschema:"the translation"`

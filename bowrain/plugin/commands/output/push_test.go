@@ -321,8 +321,8 @@ func TestPushOutput_FormatText_RefusedVerdicts(t *testing.T) {
 			out: PushOutput{BlocksPushed: 3, RejectionsRepeated: []venue.RepeatedRejections{
 				{ItemName: "guide.md", Variant: "nb", Count: 1}, {ItemName: "guide.md", Variant: "de", Count: 2}}},
 			contains: []string{
-				"1 rejection in guide.md (nb) also applies to another text with the same words",
-				"2 rejections in guide.md (de) also apply to other texts with the same words",
+				"1 rejection in guide.md (nb) also applies to another block with the same words",
+				"2 rejections in guide.md (de) also apply to other blocks with the same words",
 			},
 			absent: []string{"not accepted"},
 		},

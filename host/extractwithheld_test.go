@@ -139,7 +139,7 @@ func TestExtract_HoldsNoWithheldValue(t *testing.T) {
 				assertHoldsNoNightfall(t, content)
 				assert.NotContains(t, strings.ToLower(said), "nightfall")
 				if tc.left == format {
-					assert.Contains(t, said, "src/"+tc.file+" → fr: left out 1 of its texts (by number: 1)")
+					assert.Contains(t, said, "src/"+tc.file+" → fr: left out 1 of its blocks (by number: 1)")
 				}
 			})
 		}
@@ -251,7 +251,7 @@ func TestExtract_AChangedRuleWritesTheExtractAgain(t *testing.T) {
 // run: also when the extract is one an earlier run wrote.
 func TestExtract_NamesTheTextsItLeftOutWhenItReusesAnExtract(t *testing.T) {
 	a, recipe, dir := extractProject(t, "a.html", "html", `<p>See <a href="/project-nightfall">the plan</a></p><p>This one stays</p>`)
-	const left = "src/a.html → fr: left out 1 of its texts (by number: 1)"
+	const left = "src/a.html → fr: left out 1 of its blocks (by number: 1)"
 	run := func() (res output.ExtractOutput, said string) {
 		cmd := extractCommand(t, recipe)
 		cmd.Flags().Bool("json", true, "")
@@ -434,7 +434,7 @@ func TestExtract_ReadsTheWholeNameForAValue(t *testing.T) {
 				assert.NotContains(t, content, id)
 				assert.NotContains(t, said, id)
 				assert.Contains(t, content, "This one stays")
-				assert.Contains(t, said, "left out 1 of its texts (by number: 1)")
+				assert.Contains(t, said, "left out 1 of its blocks (by number: 1)")
 			})
 		}
 		t.Run("the path/"+format, func(t *testing.T) {

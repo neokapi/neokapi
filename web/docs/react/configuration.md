@@ -289,7 +289,7 @@ beside the note for the translator:
 ```
 
 - `data-i18n-kind` is the slot kind, a slug such as `button`, `label` or `notification-title`. kapi uses it to pick the surface guidance for the text.
-- `data-i18n-max-chars` is an exact character limit, a positive whole number written as `"24"` or `{24}`. A text over it fails `kapi check`, and a translation may run longer by its language's allowance.
+- `data-i18n-max-chars` is an exact character limit, a positive whole number written as `"24"` or `{24}`. A block over it fails `kapi check`, and a translation may run longer by its language's allowance.
 
 `extract` records both on the element's block, and the build removes them with the other `data-i18n-*` attributes. Neither is part of the string's key, so changing a kind or a limit keeps every translation. A value `extract` cannot read is reported as a `slot-fact-invalid` warning and recorded as nothing.
 
@@ -297,7 +297,7 @@ Most elements need neither attribute. For a kind or a limit that covers a whole 
 
 ### Record where strings render {#render-locations}
 
-A reviewer reads a string better when they can see where it appears. `extract` can record the screens each string was shown on, and kapi shows them beside the string in review. The screens come from a run of your end-to-end tests against a build with [`review`](#review--reviewkbfdir) on. Each string the tests show is recorded with the route and the nearest landmark around it, as `$workspaceSlug/settings/dialog:Invite member`.
+A reviewer reads a block better when they can see where it appears. `extract` can record the screens each block was shown on, and kapi shows them beside the block in review. The screens come from a run of your end-to-end tests against a build with [`review`](#review--reviewkbfdir) on. Each string the tests show is recorded with the route and the nearest landmark around it, as `$workspaceSlug/settings/dialog:Invite member`.
 
 Name the map in the shared config:
 

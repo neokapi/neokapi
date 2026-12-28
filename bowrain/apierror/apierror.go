@@ -214,7 +214,7 @@ var messages = map[string]string{
 	// The translated copy of an uploaded file. The screen that asks for it says
 	// how many texts are meant.
 	"nothing_translated":     "No translation of this document is ready to go out in that language yet.",
-	"file_differs":           "This file does not have the same texts as the document.",
+	"file_differs":           "This file does not have the same blocks as the document.",
 	"file_unreadable":        "This file could not be read. Choose the file the document was uploaded from.",
 	"file_unwritable":        "The translations could not be written into this file. Its structure does not allow them.",
 	"file_only_read":         "Bowrain reads files of this kind and can't write them.",

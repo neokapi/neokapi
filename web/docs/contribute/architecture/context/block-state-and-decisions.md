@@ -205,11 +205,11 @@ below it. A decision stays with the text it was made about:
 - Equal texts with equal translations can have different verdicts. Their order
   in the document distinguishes them, and the texts that occur once show where
   each group of equal texts is. A paragraph added above a group changes nothing.
-- When the number of equal texts in one place changes, there is no way to tell
+- When the number of blocks with equal text in one place changes, there is no way to tell
   which of them was added or deleted. If all of them had the same verdict, it
-  applies to as many texts as had it, and one more text has none. If the
-  verdicts differ, or only some of the texts had one, none applies. kapi lists
-  each of these decisions, and the texts wait for a reviewer.
+  applies to as many blocks as had it, and one more block has none. If the
+  verdicts differ, or only some of the blocks had one, none applies. kapi lists
+  each of these decisions, and the blocks wait for a reviewer.
 - When one of the equal texts is written anew, its decision stays in the ledger, and
   the text counts as not reviewed. The decision never passes to a text that still has
   the old words, and putting the old words back doesn't bring it back by itself.

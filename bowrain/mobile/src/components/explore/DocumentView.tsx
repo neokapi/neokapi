@@ -139,7 +139,7 @@ function Reading({
       ) : null}
       {read.gone ? (
         <Text testID="explore-document-missing" className="text-foreground text-sm">
-          {t("This text is no longer in the document. Here is the document from its start.")}
+          {t("This block is no longer in the document. Here is the document from its start.")}
         </Text>
       ) : null}
       {unread.map((line) => (
@@ -299,7 +299,7 @@ function TextRow({
   return (
     <View className="border-border mt-6 gap-1 border-t pt-3">
       <Text accessibilityRole="header" className="text-muted-foreground px-7 text-xs font-medium">
-        {t("Other texts in this file")}
+        {t("Other blocks in this file")}
       </Text>
       {drawn}
     </View>

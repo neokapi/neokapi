@@ -103,7 +103,7 @@ in the language given in the link, on the `main` stream only.
 It reads a document as
 [passages](https://neokapi.github.io/next/contribute/architecture/surfaces/passages),
 from the route the web application reads. The two draw a document with components of
-their own, and share the modules that determine where each text, mark and table cell
+their own, and share the modules that determine where each block, mark and table cell
 is. A review card shows where its text is, from the `place` the server sends.
 
 ## Implementation pages {#implementation-pages}

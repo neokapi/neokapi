@@ -415,7 +415,7 @@ describe("the page of a document", () => {
       open(path({ block: "p2" }), { may: ["view_content", "edit_source"], result: refused });
       fireEvent.click(await screen.findByRole("button", { name: /^Fix: write/ }));
       expect((await screen.findByRole("alert")).textContent).toBe(
-        "Somebody changed this text. You now see it as it is.",
+        "Somebody changed this block. You now see it as it is.",
       );
     });
   });

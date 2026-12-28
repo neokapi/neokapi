@@ -232,7 +232,7 @@ describe("what stands beside a document", () => {
     await open(READER_WITH_FIXES, { fixAll: { how: "propose", send } });
     await userEvent.click(findings().getByRole("button", { name: "Suggest all 2 changes" }));
     expect(
-      await screen.findByText("Suggested, except for 1 text. It waits for approval."),
+      await screen.findByText("Suggested, except for 1 block. It waits for approval."),
     ).toBeInTheDocument();
     await waitFor(() => expect(findings().queryByRole("button", { name: /Suggest/ })).toBeNull());
   });

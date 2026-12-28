@@ -116,13 +116,13 @@ Choose at least two people, counting yourself, so that
 
 Select **Edit governance** under **People** and set **Separation of duties**:
 
-| Setting | When somebody approves a text they wrote |
+| Setting | When somebody approves a block they wrote |
 | --- | --- |
 | **Off** | It counts |
 | **Warn** | It counts, and a warning is recorded |
 | **Block** | It is rejected. Another person has to approve |
 
-It also covers **Approve all that pass**: the texts it blocks stay in the list and are
+It also covers **Approve all that pass**: the blocks it stops stay in the list and are
 counted. What counts as a person's own work, also for drafts by AI, is in
 [Review rules](/server/review-rules#machine-authorship) and in
 [Who can keep a term](/server/terminology#who-can-keep-a-term).

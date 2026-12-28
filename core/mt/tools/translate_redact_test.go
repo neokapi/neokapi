@@ -109,7 +109,7 @@ func TestMTTranslate_SendsNoTextThatHoldsAWithheldValue(t *testing.T) {
 				return
 			}
 			require.Len(t, tl.LeftOut(), 1)
-			assert.Equal(t, "text 1: the request still contains a value a redaction rule withholds, so kapi did not send it", tl.LeftOut()[0].Error())
+			assert.Equal(t, "block 1: the request still contains a value a redaction rule withholds, so kapi did not send it", tl.LeftOut()[0].Error())
 			assert.False(t, b.HasTarget(model.LocaleFrench), "the text stays owed")
 		})
 	}

@@ -592,7 +592,7 @@ export function ChecksPanel({
             current={fixer.stale.current}
             locale={row.finding.locale}
             busy={fixer.busy}
-            reapplyLabel={t("Apply the fix to this text")}
+            reapplyLabel={t("Apply the fix to this block")}
             onReapply={
               refindable(row.finding, fixer.stale.current) ? () => void fixer.reapply() : undefined
             }

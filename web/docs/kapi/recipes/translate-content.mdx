@@ -65,7 +65,7 @@ kapi up --plan
 is text whose original changed. `drafted by flow` is what goes to the model.
 
 The number of tokens is an estimate. It counts what kapi sends to the model and what
-comes back: the instructions, your voice profile, the texts and the translations. It
+comes back: the instructions, your voice profile, the blocks and the translations. It
 leaves out your terms and the tokens a model uses to reason, so the bill can be higher.
 A plan writes nothing and calls no model.
 
@@ -74,17 +74,17 @@ For files outside a project, `kapi inspect --stats docs/*.md` counts the words.
 ## The original comes first {#original-first}
 
 A mistake in the original would be translated into every language. kapi checks the
-original first and does not translate a text with a finding that fails. `kapi up` and
-`kapi status` list these texts. Fix the text or the rule, and run again.
+original first and does not translate a block with a finding that fails. `kapi up` and
+`kapi status` list these blocks. Fix the text or the rule, and run again.
 
-You can change when a text is ready:
+You can change when a block is ready:
 
 ```yaml title="kapi.yaml"
 defaults:
   translate_after: written
 ```
 
-| Value | kapi translates a text when |
+| Value | kapi translates a block when |
 | --- | --- |
 | `written` (default) | its checks pass |
 | `established` | a person also approved the original |

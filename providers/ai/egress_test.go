@@ -217,7 +217,7 @@ func TestRedacting_RefusesARequestThatStillHoldsAValue(t *testing.T) {
 	var held *redaction.HeldError
 	_, err = p.Chat(ctx, msgs)
 	require.ErrorAs(t, err, &held)
-	assert.Contains(t, err.Error(), "docs/page.json, text 2")
+	assert.Contains(t, err.Error(), "docs/page.json, block 2")
 	assert.NotContains(t, err.Error(), "Lovelace")
 	_, err = p.ChatStructured(ctx, msgs, JSONSchema{})
 	require.ErrorAs(t, err, &held)

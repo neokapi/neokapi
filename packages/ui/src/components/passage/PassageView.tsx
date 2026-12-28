@@ -526,7 +526,7 @@ export function PassageView({
     if (picture || said.others !== u.id) return drawnBlock;
     return (
       <>
-        <h2 className={styles.others}>{t("Other texts in this file")}</h2>
+        <h2 className={styles.others}>{t("Other blocks in this file")}</h2>
         {drawnBlock}
       </>
     );
@@ -874,7 +874,7 @@ function Aside({
             <MarkIcon key={i} mark={m} className={styles.markIcon} />
           ))}
           {/* An icon alone has no text to press or to hear. */}
-          <span className="sr-only">{t("Recorded about this text")}</span>
+          <span className="sr-only">{t("Recorded about this block")}</span>
         </MarkTrigger>
       )}
     </span>
@@ -945,7 +945,7 @@ function PlaceDetails({
   if (recorded && now && recorded !== now && !gone) {
     facts.push(
       <Fact key="changed" icon={History}>
-        {t("This text has changed since", "since the place was recorded")}
+        {t("This block has changed since", "since the place was recorded")}
       </Fact>,
     );
   }
@@ -1035,7 +1035,7 @@ function PlaceDetails({
               ? t("“{words}” is here, but fewer times than when this place was linked.", {
                   words: ref.words ?? "",
                 })
-              : t("The wording has changed. “{words}” is no longer in this text.", {
+              : t("The wording has changed. “{words}” is no longer in this block.", {
                   words: ref.words ?? "",
                 })}
           </span>
@@ -1120,7 +1120,7 @@ function ShownAs({
         align="start"
         collisionPadding={12}
         className="w-80 max-w-[calc(100vw-1.5rem)] p-3"
-        aria-label={t("Other ways to see this text")}
+        aria-label={t("Other ways to see this block")}
       >
         <ul className="flex flex-col gap-2.5">
           {missing.map(({ step, why }) => (

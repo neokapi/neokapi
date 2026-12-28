@@ -2219,7 +2219,7 @@ func warnUnsettled(ctx context.Context, docs []host.ResolvedDocument, local map[
 	for _, d := range docs {
 		for _, b := range d.Blocks {
 			if b.Unsettled {
-				slog.WarnContext(ctx, "the decisions on this text were dropped, because the document has more or fewer texts with the same words than before and no record shows which one was decided; decide it again with `kapi status --review`",
+				slog.WarnContext(ctx, "the decisions on this block were dropped, because the document has more or fewer blocks with the same words than before and no record shows which one was decided; decide it again with `kapi status --review`",
 					"file", filepath.ToSlash(d.Path), "block", local[b.Block])
 			}
 		}

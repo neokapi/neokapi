@@ -281,8 +281,8 @@ func TestMergeStoreOutput_TextsLeftAsWritten(t *testing.T) {
 	}
 	const head = "\nMerge complete. wrote=1 file(s) from the project store.\n"
 	assert.Equal(t, head, text(0))
-	assert.Equal(t, head+"  1 text left as it is: its translation was edited or approved, and the stored draft is different.\n", text(1))
-	assert.Equal(t, head+"  2 texts left as they are: their translations were edited or approved, and the stored drafts are different.\n", text(2))
+	assert.Equal(t, head+"  1 block left as it is: its translation was edited or approved, and the stored draft is different.\n", text(1))
+	assert.Equal(t, head+"  2 blocks left as they are: their translations were edited or approved, and the stored drafts are different.\n", text(2))
 }
 
 // editedLoop is a project with the texts "Fleet" and "Save" in one file, the

@@ -62,7 +62,7 @@ belongs to the whole workspace. Wording from one project can appear in another.
 ## The audit log {#the-audit-log}
 
 Open **People** in **Settings** and choose **Read the audit log**. Each entry shows who did
-what, when, and the value before and after. An entry about a text links to the text while it
+what, when, and the value before and after. An entry about a block links to the block while it
 exists.
 
 - **It cannot be changed.** The database rejects every update and deletion. Only the
@@ -86,7 +86,7 @@ yet added, changes without an entry, and logs that fail to verify.
 
 ## AI providers {#bring-your-own-ai-keys}
 
-Bowrain sends a text to an AI provider only for an operation that uses AI, such as a draft,
+Bowrain sends a block to an AI provider only for an operation that uses AI, such as a draft,
 a quality check or a context scan. The voice and the terms that apply go with it. With your
 own key, drafting, checks, and finding and proposing terms run on your own account with that
 provider and
@@ -116,7 +116,7 @@ in the EU. The server sends its events to PostHog in the EU directly. This is al
 | --- | --- |
 | Which kind of page you open, and what kind of button you click | Your name and your email address |
 | Events such as a new project, a run, a review decision, a change of plan | The name and the address of a workspace or a project |
-| An id of your account, of the workspace, of the project and of a text block | Your content, and file names and paths |
+| An id of your account, of the workspace, of the project and of a block | Your content, and file names and paths |
 | Languages, outcomes and counts | What you search for, or the text of what you click |
 | Your type of browser or app, the size of its window and your time zone | A recording of the screen |
 | A mark, if the administrators of the server marked your account as an internal or a test account | |

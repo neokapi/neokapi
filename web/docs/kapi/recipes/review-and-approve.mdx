@@ -139,7 +139,7 @@ A score approves nothing. It disappears when the translation changes.
 ## What happens after you reject {#what-a-rejected-blocks-next-draft-is-told}
 
 The next `kapi up` makes a new draft. Your model gets the rejected text, your reasons
-and your note, for the latest three rejections of this text.
+and your note, for the latest three rejections of this block.
 
 - **Your note goes to the AI provider.** [Redaction](/framework/redaction) replaces what
   its rules match. Everything else is sent as you wrote it.
@@ -149,7 +149,7 @@ and your note, for the latest three rejections of this text.
   text, and a person writes the translation.
 - A machine translation engine takes no instructions, so it does not get your note.
 
-## Draft one text again {#draft-one-block-again}
+## Draft one block again {#draft-one-block-again}
 
 You do not need to wait for the next run. In Kapi Desktop, use **Retranslate…**. On
 the command line:
@@ -170,7 +170,7 @@ first](/kapi/recipes/translate-content#original-first).
 
 :::note[Works with Bowrain]
 Your approvals are on your machine. When several people review the same languages, a
-Bowrain server gives them one list, with assignments and a history for each text. See
+Bowrain server gives them one list, with assignments and a history for each block. See
 the [Bowrain documentation](https://bowrain.cloud/docs/).
 :::
 

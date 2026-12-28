@@ -131,7 +131,7 @@ export function Narrow({
         only?.text &&
         counts && (
           <span role="status" className="text-xs whitespace-nowrap text-muted-foreground">
-            {t("{count, plural, one {# text} other {# texts}}", { count: counts.all })}
+            {t("{count, plural, one {# block} other {# blocks}}", { count: counts.all })}
           </span>
         )
       )}
@@ -144,12 +144,12 @@ export function nothingFound({ text, standing }: PassageOnly): string {
   if (text) return t("Nothing found");
   switch (standing) {
     case "waiting":
-      return t("No text waits for approval.");
+      return t("No block waits for approval.");
     case "rejected":
-      return t("No text is rejected.");
+      return t("No block is rejected.");
     case "failing":
-      return t("No text fails a check.");
+      return t("No block fails a check.");
     default:
-      return t("Every text is translated.");
+      return t("Every block is translated.");
   }
 }

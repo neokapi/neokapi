@@ -151,7 +151,7 @@ last.
 
 | Work | With your own key |
 | --- | --- |
-| Drafting, also when somebody asks for a new draft of one text | Runs on your key and uses no credits |
+| Drafting, also when somebody asks for a new draft of one block | Runs on your key and uses no credits |
 | Reading new content for terms, and proposing them in your languages | Runs on your key and uses no credits. It also runs when the workspace has no credits left |
 | The scan for terms that starts by itself after a push, or again from **Review plan** | Runs on your key and uses no credits. It also runs when the workspace has no credits left |
 | A context scan that somebody starts, and **Suggest a rewrite** in the phone app | Run on Bowrain's AI and use credits |

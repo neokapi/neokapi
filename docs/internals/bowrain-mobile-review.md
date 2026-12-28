@@ -1486,7 +1486,7 @@ response has the fixes that need no AI, and the reason for the missing rewrite i
     }
   ],
   "dropped": [
-    {"kind": "memory", "label": "Approved before for the same words", "why": "its links, formatting or placeholders are not those of this text"}
+    {"kind": "memory", "label": "Approved before for the same words", "why": "its links, formatting or placeholders are not those of this block"}
   ],
   "notes": []
 }

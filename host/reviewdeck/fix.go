@@ -242,7 +242,7 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 		if len(c.Runs) == 0 {
 			// The memory can hold many of one kind, and one line says it for all.
 			if !unfit[c.Label] {
-				out.Dropped = append(out.Dropped, DroppedFix{Kind: c.Kind, Label: c.Label, Why: "its links, formatting or placeholders are not those of this text"})
+				out.Dropped = append(out.Dropped, DroppedFix{Kind: c.Kind, Label: c.Label, Why: "its links, formatting or placeholders are not those of this block"})
 			}
 			unfit[c.Label] = true
 			continue

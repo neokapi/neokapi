@@ -593,7 +593,7 @@ function Waiting({
                         {since === "decided"
                           ? t("This was decided after you opened it. Saving changes it again.")
                           : t(
-                              "This text changed after you opened it. Save shows you the new text.",
+                              "This block changed after you opened it. Save shows you the new text.",
                             )}
                       </p>
                     )}

@@ -96,14 +96,14 @@ export function ChangesCard({
       icon={<History size={12} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />}
       summary={summary}
       dataSlot="review-changes"
-      toggleLabel={t("The recorded changes to this text")}
+      toggleLabel={t("The recorded changes to this block")}
       defaultOpen={defaultOpen}
       className={className}
     >
       {entries.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-slot="review-changes-empty">
           {t(
-            "Nothing has changed this text through kapi yet. A change made in an editor is recorded once kapi reads it.",
+            "Nothing has changed this block through kapi yet. A change made in an editor is recorded once kapi reads it.",
           )}
         </p>
       ) : (

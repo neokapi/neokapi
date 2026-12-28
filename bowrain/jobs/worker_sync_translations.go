@@ -171,7 +171,7 @@ func writeBackGroup(ctx context.Context, tx store.PushApplier, projectID, stream
 		return fmt.Errorf("store the translations of %s: %w", g.ItemName, err)
 	}
 	if len(wrote.Skipped) > 0 {
-		return fmt.Errorf("store the translations of %s: %d of its texts changed while the push had them locked", g.ItemName, len(wrote.Skipped))
+		return fmt.Errorf("store the translations of %s: %d of its blocks changed while the push had them locked", g.ItemName, len(wrote.Skipped))
 	}
 	return nil
 }

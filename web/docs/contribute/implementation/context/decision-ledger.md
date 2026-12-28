@@ -246,7 +246,7 @@ in [Pairing halves](#the-two-halves-of-the-pairing).
 Between two anchors, the document can have fewer or more blocks with one pair
 than before. Which record belongs to which block is then a guess
 (`reconcile.Match.Guess`). If the records have the same verdict, they apply to as
-many texts as there are records. If the verdicts differ, none of them applies,
+many blocks as there are records. If the verdicts differ, none of them applies,
 and the records are spare. `Names.Unsettled` lists them, and
 `host.DocumentRecords` writes a warning for each.
 
@@ -283,8 +283,8 @@ well.
 
 A record is spare too when its text was written anew and another text has the
 words and the translation in the record. Once the note no longer has the old
-words, nothing would distinguish the two texts, and the decision would pass to
-the other one. The ledger keeps the entry.
+words, nothing would distinguish one from the other, and the decision would pass
+to the other text. The ledger keeps the entry.
 
 A translation typed into the file outside kapi leaves the note as it is, because
 only the place of the block shows which text the translation belongs to. Two
@@ -403,7 +403,7 @@ checkouts, and the other lines:
   under the line's key still applies over an approval, unless it is known to be
   about another text. Where the text has equal ones and this checkout had no
   decision on it, that is not known, and neither applies.
-- The line's decision was made on several texts in one moment, and it has ended on one
+- The line's decision was made on several blocks in one moment, and it has ended on one
   of them. A snapshot from before that has more lines with it than it is in force for.
   Of these, a line under a key that the ledger doesn't have has no decision, and
   the next run reports it.
@@ -431,14 +431,14 @@ those keys can be that text's.
 
 ### Entries under several keys {#entries-under-several-keys}
 
-A key can have entries about several texts, one after the other or beside each
-other. `state.TextHistory` reads the ledger by text: it leaves out an entry
+A key can have entries about more than one text, one after the other or beside
+each other. `state.TextHistory` reads the ledger by text: it leaves out an entry
 that applies to a text whose record has another key now.
 
 A decision, a rejection or a withdrawal replaces the entry under its key. It
 is also recorded under every other key that has the same entry: the same pair,
 decided in the same way by the same person at the same time
-(`wordings.underEveryName`). Two equal texts approved together look the same,
+(`wordings.underEveryName`). Two equal blocks approved together look the same,
 so four limits apply. A key that this checkout's view or the same batch uses for
 another text is left alone. So is a key that any checkout has beside the replaced
 entry, unless it is not recorded which of the texts that entry is about. A key
@@ -461,8 +461,8 @@ for `host.OverlayRecordedTargets`. The three cases are:
   longer at the block's place, `reconcile.Pair` matches the file in the same
   steps. A block without a record keeps its place between the blocks that have
   one. It is a guess (`state.Paired.Guess`) when the source has another number of
-  texts than the file between those two. `kapi up` never writes a guess to the
-  content memory. When every text of the source has a known translation in the
+  blocks than the file between those two. `kapi up` never writes a guess to the
+  content memory. When every block of the source has a known translation in the
   file, such a block belongs to none of them. Its text is gone, so it pairs with
   nothing.
 
@@ -498,13 +498,13 @@ rules apply there for every pass:
   same sentence. The files count as neither stale nor withheld.
 
 The write that left a translation is found by the translation, under any name in
-the document (`loopWrites.wroteIn`). If several texts have had the same
+the document (`loopWrites.wroteIn`). If more than one text has had the same
 translation, the one made from the block's current source is used. So an
 outdated translation stays outdated when its text moves.
 
-Two texts of a document can read the same in translation, and one of them can be
+Two blocks of a document can read the same in translation, and one of them can be
 written into the file outside kapi. A write under another name, from a source the
-block does not have, is then another text's:
+block does not have, is then another block's:
 
 - In a format with a key for each text, that write is never used. It is also not
   used in a file that no content item of `kapi.yaml` claims.
@@ -982,7 +982,7 @@ does a rejection without a basis. The places for an approval are the units to
 which the decision applied before the push, less those to which it still applies
 after it. When it applied to none, the places are the units of its records that
 are no longer in the document. They go to the copies in document order. There is
-no place when the document lost several texts of the same source and translation
+no place when the document lost several blocks of the same source and translation
 and they did not all have the same verdict.
 
 A checkout identifies a decision in the same way (`venue.UnitDecision.Made`). A

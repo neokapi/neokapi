@@ -125,7 +125,7 @@ export function KeptCorrectionBody({
         {read === "away" || read === "failed" ? (
           gone ? (
             <Text testID="kept-gone" className="text-muted-foreground">
-              This text is no longer in the project.
+              This block is no longer in the project.
             </Text>
           ) : (
             <View className="items-start gap-2">
@@ -158,7 +158,7 @@ export function KeptCorrectionBody({
                   key={x.blockId}
                   testID="kept-current"
                   accessibilityRole="link"
-                  accessibilityHint="Opens the document at this text."
+                  accessibilityHint="Opens the document at this block."
                   onPress={() =>
                     onOpen(vars.scope, {
                       item: x.item,

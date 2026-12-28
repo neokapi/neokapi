@@ -332,7 +332,7 @@ describe("PassageAt", () => {
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue(guide);
     render(<PassageAt at={guide.ref} read={read} />);
-    expect(await screen.findByText("The text could not be read")).toBeTruthy();
+    expect(await screen.findByText("The block could not be read")).toBeTruthy();
     expect(document.querySelector("[data-passage-gone]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(place()).toBeTruthy());
@@ -341,7 +341,7 @@ describe("PassageAt", () => {
 
 describe("PassageView: a place recorded some time ago", () => {
   const rev = guide.units.find((u) => u.ref.block === guide.ref.block)!.source.rev;
-  const changed = "This text has changed since";
+  const changed = "This block has changed since";
 
   it("says when the text has changed since", () => {
     render(<PassageView passage={guide} rev="r:1111111111111111" />);

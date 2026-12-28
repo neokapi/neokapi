@@ -28,8 +28,8 @@ The example shows the first word only. An inline code span in the block is the w
 ## The host {#the-host}
 
 `host/check_grammar.go` makes one check for a run. The files of the run share one plugin
-process, which starts with the first text that has no kept parse. A request has at most 64
-texts and about 32 KB. A text over 128 KB is left out before the host looks for the
+process, which starts with the first block that has no kept parse. A request has at most 64
+blocks and about 32 KB. A block over 128 KB is left out before the host looks for the
 placeholders in it. One pass over the text finds them, so the time grows with its length
 only.
 
@@ -63,8 +63,8 @@ Three limits keep a window small. The other sentences and windows of the text ar
 The limit in bytes is for a text without spaces, such as an encoded value: it is one word,
 and one token for each one or two bytes. The tokenizer makes at most one token of a byte,
 so the limit in tokens applies only when it replaces a character with a longer one. An
-English sentence has about 1.2 tokens for each word (median). With one text at the limits,
-the peak memory of the plugin was 253 MB, and with 120 texts of different lengths up to
+English sentence has about 1.2 tokens for each word (median). With one block at the limits,
+the peak memory of the plugin was 253 MB, and with 120 blocks of different lengths up to
 the limits it was 297 MB. A word of 8 KB needs 2.9 GB without the limit in bytes.
 
 The build tag `onnx` includes the engine. A build without it returns an error for the

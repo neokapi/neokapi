@@ -207,7 +207,7 @@ Three artifacts, all plain files the user can review before anything binds:
   and formats, with `target:` patterns where translations already exist. Those
   existing translations need no import step. The loop recycles them as content
   memory, and `kapi push` sends each one the server has no translation for. It
-  lists what it left out: files whose texts it can't pair with the original, and
+  lists what it left out: files whose blocks it can't pair with the original, and
   languages the user may not translate into.
 
   Surfaces with genuinely different registers belong at different **points**: a

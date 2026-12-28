@@ -22,9 +22,9 @@ export interface SourceDetailProps extends EntryDetailProps {
 function title(kind: SourceProposal["kind"]): string {
   switch (kind) {
     case "approve":
-      return t("Approve this source text?");
+      return t("Approve this source block?");
     case "mark-dnt":
-      return t("Leave this text untranslated?");
+      return t("Leave this block untranslated?");
     default:
       return t("Change the source text?");
   }

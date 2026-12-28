@@ -52,7 +52,7 @@ export function ModelQualityCard({ ws, projectId }: { ws: string; projectId: str
         <CardTitle>Model quality</CardTitle>
         <CardDescription>
           How much each candidate model actually follows this project's brand context (voice,
-          terminology, and protected terms), measured on segments from your own content. Lift is the
+          terminology, and protected terms), measured on blocks from your own content. Lift is the
           gain over running the same model with no context.
         </CardDescription>
       </CardHeader>

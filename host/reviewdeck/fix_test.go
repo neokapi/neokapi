@@ -108,7 +108,7 @@ func TestFixCandidates_ApprovedForTheSameWords(t *testing.T) {
 		texts = append(texts, c.Text)
 	}
 	assert.Equal(t, []string{"Lagre arbeidsområdet {name}", "lagre Arbeidsområdet {name}"}, texts)
-	assert.Equal(t, []DroppedFix{{Kind: FixMemory, Label: "Approved before for the same words", Why: "its links, formatting or placeholders are not those of this text"}}, res.Dropped)
+	assert.Equal(t, []DroppedFix{{Kind: FixMemory, Label: "Approved before for the same words", Why: "its links, formatting or placeholders are not those of this block"}}, res.Dropped)
 	assert.Empty(t, res.Notes)
 }
 
@@ -221,7 +221,7 @@ func TestFixCandidates_ThisTextBeforeItChanged(t *testing.T) {
 	res, err = FixCandidates(ctx, FixCandidatesRequest{Block: b, Source: "en", Target: "nb", Memory: tm, MemoryProjectID: "docs"})
 	require.NoError(t, err)
 	assert.Empty(t, res.Candidates, "the text has no placeholder now")
-	assert.Equal(t, []DroppedFix{{Kind: FixMemory, Label: "Approved before the source changed", Why: "its links, formatting or placeholders are not those of this text"}}, res.Dropped)
+	assert.Equal(t, []DroppedFix{{Kind: FixMemory, Label: "Approved before the source changed", Why: "its links, formatting or placeholders are not those of this block"}}, res.Dropped)
 }
 
 // A variable a file writes in its text is held to the same rule as a code.

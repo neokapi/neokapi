@@ -296,7 +296,7 @@ describe("decisions made without a connection", () => {
       expect(sent).toEqual(["b1"]);
       expect(
         screen.getByText(
-          "The original changed, so your decision was not recorded. The text is back in the deck.",
+          "The original changed, so your decision was not recorded. The block is back in the deck.",
         ),
       ).toBeTruthy();
       await act(async () => void fireEvent.press(screen.getByText("Dismiss")));

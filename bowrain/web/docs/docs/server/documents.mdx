@@ -2,7 +2,7 @@
 sidebar_position: 3
 title: Work with documents
 sidebar_label: Documents
-description: Open a document in any of its languages, correct a text, fix a finding, download the translation and send a colleague a link to a sentence.
+description: Open a document in any of its languages, correct a block, fix a finding, download the translation and send a colleague a link to a sentence.
 keywords: [document, findings, fix, edit, translation, download, link, language, bowrain]
 ---
 
@@ -25,19 +25,19 @@ any of its languages.
 
 | To see | Do this |
 | --- | --- |
-| Another language | Pick it in the menu at the top. Each language shows how many texts wait for approval. |
+| Another language | Pick it in the menu at the top. Each language shows how many blocks wait for approval. |
 | The original beside the translation | Turn on **With original**. |
-| Only the texts that need work | Choose **Not translated**, **Waiting for approval** or **Rejected** under the document's name. |
+| Only the blocks that need work | Choose **Not translated**, **Waiting for approval** or **Rejected** under the document's name. |
 | A word | Type it in **Find**. |
 
-## Correct a text {#edit-and-approve-a-text}
+## Correct a block {#edit-and-approve-a-text}
 
-Select the text. The buttons under it are what
+Select the block. The buttons under it are what
 [your role](/server/permissions#in-a-document) allows.
 
 | Button | Key | What happens |
 | --- | --- | --- |
-| **Edit** or **Translate** | <kbd>E</kbd> | You write in place. <kbd>Enter</kbd> saves, and <kbd>Esc</kbd> closes the field. <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> saves and opens the next text. |
+| **Edit** or **Translate** | <kbd>E</kbd> | You write in place. <kbd>Enter</kbd> saves, and <kbd>Esc</kbd> closes the field. <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> saves and opens the next block. |
 | **Approve** | <kbd>A</kbd> | The translation is approved for the original as it is now. |
 | **Reject** | <kbd>R</kbd> | You say what is wrong. The next draft is written with your answer. |
 | **Draft again** or **Draft with AI** | <kbd>D</kbd> | Bowrain writes a new draft, and it waits for approval. |
@@ -55,16 +55,16 @@ shows where to correct it.
 ## Fix a finding {#fix-a-finding}
 
 A finding is a place that breaks one of your rules. Its words are underlined, and the
-list beside the document has every one. Select a finding to go to its text.
+list beside the document has every one. Select a finding to go to its block.
 
 - **Fix** changes the words at once. **Fix all** does it for the whole document.
 - **Suggest this change** sends the new words to somebody who may edit the original.
 - A finding without a button has no known fix, or its text is corrected in the
   repository or tool it comes from.
 
-## Look up a text {#about-the-text}
+## Look up a block {#about-the-text}
 
-Select a text and open **This text** beside the document. You see:
+Select a block and open **This block** beside the document. You see:
 
 - what was approved before for the same words, with **Use this wording**
 - the terms and the voice that apply
@@ -79,10 +79,10 @@ This works for a document you uploaded.
 1. Pick the language and click **Download translation**.
 2. Click **Choose the original file** and pick the file you uploaded.
 
-You get your own file back with the approved translations in it. A text without an
-approved translation keeps the original language. Bowrain keeps the texts of a document
+You get your own file back with the approved translations in it. A block without an
+approved translation keeps the original language. Bowrain keeps the blocks of a document
 and never the file, which is why you choose it again. If the file has changed since,
-you see how many texts match, and **Download anyway** translates those.
+you see how many blocks match, and **Download anyway** translates those.
 
 A document from a repository or a connected tool has no such button. Its translations
 [go back another way](/quickstart#where-the-translations-go).
@@ -100,7 +100,7 @@ counts. With `partial=true` it accepts the file.
 
 ## Send a link to a sentence {#send-a-teammate-to-a-file}
 
-Select a text and click **Copy link**. Mark some words first to have them marked for
+Select a block and click **Copy link**. Mark some words first to have them marked for
 your colleague too. The link gives nobody access: a colleague needs to be
 [a member](/server/members-and-roles) who may see the project.
 
@@ -113,5 +113,5 @@ translation, the second to save sees the first one's text and chooses which to k
 
 - [Review](/server/review): everything that waits for you, in one list
 - [The Translate page](/server/translate): a file as a table, and work on the whole file at once
-- [How drafting goes](/server/runs): when a text has no translation yet
+- [How drafting goes](/server/runs): when a block has no translation yet
 - [Troubleshooting](/server/troubleshooting#on-a-document): the page looks different from your file

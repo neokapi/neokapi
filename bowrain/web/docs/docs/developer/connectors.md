@@ -71,7 +71,7 @@ Wraps the git connector for GitHub/GitLab repositories and adds branch-and-pull-
 `Publish` takes a `DocumentTranslation` for each document and language, and returns a `PublishReport`:
 
 1. The delivery branch is recreated from the tracked branch.
-2. The file connector reads each `Source` again with a skeleton (`format.NewWiredSkeleton`). `core/reconcile` matches the texts it reads to the durable keys, content hashes and context hashes in the request, so two equal texts keep their own translations. The format's writer puts the rest of the file back byte for byte.
+2. The file connector reads each `Source` again with a skeleton (`format.NewWiredSkeleton`). `core/reconcile` matches the blocks it reads to the durable keys, content hashes and context hashes in the request, so two equal blocks keep their own translations. The format's writer puts the rest of the file back byte for byte.
 3. Where the branch has `Path` and not `Source`, and `NamesBlocksByKey` is true for the format, the entries of `Path` are updated by name with the translations marked `Current`.
 4. Every other translation goes to `LeftOut` with a reason.
 5. Changed files are committed and pushed, and the pull request is opened or updated. Without a change, nothing is pushed.
