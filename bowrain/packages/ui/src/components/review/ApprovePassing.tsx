@@ -32,6 +32,7 @@ function reasons(r: ApprovePassingResult): { name: string; count: number }[] {
     { name: t("Terms not checked yet"), count: r.skipped_terms_not_checked },
     { name: t("Below the voice score"), count: r.skipped_below_voice_bar },
     { name: t("Voice not checked yet"), count: r.skipped_voice_not_checked ?? 0 },
+    { name: t("Original changed since"), count: r.skipped_original_changed ?? 0 },
     { name: t("Written by you"), count: r.skipped_self_authored },
   ].filter((x) => x.count > 0);
 }

@@ -851,8 +851,9 @@ export interface DeckCard {
   reason?: string;
   /**
    * The reason as a code a client words itself: rejected, failing_findings,
-   * stale_source, redraft, long_source, findings, no_pre_review, low_score or
-   * fast. A code a newer server adds falls back to `reason`.
+   * stale_source, original_changed, redraft, long_source, findings,
+   * no_pre_review, low_score or fast. A code a newer server adds falls back to
+   * `reason`.
    */
   reasonCode?: string;
   preReview?: PreReview;

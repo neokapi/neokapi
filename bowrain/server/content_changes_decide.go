@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -88,6 +89,110 @@ type streamDecisions struct {
 	// via names how a decision arrived when it is not a person's own on the
 	// changes route, for the audit trail: "proposal" for an accepted proposal.
 	via string
+}
+
+// streamStates gives the change service the state of a stream's translations:
+// from their rows, and from the decision ledger for a row that does not record
+// what its translation was made from.
+type streamStates struct {
+	changes.RowStates
+	d *streamDecisions
+}
+
+func (s streamStates) Document(ctx context.Context, doc change.DocInfo, _ int) change.DocumentStates {
+	return streamDocumentStates{ctx: ctx, d: s.d, doc: doc.Doc}
+}
+
+type streamDocumentStates struct {
+	changes.RowStates
+	ctx context.Context
+	d   *streamDecisions
+	doc string
+}
+
+// Outdated is venue.TranslationStale, the rule by which the review pages show
+// that the original of a translation has changed. When the ledger cannot be
+// read, the translation counts as outdated: the approval then needs the
+// revision of the original that its sender read.
+func (s streamDocumentStates) Outdated(b *model.Block, k model.EditionKey) (outdated, replaced bool) {
+	source := venue.SourceRevision(b, s.d.proj.DefaultSourceLanguage)
+	if !needsDecision(b, k, source) {
+		return false, false
+	}
+	decision, err := s.decision(b, k)
+	return err != nil || venue.TranslationStale(b, k, decision, source), false
+}
+
+// decision reads the latest decision on edition k of b.
+func (s streamDocumentStates) decision(b *model.Block, k model.EditionKey) (venue.UnitDecision, error) {
+	reader, ok := store.Capability[store.UnitDecisionReader](s.d.s.ContentStore)
+	if !ok {
+		return venue.UnitDecision{}, nil
+	}
+	row, err := s.d.rows.read(s.ctx, s.doc, change.BlockKey(b))
+	if err != nil || row == nil || row.SourceID == "" {
+		return venue.UnitDecision{}, err
+	}
+	d, err := reader.GetUnitDecision(s.ctx, s.d.proj.ID, s.d.stream, row.ItemName, row.SourceID, bstore.VariantKeyText(k))
+	if err != nil || d == nil {
+		return venue.UnitDecision{}, err
+	}
+	return *d, nil
+}
+
+// needsDecision reports whether the decision on translation k of b can
+// determine that its original has changed. It cannot for a translation whose
+// row records that it was made from the original as it is now, or that it is
+// approved for it.
+func needsDecision(b *model.Block, k model.EditionKey, sourceRevision string) bool {
+	basis, _ := b.Derivation(k)
+	return basis.Rev == "" || venue.TranslationStale(b, k, venue.UnitDecision{}, sourceRevision)
+}
+
+// outdatedTranslations finds the translations of blocks into locales whose
+// original has changed since they were made (venue.TranslationStale). It reads
+// the decisions of the whole batch with one query, and with none when the rows
+// record what every translation was made from.
+func outdatedTranslations(ctx context.Context, cs store.ContentStore, projectID, stream string, blocks []*venue.StoredBlock, locales []model.LocaleID) (map[store.TargetRef]bool, error) {
+	type candidate struct {
+		sb  *venue.StoredBlock
+		loc model.LocaleID
+	}
+	var candidates []candidate
+	var units []store.ItemUnit
+	for _, sb := range blocks {
+		if sb == nil || sb.Block == nil {
+			continue
+		}
+		before := len(candidates)
+		for _, loc := range locales {
+			if sb.Block.HasTarget(loc) && needsDecision(sb.Block, model.Variant(loc), sb.SourceRevision) {
+				candidates = append(candidates, candidate{sb, loc})
+			}
+		}
+		if len(candidates) > before && sb.SourceID != "" {
+			units = append(units, store.ItemUnit{ItemName: sb.ItemName, Unit: sb.SourceID})
+		}
+	}
+	decisions := map[store.TranslationRef]venue.UnitDecision{}
+	if reader, ok := store.DecisionIndex(cs); ok && len(units) > 0 {
+		found, err := reader.UnitDecisionsOf(ctx, projectID, stream, units)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range found {
+			decisions[store.TranslationRef{ItemName: d.ItemName, Unit: d.Unit, Variant: d.Variant}] = d
+		}
+	}
+	out := map[store.TargetRef]bool{}
+	for _, c := range candidates {
+		k := model.Variant(c.loc)
+		decision := decisions[store.TranslationRef{ItemName: c.sb.ItemName, Unit: c.sb.SourceID, Variant: bstore.VariantKeyText(k)}]
+		if venue.TranslationStale(c.sb.Block, k, decision, c.sb.SourceRevision) {
+			out[store.TargetRef{BlockID: c.sb.Block.ID, Locale: string(c.loc)}] = true
+		}
+	}
+	return out, nil
 }
 
 // selfReview is an approval of work the sender directed: the wording they

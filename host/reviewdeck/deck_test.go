@@ -16,6 +16,7 @@ func TestDeckReasonOfNamesEveryClassification(t *testing.T) {
 		{DeckFacts{FailingFindings: 1, Findings: 1}, DeckReasonFailingFindings},
 		{DeckFacts{FailingFindings: 2, Findings: 2}, DeckReasonFailingFindings},
 		{DeckFacts{Stale: true}, DeckReasonStaleSource},
+		{DeckFacts{OriginalChanged: true}, DeckReasonOriginalChanged},
 		{DeckFacts{RejectedRedraft: true}, DeckReasonRedraft},
 		{DeckFacts{SourceChars: 900}, DeckReasonLongSource},
 		{DeckFacts{Findings: 1}, DeckReasonFindings},

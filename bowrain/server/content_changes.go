@@ -104,6 +104,7 @@ func (sc *streamChange) service() *change.Service {
 		change.WithPolicy(sc.policy),
 		change.WithCommitCheck(sc.check),
 		change.WithAssets(sc.decide),
+		change.WithEditionStates(streamStates{d: sc.decide}),
 		change.WithRecorder(sc.recorder()),
 	)
 }
