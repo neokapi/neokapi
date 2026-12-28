@@ -34,7 +34,7 @@ func TestRecordContextScanUsage_MeterFailureIsObserved(t *testing.T) {
 	job := &ContextScanJob{ID: "scan-1", WorkspaceSlug: "acme", WorkspaceID: "ws-1"}
 
 	require.NotPanics(t, func() {
-		recordContextScanUsage(t.Context(), deps, job, "test-model",
+		recordContextScanUsage(t.Context(), deps, job, workspaceProvider{Model: "test-model"},
 			aiprovider.TokenUsage{InputTokens: 700, OutputTokens: 300}, 1000)
 	}, "a meter that is down must not take the scan down with it")
 
@@ -53,7 +53,7 @@ func TestRecordContextScanUsage_NoQuotaStoreIsNotAFailure(t *testing.T) {
 	before := testutil.ToFloat64(observe.MeteringDiscardedTotal.WithLabelValues(observe.MeterAITokens))
 
 	recordContextScanUsage(t.Context(), &ContextScanWorkerDeps{}, &ContextScanJob{ID: "scan-2"},
-		"test-model", aiprovider.TokenUsage{InputTokens: 10}, 10)
+		workspaceProvider{Model: "test-model"}, aiprovider.TokenUsage{InputTokens: 10}, 10)
 
 	assert.Equal(t, before,
 		testutil.ToFloat64(observe.MeteringDiscardedTotal.WithLabelValues(observe.MeterAITokens)))

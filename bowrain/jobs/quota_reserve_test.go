@@ -152,7 +152,7 @@ func TestRecordUsage_LogsTheReasoningTokens(t *testing.T) {
 	logs := captureLogs(t)
 	record := func(usage aiprovider.TokenUsage) {
 		recordContextScanUsage(t.Context(), &ContextScanWorkerDeps{QuotaStore: qs},
-			&ContextScanJob{ID: "scan-1", WorkspaceID: "ws-id"}, "gpt-6.1-terra", usage, usage.TotalTokens())
+			&ContextScanJob{ID: "scan-1", WorkspaceID: "ws-id"}, workspaceProvider{Model: "gpt-6.1-terra"}, usage, usage.TotalTokens())
 	}
 	record(aiprovider.TokenUsage{InputTokens: 700, OutputTokens: 300})
 	assert.Empty(t, logs.String())

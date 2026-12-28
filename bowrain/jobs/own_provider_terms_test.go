@@ -84,6 +84,7 @@ func TestTermProposals_RunOnTheWorkspaceKey(t *testing.T) {
 	assert.Equal(t, cfg.Model, rows[0].Model)
 	assert.Equal(t, job.TokensUsed, rows[0].TotalTokens)
 	assert.Positive(t, rows[0].TotalTokens)
+	assert.True(t, rows[0].NoCredits)
 	assert.Empty(t, f.credits.all(), "work on the workspace's own key takes no credits")
 
 	var keys int

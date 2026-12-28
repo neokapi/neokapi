@@ -1327,6 +1327,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 				OutputTokens:    chunkOutput,
 				TotalTokens:     chunkTokens,
 				ReasoningTokens: chunkReasoning,
+				NoCredits:       !resolved.SpendsCredits(),
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(chunkTokens), err,
 					"operation", "translate", "job_id", job.ID,

@@ -42,8 +42,8 @@ type CreditReserver interface {
 	// has one reservation at a time, and a new one replaces it. The last piece of
 	// work may reserve more than is left, so a workspace can spend its last credits.
 	// It goes below zero by less than one piece while no piece uses more than it
-	// reserved. A workspace without any allocation is not limited: the id is 0 and
-	// nothing is reserved.
+	// reserved. A workspace without any allocation is not limited, unless it is in a
+	// trial with a monthly limit (LimitTrials): the id is 0 and nothing is reserved.
 	ReserveCredits(ctx context.Context, workspaceID, holder string, credits int64) (id int64, outcome CreditOutcome, err error)
 	// ReserveWithin is ReserveCredits for a large piece of work. It reserves only when
 	// the work takes the workspace at most past credits below zero, together with all
@@ -83,6 +83,7 @@ func (s *PgBillingStore) reserve(ctx context.Context, workspaceID, holder string
 	if _, err := s.monthCredits(ctx, workspaceID); err != nil {
 		return fail("monthly credits", err)
 	}
+	trialLeft, trialLimited := s.trialLeft(ctx, workspaceID)
 	now := time.Now().UTC()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -111,10 +112,17 @@ func (s *PgBillingStore) reserve(ctx context.Context, workspaceID, holder string
 		return fail("read the balance", err)
 	}
 
+	if trialLimited && (buckets == 0 || trialLeft < balance) {
+		if trialLeft <= 0 {
+			slog.WarnContext(ctx, "billing: a trial has used its monthly limit, and its credits were not charged for all of it",
+				"workspace", workspaceID, "holder", holder, "credits", balance)
+		}
+		balance = trialLeft
+	}
 	left = balance - reserved
 	outcome = CreditsReserved
 	switch {
-	case buckets == 0:
+	case buckets == 0 && !trialLimited:
 	case balance <= 0:
 		outcome = CreditsUsedUp
 	case credits-past > balance:

@@ -55,6 +55,11 @@ type AIUsageRecord struct {
 	// ReasoningTokens is the part of OutputTokens that the model used to
 	// reason. It is logged and has no column.
 	ReasoningTokens int
+	// NoCredits is set for a call that credits do not pay for: one on the
+	// workspace's own AI key, and one of the platform's own measurements. Such a
+	// call counts for the workspace's monthly ceiling, and not for the limit of a
+	// trial (CreditTokens).
+	NoCredits bool
 }
 
 // UsageSummary summarizes AI usage for a workspace.
@@ -95,6 +100,9 @@ const DefaultMonthlyQuota int64 = 10_000_000 // 10M tokens/month (abuse ceiling)
 // Version 6 adds the state the worker tasks share to stay under a provider's
 // rate limits (AIRateLimiter) and the token reservations that keep jobs
 // running at once from spending past a workspace's ceiling (ReserveQuota).
+//
+// Version 7 marks the usage that credits pay for (CreditTokens). A row from
+// before it is not marked.
 var QuotaMigrations = []storage.Migration{
 	{
 		Version:     4,
@@ -172,6 +180,11 @@ var QuotaMigrations = []storage.Migration{
 				ON ai_quota_reservations(workspace_slug, expires_at);
 		`,
 	},
+	{
+		Version:     7,
+		Description: "ai usage that credits pay for",
+		SQL:         `ALTER TABLE ai_usage ADD COLUMN IF NOT EXISTS spends_credits BOOLEAN NOT NULL DEFAULT FALSE;`,
+	},
 }
 
 // QuotaStoreDB implements QuotaStore using PostgreSQL.
@@ -227,6 +240,24 @@ func (s *QuotaStoreDB) CheckQuota(ctx context.Context, workspaceID string) (int6
 	}
 
 	return limit - used, nil
+}
+
+// CreditTokens returns the tokens of this month's calls that credits pay for, and
+// whether the workspace has a monthly limit of its own in ai_quotas. It implements
+// billing.CreditUsage.
+func (s *QuotaStoreDB) CreditTokens(ctx context.Context, workspaceID string) (tokens int64, ownLimit bool, err error) {
+	key, err := s.key(ctx, workspaceID)
+	if err != nil {
+		return 0, false, err
+	}
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM ai_quotas WHERE workspace_slug = $1),
+		        COALESCE(SUM(total_tokens), 0)
+		   FROM ai_usage WHERE workspace_slug = $1 AND created_at >= $2 AND spends_credits`,
+		key, currentPeriodStart()).Scan(&ownLimit, &tokens); err != nil {
+		return 0, false, fmt.Errorf("sum the usage that credits pay for: %w", err)
+	}
+	return tokens, ownLimit, nil
 }
 
 // QuotaReserver sets tokens aside against a workspace's ceiling before a job
@@ -340,10 +371,10 @@ func (s *QuotaStoreDB) RecordUsage(ctx context.Context, usage AIUsageRecord) err
 	}
 	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO ai_usage
-			(workspace_slug, workspace_id, project_id, job_id, model, operation, prompt_tokens, output_tokens, total_tokens)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			(workspace_slug, workspace_id, project_id, job_id, model, operation, prompt_tokens, output_tokens, total_tokens, spends_credits)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		key, usage.WorkspaceID, usage.ProjectID, usage.JobID, usage.Model, usage.Operation,
-		usage.PromptTokens, usage.OutputTokens, usage.TotalTokens)
+		usage.PromptTokens, usage.OutputTokens, usage.TotalTokens, !usage.NoCredits)
 	if err != nil {
 		return fmt.Errorf("record usage: %w", err)
 	}

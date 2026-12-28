@@ -409,7 +409,7 @@ func runWorker(dbURL string) error {
 	// (Epic 004). Only platform-key jobs are metered (resolved.Source); BYO-key
 	// jobs burn no credits. When the billing store can't be built, the worker
 	// skips credit deduction, as the server does with nil BillingHooks.
-	if hooks := buildWorkerBillingHooks(pgdb); hooks != nil {
+	if hooks := buildWorkerBillingHooks(pgdb, pgQS); hooks != nil {
 		translationDeps.BillingHooks = hooks
 	}
 
@@ -877,8 +877,8 @@ func runWorker(dbURL string) error {
 // deployment that grants no credits, DeductCredits reports the missing
 // allocation per chunk at info level and the job continues. Migrations are
 // namespaced and idempotent, so re-running them here (the server also runs
-// them) is safe.
-func buildWorkerBillingHooks(pgdb *storage.PgDB) *billing.UsageHooks {
+// them) is safe. usage is what the limit of a trial counts (LimitTrials).
+func buildWorkerBillingHooks(pgdb *storage.PgDB, usage billing.CreditUsage) *billing.UsageHooks {
 	// The trial and monthly grants are handed out without Stripe, so spending
 	// them must not depend on Stripe either. A placeholder key (Terraform seeds the SSM parameter as
 	// "CHANGEME") is not a key: treating it as one would fire every meter event
@@ -888,6 +888,7 @@ func buildWorkerBillingHooks(pgdb *storage.PgDB) *billing.UsageHooks {
 		slog.Warn("worker billing disabled: failed to init billing store", "error", err)
 		return nil
 	}
+	billingStore.LimitTrials(usage)
 	hooks := &billing.UsageHooks{Store: billingStore}
 	if stripeKey := os.Getenv("STRIPE_SECRET_KEY"); billing.IsStripeSecretKey(stripeKey) {
 		hooks.Stripe = billing.NewStripeClient(stripeKey)
