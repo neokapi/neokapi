@@ -36,7 +36,7 @@ func (s *Server) applyWorkspacePlan() error {
 		return nil
 	}
 	if s.PlatformConfig.Payment().Open {
-		slog.Error("payment is open in the platform settings, but the server has no Stripe key, so nobody can subscribe and no workspace is read-only")
+		slog.Error("payment is open in the platform settings, but the server has no Stripe key, so nobody can subscribe. Set STRIPE_SECRET_KEY, or close payment on the Platform page of the control plane")
 	}
 	opened, err := store.OpenTrials(ctx, s.trial(), "")
 	if err != nil {

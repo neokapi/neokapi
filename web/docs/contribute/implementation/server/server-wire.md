@@ -589,7 +589,7 @@ uses 14 days.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/convergence/estimate?stream=<s>&wait=<bool>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits?, own_ai?, note, counted_at?, stale?, counting?}`; `totals` adds up the same counts and has `needs_person?`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units}`, and a client shows no balance when `unlimited` is true. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
+| `<P>/convergence/estimate?stream=<s>&wait=<bool>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits?, own_ai?, note, counted_at?, stale?, counting?}`; `totals` adds up the same counts and has `needs_person?`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units, purchasable}`, and a client shows no balance when `unlimited` is true. `purchasable` is true when the owner of the workspace can buy credits. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
 | `<P>/convergence/estimate?stream=<s>` | POST | starts a count; the response of the `GET`; 202 while the server counts |
 | `<P>/convergence/runs` | POST | `{trigger, locales?, stream?, scope?, confirmed?}` → a run; 201 when started, 200 with the run already going |
 | `<P>/convergence/runs?limit=<n>` | GET | runs, newest first |
