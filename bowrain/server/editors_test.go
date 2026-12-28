@@ -122,6 +122,7 @@ type editorList struct {
 	} `json:"editors"`
 	Limit     int      `json:"limit"`
 	PaidSeats *int     `json:"paid_seats"`
+	Planned   *int     `json:"planned_seats"`
 	Trial     bool     `json:"trial"`
 	Roles     []string `json:"roles"`
 }
@@ -158,6 +159,11 @@ var waysToEdit = map[string]wayToEdit{
 	"make a member an admin": {func(f *seatsFixture, id string) func() *httptest.ResponseRecorder {
 		return func() *httptest.ResponseRecorder {
 			return f.ask(http.MethodPut, "/members/"+id+"/role", map[string]string{"role": "admin"})
+		}
+	}, http.StatusOK},
+	"make a member an owner": {func(f *seatsFixture, id string) func() *httptest.ResponseRecorder {
+		return func() *httptest.ResponseRecorder {
+			return f.ask(http.MethodPut, "/members/"+id+"/role", map[string]string{"role": "owner"})
 		}
 	}, http.StatusOK},
 	"invite an admin": {func(f *seatsFixture, _ string) func() *httptest.ResponseRecorder {
@@ -300,6 +306,31 @@ func TestEditors_TeamNeedsAPaidSeat(t *testing.T) {
 	}
 }
 
+// The owner has chosen fewer seats from the next period on. Until then the paid
+// seats stay, and a new editor needs a seat in the smaller number.
+func TestEditors_FewerSeatsPlanned(t *testing.T) {
+	for name, way := range waysToEdit {
+		t.Run(name, func(t *testing.T) {
+			f := onTeam(t, 4)
+			f.sub.PlannedSeats = 1
+			change := way.prepare(f, f.person("person", platauth.RoleMember))
+
+			rec := change()
+
+			require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), codeEditorSeatsPlanned)
+			assert.Contains(t, rec.Body.String(), `"current":2`)
+			assert.Contains(t, rec.Body.String(), `"planned":1`)
+			assert.Contains(t, rec.Body.String(), "Undo change")
+			assert.Equal(t, []string{"PM Admin"}, f.editorNames(), "a refused change must not be written")
+
+			f.sub.PlannedSeats = 0
+			rec = change()
+			assert.Equal(t, way.done, rec.Code, "after the owner undid the change: %s", rec.Body)
+		})
+	}
+}
+
 // Everybody who does not change the voice or the terms is free, on every plan
 // and in any number.
 func TestEditors_EverybodyElseIsFree(t *testing.T) {
@@ -411,6 +442,26 @@ func TestEditors_AcceptAnInvitationWithoutASeat(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
+// An invitation that had a seat has none after the owner chose fewer.
+func TestEditors_AcceptAnInvitationWithFewerSeatsPlanned(t *testing.T) {
+	f := onTeam(t, 2)
+	invite := read201[platauth.Invite](t, f.ask(http.MethodPost, "/invites", map[string]any{"role": "admin", "email": "late@example.com"}))
+	late := f.user("late")
+	accept := func() *httptest.ResponseRecorder {
+		return membersRequest(t, f.srv, http.MethodPost, "/api/v1/join/"+invite.Code, f.signIn(late), nil)
+	}
+
+	f.sub.PlannedSeats = 1
+	rec := accept()
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), codeEditorSeatsPlanned)
+	assert.Equal(t, []string{"PM Admin"}, f.editorNames())
+
+	f.sub.PlannedSeats = 0
+	rec = accept()
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
 func read201[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 	t.Helper()
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -436,6 +487,9 @@ func TestEditors_TheCreatorOfAProject(t *testing.T) {
 	}
 	assert.Equal(t, f.role("project-admin"), create("first"), "the last seat")
 	assert.Equal(t, f.role("developer"), create("second"), "no seat is free")
+
+	f.sub.SeatCount, f.sub.PlannedSeats = 4, 2
+	assert.Equal(t, f.role("developer"), create("third"), "no seat is free from the next period on")
 }
 
 // The administrators of the platform take a seat for a person too.
@@ -476,6 +530,13 @@ func TestListEditors(t *testing.T) {
 	assert.Equal(t, []string{"owner", "admin"}, got.Roles)
 	require.NotNil(t, got.PaidSeats)
 	assert.Equal(t, 5, *got.PaidSeats)
+	assert.Nil(t, got.Planned)
+	f.sub.PlannedSeats = 4
+	planned := f.editors(f.owner)
+	require.NotNil(t, planned.Planned)
+	assert.Equal(t, 4, *planned.Planned)
+	assert.Equal(t, 5, *planned.PaidSeats)
+	f.sub.PlannedSeats = 0
 	reasons := map[string]string{}
 	for _, e := range got.Editors {
 		reasons[e.Name] = e.Role
@@ -617,27 +678,33 @@ func TestPaidSeats_OnlyForASubscription(t *testing.T) {
 	t.Parallel()
 	broken := errors.New("connection reset")
 	bought := &billing.Subscription{StripeSubscriptionID: "sub_1", SeatCount: 3}
+	planned := func(seats int) *mockBillingStore {
+		return &mockBillingStore{sub: &billing.Subscription{StripeSubscriptionID: "sub_1", SeatCount: 3, PlannedSeats: seats}}
+	}
+	seats := func(paid, planned int) seatCount { return seatCount{Paid: paid, Planned: planned} }
 	for name, tc := range map[string]struct {
 		plan  billing.Plan
 		store billing.BillingStore
-		seats int
+		seats seatCount
 		pays  bool
 		err   error
 	}{
-		"team, bought":               {billing.PlanTeam, &mockBillingStore{sub: bought}, 3, true, nil},
-		"team, no quantity recorded": {billing.PlanTeam, &mockBillingStore{sub: &billing.Subscription{StripeSubscriptionID: "sub_1"}}, 1, true, nil},
-		"team, given":                {billing.PlanTeam, &mockBillingStore{sub: &billing.Subscription{SeatCount: 1}}, 0, false, nil},
-		"team, in a trial":           {billing.PlanTeam, &mockBillingStore{sub: &billing.Subscription{Status: "trialing", SeatCount: 1}}, 0, false, nil},
-		"team, no subscription":      {billing.PlanTeam, &mockBillingStore{}, 0, false, nil},
-		"team, no billing":           {billing.PlanTeam, nil, 0, false, nil},
-		"team, unreadable":           {billing.PlanTeam, &unreadableBilling{err: broken}, 0, false, broken},
-		"free":                       {billing.PlanFree, &mockBillingStore{sub: bought}, 0, false, nil},
-		"enterprise":                 {billing.PlanEnterprise, &mockBillingStore{sub: bought}, 0, false, nil},
-		"a plan that is gone":        {billing.Plan("pro"), &mockBillingStore{sub: bought}, 0, false, nil},
+		"team, bought":               {billing.PlanTeam, &mockBillingStore{sub: bought}, seats(3, 0), true, nil},
+		"team, fewer planned":        {billing.PlanTeam, planned(2), seats(3, 2), true, nil},
+		"team, not fewer planned":    {billing.PlanTeam, planned(3), seats(3, 0), true, nil},
+		"team, no quantity recorded": {billing.PlanTeam, &mockBillingStore{sub: &billing.Subscription{StripeSubscriptionID: "sub_1"}}, seats(1, 0), true, nil},
+		"team, given":                {billing.PlanTeam, &mockBillingStore{sub: &billing.Subscription{SeatCount: 1}}, seats(0, 0), false, nil},
+		"team, in a trial":           {billing.PlanTeam, &mockBillingStore{sub: &billing.Subscription{Status: "trialing", SeatCount: 1}}, seats(0, 0), false, nil},
+		"team, no subscription":      {billing.PlanTeam, &mockBillingStore{}, seats(0, 0), false, nil},
+		"team, no billing":           {billing.PlanTeam, nil, seats(0, 0), false, nil},
+		"team, unreadable":           {billing.PlanTeam, &unreadableBilling{err: broken}, seats(0, 0), false, broken},
+		"free":                       {billing.PlanFree, &mockBillingStore{sub: bought}, seats(0, 0), false, nil},
+		"enterprise":                 {billing.PlanEnterprise, &mockBillingStore{sub: bought}, seats(0, 0), false, nil},
+		"a plan that is gone":        {billing.Plan("pro"), &mockBillingStore{sub: bought}, seats(0, 0), false, nil},
 	} {
-		seats, pays, err := (&Server{BillingStore: tc.store}).paidSeats(t.Context(), "ws-1", string(tc.plan))
+		got, pays, err := (&Server{BillingStore: tc.store}).paidSeats(t.Context(), "ws-1", string(tc.plan))
 		require.ErrorIs(t, err, tc.err, name)
-		assert.Equal(t, tc.seats, seats, name)
+		assert.Equal(t, tc.seats, got, name)
 		assert.Equal(t, tc.pays, pays, name)
 	}
 }

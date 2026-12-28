@@ -240,6 +240,11 @@ func (s *Server) HandleChangePlan(c *echo.Context) error {
 		return err
 	}
 	outcome, err := s.changeBilling(c, func(ctx context.Context, _ string, sub *billing.Subscription) (billing.PaymentOutcome, error) {
+		if req.Seats < sub.SeatCount {
+			if err := s.planSeatsFor(ctx, sub, req.Seats); err != nil {
+				return billing.PaymentOutcome{}, err
+			}
+		}
 		return s.StripeClient.ChangePlan(ctx, billing.ChangeRequest{
 			SubscriptionID: sub.StripeSubscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats,
 			ProrationDate: time.Unix(req.ProrationDate, 0), DueNow: req.DueNow,

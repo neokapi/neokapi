@@ -110,6 +110,7 @@ describe("the editors", () => {
         ],
         limit: -1,
         paid_seats: 3,
+        planned_seats: 2,
         trial: false,
         roles: ["owner", "admin"],
       }),
@@ -125,6 +126,7 @@ describe("the editors", () => {
         },
       ],
       paidSeats: 3,
+      plannedSeats: 2,
       trial: false,
       roles: ["owner", "admin"],
     });

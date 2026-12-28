@@ -33,11 +33,16 @@ import (
 // can have more editors than seats all the same, after a change of its plan by an
 // administrator or of its seats at Stripe. Those editors stay, and the next new one
 // is rejected.
+//
+// Fewer seats start at the end of the paid period. The smaller number counts for a
+// new editor from the moment the owner chooses it (seatCount), so there is a seat
+// for each editor when the period begins.
 
 // Error codes for a change that makes somebody an editor.
 const (
 	codeEditorLimitReached = "editor_limit_reached"
 	codeEditorSeatsReached = "editor_seats_reached"
+	codeEditorSeatsPlanned = "editor_seats_planned"
 	codeEditorCountFailed  = "editor_count_failed"
 )
 
@@ -48,10 +53,16 @@ func (e *editorLimitError) Error() string {
 	return fmt.Sprintf("the workspace would have %d editors, and its plan has %d", e.Current, e.Limit)
 }
 
-// editorSeatsError refuses another editor when every paid seat is taken.
-type editorSeatsError struct{ Current, Paid int }
+// editorSeatsError refuses another editor when every seat is taken.
+type editorSeatsError struct {
+	Current int
+	seatCount
+}
 
 func (e *editorSeatsError) Error() string {
+	if e.Planned > 0 {
+		return fmt.Sprintf("the workspace would have %d editors, and a change to %d seats is planned", e.Current, e.Planned)
+	}
 	return fmt.Sprintf("the workspace would have %d editors, and it pays for %d seats", e.Current, e.Paid)
 }
 
@@ -115,7 +126,7 @@ func (s *Server) editorsOf(ctx context.Context, wsID string) ([]principal.Editor
 func (s *Server) takeSeats(ctx context.Context, wsID, plan string, change func(st *staffing)) (release func(), err error) {
 	free := func() {}
 	limit := billing.GetLimit(billing.Plan(plan), billing.LimitMaxEditors)
-	paid, pays, err := s.paidSeats(ctx, wsID, plan)
+	_, pays, err := s.paidSeats(ctx, wsID, plan)
 	if err != nil {
 		return nil, err
 	}
@@ -131,6 +142,11 @@ func (s *Server) takeSeats(ctx context.Context, wsID, plan string, change func(s
 			unlock()
 		}
 	}()
+	// The number is read under the lock, because another change can set it.
+	paid, pays, err := s.paidSeats(ctx, wsID, plan)
+	if err != nil {
+		return nil, err
+	}
 	before, err := s.staffingOf(ctx, wsID)
 	if err != nil {
 		return nil, err
@@ -150,8 +166,8 @@ func (s *Server) takeSeats(ctx context.Context, wsID, plan string, change func(s
 		return unlock, nil
 	case limit >= 0 && len(has) > limit:
 		return nil, &editorLimitError{Current: len(has), Limit: limit}
-	case pays && len(has) > paid:
-		return nil, &editorSeatsError{Current: len(has), Paid: paid}
+	case pays && len(has) > paid.forEditors():
+		return nil, &editorSeatsError{Current: len(has), seatCount: paid}
 	}
 	return unlock, nil
 }
@@ -170,25 +186,64 @@ func addsEditor(before, after []principal.Editor) bool {
 	return false
 }
 
+// seatCount is the number of seats that a workspace pays for.
+type seatCount struct {
+	Paid int
+	// Planned is the smaller number from the next period on, when the owner chose
+	// fewer seats, and 0 otherwise.
+	Planned int
+}
+
+// forEditors returns how many editors the seats are for.
+func (n seatCount) forEditors() int {
+	if n.Planned > 0 {
+		return n.Planned
+	}
+	return n.Paid
+}
+
+// planSeatsFor stores a smaller number of seats that starts with the next period.
+// It counts the editors under the lock that a new editor takes, so both cannot use
+// the same seat. The caller has the billing lock, and updates the record from
+// Stripe after it, also when Stripe did not make the change.
+func (s *Server) planSeatsFor(ctx context.Context, sub *billing.Subscription, seats int) error {
+	if sub.PlannedSeats > 0 && sub.PlannedSeats <= seats {
+		return nil
+	}
+	unlock, err := s.lockSeats(ctx, sub.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if _, err := s.checkoutSeats(ctx, sub.WorkspaceID, seats); err != nil {
+		return err
+	}
+	return s.BillingStore.SetPlannedSeats(ctx, sub.WorkspaceID, seats)
+}
+
 // paidSeats returns the number of seats the workspace pays for, and whether that
 // number limits its editors. It does on a plan with a price for each seat that
 // was bought through Stripe. A trial, and a plan that an administrator gave, have
 // no paid seats to count.
-func (s *Server) paidSeats(ctx context.Context, wsID, plan string) (seats int, pays bool, err error) {
+func (s *Server) paidSeats(ctx context.Context, wsID, plan string) (seats seatCount, pays bool, err error) {
 	if !billing.PerSeatPlans[billing.Plan(plan)] || s.BillingStore == nil {
-		return 0, false, nil
+		return seatCount{}, false, nil
 	}
 	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
 	if noSuch(err) {
-		return 0, false, nil
+		return seatCount{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("read the paid seats: %w", err)
+		return seatCount{}, false, fmt.Errorf("read the paid seats: %w", err)
 	}
 	if sub == nil || sub.StripeSubscriptionID == "" {
-		return 0, false, nil
+		return seatCount{}, false, nil
 	}
-	return max(sub.SeatCount, billing.MinSeats), true, nil
+	seats = seatCount{Paid: max(sub.SeatCount, billing.MinSeats)}
+	if sub.PlannedSeats < seats.Paid {
+		seats.Planned = sub.PlannedSeats
+	}
+	return seats, true, nil
 }
 
 // inTrial reports whether the workspace is in the trial, which has no payment.
@@ -260,6 +315,10 @@ func seatsRefused(c *echo.Context, wsID string, err error) error {
 		return errAccessDenied
 	}
 	if e, ok := errors.AsType[*editorSeatsError](err); ok {
+		if e.Planned > 0 {
+			_ = apiErr(c, http.StatusForbidden, codeEditorSeatsPlanned, map[string]any{"current": e.Current, "paid": e.Paid, "planned": e.Planned})
+			return errAccessDenied
+		}
 		_ = apiErr(c, http.StatusForbidden, codeEditorSeatsReached, map[string]any{"current": e.Current, "paid": e.Paid})
 		return errAccessDenied
 	}
@@ -291,6 +350,9 @@ type EditorsResponse struct {
 	// PaidSeats is the number of seats the workspace pays for. It is null for a
 	// workspace that pays for none, such as one in a trial.
 	PaidSeats *int `json:"paid_seats"`
+	// PlannedSeats is the smaller number of seats from the next period on. It is
+	// null when no such change is planned. A new editor needs a seat in it already.
+	PlannedSeats *int `json:"planned_seats"`
 	// Trial reports that the workspace is in the trial, in which a seat costs
 	// nothing.
 	Trial bool `json:"trial"`
@@ -343,7 +405,10 @@ func (s *Server) HandleListEditors(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	if pays {
-		resp.PaidSeats = &seats
+		resp.PaidSeats = &seats.Paid
+		if seats.Planned > 0 {
+			resp.PlannedSeats = &seats.Planned
+		}
 	} else if resp.Trial, err = s.inTrial(ctx, wsID); err != nil {
 		return serverErr(c, err)
 	}

@@ -590,6 +590,7 @@ func recordOf(workspaceID string, s StripeSubscription) *Subscription {
 		Plan:                 plan,
 		Status:               string(s.Status),
 		SeatCount:            max(s.Seats, 1),
+		PlannedSeats:         s.PlannedSeats,
 		CurrentPeriodStart:   s.PeriodStart,
 		CurrentPeriodEnd:     s.PeriodEnd,
 		CancelAt:             s.CancelAt,

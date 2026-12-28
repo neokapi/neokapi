@@ -245,6 +245,12 @@ func MessageFor(code string, details map[string]any) string {
 				detailOr(details, "current", paid), paid)
 		}
 		return "This workspace has no free editor seat. The owner can add one on the Billing page."
+	case "editor_seats_planned":
+		if planned, ok := details["planned"]; ok {
+			return fmt.Sprintf("This change needs %v editor seats, and a change to %v is planned. The owner can select Undo change on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
+				detailOr(details, "current", planned), planned)
+		}
+		return "This workspace has no free editor seat, because fewer seats are planned. The owner can select Undo change on the Billing page."
 	case "upgrade_required":
 		if p, ok := details["minimum_plan"]; ok {
 			return fmt.Sprintf("This workspace's plan does not include this feature; it requires the %v plan or higher.", p)

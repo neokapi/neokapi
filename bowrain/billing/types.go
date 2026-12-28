@@ -5,16 +5,19 @@ import "time"
 // Subscription represents a workspace's billing subscription.
 // The source of truth is Stripe; this is a local cache for fast access.
 type Subscription struct {
-	ID                   string     `json:"id"`
-	WorkspaceID          string     `json:"workspace_id"`
-	StripeCustomerID     string     `json:"stripe_customer_id"`
-	StripeSubscriptionID string     `json:"stripe_subscription_id,omitempty"`
-	Plan                 Plan       `json:"plan"`
-	Status               string     `json:"status"` // active, past_due, canceled, trialing
-	SeatCount            int        `json:"seat_count"`
-	CurrentPeriodStart   time.Time  `json:"current_period_start,omitzero"`
-	CurrentPeriodEnd     time.Time  `json:"current_period_end,omitzero"`
-	CancelAt             *time.Time `json:"cancel_at,omitempty"`
+	ID                   string `json:"id"`
+	WorkspaceID          string `json:"workspace_id"`
+	StripeCustomerID     string `json:"stripe_customer_id"`
+	StripeSubscriptionID string `json:"stripe_subscription_id,omitempty"`
+	Plan                 Plan   `json:"plan"`
+	Status               string `json:"status"` // active, past_due, canceled, trialing
+	SeatCount            int    `json:"seat_count"`
+	// PlannedSeats is the number of seats from the next period on, when a change
+	// of them is planned, and 0 otherwise.
+	PlannedSeats       int        `json:"planned_seats,omitempty"`
+	CurrentPeriodStart time.Time  `json:"current_period_start,omitzero"`
+	CurrentPeriodEnd   time.Time  `json:"current_period_end,omitzero"`
+	CancelAt           *time.Time `json:"cancel_at,omitempty"`
 	// TrialEndsAt is set only for the local, card-free trial (StartTrial):
 	// it is the deadline the TrialSweeper downgrades on. Any Stripe-driven
 	// subscription write clears it — once a real subscription exists, the trial

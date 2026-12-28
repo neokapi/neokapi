@@ -106,7 +106,9 @@ VAT and adds 1.5M credits.
 
 When you reduce the seats, the lower price starts at the end of the month you have paid
 for. Each editor takes a seat, so you cannot go below the number of editors. To reduce the
-seats further, first change the role of an editor in **People**.
+seats further, first change the role of an editor in **People**. The planned number of
+seats also counts for new editors. To add another one before the change starts, select
+**Undo change**.
 
 ## AI credits {#ai-credits}
 
