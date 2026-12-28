@@ -250,9 +250,9 @@ func (m *checkMarks) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.
 				continue
 			}
 			for _, d := range t.Findings {
-				// term-check reports a missed term by a sentence alone, and
-				// termMarks has it on its words.
-				if at := d.Location.Block; asked[at] && d.Rule != termCheckRule {
+				// The findings of the terms have no position, and termMarks
+				// has a mark for each on its words.
+				if at := d.Location.Block; asked[at] && d.Check != termCheckFamily {
 					out = append(out, check.TranslationMarks(at, q.Edition, []check.Diagnostic{d})...)
 				}
 			}
@@ -262,8 +262,9 @@ func (m *checkMarks) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.
 }
 
 // termMarks are the terms q's blocks use that their translation has to render,
-// and the places it does, by the rules `kapi check` holds the translation to.
-// There are none where the passage shows the document's own edition.
+// the places it does, and the words it is to avoid, by the rules `kapi check`
+// applies to the translation. There are none where the passage shows the
+// document's own edition.
 func (m *checkMarks) termMarks(ctx context.Context, rf project.ResolvedFile, q passage.MarkQuery) ([]passage.Mark, error) {
 	source := m.layout.source
 	loc := SoleTargetLocale([]model.EditionKey{q.Edition}, source)
@@ -274,8 +275,16 @@ func (m *checkMarks) termMarks(ctx context.Context, rf project.ResolvedFile, q p
 	if err != nil {
 		return nil, err
 	}
-	rules, err := m.app.gateTermRules(projectCommand(ctx, "passage", m.recipe), declared, string(source), string(loc),
-		m.app.governancePointIn(nil, m.layout.root, rf.Path))
+	cmd, point := projectCommand(ctx, "passage", m.recipe), m.app.governancePointIn(nil, m.layout.root, rf.Path)
+	rules, err := m.app.gateTermRules(cmd, declared, string(source), string(loc), point)
+	if err != nil {
+		return nil, err
+	}
+	store, err := m.app.projectTermsAt(ctx, cmd, point, rf.Path)
+	if err != nil {
+		return nil, err
+	}
+	words, err := coretools.NewAvoidedWords(ctx, store, source, loc)
 	if err != nil {
 		return nil, err
 	}
@@ -286,8 +295,17 @@ func (m *checkMarks) termMarks(ctx context.Context, rf project.ResolvedFile, q p
 		if !b.Translatable {
 			continue
 		}
-		overlays := coretools.TermCheckOverlays(cfg, b.SourceRuns(), e.Runs)
-		out = append(out, passage.TermMarks(change.BlockKey(b.Block), q.Edition, written && len(e.Runs) > 0, overlays)...)
+		avoided, err := words.Findings(ctx, b.SourceRuns(), e.Runs)
+		if err != nil {
+			return nil, err
+		}
+		key := change.BlockKey(b.Block)
+		overlays := coretools.TermCheckOverlaysBeside(cfg, b.SourceRuns(), e.Runs, avoided)
+		out = append(out, passage.TermMarks(key, q.Edition, written && len(e.Runs) > 0, overlays)...)
+		for _, f := range avoided {
+			d := check.DiagnosticFrom(f, termCheckFamily, check.Location{})
+			out = append(out, check.PassageMarks(change.Ref{Block: key, Edition: q.Edition}, []check.Diagnostic{d})...)
+		}
 	}
 	return out, nil
 }

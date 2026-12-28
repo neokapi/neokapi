@@ -218,6 +218,38 @@ func (r FormReading) Anchor(byteStart, byteEnd int) Anchor {
 	return Anchor{Kind: AnchorBlock}
 }
 
+// Runs is the run sequence the reading reads: the top-level runs, with the
+// chosen form's runs in place of each plural and select. Its RunsText is Text.
+func (r FormReading) Runs() []Run {
+	out := make([]Run, 0, len(r.runs))
+	next := 0
+	for i, run := range r.runs {
+		if run.Plural == nil && run.Select == nil {
+			out = append(out, run)
+			continue
+		}
+		for next < len(r.Choices) && r.Choices[next].Run < i {
+			next++
+		}
+		if next < len(r.Choices) && r.Choices[next].Run == i {
+			out = append(out, branchRuns(run, r.Choices[next].Key)...)
+		}
+	}
+	return out
+}
+
+// ChoicesIn are the forms the half-open byte span [byteStart, byteEnd) of the
+// reading's Text enters, in run order. None for a span over top-level text.
+func (r FormReading) ChoicesIn(byteStart, byteEnd int) []FormChoice {
+	var out []FormChoice
+	for _, sg := range r.segs {
+		if sg.choice != nil && sg.start < byteEnd && byteStart < sg.end {
+			out = append(out, *sg.choice)
+		}
+	}
+	return out
+}
+
 // formPath is the run path into a choice's form.
 func formPath(c FormChoice) RunPath {
 	step := RunPathStep{Kind: StepPlural, PluralForm: PluralForm(c.Key)}

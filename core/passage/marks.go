@@ -47,7 +47,9 @@ func TermMarks(block string, edition model.EditionKey, written bool, overlays []
 				m.State, m.Suggestion = string(TermWanted), want
 			default:
 				m.State, m.Suggestion = string(TermMissed), want
-				m.Fails = s.Props["advisory"] != "true"
+				// Where the translation has a word to avoid in the term's place,
+				// that word is the finding (coretools.TermCheckOverlaysBeside).
+				m.Fails = s.Props["advisory"] != "true" && s.Props["avoided"] != "true"
 				if forms := s.Props["missing_forms"]; forms != "" {
 					m.Title += " (" + strings.ReplaceAll(forms, ",", ", ") + ")"
 				}

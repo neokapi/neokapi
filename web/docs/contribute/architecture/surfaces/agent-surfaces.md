@@ -461,11 +461,12 @@ does, resolved in the same way. It uses the voice and the terms at the point
 where the document is
 ([Coordinates and governance](../context/coordinates-and-governance.md)). For a
 translation it also uses the term rules that `gateTermRules` returns for its
-language ([Terms](../context/terms.md#the-terms-gate)). The authoritative edition,
+language, and the words to avoid in that language
+([Terms](../context/terms.md#the-terms-gate)). The authoritative edition,
 and any edition in its language, must pass the hygiene analyzer, the terms
 analyzer, and the voice's pattern rules and constraints. A translation must
-pass the placeholder check against the authoritative edition and the term rules
-for its language. Only deterministic analyzers run. Each edition is checked on
+pass the placeholder check against the authoritative edition and both terms
+checks for its language. Only deterministic analyzers run. Each edition is checked on
 its own. The rules that read a whole document (a voice's required patterns) and
 the model-backed analyzers therefore run in `kapi check`. Each call resolves the
 project, its source language and its governance separately. One long-lived host

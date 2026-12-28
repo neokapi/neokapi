@@ -304,12 +304,13 @@ The state of a term is one of four:
 | State | The wording |
 | --- | --- |
 | `used` | renders the term as its rule requires |
-| `missed` | does not render a term the document's own edition uses. The mark is on the words that require it |
+| `missed` | does not render a term the document's own edition uses, or renders it only inside a word to avoid. The mark is on the words that require it |
 | `wanted` | does not exist yet, and the document's own edition uses the term |
 | `avoid` | uses a word that its rule lists as one to avoid |
 
 `fails` and `suggested` mean what they mean in a check report. A mark that fails
-breaks the check. One raised by a rule nobody has established is a suggestion
+breaks the check. A term rendered only inside a word to avoid is a `missed` mark
+that does not fail, because the `avoid` mark on that word is the finding. One raised by a rule nobody has established is a suggestion
 and never fails.
 
 A mark whose rule has the words to write instead has a `fix`: the

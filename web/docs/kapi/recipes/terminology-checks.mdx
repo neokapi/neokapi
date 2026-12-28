@@ -77,6 +77,13 @@ FAILS  terms.terminology  messages.json:open  term "dashboard" found in source b
        required translation "tableau de bord" missing in target (concept ui-dashboard)
 ```
 
+It also reports a word to avoid in the language of the translation, for example
+*panier d'achat* when your French term is *panier*:
+
+```text
+FAILS  terms.vocabulary  messages.json:cart  Forbidden term "panier d'achat" found (fr)
+```
+
 If the finding is wrong, look at the meaning first:
 
 - **Another form of the word**, such as the plural *tableaux de bord*: add the
