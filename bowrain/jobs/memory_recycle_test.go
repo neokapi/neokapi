@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -463,7 +464,7 @@ func TestRejectionOfAnApprovalFromAnEarlierVersion(t *testing.T) {
 				_, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+table+" CASCADE")
 				require.NoError(t, err)
 			}
-			before := bmemory.Migrations[:len(bmemory.Migrations)-1]
+			before := bmemory.Migrations[:slices.IndexFunc(bmemory.Migrations, func(m storage.Migration) bool { return m.Version == 16 })]
 			require.Equal(t, 15, before[len(before)-1].Version, "the version before the columns")
 			require.NoError(t, storage.MigratePostgresNS(db, "tm_schema_migrations", before))
 			source, target := []model.Run{model.TextR("Hello")}, []model.Run{model.TextR("Bonjour")}

@@ -12,8 +12,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
-	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // This file is the server-computed pre-flight ESTIMATE (roadmap epic 019, theme
@@ -45,6 +43,14 @@ type convergenceEstimateView struct {
 	OwnAI bool `json:"own_ai,omitempty"`
 	// Note documents the estimation basis for agents reading the JSON.
 	Note string `json:"note"`
+	// CountedAt is when the counts were taken. It is absent before the first
+	// count of a stream has ended, and the counts are then zero.
+	CountedAt time.Time `json:"counted_at,omitzero"`
+	// Stale is true when something changed since CountedAt.
+	Stale bool `json:"stale,omitempty"`
+	// Counting is true while the server counts the stream. A later request gets
+	// the new counts.
+	Counting bool `json:"counting,omitempty"`
 }
 
 // convergenceCreditsView is the credit/$ side of the estimate: what the AI
@@ -74,39 +80,41 @@ type convergenceCreditsView struct {
 // buildConvergenceEstimate assembles the provider-free estimate for a run of
 // one stream of a project: source readiness + per-locale work (via
 // jobs.EstimateConvergence, reusing the run's recycle split) + the workspace
-// credit balance. It is read-only and starts no run.
+// credit balance. It is read-only and starts no run. The counts are the current
+// ones: it counts when the stored ones are stale (streamEstimates.current).
 func (o *convergenceOrchestrator) buildConvergenceEstimate(ctx context.Context, proj *platstore.Project, stream string) (convergenceEstimateView, error) {
-	s := o.server
-	var tm memory.Store
-	var tb terms.Terminology
-	if s.wsStores != nil {
-		if resolved, err := s.wsStores.memoryOf(ctx, proj.WorkspaceID); err == nil {
-			tm = resolved
-		}
-		if resolved, err := s.projectTermsByID(ctx, proj.WorkspaceID, proj.ID); err == nil {
-			tb = resolved
-		}
+	counted, err := o.estimates.current(ctx, proj, stream)
+	if err != nil {
+		return convergenceEstimateView{}, err
 	}
+	return o.estimateView(ctx, proj, stream, counted)
+}
 
+// estimateView is the estimate with counted for its counts. The provider, the
+// price and the balance are read for each request.
+func (o *convergenceOrchestrator) estimateView(ctx context.Context, proj *platstore.Project, stream string, counted countedEstimate) (convergenceEstimateView, error) {
+	s := o.server
 	// A stream that drafts nothing calls no provider.
 	draftsNothing, err := jobs.DraftsNothing(ctx, s.ContentStore, proj.ID, runStream(stream))
 	if err != nil {
 		return convergenceEstimateView{}, fmt.Errorf("read the stream: %w", err)
 	}
-	est, err := jobs.EstimateConvergence(ctx, s.ContentStore, tm, tb, s.sourceRules(proj), proj, runStream(stream),
-		o.leftToAPerson(ctx, proj.ID, stream).skip)
-	if err != nil {
-		return convergenceEstimateView{}, err
-	}
+	est := counted.ConvergenceEstimate
 	if draftsNothing {
 		est = est.WithoutAI()
 	}
 
 	view := convergenceEstimateView{
-		Source:  est.Source,
-		Locales: est.Locales,
-		Totals:  est.Totals,
-		Note:    est.Note,
+		Source:    est.Source,
+		Locales:   est.Locales,
+		Totals:    est.Totals,
+		Note:      est.Note,
+		CountedAt: counted.at,
+		Stale:     counted.stale,
+		Counting:  counted.counting,
+	}
+	if counted.at.IsZero() {
+		return view, nil
 	}
 	if !draftsNothing {
 		provider := s.jobProvider(ctx, proj)
@@ -203,22 +211,73 @@ func estimateComputedProps(proj *platstore.Project, view convergenceEstimateView
 // for a started run): source readiness first, then the per-locale content
 // memory/AI split and credit cost for the ready source, then the workspace
 // balance. It starts no run and calls no AI provider.
-// GET /…/projects/:id/convergence/estimate?stream=
+//
+// The response has current counts, and waits for them where the server has to
+// count. With ?wait=false it has the stored counts at once: with stale where
+// something changed since, and without counted_at when there are none yet. It
+// writes nothing. HandleCountConvergenceEstimate starts a count.
+// GET /…/projects/:id/convergence/estimate?stream=&wait=
 func (s *Server) HandleConvergenceEstimate(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	if s.convergence == nil || s.ContentStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "convergence not configured"})
-	}
-	proj, err := s.requestProject(c)
+	proj, stream, err := s.estimateRequest(c)
 	if err != nil {
 		return err
 	}
-	view, err := s.convergence.buildConvergenceEstimate(c.Request().Context(), proj, c.QueryParam("stream"))
+	ctx, counts := c.Request().Context(), s.convergence.estimates.current
+	if c.QueryParam("wait") == "false" {
+		counts = s.convergence.estimates.stored
+	}
+	counted, err := counts(ctx, proj, stream)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	s.trackEstimateComputed(c.Request().Context(), proj, view)
+	view, err := s.convergence.estimateView(ctx, proj, stream, counted)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if counted.isCurrent() {
+		// Of the requests that wait for a count, the one that gets the new
+		// counts is the one that is recorded.
+		s.trackEstimateComputed(ctx, proj, view)
+	}
 	return c.JSON(http.StatusOK, view)
+}
+
+// HandleCountConvergenceEstimate starts a count of the stream ?stream= names,
+// for the estimate of its next run, and returns what ?wait=false returns. The
+// counts are stored for everybody. It is a 202 while the server counts, and a
+// 200 when the stored counts are current.
+//
+// It changes no content, so it takes the permission of the estimate itself.
+// POST /…/projects/:id/convergence/estimate?stream=
+func (s *Server) HandleCountConvergenceEstimate(c *echo.Context) error {
+	proj, stream, err := s.estimateRequest(c)
+	if err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	counted, err := s.convergence.estimates.begin(ctx, proj, stream)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	view, err := s.convergence.estimateView(ctx, proj, stream, counted)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if view.Counting {
+		return c.JSON(http.StatusAccepted, view)
+	}
+	return c.JSON(http.StatusOK, view)
+}
+
+// estimateRequest checks a request about the estimate of a stream, and returns
+// the project and the stream.
+func (s *Server) estimateRequest(c *echo.Context) (*platstore.Project, string, error) {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return nil, "", err
+	}
+	if s.convergence == nil || s.ContentStore == nil {
+		return nil, "", answered(c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "convergence not configured"}))
+	}
+	proj, err := s.requestProject(c)
+	return proj, c.QueryParam("stream"), err
 }

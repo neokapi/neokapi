@@ -251,6 +251,38 @@ the only reason to withhold it is translations that are their source's text
 (`same_text` in `ship_verdicts`). `main` and the project's default stream always
 exist, and any other stream the project doesn't have returns `404`.
 
+## Stored estimates {#stored-estimates}
+
+`stream_estimates` has one row per stream: the counts of the last estimate, when they
+were counted, and what they were counted from (`bowrain/server/estimate_stored.go`).
+
+**What is compared.** A read compares these with the present state, in a few index
+lookups:
+
+- **The content of the stream** (`bowrain/store/stream_estimate.go`). Each table an
+  estimate reads has a `written_xid` column, the transaction that last wrote the row.
+  The row of the estimate has the snapshot at the time of the count and the number of
+  rows of each table. A row that a later transaction wrote, or another number of rows,
+  makes the counts stale. The project, its collections, the stream and `kapi.yaml` are
+  compared by a digest. This state stays inside the store, which returns only whether
+  the counts are stale.
+- **The content memory** of the workspace, in the same way, over `tm_entries`.
+- **The rules**: the revision of the terms, a digest of the voice profiles, the default
+  voice, and the files that runs leave to a person.
+- **The release** of the server and the day, because a rule can start on a date.
+
+All of it is read before the texts, so a change during the count makes the new counts
+stale. A new read in the estimate needs an entry here:
+`TestStoredEstimate_BasisCoversEveryTableItReads` fails without one.
+
+**A count.** `StartStreamEstimate` writes the start time and the state into the row, and
+`FinishStreamEstimate` writes the counts of that start. The start time is the lock across
+servers: a second start returns nothing until the first count has ended, or for five
+minutes. A server that stops ends its counts. At most two counts run at once on a
+server. After a run, the server counts `main`, and another stream only when it was
+counted before. `GET …/convergence/estimate` writes nothing. When a request without
+`wait=false` finds stale counts, the server counts for that request alone.
+
 ## Overlays {#overlays}
 
 An overlay drafts only while drafting is on (`convergence_overlay.go`,

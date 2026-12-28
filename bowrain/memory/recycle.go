@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/observe"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/panics"
@@ -95,14 +96,27 @@ func (tm *PostgresStore) backfillCosmeticKeys(ctx context.Context) (int, error) 
 		if len(ids) == 0 {
 			return filled, nil
 		}
-		// A row rewritten since the read carries its own key already; the
-		// IS NULL keeps this batch from overwriting it with a stale one.
-		if _, err := tm.db.ExecContext(ctx, `
-			UPDATE tm_variants AS v SET cosmetic_key = u.k
-			FROM unnest($2::text[], $3::text[], $4::text[]) AS u(id, loc, k)
-			WHERE v.workspace_id = $1 AND v.entry_id = u.id AND v.locale = u.loc
-				AND (v.cosmetic_key IS NULL OR v.cosmetic_key NOT LIKE $5)`,
-			tm.workspaceID, ids, locales, keys, cosmeticKeyVersion+"%"); err != nil {
+		if err := tm.db.Transition(ctx, func(r storage.Runner) error {
+			// The recycle pass finds more once a key is filled, and a reader
+			// that compares written_xid finds whether any entry of the workspace
+			// was written. One entry of the batch, written again, shows that.
+			if _, err := r.ExecContext(ctx, `
+				UPDATE tm_entries SET updated_at = updated_at
+				WHERE workspace_id = $1 AND id = (
+					SELECT id FROM tm_entries WHERE workspace_id = $1 AND id = ANY($2) LIMIT 1)`,
+				tm.workspaceID, ids); err != nil {
+				return err
+			}
+			// A row rewritten since the read carries its own key already; the
+			// IS NULL keeps this batch from overwriting it with a stale one.
+			_, err := r.ExecContext(ctx, `
+				UPDATE tm_variants AS v SET cosmetic_key = u.k
+				FROM unnest($2::text[], $3::text[], $4::text[]) AS u(id, loc, k)
+				WHERE v.workspace_id = $1 AND v.entry_id = u.id AND v.locale = u.loc
+					AND (v.cosmetic_key IS NULL OR v.cosmetic_key NOT LIKE $5)`,
+				tm.workspaceID, ids, locales, keys, cosmeticKeyVersion+"%")
+			return err
+		}); err != nil {
 			return filled, fmt.Errorf("fill cosmetic keys: %w", err)
 		}
 		filled += len(ids)

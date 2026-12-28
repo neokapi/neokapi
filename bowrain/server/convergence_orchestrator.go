@@ -126,6 +126,10 @@ type convergenceOrchestrator struct {
 	activityQuiet time.Duration
 	activityCap   time.Duration
 
+	// estimates counts what a run would do and stores the counts
+	// (estimate_stored.go).
+	estimates *streamEstimates
+
 	// The reconciler (convergence_reconciler.go). stopReconciler ends its
 	// loop and the views it drives, and reconcilerDone closes when the loop
 	// has ended; both are nil until StartReconciler. working holds the
@@ -167,7 +171,7 @@ const (
 func runStream(stream string) string { return bstore.RunStream(stream) }
 
 func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
-	return &convergenceOrchestrator{
+	o := &convergenceOrchestrator{
 		server:   s,
 		hub:      newConvergenceHub(),
 		cancels:  map[string]context.CancelFunc{},
@@ -189,6 +193,8 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		drivePanics:     map[string]int{},
 		outage:          defaultOutageSettings(),
 	}
+	o.estimates = newStreamEstimates(o)
+	return o
 }
 
 // addRunTokens accumulates one production pass's reported AI token usage onto
@@ -359,6 +365,7 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	if ev.Data[jobs.DataFirstImport] == "true" {
 		slog.Info("convergence: on-push skipped",
 			"reason", "the files of a first import wait for a person", "project", ev.ProjectID)
+		s.convergence.estimates.refresh(ev.ProjectID, ev.Data["stream"])
 		return nil
 	}
 	// Event-bus callback: a run is the project's own clock and must outlive
@@ -397,10 +404,12 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	})
 }
 
-// Close stops the reconciler and the hold monitor. The views this server
-// drives stay open and their leases are given up, so another server adopts
-// them at once. It waits for the drives to end until ctx ends.
+// Close stops the reconciler, the hold monitor and the counts of the
+// estimates. The views this server drives stay open and their leases are given
+// up, so another server adopts them at once. It waits for the drives to end
+// until ctx ends.
 func (o *convergenceOrchestrator) Close(ctx context.Context) {
+	o.estimates.close(ctx)
 	if o.stopOutage != nil {
 		o.stopOutage()
 		<-o.outageDone
@@ -873,6 +882,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		cleared = vw.finish(context.WithoutCancel(ctx), false)
 	}
 	tokens := o.takeRunTokens(run.ID) // read once, terminal state: also frees the entry
+	o.estimates.refresh(run.ProjectID, run.Stream)
 
 	// A run whose work the platform's AI outage held announces nothing:
 	// announcing it would put the platform's outage in the workspace's

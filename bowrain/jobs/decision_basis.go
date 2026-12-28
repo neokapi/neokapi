@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -86,22 +87,21 @@ func loadItemLedger(ctx context.Context, cs store.ContentStore, projectID, strea
 	return index
 }
 
-// loadDecisionLedger reads every recorded decision of the stream into the same
+// readDecisionLedger reads every recorded decision of the stream into the same
 // index. The estimate reads it once for all of the project's languages. It
-// treats a missing capability and a failed read as loadItemLedger does.
-func loadDecisionLedger(ctx context.Context, cs store.ContentStore, projectID, stream string) decisionLedger {
+// treats a missing capability and a failed read as loadItemLedger does: with an
+// error, it returns what a pass goes on with.
+func readDecisionLedger(ctx context.Context, cs store.ContentStore, projectID, stream string) (decisionLedger, error) {
 	ds, ok := cs.(store.DecisionStore)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	records, err := ds.ListUnitDecisions(ctx, projectID, stream)
 	if err != nil {
-		slog.WarnContext(ctx, "read the decision ledger; this pass treats every target as one it has no record of",
-			"project", projectID, "stream", stream, "error", err)
-		return nil
+		return nil, fmt.Errorf("read the decision ledger, so every target counts as one with no record: %w", err)
 	}
 	if len(records) == 0 {
-		return nil
+		return nil, nil
 	}
 	index := make(decisionLedger, len(records))
 	for _, d := range records {
@@ -113,9 +113,7 @@ func loadDecisionLedger(ctx context.Context, cs store.ContentStore, projectID, s
 	// work it cannot prove was done.
 	drafts, err := ds.ListDraftBases(ctx, projectID, stream)
 	if err != nil {
-		slog.WarnContext(ctx, "read the draft bases; this pass treats every stale translation as one it has not drafted",
-			"project", projectID, "stream", stream, "error", err)
-		return index
+		return index, fmt.Errorf("read the draft bases, so every stale translation counts as one not drafted: %w", err)
 	}
 	for _, d := range drafts {
 		key := decisionUnitKey{item: d.ItemName, unit: d.Unit, variant: d.Variant}
@@ -131,13 +129,11 @@ func loadDecisionLedger(ctx context.Context, cs store.ContentStore, projectID, s
 	// might have left for a person, which costs a draft and loses no work.
 	rl, ok := cs.(store.RejectionLedger)
 	if !ok {
-		return index
+		return index, nil
 	}
 	tallies, err := rl.ListRejectionTallies(ctx, projectID, stream)
 	if err != nil {
-		slog.WarnContext(ctx, "read the rejection tallies; this pass drafts every rejected unit",
-			"project", projectID, "stream", stream, "error", err)
-		return index
+		return index, fmt.Errorf("read the rejection tallies, so every rejected unit counts as one to draft: %w", err)
 	}
 	for _, t := range tallies {
 		key := decisionUnitKey{item: t.ItemName, unit: t.Unit, variant: t.Variant}
@@ -146,7 +142,7 @@ func loadDecisionLedger(ctx context.Context, cs store.ContentStore, projectID, s
 			index[key] = rec
 		}
 	}
-	return index
+	return index, nil
 }
 
 // record returns the ledger's record for a block's variant.

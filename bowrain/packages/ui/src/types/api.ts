@@ -1907,6 +1907,12 @@ export interface ConvergenceEstimate {
   /** Whether the workspace drafts with an AI provider of its own, which uses no credits. */
   own_ai?: boolean;
   note?: string;
+  /** When the texts were counted. Absent before the first count of the stream has ended. */
+  counted_at?: string;
+  /** Whether something changed since `counted_at`. */
+  stale?: boolean;
+  /** Whether the server counts the texts now. */
+  counting?: boolean;
 }
 
 // The convergence event protocol is the framework's (core/convergence.Event),

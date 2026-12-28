@@ -319,7 +319,6 @@ func TestMergeStream_RefusesAnOverlay(t *testing.T) {
 // its row version answers.
 func TestMergeStream_EveryReplacedTableTellsOfAChange(t *testing.T) {
 	byRowVersion := map[string]string{
-		"annotations":         "no write of a note runs in a savepoint",
 		"overlays_ext":        "no write of an overlay runs in a savepoint",
 		"edition_writers":     "a push writes it outside a savepoint",
 		"translation_credits": "a push writes it outside a savepoint",

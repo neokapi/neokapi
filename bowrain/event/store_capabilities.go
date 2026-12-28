@@ -648,6 +648,35 @@ func (s *EventEmittingStore) MarkReviewPlanSnapshotsChanged(ctx context.Context,
 	return c.MarkReviewPlanSnapshotsChanged(ctx, projectIDs, workspaces)
 }
 
+var _ store.StreamEstimateStore = (*EventEmittingStore)(nil)
+
+// StreamEstimate forwards the optional StreamEstimateStore capability.
+func (s *EventEmittingStore) StreamEstimate(ctx context.Context, projectID string, stream string) (*store.StreamEstimate, error) {
+	c, err := capability[store.StreamEstimateStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.StreamEstimate(ctx, projectID, stream)
+}
+
+// StartStreamEstimate forwards the optional StreamEstimateStore capability.
+func (s *EventEmittingStore) StartStreamEstimate(ctx context.Context, projectID string, stream string, basis []byte, limit time.Duration) (time.Time, error) {
+	c, err := capability[store.StreamEstimateStore](s)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return c.StartStreamEstimate(ctx, projectID, stream, basis, limit)
+}
+
+// FinishStreamEstimate forwards the optional StreamEstimateStore capability.
+func (s *EventEmittingStore) FinishStreamEstimate(ctx context.Context, projectID string, stream string, started time.Time, counts []byte) error {
+	c, err := capability[store.StreamEstimateStore](s)
+	if err != nil {
+		return err
+	}
+	return c.FinishStreamEstimate(ctx, projectID, stream, started, counts)
+}
+
 var _ store.ShipGateFailureStore = (*EventEmittingStore)(nil)
 
 // OpenShipGateFailure forwards the optional ShipGateFailureStore capability.

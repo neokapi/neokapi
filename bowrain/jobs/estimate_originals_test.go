@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"cmp"
+	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
@@ -198,11 +199,16 @@ func TestEstimateConvergence_IsTheEstimateFromEveryTextReadInFull(t *testing.T) 
 
 						got, err := EstimateConvergence(ctx, cs, tm, nil, binding, proj, stream)
 						require.NoError(t, err)
-						assert.Equal(t, want, got)
 
 						// Without a record of the stream its rules cannot be
 						// read, so the gate holds every text.
-						if gate != model.TranslateAfterNone && stream != "main" && !branches {
+						noRules := gate != model.TranslateAfterNone && stream != "main" && !branches
+						if noRules {
+							require.ErrorIs(t, got.Unread, sql.ErrNoRows)
+							want.Unread = got.Unread
+						}
+						assert.Equal(t, want, got)
+						if noRules {
 							assert.Zero(t, got.Source.Ready)
 							return
 						}
