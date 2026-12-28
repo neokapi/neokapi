@@ -2,7 +2,10 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,10 +14,13 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/core/ai/tools/toolstest"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 // balanceBillingStore is a mockBillingStore with a fixed spendable balance, so
@@ -351,6 +357,81 @@ func TestConvergenceEstimate_ShowsCreditsWhereARunSpendsThem(t *testing.T) {
 			assert.Zero(t, est.Credits.CoversAIUnits)
 		})
 	}
+}
+
+// billedProvider is a provider that reports the tokens of a real one for each
+// request (toolstest.BilledProvider).
+const billedProvider aiprovider.ProviderID = "billed-fake"
+
+var registerBilledOnce sync.Once
+
+// TestConvergenceEstimate_IsWhatTheRunSpends compares the estimated credits with
+// the credit ledger after the run, for a document of several jobs in a
+// collection with a voice, and for small files in one without.
+func TestConvergenceEstimate_IsWhatTheRunSpends(t *testing.T) {
+	registerBilledOnce.Do(func() {
+		aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: billedProvider, Label: "Billed fake", Keyless: true},
+			func(aiprovider.Config) aiprovider.LLMProvider { return toolstest.NewBilledProvider() })
+	})
+	const ws = "ws-billed"
+	h := newOutageHarnessWith(t, func(d *jobs.WorkerDeps) {
+		d.Platform = &jobs.PlatformProviderConfig{Provider: string(billedProvider)}
+	})
+	ctx := t.Context()
+	credits, err := billing.NewPgBillingStore(pgtest.NewTestDB(t))
+	require.NoError(t, err)
+	require.NoError(t, credits.GrantCredits(ctx, ws, 1_000_000, billing.SourcePurchased))
+	h.s.BillingStore, h.workerBilling.Store = credits, credits
+
+	p, err := h.cs.GetProject(ctx, h.projectIn("billed", ws))
+	require.NoError(t, err)
+	for _, item := range []string{"a.json", "b.json"} {
+		require.NoError(t, h.cs.DeleteItem(ctx, p.ID, "main", item))
+	}
+	p.TargetLanguages = []model.LocaleID{"nb"}
+	// Some of the sentences break a rule of the voice.
+	p.Properties = map[string]string{platstore.TranslateAfterProperty: string(model.TranslateAfterNone)}
+	require.NoError(t, h.cs.UpdateProject(ctx, p))
+
+	raw, err := os.ReadFile("../../core/profile/testdata/repovoice/documentation.voice.yaml")
+	require.NoError(t, err)
+	var voice coreprofile.VoiceProfile
+	require.NoError(t, yaml.Unmarshal(raw, &voice))
+	voice.Scope = ws
+	require.NoError(t, h.voice.CreateProfile(ctx, &voice))
+	for name, config := range map[string]map[string]string{"docs": {coreprofile.PropertyProfileID: voice.ID}, "app": nil} {
+		require.NoError(t, h.cs.CreateCollection(ctx, &platstore.Collection{ID: name, ProjectID: p.ID, Name: name, Kind: platstore.CollectionUploaded, ConnectorConfig: config}))
+	}
+	store := func(collection, item string, texts []toolstest.Translation) {
+		blocks := make([]*model.Block, len(texts))
+		for i, text := range texts {
+			blocks[i] = model.NewBlock(fmt.Sprintf("%s.%d", item, i), text.Source)
+		}
+		require.NoError(t, h.cs.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: item, Format: "json", CollectionID: collection}))
+		require.NoError(t, h.cs.StoreBlocksForItem(ctx, p.ID, "main", item, blocks))
+	}
+	document, ui := toolstest.Translations()
+	store("docs", "guide.md", document)
+	store("app", "app.json", ui[:30])
+	for i := 30; i < 60; i += 5 {
+		store("app", fmt.Sprintf("app-%d.json", i), ui[i:i+5])
+	}
+
+	est, err := h.s.convergence.buildConvergenceEstimate(ctx, p, "")
+	require.NoError(t, err)
+	require.Equal(t, len(document)+60, est.Totals.ViaAI)
+	h.await(h.start(h.s, p.ID).ID)
+	require.Equal(t, len(document)+60, h.targetsIn(p.ID, "nb"), "the run drafts every text")
+
+	var spent int64
+	entries, err := credits.GetLedger(ctx, ws, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	for _, e := range entries {
+		spent -= min(e.Amount, 0)
+	}
+	require.Positive(t, spent)
+	t.Logf("estimated %d credits, spent %d", est.Credits.EstimatedCredits, spent)
+	assert.InDelta(t, 1, float64(est.Credits.EstimatedCredits)/float64(spent), 0.25)
 }
 
 // A stream that drafts nothing takes what content memory holds. Its run spends

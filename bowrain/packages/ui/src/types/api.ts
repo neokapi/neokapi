@@ -1847,6 +1847,7 @@ export interface ConvergenceEstimateLocale {
   pending: number;
   via_memory: number;
   via_ai: number;
+  /** About how many tokens the AI requests bill, input and output. */
   token_estimate: number;
 }
 

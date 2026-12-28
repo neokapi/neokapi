@@ -40,6 +40,9 @@ export interface RunNow {
 
 const formatCount = (n: number) => new Intl.NumberFormat(uiLocaleTag()).format(n);
 
+/** An estimate, with two significant digits. */
+const rounded = (n: number) => Number(n.toPrecision(2));
+
 /** One line of the estimate: what it is, how much, and what follows from it. */
 function Line({ label, value, children }: { label: string; value: number; children?: ReactNode }) {
   return (
@@ -69,7 +72,7 @@ function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: S
           {estimate.own_ai
             ? t("Runs on your workspace's own AI, no credits used")
             : credits &&
-              t("About {credits, number} credits", { credits: credits.estimated_credits })}
+              t("About {credits, number} credits", { credits: rounded(credits.estimated_credits) })}
         </Line>
       )}
       {credits && !credits.unlimited && totals.via_ai > 0 && (
@@ -78,12 +81,15 @@ function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: S
             <>
               <span className="text-warning-ink">
                 {credits.balance > 0
-                  ? t("{count, plural, one {Enough for # text} other {Enough for # texts}}", {
-                      count: credits.covers_ai_units,
-                    })
+                  ? t(
+                      "{count, plural, one {Enough for about # text} other {Enough for about # texts}}",
+                      {
+                        count: credits.covers_ai_units,
+                      },
+                    )
                   : t(
-                      "{count, plural, one {None left, # credit missing} other {None left, # credits missing}}",
-                      { count: credits.estimated_credits - credits.balance },
+                      "{count, plural, one {None left, about # credit missing} other {None left, about # credits missing}}",
+                      { count: rounded(credits.estimated_credits - credits.balance) },
                     )}
               </span>{" "}
               {setsUpAI && (

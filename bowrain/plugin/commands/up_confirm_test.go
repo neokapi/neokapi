@@ -26,7 +26,7 @@ func TestPrintEstimate_Credits(t *testing.T) {
 		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 1200, CoversAllAI: true}))
 	assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack); balance 10, covering ~2 of 4 AI translations. To translate the rest, add an AI key of your own in the workspace settings.\n",
 		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 10, CoversAIUnits: 2}))
-	for balance, missing := range map[int64]string{0: "~20", -5000: "~5,020"} {
+	for balance, missing := range map[int64]string{0: "~20", -5000: "~5,000"} {
 		assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack). The credits of this workspace are used up, and "+missing+" are missing. To translate, add an AI key of your own in the workspace settings.\n",
 			line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: balance}))
 	}
@@ -52,7 +52,7 @@ func TestPrintEstimate_OwnAI(t *testing.T) {
 		Totals: apiclient.ConvergenceEstimateTotals{Pending: 196, ViaAI: 196, TokenEstimate: 5145},
 		OwnAI:  true,
 	})
-	assert.Contains(t, out.String(), "196 pending · content memory 0 (free) · AI 196 · ~5,145 tokens.\n")
+	assert.Contains(t, out.String(), "196 pending · content memory 0 (free) · AI 196 · ~5,100 tokens.\n")
 	assert.Contains(t, out.String(), "  Credits: none needed. The workspace uses its own AI.\n")
 
 	out.Reset()
@@ -78,6 +78,12 @@ func TestPrintEstimate_LeftForAPerson(t *testing.T) {
 func TestGrouped(t *testing.T) {
 	for n, want := range map[int]string{0: "0", 999: "999", 1000: "1,000", -999: "-999", -1000: "-1,000", 1359815: "1,359,815", -51802: "-51,802"} {
 		assert.Equal(t, want, grouped(n))
+	}
+}
+
+func TestRounded(t *testing.T) {
+	for n, want := range map[int64]string{0: "0", 7: "7", 99: "99", 104: "100", 105: "110", 995: "1,000", 22_466: "22,000", 1_359_815: "1,400,000"} {
+		assert.Equal(t, want, rounded(n))
 	}
 }
 

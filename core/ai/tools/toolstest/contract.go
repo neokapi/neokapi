@@ -1,4 +1,4 @@
-// Package toolstest holds test helpers for the AI tools. No production code
+// Package toolstest has test helpers for the AI tools. No production code
 // imports it.
 package toolstest
 

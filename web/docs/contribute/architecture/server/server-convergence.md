@@ -116,7 +116,15 @@ leaves out the collections with `source_only: true`. It splits the source into
 content that is ready and content on hold, as the run will: text that no run has
 read yet is checked for the estimate as the run checks it. For each language, it
 lists the work content memory would recycle and the work AI would draft, with a
-token and cost estimate and the workspace's balance. A run that spends no credits
+token and cost estimate and the workspace's balance.
+
+The token estimate counts what the run is billed for: the instructions of each
+request with the voice in them, the texts, and their translations. The
+instructions count once for each request, so many small files cost more than one
+large file with the same texts. The estimate leaves out the reasoning tokens that
+some models bill, and is an approximate number that a client shows with "about".
+
+A run that spends no credits
 has no cost and no balance in its estimate, for example when the workspace drafts
 with its own AI key. The estimate marks that case, so that a client can show why
 the run is free. A workspace without a credit limit is marked as one, and a
