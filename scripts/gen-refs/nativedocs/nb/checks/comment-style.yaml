@@ -9,11 +9,11 @@ description: Kontroller kommentarene i kildefiler mot grensene for antall ord i 
 rules:
   - id: comment.sentence-length
     severity: minor
-    reports: A sentence in a comment holds more words than the limit under `style.comments` in the voice profile. Over the minor limit the finding is minor; over the major limit it is major. The finding points at the sentence inside its comment and quotes it.
+    reports: A sentence in a comment has more words than the limit under `style.comments` in the voice profile. Over the minor limit the finding is minor; over the major limit it is major. The finding points at the sentence inside its comment and quotes it.
     fix: Split the sentence, or cut the words it does not need.
   - id: comment.length
     severity: major
-    reports: A comment holds more words than the limit for what it documents. The doc comment of a package or module, a declaration's doc comment and every other comment each have a limit of their own.
+    reports: A comment has more words than the limit for what it documents. The doc comment of a package or module, a declaration's doc comment and every other comment each have a limit of their own.
     fix: Shorten the comment, or move what it explains to the documentation it belongs in.
   - id: comment.density
     severity: major

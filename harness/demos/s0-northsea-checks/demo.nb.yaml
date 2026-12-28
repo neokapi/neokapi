@@ -27,16 +27,15 @@ outro:
   pointer: kapi check
 
 # The graph the sample ships is committed here, so the recording starts where a
-# reviewer starts: with the gates, not with the adoption s0-northsea-context
-# already tells.
+# reviewer starts: with the gates, not with the adoption of the context.
 setup:
   - git init -q
   - git config user.email ops@northsea.example
   - git config user.name Northsea
   - git add -A
   - git commit -qm "Northsea content and its context graph"
-  # s0-northsea-context tells the adoption; here the context is already in the
-  # store, so the recording can open on the gates.
+  # The context is in the store before the recording starts, so it opens on the
+  # gates.
   - kapi store import ./context --yes
 
 script:

@@ -8,11 +8,11 @@ description: "Krev at et mønster finnes i hver kildeblokk, eller forby ett fra 
 rules:
   - id: pattern.forbidden-pattern
     severity: major
-    reports: The block's source text matches a pattern given with `--forbid`. The finding carries the text it matched.
+    reports: The block's source text matches a pattern given with `--forbid`. The finding contains the text it matched.
     fix: Remove or reword the matched text, or drop the pattern from the run when the text is intended.
   - id: pattern.pattern-missing
     severity: major
-    reports: The block's source text does not match a pattern given with `--require`. Every block is held to every required pattern.
+    reports: The block's source text does not match a pattern given with `--require`. Every required pattern applies to every block.
     fix: Add the required text to the block, or narrow the run to the files the requirement applies to.
 overview: |
   **Mønstersjekken** holder kildeteksten til hver oversettbare blokk opp mot

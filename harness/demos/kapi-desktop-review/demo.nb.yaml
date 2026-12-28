@@ -10,7 +10,7 @@ needsAi: false
 oneshot: true
 aspects:
   - The review list
-  - Source and translation
+  - The translation in its place
   - What helps you judge it
   - Approve
 outro:
@@ -39,16 +39,16 @@ narration:
     caption: Den engelske teksten og oversettelsen.
     text: >-
       Klikk på en oversettelse. Den engelske teksten og oversettelsen vises side om side.
-  - id: details
-    kind: desktop
-    beat: details
-    caption: Konteksten for denne oversettelsen.
-    text: >-
-      Nedenfor leser du teksten rundt den og versjonen som ble godkjent sist.
   - id: checks
     kind: desktop
     beat: checks
     caption: Det sjekkene fant.
+    text: >-
+      Nedenfor leser du teksten rundt den og versjonen som ble godkjent sist.
+  - id: details
+    kind: desktop
+    beat: details
+    caption: Who changed it, and when.
     text: >-
       Problemer sjekkene fant, vises også her.
   - id: decide

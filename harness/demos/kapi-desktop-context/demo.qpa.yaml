@@ -9,18 +9,18 @@ needsAi: false
 # One continuous narration read: uniform voice speed and tone across scenes.
 oneshot: true
 aspects:
-  - Suggestions on the Overview
-  - Decide
+  - Suggestions on Home
+  - Review
   - What an assistant reads
 
 # The sample comes with two assistant sessions (claude-code, then codex). The
 # walk creates it on camera and decides on its suggestions.
 #
 # Cue words the walk waits for, by beat: overview (row, decide), decide (codex,
-# claude-code), keep (places, k), word (check, k), choose (codex,
+# claude-code), keep (places, press), word (check, press), choose (codex,
 # claude-code's, keep), assistant (for, basket).
 outro:
-  line: "Ọp̣ẹṇ Ḍẹçịḍẹ, ạṇḍ p̣ṛẹṣṣ Ḳ ọṇ ṭḥẹ f̣ịṛṣṭ ṣụg̣g̣ẹṣṭịọṇ ṭḥạṭ ịṣ ṛịg̣ḥṭ."
+  line: "Ọp̣ẹṇ Ṛẹṿịẹẉ, ạṇḍ p̣ṛẹṣṣ Ạ ọṇ ṭḥẹ f̣ịṛṣṭ ṣụg̣g̣ẹṣṭịọṇ ṭḥạṭ ịṣ ṛịg̣ḥṭ."
 
 narration:
   - id: title
@@ -30,40 +30,40 @@ narration:
   - id: overview
     kind: desktop
     beat: overview
-    caption: Ṣụg̣g̣ẹṣṭịọṇṣ ẉạịṭ ọṇ ṭḥẹ Ọṿẹṛṿịẹẉ.
+    caption: Ṣụg̣g̣ẹṣṭịọṇṣ ẉạịṭ ọṇ Ḥọṃẹ.
     text: >-
-      Çḷịçḳ Ṭṛỵ ẉịṭḥ Ḳạp̣ịṂạṛṭ ṭọ ọp̣ẹṇ ṭḥẹ ṣạṃp̣ḷẹ. Ọṇ ṭḥẹ Ọṿẹṛṿịẹẉ, ṭḥẹ Ṣụg̣g̣ẹṣṭịọṇṣ ḷịṣṭ ṣḥọẉṣ ọṇẹ ṛọẉ p̣ẹṛ ṣụg̣g̣ẹṣṭịọṇ. Ṭḥẹ Ḍẹçịḍẹ ḅụṭṭọṇ ṣḥọẉṣ ṭḥẹ çọụṇṭ.
+      Çḷịçḳ Ṭṛỵ ẉịṭḥ Ḳạp̣ịṂạṛṭ ṭọ ọp̣ẹṇ ṭḥẹ ṣạṃp̣ḷẹ. Ọṇ Ḥọṃẹ, ṭḥẹ Ṣụg̣g̣ẹṣṭịọṇṣ ḷịṣṭ ṣḥọẉṣ ọṇẹ ṛọẉ p̣ẹṛ ṣụg̣g̣ẹṣṭịọṇ. Ṭḥẹ Ḍẹçịḍẹ ḅụṭṭọṇ ṣḥọẉṣ ṭḥẹ çọụṇṭ.
   - id: decide
     kind: desktop
     beat: decide
     caption: Ọṇẹ q̣ụẹṣṭịọṇ p̣ẹṛ ṣụg̣g̣ẹṣṭịọṇ.
     text: >-
-      Çḷịçḳ Ḍẹçịḍẹ. Ẹạçḥ ṣụg̣g̣ẹṣṭịọṇ ạp̣p̣ẹạṛṣ ạṣ ọṇẹ q̣ụẹṣṭịọṇ. Ṭḥẹ f̣ịṛṣṭ ịṣ ạ çọṇf̣ḷịçṭ: çọḍẹx̣ ṣụg̣g̣ẹṣṭẹḍ ḷọg̣ ịṇ, ạṇḍ çḷạụḍẹ-çọḍẹ ṣụg̣g̣ẹṣṭẹḍ ṣịg̣ṇ ịṇ.
+      Çḷịçḳ Ḍẹçịḍẹ. Ṛẹṿịẹẉ ọp̣ẹṇṣ, ẉịṭḥ ọṇẹ q̣ụẹṣṭịọṇ f̣ọṛ ẹạçḥ ṣụg̣g̣ẹṣṭịọṇ. Ṭḥẹ f̣ịṛṣṭ ịṣ ạ çọṇf̣ḷịçṭ: çọḍẹx̣ ṣụg̣g̣ẹṣṭẹḍ ḷọg̣ ịṇ, ạṇḍ çḷạụḍẹ-çọḍẹ ṣụg̣g̣ẹṣṭẹḍ ṣịg̣ṇ ịṇ.
   - id: keep
     kind: desktop
     beat: keep
     caption: Ḳẹẹp̣ ṭḥẹ ṃọṣṭ ụṣẹḍ ṣp̣ẹḷḷịṇg̣.
     text: >-
-      Ṣẹḷẹçṭ Ḳạp̣ịṂạṛṭ. Ṭḥẹ f̣ịṛṣṭ ọp̣ṭịọṇ ịṣ ṭḥẹ ṣp̣ẹḷḷịṇg̣ ụṣẹḍ ṃọṣṭ ịṇ ṭḥẹ p̣ṛọj̣ẹçṭ. Ṭḥẹ ḷịṇẹ ạḅọṿẹ ṭḥẹ ḅụṭṭọṇṣ ṣḥọẉṣ ḥọẉ ṃạṇỵ p̣ḷạçẹṣ ạ çḥẹçḳ ẉọụḷḍ ṛẹp̣ọṛṭ. P̣ṛẹṣṣ Ḳ ṭọ ḳẹẹp̣ ịṭ.
+      Ṣẹḷẹçṭ Ḳạp̣ịṂạṛṭ. Ṭḥẹ f̣ịṛṣṭ ọp̣ṭịọṇ ịṣ ṭḥẹ ṣp̣ẹḷḷịṇg̣ ụṣẹḍ ṃọṣṭ ịṇ ṭḥẹ p̣ṛọj̣ẹçṭ. Ṭḥẹ ḷịṇẹ ḅẹḷọẉ ṭḥẹ ṣp̣ẹḷḷịṇg̣ṣ ṣḥọẉṣ ḥọẉ ṃạṇỵ p̣ḷạçẹṣ ạ çḥẹçḳ ẉọụḷḍ ṛẹp̣ọṛṭ. P̣ṛẹṣṣ Ạ ṭọ ḳẹẹp̣ ịṭ.
   - id: word
     kind: desktop
     beat: word
     caption: Ḳẹẹp̣ ạ ẉọṛḍ ạṣ ạ ṛụḷẹ.
     text: >-
-      Ṇẹx̣ṭ, ṣẹḷẹçṭ ḅạṣḳẹṭ. Çạṛṭ ạp̣p̣ẹạṛṣ ṭḥṛọụg̣ḥọụṭ ṭḥẹ ṣṭọṛẹ'ṣ ṭẹx̣ṭ, ṣọ çḷạụḍẹ-çọḍẹ ṣụg̣g̣ẹṣṭẹḍ ạ ṛụḷẹ ạg̣ạịṇṣṭ ḅạṣḳẹṭ. Ṭḥẹ ḷịṇẹ ṣḥọẉṣ ẉḥạṭ ạ çḥẹçḳ ẉọụḷḍ ṛẹp̣ọṛṭ. P̣ṛẹṣṣ Ḳ ṭọ ḳẹẹp̣ ịṭ.
+      Ṇẹx̣ṭ, ṣẹḷẹçṭ ḅạṣḳẹṭ. Çạṛṭ ạp̣p̣ẹạṛṣ ṭḥṛọụg̣ḥọụṭ ṭḥẹ ṣṭọṛẹ'ṣ ṭẹx̣ṭ, ṣọ çḷạụḍẹ-çọḍẹ ṣụg̣g̣ẹṣṭẹḍ ạ ṛụḷẹ ạg̣ạịṇṣṭ ḅạṣḳẹṭ. Ṭḥẹ ḷịṇẹ ṣḥọẉṣ ẉḥạṭ ạ çḥẹçḳ ẉọụḷḍ ṛẹp̣ọṛṭ. P̣ṛẹṣṣ Ạ ṭọ ḳẹẹp̣ ịṭ.
   - id: choose
     kind: desktop
     beat: choose
     caption: "P̣ịçḳ ọṇẹ ṣịḍẹ, ạṇḍ ḳẹẹp̣ ịṭ."
     text: >-
-      Ṇọẉ ṭḥẹ çọṇf̣ḷịçṭ. çọḍẹx̣ ṣụg̣g̣ẹṣṭẹḍ ḷọg̣ ịṇ. çḷạụḍẹ-çọḍẹ'ṣ ṣụg̣g̣ẹṣṭịọṇ, ṣịg̣ṇ ịṇ, çọṃẹṣ f̣ṛọṃ ạṇ ẹḍịṭ ạ p̣ẹṛṣọṇ ṃạḍẹ. P̣ịçḳ ṣịg̣ṇ ịṇ, ạṇḍ p̣ṛẹṣṣ Ḳ ṭọ ḳẹẹp̣ ịṭ.
+      Ṇọẉ ṭḥẹ çọṇf̣ḷịçṭ. çọḍẹx̣ ṣụg̣g̣ẹṣṭẹḍ ḷọg̣ ịṇ. çḷạụḍẹ-çọḍẹ'ṣ ṣụg̣g̣ẹṣṭịọṇ, ṣịg̣ṇ ịṇ, çọṃẹṣ f̣ṛọṃ ạṇ ẹḍịṭ ạ p̣ẹṛṣọṇ ṃạḍẹ. P̣ịçḳ ṣịg̣ṇ ịṇ, ạṇḍ p̣ṛẹṣṣ Ạ ṭọ ḳẹẹp̣ ịṭ.
   - id: assistant
     kind: desktop
     beat: assistant
     caption: Ẉḥạṭ ạṇ ạṣṣịṣṭạṇṭ ṛẹạḍṣ f̣ọṛ ạ f̣ịḷẹ.
     text: >-
-      Ọp̣ẹṇ Ạṣṣịṣṭạṇṭṣ ạṇḍ p̣ịçḳ ạ f̣ịḷẹ, f̣ọṛ ẹx̣ạṃp̣ḷẹ ṭḥẹ ṣṭọṛẹ'ṣ ịṇṭẹṛf̣ạçẹ f̣ịḷẹ. Ṭḥịṣ ịṣ ẉḥạṭ ạṇ ạṣṣịṣṭạṇṭ ṛẹạḍṣ ḅẹf̣ọṛẹ ịṭ ẹḍịṭṣ ṭḥạṭ f̣ịḷẹ, ạṇḍ ḅạṣḳẹṭ ịṣ ṇọẉ ḷịṣṭẹḍ ạṣ ạ ẉọṛḍ ṭọ ạṿọịḍ.
+      Ịṇ Ṣẹṭṭịṇg̣ṣ, ọp̣ẹṇ Ạṣṣịṣṭạṇṭṣ ạṇḍ p̣ịçḳ ạ f̣ịḷẹ, f̣ọṛ ẹx̣ạṃp̣ḷẹ ṭḥẹ ṣṭọṛẹ'ṣ ịṇṭẹṛf̣ạçẹ f̣ịḷẹ. Ṭḥịṣ ịṣ ẉḥạṭ ạṇ ạṣṣịṣṭạṇṭ ṛẹạḍṣ ḅẹf̣ọṛẹ ịṭ ẹḍịṭṣ ṭḥạṭ f̣ịḷẹ, ạṇḍ ḅạṣḳẹṭ ịṣ ṇọẉ ḷịṣṭẹḍ ạṣ ạ ẉọṛḍ ṭọ ạṿọịḍ.
   - id: outro
     kind: outro
     text: >-
-      Ọp̣ẹṇ Ḍẹçịḍẹ ạṇḍ p̣ṛẹṣṣ Ḳ ọṇ ẹạçḥ ṣụg̣g̣ẹṣṭịọṇ ỵọụ ẉạṇṭ ạṣ ạ ṛụḷẹ.
+      Ọp̣ẹṇ Ṛẹṿịẹẉ ạṇḍ p̣ṛẹṣṣ Ạ ọṇ ẹạçḥ ṣụg̣g̣ẹṣṭịọṇ ỵọụ ẉạṇṭ ạṣ ạ ṛụḷẹ.

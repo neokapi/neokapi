@@ -1,0 +1,58 @@
+# Native reference doc for the `plain-wording` source-side check.
+# Source: core/check/wording.go (NewPlainWordingTool, personVerbs, thingNouns)
+# and core/project/wording.go (defaults.wording).
+# A check, not a registry tool: it has no schema and no flag of its own.
+# The rule ids are held to the ones core/check.SourceChecks reports.
+displayName: P̣ḷạịṇ Ẉọṛḍịṇg̣
+description: "Ṛẹp̣ọṛṭ ạ f̣ịḷẹ, ạ ṛụḷẹ, ạ p̣ạg̣ẹ ọṛ ạ p̣ṛọg̣ṛạṃ ṭḥạṭ ịṣ ḍẹṣçṛịḅẹḍ ạṣ ạ p̣ẹṛṣọṇ ịṇ Ẹṇg̣ḷịṣḥ ṭẹx̣ṭ."
+rules:
+  - id: wording.thing-as-person
+    severity: minor
+    reports: A thing with a verb that fits only a person, such as "the file says" or "a rule named by the project". The finding quotes the subject with its verb, and suggests verbs that fit.
+    fix: Use the verb for what happens. A file sets or contains a value, a page shows it, a program returns or rejects something.
+  - id: wording.project-verb
+    severity: minor
+    reports: A thing with a verb that your project does not use for things, from `defaults.wording.verbs`. The finding quotes the subject with its verb, and suggests the verbs you listed.
+    fix: Use one of the verbs in the suggestion.
+overview: |-
+  Ṭḥẹ **P̣ḷạịṇ Ẉọṛḍịṇg̣** çḥẹçḳ f̣ịṇḍṣ ṣẹṇṭẹṇçẹṣ ịṇ ẉḥịçḥ ạ ṭḥịṇg̣ ạçṭṣ ḷịḳẹ ạ
+  p̣ẹṛṣọṇ. ẠỊ ṃọḍẹḷṣ ẉṛịṭẹ ṣụçḥ ṣẹṇṭẹṇçẹṣ ọf̣ṭẹṇ, ạṇḍ ṭḥẹỵ ḥịḍẹ ẉḥạṭ ḥạp̣p̣ẹṇṣ:
+
+  | Ṛẹp̣ọṛṭẹḍ | P̣ḷạịṇ |
+  | --- | --- |
+  | `The file says which language it is in.` | `The file sets the language.` |
+  | `Each finding names its place.` | `Each finding shows its place.` |
+  | `The server refuses the request.` | `The server rejects the request.` |
+  | `The app shares the terms with your team.` | `Your team uses the same terms in the app.` |
+
+  Ṭḥẹ çḥẹçḳ ḷọọḳṣ f̣ọṛ ṭḥẹ ṿẹṛḅṣ ṣạỵ, ṭẹḷḷ, ṇạṃẹ, ḳṇọẉ, ṭḥịṇḳ, ḅẹḷịẹṿẹ,
+  ụṇḍẹṛṣṭạṇḍ, g̣ụẹṣṣ, ṇọṭịçẹ, ḍẹçịḍẹ, j̣ụḍg̣ẹ, ạṣḳ, ạṇṣẉẹṛ, ṛẹf̣ụṣẹ, ịṇṣịṣṭ, ẉạṇṭ,
+  çọṃp̣ḷạịṇ, p̣ṛọṃịṣẹ, ọẉẹ, ṣp̣ẹạḳ, ṭạḷḳ, ḷẹạṛṇ, ṛẹṃẹṃḅẹṛ ạṇḍ f̣ọṛg̣ẹṭ. Ịṭ ạḷṣọ ḷọọḳṣ
+  f̣ọṛ *ṣḥạṛẹ* ẉḥẹṇ ạ p̣ẹṛṣọṇ f̣ọḷḷọẉṣ, ạṣ ịṇ "ṣḥạṛẹ ẉịṭḥ ỵọụṛ ṭẹạṃ"; ṭẉọ p̣ṛọg̣ṛạṃṣ
+  çạṇ ṣḥạṛẹ ạ çạçḥẹ. Ịṭ ṛẹp̣ọṛṭṣ ọṇẹ ọf̣ ṭḥẹṃ ẉḥẹṇ ịṭṣ ṣụḅj̣ẹçṭ ịṣ ạ
+  ẉọṛḍ f̣ọṛ ạ p̣ạṛṭ ọf̣ ṣọf̣ṭẉạṛẹ ọṛ ạ ḍọçụṃẹṇṭ, ṣụçḥ ạṣ *f̣ịḷẹ*, *ṛụḷẹ*, *p̣ạg̣ẹ* ọṛ
+  *ṣẹṛṿẹṛ*, ọṛ ạṇ ịṇḷịṇẹ çọḍẹ ṣp̣ạṇ. Ṭḥẹ ṣạṃẹ ṣẹṇṭẹṇçẹ ạḅọụṭ ạ p̣ẹṛṣọṇ, ạ ṭẹạṃ ọṛ
+  ạṇ ạg̣ẹṇṭ ịṣ ṇọṭ ṛẹp̣ọṛṭẹḍ.
+
+  Ṭḥẹ çḥẹçḳ ṛụṇṣ ịṇ ẹṿẹṛỵ p̣ṛọj̣ẹçṭ ẉḥọṣẹ ṣọụṛçẹ ḷạṇg̣ụạg̣ẹ ịṣ Ẹṇg̣ḷịṣḥ. Ịṭṣ f̣ịṇḍịṇg̣ṣ
+  ṛẹp̣ọṛṭ ạṇḍ ṇẹṿẹṛ f̣ạịḷ ạ çḥẹçḳ, ụṇṭịḷ ỵọụ ṣẹṭ `fails: true`. Ṭḥẹ ṣạṃẹ ṛụḷẹ ịṣ
+  ịṇ ṭḥẹ ẉṛịṭịṇg̣ ṛụḷẹṣ ṭḥạṭ kapi g̣ịṿẹṣ ạṇ ạṣṣịṣṭạṇṭ, ṣọ ṃọṣṭ ṣẹṇṭẹṇçẹṣ ạṛẹ ṛịg̣ḥṭ
+  ḅẹf̣ọṛẹ ṭḥẹỵ ạṛẹ çḥẹçḳẹḍ.
+parameters:
+  defaults.wording.off:
+    description: Ṣẹṭ ṭọ `true` ṭọ ṭụṛṇ ṭḥẹ çḥẹçḳ ọf̣f̣ f̣ọṛ ṭḥẹ p̣ṛọj̣ẹçṭ. Ṭḥẹ ṛụḷẹ ṭḥẹṇ ạḷṣọ ḷẹạṿẹṣ ṭḥẹ ẉṛịṭịṇg̣ ṛụḷẹṣ f̣ọṛ ạṣṣịṣṭạṇṭṣ.
+  defaults.wording.fails:
+    description: Ṣẹṭ ṭọ `true` ṭọ ṃạḳẹ ẹạçḥ f̣ịṇḍịṇg̣ f̣ạịḷ ạ çḥẹçḳ.
+  defaults.wording.people:
+    description: "Ẉọṛḍṣ ṭḥạṭ ṃẹạṇ ạ p̣ẹṛṣọṇ ịṇ ỵọụṛ çọṇṭẹṇṭ, ạḷṭḥọụg̣ḥ ṭḥẹ çḥẹçḳ ḷịṣṭṣ ṭḥẹṃ ạṣ ṭḥịṇg̣ṣ. Ạ ṛẹṣṭạụṛạṇṭ ạḍḍṣ `server`."
+  defaults.wording.things:
+    description: "Ẉọṛḍṣ ṭọ ṭṛẹạṭ ạṣ ṭḥịṇg̣ṣ ịṇ ạḍḍịṭịọṇ ṭọ ṭḥẹ ḅụịḷṭ-ịṇ ḷịṣṭ, ṣụçḥ ạṣ ṭḥẹ ṇạṃẹṣ ọf̣ ỵọụṛ p̣ṛọḍụçṭṣ."
+  defaults.wording.verbs:
+    description: "Ṿẹṛḅṣ ỵọụṛ p̣ṛọj̣ẹçṭ ḍọẹṣ ṇọṭ ụṣẹ f̣ọṛ ạ ṭḥịṇg̣, ẹạçḥ ẉịṭḥ ṭḥẹ ṿẹṛḅṣ ṭọ ụṣẹ ịṇṣṭẹạḍ. Ẉịṭḥ `hold` ṣẹṭ ṭọ `[contain, have]`, \"Ṭḥẹ f̣ịḷẹ ḥọḷḍṣ ṭḥẹ ṭẹṛṃṣ\" ịṣ ṛẹp̣ọṛṭẹḍ."
+limitations:
+  - "Ṛẹạḍṣ Ẹṇg̣ḷịṣḥ ọṇḷỵ. Ịṇ ạ p̣ṛọj̣ẹçṭ ẉịṭḥ ạṇọṭḥẹṛ ṣọụṛçẹ ḷạṇg̣ụạg̣ẹ ṭḥẹ çḥẹçḳ ịṣ ṣḳịp̣p̣ẹḍ, ạṇḍ ṭḥẹ ṛẹp̣ọṛṭ g̣ịṿẹṣ ṭḥẹ ṛẹạṣọṇ."
+  - "Ṛẹạḍṣ ẉọṛḍ ḷịṣṭṣ ṛạṭḥẹṛ ṭḥạṇ g̣ṛạṃṃạṛ. Ịṭ ṃịṣṣẹṣ ạ ṣẹṇṭẹṇçẹ ẉḥọṣẹ ṣụḅj̣ẹçṭ ịṭ ḍọẹṣ ṇọṭ ḥạṿẹ ọṇ ịṭṣ ḷịṣṭ, ạṇḍ ịṭ ḷẹạṿẹṣ ạ ṣẹṇṭẹṇçẹ ạḷọṇẹ ẉḥẹṇ ṭḥẹṛẹ ịṣ ạ p̣ẹṛṣọṇ ịṇ ṭḥẹ ṣạṃẹ çḷạụṣẹ. Ṭḥẹ ọp̣ṭịọṇạḷ [g̣ṛạṃṃạṛ ṛụḷẹ](/f̣ṛạṃẹẉọṛḳ/çḥẹçḳṣ/g̣ṛạṃṃạṛ-ṛụḷẹ) f̣ịṇḍṣ ṃọṛẹ ọf̣ ṭḥẹṃ."
+  - "Ḍọẹṣ ṇọṭ ṛẹạḍ ṭṛạṇṣḷạṭịọṇṣ, ọṛ ṭḥẹ çọṃṃẹṇṭṣ ịṇ ṣọụṛçẹ çọḍẹ."
+processingNotes:
+  - "Ṭḥẹ ṣụg̣g̣ẹṣṭịọṇ ịṣ ạ ḥịṇṭ. `kapi fix` ḍọẹṣ ṇọṭ ạp̣p̣ḷỵ ịṭ, ḅẹçạụṣẹ ṭḥẹ ṛịg̣ḥṭ ṿẹṛḅ ḍẹp̣ẹṇḍṣ ọṇ ẉḥạṭ ḥạp̣p̣ẹṇṣ."
+  - "Ạ f̣ịṇḍịṇg̣ ẉẹịg̣ḥṣ ạṣ ṃụçḥ ạṣ ạṇỵ ọṭḥẹṛ f̣ịṇḍịṇg̣ ṭḥạṭ ọṇḷỵ ṛẹp̣ọṛṭṣ, ẉḥịçḥ ịṣ 1 p̣ọịṇṭ ọf̣ ṭḥẹ ṣçọṛẹ."
