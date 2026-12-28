@@ -143,6 +143,26 @@ func TestTheAppOffersNoChoiceWhereNothingIsSent(t *testing.T) {
 	assert.False(t, app.StartTelemetry())
 }
 
+// A no in the settings file of the whole computer counts in the app too, also
+// after a yes.
+func TestTheAppFollowsANoForTheWholeComputer(t *testing.T) {
+	app, _ := usageApp(t)
+	t.Setenv("KAPI_CONFIG_DIR", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, app.SetTelemetryEnabled(true))
+	require.True(t, app.mayCount())
+
+	file := config.ComputerConfigFilePath()
+	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
+	require.NoError(t, os.WriteFile(file, []byte("telemetry:\n  consent: no\n"), 0o600))
+	t.Cleanup(func() { require.NoError(t, os.Remove(file)) })
+	assert.False(t, app.GetTelemetry().Available)
+	assert.False(t, app.mayCount())
+	app.ReportUsage(telemetry.EventPageview, map[string]any{"route": "home"})
+	assert.Empty(t, storedUsage(t))
+}
+
 // The name of a project's own flow and of a format that is not ours stay on
 // this machine.
 func TestNamesOfAProjectAreNeverSent(t *testing.T) {
