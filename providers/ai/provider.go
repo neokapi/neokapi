@@ -178,6 +178,9 @@ type TokenUsage struct {
 	OutputTokens        int `json:"output_tokens"`
 	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
 	CacheReadTokens     int `json:"cache_read_tokens,omitempty"`
+	// ReasoningTokens is the part of OutputTokens that a model used to reason
+	// before its reply, where the provider reports it.
+	ReasoningTokens int `json:"reasoning_tokens,omitempty"`
 }
 
 // TotalTokens returns the sum of input and output tokens.
@@ -192,6 +195,7 @@ func (u TokenUsage) Add(other TokenUsage) TokenUsage {
 		OutputTokens:        u.OutputTokens + other.OutputTokens,
 		CacheCreationTokens: u.CacheCreationTokens + other.CacheCreationTokens,
 		CacheReadTokens:     u.CacheReadTokens + other.CacheReadTokens,
+		ReasoningTokens:     u.ReasoningTokens + other.ReasoningTokens,
 	}
 }
 
@@ -573,6 +577,12 @@ type Config struct {
 	// TestEveryProviderSendsTemperature verifies that providers send configured values.
 	// Use new(0.0) for zero or new(0.7) for a nonzero temperature.
 	Temperature *float64 `json:"temperature,omitempty"`
+
+	// ReasoningEffort is how much a model reasons before it replies, in the
+	// words of the provider ("low"). Empty takes the value of the model's
+	// catalog entry (Model.ReasoningEffort), and without one the provider's own
+	// default applies. The OpenAI provider sends it; the others ignore it.
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
 // Validate checks that the config has required fields.

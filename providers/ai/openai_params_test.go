@@ -52,12 +52,13 @@ func TestOpenAIAdaptsToRefusedParameters(t *testing.T) {
 	}{
 		{name: "compatible server takes max_tokens", wantFirst: []string{"max_tokens", "temperature"}, wantMissing: []string{"max_completion_tokens"}, wantCalls: 1},
 		{name: "max_tokens refused", refuse: []string{"max_tokens"}, wantFirst: []string{"max_completion_tokens", "temperature"}, wantMissing: []string{"max_tokens"}, wantCalls: 2},
+		{name: "reasoning effort refused", refuse: []string{"reasoning_effort"}, wantFirst: []string{"max_tokens", "temperature"}, wantMissing: []string{"reasoning_effort"}, wantCalls: 2},
 		{name: "temperature refused", refuse: []string{"temperature"}, wantFirst: []string{"max_tokens"}, wantMissing: []string{"temperature"}, wantCalls: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			srv, bodies := paramServer(t, tt.refuse...)
-			p := NewOpenAIProvider(Config{APIKey: "k", Model: "m", BaseURL: srv.URL, Temperature: &temp})
+			p := NewOpenAIProvider(Config{APIKey: "k", Model: "m", BaseURL: srv.URL, Temperature: &temp, ReasoningEffort: "low"})
 
 			resp, err := p.Chat(context.Background(), []Message{TextMessage("user", "hi")})
 			require.NoError(t, err)
@@ -126,4 +127,46 @@ func TestOpenAILeavesRoomForReasoning(t *testing.T) {
 
 	assert.Equal(t, 100, withReasoningHeadroom(4096, 100), "never above the model ceiling")
 	assert.Equal(t, 40000*4, withReasoningHeadroom(40000, 1_000_000), "a large reply gets room in proportion")
+}
+
+// withCatalogEffort sets the reasoning effort of a catalogued model for a test.
+func withCatalogEffort(t *testing.T, id, effort string) {
+	t.Helper()
+	saved := catalog
+	catalog.Models = Models()
+	for i := range catalog.Models {
+		if catalog.Models[i].ID == id {
+			catalog.Models[i].ReasoningEffort = effort
+		}
+	}
+	t.Cleanup(func() { catalog = saved })
+}
+
+// A request has a reasoning effort only when the configuration or the catalog
+// entry of the model has one.
+func TestOpenAISendsTheReasoningEffort(t *testing.T) {
+	withCatalogEffort(t, "gpt-6.1-terra", "low")
+	for name, c := range map[string]struct{ model, config, want string }{
+		"from the catalog":               {model: "gpt-6.1-terra", want: "low"},
+		"from the configuration":         {model: "gpt-6.1-terra", config: "high", want: "high"},
+		"a model without one":            {model: "gpt-6-luna"},
+		"a model the catalog leaves out": {model: "own-model"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, bodies := paramServer(t)
+			p := NewOpenAIProvider(Config{APIKey: "k", Model: c.model, BaseURL: srv.URL, ReasoningEffort: c.config})
+			_, err := p.Chat(t.Context(), []Message{TextMessage("user", "hi")})
+			require.NoError(t, err)
+			_, err = p.ChatStructured(t.Context(), []Message{TextMessage("user", "hi")}, JSONSchema{Name: "s"})
+			require.NoError(t, err)
+			require.Len(t, bodies(), 2)
+			for _, body := range bodies() {
+				if c.want == "" {
+					assert.NotContains(t, body, "reasoning_effort")
+				} else {
+					assert.Equal(t, c.want, body["reasoning_effort"])
+				}
+			}
+		})
+	}
 }

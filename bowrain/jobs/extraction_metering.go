@@ -92,14 +92,15 @@ func (a extractionAccountant) Record(ctx context.Context, spend service.AISpend)
 	if a.deps.QuotaStore != nil {
 		for _, op := range spend.ByOperation {
 			if err := a.deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
-				WorkspaceID:  spend.WorkspaceID,
-				ProjectID:    spend.ProjectID,
-				JobID:        a.job.ID,
-				Model:        op.Model,
-				Operation:    op.Operation,
-				PromptTokens: op.Usage.InputTokens,
-				OutputTokens: op.Usage.OutputTokens,
-				TotalTokens:  op.Usage.TotalTokens(),
+				WorkspaceID:     spend.WorkspaceID,
+				ProjectID:       spend.ProjectID,
+				JobID:           a.job.ID,
+				Model:           op.Model,
+				Operation:       op.Operation,
+				PromptTokens:    op.Usage.InputTokens,
+				OutputTokens:    op.Usage.OutputTokens,
+				TotalTokens:     op.Usage.TotalTokens(),
+				ReasoningTokens: op.Usage.ReasoningTokens,
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(op.Usage.TotalTokens()), err,
 					"operation", op.Operation, "job_id", a.job.ID,

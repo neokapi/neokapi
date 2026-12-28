@@ -41,6 +41,10 @@ not in any provider API. Your job is to keep the curation honest.
    choice. Leave the field off for an everyday workhorse. Never mark a provider's
    current default non-recommended; a test rejects it.
 
+   Leave `reasoning_effort` off a new entry. Set it only after somebody compared
+   the results of the model at that effort with those at its default, and only to
+   a value that the vendor lists for the model.
+
 4. When you change a provider's current best model, update the corresponding
    `DefaultXModel` constant in `providers/ai/<provider>.go` too, and add
    `"default_for": ["<provider>"]` to the new default's catalog entry (removing it

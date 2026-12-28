@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -139,4 +140,22 @@ func TestReserveChunkQuota_WaitEndsWithTheContext(t *testing.T) {
 	defer cancel()
 	_, err := reserveChunkQuota(ctx, &WorkerDeps{QuotaStore: q}, &TranslationJob{ID: "j", WorkspaceSlug: "ws"}, nil)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+// The reasoning tokens of a model are logged with the operation they were used
+// for, since the usage table has no column for them.
+func TestRecordUsage_LogsTheReasoningTokens(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	qs, err := NewQuotaStore(db)
+	require.NoError(t, err)
+	storekeytest.Workspace(t, db, "ws-id", "acme")
+	logs := captureLogs(t)
+	record := func(usage aiprovider.TokenUsage) {
+		recordContextScanUsage(t.Context(), &ContextScanWorkerDeps{QuotaStore: qs},
+			&ContextScanJob{ID: "scan-1", WorkspaceID: "ws-id"}, "gpt-6.1-terra", usage, usage.TotalTokens())
+	}
+	record(aiprovider.TokenUsage{InputTokens: 700, OutputTokens: 300})
+	assert.Empty(t, logs.String())
+	record(aiprovider.TokenUsage{InputTokens: 700, OutputTokens: 300, ReasoningTokens: 250})
+	assert.Contains(t, logs.String(), "operation=context_scan model=gpt-6.1-terra job_id=scan-1 output_tokens=300 reasoning_tokens=250")
 }
