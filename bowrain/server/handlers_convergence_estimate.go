@@ -50,7 +50,8 @@ type convergenceCreditsView struct {
 	// EstimatedUSD is what the credits cost at the price of a credit pack. The
 	// credits of a plan cost less.
 	EstimatedUSD float64 `json:"estimated_usd"`
-	// Balance is the workspace's spendable credit balance (plan + purchased).
+	// Balance is the workspace's spendable credit balance (plan + purchased). It
+	// is below zero when the workspace used more than it had.
 	Balance int64 `json:"balance"`
 	// Unlimited is true for a workspace without a credit limit. Its balance is a
 	// number for the ledger, so a client shows neither the balance nor a price.
@@ -58,8 +59,9 @@ type convergenceCreditsView struct {
 	// CoversAllAI is true when the balance covers the entire AI remainder.
 	CoversAllAI bool `json:"covers_all_ai"`
 	// CoversAIUnits is roughly how many of the AI units the balance covers when
-	// it does NOT cover them all (0 when it covers all, or when the estimate is
-	// zero-cost). It scales AI units by the balance/estimate ratio.
+	// it does NOT cover them all (0 when it covers all, when the estimate is
+	// zero-cost, or when no credits are left). It scales AI units by the
+	// balance/estimate ratio.
 	CoversAIUnits int `json:"covers_ai_units"`
 }
 
@@ -126,7 +128,7 @@ func (o *convergenceOrchestrator) creditsEstimate(ctx context.Context, proj *pla
 		// "your balance covers ~N of the AI units" is legible even when it can't
 		// cover them all.
 		if credits > 0 && est.Totals.ViaAI > 0 {
-			view.CoversAIUnits = int(float64(est.Totals.ViaAI) * float64(balance) / float64(credits))
+			view.CoversAIUnits = int(float64(est.Totals.ViaAI) * float64(max(balance, 0)) / float64(credits))
 		}
 	}
 	return view

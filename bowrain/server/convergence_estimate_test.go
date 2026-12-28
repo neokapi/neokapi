@@ -167,6 +167,15 @@ func TestConvergenceEstimate_Credits(t *testing.T) {
 	assert.Greater(t, view.Credits.EstimatedCredits, int64(1))
 	assert.False(t, view.Credits.CoversAllAI, "a balance below the cost does not cover all AI work")
 
+	// A workspace that used more credits than it had has none for any text.
+	s.BillingStore = balanceBillingStore{mockBillingStore: &mockBillingStore{}, balance: -5000}
+	view, err = s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
+	require.NoError(t, err)
+	require.NotNil(t, view.Credits)
+	assert.Equal(t, int64(-5000), view.Credits.Balance)
+	assert.False(t, view.Credits.CoversAllAI)
+	assert.Zero(t, view.Credits.CoversAIUnits)
+
 	// A generous balance covers everything.
 	s.BillingStore = balanceBillingStore{mockBillingStore: &mockBillingStore{}, balance: 1_000_000}
 	view, err = s.convergence.buildConvergenceEstimate(t.Context(), proj, "")

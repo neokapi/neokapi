@@ -420,6 +420,17 @@ describe("the drafting of a project", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it.each([0, -5000])("says that the credits are used up at a balance of %i", async (balance) => {
+    const credits = { ...estimate.credits, balance, covers_ai_units: 0 };
+    open("/acme?project=p1", {
+      may: ["view_content", "translate"],
+      estimate: { ...estimate, credits },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    const line = (await screen.findByText("Your credits")).closest("div");
+    expect(line).toHaveTextContent(/^Your creditsNo AI credits left Buy credits0$/);
+  });
+
   it("shows no balance for a workspace without a credit limit", async () => {
     const credits = {
       estimated_credits: 5000,
