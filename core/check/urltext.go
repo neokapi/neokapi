@@ -103,12 +103,16 @@ var hostPattern = regexp.MustCompile(
 // containsTopLabel reports whether text holds a full stop followed by one of
 // hostTopLabels, as every bare host name does.
 func containsTopLabel(text string) bool {
-	for _, label := range hostTopLabels {
-		if strings.Contains(text, "."+label) {
+	for {
+		_, after, found := strings.Cut(text, ".")
+		if !found {
+			return false
+		}
+		if slices.ContainsFunc(hostTopLabels, func(label string) bool { return strings.HasPrefix(after, label) }) {
 			return true
 		}
+		text = after
 	}
-	return false
 }
 
 // isLabelByte reports whether c continues a host label or a name in code.

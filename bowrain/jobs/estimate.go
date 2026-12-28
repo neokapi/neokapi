@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
@@ -16,11 +17,15 @@ import (
 // This file is the side-effect-free pre-flight estimator behind the convergence
 // ESTIMATE endpoint (roadmap epic 019, theme B). It answers "what would a run
 // cost" without starting a run or calling any AI provider. It partitions the
-// stream's source blocks, a batch at a time, by the source-first gate (settle-then-translate).
+// stream's source blocks by the source-first gate (settle-then-translate).
 // For the ready source it computes, per locale, the pending units, the units
 // a content memory recycle would cover, and the paid-AI remainder with a token
 // estimate. It reuses the recycleBlocks the translation job uses, so the
 // "content memory N · AI M" split it reports is the split the run produces.
+//
+// A person waits for the answer, and most texts of a project need nothing. So
+// the originals are read alone, in one query, and only the texts that may have
+// open work are read with their translations.
 
 // EstimateLocaleWork is the estimated work for one target locale over the
 // READY source: pending units (owed a draft), the content memory-recyclable subset, the
@@ -71,17 +76,21 @@ const estimateNote = "Source readiness is evaluated against defaults.translate_a
 
 // EstimateConvergence computes the side-effect-free pre-flight estimate for a
 // run of one stream of a project ("" is main), the stream a run started from
-// the same surface converges. It walks the stream's source blocks a batch at a
-// time (store.EachBlockBatch), settles each as a run would
-// (StreamChecks.SettleSource), holds them by source status against the
-// project's translate_after level, and for the ready source estimates
-// per-locale pending/content memory/AI work. Each batch is reduced to counts
-// before the next is read, so the estimate holds one batch of blocks whatever
-// the stream's size. tm may be nil (no content-memory leverage: every pending
-// unit reads as AI work). It never writes to the store and never calls an AI
-// provider. tb is the workspace terms: a match that breaks one of its rules is
-// priced as AI work, as the run drafts it. tb may be nil. binding is where the
-// wording rules that hold a source are read from.
+// the same surface converges.
+//
+// It reads the stream's originals one after another
+// (store.ContentStore.EachOriginal), settles each as a run would
+// (StreamChecks.SettleSource) and holds them by source status against the
+// project's translate_after level. Of the ready ones it reads those with open
+// work in full, a batch at a time, and estimates per-locale pending/content
+// memory/AI work. So it holds one batch of blocks and the ids of the open ones,
+// whatever the stream's size.
+//
+// tm may be nil (no content-memory leverage: every pending unit reads as AI
+// work). It never writes to the store and never calls an AI provider. tb is the
+// workspace terms: a match that breaks one of its rules is priced as AI work,
+// as the run drafts it. tb may be nil. binding is where the wording rules that
+// hold a source are read from.
 func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.Store, tb terms.Terminology, binding PointCheckBinding, proj *store.Project, stream string) (ConvergenceEstimate, error) {
 	est := ConvergenceEstimate{Note: estimateNote}
 	if proj == nil {
@@ -95,11 +104,6 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		stream = "main"
 	}
 
-	// The stream's recorded bases, read once for every locale. The pending
-	// predicate is the run's own (decisionLedger.needsDraft), so a stale unit is
-	// priced here exactly because the run will re-draft it.
-	ledger := loadDecisionLedger(ctx, cs, proj.ID, stream)
-
 	source := proj.DefaultSourceLanguage
 	locales := make([]*estimateLocale, len(proj.TargetLanguages))
 	for i, loc := range proj.TargetLanguages {
@@ -112,51 +116,65 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		if rules, err = NewStreamChecks(ctx, binding, proj, stream); err != nil {
 			return est, fmt.Errorf("estimate: %w", err)
 		}
-		if err := rules.ReadItems(ctx); err != nil {
+		if err := rules.ReadSources(ctx); err != nil {
 			return est, fmt.Errorf("estimate: %w", err)
 		}
 	}
-	err := store.EachBlockBatch(ctx, cs, store.BlockQuery{ProjectID: proj.ID, Stream: stream}, 0, func(batch []*venue.StoredBlock) error {
-		// Partition source blocks by the gate. A disabled gate (none) admits
-		// every block, so Ready == Total and nothing is held. The estimate then
-		// covers the whole corpus, matching the run's raw-MT behavior.
-		var ready []*venue.StoredBlock
-		for _, sb := range batch {
-			if sb == nil || sb.Block == nil || !sb.Block.Translatable {
-				continue
-			}
-			est.Source.Total++
-			// A run settles the source before it holds any of it, so a text
-			// that arrived since the last run, or whose rules changed since, is
-			// judged here as that run will judge it.
-			if gate != model.TranslateAfterNone {
-				rules.SettleSource(ctx, sb)
-			}
-			if store.SourceReady(gate, sb) {
-				est.Source.Ready++
-				if !sb.Block.AsksForTranslation() {
-					continue // an empty original, where the gate holds nothing
-				}
-				ready = append(ready, sb)
-			} else {
-				est.Source.Held++
-			}
-		}
 
-		// Per-locale translation work over the READY source only: a held block
-		// never translates regardless of scope, so it must not inflate the
-		// credit estimate the user consents to. This is the
-		// source-readiness-first ordering (epic 019 acceptance #5): the ready
-		// portion is what carries a real credit cost.
-		for _, loc := range locales {
-			if err := loc.add(ctx, tm, tb, proj, source, ledger, ready); err != nil {
+	// Partition source blocks by the gate. A disabled gate (none) admits every
+	// block, so Ready == Total and nothing is held. The estimate then covers
+	// the whole corpus, matching the run's raw-MT behavior.
+	var open []string
+	query := store.OriginalsQuery{ProjectID: proj.ID, Stream: stream, Languages: proj.TargetLanguages}
+	err := cs.EachOriginal(ctx, query, func(sb *venue.StoredBlock, asks bool) error {
+		est.Source.Total++
+		// A run settles the source before it holds any of it, so a text that
+		// arrived since the last run, or whose rules changed since, is judged
+		// here as that run will judge it.
+		if gate != model.TranslateAfterNone {
+			rules.SettleSource(ctx, sb)
+			if err := ctx.Err(); err != nil {
 				return err
 			}
+		}
+		if !store.SourceReady(gate, sb) {
+			est.Source.Held++
+			return nil
+		}
+		est.Source.Ready++
+		// An empty original asks for no translation. The gate holds nothing
+		// where it is none, so one can be ready.
+		if asks && sb.Block.AsksForTranslation() {
+			open = append(open, sb.Block.ID)
 		}
 		return nil
 	})
 	if err != nil {
 		return est, err
+	}
+
+	// Per-locale translation work over the READY source only: a held block
+	// never translates regardless of scope, so it must not inflate the credit
+	// estimate the user consents to. This is the source-readiness-first
+	// ordering (epic 019 acceptance #5): the ready portion is what carries a
+	// real credit cost.
+	//
+	// The recorded bases are read once for every locale. The pending predicate
+	// is the run's own (decisionLedger.needsDraft), so a stale unit is priced
+	// here exactly because the run will re-draft it.
+	if len(open) > 0 {
+		ledger := loadDecisionLedger(ctx, cs, proj.ID, stream)
+		for ids := range slices.Chunk(open, store.DefaultBlockBatch) {
+			ready, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: stream, IDs: ids})
+			if err != nil {
+				return est, fmt.Errorf("read the texts with open work: %w", err)
+			}
+			for _, loc := range locales {
+				if err := loc.add(ctx, tm, tb, proj, source, ledger, ready); err != nil {
+					return est, err
+				}
+			}
+		}
 	}
 
 	for _, loc := range locales {

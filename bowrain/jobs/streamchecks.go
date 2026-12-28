@@ -53,6 +53,9 @@ type StreamChecks struct {
 
 	// source is the project's source language.
 	source model.LocaleID
+	// whole is true after ReadSources: items and sources are complete, so
+	// settling a source makes no query.
+	whole bool
 	// unread says that the log has the one line for rules SettleSource could
 	// not read.
 	unread bool
@@ -77,6 +80,8 @@ type streamPlace struct {
 type sourcePlace struct {
 	checks PointChecks
 	rules  string
+	// err is why the place could not be read, for a place ReadSources read.
+	err error
 }
 
 // NewStreamChecks reads what the checks of a project's stream share.
@@ -197,10 +202,40 @@ func (c *StreamChecks) ReadItems(ctx context.Context) error {
 	return nil
 }
 
+// ReadSources reads the rules for the sources of every item of the stream.
+// SettleSource makes no query after it. When the rules of a place cannot be
+// read, ReadSources still succeeds, and the sources there are not settled.
+func (c *StreamChecks) ReadSources(ctx context.Context) error {
+	if err := c.ReadItems(ctx); err != nil {
+		return err
+	}
+	// One item stands for its collection. A text without one is held to what
+	// is in force for the project.
+	in := map[string]string{"": ""}
+	for item, collection := range c.items {
+		if collection != "" {
+			in[collection] = item
+		}
+	}
+	for collection, item := range in {
+		if _, err := c.sourceAt(ctx, item, collection, c.source); err != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return cerr
+			}
+			c.sources[collection] = sourcePlace{err: err}
+		}
+	}
+	c.whole = true
+	return nil
+}
+
 // collectionOf is the id of the collection an item sits in.
 func (c *StreamChecks) collectionOf(ctx context.Context, item string) (string, error) {
 	if collection, ok := c.items[item]; ok {
 		return collection, nil
+	}
+	if c.whole {
+		return "", fmt.Errorf("check item %q: %w", item, sql.ErrNoRows)
 	}
 	row, err := c.binding.Store.GetItem(ctx, c.projectID, c.stream, item)
 	if err != nil {
@@ -287,7 +322,7 @@ func (c *StreamChecks) ofSource(ctx context.Context, it *store.Item, source mode
 // at item, one of its items.
 func (c *StreamChecks) sourceAt(ctx context.Context, item, collection string, source model.LocaleID) (sourcePlace, error) {
 	if at, ok := c.sources[collection]; ok {
-		return at, nil
+		return at, at.err
 	}
 	checks, err := ResolvePointChecks(ctx, c.binding, c.projectID, c.stream, item, c.workspaceID, source)
 	if err != nil {

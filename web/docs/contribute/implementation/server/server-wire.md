@@ -597,6 +597,10 @@ uses 14 days.
 | `<P>/convergence/runs/<id>/events` | GET, `Accept: text/event-stream` | the run's events; see below |
 | `<P>/convergence/streams/<stream>?limit=1` | GET | the stream state; 404 from a server without it |
 
+For an estimate the server reads the originals of the stream in one query and
+settles each one. The query also marks the texts that may need a draft. Only
+those are read in full and looked up in the content memory.
+
 A run (`client.ConvergenceRun`) contains `id`, `project_id`, `stream`,
 `trigger`, `state` (`running`, `converged`, `parked`, `canceled`, `failed`),
 `passes`, `locales` (`convergence.LocaleStanding`), `failing_checks`, `error`,

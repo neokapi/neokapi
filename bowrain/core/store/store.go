@@ -228,6 +228,19 @@ type BlockStore interface {
 	// that kept texts asks it whether they are still the stream's. A write that
 	// leaves the source as it is, a translation above all, leaves the mark.
 	SourceTextMark(ctx context.Context, query SourceTextQuery) (SourceMark, error)
+	// EachOriginal calls fn with every translatable block of a stream as the
+	// checks of its original read it: the original, its properties and the
+	// annotations stored beside it, and none of its translations. It reads one
+	// block at a time in one query, in no order.
+	//
+	// open is false when no translation is due: each language of the query has
+	// one with text, all were made from the present original, and no decision
+	// rejects one or was made about an earlier original. It is true for every
+	// other block, including some with no work, so a caller that counts work
+	// reads those in full (GetBlocks) and applies its own test.
+	//
+	// fn makes no call on the store: the query is open while it runs.
+	EachOriginal(ctx context.Context, query OriginalsQuery, fn func(sb *venue.StoredBlock, open bool) error) error
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
 	// CountItemBlocks answers each item's block count and the source words
 	// of its translatable blocks, keyed by item name, in one aggregate. It

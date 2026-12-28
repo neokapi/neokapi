@@ -593,6 +593,10 @@ func (s *EventEmittingStore) SourceTextMark(ctx context.Context, query store.Sou
 	return s.inner.SourceTextMark(ctx, query)
 }
 
+func (s *EventEmittingStore) EachOriginal(ctx context.Context, query store.OriginalsQuery, fn func(sb *venue.StoredBlock, open bool) error) error {
+	return s.inner.EachOriginal(ctx, query, fn)
+}
+
 func (s *EventEmittingStore) GetBlockStats(ctx context.Context, projectID, stream string) ([]store.BlockStatRow, error) {
 	return s.inner.GetBlockStats(ctx, projectID, stream)
 }

@@ -18,3 +18,7 @@ const PgAsksForTranslation = `(b.translatable AND CASE
 const SQLiteAsksForTranslation = `(b.translatable AND (COALESCE(b.word_count, 0) > 0 OR EXISTS (
 	SELECT 1 FROM json_each(NULLIF(b.source_json, '')) r WHERE r.type = 'object' AND (json_type(r.value, '$.text') IS NULL
 		OR trim(json_extract(r.value, '$.text'), char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)) <> ''))))`
+
+// WhiteSpace is the characters unicode.IsSpace reports, for a trim in SQL that
+// leaves nothing exactly where strings.TrimSpace leaves nothing.
+const WhiteSpace = "\t\n\v\f\r \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
