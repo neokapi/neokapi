@@ -214,6 +214,8 @@ func BuildModelRows(pluginModels []PluginModel, installed []aiprovider.OllamaMod
 			Status:    status,
 			SizeBytes: bytes,
 			Size:      size,
+			License:   pm.Asset.License,
+			Credits:   pm.Asset.Credits,
 		})
 	}
 

@@ -1,0 +1,180 @@
+name: Grammar model
+
+# Runs the grammar rule of `kapi check` with its real model on Linux and
+# Windows, through the commands a person uses. The kapi-check plugin is built
+# and packaged as release-check.yml does it, `kapi plugins install` installs
+# it, and `kapi models pull` downloads the model from its publisher and checks
+# each file against its SHA-256. The other CI jobs test the rule with recorded
+# parses.
+#
+# The paths are the plugin with the scripts that build it, kapi's code for the
+# rule and for the model download, and the test. `CI passed` waits for this
+# run on a pull request that changes one of them.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/check/**"
+      - "scripts/package-check-plugin.sh"
+      - "scripts/fetch-onnxruntime.sh"
+      - "scripts/fetch-tokenizers.sh"
+      - "core/check/grammar*.go"
+      - "host/check_grammar*.go"
+      - "host/modelassets.go"
+      - "kapi/e2e/grammar_model_test.go"
+      - "scripts/test-grammar-model.sh"
+      - ".github/workflows/grammar-model.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "plugins/check/**"
+      - "scripts/package-check-plugin.sh"
+      - "scripts/fetch-onnxruntime.sh"
+      - "scripts/fetch-tokenizers.sh"
+      - "core/check/grammar*.go"
+      - "host/check_grammar*.go"
+      - "host/modelassets.go"
+      - "kapi/e2e/grammar_model_test.go"
+      - "scripts/test-grammar-model.sh"
+      - ".github/workflows/grammar-model.yml"
+  workflow_dispatch:
+
+# Cancel superseded PR runs; never cancel a push to main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # The same Go flags as a make-driven local build; see scripts/lib/goflags.mk.
+  GOFLAGS: -trimpath
+
+jobs:
+  grammar-model:
+    name: Grammar rule with its model (${{ matrix.build.goos }})
+    strategy:
+      fail-fast: false
+      matrix:
+        build:
+          - { goos: linux, os: ubuntu-latest }
+          - { goos: windows, os: windows-2025 }
+    runs-on: ${{ matrix.build.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # ── Go, and what the kapi binary links ──────────────────────────────────
+      # Linux restores the pull request build cache that main saves. Windows
+      # has no saved build cache and compiles cold, as a release does.
+      - name: Set up Go and the modules (Linux)
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/setup-go-modules
+        with:
+          cache-flavor: pr
+          save-cache: "false"
+
+      - name: Set up Go (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      # The ICU libraries and the C compiler of the kapi release build.
+      - name: Set up MSYS2 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          cache: false
+          path-type: inherit
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-icu
+            mingw-w64-x86_64-pkg-config
+
+      # ── The plugin, with the steps of release-check.yml ─────────────────────
+      - name: Download onnxruntime
+        shell: bash
+        env:
+          GOOS: ${{ matrix.build.goos }}
+        run: scripts/fetch-onnxruntime.sh "$GOOS" amd64 "$RUNNER_TEMP/ort"
+
+      - name: Download libtokenizers (Linux)
+        if: runner.os == 'Linux'
+        run: scripts/fetch-tokenizers.sh lib linux amd64 "$RUNNER_TEMP/tok"
+
+      # daulet/tokenizers publishes no library for Windows, so it is built from
+      # the pinned source.
+      - name: Install Rust (Windows, GNU target)
+        if: runner.os == 'Windows'
+        # The commit and the toolchain of release-check.yml;
+        # scripts/check-tool-versions.py compares them.
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.100.1"
+          targets: x86_64-pc-windows-gnu
+
+      - name: Build libtokenizers from source (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/fetch-tokenizers.sh source "$RUNNER_TEMP/tokenizers-src"
+          cd "$RUNNER_TEMP/tokenizers-src"
+          cargo build --release -p tokenizers-ffi --target x86_64-pc-windows-gnu
+          mkdir -p "$RUNNER_TEMP/tok"
+          cp target/x86_64-pc-windows-gnu/release/libtokenizers_ffi.a "$RUNNER_TEMP/tok/libtokenizers.a"
+
+      - name: Package the kapi-check plugin
+        id: package
+        shell: bash
+        run: |
+          scripts/package-check-plugin.sh --version 0.0.0 --ort-dir "$RUNNER_TEMP/ort" \
+            --tokenizers-lib "$RUNNER_TEMP/tok" --out-dir "$RUNNER_TEMP/check-out"
+
+      # ── The model and the test ──────────────────────────────────────────────
+      # The key hashes the manifest, which contains the SHA-256 of each model
+      # file, and the download code. So a change to either downloads the model
+      # again. Every run restores the copy, and only a run on main saves one.
+      - name: Restore the model
+        id: model
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/kapi-models
+          key: grammar-model-${{ runner.os }}-${{ hashFiles('plugins/check/manifest.json', 'host/modelassets.go') }}
+
+      - name: Check a text with the model (Linux)
+        if: runner.os == 'Linux'
+        env:
+          TARBALL: ${{ steps.package.outputs.tarball }}
+          KAPI_MODELS_CACHE: ${{ runner.temp }}/kapi-models
+        run: scripts/test-grammar-model.sh "$TARBALL"
+
+      # The test compiles kapi, so it runs where release.yml compiles it.
+      - name: Check a text with the model (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        env:
+          TARBALL: ${{ steps.package.outputs.tarball }}
+          KAPI_MODELS_CACHE: ${{ runner.temp }}/kapi-models
+          CGO_ENABLED: "1"
+          CGO_LDFLAGS: -static -static-libgcc -static-libstdc++
+          CC: gcc
+          MROOT: /mingw64
+        run: |
+          set -euo pipefail
+          export CC
+          PCDIR=$(ICU_LIBDIR="$(cygpath -m "$MROOT/lib")" ICU_INCLUDEDIR="$(cygpath -m "$MROOT/include")" bash scripts/gen-icu-static-pc.sh)
+          export PKG_CONFIG_PATH="$(cygpath -m "$PCDIR")"
+          go run ./core/i18n/gen/catalogs
+          scripts/test-grammar-model.sh "$TARBALL"
+
+      - name: Save the model
+        if: github.ref == 'refs/heads/main' && steps.model.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/kapi-models
+          key: grammar-model-${{ runner.os }}-${{ hashFiles('plugins/check/manifest.json', 'host/modelassets.go') }}

@@ -2360,6 +2360,16 @@ export class WordingDefaults {
              */
             this["verbs"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Grammar turns the grammar rule on: the same verbs, with their subjects
+             * found by a parser that the kapi-check plugin runs. What the rule finds is
+             * reported only.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["grammar"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }

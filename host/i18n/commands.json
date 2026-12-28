@@ -101,6 +101,9 @@
             "gate": {
               "usage": "with --ship: run only the named project gates (voice, terminology, qa); repeatable"
             },
+            "grammar": {
+              "usage": "also find things described as people with a parser, in English text (needs the kapi-check plugin and its model); the findings only report"
+            },
             "locale": {
               "usage": "with --ship: scope the target-side gates to a single target locale (e.g. fr)"
             },
@@ -3788,7 +3791,7 @@
             "short": "Remove a model (Ollama model, or a cached plugin asset)"
           },
           "pull": {
-            "long": "Install a model for kapi's AI and machine-learning tools to use. A bare\nreference defaults to an Ollama model (e.g. llama3.2:3b, qwen3:1.7b) and is pulled\ninto the local Ollama runtime. A plugin model id (e.g. sat-3l-sm), a plugin name,\nor plugin/model fetches that plugin's host-owned asset instead.",
+            "long": "Install a model for kapi's AI and machine-learning tools to use. A bare\nreference defaults to an Ollama model (e.g. llama3.2:3b, qwen3:1.7b) and is pulled\ninto the local Ollama runtime. A plugin model id (e.g. sat-3l-sm), a plugin name,\nor plugin/model fetches that plugin's host-owned asset instead. kapi shows the\nlicense and the credits of a plugin's model before the download.",
             "short": "Download a model (Ollama model, or a plugin asset)"
           },
           "setup": {

@@ -37,13 +37,15 @@ type voiceCheckRequest struct {
 	Op    string   `json:"op"`
 	Text  string   `json:"text,omitempty"`
 	Refs  []string `json:"refs,omitempty"`
+	Texts []string `json:"texts,omitempty"`
 	Model string   `json:"model,omitempty"`
 }
 
 type voiceCheckResponse struct {
-	ID     int64     `json:"id,omitempty"`
-	Scores []float64 `json:"scores,omitempty"`
-	Error  string    `json:"error,omitempty"`
+	ID     int64                 `json:"id,omitempty"`
+	Scores []float64             `json:"scores,omitempty"`
+	Parses [][]check.GrammarWord `json:"parses,omitempty"`
+	Error  string                `json:"error,omitempty"`
 }
 
 // voiceTransport is the kapi-check similarity round trip, abstracted so the
@@ -117,30 +119,38 @@ func voiceSimilarityFindings(blocks []*model.Block, refs []string, t voiceTransp
 // guidance when the plugin is not installed, downloading nothing on its own;
 // the deterministic checks still ran.
 func dialVoicePlugin(ctx context.Context) (voiceTransport, func(), string, error) {
-	plugins := pluginhost.Discover(pluginhost.DiscoverOptions{
-		EnvPluginsDir: os.Getenv("KAPI_PLUGINS_DIR"),
-	})
-	var bin, pluginVersion string
-	for _, p := range plugins {
-		if p.Name() == checkPluginName {
-			if err := pluginhost.CheckLaunch(p); err != nil {
-				return nil, nil, "", err
-			}
-			bin, pluginVersion = p.BinaryPath, p.Version()
-			break
-		}
-	}
-	if bin == "" {
+	plugin := findCheckPlugin()
+	if plugin == nil {
 		return nil, nil, "", fmt.Errorf(
 			"voice check requires the %q plugin; install it with `kapi plugins install check` "+
-				"(then `kapi-check pull` downloads the model), or skip it by omitting --voice",
+				"(then `kapi models pull check` downloads the model), or skip it by omitting --voice",
 			checkPluginName)
 	}
-	proc, err := startCheckProcess(ctx, bin)
+	proc, err := startCheckPlugin(ctx, plugin)
 	if err != nil {
 		return nil, nil, "", err
 	}
-	return proc, func() { proc.close() }, pluginVersion, nil
+	return proc, proc.close, plugin.Version(), nil
+}
+
+// findCheckPlugin returns the installed kapi-check plugin, or nil.
+func findCheckPlugin() *pluginhost.Plugin {
+	for _, p := range pluginhost.Discover(pluginhost.DiscoverOptions{
+		EnvPluginsDir: os.Getenv("KAPI_PLUGINS_DIR"),
+	}) {
+		if p.Name() == checkPluginName {
+			return p
+		}
+	}
+	return nil
+}
+
+// startCheckPlugin starts the kapi-check plugin.
+func startCheckPlugin(ctx context.Context, p *pluginhost.Plugin) (*checkProcess, error) {
+	if err := pluginhost.CheckLaunch(p); err != nil {
+		return nil, err
+	}
+	return startCheckProcess(ctx, p.BinaryPath)
 }
 
 // checkProcess is the live kapi-check subprocess and its transport.
@@ -172,26 +182,37 @@ func startCheckProcess(ctx context.Context, bin string) (*checkProcess, error) {
 }
 
 func (s *checkProcess) similarity(text string, refs []string) ([]float64, error) {
+	resp, err := s.roundTrip(voiceCheckRequest{Op: "similarity", Text: text, Refs: refs})
+	return resp.Scores, err
+}
+
+func (s *checkProcess) parse(texts []string, model string) ([][]check.GrammarWord, error) {
+	resp, err := s.roundTrip(voiceCheckRequest{Op: "parse", Texts: texts, Model: model})
+	return resp.Parses, err
+}
+
+func (s *checkProcess) roundTrip(req voiceCheckRequest) (voiceCheckResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.id++
-	if err := s.enc.Encode(voiceCheckRequest{ID: s.id, Op: "similarity", Text: text, Refs: refs}); err != nil {
-		return nil, fmt.Errorf("write request: %w", err)
+	req.ID = s.id
+	var resp voiceCheckResponse
+	if err := s.enc.Encode(req); err != nil {
+		return resp, fmt.Errorf("write request: %w", err)
 	}
 	if !s.sc.Scan() {
 		if err := s.sc.Err(); err != nil {
-			return nil, fmt.Errorf("read response: %w", err)
+			return resp, fmt.Errorf("read response: %w", err)
 		}
-		return nil, io.ErrUnexpectedEOF
+		return resp, fmt.Errorf("the kapi-check plugin stopped before it returned a result: %w", io.ErrUnexpectedEOF)
 	}
-	var resp voiceCheckResponse
 	if err := json.Unmarshal(s.sc.Bytes(), &resp); err != nil {
-		return nil, fmt.Errorf("decode response: %w", err)
+		return resp, fmt.Errorf("decode response: %w", err)
 	}
 	if resp.Error != "" {
-		return nil, errors.New(resp.Error)
+		return resp, errors.New(resp.Error)
 	}
-	return resp.Scores, nil
+	return resp, nil
 }
 
 func (s *checkProcess) close() {

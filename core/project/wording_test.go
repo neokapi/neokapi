@@ -33,3 +33,16 @@ func TestWordingDefaultsRejectsWhatIsNotOneWord(t *testing.T) {
 		assert.ErrorContains(t, yaml.Unmarshal([]byte(in), &d), want, in)
 	}
 }
+
+func TestWordingDefaultsReadsTheGrammarKey(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]bool{"grammar: true\n": true, "grammar: false\n": false, "fails: true\n": false} {
+		var d WordingDefaults
+		require.NoError(t, yaml.Unmarshal([]byte(in), &d), in)
+		assert.Equal(t, want, d.Grammar, in)
+	}
+	var d WordingDefaults
+	err := yaml.Unmarshal([]byte("gramar: true\n"), &d)
+	require.ErrorContains(t, err, "gramar")
+	require.ErrorContains(t, err, "grammar")
+}

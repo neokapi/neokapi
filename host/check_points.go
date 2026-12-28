@@ -156,12 +156,7 @@ func (a *App) governFile(ctx context.Context, voice *checkVoice, vocab *checkTer
 	// its terms or its profile resolves none.
 	var proj *project.KapiProject
 	root := ""
-	switch {
-	case vocab != nil && vocab.proj != nil:
-		g.wording = vocab.proj.Defaults.Wording
-	case voice != nil && voice.proj != nil:
-		g.wording = voice.proj.Defaults.Wording
-	}
+	g.wording = projectWording(voice, vocab)
 	switch {
 	case vocab != nil && vocab.proj != nil:
 		proj, root = vocab.proj, vocab.root

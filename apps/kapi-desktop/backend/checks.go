@@ -270,6 +270,9 @@ func (a *App) runChecks(tabID string, filter ProjectFilter, scope checkScope) (*
 		Files:          files,
 		Warnings:       report.Warnings,
 	}
+	if w, notRun := host.GrammarNotRun(report); notRun {
+		result.Warnings = append(result.Warnings, w)
+	}
 	// A run over every file in every target language is the one the Overview
 	// counts findings from.
 	if scope.file == "" && coversProject(filter, op.Project) {

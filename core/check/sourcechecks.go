@@ -120,6 +120,7 @@ func SourceChecks() []SourceCheck {
 		{ID: SourceLengthID, Family: FamilyLength, Categories: []string{CategoryMaxChars, CategoryMaxLines, CategoryMaxWords, CategoryMaxSeconds}},
 		{ID: SourcePatternID, Family: FamilyPattern, Categories: []string{CategoryForbiddenPattern, CategoryPatternMissing}},
 		{ID: CommentStyleID, Family: FamilyComment, Categories: []string{CategorySentenceLength, CategoryCommentLength, CategoryCommentDensity}},
+		{ID: GrammarID, Family: FamilyGrammar, Categories: []string{CategoryThingSubject}},
 	}
 }
 

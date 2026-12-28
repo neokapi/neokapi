@@ -138,3 +138,34 @@ func TestClientRejectsMismatchedResponseID(t *testing.T) {
 
 	require.NoError(t, clientW.Close())
 }
+
+func TestParseRoundTrip(t *testing.T) {
+	want := [][]Word{
+		{{Start: 0, End: 5, Lemma: "café", Tag: "NOUN", Head: 1, Relation: "nsubj"}, {Start: 6, End: 11, Lemma: "open", Tag: "VERB", Head: -1, Relation: "root"}},
+		nil,
+	}
+	hostR, plugW := io.Pipe()
+	plugR, hostW := io.Pipe()
+	go func() {
+		_ = Serve(plugR, plugW, func(req Request) Response {
+			if req.Op != OpParse || len(req.Texts) != 2 {
+				return Response{Error: "unexpected request"}
+			}
+			return Response{Parses: want}
+		})
+		_ = plugW.Close()
+	}()
+	defer func() { _ = hostW.Close() }()
+	c := NewClient(hostW, hostR)
+	got, err := c.Parse([]string{"café opens", ""}, "")
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	_, err = c.Parse([]string{"one"}, "")
+	assert.ErrorContains(t, err, "unexpected request")
+}
+
+func TestParseCountsTheTexts(t *testing.T) {
+	in := strings.NewReader(`{"id":1,"parses":[[]]}` + "\n")
+	_, err := NewClient(io.Discard, in).Parse([]string{"a", "b"}, "")
+	assert.ErrorContains(t, err, "1 parses for 2 texts")
+}

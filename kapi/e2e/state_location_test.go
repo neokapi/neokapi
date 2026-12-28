@@ -14,12 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// statePath is the checkout's state directory as `kapi state path` prints it.
-func statePath(t *testing.T, recipe string) string {
-	t.Helper()
-	return strings.TrimSpace(kapi(t, "state", "path", "-p", recipe))
-}
-
 // kapiAtTerminal runs kapi on a terminal, as a person does, through script(1),
 // which gives the command a pseudo-terminal. It returns everything the command
 // wrote there. The one-time notices about a checkout's state are shown, and

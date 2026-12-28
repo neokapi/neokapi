@@ -218,6 +218,17 @@ func (e *checkExecution) notChecked(id, file, reason string) {
 	})
 }
 
+// notRun records an analyzer that the project turns on and that could not run
+// here. It changes no verdict.
+func (e *checkExecution) notRun(id, file, reason string) {
+	if e == nil {
+		return
+	}
+	e.Analyzers = append(e.Analyzers, check.AnalyzerExecution{
+		ID: id, File: DisplayName(file), Status: check.AnalyzerDidNotRun, Reason: reason,
+	})
+}
+
 // completed records an analyzer that evaluated the content and its canaries.
 // required says the invocation asked for the analyzer, so that one with nothing
 // to catch leaves the run unverified rather than only itself.

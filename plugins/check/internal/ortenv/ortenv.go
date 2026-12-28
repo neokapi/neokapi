@@ -1,6 +1,8 @@
 //go:build onnx
 
-package embed
+// Package ortenv starts the onnxruntime library, which the embedding engine and
+// the parse engine share.
+package ortenv
 
 import (
 	"fmt"
@@ -12,16 +14,14 @@ import (
 	ort "github.com/yalue/onnxruntime_go"
 )
 
-func readFile(path string) ([]byte, error) { return os.ReadFile(path) }
-
 var (
 	ortOnce sync.Once
 	ortErr  error
 )
 
-// initORT initializes the onnxruntime environment once per process, pointing
+// Init initializes the onnxruntime environment once per process, pointing
 // onnxruntime_go at the shared library resolved by resolveORTLib.
-func initORT() error {
+func Init() error {
 	ortOnce.Do(func() {
 		if lib := resolveORTLib(); lib != "" {
 			ort.SetSharedLibraryPath(lib)
@@ -66,3 +66,7 @@ func ortLibName() string {
 		return "libonnxruntime.so"
 	}
 }
+
+// Close releases the onnxruntime environment, after the engines have released
+// their sessions.
+func Close() error { return ort.DestroyEnvironment() }

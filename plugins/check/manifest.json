@@ -2,7 +2,7 @@
   "manifest_version": "1",
   "plugin": "check",
   "version": "0.1.0",
-  "description": "kapi-check ML checker. It runs a small, open, multilingual sentence-embedding ONNX model in-process and speaks a line-delimited JSON protocol on stdin/stdout. Backs the voice/style-similarity and register checks; the deterministic checks need no model.",
+  "description": "kapi-check ML checker. It runs a small, open, multilingual sentence-embedding ONNX model in-process and speaks a line-delimited JSON protocol on stdin/stdout. Backs the voice/style-similarity and register checks; the deterministic checks need no model. A second, optional model parses English sentences for the grammar rule.",
   "homepage": "https://github.com/neokapi/neokapi/tree/main/plugins/check",
   "author": "Neokapi <hello@neokapi.dev>",
   "license": "Apache-2.0",
@@ -19,6 +19,15 @@
       "default": true,
       "description": "multilingual-e5-small, int8 ONNX sentence-embedding model (dim 384). Pinned to intfloat commit 614241f.",
       "license": "MIT",
+      "credits": [
+        {
+          "role": "model",
+          "name": "multilingual-e5-small",
+          "author": "intfloat",
+          "license": "MIT",
+          "url": "https://huggingface.co/intfloat/multilingual-e5-small"
+        }
+      ],
       "files": [
         {
           "path": "model.onnx",
@@ -33,6 +42,87 @@
           "size": 17082730
         }
       ]
+    },
+    {
+      "id": "kniv-v8-small-en",
+      "version": "1",
+      "purpose": "grammar",
+      "description": "kniv v8 small, int8 ONNX sentence parser for English (part of speech, base form, head and relation of each word). Pinned to dragonscale-ai commit 89f559d.",
+      "license": "Apache-2.0",
+      "credits": [
+        {
+          "role": "model",
+          "name": "kniv v8 small",
+          "author": "Dragonscale",
+          "license": "Apache-2.0",
+          "url": "https://huggingface.co/dragonscale-ai/kniv-v8-small-en"
+        },
+        {
+          "role": "base_model",
+          "name": "ettin-encoder-32m",
+          "author": "Johns Hopkins University CLSP",
+          "license": "MIT",
+          "url": "https://huggingface.co/jhu-clsp/ettin-encoder-32m"
+        },
+        {
+          "role": "training_data",
+          "name": "Universal Dependencies English EWT",
+          "license": "CC BY-SA 4.0",
+          "url": "https://github.com/UniversalDependencies/UD_English-EWT"
+        },
+        {
+          "role": "training_data",
+          "name": "PropBank EWT",
+          "license": "CC BY-SA 4.0",
+          "url": "https://github.com/propbank/propbank-release"
+        },
+        {
+          "role": "training_data",
+          "name": "GUM (academic, bio, court, interview, news, voyage)",
+          "author": "Georgetown University",
+          "license": "CC BY or CC BY-SA",
+          "url": "https://github.com/amir-zeldes/gum"
+        },
+        {
+          "role": "training_data",
+          "name": "kniv-corpus-en, with labels made by spaCy and language models",
+          "author": "Dragonscale",
+          "license": "CC BY-SA 4.0",
+          "url": "https://huggingface.co/datasets/dragonscale-ai/kniv-corpus-en"
+        }
+      ],
+      "files": [
+        {
+          "path": "plain-q8e.onnx",
+          "url": "https://huggingface.co/dragonscale-ai/kniv-v8-small-en/resolve/89f559d4ff7b0e59e7342ebb199b50179493fe1c/onnx/plain-q8e.onnx",
+          "sha256": "8dbd8ef78be6254c3f839d7756c18eb32a64fd558cda923c8b098b301d862a47",
+          "size": 447555
+        },
+        {
+          "path": "plain-q8e.onnx.data",
+          "url": "https://huggingface.co/dragonscale-ai/kniv-v8-small-en/resolve/89f559d4ff7b0e59e7342ebb199b50179493fe1c/onnx/plain-q8e.onnx.data",
+          "sha256": "ef29f3610344511c8171a6efa8ff2029c92cd2d5b74c4909ffcd7fc26eba6106",
+          "size": 46992472
+        },
+        {
+          "path": "dep_rel-int8.onnx",
+          "url": "https://huggingface.co/dragonscale-ai/kniv-v8-small-en/resolve/89f559d4ff7b0e59e7342ebb199b50179493fe1c/onnx/dep_rel-int8.onnx",
+          "sha256": "f065d1b3bf7718c6dbd46fc71357c3611d2bca1350200537570775b7b7d9a5c4",
+          "size": 885574
+        },
+        {
+          "path": "onnx_meta.json",
+          "url": "https://huggingface.co/dragonscale-ai/kniv-v8-small-en/resolve/89f559d4ff7b0e59e7342ebb199b50179493fe1c/onnx/onnx_meta.json",
+          "sha256": "e10a3a876cc065fb3b33f5bb1eb479bc215fd9892da2b7b4bfce5ba3962f671a",
+          "size": 35505
+        },
+        {
+          "path": "tokenizer.json",
+          "url": "https://huggingface.co/dragonscale-ai/kniv-v8-small-en/resolve/89f559d4ff7b0e59e7342ebb199b50179493fe1c/tokenizer.json",
+          "sha256": "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+          "size": 3583228
+        }
+      ]
     }
   ],
   "metadata": {
@@ -42,7 +132,7 @@
       "invocation": ["kapi-check", "serve"],
       "acquire": ["kapi", "models", "pull", "check"],
       "protocol_package": "github.com/neokapi/neokapi/plugins/check/checkproto",
-      "ops": ["embed", "similarity", "ping", "info"],
+      "ops": ["embed", "similarity", "parse", "ping", "info"],
       "models": [
         {
           "name": "e5-small-int8",
@@ -53,6 +143,15 @@
           "dim": 384,
           "download_mb": 129,
           "license": "MIT"
+        },
+        {
+          "name": "kniv-v8-small-en",
+          "default": false,
+          "source": "dragonscale-ai/kniv-v8-small-en",
+          "onnx_file": "onnx/plain-q8e.onnx",
+          "tokenizer": "dragonscale-ai/kniv-v8-small-en",
+          "download_mb": 52,
+          "license": "Apache-2.0"
         }
       ]
     }

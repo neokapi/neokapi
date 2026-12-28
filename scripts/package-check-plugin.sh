@@ -7,7 +7,7 @@
 # shared library at RUNTIME. To make an installed plugin work with no
 # environment configuration, the onnxruntime shared library is bundled into the
 # tarball at `lib/<unversioned-name>` beside the binary — exactly where
-# plugins/check/internal/embed/ort_onnx.go:resolveORTLib() looks for it when
+# plugins/check/internal/ortenv/ortenv.go:resolveORTLib() looks for it when
 # KAPI_CHECK_ORT_LIB is unset.
 #
 # Models are NOT bundled: the int8 sentence-embedding model downloads on the
@@ -99,7 +99,7 @@ if [ "$GOOS" = "windows" ]; then
 fi
 
 # Unversioned onnxruntime shared-library name the binary expects beside it
-# (must match plugins/check/internal/embed/ort_onnx.go:ortLibName()).
+# (must match plugins/check/internal/ortenv/ortenv.go:ortLibName()).
 case "$GOOS" in
   darwin)  ORT_LIB_NAME="libonnxruntime.dylib" ;;
   windows) ORT_LIB_NAME="onnxruntime.dll" ;;

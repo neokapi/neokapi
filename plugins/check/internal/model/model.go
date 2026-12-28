@@ -14,7 +14,6 @@
 package model
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,8 +35,12 @@ type Spec struct {
 	Name string
 	// Version must match the manifest model asset's version.
 	Version string
-	// Dim is the embedding dimension (for sanity checks / info).
+	// Dim is the embedding dimension (for sanity checks / info). It is 0 for a
+	// model that parses.
 	Dim int
+	// Files are the files that the model needs. Unset, they are the ONNX file
+	// and the tokenizer of an embedding model.
+	Files []string
 	// Default marks the model used when none is named.
 	Default bool
 }
@@ -46,6 +49,9 @@ type Spec struct {
 // lockstep with plugins/check/manifest.json `models`.
 var Registry = []Spec{
 	{Name: "e5-small-int8", Version: "1", Dim: 384, Default: true},
+	{Name: "kniv-v8-small-en", Version: "1", Files: []string{
+		"plain-q8e.onnx", "plain-q8e.onnx.data", "dep_rel-int8.onnx", "onnx_meta.json", tokenizerFile,
+	}},
 }
 
 // DefaultModelName returns the registry's default model name.
@@ -119,27 +125,49 @@ func ModelsRoot() (string, error) {
 // no network access: a missing model must be (re)provisioned via the host
 // (`kapi models pull check`).
 func ResolveInDir(name, root string) (Paths, error) {
-	spec, ok := Lookup(name)
-	if !ok {
-		return Paths{}, fmt.Errorf("model: unknown model %q", name)
+	dir, err := Dir(name, root)
+	if err != nil {
+		return Paths{}, err
 	}
-	if root == "" {
-		return Paths{}, errors.New("model: no model root provided (run `kapi models pull check`)")
-	}
-	dir := filepath.Join(root, spec.Name, spec.Version)
-	p := Paths{
+	spec, _ := Lookup(name)
+	return Paths{
 		Dir:       dir,
 		ONNX:      filepath.Join(dir, onnxFile),
 		Tokenizer: filepath.Join(dir, tokenizerFile),
 		Dim:       spec.Dim,
+	}, nil
+}
+
+// Dir returns the directory of the named model within root, with every file of
+// the model in it.
+func Dir(name, root string) (string, error) {
+	spec, ok := Lookup(name)
+	if !ok {
+		return "", fmt.Errorf("model: unknown model %q", name)
 	}
-	for _, f := range []string{p.ONNX, p.Tokenizer} {
-		if fi, err := os.Stat(f); err != nil || fi.Size() == 0 {
-			return Paths{}, fmt.Errorf("model: %s: missing or empty %q in %s "+
-				"(run `kapi models pull check` to (re)stage it)", name, filepath.Base(f), dir)
+	if root == "" {
+		return "", fmt.Errorf("model: no model root provided (run `%s`)", spec.PullCommand())
+	}
+	files := spec.Files
+	if len(files) == 0 {
+		files = []string{onnxFile, tokenizerFile}
+	}
+	dir := filepath.Join(root, spec.Name, spec.Version)
+	for _, f := range files {
+		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.Size() == 0 {
+			return "", fmt.Errorf("model: %s: missing or empty %q in %s "+
+				"(run `%s` to (re)stage it)", spec.Name, f, dir, spec.PullCommand())
 		}
 	}
-	return p, nil
+	return dir, nil
+}
+
+// PullCommand is the command that downloads the model.
+func (s Spec) PullCommand() string {
+	if s.Default {
+		return "kapi models pull check"
+	}
+	return "kapi models pull check/" + s.Name
 }
 
 // Present reports whether the named model is fully staged in the cache.
@@ -148,7 +176,7 @@ func Present(name string) bool {
 	if err != nil {
 		return false
 	}
-	_, err = ResolveInDir(name, root)
+	_, err = Dir(name, root)
 	return err == nil
 }
 

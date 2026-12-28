@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -136,4 +138,54 @@ func TestEnsureModelSizeMismatchLeavesNoFile(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "size")
 	assert.NoFileExists(t, filepath.Join(cache, "llm", "m", "1", "a.onnx"))
+}
+
+// The license and the credits of a model are written before its first file is
+// requested, and only for a download.
+func TestEnsureModelShowsTheLicenseBeforeTheDownload(t *testing.T) {
+	t.Setenv("KAPI_MODELS_CACHE", t.TempDir())
+	var log []string
+	var atRequest string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atRequest = strings.Join(log, "\n")
+		fmt.Fprint(w, servePath(r.URL.Path))
+	}))
+	defer srv.Close()
+	opts := ModelEnsureOptions{Plugin: "check", HTTPClient: srv.Client(), Logf: func(f string, a ...any) { log = append(log, fmt.Sprintf(f, a...)) }}
+	asset := manifest.ModelAsset{
+		ID: "parser", Version: "1", License: "Apache-2.0",
+		Credits: []manifest.ModelCredit{
+			{Role: manifest.CreditModel, Name: "Parser", Author: "A publisher", License: "Apache-2.0", URL: "https://example.com/parser"},
+			{Role: manifest.CreditTrainingData, Name: "A treebank", License: "CC BY-SA 4.0"},
+		},
+		Files: []manifest.ModelFile{{Path: "a.onnx", URL: srv.URL + "/a", SHA256: sha256hex(servePath("/a"))}},
+	}
+	_, err := EnsureModel(t.Context(), asset, opts)
+	require.NoError(t, err)
+	assert.Contains(t, atRequest, `The license of the model check/parser is Apache-2.0, as its publisher states it.
+  model: Parser, A publisher (Apache-2.0) https://example.com/parser
+  training data: A treebank (CC BY-SA 4.0)
+You are responsible for whether these licenses fit your use.`)
+
+	log = nil
+	_, err = EnsureModel(t.Context(), asset, opts)
+	require.NoError(t, err)
+	assert.Empty(t, log, "a model that is there shows nothing")
+
+	asset.ID, asset.License, asset.Credits = "other", "", nil
+	_, err = EnsureModel(t.Context(), asset, opts)
+	require.NoError(t, err)
+	assert.Contains(t, atRequest, "The manifest of the check plugin states no license for the model other.\nYou are responsible")
+}
+
+func TestEnsureModelReportsAFileThatThePublisherRemoved(t *testing.T) {
+	t.Setenv("KAPI_MODELS_CACHE", t.TempDir())
+	for _, status := range []int{http.StatusNotFound, http.StatusGone, http.StatusUnauthorized, http.StatusForbidden} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		asset := manifest.ModelAsset{ID: "parser", Version: "1", Files: []manifest.ModelFile{{Path: "a.onnx", URL: srv.URL + "/a", SHA256: sha256hex("a")}}}
+		dir, err := EnsureModel(t.Context(), asset, ModelEnsureOptions{Plugin: "check", HTTPClient: srv.Client()})
+		srv.Close()
+		require.ErrorContains(t, err, "its publisher does not offer this file for download: "+srv.URL+"/a ("+strconv.Itoa(status))
+		assert.Empty(t, dir)
+	}
 }

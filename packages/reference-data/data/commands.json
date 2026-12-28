@@ -208,6 +208,12 @@
           "type": "stringSlice"
         },
         {
+          "name": "grammar",
+          "usage": "also find things described as people with a parser, in English text (needs the kapi-check plugin and its model); the findings only report",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "locale",
           "usage": "with --ship: scope the target-side gates to a single target locale (e.g. fr)",
           "type": "string"
@@ -7940,7 +7946,7 @@
       ],
       "use": "pull \u003cmodel\u003e",
       "short": "Download a model (Ollama model, or a plugin asset)",
-      "long": "Install a model for kapi's AI and machine-learning tools to use. A bare\nreference defaults to an Ollama model (e.g. llama3.2:3b, qwen3:1.7b) and is pulled\ninto the local Ollama runtime. A plugin model id (e.g. sat-3l-sm), a plugin name,\nor plugin/model fetches that plugin's host-owned asset instead.",
+      "long": "Install a model for kapi's AI and machine-learning tools to use. A bare\nreference defaults to an Ollama model (e.g. llama3.2:3b, qwen3:1.7b) and is pulled\ninto the local Ollama runtime. A plugin model id (e.g. sat-3l-sm), a plugin name,\nor plugin/model fetches that plugin's host-owned asset instead. kapi shows the\nlicense and the credits of a plugin's model before the download.",
       "offlineCapable": false,
       "runnableInBrowser": false,
       "demoMode": false

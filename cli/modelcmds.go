@@ -147,7 +147,8 @@ func newModelsPullCmd(a *App) *cobra.Command {
 		Long: "Install a model for kapi's AI and machine-learning tools to use. A bare\n" +
 			"reference defaults to an Ollama model (e.g. llama3.2:3b, qwen3:1.7b) and is pulled\n" +
 			"into the local Ollama runtime. A plugin model id (e.g. sat-3l-sm), a plugin name,\n" +
-			"or plugin/model fetches that plugin's host-owned asset instead.",
+			"or plugin/model fetches that plugin's host-owned asset instead. kapi shows the\n" +
+			"license and the credits of a plugin's model before the download.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref := args[0]
@@ -170,7 +171,7 @@ func newModelsPullCmd(a *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return output.Print(cmd, output.ModelActionOutput{Source: output.ModelSourcePlugin, Plugin: plugin, Model: asset.ID, Dir: dir, Action: "ready"})
+			return output.Print(cmd, output.ModelActionOutput{Source: output.ModelSourcePlugin, Plugin: plugin, Model: asset.ID, Dir: dir, Action: "ready", License: asset.License, Credits: asset.Credits})
 		},
 	}
 }

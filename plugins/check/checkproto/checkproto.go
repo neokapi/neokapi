@@ -16,6 +16,9 @@
 //	{"id":2,"op":"embed","text":"Willkommen"}
 //	  -> {"id":2,"embedding":[0.01,-0.02, ...]}
 //
+//	{"id":3,"op":"parse","texts":["Kapi reads it."]}
+//	  -> {"id":3,"parses":[[{"start":0,"end":4,"lemma":"kapi","tag":"PROPN","head":1,"relation":"nsubj"}, ...]]}
+//
 //	{"op":"ping"}  -> {"ok":true,"version":"0.1.0"}
 //	{"op":"info"}  -> {"models":[{"name":"e5-small-int8","loaded":true,"default":true}],"version":"0.1.0"}
 //
@@ -40,6 +43,8 @@ const (
 	OpSimilarity Op = "similarity"
 	// OpEmbed returns the embedding vector for Text.
 	OpEmbed Op = "embed"
+	// OpParse returns the grammar of each of Texts, which are English.
+	OpParse Op = "parse"
 	// OpPing is a liveness/version check.
 	OpPing Op = "ping"
 	// OpInfo enumerates the models the plugin supports.
@@ -52,6 +57,7 @@ type Request struct {
 	Op    Op       `json:"op"`
 	Text  string   `json:"text,omitempty"`
 	Refs  []string `json:"refs,omitempty"`
+	Texts []string `json:"texts,omitempty"`
 	Model string   `json:"model,omitempty"`
 }
 
@@ -60,10 +66,28 @@ type Response struct {
 	ID        int64       `json:"id,omitempty"`
 	Scores    []float64   `json:"scores,omitempty"`
 	Embedding []float32   `json:"embedding,omitempty"`
+	Parses    [][]Word    `json:"parses,omitempty"`
 	OK        bool        `json:"ok,omitempty"`
 	Version   string      `json:"version,omitempty"`
 	Models    []ModelInfo `json:"models,omitempty"`
 	Error     string      `json:"error,omitempty"`
+}
+
+// Word is one word of a parsed text: a word, a number or a punctuation mark. The
+// tags and the relations are those of Universal Dependencies.
+type Word struct {
+	// Start and End are byte offsets into the text, End exclusive.
+	Start int `json:"start"`
+	End   int `json:"end"`
+	// Lemma is the base form, such as "read" for "reads".
+	Lemma string `json:"lemma"`
+	// Tag is the part of speech, such as "VERB".
+	Tag string `json:"tag"`
+	// Head is the index of the word that this one depends on, within the words
+	// of the same text. It is -1 for the root, and each sentence has one root.
+	Head int `json:"head"`
+	// Relation is the relation to the head, such as "nsubj".
+	Relation string `json:"relation"`
 }
 
 // ModelInfo describes one model the plugin can serve.
@@ -256,6 +280,21 @@ func (c *Client) Embed(text, model string) ([]float32, error) {
 		return nil, fmt.Errorf("checkproto: plugin error: %s", resp.Error)
 	}
 	return resp.Embedding, nil
+}
+
+// Parse returns the words of each text with their grammar, in order.
+func (c *Client) Parse(texts []string, model string) ([][]Word, error) {
+	resp, err := c.roundTrip(Request{Op: OpParse, Texts: texts, Model: model})
+	if err != nil {
+		return nil, err
+	}
+	if resp.Error != "" {
+		return nil, fmt.Errorf("checkproto: plugin error: %s", resp.Error)
+	}
+	if len(resp.Parses) != len(texts) {
+		return nil, fmt.Errorf("checkproto: %d parses for %d texts", len(resp.Parses), len(texts))
+	}
+	return resp.Parses, nil
 }
 
 // Ping issues a liveness check and returns the plugin version.

@@ -44,7 +44,7 @@ const checkCacheFileName = "checks.db"
 
 // checkCacheFormat names the shape of an entry and of the keys. A change to
 // either changes it, so no entry of another shape is read.
-const checkCacheFormat = "check-cache/3"
+const checkCacheFormat = "check-cache/4"
 
 // unfingerprinted is the digest of an input the cache cannot name. It is
 // never equal to a digest the cache records, so a key that holds it misses.
@@ -90,6 +90,37 @@ var checkCacheMigrations = []storage.Migration{
 		ALTER TABLE files ADD COLUMN over_limit INTEGER NOT NULL DEFAULT 0;
 		CREATE INDEX files_over_limit ON files (project_run, path, recorded, over_limit);`,
 	},
+	{
+		Version:     3,
+		Description: "the parses of the grammar rule, by text and parser version",
+		SQL: `CREATE TABLE parses (
+			key   TEXT PRIMARY KEY,
+			words BLOB NOT NULL,
+			used  INTEGER NOT NULL
+		);
+		CREATE INDEX parses_used ON parses (used);`,
+	},
+}
+
+// openCheckIndex opens the index of the check cache of the project in root, or
+// returns nil when it cannot.
+func openCheckIndex(root string) *storage.DB {
+	layout, err := project.ResolveLayout(root)
+	if err != nil {
+		return nil
+	}
+	if err := project.EnsureLayout(layout); err != nil {
+		return nil
+	}
+	db, err := storage.Open(filepath.Join(layout.CacheDir(), checkCacheFileName))
+	if err != nil {
+		return nil
+	}
+	if err := storage.Migrate(db, "check_cache_migrations", checkCacheMigrations); err != nil {
+		_ = db.Close()
+		return nil
+	}
+	return db
 }
 
 // checkCacheRecord is one file's recorded contribution to a check report.
@@ -219,13 +250,6 @@ func (a *App) openCheckCache(run checkCacheRun) *checkCache {
 		return nil
 	}
 	root := filepath.Dir(run.recipe)
-	layout, err := project.ResolveLayout(root)
-	if err != nil {
-		return nil
-	}
-	if err := project.EnsureLayout(layout); err != nil {
-		return nil
-	}
 	// Every source file is reached through a root on the project directory,
 	// so a link that leads out of the project is never followed.
 	realRoot, err := filepath.EvalSymlinks(root)
@@ -236,13 +260,8 @@ func (a *App) openCheckCache(run checkCacheRun) *checkCache {
 	if err != nil {
 		return nil
 	}
-	db, err := storage.Open(filepath.Join(layout.CacheDir(), checkCacheFileName))
-	if err != nil {
-		_ = fsroot.Close()
-		return nil
-	}
-	if err := storage.Migrate(db, "check_cache_migrations", checkCacheMigrations); err != nil {
-		_ = db.Close()
+	db := openCheckIndex(root)
+	if db == nil {
 		_ = fsroot.Close()
 		return nil
 	}
@@ -318,12 +337,14 @@ func (a *App) checkCacheRunKey(c *checkCache, run checkCacheRun) (string, bool) 
 		Plugins      []string `json:"plugins"`
 		Usage        string   `json:"usage"`
 		UsageOn      bool     `json:"usage_on"`
+		Grammar      string   `json:"grammar"`
 	}{
 		Format: checkCacheFormat, Build: build, Recipe: run.recipe, RecipeSum: hex.EncodeToString(recipeSum[:]),
 		Cwd: cwd, Root: a.projectRoot(), FormatFlag: a.FormatFlag, Encoding: a.Encoding, Source: o.source(a),
 		Validate: int(run.validateMode), MaxChars: o.maxChars, MaxWords: o.maxWords, Forbid: o.forbid, Require: o.require,
 		VoiceMin: o.voiceMin, Named: o.named, Fixes: o.fixes != nil, EditionsOnly: o.editionsOnly,
 		Plugins: plugins, Usage: o.usage.indexFingerprint(), UsageOn: o.usage != nil,
+		Grammar: o.grammar.key(),
 	}), true
 }
 
@@ -760,7 +781,7 @@ func (c *checkCache) cachedFile(ctx context.Context, a *App, file string, opts c
 	deltas := fileOpts.usage.deltas()
 	usage.absorb(deltas)
 	r.opts.usage = usage
-	if !cacheable || !readable || emptyReadsFrom(ctx).has(file) || len(r.carried) > 0 || r.err != nil || r.governErr != nil || r.execution == nil || !r.execution.warnings.empty() {
+	if !cacheable || !readable || emptyReadsFrom(ctx).has(file) || len(r.carried) > 0 || r.err != nil || r.governErr != nil || r.execution == nil || !r.execution.warnings.empty() || opts.grammar.failed() {
 		return r
 	}
 	content, comments := splitCommentBlocks(r.blocks)

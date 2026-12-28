@@ -42,6 +42,7 @@ How content is read, processed, written and extended.
 | [Document structure tiers](engine/document-structure-tiers.md) | How structure is recovered from a document that states little of it, such as a PDF |
 | [The change contract](engine/the-change-contract.md) | The one way to make an edit, and when an edit is rejected |
 | [Check functions](engine/check-functions.md) | Checks that run as sandboxed WebAssembly modules |
+| [The grammar rule](engine/grammar-rule.md) | How an English text is checked with a sentence parser in an optional plugin |
 
 ## Context {#context}
 

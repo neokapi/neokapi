@@ -26,6 +26,7 @@ func TestSourceChecksNameTheRulesTheirCanariesExpect(t *testing.T) {
 	})
 	canaries[SourcePatternID] = patternCanaries
 	canaries[PlainWordingID] = WordingCanaries()
+	canaries[GrammarID] = GrammarCanaries()
 
 	seen := map[string]bool{}
 	for _, c := range SourceChecks() {

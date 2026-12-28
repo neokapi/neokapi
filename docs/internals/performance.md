@@ -1,6 +1,6 @@
 # Performance
 
-kapi should answer most commands at once, and say what it is doing when it
+Most commands should finish at once, and show their progress when they
 cannot. This page sets the latency budgets, records where the time goes today,
 and lists the work that closes the gap. `make perf-budget` measures the
 budgets on this repository (`scripts/perf-budget.py`, `scripts/perf-budgets.json`).
@@ -48,7 +48,7 @@ Round one removed work that a single run repeated:
 - **Review feedback per unit.** `status`, `up --plan` and the ship gate built
   the review feedback for every unit by resolving the whole project and
   opening the project store again, which is quadratic in the number of files.
-  One index per walk now answers every unit.
+  One index per walk now serves every unit.
 - **Canaries per file.** The voice canary ran once per file. Its outcome
   depends only on the voice profile and the terms, so it now runs once per run.
 - **Reads per command.** `kapi explain` read every file, then the check read every
@@ -85,7 +85,7 @@ Round one removed work that a single run repeated:
 
 ## The work that closes the gap
 
-Each step is judged by `make perf-budget` before and after.
+Measure each step with `make perf-budget` before and after.
 
 1. **A persistent project index.** Done for the directory listings; see
    [The content index](#the-content-index). A git checkout could take its
@@ -115,9 +115,9 @@ only the directories that changed are read. The walk is otherwise the one
 `ExpandGlobs` always runs: the excludes, the ignore rules, the claims order
 and the link rules apply to the names as they do to names it reads. A
 directory swapped for a link changes its parent's listing, which is read
-again, and the walk decides the link there. The index hands the walk names
+again, and the walk applies the link rules there. The index gives the walk names
 and opens nothing. Each directory is stated through a root on its parent,
-which the walk holds for the directories on its current path, so a link on
+which the walk keeps open for the directories on its current path, so a link on
 the way never leads the check out of the project.
 
 The index is written only when a resolution changed it: a listing read that
@@ -139,9 +139,9 @@ and a warm `check` 0.46 s, of which decoding the stored report is 0.1 s. The
 input files are stated through roots on their directories, a directory at a
 time, and the stores through roots on theirs.
 
-**The fingerprint** holds:
+**The fingerprint** contains:
 
-- the build (as the check cache names it) and every plugin's fingerprint;
+- the build (as in the check cache key) and every plugin's fingerprint;
 - the project manifest's path and bytes, the working directory, the data and
   configuration directories, the run's format, encoding and source language,
   and every `KAPI_*` variable except `KAPI_CPUPROFILE` and `KAPI_TRACE`;
@@ -150,10 +150,12 @@ time, and the stores through roots on theirs.
 - each file the result reads, by size, modification time and file number:
   the resolved content, every translation the units name, present or not,
   and the ignore files at the root;
+- for a project that turns the grammar rule on, the version of its model and
+  whether the rule can run;
 - every file of the stores: the workspace (the registry, the operation log,
   each project's context store), the configuration directory (named terms
   stores and settings) and the checkout's state apart from its caches. A
-  write-ahead log is held by its size and header, because it is created each
+  write-ahead log is recorded by its size and header, because it is created each
   time its database opens, and an empty one is left out. A kept or dropped
   rule, a review decision and a `kapi context sync` pull each write the
   operation log, so each changes the fingerprint.
@@ -165,8 +167,8 @@ first suggestions pass) records nothing, and the next run records the result.
 
 **Time.** Governance depends on the instant a run resolves it at: a `kapi.yaml`
 profile's window, and the `valid_from` and `valid_to` the terms, the graph
-edges and the context operations carry. A recorded result holds every such
-boundary `kapi.yaml` and the stores name, read when the stores change: the
+edges and the context operations have. A recorded result contains every such
+boundary in `kapi.yaml` and the stores, read when the stores change: the
 columns of those names in every store database, and the keys of those names
 in the JSON of payload and property columns. A result computed at one
 instant is served at another only when no boundary lies between them.
@@ -174,7 +176,7 @@ instant is served at another only when no boundary lies between them.
 **What is served.** For `explain`, the files, the counts, the rules and the
 languages line; the suggestions and the steps are read each time. For
 `status` (without `--review` or `--ship`), the coverage of each language and
-the source readiness, over a fingerprint that holds each unit's source and
+the source readiness, over a fingerprint that contains each unit's source and
 translation and the units themselves; the venue, the sync line, the
 conflicts and the warnings are read each time. For a
 check, the report, with this run's time in its evaluation, and the warnings
@@ -184,18 +186,19 @@ only from a run that left the stores as it found them.
 
 **Not kept:** a check of named files or of a diff, a check the Overview runs
 (it counts blocks from the check's files as they pass), `--target`,
-`--voice`, and any run with the check cache off. `KAPI_NO_PROJECT_SNAPSHOT=1`
+`--voice`, a check in which the plugin of the grammar rule stopped with an
+error, and any run with the check cache off. `KAPI_NO_PROJECT_SNAPSHOT=1`
 switches the snapshot off alone.
 
 `host/projectsnapshot_test.go` requires a served Overview and a served check
 to equal one computed without any cache, and requires a run to compute again
-after each change the snapshot must notice: an edited file of the same size,
+after each change that must miss the snapshot: an edited file of the same size,
 an added, renamed and deleted file, a new translation, a changed ignore file
 and `kapi.yaml`, a kept rule, a review decision, another build, and a validity
-window closing between two runs. `core/project/listings_test.go` holds the
-content index to the same equivalence over added, removed and renamed files
+window closing between two runs. `core/project/listings_test.go` tests the
+content index for the same equivalence over added, removed and renamed files
 and directories, a directory replaced by a file, and a directory replaced by
-a link out of the root. `host/statussnapshot_test.go` holds `status` to the
+a link out of the root. `host/statussnapshot_test.go` tests `status` for the
 same equivalence, in text and JSON, after a new and a removed translation.
 
 ## The check cache
@@ -207,7 +210,7 @@ parse cache (`host/checkcache.go`). A file whose inputs are unchanged is
 replayed: its file is not read and no analyzer runs on it.
 
 **The unit is the file, not the block.** Several results belong to the whole
-file: the voice's required patterns hold over the document, comment-layer
+file: the voice's required patterns apply to the document, comment-layer
 checks read the file's comments together, and the analyzer runs and canary
 outcomes the report lists are recorded per file. A file is also the unit the
 content changes in, so a per-file key is no coarser in practice.
@@ -220,13 +223,14 @@ match.
   directory and project root, the source language and encoding, `--format`,
   `--validate`, the length and pattern flags, every installed plugin's
   fingerprint (a plugin can read a format, find a language's comments, or
-  leave a file with no reader), and the suggestions and rules the usage counts
-  read.
+  leave a file with no reader), the suggestions and rules the usage counts
+  read, and, for a run with the grammar rule, the version of its model and
+  whether the rule can run.
 - The file: its spelling, the format, reader config and comment declaration
   the project binds it to, the producer of that format, and the governance at
   both of its points: the voice profile (`profile.VoiceProfile.Fingerprint`,
   which covers the fields the wire form leaves out), a digest of the concepts
-  in the terms store held there, the context operations' binding and
+  in the terms store there, the context operations' binding and
   advisory rules, the kept renames, and the coordinates.
 - The content: the size and modification time recorded with the entry, when
   they are unchanged and at least two seconds older than the recording;
@@ -236,13 +240,13 @@ The context fingerprint the staleness gate computes is not used. It drops
 term rules with no replacement and the advisory marking, and both change
 what a check reports.
 
-**What an entry holds:** the file's findings, its analyzer runs with their
+**What an entry contains:** the file's findings, its analyzer runs with their
 canary outcomes, the context records, its extraction and analyzer time, its
 block counts, the uses of each suggestion's forms in its text, a digest of
 each text with a link or a picture and the addresses in it, which the links of
 other files' translations are compared with (`host/check_links.go`), the
 plugins its reads reached, and the Overview's read of it: the arguments the
-reader read it with and how many of its blocks hold content. Beside the
+reader read it with and how many of its blocks have content. Beside the
 entry, in an indexed column, the run records how many of the file's blocks
 have a length finding, and whether the run is the project check the map
 reads that count from (`projectRun`). On a replay, kapi adds all of these to the
@@ -257,6 +261,12 @@ diff, `--target`, `--voice` (the similarity plugin), and a project check that
 needs each file's blocks (`ComputeProjectCheck`). `KAPI_NO_CHECK_CACHE=1`
 switches the cache off. Entries another build recorded are deleted when a
 run opens the cache.
+
+**Parses:** the table `parses` of the same file has the parse of each text the
+grammar rule read (`host/check_grammar_parses.go`), under the text, the plugin
+and the version of the model. Another build of kapi reads them too. A run of
+named files uses them as well, and a parse that no run reads for 90 days is
+deleted.
 
 `host/checkcache_test.go` checks the project cold, warm and with the cache
 off, and requires the same report after each change the cache must notice: an
@@ -276,10 +286,10 @@ source language and the content). A parse cache lookup opens and checks the
 whole part log of each file, and a read that fails is not recorded there.
 
 A file no format claims is listed as not read without being read, because
-detection by extension decides it. A file whose comments alone the project
+detection by extension is enough. A file whose comments alone the project
 declares is read for the count in the check's worker, and the count is
 recorded with its entry. A file whose read fails is read again by the
-Overview, which names why.
+Overview, which shows the reason.
 
 The project's content is resolved once per look, and the languages line, the
 rule count and the check use that resolution. The rule count finds each
@@ -288,23 +298,23 @@ file's point on a pool of workers and resolves each distinct point once.
 **The review queue** is kept in the Overview's project snapshot. Its count
 depends on the translations on disk, the decisions in the project store, the
 editions the workspace home keeps and the document index, all of which the
-fingerprint holds: the translation files by their stamps, the rest by the
+fingerprint contains: the translation files by their stamps, the rest by the
 stamps of the stores, which a read-only run no longer writes. A queue that
 is computed reads its units on a pool of workers, and a project whose
-`translate_after` level holds nothing reads its sources without judging
+`translate_after` level keeps nothing back reads its sources without judging
 their blocks.
 
 Two costs a computed queue paid are gone. The parse cache decoded each
 document twice, once to check its part log and once to replay it; a log of
 up to 8 MiB now hands the parts its check decoded to the replay. And a unit
-with no translation file asked the workspace home for its document's key,
-which read the whole document index again for each such path; a path the
-index does not name is now asked of the store alone, and the index is read
-again only when the store names it.
+with no translation file read its document's key from the workspace home,
+which read the whole document index again for each such path; a path that is
+not in the index is now looked up in the store alone, and the index is read
+again only when the store has it.
 
 `host/look_cache_test.go` runs the Overview with the check cache on and off,
 cold and warm, and requires the same Overview, with no file read on the warm
-run, after each change it must notice: an edited file, of the same size too,
+run, after each change that must miss the cache: an edited file, of the same size too,
 a kept rule, a review decision, and a new translation file.
 
 ## Read-only runs write nothing
@@ -318,8 +328,8 @@ before, and the last-active time a surface lists projects by is kept to
 within `workspace.ActiveResolution` (an hour). So the operation log's
 position moves only when the context changed, which makes it usable as a
 cache key, and concurrent runs do not wait on the registry's write lock.
-`host/readonly_writes_test.go` holds `explain`, `check` and `status` to this,
-and `kapi/e2e/up_idempotent_test.go` holds a second `kapi up` to it.
+`host/readonly_writes_test.go` tests this for `explain`, `check` and `status`,
+and `kapi/e2e/up_idempotent_test.go` for a second `kapi up`.
 
 ## Rules for new code
 

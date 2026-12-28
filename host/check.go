@@ -774,7 +774,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	report := execution.report(ctx, a, cmd, target, diags)
 	unread.Report(&report)
 	unread.warn(a, cmd)
-	if snap != nil {
+	if snap != nil && !grammarCheckStopped(report) {
 		a.recordProjectSnapshot(ctx, snap, checkKept{Report: report, Warnings: unread.warnLines()})
 	}
 	return report, nil
@@ -869,6 +869,7 @@ type checkResolution struct {
 func (r *checkResolution) close() {
 	if r != nil {
 		r.voice.close()
+		r.opts.grammar.close()
 	}
 }
 
@@ -908,8 +909,13 @@ func (a *App) newCheckResolution(cmd Command, execution *checkExecution) (*check
 	opts.require, _ = cmd.Flags().GetStringSlice("require")
 	opts.voice, _ = cmd.Flags().GetBool("voice")
 	opts.voiceMin, _ = cmd.Flags().GetFloat64("voice-min")
-	if recipe, err := ResolveProjectPath(cmd); err == nil {
+	recipe, err := ResolveProjectPath(cmd)
+	if err == nil {
 		opts.fixes = a.newFixDocs(recipe)
+	}
+	if opts.grammar, err = grammarCheckFor(cmd, recipe, voice, vocab); err != nil {
+		voice.close()
+		return nil, err
 	}
 	return &checkResolution{voice: voice, vocab: vocab, opts: opts}, nil
 }
@@ -1106,6 +1112,9 @@ type checkRunOptions struct {
 	require     []string
 	voice       bool
 	voiceMin    float64
+	// grammar is the grammar check, nil unless the run or the project turns it
+	// on.
+	grammar *grammarCheck
 	// formats binds each file to the format and reader config the project
 	// declared for it; nil outside a project.
 	formats *checkFormats
@@ -1482,6 +1491,28 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		opts.execution.skipped("voice.similarity", file, "Similarity analysis was not requested.")
 	}
 	opts.execution.skipped("voice.llm", file, "This command does not run semantic review.")
+
+	// Grammar: when the run or the project turns it on. The kapi-check plugin
+	// parses the English texts.
+	switch {
+	case opts.grammar == nil:
+	case !writtenInEnglish(opts.source(a)):
+		opts.execution.unsupported(check.FamilyGrammar, file, "The grammar check reads English content only.")
+	default:
+		start = time.Now()
+		found, canary, reason, err := opts.grammar.check(blocks, check.WordingOptions{People: opts.wording.People, Things: opts.wording.Things, Verbs: opts.wording.Verbs})
+		if err != nil {
+			return nil, fmt.Errorf("grammar check %s: %w", DisplayName(file), err)
+		}
+		if reason != "" {
+			opts.execution.notRun(check.FamilyGrammar, file, reason)
+			break
+		}
+		pluginLedgerFrom(ctx).served(checkPluginName, opts.grammar.parser.version, "analyzer:"+check.FamilyGrammar)
+		reported := grammarDiagnostics(found, blocks, file, diags)
+		diags = append(diags, reported...)
+		opts.execution.completed(check.FamilyGrammar, file, len(reported), start, canary, opts.grammar.asked)
+	}
 
 	opts.stampPoints(diags, blocks)
 	return diags, nil

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -35,6 +36,9 @@ func TestMain(m *testing.M) {
 	// Build kapi binary.
 	root := findRoot()
 	kapiBin = filepath.Join(root, "bin", "kapi-e2e-test")
+	if runtime.GOOS == "windows" {
+		kapiBin += ".exe" // exec.Command starts no file without an extension
+	}
 	// Build with the same tags as `make build`: fts5 is required for the
 	// SQLite content memory/terms to open (otherwise: "no such function: fts5").
 	cmd := exec.Command("go", "build", "-tags", "fts5", "-o", kapiBin, "./cmd/kapi")
@@ -138,6 +142,12 @@ func kapiIn(t *testing.T, dir string, args ...string) string {
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "kapi %s (in %s) failed:\n%s", strings.Join(args, " "), dir, string(out))
 	return string(out)
+}
+
+// statePath is the checkout's state directory as `kapi state path` prints it.
+func statePath(t *testing.T, recipe string) string {
+	t.Helper()
+	return strings.TrimSpace(kapi(t, "state", "path", "-p", recipe))
 }
 
 // kapiAllowFail runs kapi and returns combined output + error WITHOUT failing
