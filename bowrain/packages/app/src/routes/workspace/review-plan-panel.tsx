@@ -381,8 +381,8 @@ export function ReviewPlanSteps({
         >
           {coordinatesOpen(plan.coordinates) && onConfirmCoordinates && (
             <p data-testid="plan-coordinates-lead">
-              Check which products, channels and languages your content belongs to. They decide the
-              rules, terms and voice it gets.
+              Check which products, channels and languages your content belongs to. They determine
+              the rules, terms and voice that apply to it.
             </p>
           )}
           <p>

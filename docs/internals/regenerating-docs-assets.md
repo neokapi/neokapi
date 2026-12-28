@@ -174,7 +174,13 @@ cd ..
 stack to `bowrain/web/docs/static/img/web-app/` and the Kapi Desktop
 screenshots from the Kapi Storybook to `web/static/img/desktop/`, in light and
 dark, and `make publish-cdn-bowrain-images` and `make publish-cdn-images`
-publish them.
+publish them. To take a few of them again, run the script with `--only` and
+their names.
+
+The review plan shows a message about a missing AI provider when the server has
+none. Before you take its picture, start the stack with
+`BOWRAIN_PLATFORM_PROVIDER: demo` in the environment of `bowrain-server`, in an
+extra compose file (`-f compose.full.yaml -f <yours>`).
 
 The walkthrough scenes under `bowrain/web/docs/scenes/<id>/` are committed
 `.webm` files, and the gallery under `bowrain/web/docs/static/img/bowrain/` is

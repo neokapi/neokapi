@@ -22,9 +22,9 @@
  * `--page` is the page's address, `http://localhost:5174/real.html` without it.
  * It writes to the same folder as `desktop`.
  *
- * Every shot is 1360x900 CSS pixels at device scale factor 2, cropped to the
- * screen's content at full width, taken once data has loaded, with animations
- * and the caret disabled. The CDN publish targets (`make publish-cdn-images`,
+ * A shot is 1360x900 CSS pixels unless it sets its own size, at device scale
+ * factor 2, cropped to the screen's content at full width, taken once data has
+ * loaded, with animations and the caret disabled. The CDN publish targets (`make publish-cdn-images`,
  * `make publish-cdn-bowrain-images`) upload the results; this script only
  * writes files.
  */
@@ -98,23 +98,19 @@ async function waitSettled(page: Page, what: string, timeout = 20_000): Promise<
 }
 
 /** Shoot the full width of the viewport from the top of `selector` to its
- *  bottom, clipped to the viewport. Without a selector, `height` is the bottom. */
-async function shoot(
-  page: Page,
-  file: string,
-  selector?: string,
-  height = HEIGHT,
-): Promise<{ w: number; h: number }> {
+ *  bottom, clipped to the viewport. */
+async function shoot(page: Page, file: string, selector?: string): Promise<{ w: number; h: number }> {
+  const { width, height } = page.viewportSize() ?? { width: WIDTH, height: HEIGHT };
   let top = 0;
   let bottom = height;
   if (selector) {
     const box = await page.locator(selector).first().boundingBox();
     if (!box) throw new Error(`${path.basename(file)}: nothing matches ${selector}`);
     top = Math.max(0, Math.floor(box.y));
-    bottom = Math.min(HEIGHT, Math.ceil(box.y + box.height));
+    bottom = Math.min(height, Math.ceil(box.y + box.height));
     if (bottom - top < 100) {
       top = 0;
-      bottom = HEIGHT;
+      bottom = height;
     }
   }
   // No pointer, no hover and no focus ring in a docs image.
@@ -123,11 +119,11 @@ async function shoot(
   fs.mkdirSync(path.dirname(file), { recursive: true });
   await page.screenshot({
     path: file,
-    clip: { x: 0, y: top, width: WIDTH, height: bottom - top },
+    clip: { x: 0, y: top, width, height: bottom - top },
     animations: "disabled",
     caret: "hide",
   });
-  const size = { w: WIDTH * SCALE, h: (bottom - top) * SCALE };
+  const size = { w: width * SCALE, h: (bottom - top) * SCALE };
   console.log(`  ✓ ${path.relative(REPO_ROOT, file)} (${size.w}x${size.h})`);
   return size;
 }
@@ -275,15 +271,16 @@ async function shootDesktop(outRoot: string, storybookUrl?: string, only?: strin
 // ── Kapi Desktop, the app on its real backend ────────────────────────────────
 
 /** A picture of the app: the project's tab, the way to the screen, and what
- *  the screen must show. `height` is the height of the picture: less than the
- *  window's cuts it below the last content, and more makes the window taller. */
+ *  the screen must show. The window has the size of the picture. A narrow one
+ *  keeps the text readable at the width of a docs page. */
 type AppShot = {
   name: string;
   project: string;
   open: (page: Page) => Promise<void>;
   /** Every one of these must be visible. */
   shows: string[];
-  height?: number;
+  width: number;
+  height: number;
 };
 
 /** Click an entry of the app's sidebar. */
@@ -298,7 +295,15 @@ const APP_SHOTS: AppShot[] = [
     name: "project-home",
     project: "KapiMart",
     open: (page) => sidebar(page, "Home"),
-    shows: ["[data-slot='overview']", "[data-slot='needs-you']", "[data-slot='overview-counts']"],
+    shows: [
+      "text=Last read",
+      "[data-slot='needs-you']",
+      "text=/\\d+ failing/",
+      "[data-slot='overview-counts'] >> text=findings",
+      "text=Not shipping yet",
+    ],
+    width: 1180,
+    height: 900,
   },
   {
     name: "languages-to-translate",
@@ -307,7 +312,8 @@ const APP_SHOTS: AppShot[] = [
       await sidebar(page, "Content");
       await subTab(page, "Languages");
     },
-    shows: ["text=blocks to translate", "text=waiting for review"],
+    shows: ["text=blocks to translate", "text=waiting for review", "text=/\\d+ blocks recycled/"],
+    width: 1080,
     height: 340,
   },
   {
@@ -318,6 +324,8 @@ const APP_SHOTS: AppShot[] = [
       await subTab(page, "Assistants");
     },
     shows: ["[data-slot='assistants-page']", "[data-host='claude-code'] >> text=Update", "text=Connected"],
+    width: 1080,
+    height: 700,
   },
   {
     name: "atlas-nordics",
@@ -329,6 +337,7 @@ const APP_SHOTS: AppShot[] = [
       await page.getByRole("tab", { name: "Map", exact: true }).click();
     },
     shows: ["text=Across this map", "text=Norway >> visible=true"],
+    width: 1180,
     height: 1060,
   },
 ];
@@ -341,7 +350,7 @@ async function shootApp(outRoot: string, url: string, only?: string[]): Promise<
       for (const shot of shots) {
         const context = await newContext(browser, theme);
         const page = await context.newPage();
-        if ((shot.height ?? 0) > HEIGHT) await page.setViewportSize({ width: WIDTH, height: shot.height! });
+        await page.setViewportSize({ width: shot.width, height: shot.height });
         await page.goto(url, { waitUntil: "load" });
         // The app opens the project it showed last. A click before that is
         // lost, so the project's page has to be there first.
@@ -362,7 +371,7 @@ async function shootApp(outRoot: string, url: string, only?: string[]): Promise<
             });
         }
         await waitSettled(page, shot.name, 60_000);
-        await shoot(page, path.join(outRoot, theme, `${shot.name}.png`), undefined, shot.height);
+        await shoot(page, path.join(outRoot, theme, `${shot.name}.png`));
         await context.close();
       }
     }
@@ -440,6 +449,8 @@ interface WebShot {
   open: (c: WebCtx) => Promise<void>;
   /** The element the shot spans, top to bottom; the main pane by default. */
   crop?: string;
+  /** The height of the window, for a screen that needs more than the usual one. */
+  height?: number;
   /** A signed-out page. */
   anonymous?: boolean;
   /**
@@ -527,6 +538,7 @@ const WEB_SHOTS: WebShot[] = [
   },
   {
     name: "review-plan-steps",
+    height: 1040,
     open: async (c) => {
       await go(c, `/review?project=${c.pid}`, '[data-slot="review-item"]');
       await c.page.getByRole("button", { name: "Review plan" }).click();
@@ -631,6 +643,7 @@ async function shootBowrain(outRoot: string, only?: string[]): Promise<void> {
           ]);
         }
         const page = await context.newPage();
+        if (shot.height) await page.setViewportSize({ width: WIDTH, height: shot.height });
         await page.addInitScript((m) => {
           try {
             localStorage.setItem("neokapi-theme", m);
