@@ -22,13 +22,49 @@ func TestSourceFromPath(t *testing.T) {
 		{"/home/linuxbrew/.linuxbrew/bin/kapi", SourceHomebrew},
 		{`C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\Neokapi.KapiCli\kapi.exe`, SourceWinget},
 		{`C:\Users\me\scoop\apps\kapi\current\kapi.exe`, SourceScoop},
-		{"/usr/bin/kapi", SourceUnknown}, // deb/rpm left to the build stamp
+		{"/usr/bin/kapi", SourceUnknown}, // sourceFromPackage looks for the package
 		{"/home/me/.local/bin/kapi", SourceUnknown},
 	}
 	for _, tc := range cases {
 		if got := sourceFromPath(tc.path); got != tc.want {
 			t.Errorf("sourceFromPath(%q) = %q, want %q", tc.path, got, tc.want)
 		}
+	}
+}
+
+func TestSourceFromPackage(t *testing.T) {
+	const list = "/.\n/usr\n/usr/bin\n/usr/bin/kapi\n/usr/share/doc/kapi-cli/LICENSE\n"
+	license := map[string]string{packagedLicense: "Apache License"}
+	cases := []struct {
+		name  string
+		exe   string
+		files map[string]string
+		want  Source
+	}{
+		{"deb", packagedKapi, map[string]string{dpkgFileList: list, packagedLicense: "Apache License"}, SourceDeb},
+		{"deb without documentation", packagedKapi, map[string]string{dpkgFileList: list}, SourceDeb},
+		{"rpm", packagedKapi, license, SourceRPM},
+		{"archive in /usr/bin", packagedKapi, nil, SourceUnknown},
+		{"archive in /usr/local/bin beside a deb", "usr/local/bin/kapi", map[string]string{dpkgFileList: list}, SourceUnknown},
+		{"archive in /usr/local/bin beside an rpm", "usr/local/bin/kapi", license, SourceUnknown},
+		{"another program of a package named kapi-cli", packagedKapi, map[string]string{dpkgFileList: "/usr/bin/kapi-old\n"}, SourceUnknown},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for name, content := range tc.files {
+				path := filepath.Join(root, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := sourceFromPackage(root, filepath.Join(root, tc.exe)); got != tc.want {
+				t.Errorf("sourceFromPackage(%q) = %q, want %q", tc.exe, got, tc.want)
+			}
+		})
 	}
 }
 

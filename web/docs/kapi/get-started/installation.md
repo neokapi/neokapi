@@ -77,15 +77,17 @@ rules need no AI model. To translate, or to let kapi use AI for a check,
 | Homebrew | `brew upgrade` |
 | WinGet | `winget upgrade Neokapi.Kapi` and `winget upgrade Neokapi.KapiCli` |
 | a `.tar.gz` download of the command line | `kapi update` |
-| a `.deb`, `.rpm` or `.zip` download of the command line | the new file from the [Releases](https://github.com/neokapi/neokapi/releases) page |
+| a `.deb` or `.rpm` download of the command line | the command that `kapi update` prints |
+| a `.zip` download of the command line | the new file from the [Releases](https://github.com/neokapi/neokapi/releases) page |
 
 `kapi update --check` shows whether a newer version is available. The Windows
 builds are signed after a release, so WinGet can offer a version a few days
 later than Homebrew.
 
-Do not run `kapi update` with `sudo` after an install from a `.deb` or `.rpm`
-file. It replaces the program, and the package manager still lists the old
-version.
+With version 1.5.1 or earlier from a `.deb` or `.rpm` file, install the new file
+from the [Releases](https://github.com/neokapi/neokapi/releases) page. Do not run
+`kapi update` with `sudo` there. It replaces the program, and the package manager
+still lists the old version.
 
 ## Direct downloads: Kapi Desktop {#install-kapi-desktop}
 

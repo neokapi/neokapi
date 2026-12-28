@@ -1,6 +1,7 @@
 package selfupdate
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -14,18 +15,22 @@ func TestUpgradeCommand(t *testing.T) {
 		SourceUnknown:  "",
 	}
 	for s, want := range cases {
-		if got := UpgradeCommand(s, "stable"); got != want {
+		if got := UpgradeCommand(s, "stable", "1.6.0"); got != want {
 			t.Errorf("UpgradeCommand(%q, stable) = %q, want %q", s, got, want)
 		}
 	}
-	if got := UpgradeCommand(SourceDeb, "stable"); !strings.Contains(got, "apt") {
-		t.Errorf("UpgradeCommand(deb) = %q, want an apt command", got)
+	// No package repository holds kapi-cli, so the command takes the file of the
+	// release.
+	release := "https://github.com/neokapi/neokapi/releases/download/v1.6.0/"
+	file := "kapi-cli_1.6.0_" + runtime.GOARCH
+	if got, want := UpgradeCommand(SourceDeb, "stable", "1.6.0"), "curl -fLO "+release+file+".deb && sudo apt install ./"+file+".deb"; got != want {
+		t.Errorf("UpgradeCommand(deb) = %q, want %q", got, want)
 	}
-	if got := UpgradeCommand(SourceRPM, "stable"); !strings.Contains(got, "dnf") {
-		t.Errorf("UpgradeCommand(rpm) = %q, want a dnf command", got)
+	if got, want := UpgradeCommand(SourceRPM, "stable", "1.6.0"), "sudo dnf install "+release+file+".rpm"; got != want {
+		t.Errorf("UpgradeCommand(rpm) = %q, want %q", got, want)
 	}
 	// The beta channel must upgrade the -beta Homebrew formula, not stable.
-	if got := UpgradeCommand(SourceHomebrew, "beta"); got != "brew upgrade kapi-cli-beta" {
+	if got := UpgradeCommand(SourceHomebrew, "beta", "1.6.0"); got != "brew upgrade kapi-cli-beta" {
 		t.Errorf("UpgradeCommand(homebrew, beta) = %q, want the -beta formula", got)
 	}
 }

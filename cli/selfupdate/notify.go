@@ -1,6 +1,9 @@
 package selfupdate
 
-import "fmt"
+import (
+	"fmt"
+	"runtime"
+)
 
 // Package-manager identifiers used in the upgrade commands we print. These
 // must match how the artifacts are actually published (the Homebrew formula
@@ -10,9 +13,10 @@ const (
 	// wingetID is the CLI's winget package Id (see .github/workflows/winget.yml).
 	// "Neokapi.Kapi" is reserved for the desktop app (matching the Homebrew
 	// cask), so the CLI is KapiCli.
-	wingetID   = "Neokapi.KapiCli"
-	scoopApp   = "kapi"
-	debPackage = "kapi"
+	wingetID = "Neokapi.KapiCli"
+	scoopApp = "kapi"
+	// releaseDownloads holds the files of each release, below its tag.
+	releaseDownloads = "https://github.com/neokapi/neokapi/releases/download/"
 )
 
 // brewFormulaFor returns the Homebrew formula name for a channel. A non-stable
@@ -27,11 +31,23 @@ func brewFormulaFor(channel string) string {
 	return brewFormula + "-" + channel
 }
 
+// packageFile returns the name of the Linux package of a release, as the release
+// workflow writes it.
+func packageFile(latest, format string) string {
+	return fmt.Sprintf("kapi-cli_%s_%s.%s", latest, runtime.GOARCH, format)
+}
+
+// packageURL returns the address of the Linux package of a release.
+func packageURL(latest, format string) string {
+	return releaseDownloads + "v" + latest + "/" + packageFile(latest, format)
+}
+
 // UpgradeCommand returns the exact shell command a user should run to upgrade a
-// managed install on the given channel, or "" for sources the CLI updates
-// itself (run `kapi update`). Only Homebrew currently publishes a beta variant;
-// other managers ignore the channel.
-func UpgradeCommand(s Source, channel string) string {
+// managed install on the given channel to the version latest, or "" for sources
+// the CLI updates itself (run `kapi update`). Only Homebrew currently publishes a
+// beta variant; other managers ignore the channel. A .deb or .rpm install has no
+// package repository, so its command installs the file of the release.
+func UpgradeCommand(s Source, channel, latest string) string {
 	switch s {
 	case SourceHomebrew:
 		return "brew upgrade " + brewFormulaFor(channel)
@@ -40,9 +56,9 @@ func UpgradeCommand(s Source, channel string) string {
 	case SourceScoop:
 		return "scoop update " + scoopApp
 	case SourceDeb:
-		return "sudo apt update && sudo apt install --only-upgrade " + debPackage
+		return "curl -fLO " + packageURL(latest, "deb") + " && sudo apt install ./" + packageFile(latest, "deb")
 	case SourceRPM:
-		return "sudo dnf upgrade " + debPackage
+		return "sudo dnf install " + packageURL(latest, "rpm")
 	default:
 		return ""
 	}
@@ -69,7 +85,7 @@ func UpgradeArgv(s Source, channel string) []string {
 // guessing.
 func Notice(s Source, channel, current, latest string) string {
 	head := fmt.Sprintf("Update available: kapi %s → %s.", current, latest)
-	if cmd := UpgradeCommand(s, channel); cmd != "" {
+	if cmd := UpgradeCommand(s, channel, latest); cmd != "" {
 		return head + " Run: " + cmd
 	}
 	return head + " Run: kapi update"

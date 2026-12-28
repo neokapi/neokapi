@@ -180,8 +180,15 @@ would wrongly self-replace and corrupt the package manager's state. So the
 canonical archive is left unstamped and `Detect()` relies on **path heuristics**
 (Cellar/linuxbrew → homebrew, WinGet/Packages → winget, scoop → scoop) plus
 `SourceUnknown`+writable → self-replaceable (covers raw tarball). `InstallSource`
-is reserved for genuinely channel-specific builds (deb/rpm via nfpm, a
-winget-only build) added in Phase 3.
+is reserved for genuinely channel-specific builds, such as a winget-only build.
+
+The `.deb` and the `.rpm` carry the same archive binary, so a stamp cannot mark
+them. `Detect()` looks at the files of the package `kapi-cli` when kapi runs as
+`/usr/bin/kapi`: `/var/lib/dpkg/info/kapi-cli.list` that lists the program means
+a `.deb`, and `/usr/share/doc/kapi-cli/LICENSE` without that list means an
+`.rpm`. For both, `kapi update` prints the command that installs the file of the
+new release (`curl -fLO <url> && sudo apt install ./<file>`, or `sudo dnf
+install <url>`), and the program is left as it is, also under `sudo`.
 
 **Windows and the index:** the Windows CLI is Authenticode-signed and published
 out of band (`scripts/publish-windows-signed.sh`), and `cli.json` carries no

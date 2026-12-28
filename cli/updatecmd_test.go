@@ -5,7 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/cli/selfupdate"
 )
 
 // Download progress redraws one line, which a terminal overwrites in place.
@@ -45,4 +49,28 @@ func TestUpdateWindowsWingetNotice(t *testing.T) {
 	got := windowsWingetNotice("stable")
 	assert.Contains(t, got, "installed and updated through winget")
 	assert.Contains(t, got, "winget upgrade Neokapi.KapiCli")
+}
+
+// --run is offered where kapi can start the package manager. apt and dnf ask for
+// a password, so there kapi prints the command alone, with and without --run.
+func TestManagedUpgradeOffersRunOnlyWhereItWorks(t *testing.T) {
+	for source, offered := range map[selfupdate.Source]bool{
+		selfupdate.SourceHomebrew: true,
+		selfupdate.SourceDeb:      false,
+		selfupdate.SourceRPM:      false,
+	} {
+		var out bytes.Buffer
+		cmd := &cobra.Command{}
+		cmd.SetOut(&out)
+		require.NoError(t, runManagedUpgrade(cmd, source, "stable", "1.6.0", false))
+		assert.Contains(t, out.String(), selfupdate.UpgradeCommand(source, "stable", "1.6.0"))
+		assert.Contains(t, out.String(), "installed with "+source.Installer())
+		assert.Equal(t, offered, strings.Contains(out.String(), "--run"), out.String())
+		if offered {
+			continue
+		}
+		out.Reset()
+		require.NoError(t, runManagedUpgrade(cmd, source, "stable", "1.6.0", true))
+		assert.Contains(t, out.String(), selfupdate.UpgradeCommand(source, "stable", "1.6.0"))
+	}
 }
