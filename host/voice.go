@@ -247,11 +247,12 @@ func (a *App) storeCarriedTerms(cmd Command, words []coreprofile.TermRule) (int,
 	if err != nil {
 		return 0, err.Error()
 	}
-	tb := w.With(projector.Origin{By: "voice import"}).Terms()
+	w = w.With(projector.Origin{By: "voice import"})
+	tb := w.Terms()
 	if tb == nil {
 		return 0, projectdb.ErrNoStore.Error()
 	}
-	if err := a.landWordRules(CmdContext(cmd), tb, words); err != nil {
+	if err := a.landWordRules(CmdContext(cmd), tb, words, w.WroteLast); err != nil {
 		return 0, err.Error()
 	}
 	return len(words), ""

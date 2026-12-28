@@ -53,6 +53,9 @@ type ContextImport struct {
 	// VoiceTerms counts the word rules the voice files carried, which the
 	// import moved into the terms store: word rules are terms.
 	VoiceTerms int `json:"voice_terms,omitempty"`
+	// CorrectedNames counts the names to keep, in voice files the project has
+	// read before, that an earlier version of kapi stored as words to avoid.
+	CorrectedNames int `json:"corrected_names,omitempty"`
 	// Decisions counts the rows read from a layout's decision record that the
 	// project has now.
 	Decisions int `json:"decisions,omitempty"`
@@ -81,7 +84,7 @@ type ContextImport struct {
 // changed reports whether the import changed the project's context or its
 // recipe: it read a source, or bound a voice.
 func (r ContextImport) changed() bool {
-	return r.Concepts+r.Entries+r.VoiceProfiles+r.VoiceTerms+r.Decisions > 0 ||
+	return r.Concepts+r.Entries+r.VoiceProfiles+r.VoiceTerms+r.CorrectedNames+r.Decisions > 0 ||
 		(r.Voice != nil && r.Voice.Bound != nil) || len(r.ProfileVoices) > 0
 }
 
@@ -143,6 +146,9 @@ func (r ContextImport) FormatText(w io.Writer) error {
 		if err != nil {
 			return err
 		}
+		if err := r.formatCorrectedNames(w); err != nil {
+			return err
+		}
 		return r.formatProfileVoices(w)
 	}
 	if _, err := fmt.Fprintf(w, "Read %s into the project store:\n", r.Dir); err != nil {
@@ -172,6 +178,9 @@ func (r ContextImport) FormatText(w io.Writer) error {
 			return err
 		}
 	}
+	if err := r.formatCorrectedNames(w); err != nil {
+		return err
+	}
 	if r.DecisionsLeftOut > 0 {
 		if _, err := fmt.Fprintf(w, "  %s left out, because this project has decided again since or withdrawn the decision\n",
 			pluralUnit(r.DecisionsLeftOut, "older decision", "older decisions")); err != nil {
@@ -195,6 +204,16 @@ func (r ContextImport) FormatText(w io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// formatCorrectedNames renders the names the import corrected.
+func (r ContextImport) formatCorrectedNames(w io.Writer) error {
+	if r.CorrectedNames == 0 {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "  %s with do_not_translate corrected: an earlier version of kapi stored them as words to avoid\n",
+		pluralUnit(r.CorrectedNames, "name", "names"))
+	return err
 }
 
 // formatProfileVoices renders the profile voice bindings the import wrote.
@@ -342,6 +361,13 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 			// before imports carried their authorship gets it now, once.
 			if err := scribe.attribute(ctx, from.Root, src, digest, attributed); err != nil {
 				return res, err
+			}
+			if src.kind == sourceKindVoice {
+				n, err := a.correctKeptNames(ctx, writer, from.Root, src)
+				if err != nil {
+					return res, err
+				}
+				res.CorrectedNames += n
 			}
 		}
 		if !req.Force && stamps[key] == digest {

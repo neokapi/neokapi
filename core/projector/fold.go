@@ -324,6 +324,36 @@ func OriginOf(op workspace.Op) (Origin, error) {
 	return body.Origin, nil
 }
 
+// WroteLast reports whether the last write of a concept in the project's history
+// has the origin of p: the same writer, which read the same source. It is false
+// for a concept that the history does not have.
+func (p *Projector) WroteLast(ctx context.Context, conceptID string) (bool, error) {
+	if p.log == nil {
+		return false, nil
+	}
+	ops, err := projectOps(ctx, p.log, p.key, KindTerms, time.Time{})
+	if err != nil {
+		return false, err
+	}
+	for _, op := range slices.Backward(ops) {
+		steps, origin, err := decodeSteps(ctx, p.log, op)
+		if err != nil {
+			return false, err
+		}
+		for _, c := range mergeTermsSteps(steps).PutConcepts {
+			if c.ID == conceptID {
+				return origin.By == p.origin.By && origin.Source == p.origin.Source, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// WroteLast is Projector.WroteLast for the origin of the batch.
+func (b *Batch) WroteLast(ctx context.Context, conceptID string) (bool, error) {
+	return b.p.WroteLast(ctx, conceptID)
+}
+
 // TermsChangeOf reads the change a terms.write operation carries, its steps
 // merged in order, for a reader that shows a suggestion.
 func TermsChangeOf(ctx context.Context, log LogReader, op workspace.Op) (TermsChange, error) {
