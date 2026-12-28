@@ -24,7 +24,7 @@ func TestEditorAITranslate_RefusesAMissingOrUnknownProvider(t *testing.T) {
 		{TargetLocale: "fr", Provider: "opeanai", APIKey: "sk-test"},
 	} {
 		_, err := editorAITranslate(ctx, cs, commitFor(t, cs, "p1"), nil, nil, "p1", "main", "hello.txt",
-			req, nil, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
+			req, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
 		require.ErrorIs(t, err, credentials.ErrUnknownProvider, "%+v", req)
 	}
 	stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: "p1", Stream: "main", ItemName: "hello.txt"})
