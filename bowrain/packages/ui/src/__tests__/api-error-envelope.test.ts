@@ -117,6 +117,33 @@ describe("parseAppError(ApiError) — the central code → copy map", () => {
     expect(parsed.hint).toBe("Upgrade to the team plan to enable it.");
   });
 
+  it("workspace_read_only is in `code`, and has a text for each reason", () => {
+    const sentence =
+      "The trial of this workspace has ended. The owner can subscribe under Settings, Billing. You can still read and export everything.";
+    const parse = (reason?: string) =>
+      parseAppError(
+        apiErrorFromResponse(
+          403,
+          JSON.stringify({
+            error: sentence,
+            message: sentence,
+            code: "workspace_read_only",
+            reason,
+          }),
+        ),
+      );
+    const ended = parse("trial_ended");
+    expect(ended.title).toBe("The trial of this workspace has ended");
+    expect(ended.hint).toBe(
+      "The owner can subscribe under Settings, Billing. You can still read and export everything.",
+    );
+    expect(ended.detail).toBeUndefined();
+    expect(ended.code).toBe("workspace_read_only");
+    expect(parse("subscription_ended").title).toBe("The subscription of this workspace has ended");
+    expect(parse("payment_failed").title).toBe("The last payment for this workspace failed");
+    expect(parse().title).toBe("This workspace has no subscription");
+  });
+
   it("credits_exhausted and insufficient_credits share the credits copy", () => {
     for (const code of ["credits_exhausted", "insufficient_credits"]) {
       const parsed = parseAppError(apiErrorFromResponse(429, JSON.stringify({ error: code })));

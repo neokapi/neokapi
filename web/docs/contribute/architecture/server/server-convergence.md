@@ -211,6 +211,7 @@ outstanding work.
 | `quota_exceeded` | the workspace is over its AI limit | the limit resets or rises |
 | `provider_quota` | the workspace's own AI provider rejects requests because its quota is used up | the workspace changes its AI provider settings |
 | `needs_ai_key` | the workspace's own AI provider rejects its key, model or account | the workspace changes its AI provider settings |
+| `read_only` | the workspace accepts no changes, such as after the end of its trial. Content memory is not used either | the workspace accepts changes again |
 | `drafting_off` | a preview stream's work needs a draft ([Streams and previews](streams-and-previews.md#drafting-in-a-preview-stream)) | a member turns drafting on |
 
 When the AI provider fails during a run, the server puts the run's remaining

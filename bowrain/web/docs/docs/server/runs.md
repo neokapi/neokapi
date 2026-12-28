@@ -90,6 +90,7 @@ stream main held (needs_credits) · 120 held · 2 need a person · 14 owed
 | --- | --- |
 | `needs_credits` | No AI credits left |
 | `quota_exceeded` | The monthly AI limit is reached |
+| `read_only` | The trial or the subscription of the workspace has ended |
 | `needs_ai_key` | The AI provider rejects the key |
 | `provider_quota` | The AI provider's quota is used up |
 | `ai_unavailable` | The AI service is not available |

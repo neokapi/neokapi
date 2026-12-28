@@ -10,8 +10,8 @@ import (
 )
 
 // ParseWorkspacePlan reads BOWRAIN_WORKSPACE_PLAN, the plan of every workspace on
-// a server that sells none. An empty value gives no plan: a new account has its
-// trial, and then its workspace is on Free.
+// a server that sells none. An empty value gives no plan: a workspace then has a
+// trial or a subscription.
 //
 // Team is no value for it, because the seats of Team come from a payment. For the
 // same reason the setting cannot be used together with Stripe.

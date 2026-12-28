@@ -89,7 +89,7 @@ type FeedEntry struct {
 	// abandoned, superseded).
 	State string `json:"state,omitempty"`
 	// StallReason is why a parked run stopped (no_progress, checks_failing,
-	// source_not_ready, needs_credits, needs_ai_key, rate_limited). A client
+	// source_not_ready, needs_credits, needs_ai_key, rate_limited, read_only). A client
 	// words a parked run from it: no_progress means the remaining work waits
 	// for a person's review.
 	StallReason string `json:"stall_reason,omitempty"`

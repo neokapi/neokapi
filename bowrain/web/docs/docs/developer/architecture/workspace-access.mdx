@@ -100,6 +100,40 @@ The provider is the seller. It calculates and adds the VAT, and sends the receip
 to the buyer. Prices are without VAT. The server shows an amount with VAT only
 when the provider has returned it.
 
+### Trial and read-only workspaces {#read-only}
+
+The first workspace of an account starts with a trial of Team, with credits and
+without a card. Every other workspace needs a subscription before its first change.
+A workspace is read-only when its trial or its subscription has ended, or when it
+never had one. After a failed payment, it stays open for as long as the provider
+repeats the payment.
+
+- One check covers every change, in the REST API, the gRPC service and the agent
+  tools. A route that changes something is rejected unless it is on a list of
+  exceptions, so a new route is rejected until somebody adds it.
+- The exceptions are what a person needs to subscribe, to hand the workspace over, to
+  leave and to delete it, to take access away from other people and programs, and to
+  change settings of their own.
+- A rejected change writes nothing. The response has a code of its own and a sentence
+  that states what the owner can do. A client shows the sentence and does not repeat
+  the request.
+- Reading, search, downloads, exports and pulls work as before. Nothing is deleted.
+- No AI work starts, also not by a request that reads.
+- Content that the server accepted before the end waits, and its work continues after
+  the owner subscribes. A webhook or an automation of the read-only time does nothing,
+  and nobody repeats it later.
+- A push is complete or absent, because the check comes before its commit.
+
+On a server that takes no payment, no workspace is read-only, because nobody could
+subscribe. Every workspace without another plan is then in a trial without an end, and
+the API returns no date for it. A person who administers the platform opens payment. A key of the
+provider alone opens nothing. From that moment, each trial has at least its full
+number of days. When payment is closed, the ends of the trials have no effect again,
+and opening it a second time gives no trial less time than it had.
+
+A server can put all its workspaces on one plan instead. It then sells nothing, and
+nothing of this section applies.
+
 ### Editors and seats {#editors-and-seats}
 
 A plan has a price for each editor. An editor is a person who may change the voice

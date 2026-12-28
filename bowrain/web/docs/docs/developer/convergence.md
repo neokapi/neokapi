@@ -97,6 +97,7 @@ has.
 | --- | --- | --- |
 | `needs_credits` | The workspace has no spendable credits | A credit change (pack, grant) at once; otherwise a one-minute recheck |
 | `quota_exceeded` | The workspace is over its monthly AI quota | The one-minute recheck, which catches a reset or a raised quota |
+| `read_only` | The workspace is [read-only](/developer/architecture/workspace-access#read-only). Its work stops before content memory | A subscription at once; otherwise the one-minute recheck |
 | `ai_unavailable` | The provider rejects the platform's AI key at account level | The outage monitor, when the outage ends |
 | `provider_quota` | The workspace's own provider rejects calls because a quota is used up (a job's `error_quota`) | A saved or removed provider config of the workspace |
 | `needs_ai_key` | The workspace's own provider rejects calls at account level for another reason | A saved or removed provider config of the workspace |
