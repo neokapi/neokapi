@@ -47,7 +47,7 @@ func TestWorkspacePlan_WithoutTheSetting(t *testing.T) {
 		again := signUps{shutdownOnCleanup(t, NewServer(cfg)), s.sent}
 		require.NoError(t, again.StartupError())
 		again.assertTrial(t, trial)
-		again.assertFree(t, free)
+		again.assertFree(t, free, 0)
 	}
 }
 

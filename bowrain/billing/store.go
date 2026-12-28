@@ -12,10 +12,10 @@ type BillingStore interface {
 	UpsertSubscription(ctx context.Context, sub *Subscription) error
 	ListSubscriptions(ctx context.Context, limit, offset int) ([]*Subscription, error)
 
-	// StartTrial creates the subscription of a trial, when the account userID had
-	// no trial before and the workspace has no subscription. started is false
-	// otherwise, and nothing changes then.
-	StartTrial(ctx context.Context, userID string, sub *Subscription) (started bool, err error)
+	// StartTrial creates the subscription of a trial and grants its one-time
+	// credits, when the account userID had no trial before and the workspace has no
+	// subscription. started is false otherwise, and nothing changes then.
+	StartTrial(ctx context.Context, userID string, sub *Subscription, credits int64) (started bool, err error)
 
 	// SetStripeCustomer stores the workspace's Stripe customer and leaves the
 	// rest of its subscription as it is.
@@ -52,10 +52,16 @@ type BillingStore interface {
 
 	// GrantTrialCredits grants the workspace's one-time trial credits
 	// (source='trial', non-expiring). At most one grant per workspace, EVER —
-	// keyed on the allocation table's unique constraint — so it is safe to call
-	// on every touch (the allocation middleware uses it as a lazy backfill).
-	// Returns granted=false when the workspace already has its grant.
+	// keyed on the allocation table's unique constraint, so it is safe to call
+	// again. Returns granted=false when the workspace already has its grant.
+	//
+	// An amount of 0 is for a workspace that gets none. Its balance is then 0. A
+	// workspace without any allocation has no balance to check, and no limit.
 	GrantTrialCredits(ctx context.Context, workspaceID string, amount int64) (granted bool, err error)
+
+	// HasTrialCredits reports whether GrantTrialCredits or StartTrial was done for
+	// the workspace, with any amount.
+	HasTrialCredits(ctx context.Context, workspaceID string) (bool, error)
 
 	// Ledger
 	GetLedger(ctx context.Context, workspaceID string, from, to time.Time) ([]LedgerEntry, error)

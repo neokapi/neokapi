@@ -31,7 +31,7 @@ func setProjectWorkspace(t *testing.T, cs store.ContentStore, projectID, workspa
 // execSQL runs one statement on the test database.
 func execSQL(t *testing.T, s *Server, statement string) {
 	t.Helper()
-	cs, ok := s.ContentStore.(*bstore.PostgresStore)
+	cs, ok := store.Capability[*bstore.PostgresStore](s.ContentStore)
 	require.True(t, ok, "the test server's content store is %T", s.ContentStore)
 	_, err := cs.SQLDB().ExecContext(t.Context(), statement)
 	require.NoError(t, err, statement)

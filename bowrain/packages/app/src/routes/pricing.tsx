@@ -188,7 +188,10 @@ function questions(): { q: string; a: string }[] {
     },
     {
       q: t("Which credits does a workspace on Free get?"),
-      a: t("Each new workspace gets {trial} trial credits once. They do not expire.", { trial }),
+      a: t(
+        "Your account gets {trial} trial credits once, in the first workspace that you create. They do not expire. A workspace that you create later starts without credits.",
+        { trial },
+      ),
     },
     {
       q: t("What happens when the credits run out?"),
@@ -253,7 +256,7 @@ export function PricingRoute() {
           name="Free"
           price={dollars(free.priceCents)}
           description={t("For trying Bowrain, or a small project")}
-          credits={t("{credits} trial credits, once", {
+          credits={t("{credits} trial credits, once for each account", {
             credits: formatCredits(catalog.trialGrantCredits),
           })}
           features={freeFeatures()}

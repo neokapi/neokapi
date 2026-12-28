@@ -117,9 +117,9 @@ const (
 	// TeamCreditsPerEditor is the monthly allowance that each editor's seat adds
 	// on Team. The workspace shares the credits of all its seats.
 	TeamCreditsPerEditor = 3_000_000
-	// FreeTrialGrantCredits is the one-time, non-expiring credit grant every
-	// new workspace receives at creation (source='trial'). Free has no monthly
-	// allowance, so the cost of a free workspace is at most one grant.
+	// FreeTrialGrantCredits is the one-time, non-expiring credit grant of an
+	// account, in the first workspace that it creates (source='trial'). Free has no
+	// monthly allowance, so an account that pays nothing costs at most one grant.
 	FreeTrialGrantCredits = 200_000
 )
 

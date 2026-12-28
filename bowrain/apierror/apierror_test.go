@@ -95,7 +95,12 @@ func TestMessageFor(t *testing.T) {
 			name:    "credits_exhausted with reset time",
 			code:    "credits_exhausted",
 			details: map[string]any{"resets_at": "2026-07-20T00:00:00Z"},
-			want:    "This workspace has used its AI credits. The next ones come at 2026-07-20T00:00:00Z.",
+			want:    "This workspace has no AI credits left. The next ones come at 2026-07-20T00:00:00Z.",
+		},
+		{
+			name: "credits_exhausted without monthly credits",
+			code: "credits_exhausted",
+			want: "This workspace has no AI credits left. The owner can get more on the Billing page.",
 		},
 		{
 			name: "mapped sentence string",

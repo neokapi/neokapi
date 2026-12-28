@@ -23,7 +23,7 @@ this page in the same change.
 | | **Free** | **Team** | **Enterprise** |
 | --- | --- | --- | --- |
 | Price | $0 | $20 a month for each editor, plus VAT | Custom |
-| Monthly AI credits | none (200K trial credits, once) | 3M for each editor | Unlimited |
+| Monthly AI credits | none (200K trial credits, once for each account) | 3M for each editor | Unlimited |
 | Editors | the owner | one for each seat you pay for | Unlimited |
 | All other members | free | free | free |
 | Markets | 2 | 25 | Unlimited |
@@ -144,7 +144,7 @@ Editing, reviewing, checks, and reading content memory or terms use no credits.
 | Order | Credits | When they end |
 | --- | --- | --- |
 | 1 | The monthly allowance of a paid plan, and the credits of seats you add during the month | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits expire |
-| 2 | The 200K trial credits each new workspace gets once | They do not expire, and they do not renew |
+| 2 | The 200K trial credits of your account, in the first workspace that you create | They do not expire, and they do not renew |
 | 3 | Credit packs: 500K credits for $5 plus VAT, a one-time purchase | They do not expire |
 
 To buy a pack, the owner selects **Buy credits**. Bowrain never buys one by itself.
@@ -192,10 +192,13 @@ The first workspace of your account starts with 14 days of Team, without a card.
 markets, the brands and the connectors of Team, and as many editors as you like. Its AI work
 uses the 200K trial credits. The monthly credits of Team start with a paid subscription.
 
-Each account has one trial. The workspace that you get when you sign up uses it, and every
-workspace that you create later starts on Free. This is also so when you delete the first
-one. If you only accept an invitation, your trial stays for the first workspace that you
-create.
+Each account has one trial, and gets the trial credits once. The workspace that you get when
+you sign up has both. Every workspace that you create later starts on Free, without credits.
+This is also so when you delete the first one. For AI work in such a workspace, add your own
+AI key, buy a credit pack, or subscribe to Team.
+
+If you only accept an invitation, your trial and your credits stay for the first workspace
+that you create.
 
 You are not charged when the trial ends. The workspace moves to Free and keeps its remaining
 trial credits, voice profiles, terms, rules and roles. Only the owner can then change the

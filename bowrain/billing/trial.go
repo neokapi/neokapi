@@ -35,36 +35,42 @@ func NewTrial(plan string, days int) Trial {
 
 // StartTrial starts the trial of a workspace that an account has just created,
 // and returns whether it did. An account has one trial, in the first workspace
-// that it creates. Every other workspace starts on Free, also when the first one
-// no longer exists.
+// that it creates. Every other workspace starts on Free without credits, also when
+// the first one no longer exists.
 //
 // The trial needs no card and is not in Stripe. It ends at trial_ends_at, when the
 // TrialSweeper moves the workspace to Free.
 //
 // The trial gives the features of the plan and not its monthly credits:
 // EnsureMonthlyAllocation skips a workspace with the status `trialing`. The
-// credits of the workspace are its one-time grant (EnsureTrialGrant), so a sign-up
-// costs at most FreeTrialGrantCredits.
+// credits of the trial are FreeTrialGrantCredits, once for the account.
 //
 // syncer writes the plan to the workspace. A failure is logged, and the workspace
-// is then on Free.
+// is then on Free. The next request to it starts the trial (HasTrialCredits).
 func StartTrial(ctx context.Context, store BillingStore, userID, workspaceID string, trial Trial, syncer WorkspacePlanSyncer) bool {
-	if store == nil || userID == "" {
+	if store == nil {
 		return false
 	}
-	ends := time.Now().UTC().AddDate(0, 0, trial.Days)
-	started, err := store.StartTrial(ctx, userID, &Subscription{
-		WorkspaceID: workspaceID,
-		Plan:        trial.Plan,
-		Status:      "trialing",
-		SeatCount:   1,
-		TrialEndsAt: &ends,
-	})
-	if err != nil {
-		slog.ErrorContext(ctx, "billing: start the trial of a workspace", "id", workspaceID, "error", err)
-		return false
+	started := false
+	if userID != "" {
+		ends := time.Now().UTC().AddDate(0, 0, trial.Days)
+		var err error
+		started, err = store.StartTrial(ctx, userID, &Subscription{
+			WorkspaceID: workspaceID,
+			Plan:        trial.Plan,
+			Status:      "trialing",
+			SeatCount:   1,
+			TrialEndsAt: &ends,
+		}, FreeTrialGrantCredits)
+		if err != nil {
+			slog.ErrorContext(ctx, "billing: start the trial of a workspace", "id", workspaceID, "error", err)
+			return false
+		}
 	}
 	if !started {
+		if _, err := store.GrantTrialCredits(ctx, workspaceID, 0); err != nil {
+			slog.ErrorContext(ctx, "billing: start a workspace without credits", "id", workspaceID, "error", err)
+		}
 		return false
 	}
 

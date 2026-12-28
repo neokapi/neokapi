@@ -53,7 +53,7 @@ const MARKETING: Record<PlanId, Marketing> = {
     priceNote: t("forever"),
     cta: t("Get started"),
     features: (f) => [
-      t("{credits} one-time AI trial credits", {
+      t("{credits} AI trial credits, once for each account", {
         credits: formatCredits(plansCatalog.trialGrantCredits),
       }),
       t("{markets} markets, {brands} brand", { markets: f.maxMarkets, brands: f.maxBrands }),
@@ -182,9 +182,9 @@ export function Plans() {
         <div className="max-w-3xl">
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
           <p className="mt-4 leading-relaxed text-muted-foreground">
-            Every new workspace starts with trial credits for AI, and Team adds credits each month.
-            If you need more, {packCredits} credits cost {packPrice} and never expire. With your own
-            AI key, you use no credits.
+            Your account starts with trial credits for AI, and Team adds credits each month. If you
+            need more, {packCredits} credits cost {packPrice} and never expire. With your own AI
+            key, you use no credits.
           </p>
         </div>
 

@@ -73,10 +73,11 @@ func (s signUps) assertTrial(t *testing.T, w map[string]any) {
 	assert.Equal(t, "trialing", sub.Status)
 	require.NotNil(t, sub.TrialEndsAt)
 	assert.WithinDuration(t, time.Now().AddDate(0, 0, 14), *sub.TrialEndsAt, time.Minute)
-	s.assertCredits(t, w)
+	s.assertCredits(t, w, billing.FreeTrialGrantCredits)
 }
 
-func (s signUps) assertFree(t *testing.T, w map[string]any) {
+// assertFree checks a workspace on Free with what is left of the one-time credits.
+func (s signUps) assertFree(t *testing.T, w map[string]any, credits int64) {
 	t.Helper()
 	assert.Equal(t, "free", w["plan"])
 	stored, err := s.AuthStore.GetWorkspace(t.Context(), w["id"].(string))
@@ -85,15 +86,31 @@ func (s signUps) assertFree(t *testing.T, w map[string]any) {
 	if sub, err := s.BillingStore.GetSubscription(t.Context(), w["id"].(string)); err == nil {
 		assert.Equal(t, billing.PlanFree, sub.Plan)
 	}
-	s.assertCredits(t, w)
+	s.assertCredits(t, w, credits)
 }
 
-// assertCredits checks the one-time credits, which every workspace has once.
-func (s signUps) assertCredits(t *testing.T, w map[string]any) {
+// assertCredits checks the credits of a workspace, also after a request in it.
+func (s signUps) assertCredits(t *testing.T, w map[string]any, want int64) {
 	t.Helper()
-	credits, err := s.BillingStore.CheckCredits(t.Context(), w["id"].(string))
+	for range 2 {
+		credits, err := s.BillingStore.CheckCredits(t.Context(), w["id"].(string))
+		require.NoError(t, err)
+		assert.Equal(t, want, credits)
+		s.open(t, w)
+	}
+}
+
+// open reads a workspace as its owner.
+func (s signUps) open(t *testing.T, w map[string]any) {
+	t.Helper()
+	members, err := s.AuthStore.ListMembers(t.Context(), w["id"].(string))
 	require.NoError(t, err)
-	assert.Equal(t, int64(billing.FreeTrialGrantCredits), credits)
+	owner, err := s.AuthStore.GetUser(t.Context(), members[0].UserID)
+	require.NoError(t, err)
+	token, err := platauth.GenerateToken(owner, s.Config.JWTSecret, time.Hour)
+	require.NoError(t, err)
+	rec := membersRequest(t, s.Server, http.MethodGet, "/api/v1/"+w["slug"].(string), token, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 // assertTrials checks how many trials were reported since the last call.
@@ -108,22 +125,52 @@ func (s signUps) assertTrials(t *testing.T, want int) {
 	assert.Equal(t, want, started)
 }
 
-// The workspace of the sign-up has the trial of the account, and the next one
-// starts on Free.
+// The workspace of the sign-up has the trial and the credits of the account, and the
+// next one starts on Free without credits.
 func TestTrial_SignUpThenSecondWorkspace(t *testing.T) {
 	s := newSignUps(t)
 	kari := s.person(t, "kari")
 
 	own := s.onboard(t, kari, "kari")
 	s.assertTrial(t, own)
-	s.assertFree(t, s.create(t, kari, "fernwell"))
+	s.assertFree(t, s.create(t, kari, "fernwell"), 0)
 
 	s.assertTrials(t, 1)
 }
 
+// When the trial and the credits of a new workspace could not be written, the next
+// request writes them.
+func TestTrial_WrittenByTheNextRequest(t *testing.T) {
+	s := newSignUps(t)
+	kari := s.person(t, "kari")
+	mend := hideTable(t, s.Server, "credit_ledger")
+	own := s.create(t, kari, "fernwell")
+	assert.Equal(t, "free", own["plan"])
+	mend()
+
+	s.open(t, own)
+
+	own["plan"] = "team"
+	s.assertTrial(t, own)
+	s.assertFree(t, s.create(t, kari, "northwind"), 0)
+	s.assertTrials(t, 1)
+}
+
+// On a server that gives every workspace its plan, the credits are not limited to
+// one workspace of an account.
+func TestTrial_NoneOnAServerWithAPlan(t *testing.T) {
+	s := newSignUps(t)
+	s.Config.WorkspacePlan = billing.PlanFree
+	kari := s.person(t, "kari")
+
+	s.assertFree(t, s.onboard(t, kari, "kari"), billing.FreeTrialGrantCredits)
+	s.assertFree(t, s.create(t, kari, "fernwell"), billing.FreeTrialGrantCredits)
+	s.assertTrials(t, 0)
+}
+
 // Somebody who only accepted an invitation has the trial in the first workspace
-// that they create. When it is deleted, the next one starts on Free, and so does
-// the workspace of a later sign-up form.
+// that they create. When it is deleted, the next one starts on Free without
+// credits, and so does the workspace of a later sign-up form.
 func TestTrial_FirstCreatedThenDeleted(t *testing.T) {
 	s := newSignUps(t)
 	own := s.onboard(t, s.person(t, "kari"), "kari")
@@ -134,8 +181,8 @@ func TestTrial_FirstCreatedThenDeleted(t *testing.T) {
 	s.assertTrial(t, first)
 	require.NoError(t, s.AuthStore.DeleteWorkspace(t.Context(), first["id"].(string)))
 
-	s.assertFree(t, s.create(t, ola, "northwind"))
-	s.assertFree(t, s.onboard(t, ola, "ola"))
+	s.assertFree(t, s.create(t, ola, "northwind"), 0)
+	s.assertFree(t, s.onboard(t, ola, "ola"), 0)
 	s.assertTrials(t, 2)
 }
 
@@ -148,7 +195,7 @@ func TestTrial_OnboardingAgain(t *testing.T) {
 
 	_, err := s.BillingStore.(*billing.PgBillingStore).ExpireTrials(t.Context(), time.Now().AddDate(0, 0, 15), 10)
 	require.NoError(t, err)
-	s.assertFree(t, s.onboard(t, kari, "kari"))
+	s.assertFree(t, s.onboard(t, kari, "kari"), billing.FreeTrialGrantCredits)
 
 	paid := s.subscription(t, own)
 	paid.Plan, paid.Status, paid.SeatCount, paid.StripeSubscriptionID = billing.PlanTeam, "active", 4, "sub_1"

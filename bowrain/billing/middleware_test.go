@@ -108,8 +108,11 @@ func (m *mockBillingStore) GrantSeatCredits(context.Context, string, int64, stri
 func (m *mockBillingStore) GrantPurchasedCredits(context.Context, string, int64, string) (bool, error) {
 	return true, nil
 }
-func (m *mockBillingStore) StartTrial(context.Context, string, *Subscription) (bool, error) {
+func (m *mockBillingStore) StartTrial(context.Context, string, *Subscription, int64) (bool, error) {
 	return false, nil
+}
+func (m *mockBillingStore) HasTrialCredits(context.Context, string) (bool, error) {
+	return true, nil
 }
 func (m *mockBillingStore) GrantTrialCredits(context.Context, string, int64) (bool, error) {
 	return true, nil

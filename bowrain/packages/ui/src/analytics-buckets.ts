@@ -21,7 +21,7 @@ export function countBucket(n: number): string {
 
 /**
  * Coarsens a credit amount, as CreditBucket does. Two edges are amounts of the
- * pricing model: 200k is the one-time grant of a new workspace, and 500k is one
+ * pricing model: 200k is the one-time grant of a new account, and 500k is one
  * credit pack. A run of at most 200k credits fits into the grant.
  */
 export function creditBucket(credits: number): string {

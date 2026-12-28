@@ -91,8 +91,8 @@ const (
 	GroupWorkspace = "workspace"
 )
 
-// Grant-sizing property keys (strategy: how big must the one-time
-// new-workspace grant, billing.FreeTrialGrantCredits, be?). They are shared by
+// Grant-sizing property keys (strategy: how big must the one-time grant of an
+// account, billing.FreeTrialGrantCredits, be?). They are shared by
 // the estimate events and the run events so the demand side (what a run WOULD
 // cost) and the realized side (what it DID cost) join on the same names. Every
 // magnitude is bucketed — an event never carries an exact credit amount, token
@@ -174,7 +174,7 @@ func CountBucket(n int) string {
 
 // CreditBucket coarsens a credit amount into a bucket label so events never
 // carry an exact spend. Two edges are amounts of the pricing model: 200k is the
-// one-time grant of a new workspace (billing.FreeTrialGrantCredits), and 500k is
+// one-time grant of a new account (billing.FreeTrialGrantCredits), and 500k is
 // one credit pack (billing.CreditPackCredits). The share of first runs that fit
 // into the grant is the sum of the buckets up to 200k.
 func CreditBucket(credits int64) string {
