@@ -368,8 +368,7 @@ export function registerDecisionDefaults(qc: QueryClient): void {
           vars: v,
         });
       }
-      void qc.invalidateQueries({ queryKey: ["deck", v.scope.workspace, v.scope.project] });
-      void qc.invalidateQueries({ queryKey: ["review-inbox"] });
+      readDeckAgain(qc, v.scope);
     },
     onError: (err: unknown, v: DecisionVars) => {
       if (!isOurs(v)) return;
@@ -425,10 +424,16 @@ export function registerDecisionDefaults(qc: QueryClient): void {
         queryKey: ["feed-decisions", v.scope.workspace, v.scope.project],
       });
       void qc.invalidateQueries({ queryKey: ["feed", v.scope.workspace, v.scope.project] });
-      void qc.invalidateQueries({ queryKey: ["deck", v.scope.workspace, v.scope.project] });
-      void qc.invalidateQueries({ queryKey: ["review-inbox"] });
+      readDeckAgain(qc, v.scope);
     },
   });
+}
+
+/** What a sent decision changes: the cards, the pages and the inbox. */
+function readDeckAgain(qc: QueryClient, { workspace, project }: ProjectScope) {
+  void qc.invalidateQueries({ queryKey: ["deck", workspace, project] });
+  void qc.invalidateQueries({ queryKey: ["deck-pages", workspace, project] });
+  void qc.invalidateQueries({ queryKey: ["review-inbox"] });
 }
 
 type DecisionMutation = Mutation<DecisionResult, unknown, DecisionVars>;

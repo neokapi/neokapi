@@ -9,14 +9,19 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
+import { pageKey } from "../lib/pages";
+import { useLargeText } from "../lib/textScale";
 import { fileName } from "../lib/where";
 
 export interface PagesListProps {
   pages: DeckPages;
   onOpen: (page: DeckPage) => void;
+  /** The page on view beside the list, whose row is marked. */
+  beside?: DeckPage;
 }
 
-export function PagesList({ pages, onOpen }: PagesListProps) {
+export function PagesList({ pages, onOpen, beside }: PagesListProps) {
+  const shown = beside && pageKey(beside);
   if (pages.pages.length === 0) {
     return (
       <View testID="pages-empty" className="flex-1 items-center justify-center px-6">
@@ -30,7 +35,7 @@ export function PagesList({ pages, onOpen }: PagesListProps) {
     <FlatList
       testID="pages-list"
       data={pages.pages}
-      keyExtractor={(p) => `${p.item}\u0000${p.component ?? ""}`}
+      keyExtractor={pageKey}
       contentContainerClassName="gap-2 pb-6"
       ListHeaderComponent={
         <Text className="text-muted-foreground pb-2 text-sm">
@@ -45,14 +50,33 @@ export function PagesList({ pages, onOpen }: PagesListProps) {
           </Text>
         ) : undefined
       }
-      renderItem={({ item }) => <PageRow page={item} onPress={() => onOpen(item)} />}
+      extraData={shown}
+      renderItem={({ item }) => (
+        <PageRow page={item} marked={pageKey(item) === shown} onPress={() => onOpen(item)} />
+      )}
     />
   );
 }
 
-function PageRow({ page, onPress }: { page: DeckPage; onPress: () => void }) {
+function PageRow({
+  page,
+  marked,
+  onPress,
+}: {
+  page: DeckPage;
+  marked: boolean;
+  onPress: () => void;
+}) {
   const [muted] = useCSSVariable(["--color-muted-foreground"]);
+  const { large, lines } = useLargeText();
   const kind = page.kind === "component" ? t("Component") : t("Document");
+  const waiting = (
+    <Text className="text-muted-foreground text-sm tabular-nums">
+      {t("{count, plural, one {1 waiting} other {{count, number} waiting}}", {
+        count: page.waiting,
+      })}
+    </Text>
+  );
   return (
     <Pressable
       testID={`page-${page.firstBlockId}`}
@@ -61,8 +85,9 @@ function PageRow({ page, onPress }: { page: DeckPage; onPress: () => void }) {
         "{count, plural, one {{kind} {title}, 1 translation waiting} other {{kind} {title}, {count, number} translations waiting}}",
         { kind, title: page.title, count: page.waiting },
       )}
+      accessibilityState={{ selected: marked }}
       onPress={onPress}
-      className="bg-card border-border flex-row items-center gap-3 rounded-xl border px-4 py-3 active:opacity-80"
+      className={`bg-card flex-row items-center gap-3 rounded-xl border px-4 py-3 active:opacity-80 ${marked ? "border-primary" : "border-border"}`}
     >
       <Ionicons
         name={page.kind === "component" ? "cube-outline" : "document-text-outline"}
@@ -70,18 +95,20 @@ function PageRow({ page, onPress }: { page: DeckPage; onPress: () => void }) {
         color={String(muted)}
       />
       <View className="flex-1 gap-0.5">
-        <Text translate="no" className="text-foreground text-base font-semibold" numberOfLines={1}>
+        <Text
+          translate="no"
+          className="text-foreground text-base font-semibold"
+          numberOfLines={large ? lines : 1}
+        >
           {page.title}
         </Text>
-        <Text className="text-muted-foreground font-mono text-xs" numberOfLines={1}>
+        <Text className="text-muted-foreground font-mono text-xs" numberOfLines={large ? lines : 1}>
           {page.kind === "component" ? `${kind} · ${fileName(page.item)}` : kind}
         </Text>
+        {/* Beside a large name the number leaves no room for it. */}
+        {large ? waiting : null}
       </View>
-      <Text className="text-muted-foreground text-sm tabular-nums">
-        {t("{count, plural, one {1 waiting} other {{count, number} waiting}}", {
-          count: page.waiting,
-        })}
-      </Text>
+      {large ? null : waiting}
       <Ionicons name="chevron-forward" size={16} color={String(muted)} />
     </Pressable>
   );
