@@ -236,30 +236,25 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 		})
 
 	case "auto_extract":
-		// The jobs it starts end the step. With no job, it ends here.
-		done := func(err error) {
+		// The jobs it starts end the step. With no job, it ends here. The event
+		// of a sync that left its files out (jobs.LeavesOut) has no items.
+		done := func() {
 			if s.runManager != nil {
-				s.runManager.CompleteStep(ctx, stepID, err)
+				s.runManager.CompleteStep(ctx, stepID, nil)
 			}
-		}
-		if left := jobs.FilesLeftOut(ev.Data); len(left) > 0 {
-			s.runAction(actionCtx, action.Type, cancel, func() {
-				done(s.leaveFilesOut(actionCtx, ev.ProjectID, ev.Data["connector_id"], left))
-			})
-			return nil
 		}
 		items := ev.Data["items"]
 		pushID := ev.Data["push_id"]
 		wsSlug := ev.Data["workspace_slug"]
 		if items == "" || pushID == "" {
 			cancel()
-			done(nil)
+			done()
 			return nil
 		}
 		itemNames := strings.Split(items, ",")
 		s.runAction(actionCtx, action.Type, cancel, func() {
 			if s.triggerAutoExtract(actionCtx, ev.ProjectID, itemNames, pushID, wsSlug, stepID) == 0 {
-				done(nil)
+				done()
 			}
 		})
 
@@ -656,7 +651,7 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 		return 0
 	}
 
-	if !readsNewContent(proj) {
+	if !jobs.ReadsNewContent(proj) {
 		return 0
 	}
 	shared := s.extractionJob(ctx, proj, pushID)

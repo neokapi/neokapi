@@ -50,9 +50,12 @@ func newSyncEnv(t *testing.T) *syncEnv {
 	srv.JobQueue = nil
 	srv.AutomationRunStore = bstore.NewAutomationRunStore(db.DB)
 	srv.runManager = srv.newRunManager()
-	engine := event.NewAutomationEngine(srv.EventBus, srv.runManager.Execute)
-	engine.ReplaceRules(builtInAutomationRules())
-	t.Cleanup(engine.Close)
+	// In place of the engine the server started with, so each event has its
+	// actions once.
+	srv.AutomationEngine.Close()
+	srv.AutomationEngine = event.NewAutomationEngine(srv.EventBus, srv.runManager.Execute)
+	srv.AutomationEngine.ReplaceRules(builtInAutomationRules())
+	t.Cleanup(srv.AutomationEngine.Close)
 	sub := srv.EventBus.Subscribe(platev.EventPushCompleted, func(ev platev.Event) { env.pushed <- ev })
 	t.Cleanup(func() { srv.EventBus.Unsubscribe(sub) })
 
@@ -154,6 +157,20 @@ func TestSync_ReadsTheFilesThatChanged(t *testing.T) {
 	assert.EqualValues(t, 0, answer["files_not_read"])
 	assert.Equal(t, map[string]int{"queued": 2}, env.reading(t))
 	assert.Nil(t, env.shown(t))
+}
+
+// The status shows the files a sync left out as soon as it shows the sync. It
+// needs no automation for that, so a server that restarts after the sync loses
+// none of them.
+func TestSync_ShowsTheFilesLeftOutWithTheImport(t *testing.T) {
+	env := newSyncEnv(t)
+	env.srv.AutomationEngine.Close()
+	env.write(t, "a.json", `{"greeting":"Hello from Acme"}`)
+	env.write(t, "b.json", `{"greeting":"Hello from Globex"}`)
+
+	env.sync(t)
+	assert.False(t, storedConnector(t, env.srv, env.wsID, "site").ImportedAt.IsZero())
+	assert.EqualValues(t, 2, env.shown(t))
 }
 
 // A fetch a person starts counts as an import once it is complete, so the next

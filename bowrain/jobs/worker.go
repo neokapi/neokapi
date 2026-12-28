@@ -198,6 +198,9 @@ type WorkerDeps struct {
 	// records ingest outcomes (last-sync / last-error) on the row. Required
 	// alongside ConnectorFetcher for forge-ingest jobs.
 	ConnectorConfigs ConnectorConfigSource
+	// ExtractionJobStore records the files a forge-ingest job leaves out of the
+	// reading for names and terms (LeaveFilesOut). Optional; nil records none.
+	ExtractionJobStore ExtractionJobStore
 	// SweepStore persists model recommendation sweep measurements (measured
 	// steerability). Required for model-sweep jobs; nil fails them permanently.
 	SweepStore ModelSweepStore

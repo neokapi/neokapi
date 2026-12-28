@@ -22,12 +22,6 @@ import (
 // (jobs.LeavesOut): they are recorded for the connector, its status shows how
 // many there are, and a person starts the reading.
 
-// readsNewContent reports whether the project has its new content read for
-// names and terms.
-func readsNewContent(proj *store.Project) bool {
-	return proj.Properties["auto_extract"] != "false"
-}
-
 // readFetched follows a fetch a person or a tool started from a connected
 // repository, as the event of a sync follows a commit, and records a complete
 // one as an import. The content of the other connectors is not read.
@@ -42,43 +36,17 @@ func (s *Server) readFetched(ctx context.Context, f service.Fetched) {
 			"connector", f.ConnectorID, "project", f.ProjectID, "error", err)
 		return
 	}
-	if f.Complete {
-		s.setConnectorImported(ctx, f.WorkspaceID, f.ConnectorID)
-	}
 	switch {
 	case cfg.Type != "forge" || len(f.Changed) == 0:
 	case jobs.LeavesOut(cfg.ImportedAt.IsZero(), len(f.Changed)):
-		_ = s.leaveFilesOut(ctx, f.ProjectID, f.ConnectorID, f.Changed) // logged
+		_ = jobs.LeaveFilesOut(ctx, s.ContentStore, s.ExtractionJobStore, f.ProjectID, f.ConnectorID, f.Changed) // logged
 	default:
 		s.triggerAutoExtract(ctx, f.ProjectID, f.Changed, id.New(), "", "")
 	}
-}
-
-// leaveFilesOut records files a sync stored as left out of the reading for
-// names and terms. A project that does not read new content records none.
-func (s *Server) leaveFilesOut(ctx context.Context, projectID, connectorID string, files []string) error {
-	left, ok := s.ExtractionJobStore.(jobs.LeftOutExtractionStore)
-	if !ok || s.ContentStore == nil {
-		return nil
+	// Last, so a status that shows the import shows the files it left out.
+	if f.Complete {
+		s.setConnectorImported(ctx, f.WorkspaceID, f.ConnectorID)
 	}
-	proj, err := s.ContentStore.GetProject(ctx, projectID)
-	if err == nil && !readsNewContent(proj) {
-		return nil
-	}
-	n := 0
-	if err == nil {
-		job := s.extractionJob(ctx, proj, "")
-		job.ConnectorID = connectorID
-		n, err = left.LeaveOut(ctx, job, files)
-	}
-	if err != nil {
-		slog.ErrorContext(ctx, "extraction jobs: files a sync left out cannot be recorded",
-			"project", projectID, "connector", connectorID, "files", len(files), "error", err)
-		return err
-	}
-	slog.InfoContext(ctx, "extraction jobs: a sync left its files out until a person starts them",
-		"project", projectID, "connector", connectorID, "files", n)
-	return nil
 }
 
 // filesLeftOut is how many files the connector's syncs left out that a person
@@ -98,7 +66,7 @@ func (s *Server) filesLeftOut(ctx context.Context, cfg bstore.ConnectorConfig) i
 	if n == 0 {
 		return 0
 	}
-	if proj, err := s.ContentStore.GetProject(ctx, projectID); err != nil || !readsNewContent(proj) {
+	if proj, err := s.ContentStore.GetProject(ctx, projectID); err != nil || !jobs.ReadsNewContent(proj) {
 		return 0
 	}
 	return n
@@ -163,7 +131,7 @@ func (s *Server) HandleReadLeftOut(c *echo.Context) error {
 	if cfg.Config["project_id"] != proj.ID {
 		return apiErr(c, http.StatusNotFound, "connector not found")
 	}
-	if !readsNewContent(proj) {
+	if !jobs.ReadsNewContent(proj) {
 		return apiErr(c, http.StatusConflict, "this project does not read new content for names and terms")
 	}
 	if cfg.LastError != "" {

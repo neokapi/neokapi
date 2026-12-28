@@ -138,7 +138,10 @@ func (s *Server) forgeIngest(ctx context.Context, cfg bstore.ConnectorConfig, ev
 	}
 
 	// In-process fallback: same shared core, fire-and-forget as before.
-	deps := jobs.ForgeIngestDeps{Fetcher: s.Services.Connector, EventBus: s.EventBus}
+	deps := jobs.ForgeIngestDeps{
+		Fetcher: s.Services.Connector, EventBus: s.EventBus,
+		ContentStore: s.ContentStore, ExtractionJobStore: s.ExtractionJobStore,
+	}
 	if s.ConnectorConfigStore != nil { // typed-nil guard: only set a live recorder
 		deps.Recorder = s.ConnectorConfigStore
 	}

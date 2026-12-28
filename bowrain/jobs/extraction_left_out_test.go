@@ -106,6 +106,30 @@ func TestLeftOutFiles_AJobForTheFileReplacesTheRecord(t *testing.T) {
 	assert.Equal(t, map[ExtractionJobStatus]int{ExtractionStatusQueued: 1}, h.statuses(t))
 }
 
+// The job of a file and the record that nothing has read it change together, so
+// the file never counts as both, also when the server stops between the two.
+func TestLeftOutFiles_AJobAndTheRecordChangeTogether(t *testing.T) {
+	h := newScanHarness(t, 1)
+	ctx := t.Context()
+	_, err := h.leftOut(t).LeaveOut(ctx, h.fileJob("conn"), []string{"en.json"})
+	require.NoError(t, err)
+	_, err = h.jobs.(*extractionJobStore).db.ExecContext(ctx, `
+		CREATE FUNCTION fail_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'stopped'; END $$;
+		CREATE TRIGGER fail_delete BEFORE DELETE ON extraction_jobs FOR EACH ROW EXECUTE FUNCTION fail_delete()`)
+	require.NoError(t, err)
+
+	job := h.fileJob("")
+	job.ID, job.ItemName = id.New(), "en.json"
+	require.ErrorContains(t, h.jobs.CreateExtractionJob(ctx, job), "stopped")
+	assert.Equal(t, map[ExtractionJobStatus]int{ExtractionStatusLeftOut: 1}, h.statuses(t))
+
+	held, ok := h.jobs.(HeldExtractionStore)
+	require.True(t, ok)
+	_, err = held.HoldExtractionJob(ctx, job)
+	require.ErrorContains(t, err, "stopped")
+	assert.Equal(t, map[ExtractionJobStatus]int{ExtractionStatusLeftOut: 1}, h.statuses(t))
+}
+
 // A file whose content is gone is neither counted nor started.
 func TestLeftOutFiles_AFileWithoutContentIsNotCounted(t *testing.T) {
 	h := newScanHarness(t, 1)

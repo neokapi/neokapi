@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
@@ -78,25 +80,60 @@ func (b *recordingBus) published() []platev.Event {
 	return append([]platev.Event(nil), b.events...)
 }
 
+// filesLeftOut is the list of files left out in the data of a sync's event.
+func filesLeftOut(t *testing.T, data map[string]string) []string {
+	t.Helper()
+	if data[DataFilesLeftOut] == "" {
+		return nil
+	}
+	var names []string
+	require.NoError(t, json.Unmarshal([]byte(data[DataFilesLeftOut]), &names))
+	return names
+}
+
+// recordedLeftOut are the files recorded as left out for the connector conn1.
+func recordedLeftOut(t *testing.T, js ExtractionJobStore) []string {
+	t.Helper()
+	rows, err := js.(*extractionJobStore).db.QueryContext(t.Context(),
+		`SELECT item_name FROM extraction_jobs WHERE status = 'left_out' AND project_id = 'proj1' AND connector_id = 'conn1' ORDER BY item_name`)
+	require.NoError(t, err)
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		names = append(names, name)
+	}
+	require.NoError(t, rows.Err())
+	return names
+}
+
 // newIngestFixture wires WorkerDeps for the durable forge-ingest path against
-// real Postgres job + connector-config stores (testcontainers).
+// real Postgres stores (testcontainers), with the project proj1.
 func newIngestFixture(t *testing.T, fetcher *fakeIngestFetcher) (*WorkerDeps, *bstore.ConnectorConfigStore, *recordingBus) {
 	t.Helper()
 	db := pgtest.NewTestDB(t)
 	// The content store runs the baseline migrations that create
 	// connector_configs (mirrors worker boot).
-	_, err := bstore.NewPostgresStoreFromDB(db)
+	cs, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
+	require.NoError(t, cs.CreateProject(t.Context(), &platstore.Project{
+		ID: "proj1", Name: "Site", WorkspaceID: "ws1", DefaultSourceLanguage: "en",
+	}))
 	js, err := NewJobStore(db)
+	require.NoError(t, err)
+	es, err := NewExtractionJobStore(db)
 	require.NoError(t, err)
 	cfgs := bstore.NewConnectorConfigStore(db.DB, nil)
 	bus := &recordingBus{}
 	return &WorkerDeps{
-		JobStore:         js,
-		ConnectorFetcher: fetcher,
-		ConnectorConfigs: cfgs,
-		EventBus:         bus,
-		MaxJobAttempts:   2,
+		JobStore:           js,
+		ContentStore:       cs,
+		ExtractionJobStore: es,
+		ConnectorFetcher:   fetcher,
+		ConnectorConfigs:   cfgs,
+		EventBus:           bus,
+		MaxJobAttempts:     2,
 	}, cfgs, bus
 }
 
@@ -152,7 +189,8 @@ func TestForgeIngestJob_SuccessStampsAndPublishes(t *testing.T) {
 // The event of a sync has the sync's id and the files that changed, as the
 // event of a push has, so the changed files are read for names and terms. A
 // first import, and a sync that changes more than SyncReadLimit files, list
-// them as left out and have no id, so nothing reads them.
+// them as left out and have no id, so nothing reads them. These files are
+// recorded for the connector.
 func TestForgeIngestJob_ListsTheFilesThatChanged(t *testing.T) {
 	files := func(n int) []string {
 		names := make([]string, n)
@@ -197,12 +235,14 @@ func TestForgeIngestJob_ListsTheFilesThatChanged(t *testing.T) {
 				assert.Contains(t, data["items_sample"], tt.changed[0])
 			}
 			if tt.leftOut {
-				assert.Equal(t, tt.changed, FilesLeftOut(data))
+				assert.Equal(t, tt.changed, filesLeftOut(t, data))
+				assert.Equal(t, tt.changed, recordedLeftOut(t, deps.ExtractionJobStore))
 				assert.NotContains(t, data, "items")
 				assert.NotContains(t, data, "push_id")
 				return
 			}
-			assert.Empty(t, FilesLeftOut(data))
+			assert.Empty(t, filesLeftOut(t, data))
+			assert.Empty(t, recordedLeftOut(t, deps.ExtractionJobStore))
 			if len(tt.changed) > 0 {
 				assert.Equal(t, strings.Join(tt.changed, ","), data["items"])
 				assert.Equal(t, job.ID, data["push_id"])
@@ -234,8 +274,95 @@ func TestForgeIngestJob_AnnouncesWhatItStoredBeforeAFailure(t *testing.T) {
 
 	evs := bus.published()
 	require.Len(t, evs, 2)
-	assert.Equal(t, []string{"a.md"}, FilesLeftOut(evs[0].Data))
-	assert.Equal(t, []string{"b.md"}, FilesLeftOut(evs[1].Data))
+	assert.Equal(t, []string{"a.md"}, filesLeftOut(t, evs[0].Data))
+	assert.Equal(t, []string{"b.md"}, filesLeftOut(t, evs[1].Data))
+	assert.Equal(t, []string{"a.md", "b.md"}, recordedLeftOut(t, deps.ExtractionJobStore))
+}
+
+// outcomeRecorder is a ConnectorSyncRecorder that notes which files are
+// recorded as left out at the time it records an outcome.
+type outcomeRecorder struct {
+	t       *testing.T
+	js      ExtractionJobStore
+	leftOut []string
+	calls   int
+}
+
+func (r *outcomeRecorder) record() error {
+	r.calls++
+	r.leftOut = recordedLeftOut(r.t, r.js)
+	return nil
+}
+
+func (r *outcomeRecorder) SetImported(context.Context, string, string, time.Time) error {
+	return r.record()
+}
+
+func (r *outcomeRecorder) TouchLastSync(context.Context, string, string, time.Time) error {
+	return r.record()
+}
+
+func (r *outcomeRecorder) SetLastError(context.Context, string, string, string) error {
+	return r.record()
+}
+
+// stoppedFetcher is a sync that is stopped after it stored its files.
+type stoppedFetcher struct {
+	fakeIngestFetcher
+	stop context.CancelFunc
+}
+
+func (f *stoppedFetcher) Sync(ctx context.Context, ws, conn, proj string) (int, []string, error) {
+	f.stop()
+	read, changed, _ := f.fakeIngestFetcher.Sync(ctx, ws, conn, proj)
+	return read, changed, ctx.Err()
+}
+
+// The files a sync leaves out are recorded before the outcome of the sync, so a
+// status that shows the outcome shows them too. No later sync finds them
+// changed, so a sync that fails partway or is stopped records what it stored.
+func TestForgeIngest_RecordsTheFilesLeftOutBeforeTheOutcome(t *testing.T) {
+	files := []string{"a.md", "b.md"}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	tests := []struct {
+		name    string
+		fetcher ConnectorFetcher
+		failed  bool
+	}{
+		{"it completes", &fakeIngestFetcher{changed: files}, false},
+		{"it fails partway", &fakeIngestFetcher{changed: files, err: errors.New("connection reset")}, true},
+		{"it is stopped", &stoppedFetcher{fakeIngestFetcher{changed: files}, stop}, true}, // last: it ends ctx
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			deps, _, bus := newIngestFixture(t, nil)
+			outcome := &outcomeRecorder{t: t, js: deps.ExtractionJobStore}
+			err := ForgeIngest(ctx, ForgeIngestDeps{
+				Fetcher: tt.fetcher, Recorder: outcome, EventBus: bus,
+				ContentStore: deps.ContentStore, ExtractionJobStore: deps.ExtractionJobStore,
+			}, ForgeIngestParams{WorkspaceID: "ws1", ConnectorID: "conn1", ProjectID: "proj1", FirstImport: true})
+			assert.Equal(t, tt.failed, err != nil, "%v", err)
+			assert.Equal(t, 1, outcome.calls)
+			assert.Equal(t, files, outcome.leftOut)
+			assert.Len(t, bus.published(), 1)
+		})
+	}
+}
+
+// A project whose setting turns the reading off has no files that wait for it.
+func TestForgeIngest_RecordsNoFilesOfAProjectThatReadsNone(t *testing.T) {
+	deps, _, bus := newIngestFixture(t, nil)
+	proj, err := deps.ContentStore.GetProject(t.Context(), "proj1")
+	require.NoError(t, err)
+	proj.Properties = map[string]string{"auto_extract": "false"}
+	require.NoError(t, deps.ContentStore.UpdateProject(t.Context(), proj))
+	require.NoError(t, ForgeIngest(t.Context(), ForgeIngestDeps{
+		Fetcher: &fakeIngestFetcher{changed: []string{"a.md"}}, EventBus: bus,
+		ContentStore: deps.ContentStore, ExtractionJobStore: deps.ExtractionJobStore,
+	}, ForgeIngestParams{WorkspaceID: "ws1", ConnectorID: "conn1", ProjectID: "proj1", FirstImport: true}))
+	assert.Empty(t, recordedLeftOut(t, deps.ExtractionJobStore))
+	assert.Len(t, bus.published(), 1)
 }
 
 // A sync that finds no file imports nothing, for example with a wrong path in

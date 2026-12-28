@@ -261,6 +261,13 @@ func runWorker(dbURL string) error {
 		return err
 	}
 
+	// The reading of new content for names and terms: a sync of a repository
+	// records the files it leaves out, and the extraction worker runs the jobs.
+	pgES, err := jobs.NewExtractionJobStore(pgdb)
+	if err != nil {
+		return fmt.Errorf("open PostgreSQL extraction job store: %w", err)
+	}
+
 	// Build translation worker dependencies.
 	translationDeps := &jobs.WorkerDeps{
 		// Jobs run side by side: a drafting job mostly waits on the model.
@@ -289,8 +296,9 @@ func runWorker(dbURL string) error {
 		// Durable forge ingest (webhook/bind-triggered source ingests, enqueued
 		// by the server): the worker performs the clone+fetch+store as a durable
 		// job, so a task that dies mid-deploy does not lose an acked webhook.
-		ConnectorFetcher: newIngestFetcher(cs, connectorConfigs, bstore.NewForgeInstallationStore(pgdb.DB)),
-		ConnectorConfigs: connectorConfigs,
+		ConnectorFetcher:   newIngestFetcher(cs, connectorConfigs, bstore.NewForgeInstallationStore(pgdb.DB)),
+		ConnectorConfigs:   connectorConfigs,
+		ExtractionJobStore: pgES,
 		// A job the platform's AI service refused opens the outage the
 		// server pauses runs on, alerts on once, and probes for recovery.
 		Outage: jobs.NewAIOutageStore(pgdb),
@@ -703,10 +711,6 @@ func runWorker(dbURL string) error {
 	})
 
 	// Extraction worker (auto-extract-on-push automation, AD-013/AD-015).
-	pgES, err := jobs.NewExtractionJobStore(pgdb)
-	if err != nil {
-		return fmt.Errorf("open PostgreSQL extraction job store: %w", err)
-	}
 	extractionDeps := &jobs.ExtractionWorkerDeps{
 		ExtractionJobStore: pgES,
 		ContentStore:       cs,

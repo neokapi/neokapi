@@ -242,7 +242,7 @@ func (s *extractionJobStore) HoldExtractionJob(ctx context.Context, job *Extract
 	job.Status = ExtractionStatusHeld
 	job.PushID, job.StepID = "", ""
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO extraction_jobs
+		takeLeftOut+`INSERT INTO extraction_jobs
 			(id, workspace_slug, workspace_id, project_id, item_name, locale, push_id, step_id, model,
 			 status, created_at, updated_at)
 		 VALUES ($1,$2,$3,$4,$5,$6,'','',$7,'held',$8,$8)
@@ -253,7 +253,7 @@ func (s *extractionJobStore) HoldExtractionJob(ctx context.Context, job *Extract
 		return false, fmt.Errorf("hold extraction job: %w", err)
 	}
 	n, _ := res.RowsAffected()
-	return n > 0, s.takeLeftOut(ctx, job)
+	return n > 0, nil
 }
 
 // dropCoveredHeld deletes the held extractions, of the project or the
@@ -378,16 +378,14 @@ func (s *extractionJobStore) QueueLeftOut(ctx context.Context, job *ExtractionJo
 	return out, rows.Err()
 }
 
-// takeLeftOut deletes the left-out row of a file that got a job, whatever
-// asked for it: the job reads the file.
-func (s *extractionJobStore) takeLeftOut(ctx context.Context, job *ExtractionJob) error {
-	if _, err := s.db.ExecContext(ctx,
-		`DELETE FROM extraction_jobs WHERE project_id = $1 AND item_name = $2 AND locale = $3 AND status = 'left_out'`,
-		job.ProjectID, job.ItemName, job.Locale); err != nil {
-		return fmt.Errorf("drop a file left out that has a job: %w", err)
-	}
-	return nil
-}
+// takeLeftOut starts the statement that records a job for a file, whatever asked
+// for it. It deletes the left-out row of the file, because the job reads it. As
+// part of one statement, no query returns a file with both. The project, the
+// item and the locale are the parameters 4 to 6 of the statement.
+const takeLeftOut = `WITH taken AS (
+	DELETE FROM extraction_jobs
+	WHERE project_id = $4 AND item_name = $5 AND locale = $6 AND status = 'left_out')
+`
 
 var _ HeldExtractionBacklog = (*extractionJobStore)(nil)
 
@@ -463,7 +461,7 @@ func (s *extractionJobStore) CreateExtractionJob(ctx context.Context, job *Extra
 	}
 
 	err := s.db.QueryRowContext(ctx,
-		`INSERT INTO extraction_jobs
+		takeLeftOut+`INSERT INTO extraction_jobs
 			(id, workspace_slug, workspace_id, project_id, item_name, locale, push_id, step_id, model,
 			 status, total_blocks, done_blocks, items_created, error, created_at, updated_at)
 		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15)
@@ -478,7 +476,7 @@ func (s *extractionJobStore) CreateExtractionJob(ctx context.Context, job *Extra
 	if err != nil {
 		return fmt.Errorf("insert extraction job: %w", err)
 	}
-	return s.takeLeftOut(ctx, job)
+	return nil
 }
 
 func (s *extractionJobStore) GetExtractionJob(ctx context.Context, id string) (*ExtractionJob, error) {
