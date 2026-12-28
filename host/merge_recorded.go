@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -14,18 +15,16 @@ import (
 // stays in the store after somebody has put other wording in the file or
 // approved the wording there, so the merge leaves such a text as it is.
 
-// settledWording is why a merge leaves the wording of a file as it is.
-type settledWording int
+// settledWording is wording of a file that a merge leaves as it is. A draft that
+// somebody asked for afterwards replaces it (blockstore.TargetOverlay.Replaces).
+type settledWording struct {
+	// approval is when the wording was approved, and empty for an edit that is
+	// not approved.
+	approval string
+}
 
-const (
-	// notSettled: a draft may replace the wording.
-	notSettled settledWording = iota
-	// editedWording: an edit for the present original. A draft that somebody
-	// asked for afterwards replaces it (blockstore.TargetOverlay.Replaces).
-	editedWording
-	// approvedWording: approved for the present original. No draft replaces it.
-	approvedWording
-)
+// approvalWithoutTime is the approval of a record that has no time.
+const approvalWithoutTime = "approved"
 
 // writtenOrApproved finds the texts of a document whose translation into locale
 // was edited or approved for the original as it is now
@@ -54,7 +53,7 @@ func (a *App) writtenOrApproved(ctx context.Context, root, recipe, ref string, l
 	}
 	out := map[string]settledWording{}
 	for _, b := range blocks {
-		if w := doc.writtenOrApproved(b); b.Translatable && w != notSettled {
+		if w, ok := doc.writtenOrApproved(b); ok && b.Translatable {
 			out[change.BlockKey(b)] = w
 		}
 	}
@@ -65,14 +64,11 @@ func (a *App) writtenOrApproved(ctx context.Context, root, recipe, ref string, l
 // original the block has now, or is an edit made for that original and not
 // rejected since. It makes no difference who approved or edited it: a person or
 // an agent. The draft of a run is no edit.
-func (d *reviewedDocument) writtenOrApproved(b *model.Block) settledWording {
-	switch e, _, applies := d.grade(b); {
-	case applies && e.status == model.TargetStatusEstablished:
-		return approvedWording
-	case !applies && d.edited(b):
-		return editedWording
+func (d *reviewedDocument) writtenOrApproved(b *model.Block) (settledWording, bool) {
+	if e, _, applies := d.grade(b); applies {
+		return settledWording{approval: cmp.Or(e.at, approvalWithoutTime)}, e.status == model.TargetStatusEstablished
 	}
-	return notSettled
+	return settledWording{}, d.edited(b)
 }
 
 // edited reports whether the block's translation is an edit made for the

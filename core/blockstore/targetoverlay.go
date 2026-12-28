@@ -114,10 +114,13 @@ type TargetOverlay struct {
 	Origin *model.Origin `json:"origin,omitempty"`
 
 	// Replaces is the revision of the translation that the file had when
-	// somebody asked for this draft. The next merge writes the draft over that
-	// translation, which it otherwise leaves when it is an edit, and clears the
-	// field. Empty for a draft that nobody asked for.
-	Replaces string `json:"replaces,omitempty"`
+	// somebody asked for this draft, and ReplacesApproval the time of its
+	// approval, empty where it had none. The next merge writes the draft over
+	// that translation while both are the same, although it otherwise leaves an
+	// edit or an approved translation, and clears the fields. Both are empty for
+	// a draft that nobody asked for.
+	Replaces         string `json:"replaces,omitempty"`
+	ReplacesApproval string `json:"replaces_approval,omitempty"`
 }
 
 // OverlayOrigin is the provenance an overlay carries for a target, or nil when

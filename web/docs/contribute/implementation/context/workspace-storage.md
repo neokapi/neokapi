@@ -645,9 +645,10 @@ approved.
 
 Somebody can ask for a new draft of an edited text (`App.Redraft`). Where a ship
 gate withholds the language, the stored draft then has the revision of the
-translation it was asked to replace (`TargetOverlay.Replaces`). The next
-delivery writes the draft over an edit with that revision. It leaves wording that
-somebody wrote or approved after the request. In both cases it clears the field.
+translation it was asked to replace and the time of its approval
+(`TargetOverlay.Replaces`, `ReplacesApproval`). The next delivery writes the draft
+while the file has that translation with that approval. It leaves wording that
+somebody wrote or approved after the request. In both cases it clears the fields.
 
 The recorder counts each edit that a run or a delivery replaced
 (`editRecorder.Record`, `unitWriteTally`): wording that an edit on record left,
