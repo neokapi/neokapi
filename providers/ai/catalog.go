@@ -68,6 +68,11 @@ type Model struct {
 	MaxOutputTokens int `json:"max_output_tokens,omitempty"`
 	ContextWindow   int `json:"context_window,omitempty"`
 
+	// ReasoningEffort is the effort that kapi asks this model for, one of the
+	// values the vendor lists for the model. Absent leaves the vendor's default.
+	// A lower effort can change results, so compare them before you set it.
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+
 	// Status is the lifecycle stage.
 	Status ModelStatus `json:"status"`
 	// Introduced is the date this model id entered neokapi's source tree

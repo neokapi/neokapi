@@ -1199,13 +1199,14 @@ func editorAITranslate(
 	// spot in the cap.
 	if quotaStore != nil && usage.TotalTokens() > 0 {
 		_ = quotaStore.RecordUsage(ctx, jobs.AIUsageRecord{
-			WorkspaceID:  workspaceID,
-			ProjectID:    projectID,
-			Model:        req.Model,
-			Operation:    "translate",
-			PromptTokens: usage.InputTokens,
-			OutputTokens: usage.OutputTokens,
-			TotalTokens:  usage.TotalTokens(),
+			WorkspaceID:     workspaceID,
+			ProjectID:       projectID,
+			Model:           req.Model,
+			Operation:       "translate",
+			PromptTokens:    usage.InputTokens,
+			OutputTokens:    usage.OutputTokens,
+			TotalTokens:     usage.TotalTokens(),
+			ReasoningTokens: usage.ReasoningTokens,
 		})
 	}
 

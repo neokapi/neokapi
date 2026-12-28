@@ -76,14 +76,15 @@ func (a flowAIAccountant) Record(ctx context.Context, spend service.AISpend) {
 	if a.srv.QuotaStore != nil {
 		for _, op := range spend.ByOperation {
 			if err := a.srv.QuotaStore.RecordUsage(ctx, jobs.AIUsageRecord{
-				WorkspaceID:  spend.WorkspaceID,
-				ProjectID:    spend.ProjectID,
-				JobID:        spend.RunID,
-				Model:        op.Model,
-				Operation:    op.Operation,
-				PromptTokens: op.Usage.InputTokens,
-				OutputTokens: op.Usage.OutputTokens,
-				TotalTokens:  op.Usage.TotalTokens(),
+				WorkspaceID:     spend.WorkspaceID,
+				ProjectID:       spend.ProjectID,
+				JobID:           spend.RunID,
+				Model:           op.Model,
+				Operation:       op.Operation,
+				PromptTokens:    op.Usage.InputTokens,
+				OutputTokens:    op.Usage.OutputTokens,
+				TotalTokens:     op.Usage.TotalTokens(),
+				ReasoningTokens: op.Usage.ReasoningTokens,
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(op.Usage.TotalTokens()), err,
 					"operation", op.Operation, "run_id", spend.RunID,

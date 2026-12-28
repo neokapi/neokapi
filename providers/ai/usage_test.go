@@ -46,6 +46,9 @@ func TestOpenAIProviderParsesUsage(t *testing.T) {
 				"prompt_tokens":     150,
 				"completion_tokens": 42,
 				"total_tokens":      192,
+				"completion_tokens_details": map[string]any{
+					"reasoning_tokens": 30,
+				},
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -58,6 +61,9 @@ func TestOpenAIProviderParsesUsage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 150, resp.Usage.InputTokens)
 	assert.Equal(t, 42, resp.Usage.OutputTokens)
+	assert.Equal(t, 30, resp.Usage.ReasoningTokens)
+	assert.Equal(t, 192, resp.Usage.TotalTokens(), "reasoning is a part of the output")
+	assert.Equal(t, 60, resp.Usage.Add(resp.Usage).ReasoningTokens)
 	assert.Equal(t, 192, resp.Usage.TotalTokens())
 }
 

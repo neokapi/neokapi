@@ -18,10 +18,11 @@ type OpenAIProvider struct {
 	config Config
 	client *http.Client
 
-	// tokensParam and omitTemperature record what the endpoint has refused,
-	// so only the first request after a refusal pays for the retry.
-	tokensParam     atomic.Int32
-	omitTemperature atomic.Bool
+	// tokensParam and the omit fields record what the endpoint has rejected,
+	// so only the first request after a rejection pays for the retry.
+	tokensParam         atomic.Int32
+	omitTemperature     atomic.Bool
+	omitReasoningEffort atomic.Bool
 }
 
 // Values of OpenAIProvider.tokensParam. Zero leaves the choice to the endpoint.
@@ -108,6 +109,9 @@ func (p *OpenAIProvider) complete(ctx context.Context, body openaiRequest) (*Cha
 		if p.omitTemperature.Load() {
 			req.Temperature = nil
 		}
+		if !p.omitReasoningEffort.Load() {
+			req.ReasoningEffort = p.reasoningEffort()
+		}
 		resp, apiErr, err := p.post(ctx, req)
 		if err != nil {
 			return nil, err
@@ -120,6 +124,16 @@ func (p *OpenAIProvider) complete(ctx context.Context, body openaiRequest) (*Cha
 		}
 		return resp, nil
 	}
+}
+
+// reasoningEffort is the effort a request asks for, empty to leave it to the
+// model's default.
+func (p *OpenAIProvider) reasoningEffort() string {
+	if p.config.ReasoningEffort != "" {
+		return p.config.ReasoningEffort
+	}
+	m, _ := ModelForID(p.config.Model)
+	return m.ReasoningEffort
 }
 
 // reasoningHeadroomTokens is what a reasoning model may spend thinking before
@@ -176,6 +190,11 @@ func (p *OpenAIProvider) adapt(respBody []byte, sent openaiRequest) bool {
 	case "temperature":
 		if sent.Temperature != nil {
 			p.omitTemperature.Store(true)
+			return true
+		}
+	case "reasoning_effort":
+		if sent.ReasoningEffort != "" {
+			p.omitReasoningEffort.Store(true)
 			return true
 		}
 	}
@@ -305,8 +324,9 @@ type openaiRequest struct {
 	// MaxCompletionTokens replaces MaxTokens on OpenAI's current models.
 	MaxCompletionTokens *int `json:"max_completion_tokens,omitempty"`
 	// Shared with the Azure provider, which builds the same body.
-	Temperature    *float64              `json:"temperature,omitempty"`
-	ResponseFormat *openaiResponseFormat `json:"response_format,omitempty"`
+	Temperature     *float64              `json:"temperature,omitempty"`
+	ReasoningEffort string                `json:"reasoning_effort,omitempty"`
+	ResponseFormat  *openaiResponseFormat `json:"response_format,omitempty"`
 }
 
 type openaiResponseFormat struct {
@@ -337,12 +357,16 @@ func (r *openaiResponse) truncated() bool {
 type openaiUsage struct {
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
+	Details          struct {
+		ReasoningTokens int `json:"reasoning_tokens"`
+	} `json:"completion_tokens_details"`
 }
 
 func (u openaiUsage) toTokenUsage() TokenUsage {
 	return TokenUsage{
-		InputTokens:  u.PromptTokens,
-		OutputTokens: u.CompletionTokens,
+		InputTokens:     u.PromptTokens,
+		OutputTokens:    u.CompletionTokens,
+		ReasoningTokens: u.Details.ReasoningTokens,
 	}
 }
 
