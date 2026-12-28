@@ -8,7 +8,6 @@ import (
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
-	"github.com/neokapi/neokapi/core/venue"
 )
 
 // Origin is the surface the server's change service reports in each record.
@@ -43,32 +42,31 @@ func Describe(f change.FormatFacts) change.Description {
 // and opts (the policy, the commit check, the recorder and the decisions the
 // caller brings).
 func NewService(home *Home, reg *registry.FormatRegistry, opts ...change.Option) *change.Service {
-	base := []change.Option{change.WithDescriber(Describe), change.WithOrigin(Origin), change.WithHistories(home), change.WithEditionStates(RowStates{})}
+	base := []change.Option{change.WithDescriber(Describe), change.WithOrigin(Origin), change.WithHistories(home), change.WithEditionStates(rowStates{})}
 	return change.NewService(filehome.Formats{Registry: reg}, change.OneHome(home), append(base, opts...)...)
 }
 
-// RowStates answers from the rows a read has in hand, which record the status
+// rowStates answers from the rows a read has in hand, which record the status
 // of each edition and what it was made from.
-type RowStates struct{}
+type rowStates struct{}
 
-func (RowStates) Document(context.Context, change.DocInfo, int) change.DocumentStates {
-	return RowStates{}
+func (rowStates) Document(context.Context, change.DocInfo, int) change.DocumentStates {
+	return rowStates{}
 }
 
-func (RowStates) EditionState(*model.Block, model.EditionKey) (change.EditionState, bool) {
+func (rowStates) EditionState(*model.Block, model.EditionKey) (change.EditionState, bool) {
 	return change.EditionState{}, false
 }
 
 // Approves reads the row's status: a row keeps an approval only while it holds
 // for the source of the row (store.DecisionProjects).
-func (RowStates) Approves(b *model.Block, k model.EditionKey) bool {
+func (rowStates) Approves(b *model.Block, k model.EditionKey) bool {
 	e, ok := b.Edition(k)
 	return ok && e.Status == model.Status(model.TargetStatusEstablished)
 }
 
-// Outdated reads what the row says its translation was made from. A stream
-// that has a decision ledger answers from both (venue.TranslationStale). A new
-// translation replaces the one in the row, so none waits elsewhere.
-func (RowStates) Outdated(b *model.Block, k model.EditionKey) (outdated, replaced bool) {
-	return venue.TranslationStale(b, k, venue.UnitDecision{}, model.EditionRevision(b, model.EditionKey{})), false
+// Outdated reports no edition, so the server takes an approval that gives no
+// basis. The review pages show what a translation was made from.
+func (rowStates) Outdated(*model.Block, model.EditionKey) (outdated, replaced bool) {
+	return false, false
 }

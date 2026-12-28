@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
-	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -89,35 +88,6 @@ type streamDecisions struct {
 	// via names how a decision arrived when it is not a person's own on the
 	// changes route, for the audit trail: "proposal" for an accepted proposal.
 	via string
-}
-
-// streamStates says where a stream's translations stand for a change set that
-// decides on them: by their rows, and by the decision ledger beside a row that
-// does not say what its translation was made from.
-type streamStates struct {
-	changes.RowStates
-	ctx context.Context
-	d   *streamDecisions
-	doc string
-}
-
-func (s streamStates) Document(ctx context.Context, doc change.DocInfo, _ int) change.DocumentStates {
-	s.ctx, s.doc = ctx, doc.Doc
-	return s
-}
-
-// Outdated is venue.TranslationStale, the rule the review pages show a
-// translation as outdated by.
-func (s streamStates) Outdated(b *model.Block, k model.EditionKey) (outdated, replaced bool) {
-	row := s.d.rows.find(s.ctx, s.doc, change.BlockKey(b))
-	if row == nil {
-		return false, false
-	}
-	var decision venue.UnitDecision
-	if d := s.d.s.unitDecisionFor(s.ctx, s.d.proj.ID, s.d.stream, row, bstore.VariantKeyText(k)); d != nil {
-		decision = *d
-	}
-	return venue.TranslationStale(b, k, decision, venue.SourceRevision(b, s.d.proj.DefaultSourceLanguage)), false
 }
 
 // selfReview is an approval of work the sender directed: the wording they
