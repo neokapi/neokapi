@@ -347,6 +347,24 @@ describe("work that stands still", () => {
     expect(screen.queryByText(/paused|could not draft/)).toBeNull();
   });
 
+  it("counts the files that wait for credits before they are read", async () => {
+    const unread = [
+      paused("reading_needs_credits", { files: 1 }),
+      paused("reading_needs_credits", { files: 8, project: { id: "p2", name: "Shop" } }),
+    ];
+    open("/acme", { role: "owner", stopped: unread });
+    const title = await screen.findByText("9 files wait for AI credits");
+    expect(title.closest("li")).toHaveTextContent("To be read for names and terms · Travel, Shop");
+    expect(href(screen.getByRole("link", { name: "Buy credits" }))).toBe("/acme/settings/billing");
+    expect(screen.queryByText("AI drafting is paused")).toBeNull();
+    cleanup();
+
+    // Somebody who can do nothing about it reads it in the project.
+    open("/acme?project=p1", { stopped: unread.slice(0, 1) });
+    expect(await screen.findByText("1 file waits for AI credits")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Buy credits|AI settings/ })).toBeNull();
+  });
+
   it("names the documents AI could not draft, and tries again", async () => {
     const documents = [{ name: "guides/refunds.md", locale: "de" }];
     const { asked } = open("/acme", {

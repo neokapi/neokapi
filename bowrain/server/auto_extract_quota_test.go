@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -284,4 +285,45 @@ func TestHoldExtractionJobHoldsAFileOncePerLocale(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok, "another locale of the same file is held too")
 	assert.Equal(t, map[string]int{"held": 2}, h.statuses(t))
+}
+
+// Files that wait for AI credits are queued at once when the workspace gets some,
+// and when it saves an AI key of its own.
+func TestFilesThatWaitForCreditsAreReleasedWithTheBalance(t *testing.T) {
+	h := newAutoExtractHarness(t)
+	bill := &switchBilling{mockBillingStore: &mockBillingStore{}}
+	h.s.BillingHooks = &billing.UsageHooks{Store: bill}
+	holder, ok := h.jobs.(jobs.HeldExtractionStore)
+	require.True(t, ok)
+	hold := func() {
+		for _, item := range []string{"docs/a.md", "docs/b.md"} {
+			_, err := holder.HoldExtractionJob(t.Context(), &jobs.ExtractionJob{
+				ID: id.New(), WorkspaceSlug: autoExtractWorkspace, WorkspaceID: "ws-1", ProjectID: autoExtractProject,
+				ItemName: item, Locale: "en", WaitsFor: jobs.WaitsForCredits,
+			})
+			require.NoError(t, err)
+		}
+	}
+	hold()
+	h.s.releaseWorkspaceBudgetHolds(t.Context(), "ws-1")
+	assert.Empty(t, h.drain(t), "there are no credits yet")
+
+	bill.balance.Store(1_000)
+	h.s.releaseWorkspaceBudgetHolds(t.Context(), "ws-2")
+	assert.Empty(t, h.drain(t), "another workspace got them")
+	h.s.releaseWorkspaceBudgetHolds(t.Context(), "ws-1")
+	assert.Len(t, h.drain(t), 2)
+	assert.Equal(t, map[string]int{"queued": 2}, h.statuses(t))
+
+	bill.balance.Store(0)
+	_, err := h.db.ExecContext(t.Context(), `DELETE FROM extraction_jobs`)
+	require.NoError(t, err)
+	hold()
+	h.s.ProviderStore = bstore.NewProviderConfigStore(h.db.DB, nil)
+	h.s.releaseProviderHolds(t.Context(), "ws-1")
+	assert.Empty(t, h.drain(t), "the workspace has no key")
+	_, err = h.s.ProviderStore.Upsert(t.Context(), &bstore.ProviderConfig{WorkspaceID: "ws-1", Name: "Ours", Type: "openai", APIKey: "k"})
+	require.NoError(t, err)
+	h.s.releaseProviderHolds(t.Context(), "ws-1")
+	assert.Len(t, h.drain(t), 2)
 }

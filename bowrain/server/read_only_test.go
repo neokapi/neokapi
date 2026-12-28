@@ -274,6 +274,9 @@ func TestReadOnly_EveryRoute(t *testing.T) {
 	require.Greater(t, len(writes), 100)
 	require.Greater(t, len(reads), 100)
 
+	// The timed sweep of the review decks writes its own time. A sweep now means that
+	// none is due while the test runs.
+	w.deckSorter.sweepContained(time.Time{})
 	before := w.settle(t)
 	for _, route := range writes {
 		method, path, _ := strings.Cut(route, " ")
