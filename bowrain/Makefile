@@ -255,7 +255,6 @@ web-deps: ## Install SaaS web UI dependencies
 	cd $(WEB_DIR) && vp install
 
 web-build: ui-build web-deps ## Build SaaS web UI for production
-	@printf '{"version":"%s","commit":"%s","build_date":"%s","component":"web"}\n' "$(VERSION)" "$(COMMIT)" "$(BUILD_DATE)" > $(WEB_DIR)/public/version.json
 	cd $(WEB_DIR) && vp run build
 
 web-check: web-deps ## Lint, format-check, and typecheck SaaS web UI

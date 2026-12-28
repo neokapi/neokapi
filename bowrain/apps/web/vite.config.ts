@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import neokapi from "@neokapi/i18n-react/vite";
 import qpsCatalog from "../../../scripts/vite-qps-catalog.mjs";
+import versionFile from "../../../scripts/vite-version-file.mjs";
 import neokapiI18nConfig from "../../packages/app/neokapi-i18n.config.json" with { type: "json" };
 
 export default defineConfig({
@@ -16,6 +17,7 @@ export default defineConfig({
     neokapi({ mode: "runtime", componentMap: neokapiI18nConfig.componentMap }) as PluginOption,
     // public/translations/qps.json is build output: regenerated here (make bowrain-app-qps).
     qpsCatalog("bowrain-app-qps"),
+    versionFile(),
     react(),
     tailwindcss(),
   ],
