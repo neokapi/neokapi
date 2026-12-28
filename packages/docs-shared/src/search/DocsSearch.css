@@ -130,27 +130,36 @@
 }
 
 .docs-search__results {
-  margin: 0;
-  padding: 0.5rem;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.docs-search__results > ul,
+.docs-search__skeleton {
+  margin: 0;
+  padding: 0.5rem;
   list-style: none;
 }
 
-.docs-search__results:empty {
+.docs-search__results > ul:empty {
   display: none;
 }
 
-.docs-search__results > li {
+.docs-search__results > ul + :is(ul, div):not(ul:empty + *) {
+  padding-top: 0;
+}
+
+.docs-search__results > ul > li,
+.docs-search__skeleton > div {
   padding: 0.6rem 0.75rem;
   border-radius: 0.5rem;
 }
 
-.docs-search__results > li[aria-selected="true"] {
+.docs-search__results > ul > li[aria-selected="true"] {
   background: var(--ifm-color-emphasis-200);
 }
 
-.docs-search__results > li > a {
+.docs-search__results > ul > li > a {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -158,6 +167,19 @@
   gap: 0 0.75rem;
   color: inherit;
   text-decoration: none;
+}
+
+/* The results of the last words, while the next ones are on their way. A search
+   that ends at once does not change them. */
+.docs-search__previous {
+  opacity: 0.55;
+  animation: docs-search-fade 0.2s 0.15s backwards;
+}
+
+@keyframes docs-search-fade {
+  from {
+    opacity: 1;
+  }
 }
 
 .docs-search__title {
@@ -178,6 +200,63 @@
   overflow-wrap: anywhere;
 }
 
+/* A result from the titles is there before its text. It has the place of the
+   text from the start, so the rows below it do not move. */
+.docs-search__row--titled .docs-search__excerpt,
+.docs-search__skeleton .docs-search__excerpt {
+  --lines: 2;
+  display: -webkit-box;
+  height: calc(var(--lines) * 1.45em);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+}
+
+@media (max-width: 576px) {
+  .docs-search__row--titled .docs-search__excerpt,
+  .docs-search__skeleton .docs-search__excerpt {
+    --lines: 3;
+  }
+}
+
+.docs-search__bar {
+  display: block;
+  width: 100%;
+  /* As high as a line of the text, with the grey part in the middle of it. */
+  height: 1.45em;
+  border: 0 solid transparent;
+  border-width: 0.325em 0;
+  border-radius: 0.6em;
+  background: currentColor padding-box;
+  opacity: 0.16;
+  animation: docs-search-pulse 1.6s ease-in-out infinite;
+}
+
+.docs-search__bar:nth-child(2) {
+  width: 85%;
+}
+
+.docs-search__bar:nth-child(3) {
+  width: 55%;
+}
+
+.docs-search__skeleton > div > .docs-search__bar {
+  width: 11rem;
+}
+
+@keyframes docs-search-pulse {
+  50% {
+    opacity: 0.08;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-search__bar,
+  .docs-search__previous {
+    animation: none;
+  }
+}
+
 .docs-search__excerpt mark {
   padding: 0;
   background: none;
@@ -185,10 +264,15 @@
   font-weight: 600;
 }
 
+/* One line that scrolls to the side, so that every row has the same height. */
 .docs-search__parts {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.9rem;
+  gap: 0.9rem;
+  height: 1.3rem;
   margin-top: 0.3rem;
+  overflow-x: auto;
   font-size: 0.8rem;
+  line-height: 1.3rem;
+  white-space: nowrap;
+  scrollbar-width: none;
 }
