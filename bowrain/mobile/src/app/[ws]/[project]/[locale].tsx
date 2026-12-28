@@ -372,7 +372,10 @@ export default function DeckScreen() {
   // A wide window shows the card's text in its document, beside the card.
   const { width } = useWindowDimensions();
   const column = deckColumn(width);
-  const document = isWide(width) && mode === "cards" && top ? top : null;
+  const wide = isWide(width) && mode === "cards";
+  const document = wide && top ? top : null;
+  // The first load has the same two columns, so the card has its final place.
+  const split = document !== null || (wide && read === "loading");
   // The documents of the next cards are read ahead, so a decision brings the
   // next one up at once.
   const ahead = document ? behind : NO_CARDS;
@@ -425,31 +428,35 @@ export default function DeckScreen() {
       {/* The deck is the second column in both layouts, so the card, its place in
           a swipe and an open sheet stay as they are while the window is resized. */}
       <View className="flex-1 flex-row justify-center">
-        {document ? (
+        {split ? (
           <View key="document" testID="deck-document" className="border-border flex-1 border-r">
             <Pane width={width - column}>
-              <InContextView
-                key={cardId(document)}
-                card={document}
-                scope={scope}
-                load={inContext.loadContainer}
-                onApprove={inContext.onApprove}
-                onFix={inContext.onFix}
-                fixing={fixing !== null}
-                decided={inContext.decided}
-                loadIndex={inContext.loadIndex}
-                loadConcept={inContext.loadConcept}
-              />
+              {document ? (
+                <InContextView
+                  key={cardId(document)}
+                  card={document}
+                  scope={scope}
+                  load={inContext.loadContainer}
+                  onApprove={inContext.onApprove}
+                  onFix={inContext.onFix}
+                  fixing={fixing !== null}
+                  decided={inContext.decided}
+                  loadIndex={inContext.loadIndex}
+                  loadConcept={inContext.loadConcept}
+                />
+              ) : (
+                <ReadNotice state="loading" shape="document" size="screen" />
+              )}
             </Pane>
           </View>
         ) : null}
         <View
           key="deck"
           testID="deck-column"
-          className={document ? "overflow-hidden" : "max-w-180 flex-1"}
-          style={document ? { width: column } : undefined}
+          className={split ? "overflow-hidden" : "max-w-180 flex-1"}
+          style={split ? { width: column } : undefined}
         >
-          <Pane width={document ? column : Math.min(width, READABLE)}>
+          <Pane width={split ? column : Math.min(width, READABLE)}>
             <View className="flex-row flex-wrap items-center justify-between gap-2 px-5 pt-2">
               {!rule && !pinned && (hasPages || chosenView === "pages") ? (
                 <ViewSwitch value={mode} onChange={setView} />

@@ -1,7 +1,7 @@
 // The review deck in a wide window: the card's text in its document beside the
 // card, and an open decision that stays open while the window is resized.
 import { createBowrainClient } from "@neokapi/bowrain-client";
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 
 import Deck from "../app/[ws]/[project]/[locale]";
 import { deckColumn, isWide, listColumn, WIDE } from "../lib/wide";
@@ -44,8 +44,13 @@ const units = [unit("b1", "Hello", "Hei"), unit("b2", "Welcome back", "Velkommen
 let documents: string[];
 /** How often the ready-made fixes were asked for. */
 let fixReads: number;
+/** The cards the server deals, and what the deck waits for before it answers. */
+let dealt: typeof units;
+let answer: Promise<void>;
 
 beforeEach(async () => {
+  dealt = units;
+  answer = Promise.resolve();
   documents = [];
   fixReads = 0;
   mockAuth.client = createBowrainClient({
@@ -54,12 +59,14 @@ beforeEach(async () => {
     fetch: (async (input: string) => {
       const { pathname } = new URL(input);
       if (pathname.endsWith("/collections")) return json(200, { locale: "nb", collections: [] });
-      if (pathname.endsWith("/review-deck/main"))
+      if (pathname.endsWith("/review-deck/main")) {
+        await answer;
         return json(200, {
           locale: "nb",
-          cards: units.map((u) => ({ ...u, locale: "nb" })),
-          counts: { fast: 2, closer: 0, desk: 0, total: 2 },
+          cards: dealt.map((u) => ({ ...u, locale: "nb" })),
+          counts: { fast: dealt.length, closer: 0, desk: 0, total: dealt.length },
         });
+      }
       if (pathname.endsWith("/fix-candidates")) {
         fixReads++;
         return json(200, { candidates: [], dropped: [], notes: [] });
@@ -109,6 +116,35 @@ it("draws the document beside the card in a wide window, and the card alone in a
   await resizeTo(IPAD_HALF);
   expect(screen.queryByTestId("deck-document")).toBeNull();
   expect(screen.getByTestId("top-card")).toBeTruthy();
+});
+
+it("draws the first load in the columns of the content", async () => {
+  let give = () => {};
+  answer = new Promise((resolve) => (give = resolve));
+  await resizeTo(IPAD);
+  await render(withTestProviders(<Deck />, createDecisionTestClient()));
+  const column = () => screen.getByTestId("deck-column");
+  expect(within(screen.getByTestId("deck-document")).getByTestId("loading-document")).toBeTruthy();
+  expect(within(column()).getByTestId("loading-review-card")).toBeTruthy();
+  const place = column().props.style;
+  expect(place).toEqual({ width: deckColumn(IPAD.width) });
+
+  await resizeTo(PHONE);
+  expect(screen.queryByTestId("deck-document")).toBeNull();
+  expect(screen.getByTestId("loading-review-card")).toBeTruthy();
+  await resizeTo(IPAD);
+
+  await act(async () => give());
+  expect(await screen.findByTestId("top-card")).toBeTruthy();
+  expect(column().props.style).toEqual(place);
+});
+
+it("has one column when no card waits", async () => {
+  dealt = [];
+  await resizeTo(IPAD);
+  await render(withTestProviders(<Deck />, createDecisionTestClient()));
+  await waitFor(() => expect(screen.queryByTestId("loading-review-card")).toBeNull());
+  expect(screen.queryByTestId("deck-document")).toBeNull();
 });
 
 it("moves to the next card's document when the card is approved in the document", async () => {
