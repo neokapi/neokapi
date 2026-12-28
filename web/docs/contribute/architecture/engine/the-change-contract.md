@@ -865,8 +865,10 @@ with the revision of the source it contains, and with the translation's
 revision from a read through the service
 ([Bilingual format interop](../multilingual/bilingual-interop.md)).
 `kapi merge` with no `-i` sends the targets the block store contains for a
-source and language as one change set from the tool `merge`. `kapi pull`
-sends the runs the server stores for each pulled translation as the tool
+source and language as one change set from the tool `merge`. A stored target
+never replaces a translation that a person wrote or approved for the present
+source. The change set leaves such a block out, and the command reports how
+many. `kapi pull` sends the runs the server stores for each pulled translation as the tool
 `pull`. Each `if_match` is the revision the read before it found. A pull
 passes the writer of a document with locale-variant media through
 `ChangeServiceOptions.WriterHook`. It writes a target in a different format

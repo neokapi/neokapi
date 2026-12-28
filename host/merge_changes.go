@@ -579,18 +579,27 @@ func (m *materializeServices) of(locale model.LocaleID) (*change.Service, error)
 // file was written: a file that already holds every one of them and every
 // block of the source is left as it is. A stale stored target
 // (blockstore.TargetOverlay.StaleFor) is not written. stale counts it, and
-// counts one an earlier kapi wrote apart as well. ctx addresses the stored
-// overlays by doc's key (blockstore.WithSourceRel).
-func materializeEdition(ctx context.Context, svc *change.Service, store blockstore.Store, kept *workhome.Held, doc string, source, locale model.LocaleID) (n int, stale editionStale, wrote bool, err error) {
+// counts one an earlier kapi wrote apart as well.
+//
+// A stored target is not written either where the file has other wording that a
+// person wrote or approved for the present source. personal gives the texts
+// with such wording, by block key, and is called only when a stored target
+// would replace the wording of the file. The result names these blocks. ctx
+// addresses the stored overlays by doc's key (blockstore.WithSourceRel).
+func materializeEdition(ctx context.Context, svc *change.Service, store blockstore.Store, kept *workhome.Held, doc string, source, locale model.LocaleID, personal func() (map[string]bool, error)) (editionWrite, error) {
+	var out editionWrite
 	sess, err := store.Begin(ctx)
 	if err != nil {
-		return 0, stale, false, err
+		return out, err
 	}
 	defer sess.Close()
 	key := model.EditionKey{Locale: locale}
 	kind := blockstore.TargetOverlayKind(locale)
 	originals := &keptOriginals{prior: newPriorSourceIndex(ctx, store, source), source: source}
 	var ops []change.Op
+	// replaces has the blocks whose wording in the file a stored target would
+	// replace, by the place of the operation in ops.
+	replaces := map[int]string{}
 	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: doc, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		if !b.Translatable || b.ID == "" {
 			return nil
@@ -629,15 +638,18 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 			return err
 		}
 		if staleness != overlayCurrent {
-			stale.blocks++
+			out.stale.blocks++
 			if staleness == overlayUnstamped {
-				stale.unstamped++
+				out.stale.unstamped++
 			}
 			return nil
 		}
 		t, ok := stored.TargetEdition(locale)
 		if !ok {
 			return nil
+		}
+		if ed, ok := b.Edition(key); ok && model.RunsHaveContent(ed.Runs) && model.RunsRevision(key, t.Runs) != model.EditionRevision(b, key) {
+			replaces[len(ops)] = change.BlockKey(b)
 		}
 		ops = append(ops, change.Op{
 			Kind: change.KindSetContent, At: at,
@@ -646,25 +658,61 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 		})
 		return nil
 	})
-	if err != nil || len(ops) == 0 {
-		return 0, stale, false, err
+	if err != nil {
+		return editionWrite{stale: out.stale}, err
+	}
+	out.blocks = len(ops)
+	if len(replaces) > 0 && personal != nil {
+		// The read above recorded the edits made outside kapi, so the record is
+		// read after it.
+		theirs, perr := personal()
+		if perr != nil {
+			return editionWrite{stale: out.stale}, perr
+		}
+		written := ops[:0]
+		for i, op := range ops {
+			if block, ok := replaces[i]; ok && theirs[block] {
+				if out.left == nil {
+					out.left = map[string]bool{}
+				}
+				out.left[block] = true
+				continue
+			}
+			written = append(written, op)
+		}
+		ops = written
+	}
+	if len(ops) == 0 {
+		return out, nil
 	}
 	res, err := svc.Apply(WithChangeActor(ctx, materializeActor), change.Set{Gate: change.GateReport, Note: "materialize " + string(locale), Ops: ops}, materializeActor)
 	if err != nil {
-		return 0, stale, false, err
+		return editionWrite{stale: out.stale}, err
 	}
 	if res.Status != change.SetApplied {
 		for _, r := range res.Ops {
 			if r.Status == change.OpRefused && r.Error != nil {
-				return 0, stale, false, fmt.Errorf("block %s: %w", refBlock(r.At), r.Error)
+				return editionWrite{stale: out.stale}, fmt.Errorf("block %s: %w", refBlock(r.At), r.Error)
 			}
 		}
-		return 0, stale, false, fmt.Errorf("the change set was %s", res.Status)
+		return editionWrite{stale: out.stale}, fmt.Errorf("the change set was %s", res.Status)
 	}
 	for _, d := range res.Docs {
-		wrote = wrote || (d.Written && d.Edition != "")
+		out.wrote = out.wrote || (d.Written && d.Edition != "")
 	}
-	return len(ops), stale, wrote, nil
+	return out, nil
+}
+
+// editionWrite is what materializeEdition did with one translation.
+type editionWrite struct {
+	// blocks counts the blocks with a translation to write, and wrote says
+	// whether the file was written.
+	blocks int
+	wrote  bool
+	// left has the blocks, by key, whose stored target was not written because a
+	// person wrote or approved the wording in the file. blocks counts them too.
+	left  map[string]bool
+	stale editionStale
 }
 
 // keptOriginals finds the source a kept edition was made from, for one whose

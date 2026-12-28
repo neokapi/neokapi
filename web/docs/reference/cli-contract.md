@@ -142,6 +142,12 @@ A stored target made from a source that is no longer in the block is not written
 { "written": 4, "stale": 1, "from_project_store": true }
 ```
 
+A stored target is not written over a translation that a person wrote or approved for the present source. `left_as_written` counts those blocks, and it appears when the count is above zero:
+
+```json
+{ "written": 4, "left_as_written": 1, "from_project_store": true }
+```
+
 A stored target written by an earlier kapi records no source, so it is not written either. `stale` counts it, and `unstamped` lists each file and locale that has one, with the number of blocks. A translating pass drafts those blocks again:
 
 ```json

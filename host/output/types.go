@@ -546,8 +546,12 @@ type MergeStoreOutput struct {
 	Stale int `json:"stale,omitempty"`
 	// Unstamped names each file and locale whose stored drafts an earlier
 	// kapi wrote, which Stale counts too.
-	Unstamped        []UnstampedDrafts `json:"unstamped,omitempty"`
-	FromProjectStore bool              `json:"from_project_store"`
+	Unstamped []UnstampedDrafts `json:"unstamped,omitempty"`
+	// LeftAsWritten is how many texts keep the translation their file has,
+	// because a person wrote or approved it for the present source. The store
+	// holds another draft of each, and the merge wrote none of them.
+	LeftAsWritten    int  `json:"left_as_written,omitempty"`
+	FromProjectStore bool `json:"from_project_store"`
 	// Warnings name the declared files the merge did not write because no
 	// installed reader opens their format (check.WarningFormatNoReader).
 	Warnings []check.Warning `json:"warnings,omitempty"`
@@ -582,6 +586,12 @@ func (o MergeStoreOutput) FormatText(w io.Writer) error {
 	}
 	if o.Note != "" {
 		fmt.Fprintf(w, "  %s\n", o.Note)
+	}
+	switch {
+	case o.LeftAsWritten == 1:
+		fmt.Fprintln(w, "  1 text left as it is: a person wrote or approved its translation, and the stored draft is different.")
+	case o.LeftAsWritten > 1:
+		fmt.Fprintf(w, "  %d texts left as they are: a person wrote or approved their translations, and the stored drafts are different.\n", o.LeftAsWritten)
 	}
 	for _, u := range o.Unstamped {
 		fmt.Fprintf(w, "  %s\n", u.Line())
