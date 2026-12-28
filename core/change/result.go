@@ -81,9 +81,9 @@ type DocResult struct {
 	Findings []Finding `json:"findings,omitzero"`
 	// Diff, in a preview, is what the change would write, as a unified diff.
 	Diff string `json:"diff,omitempty"`
-	// Content, in a preview that asks for it (Set.WithContent), is what the file
-	// would contain. It is nil for a file the change leaves as it is, and where
-	// the home keeps no file. It is not part of the wire form.
+	// Content, in a preview with Set.WithContent, is what the file would
+	// contain. It is nil for a file the change leaves as it is, and where the
+	// home keeps no file. It is not part of the wire form.
 	Content []byte `json:"-"`
 }
 

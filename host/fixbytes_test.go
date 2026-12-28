@@ -30,10 +30,10 @@ var xmlTag = regexp.MustCompile(`<[^>]*>`)
 
 // kapi fix writes the words of the project into Word, PowerPoint and Excel
 // files, as python-docx, python-pptx and openpyxl write them and as LibreOffice
-// saves them, and into the OpenDocument files of LibreOffice. Each file keeps its parts and their order, each part with no word
-// to replace keeps its compressed bytes, and in the others every tag stays the
-// same, xml:space among them. Words that a formatting change divides are left
-// for a person.
+// saves them, and into the OpenDocument files of LibreOffice. Each file keeps
+// its parts and their order, each part with no word to replace keeps its
+// compressed bytes, and in the others every tag stays the same, xml:space among
+// them. Words that a formatting change divides are left for a person.
 func TestFixFiles_OfficeFiles(t *testing.T) {
 	cases := []struct {
 		file    string
