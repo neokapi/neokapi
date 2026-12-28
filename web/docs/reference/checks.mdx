@@ -3,7 +3,7 @@ id: checks
 title: Check Reference
 sidebar_label: Browse all checks
 description: Every check kapi check runs over source content, with the rule ids of its findings and what fixes each, generated from the code.
-keywords: [check, reference, rule id, hygiene, length, pattern, comment, kapi check]
+keywords: [check, reference, rule id, hygiene, length, pattern, comment, grammar, plugin, kapi check]
 ---
 
 import CheckReferenceList from "@site/src/components/reference/CheckReferenceList";
@@ -24,6 +24,10 @@ rule ids come from the check package, and a CI drift gate fails the build when
 the committed dataset and the code differ.
 
 <CheckReferenceList />
+
+Some checks need a [plugin](/kapi/plugins#check-your-writing): the
+[grammar rule](/framework/checks/grammar-rule), the comparison with your examples
+(`kapi check --voice`), and the comments in languages such as TypeScript and Python.
 
 The voice and terminology checks are configured by the project's context, not
 by a flag, and their rules are the ones a voice profile or a terms store

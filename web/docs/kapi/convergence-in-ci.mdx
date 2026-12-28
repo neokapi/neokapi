@@ -84,6 +84,21 @@ kapi up --materialize
 </TabItem>
 </Tabs>
 
+### Translate changed originals too {#changed-originals}
+
+A runner starts empty. It has the translations in your files, and no record of the
+originals they were made from. Without that record, `kapi up` translates new texts only. A
+translation whose original changed stays as it is, and the run prints "Up to date".
+
+The record comes with your rules, so [give the runner your rules](#pull-context-before-push-after)
+before `kapi up`:
+
+- From a server, the runner gets it in each run.
+- In one file, it is as old as the file. Run `kapi store export -o rules.kpz` after each run
+  that translates, and commit the file together with the translations.
+
+Files under `.kapi/` in the repository are not enough. They contain approvals at most.
+
 ## Stop a pull request {#gate-merges-on-content-quality}
 
 First [set your bar](/kapi/recipes/ship-gates-and-ci).

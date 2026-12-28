@@ -67,7 +67,7 @@ what they cost to run.
 | `srx` (default) | SRX 2.0 rules: the full ruleset over a UAX-29 base where ICU is linked, a reduced pure-Go ruleset otherwise | nothing (pure Go); uses ICU when present | You want deterministic, language-tunable sentence boundaries, the industry-standard rule format. |
 | `uax29` | Unicode UAX-29 sentence rules (ICU) | cgo + ICU | You want the bare Unicode baseline with no exception rules and ICU is available. |
 | `llm` | An LLM that splits the text by meaning | an [LLM provider](/framework/translation) | You want meaning-aware chunks (long-form prose, mixed content) rather than sentence boundaries. |
-| `sat` | The wtpsplit *Segment any Text* ONNX model | the `kapi-sat` plugin | You need reliable multilingual or unpunctuated-text segmentation that rules handle poorly. |
+| `sat` | The wtpsplit *Segment any Text* ONNX model | the `kapi-sat` [plugin](/kapi/plugins) | You need reliable multilingual or unpunctuated-text segmentation that rules handle poorly. |
 
 `srx`, `uax29` and `sat` produce a **sentence** layer; `llm` produces an
 `llm-chunk` layer. Leave `--layer` empty to accept the engine's natural layer, or
@@ -123,7 +123,7 @@ through the out-of-process `kapi-sat` plugin, so its native ML stack never enter
 the `kapi` binary. Use it for text that rule engines segment
 poorly: languages without reliable sentence punctuation, user-generated or
 transcribed text, and mixed-script content. The plugin must be installed
-(`kapi plugin install kapi-sat`) before the engine is available; once it is,
+(`kapi plugin install sat`) before the engine is available; once it is,
 the plugin's own options appear on `kapi exec segmentation`: `--sat-model`
 selects a model (e.g. `sat-3l-sm` for speed, `sat-12l-sm` for accuracy) and
 `--threshold` makes boundaries more or less eager. See
