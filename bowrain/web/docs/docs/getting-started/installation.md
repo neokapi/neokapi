@@ -32,20 +32,20 @@ The beta gets a version before the stable one does. Install only one of them.
 ### Direct downloads {#direct-downloads}
 
 <!-- BEGIN:downloads-bowrain-desktop -->
-Direct downloads for **Bowrain Desktop 1.5.0**:
+Direct downloads for **Bowrain Desktop 1.6.0**:
 
 **macOS** (Apple Silicon)
-- **macOS arm64 (.dmg)**: [`bowrain-1.5.0-macOS-arm64.dmg`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-macOS-arm64.dmg)
+- **macOS arm64 (.dmg)**: [`bowrain-1.6.0-macOS-arm64.dmg`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.6.0/bowrain-1.6.0-macOS-arm64.dmg)
 
-**Windows** (Authenticode-signed, portable zip)
+**Windows** (Authenticode-signed, portable zip, version 1.5.0 until 1.6.0 is signed)
 - **Windows amd64**: [`bowrain-1.5.0-windows-amd64.zip`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-windows-amd64.zip)
 - **Windows arm64**: [`bowrain-1.5.0-windows-arm64.zip`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-windows-arm64.zip)
 
 **Linux**
-- **Linux amd64 (tar.gz)**: [`bowrain-1.5.0-linux-amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-linux-amd64.tar.gz)
-- **Linux arm64 (tar.gz)**: [`bowrain-1.5.0-linux-arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.5.0/bowrain-1.5.0-linux-arm64.tar.gz)
+- **Linux amd64 (tar.gz)**: [`bowrain-1.6.0-linux-amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.6.0/bowrain-1.6.0-linux-amd64.tar.gz)
+- **Linux arm64 (tar.gz)**: [`bowrain-1.6.0-linux-arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/bowrain-v1.6.0/bowrain-1.6.0-linux-arm64.tar.gz)
 
-The [release page](https://github.com/neokapi/neokapi/releases/tag/bowrain-v1.5.0) shows the SHA-256 checksum of each file.
+The release pages of [1.6.0](https://github.com/neokapi/neokapi/releases/tag/bowrain-v1.6.0) and [1.5.0](https://github.com/neokapi/neokapi/releases/tag/bowrain-v1.5.0) show the SHA-256 checksum of each file.
 On Windows, you can also check the signature of the app under **Properties → Digital Signatures**.
 <!-- END:downloads-bowrain-desktop -->
 
