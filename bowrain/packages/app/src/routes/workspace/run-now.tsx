@@ -2,7 +2,7 @@
 // the pre-flight estimate, and the request that starts it.
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AnalyticsEvents,
@@ -26,7 +26,8 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { convergenceEstimateQueryOptions } from "../../queries";
-import { inProject } from "../project-scope";
+import type { WorkspaceRouteContext } from "..";
+import { allProjects } from "../project-scope";
 import { sourceRemedy } from "./drafting";
 import type { ScreensScope } from "./project-screens-port";
 
@@ -54,15 +55,21 @@ function Line({ label, value, children }: { label: string; value: number; childr
 
 /** What a run would draft, from where, and what the AI part costs. */
 function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: ScreensScope }) {
+  const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const { source, totals, credits } = estimate;
+  const needsPerson = totals.needs_person ?? 0;
   const short = !!credits && !credits.covers_all_ai && totals.via_ai > 0;
+  const setsUpAI = activeWorkspace.role === "owner" || activeWorkspace.role === "admin";
   return (
     <dl className="divide-y divide-border/60 text-sm">
       <Line label={t("Texts to draft")} value={totals.pending} />
       {totals.via_memory > 0 && <Line label={t("From content memory")} value={totals.via_memory} />}
       {totals.via_ai > 0 && (
         <Line label={t("With AI")} value={totals.via_ai}>
-          {credits && t("About {credits, number} credits", { credits: credits.estimated_credits })}
+          {estimate.own_ai
+            ? t("Runs on your workspace's own AI, no credits used")
+            : credits &&
+              t("About {credits, number} credits", { credits: credits.estimated_credits })}
         </Line>
       )}
       {credits && !credits.unlimited && totals.via_ai > 0 && (
@@ -74,18 +81,28 @@ function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: S
                   ? t("{count, plural, one {Enough for # text} other {Enough for # texts}}", {
                       count: credits.covers_ai_units,
                     })
-                  : t("No AI credits left")}
+                  : t(
+                      "{count, plural, one {None left, # credit missing} other {None left, # credits missing}}",
+                      { count: credits.estimated_credits - credits.balance },
+                    )}
               </span>{" "}
-              <Link
-                to="/$workspace/settings/billing"
-                params={{ workspace: scope.ws }}
-                search={inProject(scope.projectId, scope.stream)}
-                className="text-primary hover:underline"
-              >
-                {t("Buy credits")}
-              </Link>
+              {setsUpAI && (
+                <Link
+                  to="/$workspace/settings/connections"
+                  params={{ workspace: scope.ws }}
+                  search={allProjects}
+                  className="text-primary hover:underline"
+                >
+                  {t("AI settings")}
+                </Link>
+              )}
             </>
           )}
+        </Line>
+      )}
+      {needsPerson > 0 && (
+        <Line label={t("Left for a person")} value={needsPerson}>
+          {t("AI could not draft these. Translate them yourself, or change the original.")}
         </Line>
       )}
       {source.held > 0 && (

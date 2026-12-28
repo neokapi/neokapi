@@ -1280,7 +1280,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// chunk>". A retried attempt covers whatever the job still owes, so
 		// the same offset names other blocks the second time. Keyed on the
 		// block, a chunk that is redone dedupes and a new one bills.
-		if deps.BillingHooks != nil && job.WorkspaceID != "" && resolved.Source == ProviderSourcePlatform && resolved.Metered() {
+		if deps.BillingHooks != nil && job.WorkspaceID != "" && resolved.SpendsCredits() {
 			deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, chunkTokens, "ai_translation",
 				chunkBillingRef(job.ID, chunk, i))
 		}
@@ -1873,8 +1873,7 @@ func IsOverlayStream(ctx context.Context, cs store.ContentStore, projectID, stre
 // checked, and a balance that cannot be read lets the chunk run, as the
 // enqueue check does.
 func checkChunkCredits(ctx context.Context, deps *WorkerDeps, job *TranslationJob, resolved *ResolvedProvider) error {
-	if deps.BillingHooks == nil || deps.BillingHooks.Store == nil || job.WorkspaceID == "" ||
-		resolved.Source != ProviderSourcePlatform || !resolved.Metered() {
+	if deps.BillingHooks == nil || deps.BillingHooks.Store == nil || job.WorkspaceID == "" || !resolved.SpendsCredits() {
 		return nil
 	}
 	remaining, err := deps.BillingHooks.Store.CheckCredits(ctx, job.WorkspaceID)

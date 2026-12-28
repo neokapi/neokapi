@@ -22,8 +22,10 @@ waits for something you can change, it is under **Needs you**.
 ### Start a run yourself {#run-now}
 
 Click **Run now**. You first see how many texts come from content memory, how many need AI
-and about how many [credits](/server/billing-and-credits) that costs. Click **Run now**
-once more to start.
+and about how many [credits](/server/billing-and-credits) that costs. With
+[your own AI key](/server/billing-and-credits#bring-your-own-ai-key) it costs none.
+**Left for a person** counts the texts in
+[documents AI could not draft](#needs-a-person). Click **Run now** once more to start.
 
 You need the permission to translate. There is no button while a run is at work, or while
 the original is not ready: the run then starts by itself.

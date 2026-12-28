@@ -38,14 +38,7 @@ func (n needsPersonSet) skip(item string, loc model.LocaleID) bool {
 // cannot be read leaves every item to the runs.
 func (o *convergenceOrchestrator) needsPerson(ctx context.Context, projectID, stream string, stats *platstore.TranslationDashboardStats, basis basisRollup) needsPersonSet {
 	runs := o.server.ConvergenceRunStore
-	if runs == nil {
-		return nil
-	}
-	rows, err := runs.NeedsPerson(ctx, projectID, runStream(stream))
-	if err != nil {
-		slog.WarnContext(ctx, "convergence: reading the work that needs a person failed", "project", projectID, "error", err)
-		return nil
-	}
+	rows := o.leftToAPerson(ctx, projectID, stream)
 	if len(rows) == 0 {
 		return nil
 	}
@@ -81,24 +74,32 @@ func (o *convergenceOrchestrator) needsPerson(ctx context.Context, projectID, st
 	return out
 }
 
-// withoutNeedsPerson drops the items that need a person in the language from
-// the items a production pass queues jobs for.
-func (o *convergenceOrchestrator) withoutNeedsPerson(ctx context.Context, projectID, stream, locale string, items []string) []string {
+// leftToAPerson reads the items a run queues no job for, by language, and the
+// estimate of a run leaves out. A store that cannot be read leaves every item
+// to the runs.
+func (o *convergenceOrchestrator) leftToAPerson(ctx context.Context, projectID, stream string) needsPersonSet {
 	runs := o.server.ConvergenceRunStore
 	if runs == nil {
-		return items
+		return nil
 	}
 	rows, err := runs.NeedsPerson(ctx, projectID, runStream(stream))
 	if err != nil {
 		slog.WarnContext(ctx, "convergence: reading the work that needs a person failed", "project", projectID, "error", err)
-		return items
+		return nil
 	}
-	if len(rows[locale]) == 0 {
+	return rows
+}
+
+// withoutNeedsPerson drops the items that need a person in the language from
+// the items a production pass queues jobs for.
+func (o *convergenceOrchestrator) withoutNeedsPerson(ctx context.Context, projectID, stream, locale string, items []string) []string {
+	left := o.leftToAPerson(ctx, projectID, stream)
+	if len(left[locale]) == 0 {
 		return items
 	}
 	kept := make([]string, 0, len(items))
 	for _, it := range items {
-		if !rows[locale][it] {
+		if !left.skip(it, model.LocaleID(locale)) {
 			kept = append(kept, it)
 		}
 	}
@@ -107,14 +108,5 @@ func (o *convergenceOrchestrator) withoutNeedsPerson(ctx context.Context, projec
 
 // streamNeedsPerson reports whether any item of the stream needs a person.
 func (o *convergenceOrchestrator) streamNeedsPerson(ctx context.Context, projectID, stream string) bool {
-	runs := o.server.ConvergenceRunStore
-	if runs == nil {
-		return false
-	}
-	rows, err := runs.NeedsPerson(ctx, projectID, runStream(stream))
-	if err != nil {
-		slog.WarnContext(ctx, "convergence: reading the work that needs a person failed", "project", projectID, "error", err)
-		return false
-	}
-	return len(rows) > 0
+	return len(o.leftToAPerson(ctx, projectID, stream)) > 0
 }

@@ -43,6 +43,13 @@ func (r ResolvedProvider) Metered() bool {
 	return aiprovider.IsMetered(r.Provider)
 }
 
+// SpendsCredits reports whether the workspace pays for the calls with its
+// credits: the calls run on the platform's account and cost something. The
+// worker takes credits by it, and the estimate of a run shows them by it.
+func (r ResolvedProvider) SpendsCredits() bool {
+	return r.Source == ProviderSourcePlatform && r.Metered()
+}
+
 // ProviderConfigResolver resolves a saved per-workspace provider config by id,
 // scoped to the durable workspace id, returning the decrypted key plus provider
 // settings. *store.ProviderConfigStore satisfies it; a fake is used in unit

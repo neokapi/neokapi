@@ -68,6 +68,9 @@ type EstimateTotals struct {
 	ViaMemory     int `json:"via_memory"`
 	ViaAI         int `json:"via_ai"`
 	TokenEstimate int `json:"token_estimate"`
+	// NeedsPerson is the texts that lack a translation and that a run leaves
+	// to a person, over all locales. They are not in Pending.
+	NeedsPerson int `json:"needs_person,omitempty"`
 }
 
 // estimateNote is the estimation-method disclosure carried in the estimate. It
@@ -87,14 +90,16 @@ const estimateNote = "Source readiness is evaluated against defaults.translate_a
 // whatever the stream's size.
 //
 // It counts the texts a run hands out: none of a source-only collection
-// (store.SourceOnlyItems), and none without an item.
+// (store.SourceOnlyItems), and none without an item. An item that skip reports
+// for a language is left to a person: its open texts count as NeedsPerson, and
+// as no work of a run.
 //
 // tm may be nil (no content-memory leverage: every pending unit reads as AI
 // work). It never writes to the store and never calls an AI provider. tb is the
 // workspace terms: a match that breaks one of its rules is priced as AI work,
 // as the run drafts it. tb may be nil. binding is where the wording rules that
 // hold a source are read from.
-func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.Store, tb terms.Terminology, binding PointCheckBinding, proj *store.Project, stream string) (ConvergenceEstimate, error) {
+func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.Store, tb terms.Terminology, binding PointCheckBinding, proj *store.Project, stream string, skip ...func(item string, locale model.LocaleID) bool) (ConvergenceEstimate, error) {
 	est := ConvergenceEstimate{Note: estimateNote}
 	if proj == nil {
 		return est, nil
@@ -105,6 +110,10 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 
 	if stream == "" {
 		stream = "main"
+	}
+
+	leftToAPerson := func(item string, locale model.LocaleID) bool {
+		return slices.ContainsFunc(skip, func(s func(string, model.LocaleID) bool) bool { return s(item, locale) })
 	}
 
 	source := proj.DefaultSourceLanguage
@@ -181,7 +190,16 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 				return est, fmt.Errorf("read the texts with open work: %w", err)
 			}
 			for _, loc := range locales {
-				if err := loc.add(ctx, tm, tb, proj, source, ledger, ready); err != nil {
+				work := make([]*venue.StoredBlock, 0, len(ready))
+				for _, sb := range ready {
+					switch {
+					case !leftToAPerson(sb.ItemName, loc.target):
+						work = append(work, sb)
+					case ledger.needsDraft(sb, loc.target):
+						est.Totals.NeedsPerson++
+					}
+				}
+				if err := loc.add(ctx, tm, tb, proj, source, ledger, work); err != nil {
 					return est, err
 				}
 			}
@@ -200,6 +218,17 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		est.Totals.TokenEstimate += work.TokenEstimate
 	}
 	return est, nil
+}
+
+// WithoutAI returns the estimate of a run that calls no AI: the same pending
+// work, with no unit left for AI.
+func (e ConvergenceEstimate) WithoutAI() ConvergenceEstimate {
+	e.Locales = slices.Clone(e.Locales)
+	for i := range e.Locales {
+		e.Locales[i].ViaAI, e.Locales[i].TokenEstimate = 0, 0
+	}
+	e.Totals.ViaAI, e.Totals.TokenEstimate = 0, 0
+	return e
 }
 
 // estimateLocale accumulates one target locale's work across the batches of

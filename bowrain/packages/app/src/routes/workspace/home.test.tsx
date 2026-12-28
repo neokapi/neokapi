@@ -404,7 +404,11 @@ describe("the drafting of a project", () => {
   };
 
   it("says what a run costs before somebody starts it", async () => {
-    const { asked } = open("/acme?project=p1", { may: ["view_content", "translate"], estimate });
+    const { asked } = open("/acme?project=p1", {
+      role: "admin",
+      may: ["view_content", "translate"],
+      estimate,
+    });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText("Texts to draft");
@@ -412,7 +416,7 @@ describe("the drafting of a project", () => {
       "Texts to draft28",
       "From content memory8",
       "With AIAbout 5,000 credits20",
-      "Your creditsEnough for 5 texts Buy credits1,200",
+      "Your creditsEnough for 5 texts AI settings1,200",
       "Source texts not ready yetCorrect or approve it in kapi, then push.2",
     ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Run now" }));
@@ -420,15 +424,51 @@ describe("the drafting of a project", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it.each([0, -5000])("says that the credits are used up at a balance of %i", async (balance) => {
-    const credits = { ...estimate.credits, balance, covers_ai_units: 0 };
+  it.each([
+    [0, "owner", "None left, 5,000 credits missing AI settings"],
+    [-5000, "admin", "None left, 10,000 credits missing AI settings"],
+    [-5000, "member", "None left, 10,000 credits missing "],
+  ])(
+    "shows how many credits are missing at a balance of %i to the %s",
+    async (balance, role, text) => {
+      const credits = { ...estimate.credits, balance, covers_ai_units: 0 };
+      open("/acme?project=p1", {
+        role,
+        may: ["view_content", "translate"],
+        estimate: { ...estimate, credits },
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+      const line = (await screen.findByText("Your credits")).closest("div");
+      expect(line?.textContent).toBe(`Your credits${text}0`);
+    },
+  );
+
+  it("says that a run on the workspace's own AI uses no credits", async () => {
     open("/acme?project=p1", {
       may: ["view_content", "translate"],
-      estimate: { ...estimate, credits },
+      estimate: { ...estimate, credits: undefined, own_ai: true },
     });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
-    const line = (await screen.findByText("Your credits")).closest("div");
-    expect(line).toHaveTextContent(/^Your creditsNo AI credits left Buy credits0$/);
+    const line = (await screen.findByText("With AI")).closest("div");
+    expect(line?.textContent).toBe("With AIRuns on your workspace's own AI, no credits used20");
+    expect(screen.queryByText("Your credits")).toBeNull();
+  });
+
+  it("shows the texts that a run leaves to a person", async () => {
+    open("/acme?project=p1", {
+      may: ["view_content", "translate"],
+      estimate: {
+        source: { total: 30, ready: 30, held: 0 },
+        totals: { pending: 0, via_memory: 0, via_ai: 0, token_estimate: 0, needs_person: 3 },
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    const line = (await screen.findByText("Left for a person")).closest("div");
+    expect(line?.textContent).toBe(
+      "Left for a personAI could not draft these. Translate them yourself, or change the original.3",
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Run now" })).toBeDisabled();
   });
 
   it("shows no balance for a workspace without a credit limit", async () => {
