@@ -1009,17 +1009,6 @@ export interface NotificationInfo {
   created_at: string;
 }
 
-/** AI translate file request */
-export interface AITranslateFileRequest {
-  project_id: string;
-  item_name: string;
-  target_locale: string;
-  provider: string;
-  api_key: string;
-  model: string;
-  provider_config_id?: string;
-}
-
 /** Translation stats */
 export interface TranslationStats {
   /** The document's translatable texts. */

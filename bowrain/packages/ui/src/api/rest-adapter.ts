@@ -72,7 +72,6 @@ import type {
   ConfigResponse,
   PublicPlatformConfig,
   BlockInfo,
-  AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
   FileTranslation,
@@ -1664,17 +1663,6 @@ export class RestApiAdapter implements ApiAdapter {
         method: "POST",
         body: JSON.stringify({ item: fileName, target_locale: targetLocale }),
       },
-    );
-  }
-
-  async aiTranslateFile(
-    workspaceSlug: string,
-    req: AITranslateFileRequest,
-    stream?: string,
-  ): Promise<TranslationStats> {
-    return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, req.project_id)}/actions/${this.ref(stream)}/ai-translate`,
-      { method: "POST", body: JSON.stringify({ ...req, item: req.item_name }) },
     );
   }
 
