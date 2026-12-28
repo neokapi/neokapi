@@ -55,7 +55,7 @@ in env.
 | bowrain desktop framed videos (`/video/bowrain-desktop/bowrain-desktop-*`) | no page | harness demos `bowrain-desktop-{dashboard,automations}` | `bowrain/web/docs/static/video/bowrain-desktop/` |
 | bowrain walkthrough scenes (`bowrain/web/docs/scenes/<id>/0N-*.webm`) | bowrain walkthroughs | committed recordings; no recorder is checked in, so a change means re-recording by hand and committing the file | `bowrain/web/docs/scenes/<id>/` |
 | bowrain web screenshots (`/img/web-app/{light,dark}/*.png`) | `getting-started/` and `server/` pages | `make docs-screenshots` (`harness/scripts/shoot-docs-screens.ts bowrain`, from the seeded stack) | `bowrain/web/docs/static/img/web-app/` |
-| Kapi Desktop screenshots (`/img/desktop/{light,dark}/*.png`) | `kapi/desktop/` pages | `make docs-screenshots` (`harness/scripts/shoot-docs-screens.ts desktop`, from the Kapi Storybook build) | `web/static/img/desktop/` |
+| Kapi Desktop screenshots (`/img/desktop/{light,dark}/*.png`) | `kapi/desktop/` pages | `make docs-screenshots` (`harness/scripts/shoot-docs-screens.ts desktop`, from the Kapi Storybook build), and [the `app` mode](#1b-kapi-desktop-screenshots-from-the-app) for the pictures of the whole app | `web/static/img/desktop/` |
 | bowrain desktop screenshots (`/img/bowrain/{light,dark}/*.png`) | no page | same: no producer is checked in | `bowrain/web/docs/static/img/bowrain/` |
 
 ## 1. kapi docs
@@ -97,6 +97,35 @@ two dispatches rebuild the pages that point at it.
 
 The harness publish stage writes `<publishAs>-{light,dark}.webm` + `.jpg`
 posters straight into `web/static/video/kapi/`.
+
+### 1b. Kapi Desktop screenshots from the app
+
+The pictures of a project's Home, Languages, Assistants and the atlas show the
+whole app with its samples. `shoot-docs-screens.ts app` takes them from the
+running app. Set up the sandbox of the
+[desktop recipe](../../.claude/skills/verify/desktop.md), with these additions:
+
+- Write a `.gitconfig` with a made-up `user.name` into the sandbox's `home`
+  before the import, because the app shows the name of the person who works in it.
+- Build the bridge with the version of the coming release:
+  `-ldflags "-X github.com/neokapi/neokapi/core/version.Version=v<version>"`. A
+  build without a release version offers no **Update** on the Assistants page.
+- Open two projects: compass, and the sample of the app with
+  `{"method":"CreateSampleProject","args":["kapimart"]}` on the bridge.
+- In compass, run `kapi connect claude` with an older release, which leaves files
+  to update, and `kapi connect cursor` with the current build. In KapiMart, run
+  `kapi connect claude` with the current build.
+
+Then take the pictures:
+
+```bash
+cd harness
+vpx tsx scripts/shoot-docs-screens.ts app ../web/static/img/desktop
+```
+
+Look at each picture before you publish it. When a picture changes, give it a
+new name in the script and in the pages, so no cache returns the older one. Keep
+the older file on the CDN, because published pages of an earlier release show it.
 
 ## 2. bowrain docs (needs a running stack)
 
