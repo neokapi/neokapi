@@ -138,9 +138,10 @@ it beside the new original.
 **Approve all that pass** leaves these texts out. If you change the original back before
 the run, the approval applies again.
 
-If a [ship gate](/kapi/recipes/ship-gates-and-ci) withholds the language, the file keeps
-the old translation until the gate passes, and kapi rejects an approval of it. `kapi merge`
-writes the new translation to the file, so that you can review it.
+By default, the run writes the new translation to the file, and you review it there. With
+[`materialize: on-converge`](#materialize), the file of a blocked language keeps the old
+translation, and kapi rejects an approval of it. `kapi merge` writes the new translation to
+the file, so that you can review it.
 
 A translation that somebody made or edited outside kapi has no such record. kapi pairs
 the file with its original by key or by place, and lists a file that it cannot pair.
@@ -164,23 +165,37 @@ which brings the records too. For a runner, see
 
 ## When translated files are written {#materialize}
 
-By default, `kapi merge` or `kapi up --materialize` writes the files. With this setting,
-`kapi up` writes the files of a language when it meets its gate:
+By default, `kapi up` writes each translation to its file as soon as it is made. A
+[ship gate](/kapi/recipes/ship-gates-and-ci) does not stop that: a language can be
+`blocked: review` and have all its new translations in its files.
+
+With this setting, `kapi up` writes the files of a language only when nothing blocks it:
 
 ```yaml title="kapi.yaml"
 defaults:
   materialize: on-converge
 ```
 
-Until then, kapi keeps the drafts [outside your files](/kapi/project-store). If a file of
-that language appears in another way, such as a checkout, kapi uses the file.
-`kapi status` lists wording that a person wrote and the file does not have, and
-`kapi merge` adds it.
+`kapi up --materialize` does the same for one run.
 
-When the file of a language exists and the language does not meet its gate, a new
-translation is ready but not in the file. `kapi up --plan` shows how many there are.
-**Review** and `kapi status --review` do not list them yet. To review them, run
-`kapi merge`: it writes them to the file before an approval.
+| `kapi up` in a language that is | By default | With `on-converge` |
+| --- | --- | --- |
+| `translated`, `approved` or `not gated` | Writes the files | Writes the files |
+| `blocked` | Writes the files | Leaves the files as they are, and creates none |
+
+`kapi merge` writes the translations of every language to the files, also of one that is
+blocked.
+
+With `on-converge`, kapi keeps the drafts of a blocked language
+[outside your files](/kapi/project-store). If a file of that language appears in another
+way, such as a checkout, kapi uses the file. `kapi status` lists wording that a person
+wrote and the file does not have, and `kapi merge` adds it.
+
+When a blocked language has a file, its new translations are ready but not in that file.
+`kapi up --plan` shows how many there are. **Review** and `kapi status --review` do not list
+them yet. To review them, run `kapi merge`: it writes them to the file before an approval.
+
+### Your edits {#materialize-your-edits}
 
 `kapi up` and `kapi merge` leave a translation in the file as it is when you, a colleague
 or an agent edited or approved it for the present original. `kapi merge` shows how many
