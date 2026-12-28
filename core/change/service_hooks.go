@@ -78,6 +78,11 @@ type DocumentStates interface {
 	// not stale, whatever it was made from. A read asks only about an edition
 	// made from an authoritative edition that has moved.
 	Approves(b *model.Block, k model.EditionKey) bool
+	// Outdated reports whether edition k of b, as it reads, was made or
+	// decided on for an authoritative edition that has changed since. replaced
+	// says that a newer edition, made for the authoritative one as it reads,
+	// waits outside the document. Only an approval asks.
+	Outdated(b *model.Block, k model.EditionKey) (outdated, replaced bool)
 }
 
 // EditionState is where a derived edition stands.

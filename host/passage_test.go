@@ -237,7 +237,7 @@ func TestPassageOfAnApprovedTranslation(t *testing.T) {
 	}
 	decide := func(outcome change.Outcome) {
 		t.Helper()
-		send(change.Op{Kind: change.KindDecide, At: at.Ref, IfMatch: text("fr").Rev, Body: &change.Decide{Outcome: outcome}})
+		send(change.Op{Kind: change.KindDecide, At: at.Ref, IfMatch: text("fr").Rev, Basis: text("").Rev, Body: &change.Decide{Outcome: outcome}})
 	}
 	en := change.Ref{Doc: "en/app.json", Block: "bye"}
 

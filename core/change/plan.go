@@ -41,6 +41,9 @@ type docPlan struct {
 	// results is the change set's result list, shared with the service.
 	results []OpResult
 	want    Want
+	// states says where the document's derived editions stand, for an approval
+	// among the operations. Nil without one, or without a host that knows.
+	states DocumentStates
 
 	// passes counts the passes a home has made over the document, so the
 	// service can tell when Settle applied the change again.
@@ -273,6 +276,9 @@ func (p *docPlan) Edit(b *model.Block) ([]model.EditionKey, error) {
 			p.refused = true
 		}
 	}
+	for _, i := range decides {
+		p.approvesOutdated(b, i)
+	}
 	if p.refusedAny(ops) {
 		p.hold(b, ops)
 		return nil, nil
@@ -345,6 +351,33 @@ func (p *docPlan) Edit(b *model.Block) ([]model.EditionKey, error) {
 		p.results[i].After = rev
 	}
 	return changed, nil
+}
+
+// approvesOutdated refuses operation i when it approves an edition of b that
+// was made for an earlier authoritative edition (DocumentStates.Outdated), as
+// the content operations before it leave the block. Such an edition can still
+// be right, after a corrected typo for example, and only somebody who reads
+// both texts can tell. So the approval applies when its basis is the
+// authoritative edition as it reads. An edition with a newer one waiting
+// outside the document is refused in any case.
+func (p *docPlan) approvesOutdated(b *model.Block, i int) {
+	op := p.set.Ops[i]
+	auth := b.EditionKeyOf(b.Authoritative(model.AuthorityPolicy{}))
+	if p.states == nil || op.Body.(*Decide).Outcome != OutcomeEstablish || b.EditionKeyOf(op.At.Edition) == auth {
+		return
+	}
+	outdated, replaced := p.states.Outdated(b, op.At.Edition)
+	if !outdated || !replaced && holdsBasis(b, auth, p.info.SourceLocale, op.Basis) {
+		return
+	}
+	rev, label := model.EditionRevision(b, auth), editionLabel(b, op.At.Edition)
+	msg := fmt.Sprintf("edition %s of block %s was made for an earlier text. To approve it, read it beside the current text and give the revision of that text as basis: %s", label, BlockKey(b), rev)
+	if replaced {
+		msg = fmt.Sprintf("edition %s of block %s was made for an earlier text, and a newer one is ready that the file does not have yet. Write the newer one with `kapi merge`, then review it", label, BlockKey(b))
+	}
+	p.refuse(i, &Error{Code: CodeStale, Field: "basis", Message: msg})
+	ed, _ := b.Edition(auth)
+	p.results[i].Current = currentOf(rev, ed.Runs)
 }
 
 var _ EditionRefuser = (*docPlan)(nil)

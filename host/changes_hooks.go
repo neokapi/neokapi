@@ -217,6 +217,10 @@ type documentStates struct {
 	// decided names the blocks the ledger holds entries for, by the content
 	// of the two halves each entry names, once a block needed it.
 	decided map[decidedPair][]string
+
+	// reviewed is the document with its records, by edition, once an approval
+	// needed it.
+	reviewed map[string]*reviewedDocument
 }
 
 // decidedPair is a source text and a translation of it into one language, by
@@ -278,6 +282,39 @@ func (d *documentStates) Approves(b *model.Block, k model.EditionKey) bool {
 		}
 	}
 	return false
+}
+
+// Outdated grades the translation as `kapi status` does (reviewedDocument), so
+// an approval is refused for the texts that status counts as outdated. A newer
+// translation waits when a run made one that the file does not have
+// (App.newerDraft).
+func (d *documentStates) Outdated(b *model.Block, k model.EditionKey) (outdated, replaced bool) {
+	if k.Canonical() != model.Variant(k.Locale).Canonical() || d.h.open(d.ctx) == nil {
+		return false, false
+	}
+	if doc := d.reviewedIn(k); doc == nil || !doc.outdated(b) {
+		return false, false
+	}
+	return true, d.h.app.newerDraft(d.ctx, d.h.root, d.doc.Doc, b, k.Locale)
+}
+
+// reviewedIn is the document with its records in edition k, or nil for a
+// document that cannot be read.
+func (d *documentStates) reviewedIn(k model.EditionKey) *reviewedDocument {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	edition := editionText(k)
+	doc, ok := d.reviewed[edition]
+	if !ok {
+		if blocks, read := d.h.app.translatedBlocks(d.ctx, d.h.root, d.doc.Doc, k); read {
+			doc, _ = d.h.app.reviewedDocumentAt(d.ctx, d.h.root, d.h.ledger, d.h.docKey(d.doc), d.doc.Doc, blocks, string(k.Locale))
+		}
+		if d.reviewed == nil {
+			d.reviewed = map[string]*reviewedDocument{}
+		}
+		d.reviewed[edition] = doc
+	}
+	return doc
 }
 
 // decidedAs lists the names under which the ledger holds an entry about the

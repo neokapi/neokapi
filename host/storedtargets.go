@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/model"
@@ -57,6 +59,38 @@ func (a *App) storedTargetStore(ctx context.Context, root string) blockstore.Sto
 	// handle would hold the write permit for its whole life, parking any
 	// converge run writing beside it.
 	return db.BlocksAutocommit()
+}
+
+// newerDraft reports whether a run made a translation of b into locale for the
+// source as it reads, and b has another one. That is so for a language that a
+// ship gate withholds: its new drafts are in the project's store until the
+// gate passes or `kapi merge` writes them. rel is the document's path in the
+// project.
+func (a *App) newerDraft(ctx context.Context, root, rel string, b *model.Block, locale model.LocaleID) bool {
+	kind, key, ok := storedTargetKey(VerifyUnit{ProjectRoot: root, SourcePath: filepath.Join(root, filepath.FromSlash(rel)), Locale: string(locale)}, b)
+	if !ok {
+		return false
+	}
+	store := a.storedTargetStore(ctx, root)
+	if store == nil {
+		return false
+	}
+	sess, err := store.Begin(ctx)
+	if err != nil {
+		return false
+	}
+	defer sess.Close()
+	o, err := sess.GetOverlay(kind, key)
+	if err != nil {
+		return false
+	}
+	var stored blockstore.TargetOverlay
+	if json.Unmarshal(o.Payload, &stored) != nil {
+		return false
+	}
+	draft, current := stored.For(b, locale)
+	text := draft.TargetText()
+	return current && strings.TrimSpace(text) != "" && text != b.TargetText(locale)
 }
 
 // unstampedDrafts counts, per target locale, the blocks of the project's

@@ -95,6 +95,7 @@ func (sc *streamChange) toolService() *change.Service {
 	return changes.NewService(sc.home, sc.s.FormatRegistry,
 		change.WithPolicy(sc.policy),
 		change.WithAssets(sc.decide),
+		change.WithEditionStates(streamStates{d: sc.decide}),
 		change.WithRecorder(sc.recorder()),
 	)
 }

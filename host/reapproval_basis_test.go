@@ -38,18 +38,24 @@ type reapprovalFixture struct {
 
 func newReapprovalFixture(t *testing.T, stamp string) *reapprovalFixture {
 	t.Helper()
+	f := newFileFixture(t)
+	// The loop translated greeting into fr under stamp: its record is the
+	// flow's write in the block history.
+	recordFlowWrite(t, f.app, f.recipe, "locales/en/app.json", "fr",
+		model.Origin{Kind: model.OriginAI, ContextFingerprint: stamp})
+	return f
+}
+
+// newFileFixture is newReapprovalFixture with a French file that kapi has no
+// record of.
+func newFileFixture(t *testing.T) *reapprovalFixture {
+	t.Helper()
 	devenvtest.DataRoot(t)
 	root := writeStalenessProject(t)
 	a := &App{}
 	a.InitRegistries()
-	ctx := context.Background()
 
-	scope := a.DocumentScope(ctx, root, filepath.Join(root, "locales", "en", "app.json"))
-	// The loop translated greeting into fr under stamp: its record is the
-	// flow's write in the block history.
-	recordFlowWrite(t, a, filepath.Join(root, "kapi.yaml"), "locales/en/app.json", "fr",
-		model.Origin{Kind: model.OriginAI, ContextFingerprint: stamp})
-
+	scope := a.DocumentScope(context.Background(), root, filepath.Join(root, "locales", "en", "app.json"))
 	return &reapprovalFixture{
 		app: a, root: root, recipe: filepath.Join(root, "kapi.yaml"), scope: scope,
 		key: state.Key{Scope: scope, Unit: "greeting", Variant: model.Variant("fr")},

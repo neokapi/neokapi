@@ -1032,6 +1032,10 @@ func (s *approvedStates) Approves(_ *model.Block, k model.EditionKey) bool {
 	return s.approved
 }
 
+func (s *approvedStates) Outdated(*model.Block, model.EditionKey) (outdated, replaced bool) {
+	return false, false
+}
+
 // A read lists every plural and select with the path that reaches it and the
 // text of each branch: one inside a branch after the one that holds it, so an
 // operation can name any branch from what a read shows.
@@ -1079,6 +1083,10 @@ func (f editionStates) EditionState(b *model.Block, k model.EditionKey) (change.
 }
 
 func (editionStates) Approves(*model.Block, model.EditionKey) bool { return false }
+
+func (editionStates) Outdated(*model.Block, model.EditionKey) (outdated, replaced bool) {
+	return false, false
+}
 
 // TestService_ReadAsksForEditionStatesOncePerDocument pins that a read asks
 // the host where a document's editions stand once for the document, a page
