@@ -13,6 +13,7 @@ import {
   operationLabel,
   ModelUsageTable,
   editorSeatsKey,
+  formatCredits,
   parseAppError,
   useSeatPrice,
   type BillingActions,
@@ -37,17 +38,11 @@ const LEDGER_PAGE_SIZE = 25;
 const SETTLE_INTERVAL_MS = 1500;
 const SETTLE_ATTEMPTS = 12;
 
-function formatTokens(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(0)}K`;
-  return String(value);
-}
-
 function UsageBreakdownRow({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex items-center justify-between border-b border-border/50 py-1.5 last:border-b-0">
       <span className="text-sm text-muted-foreground">{label}</span>
-      <span className="font-mono text-sm text-foreground">{formatTokens(value)}</span>
+      <span className="font-mono text-sm text-foreground">{formatCredits(value)}</span>
     </div>
   );
 }
@@ -339,7 +334,7 @@ export function SettingsBillingRoute() {
                 <div className="mt-1 flex items-center justify-between border-t border-border pt-2 font-medium">
                   <span className="text-sm text-foreground">{t("Total")}</span>
                   <span className="font-mono text-sm text-foreground">
-                    {formatTokens(usageTotal)}
+                    {formatCredits(usageTotal)}
                   </span>
                 </div>
               </CardContent>

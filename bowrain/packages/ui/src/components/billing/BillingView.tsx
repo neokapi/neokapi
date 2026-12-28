@@ -34,7 +34,14 @@ import type { BillingOverview, BillingPlan, BillingPlansResponse } from "../../t
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { ApiError } from "../../errors/ApiError";
 import { EditorList } from "./EditorList";
-import { formatCredits, formatDay, formatMoney, isUnlimited, monthText } from "./format";
+import {
+  formatCount,
+  formatCredits,
+  formatDay,
+  formatMoney,
+  isUnlimited,
+  monthText,
+} from "./format";
 import { InvoiceTable } from "./InvoiceTable";
 import { PaymentPanel, type PaymentFormProps } from "./PaymentPanel";
 import { PlanChange, type SeatPlan } from "./PlanChange";
@@ -398,6 +405,11 @@ export function BillingView({
                   help={t("Without a payment the workspace then moves to Free.")}
                 >
                   {formatDay(overview.subscription.trialEndsAt)}
+                </Fact>
+              )}
+              {overview.subscription.plan === "free" && plans?.free_project_limit !== undefined && (
+                <Fact label={t("Projects")}>
+                  {t("Up to {count}", { count: formatCount(plans.free_project_limit) })}
                 </Fact>
               )}
               {sub ? (

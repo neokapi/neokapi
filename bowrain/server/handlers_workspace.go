@@ -676,8 +676,8 @@ func (e *projectLimitError) Error() string {
 //
 // What survives is an abuse guard on Free, which is a different argument: a
 // workspace with no payment instrument can be created by script, and each one
-// holds storage. It is deliberately not a plan limit and appears on no
-// pricing surface. See billing.ProjectAbuseCap.
+// holds storage. It is deliberately not a plan limit. See
+// billing.FreeProjectAbuseCap.
 func (s *Server) projectLimit(ctx context.Context, workspaceID, plan string) error {
 	limit := billing.ProjectAbuseCap(billing.Plan(plan))
 	if limit <= 0 {

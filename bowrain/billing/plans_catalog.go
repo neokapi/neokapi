@@ -37,6 +37,7 @@ type PlanCatalog struct {
 	TrialPlan         Plan          `json:"trialPlan"`
 	TrialDays         int           `json:"trialDays"`
 	TrialGrantCredits int64         `json:"trialGrantCredits"`
+	FreeProjects      int           `json:"freeProjects"` // how many projects a workspace on Free can have
 	CreditPack        CatalogPack   `json:"creditPack"`
 	Plans             []CatalogPlan `json:"plans"`
 }
@@ -83,6 +84,7 @@ func BuildPlanCatalog() PlanCatalog {
 		TrialPlan:         DefaultTrialPlan,
 		TrialDays:         DefaultTrialDays,
 		TrialGrantCredits: FreeTrialGrantCredits,
+		FreeProjects:      FreeProjectAbuseCap,
 		CreditPack:        CatalogPack{Credits: CreditPackCredits, PriceCents: CreditPackPriceCents},
 		Plans:             plans,
 	}

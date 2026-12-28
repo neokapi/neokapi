@@ -3,6 +3,7 @@
   "trialPlan": "team",
   "trialDays": 14,
   "trialGrantCredits": 200000,
+  "freeProjects": 3,
   "creditPack": {
     "credits": 500000,
     "priceCents": 500

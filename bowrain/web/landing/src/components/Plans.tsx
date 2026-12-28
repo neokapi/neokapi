@@ -57,6 +57,7 @@ const MARKETING: Record<PlanId, Marketing> = {
         credits: formatCredits(plansCatalog.trialGrantCredits),
       }),
       t("{markets} markets, {brands} brand", { markets: f.maxMarkets, brands: f.maxBrands }),
+      t("{projects} projects", { projects: plansCatalog.freeProjects }),
       t("One editor, the owner. All other members are free"),
       t("Unlimited checks"),
       t("All formats and workflow tools"),

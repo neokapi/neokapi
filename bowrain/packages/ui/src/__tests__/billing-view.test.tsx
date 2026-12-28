@@ -92,6 +92,20 @@ describe("the plan of a workspace", () => {
     expect(screen.getByText("4242")).toBeInTheDocument();
   });
 
+  it("shows how many projects a workspace on Free can have", () => {
+    show();
+    expect(screen.getByText("Projects").nextElementSibling).toHaveTextContent("Up to 3");
+  });
+
+  it.each([
+    ["on Team, which has no limit", paying(paid()), plans],
+    ["when the server sends none", {}, { ...plans, free_project_limit: undefined }],
+  ])("shows no number of projects %s", (_, props, sent) => {
+    show({ ...props, plans: sent });
+    expect(screen.getByText("Your plan")).toBeInTheDocument();
+    expect(screen.queryByText("Projects")).toBeNull();
+  });
+
   it("shows a plan of a name that is not sold any more", () => {
     const old = overview("team");
     show({ overview: { ...old, subscription: { ...old.subscription, plan: "pro" as "team" } } });

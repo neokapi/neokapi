@@ -78,15 +78,17 @@ const (
 //
 // This is an abuse guard, not a meter, and the difference is the reason it
 // lives here rather than in PlanLimits. A meter is something a customer buys
-// more of; nothing about a paid plan says "more projects", and no pricing
-// surface mentions a project count. What this stops is scripted workspace
-// creation burning storage behind an account with no payment instrument — which
-// is also why it applies only to Free. A card is its own abuse control.
+// more of. What this stops is scripted workspace creation burning storage behind
+// an account with no payment instrument, which is also why it applies only to
+// Free. A card is its own abuse control.
 //
-// Keep it out of PlanLimits, PlanInfo and CatalogPlan. The moment a project
-// count appears beside markets and brands, customers start contorting their
-// project structure to fit the bill, which is exactly what dropping the old
-// max-projects meter was for.
+// The people on Free need the number before they reach it, so the pricing pages,
+// the Billing page and the documentation have it as a fact about Free. They read
+// it from PlanCatalog and from the answer of HandleListPlans, beside the plans.
+//
+// Keep it out of PlanLimits, PlanInfo and CatalogPlan. With a project count for
+// each plan, customers start contorting their project structure to fit the bill,
+// which is exactly what dropping the old max-projects meter was for.
 const FreeProjectAbuseCap = 3
 
 // ProjectAbuseCap returns the project ceiling for a plan, or -1 for no ceiling.
