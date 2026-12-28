@@ -516,7 +516,18 @@ presets. The gate merges the two. A `kapi.yaml` rule replaces the stored rule fo
 the same term. The drafting step receives the project manifest's list, so the gate
 checks the draft against the same rules that the model received.
 
-Every surface that checks terminology uses the merged set:
+A translation is also checked for the words to avoid in its own language. The
+word-rule gate reads the forbidden, retired and competitor terms of the store at
+the same location, with the same matching and the same severity as on a source
+([Locating declared terms](#locating-declared-terms-one-pass-two-sources)). A
+word to avoid in the source is reported on the source only. The finding on a
+translation includes the language and has no position, because the position of a
+finding is over the source. A rendering inside a word to avoid is not marked as
+a use of the term: if *panier d'achat* is a word to avoid, its *panier* is no use
+of *panier*. The word to avoid is the one finding, and the check for the required
+rendering reports nothing more.
+
+Every surface that checks terminology uses the merged set and the words to avoid:
 
 - the ship gate;
 - the loop checks behind `kapi status` and `kapi up`;

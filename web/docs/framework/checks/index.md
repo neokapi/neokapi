@@ -489,8 +489,11 @@ against its source):
   the translation.
 - **Do-not-translate**: terms that must survive verbatim into the target.
 - **Target terms**: the `terms.target` analyzer checks a translation against the
-  renderings the project [terms store](/framework/terminology) requires, through
-  the `term-check` tool.
+  project [terms store](/framework/terminology). It reports a required rendering
+  that is missing (`terms.terminology`, through the `term-check` tool), and a
+  word that the terms say to avoid in the language of the translation
+  (`terms.vocabulary`). A word to avoid in the source is a finding on the source
+  only.
 - **Link targets**: the `links.target` analyzer compares where the links and
   pictures of a translation lead with the ones of the source. A translation of
   one page that was used again on another page with the same words can still lead

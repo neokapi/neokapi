@@ -305,12 +305,27 @@ func TermCheckRunMissed(cfg *TermCheckConfig, sourceRuns, targetRuns []model.Run
 // rendering, tell a missing one, and open the concept. It returns nil when the
 // source uses no demanded term.
 func TermCheckOverlays(cfg *TermCheckConfig, sourceRuns, targetRuns []model.Run) []model.Overlay {
+	return TermCheckOverlaysBeside(cfg, sourceRuns, targetRuns, nil)
+}
+
+// TermCheckOverlaysBeside is TermCheckOverlays for a translation that contains
+// words to avoid, which AvoidedWords found. The longest recorded term applies,
+// as in every lookup of terms: a rendering inside a word to avoid ("panier" in
+// "panier d'achat") is no use of the rendering and gets no span. A term the
+// translation renders in no other place is not satisfied, and its spans have the
+// prop "avoided". The finding there is the one on the word to avoid, so the
+// term is no second finding.
+func TermCheckOverlaysBeside(cfg *TermCheckConfig, sourceRuns, targetRuns []model.Run, avoided []check.Finding) []model.Overlay {
 	type ruleSpans struct {
 		rule        profile.TermRule
 		src, tgt    []model.Anchor
 		seen        map[string]bool
 		missing     []string
 		unsatisfied bool
+		avoided     bool
+	}
+	inAvoided := func(a model.Anchor) bool {
+		return slices.ContainsFunc(avoided, func(f check.Finding) bool { return anchorCovers(f.Position, a) })
 	}
 	byRule := map[int]*ruleSpans{}
 	var order []int
@@ -332,11 +347,19 @@ func TermCheckOverlays(cfg *TermCheckConfig, sourceRuns, targetRuns []model.Run)
 			for _, h := range use.Source {
 				add(rs, &rs.src, r.source.Anchor(h[0], h[1]))
 			}
+			covered := 0
 			for _, h := range use.Target {
-				add(rs, &rs.tgt, r.target.Anchor(h[0], h[1]))
+				a := r.target.Anchor(h[0], h[1])
+				if inAvoided(a) {
+					covered++
+					continue
+				}
+				add(rs, &rs.tgt, a)
 			}
-			if !use.Satisfied {
-				rs.unsatisfied = true
+			onlyAvoided := covered > 0 && covered == len(use.Target)
+			rs.avoided = rs.avoided || onlyAvoided
+			rs.unsatisfied = rs.unsatisfied || !use.Satisfied
+			if !use.Satisfied || onlyAvoided {
 				if r.form != "" && !slices.Contains(rs.missing, r.form) {
 					rs.missing = append(rs.missing, r.form)
 				}
@@ -353,7 +376,10 @@ func TermCheckOverlays(cfg *TermCheckConfig, sourceRuns, targetRuns []model.Run)
 		rs := byRule[idx]
 		id := fmt.Sprintf("term-check:%d", idx)
 		ann := termAnnotation(rs.rule, cfg.TargetLocale)
-		props := map[string]string{"satisfied": strconv.FormatBool(!rs.unsatisfied), "term": rs.rule.Term}
+		props := map[string]string{"satisfied": strconv.FormatBool(!rs.unsatisfied && !rs.avoided), "term": rs.rule.Term}
+		if rs.avoided && !rs.unsatisfied {
+			props["avoided"] = "true"
+		}
 		if len(rs.missing) > 0 {
 			props["missing_forms"] = strings.Join(rs.missing, ",")
 		}
@@ -381,6 +407,16 @@ func TermCheckOverlays(cfg *TermCheckConfig, sourceRuns, targetRuns []model.Run)
 		out = append(out, tgt)
 	}
 	return out
+}
+
+// anchorCovers reports whether outer, a range over the same runs as inner,
+// covers all of it.
+func anchorCovers(outer, inner model.Anchor) bool {
+	if outer.Kind != model.AnchorRange || inner.Kind != model.AnchorRange || outer.IsEmpty() || !slices.Equal(outer.Path, inner.Path) {
+		return false
+	}
+	before := func(a, b model.RunPos) bool { return a.Run < b.Run || a.Run == b.Run && a.Offset <= b.Offset }
+	return before(outer.Start, inner.Start) && before(inner.End, outer.End)
 }
 
 // termAnnotation is a rule as a term annotation: the source term, its concept,

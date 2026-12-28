@@ -24,9 +24,10 @@ type CheckExclusions struct {
 	Failing map[[3]string]bool
 	// ByLocale counts the failing units per locale.
 	ByLocale map[string]int
-	// TermsGoverned records, per unit, whether terms govern it: whether any
-	// concept bound at the unit's point answers for its locale
-	// (terms.RulesFromConcepts). Keys are TermsKey(sourcePath, locale). A unit
+	// TermsGoverned records, per unit, whether terms govern it: whether a
+	// concept bound at the unit's point has a rendering its locale requires
+	// (terms.RulesFromConcepts) or a word to avoid in it
+	// (coretools.AvoidedWords). Keys are TermsKey(sourcePath, locale). A unit
 	// absent from the map was not resolved.
 	TermsGoverned map[[2]string]bool
 }
@@ -117,7 +118,11 @@ func (a *App) loopCheckExclusions(ctx context.Context, cmd Command, proj *projec
 		if gerr != nil {
 			return nil, gerr
 		}
-		excl.TermsGoverned[TermsKey(u.SourcePath, u.Locale)] = len(rules) > 0
+		words, werr := termRules.avoidedFor(ctx, u)
+		if werr != nil {
+			return nil, werr
+		}
+		excl.TermsGoverned[TermsKey(u.SourcePath, u.Locale)] = len(rules) > 0 || words != nil
 
 		blocks, missing, berr := a.bilingualBlocks(ctx, u)
 		if berr != nil {
@@ -176,6 +181,13 @@ func (a *App) loopCheckExclusions(ctx context.Context, cmd Command, proj *projec
 				if b.Properties[coretools.PropTermCheckPassed] == "false" {
 					fails = true
 				}
+			}
+			if !fails {
+				avoided, err := avoidedWordFindings(ctx, words, b, model.LocaleID(u.Locale))
+				if err != nil {
+					return nil, fmt.Errorf("terminology check %s (%s): %w", u.DisplayPath, u.Locale, err)
+				}
+				fails = slices.ContainsFunc(avoided, checkFindingFails)
 			}
 			if fails {
 				key := ExclusionKey(u.SourcePath, blockKey(b), u.Locale)

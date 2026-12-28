@@ -51,9 +51,10 @@ var _ change.CommitCheck = (*commitCheck)(nil)
 // Each edition is checked on its own. The authoritative edition, and any other
 // edition in its language, meets the source analyzers: hygiene, the terms, and
 // the voice's pattern rules and constraints. A translation meets the
-// placeholder check against the block's authoritative edition and the term
-// rules for its language. An edition the change set created has no findings
-// before, and one it removed has none after.
+// placeholder check against the block's authoritative edition and the terms for
+// its language: the renderings they require and the words they avoid. An edition
+// the change set created has no findings before, and one it removed has none
+// after.
 //
 // A call resolves the project, its source language and its governance for
 // itself and writes none of them to the App, so one App checks change sets
@@ -85,11 +86,15 @@ func (c *commitCheck) Check(ctx context.Context, changes []change.EditionChange)
 	sources := sourceChanges(changes)
 	outcomes := make([]change.CheckOutcome, len(changes))
 	for _, p := range passes {
-		// Both sides of a translation are held to the term rules in force
-		// now, which the pass resolves once.
+		// The terms in force now apply to both sides of a translation, and the
+		// pass resolves them once.
 		var rules []profile.TermRule
+		opts := res.opts
 		if p.target {
 			if rules, err = res.vocab.rulesFor(p.file, string(p.locale)); err != nil {
+				return nil, "", err
+			}
+			if opts.terms, err = res.vocab.forFile(ctx, p.file); err != nil {
 				return nil, "", err
 			}
 		}
@@ -98,7 +103,7 @@ func (c *commitCheck) Check(ctx context.Context, changes []change.EditionChange)
 			if len(blocks) == 0 {
 				continue
 			}
-			diags, err := c.run(ctx, res, p, rules, blocks)
+			diags, err := c.run(ctx, res, opts, p, rules, blocks)
 			if err != nil {
 				return nil, "", err
 			}
@@ -413,14 +418,14 @@ func analysisBlock(from *model.Block, key string) *model.Block {
 // findings on when it cannot annotate (runVoiceVocabOnBlock reads it).
 const voiceVocabFindingsProp = "voice-vocab-findings"
 
-// run runs a pass's analyzers over its analysis blocks. rules are the term
-// rules a translation pass holds its editions to.
-func (c *commitCheck) run(ctx context.Context, res *checkResolution, p *commitPass, rules []profile.TermRule, blocks []*model.Block) ([]check.Diagnostic, error) {
+// run runs a pass's analyzers over its analysis blocks. A translation pass
+// checks its editions against rules and the terms in opts.
+func (c *commitCheck) run(ctx context.Context, res *checkResolution, opts checkRunOptions, p *commitPass, rules []profile.TermRule, blocks []*model.Block) ([]check.Diagnostic, error) {
 	a := c.app
 	if !p.target {
 		return a.checkBlocks(ctx, res, p.file, blocks)
 	}
-	return a.collectBilingualDiagnostics(ctx, blocks, p.file, p.locale, nil, rules, res.opts)
+	return a.collectBilingualDiagnostics(ctx, blocks, p.file, p.locale, nil, rules, opts)
 }
 
 // commitFinding is a check diagnostic as the change contract reports it, at

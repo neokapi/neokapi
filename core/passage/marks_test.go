@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/profile"
@@ -77,4 +78,22 @@ func TestTermMarks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A rendering inside a word to avoid is no use of the term. The mark on the term
+// is "missed" and does not fail: the word to avoid is the finding.
+func TestTermMarks_ARenderingInsideAWordToAvoid(t *testing.T) {
+	fr := model.Variant("fr")
+	cfg := &tools.TermCheckConfig{SourceLocale: "en", TargetLocale: "fr", TermRules: []profile.TermRule{{Term: "cart", Replacement: "panier"}}}
+	target := []model.Run{model.TextR("Votre panier d'achat est vide")}
+	avoided := []check.Finding{{Position: model.RangeAnchor(target, 6, 20)}}
+	require.Equal(t, "panier d'achat", avoided[0].Position.TextIn(target))
+
+	got := passage.TermMarks("u-1", fr, true, tools.TermCheckOverlaysBeside(cfg, []model.Run{model.TextR("Your cart is empty")}, target, avoided))
+
+	require.Len(t, got, 1, "the translation has no mark of a used term")
+	assert.True(t, got[0].Ref.Edition.IsZero(), "the mark is on the word of the original")
+	assert.Equal(t, string(passage.TermMissed), got[0].State)
+	assert.Equal(t, "panier", got[0].Suggestion)
+	assert.False(t, got[0].Fails)
 }

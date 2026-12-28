@@ -81,6 +81,10 @@ that already exist, and serves it unchanged to every client.
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
 | Provenance | origin of the current target; the current decision, with identity, time and note; whether that decision was recorded against source wording that has changed since | `core/state` |
 
+The findings on a translation include each word that the terms say to avoid in
+its language, with the rule, severity and message that `kapi check` reports. A
+word to avoid in the original is a finding on the original only.
+
 The findings include a text that nobody translated: a translation that is the
 same as its source, by the rule that `kapi check` applies. An approval of the
 pair resolves the finding, and so does a term that the project keeps

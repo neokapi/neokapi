@@ -1586,12 +1586,17 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 		return nil, fmt.Errorf("placeholder check %s (%s): %w", DisplayName(file), loc, err)
 	}
 
-	// The project's term rules for the target language, the rules the ship
-	// terminology gate holds the same translation to. term-check records its
+	// The terms in force for the target language, as the ship terminology gate
+	// applies them: the renderings the term rules require, and the words the
+	// terms store says to avoid in that language. term-check records its
 	// violations as block properties rather than findings, so termCheckFindings
-	// maps them here. A violation of a rule fails the check as it fails the
-	// gate, and a violation of an advisory rule reports.
-	if len(termRules) > 0 {
+	// maps them here. A rule fails the check as it fails the gate, and an
+	// advisory rule reports.
+	words, err := coretools.NewAvoidedWords(ctx, opts.terms, model.LocaleID(opts.source(a)), loc)
+	if err != nil {
+		return nil, fmt.Errorf("terminology check %s (%s): %w", DisplayName(file), loc, err)
+	}
+	if len(termRules) > 0 || words != nil {
 		start = time.Now()
 		before := len(diags)
 		cfg := &coretools.TermCheckConfig{TermRules: termRules, SourceLocale: model.LocaleID(opts.source(a)), TargetLocale: loc}
@@ -1600,18 +1605,16 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 			if err := RunCheckTool(ctx, tc, b); err != nil {
 				return nil, fmt.Errorf("terminology check %s (%s): %w", DisplayName(file), loc, err)
 			}
-			for _, f := range termCheckFindings(b) {
+			avoided, err := avoidedWordFindings(ctx, words, b, loc)
+			if err != nil {
+				return nil, fmt.Errorf("terminology check %s (%s): %w", DisplayName(file), loc, err)
+			}
+			for _, f := range slices.Concat(termCheckFindings(b), avoided) {
 				diags = append(diags, check.DiagnosticFrom(f, "terms", check.Location{File: DisplayName(file), Block: blockKey(b)}))
 			}
 		}
 		if err := execution.probed("terms.target", file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
-			canaries, uncheckable := coretools.TermCheckCanaries(cfg)
-			return check.Probe(canaries, uncheckable, func(b *model.Block) ([]check.Finding, error) {
-				if err := RunCheckTool(ctx, tc, b); err != nil {
-					return nil, err
-				}
-				return termCheckFindings(b), nil
-			})
+			return probeTranslationTerms(ctx, tc, cfg, words)
 		}); err != nil {
 			return nil, fmt.Errorf("terminology check %s (%s): %w", DisplayName(file), loc, err)
 		}

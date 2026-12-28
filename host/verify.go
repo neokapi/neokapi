@@ -31,6 +31,7 @@ import (
 	"github.com/neokapi/neokapi/core/tool"
 	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/host/output"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // Gate names for the project gates (`kapi check --ship`).
@@ -1678,7 +1679,11 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 		if err != nil {
 			return gate, governed, err
 		}
-		if len(rules) == 0 {
+		words, err := termRules.avoidedFor(ctx, u)
+		if err != nil {
+			return gate, governed, err
+		}
+		if len(rules) == 0 && words == nil {
 			gate.Coverage.NotGoverned++
 			continue
 		}
@@ -1737,14 +1742,20 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 					Suggestion: "use the term rule's required translation",
 				})
 			}
-		}
-		canaries, uncheckable := coretools.TermCheckCanaries(cfg)
-		canary, cerr := check.Probe(canaries, uncheckable, func(b *model.Block) ([]check.Finding, error) {
-			if err := RunCheckTool(ctx, tc, b); err != nil {
-				return nil, err
+			avoided, cerr := avoidedWordFindings(ctx, words, b, model.LocaleID(u.Locale))
+			if cerr != nil {
+				return gate, governed, fmt.Errorf("terminology gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 			}
-			return termCheckFindings(b), nil
-		})
+			for _, f := range avoided {
+				finding := voiceFindingToVerify(u.DisplayPath, blockKey(b), f)
+				finding.Gate, finding.Locale = gateTerms, u.Locale
+				if finding.Fails {
+					gate.Pass = false
+				}
+				gate.Findings = append(gate.Findings, finding)
+			}
+		}
+		canary, cerr := probeTranslationTerms(ctx, tc, cfg, words)
 		if cerr != nil {
 			return gate, governed, fmt.Errorf("terminology gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 		}
@@ -1764,11 +1775,12 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 	return gate, governed, nil
 }
 
-// termCheckCategory is the category of a finding termCheckFindings maps, and
-// termCheckRule the rule id `kapi check` gives it.
-const termCheckCategory = "terminology"
-
-var termCheckRule = check.RuleID("terms", termCheckCategory)
+// termCheckFamily is the family of the findings of the terms, and
+// termCheckCategory the category of the ones termCheckFindings maps.
+const (
+	termCheckFamily   = "terms"
+	termCheckCategory = "terminology"
+)
 
 // termCheckFindings reads the violations the term-check tool recorded on a
 // block's properties. The tool sorts them into two properties: a violation of
@@ -1811,6 +1823,16 @@ type unitTermRules struct {
 	declared *coreprofile.RecipeTermRules
 	// held says that proj is the project to read, rather than the one cmd names.
 	held bool
+	// vocab resolves the terms bound at a unit's point, for avoidedFor, and
+	// avoided has its results by terms store and locale.
+	vocab   *checkTerms
+	avoided map[avoidedKey]*coretools.AvoidedWords
+}
+
+// avoidedKey is the terms store and the language of one avoidedFor result.
+type avoidedKey struct {
+	store  terms.Terminology
+	locale string
 }
 
 func (a *App) newUnitTermRules(cmd Command, proj *project.KapiProject, root string) *unitTermRules {
@@ -1861,6 +1883,36 @@ func (r *unitTermRules) forUnit(u VerifyUnit) ([]coreprofile.TermRule, error) {
 	}
 	r.cache[key] = rules
 	return rules, nil
+}
+
+// avoidedFor returns the words to avoid in u's translation: those the terms
+// bound at its point record in its language, as `kapi check` resolves them. It
+// is nil when they record none.
+func (r *unitTermRules) avoidedFor(ctx context.Context, u VerifyUnit) (*coretools.AvoidedWords, error) {
+	if r.vocab == nil {
+		vocab, err := r.app.newCheckTerms(ctx, r.cmd)
+		if err != nil {
+			return nil, err
+		}
+		r.vocab, r.avoided = vocab, map[avoidedKey]*coretools.AvoidedWords{}
+	}
+	if !r.vocab.governs() {
+		return nil, nil
+	}
+	store, err := r.vocab.forPoint(ctx, r.app.unitGovernancePoint(r.root, u), u.SourcePath)
+	if err != nil || store == nil {
+		return nil, err
+	}
+	key := avoidedKey{store: store, locale: u.Locale}
+	if words, ok := r.avoided[key]; ok {
+		return words, nil
+	}
+	words, err := coretools.NewAvoidedWords(ctx, store, model.LocaleID(r.app.SourceLocale()), model.LocaleID(u.Locale))
+	if err != nil {
+		return nil, err
+	}
+	r.avoided[key] = words
+	return words, nil
 }
 
 // unitGovernancePoint is the point a verify unit's SOURCE file sits at, the

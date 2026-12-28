@@ -412,8 +412,8 @@ func reviewJudgement(ctx context.Context, checks *DocumentChecks, b *model.Block
 type UnitFinding struct {
 	check.Finding
 	// Target reports a finding on the translation (placeholder integrity, a
-	// protected term, a text nobody translated). A finding on the source comes
-	// from the terms and the voice.
+	// word to avoid in its language, a protected term, a text nobody
+	// translated). A finding on the source comes from the terms and the voice.
 	Target bool
 }
 
@@ -426,6 +426,10 @@ type DocumentChecks struct {
 	sourceLang   string
 	locale       model.LocaleID
 	untranslated *untranslatedCheck
+	// avoided are the words the translation's language avoids, and avoidedErr
+	// why they could not be read.
+	avoided    *coretools.AvoidedWords
+	avoidedErr error
 }
 
 // DocumentChecks returns the checkset for the source file at sourcePath.
@@ -443,17 +447,20 @@ func (r *ReviewPointResolver) document(ctx context.Context, entry reviewPointEnt
 	if r != nil && r.app != nil && r.cmd != nil {
 		identical = r.identity.resolve(ctx, r.app, r.cmd)
 	}
+	avoided, err := coretools.NewAvoidedWords(ctx, entry.terms, model.LocaleID(ResolveSourceLocale(sourceLang, "")), loc)
 	return &DocumentChecks{
 		entry: entry, sourceLang: sourceLang, locale: loc,
 		untranslated: newUntranslatedCheck(identical, sourcePath, blocks, loc),
+		avoided:      avoided, avoidedErr: err,
 	}
 }
 
 // Findings runs the checkers a translated unit is held to over b, a block of
 // the document: the terms and the voice on the source where either is bound,
 // and on the translation the placeholders of the source, the length limit, the
-// terms the point protects (ProtectedTerms), and whether anybody translated the
-// text (untranslatedCheck).
+// words its own language avoids (avoidedWordFindings), the terms the point
+// protects (ProtectedTerms), and whether anybody translated the text
+// (untranslatedCheck).
 //
 // A checker that cannot run becomes a failing "checks did not complete"
 // finding rather than being dropped, so a unit whose checker errored is never
@@ -504,6 +511,16 @@ func (d *DocumentChecks) Findings(ctx context.Context, b *model.Block) []UnitFin
 		for _, f := range check.ConstraintFindings(limit, b.TargetText(loc), fmt.Sprintf("Translation (%s)", loc)) {
 			out = append(out, UnitFinding{Finding: f, Target: true})
 		}
+	}
+
+	// A word to avoid in the original is a finding on the original, above. The
+	// translation is checked for the words of its own language alone.
+	avoided, err := avoidedWordFindings(ctx, d.avoided, b, loc)
+	if err = cmp.Or(d.avoidedErr, err); err != nil {
+		fail("terms", err)
+	}
+	for _, f := range avoided {
+		out = append(out, UnitFinding{Finding: f, Target: true})
 	}
 
 	if dnt := coreprofile.ProtectedTerms(entry.point.TermRules); len(dnt) > 0 {

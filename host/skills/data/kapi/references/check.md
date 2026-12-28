@@ -66,7 +66,9 @@ rule established across the workspace, or `a rename that applies elsewhere in th
 project`: the new name in a file where the rules file says to keep the old one.
 Put the old name back there. The voice's pattern rules are
 `voice.style` and its siblings, and a translation's term findings come from the
-`terms.target` analyzer.
+`terms.target` analyzer: `terms.terminology` for a required rendering that is
+missing, and `terms.vocabulary` for a word to avoid in the translation's
+language, which the message gives (`Forbidden term "x" found (fr)`).
 
 A finding whose rule names a replacement has `fix`: a `replace_text`
 operation that puts the replacement in place of the flagged words, naming the

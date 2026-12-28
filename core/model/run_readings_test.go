@@ -36,6 +36,17 @@ func TestFormReadings_ReadEveryForm(t *testing.T) {
 	assert.Empty(t, plain[0].Form())
 }
 
+func TestFormReading_RunsAndChoices(t *testing.T) {
+	t.Parallel()
+	for _, r := range model.FormReadings(workspaces()) {
+		assert.Equal(t, r.Text, model.RunsText(r.Runs()))
+		assert.Empty(t, r.ChoicesIn(0, len("You have ")), "text before the plural")
+		in := r.ChoicesIn(len("You have "), len("You have o"))
+		require.Len(t, in, 1)
+		assert.Equal(t, r.Form(), in[0].Key)
+	}
+}
+
 func TestFormReading_AnchorNamesTheForm(t *testing.T) {
 	t.Parallel()
 	runs := workspaces()
