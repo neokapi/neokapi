@@ -171,7 +171,7 @@ func TestExtractionStore_CancelStopsAQueuedJob(t *testing.T) {
 	ctx := t.Context()
 	job := seedExtractionJob(t, store)
 
-	cancelled, err := store.CancelExtractionJob(ctx, job.ID, "cancelled by user")
+	cancelled, err := store.CancelExtractionJob(ctx, job.ID, job.StepID, "cancelled by user")
 	require.NoError(t, err)
 	assert.True(t, cancelled)
 
@@ -183,6 +183,36 @@ func TestExtractionStore_CancelStopsAQueuedJob(t *testing.T) {
 	claimed, _, err := store.ClaimExtractionJob(ctx, job.ID)
 	require.NoError(t, err)
 	assert.False(t, claimed, "a cancelled job was claimed anyway")
+}
+
+// TestExtractionStore_CancelLeavesAJobANewerRunTookOver: a second push of the
+// same file joins the queued job. A cancel of the first run leaves the job, and
+// a cancel of the second one stops it.
+func TestExtractionStore_CancelLeavesAJobANewerRunTookOver(t *testing.T) {
+	store := newTestExtractionStore(t)
+	ctx := t.Context()
+	push := func(id, step string) *ExtractionJob {
+		job := &ExtractionJob{
+			ID: id, WorkspaceSlug: "acme", ProjectID: "proj-1", ItemName: "guide.md",
+			PushID: "push-" + step, StepID: step,
+		}
+		require.NoError(t, store.CreateExtractionJob(ctx, job))
+		return job
+	}
+	first := push("job-1", "step-1")
+	second := push("job-2", "step-2")
+	require.Equal(t, first.ID, second.ID, "the second push joins the queued job")
+
+	cancelled, err := store.CancelExtractionJob(ctx, first.ID, "step-1", "cancelled by user")
+	require.NoError(t, err)
+	assert.False(t, cancelled)
+	got, err := store.GetExtractionJob(ctx, first.ID)
+	require.NoError(t, err)
+	assert.Equal(t, ExtractionStatusQueued, got.Status, "the newer run still reads the file")
+
+	cancelled, err = store.CancelExtractionJob(ctx, second.ID, "step-2", "cancelled by user")
+	require.NoError(t, err)
+	assert.True(t, cancelled)
 }
 
 // TestExtractionStore_CancelReachesTheRunningWorker: the claim epoch is what
@@ -202,7 +232,7 @@ func TestExtractionStore_CancelReachesTheRunningWorker(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, owner, "the worker holds the lease before the cancel")
 
-	cancelled, err := store.CancelExtractionJob(ctx, job.ID, "run cancelled")
+	cancelled, err := store.CancelExtractionJob(ctx, job.ID, job.StepID, "run cancelled")
 	require.NoError(t, err)
 	require.True(t, cancelled)
 
@@ -235,7 +265,7 @@ func TestExtractionStore_CancelRefusesATerminalJob(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, owner)
 
-	cancelled, err := store.CancelExtractionJob(ctx, job.ID, "too late")
+	cancelled, err := store.CancelExtractionJob(ctx, job.ID, job.StepID, "too late")
 	require.NoError(t, err)
 	assert.False(t, cancelled)
 

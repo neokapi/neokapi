@@ -165,11 +165,13 @@ export function ConvergenceHero({
   const changed = (plan?.changedFiles ?? 0) + (plan?.removedFiles ?? 0);
   const cachePending = !!plan?.storeMissing || !!plan?.versionStale || changed > 0;
   const totalsPlanned = plan?.plan?.totals;
-  // Every unit the plan prices, not only the ones with no target file. A pass is
-  // driven by the content memory, so a produced unit the corpus cannot fill is
-  // work the run will do — and a hero that read only the missing ones claimed a
-  // project was up to date while the plan beside it quoted provider calls.
-  const planned = totalsPlanned ? plannedBlocks(totalsPlanned) : 0;
+  // The plan's own count of the units a run works on, which `kapi up` prints too
+  // (host.UpPlanScope.ToTranslate).
+  const planned = totalsPlanned?.to_translate ?? 0;
+  const held = totalsPlanned?.held ?? 0;
+  const heldLanguages = new Set(
+    (plan?.plan?.scopes ?? []).filter((s) => (s.held ?? 0) > 0).map((s) => s.locale),
+  );
   const parked = convergence?.review?.length ?? 0;
   const locales = convergence?.locales ?? [];
   const gated = locales.filter((l) => l.gated);
@@ -204,8 +206,8 @@ export function ConvergenceHero({
   const reading = loaded && cachePending && sync.error == null;
   // Whether a run has work: blocks to draft, a failed run to repeat, or a
   // held-back scope the run itself can clear (a redraft, a term check, a gate
-  // short of drafted coverage). Otherwise the remaining work is a person's and
-  // the run is not the primary action.
+  // short of translations that are not ready yet). Otherwise the remaining work
+  // is a person's and the run is not the primary action.
   const runHasWork =
     planned > 0 ||
     runFailed ||
@@ -216,7 +218,7 @@ export function ConvergenceHero({
         (l.rejected_awaiting_draft ?? 0) > 0 ||
         (l.terms_not_checked ?? 0) > 0 ||
         (l.outdated_files ?? 0) > 0 ||
-        (l.pending ?? []).length > 0,
+        ((l.pending ?? []).some((g) => RUN_RAISES.has(g.state)) && !heldLanguages.has(l.locale)),
     );
 
   const counts: StatItem[] = [
@@ -280,10 +282,37 @@ export function ConvergenceHero({
         ? t("Run again", "the project home's run button after a failed run")
         : t("Catch up", "the project home's run button: the desktop form of kapi up");
   const fromMemory = totalsPlanned?.memory_exact ?? 0;
-  const recycled = plan?.recycled?.blocks ?? 0;
   const fromDrafts = totalsPlanned?.drafts ?? 0;
   const byAI = totalsPlanned?.ai_remaining ?? 0;
   const tokens = totalsPlanned?.token_estimate ?? 0;
+  const runWork: string[] = [];
+  if (fromMemory > 0) {
+    runWork.push(
+      t("{count} recycled", "how many blocks content-memory reuse fills", {
+        count: fromMemory.toLocaleString(),
+      }),
+    );
+  }
+  if (fromDrafts > 0) {
+    runWork.push(
+      t("{count} from stored drafts", "how many blocks a stored draft fills", {
+        count: fromDrafts.toLocaleString(),
+      }),
+    );
+  }
+  if (byAI > 0) {
+    runWork.push(
+      plan?.plan?.subscription
+        ? t("{count} by the AI model", "how many blocks the AI model drafts", {
+            count: byAI.toLocaleString(),
+          })
+        : t(
+            "{count} by the AI model (about {tokens} tokens)",
+            "how many blocks the AI model drafts, and the token estimate",
+            { count: byAI.toLocaleString(), tokens: about(tokens) },
+          ),
+    );
+  }
 
   // launch: model pre-flight first (the built-in default flow's translate step
   // is provider-backed), then the actual run.
@@ -354,44 +383,21 @@ export function ConvergenceHero({
                 {headline}
               </p>
             )}
-            {planned > 0 &&
-              !reading &&
-              loaded &&
-              !noTargets &&
-              (fromMemory > 0 || fromDrafts > 0 || byAI > 0) && (
-                <p className="text-xs text-muted-foreground" data-slot="hero-run-size">
-                  {[
-                    fromMemory > 0 &&
-                      t("{count} recycled", "how many blocks content-memory reuse fills", {
-                        count: fromMemory.toLocaleString(),
-                      }),
-                    fromDrafts > 0 &&
-                      t("{count} from stored drafts", "how many blocks a stored draft fills", {
-                        count: fromDrafts.toLocaleString(),
-                      }),
-                    byAI > 0 &&
-                      (plan?.plan?.subscription
-                        ? t("{count} by the AI model", "how many blocks the AI model drafts", {
-                            count: byAI.toLocaleString(),
-                          })
-                        : t(
-                            "{count} by the AI model, about {tokens} tokens",
-                            "how many blocks the AI model drafts, and the token estimate",
-                            { count: byAI.toLocaleString(), tokens: tokens.toLocaleString() },
-                          )),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              )}
-            {/* What the last sync filled on its own, so a target that appeared
-                without a run has a visible source. */}
-            {recycled > 0 && loaded && !reading && (
-              <p className="text-xs text-muted-foreground" data-slot="hero-recycled">
+            {planned > 0 && !reading && loaded && !noTargets && runWork.length > 0 && (
+              <p className="text-xs text-muted-foreground" data-slot="hero-run-size">
                 {t(
-                  "{count, plural, one {# block recycled} other {# blocks recycled}}",
-                  "targets the app filled from exact content-memory matches when the files changed",
-                  { count: recycled },
+                  "Next run: {work}",
+                  "where the translations of the next run come from: 5 recycled, 23 by the AI model",
+                  { work: runWork.join(", ") },
+                )}
+              </p>
+            )}
+            {held > 0 && loaded && !reading && (
+              <p className="text-xs text-muted-foreground" data-slot="hero-held">
+                {t(
+                  "{count, plural, one {# translation is ready, but not in its language file yet} other {# translations are ready, but not in the language files yet}}",
+                  "translations of a language that waits for a person",
+                  { count: held },
                 )}
               </p>
             )}
@@ -625,8 +631,18 @@ export interface ConvergePlanDialogProps {
   tabID?: string;
 }
 
+/** The states of a ship gate that a run can raise. The ones above them are a
+ *  person's decision. */
+const RUN_RAISES: ReadonlySet<string> = new Set(["draft", "translated"]);
+
+/** An estimate with two significant digits, since more digits suggest a precise
+ * count. */
+function about(tokens: number): string {
+  return tokens.toLocaleString(undefined, { maximumSignificantDigits: 2 });
+}
+
 /** One row label: locale pill + optional collection. */
-function scopeName(s: UpPlanScope) {
+function scopeName(s: Pick<UpPlanScope, "locale" | "collection">) {
   return (
     <span className="flex items-center gap-1.5">
       {s.locale ? <LocalePill locale={s.locale} /> : null}
@@ -639,17 +655,12 @@ function scopeName(s: UpPlanScope) {
   );
 }
 
-/** The blocks a run works on: without a translation, translated from an earlier
- *  text, or not in the content memory. */
-function plannedBlocks(n: Pick<UpPlanScope, "missing_target" | "stale" | "unanswered">): number {
-  return n.missing_target + (n.stale ?? 0) + (n.unanswered ?? 0);
-}
-
 /**
  * What a run translates, from the plan `kapi up --plan` computes: one row for
  * each language of a collection, with the blocks to translate, where each
- * translation comes from, and the estimated tokens. A run starts when the
- * person confirms.
+ * translation comes from, and the estimated tokens. Translations that are ready
+ * in a language that waits for a person have a column of their own when there
+ * are any. A run starts when the person confirms.
  */
 export function ConvergePlanDialog({
   open,
@@ -663,6 +674,8 @@ export function ConvergePlanDialog({
 }: ConvergePlanDialogProps) {
   const scopes = plan?.plan?.scopes ?? [];
   const totals = plan?.plan?.totals;
+  const held = totals?.held ?? 0;
+  const unlisted = totals?.held_unlisted ?? 0;
   const subscription = !!plan?.plan?.subscription;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -723,6 +736,11 @@ export function ConvergePlanDialog({
                   <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
                     {t("AI model", "the blocks the AI model translates")}
                   </TableHead>
+                  {held > 0 && (
+                    <TableHead className="h-auto px-2 py-1.5 text-right text-muted-foreground">
+                      {t("Ready", "translations that wait for a person, not work of the run")}
+                    </TableHead>
+                  )}
                   <TableHead className="h-auto py-1.5 pl-2 text-right text-muted-foreground">
                     {t("Tokens", "the estimated number of AI tokens")}
                   </TableHead>
@@ -736,7 +754,7 @@ export function ConvergePlanDialog({
                   >
                     <TableCell className="py-1.5 pr-2">{scopeName(s)}</TableCell>
                     <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                      {plannedBlocks(s).toLocaleString()}
+                      {s.to_translate.toLocaleString()}
                     </TableCell>
                     <TableCell className="px-2 py-1.5 text-right tabular-nums">
                       {s.memory_exact.toLocaleString()}
@@ -747,8 +765,13 @@ export function ConvergePlanDialog({
                     <TableCell className="px-2 py-1.5 text-right tabular-nums">
                       {s.ai_remaining.toLocaleString()}
                     </TableCell>
+                    {held > 0 && (
+                      <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                        {(s.held ?? 0).toLocaleString()}
+                      </TableCell>
+                    )}
                     <TableCell className="py-1.5 pl-2 text-right tabular-nums">
-                      {s.token_estimate.toLocaleString()}
+                      {about(s.token_estimate)}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -756,7 +779,7 @@ export function ConvergePlanDialog({
                   <TableRow className="font-medium hover:bg-transparent" data-slot="plan-totals">
                     <TableCell className="py-1.5 pr-2">{t("Total")}</TableCell>
                     <TableCell className="px-2 py-1.5 text-right tabular-nums">
-                      {plannedBlocks(totals).toLocaleString()}
+                      {totals.to_translate.toLocaleString()}
                     </TableCell>
                     <TableCell className="px-2 py-1.5 text-right tabular-nums">
                       {totals.memory_exact.toLocaleString()}
@@ -767,8 +790,13 @@ export function ConvergePlanDialog({
                     <TableCell className="px-2 py-1.5 text-right tabular-nums">
                       {totals.ai_remaining.toLocaleString()}
                     </TableCell>
+                    {held > 0 && (
+                      <TableCell className="px-2 py-1.5 text-right tabular-nums">
+                        {held.toLocaleString()}
+                      </TableCell>
+                    )}
                     <TableCell className="py-1.5 pl-2 text-right tabular-nums">
-                      {totals.token_estimate.toLocaleString()}
+                      {about(totals.token_estimate)}
                     </TableCell>
                   </TableRow>
                 )}
@@ -783,6 +811,23 @@ export function ConvergePlanDialog({
           </p>
         )}
 
+        {held > 0 && (
+          <p className="text-xs" data-slot="plan-held">
+            {t(
+              "{count, plural, one {# translation is ready and waits for a person, so the run leaves it as it is.} other {# translations are ready and wait for a person, so the run leaves them as they are.}}",
+              { count: held },
+            )}
+          </p>
+        )}
+        {unlisted > 0 && (
+          <p className="text-xs" data-slot="plan-held-unlisted">
+            {t(
+              "{count, plural, one {Review does not show # of them yet.} other {Review does not show # of them yet.}} The command {command} writes them to the language files without an approval, and Review shows them then.",
+              { count: unlisted, command: "kapi merge" },
+            )}
+          </p>
+        )}
+
         {(totals?.out_of_reach ?? 0) > 0 && (
           <p className="text-xs" data-slot="plan-out-of-reach">
             {t(
@@ -794,7 +839,9 @@ export function ConvergePlanDialog({
 
         {scopes.length > 0 && (
           <p className="text-xs text-muted-foreground" data-slot="plan-note">
-            {t("The number of tokens is an estimate from the length of the texts.")}
+            {t(
+              "The number of tokens is an estimate. It includes the instructions, the voice and the translations.",
+            )}
           </p>
         )}
 
@@ -936,16 +983,7 @@ export function HeldBackDialog({
                     key={`${l.collection ?? ""}-${l.locale}-${i}`}
                     className="border-border/50 align-top hover:bg-transparent"
                   >
-                    <TableCell className="py-1.5 pr-2">
-                      {scopeName({
-                        locale: l.locale,
-                        collection: l.collection,
-                        missing_target: 0,
-                        memory_exact: 0,
-                        ai_remaining: 0,
-                        token_estimate: 0,
-                      })}
-                    </TableCell>
+                    <TableCell className="py-1.5 pr-2">{scopeName(l)}</TableCell>
                     <TableCell className="py-1.5 pl-2 whitespace-normal">
                       {reasons.length > 0 ? (
                         <ul className="space-y-0.5">

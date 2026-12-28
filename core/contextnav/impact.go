@@ -292,9 +292,8 @@ type ImpactScope struct {
 	Changed      bool `json:"changed"`
 	Blocks       int  `json:"blocks"`
 	Translatable int  `json:"translatable"`
-	// SourceTokens is the token estimate of re-drafting every translatable
-	// block in the collection once, priced as `kapi up --plan` prices a
-	// block (tool.EstimateTokens over its source).
+	// SourceTokens is about how many tokens the source of the collection's
+	// translatable blocks has (tool.EstimateTokens).
 	SourceTokens int            `json:"source_tokens"`
 	Locales      []LocaleImpact `json:"locales"`
 }
@@ -317,7 +316,8 @@ type LocaleImpact struct {
 	// Drafts counts the stamped drafts the change would make stale, nil where
 	// the venue does not grade drafts.
 	Drafts *int `json:"drafts,omitempty"`
-	// TokenEstimate prices re-drafting what the change would make stale.
+	// TokenEstimate is about how many tokens re-drafting what the change would
+	// make stale takes (Sources.Drafting).
 	TokenEstimate int `json:"token_estimate"`
 }
 
@@ -332,6 +332,15 @@ type ImpactTotals struct {
 	Unstamped     int  `json:"unstamped"`
 	Drafts        *int `json:"drafts,omitempty"`
 	TokenEstimate int  `json:"token_estimate"`
+}
+
+// DraftCounter counts the tokens of the AI requests that draft texts, input and
+// output (aitools.RequestTokens).
+type DraftCounter interface {
+	// Add counts a text of a document.
+	Add(document string, b *model.Block)
+	// Total is the number of tokens for the texts so far.
+	Total() int
 }
 
 // impactSample caps the blocks read per collection to price a re-draft. A
@@ -497,10 +506,10 @@ func localeOf(sc *ImpactScope, locale string) *LocaleImpact {
 	return nil
 }
 
-// priceScopes prices re-drafting each changed collection the way the plan
-// prices a block: tool.EstimateTokens over its source. The rate comes from a
-// bounded read of the collection's translatable blocks, which is all of them
-// when the collection holds no more than impactSample.
+// priceScopes prices re-drafting each changed collection the way the plan of a
+// run does. The rate comes from a bounded read of the collection's translatable
+// blocks, which is all of them when the collection has no more than
+// impactSample.
 func priceScopes(ctx context.Context, src Sources, ans *ImpactAnswer) error {
 	if src.Blocks == nil {
 		return nil
@@ -511,14 +520,19 @@ func priceScopes(ctx context.Context, src Sources, ans *ImpactAnswer) error {
 		if !sc.Changed || sc.Translatable == 0 {
 			continue
 		}
-		rate, n, err := sourceTokenRate(ctx, src.Blocks, sc.Collection)
+		blocks, err := sampleBlocks(ctx, src.Blocks, sc.Collection)
 		if err != nil {
 			return err
 		}
-		if n == 0 {
+		if len(blocks) == 0 {
 			continue
 		}
-		sampled = sampled || n < sc.Translatable
+		tokens := 0
+		for _, b := range blocks {
+			tokens += tool.EstimateTokens(model.RunsText(b.SourceRuns()))
+		}
+		rate := float64(tokens) / float64(len(blocks))
+		sampled = sampled || len(blocks) < sc.Translatable
 		sc.SourceTokens = int(math.Round(rate * float64(sc.Translatable)))
 		for j := range sc.Locales {
 			li := &sc.Locales[j]
@@ -526,7 +540,17 @@ func priceScopes(ctx context.Context, src Sources, ans *ImpactAnswer) error {
 			if li.Drafts != nil {
 				stale += *li.Drafts
 			}
-			li.TokenEstimate = int(math.Round(rate * float64(stale)))
+			if stale == 0 {
+				continue
+			}
+			drafting, err := src.draftRate(ctx, sc.Collection, li.Locale, blocks[:min(stale, len(blocks))])
+			if err != nil {
+				return err
+			}
+			if drafting == 0 {
+				drafting = rate
+			}
+			li.TokenEstimate = int(math.Round(drafting * float64(stale)))
 		}
 	}
 	if sampled {
@@ -536,27 +560,41 @@ func priceScopes(ctx context.Context, src Sources, ans *ImpactAnswer) error {
 	return nil
 }
 
-// sourceTokenRate is the mean token estimate of a collection's translatable
-// blocks, over at most impactSample of them, and how many it read.
-func sourceTokenRate(ctx context.Context, store blockstore.Store, collection string) (float64, int, error) {
+// draftRate is the mean number of tokens that drafting one of the blocks takes,
+// or 0 where the venue does not count its requests. The blocks are as many as
+// the change makes stale, because a request with few texts takes more tokens
+// for each.
+func (s Sources) draftRate(ctx context.Context, collection, locale string, blocks []*blockstore.Block) (float64, error) {
+	if s.Drafting == nil {
+		return 0, nil
+	}
+	counter, err := s.Drafting(ctx, collection, locale)
+	if err != nil || counter == nil {
+		return 0, err
+	}
+	for _, b := range blocks {
+		counter.Add(b.Properties.File, model.NewRunsBlock(b.ID, b.SourceRuns()))
+	}
+	return float64(counter.Total()) / float64(len(blocks)), nil
+}
+
+// sampleBlocks reads the first translatable blocks of a collection, at most
+// impactSample of them.
+func sampleBlocks(ctx context.Context, store blockstore.Store, collection string) ([]*blockstore.Block, error) {
 	sess, err := store.Begin(ctx)
 	if err != nil {
-		return 0, 0, err
+		return nil, err
 	}
 	defer sess.Close()
 	yes := true
-	tokens, n := 0, 0
+	var blocks []*blockstore.Block
 	for b, err := range sess.Blocks(blockstore.BlockFilter{Collection: collection, Translatable: &yes, Limit: impactSample}) {
 		if err != nil {
-			return 0, 0, err
+			return nil, err
 		}
-		tokens += tool.EstimateTokens(model.RunsText(b.SourceRuns()))
-		n++
+		blocks = append(blocks, b)
 	}
-	if n == 0 {
-		return 0, 0, nil
-	}
-	return float64(tokens) / float64(n), n, nil
+	return blocks, nil
 }
 
 func totalScopes(ans *ImpactAnswer) {

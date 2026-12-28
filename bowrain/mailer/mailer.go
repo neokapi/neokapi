@@ -238,174 +238,92 @@ func (m *Mailer) renderInvite(locale string, data InviteData) (string, error) {
 	return m.execute(locale, "invite.html", td)
 }
 
-// CreditsWarningData holds the dynamic values for the credits-warning email.
-type CreditsWarningData struct {
+// CreditsLowData holds the dynamic values for the credits-low email.
+type CreditsLowData struct {
 	// WorkspaceName is the human-readable workspace name.
 	WorkspaceName string
-	// UsedCredits is the number of credits consumed (formatted string).
-	UsedCredits string
-	// TotalCredits is the total credit allowance (formatted string).
-	TotalCredits string
-	// UsagePercent is the usage percentage (e.g. "80").
-	UsagePercent string
-	// ResetDate is the human-readable date when credits reset.
+	// UsedPercent is the used part of the monthly credits in percent, without the
+	// sign (e.g. "82").
+	UsedPercent string
+	// ResetDate is the day of the next monthly credits, in the form of the reader's
+	// language.
 	ResetDate string
-	// UpgradeURL is the full URL to the plan upgrade page.
-	UpgradeURL string
-}
-
-// SendCreditsWarning renders and sends a credits-warning email to the given address.
-func (m *Mailer) SendCreditsWarning(ctx context.Context, to, locale string, data CreditsWarningData) error {
-	body, err := m.renderCreditsWarning(locale, data)
-	if err != nil {
-		return err
-	}
-	subject, err := m.subject(locale, "credits-warning", data)
-	if err != nil {
-		return err
-	}
-	return m.Sender.Send(ctx, to, subject, body)
-}
-
-// RenderCreditsWarning renders the credits-warning email template to an HTML string.
-// Exposed so callers can inspect the output in tests.
-func (m *Mailer) RenderCreditsWarning(locale string, data CreditsWarningData) (string, error) {
-	return m.renderCreditsWarning(locale, data)
-}
-
-func (m *Mailer) renderCreditsWarning(locale string, data CreditsWarningData) (string, error) {
-	td := map[string]string{
-		"WorkspaceName": html.EscapeString(data.WorkspaceName),
-		"UsedCredits":   html.EscapeString(data.UsedCredits),
-		"TotalCredits":  html.EscapeString(data.TotalCredits),
-		"UsagePercent":  html.EscapeString(data.UsagePercent),
-		"ResetDate":     html.EscapeString(data.ResetDate),
-		"UpgradeURL":    escapeURL(data.UpgradeURL),
-	}
-	return m.execute(locale, "credits-warning.html", td)
-}
-
-// CreditsExhaustedData holds the dynamic values for the credits-exhausted email.
-type CreditsExhaustedData struct {
-	// WorkspaceName is the human-readable workspace name.
-	WorkspaceName string
-	// ResetDate is the human-readable date when credits reset.
-	ResetDate string
-	// UpgradeURL is the full URL to the plan upgrade page.
-	UpgradeURL string
-	// BuyCreditsURL is the full URL to purchase additional credits.
-	BuyCreditsURL string
-}
-
-// SendCreditsExhausted renders and sends a credits-exhausted email to the given address.
-func (m *Mailer) SendCreditsExhausted(ctx context.Context, to, locale string, data CreditsExhaustedData) error {
-	body, err := m.renderCreditsExhausted(locale, data)
-	if err != nil {
-		return err
-	}
-	subject, err := m.subject(locale, "credits-exhausted", data)
-	if err != nil {
-		return err
-	}
-	return m.Sender.Send(ctx, to, subject, body)
-}
-
-// RenderCreditsExhausted renders the credits-exhausted email template to an HTML string.
-// Exposed so callers can inspect the output in tests.
-func (m *Mailer) RenderCreditsExhausted(locale string, data CreditsExhaustedData) (string, error) {
-	return m.renderCreditsExhausted(locale, data)
-}
-
-func (m *Mailer) renderCreditsExhausted(locale string, data CreditsExhaustedData) (string, error) {
-	td := map[string]string{
-		"WorkspaceName": html.EscapeString(data.WorkspaceName),
-		"ResetDate":     html.EscapeString(data.ResetDate),
-		"UpgradeURL":    escapeURL(data.UpgradeURL),
-		"BuyCreditsURL": escapeURL(data.BuyCreditsURL),
-	}
-	return m.execute(locale, "credits-exhausted.html", td)
-}
-
-// PaymentFailedData holds the dynamic values for the payment-failed email.
-type PaymentFailedData struct {
-	// WorkspaceName is the human-readable workspace name.
-	WorkspaceName string
-	// InvoiceAmount is the formatted invoice amount (e.g. "49.00").
-	InvoiceAmount string
-	// Currency is the three-letter currency code (e.g. "USD").
-	Currency string
-	// UpdatePaymentURL is the full URL to update the payment method.
-	UpdatePaymentURL string
-}
-
-// SendPaymentFailed renders and sends a payment-failed email to the given address.
-func (m *Mailer) SendPaymentFailed(ctx context.Context, to, locale string, data PaymentFailedData) error {
-	body, err := m.renderPaymentFailed(locale, data)
-	if err != nil {
-		return err
-	}
-	subject, err := m.subject(locale, "payment-failed", data)
-	if err != nil {
-		return err
-	}
-	return m.Sender.Send(ctx, to, subject, body)
-}
-
-// RenderPaymentFailed renders the payment-failed email template to an HTML string.
-// Exposed so callers can inspect the output in tests.
-func (m *Mailer) RenderPaymentFailed(locale string, data PaymentFailedData) (string, error) {
-	return m.renderPaymentFailed(locale, data)
-}
-
-func (m *Mailer) renderPaymentFailed(locale string, data PaymentFailedData) (string, error) {
-	td := map[string]string{
-		"WorkspaceName":    html.EscapeString(data.WorkspaceName),
-		"InvoiceAmount":    html.EscapeString(data.InvoiceAmount),
-		"Currency":         html.EscapeString(data.Currency),
-		"UpdatePaymentURL": escapeURL(data.UpdatePaymentURL),
-	}
-	return m.execute(locale, "payment-failed.html", td)
-}
-
-// SubscriptionChangedData holds the dynamic values for the subscription-changed email.
-type SubscriptionChangedData struct {
-	// WorkspaceName is the human-readable workspace name.
-	WorkspaceName string
-	// PlanName is the new plan name (e.g. "Team", "Free").
-	PlanName string
-	// Status is the subscription status (e.g. "Active", "Trialing", "Canceled").
-	Status string
-	// BillingURL is the full URL to the billing management page.
+	// BillingURL is the full URL of the workspace's Billing page.
 	BillingURL string
 }
 
-// SendSubscriptionChanged renders and sends a subscription-changed email to the given address.
-func (m *Mailer) SendSubscriptionChanged(ctx context.Context, to, locale string, data SubscriptionChangedData) error {
-	body, err := m.renderSubscriptionChanged(locale, data)
+// SendCreditsLow renders and sends a credits-low email to the given address.
+func (m *Mailer) SendCreditsLow(ctx context.Context, to, locale string, data CreditsLowData) error {
+	return m.sendAboutPlan(ctx, to, locale, "credits-low", data, map[string]string{
+		"WorkspaceName": html.EscapeString(data.WorkspaceName),
+		"UsedPercent":   html.EscapeString(data.UsedPercent),
+		"ResetDate":     html.EscapeString(data.ResetDate),
+		"BillingURL":    escapeURL(data.BillingURL),
+	})
+}
+
+// PlanEmailData holds the dynamic values for an email about the plan that has no
+// more than the workspace and its Billing page.
+type PlanEmailData struct {
+	// WorkspaceName is the human-readable workspace name.
+	WorkspaceName string
+	// BillingURL is the full URL of the workspace's Billing page.
+	BillingURL string
+}
+
+func (d PlanEmailData) escaped() map[string]string {
+	return map[string]string{
+		"WorkspaceName": html.EscapeString(d.WorkspaceName),
+		"BillingURL":    escapeURL(d.BillingURL),
+	}
+}
+
+// SendCreditsUsedUp renders and sends a credits-used-up email to the given address.
+func (m *Mailer) SendCreditsUsedUp(ctx context.Context, to, locale string, data PlanEmailData) error {
+	return m.sendAboutPlan(ctx, to, locale, "credits-used-up", data, data.escaped())
+}
+
+// SendPaymentDue renders and sends the email about a failed payment to the given
+// address.
+func (m *Mailer) SendPaymentDue(ctx context.Context, to, locale string, data PlanEmailData) error {
+	return m.sendAboutPlan(ctx, to, locale, "payment-due", data, data.escaped())
+}
+
+// sendAboutPlan sends the named template. data is for the subject, which is plain
+// text, and escaped is the same for the HTML body.
+func (m *Mailer) sendAboutPlan(ctx context.Context, to, locale, name string, data any, escaped map[string]string) error {
+	body, err := m.execute(locale, name+".html", escaped)
 	if err != nil {
 		return err
 	}
-	subject, err := m.subject(locale, "subscription-changed", data)
+	subject, err := m.subject(locale, name, data)
 	if err != nil {
 		return err
 	}
 	return m.Sender.Send(ctx, to, subject, body)
 }
 
-// RenderSubscriptionChanged renders the subscription-changed email template to an HTML string.
-// Exposed so callers can inspect the output in tests.
-func (m *Mailer) RenderSubscriptionChanged(locale string, data SubscriptionChangedData) (string, error) {
-	return m.renderSubscriptionChanged(locale, data)
+// TrialEndingData holds the dynamic values for the trial-ending email, which the
+// owner of a workspace gets a few days before its trial ends.
+type TrialEndingData struct {
+	// WorkspaceName is the human-readable workspace name.
+	WorkspaceName string
+	// EndDate is the day the trial ends, in the form of the reader's language.
+	EndDate string
+	// Price is what one editor costs for a month, with the currency (e.g. "$20").
+	Price string
+	// BillingURL is the full URL of the workspace's Billing page.
+	BillingURL string
 }
 
-func (m *Mailer) renderSubscriptionChanged(locale string, data SubscriptionChangedData) (string, error) {
-	td := map[string]string{
+// SendTrialEnding renders and sends a trial-ending email to the given address.
+func (m *Mailer) SendTrialEnding(ctx context.Context, to, locale string, data TrialEndingData) error {
+	return m.sendAboutPlan(ctx, to, locale, "trial-ending", data, map[string]string{
 		"WorkspaceName": html.EscapeString(data.WorkspaceName),
-		"PlanName":      html.EscapeString(data.PlanName),
-		"Status":        html.EscapeString(data.Status),
+		"EndDate":       html.EscapeString(data.EndDate),
+		"Price":         html.EscapeString(data.Price),
 		"BillingURL":    escapeURL(data.BillingURL),
-	}
-	return m.execute(locale, "subscription-changed.html", td)
+	})
 }
 
 // ReviewRequestData holds the dynamic values for the review-request email: the

@@ -419,6 +419,8 @@ function stoppedSentence(reason: string, actor: Actor): ReactNode | undefined {
       return tx("{actor} stopped after repeated internal errors", { actor });
     case "source_not_ready":
       return tx("{actor} is waiting for the source text to be reviewed", { actor });
+    case "first_import":
+      return tx("{actor} left out the files of the first import", { actor });
     default:
       return undefined;
   }
@@ -471,7 +473,11 @@ function runSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   const produced = c.produced ?? 0;
   const n = e.locales?.length ?? c.locales ?? 0;
   const language = n === 1 && e.locales ? languageInSentence(e.locales[0], locale) : undefined;
-  if (e.state === "parked") return parkedSentence(e.stall_reason, actor, produced, n, language);
+  // Beside the files of a first import, a run can finish all of its own work.
+  const done = e.stall_reason === "first_import" && produced > 0;
+  if (e.state === "parked" && !done) {
+    return parkedSentence(e.stall_reason, actor, produced, n, language);
+  }
   if (produced === 0) return tx("{actor} had nothing to draft", { actor });
   if (language) {
     return tx(

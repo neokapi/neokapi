@@ -117,6 +117,8 @@ import type {
   ConvergenceRun,
   ConvergenceStream,
   StoppedDrafting,
+  FirstImport,
+  FirstImportStarted,
   TryAgainResult,
   RecheckResult,
   OlderPrompt,
@@ -653,6 +655,13 @@ export interface ApiAdapter {
     connectorId: string,
     files: number,
   ): Promise<{ files: number; files_not_read: number }>;
+  /** How many files of the project's first import wait for their translation. */
+  getFirstImport(workspaceSlug: string, projectId: string): Promise<FirstImport>;
+  /**
+   * Start the translation of the project's first import, and the reading of its
+   * files for names and terms. It uses the workspace's AI.
+   */
+  translateFirstImport(workspaceSlug: string, projectId: string): Promise<FirstImportStarted>;
   /** Pull content from the connector into the given project (synchronous). */
   fetchConnector(
     workspaceSlug: string,

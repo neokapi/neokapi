@@ -142,7 +142,7 @@ func TestContextImpactOfATermRule(t *testing.T) {
 	assert.Equal(t, 3, docs.WouldStale, "the three approvals made under the context in force")
 	assert.Equal(t, 1, docs.AlreadyStale)
 	assert.Equal(t, 1, docs.Unstamped, "an approval with no basis is reported, never staled")
-	assert.Positive(t, docs.TokenEstimate, "re-drafting is priced")
+	assert.Greater(t, docs.TokenEstimate, 100*docs.WouldStale, "the price includes the instructions of the requests")
 	assert.True(t, scopeOf(t, ans, "App").Changed, "a rule with no scope holds everywhere")
 	assert.Equal(t, 3, ans.Totals.WouldStale)
 

@@ -16,10 +16,10 @@
 
 import { render } from "@react-email/render";
 import InviteEmail from "../src/invite.js";
-import CreditsWarningEmail from "../src/credits-warning.js";
-import CreditsExhaustedEmail from "../src/credits-exhausted.js";
-import PaymentFailedEmail from "../src/payment-failed.js";
-import SubscriptionChangedEmail from "../src/subscription-changed.js";
+import CreditsLowEmail from "../src/credits-low.js";
+import CreditsUsedUpEmail from "../src/credits-used-up.js";
+import PaymentDueEmail from "../src/payment-due.js";
+import TrialEndingEmail from "../src/trial-ending.js";
 import NotificationEmail from "../src/notification.js";
 import DigestEmail from "../src/digest.js";
 import EmailChangeVerifyEmail from "../src/email-change-verify.js";
@@ -43,43 +43,27 @@ export async function renderTemplates(): Promise<Record<string, string>> {
     { pretty: false },
   );
 
-  out["credits-warning"] = await render(
-    CreditsWarningEmail({
+  out["credits-low"] = await render(
+    CreditsLowEmail({
       workspaceName: "{{.WorkspaceName}}",
-      usedCredits: "{{.UsedCredits}}",
-      totalCredits: "{{.TotalCredits}}",
-      usagePercent: "{{.UsagePercent}}",
+      usedPercent: "{{.UsedPercent}}",
       resetDate: "{{.ResetDate}}",
-      upgradeURL: "{{.UpgradeURL}}",
+      billingURL: "{{.BillingURL}}",
     }),
     { pretty: false },
   );
 
-  out["credits-exhausted"] = await render(
-    CreditsExhaustedEmail({
+  out["credits-used-up"] = await render(
+    CreditsUsedUpEmail({
       workspaceName: "{{.WorkspaceName}}",
-      resetDate: "{{.ResetDate}}",
-      upgradeURL: "{{.UpgradeURL}}",
-      buyCreditsURL: "{{.BuyCreditsURL}}",
+      billingURL: "{{.BillingURL}}",
     }),
     { pretty: false },
   );
 
-  out["payment-failed"] = await render(
-    PaymentFailedEmail({
+  out["payment-due"] = await render(
+    PaymentDueEmail({
       workspaceName: "{{.WorkspaceName}}",
-      invoiceAmount: "{{.InvoiceAmount}}",
-      currency: "{{.Currency}}",
-      updatePaymentURL: "{{.UpdatePaymentURL}}",
-    }),
-    { pretty: false },
-  );
-
-  out["subscription-changed"] = await render(
-    SubscriptionChangedEmail({
-      workspaceName: "{{.WorkspaceName}}",
-      planName: "{{.PlanName}}",
-      status: "{{.Status}}",
       billingURL: "{{.BillingURL}}",
     }),
     { pretty: false },
@@ -182,6 +166,16 @@ export async function renderTemplates(): Promise<Record<string, string>> {
   out["project-claim"] = await render(ProjectClaimEmail({ claimURL: "{{.ClaimURL}}" }), {
     pretty: false,
   });
+
+  out["trial-ending"] = await render(
+    TrialEndingEmail({
+      workspaceName: "{{.WorkspaceName}}",
+      endDate: "{{.EndDate}}",
+      price: "{{.Price}}",
+      billingURL: "{{.BillingURL}}",
+    }),
+    { pretty: false },
+  );
 
   out["welcome"] = await render(
     WelcomeEmail({

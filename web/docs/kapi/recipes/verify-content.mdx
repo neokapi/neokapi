@@ -96,7 +96,11 @@ into a pass.
 ## Fix what kapi can {#fix-what-kapi-can}
 
 `kapi fix` replaces words that fail and have a replacement. The rest of the file
-stays as it was. It leaves these for you, and lists them:
+stays as it was. In a Word, PowerPoint, Excel or OpenDocument file, the
+formatting, tables and pictures stay too. When kapi cannot write a file without
+another change, it does not write the file, and lists its findings.
+
+`kapi fix` leaves these for you, and lists them:
 
 - a finding about tone or style, or a rule without a replacement
 - another form of a word, such as a plural, when the rule lists no matching form of

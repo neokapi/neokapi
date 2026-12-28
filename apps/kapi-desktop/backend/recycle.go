@@ -8,15 +8,16 @@ import (
 	"github.com/neokapi/neokapi/host"
 )
 
-// RecycledNote is what the last recycle pass in a project tab filled.
+// RecycledNote is what the last recycle pass in a project tab added.
 type RecycledNote struct {
-	// Blocks counts the targets the pass filled from the content memory.
+	// Blocks counts the new translations from the content memory
+	// (host.RecycleResult.Blocks). One that was there before is not counted.
 	Blocks int       `json:"blocks"`
 	At     time.Time `json:"at"`
 }
 
 // recycleExactMatches runs host.RecycleExactMatches for a project tab and
-// returns how many targets it filled. The host owns what the pass does and
+// returns how many new translations it added. The host owns what the pass does and
 // when it has nothing to do; the app decides when to ask (on opening a tab and
 // after each extraction) and keeps the count for the Overview.
 //

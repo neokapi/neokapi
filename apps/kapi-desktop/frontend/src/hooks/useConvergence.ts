@@ -38,6 +38,9 @@ export function useConvergence(
   const query = useQuery({
     queryKey: qk.convergence(tabID),
     enabled: enabled && !(given.convergence && given.plan && given.server),
+    // A run takes the person to another page, where nothing listens for its end,
+    // so the numbers are read again when this page opens.
+    refetchOnMount: "always",
     queryFn: async () => {
       const [c, p, s, e] = await Promise.allSettled([
         given.convergence ? Promise.resolve(null) : api.getConvergence(tabID),

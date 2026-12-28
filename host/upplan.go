@@ -36,9 +36,10 @@ import (
 // translation with a rough token estimate.
 //
 // The three work axes partition the scope's work, so MissingTarget + Stale +
-// Unanswered always equals MemoryExact + Drafts + AIRemaining + OutOfReach:
-// every unit the plan counts is recycled, served from a stored draft, drafted,
-// or beyond what the configured flow can do. A unit that is none of the four is
+// Unanswered always equals MemoryExact + Drafts + AIRemaining + OutOfReach +
+// Held: every unit the plan counts is recycled, served from a stored draft,
+// drafted, beyond what the configured flow can do, or ready in a language that
+// waits for a person. A unit that is none of the five is
 // not work: it holds a target, no decision of its has moved, and the corpus
 // answers its source, so the pass fills it from the project's own record at no
 // cost.
@@ -71,9 +72,9 @@ type UpPlanScope struct {
 	// (tool.OlderPromptReuser). Kept, they are counted under Drafts as well;
 	// translated again (--redraft=redraft), under AIRemaining.
 	OlderPrompt int `json:"older_prompt,omitempty"`
-	// OlderPromptTokens estimates the input tokens translating the OlderPrompt
-	// units again would take, on the TokenEstimate heuristic. Zero for a flow
-	// that calls no provider.
+	// OlderPromptTokens is about how many tokens translating the OlderPrompt
+	// units again takes, counted as TokenEstimate is. Zero for a flow that
+	// calls no provider.
 	OlderPromptTokens int `json:"older_prompt_tokens,omitempty"`
 	// AIRemaining is the count of counted units left for AI translation after
 	// content-memory leverage and stored drafts: the provider calls a run
@@ -110,16 +111,37 @@ type UpPlanScope struct {
 	// nothing else was quoted a provider bill for every unit the memory missed,
 	// then made zero provider calls (#1866).
 	OutOfReach int `json:"out_of_reach,omitempty"`
+	// Held is the count of counted units whose translation is ready, as an
+	// exact content-memory match or a stored draft, in a language whose files
+	// the next run does not write because it waits for a person
+	// (waitsForPerson). A run changes nothing for them, so they are counted here
+	// and not under MemoryExact or Drafts.
+	Held int `json:"held,omitempty"`
+	// HeldUnlisted is how many of Held the review list leaves out: their
+	// language file exists, and the workspace home keeps no draft of it.
+	HeldUnlisted int `json:"held_unlisted,omitempty"`
+	// ToTranslate is the count of units the next run works on: the counted
+	// units without Held. Every surface that offers a run states this number.
+	ToTranslate int `json:"to_translate"`
+	// held is Held by the kind of each unit, and heldOlder the ones of them that
+	// are in OlderPrompt too.
+	held, heldOlder unitKinds
+	// recycledReady and storedReady are the units of MemoryExact and Drafts
+	// that move to Held when the language waits for a person, and olderReady the
+	// stored ones made with an older prompt. unlistedReady is how many of them
+	// have a language file.
+	recycledReady, storedReady, olderReady unitKinds
+	unlistedReady                          int
 	// UnreadTargets is the count of units the plan cannot price. The run works
 	// on them when it passes over their language. The files show no reason why
 	// it should, and the checks that could give one read the project store,
 	// which this checkout does not have yet. `kapi up` creates the store before
 	// it prices its run, so its own line counts none.
 	UnreadTargets int `json:"unread_targets,omitempty"`
-	// TokenEstimate approximates the input tokens for the remaining AI work:
-	// source characters / 4 (a common chars-per-token heuristic, the
-	// providers expose no tokenizer here, so this is an estimate, not a
-	// quote).
+	// TokenEstimate is about how many tokens the requests for the remaining AI
+	// work take, input and output (aitools.RequestTokens). For machine
+	// translation it counts the source text alone. It leaves out the tokens a
+	// model uses to reason.
 	TokenEstimate int `json:"token_estimate"`
 }
 
@@ -190,11 +212,14 @@ type UpPlanOutput struct {
 }
 
 // upPlanNote is the estimation-method disclosure carried in the output.
-const upPlanNote = "content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 for the remaining blocks (no tokenizer, no provider calls)."
+const upPlanNote = "Content-memory leverage counts exact-hash hits only. " + upPlanTokens
+
+// upPlanTokens states what the token estimate counts.
+const upPlanTokens = "The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason."
 
 // upPlanSubscriptionNote replaces the metered-cost framing when the resolved
 // provider bills a personal subscription instead of per-token API usage.
-const upPlanSubscriptionNote = "AI work runs on your Claude subscription, so the token estimate is scale rather than a metered cost. Content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 (no tokenizer, no provider calls)."
+const upPlanSubscriptionNote = "AI work runs on your Claude subscription, so the tokens show the size of the work and are not billed one by one. " + upPlanNote
 
 // FormatText renders the plan as a table.
 func (o UpPlanOutput) FormatText(w io.Writer) error {
@@ -240,20 +265,32 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 	}
 	t := output.NewTable(w).Accent(0).
 		Headers(first, "missing", "stale", "unanswered", "content memory exact",
-			"stored AI translations", "drafted by flow", "out of reach", "~tokens")
+			"stored AI translations", "drafted by flow", "out of reach", "held", "~tokens")
 	for _, s := range o.Scopes {
 		scope := s.Locale
 		if s.Collection != "" {
 			scope = s.Locale + "/" + s.Collection
 		}
 		t.Rowf(scope, s.MissingTarget, s.Stale, s.Unanswered, s.MemoryExact,
-			s.Drafts, s.AIRemaining, s.OutOfReach, s.TokenEstimate)
+			s.Drafts, s.AIRemaining, s.OutOfReach, s.Held, compactTokens(s.TokenEstimate))
 	}
 	t.Rowf("total", o.Totals.MissingTarget, o.Totals.Stale, o.Totals.Unanswered,
-		o.Totals.MemoryExact, o.Totals.Drafts, o.Totals.AIRemaining, o.Totals.OutOfReach, o.Totals.TokenEstimate)
+		o.Totals.MemoryExact, o.Totals.Drafts, o.Totals.AIRemaining, o.Totals.OutOfReach, o.Totals.Held, compactTokens(o.Totals.TokenEstimate))
 	t.Render()
-	if o.Totals.Stale > 0 {
-		fmt.Fprintf(w, "\n  %d block(s) stale: their source reads differently now than when the translation was made. ", o.Totals.Stale)
+	if o.Totals.Held > 0 {
+		fmt.Fprintf(w, "\n  %d translation(s) are ready and not in the language files: %s.\n",
+			o.Totals.Held, o.heldWaits())
+		if n := o.Totals.Held - o.Totals.HeldUnlisted; n > 0 {
+			fmt.Fprintf(w, "  `kapi status --review` lists %d of them.\n", n)
+		}
+		if n := o.Totals.HeldUnlisted; n > 0 {
+			fmt.Fprintf(w, "  `kapi status --review` does not list %d of them, because their language file exists. `kapi merge`\n"+
+				"  writes them to the file without an approval, and you can review them there.\n", n)
+		}
+	}
+	work := o.Totals.work()
+	if work.stale > 0 {
+		fmt.Fprintf(w, "\n  %d block(s) stale: their source reads differently now than when the translation was made. ", work.stale)
 		if o.FlowDrafts {
 			fmt.Fprintln(w, "They are re-drafted against the current source (priced above) and return to review "+
 				"un-approved. See `kapi status --review`.")
@@ -266,10 +303,10 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "\n  %d translated file(s) contain a text the source no longer has, or contain its texts in another order. "+
 			"The run writes them from the source again.\n", o.Totals.OutdatedFiles)
 	}
-	if o.Totals.Unanswered > 0 {
+	if work.unanswered > 0 {
 		fmt.Fprintf(w, "\n  %d block(s) unanswered: they have a target the project's content memory does not "+
 			"account for, so the pass drafts them (priced above) and the draft replaces what is on disk.\n",
-			o.Totals.Unanswered)
+			work.unanswered)
 	}
 	if o.Totals.Drafts > 0 {
 		fmt.Fprintf(w, "\n  %d block(s) served from stored AI translations: the project store already contains a translation "+
@@ -332,6 +369,21 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 	return nil
 }
 
+// heldWaits is the languages with units in Held and what they wait for.
+func (o UpPlanOutput) heldWaits() string {
+	var out []string
+	for _, s := range o.Scopes {
+		if s.Held > 0 && !slices.Contains(out, s.Locale) {
+			out = append(out, s.Locale)
+		}
+	}
+	verb := "waits"
+	if len(out) > 1 {
+		verb = "wait"
+	}
+	return strings.Join(out, ", ") + " " + verb + " for a person"
+}
+
 // writeDrift states the project store's drift from the source files, which
 // a run reads again before its first pass. A store that matches the files
 // prints nothing.
@@ -371,7 +423,7 @@ func writeSetAside(w io.Writer, warnings []check.Warning) {
 // runUpPlan is `kapi up --plan`: a read-only dry run of the convergence work.
 // For every (collection, locale) scope it counts the units missing a target,
 // estimates content-memory leverage by exact-hash lookup against the project content memory, and
-// prices the remainder as AI work with a chars/4 token estimate. It makes no
+// estimates the tokens of the AI requests for the remainder. It makes no
 // provider calls and writes nothing, not even the block store.
 func (a *App) runUpPlan(cmd Command, proj *project.KapiProject, projectPath string) error {
 	if cmd.Context() == nil {
@@ -400,6 +452,9 @@ func (a *App) runUpPlan(cmd Command, proj *project.KapiProject, projectPath stri
 type planRun struct {
 	cmd      Command
 	noChecks bool
+	// materialize is the run's --materialize: it writes a language's files once
+	// the language ships, whatever the recipe sets.
+	materialize bool
 	// spec plans this flow in place of the one `kapi up` runs (a `kapi run`
 	// of a named flow), already resolved with the run's configuration.
 	spec *flow.StepsSpec
@@ -411,7 +466,7 @@ type planRun struct {
 
 // plannedUp is the run `kapi up` makes under the flags cmd carries.
 func plannedUp(cmd Command) planRun {
-	run := planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks")}
+	run := planRun{cmd: cmd, noChecks: BoolFlag(cmd, "no-checks"), materialize: BoolFlag(cmd, "materialize")}
 	if BoolFlag(cmd, "recycle-only") {
 		run.spec = RecycleOnlyFlowSpec()
 	}
@@ -465,11 +520,14 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 		// exists, so asking it creates nothing.
 		basis.store = a.storedTargetStore(ctx, layout.Root)
 		if !run.allLocales {
-			passing, perr := a.planPassingLocales(ctx, run, proj, projectPath, units, basis.unread)
+			passing, cov, perr := a.planPassingLocales(ctx, run, proj, projectPath, units, basis.unread)
 			if perr != nil {
 				return UpPlanOutput{}, perr
 			}
 			basis.passing = passing
+			if deliveryIsGated(proj, ConvergeOptions{materialize: run.materialize}) {
+				basis.delivery = cov
+			}
 		}
 		resolved, rerr := project.NewProjectContext(proj, projectPath).ResolveContent(a.FormatReg)
 		if rerr != nil {
@@ -565,7 +623,9 @@ func (a *App) planRecord(ctx context.Context, basis *upPlanBasis, proj *project.
 // on keeps what it holds, so only the languages in this set have work to
 // price. It is asked only of a project with a store: coverage reads the
 // project's decisions, and opening the store to read them would create it.
-func (a *App) planPassingLocales(ctx context.Context, run planRun, proj *project.KapiProject, projectPath string, units []VerifyUnit, unread *UnreadSet) (map[string]bool, error) {
+//
+// The coverage is returned with the set.
+func (a *App) planPassingLocales(ctx context.Context, run planRun, proj *project.KapiProject, projectPath string, units []VerifyUnit, unread *UnreadSet) (map[string]bool, []LocaleCoverage, error) {
 	root := filepath.Dir(projectPath)
 	cmd := run.cmd
 	if cmd == nil {
@@ -575,19 +635,19 @@ func (a *App) planPassingLocales(ctx context.Context, run planRun, proj *project
 	if !run.noChecks {
 		var err error
 		if excl, err = a.loopCheckExclusions(ctx, cmd, proj, root, units, unread); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	cov, err := a.shipCoverage(ctx, proj, root, units, excl, unread)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	locales := unitLocales(units)
 	unstamped, err := a.unstampedDrafts(ctx, root, locales)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return localeSet(localesNeedingWork(cov, locales, unstamped)), nil
+	return localeSet(localesNeedingWork(cov, locales, unstamped)), cov, nil
 }
 
 // planCertainLocales is the languages a run is certain to pass over in a
@@ -759,7 +819,7 @@ func (a *App) localeProviders(cf convergeFlow, bindings *ProjectBindings, locale
 
 // UpPlan computes the dry-run convergence plan `kapi up --plan` reports, per
 // (collection, locale): units missing a target, exact content-memory leverage, the
-// remaining AI work, and a chars/4 token estimate, for an embedding caller
+// remaining AI work, and an estimate of its tokens, for an embedding caller
 // (the desktop's pre-flight dialog). It is read-only and self-contained: no
 // provider calls, nothing written, state derived from the working tree on
 // every call. sourceLang overrides the project's source language when
@@ -901,6 +961,10 @@ type upPlanBasis struct {
 	// (planPassingLocales), nil where the run passes over every language and
 	// where the plan cannot tell.
 	passing map[string]bool
+	// delivery is the coverage the run starts from, for a run that writes a
+	// language's files only when the language ships (deliveryIsGated). It is nil
+	// for a run that writes them as it goes, and where the plan cannot tell.
+	delivery []LocaleCoverage
 	// certain is set where the plan cannot tell, for a checkout with no project
 	// store: the languages the run passes over for sure (planCertainLocales).
 	certain map[string]bool
@@ -916,6 +980,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 	}
 	reuse := a.newPlanReuse(ctx, basis, proj, fl)
 	defer reuse.close()
+	tokens := a.newDraftTokens(ctx, proj, basis.projectPath, fl)
 
 	type scopeKey struct{ Locale, Collection string }
 	scopes := map[scopeKey]*UpPlanScope{}
@@ -962,6 +1027,14 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		if over.Outdated {
 			s.OutdatedFiles++
 		}
+		// A gated run keeps the drafts of a language file that does not exist yet
+		// in the workspace home, where a person reviews them (keepDrafts), so the
+		// first of them is work. It keeps none for a file that exists.
+		inFile := false
+		if !missing {
+			_, serr := statIn(u.ProjectRoot, u.TargetPath)
+			inFile = serr == nil
+		}
 		target := model.LocaleID(u.Locale)
 		point, perr := points.of(u)
 		if perr != nil {
@@ -976,6 +1049,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			return UpPlanOutput{}, ferr
 		}
 		feedbackRel := blockstore.SourceNamespace(basis.root, u.SourcePath)
+		drafted, olderDrafted := tokens.forUnit(u), tokens.forUnit(u)
 		for _, b := range blocks {
 			if !b.AsksForTranslation() {
 				continue
@@ -1014,14 +1088,17 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 				}
 				continue
 			}
+			var kind unitKinds
 			switch {
 			case !produced:
+				kind.missing = 1
 				s.MissingTarget++
 			case recorded.basisFor(b) == basisStale:
 				// A unit whose decision blessed wording that has since been
 				// rewritten is drift the plan owes the reader, and reporting only
 				// presence is what let an edited sentence read as converged while
 				// its translation said something else.
+				kind.stale = 1
 				s.Stale++
 			case answered:
 				// Produced, current, and the corpus answers it: `recycle` fills the
@@ -1035,6 +1112,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 				// it with, so the pass drafts it and the draft replaces what is on
 				// disk. Counting it by target presence quoted zero for exactly this
 				// work.
+				kind.unanswered = 1
 				s.Unanswered++
 			}
 			// Leverage is only leverage for a flow that recycles. A flow with no
@@ -1043,6 +1121,10 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// would do.
 			if answered && fl.Recycles {
 				s.MemoryExact++
+				if inFile {
+					s.recycledReady.add(kind)
+					s.unlistedReady++
+				}
 				continue
 			}
 			// Nothing in this flow can produce the unit: it has no step that
@@ -1065,11 +1147,22 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			if older {
 				s.OlderPrompt++
 				if fl.CallsProvider {
-					s.OlderPromptTokens += EstimateTokens(b.SourceText())
+					olderDrafted.add(b)
 				}
 			}
 			if reused {
 				s.Drafts++
+				// An unanswered unit without a file is a draft the workspace home
+				// keeps already.
+				if inFile || kind.unanswered > 0 {
+					s.storedReady.add(kind)
+					if older {
+						s.olderReady.add(kind)
+					}
+				}
+				if inFile {
+					s.unlistedReady++
+				}
 				continue
 			}
 			s.AIRemaining++
@@ -1077,14 +1170,33 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// produces the same units and bills nothing, and quoting it a token
 			// figure would invite approval of a spend that cannot happen.
 			if fl.CallsProvider {
-				s.TokenEstimate += EstimateTokens(b.SourceText())
+				drafted.add(b)
 			}
+		}
+		s.TokenEstimate += drafted.total()
+		s.OlderPromptTokens += olderDrafted.total()
+	}
+
+	// A run delivers a language whole, so one scope that waits for a person
+	// withholds the others of its language.
+	waiting := map[string]bool{}
+	for _, c := range basis.delivery {
+		s := UpPlanScope{}
+		if counted := scopes[scopeKey{Locale: c.Locale, Collection: c.Collection}]; counted != nil {
+			s = *counted
+		}
+		if waitsForPerson(c, s) {
+			waiting[c.Locale] = true
 		}
 	}
 
 	out := UpPlanOutput{Flow: fl.Label, FlowDrafts: fl.Drafts, Redraft: string(a.olderPrompt),
 		FlowCallsProvider: fl.CallsProvider, Note: upPlanNote}
 	for _, s := range scopes {
+		if waiting[s.Locale] {
+			s.hold()
+		}
+		s.ToTranslate = s.work().total()
 		// Unread targets are totalled from every scope, priced or not: a scope
 		// with no work to show still owes the reader the reason it has nothing
 		// to say about the units it holds.
@@ -1103,6 +1215,11 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		out.Totals.OlderPromptTokens += s.OlderPromptTokens
 		out.Totals.AIRemaining += s.AIRemaining
 		out.Totals.OutOfReach += s.OutOfReach
+		out.Totals.Held += s.Held
+		out.Totals.HeldUnlisted += s.HeldUnlisted
+		out.Totals.held.add(s.held)
+		out.Totals.heldOlder.add(s.heldOlder)
+		out.Totals.ToTranslate += s.ToTranslate
 		out.Totals.TokenEstimate += s.TokenEstimate
 	}
 	sort.Slice(out.Scopes, func(i, j int) bool {
@@ -1112,6 +1229,71 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		return out.Scopes[i].Collection < out.Scopes[j].Collection
 	})
 	return out, nil
+}
+
+// unitKinds counts units by why the plan counts them: no translation, a
+// translation of an earlier source, or one without a match in the content
+// memory.
+type unitKinds struct{ missing, stale, unanswered int }
+
+func (k *unitKinds) add(o unitKinds) {
+	k.missing += o.missing
+	k.stale += o.stale
+	k.unanswered += o.unanswered
+}
+
+func (k unitKinds) without(o unitKinds) unitKinds {
+	return unitKinds{k.missing - o.missing, k.stale - o.stale, k.unanswered - o.unanswered}
+}
+
+func (k unitKinds) total() int { return k.missing + k.stale + k.unanswered }
+
+// hold moves the units that have a translation ready, and that the next run
+// leaves as they are, to Held.
+func (s *UpPlanScope) hold() {
+	s.held.add(s.recycledReady)
+	s.held.add(s.storedReady)
+	s.heldOlder = s.olderReady
+	s.Held, s.HeldUnlisted = s.held.total(), s.unlistedReady
+	s.MemoryExact -= s.recycledReady.total()
+	s.Drafts -= s.storedReady.total()
+}
+
+// work is the units the next run works on, by kind.
+func (s UpPlanScope) work() unitKinds {
+	return unitKinds{s.MissingTarget, s.Stale, s.Unanswered}.without(s.held)
+}
+
+// waitsForPerson reports whether a scope stays withheld after the next run,
+// whatever the run translates, because only a person can clear what withholds
+// it: a review the ship gate requires, a new draft of a decided text, a text
+// whose drafts were all rejected, or a failing check on a translation that the
+// run keeps. s is the scope's planned work.
+//
+// It is false where the run could still clear the scope, so a unit that a run
+// may deliver is counted as work.
+func waitsForPerson(c LocaleCoverage, s UpPlanScope) bool {
+	if c.Shippable {
+		return false
+	}
+	if c.StaleAwaitingReview > 0 || c.RejectedLeftForPerson > 0 {
+		return true
+	}
+	// The run gives the stale and the unanswered units a new translation, and
+	// recycles every other one as it is.
+	if c.FailingChecks > s.Stale+s.Unanswered {
+		return true
+	}
+	for _, short := range c.Pending {
+		if model.TargetStatus(short.State).Rank() <= model.TargetStatusTranslated.Rank() {
+			continue
+		}
+		// A recycled translation can be one a person approved.
+		if 100*(c.AtLeast[short.State]+s.MemoryExact) < short.Required*c.Total {
+			return true
+		}
+	}
+	return false
 }
 
 // planMemoryExactHit reports whether the content memory answers the block's
@@ -1164,5 +1346,5 @@ func fillPoint(gov *project.ResolvedGovernance) string {
 }
 
 // EstimateTokens approximates the token count of a text as chars/4, rounded
-// up (tool.EstimateTokens, the one pricing rule for pending work).
+// up (tool.EstimateTokens).
 func EstimateTokens(text string) int { return tool.EstimateTokens(text) }

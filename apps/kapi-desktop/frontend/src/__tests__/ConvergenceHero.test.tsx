@@ -1,9 +1,11 @@
 import { render, screen, waitFor, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, afterEach } from "vite-plus/test";
 import { ConvergenceHero, ConvergePlanDialog } from "../components/ConvergenceHero";
 import { api } from "../hooks/useApi";
 import { useProjectStoreSync } from "../hooks/useProjectStoreSync";
+import { createQueryClient } from "../lib/queryClient";
 import type { ConvergePlan, ConvergenceReport } from "../types/api";
 
 const driftedPlan: ConvergePlan = {
@@ -16,6 +18,7 @@ const driftedPlan: ConvergePlan = {
         missing_target: 12,
         memory_exact: 4,
         ai_remaining: 8,
+        to_translate: 12,
         token_estimate: 640,
       },
       {
@@ -25,6 +28,7 @@ const driftedPlan: ConvergePlan = {
         memory_exact: 0,
         drafts: 5,
         ai_remaining: 4,
+        to_translate: 9,
         token_estimate: 320,
       },
     ],
@@ -33,9 +37,10 @@ const driftedPlan: ConvergePlan = {
       memory_exact: 4,
       drafts: 5,
       ai_remaining: 12,
+      to_translate: 21,
       token_estimate: 960,
     },
-    note: "content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 for the remaining blocks (no tokenizer, no provider calls).",
+    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
   },
   changedFiles: 0,
   removedFiles: 0,
@@ -66,8 +71,14 @@ const convergedPlan: ConvergePlan = {
   plan: {
     flow: "translate",
     scopes: null,
-    totals: { missing_target: 0, memory_exact: 0, ai_remaining: 0, token_estimate: 0 },
-    note: "content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 for the remaining blocks (no tokenizer, no provider calls).",
+    totals: {
+      missing_target: 0,
+      memory_exact: 0,
+      ai_remaining: 0,
+      to_translate: 0,
+      token_estimate: 0,
+    },
+    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
   },
   changedFiles: 0,
   removedFiles: 0,
@@ -239,6 +250,31 @@ describe("ConvergenceHero", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("reads the numbers again when the page opens after a run", async () => {
+    vi.spyOn(api, "getConvergence").mockResolvedValue(driftedReport);
+    vi.spyOn(api, "getProjectServer").mockResolvedValue(null);
+    vi.spyOn(api, "getProjectLastRunError").mockResolvedValue(null);
+    const plan = vi.spyOn(api, "getConvergePlan").mockResolvedValue(driftedPlan);
+    // The app keeps one cache while the person moves between the pages.
+    const client = createQueryClient();
+    const page = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        {open && <ConvergenceHero tabID="t1" onBringUpToDate={vi.fn()} />}
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(true));
+    expect(await screen.findByRole("button", { name: "Translate 21 blocks" })).toBeInTheDocument();
+
+    rerender(page(false));
+    plan.mockResolvedValue(convergedPlan);
+    rerender(page(true));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^Translate/ })).not.toBeInTheDocument(),
+    );
+    expect(plan).toHaveBeenCalledTimes(2);
+  });
+
   it("renders the calm state with no run action when converged", () => {
     render(
       <ConvergenceHero
@@ -252,31 +288,100 @@ describe("ConvergenceHero", () => {
     expect(document.querySelector('[data-slot="hero-bring-up-to-date"]')).not.toBeInTheDocument();
   });
 
-  it("counts the blocks the last sync recycled, beside the up-to-date state", () => {
+  it("shows where the translations of the next run come from, on one line", () => {
+    const plan: ConvergePlan = {
+      ...driftedPlan,
+      plan: {
+        ...driftedPlan.plan!,
+        totals: {
+          missing_target: 26,
+          unanswered: 2,
+          memory_exact: 5,
+          ai_remaining: 23,
+          to_translate: 28,
+          token_estimate: 241,
+        },
+      },
+      recycled: { blocks: 91, at: "2026-11-12T09:00:00Z" },
+    };
     render(
       <ConvergenceHero
         tabID="t1"
         onBringUpToDate={vi.fn()}
-        convergence={convergedReport}
-        plan={{ ...convergedPlan, recycled: { blocks: 12, at: "2026-11-12T09:00:00Z" } }}
+        convergence={driftedReport}
+        plan={plan}
+        lastRunError={null}
       />,
     );
-    expect(screen.getByText("Up to date · all gates green")).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="hero-recycled"]')).toHaveTextContent(
-      "12 blocks recycled",
+    expect(document.querySelector('[data-slot="hero-run-size"]')).toHaveTextContent(
+      "Next run: 5 recycled, 23 by the AI model (about 240 tokens)",
     );
+    expect(screen.getByRole("button", { name: "Translate 28 blocks" })).toBeEnabled();
+    // What the app added by itself is under "What changed" on Home.
+    expect(screen.queryByText(/91/)).not.toBeInTheDocument();
   });
 
-  it("names no recycled count when the sync filled nothing", () => {
+  it("offers no run for translations that are ready and wait for a person", async () => {
+    const report: ConvergenceReport = {
+      ...driftedReport,
+      locales: [
+        {
+          locale: "nl",
+          collection: "app",
+          total: 38,
+          gated: true,
+          shippable: false,
+          pct: { draft: 50, translated: 50, established: 0 },
+          pending: [
+            { state: "translated", actual: 50, required: 100 },
+            { state: "established", actual: 0, required: 50 },
+          ],
+        },
+      ],
+    };
+    const nl = {
+      missing_target: 18,
+      unanswered: 1,
+      memory_exact: 0,
+      ai_remaining: 0,
+      held: 19,
+      held_unlisted: 19,
+      to_translate: 0,
+      token_estimate: 0,
+    };
+    const plan: ConvergePlan = {
+      ...driftedPlan,
+      plan: {
+        ...driftedPlan.plan!,
+        scopes: [{ locale: "nl", collection: "app", ...nl }],
+        totals: nl,
+      },
+    };
     render(
       <ConvergenceHero
         tabID="t1"
         onBringUpToDate={vi.fn()}
-        convergence={convergedReport}
-        plan={convergedPlan}
+        convergence={report}
+        plan={plan}
+        lastRunError={null}
       />,
     );
-    expect(document.querySelector('[data-slot="hero-recycled"]')).not.toBeInTheDocument();
+    expect(screen.getByText("Waiting for a person")).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="hero-counts"]')).toHaveTextContent(
+      "0blocks to translate",
+    );
+    expect(document.querySelector('[data-slot="hero-held"]')).toHaveTextContent(
+      "19 translations are ready, but not in the language files yet",
+    );
+    expect(document.querySelector('[data-slot="hero-run-size"]')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="hero-bring-up-to-date"]')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Plan/ }));
+    expect(document.querySelector('[data-slot="plan-totals"]')).toHaveTextContent("Total0000190");
+    expect(document.querySelector('[data-slot="plan-held-unlisted"]')).toHaveTextContent(
+      "Review does not show 19 of them yet.",
+    );
+    expect(document.querySelector('[data-slot="plan-confirm"]')).not.toBeInTheDocument();
   });
 
   it("asks for a target folder instead of claiming up to date when no collection has one", async () => {
@@ -344,6 +449,7 @@ describe("ConvergePlanDialog", () => {
       memory_exact: 1,
       ai_remaining: 0,
       out_of_reach: 9,
+      to_translate: 10,
       token_estimate: 0,
     };
     render(
@@ -407,7 +513,7 @@ describe("ConvergePlanDialog subscription wording", () => {
       ...driftedPlan.plan,
       provider: "claude-code",
       subscription: true,
-      note: "AI work runs on your Claude subscription — the token estimate is scale, not a metered cost. Content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 (no tokenizer, no provider calls).",
+      note: "AI work runs on your Claude subscription, so the tokens show the size of the work and are not billed one by one. Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
     },
   };
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -13,6 +14,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -31,17 +33,52 @@ var errConnectorOutOfView = refusal.Newf("%w; you may not view it", errConnector
 // the use affects could not be read. Nothing was learned about the caller.
 var errConnectorPermissions = errors.New("your permissions could not be read; try again")
 
-// checkConnectorUse has the connector service ask connectorUse before every
-// use of a live connector, and tell contentArrived and readFetched what every fetch changed,
-// from the REST routes, gRPC and MCP alike.
+// checkConnectorUse has the connector service call connectorUse before every
+// use of a live connector, and startFetched and readFetched with what every
+// fetch changed, from the REST routes, gRPC and MCP alike. The files of a first
+// import are recorded around storing them (jobs.HoldFirstImport).
 func (s *Server) checkConnectorUse() {
-	if s.Services != nil && s.Services.Connector != nil {
-		s.Services.Connector.SetUseCheck(s.connectorUse)
-		s.Services.Connector.SetFetched(func(ctx context.Context, f service.Fetched) {
-			s.contentArrived(ctx, triggerFetch, f.WorkspaceID, f.ProjectID, f.Stream, f.Changed)
-			s.readFetched(ctx, f)
-		})
+	if s.Services == nil || s.Services.Connector == nil {
+		return
 	}
+	s.Services.Connector.SetUseCheck(s.connectorUse)
+	if s.ConnectorConfigStore != nil && s.ConvergenceRunStore != nil {
+		s.Services.Connector.SetStoring(jobs.HoldFirstImport(s.ConnectorConfigStore, s.ConvergenceRunStore))
+	}
+	s.Services.Connector.SetFetched(func(ctx context.Context, f service.Fetched) {
+		s.startFetched(ctx, f)
+		s.readFetched(ctx, f)
+	})
+}
+
+// startFetched follows a fetch a person or a tool started, as contentArrived
+// does for any content. The files of a first import wait for a person, so it
+// starts no run for them.
+func (s *Server) startFetched(ctx context.Context, f service.Fetched) {
+	if s.firstImport(ctx, f) {
+		s.shipInputsChanged(context.WithoutCancel(ctx), f.WorkspaceID, f.ProjectID, f.Stream)
+		return
+	}
+	s.contentArrived(ctx, triggerFetch, f.WorkspaceID, f.ProjectID, f.Stream, f.Changed)
+}
+
+// firstImport reports whether the fetch was a first import from a connected
+// repository, whose files jobs.HoldFirstImport recorded. A connector that
+// cannot be read is logged and counts as no first import: a run leaves recorded
+// files out in any case.
+func (s *Server) firstImport(ctx context.Context, f service.Fetched) bool {
+	if s.ConnectorConfigStore == nil || s.ConvergenceRunStore == nil {
+		return false
+	}
+	cfg, err := s.ConnectorConfigStore.Get(context.WithoutCancel(ctx), f.WorkspaceID, f.ConnectorID, bstore.WithRedactedSecrets())
+	if err != nil {
+		if !errors.Is(err, bstore.ErrConnectorConfigNotFound) {
+			slog.WarnContext(ctx, "convergence: the connector of a fetch cannot be read",
+				"connector", f.ConnectorID, "project", f.ProjectID, "error", err)
+		}
+		return false
+	}
+	return cfg.Type == "forge" && cfg.ImportedAt.IsZero()
 }
 
 // connectorUse judges a use of a connector: a fetch into projectID, or for an

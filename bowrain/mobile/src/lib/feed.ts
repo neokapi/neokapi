@@ -306,7 +306,11 @@ function runSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
   const count = c.produced ?? 0;
   const langs = e.locales?.length ?? c.locales ?? 0;
   const language = langs === 1 && e.locales ? languageLabel(e.locales[0], uiLanguage) : undefined;
-  if (e.state === "parked") return parkedSentence(e.stall_reason, s, count, langs, language);
+  // Beside the files of a first import, a run can finish all of its own work.
+  const done = e.stall_reason === "first_import" && count > 0;
+  if (e.state === "parked" && !done) {
+    return parkedSentence(e.stall_reason, s, count, langs, language);
+  }
   if (count === 0) return tx("{actor} had nothing to draft", { ...s });
   return language
     ? tx(
@@ -576,6 +580,8 @@ function stoppedSentence(reason: string, s: Subject): ReactNode | undefined {
         "{who, select, you {{actor} are waiting for the source text to be reviewed} other {{actor} is waiting for the source text to be reviewed}}",
         { ...s },
       );
+    case "first_import":
+      return tx("{actor} left out the files of the first import", { ...s });
     default:
       return undefined;
   }

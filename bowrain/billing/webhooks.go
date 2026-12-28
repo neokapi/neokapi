@@ -781,11 +781,11 @@ func (h *WebhookHandler) handlePaymentFailed(ctx context.Context, event stripe.E
 		return err
 	}
 
-	// The email tells the owner to change the card before the plan ends. It is
+	// The email gives the owner time to change the card before the plan ends. It is
 	// for a payment of the current subscription only: a declined first payment, or
 	// a declined change of the plan, was on the owner's own screen.
 	if pastDue && h.notifier != nil && inv.CustomerEmail != "" {
-		h.notifier.NotifyPaymentFailed(ctx, inv.CustomerEmail, workspaceID)
+		h.notifier.NotifyPaymentDue(ctx, inv.CustomerEmail, workspaceID, inv.ID)
 	}
 
 	h.track(workspaceID, analytics.EventPaymentFailed, map[string]any{

@@ -49,19 +49,15 @@ same, so the roles and deny rules of a team apply again when they come back.
 
 You can make another member the owner in your place. Only an owner can do this.
 
-- **On Free**, choose **Owner** as their role. A dialog shows the roles that both of you get.
-  Select **Hand over**, and both change at the same time: they become the owner, and you
-  become a **Member**. In a project where you are an admin or an editor, you become a
-  **Developer**.
 - **In the trial, on Team and on Enterprise**, choose **Owner** as their role, and then change
   your own. On Team, a new owner takes an [editor seat](/server/billing-and-credits#editors).
+- **In a [read-only workspace](/server/billing-and-credits#read-only)**, choose **Owner** as
+  their role. A dialog shows the roles that both of you get. Select **Hand over**, and both
+  change at the same time: they become the owner, and you become a **Member**. In a project
+  where you are an admin or an editor, you become a **Developer**. The audit log has one
+  entry for the hand-over, with both names.
 
-After that, only the new owner can make you an owner again. On Free, the audit log has one
-entry for the hand-over, with both names.
-
-On Free, Bowrain rejects a hand-over when you could still change the voice or the terms
-through a [team](/server/permissions#finer-control) or a changed **Member** role. Leave the
-team first, or change what the role gives.
+After that, only the new owner can make you an owner again.
 
 ## Give somebody a role in one project {#project-level-members}
 
@@ -109,7 +105,7 @@ limit the role to it.
 - A voice profile belongs to the whole workspace, so [changing one](/server/permissions#voice-permission)
   takes an editor without a limit in every project.
 - Each editor takes [a seat](/server/billing-and-credits#editors), also when they look after
-  several parts. On Free, the owner is the only editor.
+  several parts.
 - For a part without an editor of its own, an editor of all the content decides, such as the
   owner.
 

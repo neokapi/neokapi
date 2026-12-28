@@ -2025,11 +2025,20 @@ export interface UpPlanScope {
   /** Produced units the content memory does not answer — `recycle` cannot fill
    *  them, so the pass drafts over what is on disk. */
   unanswered?: number;
+  /** Units whose translation is ready, in a language that waits for a person:
+   *  the next run leaves them as they are. */
+  held?: number;
+  /** Of the held units, the ones that the review list does not show, because
+   *  their language file exists. */
+  held_unlisted?: number;
+  /** Units the next run works on: every counted one without the held ones. */
+  to_translate: number;
   /** Units the plan cannot price: the content memory does not answer them, and
    *  this checkout has no project store yet, so whether the run passes over
    *  their language is not known. */
   unread_targets?: number;
-  /** Rough input-token estimate for the remaining AI work (chars/4). */
+  /** About how many tokens the AI requests for the remaining work take, input
+   *  and output. */
   token_estimate: number;
 }
 
@@ -2041,7 +2050,7 @@ export interface UpPlanOutput {
   /** The AI provider a converge run would use (shared ai.provider default). */
   provider?: string;
   /** True when that provider bills a personal subscription (claude-code) —
-   * the token estimate is scale, not a metered API cost. */
+   * the tokens show the size of the work and are not billed one by one. */
   subscription?: boolean;
   /** Target languages are set but no collection has a target path, so a run
    * writes no translation. An empty plan then is not one with the work done. */
@@ -2054,7 +2063,7 @@ export interface UpPlanOutput {
     changed?: string[];
     removed?: string[];
   };
-  /** Discloses the estimation heuristic (Memory exact-hash only, chars/4 tokens). */
+  /** States what the estimate counts. */
   note: string;
 }
 
@@ -2070,7 +2079,8 @@ export interface ConvergePlan {
   recycled?: RecycledNote;
 }
 
-/** Targets a sync filled from exact content-memory matches (backend RecycledNote). */
+/** The new translations a sync added from exact content-memory matches (backend
+ *  RecycledNote). */
 export interface RecycledNote {
   blocks: number;
   at: string;

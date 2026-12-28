@@ -115,307 +115,53 @@ func TestRenderInviteContainsExpectedElements(t *testing.T) {
 // Credits Warning
 // ---------------------------------------------------------------------------
 
-func TestSendCreditsWarning(t *testing.T) {
+func TestSendCreditsLow(t *testing.T) {
 	sender := &recordingSender{}
 	m, err := mailer.New(sender)
 	require.NoError(t, err)
 
-	data := mailer.CreditsWarningData{
-		WorkspaceName: "Acme Corp",
-		UsedCredits:   "8,000",
-		TotalCredits:  "10,000",
-		UsagePercent:  "80",
-		ResetDate:     "April 1, 2026",
-		UpgradeURL:    "https://app.bowrain.cloud/billing/upgrade?ws=abc123",
-	}
-
-	err = m.SendCreditsWarning(t.Context(), "admin@example.com", "en", data)
-	require.NoError(t, err)
-
-	msg := sender.last()
-	assert.Equal(t, "admin@example.com", msg.To)
-	assert.Contains(t, msg.Subject, "Acme Corp")
-	assert.Contains(t, msg.Subject, "credits are running low")
-	assert.Contains(t, msg.Body, "Acme Corp")
-	assert.Contains(t, msg.Body, "8,000")
-	assert.Contains(t, msg.Body, "10,000")
-	assert.Contains(t, msg.Body, "80")
-	assert.Contains(t, msg.Body, "April 1, 2026")
-	assert.Contains(t, msg.Body, "Upgrade Plan")
-}
-
-func TestRenderCreditsWarningHTMLEscaping(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	data := mailer.CreditsWarningData{
+	require.NoError(t, m.SendCreditsLow(t.Context(), "dana@example.com", "en", mailer.CreditsLowData{
 		WorkspaceName: `Acme & "Co" <Ltd>`,
-		UsedCredits:   "800",
-		TotalCredits:  "1,000",
-		UsagePercent:  "80",
-		ResetDate:     "April 1, 2026",
-		UpgradeURL:    "https://example.com/upgrade?a=1&b=2",
-	}
-
-	html, err := m.RenderCreditsWarning("en", data)
-	require.NoError(t, err)
-
-	assert.Contains(t, html, "Acme &amp; &#34;Co&#34; &lt;Ltd&gt;")
-	assert.True(t,
-		strings.Contains(html, "a=1&amp;b=2") || strings.Contains(html, "a=1&b=2"),
-		"URL should appear in rendered HTML",
-	)
-}
-
-func TestRenderCreditsWarningContainsExpectedElements(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	html, err := m.RenderCreditsWarning("en", mailer.CreditsWarningData{
-		WorkspaceName: "TestWS",
-		UsedCredits:   "750",
-		TotalCredits:  "1,000",
-		UsagePercent:  "75",
-		ResetDate:     "May 1, 2026",
-		UpgradeURL:    "https://example.com/upgrade",
-	})
-	require.NoError(t, err)
-
-	assert.Contains(t, html, "Bowrain", "should contain brand name")
-	assert.Contains(t, html, "Your AI credits are running low", "should contain header text")
-	assert.Contains(t, html, "Upgrade Plan", "should contain CTA button text")
-	assert.Contains(t, html, "TestWS", "should contain workspace name")
-	assert.Contains(t, html, "750", "should contain used credits")
-	assert.Contains(t, html, "1,000", "should contain total credits")
-	assert.Contains(t, html, "75", "should contain usage percent")
-	assert.Contains(t, html, "May 1, 2026", "should contain reset date")
-	assert.Contains(t, html, "https://example.com/upgrade", "should contain upgrade URL")
-}
-
-// ---------------------------------------------------------------------------
-// Credits Exhausted
-// ---------------------------------------------------------------------------
-
-func TestSendCreditsExhausted(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	data := mailer.CreditsExhaustedData{
-		WorkspaceName: "Acme Corp",
-		ResetDate:     "April 1, 2026",
-		UpgradeURL:    "https://app.bowrain.cloud/billing/upgrade?ws=abc123",
-		BuyCreditsURL: "https://app.bowrain.cloud/billing/credits?ws=abc123",
-	}
-
-	err = m.SendCreditsExhausted(t.Context(), "admin@example.com", "en", data)
-	require.NoError(t, err)
+		UsedPercent:   "82",
+		ResetDate:     "April 1, 2027",
+		BillingURL:    "https://app.example.com/acme/settings/billing",
+	}))
 
 	msg := sender.last()
-	assert.Equal(t, "admin@example.com", msg.To)
-	assert.Contains(t, msg.Subject, "Acme Corp")
-	assert.Contains(t, msg.Subject, "credits are exhausted")
-	assert.Contains(t, msg.Body, "Acme Corp")
-	assert.Contains(t, msg.Body, "April 1, 2026")
-	assert.Contains(t, msg.Body, "Upgrade Plan")
-	assert.Contains(t, msg.Body, "Buy Additional Credits")
+	assert.Equal(t, "dana@example.com", msg.To)
+	assert.Equal(t, `Your AI credits are running low (Acme & "Co" <Ltd>)`, msg.Subject)
+	assert.Contains(t, msg.Body, "Acme &amp; &#34;Co&#34; &lt;Ltd&gt;")
+	assert.Contains(t, msg.Body, "April 1, 2027")
+	assert.Contains(t, msg.Body, `href="https://app.example.com/acme/settings/billing"`)
+	assert.Contains(t, msg.Body, "Open Billing")
+	assert.Regexp(t, `82(<!-- -->)?%`, msg.Body)
 }
 
-func TestRenderCreditsExhaustedHTMLEscaping(t *testing.T) {
+func TestSendCreditsUsedUpAndPaymentDue(t *testing.T) {
 	sender := &recordingSender{}
 	m, err := mailer.New(sender)
 	require.NoError(t, err)
 
-	data := mailer.CreditsExhaustedData{
+	data := mailer.PlanEmailData{
 		WorkspaceName: `Acme & "Co" <Ltd>`,
-		ResetDate:     "April 1, 2026",
-		UpgradeURL:    "https://example.com/upgrade?a=1&b=2",
-		BuyCreditsURL: "https://example.com/credits?x=1&y=2",
+		BillingURL:    "https://app.example.com/acme/settings/billing",
 	}
-
-	html, err := m.RenderCreditsExhausted("en", data)
-	require.NoError(t, err)
-
-	assert.Contains(t, html, "Acme &amp; &#34;Co&#34; &lt;Ltd&gt;")
-	assert.True(t,
-		strings.Contains(html, "a=1&amp;b=2") || strings.Contains(html, "a=1&b=2"),
-		"upgrade URL should appear in rendered HTML",
-	)
-	assert.True(t,
-		strings.Contains(html, "x=1&amp;y=2") || strings.Contains(html, "x=1&y=2"),
-		"buy credits URL should appear in rendered HTML",
-	)
-}
-
-func TestRenderCreditsExhaustedContainsExpectedElements(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	html, err := m.RenderCreditsExhausted("en", mailer.CreditsExhaustedData{
-		WorkspaceName: "TestWS",
-		ResetDate:     "May 1, 2026",
-		UpgradeURL:    "https://example.com/upgrade",
-		BuyCreditsURL: "https://example.com/credits",
-	})
-	require.NoError(t, err)
-
-	assert.Contains(t, html, "Bowrain", "should contain brand name")
-	assert.Contains(t, html, "Your AI credits are exhausted", "should contain header text")
-	assert.Contains(t, html, "Upgrade Plan", "should contain upgrade CTA button text")
-	assert.Contains(t, html, "Buy Additional Credits", "should contain buy credits CTA button text")
-	assert.Contains(t, html, "TestWS", "should contain workspace name")
-	assert.Contains(t, html, "May 1, 2026", "should contain reset date")
-	assert.Contains(t, html, "https://example.com/upgrade", "should contain upgrade URL")
-	assert.Contains(t, html, "https://example.com/credits", "should contain buy credits URL")
-}
-
-// ---------------------------------------------------------------------------
-// Payment Failed
-// ---------------------------------------------------------------------------
-
-func TestSendPaymentFailed(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	data := mailer.PaymentFailedData{
-		WorkspaceName:    "Acme Corp",
-		InvoiceAmount:    "49.00",
-		Currency:         "USD",
-		UpdatePaymentURL: "https://app.bowrain.cloud/billing/payment?ws=abc123",
+	for heading, send := range map[string]func() error{
+		"Your AI credits are used up": func() error {
+			return m.SendCreditsUsedUp(t.Context(), "dana@example.com", "en", data)
+		},
+		"Your last payment did not go through": func() error {
+			return m.SendPaymentDue(t.Context(), "dana@example.com", "en", data)
+		},
+	} {
+		require.NoError(t, send())
+		msg := sender.last()
+		assert.Equal(t, "dana@example.com", msg.To)
+		assert.Equal(t, heading+` (Acme & "Co" <Ltd>)`, msg.Subject)
+		assert.Contains(t, msg.Body, heading)
+		assert.Contains(t, msg.Body, "Acme &amp; &#34;Co&#34; &lt;Ltd&gt;")
+		assert.Contains(t, msg.Body, `href="https://app.example.com/acme/settings/billing"`)
 	}
-
-	err = m.SendPaymentFailed(t.Context(), "admin@example.com", "en", data)
-	require.NoError(t, err)
-
-	msg := sender.last()
-	assert.Equal(t, "admin@example.com", msg.To)
-	assert.Contains(t, msg.Subject, "Acme Corp")
-	assert.Contains(t, msg.Subject, "Payment failed")
-	assert.Contains(t, msg.Body, "Acme Corp")
-	assert.Contains(t, msg.Body, "49.00")
-	assert.Contains(t, msg.Body, "USD")
-	assert.Contains(t, msg.Body, "Update Payment Method")
-}
-
-func TestRenderPaymentFailedHTMLEscaping(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	data := mailer.PaymentFailedData{
-		WorkspaceName:    `Acme & "Co" <Ltd>`,
-		InvoiceAmount:    "49.00",
-		Currency:         "USD",
-		UpdatePaymentURL: "https://example.com/payment?a=1&b=2",
-	}
-
-	html, err := m.RenderPaymentFailed("en", data)
-	require.NoError(t, err)
-
-	assert.Contains(t, html, "Acme &amp; &#34;Co&#34; &lt;Ltd&gt;")
-	assert.True(t,
-		strings.Contains(html, "a=1&amp;b=2") || strings.Contains(html, "a=1&b=2"),
-		"URL should appear in rendered HTML",
-	)
-}
-
-func TestRenderPaymentFailedContainsExpectedElements(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	html, err := m.RenderPaymentFailed("en", mailer.PaymentFailedData{
-		WorkspaceName:    "TestWS",
-		InvoiceAmount:    "99.00",
-		Currency:         "EUR",
-		UpdatePaymentURL: "https://example.com/payment",
-	})
-	require.NoError(t, err)
-
-	assert.Contains(t, html, "Bowrain", "should contain brand name")
-	assert.Contains(t, html, "Payment failed for your subscription", "should contain header text")
-	assert.Contains(t, html, "Update Payment Method", "should contain CTA button text")
-	assert.Contains(t, html, "TestWS", "should contain workspace name")
-	assert.Contains(t, html, "99.00", "should contain invoice amount")
-	assert.Contains(t, html, "EUR", "should contain currency")
-	assert.Contains(t, html, "https://example.com/payment", "should contain update payment URL")
-}
-
-// ---------------------------------------------------------------------------
-// Subscription Changed
-// ---------------------------------------------------------------------------
-
-func TestSendSubscriptionChanged(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	data := mailer.SubscriptionChangedData{
-		WorkspaceName: "Acme Corp",
-		PlanName:      "Team",
-		Status:        "Active",
-		BillingURL:    "https://app.bowrain.cloud/billing?ws=abc123",
-	}
-
-	err = m.SendSubscriptionChanged(t.Context(), "admin@example.com", "en", data)
-	require.NoError(t, err)
-
-	msg := sender.last()
-	assert.Equal(t, "admin@example.com", msg.To)
-	assert.Contains(t, msg.Subject, "Acme Corp")
-	assert.Contains(t, msg.Subject, "subscription has been updated")
-	assert.Contains(t, msg.Body, "Acme Corp")
-	assert.Contains(t, msg.Body, "Team")
-	assert.Contains(t, msg.Body, "Active")
-	assert.Contains(t, msg.Body, "View Billing")
-}
-
-func TestRenderSubscriptionChangedHTMLEscaping(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	data := mailer.SubscriptionChangedData{
-		WorkspaceName: `Acme & "Co" <Ltd>`,
-		PlanName:      "Team",
-		Status:        "Active",
-		BillingURL:    "https://example.com/billing?a=1&b=2",
-	}
-
-	html, err := m.RenderSubscriptionChanged("en", data)
-	require.NoError(t, err)
-
-	assert.Contains(t, html, "Acme &amp; &#34;Co&#34; &lt;Ltd&gt;")
-	assert.True(t,
-		strings.Contains(html, "a=1&amp;b=2") || strings.Contains(html, "a=1&b=2"),
-		"URL should appear in rendered HTML",
-	)
-}
-
-func TestRenderSubscriptionChangedContainsExpectedElements(t *testing.T) {
-	sender := &recordingSender{}
-	m, err := mailer.New(sender)
-	require.NoError(t, err)
-
-	html, err := m.RenderSubscriptionChanged("en", mailer.SubscriptionChangedData{
-		WorkspaceName: "TestWS",
-		PlanName:      "Team",
-		Status:        "Trialing",
-		BillingURL:    "https://example.com/billing",
-	})
-	require.NoError(t, err)
-
-	assert.Contains(t, html, "Bowrain", "should contain brand name")
-	assert.Contains(t, html, "Your subscription has been updated", "should contain header text")
-	assert.Contains(t, html, "View Billing", "should contain CTA button text")
-	assert.Contains(t, html, "TestWS", "should contain workspace name")
-	assert.Contains(t, html, "Team", "should contain plan name")
-	assert.Contains(t, html, "Trialing", "should contain status")
-	assert.Contains(t, html, "https://example.com/billing", "should contain billing URL")
 }
 
 // ---------------------------------------------------------------------------
@@ -570,28 +316,26 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 				WorkspaceName: "Acme", Role: "member", JoinURL: "https://example.com/join/x",
 			})
 		},
-		"credits-warning": func(l string) error {
-			return m.SendCreditsWarning(t.Context(), "to@example.com", l, mailer.CreditsWarningData{
-				WorkspaceName: "Acme", UsedCredits: "800", TotalCredits: "1,000",
-				UsagePercent: "80", ResetDate: "May 1, 2026", UpgradeURL: "https://example.com/up",
+		"credits-low": func(l string) error {
+			return m.SendCreditsLow(t.Context(), "to@example.com", l, mailer.CreditsLowData{
+				WorkspaceName: "Acme", UsedPercent: "80", ResetDate: "May 1, 2027",
+				BillingURL: "https://example.com/acme/settings/billing",
 			})
 		},
-		"credits-exhausted": func(l string) error {
-			return m.SendCreditsExhausted(t.Context(), "to@example.com", l, mailer.CreditsExhaustedData{
-				WorkspaceName: "Acme", ResetDate: "May 1, 2026",
-				UpgradeURL: "https://example.com/up", BuyCreditsURL: "https://example.com/buy",
+		"credits-used-up": func(l string) error {
+			return m.SendCreditsUsedUp(t.Context(), "to@example.com", l, mailer.PlanEmailData{
+				WorkspaceName: "Acme", BillingURL: "https://example.com/acme/settings/billing",
 			})
 		},
-		"payment-failed": func(l string) error {
-			return m.SendPaymentFailed(t.Context(), "to@example.com", l, mailer.PaymentFailedData{
-				WorkspaceName: "Acme", InvoiceAmount: "49.00", Currency: "USD",
-				UpdatePaymentURL: "https://example.com/pay",
+		"payment-due": func(l string) error {
+			return m.SendPaymentDue(t.Context(), "to@example.com", l, mailer.PlanEmailData{
+				WorkspaceName: "Acme", BillingURL: "https://example.com/acme/settings/billing",
 			})
 		},
-		"subscription-changed": func(l string) error {
-			return m.SendSubscriptionChanged(t.Context(), "to@example.com", l, mailer.SubscriptionChangedData{
-				WorkspaceName: "Acme", PlanName: "Team", Status: "Active",
-				BillingURL: "https://example.com/billing",
+		"trial-ending": func(l string) error {
+			return m.SendTrialEnding(t.Context(), "to@example.com", l, mailer.TrialEndingData{
+				WorkspaceName: "Acme", EndDate: "January 11, 2027", Price: "$20",
+				BillingURL: "https://example.com/acme/settings/billing",
 			})
 		},
 		"notification": func(l string) error {

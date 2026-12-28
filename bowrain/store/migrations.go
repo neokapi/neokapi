@@ -3683,4 +3683,14 @@ var Migrations = []storage.Migration{
 			UPDATE connector_configs SET imported_at = last_sync_at WHERE imported_at = '';
 		`,
 	},
+	{
+		Version:     126,
+		Description: "the connector whose first import waits for a person",
+		SQL: `
+			-- connector_id is the connector that brought a file whose
+			-- translation waits for a person (hold_reason first_import), and ''
+			-- in every other row.
+			ALTER TABLE convergence_work ADD COLUMN IF NOT EXISTS connector_id TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }

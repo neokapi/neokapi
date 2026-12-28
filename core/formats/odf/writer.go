@@ -197,13 +197,16 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			// Regular block ref: render translated text
 			if currentPart != "" {
 				if block, ok := blocks[refID]; ok {
-					text := w.getBlockText(block, startTagBefore(currentBuf.Bytes()))
+					tag := startTagBefore(currentBuf.Bytes())
+					text := w.getBlockText(block, tag, "")
 					// Extraction resolved markup this element held into plain
 					// characters, and nothing has edited the block since:
 					// replay the bytes the document had rather than the
 					// resolved reading of them.
 					if original != nil && text == string(expected) {
 						text = string(original)
+					} else if quotes := plainQuotes(string(original)); quotes != "" && tag != nil {
+						text = w.getBlockText(block, tag, quotes)
 					}
 					currentBuf.WriteString(text)
 				}
@@ -214,13 +217,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 	// Write output ZIP: replace translatable parts with skeleton-reconstructed content
 	for _, f := range origZR.File {
 		if content, ok := partContents[f.Name]; ok && len(content) > 0 {
-			fh := safeio.RewriteHeader(&f.FileHeader)
-			fh.Method = zip.Deflate
-			fw, err := zw.CreateHeader(fh)
-			if err != nil {
-				return err
-			}
-			if _, err := fw.Write(content); err != nil {
+			if err := safeio.RewriteEntry(zw, f, content); err != nil {
 				return err
 			}
 		} else if f.Name == "mimetype" {
@@ -260,13 +257,7 @@ func (w *Writer) writeFromReparse(origZR *zip.Reader, zw *zip.Writer,
 				return fmt.Errorf("odf: replacing content in %s: %w", f.Name, err)
 			}
 
-			fh := safeio.RewriteHeader(&f.FileHeader)
-			fh.Method = zip.Deflate
-			fw, err := zw.CreateHeader(fh)
-			if err != nil {
-				return err
-			}
-			if _, err := fw.Write(newData); err != nil {
+			if err := safeio.RewriteEntry(zw, f, newData); err != nil {
 				return err
 			}
 		} else if f.Name == "mimetype" {
@@ -354,7 +345,7 @@ func (w *Writer) replaceContent(data []byte, blocks map[string]*model.Block) ([]
 					// End of translatable element: check for replacement
 					text := strings.TrimSpace(textBuf.String())
 					if block, ok := blockByText[text]; ok {
-						replacement := w.getBlockText(block, nil)
+						replacement := w.getBlockText(block, nil, "")
 						// Write the start element
 						if err := enc.EncodeToken(tokenBuf[0]); err != nil {
 							return nil, err
@@ -436,25 +427,48 @@ func startTagBefore(written []byte) []byte {
 
 // getBlockText returns the XML of a block's text: the translation for the
 // writer's locale, or the source where the block has none. tag is the start
-// tag of the element the block fills.
-func (w *Writer) getBlockText(block *model.Block, tag []byte) string {
+// tag of the element the block fills, and quotes are the quotation marks to
+// write as they are.
+func (w *Writer) getBlockText(block *model.Block, tag []byte, quotes string) string {
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return renderRunsForODF(block.TargetRuns(w.Locale), tag)
+		return renderRunsForODF(block.TargetRuns(w.Locale), tag, quotes)
 	}
-	return renderRunsForODF(block.SourceRuns(), tag)
+	return renderRunsForODF(block.SourceRuns(), tag, quotes)
+}
+
+// plainQuotes returns the quotation marks that the content of an element has as
+// plain characters in its text. LibreOffice writes a character reference for
+// both, and other programs write the character.
+func plainQuotes(content string) string {
+	quotes := ""
+	for content != "" {
+		text, rest, _ := strings.Cut(content, "<")
+		for _, q := range []string{`"`, `'`} {
+			if strings.Contains(text, q) && !strings.Contains(quotes, q) {
+				quotes += q
+			}
+		}
+		_, content, _ = strings.Cut(rest, ">")
+	}
+	return quotes
 }
 
 // odfEscapeText XML-escapes the five XML special characters in CharData
-// position. Mirrors what an XML writer would do for any text emitted
-// between tags. core/xmlesc.Text leaves `"` and `'` as they are; this one
-// escapes them too, because the text can go into an attribute value.
-func odfEscapeText(s string) string {
+// position, except the quotation marks in quotes. Mirrors what an XML writer
+// would do for any text emitted between tags. core/xmlesc.Text leaves `"` and
+// `'` as they are; this one escapes them too, because the text can go into an
+// attribute value.
+func odfEscapeText(s, quotes string) string {
 	if !strings.ContainsAny(s, "<>&\"'") {
 		return s
 	}
 	var b strings.Builder
 	b.Grow(len(s) + 16)
 	for _, r := range s {
+		if strings.ContainsRune(quotes, r) {
+			b.WriteRune(r)
+			continue
+		}
 		switch r {
 		case '<':
 			b.WriteString("&lt;")
@@ -478,11 +492,14 @@ func odfEscapeText(s string) string {
 // it (see [paragraphText]), and each inline code is written as the markup the
 // reader read, so a code goes back around the text it was read from. The
 // reader calls it too, on the runs it makes a block from, so the text it pairs
-// with a SkeletonOriginal is the text this writer compares with.
-func renderRunsForODF(runs []model.Run, tag []byte) string {
+// with a SkeletonOriginal is the text this writer compares with. quotes are the
+// quotation marks to write as they are.
+func renderRunsForODF(runs []model.Run, tag []byte, quotes string) string {
 	prefix, flow := paragraphPrefix(tag)
+	text := newParagraphText(flow)
+	text.quotes = quotes
 	var b strings.Builder
-	renderRunsForODFTo(&b, newParagraphText(flow), prefix, runs)
+	renderRunsForODFTo(&b, text, prefix, runs)
 	return b.String()
 }
 

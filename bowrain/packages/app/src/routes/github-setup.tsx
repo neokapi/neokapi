@@ -27,6 +27,7 @@ import {
 } from "@neokapi/ui";
 import { projectsQueryOptions, workspacesQueryOptions } from "../queries";
 import { importPhaseFromStatus } from "./import-phase";
+import { FirstImportQuestion } from "./workspace/first-import";
 import { inProject } from "./project-scope";
 import { coerceInstallationId } from "./installation-id";
 import { GITHUB_LINK_STATE_PREFIX, GitHubAccountLinkReturn } from "./github-account-link";
@@ -638,6 +639,7 @@ function InstallationSetup() {
             key={repo.full_name}
             repo={repo}
             workspaceSlug={activeSlug}
+            role={activeWorkspace?.role}
             installationId={installationId}
             projects={projectList}
             autoExpand={unboundCount === 1}
@@ -732,6 +734,7 @@ function detectionConclusion(d: RepoDetection): string {
 function RepoRow({
   repo,
   workspaceSlug,
+  role,
   installationId,
   projects,
   autoExpand,
@@ -743,6 +746,8 @@ function RepoRow({
 }: {
   repo: InstallationRepo;
   workspaceSlug: string;
+  /** The reader's role in the workspace. */
+  role?: string;
   installationId: string;
   projects: { id: string; name: string }[];
   /** Open the detection panel without a click (the single-repo first-run path). */
@@ -1071,6 +1076,15 @@ function RepoRow({
         >
           Taking longer than expected. Large repositories can take a few minutes.
         </p>
+      )}
+
+      {importing && importPhase === "ready" && (
+        <FirstImportQuestion
+          ws={workspaceSlug}
+          projectId={importing.projectId}
+          role={role}
+          files={importStatus.data?.filesNotTranslated ?? 0}
+        />
       )}
 
       {importPhase === "failed" && (

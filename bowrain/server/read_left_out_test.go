@@ -340,3 +340,94 @@ func TestReadLeftOut_StartsOnlyWhatMayRun(t *testing.T) {
 	assert.Equal(t, http.StatusAccepted, start("developer", body))
 	assert.Equal(t, map[string]int{"queued": 1}, env.reading(t))
 }
+
+// One request starts all of a first import: the translation of its files and
+// their reading for names and terms. Home and the connector's status show
+// the files until then, and Home only in a project that starts runs by itself.
+func TestTranslateFirstImport_ReadsItsFilesToo(t *testing.T) {
+	env := newSyncEnv(t)
+	env.srv.convergence = newConvergenceOrchestrator(env.srv)
+	env.write(t, "a.json", `{"greeting":"Hello from Acme"}`)
+	env.write(t, "b.json", `{"greeting":"Hello from Globex"}`)
+	env.sync(t)
+	require.Equal(t, map[string]int{"left_out": 2}, env.reading(t))
+
+	path := "/" + env.pid + "/convergence/first-import"
+	shown := func() (translate, read any) {
+		t.Helper()
+		code, status := env.rest(t, "owner", http.MethodGet, "/connectors/site/status", "")
+		require.Equal(t, http.StatusOK, code)
+		return status["files_not_translated"], status["files_not_read"]
+	}
+	home := func(who string) []any {
+		t.Helper()
+		code, body := env.rest(t, who, http.MethodGet, "/drafting", "")
+		require.Equal(t, http.StatusOK, code)
+		return body["stopped"].([]any)
+	}
+
+	code, view := env.rest(t, "viewer", http.MethodGet, path, "")
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, map[string]any{"files": 2.0, "files_to_read": 2.0}, view)
+	translate, read := shown()
+	assert.EqualValues(t, 2, translate)
+	assert.EqualValues(t, 2, read)
+	for who, may := range map[string]bool{"owner": true, "viewer": false} {
+		stopped := home(who)
+		require.Len(t, stopped, 1, who)
+		entry := stopped[0].(map[string]any)
+		assert.Equal(t, StallFirstImport, entry["reason"])
+		assert.EqualValues(t, 2, entry["files"])
+		assert.Positive(t, entry["languages"])
+		assert.Equal(t, may, entry["may_translate"] == true, who)
+	}
+	proj, err := env.srv.ContentStore.GetProject(t.Context(), env.pid)
+	require.NoError(t, err)
+	proj.ConvergePolicy = platstore.ConvergePolicyManual
+	require.NoError(t, env.srv.ContentStore.UpdateProject(t.Context(), proj))
+	assert.Empty(t, home("owner"), "a person starts the runs of this project")
+	translate, _ = shown()
+	assert.EqualValues(t, 2, translate)
+
+	for _, who := range []string{"viewer", "read token"} {
+		code, _ = env.rest(t, who, http.MethodPost, path, "")
+		assert.Equal(t, http.StatusForbidden, code, who)
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		code, answer := env.rest(t, "outsider", method, path, "")
+		assert.GreaterOrEqual(t, code, http.StatusBadRequest, "%s: %v", method, answer)
+		assert.NotContains(t, answer, "files", method)
+	}
+	code, answer := env.rest(t, "developer", http.MethodPost, path, "")
+	require.Equal(t, http.StatusCreated, code, "%v", answer)
+	assert.EqualValues(t, 2, answer["files"])
+	assert.EqualValues(t, 2, answer["files_read"])
+	assert.NotEmpty(t, answer["run"])
+	translate, read = shown()
+	assert.Nil(t, translate)
+	assert.Nil(t, read)
+	assert.Equal(t, map[string]int{"queued": 2}, env.reading(t))
+
+	code, answer = env.rest(t, "owner", http.MethodPost, path, "")
+	assert.Equal(t, http.StatusOK, code, "%v", answer)
+	assert.EqualValues(t, 0, answer["files"], "nothing waits any more")
+}
+
+// Where the AI cannot read the files, their translation starts all the same,
+// from content memory, and the files stay on the connector's status.
+func TestTranslateFirstImport_WithoutTheReading(t *testing.T) {
+	env := newSyncEnv(t)
+	env.srv.convergence = newConvergenceOrchestrator(env.srv)
+	env.write(t, "a.json", `{"greeting":"Hello"}`)
+	env.sync(t)
+	env.srv.PlatformConfig = platformconfig.NewInMemoryService(platformconfig.Defaults{}, nil)
+	path := "/" + env.pid + "/convergence/first-import"
+	code, answer := env.rest(t, "owner", http.MethodGet, path, "")
+	require.Equal(t, http.StatusOK, code, "%v", answer)
+	assert.Equal(t, map[string]any{"files": 1.0, "files_to_read": 0.0}, answer)
+	code, answer = env.rest(t, "owner", http.MethodPost, path, "")
+	require.Equal(t, http.StatusCreated, code, "%v", answer)
+	assert.EqualValues(t, 1, answer["files"])
+	assert.EqualValues(t, 0, answer["files_read"])
+	assert.EqualValues(t, 1, env.shown(t))
+}

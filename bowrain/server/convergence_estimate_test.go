@@ -332,6 +332,7 @@ func TestConvergenceEstimate_ShowsCreditsWhereARunSpendsThem(t *testing.T) {
 				job, err := h.jobs.GetJob(ctx, id)
 				require.NoError(t, err)
 				spent[job.TargetLocale] -= e.Amount
+				assert.Equal(t, billing.TokensToCredits(job.TokensUsed), -e.Amount, "the job has the tokens it was billed for")
 			}
 
 			drafted := 6
@@ -340,6 +341,11 @@ func TestConvergenceEstimate_ShowsCreditsWhereARunSpendsThem(t *testing.T) {
 				assert.Equal(t, StallNeedsCredits, run.StallReason)
 			} else {
 				require.Equal(t, bstore.ConvergenceRunConverged, run.State)
+				used := h.activity(proj.ID).Tokens
+				assert.Positive(t, used, "the activity of the run has the tokens of its jobs")
+				if tc.platform {
+					assert.Equal(t, spent["fr"]+spent["qpa"], billing.TokensToCredits(used))
+				}
 			}
 			require.Len(t, est.Locales, 2)
 			for _, l := range est.Locales {

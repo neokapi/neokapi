@@ -1604,13 +1604,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			if isWMLPart(f.Name) {
 				content = showFileMarkers(content)
 			}
-			fh := safeio.RewriteHeader(&f.FileHeader)
-			fh.Method = zip.Deflate
-			fw, err := zw.CreateHeader(fh)
-			if err != nil {
-				return err
-			}
-			if _, err := fw.Write(content); err != nil {
+			if err := safeio.RewriteEntry(zw, f, content); err != nil {
 				return err
 			}
 		} else if replacement, ok := w.mediaReplacements[f.Name]; ok {
@@ -1632,19 +1626,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 				return err
 			}
 			data := showFileMarkers(postWML(f.Name, stripWMLRevisionElementsCached(f.Name, hideFileMarkers(source))))
-			if bytes.Equal(data, source) {
-				if err := safeio.CopyEntry(zw, f); err != nil {
-					return err
-				}
-				continue
-			}
-			fh := safeio.RewriteHeader(&f.FileHeader)
-			fh.Method = zip.Deflate
-			fw, err := zw.CreateHeader(fh)
-			if err != nil {
-				return err
-			}
-			if _, err := fw.Write(data); err != nil {
+			if err := safeio.RewriteEntry(zw, f, data); err != nil {
 				return err
 			}
 		} else {
@@ -5120,6 +5102,8 @@ func (w *Writer) renderSMLBlock(runs []model.Run, block *model.Block) string {
 
 	content := renderSMLRichText(runs) + phonetic
 	if src, ok := smlSourceContent(block, content, phonetic); ok {
+		content = src
+	} else if src, ok := w.smlEditedSource(block, content); ok {
 		content = src
 	}
 

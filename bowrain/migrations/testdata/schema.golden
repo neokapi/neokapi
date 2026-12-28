@@ -292,6 +292,10 @@ billing_events.detail text NOT NULL DEFAULT ''::text
 billing_events.event_type text NOT NULL
 billing_events.id bigint NOT NULL DEFAULT nextval('billing_events_id_seq'::regclass)
 billing_events.workspace_id text NOT NULL
+billing_notices.claimed_at timestamp with time zone NOT NULL
+billing_notices.notice text NOT NULL
+billing_notices.occasion text NOT NULL
+billing_notices.workspace_id text NOT NULL
 billing_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
 billing_schema_migrations.description text NOT NULL
 billing_schema_migrations.identity text NOT NULL DEFAULT ''::text
@@ -545,6 +549,7 @@ convergence_streams.project_id text NOT NULL
 convergence_streams.stream text NOT NULL
 convergence_work.attempts integer NOT NULL DEFAULT 0
 convergence_work.check_failed boolean NOT NULL DEFAULT false
+convergence_work.connector_id text NOT NULL DEFAULT ''::text
 convergence_work.decisions text NOT NULL DEFAULT ''::text
 convergence_work.generation bigint NOT NULL DEFAULT 1
 convergence_work.hold_reason text NOT NULL DEFAULT ''::text
@@ -1858,6 +1863,7 @@ automation_runs automation_runs_project_id_fkey FOREIGN KEY (project_id) REFEREN
 automation_steps automation_steps_pkey PRIMARY KEY (id)
 automation_steps automation_steps_run_id_fkey FOREIGN KEY (run_id) REFERENCES automation_runs(id) ON DELETE CASCADE
 billing_events billing_events_pkey PRIMARY KEY (id)
+billing_notices billing_notices_pkey PRIMARY KEY (workspace_id, notice, occasion)
 billing_schema_migrations billing_schema_migrations_pkey PRIMARY KEY (version)
 block_asset_refs block_asset_refs_pkey PRIMARY KEY (project_id, block_id, asset_id)
 block_conflicts block_conflicts_pkey PRIMARY KEY (id)
@@ -2430,6 +2436,7 @@ CREATE UNIQUE INDEX automation_rules_pkey ON public.automation_rules USING btree
 CREATE UNIQUE INDEX automation_runs_pkey ON public.automation_runs USING btree (id)
 CREATE UNIQUE INDEX automation_steps_pkey ON public.automation_steps USING btree (id)
 CREATE UNIQUE INDEX billing_events_pkey ON public.billing_events USING btree (id)
+CREATE UNIQUE INDEX billing_notices_pkey ON public.billing_notices USING btree (workspace_id, notice, occasion)
 CREATE UNIQUE INDEX billing_schema_migrations_pkey ON public.billing_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX block_asset_refs_pkey ON public.block_asset_refs USING btree (project_id, block_id, asset_id)
 CREATE UNIQUE INDEX block_conflicts_pkey ON public.block_conflicts USING btree (id)

@@ -15,6 +15,10 @@
 // The server lists both, counts them as each deck counts them and orders them
 // (GET /auth/me/review); the app shows the lists as they come. The header
 // chip names the languages followed and opens their settings.
+//
+// In a wide window this is the list beside its detail (_layout.tsx), and the
+// screen in the detail has the texts of the suggestion touched last, or the
+// collections of the first language.
 import type {
   ContextInboxEntry,
   ReviewInboxLanguage,
@@ -23,7 +27,7 @@ import type {
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect, useIsFocused } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
@@ -31,13 +35,18 @@ import { useCSSVariable } from "uniwind";
 import { ContextEntryCard, LanguageCard } from "../../../components/home/HomeCards";
 import { EmptyState } from "../../../components/home/parts";
 import { PlanCard } from "../../../components/home/PlanCard";
-import { QueryState } from "../../../components/List";
+import { QueryState, ReadNotice } from "../../../components/List";
+import { useListPane, useOpenDetail, useOpenParam, useWide } from "../../../components/Pane";
 import { PartSwitch } from "../../../components/PartSwitch";
+import { CardTexts } from "../../../components/review/CardTexts";
 import { ProjectChanges } from "../../../components/review/ContextChanges";
+import { LanguageCollections } from "../../../components/review/LanguageCollections";
+import { PaneTitle } from "../../../components/SplitLayout";
 import { UnreadableDecisions, UnsavedDecisions } from "../../../components/DecisionStorage";
 import { FormsList, useScrollBy } from "../../../lib/aboveKeyboard";
 import { useAuth } from "../../../lib/auth";
 import { suggestionsIn, useReviewHome } from "../../../lib/home";
+import { contextCardId } from "../../../lib/contextDeck";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { languageLabel } from "../../../lib/feed";
 import { followedChipLabel } from "../../../lib/languages";
@@ -45,6 +54,7 @@ import { usePart } from "../../../lib/parts";
 import { setRecentProject } from "../../../lib/recentProject";
 import { openSetup, openStep, sourceApprovalsUrl } from "../../../lib/reviewNav";
 import { useReadState } from "../../../lib/readState";
+import { useSuggestionChoice } from "../../../lib/suggestionChoice";
 import { readable } from "../../../lib/wide";
 
 const PARTS = ["suggestions", "translations"] as const;
@@ -83,9 +93,82 @@ export function FollowChip({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
-export default function ReviewInbox() {
+type Inbox = ReturnType<typeof useReviewHome>;
+
+const projectOf = (e: { workspace: string; project: string }) => `${e.workspace}/${e.project}`;
+
+/** What waits in each part. */
+function countsOf(data: Inbox["data"]): Record<ReviewPart, number> {
+  const sum = <T,>(all: readonly T[] | undefined, of: (one: T) => number) =>
+    (all ?? []).reduce((n, one) => n + of(one), 0);
+  return {
+    suggestions: sum(data?.context, (c) => c.waiting),
+    // A cache written before the inbox carried sources has none.
+    translations: sum(data?.languages, (l) => l.waiting) + sum(data?.sources, (s) => s.proposals),
+  };
+}
+
+export default function Review() {
   const inbox = useReviewHome();
+  const counts = countsOf(inbox.data);
+  // The part the tab opens on is taken when the person first sees what waits,
+  // and held: deciding the last suggestion leaves them where they are.
+  const focused = useIsFocused();
+  const [opens, setOpens] = useState<ReviewPart>();
+  if (opens === undefined && focused && inbox.data) {
+    setOpens(counts.suggestions === 0 && counts.translations > 0 ? "translations" : "suggestions");
+  }
+  const [part, setPart] = usePart(PARTS, opens ?? "suggestions", { closes: true });
+  const list = useListPane() !== undefined;
+  if (useWide() && !list) return <ReviewBeside inbox={inbox} part={part} />;
+  return <ReviewInbox inbox={inbox} counts={counts} part={part} setPart={setPart} />;
+}
+
+/** The detail before a page is opened in it: what the list beside it has marked. */
+function ReviewBeside({ inbox, part }: { inbox: Inbox; part: ReviewPart }) {
+  const { chosen } = useSuggestionChoice();
+  const read = useReadState(inbox);
+  const language = inbox.data?.languages[0];
+  if (part === "translations" && language) {
+    const { workspace, project, locale } = language;
+    return (
+      <LanguageCollections
+        key={`${projectOf(language)}/${locale}`}
+        ws={workspace}
+        project={project}
+        locale={locale}
+      />
+    );
+  }
+  const suggestions = part === "suggestions" && !!inbox.data?.context.length;
+  return (
+    <View testID="review-beside" collapsable={false} className="bg-background flex-1">
+      <Stack.Screen
+        options={{ title: suggestions ? t("In your content") : "", headerRight: undefined }}
+      />
+      {suggestions && chosen?.card ? (
+        <CardTexts key={contextCardId(chosen.card)} scope={chosen.scope} card={chosen.card} />
+      ) : (suggestions && !chosen) || read === "loading" ? (
+        <ReadNotice state="loading" shape="document" size="screen" />
+      ) : null}
+    </View>
+  );
+}
+
+function ReviewInbox({
+  inbox,
+  counts,
+  part,
+  setPart,
+}: {
+  inbox: Inbox;
+  counts: Record<ReviewPart, number>;
+  part: ReviewPart;
+  setPart: (part: ReviewPart) => void;
+}) {
   const { session } = useAuth();
+  const list = useListPane() !== undefined;
+  const openDetail = useOpenDetail();
   const { refetch } = inbox;
   const pull = usePullRefresh(refetch);
 
@@ -108,19 +191,27 @@ export default function ReviewInbox() {
       ...sources.map((s) => s.workspace),
       ...projects.map((p) => p.workspace),
     ]).size > 1;
-  const counts: Record<ReviewPart, number> = {
-    suggestions: context.reduce((n, c) => n + c.waiting, 0),
-    translations:
-      languages.reduce((n, l) => n + l.waiting, 0) + sources.reduce((n, s) => n + s.proposals, 0),
-  };
-  // The part the tab opens on is taken when the person first sees what waits,
-  // and held: deciding the last suggestion leaves them where they are.
-  const focused = useIsFocused();
-  const [opens, setOpens] = useState<ReviewPart>();
-  if (opens === undefined && focused && inbox.data) {
-    setOpens(counts.suggestions === 0 && counts.translations > 0 ? "translations" : "suggestions");
-  }
-  const [part, setPart] = usePart(PARTS, opens ?? "suggestions");
+  // The project whose card has its texts beside the list: the one touched last.
+  const [touched, setTouched] = useState<string>();
+  const onTouched = useCallback((e: ContextInboxEntry) => setTouched(projectOf(e)), []);
+  const { choose } = useSuggestionChoice();
+  const marked = list ? (context.find((c) => projectOf(c) === touched) ?? context[0]) : undefined;
+  const markedKey = marked && projectOf(marked);
+  useEffect(() => {
+    if (list && !markedKey) choose(undefined);
+  }, [list, markedKey, choose]);
+  // The language whose collections are beside the list, the first until one is opened.
+  const openProject = useOpenParam("project");
+  const openWs = useOpenParam("ws");
+  const openLocale = useOpenParam("locale");
+  const isOpen = useCallback(
+    (l: ReviewInboxLanguage) =>
+      list &&
+      (openLocale
+        ? l.workspace === openWs && l.project === openProject && l.locale === openLocale
+        : l === languages[0]),
+    [list, languages, openWs, openProject, openLocale],
+  );
   const chipLabel = followedChipLabel(
     projects.map((p) => p.followed),
     (code) => languageLabel(code, activeLocale()),
@@ -136,13 +227,17 @@ export default function ReviewInbox() {
       router.push("/review-languages");
     }
   };
-  const openLanguage = useCallback((item: ReviewInboxLanguage) => {
-    setRecentProject({ ws: item.workspace, project: item.project, name: item.project_name });
-    router.push({
-      pathname: "/review/[ws]/[project]/[locale]",
-      params: { ws: item.workspace, project: item.project, locale: item.locale },
-    });
-  }, []);
+  const openLanguage = useCallback(
+    (item: ReviewInboxLanguage) =>
+      openDetail(() => {
+        setRecentProject({ ws: item.workspace, project: item.project, name: item.project_name });
+        router.push({
+          pathname: "/review/[ws]/[project]/[locale]",
+          params: { ws: item.workspace, project: item.project, locale: item.locale },
+        });
+      }, isOpen(item)),
+    [openDetail, isOpen],
+  );
   const openSourceApprovals = (s: SourceInboxEntry) => {
     if (session) void WebBrowser.openBrowserAsync(sourceApprovalsUrl(session.serverUrl, s));
   };
@@ -156,16 +251,23 @@ export default function ReviewInbox() {
         locale={item.locale}
         waiting={item}
         where={whereOf(item, showWorkspace)}
+        open={isOpen(item)}
         onPress={() => openLanguage(item)}
       />
     ),
-    [showWorkspace, openLanguage],
+    [showWorkspace, openLanguage, isOpen],
   );
   const renderChanges = useCallback(
     ({ item }: { item: ContextInboxEntry }) => (
-      <ProjectChanges entry={item} where={whereOf(item, showWorkspace)} onDecided={onDecided} />
+      <ProjectChanges
+        entry={item}
+        where={whereOf(item, showWorkspace)}
+        onDecided={onDecided}
+        marked={list ? projectOf(item) === markedKey : undefined}
+        onTouched={list ? onTouched : undefined}
+      />
     ),
-    [showWorkspace, onDecided],
+    [showWorkspace, onDecided, onTouched, list, markedKey],
   );
 
   const read = useReadState(inbox);
@@ -228,10 +330,21 @@ export default function ReviewInbox() {
     </View>
   ) : null;
 
+  const chip = inbox.data ? <FollowChip label={chipLabel} onPress={openSettings} /> : null;
+  // A list beside its detail has no header bar.
+  const title = list ? (
+    <View className="gap-3 pb-4">
+      <PaneTitle>{t("Review")}</PaneTitle>
+      {chip ? <View className="flex-row px-4">{chip}</View> : null}
+    </View>
+  ) : null;
+  const content = `${list ? "" : "pt-2"} pb-8 ${readable}`;
+
   // The suggestions lead; each project's plan follows them, for the steps a
   // single decision does not settle.
   const contextHeader = (
     <View testID="inbox-context">
+      {title}
       <UnreadableDecisions />
       <UnsavedDecisions />
       {switcher}
@@ -253,6 +366,7 @@ export default function ReviewInbox() {
   );
   const contentHeader = (
     <View testID="inbox-content">
+      {title}
       <UnreadableDecisions />
       <UnsavedDecisions />
       {switcher}
@@ -279,13 +393,11 @@ export default function ReviewInbox() {
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen
-        options={{
-          headerRight: inbox.data
-            ? () => <FollowChip label={chipLabel} onPress={openSettings} />
-            : undefined,
-        }}
-      />
+      {list ? null : (
+        <Stack.Screen
+          options={{ title: t("Review"), headerRight: chip ? () => chip : undefined }}
+        />
+      )}
       {part === "suggestions" ? (
         <FormsList value={forms.scrollBy}>
           <FlatList
@@ -299,7 +411,7 @@ export default function ReviewInbox() {
             contentInsetAdjustmentBehavior="automatic"
             data={context}
             keyExtractor={(c) => `${c.workspace}/${c.project}`}
-            contentContainerClassName={`pt-2 pb-8 ${readable}`}
+            contentContainerClassName={content}
             renderItem={renderChanges}
             ListHeaderComponent={contextHeader}
             ListFooterComponent={contextFooter}
@@ -315,7 +427,7 @@ export default function ReviewInbox() {
           contentInsetAdjustmentBehavior="automatic"
           data={languages}
           keyExtractor={(l) => `${l.workspace}/${l.project}/${l.locale}`}
-          contentContainerClassName={`pt-2 pb-8 ${readable}`}
+          contentContainerClassName={content}
           renderItem={renderLanguage}
           ListHeaderComponent={contentHeader}
           refreshing={pull.refreshing}

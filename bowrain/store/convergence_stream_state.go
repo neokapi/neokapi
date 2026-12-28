@@ -18,7 +18,8 @@ type StreamState struct {
 	ProjectID string
 	Stream    string
 	// NeedsWork counts the rows owed and not held; Unread counts those no
-	// derive has read yet.
+	// derive has read yet. A project that starts no run by itself keeps no
+	// first import back, so the files of one count here.
 	NeedsWork int
 	Unread    int
 	// Held counts the held rows by hold reason.
@@ -71,6 +72,10 @@ func (s *ConvergenceRunStore) StreamStates(ctx context.Context, projectID string
 		return st
 	}
 
+	var manual bool
+	if err := s.db.QueryRowContext(ctx, `SELECT `+manualProject, projectID).Scan(&manual); err != nil {
+		return nil, fmt.Errorf("stream states: %w", err)
+	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT stream, state, hold_reason, COUNT(*),
 			SUM(CASE WHEN generation > read_generation THEN 1 ELSE 0 END)
@@ -87,6 +92,9 @@ func (s *ConvergenceRunStore) StreamStates(ctx context.Context, projectID string
 			return nil, fmt.Errorf("stream states: %w", err)
 		}
 		st := get(stream)
+		if manual && reason == FirstImportHold {
+			state = WorkNeedsWork
+		}
 		switch state {
 		case WorkHeld:
 			if st.Held == nil {

@@ -344,7 +344,8 @@ func (s *Server) subscribeConvergeOnPush() {
 
 // startOnPushRun starts a convergence run for the event's project when its
 // policy is on-push, once per event id. Shared by the push-completed and
-// new-locale triggers. The error is the claim's.
+// new-locale triggers. The files of a first import wait for a person, so its
+// event marks and starts nothing. The error is the claim's.
 func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	// Receipt + every exit reason logged: a silently dropped push event is
 	// indistinguishable from a bus delivery failure without these lines.
@@ -353,6 +354,11 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	if ev.ProjectID == "" || s.ContentStore == nil || s.convergence == nil {
 		slog.Warn("convergence: on-push skipped",
 			"reason", "missing project id or orchestrator wiring", "project", ev.ProjectID)
+		return nil
+	}
+	if ev.Data[jobs.DataFirstImport] == "true" {
+		slog.Info("convergence: on-push skipped",
+			"reason", "the files of a first import wait for a person", "project", ev.ProjectID)
 		return nil
 	}
 	// Event-bus callback: a run is the project's own clock and must outlive
@@ -793,13 +799,19 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		// A view of some items does not see the work the stream holds for
 		// a gate, so the stream has not converged while any is held: the
 		// view parks with the hold's reason, and its release starts the
-		// stream's next run.
+		// stream's next run. A view that left out the files of a first
+		// import parks too: a person starts their translation.
+		reason := ""
 		if !wholeOrNil(vw) {
-			if reason := o.streamHoldReason(context.WithoutCancel(ctx), run.ProjectID, run.Stream); reason != "" {
-				run.State = bstore.ConvergenceRunParked
-				run.StallReason = reason
-				run.Error = holdMessage(reason)
-			}
+			reason = o.streamHoldReason(context.WithoutCancel(ctx), run.ProjectID, run.Stream)
+		}
+		if reason == "" && vw.leftOut() {
+			reason = StallFirstImport
+		}
+		if reason != "" {
+			run.State = bstore.ConvergenceRunParked
+			run.StallReason = reason
+			run.Error = holdMessage(reason)
 		}
 	}
 
@@ -890,6 +902,9 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 // A rejection is withheld from the same mark and counted apart
 // (DecisionBasisTally.RejectedOwed). It clears the draft mark, which buys the
 // unit one more draft; a second rejection owes a second draft.
+//
+// The files of a first import that wait for a person are in none of the
+// numbers, so the run neither checks nor drafts them.
 func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFilter []string) func(context.Context) (convergence.PassState, error) {
 	s := o.server
 	filter := map[string]bool{}
@@ -914,9 +929,11 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("derive coverage: %w", err)
 		}
-		byLocale := map[string]platstore.LocaleTranslationStats{}
-		for _, ls := range stats.LocaleStats {
-			byLocale[ls.Locale] = ls
+		// Read after the numbers: an import records a new file before it
+		// stores it, so every new file in the numbers is in the set.
+		waiting, err := o.firstImportItems(ctx, projectID, stream)
+		if err != nil {
+			return convergence.PassState{}, err
 		}
 
 		// The locales this derive is answering for.
@@ -939,13 +956,11 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		// truth for pending-work derivation: a translatable block lacking a
 		// target for a CONFIGURED locale is pending, item rows or not.
 		var needCoverage []model.LocaleID
-		for _, loc := range locales {
-			ls := byLocale[string(loc)]
-			if ls.TotalBlocks == 0 && stats.TranslatableBlocks == 0 {
-				needCoverage = append(needCoverage, loc)
-			}
+		hasItems := stats.TranslatableBlocks > 0
+		if !hasItems {
+			needCoverage = locales
 		}
-		coverage, err := blockCoverage(ctx, s.ContentStore, projectID, runStream(stream), needCoverage)
+		coverage, err := blockCoverage(ctx, s.ContentStore, projectID, runStream(stream), needCoverage, waiting)
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for coverage: %w", err)
 		}
@@ -968,11 +983,18 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		checks := o.newDerivePointChecks(ctx, proj, stream)
 		needsPerson := o.needsPerson(ctx, projectID, stream, stats, basis)
 
+		stats, basis = withoutItems(stats, basis, waiting)
+		byLocale := map[string]platstore.LocaleTranslationStats{}
+		for _, ls := range stats.LocaleStats {
+			byLocale[ls.Locale] = ls
+		}
+
 		// A view of some items derives those items alone. Blocks stored
 		// without an item are seen only by a whole-stream derive.
 		vw := viewWorkFrom(ctx)
+		vw.leaveOut(len(waiting) > 0)
 		if !wholeOrNil(vw) {
-			if stats.TranslatableBlocks > 0 {
+			if hasItems {
 				return o.deriveItems(ctx, projectID, stream, vw, checks, stats, basis, needsPerson, locales, allLocales)
 			}
 			vw.makeWhole()
@@ -1016,7 +1038,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			}
 		}
 		redrafts := o.newRedraftsOwed(ctx, projectID, stream)
-		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, needsPerson.skip, checks, redrafts, vw.decisions(ctx))
+		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, skipItems(needsPerson.skip, waiting), checks, redrafts, vw.decisions(ctx))
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
 		}
@@ -1262,11 +1284,14 @@ type coverageCounts struct {
 // One walk answers for every locale, a batch at a time: the counts are the only
 // thing that survives a batch. Asking per locale would read the corpus once per
 // language, and reading it whole is what OOM-killed the server.
+//
+// The blocks of the items in leftOut are not counted.
 func blockCoverage(
 	ctx context.Context,
 	cs platstore.ContentStore,
 	projectID, stream string,
 	locales []model.LocaleID,
+	leftOut map[string]bool,
 ) (map[model.LocaleID]coverageCounts, error) {
 	out := make(map[model.LocaleID]coverageCounts, len(locales))
 	if len(locales) == 0 {
@@ -1284,7 +1309,7 @@ func blockCoverage(
 		platstore.DefaultBlockBatch,
 		func(batch []*venue.StoredBlock) error {
 			for _, sb := range batch {
-				if sb == nil || sb.Block == nil || !sb.Block.AsksForTranslation() || skip[sb.ItemName] {
+				if sb == nil || sb.Block == nil || !sb.Block.AsksForTranslation() || skip[sb.ItemName] || leftOut[sb.ItemName] {
 					continue
 				}
 				for _, loc := range locales {
@@ -1412,9 +1437,9 @@ func (f failingCounts) byLocaleName() map[string]map[string]int {
 func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) func(context.Context, string, int, *convergence.Emitter) (convergence.PassProduction, error) {
 	s := o.server
 	return func(ctx context.Context, locale string, pass int, emit *convergence.Emitter) (convergence.PassProduction, error) {
-		// The last poll's token sum is the pass's total (a job's tokens_used is
-		// written when it finishes), banked on every exit path so a canceled pass
-		// still reports what it burned before the cancel.
+		// The last poll's token sum is the pass's total (a job's tokens_used grows
+		// with each chunk), added on every exit path so a canceled pass still
+		// reports what it used before the cancel.
 		passTokens := 0
 		defer func() { o.addRunTokens(runID, passTokens) }()
 
@@ -1448,9 +1473,13 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		if err != nil {
 			return convergence.PassProduction{}, err
 		}
+		waiting, err := o.firstImportItems(ctx, projectID, stream)
+		if err != nil {
+			return convergence.PassProduction{}, err
+		}
 		var itemNames []string
 		for _, it := range items {
-			if !sourceOnly[it.Name] {
+			if !sourceOnly[it.Name] && !waiting[it.Name] {
 				itemNames = append(itemNames, it.Name)
 			}
 		}
@@ -1648,7 +1677,7 @@ func passSplit(translated, viaMemory, viaAI int) convergence.PassProduction {
 // locale: of the whole stream, or of the items a view derives. A run asks
 // whenever one of its jobs moves on, so the store counts and no block is read.
 // A source-only collection owes no translation, and the locale's total leaves
-// its items out too.
+// its items out too, like the files of a first import that wait for a person.
 func (o *convergenceOrchestrator) localeTranslatedBlocks(ctx context.Context, proj *platstore.Project, stream, locale string) (int, error) {
 	cs := o.server.ContentStore
 	translated, err := cs.CountItemTranslations(ctx, proj.ID, runStream(stream), locale)
@@ -1659,10 +1688,14 @@ func (o *convergenceOrchestrator) localeTranslatedBlocks(ctx context.Context, pr
 	if err != nil {
 		return 0, err
 	}
+	waiting, err := o.firstImportItems(ctx, proj.ID, stream)
+	if err != nil {
+		return 0, err
+	}
 	vw := viewWorkFrom(ctx)
 	total := 0
 	for item, n := range translated {
-		if !skip[item] && vw.covers(item, locale) {
+		if !skip[item] && !waiting[item] && vw.covers(item, locale) {
 			total += n
 		}
 	}

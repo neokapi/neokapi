@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	fwproject "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // The impact route evaluates an added term rule over the server's own
@@ -108,4 +109,55 @@ func TestContextImpactRoute(t *testing.T) {
 	after, err := ds.ListUnitDecisions(ctx, "imp-proj", "main")
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "impact wrote nothing to the ledger")
+}
+
+// The impact route prices the approvals that a rule makes stale with the
+// requests of a run, which contain the instructions.
+func TestContextImpactRoute_PricesTheRequests(t *testing.T) {
+	s, token := newTestServer(t)
+	ctx := t.Context()
+	require.NoError(t, s.ContentStore.CreateProject(ctx, &platstore.Project{
+		ID: "price-proj", Name: "Price", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}, WorkspaceID: "test-ws",
+	}))
+	require.NoError(t, s.ContentStore.CreateCollection(ctx, &platstore.Collection{
+		ID: "price-docs", ProjectID: "price-proj", Name: "Docs", Kind: platstore.CollectionUploaded, Stream: "main",
+	}))
+	require.NoError(t, s.ContentStore.StoreItem(ctx, "price-proj", "main", &platstore.Item{
+		Name: "guide.md", Format: "txt", ItemType: "file", CollectionID: "price-docs",
+	}))
+	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, "price-proj", "main", "guide.md", []*model.Block{
+		model.NewBlock("b1", "The berth is ready."), model.NewBlock("b2", "Departing soon."),
+	}))
+	terms, err := s.wsStores.getTerms(ctx, "test")
+	require.NoError(t, err)
+	require.NoError(t, terms.AddConcept(ctx, termtypes.Concept{ID: "quay", Terms: []termtypes.Term{
+		{Text: "quay", Locale: "en", Status: model.TermPreferred}, {Text: "quai", Locale: "fr", Status: model.TermPreferred},
+	}}))
+	impact := func() contextnav.ImpactScope {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/test/price-proj/context/impact?kind=term_rule&term=berth&replacement=poste&locale=fr", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		s.GetEcho().ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var ans contextnav.ImpactAnswer
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &ans))
+		require.Len(t, ans.Scopes, 1)
+		require.Len(t, ans.Scopes[0].Locales, 1)
+		return ans.Scopes[0]
+	}
+	before := impact()
+	require.NotEmpty(t, before.Locales[0].Fingerprint.Before, "the term is in force")
+	assert.Zero(t, before.Locales[0].TokenEstimate)
+	ds, ok := s.ContentStore.(platstore.DecisionStore)
+	require.True(t, ok)
+	_, err = ds.UpsertUnitDecisions(ctx, "price-proj", "main", []venue.UnitDecision{
+		{ItemName: "guide.md", Unit: "b1", Variant: "fr", Status: "established", ReviewState: venue.ReviewStateApproved, GoverningFingerprint: before.Locales[0].Fingerprint.Before},
+	})
+	require.NoError(t, err)
+
+	after := impact()
+	assert.Equal(t, 1, after.Locales[0].WouldStale)
+	assert.Greater(t, after.Locales[0].TokenEstimate, 100, "the instructions of the request")
+	assert.Less(t, after.SourceTokens, 20, "the source of the texts alone")
 }

@@ -23,7 +23,7 @@ export function SplitLayout({
   children,
 }: {
   /** The tab's route, and the route of its first screen where that has a name. */
-  tab: "(home)" | "content" | "(context)";
+  tab: "(home)" | "review" | "content" | "(context)";
   root?: string;
   list: ReactNode;
   children: ReactNode;
@@ -103,6 +103,9 @@ export function PaneTitle({ children }: { children: string }) {
   return (
     <Text
       accessibilityRole="header"
+      // At a large text size the title is as large as the column allows.
+      numberOfLines={1}
+      adjustsFontSizeToFit
       className="text-foreground px-4 pt-14 pb-2 text-[34px] leading-10 font-bold"
     >
       {children}

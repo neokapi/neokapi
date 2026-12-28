@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -26,8 +28,8 @@ import (
 // costs and what the project does with them.
 type OlderPromptView struct {
 	Count int `json:"count"`
-	// Tokens and Credits estimate translating them again, from the length of
-	// their text.
+	// Tokens and Credits are about what translating them again bills
+	// (Server.olderPromptTokens).
 	Tokens  int   `json:"tokens"`
 	Credits int64 `json:"credits"`
 	// Contract is the prompt contract the server translates under.
@@ -68,12 +70,44 @@ func (s *Server) HandleGetOlderPrompt(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, olderPromptView(proj, older))
+	tokens, err := s.olderPromptTokens(ctx, proj, older)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	return c.JSON(http.StatusOK, olderPromptView(proj, older, tokens))
 }
 
-func olderPromptView(proj *store.Project, older bstore.OlderPrompt) OlderPromptView {
+// olderPromptSample is how many texts olderPromptTokens counts at most. It is a
+// multiple of the texts a request and a job of a run take, so the mean of the
+// sample is the mean of all.
+const olderPromptSample = 1000
+
+// olderPromptTokens is about how many tokens the requests that translate the
+// texts again bill. The query gives how many texts there are and how long they
+// are together. So the count is of texts of the mean length in one document,
+// with the project's voice. Texts in many small files bill more.
+func (s *Server) olderPromptTokens(ctx context.Context, proj *store.Project, older bstore.OlderPrompt) (int, error) {
+	if older.Count == 0 {
+		return 0, nil
+	}
+	target := model.LocaleID("")
+	if len(proj.TargetLanguages) > 0 {
+		target = proj.TargetLanguages[0]
+	}
+	count, err := s.draftBinding(proj, "main").CountRequests(ctx, nil, target)
+	if err != nil {
+		return 0, err
+	}
+	n := min(older.Count, olderPromptSample)
+	text := model.NewBlock("", strings.Repeat("a", older.Chars/older.Count))
+	for range n {
+		count.Add("", text)
+	}
+	return count.Total() * older.Count / n, nil
+}
+
+func olderPromptView(proj *store.Project, older bstore.OlderPrompt, tokens int) OlderPromptView {
 	policy, _ := venue.ParseRedraftPolicy(proj.Properties[venue.PropertyRedraftOnContractChange])
-	tokens := (older.Chars + 3) / 4 // the tool.EstimateTokens heuristic, over the stored text
 	return OlderPromptView{
 		Count:         older.Count,
 		Tokens:        tokens,

@@ -137,14 +137,14 @@ describe("feed card sentences", () => {
   });
 
   it("words a parked run from why it stopped", () => {
-    const parked = (stall_reason?: string) =>
+    const parked = (stall_reason?: string, produced = 34231) =>
       entrySentence(
         entry({
           kind: "convergence_activity",
           state: "parked",
           stall_reason,
           locales: ["nb"],
-          counts: { produced: 34231 },
+          counts: { produced },
         }),
         "en",
       );
@@ -168,6 +168,8 @@ describe("feed card sentences", () => {
     );
     expect(parked("needs_person")).toBe("Ada left some files for a person to translate");
     expect(parked("ai_unavailable")).toBe("Ada stopped because the AI service is unavailable");
+    expect(parked("first_import")).toBe("Ada drafted 34,231 translations in Norwegian Bokmål");
+    expect(parked("first_import", 0)).toBe("Ada left out the files of the first import");
     expect(parked("something_new")).toBe("Ada stopped before finishing");
   });
 

@@ -1596,7 +1596,6 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/app/(tabs)/_layout.tsx" \
 	--src "src/app/(tabs)/content/_layout.tsx" \
 	--src "src/app/(tabs)/content/index.tsx" \
-	--src "src/app/(tabs)/review/[[]ws[]]/[[]project[]]/[[]locale[]].tsx" \
 	--src "src/app/(tabs)/review/_layout.tsx" \
 	--src "src/app/(tabs)/review/index.tsx" \
 	--src "src/app/(tabs)/settings/_layout.tsx" \
@@ -1684,8 +1683,10 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/home/PlanCard.tsx" \
 	--src "src/components/home/ReviewMix.tsx" \
 	--src "src/components/home/parts.tsx" \
+	--src "src/components/review/CardTexts.tsx" \
 	--src "src/components/review/ContextChangeCard.tsx" \
 	--src "src/components/review/ContextChanges.tsx" \
+	--src "src/components/review/LanguageCollections.tsx" \
 	--src "src/lib/contextOrigin.ts" \
 	--src "src/lib/feed.ts" \
 	--src "src/lib/labels.ts" \

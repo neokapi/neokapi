@@ -20,7 +20,9 @@ import {
 } from "../../queries";
 import { passagePage } from "../../passage-link";
 import type { WorkspaceRouteContext } from "..";
-import { allProjects, inProject, type ProjectSearch } from "../project-scope";
+import { inProject, type ProjectSearch } from "../project-scope";
+import { CreditsRemedyLink, useCreditsRemedy, type CreditsRemedy } from "./credits";
+import { TranslateFirstImport } from "./first-import";
 import type { ScreensScope } from "./project-screens-port";
 import { useRunNow } from "./run-now";
 
@@ -51,6 +53,8 @@ export function pauseReason(reason: string | undefined): string | undefined {
       return t("The source text is not ready yet");
     case "needs_person":
       return t("AI could not draft some documents");
+    case "first_import":
+      return t("First import not translated");
     default:
       return undefined;
   }
@@ -59,27 +63,25 @@ export function pauseReason(reason: string | undefined): string | undefined {
 /** The reasons that hold for a whole workspace, and end when somebody changes its settings. */
 const SETTINGS_REASONS = ["needs_credits", "quota_exceeded", "needs_ai_key", "provider_quota"];
 
-/** The page where a reader with `role` can end a pause, or undefined when that is not theirs to do. */
+/**
+ * The page where a reader with `role` can end a pause, or undefined when that is not theirs to do.
+ * `credits` is what they can do about credits that are used up (useCreditsRemedy).
+ */
 export function pauseRemedy(
   reason: string | undefined,
-  { ws, role, search }: { ws: string; role?: string; search: ProjectSearch },
+  {
+    ws,
+    role,
+    search,
+    credits,
+  }: { ws: string; role?: string; search: ProjectSearch; credits?: CreditsRemedy },
 ): ReactNode {
   if (!reason || !SETTINGS_REASONS.includes(reason)) return undefined;
-  const params = { workspace: ws };
-  if (reason === "needs_credits") {
-    return role === "owner" ? (
-      <Button asChild size="sm" variant="outline">
-        <Link to="/$workspace/settings/billing" params={params} search={search}>
-          {t("Buy credits")}
-        </Link>
-      </Button>
-    ) : undefined;
-  }
-  return role === "owner" || role === "admin" ? (
+  const mine = role === "owner" || role === "admin" ? "own_key" : undefined;
+  const remedy = reason === "needs_credits" ? credits : mine;
+  return remedy ? (
     <Button asChild size="sm" variant="outline">
-      <Link to="/$workspace/settings/connections" params={params} search={allProjects}>
-        {t("AI settings")}
-      </Link>
+      <CreditsRemedyLink remedy={remedy} ws={ws} search={search} />
     </Button>
   ) : undefined;
 }
@@ -206,8 +208,31 @@ export function usePausedWork(ws: string, picked?: ScreensScope): PausedWork[] {
     ...olderPromptQueryOptions(api, ws, picked?.projectId ?? ""),
     enabled: manages,
   });
+  const credits = useCreditsRemedy(ws, role, !!stopped?.some((s) => s.reason === "needs_credits"));
   return useMemo(() => {
     const paused: PausedWork[] = [];
+    for (const entry of stopped ?? []) {
+      if (!asksAboutFirstImport(entry)) continue;
+      const { project, files = 0, languages = 0 } = entry;
+      paused.push({
+        id: `${entry.reason}\n${project.id}`,
+        title: pauseReason(entry.reason)!,
+        detail: (
+          <>
+            {!picked && (
+              <>
+                <span translate="no">{project.name}</span>
+                {" · "}
+              </>
+            )}
+            {t("{count, plural, one {# file} other {# files}}", { count: files })}
+            {" · "}
+            {t("{count, plural, one {# language} other {# languages}}", { count: languages })}
+          </>
+        ),
+        action: <TranslateFirstImport ws={ws} projectId={project.id} role={role} files={files} />,
+      });
+    }
     // One row for each reason that holds for the whole workspace.
     for (const reason of SETTINGS_REASONS) {
       const held = (stopped ?? []).filter((s) => s.reason === reason);
@@ -215,6 +240,7 @@ export function usePausedWork(ws: string, picked?: ScreensScope): PausedWork[] {
         ws,
         role,
         search: inProject(picked?.projectId, picked?.stream),
+        credits,
       });
       if (held.length === 0 || !action) continue;
       paused.push({
@@ -257,13 +283,23 @@ export function usePausedWork(ws: string, picked?: ScreensScope): PausedWork[] {
           { count: older.count },
         ),
         detail: t("Translating them again costs about {credits, number} credits", {
-          credits: older.credits,
+          credits: Number(older.credits.toPrecision(2)),
         }),
         action: <OlderPromptChoice {...picked} />,
       });
     }
     return paused;
-  }, [stopped, older, ws, picked, role]);
+  }, [stopped, older, ws, picked, role, credits]);
+}
+
+/** Whether Home asks the reader about the first import of a project. */
+const asksAboutFirstImport = (s: StoppedDrafting) =>
+  s.reason === "first_import" && !!s.may_translate;
+
+/** Whether Home asks about the first import of the picked project, whose files are then started there. */
+export function useFirstImportAsked({ ws, projectId, stream }: ScreensScope): boolean {
+  const { data: stopped } = useQuery(stoppedDraftingQueryOptions(useApi(), ws, projectId, stream));
+  return !!stopped?.some(asksAboutFirstImport);
 }
 
 /** How many texts of a project still wait for a draft, over its languages. */
@@ -291,6 +327,7 @@ export function DraftingLine({
   const { data: permissions, can } = useCallerPermissions(projectId);
   const { data: state } = useQuery(convergenceStreamQueryOptions(api, ws, projectId, stream));
   const runNow = useRunNow(scope);
+  const asked = useFirstImportAsked(scope);
   const count = textsToDraft(languages);
   const working = state?.state === "working";
   const run = working ? state?.runs?.find((r) => r.state === "running") : undefined;
@@ -320,19 +357,25 @@ export function DraftingLine({
         )}
         {reason && <span className="block text-xs">{reason}</span>}
       </span>
-      {/* A run drafts nothing before the source text is ready, and starts by itself then. */}
-      {permissions && can("translate") && !working && count > 0 && held !== "source_not_ready" && (
-        <Button
-          data-slot="run-now"
-          size="sm"
-          variant="outline"
-          className="shrink-0"
-          disabled={runNow.starting}
-          onClick={runNow.ask}
-        >
-          {t("Run now")}
-        </Button>
-      )}
+      {/* A run drafts nothing before the source text is ready, and starts by itself then. A first
+          import has a button of its own. */}
+      {permissions &&
+        can("translate") &&
+        !working &&
+        count > 0 &&
+        held !== "source_not_ready" &&
+        !asked && (
+          <Button
+            data-slot="run-now"
+            size="sm"
+            variant="outline"
+            className="shrink-0"
+            disabled={runNow.starting}
+            onClick={runNow.ask}
+          >
+            {t("Run now")}
+          </Button>
+        )}
       {runNow.dialog}
     </>
   );

@@ -136,6 +136,10 @@ func TestWorkerBilling_RetryAfterPartialRunChargesOnce(t *testing.T) {
 
 	assert.Equal(t, oneRun, f.spent(t, retried, grant),
 		"a job that failed late and retried costs one job")
+	done, err := f.deps.JobStore.GetJob(ctx, job.ID)
+	require.NoError(t, err)
+	assert.Equal(t, oneRun, billing.TokensToCredits(done.TokensUsed),
+		"the job has the tokens of both attempts")
 }
 
 // TestWorkerTranslate_RetryResumesWhereItStopped is the work half of the same

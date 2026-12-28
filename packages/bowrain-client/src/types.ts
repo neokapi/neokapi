@@ -1100,8 +1100,8 @@ export interface FeedEntry {
   state?: string;
   /**
    * Why a parked run stopped: no_progress (the rest waits for review),
-   * checks_failing, source_not_ready, needs_credits, needs_ai_key or
-   * rate_limited.
+   * checks_failing, source_not_ready, needs_credits, needs_ai_key,
+   * rate_limited or first_import.
    */
   stall_reason?: string;
   diff?: FeedRecipeDiff;

@@ -27,7 +27,7 @@ type JobCanceller interface {
 // ExtractionJobCanceller stops an extraction job a person asked to stop, the
 // half of jobs.ExtractionJobStore a cancellation needs.
 type ExtractionJobCanceller interface {
-	CancelExtractionJob(ctx context.Context, id, reason string) (cancelled bool, err error)
+	CancelExtractionJob(ctx context.Context, id, stepID, reason string) (cancelled bool, err error)
 }
 
 // StepAwareExecutor is an action executor that receives the run's context and
@@ -399,7 +399,8 @@ func (m *AutomationRunManager) stopRun(runID string) {
 //
 // The step's action type says which queue its ids belong to: an auto_translate
 // step carries translation job ids and an auto_extract step carries extraction
-// job ids, and each store cancels its own.
+// job ids, and each store cancels its own. An extraction job that belongs
+// to the step of a newer run by now is not cancelled.
 func (m *AutomationRunManager) cancelStepJobs(ctx context.Context, step *bstore.AutomationStep, reason string) {
 	switch {
 	case spawnsTranslationJobs(step.ActionType):
@@ -417,7 +418,7 @@ func (m *AutomationRunManager) cancelStepJobs(ctx context.Context, step *bstore.
 			return
 		}
 		for _, jobID := range step.JobIDs {
-			if _, err := m.extracts.CancelExtractionJob(ctx, jobID, reason); err != nil {
+			if _, err := m.extracts.CancelExtractionJob(ctx, jobID, step.ID, reason); err != nil {
 				slog.WarnContext(ctx, "run-manager: failed to cancel a step's extraction job",
 					"step", step.ID, "job", jobID, "error", err)
 			}

@@ -116,6 +116,7 @@ has.
 | `needs_ai_key` | The workspace's own provider rejects calls at account level for another reason | A saved or removed provider config of the workspace |
 | `source_not_ready` | The item's source is below `translate_after`, or fails its checks | An accepted source approval, a changed term or voice, or another `translate_after` level |
 | `drafting_off` | An overlay with drafting off | Turning drafting on |
+| `first_import` | The item came with the first import of a repository | `POST …/convergence/first-import`, a run of all languages a person starts, or a sync that changes the item |
 
 A release returns rows with the matching reason to `needs_work`. Bowrain
 commits that change and the new run together. The reconciler reads the
@@ -128,6 +129,16 @@ A release that joins a run after its last read leaves unread rows.
 with an open run under either policy. Once that run closes, unread rows
 alone can trigger another run only under `on-push`. A manual project keeps
 the rows for its [next run](/server/runs#held-work).
+
+The rows of a first import are written differently (`convergence_first_import.go` in
+`bowrain/store` and `bowrain/server`). The store writes them in the transaction that
+stores the items, one row for each item with an empty language and the connector in
+`connector_id`. There is no run to set them to `held`: the event of the import lists
+its items in `files_left_out` with `first_import` set, and starts none. A view reads the
+waiting items with each derive and leaves them out of its numbers, its checks and its
+jobs. `MarkWork` keeps a row of a first import held, unless the mark is for a change of
+the item's source and the project converges on push. In a project with the policy
+`manual`, the stream counts these rows as work to do, so its state is *behind*.
 
 A push can also mark a held row, and so can an edit or an approval of a
 source text made on the server. That mark returns the row to `needs_work`, and

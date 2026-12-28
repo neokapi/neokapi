@@ -380,6 +380,9 @@ type Server struct {
 	// stopPastRules ends the pass over earlier answers about rules
 	// (past_rules.go) and waits for it.
 	stopPastRules func()
+	// stopTrialReminder ends the emails before the end of a trial. Nil when this
+	// server sends none.
+	stopTrialReminder func()
 
 	// stepCompletionTracker monitors async automation steps. Nil when not configured.
 	stepCompletionTracker *event.StepCompletionTracker
@@ -1171,14 +1174,8 @@ func NewServer(cfg Config) *Server {
 	// Build billing hooks for credit deduction + Stripe meter reporting (Bowrain AD-018).
 	// Must be after Stripe client init so StripeClient is available.
 	if s.BillingStore != nil {
-		// Build billing notifier for email notifications.
-		var notifier *billing.BillingNotifier
-		if s.EmailSender != nil {
-			notifier = &billing.BillingNotifier{
-				Sender: s.EmailSender,
-				Store:  s.BillingStore,
-			}
-		}
+		// The emails about credits and payments. Nil when this server sends none.
+		notifier := s.billingNotifier()
 
 		// Wire notifier to webhook handler.
 		if s.WebhookHandler != nil && notifier != nil {
@@ -1192,14 +1189,9 @@ func NewServer(cfg Config) *Server {
 			Gate:     s.writeGate(),
 		}
 
-		// Wire owner email resolver for credit threshold notifications.
-		if s.AuthStore != nil {
-			resolver := &ownerEmailResolver{authStore: s.AuthStore}
-			billingHooks.GetOwnerEmail = resolver.GetOwnerEmail
-		}
-
 		s.BillingHooks = billingHooks
 	}
+	s.startTrialReminder()
 
 	return s
 }
@@ -2280,6 +2272,9 @@ func (s *Server) registerConvergenceRoutes(g *echo.Group) {
 	g.POST("/:id/convergence/streams/:stream/runs", s.HandleStartConvergenceStreamRun)
 	g.POST("/:id/convergence/streams/:stream/needs-person/try-again", s.HandleTryNeedsPersonAgain)
 	g.POST("/:id/convergence/streams/:stream/recheck", s.HandleRecheckStream)
+	// The files of a first import, which wait for a person.
+	g.GET("/:id/convergence/first-import", s.HandleGetFirstImport)
+	g.POST("/:id/convergence/first-import", s.HandleTranslateFirstImport)
 	g.GET("/:id/convergence/older-prompt", s.HandleGetOlderPrompt)
 	g.POST("/:id/convergence/older-prompt/keep", s.HandleKeepOlderPrompt)
 	g.POST("/:id/convergence/streams/:stream/older-prompt/retranslate", s.HandleRetranslateOlderPrompt)
@@ -2417,6 +2412,9 @@ func (s *Server) shutdown(ctx context.Context) error {
 	}
 	if s.stopPastRules != nil {
 		s.stopPastRules()
+	}
+	if s.stopTrialReminder != nil {
+		s.stopTrialReminder()
 	}
 	if s.progressTracker != nil {
 		s.progressTracker.Close()
