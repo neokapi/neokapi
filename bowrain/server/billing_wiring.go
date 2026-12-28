@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -54,19 +55,29 @@ type ownerEmailResolver struct {
 }
 
 func (r *ownerEmailResolver) GetOwnerEmail(ctx context.Context, workspaceID string) string {
+	owner, err := r.owner(ctx, workspaceID)
+	if err != nil || owner == nil {
+		return ""
+	}
+	return owner.Email
+}
+
+// owner is the person who owns the workspace, or nil when it has none.
+func (r *ownerEmailResolver) owner(ctx context.Context, workspaceID string) (*platauth.User, error) {
 	members, err := r.authStore.ListMembers(ctx, workspaceID)
 	if err != nil {
-		return ""
+		return nil, fmt.Errorf("list the members: %w", err)
 	}
 	for _, m := range members {
 		if m.Role == platauth.RoleOwner {
-			u, err := r.authStore.GetUser(ctx, m.UserID)
-			if err == nil {
-				return u.Email
+			owner, err := r.authStore.GetUser(ctx, m.UserID)
+			if err != nil {
+				return nil, fmt.Errorf("read the owner: %w", err)
 			}
+			return owner, nil
 		}
 	}
-	return ""
+	return nil, nil
 }
 
 // billingGuardEvent returns a GuardEventFunc that fires PostHog events.

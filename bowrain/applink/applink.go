@@ -62,6 +62,9 @@ func ChangeSet(ws, id string) string {
 // them.
 func EmailSettings(ws string) string { return in(Workspace(ws), "/user-settings?show=emails") }
 
+// Billing is where the owner subscribes, and where the plan of the workspace is.
+func Billing(ws string) string { return in(Workspace(ws), "/settings/billing") }
+
 // Voice is the page that shows the workspace's voice scores over time.
 func Voice(ws string) string { return in(Workspace(ws), "/context/voice/compliance") }
 

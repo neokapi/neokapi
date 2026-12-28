@@ -64,6 +64,11 @@
       "identity": "6b9b38744fe3ae8242ef23a5a5343e5f",
       "names": ["the one-time credits once for an account"]
     },
+    "14": {
+      "description": "each email about billing once for an occasion",
+      "identity": "4ed4fcba5deab40e039e683828f25106",
+      "names": ["each email about billing once for an occasion"]
+    },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",
