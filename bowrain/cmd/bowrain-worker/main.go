@@ -773,9 +773,10 @@ func runWorker(dbURL string) error {
 		return extractionSweeper.Run(ctx)
 	})
 
-	// Extractions held while a workspace was over its AI usage limit are
-	// queued once the limit allows, also for a project nobody pushes again.
-	if heldReleaser := jobs.NewHeldExtractionReleaser(pgES, pgQS, translationDeps.BillingHooks, extractionQueue, 0); heldReleaser != nil {
+	// Extractions held while a workspace was over its AI usage limit or had no
+	// credits are queued once it may spend again, also for a project nobody
+	// pushes again.
+	if heldReleaser := jobs.NewHeldExtractionReleaser(pgES, pgQS, translationDeps.BillingHooks, providerStore, extractionQueue, 0); heldReleaser != nil {
 		g.Go(func() error {
 			slog.Info("starting held-extraction releaser")
 			return heldReleaser.Run(ctx)

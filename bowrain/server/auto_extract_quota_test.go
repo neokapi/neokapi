@@ -196,7 +196,7 @@ func TestHeldExtractionsAreReleasedWithoutAPushWhenTheLimitReturns(t *testing.T)
 	h.s.triggerAutoExtract(t.Context(), autoExtractProject,
 		[]string{"docs/a.md", "docs/b.md", "docs/c.md"}, "push-1", autoExtractWorkspace, "")
 	require.Empty(t, h.drain(t))
-	releaser := jobs.NewHeldExtractionReleaser(h.jobs, h.s.QuotaStore, nil, h.queue, 0)
+	releaser := jobs.NewHeldExtractionReleaser(h.jobs, h.s.QuotaStore, nil, nil, h.queue, 0)
 	require.NotNil(t, releaser)
 
 	// roundLines returns the lines the releaser has logged, one per round.

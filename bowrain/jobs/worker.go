@@ -1174,6 +1174,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// deferred release covers a chunk that panics.
 	var reservation *chunkReservation
 	defer func() { reservation.release(ctx) }()
+	// And of its credits, which are released once the chunk is charged, or
+	// when the job stops.
+	var credits *billing.CreditReservation
+	defer func() { credits.Release(ctx) }()
 
 	for i := resumeFrom; i < totalBlocks; i += progressChunk {
 		end := min(i+progressChunk, totalBlocks)
@@ -1196,15 +1200,19 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			continue
 		}
 
-		// A chunk on the platform's account is drafted only while the
-		// workspace has credits. The chunks already drafted stay; the job
-		// stops here, and the run holds the rest until credits are added.
-		if err := checkChunkCredits(ctx, deps, job, resolved); err != nil {
-			return err
-		}
-		// The same goes for a trial that ends while the job runs.
+		// A trial can end while the job runs.
 		if err := deps.BillingHooks.ReadOnly(ctx, job.WorkspaceID); err != nil {
 			return err
+		}
+		// A chunk on the platform's account is drafted only while the
+		// workspace has credits that no other running work has reserved. The
+		// chunks already drafted stay; the job stops here, and the run holds
+		// the rest until credits are added.
+		if resolved.SpendsCredits() {
+			credits, err = deps.BillingHooks.ReserveTokens(ctx, job.WorkspaceID, job.ID, int(quotaReserveTokens(chunk)))
+			if err != nil {
+				return err
+			}
 		}
 
 		// Set the chunk's tokens aside against the workspace's ceiling before
@@ -1303,6 +1311,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, chunkTokens, "ai_translation",
 				chunkBillingRef(job.ID, chunk, i))
 		}
+		credits.Release(ctx)
 
 		// Commit this chunk's translations before its progress is recorded, so
 		// done_blocks never claims more than the stream holds and a resumed
@@ -1880,27 +1889,6 @@ func IsOverlayStream(ctx context.Context, cs store.ContentStore, projectID, stre
 		return false, err
 	}
 	return st.IsOverlay(), nil
-}
-
-// checkChunkCredits refuses a chunk on the platform's AI account when the
-// workspace has no credits left (resilience.ErrNeedsCredits). The server
-// checks at enqueue; this check catches credits spent while the job waited or
-// ran. A workspace's own key and a provider that costs nothing are never
-// checked, and a balance that cannot be read lets the chunk run, as the
-// enqueue check does.
-func checkChunkCredits(ctx context.Context, deps *WorkerDeps, job *TranslationJob, resolved *ResolvedProvider) error {
-	if deps.BillingHooks == nil || deps.BillingHooks.Store == nil || job.WorkspaceID == "" || !resolved.SpendsCredits() {
-		return nil
-	}
-	remaining, err := deps.BillingHooks.Store.CheckCredits(ctx, job.WorkspaceID)
-	if err != nil {
-		slog.WarnContext(ctx, "credit check failed; drafting the chunk", "job_id", job.ID, "error", err)
-		return nil
-	}
-	if remaining <= 0 {
-		return resilience.ErrNeedsCredits
-	}
-	return nil
 }
 
 // errOverUsageLimit is what executeTranslationWithDeps returns for a job that

@@ -296,6 +296,7 @@ func (s *Server) releaseSourceHolds(ev platev.Event) error {
 // released. A run that meets the same refusal holds the work again. A server
 // without convergence does nothing.
 func (s *Server) releaseProviderHolds(ctx context.Context, workspaceID string) {
+	s.releaseWaitingFiles(ctx, workspaceID)
 	if s.convergence == nil || s.ConvergenceRunStore == nil || workspaceID == "" {
 		return
 	}
@@ -311,11 +312,32 @@ func (s *Server) releaseProviderHolds(ctx context.Context, workspaceID string) {
 }
 
 // releaseWorkspaceBudgetHolds releases a workspace's work held on credits or
-// quota, after a change to its balance. A server without convergence does
-// nothing.
+// quota, after a change to its balance: the drafts, unless the server has no
+// convergence, and the files that wait to be read.
 func (s *Server) releaseWorkspaceBudgetHolds(ctx context.Context, workspaceID string) {
+	s.releaseWaitingFiles(ctx, workspaceID)
 	if s.convergence == nil || workspaceID == "" {
 		return
 	}
 	s.convergence.releaseBudgetHolds(context.WithoutCancel(ctx), workspaceID)
+}
+
+// releaseWaitingFiles queues the files of a workspace that wait to be read for
+// names and terms, when the workspace may spend again (HeldExtractionReleaser). The
+// worker does the same on a timer, so a failure is only logged.
+func (s *Server) releaseWaitingFiles(ctx context.Context, workspaceID string) {
+	if s.ExtractionJobStore == nil || s.ExtractionQueue == nil || s.QuotaStore == nil || workspaceID == "" {
+		return
+	}
+	var providers jobs.WorkspaceProviderStore
+	if s.ProviderStore != nil {
+		providers = s.ProviderStore
+	}
+	releaser := jobs.NewHeldExtractionReleaser(s.ExtractionJobStore, s.QuotaStore, s.BillingHooks, providers, s.ExtractionQueue, 0)
+	if releaser == nil {
+		return
+	}
+	if _, err := releaser.ReleaseWorkspace(context.WithoutCancel(ctx), workspaceID); err != nil {
+		slog.WarnContext(ctx, "extraction jobs: could not release the held files of a workspace", "error", err)
+	}
 }

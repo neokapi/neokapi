@@ -312,6 +312,23 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     15,
+		Description: "credits that running work has reserved",
+		SQL: `
+			-- The credits of AI work that runs and is not charged yet. A row ends with
+			-- the charge, or by itself when its worker dies (ReserveCredits).
+			CREATE TABLE IF NOT EXISTS credit_reservations (
+				id           BIGSERIAL PRIMARY KEY,
+				workspace_id TEXT NOT NULL,
+				holder       TEXT NOT NULL,
+				credits      BIGINT NOT NULL,
+				expires_at   TIMESTAMPTZ NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_credit_reservations_workspace
+				ON credit_reservations(workspace_id);
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.

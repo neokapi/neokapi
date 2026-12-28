@@ -45,24 +45,10 @@ func accountantFor(deps *ExtractionWorkerDeps, job *ExtractionJob) service.AIAcc
 	return extractionAccountant{deps: deps, job: job}
 }
 
-// Admit refuses a job whose workspace has nothing left to spend, before the
-// first model call.
-//
-// Deduction is post-hoc, so without this a zero-credit workspace could extract
-// over a whole item and drive the ledger deeply negative. It degrades to
-// allowing wherever the answer is unknown: a self-hosted instance with no
-// billing store, a workspace with no allocation yet, an unreadable balance.
-//
-// A project pointed at its own credential burns no credits, so only the abuse
-// cap answers for it.
-func (a extractionAccountant) Admit(ctx context.Context, workspaceID string, source service.SpendSource) error {
-	if source == service.SpendPlatformKey && a.deps.BillingHooks != nil &&
-		a.deps.BillingHooks.Store != nil && workspaceID != "" {
-		remaining, err := a.deps.BillingHooks.Store.CheckCredits(ctx, workspaceID)
-		if err == nil && remaining <= 0 {
-			return service.ErrOutOfCredits
-		}
-	}
+// Admit refuses a job whose workspace is over its monthly token ceiling, before
+// the first model call. A limit that cannot be read lets the job run. The credits
+// are reserved for each part of the file (executeExtraction).
+func (a extractionAccountant) Admit(ctx context.Context, workspaceID string, _ service.SpendSource) error {
 	if a.deps.QuotaStore == nil || a.job.WorkspaceSlug == "" {
 		return nil
 	}
@@ -78,8 +64,8 @@ func (a extractionAccountant) Admit(ctx context.Context, workspaceID string, sou
 	return nil
 }
 
-// Record writes one usage row per operation and model, then deducts the
-// platform-keyed part of the job once.
+// Record writes one usage row per operation and model for a part of the file,
+// then deducts what it used of the platform's key once.
 //
 // Recording is fail-open by policy, the way the translation worker's is: the
 // tokens are already spent by the time this runs, so a meter that is down must

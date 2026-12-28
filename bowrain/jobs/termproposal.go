@@ -14,7 +14,6 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -222,7 +221,14 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 				if len(questions) == 0 {
 					continue
 				}
+				// Before the questions are marked as asked, so a later job asks
+				// the ones that there were no credits for.
+				credits, err := reserveContextScan(ctx, deps, job, ai)
+				if err != nil {
+					return err
+				}
 				if err := deps.TermProposals.Ask(ctx, job.WorkspaceID, job.ID, questions); err != nil {
+					credits.Release(ctx)
 					return err
 				}
 				meter := &usageMeter{LLMProvider: ai.LLM}
@@ -234,10 +240,12 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 				usage := meter.total()
 				tokens := usage.TotalTokens()
 				if tokens > 0 {
-					if err := chargeContextScan(ctx, deps, job, epoch, ai, fmt.Sprintf("terms:%s:%d", loc, summary.Asked), usage, tokens); err != nil {
-						return err
-					}
+					err = chargeContextScan(ctx, deps, job, epoch, ai, fmt.Sprintf("terms:%s:%d", loc, summary.Asked), usage, tokens)
 					totalTokens += tokens
+				}
+				credits.Release(ctx)
+				if err != nil {
+					return err
 				}
 				if perr != nil {
 					if tokens == 0 {
@@ -277,25 +285,15 @@ func executeTermProposals(ctx context.Context, deps *ContextScanWorkerDeps, job 
 // termWorkProvider returns the provider that term work runs on, which is a scan
 // for terms or a job that proposes them: the one the workspace saved for its own
 // key, or the platform's. A saved provider that cannot be used ends the job
-// (ownWorkspaceProvider). A job on the platform's provider ends when the
-// workspace has no credits: the server starts a job for a workspace with its own
-// key and no credits, and the key can be removed before the job runs.
+// (ownWorkspaceProvider). A job on the platform's provider reserves its credits
+// before each call (reserveContextScan).
 func termWorkProvider(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob) (workspaceProvider, error) {
 	own, ok, err := ownWorkspaceProvider(ctx, deps.ProviderStore, deps.PseudoAI, job.WorkspaceID)
 	if err != nil || ok {
 		own.Model = cmp.Or(own.Model, string(own.Provider))
 		return own, err
 	}
-	platform, err := contextScanPlatform(ctx, deps)
-	if err != nil {
-		return workspaceProvider{}, err
-	}
-	if deps.BillingHooks != nil && deps.BillingHooks.Store != nil && job.WorkspaceID != "" {
-		if remaining, err := deps.BillingHooks.Store.CheckCredits(ctx, job.WorkspaceID); err == nil && remaining <= 0 {
-			return workspaceProvider{}, service.ErrOutOfCredits
-		}
-	}
-	return platform, nil
+	return contextScanPlatform(ctx, deps)
 }
 
 // askForTerms asks p for the term each question's concept takes in target, and

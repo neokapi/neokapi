@@ -110,7 +110,7 @@ func TestExtractionWorker_ReadOnly(t *testing.T) {
 	assert.Zero(t, h.sent())
 	assert.Equal(t, map[ExtractionJobStatus]int{ExtractionStatusFailed: 1, ExtractionStatusHeld: 1}, h.statuses(t))
 
-	releaser := NewHeldExtractionReleaser(h.jobs, h.quota, hooks, h.queue, 0)
+	releaser := NewHeldExtractionReleaser(h.jobs, h.quota, hooks, nil, h.queue, 0)
 	n, err := releaser.ReleaseOnce(t.Context())
 	require.NoError(t, err)
 	assert.Zero(t, n, "the workspace is still read-only")

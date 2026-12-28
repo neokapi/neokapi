@@ -354,7 +354,7 @@ func TestExtractionWorker_OverTheLimitOneScanOfCurrentContentWhenItReturns(t *te
 	require.True(t, ok)
 	_, err := store.db.ExecContext(ctx, `DELETE FROM ai_usage WHERE workspace_slug = $1`, scanWorkspace)
 	require.NoError(t, err)
-	releaser := NewHeldExtractionReleaser(h.jobs, h.quota, nil, h.queue, 0)
+	releaser := NewHeldExtractionReleaser(h.jobs, h.quota, nil, nil, h.queue, 0)
 	require.NotNil(t, releaser)
 	n, err := releaser.ReleaseOnce(ctx)
 	require.NoError(t, err)
@@ -394,7 +394,7 @@ func TestExtractionWorker_AJobStopsAtItsTokenBudget(t *testing.T) {
 	assert.Equal(t, 50, h.sent(), "one chunk, then the budget is spent")
 	assert.Equal(t, 1, h.statuses(t)[ExtractionStatusHeld], "the rest of the file is held")
 
-	releaser := NewHeldExtractionReleaser(h.jobs, h.quota, nil, h.queue, 0)
+	releaser := NewHeldExtractionReleaser(h.jobs, h.quota, nil, nil, h.queue, 0)
 	_, err := releaser.ReleaseOnce(ctx)
 	require.NoError(t, err)
 	h.run(t)

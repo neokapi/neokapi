@@ -206,6 +206,31 @@ func TestContextScan_StaysOnThePlatform(t *testing.T) {
 	assert.NotEmpty(t, f.credits.all())
 }
 
+// A scan whose first phase uses up the credits keeps the voice it drafted, and asks
+// nothing more. A scan that starts without credits asks nothing.
+func TestContextScan_CreditsRunOut(t *testing.T) {
+	f := newOwnScanFixture(t)
+	ledger, err := billing.NewPgBillingStore(f.db)
+	require.NoError(t, err)
+	require.NoError(t, ledger.GrantCredits(t.Context(), proposalWorkspace, 1, billing.SourcePurchased))
+	f.deps.BillingHooks = &billing.UsageHooks{Store: ledger}
+
+	job, result := f.scan(t, ContextScanRequest{ProfileName: "Voice"})
+	require.Equal(t, ContextScanStatusCompleted, job.Status, "error: %s", job.Error)
+	assert.Equal(t, []string{asksForVoice}, f.platform.questions())
+	draft, _ := result.Voice()
+	assert.NotNil(t, draft)
+	left, err := ledger.CheckCredits(t.Context(), proposalWorkspace)
+	require.NoError(t, err)
+	assert.Equal(t, 1-billing.TokensToCredits(job.TokensUsed), left)
+	assertNothingReserved(t, f.db)
+
+	job, _ = f.scan(t, ContextScanRequest{ProfileName: "Voice"})
+	assert.Equal(t, ContextScanStatusFailed, job.Status)
+	assert.Equal(t, "the workspace is out of AI credits", job.Error)
+	assert.Equal(t, []string{asksForVoice}, f.platform.questions())
+}
+
 // A workspace with no provider of its own has its scan for terms on the
 // platform, for credits. With no credits left the job ends before it asks: the
 // key can be removed between the server's check and the job.
