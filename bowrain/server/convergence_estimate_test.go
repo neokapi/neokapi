@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/billing"
@@ -183,4 +184,70 @@ func TestConvergenceEstimate_Credits(t *testing.T) {
 	assert.True(t, view.Credits.Unlimited)
 	assert.True(t, view.Credits.CoversAllAI)
 	assert.Positive(t, view.Credits.EstimatedCredits)
+}
+
+// TestConvergenceEstimate_CountsTheTextsARunHandsOut compares the estimate with
+// the run that follows it, in a project with a collection that is translated, a
+// source-only one, an item in none and a text in no item.
+func TestConvergenceEstimate_CountsTheTextsARunHandsOut(t *testing.T) {
+	h := newOutageHarness(t)
+	ctx := t.Context()
+	p := &platstore.Project{Name: "handed-out", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr", "de"}}
+	require.NoError(t, h.cs.CreateProject(ctx, p))
+	for name, config := range map[string]map[string]string{"app": nil, "notes": {platstore.CollectionConfigSourceOnly: "true"}} {
+		require.NoError(t, h.cs.CreateCollection(ctx, &platstore.Collection{ID: name, ProjectID: p.ID, Name: name, Kind: platstore.CollectionUploaded, ConnectorConfig: config}))
+	}
+	text := func(name, source string) *model.Block { return model.NewBlock(name, source) }
+	translated := text("app.1", "Close the export settings")
+	translated.SetTargetText("fr", "Fermez les paramètres d'exportation")
+	for item, blocks := range map[string][]*model.Block{
+		"app.json":   {text("app.0", "Open the export settings"), translated, text("app.2", " ")},
+		"notes.json": {text("notes.0", "Remember the export"), text("notes.1", "Tidy the export"), text("notes.2", " ")},
+		"loose.json": {text("loose.0", "Print the report")},
+	} {
+		collection := strings.TrimSuffix(item, ".json")
+		if collection == "loose" {
+			collection = ""
+		}
+		require.NoError(t, h.cs.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: item, Format: "json", CollectionID: collection}))
+		require.NoError(t, h.cs.StoreBlocksForItem(ctx, p.ID, "main", item, blocks))
+	}
+	require.NoError(t, h.cs.StoreBlocks(ctx, p.ID, "main", []*model.Block{text("adrift", "A text in no item")}))
+	// targets counts the translations by language, and the texts that have one
+	// by item.
+	targets := func() (byLanguage map[string]int, items map[string]bool) {
+		blocks, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p.ID, Stream: "main"})
+		require.NoError(t, err)
+		require.Len(t, blocks, 8)
+		byLanguage, items = map[string]int{}, map[string]bool{}
+		for _, sb := range blocks {
+			for _, l := range p.TargetLanguages {
+				if sb.Block.HasTarget(l) {
+					byLanguage[string(l)]++
+					items[sb.ItemName] = true
+				}
+			}
+		}
+		return byLanguage, items
+	}
+
+	est, err := h.s.convergence.buildConvergenceEstimate(ctx, p, "")
+	require.NoError(t, err)
+	before, _ := targets()
+
+	h.await(h.start(h.s, p.ID).ID)
+	after, items := targets()
+	assert.Equal(t, map[string]bool{"app.json": true, "loose.json": true}, items)
+	estimated, tokens := map[string]int{}, 0
+	for _, l := range est.Locales {
+		estimated[l.Locale] = l.ViaAI
+		tokens += l.TokenEstimate
+	}
+	assert.Equal(t, map[string]int{"fr": after["fr"] - before["fr"], "de": after["de"] - before["de"]}, estimated)
+	assert.Equal(t, est.Totals.TokenEstimate, tokens)
+
+	// The source counts are those of the same texts: the blank one is held.
+	assert.Equal(t, 4, est.Source.Total)
+	assert.Equal(t, 3, est.Source.Ready)
+	assert.Equal(t, 1, est.Source.Held)
 }

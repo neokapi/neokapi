@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -130,8 +131,9 @@ func heldWord(cs store.ContentStore) PointCheckBinding {
 
 // wholeStreamEstimate is the estimate as it was computed from one read of the
 // whole stream. The test holds it as the reference the walk must reproduce.
-// admits reports whether the gate lets a source through.
-func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory.Store, proj *store.Project, stream string, admits func(sb *venue.StoredBlock) bool) (ConvergenceEstimate, error) {
+// admits reports whether the gate lets a source through. sourceOnly are the
+// items of the source-only collections.
+func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory.Store, proj *store.Project, stream string, admits func(sb *venue.StoredBlock) bool, sourceOnly ...string) (ConvergenceEstimate, error) {
 	est := ConvergenceEstimate{Note: estimateNote}
 	gate := store.TranslateAfterFor(proj)
 	est.Source.Gate = gate
@@ -142,7 +144,7 @@ func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory
 	ledger := loadDecisionLedger(ctx, cs, proj.ID, stream)
 	var ready []*venue.StoredBlock
 	for _, sb := range blocks {
-		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
+		if sb == nil || sb.Block == nil || !sb.Block.Translatable || slices.Contains(sourceOnly, sb.ItemName) {
 			continue
 		}
 		est.Source.Total++
