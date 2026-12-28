@@ -17,7 +17,7 @@ export function DeskList({ scope, cards }: { scope: ProjectScope; cards: DeckCar
         )}
       </Text>
       <Text className="text-muted-foreground text-sm">
-        These need a closer look than a phone allows. Review them in Bowrain on a computer.
+        These need a closer look than this app allows. Review them in Bowrain on a computer.
       </Text>
       {cards.map((c) => (
         <Pressable

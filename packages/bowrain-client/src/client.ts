@@ -111,6 +111,7 @@ import type {
   ContextDeck,
   ContextOriginPage,
   ContextRuleExamples,
+  ContextUses,
   ContextDecision,
   ContextDecisionResult,
   ContextUndo,
@@ -327,6 +328,8 @@ export interface BowrainClient {
     project: string,
     rule: { profile: string; id: string },
   ): Promise<ContextRuleExamples>;
+  /** Where the project's source has one of the words: how many blocks, and the first of them. */
+  contextUses(workspace: string, project: string, forms: readonly string[]): Promise<ContextUses>;
   /** Keep, reject or put off one context card. A refusal throws an ApiError whose body carries `code`. */
   decideContext(
     workspace: string,
@@ -979,6 +982,15 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
         `${ROUTES.contextDeck(ws, pid)}/examples${query({ profile: rule.profile, id: rule.id })}`,
       );
       return { ...out, examples: out.examples ?? [] };
+    },
+
+    async contextUses(ws, pid, forms) {
+      const r = await send(`/${enc(ws)}/${enc(pid)}/context/uses`, {
+        method: "POST",
+        body: JSON.stringify({ forms }),
+      });
+      const out = r.body as ContextUses;
+      return { ...out, places: out.places ?? [] };
     },
 
     decideContext(ws, pid, decision) {

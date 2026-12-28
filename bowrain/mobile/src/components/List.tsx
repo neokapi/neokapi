@@ -97,7 +97,7 @@ function FirstLoad({
 
 /**
  * What a screen shows where data is missing: a skeleton in the shape of the content
- * while it loads, a line that it is not on this phone when there is no
+ * while it loads, a line that it is not on this device when there is no
  * connection, or the failure with a retry. What is not on the phone loads by
  * itself once the phone is online.
  */
@@ -116,7 +116,7 @@ export function ReadNotice({
 ) & {
   error?: unknown;
   onRetry?: () => void;
-  /** What is not on the phone, where "Not on this phone" needs more. */
+  /** What is not on the phone, where "Not on this device" needs more. */
   title?: string;
   size?: NoticeSize;
   testID?: string;
@@ -150,7 +150,7 @@ export function ReadNotice({
                   : "text-foreground text-center text-lg font-semibold"
               }
             >
-              {title ?? t("Not on this phone")}
+              {title ?? t("Not on this device")}
             </Text>
           </View>
           <Text className={text}>Loads when you're online.</Text>

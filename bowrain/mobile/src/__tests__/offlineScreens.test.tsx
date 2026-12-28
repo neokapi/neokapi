@@ -111,14 +111,14 @@ describe("Home", () => {
   it("states once that it is not on the phone, and loads by itself", async () => {
     await setOnline(false);
     await render(withTestProviders(<Workspaces />));
-    expect(await screen.findAllByText("Not on this phone")).toHaveLength(1);
+    expect(await screen.findAllByText("Not on this device")).toHaveLength(1);
     expect(spinners()).toHaveLength(0);
 
     mockAnswers.set("workspaces", async () => [{ id: "w1", name: "Acme", slug: "acme" }]);
     mockAnswers.set("reviewHome", async () => ({ context: [], languages: [], projects: [] }));
     await setOnline(true);
     expect(await screen.findByText("Acme")).toBeTruthy();
-    expect(screen.queryByText("Not on this phone")).toBeNull();
+    expect(screen.queryByText("Not on this device")).toBeNull();
   });
 
   it("shows the counts it has, without a warning about them", async () => {
@@ -156,7 +156,7 @@ describe("a project", () => {
       ),
     );
     // The plan, the suggestions and the languages.
-    expect(await screen.findAllByText("Not on this phone")).toHaveLength(3);
+    expect(await screen.findAllByText("Not on this device")).toHaveLength(3);
     expect(screen.queryByText("Loading")).toBeNull();
     expect(screen.getByTestId("recent")).toHaveTextContent("Website");
     await act(async () => setRecentProject(null));
@@ -185,7 +185,7 @@ describe("the review deck", () => {
   it("states that the cards are not on the phone, not that all are reviewed", async () => {
     await setOnline(false);
     await open();
-    expect(await screen.findByText("Not on this phone")).toBeTruthy();
+    expect(await screen.findByText("Not on this device")).toBeTruthy();
     expect(spinners()).toHaveLength(0);
     expect(screen.queryByTestId("deck-done")).toBeNull();
     expect(screen.getByTestId("deck-sync")).toHaveTextContent("Offline");
@@ -236,7 +236,7 @@ describe("a suggestions session", () => {
     await setOnline(false);
     mockAnswers.set("startContextSession", session);
     await open();
-    expect(await screen.findByText("Not on this phone")).toBeTruthy();
+    expect(await screen.findByText("Not on this device")).toBeTruthy();
     expect(mockCalls).not.toContain("startContextSession");
 
     await setOnline(true);
@@ -267,6 +267,7 @@ describe("a suggestion on the Review tab", () => {
           width={340}
           onKeep={() => undefined}
           onDrop={() => undefined}
+          onOpen={() => undefined}
         />,
       ),
     );

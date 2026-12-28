@@ -186,7 +186,7 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
   const projectsRead = useReadState(projects);
   const feedRead = useReadState(feed);
   const extrasReady = projectsRead !== "loading" && settled && feedRead !== "loading";
-  const missing = online ? t("Not loaded") : t("Not on this phone");
+  const missing = online ? t("Not loaded") : t("Not on this device");
   const planText =
     planDetail ??
     (planRead === "away"

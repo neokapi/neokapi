@@ -351,7 +351,7 @@ describe("a kept correction", () => {
 });
 
 describe("a suggestion", () => {
-  it("shows its impact as a line that loads", async () => {
+  it("shows its number of texts as a line that loads", async () => {
     await render(
       withTestProviders(
         <ContextChangeCard
@@ -360,6 +360,7 @@ describe("a suggestion", () => {
           width={320}
           onKeep={() => undefined}
           onDrop={() => undefined}
+          onOpen={() => undefined}
         />,
       ),
     );

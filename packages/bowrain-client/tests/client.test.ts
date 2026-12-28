@@ -936,6 +936,25 @@ describe("contextRuleExamples", () => {
   });
 });
 
+describe("contextUses", () => {
+  it("sends the words in the body and reads an answer without places", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(JSON.stringify({ blocks: 0, complete: true }), { status: 200 });
+      }) as typeof fetch,
+    });
+    const out = await client.contextUses("ws", "p", ["sign in", "signs in"]);
+    expect(calls[0].url).toBe("http://server/api/v1/ws/p/context/uses");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(calls[0].init?.body as string)).toEqual({ forms: ["sign in", "signs in"] });
+    expect(out).toEqual({ blocks: 0, places: [], complete: true });
+  });
+});
+
 describe("feedDecisions", () => {
   it("reads a review entry's decisions as deck cards", async () => {
     const calls: string[] = [];

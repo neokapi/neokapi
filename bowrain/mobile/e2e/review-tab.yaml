@@ -1,0 +1,30 @@
+# Decide a suggestion on the Review tab without a scroll. The two voice rules of
+# the seed have a longer text than a card shows, so the card is as tall as a
+# card gets. Run this flow on the smallest phone the app supports (iPhone SE),
+# with the default text size, right after the seed:
+#
+#   maestro --device "$SIM" test $(node e2e/seed.mjs) e2e/review-tab.yaml
+#
+# The flow taps where the button is and never scrolls. When the tab bar covers
+# the button, the tap opens another tab, and when the button is below the
+# screen, the flow finds none. Both end the flow with an error.
+appId: cloud.bowrain.app
+---
+- runFlow: sign-in.yaml
+- tapOn:
+    id: tab-review
+- extendedWaitUntil:
+    visible: ".*1 of 2 waiting.*"
+    timeout: 20000
+- assertVisible:
+    id: change-keep
+- tapOn:
+    id: change-keep
+# The rule is kept: the other one is the only card left, on the same tab.
+- extendedWaitUntil:
+    notVisible: ".*1 of 2 waiting.*"
+    timeout: 20000
+- assertVisible:
+    id: changes-list
+- assertVisible:
+    id: change-keep

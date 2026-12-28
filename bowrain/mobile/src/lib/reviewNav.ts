@@ -1,7 +1,12 @@
 // Where the review plan's steps open, for the Home tab and the Review tab
 // alike. Each opener records the project as the one last opened, so the parts
 // that show one project follow the person to it.
-import type { PlanLevel, ReviewInboxLanguage, ReviewInboxProject } from "@neokapi/bowrain-client";
+import type {
+  ContextItemRef,
+  PlanLevel,
+  ReviewInboxLanguage,
+  ReviewInboxProject,
+} from "@neokapi/bowrain-client";
 import { router } from "expo-router";
 
 import { setRecentProject } from "./recentProject";
@@ -43,12 +48,19 @@ export function planStepRoute(ws: string, project: string, step: PlanLevel, foll
     : { pathname: "/[ws]/[project]/plan" as const, params: { ws, project, step } };
 }
 
-/** Opens a project's context cards. */
-export function openContext(e: { workspace: string; project: string; project_name: string }) {
+/** Opens a project's context cards, with the card of `item` first when one is given. */
+export function openContext(
+  e: { workspace: string; project: string; project_name: string },
+  item?: ContextItemRef,
+) {
   setRecentProject({ ws: e.workspace, project: e.project, name: e.project_name });
   router.push({
     pathname: "/[ws]/[project]/context",
-    params: { ws: e.workspace, project: e.project },
+    params: {
+      ws: e.workspace,
+      project: e.project,
+      ...(item && { kind: item.kind, item: item.id, profile: item.profile }),
+    },
   });
 }
 
@@ -72,4 +84,10 @@ export function sourceApprovalsUrl(
   const base = serverUrl.replace(/\/+$/, "");
   const stream = e.stream || "main";
   return `${base}/${encodeURIComponent(e.workspace)}/p/${encodeURIComponent(e.project)}/s/${encodeURIComponent(stream)}/review?proposals=true`;
+}
+
+/** The web page of a voice profile, where its rules are edited and removed. */
+export function voiceUrl(serverUrl: string, workspace: string, profile: string): string {
+  const base = serverUrl.replace(/\/+$/, "");
+  return `${base}/${encodeURIComponent(workspace)}/context/voice/${encodeURIComponent(profile)}`;
 }

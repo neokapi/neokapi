@@ -244,6 +244,18 @@ export interface ContextRuleExamples {
   complete: boolean;
 }
 
+/**
+ * The blocks of a project whose source has one of a set of words, as whole
+ * words (contextUses).
+ */
+export interface ContextUses {
+  blocks: number;
+  /** The first of them, by document, each addressed at the words. */
+  places: PassageAddress[];
+  /** The search read the whole project. Without it, `blocks` is the least there are. */
+  complete: boolean;
+}
+
 /** What a change that waits for review does (contextReview). */
 export interface ContextApproval {
   /** The names of the members who proposed the change. */

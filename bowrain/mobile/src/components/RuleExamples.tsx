@@ -2,24 +2,16 @@
 // with the matching words marked, so a reviewer judges the rule by what it
 // catches rather than by its regex.
 import type { ContextCard as Card } from "@neokapi/bowrain-client";
-import { useQuery } from "@tanstack/react-query";
 import { Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import { useAuth } from "../lib/auth";
 import { useReadState } from "../lib/readState";
+import { useRuleExamples } from "../lib/uses";
 
 export function RuleExamples({ card, ws, project }: { card: Card; ws: string; project: string }) {
-  const { client } = useAuth();
   const profile = card.item.profile ?? "";
   const required = card.pattern?.list === "required";
-  const q = useQuery({
-    queryKey: ["ruleExamples", ws, project, profile, card.item.id],
-    queryFn: ({ signal }) =>
-      client.with({ signal }).contextRuleExamples(ws, project, { profile, id: card.item.id }),
-    enabled: profile !== "",
-    staleTime: 5 * 60 * 1000,
-  });
+  const q = useRuleExamples({ workspace: ws, project }, card);
   // Examples help to judge the rule. The card stands without them.
   const read = useReadState(q);
   if (!profile || read === "failed" || read === "away") return null;

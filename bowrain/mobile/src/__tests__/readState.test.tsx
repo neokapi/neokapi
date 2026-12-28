@@ -86,19 +86,19 @@ describe("a screen", () => {
     await render(withTestProviders(<Guide />));
     expect(loading()).toHaveLength(1);
     expect(screen.getByTestId("loading-document")).toBeTruthy();
-    expect(screen.queryByText("Not on this phone")).toBeNull();
+    expect(screen.queryByText("Not on this device")).toBeNull();
   });
 
   it("shows no skeleton for what is not on the phone, and loads it once there is a connection", async () => {
     await setOnline(false);
     load = async () => "The guide";
     await render(withTestProviders(<Guide />));
-    expect(await screen.findByText("Not on this phone")).toBeTruthy();
+    expect(await screen.findByText("Not on this device")).toBeTruthy();
     expect(loading()).toHaveLength(0);
 
     await setOnline(true);
     expect(await screen.findByText("The guide")).toBeTruthy();
-    expect(screen.queryByText("Not on this phone")).toBeNull();
+    expect(screen.queryByText("Not on this device")).toBeNull();
   });
 
   it("keeps the data it has when a refresh fails", async () => {

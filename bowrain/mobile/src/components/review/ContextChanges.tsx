@@ -1,10 +1,11 @@
 // The Suggestions part of the Review tab: the context changes waiting for the person,
 // one project at a time. Each project shows its waiting changes as cards in
 // a pager, one card a screen wide, swiped sideways, each decided in place
-// with Drop, Edit or Keep. A decided card leaves the pager. The project's
-// header opens the full session (context.tsx) for working through the deck
-// with swipes. The server deals the cards in its order (GET …/context/deck)
-// and records each decision (POST …/context/deck/decide).
+// with Drop, Edit or Keep. A decided card leaves the pager. A tap on a card
+// opens the session (context.tsx) at that card, in full, and the project's
+// header opens it at the server's first one. The server deals the cards in its
+// order (GET …/context/deck) and records each decision (POST
+// …/context/deck/decide).
 import type {
   ContextCard,
   ContextInboxEntry,
@@ -211,28 +212,34 @@ export const ProjectChanges = memo(function ProjectChanges({
             paddingTop: PAGER_ROOM.top,
             paddingBottom: PAGER_ROOM.bottom,
             gap: GAP,
+            // Each card ends below its own buttons.
+            alignItems: "flex-start",
           }}
           // The room above a card is part of the gap to the project's name.
           style={{ marginTop: -PAGER_ROOM.top }}
           onScroll={onScroll}
           scrollEventThrottle={32}
-          renderItem={({ item }) => (
+          extraData={page}
+          renderItem={({ item, index }) => (
             <ContextChangeCard
               card={item}
               scope={scope}
               width={cardWidth}
               busy={busy === contextCardId(item)}
+              near={Math.abs(index - page) <= 1}
+              onOpen={() => openContext(entry, item.item)}
               onKeep={(edit) => void decide(item, "keep", edit)}
-              onDrop={() =>
-                Alert.alert(contextCopy(contextCopyKind(item)).retireTitle, undefined, [
+              onDrop={() => {
+                const copy = contextCopy(contextCopyKind(item));
+                Alert.alert(copy.retireTitle, copy.retireText, [
                   { text: t("Cancel"), style: "cancel" },
                   {
                     text: t("Drop"),
                     style: "destructive",
                     onPress: () => void decide(item, "reject"),
                   },
-                ])
-              }
+                ]);
+              }}
             />
           )}
         />
@@ -245,7 +252,7 @@ export const ProjectChanges = memo(function ProjectChanges({
 function pagerRefusedText(code: string): string | undefined {
   switch (code) {
     case "stale":
-      return t("This change moved since it was shown. It now shows as it reads.");
+      return t("This change was edited after you opened it. The card has the current text.");
     case "failed":
       return t("The decision was not saved. Try again.");
     default:
