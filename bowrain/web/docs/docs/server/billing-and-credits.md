@@ -5,15 +5,21 @@ sidebar_position: 13
 keywords: [billing, plan, price, credits, trial, read-only, editor seats, markets, brands, credit pack, top-up, invoice, payment, bowrain]
 ---
 
+import { BeforePayment } from "@site/src/components/BeforePayment";
+
 # Billing and credits
 
 This page is for the owner of a workspace, who manages the plan in **Settings**, under
 **Billing**.
 
+<BeforePayment>
+
 :::note[Payment is not open yet]
 You cannot subscribe or buy credits yet, and your trial does not end before you can. When
 payment opens, each trial has at least 14 days from that day.
 :::
+
+</BeforePayment>
 
 <!--
 Plan facts come from bowrain/billing/plans.go (PlanLimits, MonthlyAllowance,
@@ -184,9 +190,14 @@ Each account has one trial, and gets the 200K credits once. If you only accept a
 invitation, both stay for the first workspace that you create.
 
 A further workspace has no trial and no credits. It needs a subscription before its first
-change. This is also so when you delete the first one. While payment is not open, a further
-workspace is in a trial without an end, also without credits. For AI work there, add your
-own AI key.
+change. This is also so when you delete the first one.
+
+<BeforePayment>
+
+While payment is not open, a further workspace is in a trial without an end, also without
+credits. For AI work there, add your own AI key.
+
+</BeforePayment>
 
 ## A read-only workspace {#read-only}
 
