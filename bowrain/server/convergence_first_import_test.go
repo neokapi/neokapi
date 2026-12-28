@@ -299,11 +299,11 @@ func TestFirstImport_NothingElseStartsIt(t *testing.T) {
 	assert.Equal(t, StallFirstImport, latest.StallReason)
 	assert.NotEmpty(t, latest.Error)
 
-	// "Run now" takes them, in every language.
-	run, started, err := o.startByPerson(ctx, h.p, "main", "manual", nil)
-	require.NoError(t, err)
-	assert.True(t, started)
-	assert.Equal(t, bstore.ConvergenceRunConverged, h.await(run.ID).State)
+	// The request of `kapi up`, also of one in a pipeline, takes them in every
+	// language, as "Run now" does.
+	code, run := h.call(http.MethodPost, h.s.HandleStartConvergenceRun, `{"trigger":"cli","stream":"main","confirmed":true}`)
+	require.Equal(t, http.StatusCreated, code)
+	assert.Equal(t, bstore.ConvergenceRunConverged, h.await(run["id"].(string)).State)
 	h.awaitSettled(h.p)
 	assert.Zero(t, h.waiting())
 	assert.Equal(t, 6, h.draftedIn(h.p, model.LocaleGerman))

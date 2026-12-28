@@ -71,7 +71,7 @@ export function StarterPrompt({
       </div>
       <pre
         data-testid="starter-prompt"
-        className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground/90"
+        className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground/90"
       >
         {prompt}
       </pre>
@@ -88,7 +88,8 @@ export interface StarterPromptCardProps extends StarterPromptProps {
  * The assistant lane, as one card: what the kapi skill does with the user's own
  * material, and the prompt that starts it. The single onboarding idiom shared by
  * the blank-workspace landing, the Context hub's front door, and the moment a
- * repository is connected.
+ * repository is connected. The prompt is beside the text where the card is wide
+ * enough for both, and below it elsewhere.
  */
 export function StarterPromptCard({
   workspaceName,
@@ -99,17 +100,17 @@ export function StarterPromptCard({
 }: StarterPromptCardProps) {
   return (
     <Card
-      className={cn("relative overflow-hidden border-primary/20 md:min-h-[300px]", className)}
+      className={cn("@container relative overflow-hidden border-primary/20", className)}
       data-testid="starter-prompt-card"
     >
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/[0.06] to-transparent"
       />
-      <CardContent className="relative grid items-start gap-8 px-6 py-6 md:grid-cols-[1.15fr_1fr] md:px-8 md:py-8">
+      <CardContent className="relative grid grid-cols-1 items-start gap-5 px-5 py-1 @2xl:min-h-67 @2xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] @2xl:gap-8 @2xl:px-8 @2xl:py-8">
         <div>
           <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10">
               <Sparkles className="h-5 w-5 text-primary" />
             </div>
             <h3 className="text-base font-semibold">Build your brand starter pack with your AI</h3>
@@ -117,9 +118,9 @@ export function StarterPromptCard({
           {repoUrl ? (
             <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
               Point Claude, or any AI assistant with the kapi skill, at{" "}
-              <span className="font-medium text-foreground">{repoUrl}</span>. It reads the
-              repository, drafts a voice profile and terminology, and pushes both to this workspace,
-              so every translation starts on brand.
+              <span className="break-words font-medium text-foreground">{repoUrl}</span>. It reads
+              the repository, drafts a voice profile and terminology, and pushes both to this
+              workspace, so every translation starts on brand.
             </p>
           ) : (
             <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
