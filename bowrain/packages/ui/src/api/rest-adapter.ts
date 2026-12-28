@@ -570,11 +570,17 @@ export class RestApiAdapter implements ApiAdapter {
     // negative answer, not a session-expiry. Returning null lets callers
     // (ClaimPage, JoinPage) render their unauthenticated UI instead of
     // hanging on the loading spinner forever.
-    try {
-      const resp = await this.fetchImpl(`${this.baseUrl}/api/v1/auth/me`, {
+    //
+    // A 401 also comes back when only the access token has expired. The refresh
+    // tells the two apart: after it, the request goes out once more.
+    const request = () =>
+      this.fetchImpl(`${this.baseUrl}/api/v1/auth/me`, {
         headers: this.headers(),
         credentials: "same-origin",
       });
+    try {
+      let resp = await request();
+      if (resp.status === 401 && (await this.refreshSession())) resp = await request();
       if (!resp.ok) return null;
       return (await resp.json()) as User;
     } catch {
