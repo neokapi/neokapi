@@ -181,6 +181,8 @@ export interface MultiLocaleSelectProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  /** Whether `locales` is still on its way. The picker is then there and cannot be opened. */
+  loading?: boolean;
 }
 
 /** Multi-locale selector: removable pill chips plus a searchable add-picker. */
@@ -191,6 +193,7 @@ export function MultiLocaleSelect({
   placeholder = t("Add a language…"),
   className,
   disabled,
+  loading = false,
 }: MultiLocaleSelectProps) {
   const [search, setSearch] = useState("");
 
@@ -247,7 +250,7 @@ export function MultiLocaleSelect({
           ))}
         </div>
       )}
-      {selectable.length === 0 ? (
+      {selectable.length === 0 && !loading ? (
         <p className="px-1 py-1.5 text-xs text-muted-foreground">
           {value.length > 0 ? t("All locales selected") : t("No locales available")}
         </p>
@@ -255,13 +258,17 @@ export function MultiLocaleSelect({
         <Combobox
           key={value.length}
           value={null}
-          disabled={disabled}
+          disabled={disabled || loading}
           onValueChange={(v: string | null) => {
             if (v != null) addLocale(v);
           }}
           onInputValueChange={(text: string) => setSearch(text)}
         >
-          <ComboboxInput placeholder={placeholder} disabled={disabled} className="w-full" />
+          <ComboboxInput
+            placeholder={placeholder}
+            disabled={disabled || loading}
+            className="w-full"
+          />
           <ComboboxContent>
             <ComboboxList>
               {/* `available` is filtered here, by the locale's name, and the

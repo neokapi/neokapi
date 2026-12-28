@@ -30,7 +30,7 @@ import {
   ListDetailGroup,
   ListDetailItem,
   ListDetailList,
-  LoadingSpinner,
+  ListDetailShape,
   cn,
   digestKind,
   useListNavigation,
@@ -259,11 +259,7 @@ export function ContextDigestView({
     );
   }
   if (!digest) {
-    return loading ? (
-      <div className="p-6">
-        <LoadingSpinner />
-      </div>
-    ) : null;
+    return loading ? <ListDetailShape /> : null;
   }
   if (rows.length === 0) {
     return (

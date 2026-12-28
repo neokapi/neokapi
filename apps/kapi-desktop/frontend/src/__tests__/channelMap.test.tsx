@@ -87,4 +87,10 @@ describe("ChannelMap", () => {
     expect(screen.getByText(/No channels yet/)).toBeInTheDocument();
     expect(screen.queryByTestId("channel-row")).not.toBeInTheDocument();
   });
+
+  it("does not tell that there are no channels before the answer is there", () => {
+    render(<ChannelMap tabID="t1" />);
+    expect(screen.getByText("Loading")).toBeInTheDocument();
+    expect(screen.queryByText(/No channels yet/)).not.toBeInTheDocument();
+  });
 });

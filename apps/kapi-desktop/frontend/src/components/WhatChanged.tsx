@@ -11,7 +11,7 @@ import {
   Button,
   EmptyState,
   ErrorNotice,
-  LoadingSpinner,
+  RowsShape,
   SectionHeading,
   When,
 } from "@neokapi/ui-primitives";
@@ -104,7 +104,7 @@ export function WhatChanged({
       {error ? (
         <ErrorNotice error={error} title={t("What changed could not be read")} />
       ) : !feed ? (
-        <LoadingSpinner />
+        <RowsShape look="card" rows={4} mark="icon" second trail />
       ) : changes.length === 0 ? (
         <EmptyState title={t("Nothing has changed yet")} />
       ) : (

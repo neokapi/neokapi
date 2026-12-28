@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkles, SkipForward } from "lucide-react";
-import { Badge, ActionCard, PageContainer } from "@neokapi/ui-primitives";
+import { Badge, ActionCard, PageContainer, RowsShape } from "@neokapi/ui-primitives";
 import type { KapiProject } from "../types/api";
 import { api } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
@@ -49,6 +49,7 @@ export function ProjectPresetPage({
         </p>
 
         <div className="space-y-3">
+          {presetsQuery.isLoading && <RowsShape look="cards" rows={3} mark="icon" second />}
           {detected && (
             <>
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">

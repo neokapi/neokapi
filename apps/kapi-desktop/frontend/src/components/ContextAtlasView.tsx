@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { Button, EmptyState, LoadingSpinner } from "@neokapi/ui-primitives";
+import { Button, EmptyState, LoadingFrame, Skeleton, TextShape } from "@neokapi/ui-primitives";
 import { ContextAtlas } from "@neokapi/context-atlas";
 import type { AtlasData } from "@neokapi/context-atlas";
 import { api } from "../hooks/useApi";
@@ -40,7 +40,6 @@ export function ContextAtlasView({ tabID, data, onOpenEvidence, onBack }: Contex
         />
       );
     }
-    return <LoadingSpinner />;
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -52,11 +51,20 @@ export function ContextAtlasView({ tabID, data, onOpenEvidence, onBack }: Contex
           </Button>
         </div>
       )}
-      <ContextAtlas
-        data={resolved}
-        onOpenEvidence={onOpenEvidence}
-        className="min-h-0 flex-1 overflow-auto px-6 py-5"
-      />
+      {resolved ? (
+        <ContextAtlas
+          data={resolved}
+          onOpenEvidence={onOpenEvidence}
+          className="min-h-0 flex-1 overflow-auto px-6 py-5"
+        />
+      ) : (
+        <LoadingFrame className="flex min-h-0 flex-1 flex-col gap-4 px-6 py-5">
+          <div className="flex h-8 items-center">
+            <TextShape className="w-48" />
+          </div>
+          <Skeleton className="h-72 w-full" />
+        </LoadingFrame>
+      )}
     </div>
   );
 }

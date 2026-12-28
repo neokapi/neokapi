@@ -7,7 +7,7 @@ import {
   Button,
   LicensesDialog,
   Switch,
-  LoadingSpinner,
+  FieldsShape,
   PageContainer,
   PageHeader,
   SettingsRow,
@@ -180,8 +180,15 @@ export function SettingsPage({
     [showError],
   );
 
-  if (loading) {
-    return <LoadingSpinner text="Loading settings..." className="p-6" />;
+  // Only the general settings wait for these values. The other sections read
+  // their own.
+  if (loading && tab === "general") {
+    return (
+      <PageContainer width="standard">
+        <PageHeader title={t("App settings")} />
+        <FieldsShape className="border-y border-border/60" />
+      </PageContainer>
+    );
   }
 
   return (

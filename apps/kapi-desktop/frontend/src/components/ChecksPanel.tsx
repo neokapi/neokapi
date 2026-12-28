@@ -33,7 +33,7 @@ import {
   LocalePill,
   PageContainer,
   PageHeader,
-  Skeleton,
+  ListDetailShape,
   useListNavigation,
 } from "@neokapi/ui-primitives";
 import { runsText } from "@neokapi/ui-primitives/preview";
@@ -638,10 +638,8 @@ export function ChecksPanel({
       />
       <div className="min-h-0 flex-1 border-t border-border">
         {!result && loading && (
-          <div className="flex flex-col gap-2 p-4" data-testid="checks-loading">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-9 w-72" />
-            ))}
+          <div className="h-full" data-testid="checks-loading">
+            <ListDetailShape listWidth={360} />
           </div>
         )}
         {!result && !loading && (

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AppWindow } from "lucide-react";
-import { Button, EmptyState, LoadingSpinner, PageContainer } from "@neokapi/ui-primitives";
+import {
+  Button,
+  EmptyState,
+  PageContainer,
+  PageHeaderShape,
+  RowsShape,
+} from "@neokapi/ui-primitives";
 import type { QueueKind } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { FlowSpec, KapiProject, WorkspaceHome, WorkspaceProject } from "../types/api";
@@ -685,7 +691,14 @@ function ProjectPage({
         );
 
       case undefined:
-        if (!contextOnly) return <LoadingSpinner />;
+        if (!contextOnly) {
+          return (
+            <PageContainer width="wide">
+              <PageHeaderShape />
+              <RowsShape />
+            </PageContainer>
+          );
+        }
         // The place has no page here, which only a project with no folder on
         // this machine leaves empty.
         return (

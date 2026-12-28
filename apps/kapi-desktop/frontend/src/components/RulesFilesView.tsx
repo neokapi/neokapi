@@ -20,6 +20,7 @@ import {
   EmptyState,
   ErrorNotice,
   LoadingSpinner,
+  RowsShape,
 } from "@neokapi/ui-primitives";
 import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
 import { api } from "../hooks/useApi";
@@ -71,7 +72,7 @@ export function RulesFilesView({ tabID, rulesFiles: given }: RulesFilesViewProps
       {query.error && !given ? (
         <ErrorNotice error={query.error} title="The rules files could not be read" />
       ) : !files ? (
-        query.isLoading && <LoadingSpinner />
+        query.isLoading && <RowsShape rows={3} mark="icon" className="border-y border-border/60" />
       ) : files.length === 0 ? (
         <div data-slot="rules-files-none">
           <EmptyState

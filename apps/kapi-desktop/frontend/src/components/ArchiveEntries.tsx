@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Loader2, FileWarning } from "lucide-react";
-import { ListCapRow, SimpleTooltip } from "@neokapi/ui-primitives";
+import { FileText, FileWarning } from "lucide-react";
+import { LinesShape, ListCapRow, SimpleTooltip } from "@neokapi/ui-primitives";
 import { api } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
 
@@ -61,12 +61,7 @@ export function ArchiveEntries({ archivePath, onSelect, entries: preset }: Archi
       : null;
 
   if (loading) {
-    return (
-      <div className="flex items-center gap-2 py-2 pl-8 text-xs text-muted-foreground">
-        <Loader2 className="size-3 animate-spin" />
-        Listing entries…
-      </div>
-    );
+    return <LinesShape className="py-2 pl-8" />;
   }
   if (error) {
     return (

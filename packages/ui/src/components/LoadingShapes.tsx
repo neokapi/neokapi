@@ -135,6 +135,8 @@ const ROWS = {
   plain: ["divide-y divide-border", "py-2"],
   /** Rows in one card, with a line between them. */
   card: ["divide-y divide-border/60 overflow-hidden rounded-xl border bg-card", "px-4 py-3"],
+  /** One `ItemCard` for each row. */
+  cards: ["space-y-2", "rounded-xl border bg-card p-4"],
   /** The one-line rows of a `ListDetailList`. */
   list: ["space-y-px p-2", "min-h-9 px-2 py-1.5"],
 } as const;

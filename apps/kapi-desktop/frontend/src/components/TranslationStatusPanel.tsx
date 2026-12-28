@@ -1,6 +1,14 @@
 import { useCallback, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, CardContent, ErrorNotice } from "@neokapi/ui-primitives";
+import {
+  Button,
+  Card,
+  CardContent,
+  ErrorNotice,
+  LinesShape,
+  LoadingFrame,
+  TextShape,
+} from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Loader2, RefreshCw } from "lucide-react";
 import { api } from "../hooks/useApi";
@@ -75,9 +83,16 @@ export function TranslationStatusPanel({ tabID, status: propStatus }: Translatio
   }
   if (!status) {
     return (
-      <div className="p-4 text-sm text-muted-foreground" data-slot="translation-status-loading">
-        Loading translation status…
-      </div>
+      <LoadingFrame className="space-y-3">
+        {[0, 1].map((i) => (
+          <Card key={i}>
+            <CardContent className="space-y-3 p-4">
+              <TextShape className="w-40" />
+              <LinesShape lines={2} />
+            </CardContent>
+          </Card>
+        ))}
+      </LoadingFrame>
     );
   }
 

@@ -7,12 +7,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Button,
   ErrorNotice,
-  LoadingSpinner,
   PageContainer,
   PageHeader,
+  SubtitleShape,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import { FilesList, type ScreenTarget } from "@neokapi/project-screens";
+import { DocumentsTableShape, FilesList, type ScreenTarget } from "@neokapi/project-screens";
 import { api } from "../hooks/useApi";
 import { useOverviewSummary } from "../hooks/useOverviewSummary";
 import { desktopView, type OpenDocument } from "../lib/screenTargets";
@@ -50,7 +50,7 @@ export function DocumentsPage({
             ? t("{count, plural, one {# file} other {# files}}", "under the title of Documents", {
                 count: files.length,
               })
-            : undefined
+            : !summary && !error && <SubtitleShape />
         }
       />
       {summary ? (
@@ -67,7 +67,7 @@ export function DocumentsPage({
       ) : error ? (
         <ErrorNotice error={error} title={t("The project could not be read")} />
       ) : (
-        <LoadingSpinner />
+        <DocumentsTableShape />
       )}
       <FilePreview
         tabID={tabID}

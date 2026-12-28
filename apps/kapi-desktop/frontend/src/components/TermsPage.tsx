@@ -15,7 +15,10 @@ import {
   Label,
   Input,
   PageContainer,
+  ListDetailShape,
   PageHeader,
+  SearchShape,
+  SubtitleShape,
   EmptyState,
   SimpleTooltip,
   type ResourceInfo,
@@ -64,7 +67,8 @@ export function TermsPage({
 
   // Project-scoped terms handle + source locale (auto-selects the project's
   // own terms rather than a blank picker). Read-only server state.
-  const projectHandle = useProjectHandles(tabID).termsHandle ?? null;
+  const handles = useProjectHandles(tabID);
+  const projectHandle = handles.termsHandle ?? null;
   const projectQuery = useQuery({
     queryKey: qk.project(tabID ?? ""),
     queryFn: () => api.getProject(tabID!),
@@ -179,6 +183,24 @@ export function TermsPage({
       refreshResources();
     }
   }, [handle, refreshResources]);
+
+  // Until the first answer it is not known whether the project has a store. The
+  // page then has the shape of an open store, not that of the empty picker.
+  if (!activeHandle && !store && handles.loading) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <PageHeader
+          help="voice-and-terms"
+          className="mb-0 shrink-0 px-6 pt-5 pb-3"
+          title="Terms"
+          subtitle={<SubtitleShape />}
+        />
+        <div className="min-h-0 flex-1 border-t border-border">
+          <ListDetailShape above={<SearchShape filters={false} />} />
+        </div>
+      </div>
+    );
+  }
 
   // An open store, project-scoped or named: the header, then the concepts as a
   // list beside a detail pane filling the rest of the page.

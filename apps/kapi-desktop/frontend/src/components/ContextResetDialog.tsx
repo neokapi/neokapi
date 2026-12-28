@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
   ErrorNotice,
-  LoadingSpinner,
+  LinesShape,
 } from "@neokapi/ui-primitives";
 import { api } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
@@ -76,7 +76,7 @@ export function ContextResetDialog({
               title="What this would set aside could not be read"
             />
           ) : !plan ? (
-            <LoadingSpinner />
+            <LinesShape lines={2} />
           ) : (
             <>
               <p data-slot="reset-count">

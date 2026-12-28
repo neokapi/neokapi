@@ -45,7 +45,9 @@ import {
   ListDetailList,
   ListDetailPane,
   ListDetailToolbar,
-  LoadingSpinner,
+  DetailShape,
+  ListDetailShape,
+  SearchShape,
   LocaleLabel,
   When,
   cn,
@@ -124,11 +126,7 @@ export function ConceptsView({
     );
   }
   if (list.isLoading) {
-    return (
-      <div className="p-6">
-        <LoadingSpinner />
-      </div>
-    );
+    return <ListDetailShape above={<SearchShape filters={false} />} />;
   }
   if (concepts.length === 0 && !query) {
     return (
@@ -383,9 +381,7 @@ function ConceptDetail({
   }
   if (!concept) {
     return full.isLoading ? (
-      <div className="p-6">
-        <LoadingSpinner />
-      </div>
+      <DetailShape actions={1} />
     ) : (
       <ListDetailEmpty
         title={t("This concept is no longer in the store")}

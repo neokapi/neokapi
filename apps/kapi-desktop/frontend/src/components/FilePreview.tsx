@@ -236,7 +236,6 @@ export function FilePreview({
       description="Structure, vocabulary and check annotations, and source ↔ target."
       tree={tree}
       loading={loading}
-      loadingLabel={t("Inspecting {filename}…", { filename })}
       error={error}
       focusKey={focus}
       highlights={highlights}

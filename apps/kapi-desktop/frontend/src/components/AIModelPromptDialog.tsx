@@ -8,6 +8,7 @@ import {
   DialogTitle,
   DialogDescription,
   Button,
+  RowsShape,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { AIModelOption } from "../types/api";
@@ -82,7 +83,11 @@ export function AIModelPromptDialog({
             {error}
           </p>
         )}
-        <AIModelList models={models} onSelect={(m) => void pick(m)} />
+        {modelsQuery.isLoading ? (
+          <RowsShape look="cards" rows={5} mark="icon" second rowClassName="p-3" />
+        ) : (
+          <AIModelList models={models} onSelect={(m) => void pick(m)} />
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={onCancel} disabled={busy}>
             {t("Cancel")}

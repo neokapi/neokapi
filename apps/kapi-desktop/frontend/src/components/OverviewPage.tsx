@@ -19,7 +19,11 @@ import { Play, Sparkles } from "lucide-react";
 import {
   Button,
   ErrorNotice,
+  LoadingFrame,
   LoadingSpinner,
+  RowsShape,
+  SubtitleShape,
+  TextShape,
   PageContainer,
   PageHeader,
   ScrollArea,
@@ -31,6 +35,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import {
   FilesList,
   NeedsYou,
+  NeedsYouShape,
   OverviewSteps,
   ReadLine,
   type PausedWork,
@@ -106,6 +111,28 @@ export interface OverviewPageProps {
   notices?: React.ReactNode;
 }
 
+/** What the page shows under its title until the summary is there. */
+function OverviewBodyShape() {
+  return (
+    <LoadingFrame className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
+      <div className="min-w-0 space-y-8">
+        <div className="space-y-2">
+          <TextShape size="xs" className="w-20" />
+          <NeedsYouShape />
+        </div>
+        <div className="space-y-2">
+          <TextShape size="xs" className="w-28" />
+          <RowsShape look="card" rows={4} mark="icon" second trail />
+        </div>
+      </div>
+      <div className="min-w-0 space-y-2">
+        <TextShape size="xs" className="w-20" />
+        <RowsShape look="card" rows={3} trail />
+      </div>
+    </LoadingFrame>
+  );
+}
+
 export function OverviewPage({
   tabID,
   projectName,
@@ -166,11 +193,11 @@ export function OverviewPage({
   if (!summary) {
     return (
       <PageContainer width="wide">
-        <PageHeader help="overview" title={projectName} />
+        <PageHeader help="overview" title={projectName} subtitle={!error && <SubtitleShape />} />
         {error ? (
           <ErrorNotice error={error} title={t("The project could not be read")} />
         ) : (
-          <LoadingSpinner />
+          <OverviewBodyShape />
         )}
       </PageContainer>
     );

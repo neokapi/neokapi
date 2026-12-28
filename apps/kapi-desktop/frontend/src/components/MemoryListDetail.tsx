@@ -35,7 +35,8 @@ import {
   ListDetailEmpty,
   ListDetailItem,
   ListDetailList,
-  LoadingSpinner,
+  ListDetailShape,
+  SearchShape,
   LocaleLabel,
   SimpleTooltip,
   ToggleGroup,
@@ -323,11 +324,7 @@ export function MemoryListDetail({
     );
   }
   if (list.isLoading) {
-    return (
-      <div className="p-6">
-        <LoadingSpinner />
-      </div>
-    );
+    return <ListDetailShape listWidth={380} above={<SearchShape filters={false} />} />;
   }
   if (entries.length === 0 && !search && tokens.length === 0 && mode === "search") {
     return (

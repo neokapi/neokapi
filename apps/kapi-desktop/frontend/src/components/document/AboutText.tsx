@@ -10,7 +10,7 @@ import {
   HistoryCard,
   PointCard,
   ProvenanceCard,
-  Skeleton,
+  LinesShape,
 } from "@neokapi/ui-primitives";
 import type { PlaceText } from "@neokapi/ui-primitives/passage";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -49,7 +49,7 @@ export function AboutText({ tabID, at, changes, onUse }: AboutTextProps) {
       {known.error && (
         <ErrorNotice error={known.error} title={t("What is known about this text was not read")} />
       )}
-      {known.isLoading && <Skeleton className="h-20" />}
+      {known.isLoading && <LinesShape />}
       {context && (
         <>
           <HistoryCard

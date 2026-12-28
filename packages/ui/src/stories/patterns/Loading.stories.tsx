@@ -45,12 +45,15 @@ function Named({ name, children }: { name: string; children: ReactNode }) {
 /** Rows: on the page, in a card, and as the list of a list with a detail pane. */
 export const Rows: Story = {
   render: () => (
-    <div className="grid gap-8 lg:grid-cols-3">
+    <div className="grid gap-8 lg:grid-cols-2">
       <Named name="plain">
         <RowsShape mark="icon" second />
       </Named>
       <Named name="card">
         <RowsShape look="card" mark="avatar" second trail />
+      </Named>
+      <Named name="cards">
+        <RowsShape look="cards" rows={4} mark="icon" second trail />
       </Named>
       <Named name="list">
         <RowsShape look="list" mark="icon" trail />

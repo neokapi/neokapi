@@ -8,7 +8,8 @@ import {
   Button,
   EmptyState,
   ItemCard,
-  LoadingSpinner,
+  LoadingFrame,
+  TextShape,
   PageContainer,
   PageHeader,
 } from "@neokapi/ui-primitives";
@@ -42,7 +43,13 @@ export function ChooseProject({ place, workspace, onChoose, onOpenFolder }: Choo
         actions={projects.length > 0 ? openFolder : undefined}
       />
       {!workspace ? (
-        <LoadingSpinner />
+        <LoadingFrame className="flex flex-col gap-2">
+          {["w-32", "w-48", "w-40"].map((width) => (
+            <ItemCard key={width}>
+              <TextShape className={width} />
+            </ItemCard>
+          ))}
+        </LoadingFrame>
       ) : projects.length === 0 ? (
         <EmptyState title={t("No projects yet")} action={openFolder} />
       ) : (
