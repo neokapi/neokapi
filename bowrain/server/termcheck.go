@@ -158,7 +158,7 @@ func newTermGate(srcLoc model.LocaleID, snap termSnapshot) *termGate {
 // means for the terminology is carried by its marker in the fingerprint
 // (gateVoices.fingerprint) and not by this number, so the places without one
 // keep their verdicts.
-const shipGateAlgorithm = "7"
+const shipGateAlgorithm = "8"
 
 // fingerprint names the governance in force for one collection's content ("" is
 // a collection that binds no voice of its own) in a set of target locales: the
@@ -361,17 +361,14 @@ func (g *termGate) termOverlays(ctx context.Context, source, target []model.Run,
 }
 
 // conceptsGovern reports whether terms govern translations from source into
-// target: whether at least one concept has a rule for them (terms.RuleForConcept,
-// the derivation of kapi's term rules), in target or in the language beneath it.
-// A word to avoid in fr applies in fr-CA too. Concepts with terms for other
-// languages only leave target ungoverned.
+// target, as kapi determines it: whether at least one concept requires a term there
+// (terms.RuleForConcept), or has a word to avoid in target or in the language beneath
+// it (terms.SourceWordRules). A word to avoid in fr applies in fr-CA too. Concepts
+// with terms for other languages only leave target ungoverned.
 func conceptsGovern(concepts []termtypes.Concept, source, target model.LocaleID) bool {
-	languages := terms.LookupLocales(target)
 	return slices.ContainsFunc(concepts, func(c termtypes.Concept) bool {
-		return slices.ContainsFunc(languages, func(l model.LocaleID) bool {
-			_, ok := terms.RuleForConcept(c, source, l)
-			return ok
-		})
+		_, requires := terms.RuleForConcept(c, source, target)
+		return requires || len(terms.SourceWordRules([]termtypes.Concept{c}, target)) > 0
 	})
 }
 
