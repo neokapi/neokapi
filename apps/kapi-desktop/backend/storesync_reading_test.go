@@ -13,7 +13,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
 )
 
 // guideMDX holds JSX elements whose children are block-level markdown: a
@@ -63,63 +62,52 @@ type blockReading struct {
 func TestSyncProjectStore_ReadsAsTheCheckAndTheChangeService(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("KAPI_DATA_DIR", t.TempDir())
-	for _, tc := range []struct {
-		name, rel string
-		recipe    func(t *testing.T) string
-	}{
-		{"kapimart html", "src/en/email-templates.html", func(t *testing.T) string {
-			dir := t.TempDir()
-			require.NoError(t, sample.Scaffold("kapimart", dir))
-			return filepath.Join(dir, "kapi.yaml")
-		}},
-		{"mdx with jsx children", "docs/guide.mdx", func(t *testing.T) string {
-			dir := t.TempDir()
-			require.NoError(t, os.MkdirAll(filepath.Join(dir, "docs"), 0o755))
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "docs", "guide.mdx"), []byte(guideMDX), 0o644))
-			recipe := filepath.Join(dir, "kapi.yaml")
-			require.NoError(t, project.Save(recipe, &project.KapiProject{
-				Version:     project.CurrentVersion,
-				Name:        "Guide",
-				Defaults:    project.Defaults{SourceLanguage: "en"},
-				Collections: []project.Collection{{Name: "Docs", Path: "docs/*.mdx"}},
-			}))
-			return recipe
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			app := NewApp()
-			t.Cleanup(func() { app.shutdownEngine() })
-			tab, err := app.OpenProject(tc.recipe(t))
-			require.NoError(t, err)
-			t.Cleanup(func() { app.CloseProject(tab.ID) })
-			synced, err := app.SyncProjectStore(tab.ID)
-			require.NoError(t, err)
-			require.True(t, synced.Extracted)
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "docs"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "docs", "guide.mdx"), []byte(guideMDX), 0o644))
+	recipe := filepath.Join(dir, "kapi.yaml")
+	require.NoError(t, project.Save(recipe, &project.KapiProject{
+		Version:     project.CurrentVersion,
+		Name:        "Guide",
+		Defaults:    project.Defaults{SourceLanguage: "en"},
+		Collections: []project.Collection{{Name: "Docs", Path: "docs/*.mdx"}},
+	}))
+	app := newTestApp(t)
+	tab, err := app.OpenProject(recipe)
+	require.NoError(t, err)
+	t.Cleanup(func() { app.CloseProject(tab.ID) })
+	synced, err := app.SyncProjectStore(tab.ID)
+	require.NoError(t, err)
+	require.True(t, synced.Extracted)
+	readsAsTheCheckAndTheChangeService(t, app, tab.ID, "docs/guide.mdx")
+}
 
-			op := app.getOpenProject(tab.ID)
-			rf, err := app.readerSource(tab.ID, op, tc.rel)
-			require.NoError(t, err)
-			pctx := project.NewProjectContext(op.Project, op.Path)
+// readsAsTheCheckAndTheChangeService compares the blocks that the store sync
+// read from the file with the ones the check and the change service read.
+func readsAsTheCheckAndTheChangeService(t *testing.T, app *App, tabID, rel string) {
+	t.Helper()
+	op := app.getOpenProject(tabID)
+	rf, err := app.readerSource(tabID, op, rel)
+	require.NoError(t, err)
+	pctx := project.NewProjectContext(op.Project, op.Path)
 
-			// The check's read, as `kapi check` reads the file.
-			checker := &host.App{}
-			checker.InitRegistries()
-			t.Cleanup(checker.Shutdown)
-			checked, err := checker.ReadBlocksForCheck(t.Context(), rf.Path, rf.Format,
-				pctx.FormatConfigFor(rf.Format, rf.Item), string(pctx.SourceLocale))
-			require.NoError(t, err)
-			require.NotEmpty(t, checked)
-			byID := map[string]string{}
-			var byKey []blockReading
-			for _, b := range checked {
-				byID[b.ID] = model.RunsEditText(b.SourceRuns())
-				byKey = append(byKey, blockReading{change.BlockKey(b), model.RunsEditText(b.SourceRuns())})
-			}
-
-			assert.Equal(t, byID, cachedEditTexts(t, app, tab.ID, tc.rel), "the block cache holds the blocks the check reads")
-			assert.Equal(t, byKey, changeServiceReading(t, app, tab.ID, tc.rel), "the change service names the blocks the check reads")
-		})
+	// The check's read, as `kapi check` reads the file.
+	checker := &host.App{}
+	checker.InitRegistries()
+	t.Cleanup(checker.Shutdown)
+	checked, err := checker.ReadBlocksForCheck(t.Context(), rf.Path, rf.Format,
+		pctx.FormatConfigFor(rf.Format, rf.Item), string(pctx.SourceLocale))
+	require.NoError(t, err)
+	require.NotEmpty(t, checked)
+	byID := map[string]string{}
+	var byKey []blockReading
+	for _, b := range checked {
+		byID[b.ID] = model.RunsEditText(b.SourceRuns())
+		byKey = append(byKey, blockReading{change.BlockKey(b), model.RunsEditText(b.SourceRuns())})
 	}
+
+	assert.Equal(t, byID, cachedEditTexts(t, app, tabID, rel), "the block cache holds the blocks the check reads")
+	assert.Equal(t, byKey, changeServiceReading(t, app, tabID, rel), "the change service names the blocks the check reads")
 }
 
 // cachedEditTexts are the block cache's translatable blocks for one file, by

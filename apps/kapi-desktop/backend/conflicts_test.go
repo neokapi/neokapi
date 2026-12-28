@@ -46,7 +46,7 @@ func parkedTab(t *testing.T, app *App) (string, string) {
 // desktop lists with both wordings. Taking the kept wording writes it into
 // the file through Apply, and the release drops the workspace's copy.
 func TestKeptConflicts_TheDesktopDecidesWordingTheFileDoesNotHold(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := parkedTab(t, app)
 	none, err := app.GetKeptConflicts(tab)
 	require.NoError(t, err)

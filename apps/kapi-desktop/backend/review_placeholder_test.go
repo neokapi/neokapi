@@ -53,7 +53,7 @@ func newInterpolationProject(t *testing.T, app *App) *TabInfo {
 // (the queue row, the detail header, its own row among its neighbours) while
 // the neighbours kept theirs.
 func TestReview_KeepsTheSelectedUnitsPlaceholder(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newInterpolationProject(t, app)
 	file := filepath.Join("locales", "nb.json")
 

@@ -27,9 +27,15 @@ type creditGrant struct {
 	source      string
 }
 
-func (s *trialRecordingStore) StartTrial(_ context.Context, _ string, sub *Subscription, credits int64) (bool, error) {
+func (s *trialRecordingStore) StartTrial(_ context.Context, _ string, sub *Subscription, credits int64, _ bool) (bool, bool, error) {
 	s.trials, s.credits = append(s.trials, sub), append(s.credits, credits)
-	return s.startErr == nil, s.startErr
+	return s.startErr == nil, s.startErr == nil, s.startErr
+}
+
+// startsTrial is StartTrial for a test that does not look at the credits.
+func startsTrial(ctx context.Context, store BillingStore, userID, workspaceID string, trial Trial, syncer WorkspacePlanSyncer) bool {
+	started, _ := StartTrial(ctx, store, userID, workspaceID, trial, syncer)
+	return started
 }
 
 func (s *trialRecordingStore) RecordBillingEvent(_ context.Context, evt *BillingEvent) error {
@@ -63,7 +69,7 @@ func (p *planRecorder) SyncWorkspacePlan(_ context.Context, workspaceID, plan, _
 func TestStartTrial(t *testing.T) {
 	store, plans := &trialRecordingStore{}, &planRecorder{}
 
-	require.True(t, StartTrial(t.Context(), store, "u-1", "ws-1", NewTrial("team", 30), plans))
+	require.True(t, startsTrial(t.Context(), store, "u-1", "ws-1", NewTrial("team", 30), plans))
 
 	require.Len(t, store.trials, 1)
 	sub := store.trials[0]
@@ -84,12 +90,12 @@ func TestStartTrial(t *testing.T) {
 	assert.Equal(t, "30-day team trial activated", store.recordedEvts[0].Detail)
 }
 
-// Without a trial the workspace stays on Free, and nothing reports a trial.
+// Without a trial the workspace has no plan, and nothing reports a trial.
 func TestStartTrial_NotStarted(t *testing.T) {
 	store, plans := &trialRecordingStore{startErr: errors.New("no database")}, &planRecorder{}
-	assert.False(t, StartTrial(t.Context(), store, "u-1", "ws-1", NewTrial("", 0), plans))
-	assert.False(t, StartTrial(t.Context(), store, "", "ws-1", NewTrial("", 0), plans), "nobody created it")
-	assert.False(t, StartTrial(t.Context(), nil, "u-1", "ws-1", NewTrial("", 0), plans), "a server without billing")
+	assert.False(t, startsTrial(t.Context(), store, "u-1", "ws-1", NewTrial("", 0), plans))
+	assert.False(t, startsTrial(t.Context(), store, "", "ws-1", NewTrial("", 0), plans), "nobody created it")
+	assert.False(t, startsTrial(t.Context(), nil, "u-1", "ws-1", NewTrial("", 0), plans), "a server without billing")
 	assert.Empty(t, plans.plans)
 	assert.Empty(t, store.recordedEvts)
 }
@@ -97,4 +103,5 @@ func TestStartTrial_NotStarted(t *testing.T) {
 func TestNewTrial(t *testing.T) {
 	assert.Equal(t, Trial{Plan: PlanEnterprise, Days: 5}, NewTrial("enterprise", 5))
 	assert.Equal(t, Trial{Plan: PlanTeam, Days: 14}, NewTrial("pro", 0), "a setting that cannot be used")
+	assert.Equal(t, Trial{Plan: PlanTeam, Days: 14}, NewTrial("free", 14), "a workspace on Free is read-only")
 }

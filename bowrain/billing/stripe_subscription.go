@@ -64,8 +64,8 @@ func (s StripeSubscription) Open() bool {
 //
 // While Stripe tries a failed payment again (past_due), the plan stays. After
 // the last try (unpaid), and while no invoices are created (paused), the
-// workspace is on Free. The subscription stays the workspace's own, and the plan
-// returns when it is paid or resumed.
+// workspace has no plan and is read-only (WriteGate). The subscription stays the
+// workspace's own, and the plan returns when it is paid or resumed.
 func (s StripeSubscription) GivesPlan() bool {
 	switch s.Status {
 	case stripe.SubscriptionStatusActive, stripe.SubscriptionStatusTrialing, stripe.SubscriptionStatusPastDue:

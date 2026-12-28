@@ -24,7 +24,7 @@ func openFixture(t *testing.T) (*App, *TabInfo, facetest.Project) {
 	t.Helper()
 	p := facetest.Write(t)
 	readProjectContext(t, p.Root)
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.OpenProject(p.Recipe)
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })

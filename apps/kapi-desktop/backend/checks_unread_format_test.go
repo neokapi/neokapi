@@ -116,7 +116,7 @@ func checkedPaths(res *CheckRunResult) []string {
 // content the panel reads.
 func TestRunChecksSkipsDeclaredContentWithNoReader(t *testing.T) {
 	isolateCheckPlugins(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tabID := unreadCheckProject(t, app, `{"greeting":"Hello world"}`, false)
 
 	res, err := app.RunChecks(tabID, ProjectFilter{Languages: []string{"fr"}})
@@ -135,7 +135,7 @@ func TestRunChecksSkipsDeclaredContentWithNoReader(t *testing.T) {
 // its target are skipped together.
 func TestRunChecksSkipsTranslatedContentWithNoReader(t *testing.T) {
 	isolateCheckPlugins(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tabID := unreadCheckProject(t, app, `{"greeting":"Hello world"}`, true)
 
 	res, err := app.RunChecks(tabID, ProjectFilter{Languages: []string{"fr"}})
@@ -152,7 +152,7 @@ func TestRunChecksSkipsTranslatedContentWithNoReader(t *testing.T) {
 // and content in its scope went unchecked. The panel never shows that as a pass.
 func TestRunChecksOfOnlyUnreadableContentDidNotRun(t *testing.T) {
 	isolateCheckPlugins(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tabID := unreadCheckProject(t, app, "", true)
 
 	res, err := app.RunChecks(tabID, ProjectFilter{Languages: []string{"fr"}})
@@ -171,7 +171,7 @@ func TestRunChecksOfOnlyUnreadableContentDidNotRun(t *testing.T) {
 // reports for a file it could not read.
 func TestRunChecksStillFailsOnABrokenFileInAKnownFormat(t *testing.T) {
 	isolateCheckPlugins(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tabID := unreadCheckProject(t, app, `{"greeting": "Hello`, false)
 
 	res, err := app.RunChecks(tabID, ProjectFilter{Languages: []string{"fr"}})

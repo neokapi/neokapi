@@ -221,7 +221,7 @@ func actionsOf(t *testing.T) map[string]int {
 
 func TestActionsAreReportedWhenTheAppCloses(t *testing.T) {
 	usageApp(t)
-	app := NewApp()
+	app := newTestApp(t)
 	app.SetTheme("dark")
 	require.NoError(t, app.SetTelemetryEnabled(true))
 	app.SetTheme("light")
@@ -254,7 +254,7 @@ func TestActionsAreReportedAfterADay(t *testing.T) {
 // The command line can store the yes while the app runs.
 func TestActionsBeforeAYesAreNotReported(t *testing.T) {
 	usageApp(t)
-	app := NewApp()
+	app := newTestApp(t)
 	app.SetTheme("light")
 	require.NoError(t, telemetry.SetConsent(sharedKapiConfig(), true))
 	require.NoError(t, app.ServiceShutdown())

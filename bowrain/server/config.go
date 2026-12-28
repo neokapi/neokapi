@@ -220,6 +220,9 @@ type Config struct {
 	// StripePublishableKey is the key the browser uses for the payment form in
 	// the Billing page. Without it the page opens Stripe's own pages.
 	StripePublishableKey string
+	// StripeOptions change the client of StripeSecretKey. A test sends the requests
+	// to a server of its own with them.
+	StripeOptions []billing.StripeOption
 	// WorkspacePlan is the plan of every workspace on a server that sells none
 	// (billing.ParseWorkspacePlan). Empty gives a new account its trial.
 	WorkspacePlan billing.Plan

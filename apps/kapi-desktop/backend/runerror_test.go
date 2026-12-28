@@ -220,7 +220,7 @@ func TestClassifyRunError_SingleFileRunStillClassifies(t *testing.T) {
 }
 
 func TestGetLastRunErrorBeforeAnyRun(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	assert.Nil(t, app.GetLastRunError())
 }
 

@@ -12,7 +12,7 @@ import (
 )
 
 func TestSyncProjectStore_ExtractsOnlyWhenTheCacheHasDrifted(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newCoverageProject(t, app)
 	app.getOpenProject(tab.ID).awaitFirstLook()
 	var events []string
@@ -54,7 +54,7 @@ func TestSyncProjectStore_ExtractsOnlyWhenTheCacheHasDrifted(t *testing.T) {
 }
 
 func TestSyncProjectStore_LeavesTheCacheToARunningRun(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newCoverageProject(t, app)
 	app.runState = newRunner()
 	app.runState.running = true
@@ -67,6 +67,6 @@ func TestSyncProjectStore_LeavesTheCacheToARunningRun(t *testing.T) {
 }
 
 func TestSyncProjectStore_UnknownTab(t *testing.T) {
-	_, err := NewApp().SyncProjectStore("nope")
+	_, err := newTestApp(t).SyncProjectStore("nope")
 	require.Error(t, err)
 }

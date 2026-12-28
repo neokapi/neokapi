@@ -118,6 +118,13 @@ func (s *Server) forgeIngest(ctx context.Context, cfg bstore.ConnectorConfig, ev
 	projectID := cfg.Config["project_id"]
 	workspaceID := cfg.WorkspaceID
 	connectorID := cfg.ID
+	if s.readOnly(ctx, workspaceID) != nil {
+		// The next push after the owner subscribes brings the branch in as it
+		// is then, so nothing waits for it.
+		slog.InfoContext(ctx, "forge ingest: skipped, the workspace is read-only",
+			"connector", connectorID, "project", projectID, "source", source)
+		return
+	}
 
 	// Durable path: enqueue and let bowrain-worker fetch+ingest.
 	if s.JobStore != nil && s.JobQueue != nil {

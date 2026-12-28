@@ -60,7 +60,7 @@ func TestCanonicalLocalesNormalizesAList(t *testing.T) {
 
 // context.go — ContextSearch takes a locale argument.
 func TestContextSearchCanonicalizesItsLocale(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	seedConcept(t, app, tab)
 
@@ -76,7 +76,7 @@ func TestContextSearchCanonicalizesItsLocale(t *testing.T) {
 
 // checks.go — the filter's languages are the caller's locales.
 func TestRunChecksCanonicalizesFilterLanguages(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	posix, err := app.RunChecks(tab.ID, ProjectFilter{Languages: []string{"nb_NO"}})
@@ -92,7 +92,7 @@ func TestRunChecksCanonicalizesFilterLanguages(t *testing.T) {
 
 // review_ai.go — both AI entry points take a locale argument.
 func TestReviewAICanonicalizesItsLocale(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	_, err := app.ReviewAIAction(tab.ID, "not a locale at all", "f", "k", "explain", "")
@@ -111,7 +111,7 @@ func TestReviewAICanonicalizesItsLocale(t *testing.T) {
 // canonical from the recipe loader. Asserted so the absence is a fact rather
 // than an oversight.
 func TestInspectTakesNoLocaleArgument(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 
 	out, err := app.InspectFileAnnotated(tab.ID, root+"/docs/help/billing.json")

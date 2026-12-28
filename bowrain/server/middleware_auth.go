@@ -641,12 +641,13 @@ const codeWorkspaceLookupFailed = "workspace_lookup_failed"
 // MonthlyAllocationMiddleware lazily ensures the workspace's credit rows exist.
 // It reads the plan from context (set by WorkspaceAccessMiddleware) and, for
 // PAID plans, ensures the current month's plan allocation (once per month; a
-// still-trialing subscription is skipped inside EnsureMonthlyAllocation). For
-// plans with no recurring allowance (Free) and for a trial, it instead calls
-// ensureStart, which gives a workspace the one-time credits that its creation could
-// not (Server.ensureStartPlan). With billing unconfigured (store is nil or plan is
-// empty), it passes the request through.
-func MonthlyAllocationMiddleware(store billing.BillingStore, ensureStart func(ctx context.Context, wsID string)) echo.MiddlewareFunc {
+// still-trialing subscription is skipped inside EnsureMonthlyAllocation). For a
+// workspace without a plan and for a trial, it instead calls ensureStart, which
+// gives a workspace the plan and the one-time credits that its creation could not
+// (Server.ensureStartPlan). The request continues with the plan that ensureStart
+// returns. With billing unconfigured (store is nil or plan is empty), it passes the
+// request through.
+func MonthlyAllocationMiddleware(store billing.BillingStore, ensureStart func(ctx context.Context, wsID, plan string) string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			if store == nil {
@@ -657,19 +658,17 @@ func MonthlyAllocationMiddleware(store billing.BillingStore, ensureStart func(ct
 			if wsID == "" || planStr == "" {
 				return next(c)
 			}
-			// Fire and forget: both paths are idempotent and fast.
-			plan := billing.Plan(planStr)
+			// Both paths are idempotent and fast.
+			ctx, plan := c.Request().Context(), billing.Plan(planStr)
 			if billing.CreditsForPlan(plan) != 0 {
-				alloc, _ := billing.EnsureMonthlyAllocation(c.Request().Context(), store, wsID, plan)
-				if alloc == nil {
-					// A paid plan with no live allocation is a still-trialing
-					// subscription (EnsureMonthlyAllocation's skip): its credits
-					// are the one-time grant.
-					ensureStart(c.Request().Context(), wsID)
+				if alloc, _ := billing.EnsureMonthlyAllocation(ctx, store, wsID, plan); alloc != nil {
+					return next(c)
 				}
-			} else {
-				ensureStart(c.Request().Context(), wsID)
+				// A paid plan with no live allocation is a still-trialing
+				// subscription (EnsureMonthlyAllocation's skip): its credits
+				// are the one-time grant.
 			}
+			c.Set("workspace_plan", ensureStart(ctx, wsID, planStr))
 			return next(c)
 		}
 	}

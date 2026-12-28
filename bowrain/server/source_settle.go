@@ -1,8 +1,10 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -61,14 +63,20 @@ func (s *Server) sourceRules(proj *platstore.Project) jobs.PointCheckBinding {
 	return b
 }
 
-// settleSource runs the source-settlement phase over the source-locale blocks
-// of one stream of a project: the stream the run converges. For each translatable block it derives the source-authoring status:
-// it resets a block whose source changed since it was last settled, runs the
-// source checks and the wording rules at the item's place, and stamps the
-// status (jobs.StreamChecks.SettleSource). It persists the blocks whose status
-// moved, and returns how many blocks settled and how many remain below the
-// level. The rules are read when the pass starts, so a changed rule holds or
-// releases a text in the next run that settles its item.
+// settleSource runs the source-settlement phase over every original of one
+// stream of a project, the stream the run converges. For each translatable
+// block it derives the source-authoring status: it resets a block whose source
+// changed since it was last settled, runs the source checks and the wording
+// rules at the item's place, and stamps the status
+// (jobs.StreamChecks.SettleSource). It persists the blocks whose status moved,
+// and returns how many blocks settled and how many remain below the level. The
+// rules are read when the pass starts, so a changed rule holds or releases a
+// text in the next run that settles its item.
+//
+// One query reads the originals without their translations, a block at a time.
+// The blocks that moved are then read in full, settled again as they are by
+// then, and written: a write compares every edition of a block with the row it
+// lands on (changes.Home.WriteMeta). A block is counted as it was last read.
 //
 // It is a no-op (no store writes, BlockedOnSource=0) at
 // `translate_after: none`: the opt-out must never pay the settlement cost or hold
@@ -96,21 +104,58 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID, s
 	if err != nil {
 		return res, err
 	}
-	if err := rules.ReadItems(ctx); err != nil {
+	if err := rules.ReadSources(ctx); err != nil {
 		return res, err
 	}
 
-	// Walked a batch at a time, and persisted a batch at a time. Reading the
-	// project in one query is what OOM-killed the production server: it idles
-	// at ~16 MiB and this read drove it past 934 MiB of a 1 GiB task on a
-	// thousand-item project. Peak is now the batch, whatever the corpus.
-	err = platstore.EachBlockBatch(ctx, s.ContentStore,
-		platstore.BlockQuery{ProjectID: projectID, Stream: stream}, 0,
-		func(blocks []*venue.StoredBlock) error {
-			return o.settleBatch(ctx, projectID, stream, rules, blocks, &res)
+	// Only the names of the blocks that moved are held, never the blocks. A
+	// project of a thousand items read whole takes more memory than the server
+	// has.
+	type movedBlock struct{ item, id string }
+	var moved []movedBlock
+	err = s.ContentStore.EachOriginal(ctx, platstore.OriginalsQuery{ProjectID: projectID, Stream: stream},
+		func(sb *venue.StoredBlock, _ bool) error {
+			counted := res
+			if counted.settle(ctx, rules, sb) {
+				moved = append(moved, movedBlock{sb.ItemName, sb.Block.ID})
+				return nil
+			}
+			res = counted
+			return nil
 		})
 	if err != nil {
 		return res, err
+	}
+	if len(moved) == 0 {
+		return res, nil
+	}
+
+	// No query is open from here on, so the rules at the place of an item that
+	// arrived since the pass started can be read.
+	rules, err = jobs.NewStreamChecks(ctx, s.sourceRules(proj), proj, stream)
+	if err != nil {
+		return res, err
+	}
+	if err := rules.ReadItems(ctx); err != nil {
+		return res, err
+	}
+	// The write holds the rows of one item after another, so the blocks of an
+	// item go together.
+	slices.SortFunc(moved, func(a, b movedBlock) int {
+		return cmp.Or(cmp.Compare(a.item, b.item), cmp.Compare(a.id, b.id))
+	})
+	for batch := range slices.Chunk(moved, platstore.DefaultBlockBatch) {
+		ids := make([]string, len(batch))
+		for i, m := range batch {
+			ids[i] = m.id
+		}
+		blocks, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: projectID, Stream: stream, IDs: ids})
+		if err != nil {
+			return res, fmt.Errorf("read the texts to settle: %w", err)
+		}
+		if err := o.settleBatch(ctx, projectID, stream, rules, blocks, &res); err != nil {
+			return res, err
+		}
 	}
 	return res, nil
 }
@@ -149,6 +194,31 @@ func (o *convergenceOrchestrator) settleItems(ctx context.Context, projectID, st
 	return res, nil
 }
 
+// settle settles one block under rules, counts it, and reports whether the
+// block moved: its status changed, or the revision it is settled at did. An
+// unchanged block that was settled before has not moved, so a steady-state run
+// rewrites nothing.
+func (res *settleResult) settle(ctx context.Context, rules *jobs.StreamChecks, sb *venue.StoredBlock) (moved bool) {
+	b := sb.Block
+	// The status ladder belongs to the authoritative edition.
+	auth := b.Authoritative(model.AuthorityPolicy{})
+	src, _ := b.Edition(auth)
+	before := src.Status
+	beforeFailing := b.SourceFailing()
+	beforeRevision := platstore.SettledRevision(b)
+	rules.SettleSource(ctx, sb)
+
+	settled, _ := b.Edition(auth)
+	res.Total++
+	if settled.Status != before {
+		res.Settled++
+	}
+	if !platstore.SourceReady(res.Level, sb) {
+		res.BlockedOnSource++
+	}
+	return settled.Status != before || b.SourceFailing() != beforeFailing || platstore.SettledRevision(b) != beforeRevision
+}
+
 // settleBatch settles one batch of blocks under rules and persists the ones
 // that moved, so the batch becomes garbage before the next one is read.
 func (o *convergenceOrchestrator) settleBatch(
@@ -166,30 +236,8 @@ func (o *convergenceOrchestrator) settleBatch(
 		if sb == nil || sb.Block == nil || !sb.Block.Translatable {
 			continue
 		}
-		b := sb.Block
-		states[b.ID] = changes.Snapshot(b, "")
-		res.Total++
-
-		// The status ladder belongs to the authoritative edition.
-		auth := b.Authoritative(model.AuthorityPolicy{})
-		src, _ := b.Edition(auth)
-		before := src.Status
-		beforeFailing := b.SourceFailing()
-		beforeRevision := platstore.SettledRevision(b)
-		rules.SettleSource(ctx, sb)
-
-		settled, _ := b.Edition(auth)
-		if settled.Status != before {
-			res.Settled++
-		}
-		if !platstore.SourceReady(res.Level, sb) {
-			res.BlockedOnSource++
-		}
-		// Persist only blocks that actually moved: a status change OR a newly
-		// recorded/updated settled revision. An already-settled, unchanged
-		// block is skipped, so a steady-state run rewrites nothing (re-gate
-		// ONLY the changed block, epic 019 acceptance #6).
-		if settled.Status != before || b.SourceFailing() != beforeFailing || platstore.SettledRevision(b) != beforeRevision {
+		states[sb.Block.ID] = changes.Snapshot(sb.Block, "")
+		if res.settle(ctx, rules, sb) {
 			changed = append(changed, sb)
 		}
 	}

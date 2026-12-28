@@ -41,7 +41,8 @@ type access struct {
 	// may not make stands as a suggestion.
 	suggests bool
 	// route is the REST route the call matches, whose check this is. Empty
-	// where no route does the same.
+	// where no route does the same. A workspace that is read-only rejects the
+	// call when it would reject the route, and a call without a route.
 	route string
 }
 
@@ -167,7 +168,7 @@ func (s *MCPServer) authorize(ctx context.Context, c call, workspaceID, projectI
 		return ctx, none, refusal.Newf("%w: %s is not available here", ErrNotPermitted, c.name)
 	}
 	p, err := s.membership.Authorize(ctx, Call{
-		Name: c.name, UserID: c.userID, TokenID: c.tokenID,
+		Name: c.name, Route: c.access.route, UserID: c.userID, TokenID: c.tokenID,
 		WorkspaceID: workspaceID, ProjectID: projectID, Need: c.access.need,
 	})
 	switch {

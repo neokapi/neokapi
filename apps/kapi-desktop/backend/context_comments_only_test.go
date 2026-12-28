@@ -52,7 +52,7 @@ func TestContextPointResolvesContentPastACommentsOnlyItem(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, defaults.Ref().String(), content.Ref().String())
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.OpenProject(recipe)
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })
@@ -69,7 +69,7 @@ func TestContextPointResolvesContentPastACommentsOnlyItem(t *testing.T) {
 // has its comment read and none of its values.
 func TestChecksPanelReadsOnlyTheCommentsOfACommentsOnlyFile(t *testing.T) {
 	isolateCheckPlugins(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, _ := commentsOnlyTab(t, app, "{only: true}")
 	op := app.getOpenProject(tabID)
 	capp := app.checksCLI()

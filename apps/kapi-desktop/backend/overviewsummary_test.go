@@ -13,44 +13,31 @@ import (
 
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/venue/schema"
-	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
 )
 
-// TestOverviewSummary_KapiMart: the Overview of the bundled sample counts what the other
+// overviewOfKapiMartBeforeSync: before the store sync and any check, the
+// Overview has the sample's files, and nothing has been read or checked in this
+// session.
+func overviewOfKapiMartBeforeSync(t *testing.T, app *App, tabID string) {
+	before, err := app.OverviewSummary(tabID)
+	require.NoError(t, err)
+	assert.Empty(t, before.ReadAt)
+	assert.Nil(t, before.Findings)
+	assert.Empty(t, before.CheckedAt)
+	assert.Equal(t, kapiMartLanguages, before.TargetLanguages)
+}
+
+// overviewOfKapiMart: the Overview of the bundled sample counts what the other
 // surfaces count. Its files are the recipe's content files, each on disk. Its
 // blocks are the block cache's, as the status counts them. Its findings are
 // the last whole-project checks run's, file by file. The suggestions an
 // assistant recorded are the rows awaiting a decision, with their evidence
 // counted.
-func TestOverviewSummary_KapiMart(t *testing.T) {
-	// The sample reads its context into the workspace the data directory
-	// holds, so the app and the scaffold share one of their own.
-	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	t.Setenv("KAPI_DATA_DIR", t.TempDir())
-	app := NewApp()
-	t.Cleanup(func() { app.shutdownEngine() })
-	dir := t.TempDir()
-	require.NoError(t, sample.Scaffold("kapimart", dir))
-	recipe := filepath.Join(dir, "kapi.yaml")
-	tab, err := app.OpenProject(recipe)
-	require.NoError(t, err)
-	t.Cleanup(func() { app.CloseProject(tab.ID) })
-
-	// Before the store sync and any check: the files are known, nothing has
-	// been read or checked in this session.
-	before, err := app.OverviewSummary(tab.ID)
-	require.NoError(t, err)
-	assert.Empty(t, before.ReadAt)
-	assert.Nil(t, before.Findings)
-	assert.Empty(t, before.CheckedAt)
-	assert.Equal(t, []string{"de", "fr", "ja", "nb", "ar"}, before.TargetLanguages)
-
-	_, err = app.SyncProjectStore(tab.ID)
-	require.NoError(t, err)
+func overviewOfKapiMart(t *testing.T, app *App, recipe, tabID string) {
 	// The Overview's run: every file, in every target language the recipe declares.
-	res, err := app.RunChecks(tab.ID, ProjectFilter{Languages: before.TargetLanguages})
+	res, err := app.RunChecks(tabID, ProjectFilter{Languages: kapiMartLanguages})
 	require.NoError(t, err)
-	last, err := app.LastProjectChecks(tab.ID)
+	last, err := app.LastProjectChecks(tabID)
 	require.NoError(t, err)
 	assert.Same(t, res, last, "the checks panel opens on the run the Overview counts")
 
@@ -58,12 +45,12 @@ func TestOverviewSummary_KapiMart(t *testing.T) {
 	quickcast := agentSuggest(t, engine, recipe, "sess-1", "Quick cast", "Quickcast", "site/index.html", "Try Quick cast today.")
 	agentSuggest(t, engine, recipe, "sess-1", "business", "studio", "site/about.html", "Our business plan.")
 
-	got, err := app.OverviewSummary(tab.ID)
+	got, err := app.OverviewSummary(tabID)
 	require.NoError(t, err)
 
 	// Files: one row per resolved content file, each one a file the project
 	// directory lists.
-	matches, err := app.MatchContent(tab.ID)
+	matches, err := app.MatchContent(tabID)
 	require.NoError(t, err)
 	declared := map[string]bool{}
 	for _, m := range matches {
@@ -71,7 +58,7 @@ func TestOverviewSummary_KapiMart(t *testing.T) {
 	}
 	assert.Equal(t, len(declared), got.Files)
 	require.Len(t, got.FileRows, got.Files)
-	listed, err := app.ListProjectFiles(tab.ID)
+	listed, err := app.ListProjectFiles(tabID)
 	require.NoError(t, err)
 	onDisk := map[string]bool{}
 	for _, f := range listed {
@@ -85,7 +72,7 @@ func TestOverviewSummary_KapiMart(t *testing.T) {
 
 	// Blocks: the block cache's, as the status counts them collection by
 	// collection.
-	status, err := app.GetProjectStatus(tab.ID)
+	status, err := app.GetProjectStatus(tabID)
 	require.NoError(t, err)
 	statusBlocks := 0
 	for _, c := range status.Collections {
@@ -143,17 +130,17 @@ func TestOverviewSummary_KapiMart(t *testing.T) {
 	// A run that narrows the files, or checks fewer languages than the recipe
 	// declares, leaves the Overview's counts where the whole-project run put them.
 	for _, narrow := range []ProjectFilter{
-		{Glob: "nothing/**", Languages: before.TargetLanguages},
+		{Glob: "nothing/**", Languages: kapiMartLanguages},
 		{},
 		{Languages: []string{"de"}},
 	} {
-		_, err = app.RunChecks(tab.ID, narrow)
+		_, err = app.RunChecks(tabID, narrow)
 		require.NoError(t, err)
-		again, err := app.OverviewSummary(tab.ID)
+		again, err := app.OverviewSummary(tabID)
 		require.NoError(t, err)
 		require.NotNil(t, again.Findings)
 		assert.Equalf(t, wantTotal, *again.Findings, "after a run with %+v", narrow)
-		last, err = app.LastProjectChecks(tab.ID)
+		last, err = app.LastProjectChecks(tabID)
 		require.NoError(t, err)
 		assert.Same(t, res, last)
 	}
@@ -198,7 +185,7 @@ func TestOverviewSummary_EmptyProject(t *testing.T) {
 // languages, canonical, and none for a source-only project; the counts do not
 // depend on them.
 func TestOverviewSummary_SourceOnlyAndTargeted(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newCoverageProject(t, app)
 	_, err := app.SyncProjectStore(tab.ID)
 	require.NoError(t, err)
@@ -224,7 +211,7 @@ func TestOverviewSummary_SourceOnlyAndTargeted(t *testing.T) {
 }
 
 func TestOverviewSummary_UnknownTab(t *testing.T) {
-	_, err := NewApp().OverviewSummary("nope")
+	_, err := newTestApp(t).OverviewSummary("nope")
 	require.Error(t, err)
 }
 

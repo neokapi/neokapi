@@ -36,6 +36,14 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 	defer stopHeartbeat()
 
 	connectorID := job.IngestConnectorID()
+	if err := deps.BillingHooks.ReadOnly(ctx, job.WorkspaceID); err != nil {
+		// The trial or the subscription ended while the job waited. Nobody is
+		// told about each job: the workspace shows the reason itself.
+		slog.InfoContext(ctx, "forge ingest: the workspace is read-only; dropping job",
+			"job_id", job.ID, "connector", connectorID)
+		_, ferr := deps.JobStore.FailJob(ctx, job.ID, epoch, err.Error())
+		return ferr
+	}
 	if deps.ConnectorFetcher == nil || deps.ConnectorConfigs == nil {
 		err := errors.New("forge ingest: worker has no connector fetcher/config store wired")
 		_, _ = deps.JobStore.FailJob(ctx, job.ID, epoch, err.Error())

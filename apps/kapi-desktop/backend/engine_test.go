@@ -38,7 +38,7 @@ func storeProject(t *testing.T, app *App) (*TabInfo, string) {
 // pools for one database cannot share the in-process write gate and may starve
 // review writes. The run, tab and review loop must use the same store handle.
 func TestBorrowEngine_RunAppReachesTheTabsStore(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := storeProject(t, app)
 
 	fromTab, err := app.projectStore(app.getOpenProject(tab.ID))
@@ -56,7 +56,7 @@ func TestBorrowEngine_RunAppReachesTheTabsStore(t *testing.T) {
 // The checks App is a second App for a real reason — it owns the document cache
 // a checks run opens — but it is not a second store owner.
 func TestChecksApp_BorrowsTheEnginesStores(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := storeProject(t, app)
 
 	fromTab, err := app.projectStore(app.getOpenProject(tab.ID))
@@ -74,7 +74,7 @@ func TestChecksApp_BorrowsTheEnginesStores(t *testing.T) {
 // Service teardown releases the project stores. Nothing else may: every other
 // host.App the desktop builds borrows these handles.
 func TestServiceShutdown_ReleasesTheProjectStores(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := storeProject(t, app)
 	db, err := app.projectStore(app.getOpenProject(tab.ID))
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestServiceShutdown_ReleasesTheProjectStores(t *testing.T) {
 // A project gets its first term while its tab is open, when a person keeps a
 // suggestion. The next read of the handles finds it, and later reads keep it.
 func TestGetProjectHandles_FindsTheFirstTermOfAnOpenProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := storeProject(t, app)
 	db, err := app.projectStore(app.getOpenProject(tab.ID))
 	require.NoError(t, err)
@@ -107,7 +107,7 @@ func TestGetProjectHandles_FindsTheFirstTermOfAnOpenProject(t *testing.T) {
 // memory and terms are two schemas of one store, so closing either through the
 // handle store would take the block cache and the working set with it.
 func TestHandleStore_AdoptedHandlesAreNotClosed(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := storeProject(t, app)
 	db, err := app.projectStore(app.getOpenProject(tab.ID))
 	require.NoError(t, err)
@@ -131,7 +131,7 @@ func TestHandleStore_AdoptedHandlesAreNotClosed(t *testing.T) {
 // once, the documented trade of merging them — and releases the handle first, so
 // the replacement is not written through a pool sitting on the moved inode.
 func TestRecoverResource_ProjectStoreReleasesTheHandle(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := storeProject(t, app)
 	db, err := app.projectStore(app.getOpenProject(tab.ID))
 	require.NoError(t, err)
@@ -156,7 +156,7 @@ func TestRecoverResource_ProjectStoreReleasesTheHandle(t *testing.T) {
 // A standalone store keeps the per-file behaviour: it is one content memory or
 // one terms store, nothing else rides on it, and no project handle is involved.
 func TestRecoverResource_StandaloneStoreMovesOnlyItsOwnFile(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	path := filepath.Join(t.TempDir(), "corp.db")
 	require.NoError(t, os.WriteFile(path, []byte("not a database"), 0o644))
 
@@ -203,7 +203,7 @@ func sampleMemoryEntry() memory.Entry {
 
 func TestServiceShutdownStopsOpenTabWatchers(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		app := NewApp()
+		app := newTestApp(t)
 		dir := t.TempDir()
 		op := &openProject{ID: "tab", Path: filepath.Join(dir, project.RecipeFileName)}
 		events := make(chan string, 2)

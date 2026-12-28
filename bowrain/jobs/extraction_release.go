@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/observe"
 )
 
@@ -44,14 +45,16 @@ type HeldExtractionReleaser struct {
 	store    HeldExtractionBacklog
 	status   ExtractionJobStore
 	quota    QuotaStore
+	billing  *billing.UsageHooks
 	queue    Queue
 	interval time.Duration
 }
 
 // NewHeldExtractionReleaser builds a releaser over store, or returns nil when
 // the store keeps no held extractions or there is no limit to ask about. A
-// zero interval uses the default.
-func NewHeldExtractionReleaser(store ExtractionJobStore, quota QuotaStore, queue Queue, interval time.Duration) *HeldExtractionReleaser {
+// workspace that hooks reports as read-only keeps what it holds; hooks can be
+// nil. A zero interval uses the default.
+func NewHeldExtractionReleaser(store ExtractionJobStore, quota QuotaStore, hooks *billing.UsageHooks, queue Queue, interval time.Duration) *HeldExtractionReleaser {
 	backlog, ok := store.(HeldExtractionBacklog)
 	if !ok || quota == nil || queue == nil {
 		return nil
@@ -59,7 +62,7 @@ func NewHeldExtractionReleaser(store ExtractionJobStore, quota QuotaStore, queue
 	if interval <= 0 {
 		interval = defaultHeldReleaseInterval
 	}
-	return &HeldExtractionReleaser{store: backlog, status: store, quota: quota, queue: queue, interval: interval}
+	return &HeldExtractionReleaser{store: backlog, status: store, quota: quota, billing: hooks, queue: queue, interval: interval}
 }
 
 // Run asks on every tick until ctx is cancelled, and returns ctx.Err().
@@ -84,6 +87,7 @@ func (r *HeldExtractionReleaser) Run(ctx context.Context) error {
 type heldReleaseRound struct {
 	holding       int // workspaces that held extractions when the round began
 	overLimit     int // of those, still over their limit
+	readOnly      int // of those, read-only without a subscription
 	checkFailed   int // of those, whose limit could not be read
 	releasedFrom  int // of those, with at least one file released
 	queued        int // files queued
@@ -111,6 +115,10 @@ func (r *HeldExtractionReleaser) release(ctx context.Context, round *heldRelease
 	}
 	round.holding = len(workspaces)
 	for _, workspaceID := range workspaces {
+		if r.billing.ReadOnly(ctx, workspaceID) != nil {
+			round.readOnly++
+			continue
+		}
 		remaining, err := r.quota.CheckQuota(ctx, workspaceID)
 		if err != nil {
 			round.checkFailed++
@@ -148,6 +156,7 @@ func (round heldReleaseRound) log(ctx context.Context, err error) {
 	attrs := []any{
 		"workspaces_holding", round.holding,
 		"workspaces_over_limit", round.overLimit,
+		"workspaces_read_only", round.readOnly,
 		"workspaces_limit_check_failed", round.checkFailed,
 		"workspaces_released", round.releasedFrom,
 		"files_queued", round.queued,

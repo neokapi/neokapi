@@ -502,6 +502,8 @@ func runWorkerLoop(ctx context.Context, deps *WorkerDeps) {
 				// The workspace's credits are spent: its own state, not a
 				// fault. The run holds the rest of the work.
 				slog.InfoContext(postCtx, "job stopped: the workspace is out of credits", "job_id", jobID)
+			} else if errors.Is(processErr, resilience.ErrReadOnly) {
+				slog.InfoContext(postCtx, "job stopped: the workspace is read-only", "job_id", jobID)
 			} else {
 				slog.ErrorContext(postCtx, "job failed", "job_id", jobID, "error", processErr)
 				// Permanent failure (or exhausted retries): report to Sentry, tagged
@@ -714,6 +716,11 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 				map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
 			return err
 		}
+		if class == resilience.FailureReadOnly {
+			emitLog(deps, job.StepID, "warn", err.Error(),
+				map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
+			return err
+		}
 		emitLog(deps, job.StepID, "error",
 			"Translation failed: "+err.Error(),
 			map[string]string{"item": job.ItemName, "locale": job.TargetLocale})
@@ -829,6 +836,9 @@ var errNoItem = errors.New("the translation job names no item")
 func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64) error {
 	if job.ItemName == "" && job.RedraftBlock == "" {
 		return errNoItem
+	}
+	if err := deps.BillingHooks.ReadOnly(ctx, job.WorkspaceID); err != nil {
+		return err
 	}
 	// Lease heartbeat: while we translate, periodically refresh updated_at so a
 	// slow-but-live job is never swept as stale (the primary defense against a
@@ -1191,6 +1201,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// workspace has credits. The chunks already drafted stay; the job
 		// stops here, and the run holds the rest until credits are added.
 		if err := checkChunkCredits(ctx, deps, job, resolved); err != nil {
+			return err
+		}
+		// The same goes for a trial that ends while the job runs.
+		if err := deps.BillingHooks.ReadOnly(ctx, job.WorkspaceID); err != nil {
 			return err
 		}
 

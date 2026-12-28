@@ -21,11 +21,14 @@ type signUps struct {
 	sent func() []map[string]any
 }
 
-func newSignUps(t *testing.T) signUps {
+func newSignUps(t *testing.T, change ...func(*Config)) signUps {
 	t.Helper()
 	cfg := DefaultConfig()
 	cfg.JWTSecret = "test-secret"
 	cfg.DatabaseURL = pgtest.NewEmptyDatabase(t)
+	for _, c := range change {
+		c(&cfg)
+	}
 	srv := shutdownOnCleanup(t, NewServer(cfg))
 	require.NoError(t, srv.StartupError())
 	return signUps{srv, sentToPostHog(t, srv)}
@@ -65,7 +68,22 @@ func (s signUps) subscription(t *testing.T, w map[string]any) *billing.Subscript
 	return sub
 }
 
+// assertTrial checks the workspace that has the trial and the credits of its account.
 func (s signUps) assertTrial(t *testing.T, w map[string]any) {
+	t.Helper()
+	s.assertInTrial(t, w)
+	s.assertCredits(t, w, billing.FreeTrialGrantCredits)
+}
+
+// assertFurther checks a further workspace of an account while payment is closed: it
+// is in a trial, and it has no credits.
+func (s signUps) assertFurther(t *testing.T, w map[string]any) {
+	t.Helper()
+	s.assertInTrial(t, w)
+	s.assertCredits(t, w, 0)
+}
+
+func (s signUps) assertInTrial(t *testing.T, w map[string]any) {
 	t.Helper()
 	assert.Equal(t, "team", w["plan"], "the answer has the plan")
 	sub := s.subscription(t, w)
@@ -73,10 +91,9 @@ func (s signUps) assertTrial(t *testing.T, w map[string]any) {
 	assert.Equal(t, "trialing", sub.Status)
 	require.NotNil(t, sub.TrialEndsAt)
 	assert.WithinDuration(t, time.Now().AddDate(0, 0, 14), *sub.TrialEndsAt, time.Minute)
-	s.assertCredits(t, w, billing.FreeTrialGrantCredits)
 }
 
-// assertFree checks a workspace on Free with what is left of the one-time credits.
+// assertFree checks a workspace without a plan with what is left of its credits.
 func (s signUps) assertFree(t *testing.T, w map[string]any, credits int64) {
 	t.Helper()
 	assert.Equal(t, "free", w["plan"])
@@ -125,17 +142,21 @@ func (s signUps) assertTrials(t *testing.T, want int) {
 	assert.Equal(t, want, started)
 }
 
-// The workspace of the sign-up has the trial and the credits of the account, and the
-// next one starts on Free without credits.
+// The workspace of the sign-up has the trial and the credits of the account. A
+// further one has no credits. It has a trial while payment is closed, and no plan
+// once payment is open.
 func TestTrial_SignUpThenSecondWorkspace(t *testing.T) {
-	s := newSignUps(t)
+	s := newSignUps(t, withStripe(t))
 	kari := s.person(t, "kari")
 
 	own := s.onboard(t, kari, "kari")
 	s.assertTrial(t, own)
-	s.assertFree(t, s.create(t, kari, "fernwell"), 0)
+	s.assertFurther(t, s.create(t, kari, "fernwell"))
 
-	s.assertTrials(t, 1)
+	s.openPayment(t)
+	s.assertFree(t, s.create(t, kari, "northwind"), 0)
+	s.assertTrial(t, s.onboard(t, s.person(t, "ola"), "ola"))
+	s.assertTrials(t, 2)
 }
 
 // When the trial and the credits of a new workspace could not be written, the next
@@ -152,7 +173,7 @@ func TestTrial_WrittenByTheNextRequest(t *testing.T) {
 
 	own["plan"] = "team"
 	s.assertTrial(t, own)
-	s.assertFree(t, s.create(t, kari, "northwind"), 0)
+	s.assertFurther(t, s.create(t, kari, "northwind"))
 	s.assertTrials(t, 1)
 }
 
@@ -169,10 +190,11 @@ func TestTrial_NoneOnAServerWithAPlan(t *testing.T) {
 }
 
 // Somebody who only accepted an invitation has the trial in the first workspace
-// that they create. When it is deleted, the next one starts on Free without
-// credits, and so does the workspace of a later sign-up form.
+// that they create. When it is deleted, the next one has no plan and no credits, and
+// neither has the workspace of a later sign-up form.
 func TestTrial_FirstCreatedThenDeleted(t *testing.T) {
-	s := newSignUps(t)
+	s := newSignUps(t, withStripe(t))
+	s.openPayment(t)
 	own := s.onboard(t, s.person(t, "kari"), "kari")
 	ola := s.person(t, "ola")
 	require.NoError(t, s.AuthStore.AddMember(t.Context(), own["id"].(string), "ola", platauth.RoleMember))
@@ -189,7 +211,8 @@ func TestTrial_FirstCreatedThenDeleted(t *testing.T) {
 // The sign-up form can arrive again. It starts no second trial after the first one
 // has ended, and changes no plan that the workspace pays for.
 func TestTrial_OnboardingAgain(t *testing.T) {
-	s := newSignUps(t)
+	s := newSignUps(t, withStripe(t))
+	s.openPayment(t)
 	kari := s.person(t, "kari")
 	own := s.onboard(t, kari, "kari")
 
@@ -205,6 +228,6 @@ func TestTrial_OnboardingAgain(t *testing.T) {
 	after := s.subscription(t, own)
 	assert.Equal(t, "active", after.Status)
 	assert.Equal(t, 4, after.SeatCount)
-	assert.Nil(t, after.TrialEndsAt)
+	assert.Equal(t, "sub_1", after.StripeSubscriptionID)
 	s.assertTrials(t, 1)
 }

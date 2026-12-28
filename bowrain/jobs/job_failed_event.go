@@ -177,6 +177,12 @@ func announceJobFailure(ctx context.Context, deps *WorkerDeps, jobID string, cau
 			"job_id", jobID)
 		return
 	}
+	if resilience.FailureClass(job.ErrorClass) == resilience.FailureReadOnly {
+		// The owner was told when the trial or the subscription ended.
+		slog.InfoContext(ctx, "job stopped: the workspace is read-only; not announced",
+			"job_id", jobID)
+		return
+	}
 	if job.IsProjectCheck() && job.CreatedBy == "" {
 		// Nobody asked for this check and nobody can act on it: the findings
 		// stay the ones counted before, and a later change starts it again.

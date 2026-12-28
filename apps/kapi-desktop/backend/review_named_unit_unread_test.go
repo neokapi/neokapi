@@ -14,7 +14,7 @@ import (
 // install; the readable unit beside it opens as usual.
 func TestReviewUnitRequestsWithNoReaderNameThePlugin(t *testing.T) {
 	isolateCheckPlugins(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tabID := unreadCheckProject(t, app, `{"greeting":"Hello world"}`, true)
 
 	_, err := app.GetReviewUnit(tabID, "fr", "pkg/doc.fr.idml", "hello")

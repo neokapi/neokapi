@@ -155,6 +155,9 @@ func (s *Server) handlePullRequestEvent(c *echo.Context, body []byte) error {
 	if !ok {
 		return ack("no forge connector tracks this repository", "repo", ev.RepoPath)
 	}
+	if s.readOnly(ctx, cfg.WorkspaceID) != nil {
+		return ack("the workspace is read-only", "repo", ev.RepoPath)
+	}
 	key := prKey(ev.RepoPath, ev.Number)
 	baseBranch := cfg.Config["branch"]
 	if baseBranch == "" {

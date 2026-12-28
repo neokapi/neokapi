@@ -351,6 +351,11 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 		}
 	} else {
 		sub.Plan = plan
+		if sub.StripeSubscriptionID == "" {
+			// A plan given here has no end, also when the workspace was in a
+			// trial that had one.
+			sub.Status, sub.TrialEndsAt, sub.CancelAt = "active", nil, nil
+		}
 	}
 
 	if err := s.BillingStore.UpsertSubscription(ctx, sub); err != nil {
@@ -364,6 +369,17 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 			slog.Info("admin: failed to sync plan for workspace", "id", wsID, "error", err)
 		}
 	}
+	if plan == billing.PlanFree && !s.paymentOpen() {
+		// Nobody could subscribe, so the workspace is in a trial again.
+		if _, err := s.openTrial(ctx, wsID); err != nil {
+			return serverErr(c, err)
+		}
+		if sub, err = s.BillingStore.GetSubscription(ctx, wsID); err != nil {
+			return serverErr(c, err)
+		}
+	}
+	// Work that was held while the workspace was read-only goes on.
+	s.releaseWorkspaceBudgetHolds(ctx, wsID)
 
 	// Record billing event.
 	_ = s.BillingStore.RecordBillingEvent(ctx, &billing.BillingEvent{
@@ -372,7 +388,7 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 		Detail:      "Plan changed to " + req.Plan + " by " + adminEmail,
 	})
 
-	return c.JSON(http.StatusOK, sub)
+	return c.JSON(http.StatusOK, s.shownSubscription(sub))
 }
 
 // HandleAdminGrantCredits grants bonus credits to a workspace.

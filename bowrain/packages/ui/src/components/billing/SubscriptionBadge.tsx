@@ -23,7 +23,7 @@ const statusColors: Record<BillingStatus, string> = {
 };
 
 const planLabels: Record<BillingPlan, string> = {
-  free: "Free",
+  free: "No plan",
   team: "Team",
   enterprise: "Enterprise",
 };

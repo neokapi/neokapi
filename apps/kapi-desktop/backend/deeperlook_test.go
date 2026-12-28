@@ -32,7 +32,7 @@ func deeperLookTestApp(t *testing.T) *App {
 	t.Setenv("KAPI_AI_PROVIDER", "")
 	t.Setenv("KAPI_AI_MODEL", "")
 	aiprovider.SetDemoNoticeWriter(discard{})
-	app := NewApp()
+	app := newTestApp(t)
 	t.Cleanup(func() { app.shutdownEngine() })
 	return app
 }

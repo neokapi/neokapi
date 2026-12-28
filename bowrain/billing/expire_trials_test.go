@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
@@ -23,6 +24,9 @@ func TestExpireTrials_CollectsOnlyOverdueTrials(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, storage.MigratePostgresNS(db, "billing_schema_migrations", Migrations))
+	_, err = platformconfig.NewStore(db)
+	require.NoError(t, err)
+	require.NoError(t, platformconfig.Write(ctx, db, platformconfig.KeyPaymentOpen, []byte("true"), "test"))
 
 	// Production-shaped rows rather than hand-idealized ones: trial subscriptions
 	// carry empty (not NULL) stripe ids, and zero-time period columns — Go's zero

@@ -73,7 +73,7 @@ func TestBringUpToDate_PartialFailure_StateReflectsPartial(t *testing.T) {
 	// developer's ~/.config/kapi would make the outcome depend on whichever
 	// provider they happen to have configured (the dogfood isolation contract).
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newPartialFailureProject(t, app)
 
 	// Observe the derived-state invalidation events the home surfaces listen on.
@@ -159,7 +159,7 @@ func TestBringUpToDate_PartialFailure_StateReflectsPartial(t *testing.T) {
 
 func TestBringUpToDate_SuccessClearsARecordedFailure(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newConvergenceProject(t, app)
 
 	other, _ := newPartialFailureProject(t, app)

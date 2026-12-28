@@ -102,9 +102,18 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, w)
 }
 
-// startPlan gives a new workspace its trial with the one-time credits, when it is
-// the first workspace of the account userID. A server that sells no plans gives it
-// the plan of its setting instead. It returns the workspace with its plan.
+// trial is the trial that a workspace can start now.
+func (s *Server) trial() billing.Trial {
+	t := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
+	t.EveryWorkspace = !s.paymentOpen()
+	return t
+}
+
+// startPlan starts the trial of a new workspace. The first workspace of the account
+// userID gets the one-time credits with it. A further one has a trial only while
+// payment is closed, and is read-only otherwise. A server that sells no plans gives
+// the workspace the plan of its setting instead. It returns the workspace with its
+// plan.
 func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Workspace) *platauth.Workspace {
 	if s.BillingStore == nil {
 		return w
@@ -113,15 +122,18 @@ func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Works
 		billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
 		billing.GivePlan(ctx, s.BillingStore, w.ID, plan, s.planSyncer())
 	} else {
-		trial := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
-		if !billing.StartTrial(ctx, s.BillingStore, userID, w.ID, trial, s.planSyncer()) {
+		trial := s.trial()
+		started, credited := billing.StartTrial(ctx, s.BillingStore, userID, w.ID, trial, s.planSyncer())
+		if !started {
 			return w
 		}
-		// Stripe has no trial of ours, so no webhook reports its start.
-		props := analytics.Props(w.ID, "")
-		props["plan"] = string(trial.Plan)
-		props["trial_days"] = trial.Days
-		s.trackPersonEvent(ctx, userID, analytics.EventTrialStarted, props)
+		if credited {
+			// Stripe has no trial of ours, so no webhook reports its start.
+			props := analytics.Props(w.ID, "")
+			props["plan"] = string(trial.Plan)
+			props["trial_days"] = trial.Days
+			s.trackPersonEvent(ctx, userID, analytics.EventTrialStarted, props)
+		}
 	}
 
 	updated, err := s.AuthStore.GetWorkspace(ctx, w.ID)
@@ -132,25 +144,53 @@ func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Works
 	return updated
 }
 
-// ensureStartPlan does startPlan for a workspace whose creation could not, such as
-// while the database had an error. Until then the workspace has no balance, and its
-// AI work has no limit. A failure is logged, and the next request tries again.
-func (s *Server) ensureStartPlan(ctx context.Context, wsID string) {
+// ensureStartPlan repairs the plan of a workspace, and returns the plan that the
+// workspace then has. It does startPlan for a workspace whose creation could not,
+// such as while the database had an error: until then the workspace has no balance,
+// and its AI work has no limit. While payment is closed, it puts a workspace without
+// a plan into a trial. A failure is logged, and the next request tries again.
+func (s *Server) ensureStartPlan(ctx context.Context, wsID, plan string) string {
 	has, err := s.BillingStore.HasTrialCredits(ctx, wsID)
-	if has {
-		return
+	if err == nil && !has {
+		plan, err = s.startMissingPlan(ctx, wsID)
 	}
-	var w *platauth.Workspace
-	var members []*platauth.Membership
-	if err == nil {
-		w, err = s.AuthStore.GetWorkspace(ctx, wsID)
-	}
-	if err == nil {
-		members, err = s.AuthStore.ListMembers(ctx, wsID)
+	if err == nil && plan == string(billing.PlanFree) && s.Config.WorkspacePlan == "" && !s.paymentOpen() {
+		plan, err = s.openTrial(ctx, wsID)
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "cannot give a workspace its plan and its credits", "id", wsID, "error", err)
-		return
+	}
+	return plan
+}
+
+// trialOpener is billing.PgBillingStore, where the store of the server is one.
+type trialOpener interface {
+	OpenTrials(ctx context.Context, trial billing.Trial, workspaceID string) (int64, error)
+}
+
+// openTrial puts a workspace without a plan into a trial, and returns its plan.
+func (s *Server) openTrial(ctx context.Context, wsID string) (string, error) {
+	if store, ok := s.BillingStore.(trialOpener); ok {
+		if _, err := store.OpenTrials(ctx, s.trial(), wsID); err != nil {
+			return string(billing.PlanFree), err
+		}
+	}
+	w, err := s.AuthStore.GetWorkspace(ctx, wsID)
+	if err != nil {
+		return string(billing.PlanFree), err
+	}
+	return w.Plan, nil
+}
+
+// startMissingPlan does startPlan for the owner of a workspace.
+func (s *Server) startMissingPlan(ctx context.Context, wsID string) (string, error) {
+	w, err := s.AuthStore.GetWorkspace(ctx, wsID)
+	if err != nil {
+		return string(billing.PlanFree), err
+	}
+	members, err := s.AuthStore.ListMembers(ctx, wsID)
+	if err != nil {
+		return w.Plan, err
 	}
 	owner := ""
 	for _, m := range members {
@@ -159,7 +199,7 @@ func (s *Server) ensureStartPlan(ctx context.Context, wsID string) {
 			break
 		}
 	}
-	s.startPlan(ctx, owner, w)
+	return s.startPlan(ctx, owner, w).Plan, nil
 }
 
 func (s *Server) HandleListWorkspaces(c *echo.Context) error {

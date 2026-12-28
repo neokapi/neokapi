@@ -52,6 +52,10 @@ const (
 	// limit is the server's own, so the failure is the workspace's budget,
 	// not the work's.
 	FailureUsageLimit FailureClass = "usage_limit"
+	// FailureReadOnly is a job that did not start, or stopped, because its
+	// workspace is read-only (ErrReadOnly): its trial or its subscription ended.
+	// What the job wrote before stays.
+	FailureReadOnly FailureClass = "workspace_read_only"
 )
 
 // ErrNeedsCredits stops platform AI work on a workspace whose credits are
@@ -61,6 +65,10 @@ var ErrNeedsCredits = errors.New("the workspace is out of credits")
 // ErrUsageLimit refuses AI work on a workspace that has used its monthly AI
 // usage limit. ClassifyFailure gives it FailureUsageLimit.
 var ErrUsageLimit = errors.New("the workspace has used its AI usage limit")
+
+// ErrReadOnly stops work on a workspace that is read-only. ClassifyFailure gives
+// it FailureReadOnly. The billing package's ReadOnlyError matches it.
+var ErrReadOnly = errors.New("the workspace is read-only")
 
 // ErrWorkspaceAIUnfit marks a failure as one of FailureWorkspaceAIUnfit. The
 // caller marks it: a provider's error does not show what the work needs of the
@@ -117,6 +125,9 @@ func ClassifyFailure(err error, platform bool) FailureClass {
 	}
 	if errors.Is(err, ErrUsageLimit) {
 		return FailureUsageLimit
+	}
+	if errors.Is(err, ErrReadOnly) {
+		return FailureReadOnly
 	}
 	if errors.Is(err, ErrWorkspaceAIUnfit) {
 		return FailureWorkspaceAIUnfit

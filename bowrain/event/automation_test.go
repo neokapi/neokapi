@@ -46,6 +46,32 @@ func TestAutomationRuleMatching(t *testing.T) {
 	mu.Unlock()
 }
 
+// An event that does not pass the gate runs no action, and none of its actions waits
+// for the gate to open.
+func TestAutomationGate(t *testing.T) {
+	bus := NewChannelEventBus()
+	defer bus.Close()
+	ran := make(chan string, 8)
+	engine := NewAutomationEngine(bus, func(_ AutomationAction, ev platev.Event) error {
+		ran <- ev.WorkspaceID
+		return nil
+	})
+	defer engine.Close()
+	engine.AddRule(AutomationRule{
+		Name:      "auto-translate",
+		EventType: platev.EventBlockCreated,
+		Actions:   []AutomationAction{{Type: "flow"}},
+	})
+	engine.SetGate(func(ev platev.Event) bool { return ev.WorkspaceID != "ended" })
+
+	require.NoError(t, engine.handleEvent(platev.Event{Type: platev.EventBlockCreated, WorkspaceID: "ended"}))
+	require.NoError(t, engine.handleEvent(platev.Event{Type: platev.EventBlockCreated, WorkspaceID: "open"}))
+	engine.SetGate(nil)
+	require.NoError(t, engine.handleEvent(platev.Event{Type: platev.EventBlockUpdated, WorkspaceID: "ended"}))
+	require.Len(t, ran, 1)
+	assert.Equal(t, "open", <-ran)
+}
+
 func TestAutomationConditionEvaluation(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()

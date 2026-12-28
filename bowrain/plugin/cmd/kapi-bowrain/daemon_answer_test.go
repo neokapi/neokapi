@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,7 +22,8 @@ import (
 
 // A workspace at another address answers the call with the line to change, and
 // without the step the push was at. A kapi.yaml changed on both sides answers
-// with the way out. Other errors come as they are.
+// with the way out, and a workspace that is read-only with the server's sentence.
+// Other errors come as they are.
 func TestAnswerAlone(t *testing.T) {
 	fail := func(err error) error {
 		_, got := answerAlone(t.Context(), nil, nil, func(context.Context, any) (any, error) { return nil, err })
@@ -36,8 +39,27 @@ func TestAnswerAlone(t *testing.T) {
 	assert.Equal(t, codes.FailedPrecondition, st.Code())
 	assert.Equal(t, both.Error(), st.Message())
 
+	st, _ = status.FromError(fail(fmt.Errorf("push: push init: %w", readOnlyAnswer(t))))
+	assert.Equal(t, codes.FailedPrecondition, st.Code())
+	assert.Equal(t, "The trial of this workspace has ended.", st.Message())
+
 	other := errors.New("disk full")
 	assert.Equal(t, other, fail(other))
+}
+
+// readOnlyAnswer is the client's error for a change in a workspace whose trial has
+// ended.
+func readOnlyAnswer(t *testing.T) error {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"The trial of this workspace has ended.","code":"workspace_read_only"}`))
+	}))
+	defer srv.Close()
+	err := apiclient.NewWorkspaceClient(srv.URL, "fernwell", "p1", "token").
+		DoJSON(t.Context(), http.MethodPost, "/api/v1/fernwell/p1/runs", nil, nil, nil)
+	require.Error(t, err)
+	return err
 }
 
 // A push the server did not apply answers with its sentence alone, and carries

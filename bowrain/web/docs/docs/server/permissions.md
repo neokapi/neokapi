@@ -152,12 +152,6 @@ Only an owner changes the owner's role, and it always keeps **Manage members**. 
 can always see and remove deny rules and change role overrides, also when a rule binds
 them. That takes their own sign-in, or a token with full access.
 
-### Suspended editors {#suspended-editors}
-
-On Free, only the owner can change the voice and the terms. Other people keep a role that has
-these permissions, and Bowrain rejects their changes until the workspace is on Team again. Each
-rejected change adds an `authz.denied` entry with the effect `suspend` to the audit log.
-
 ## What you can give others {#what-you-can-give}
 
 You give only what you have: the permissions, the languages and the part of the content.

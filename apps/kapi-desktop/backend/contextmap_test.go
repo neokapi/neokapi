@@ -18,7 +18,7 @@ func mapBlocks(m *contextnav.MapSummary) map[string]int {
 }
 
 func TestContextMapSlicesTheOpenProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	_, err := app.RunExtract(tab.ID)
 	require.NoError(t, err)

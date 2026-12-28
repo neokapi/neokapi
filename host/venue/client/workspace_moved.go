@@ -49,13 +49,12 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 }
 
 // movedAnswer returns a *WorkspaceMovedError for an answer that says so, and
-// the answer as it came otherwise. It reads the body of a 404 and puts back
-// what it read.
+// the answer as it came otherwise.
 func movedAnswer(resp *http.Response, op string) (*http.Response, error) {
 	if resp.StatusCode != http.StatusNotFound {
 		return resp, nil
 	}
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	raw := peekBody(resp)
 	var body struct {
 		Error   string `json:"error"`
 		Address string `json:"address"`
@@ -64,11 +63,21 @@ func movedAnswer(resp *http.Response, op string) (*http.Response, error) {
 		resp.Body.Close()
 		return nil, &WorkspaceMovedError{Address: body.Address, refused: NewStatusError(op, resp.StatusCode, raw)}
 	}
+	return resp, nil
+}
+
+// maxPeek is the most of an answer's body that is read to find out what it is.
+const maxPeek = 4096
+
+// peekBody returns the start of an answer's body, and leaves the whole body for
+// the next reader.
+func peekBody(resp *http.Response) []byte {
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxPeek))
 	resp.Body = struct {
 		io.Reader
 		io.Closer
 	}{io.MultiReader(bytes.NewReader(raw), resp.Body), resp.Body}
-	return resp, nil
+	return raw
 }
 
 // isAddress reports whether s has the form of a workspace's address. The value

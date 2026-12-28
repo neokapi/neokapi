@@ -107,10 +107,10 @@ function codePhrase(code: string): Phrase | undefined {
 
 /**
  * Friendly copy for the stable envelope codes the server puts in the `error`
- * field. This is the central code → copy map: each entry can read the
- * envelope's structured detail fields (current, limit, minimum_plan, …) to
- * parametrize the sentence. Codes without an entry fall back to the server's
- * own `message` sentence.
+ * field, or in `code` beside a sentence. This is the central code → copy map:
+ * each entry can read the envelope's structured detail fields (current, limit,
+ * minimum_plan, …) to parametrize the sentence. Codes without an entry fall
+ * back to the server's own `message` sentence.
  */
 const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Phrase> = {
   project_limit_reached: (obj) => ({
@@ -155,6 +155,7 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
         : t("Upgrade the workspace's plan to enable it."),
   }),
   push_in_progress: pushInProgress,
+  workspace_read_only: readOnlyPhrase,
   credits_exhausted: creditsPhrase,
   insufficient_credits: creditsPhrase,
   elevation_required: () => ({
@@ -185,6 +186,40 @@ function bothChangedError(both: BothChanged, err: ApiError): AppError {
     status: err.status,
     reference: err.referenceId,
   };
+}
+
+/** A change in a workspace whose trial or subscription has ended. */
+function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
+  switch (obj.reason) {
+    case "trial_ended":
+      return {
+        title: t("The trial of this workspace has ended"),
+        hint: t(
+          "The owner can subscribe under Settings, Billing. You can still read and export everything.",
+        ),
+      };
+    case "subscription_ended":
+      return {
+        title: t("The subscription of this workspace has ended"),
+        hint: t(
+          "The owner can subscribe again under Settings, Billing. You can still read and export everything.",
+        ),
+      };
+    case "payment_failed":
+      return {
+        title: t("The last payment for this workspace failed"),
+        hint: t(
+          "The owner can pay the open invoice under Settings, Billing. You can still read and export everything.",
+        ),
+      };
+    default:
+      return {
+        title: t("This workspace has no subscription"),
+        hint: t(
+          "The owner can subscribe under Settings, Billing. You can still read and export everything.",
+        ),
+      };
+  }
 }
 
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
@@ -441,7 +476,7 @@ function fromRestEnvelope(obj: Record<string, unknown>, status?: number, depth =
       return { ...inner, raw: obj, code: inner.code ?? code };
     }
   }
-  const envPhrase = envelopePhrase(message, obj);
+  const envPhrase = envelopePhrase(message, obj) ?? (code ? envelopePhrase(code, obj) : undefined);
   const phrase = envPhrase ?? (code ? codePhrase(code) : undefined) ?? messagePhrase(message);
   // Without local copy, the server's own sentence beats sentence-casing a code.
   const readable = truncate(sentenceCase(serverMessage ?? message));

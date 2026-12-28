@@ -10,6 +10,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/applink"
+	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/mailer"
 	"github.com/neokapi/neokapi/bowrain/service"
@@ -193,6 +194,11 @@ func (s *Server) HandleClaimProject(c *echo.Context) error {
 	}
 	if err != nil {
 		return lookupFailed(c, codeClaimFailed, err)
+	}
+
+	// The claim stays open, so the person can make it again after they subscribe.
+	if why := s.writeGate().CheckPlan(ctx, claim.Workspace.ID, billing.Plan(claim.Workspace.Plan)); why != nil {
+		return rejectReadOnly(c, why)
 	}
 
 	// The edit holds the project's row, so of two people with one token only

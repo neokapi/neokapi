@@ -17,7 +17,7 @@ func newCredentialsApp(t *testing.T) (*App, string) {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("KAPI_CONFIG_DIR", dir)
-	return NewApp(), filepath.Join(dir, "providers.json")
+	return newTestApp(t), filepath.Join(dir, "providers.json")
 }
 
 func TestListProvidersNotNil(t *testing.T) {

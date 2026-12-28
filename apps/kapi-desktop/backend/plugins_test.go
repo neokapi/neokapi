@@ -14,7 +14,7 @@ import (
 // the install branch (e.g. "pdf" → kapi-pdfium) hits the registry and is covered
 // by the pluginhost install tests, not here.
 func TestEnsureFormatPlugin_Noop(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 
 	// json has an in-core reader → early return, no install attempt.
 	require.True(t, app.formatReg.HasReader("json"))

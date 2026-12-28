@@ -20,7 +20,7 @@ func channelRow(t *testing.T, res *ChannelMapResult, ref string) *ChannelMapRow 
 }
 
 func TestChannelMap_ListsDeclaredChannels(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ChannelMap(tab.ID)
@@ -44,7 +44,7 @@ func TestChannelMap_ListsDeclaredChannels(t *testing.T) {
 }
 
 func TestDeclareChannel_PersistsToRecipe(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 
 	proj, err := app.DeclareChannel(tab.ID, "support", "guides")
@@ -59,7 +59,7 @@ func TestDeclareChannel_PersistsToRecipe(t *testing.T) {
 	assert.True(t, declared, "the profile declares the new channel")
 
 	// The recipe on disk carries it: a fresh open sees the new channel.
-	fresh := NewApp()
+	fresh := newTestApp(t)
 	tab2, err := fresh.OpenProject(filepath.Join(root, "kapi.yaml"))
 	require.NoError(t, err)
 	t.Cleanup(func() { fresh.CloseProject(tab2.ID) })
@@ -78,7 +78,7 @@ func TestDeclareChannel_PersistsToRecipe(t *testing.T) {
 // so, the tab reads the recipe again, and the change made again lands beside
 // the edit from outside.
 func TestDeclareChannel_RefusesARecipeChangedOnDisk(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 	recipe := filepath.Join(root, "kapi.yaml")
 
@@ -107,14 +107,14 @@ func TestDeclareChannel_RefusesARecipeChangedOnDisk(t *testing.T) {
 }
 
 func TestRenameChannel_MovesCollections(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 
 	_, err := app.RenameChannel(tab.ID, "support", "docs", "guides")
 	require.NoError(t, err)
 
 	// A fresh open sees the channel renamed and the Docs collection moved with it.
-	fresh := NewApp()
+	fresh := newTestApp(t)
 	tab2, err := fresh.OpenProject(filepath.Join(root, "kapi.yaml"))
 	require.NoError(t, err)
 	t.Cleanup(func() { fresh.CloseProject(tab2.ID) })

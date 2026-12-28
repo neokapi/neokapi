@@ -43,7 +43,7 @@ func newProjectWithMatches(t *testing.T, app *App, materialize string, french ma
 func TestSyncProjectStore_WritesNoFileUnderManual(t *testing.T) {
 	for _, materialize := range []string{"", project.MaterializeManual} {
 		t.Run("materialize="+materialize, func(t *testing.T) {
-			app := NewApp()
+			app := newTestApp(t)
 			tab, root := newProjectWithMatches(t, app, materialize, map[string]string{"Goodbye": "Au revoir"})
 			existing := filepath.Join(root, "locales", "de-DE.json")
 			require.NoError(t, os.WriteFile(existing, []byte(`{"greeting": "Hallo"}`), 0o644))
@@ -83,7 +83,7 @@ func TestSyncProjectStore_RecyclesExactMatches(t *testing.T) {
 		{"every text", map[string]string{"Hello": "Bonjour", "Goodbye": "Au revoir", "Buy now": "Acheter"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := NewApp()
+			app := newTestApp(t)
 			tab, root := newProjectWithMatches(t, app, project.MaterializeOnConverge, tc.french)
 			var events []string
 			InjectEventSink(app, func(name string, _ any) { events = append(events, name) })
@@ -119,7 +119,7 @@ func TestSyncProjectStore_RecyclesExactMatches(t *testing.T) {
 // TestSyncProjectStore_RecyclesNothingWithoutAMatch keeps the sync's events
 // to the extraction alone when the content memory answers nothing.
 func TestSyncProjectStore_RecyclesNothingWithoutAMatch(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newCoverageProject(t, app)
 	res, err := app.SyncProjectStore(tab.ID)
 	require.NoError(t, err)

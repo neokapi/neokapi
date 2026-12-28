@@ -42,7 +42,7 @@ func TestMigrateLegacyPlugins_MovesThreePluginsOnce(t *testing.T) {
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(legacy, legacyCacheFile), []byte("{}"), 0o644))
 
-	app := NewApp()
+	app := newTestApp(t)
 	app.pluginDir = filepath.Join(privateDir(t), "plugins")
 	stageDesktopPlugin(t, app.pluginDir, "okapi", "shared")
 
@@ -66,7 +66,7 @@ func TestMigrateLegacyPlugins_LeavesARefusedPlugin(t *testing.T) {
 	stageDesktopPlugin(t, legacy, "bowrain", "legacy")
 	require.NoError(t, os.Chmod(filepath.Join(legacy, "bowrain"), 0o777))
 
-	app := NewApp()
+	app := newTestApp(t)
 	app.pluginDir = filepath.Join(privateDir(t), "plugins")
 	assert.Empty(t, app.migrateLegacyPlugins())
 	assert.DirExists(t, filepath.Join(legacy, "bowrain"))
@@ -82,7 +82,7 @@ func TestRemoveLegacyPlugin_LegacyLinkedToShared(t *testing.T) {
 	stageDesktopPlugin(t, shared, "vision", "shared")
 	require.NoError(t, os.Symlink(shared, legacyPluginDir()))
 
-	app := NewApp()
+	app := newTestApp(t)
 	app.pluginDir = shared
 	app.removeLegacyPlugin("vision")
 	assert.FileExists(t, filepath.Join(shared, "vision", "kapi-vision"), "the installed plugin stays")
@@ -103,7 +103,7 @@ func TestRemovePlugin_RefreshesTheMediaEngines(t *testing.T) {
 	refreshMediaEngines = func() { refreshes++ }
 	t.Cleanup(func() { refreshMediaEngines = real })
 
-	app := NewApp()
+	app := newTestApp(t)
 	app.rescanPlugins()
 	require.NotNil(t, app.host().Plugin("demo"))
 	require.NoError(t, app.RemovePlugin("demo"))
@@ -121,7 +121,7 @@ func TestMigrateLegacyPlugins_AnEmptySharedDirectoryDoesNotWin(t *testing.T) {
 	legacy := legacyPluginDir()
 	stageDesktopPlugin(t, legacy, "okapi", "legacy")
 
-	app := NewApp()
+	app := newTestApp(t)
 	app.pluginDir = filepath.Join(privateDir(t), "plugins")
 	require.NoError(t, os.MkdirAll(filepath.Join(app.pluginDir, "okapi"), 0o700))
 

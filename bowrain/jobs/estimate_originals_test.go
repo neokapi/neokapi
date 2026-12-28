@@ -269,6 +269,14 @@ func TestEachOriginal(t *testing.T) {
 				for i := range want {
 					require.Equal(t, want[i], got[i])
 				}
+
+				alone := 0
+				require.NoError(t, cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID, Stream: stream}, func(sb *venue.StoredBlock, o bool) error {
+					alone++
+					assert.False(t, o, "no language is asked for, so none has a draft due: %s", sb.Block.Name)
+					return nil
+				}))
+				assert.Equal(t, len(want), alone)
 			})
 		}
 

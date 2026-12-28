@@ -24,16 +24,15 @@ type TrialSweepStore interface {
 
 // TrialSweeper ends local trials that have run out.
 //
-// Nothing else can end them: the trial is card-free, so there is no Stripe
-// subscription whose lifecycle events would downgrade the workspace. Without
-// this loop every signup keeps the limits of the trial's plan forever.
+// Nothing else can end them: the trial needs no card, so there is no subscription
+// in Stripe whose events would end it. While payment is closed the store returns no
+// trial, because nobody could subscribe.
 //
 // A trial that converts needs no sweeping — the checkout webhook overwrites plan
 // and status, and clears trial_ends_at, so the row no longer matches.
 //
-// The sweeper does not carry a plan-cache syncer: ExpireTrials updates the
-// workspace plan cache atomically with the downgrade (a separate sync step could
-// drift, see its doc), so the sweeper only has to record the audit event.
+// ExpireTrials writes the plan cache of the workspace too, so the sweeper only has
+// to record the event.
 type TrialSweeper struct {
 	store    TrialSweepStore
 	interval time.Duration
@@ -80,7 +79,7 @@ func (s *TrialSweeper) contain(ctx context.Context) {
 	})
 }
 
-// sweep downgrades one batch of expired trials.
+// sweep ends one batch of trials.
 func (s *TrialSweeper) sweep(ctx context.Context) {
 	expired, err := s.store.ExpireTrials(ctx, time.Now().UTC(), trialSweepBatch)
 	if err != nil {
@@ -88,16 +87,15 @@ func (s *TrialSweeper) sweep(ctx context.Context) {
 		return
 	}
 	for _, e := range expired {
-		// ExpireTrials already downgraded the subscription and the plan cache
-		// atomically; the billing event is audit only. Losing it on a transient
-		// error has no money impact, and the downgrade stands regardless.
+		// The trial has ended in the database. The billing event is audit only, and
+		// a lost one changes nothing.
 		if err := s.store.RecordBillingEvent(ctx, &BillingEvent{
 			WorkspaceID: e.WorkspaceID,
 			EventType:   "trial_expired",
-			Detail:      "14-day Pro trial ended, downgraded to free",
+			Detail:      "The trial ended. The workspace is read-only until its owner subscribes",
 		}); err != nil {
 			slog.Warn("trial sweep: failed to record event", "workspace", e.WorkspaceID, "error", err)
 		}
-		slog.Info("trial expired, workspace downgraded to free", "workspace", e.WorkspaceID)
+		slog.Info("a trial ended and its workspace is read-only", "workspace", e.WorkspaceID)
 	}
 }

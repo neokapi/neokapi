@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/id"
 )
@@ -387,7 +388,7 @@ func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscripti
 }
 
 // SetStripeCustomer implements BillingStore. A workspace without a billing record
-// gets one for the Free plan.
+// gets one without a plan.
 func (s *PgBillingStore) SetStripeCustomer(ctx context.Context, workspaceID, customerID string) error {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO subscriptions
@@ -424,10 +425,10 @@ type ExpiredTrial struct {
 // StartTrial implements BillingStore. Of two workspaces that one account creates at
 // the same time, the key of account_trials gives one the trial and the credits. The
 // account stays in that table when the workspace is deleted.
-func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Subscription, credits int64) (bool, error) {
+func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Subscription, credits int64, further bool) (started, credited bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return false, fmt.Errorf("begin tx: %w", err)
+		return false, false, fmt.Errorf("begin tx: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
 
@@ -439,9 +440,16 @@ func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Sub
 		n, err := res.RowsAffected()
 		return n > 0, err
 	}
-	first, err := inserted(`INSERT INTO account_trials (user_id) VALUES ($1)`, userID)
-	if err != nil || !first {
-		return false, err
+	if userID != "" {
+		if credited, err = inserted(`INSERT INTO account_trials (user_id) VALUES ($1)`, userID); err != nil {
+			return false, false, err
+		}
+	}
+	if !credited {
+		if !further {
+			return false, false, nil
+		}
+		credits = 0
 	}
 	created, err := inserted(
 		`INSERT INTO subscriptions
@@ -450,20 +458,24 @@ func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Sub
 		 VALUES ($1, $2, '', '', $3, $4, $5, $6, $6, $7, $8, $8)`,
 		id.New(), sub.WorkspaceID, string(sub.Plan), sub.Status, sub.SeatCount, time.Time{}, sub.TrialEndsAt, time.Now().UTC())
 	if err != nil || !created {
-		return false, err
+		return false, false, err
 	}
 	if _, err := grantTrialCredits(ctx, tx, sub.WorkspaceID, credits); err != nil {
-		return false, err
+		return false, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit trial: %w", err)
+		return false, false, fmt.Errorf("commit trial: %w", err)
 	}
-	return true, nil
+	return true, credited, nil
 }
 
-// ExpireTrials atomically downgrades expired trial subscriptions and their cached
-// workspaces.plan values, returning the affected workspaces. Authorization and
-// credit grants read that cache, so both writes must succeed or roll back together.
+// ExpireTrials takes the plan from the trials that are over and from the cached
+// workspaces.plan values, and returns the affected workspaces. The write check and
+// the credit grants read that cache, so both writes must succeed or roll back
+// together. While payment is closed no trial is over, whatever its date.
+//
+// The record keeps trial_ends_at. It is what tells a trial that has ended from a
+// workspace that never had one (ReadOnlyReason).
 //
 // This operation writes the auth-owned workspace table directly to preserve that
 // transaction boundary. FOR UPDATE SKIP LOCKED prevents concurrent sweepers from
@@ -481,13 +493,14 @@ func (s *PgBillingStore) ExpireTrials(ctx context.Context, now time.Time, limit 
 			 WHERE status = 'trialing'
 			   AND trial_ends_at IS NOT NULL
 			   AND trial_ends_at <= $1
+			   AND EXISTS (SELECT 1 FROM platform_config WHERE key = $4 AND value = 'true'::jsonb)
 			 ORDER BY trial_ends_at
 			 LIMIT $2
 			 FOR UPDATE SKIP LOCKED
 		 ),
 		 downgraded AS (
 			UPDATE subscriptions s
-			   SET plan = $3, status = 'active', trial_ends_at = NULL, updated_at = NOW()
+			   SET plan = $3, status = 'active', updated_at = NOW()
 			   FROM due
 			  WHERE s.id = due.id AND s.status = 'trialing'
 			 RETURNING s.workspace_id, s.stripe_customer_id
@@ -502,7 +515,7 @@ func (s *PgBillingStore) ExpireTrials(ctx context.Context, now time.Time, limit 
 			  WHERE w.id = downgraded.workspace_id AND w.plan IS DISTINCT FROM $3
 		 )
 		 SELECT workspace_id, stripe_customer_id FROM downgraded`,
-		now.UTC(), limit, string(PlanFree))
+		now.UTC(), limit, string(PlanFree), platformconfig.KeyPaymentOpen)
 	if err != nil {
 		return nil, fmt.Errorf("expire trials: %w", err)
 	}

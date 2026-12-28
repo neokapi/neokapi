@@ -25,8 +25,8 @@ import (
 //   - The outage monitor releases ai_unavailable work when the outage ends,
 //     one stream per slot across the platform, main streams first and then
 //     the newest marks (releaseOutageHolds).
-//   - A change to a workspace's credits releases its needs_credits and
-//     quota_exceeded work at once (releaseBudgetHolds), and every server
+//   - A change to a workspace's credits or plan releases its needs_credits,
+//     quota_exceeded and read_only work at once (releaseBudgetHolds), and every server
 //     rechecks the held workspaces on a slow tick, which also catches a
 //     monthly reset or a raised quota.
 //   - An accepted source approval and another translate_after level release
@@ -42,9 +42,9 @@ import (
 // triggerHoldReleased is the trigger of a run started by a release.
 const triggerHoldReleased = "hold_released"
 
-// budgetHoldReasons are the hold reasons a workspace's credits and quota
+// budgetHoldReasons are the hold reasons that a workspace's credits, quota and plan
 // release.
-var budgetHoldReasons = []string{StallNeedsCredits, StallQuotaExceeded}
+var budgetHoldReasons = []string{StallNeedsCredits, StallQuotaExceeded, StallReadOnly}
 
 // holdWork holds the items in the locale with the gate's reason. A failure is
 // logged: the run parks with the reason either way, and the next mark or run
@@ -84,7 +84,7 @@ func (o *convergenceOrchestrator) streamHoldReason(ctx context.Context, projectI
 // carries for the hold's reason, the one the run that held the work carried.
 // A reason with no sentence of its own gives none.
 func holdMessage(reason string) string {
-	for _, stop := range []*stallError{errStallNeedsCredits, errStallQuotaExceeded, errStallDraftingOff, errStallProviderQuota, errStallNeedsAIKey, outageHold("")} {
+	for _, stop := range []*stallError{errStallNeedsCredits, errStallQuotaExceeded, errStallReadOnly, errStallDraftingOff, errStallProviderQuota, errStallNeedsAIKey, outageHold("")} {
 		if stop.reason == reason {
 			return stop.message
 		}
@@ -202,7 +202,12 @@ func (o *convergenceOrchestrator) budgetGateOpen(ctx context.Context, projectID,
 	if workspaceID != "" && proj.WorkspaceID != workspaceID {
 		return false
 	}
+	if s.readOnly(ctx, proj.WorkspaceID) != nil {
+		return false
+	}
 	switch reason {
+	case StallReadOnly:
+		return true
 	case StallNeedsCredits:
 		// Work stays held while the workspace's provider cannot be read.
 		providerConfigID, _ := s.translationJobProvider(ctx, proj)
