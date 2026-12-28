@@ -11,6 +11,8 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
@@ -51,6 +53,74 @@ func TestOpenProjectAutoOpensMemory(t *testing.T) {
 	tbCount, err := tb.Count(t.Context())
 	require.NoError(t, err)
 	assert.Greater(t, tbCount, 0)
+}
+
+// TestOpenSample_LeavesTheReviewListAsShipped opens the sample and lets the app
+// fill what its content memory has. No translated file changes, so Review lists
+// the translations the sample ships, and no English text as a translation.
+func TestOpenSample_LeavesTheReviewListAsShipped(t *testing.T) {
+	// The drafts go to the workspace, which the other tests of the sample read.
+	devenvtest.DataRoot(t)
+	app := NewApp()
+	dir := t.TempDir()
+	require.NoError(t, sample.Scaffold("kapimart", dir))
+	tab, err := app.OpenProject(filepath.Join(dir, "kapi.yaml"))
+	require.NoError(t, err)
+	t.Cleanup(func() { app.CloseProject(tab.ID) })
+
+	files := func() map[string]string {
+		out := map[string]string{}
+		require.NoError(t, filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			out[path] = string(data)
+			return err
+		}))
+		return out
+	}
+	waiting := func() map[string]convergence.ReviewQueueItem {
+		queue, err := app.ReviewQueue(tab.ID, ProjectFilter{})
+		require.NoError(t, err)
+		out := map[string]convergence.ReviewQueueItem{}
+		for _, item := range queue.Pending {
+			out[item.File+" "+item.Key] = item
+		}
+		return out
+	}
+	shippedFiles, shipped := files(), waiting()
+	require.NotEmpty(t, shipped)
+
+	synced, err := app.SyncProjectStore(tab.ID)
+	require.NoError(t, err)
+	require.Positive(t, synced.Recycled, "the content memory fills something, or this test shows nothing")
+
+	var written []string
+	for path, body := range files() {
+		if shippedFiles[path] != body {
+			written = append(written, path)
+		}
+	}
+	assert.Empty(t, written, "opening the sample writes none of its files")
+	after := waiting()
+	for at := range shipped {
+		assert.Contains(t, after, at)
+	}
+	var english, intoShipped int
+	for at, item := range after {
+		if _, ok := shipped[at]; ok {
+			continue
+		}
+		if item.Source == item.Target {
+			english++
+		}
+		if _, ok := shippedFiles[filepath.Join(dir, filepath.FromSlash(item.File))]; ok {
+			intoShipped++
+		}
+	}
+	assert.Zero(t, english, "English texts that wait for review as translations")
+	assert.Zero(t, intoShipped, "drafts added to files the sample ships")
 }
 
 func TestGetProjectHandles(t *testing.T) {
