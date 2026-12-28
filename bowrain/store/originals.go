@@ -26,6 +26,9 @@ import (
 //
 // The second is the units with a decision that can make a draft due: one about
 // another original, or a rejection, where no draft was made since.
+//
+// Without a language ($4 is 0) no draft can be due, and the first two sets are
+// empty without a read of either table.
 func (s *PostgresStore) EachOriginal(ctx context.Context, query platstore.OriginalsQuery, fn func(sb *venue.StoredBlock, open bool) error) error {
 	defer observe.StartSpan(ctx, "db.query", "store.EachOriginal")()
 
@@ -43,14 +46,14 @@ func (s *PostgresStore) EachOriginal(ctx context.Context, query platstore.Origin
 					SELECT t.block_id, t.locale = ANY($3) AND btrim(t.text, $5) <> '' AS written,
 						NULLIF(t.target_json->'derived'->>'rev', '') AS rev
 					FROM translations t
-					WHERE t.project_id = $1 AND t.stream = $2 AND split_part(t.locale, ';', 1) = ANY($3)
+					WHERE $4 > 0 AND t.project_id = $1 AND t.stream = $2 AND split_part(t.locale, ';', 1) = ANY($3)
 					OFFSET 0) t
 				GROUP BY t.block_id) w ON w.block_id = b.id
 			 LEFT JOIN (
 				SELECT DISTINCT b.id FROM unit_decisions d
 				JOIN blocks b ON b.project_id = d.project_id AND b.stream = d.stream
 					AND b.item_name = d.item_name AND b.source_id = d.unit
-				WHERE d.project_id = $1 AND d.stream = $2 AND NOT `+pgDraftCurrent+`
+				WHERE $4 > 0 AND d.project_id = $1 AND d.stream = $2 AND NOT `+pgDraftCurrent+`
 					AND (d.review_state = '`+venue.ReviewStateRejected+`' OR `+pgBasisStale+`)) o ON o.id = b.id
 			 LEFT JOIN (
 				SELECT a.block_id, jsonb_object_agg(a.kind, a.payload::text) AS annotations FROM annotations a

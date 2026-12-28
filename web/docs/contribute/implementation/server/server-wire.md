@@ -604,6 +604,11 @@ source-only collection and the texts without an item are left out of every count
 (`store.SourceOnlyItems`, which a run uses too), because no run creates a
 translation job for them.
 
+A run that covers the whole stream settles its originals with the same query. It
+reads a text in full, with its translations, only when the status of the text
+changes or the text was not settled at its present wording. It then settles the
+text again and writes the result.
+
 A run (`client.ConvergenceRun`) contains `id`, `project_id`, `stream`,
 `trigger`, `state` (`running`, `converged`, `parked`, `canceled`, `failed`),
 `passes`, `locales` (`convergence.LocaleStanding`), `failing_checks`, `error`,

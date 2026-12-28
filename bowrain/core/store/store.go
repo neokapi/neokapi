@@ -237,7 +237,8 @@ type BlockStore interface {
 	// one with text, all were made from the present original, and no decision
 	// rejects one or was made about an earlier original. It is true for every
 	// other block, including some with no work, so a caller that counts work
-	// reads those in full (GetBlocks) and applies its own test.
+	// reads those in full (GetBlocks) and applies its own test. A query without
+	// languages asks for the originals alone, and open is false for each.
 	//
 	// fn makes no call on the store: the query is open while it runs.
 	EachOriginal(ctx context.Context, query OriginalsQuery, fn func(sb *venue.StoredBlock, open bool) error) error
