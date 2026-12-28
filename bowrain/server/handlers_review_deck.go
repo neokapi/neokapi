@@ -206,11 +206,12 @@ func (s *Server) deckPolicy() reviewdeck.DeckPolicy {
 // deckPolicyKey names a policy in the facts computed under it.
 //
 // checks names the checks a translation is held to and the revision of what
-// they determine, and voice how its voice score is found. Facts computed
-// another way are not fresh, so a change to either changes the key, and every
-// deck classifies its translations again.
+// they determine, voice how its voice score is found, and original the rule for
+// a translation whose original changed. Facts computed another way are not
+// fresh, so a change to one of them changes the key, and every deck classifies
+// its translations again.
 func deckPolicyKey(p reviewdeck.DeckPolicy) string {
-	return fmt.Sprintf("long=%d;fast=%d;checks=point-%s;voice=%d", p.LongSourceChars, p.FastMinScore, shipGateAlgorithm, store.ShipVoiceScoring)
+	return fmt.Sprintf("long=%d;fast=%d;checks=point-%s;voice=%d;original=1", p.LongSourceChars, p.FastMinScore, shipGateAlgorithm, store.ShipVoiceScoring)
 }
 
 // deckRank is a group's place in deck order. A card set aside
@@ -531,6 +532,8 @@ func deckFactsFor(
 		facts.Rejected = e.DecisionRevision == current
 		facts.RejectedRedraft = e.DecisionRevision != "" && e.DecisionRevision != current
 	}
+	facts.OriginalChanged = venue.TranslationStale(b, model.Variant(loc),
+		venue.UnitDecision{ReviewState: e.DecisionState, Basis: e.DecisionBasis, Revision: e.DecisionRevision}, sb.SourceRevision)
 	group, reason := reviewdeck.ClassifyDeckCard(facts, policy)
 	out.Group, out.GroupRank, out.Reason = string(group), deckRank(group), reason
 	out.Findings, out.Failing = facts.Findings, facts.FailingFindings

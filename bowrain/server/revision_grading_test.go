@@ -242,8 +242,9 @@ func approveOnPlatform(t *testing.T, srv *Server, pid string) {
 	require.NoError(t, err)
 	rev := model.RunsRevision(model.Variant("nb"), sb.Block.TargetRuns("nb"))
 	reviewer := changeCaller{user: "test-user", name: "Test", perms: platauth.PermAll, ws: "test-ws"}
-	rec, res := sendChanges(t, srv, pid, reviewer, change.Set{Ops: []change.Op{
-		decide(at(gradedItem, bid, "nb"), rev, change.OutcomeEstablish)}})
+	approval := decide(at(gradedItem, bid, "nb"), rev, change.OutcomeEstablish)
+	approval.Basis = venue.SourceRevision(sb.Block, "en")
+	rec, res := sendChanges(t, srv, pid, reviewer, change.Set{Ops: []change.Op{approval}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
 }

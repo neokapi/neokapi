@@ -66,6 +66,9 @@ type DeckFacts struct {
 	Score *int
 	// Stale is an approval whose source has moved since.
 	Stale bool
+	// OriginalChanged is a translation nobody has approved since its original
+	// changed. It was made for the earlier one.
+	OriginalChanged bool
 	// Rejected is a translation rejected at the wording it holds, which
 	// waits for a new draft.
 	Rejected bool
@@ -79,8 +82,9 @@ type DeckFacts struct {
 //
 // A translation rejected at the wording it holds is set aside (DeckAside)
 // until a new draft lands.
-// The desk takes a failing finding, a stale approval, a redraft after a
-// rejection, and a source longer than the policy's limit, in that order. A
+// The desk takes a failing finding, a stale approval, a translation made for an
+// earlier original, a redraft after a rejection, and a source longer than the
+// policy's limit, in that order. A
 // card with no finding and a score at or above the policy's bar is fast.
 // Every other card is read closer.
 func ClassifyDeckCard(f DeckFacts, p DeckPolicy) (DeckGroup, string) {
@@ -92,6 +96,8 @@ func ClassifyDeckCard(f DeckFacts, p DeckPolicy) (DeckGroup, string) {
 		return DeckDesk, plural(f.FailingFindings, "failing finding", "failing findings")
 	case f.Stale:
 		return DeckDesk, "the source changed after the translation was approved"
+	case f.OriginalChanged:
+		return DeckDesk, "the original changed after the translation was made"
 	case f.RejectedRedraft:
 		return DeckDesk, "a new draft after a rejection"
 	case f.SourceChars > p.LongSourceChars:
@@ -115,6 +121,7 @@ const (
 	DeckReasonRejected        DeckReason = "rejected"
 	DeckReasonFailingFindings DeckReason = "failing_findings"
 	DeckReasonStaleSource     DeckReason = "stale_source"
+	DeckReasonOriginalChanged DeckReason = "original_changed"
 	DeckReasonRedraft         DeckReason = "redraft"
 	DeckReasonLongSource      DeckReason = "long_source"
 	DeckReasonFindings        DeckReason = "findings"
@@ -134,6 +141,8 @@ func DeckReasonOf(reason string) DeckReason {
 		return DeckReasonFailingFindings
 	case reason == "the source changed after the translation was approved":
 		return DeckReasonStaleSource
+	case reason == "the original changed after the translation was made":
+		return DeckReasonOriginalChanged
 	case reason == "a new draft after a rejection":
 		return DeckReasonRedraft
 	case strings.HasPrefix(reason, "a long source"):

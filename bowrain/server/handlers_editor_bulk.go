@@ -21,22 +21,32 @@ const maxBulkBlocks = 1000
 // Status picks the demotion rung when Approve is false: "translated" (default,
 // a withdrawn approval) or "draft" (a rejection). Comment, when present, is
 // left on every block as a note and is the decision's note in the audit trail.
+//
+// SourceRevisions has the revision of the original that the person read for each
+// block, by block id: the source_revision that the block was served with. A
+// decision on a block whose original has another revision now is rejected. An
+// approval of a translation whose original has changed since the translation was
+// made needs one.
 type BulkReviewRequest struct {
-	BlockIDs     []string `json:"block_ids"`
-	TargetLocale string   `json:"target_locale"`
-	Approve      bool     `json:"approve"`
-	Status       string   `json:"status,omitempty"`
-	Comment      string   `json:"comment,omitempty"`
-	ItemName     string   `json:"item_name,omitempty"`
+	BlockIDs        []string          `json:"block_ids"`
+	SourceRevisions map[string]string `json:"source_revisions,omitempty"`
+	TargetLocale    string            `json:"target_locale"`
+	Approve         bool              `json:"approve"`
+	Status          string            `json:"status,omitempty"`
+	Comment         string            `json:"comment,omitempty"`
+	ItemName        string            `json:"item_name,omitempty"`
 }
 
 // BlockResult reports one block's outcome inside a batch. Error is empty
-// exactly when OK is true.
+// exactly when OK is true. Code and Subcode are those of the change contract
+// for an operation that was rejected.
 type BlockResult struct {
-	BlockID string `json:"block_id"`
-	OK      bool   `json:"ok"`
-	Status  string `json:"status,omitempty"`
-	Error   string `json:"error,omitempty"`
+	BlockID string         `json:"block_id"`
+	OK      bool           `json:"ok"`
+	Status  string         `json:"status,omitempty"`
+	Error   string         `json:"error,omitempty"`
+	Code    change.Code    `json:"code,omitempty"`
+	Subcode change.Subcode `json:"subcode,omitempty"`
 }
 
 // BulkReviewResponse reports the batch. ReviewCompleted is true when the
@@ -55,9 +65,9 @@ type BulkReviewResponse struct {
 // read, applied through the stream's change service as the person, so the
 // status transitions, the separation-of-duties policy and the decision-ledger
 // writes are those of every decision. A block whose decision is refused (its
-// translation moved, the person wrote it, it has no translation to approve)
-// is reported in its own result and the rest land. The review-loop
-// continuation runs once, after the pass.
+// translation or its original moved, the person wrote it, it has no
+// translation to approve) is reported in its own result and the rest land. The
+// review-loop continuation runs once, after the pass.
 //
 // POST /:ws/:id/blocks/:ref/bulk-review
 //
@@ -118,7 +128,7 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 
 	loc := model.LocaleID(req.TargetLocale)
 	results := make(map[string]*BlockResult, len(req.BlockIDs))
-	set := change.Set{Note: req.Comment}
+	set := change.Set{Note: req.Comment, RequireBasis: true}
 	note, _ := json.Marshal(map[string]string{"text": req.Comment})
 	for _, sb := range stored {
 		if sb == nil || sb.Block == nil {
@@ -128,7 +138,8 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 		results[bid] = &BlockResult{BlockID: bid}
 		set.Ops = append(set.Ops, change.Op{Kind: change.KindDecide,
 			At:      change.Ref{Doc: sb.ItemName, Block: bid, Edition: model.EditionKey{Locale: loc}},
-			IfMatch: store.TargetRevision(sb, loc), Body: &change.Decide{Outcome: outcome}})
+			IfMatch: store.TargetRevision(sb, loc), Basis: req.SourceRevisions[bid],
+			Body: &change.Decide{Outcome: outcome}})
 		if req.Comment != "" {
 			set.Ops = append(set.Ops, change.Op{Kind: change.KindAnnotate,
 				At:   change.Ref{Doc: sb.ItemName, Block: bid},
@@ -154,7 +165,7 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 		if br := results[r.Block]; br != nil {
 			br.Error = "the server could not apply the change to this block"
 			if r.Error != nil {
-				br.Error = r.Error.Message
+				br.Error, br.Code, br.Subcode = r.Error.Message, r.Error.Code, r.Error.Subcode
 			}
 		}
 	}
@@ -169,7 +180,7 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 			}
 			if op.Status == change.OpRefused {
 				if op.Error != nil {
-					br.Error = op.Error.Message
+					br.Error, br.Code, br.Subcode = op.Error.Message, op.Error.Code, op.Error.Subcode
 				}
 				continue
 			}
