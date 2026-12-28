@@ -15,9 +15,15 @@
 #
 # kapi records who drove a context operation from the agent host's marker
 # variables (host/contextactor.go), and refuses some operations to an agent.
-# The sandbox clears those markers, as kapi/e2e does, so kapi sees a person.
+# The sandbox clears those markers, as kapi/e2e does, so kapi sees a person. A
+# test acts as a person only through this script: it never reaches the workspace,
+# the sign-in or the project of the developer.
 #
 # Environment:
+#   KAPI_SANDBOX_BIN       absolute path of another kapi to run, such as the one of
+#                          a release candidate (default bin/kapi). The sandbox
+#                          is the same, so an update from one to the other
+#                          can be tested in it.
 #   KAPI_SANDBOX_FIXTURE   directory to copy as the project (default samples/compass)
 #   KAPI_SANDBOX_AS_AGENT  non-empty keeps the agent host markers, to verify
 #                          what kapi does when an agent drives it
@@ -35,7 +41,7 @@ root=$(cd "$script_dir/../../../.." && pwd -P)
 [[ -f "$root/go.work" && -d "$root/kapi/cmd/kapi" ]] ||
 	die "cannot find the checkout root above $script_dir"
 
-kapi_bin="$root/bin/kapi"
+kapi_bin=${KAPI_SANDBOX_BIN:-$root/bin/kapi}
 fixture=${KAPI_SANDBOX_FIXTURE:-$root/samples/compass}
 as_agent=${KAPI_SANDBOX_AS_AGENT:-}
 
@@ -46,8 +52,14 @@ sandbox="$tmp/kapi-verify-$(basename "$root")-$key"
 project="$sandbox/project"
 
 # check_binary refuses a missing bin/kapi, and one older than any Go source,
-# go.mod, go.sum or go.work outside the trees kapi does not link.
+# go.mod, go.sum or go.work outside the trees kapi does not link. The binary of
+# KAPI_SANDBOX_BIN is not compared with this checkout's sources.
 check_binary() {
+	if [[ -n "${KAPI_SANDBOX_BIN:-}" ]]; then
+		[[ "$kapi_bin" == /* && -f "$kapi_bin" && -x "$kapi_bin" ]] ||
+			die "KAPI_SANDBOX_BIN is not the absolute path of a program: $kapi_bin"
+		return
+	fi
 	[[ -x "$kapi_bin" ]] ||
 		die "$kapi_bin is missing. Build it: make -C '$root' build"
 	local newer
