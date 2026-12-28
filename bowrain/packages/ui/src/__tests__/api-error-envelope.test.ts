@@ -120,10 +120,22 @@ describe("parseAppError(ApiError) — the central code → copy map", () => {
   });
 
   it("credits_exhausted and insufficient_credits share the credits copy", () => {
+    const title = "This workspace has no AI credits left";
+    const resets_at = "2026-07-20T00:00:00Z";
     for (const code of ["credits_exhausted", "insufficient_credits"]) {
-      const parsed = parseAppError(apiErrorFromResponse(429, JSON.stringify({ error: code })));
-      expect(parsed.title).toBe("This workspace has no AI credits left");
-      expect(parsed.hint).toBe("The owner can get more on the Billing page.");
+      const parse = (more: object) =>
+        parseAppError(
+          apiErrorFromResponse(429, JSON.stringify({ error: code, message: `${title}.`, ...more })),
+        );
+      expect(parse({ can_buy: true }).title).toBe(title);
+      expect(parse({ can_buy: true }).hint).toBe("The owner can get more on the Billing page.");
+      expect(parse({ can_buy: true, resets_at }).hint).toMatch(
+        /^The next credits come on .+\. The owner can get more on the Billing page\.$/,
+      );
+      // A server that sells no credits.
+      expect(parse({}).title).toBe(title);
+      expect(parse({}).hint).toBeUndefined();
+      expect(parse({ resets_at }).hint).toMatch(/^The next credits come on [^.]+\.$/);
     }
   });
 

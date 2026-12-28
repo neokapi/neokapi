@@ -111,9 +111,21 @@ func TestMessageFor(t *testing.T) {
 			want:    "This workspace has no AI credits left. The next ones come at 2026-07-20T00:00:00Z.",
 		},
 		{
-			name: "credits_exhausted without monthly credits",
+			name:    "credits_exhausted without monthly credits, on a server that sells credits",
+			code:    "credits_exhausted",
+			details: map[string]any{"can_buy": true},
+			want:    "This workspace has no AI credits left. The owner can get more on the Billing page.",
+		},
+		{
+			name: "credits_exhausted without monthly credits, on a server that sells none",
 			code: "credits_exhausted",
-			want: "This workspace has no AI credits left. The owner can get more on the Billing page.",
+			want: "This workspace has no AI credits left.",
+		},
+		{
+			name:    "credits_exhausted with reset time, on a server that sells credits",
+			code:    "credits_exhausted",
+			details: map[string]any{"resets_at": "2026-07-20T00:00:00Z", "can_buy": true},
+			want:    "This workspace has no AI credits left. The next ones come at 2026-07-20T00:00:00Z. The owner can get more on the Billing page.",
 		},
 		{
 			name:    "a workspace whose trial is over",
