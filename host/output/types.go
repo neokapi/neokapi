@@ -540,10 +540,10 @@ func (o MergeOutput) FormatText(w io.Writer) error {
 // a merge replaced with a draft. n is above zero.
 func ReplacedEditsLine(n int) string {
 	if n == 1 {
-		return "Replaced 1 translation that did not come from kapi with a draft. " +
+		return "Replaced 1 edited translation with a draft. " +
 			"Its original changed, it was rejected, it failed a check, or kapi has no record of it."
 	}
-	return fmt.Sprintf("Replaced %d translations that did not come from kapi with drafts. "+
+	return fmt.Sprintf("Replaced %d edited translations with drafts. "+
 		"Their originals changed, they were rejected, they failed a check, or kapi has no record of them.", n)
 }
 
