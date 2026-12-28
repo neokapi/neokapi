@@ -58,7 +58,7 @@ func newConvergenceProject(t *testing.T, app *App) (*TabInfo, string) {
 }
 
 func TestConcurrentProjectReportsKeepTheirSourceLanguages(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	first, _ := newConvergenceProject(t, app)
 	second, _ := newConvergenceProject(t, app)
 	op := app.getOpenProject(second.ID)
@@ -86,7 +86,7 @@ func TestConcurrentProjectReportsKeepTheirSourceLanguages(t *testing.T) {
 }
 
 func TestGetConvergence_DerivesCoverage(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newConvergenceProject(t, app)
 
 	// Before any translation: both locales present in the report, none translated,
@@ -125,7 +125,7 @@ type LocalePct struct {
 }
 
 func TestBringUpToDate_RunsSharedUpEngine(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newConvergenceProject(t, app)
 
 	// BringUpToDate drives the CLI's up engine (loop-to-gate, auto-extract on
@@ -185,7 +185,7 @@ func TestBringUpToDate_ResolvesRecipeLanguages(t *testing.T) {
 		{name: "collection targets", targets: []model.LocaleID{"fr-FR"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := NewApp()
+			app := newTestApp(t)
 			tab, root := newConvergenceProject(t, app)
 			op := app.getOpenProject(tab.ID)
 			op.Project.Defaults.TargetLanguages = nil
@@ -217,7 +217,7 @@ func TestBringUpToDate_ResolvesRecipeLanguages(t *testing.T) {
 }
 
 func TestBringUpToDate_RefusesConcurrentRun(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newConvergenceProject(t, app)
 
 	require.NoError(t, app.BringUpToDate(tab.ID))
@@ -236,7 +236,7 @@ func TestBringUpToDate_RefusesConcurrentRun(t *testing.T) {
 }
 
 func TestGetConvergePlan_ReportsPendingWorkAndDrift(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newConvergenceProject(t, app)
 
 	// Never extracted, nothing translated: every unit × locale is pending and
@@ -260,7 +260,7 @@ func TestGetConvergePlan_ReportsPendingWorkAndDrift(t *testing.T) {
 }
 
 func TestGetConvergePlan_AfterARunPricesWhatTheNextPassDrafts(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newConvergenceProject(t, app)
 	bringUpToDate := func() {
 		t.Helper()
@@ -300,7 +300,7 @@ func TestGetConvergePlan_AfterARunPricesWhatTheNextPassDrafts(t *testing.T) {
 }
 
 func TestGetConvergePlan_UnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	_, err := app.GetConvergePlan("nope")
 	require.Error(t, err)
 }
@@ -310,7 +310,7 @@ func TestGetConvergePlan_UnknownTab(t *testing.T) {
 // default flow (#1078 G6: recycle → translate). With the offline demo provider
 // the run converges and materializes every target.
 func TestBringUpToDate_NoDefaultFlowUsesBuiltinDefault(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	app.aiConfig = appconfig.NewAppConfig()
 	app.aiConfig.Set(appconfig.KeyAIProvider, "demo")
 	tab, root := newCoverageProject(t, app) // no defaults.flow
@@ -342,7 +342,7 @@ func TestBringUpToDate_NoDefaultFlowUsesBuiltinDefault(t *testing.T) {
 // disk (moved/deleted directory) gets the typed friendly error, not a raw
 // open-error, and both derivation bindings agree.
 func TestGetConvergence_MissingProjectFiles(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newConvergenceProject(t, app)
 	require.NoError(t, os.Rename(
 		filepath.Join(root, "project.kapi"),
@@ -365,13 +365,13 @@ func TestGetConvergence_MissingProjectFiles(t *testing.T) {
 }
 
 func TestGetConvergence_UnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	_, err := app.GetConvergence("nope")
 	require.Error(t, err)
 }
 
 func TestDecideEstablish_PromotesToReviewed(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newConvergenceProject(t, app)
 
 	// Materialize a fully-translated fr-FR target so its units enter the review
@@ -422,7 +422,7 @@ func TestBringUpToDateWith_ExplicitProvider(t *testing.T) {
 	}
 	t.Setenv("KAPI_AI_PROVIDER", "")
 	t.Setenv("KAPI_AI_MODEL", "")
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newConvergenceProject(t, app)
 	op := app.getOpenProject(tab.ID)
 	op.Project.Defaults.Flow = ""

@@ -13,7 +13,7 @@ import (
 // the verb and through the host layer.
 func TestFaceParity_DesktopReportsCanonicalLocales(t *testing.T) {
 	p := facetest.WritePosix(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.OpenProject(p.Recipe)
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })

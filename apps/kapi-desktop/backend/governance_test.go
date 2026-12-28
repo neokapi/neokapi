@@ -21,7 +21,7 @@ func axisOf(t *testing.T, res *RecipeGovernanceDTO, axis string) RecipeAxisDTO {
 }
 
 func TestRecipeGovernanceRefusesTheStructuralAxes(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.RecipeGovernance(tab.ID)
@@ -38,7 +38,7 @@ func TestRecipeGovernanceRefusesTheStructuralAxes(t *testing.T) {
 }
 
 func TestRecipeGovernanceOffersTheDeclarableAxes(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.RecipeGovernance(tab.ID)
@@ -55,7 +55,7 @@ func TestRecipeGovernanceOffersTheDeclarableAxes(t *testing.T) {
 }
 
 func TestRecipeGovernanceListsTheDeclaredChannels(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.RecipeGovernance(tab.ID)
@@ -65,7 +65,7 @@ func TestRecipeGovernanceListsTheDeclaredChannels(t *testing.T) {
 }
 
 func TestRecipeGovernanceOffersTheProfilesTheStoreHolds(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.RecipeGovernance(tab.ID)
@@ -76,7 +76,7 @@ func TestRecipeGovernanceOffersTheProfilesTheStoreHolds(t *testing.T) {
 }
 
 func TestRecipeGovernanceRejectsAnUnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 
 	_, err := app.RecipeGovernance("nope")
 	assert.Error(t, err)

@@ -76,7 +76,7 @@ func TestKeptConflicts_TheDesktopRebasesOrDiscardsADivergentDocument(t *testing.
 			name = "discard"
 		}
 		t.Run(name, func(t *testing.T) {
-			app := NewApp()
+			app := newTestApp(t)
 			tab, work := kpzTab(t, app)
 			page := readDoc(t, app, tab, doc)
 			require.Len(t, page.Blocks, 2)
@@ -138,7 +138,7 @@ func TestKeptConflicts_TheDesktopRebasesOrDiscardsADivergentDocument(t *testing.
 // rebase, then decide the block left through ApplyWorkspaceDocument.
 func TestWorkspaceDocumentConflicts_ListsAKpzOutsideAnyProject(t *testing.T) {
 	t.Setenv("KAPI_KPZ_CACHE", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	ctx := context.Background()
 	work := filepath.Join(t.TempDir(), "loose.kpz")
 	extractKpz(t, app, work, `{"greeting": "Hello there", "farewell": "Goodbye now"}`+"\n")

@@ -15,7 +15,7 @@ import (
 // project, so a test can assert what actually reached disk.
 func reopenProject(t *testing.T, root string) *project.KapiProject {
 	t.Helper()
-	fresh := NewApp()
+	fresh := newTestApp(t)
 	tab, err := fresh.OpenProject(filepath.Join(root, "kapi.yaml"))
 	require.NoError(t, err)
 	t.Cleanup(func() { fresh.CloseProject(tab.ID) })
@@ -26,7 +26,7 @@ func reopenProject(t *testing.T, root string) *project.KapiProject {
 }
 
 func TestSaveProjectFlow_PersistsToRecipe(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 
 	spec := &flow.StepsSpec{Steps: []flow.FlowStep{
@@ -44,7 +44,7 @@ func TestSaveProjectFlow_PersistsToRecipe(t *testing.T) {
 }
 
 func TestSetDefaultFlow_WritesAndClears(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 	require.NoError(t, app.SaveProjectFlow(tab.ID, "convert",
 		&flow.StepsSpec{Steps: []flow.FlowStep{{Tool: "word-count"}}}))
@@ -60,7 +60,7 @@ func TestSetDefaultFlow_WritesAndClears(t *testing.T) {
 }
 
 func TestRenameProjectFlow_MovesDefaultAndRefusesClash(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 	require.NoError(t, app.SaveProjectFlow(tab.ID, "a",
 		&flow.StepsSpec{Steps: []flow.FlowStep{{Tool: "word-count"}}}))

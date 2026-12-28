@@ -72,7 +72,7 @@ func setupCheckProjectVoiced(t *testing.T, app *App, sourceJSON, voiceYAML strin
 }
 
 func TestRunChecksFindsVoiceVocab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, _ := setupCheckProject(t, app, `{"greeting":"Please utilize the dashboard"}`)
 
 	res, err := app.RunChecks(tabID, ProjectFilter{})
@@ -113,7 +113,7 @@ func TestRunChecksFindsVoiceVocab(t *testing.T) {
 }
 
 func TestRunChecksTargetFindingCarriesTargetLocale(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 	srcDir := filepath.Join(dir, "locales")
 	require.NoError(t, os.MkdirAll(srcDir, 0o755))
@@ -184,7 +184,7 @@ func fixableFinding(t *testing.T, res *CheckRunResult) DesktopFinding {
 }
 
 func TestCheckFixAppliesThroughTheChangeService(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, srcPath := setupCheckProject(t, app, `{"greeting":"Please utilize the dashboard"}`)
 
 	res, err := app.RunChecks(tabID, ProjectFilter{})
@@ -215,7 +215,7 @@ func TestCheckFixAppliesThroughTheChangeService(t *testing.T) {
 // replaces: it names the words by their run range, never by rewriting the
 // block as plain text.
 func TestCheckFixKeepsTheMarkupOfAFormattedBlock(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := setupMarkupBlock(t, app, `<html><body><p>Please <b>utilize</b> it</p></body></html>`, houseVoiceYAML)
 
 	res, err := app.RunChecks(tab.tabID, ProjectFilter{})
@@ -232,7 +232,7 @@ func TestCheckFixKeepsTheMarkupOfAFormattedBlock(t *testing.T) {
 // applying it would delete the link with the words. The finding is still
 // reported, for the person to edit.
 func TestCheckFixIsNotOfferedForWordsThatSpanALink(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	voice := `id: house
 name: House Style
 vocabulary:
@@ -261,7 +261,7 @@ vocabulary:
 // refused with the text it holds now, and the file is left as the other
 // writer left it.
 func TestCheckFixOnAChangedBlockIsStale(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, srcPath := setupCheckProject(t, app, `{"greeting":"Please utilize the dashboard"}`)
 	res, err := app.RunChecks(tabID, ProjectFilter{})
 	require.NoError(t, err)
@@ -434,7 +434,7 @@ func TestRunChecksReportsWhatItCouldNotRead(t *testing.T) {
 		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 			t.Skip("requires POSIX read permissions as an unprivileged user")
 		}
-		app := NewApp()
+		app := newTestApp(t)
 		tabID, src := setupCheckProject(t, app, `{"greeting":"Hello world"}`)
 		require.NoError(t, os.Chmod(src, 0o000))
 		t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
@@ -447,7 +447,7 @@ func TestRunChecksReportsWhatItCouldNotRead(t *testing.T) {
 		assert.True(t, result.Files[0].Findings[0].Fails)
 	})
 	t.Run("target", func(t *testing.T) {
-		app := NewApp()
+		app := newTestApp(t)
 		tabID, src := setupCheckProject(t, app, `{"greeting":"Hello world"}`)
 		require.NoError(t, os.Mkdir(filepath.Join(filepath.Dir(src), "fr.json"), 0o755))
 		result, err := app.RunChecks(tabID, ProjectFilter{Languages: []string{"fr"}})
@@ -490,7 +490,7 @@ func TestRunChecksResolvesAVoiceBoundByName(t *testing.T) {
 	}))
 	readContextAt(t, projPath)
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.OpenProject(projPath)
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })
@@ -507,7 +507,7 @@ func TestRunChecksResolvesAVoiceBoundByName(t *testing.T) {
 // store, so a voice profile the checkout cannot parse changes nothing about
 // the run.
 func TestRunChecksIgnoresAMalformedProfileInTheCheckout(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, src := setupCheckProject(t, app, `{"greeting":"Please utilize the dashboard"}`)
 	require.NoError(t, os.WriteFile(
 		filepath.Join(filepath.Dir(filepath.Dir(src)), "voice.yaml"), []byte(`tone: [`), 0o644))
@@ -520,7 +520,7 @@ func TestRunChecksIgnoresAMalformedProfileInTheCheckout(t *testing.T) {
 }
 
 func TestRunChecksAbsentTargetRemainsPendingWork(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, _ := setupCheckProject(t, app, `{"greeting":"Hello world"}`)
 	result, err := app.RunChecks(tabID, ProjectFilter{Languages: []string{"fr"}})
 	require.NoError(t, err)
@@ -530,7 +530,7 @@ func TestRunChecksAbsentTargetRemainsPendingWork(t *testing.T) {
 // TestRunChecksVerdictRecordsCanaries asserts a clean run passes with the proof
 // that its checker could fail: the voice analyzer caught its canary.
 func TestRunChecksVerdictRecordsCanaries(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, _ := setupCheckProject(t, app, `{"greeting":"Hello world"}`)
 
 	res, err := app.RunChecks(tabID, ProjectFilter{})
@@ -547,7 +547,7 @@ func TestRunChecksVerdictRecordsCanaries(t *testing.T) {
 // verdict.
 func TestRunChecksNeverPassesOverNothing(t *testing.T) {
 	t.Run("content with no blocks", func(t *testing.T) {
-		app := NewApp()
+		app := newTestApp(t)
 		tabID, _ := setupCheckProject(t, app, `{}`)
 		res, err := app.RunChecks(tabID, ProjectFilter{})
 		require.NoError(t, err)
@@ -557,7 +557,7 @@ func TestRunChecksNeverPassesOverNothing(t *testing.T) {
 	})
 
 	t.Run("no voice profile and no languages", func(t *testing.T) {
-		app := NewApp()
+		app := newTestApp(t)
 		tabID, _ := setupCheckProjectVoiced(t, app, `{"greeting":"Hello world"}`, "")
 		res, err := app.RunChecks(tabID, ProjectFilter{})
 		require.NoError(t, err)
@@ -566,7 +566,7 @@ func TestRunChecksNeverPassesOverNothing(t *testing.T) {
 	})
 
 	t.Run("a voice profile with nothing to catch", func(t *testing.T) {
-		app := NewApp()
+		app := newTestApp(t)
 		tabID, _ := setupCheckProjectVoiced(t, app, `{"greeting":"Hello world"}`,
 			"id: house\nname: House Style\n")
 		res, err := app.RunChecks(tabID, ProjectFilter{})
@@ -579,7 +579,7 @@ func TestRunChecksNeverPassesOverNothing(t *testing.T) {
 // A run names the files it found no text in. A project of such files alone did
 // not run, and stays so once the one failing finding, in a title, is fixed.
 func TestRunChecksNamesFilesWithNoContent(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, src := setupCheckProject(t, app, `{}`)
 	res, err := app.RunChecks(tabID, ProjectFilter{})
 	require.NoError(t, err)

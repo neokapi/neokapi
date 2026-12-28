@@ -10,7 +10,6 @@ import (
 
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/venue/schema"
-	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
 	"gopkg.in/yaml.v3"
 )
 
@@ -94,24 +93,12 @@ func TestShareView_AContextBlockKeepsTheRulesOnThisMac(t *testing.T) {
 	assert.Contains(t, view.Error, "Remove the context: block")
 }
 
-// TestShareView_KapiMartCountsTheMapsRules: the Share page's rule count is the
+// shareViewOfKapiMart: the Share page's rule count is the
 // number the Overview shows for the same project.
-func TestShareView_KapiMartCountsTheMapsRules(t *testing.T) {
-	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	t.Setenv("KAPI_DATA_DIR", t.TempDir())
-	app := NewApp()
-	t.Cleanup(func() { app.shutdownEngine() })
-	dir := t.TempDir()
-	require.NoError(t, sample.Scaffold("kapimart", dir))
-	tab, err := app.OpenProject(filepath.Join(dir, project.RecipeFileName))
+func shareViewOfKapiMart(t *testing.T, app *App, tabID string) {
+	summary, err := app.OverviewSummary(tabID)
 	require.NoError(t, err)
-	t.Cleanup(func() { app.CloseProject(tab.ID) })
-	_, err = app.SyncProjectStore(tab.ID)
-	require.NoError(t, err)
-
-	summary, err := app.OverviewSummary(tab.ID)
-	require.NoError(t, err)
-	view, err := app.ShareView(tab.ID)
+	view, err := app.ShareView(tabID)
 	require.NoError(t, err)
 	require.NotNil(t, view.Rules)
 	assert.Positive(t, summary.Rules)

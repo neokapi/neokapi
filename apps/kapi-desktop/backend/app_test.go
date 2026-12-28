@@ -12,7 +12,7 @@ import (
 )
 
 func TestNewApp(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	require.NotNil(t, app)
 	assert.NotNil(t, app.formatReg)
 	assert.NotNil(t, app.toolReg)
@@ -31,7 +31,7 @@ func newTestProject(t *testing.T, app *App, name string) *TabInfo {
 }
 
 func TestNewProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := filepath.Join(t.TempDir(), "TestProject")
 	tab, err := app.NewProject("", "en-US", nil, dir)
 	require.NoError(t, err)
@@ -46,7 +46,7 @@ func TestNewProject(t *testing.T) {
 }
 
 func TestNewProjectDefaultPath(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.NewProject("MyApp", "en", nil, "")
 	require.NoError(t, err)
 	assert.Contains(t, tab.Path, filepath.Join("KapiProjects", "MyApp", "kapi.yaml"))
@@ -54,13 +54,13 @@ func TestNewProjectDefaultPath(t *testing.T) {
 }
 
 func TestNewProjectRequiresNameOrPath(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	_, err := app.NewProject("", "en", nil, "")
 	assert.Error(t, err)
 }
 
 func TestOpenSaveProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 	path := dir + "/test.kapi"
 
@@ -89,7 +89,7 @@ func TestOpenSaveProject(t *testing.T) {
 }
 
 func TestSaveProjectAs(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "SaveAs")
 
 	newPath := filepath.Join(t.TempDir(), "saveas.kapi")
@@ -98,7 +98,7 @@ func TestSaveProjectAs(t *testing.T) {
 }
 
 func TestCloseProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "ToClose")
 	assert.Len(t, app.ListTabs(), 1)
 
@@ -107,7 +107,7 @@ func TestCloseProject(t *testing.T) {
 }
 
 func TestListTabs(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	newTestProject(t, app, "A")
 	newTestProject(t, app, "B")
 	newTestProject(t, app, "C")
@@ -115,7 +115,7 @@ func TestListTabs(t *testing.T) {
 }
 
 func TestFlowOperations(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "Flows")
 
 	assert.Empty(t, app.ListFlows(tab.ID))
@@ -136,7 +136,7 @@ func TestFlowOperations(t *testing.T) {
 }
 
 func TestFlowOperationsBadTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	assert.Nil(t, app.ListFlows("bad"))
 	assert.Nil(t, app.GetFlow("bad", "x"))
 	require.Error(t, app.SaveFlow("bad", "x", &flow.StepsSpec{}))
@@ -144,12 +144,12 @@ func TestFlowOperationsBadTab(t *testing.T) {
 }
 
 func TestListTools(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	assert.NotEmpty(t, app.ListTools())
 }
 
 func TestListToolsExposesTransformerFlags(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	byName := map[string]ToolInfo{}
 	for _, ti := range app.ListTools() {
 		byName[ti.Name] = ti
@@ -164,7 +164,7 @@ func TestListToolsExposesTransformerFlags(t *testing.T) {
 }
 
 func TestFlowOrderedTransformerRoundTrip(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "ST")
 
 	// Transformers are ordinary ordered steps (AD-006): redact leads, the
@@ -182,12 +182,12 @@ func TestFlowOrderedTransformerRoundTrip(t *testing.T) {
 }
 
 func TestListFormats(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	assert.NotEmpty(t, app.ListFormats())
 }
 
 func TestListProjectFormats_NoProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	// No open project — should return all formats.
 	formats := app.ListProjectFormats("nonexistent")
 	assert.NotEmpty(t, formats)
@@ -195,7 +195,7 @@ func TestListProjectFormats_NoProject(t *testing.T) {
 }
 
 func TestListProjectTools_NoProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	// No open project — should return all tools.
 	tools := app.ListProjectTools("nonexistent")
 	assert.NotEmpty(t, tools)
@@ -203,7 +203,7 @@ func TestListProjectTools_NoProject(t *testing.T) {
 }
 
 func TestListFlows_ValidatesTools(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "FlowValidation")
 
 	// Add a flow with a valid tool and an invalid tool.
@@ -240,40 +240,40 @@ func TestListFlows_ValidatesTools(t *testing.T) {
 }
 
 func TestDetectProjectFormat_NoProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	// No open project — should use global detection.
 	fmt := app.DetectProjectFormat("nonexistent", "test.json")
 	assert.Equal(t, "json", fmt)
 }
 
 func TestGetPluginDocsNil(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	// No plugins installed — docs should be nil.
 	result := app.GetPluginDocs()
 	assert.Nil(t, result)
 }
 
 func TestGetFilterDocNil(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	// No plugins installed — individual filter doc should be nil.
 	result := app.GetFilterDoc("okf_json")
 	assert.Nil(t, result)
 }
 
 func TestGetStepDocNil(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	// No plugins installed — individual step doc should be nil.
 	result := app.GetStepDoc("batch-translation")
 	assert.Nil(t, result)
 }
 
 func TestGetVersion(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	assert.NotEmpty(t, app.GetVersion())
 }
 
 func TestSaveProjectSnapshotAcknowledgesOnlyTheWrittenRecipe(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "Original")
 	t.Cleanup(func() { app.CloseProject(tab.ID) })
 	edited := *app.GetProject(tab.ID)

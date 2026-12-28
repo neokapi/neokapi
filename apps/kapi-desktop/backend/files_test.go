@@ -22,7 +22,7 @@ func openTestProjectFile(t *testing.T, app *App, kapiPath string) *TabInfo {
 }
 
 func TestMatchContentBadTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	matches, err := app.MatchContent("bad")
 	require.NoError(t, err)
 	assert.Nil(t, matches)
@@ -45,7 +45,7 @@ func TestMatchContentFindsFiles(t *testing.T) {
 	}
 	require.NoError(t, project.Save(kapiPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	matches, err := app.MatchContent(tab.ID)
@@ -72,7 +72,7 @@ func TestMatchContentRejectsParentTraversal(t *testing.T) {
 	}
 	require.NoError(t, project.Save(kapiPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	matches, err := app.MatchContent(tab.ID)
@@ -92,7 +92,7 @@ func TestMatchContentRejectsAbsolutePaths(t *testing.T) {
 	}
 	require.NoError(t, project.Save(kapiPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	matches, err := app.MatchContent(tab.ID)
@@ -105,13 +105,13 @@ func TestGetBasePathDefault(t *testing.T) {
 	kapiPath := filepath.Join(dir, "test.kapi")
 	require.NoError(t, project.Save(kapiPath, &project.KapiProject{Version: project.CurrentVersion, Name: "Test"}))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 	assert.Equal(t, dir, app.GetBasePath(tab.ID))
 }
 
 func TestValidateContentPath(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	assert.NoError(t, app.ValidateContentPath("locales/*.json"))
 	assert.NoError(t, app.ValidateContentPath("src/i18n/en.json"))
 	require.Error(t, app.ValidateContentPath("../secret"))
@@ -129,7 +129,7 @@ func TestIsEmptyProject(t *testing.T) {
 	kapiPath := filepath.Join(dir, "kapi.yaml")
 	require.NoError(t, project.Save(kapiPath, &project.KapiProject{Version: project.CurrentVersion}))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	assert.True(t, app.IsEmptyProject(tab.ID), "project with only kapi.yaml should be empty")
@@ -148,7 +148,7 @@ func TestListProjectFiles(t *testing.T) {
 	kapiPath := filepath.Join(dir, "kapi.yaml")
 	require.NoError(t, project.Save(kapiPath, &project.KapiProject{Version: project.CurrentVersion}))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	files, err := app.ListProjectFiles(tab.ID)
@@ -175,7 +175,7 @@ func TestKapiIgnoreExcludesFiles(t *testing.T) {
 	kapiPath := filepath.Join(dir, "kapi.yaml")
 	require.NoError(t, project.Save(kapiPath, &project.KapiProject{Version: project.CurrentVersion}))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	files, err := app.ListProjectFiles(tab.ID)
@@ -201,7 +201,7 @@ func TestMatchContentRespectsKapiIgnore(t *testing.T) {
 	}
 	require.NoError(t, project.Save(kapiPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	matches, err := app.MatchContent(tab.ID)
@@ -213,7 +213,7 @@ func TestMatchContentRespectsKapiIgnore(t *testing.T) {
 }
 
 func TestApplyTemplateInputOutput(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 	kapiPath := filepath.Join(dir, "kapi.yaml")
 	require.NoError(t, project.Save(kapiPath, &project.KapiProject{Version: project.CurrentVersion}))
@@ -236,7 +236,7 @@ func TestApplyTemplateInputOutput(t *testing.T) {
 }
 
 func TestApplyTemplateEmpty(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 	kapiPath := filepath.Join(dir, "kapi.yaml")
 	require.NoError(t, project.Save(kapiPath, &project.KapiProject{Version: project.CurrentVersion}))
@@ -250,7 +250,7 @@ func TestApplyTemplateEmpty(t *testing.T) {
 }
 
 func TestCopyFileToProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 	kapiPath := filepath.Join(dir, "kapi.yaml")
 	require.NoError(t, project.Save(kapiPath, &project.KapiProject{Version: project.CurrentVersion}))
@@ -273,7 +273,7 @@ func TestCopyFileToProject(t *testing.T) {
 }
 
 func TestDetectFormatByExtension(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tests := []struct {
 		path   string
 		expect string
@@ -296,7 +296,7 @@ func TestDetectFormatByExtension(t *testing.T) {
 }
 
 func TestListProjectFilesMarksTheSampleContextFiles(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 	require.NoError(t, sample.Scaffold("kapimart", dir))
 	tab, err := app.OpenProject(filepath.Join(dir, "kapi.yaml"))

@@ -16,13 +16,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// newTestApp returns an app that shuts down at the end of the test. An app that
+// stays open keeps the stores of its projects, with two goroutines for each
+// database, until the last test of the package has run.
 func newTestApp(t *testing.T) *App {
 	t.Helper()
 	app := NewApp()
-	t.Cleanup(func() {
-		app.memoryHandles.CloseAll()
-		app.tbHandles.CloseAll()
-	})
+	t.Cleanup(func() { assert.NoError(t, app.ServiceShutdown()) })
 	return app
 }
 

@@ -16,7 +16,7 @@ func TestOpenProjectReportsTheRecipeParseError(t *testing.T) {
 	recipe := filepath.Join(dir, "kapi.yaml")
 	require.NoError(t, os.WriteFile(recipe, []byte("version: v1\nname: dup\ndefaults:\n  target_languages: [fr]\n  target_languages: [de]\n"), 0o644))
 
-	_, err := NewApp().OpenProject(recipe)
+	_, err := newTestApp(t).OpenProject(recipe)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "line 5")
 	assert.Contains(t, err.Error(), "already defined")

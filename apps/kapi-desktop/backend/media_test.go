@@ -12,7 +12,7 @@ import (
 )
 
 func TestMediaDataURL(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 
 	dir := t.TempDir()
 	png := filepath.Join(dir, "shot.png")
@@ -31,7 +31,7 @@ func TestMediaDataURL(t *testing.T) {
 }
 
 func TestMediaDataURL_Errors(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	_, err := app.MediaDataURL("")
 	require.Error(t, err)
 	_, err = app.MediaDataURL(filepath.Join(t.TempDir(), "missing.png"))
@@ -57,7 +57,7 @@ func TestMediaMimeType(t *testing.T) {
 // engine provider; the real install branch hits the registry and is covered by
 // the pluginhost install tests.
 func TestEnsureMediaEngine_Noop(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	require.NotPanics(t, func() { app.ensureMediaEngine("json", nil) })         // no engine provider
 	require.NotPanics(t, func() { app.ensureMediaEngine("not-a-format", nil) }) // unknown
 }
@@ -73,7 +73,7 @@ func TestEnsureMediaEngine_FetchesOnlyWhatTheReadNeeds(t *testing.T) {
 
 	t.Setenv("KAPI_PLUGINS_DIR_ONLY", "1")
 	t.Setenv("KAPI_PLUGINS_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	var events []string
 	InjectEventSink(app, func(name string, _ any) { events = append(events, name) })
 	app.ensureMediaEngine("image", map[string]any{"ocr": false})
@@ -100,7 +100,7 @@ func TestRemoveLegacyPlugin(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(legacy, "vision", "kapi-vision"), []byte("x"), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(legacy, "asr"), 0o755))
 
-	app := NewApp()
+	app := newTestApp(t)
 	app.pluginDir = t.TempDir()
 	app.removeLegacyPlugin("vision")
 	assert.NoDirExists(t, filepath.Join(legacy, "vision"))

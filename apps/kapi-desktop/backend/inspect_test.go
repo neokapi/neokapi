@@ -103,7 +103,7 @@ func findBlock(t *testing.T, tree *editor.ContentTree) *editor.ContentNode {
 }
 
 func TestInspectFileReturnsContentTree(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, src := setupInspectProject(t, app,
 		`{"greeting":"Please utilize the dashboard"}`, "")
 
@@ -123,7 +123,7 @@ func TestInspectFileReturnsContentTree(t *testing.T) {
 }
 
 func TestInspectFileAnnotatedPopulatesOverlays(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, src := setupInspectProject(t, app,
 		`{"greeting":"Please utilize the the dashboard"}`, "")
 
@@ -221,7 +221,7 @@ const kbfShapeFixture = `{
 // they report must still land on the offending text after the projection back
 // into RunsText coordinates — the coordinate space the tree's ranges live in.
 func TestInspectFileAnnotatedShapeOverlaysAreRunAware(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, src := setupInspectProject(t, app, `{"greeting":"Hello world"}`, "")
 
 	kbfPath := filepath.Join(filepath.Dir(src), "App.kbf.json")
@@ -270,7 +270,7 @@ func TestInspectFileAnnotatedShapeOverlaysAreRunAware(t *testing.T) {
 }
 
 func TestInspectFileIncludesProjectTargets(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, src := setupInspectProject(t, app,
 		`{"greeting":"Hello world"}`, `{"greeting":"Bonjour le monde"}`)
 
@@ -287,7 +287,7 @@ func TestInspectFileIncludesProjectTargets(t *testing.T) {
 }
 
 func TestInspectFileUnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	_, err := app.InspectFile("nope", "/tmp/whatever.json")
 	require.Error(t, err)
 }
@@ -322,7 +322,7 @@ func TestInspectTargetFileUsesTargetLocale(t *testing.T) {
 	projPath := filepath.Join(dir, "proj.kapi")
 	require.NoError(t, project.Save(projPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.OpenProject(projPath)
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })

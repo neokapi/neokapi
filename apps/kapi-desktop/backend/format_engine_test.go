@@ -38,7 +38,7 @@ func formatsByName(app *App) map[string]FormatInfo {
 // The listing names each format's engine and priority, and the extensions
 // another engine also claims.
 func TestListFormats_EngineAndSharedExtensions(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	before := formatsByName(app)
 	require.Contains(t, before, "json")
 	assert.Equal(t, registry.EngineNative, before["json"].Engine)
@@ -59,7 +59,7 @@ func TestListFormats_EngineAndSharedExtensions(t *testing.T) {
 // Detection outside a project is native first, and prefers the engine the
 // config's formats.engine names, as the CLI does.
 func TestDetectFormat_ConfigEngineDefault(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	registerPluginJSON(t, app)
 	assert.Equal(t, "json", app.DetectFormat("file.json"))
 	assert.Equal(t, "json", app.DetectProjectFormat("none", "file.json"))
@@ -67,7 +67,7 @@ func TestDetectFormat_ConfigEngineDefault(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "kapi.yaml"), []byte("formats:\n  engine: okapi-bridge\n"), 0o644))
 	t.Setenv("KAPI_CONFIG_DIR", dir)
-	app = NewApp()
+	app = newTestApp(t)
 	registerPluginJSON(t, app)
 	assert.Equal(t, "okf_json", app.DetectFormat("file.json"))
 	assert.Equal(t, "markdown", app.DetectFormat("notes.md"), "an extension the plugin does not claim stays native")
@@ -77,7 +77,7 @@ func TestDetectFormat_ConfigEngineDefault(t *testing.T) {
 // when defaults.engine prefers it or a per-format pin names it, and never
 // when the recipe does not declare it.
 func TestDetectProjectFormat_FollowsTheRecipe(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	registerPluginJSON(t, app)
 	tab := newTestProject(t, app, "Engines")
 	proj := app.GetProject(tab.ID)

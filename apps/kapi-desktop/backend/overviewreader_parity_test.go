@@ -125,7 +125,7 @@ type OverviewParityBlock struct {
 func TestOverviewReaderParity(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("KAPI_DATA_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	t.Cleanup(func() { app.shutdownEngine() })
 	dir := t.TempDir()
 	require.NoError(t, os.CopyFS(dir, os.DirFS(filepath.Join("..", "..", "..", "samples", "audience-context"))))

@@ -17,13 +17,13 @@ import (
 // The warning names the profile where the run resolved it, which is the
 // project's store.
 func TestRunChecksReportsProfileWarningsWithoutChangingTheVerdict(t *testing.T) {
-	clean := NewApp()
+	clean := newTestApp(t)
 	cleanTab, _ := setupCheckProjectVoiced(t, clean, `{"greeting":"Hello world"}`, houseVoiceYAML)
 	cleanRes, err := clean.RunChecks(cleanTab, ProjectFilter{})
 	require.NoError(t, err)
 	require.Empty(t, cleanRes.Warnings)
 
-	warnedApp := NewApp()
+	warnedApp := newTestApp(t)
 	warnedTab, _ := setupCheckProjectVoiced(t, warnedApp, `{"greeting":"Hello world"}`,
 		houseVoiceYAML+"tone:\n  formality: sardonic\n")
 	warned, err := warnedApp.RunChecks(warnedTab, ProjectFilter{})

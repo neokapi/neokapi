@@ -28,7 +28,7 @@ func TestReview_RowsAfterTheSourceGainedOrLostAText(t *testing.T) {
 	for name, now := range map[string]string{"gained": gained, "lost": lost} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
-			app := NewApp()
+			app := newTestApp(t)
 			tab, root := changeProject(t, app, map[string]string{"harbor.md": before}, []string{"harbor.md"}, "{lang}/harbor.md")
 			svc := bindingService{app, tab}
 
@@ -112,7 +112,7 @@ func TestReview_ARowHoldsForItsWholeTexts(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
-			app := NewApp()
+			app := newTestApp(t)
 			tab, root := changeProject(t, app, map[string]string{
 				"plan.md": long + "No fee.\n", "fr/plan.md": langue + "Sans frais.\n",
 			}, []string{"plan.md"}, "{lang}/plan.md")

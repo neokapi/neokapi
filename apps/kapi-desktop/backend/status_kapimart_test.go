@@ -21,7 +21,7 @@ func TestKapimartExtract_NoCollisionAcrossCollections(t *testing.T) {
 	dst := t.TempDir()
 	require.NoError(t, os.CopyFS(dst, os.DirFS(src)))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.OpenProject(filepath.Join(dst, "kapi.yaml"))
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })

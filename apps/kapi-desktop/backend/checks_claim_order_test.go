@@ -50,7 +50,7 @@ vocabulary:
 			}))
 			readContextAt(t, recipe)
 
-			app := NewApp()
+			app := newTestApp(t)
 			tab, err := app.OpenProject(recipe)
 			require.NoError(t, err)
 			t.Cleanup(func() { app.CloseProject(tab.ID) })

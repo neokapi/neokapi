@@ -83,7 +83,7 @@ command: ksed -i 's/our seamless integration/our unified integration/' index.htm
 }
 
 func TestRunChecks_ReadsTheFormatAndConfigTheRecipeDeclares(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, _, _ := setupRecipeFormatProject(t, app)
 
 	res, err := app.RunChecks(tabID, ProjectFilter{})
@@ -104,7 +104,7 @@ func TestRunChecks_ReadsTheFormatAndConfigTheRecipeDeclares(t *testing.T) {
 // suggests: read as markdown, the mdx import line is a paragraph, and writing
 // that back corrupts the page.
 func TestApply_WritesThroughTheDeclaredFormat(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, mdPath, _ := setupRecipeFormatProject(t, app)
 
 	before, err := os.ReadFile(mdPath)

@@ -12,7 +12,6 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/convergence"
-	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
@@ -21,7 +20,7 @@ import (
 )
 
 func TestOpenProjectAutoOpensMemory(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 
 	// Scaffold a sample project into a temp directory.
@@ -55,20 +54,13 @@ func TestOpenProjectAutoOpensMemory(t *testing.T) {
 	assert.Greater(t, tbCount, 0)
 }
 
-// TestOpenSample_LeavesTheReviewListAsShipped opens the sample and lets the app
-// fill what its content memory has. No translated file changes, so Review lists
+// kapiMartStaysAsShipped reads the files and the review list of the opened
+// sample, and returns the comparison for the time after the store sync, which
+// fills what the content memory has. No translated file changes, so Review lists
 // the translations the sample ships, and no English text as a translation.
-func TestOpenSample_LeavesTheReviewListAsShipped(t *testing.T) {
-	// The drafts go to the workspace, which the other tests of the sample read.
-	devenvtest.DataRoot(t)
-	app := NewApp()
-	dir := t.TempDir()
-	require.NoError(t, sample.Scaffold("kapimart", dir))
-	tab, err := app.OpenProject(filepath.Join(dir, "kapi.yaml"))
-	require.NoError(t, err)
-	t.Cleanup(func() { app.CloseProject(tab.ID) })
-
-	files := func() map[string]string {
+func kapiMartStaysAsShipped(t *testing.T, app *App, dir, tabID string) (afterSync func(*testing.T, *StoreSyncResult)) {
+	t.Helper()
+	files := func(t *testing.T) map[string]string {
 		out := map[string]string{}
 		require.NoError(t, filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
@@ -80,8 +72,8 @@ func TestOpenSample_LeavesTheReviewListAsShipped(t *testing.T) {
 		}))
 		return out
 	}
-	waiting := func() map[string]convergence.ReviewQueueItem {
-		queue, err := app.ReviewQueue(tab.ID, ProjectFilter{})
+	waiting := func(t *testing.T) map[string]convergence.ReviewQueueItem {
+		queue, err := app.ReviewQueue(tabID, ProjectFilter{})
 		require.NoError(t, err)
 		out := map[string]convergence.ReviewQueueItem{}
 		for _, item := range queue.Pending {
@@ -89,42 +81,42 @@ func TestOpenSample_LeavesTheReviewListAsShipped(t *testing.T) {
 		}
 		return out
 	}
-	shippedFiles, shipped := files(), waiting()
+	shippedFiles, shipped := files(t), waiting(t)
 	require.NotEmpty(t, shipped)
 
-	synced, err := app.SyncProjectStore(tab.ID)
-	require.NoError(t, err)
-	require.Positive(t, synced.Recycled, "the content memory fills something, or this test shows nothing")
+	return func(t *testing.T, synced *StoreSyncResult) {
+		require.Positive(t, synced.Recycled, "the content memory fills something, or this test shows nothing")
 
-	var written []string
-	for path, body := range files() {
-		if shippedFiles[path] != body {
-			written = append(written, path)
+		var written []string
+		for path, body := range files(t) {
+			if shippedFiles[path] != body {
+				written = append(written, path)
+			}
 		}
+		assert.Empty(t, written, "opening the sample writes none of its files")
+		after := waiting(t)
+		for at := range shipped {
+			assert.Contains(t, after, at)
+		}
+		var english, intoShipped int
+		for at, item := range after {
+			if _, ok := shipped[at]; ok {
+				continue
+			}
+			if item.Source == item.Target {
+				english++
+			}
+			if _, ok := shippedFiles[filepath.Join(dir, filepath.FromSlash(item.File))]; ok {
+				intoShipped++
+			}
+		}
+		assert.Zero(t, english, "English texts that wait for review as translations")
+		assert.Zero(t, intoShipped, "drafts added to files the sample ships")
 	}
-	assert.Empty(t, written, "opening the sample writes none of its files")
-	after := waiting()
-	for at := range shipped {
-		assert.Contains(t, after, at)
-	}
-	var english, intoShipped int
-	for at, item := range after {
-		if _, ok := shipped[at]; ok {
-			continue
-		}
-		if item.Source == item.Target {
-			english++
-		}
-		if _, ok := shippedFiles[filepath.Join(dir, filepath.FromSlash(item.File))]; ok {
-			intoShipped++
-		}
-	}
-	assert.Zero(t, english, "English texts that wait for review as translations")
-	assert.Zero(t, intoShipped, "drafts added to files the sample ships")
 }
 
 func TestGetProjectHandles(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 	require.NoError(t, sample.Scaffold("kapimart", dir))
 
@@ -148,7 +140,7 @@ func TestGetProjectHandles(t *testing.T) {
 }
 
 func TestGetProjectHandlesUnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	h := app.GetProjectHandles("nope")
 	assert.Equal(t, "nope", h.TabID)
 	assert.Empty(t, h.MemoryHandle)
@@ -175,7 +167,7 @@ func TestProjectHandlesJSONFieldNames(t *testing.T) {
 }
 
 func TestOpenProjectNoAutoOpenWithoutDotKapi(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newTestProject(t, app, "plain")
 
 	app.mu.RLock()
@@ -187,7 +179,7 @@ func TestOpenProjectNoAutoOpenWithoutDotKapi(t *testing.T) {
 }
 
 func TestCloseProjectClosesHandles(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 	require.NoError(t, sample.Scaffold("kapimart", dir))
 
@@ -209,7 +201,7 @@ func TestCloseProjectClosesHandles(t *testing.T) {
 }
 
 func TestCreateSampleProjectIdempotent(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 
 	// Scaffold manually first to simulate existing project.
@@ -226,7 +218,7 @@ func TestCreateSampleProjectIdempotent(t *testing.T) {
 }
 
 func TestCreateSampleProjectInvalidName(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	_, err := app.CreateSampleProject("nonexistent")
 	assert.Error(t, err)
 }
@@ -259,7 +251,7 @@ func TestCreateSampleProjectRecoversStaleRecipe(t *testing.T) {
 	_, err := project.Load(kapiPath)
 	require.Error(t, err, "precondition: stale recipe should fail to parse")
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.CreateSampleProject("kapimart")
 	require.NoError(t, err, "CreateSampleProject should recover a stale sample recipe")
 	t.Cleanup(func() { app.CloseProject(tab.ID) })
@@ -293,7 +285,7 @@ func TestSampleUpgradeFlow(t *testing.T) {
 	t.Setenv("KAPI_HOME_DIR", home)
 	dir := filepath.Join(home, "KapiProjects", sample.DisplayName["kapimart"])
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.CreateSampleProject("kapimart")
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })
@@ -336,7 +328,7 @@ func TestResetSampleProject_TabStaysUsable(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("KAPI_HOME_DIR", home)
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.CreateSampleProject("kapimart")
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })
@@ -370,7 +362,7 @@ func TestCreateSampleProject_TheOsloCampaignSitsInOslo(t *testing.T) {
 	t.Setenv("KAPI_HOME_DIR", t.TempDir())
 	t.Setenv(host.EnvDataDir, t.TempDir())
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	t.Cleanup(app.shutdownEngine)
 
 	tab, err := app.CreateSampleProject("kapimart")
@@ -444,7 +436,7 @@ func TestCreateSampleProject_ArrivesWithAnAssistantSession(t *testing.T) {
 	t.Setenv("KAPI_HOME_DIR", t.TempDir())
 	t.Setenv(host.EnvDataDir, t.TempDir())
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	t.Cleanup(app.shutdownEngine)
 
 	tab, err := app.CreateSampleProject("kapimart")
@@ -503,7 +495,7 @@ func TestOpenProject_RefreshesAStaleSampleThatNoLongerLoads(t *testing.T) {
 		old := sample.CurrentRevision("kapimart") - 1
 		require.NoError(t, sample.SetManifestRevision(dir, old))
 
-		app := NewApp()
+		app := newTestApp(t)
 		tab, err := app.OpenProject(kapiPath)
 		require.NoError(t, err)
 		t.Cleanup(func() { app.CloseProject(tab.ID) })
@@ -522,7 +514,7 @@ func TestOpenProject_RefreshesAStaleSampleThatNoLongerLoads(t *testing.T) {
 		kapiPath := filepath.Join(dir, "kapi.yaml")
 		breakRecipe(t, kapiPath)
 
-		_, err := NewApp().OpenProject(kapiPath)
+		_, err := newTestApp(t).OpenProject(kapiPath)
 		require.ErrorContains(t, err, `an axis takes no key "groups"`)
 		raw, _ := os.ReadFile(kapiPath)
 		assert.Contains(t, string(raw), "groups:", "a recipe a person edited is left as it is")
@@ -532,7 +524,7 @@ func TestOpenProject_RefreshesAStaleSampleThatNoLongerLoads(t *testing.T) {
 		kapiPath := filepath.Join(t.TempDir(), "kapi.yaml")
 		require.NoError(t, os.WriteFile(kapiPath, []byte("version: v1\nname: x\naxes:\n  market:\n    kind: geo\n    groups: {nordics: [no]}\n"), 0o644))
 
-		_, err := NewApp().OpenProject(kapiPath)
+		_, err := newTestApp(t).OpenProject(kapiPath)
 		require.ErrorContains(t, err, `an axis takes no key "groups"`)
 	})
 }

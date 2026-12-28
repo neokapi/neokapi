@@ -22,7 +22,7 @@ func pointOf(t *testing.T, res *ProjectVoiceResult, label string) VoicePointDTO 
 }
 
 func TestProjectVoiceListsEveryDeclaredPoint(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -38,7 +38,7 @@ func TestProjectVoiceListsEveryDeclaredPoint(t *testing.T) {
 }
 
 func TestProjectVoiceResolvesTheProfileAtItsPoint(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -64,7 +64,7 @@ func TestProjectVoiceResolvesTheProfileAtItsPoint(t *testing.T) {
 }
 
 func TestProjectVoiceCarriesTheWholeProfile(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -91,7 +91,7 @@ func TestProjectVoiceCarriesTheWholeProfile(t *testing.T) {
 }
 
 func TestProjectVoiceNamesTheBindingAndItsSource(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -108,7 +108,7 @@ func TestProjectVoiceNamesTheBindingAndItsSource(t *testing.T) {
 }
 
 func TestProjectVoiceReportsAClosedWindowAndWhatGovernsInstead(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -138,7 +138,7 @@ func TestProjectVoiceReportsAClosedWindowAndWhatGovernsInstead(t *testing.T) {
 }
 
 func TestProjectVoiceCarriesTheDeclaredCoordinates(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectVoice(tab.ID)
@@ -156,7 +156,7 @@ func TestProjectVoiceCarriesTheDeclaredCoordinates(t *testing.T) {
 }
 
 func TestProjectVoiceRejectsAnUnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 
 	_, err := app.ProjectVoice("nope")
 	assert.Error(t, err)

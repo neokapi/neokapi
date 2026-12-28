@@ -24,7 +24,7 @@ func openKapimart(t *testing.T) (*App, string, string) {
 	t.Helper()
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("KAPI_DATA_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	t.Cleanup(func() { app.shutdownEngine() })
 	dir := t.TempDir()
 	require.NoError(t, sample.Scaffold("kapimart", dir))
@@ -144,7 +144,7 @@ const pictureBody = `<w:p><w:r><w:t xml:space="preserve">See </w:t></w:r><w:r><w
 func TestDocumentPicture(t *testing.T) {
 	var pier bytes.Buffer
 	require.NoError(t, png.Encode(&pier, image.NewGray(image.Rect(0, 0, 4, 2))))
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := changeProject(t, app, map[string]string{"guide.docx": wordFile(t, pictureBody,
 		[2]string{"word/_rels/document.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/pier.png"/></Relationships>`},
 		[2]string{"word/media/pier.png", pier.String()},

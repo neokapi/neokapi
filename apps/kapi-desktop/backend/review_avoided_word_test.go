@@ -46,7 +46,7 @@ func TestReview_TheTermsOfATranslation(t *testing.T) {
 	}))
 	readProjectContext(t, root)
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.OpenProject(recipe)
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })
