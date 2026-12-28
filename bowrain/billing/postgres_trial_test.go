@@ -270,8 +270,17 @@ func TestStartTrial_OfAPlanThatIsGone(t *testing.T) {
 	assert.Equal(t, DefaultTrialPlan, sub.Plan)
 }
 
-// An account has one trial. Its next workspace starts on Free, also when it is
-// created at the same moment as the first one.
+// credits returns the balance of a workspace, which must have one.
+func credits(t *testing.T, store *PgBillingStore, workspaceID string) int64 {
+	t.Helper()
+	left, err := store.CheckCredits(t.Context(), workspaceID)
+	require.NoError(t, err, "without a balance, the AI work of %s would have no limit", workspaceID)
+	return left
+}
+
+// An account has one trial, with the one-time credits. Its next workspace starts
+// on Free without credits, also when it is created at the same moment as the first
+// one.
 func TestStartTrial_OnceForAnAccount(t *testing.T) {
 	store := newTrialTestStore(t)
 	ctx := t.Context()
@@ -291,13 +300,44 @@ func TestStartTrial_OnceForAnAccount(t *testing.T) {
 		if ok {
 			trials++
 			require.NoError(t, err)
+			assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, fmt.Sprintf("ws-%d", i)))
 			continue
 		}
 		require.ErrorIs(t, err, sql.ErrNoRows, "a workspace without a trial has no subscription")
+		assert.Zero(t, credits(t, store, fmt.Sprintf("ws-%d", i)))
 	}
 	assert.Equal(t, 1, trials)
 	assert.False(t, StartTrial(ctx, store, "kari", "later", NewTrial("", 0), nil))
+	assert.Zero(t, credits(t, store, "later"))
 	assert.True(t, StartTrial(ctx, store, "ola", "olas", NewTrial("", 0), nil), "another account has its own trial")
+	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "olas"))
+
+	events, err := store.ListBillingEvents(ctx, 10, 0, "trial_credits_granted")
+	require.NoError(t, err)
+	assert.Len(t, events, 2, "one for each account")
+	from, to := ledgerWindow()
+	entries, err := store.GetLedger(ctx, "later", from, to)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "no credits, so no entry")
+}
+
+// The trial and its credits are written together. When the credits cannot be
+// written, the account keeps both for the next attempt.
+func TestStartTrial_WithItsCreditsOrNotAtAll(t *testing.T) {
+	store := newTrialTestStore(t)
+	ctx := t.Context()
+	_, err := store.db.ExecContext(ctx, `ALTER TABLE credit_ledger RENAME TO credit_ledger_hidden`)
+	require.NoError(t, err)
+
+	require.False(t, StartTrial(ctx, store, "kari", "ws-1", NewTrial("", 0), nil))
+
+	_, err = store.db.ExecContext(ctx, `ALTER TABLE credit_ledger_hidden RENAME TO credit_ledger`)
+	require.NoError(t, err)
+	has, err := store.HasTrialCredits(ctx, "ws-1")
+	require.NoError(t, err)
+	assert.False(t, has)
+	require.True(t, StartTrial(ctx, store, "kari", "ws-1", NewTrial("", 0), nil))
+	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "ws-1"))
 }
 
 // A workspace with a subscription keeps it, and the account keeps its trial.
@@ -314,7 +354,45 @@ func TestStartTrial_KeepsASubscription(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "active", sub.Status)
 	assert.Equal(t, 3, sub.SeatCount)
+	assert.Zero(t, credits(t, store, "paid"))
 	assert.True(t, StartTrial(ctx, store, "kari", "new", NewTrial("", 0), nil))
+	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "new"))
+}
+
+// With the release that gives the credits to the account, a workspace keeps what it
+// has. One without an entry gets the credits that its next request gave it before.
+// Its owner counts as an account that had them.
+func TestMigration_CreditsOncePerAccount(t *testing.T) {
+	store := newTrialTestStore(t)
+	db, ctx := store.db, t.Context()
+	seedWorkspace(t, store, "spent", "free")
+	seedWorkspace(t, store, "before-the-credits", "free")
+	_, err := store.GrantTrialCredits(ctx, "spent", 200_000)
+	require.NoError(t, err)
+	require.NoError(t, store.DeductCredits(ctx, "spent", 150_000, "ai_translation", "job:0"))
+	_, err = db.ExecContext(ctx, `
+		CREATE TABLE users (id TEXT PRIMARY KEY, onboarded_at TIMESTAMPTZ);
+		CREATE TABLE workspace_members (workspace_id TEXT, user_id TEXT, role TEXT);
+		INSERT INTO users VALUES ('kari', NULL), ('ola', NULL);
+		INSERT INTO workspace_members VALUES ('before-the-credits', 'kari', 'owner'), ('spent', 'ola', 'member');
+		DELETE FROM billing_schema_migrations WHERE version >= 13`)
+	require.NoError(t, err)
+
+	store, err = NewPgBillingStore(db)
+	require.NoError(t, err)
+
+	assert.Equal(t, int64(50_000), credits(t, store, "spent"))
+	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "before-the-credits"))
+	from, to := ledgerWindow()
+	entries, err := store.GetLedger(ctx, "before-the-credits", from, to)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "trial_grant", entries[0].Operation)
+	assert.Equal(t, int64(FreeTrialGrantCredits), entries[0].BalanceAfter)
+
+	assert.False(t, StartTrial(ctx, store, "kari", "second", NewTrial("", 0), nil))
+	assert.Zero(t, credits(t, store, "second"))
+	assert.True(t, StartTrial(ctx, store, "ola", "first", NewTrial("", 0), nil), "who only is a member has created none")
 }
 
 // An account that has a workspace, or had one from its sign-up, gets no trial with

@@ -51,7 +51,7 @@ export const AnalyticsEvents = {
    * Fired before any run is started.
    *
    * The bucketed magnitudes (see `analytics-buckets.ts`) are what size the
-   * one-time new-workspace credit grant; this dialog-only sample is biased
+   * one-time credit grant of an account; this dialog-only sample is biased
    * toward the web app, so the server fires `convergence_estimate_computed`
    * for every pre-flight it computes, `kapi up` included.
    */

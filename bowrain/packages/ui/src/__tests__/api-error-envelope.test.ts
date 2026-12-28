@@ -120,7 +120,7 @@ describe("parseAppError(ApiError) — the central code → copy map", () => {
   it("credits_exhausted and insufficient_credits share the credits copy", () => {
     for (const code of ["credits_exhausted", "insufficient_credits"]) {
       const parsed = parseAppError(apiErrorFromResponse(429, JSON.stringify({ error: code })));
-      expect(parsed.title).toBe("This workspace has used its AI credits");
+      expect(parsed.title).toBe("This workspace has no AI credits left");
       expect(parsed.hint).toBe("The owner can get more on the Billing page.");
     }
   });

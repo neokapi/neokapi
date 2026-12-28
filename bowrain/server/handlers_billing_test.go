@@ -64,7 +64,7 @@ func (m *mockBillingStore) UpsertSubscription(_ context.Context, sub *billing.Su
 	m.upsertedSub = sub
 	return nil
 }
-func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.Subscription) (bool, error) {
+func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.Subscription, _ int64) (bool, error) {
 	m.upsertedSub = sub
 	return true, nil
 }
@@ -122,6 +122,9 @@ func (m *mockBillingStore) GrantSeatCredits(context.Context, string, int64, stri
 func (m *mockBillingStore) GrantPurchasedCredits(_ context.Context, _ string, amount int64, _ string) (bool, error) {
 	m.grantedAmount = amount
 	m.grantedSource = billing.SourcePurchased
+	return true, nil
+}
+func (m *mockBillingStore) HasTrialCredits(context.Context, string) (bool, error) {
 	return true, nil
 }
 func (m *mockBillingStore) GrantTrialCredits(_ context.Context, _ string, amount int64) (bool, error) {
@@ -210,28 +213,31 @@ func newBillingTestServer(store billing.BillingStore) *Server {
 }
 
 // MonthlyAllocationMiddleware routes each workspace to the right credit
-// machinery: paid plans get the month's plan allocation; Free and
-// still-trialing workspaces get the one-time trial-grant backfill instead
-// (bounding per-signup exposure to the grant).
+// machinery: paid plans get the month's plan allocation; for Free and a trial it
+// checks the one-time credits instead, which are the credits of the account.
 func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
+	var checked []string
 	run := func(store *mockBillingStore, plan string) {
+		checked = nil
 		e := echo.New()
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.Set("workspace_id", "ws-1")
 		c.Set("workspace_plan", plan)
-		handler := MonthlyAllocationMiddleware(store)(func(c *echo.Context) error {
+		handler := MonthlyAllocationMiddleware(store, func(_ context.Context, wsID string) {
+			checked = append(checked, wsID)
+		})(func(c *echo.Context) error {
 			return c.String(http.StatusOK, "ok")
 		})
 		require.NoError(t, handler(c))
 	}
 
-	t.Run("free plan ensures the trial grant, never a plan allocation", func(t *testing.T) {
+	t.Run("free plan checks the one-time credits, never a plan allocation", func(t *testing.T) {
 		store := &mockBillingStore{}
 		run(store, "free")
-		assert.Equal(t, billing.SourceTrial, store.grantedSource)
-		assert.Equal(t, int64(billing.FreeTrialGrantCredits), store.grantedAmount)
+		assert.Equal(t, []string{"ws-1"}, checked)
+		assert.Empty(t, store.grantedSource)
 	})
 
 	t.Run("active paid plan gets the monthly plan allocation", func(t *testing.T) {
@@ -242,15 +248,16 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		run(store, "team")
 		assert.Equal(t, billing.SourcePlan, store.grantedSource)
 		assert.Equal(t, int64(billing.TeamCreditsPerEditor), store.grantedAmount)
+		assert.Empty(t, checked)
 	})
 
-	t.Run("trialing paid plan gets the trial grant, not the paid allowance", func(t *testing.T) {
+	t.Run("trialing paid plan has the one-time credits, not the paid allowance", func(t *testing.T) {
 		store := &mockBillingStore{
 			sub: &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: "trialing"},
 		}
 		run(store, "team")
-		assert.Equal(t, billing.SourceTrial, store.grantedSource,
-			"a trialing subscription must not mint the paid monthly allocation")
+		assert.Equal(t, []string{"ws-1"}, checked)
+		assert.Empty(t, store.grantedSource, "a trialing subscription must not mint the paid monthly allocation")
 	})
 
 	t.Run("existing allocation grants nothing", func(t *testing.T) {
@@ -265,6 +272,7 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		}
 		run(store, "team")
 		assert.Empty(t, store.grantedSource, "an existing month allocation must not re-grant")
+		assert.Empty(t, checked)
 	})
 }
 

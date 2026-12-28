@@ -642,11 +642,11 @@ const codeWorkspaceLookupFailed = "workspace_lookup_failed"
 // It reads the plan from context (set by WorkspaceAccessMiddleware) and, for
 // PAID plans, ensures the current month's plan allocation (once per month; a
 // still-trialing subscription is skipped inside EnsureMonthlyAllocation). For
-// plans with no recurring allowance (Free) it instead ensures the one-time
-// trial grant, a lazy backfill for workspaces created before the trial-grant
-// model; workspaces created after it get the grant at creation. With billing
-// unconfigured (store is nil or plan is empty), it passes the request through.
-func MonthlyAllocationMiddleware(store billing.BillingStore) echo.MiddlewareFunc {
+// plans with no recurring allowance (Free) and for a trial, it instead calls
+// ensureStart, which gives a workspace the one-time credits that its creation could
+// not (Server.ensureStartPlan). With billing unconfigured (store is nil or plan is
+// empty), it passes the request through.
+func MonthlyAllocationMiddleware(store billing.BillingStore, ensureStart func(ctx context.Context, wsID string)) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			if store == nil {
@@ -664,13 +664,11 @@ func MonthlyAllocationMiddleware(store billing.BillingStore) echo.MiddlewareFunc
 				if alloc == nil {
 					// A paid plan with no live allocation is a still-trialing
 					// subscription (EnsureMonthlyAllocation's skip): its credits
-					// are the trial grant, so backfill that instead; this also
-					// covers workspaces that were mid-trial when the trial-grant
-					// model shipped.
-					billing.EnsureTrialGrant(c.Request().Context(), store, wsID)
+					// are the one-time grant.
+					ensureStart(c.Request().Context(), wsID)
 				}
 			} else {
-				billing.EnsureTrialGrant(c.Request().Context(), store, wsID)
+				ensureStart(c.Request().Context(), wsID)
 			}
 			return next(c)
 		}

@@ -102,15 +102,15 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, w)
 }
 
-// startPlan gives a new workspace its one-time credits, and its trial when it is
+// startPlan gives a new workspace its trial with the one-time credits, when it is
 // the first workspace of the account userID. A server that sells no plans gives it
 // the plan of its setting instead. It returns the workspace with its plan.
 func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Workspace) *platauth.Workspace {
 	if s.BillingStore == nil {
 		return w
 	}
-	billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
 	if plan := s.Config.WorkspacePlan; plan != "" {
+		billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
 		billing.GivePlan(ctx, s.BillingStore, w.ID, plan, s.planSyncer())
 	} else {
 		trial := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
@@ -130,6 +130,36 @@ func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Works
 		return w
 	}
 	return updated
+}
+
+// ensureStartPlan does startPlan for a workspace whose creation could not, such as
+// while the database had an error. Until then the workspace has no balance, and its
+// AI work has no limit. A failure is logged, and the next request tries again.
+func (s *Server) ensureStartPlan(ctx context.Context, wsID string) {
+	has, err := s.BillingStore.HasTrialCredits(ctx, wsID)
+	if has {
+		return
+	}
+	var w *platauth.Workspace
+	var members []*platauth.Membership
+	if err == nil {
+		w, err = s.AuthStore.GetWorkspace(ctx, wsID)
+	}
+	if err == nil {
+		members, err = s.AuthStore.ListMembers(ctx, wsID)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "cannot give a workspace its plan and its credits", "id", wsID, "error", err)
+		return
+	}
+	owner := ""
+	for _, m := range members {
+		if m.Role == platauth.RoleOwner {
+			owner = m.UserID
+			break
+		}
+	}
+	s.startPlan(ctx, owner, w)
 }
 
 func (s *Server) HandleListWorkspaces(c *echo.Context) error {

@@ -190,7 +190,7 @@ function bothChangedError(both: BothChanged, err: ApiError): AppError {
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
   const resetsAt = typeof obj.resets_at === "string" ? formatResetDay(obj.resets_at) : undefined;
   return {
-    title: t("This workspace has used its AI credits"),
+    title: t("This workspace has no AI credits left"),
     hint: resetsAt
       ? t("The next credits come on {day}. The owner can get more on the Billing page.", {
           day: resetsAt,

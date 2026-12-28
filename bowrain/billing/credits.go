@@ -16,10 +16,10 @@ import (
 //     the credits of the seats added during the month. Scoped to the current
 //     calendar month; unspent plan credits expire at month rollover. Free has no
 //     recurring allowance.
-//   - SourceTrial: the one-time trial grant every workspace receives at
-//     creation (FreeTrialGrantCredits). Non-expiring, granted exactly once per
-//     workspace, ever — it is what bounds free-tier cost exposure now that the
-//     Free plan has no recurring allowance.
+//   - SourceTrial: the one-time trial grant of an account, in the first workspace
+//     that it creates (FreeTrialGrantCredits, StartTrial). Non-expiring. Every
+//     other workspace has this bucket with 0 credits, so an account without a
+//     payment costs at most one grant.
 //   - SourcePurchased: one-time top-up packs bought with Stripe. Non-expiring —
 //     they persist across monthly rollovers until spent (see the non-expiring
 //     sentinel below).
@@ -94,8 +94,8 @@ func MonthEnd(t time.Time) time.Time {
 // Two deliberate skips (both return (nil, nil)):
 //
 //   - Plans with no recurring allowance (Free, MonthlyCredits == 0). The Free
-//     tier's credits are the one-time trial grant (EnsureTrialGrant), not a
-//     recurring allocation.
+//     tier's credits are the one-time trial grant (StartTrial), not a recurring
+//     allocation.
 //   - Workspaces whose subscription is still `trialing`. The local card-free
 //     trial has the features of its plan and not the monthly allowance, so a new
 //     workspace costs at most one trial grant. The allowance starts when the plan
@@ -139,14 +139,14 @@ func EnsureMonthlyAllocation(ctx context.Context, store BillingStore, workspaceI
 	return store.GetCurrentAllocation(ctx, workspaceID)
 }
 
-// EnsureTrialGrant grants the workspace its one-time trial credits if it has
-// never received them. It is called at workspace creation (onboarding and
-// explicit workspace creation) and — as a lazy backfill for workspaces created
-// before the trial-grant model existed — from the allocation middleware for
-// plans with no recurring allowance. Idempotent: at most one trial grant per
-// workspace, ever (enforced by the store's unique key). Nil-store safe; errors
-// are logged, not returned, because a missed grant self-heals on the next
-// touch and must never fail workspace creation.
+// EnsureTrialGrant grants a workspace the one-time credits on a server that gives
+// every workspace its plan (GivePlan). Such a server has no trials, and an account
+// has the credits in each of its workspaces. Everywhere else they come with the
+// trial (StartTrial).
+//
+// Idempotent: at most one grant per workspace, ever (enforced by the store's unique
+// key). Nil-store safe; errors are logged, not returned, because the next request
+// tries a missed grant again, and it must never fail workspace creation.
 func EnsureTrialGrant(ctx context.Context, store BillingStore, workspaceID string) {
 	if store == nil || workspaceID == "" {
 		return

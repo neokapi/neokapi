@@ -1529,7 +1529,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		wsSpecific.Use(AuthMiddleware(s.Config.JWTSecret, s.AuthStore))
 		if s.AuthStore != nil {
 			wsSpecific.Use(WorkspaceAccessMiddleware(s.AuthStore))
-			wsSpecific.Use(MonthlyAllocationMiddleware(s.BillingStore))
+			wsSpecific.Use(MonthlyAllocationMiddleware(s.BillingStore, s.ensureStartPlan))
 			// Resolve effective feature overrides (instance-wide global flags
 			// under per-workspace admin grants) so PlanGuard and client-surfaced
 			// entitlements honor both.

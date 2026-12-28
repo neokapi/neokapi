@@ -16,7 +16,7 @@ const free = {
   plan: "free" as const,
   name: "Free",
   price: "$0",
-  credits: "200K trial credits, once",
+  credits: "200K trial credits, once for each account",
   features: [
     { label: "One editor, the owner", included: true },
     { label: "Your own AI key", included: true },

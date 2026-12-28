@@ -256,6 +256,46 @@ var Migrations = []storage.Migration{
 			ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS planned_seats INTEGER NOT NULL DEFAULT 0;
 		`,
 	},
+	{
+		Version:     13,
+		Description: "the one-time credits once for an account",
+		SQL: `
+			-- An account gets the one-time credits with its trial, in the first
+			-- workspace that it creates. A workspace that exists keeps its credits. One
+			-- from before the one-time credits, which would have got them with its next
+			-- request, gets them here.
+			DO $$
+			BEGIN
+				IF to_regclass('workspaces') IS NOT NULL THEN
+					WITH granted AS (
+						INSERT INTO credit_allocations
+							(id, workspace_id, credits_total, credits_used, week_start, week_end, source)
+						SELECT gen_random_uuid()::text, id, 200000, 0,
+						       '1970-01-01 00:00:00+00', '9999-01-01 00:00:00+00', 'trial'
+						  FROM workspaces
+						ON CONFLICT (workspace_id, week_start, source) DO NOTHING
+						RETURNING id, workspace_id, credits_total
+					), entered AS (
+						INSERT INTO credit_ledger
+							(workspace_id, allocation_id, amount, balance_after, operation, reference_id)
+						SELECT workspace_id, id, credits_total, credits_total, 'trial_grant', '' FROM granted
+					)
+					INSERT INTO billing_events (workspace_id, event_type, detail)
+						SELECT workspace_id, 'trial_credits_granted',
+						       'One-time trial grant, +' || credits_total || ' credits' FROM granted;
+				END IF;
+				-- An account with a workspace had its credits. Version 11 entered the
+				-- accounts of its day, and a server with BOWRAIN_WORKSPACE_PLAN enters none.
+				IF to_regclass('users') IS NOT NULL AND to_regclass('workspace_members') IS NOT NULL THEN
+					INSERT INTO account_trials (user_id)
+						SELECT id FROM users WHERE onboarded_at IS NOT NULL
+						UNION
+						SELECT user_id FROM workspace_members WHERE role = 'owner'
+						ON CONFLICT DO NOTHING;
+				END IF;
+			END $$;
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -382,8 +422,9 @@ type ExpiredTrial struct {
 }
 
 // StartTrial implements BillingStore. Of two workspaces that one account creates at
-// the same time, the key of account_trials gives one the trial.
-func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Subscription) (bool, error) {
+// the same time, the key of account_trials gives one the trial and the credits. The
+// account stays in that table when the workspace is deleted.
+func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Subscription, credits int64) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("begin tx: %w", err)
@@ -409,6 +450,9 @@ func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Sub
 		 VALUES ($1, $2, '', '', $3, $4, $5, $6, $6, $7, $8, $8)`,
 		id.New(), sub.WorkspaceID, string(sub.Plan), sub.Status, sub.SeatCount, time.Time{}, sub.TrialEndsAt, time.Now().UTC())
 	if err != nil || !created {
+		return false, err
+	}
+	if _, err := grantTrialCredits(ctx, tx, sub.WorkspaceID, credits); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -959,29 +1003,40 @@ func (s *PgBillingStore) GrantCredits(ctx context.Context, workspaceID string, a
 // the sentinel period. The grant, its ledger row, and its billing event are one
 // transaction, so the audit trail cannot drift from the money.
 //
-// The duplicate fast path is a single read (no transaction): the allocation
-// middleware calls this on every touch of a workspace with no recurring
-// allowance, so the already-granted case must stay hot-path cheap. Two
-// concurrent first grants race to the insert; DO NOTHING makes the loser a
+// Two concurrent first grants race to the insert; DO NOTHING makes the loser a
 // no-op (granted=false) rather than a double grant.
 func (s *PgBillingStore) GrantTrialCredits(ctx context.Context, workspaceID string, amount int64) (bool, error) {
-	var already bool
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT EXISTS(SELECT 1 FROM credit_allocations
-		 WHERE workspace_id = $1 AND source = 'trial')`,
-		workspaceID).Scan(&already); err != nil {
-		return false, fmt.Errorf("check trial grant: %w", err)
-	}
-	if already {
-		return false, nil
-	}
-
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("begin tx: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
 
+	granted, err := grantTrialCredits(ctx, tx, workspaceID, amount)
+	if err != nil || !granted {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit trial grant: %w", err)
+	}
+	return true, nil
+}
+
+// HasTrialCredits implements BillingStore. The allocation middleware calls it on
+// every touch of a workspace with no recurring allowance, so it is one read.
+func (s *PgBillingStore) HasTrialCredits(ctx context.Context, workspaceID string) (bool, error) {
+	var has bool
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS(SELECT 1 FROM credit_allocations
+		 WHERE workspace_id = $1 AND source = 'trial')`,
+		workspaceID).Scan(&has); err != nil {
+		return false, fmt.Errorf("check trial grant: %w", err)
+	}
+	return has, nil
+}
+
+// grantTrialCredits is GrantTrialCredits in a transaction of the caller.
+func grantTrialCredits(ctx context.Context, tx *sql.Tx, workspaceID string, amount int64) (bool, error) {
 	allocID := id.New()
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO credit_allocations (id, workspace_id, credits_total, credits_used, week_start, week_end, source)
@@ -996,8 +1051,10 @@ func (s *PgBillingStore) GrantTrialCredits(ctx context.Context, workspaceID stri
 		return false, fmt.Errorf("grant trial credits rows affected: %w", err)
 	}
 	if n == 0 {
-		// A concurrent grant won the race; this call is a no-op success.
-		return false, tx.Commit()
+		return false, nil
+	}
+	if amount == 0 {
+		return true, nil // no credits came in, so the ledger has no entry
 	}
 
 	if _, err := tx.ExecContext(ctx,
@@ -1012,10 +1069,6 @@ func (s *PgBillingStore) GrantTrialCredits(ctx context.Context, workspaceID stri
 		 VALUES ($1, 'trial_credits_granted', $2)`,
 		workspaceID, fmt.Sprintf("One-time trial grant, +%d credits", amount)); err != nil {
 		return false, fmt.Errorf("record trial grant event: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit trial grant: %w", err)
 	}
 	return true, nil
 }

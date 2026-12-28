@@ -15,6 +15,7 @@ type trialRecordingStore struct {
 	mockBillingStore
 
 	trials         []*Subscription
+	credits        []int64
 	startErr       error
 	recordedEvts   []*BillingEvent
 	grantedCredits []creditGrant
@@ -26,8 +27,8 @@ type creditGrant struct {
 	source      string
 }
 
-func (s *trialRecordingStore) StartTrial(_ context.Context, _ string, sub *Subscription) (bool, error) {
-	s.trials = append(s.trials, sub)
+func (s *trialRecordingStore) StartTrial(_ context.Context, _ string, sub *Subscription, credits int64) (bool, error) {
+	s.trials, s.credits = append(s.trials, sub), append(s.credits, credits)
 	return s.startErr == nil, s.startErr
 }
 
@@ -75,6 +76,7 @@ func TestStartTrial(t *testing.T) {
 	assert.Empty(t, sub.StripeCustomerID)
 	assert.Empty(t, sub.StripeSubscriptionID)
 	assert.Equal(t, []string{"ws-1=team"}, plans.plans)
+	assert.Equal(t, []int64{FreeTrialGrantCredits}, store.credits)
 	assert.Empty(t, store.grantedCredits, "a trial has the features of its plan and not its monthly credits")
 	require.Len(t, store.recordedEvts, 1)
 	assert.Equal(t, "ws-1", store.recordedEvts[0].WorkspaceID)
