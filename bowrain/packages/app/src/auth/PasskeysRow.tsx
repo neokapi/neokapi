@@ -1,21 +1,19 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Button,
   Alert,
   AlertDescription,
   ErrorNotice,
   Badge,
   ConfirmDialog,
+  SettingLine,
+  Skeleton,
   useApi,
   type Passkey,
 } from "@neokapi/ui";
-import { KeyRound, Trash2, Plus, ExternalLink, Loader2, ShieldCheck } from "lucide-react";
+import { KeyRound, Trash2, ExternalLink, Loader2 } from "lucide-react";
 import {
   decodeCreationOptions,
   encodeAttestation,
@@ -24,22 +22,21 @@ import {
   beginElevation,
 } from "./webauthn";
 import { usePlatform } from "../platform";
-import { RowsShape } from "@neokapi/ui-primitives";
 
 /**
- * SecurityCard — self-service passkey (WebAuthn) management.
+ * PasskeysRow — self-service passkey (WebAuthn) management.
  *
  * The server relays the WebAuthn ceremony (BFF invariant: no identity-provider
  * token reaches the browser). Because Cognito's credential APIs are broadly
  * scoped, managing passkeys requires a step-up ("elevation"): the server sends
  * the browser through a fresh re-authentication that yields a short-lived,
  * self-service-scoped token it holds server-side. Until the user elevates, the
- * section is gated behind a "Confirm your identity" prompt.
+ * line has "Confirm identity" and no list.
  *
  * On identity providers that manage credentials through their own account
- * console (Keycloak, self-host), the card links out to that console instead.
+ * console (Keycloak, self-host), the line links out to that console instead.
  */
-export function SecurityCard() {
+export function PasskeysRow() {
   const api = useApi();
   const queryClient = useQueryClient();
   const platform = usePlatform();
@@ -82,9 +79,8 @@ export function SecurityCard() {
   const [toDelete, setToDelete] = useState<Passkey | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // While the provider capability is resolving, render nothing to avoid a flash.
   if (securityLoading) {
-    return null;
+    return <SettingLine label="Passkeys" value={<Skeleton className="h-4 w-24" />} />;
   }
   // Feature unavailable on this deployment (e.g. OIDC not configured → 503).
   if (!security) {
@@ -103,44 +99,33 @@ export function SecurityCard() {
       if (target) platform.openExternal(target);
     };
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Security</CardTitle>
-          <CardDescription>Manage passkeys and sign-in methods for your account.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <p className="text-muted-foreground text-sm">
-            Passkeys are set up in your browser. Open Bowrain there to add or remove passkeys and
-            manage sign-in methods.
-          </p>
-          <div>
-            <Button variant="outline" onClick={() => void openInBrowser()}>
-              <ExternalLink className="mr-2 h-4 w-4" />
-              Manage in your browser
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+      <SettingLine
+        label="Passkeys"
+        help={t("A passkey is set up in a browser, not in this app.")}
+        action={
+          <Button variant="outline" size="sm" onClick={() => void openInBrowser()}>
+            <ExternalLink className="mr-2 h-4 w-4" />
+            Manage in your browser
+          </Button>
+        }
+      />
     );
   }
 
   // ── Account-console provider (Keycloak): link out. ──────────────────────
   if (!inApp) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Security</CardTitle>
-          <CardDescription>Manage passkeys and sign-in methods for your account.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button variant="outline" asChild>
+      <SettingLine
+        label="Passkeys and password"
+        action={
+          <Button variant="outline" size="sm" asChild>
             <a href={security.account_url} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="mr-2 h-4 w-4" />
               Manage in your account console
             </a>
           </Button>
-        </CardContent>
-      </Card>
+        }
+      />
     );
   }
 
@@ -200,94 +185,87 @@ export function SecurityCard() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Security</CardTitle>
-        <CardDescription>
-          Passkeys let you sign in with your fingerprint, face, or device PIN instead of a password.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {elevateFailed && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              We couldn&rsquo;t confirm your identity. Please try again.
-            </AlertDescription>
-          </Alert>
-        )}
-        {needsElevation ? (
-          <Alert>
-            <AlertDescription className="flex items-center justify-between gap-3">
-              <span>Confirm your identity to view and manage your sign-in methods.</span>
-              <Button size="sm" onClick={() => beginElevation()}>
-                <ShieldCheck className="mr-2 h-4 w-4" />
-                Confirm identity
-              </Button>
-            </AlertDescription>
-          </Alert>
+    <SettingLine
+      label="Passkeys"
+      help={t(
+        "Sign in with your fingerprint, your face or the PIN of your device instead of a password.",
+      )}
+      value={
+        needsElevation ? (
+          <span className="text-muted-foreground">Hidden until you confirm who you are</span>
         ) : passkeysLoading ? (
-          <RowsShape rows={1} mark="icon" second trail rowClassName="rounded-md border p-3" />
-        ) : passkeys.length === 0 ? (
-          <div className="text-muted-foreground text-sm">
-            No passkeys yet. Add one to sign in without a password.
-          </div>
+          <Skeleton className="h-4 w-24" />
         ) : (
-          <ul className="flex flex-col gap-2">
-            {passkeys.map((pk) => (
-              <li
-                key={pk.id}
-                className="flex items-center justify-between gap-3 rounded-md border p-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <KeyRound className="text-muted-foreground h-4 w-4 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium">{pk.name || "Passkey"}</div>
-                    <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
-                      {pk.created_at && (
-                        <span>Added {new Date(pk.created_at).toLocaleDateString()}</span>
-                      )}
-                      {(pk.transports ?? []).map((tr) => (
-                        <Badge key={tr} variant="secondary">
-                          {tr}
-                        </Badge>
-                      ))}
-                    </div>
+          passkeyData &&
+          passkeys.length === 0 && <span className="text-muted-foreground">None</span>
+        )
+      }
+      action={
+        needsElevation ? (
+          <Button variant="outline" size="sm" onClick={() => beginElevation()}>
+            Confirm identity
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm" onClick={handleAdd} disabled={adding}>
+            {adding ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Waiting for your device…
+              </>
+            ) : (
+              "Add passkey"
+            )}
+          </Button>
+        )
+      }
+    >
+      {elevateFailed && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            We couldn&rsquo;t confirm your identity. Please try again.
+          </AlertDescription>
+        </Alert>
+      )}
+      {passkeys.length > 0 && !needsElevation && (
+        <ul className="flex flex-col gap-2">
+          {passkeys.map((pk) => (
+            <li
+              key={pk.id}
+              className="flex items-center justify-between gap-3 rounded-md border p-3"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <KeyRound className="text-muted-foreground h-4 w-4 shrink-0" />
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium">{pk.name || "Passkey"}</div>
+                  <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
+                    {pk.created_at && (
+                      <span>Added {new Date(pk.created_at).toLocaleDateString()}</span>
+                    )}
+                    {(pk.transports ?? []).map((tr) => (
+                      <Badge key={tr} variant="secondary">
+                        {tr}
+                      </Badge>
+                    ))}
                   </div>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setToDelete(pk)}
-                  aria-label={`Remove passkey ${pk.name || pk.id}`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {actionError && (
-          <ErrorNotice title={actionError.title} error={actionError.cause} variant="inline" />
-        )}
-
-        {!needsElevation && (
-          <div>
-            <Button onClick={handleAdd} disabled={adding}>
-              {adding ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Waiting for your device…
-                </>
-              ) : (
-                <>
-                  <Plus className="mr-2 h-4 w-4" /> Add passkey
-                </>
-              )}
-            </Button>
-          </div>
-        )}
-      </CardContent>
-
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setToDelete(pk)}
+                aria-label={`Remove passkey ${pk.name || pk.id}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {passkeysError && !needsElevation && (
+        <ErrorNotice title="Couldn't read your passkeys" error={passkeysError} variant="inline" />
+      )}
+      {actionError && (
+        <ErrorNotice title={actionError.title} error={actionError.cause} variant="inline" />
+      )}
       <ConfirmDialog
         open={toDelete !== null}
         onOpenChange={(open) => {
@@ -300,6 +278,6 @@ export function SecurityCard() {
         loading={deleting}
         onConfirm={handleDelete}
       />
-    </Card>
+    </SettingLine>
   );
 }

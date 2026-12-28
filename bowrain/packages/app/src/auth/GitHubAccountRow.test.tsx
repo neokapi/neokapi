@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider, type ApiAdapter, type GitHubAccount } from "@neokapi/ui";
-import { GitHubAccountCard } from "./GitHubAccountCard";
+import { GitHubAccountRow } from "./GitHubAccountRow";
 
 function setup(account: GitHubAccount, overrides: Partial<Record<keyof ApiAdapter, unknown>> = {}) {
   const api = {
@@ -15,19 +15,19 @@ function setup(account: GitHubAccount, overrides: Partial<Record<keyof ApiAdapte
   const view = render(
     <QueryClientProvider client={queryClient}>
       <ApiProvider adapter={api}>
-        <GitHubAccountCard />
+        <GitHubAccountRow />
       </ApiProvider>
     </QueryClientProvider>,
   );
   return { api, ...view };
 }
 
-describe("GitHubAccountCard", () => {
+describe("GitHubAccountRow", () => {
   it("shows the linked account and unlinks it", async () => {
     const { api } = setup({ available: true, linked: true, login: "ada-gh" });
 
     await screen.findByText("@ada-gh");
-    fireEvent.click(screen.getByRole("button", { name: "Unlink" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unlink GitHub account" }));
     await waitFor(() => expect(api.unlinkGitHubAccount).toHaveBeenCalled());
     await screen.findByRole("button", { name: "Link GitHub account" });
   });

@@ -116,7 +116,7 @@ describe("the emails of a workspace", () => {
 
   it("names the workspace, and says so when the person has more than one", async () => {
     open(server().api, [acme, fernwell]);
-    expect(screen.getByRole("heading", { name: "Notifications from Acme" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Emails from Acme" })).toBeTruthy();
     expect(screen.getByText("Each workspace has its own settings.")).toBeTruthy();
   });
 
@@ -133,7 +133,7 @@ describe("the emails of a workspace", () => {
     search = { show: "emails" };
     open(server().api);
     await screen.findByRole("switch", { name: "Quality gates" });
-    const heading = screen.getByRole("heading", { name: "Notifications from Acme" });
+    const heading = screen.getByRole("heading", { name: "Emails from Acme" });
     expect(scrolled.mock.instances).toEqual([heading.closest("section")]);
   });
 });

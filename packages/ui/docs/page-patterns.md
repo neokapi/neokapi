@@ -258,6 +258,11 @@ export const OneProject: Story = { args: { path: "/acme/review?project=help" } }
 
 - **`PageContainer`** is the column every page sits in, at one of four
   widths. **`SettingsRow`** is one setting, label left and control right.
+- **`SettingLine`** (`@neokapi/ui`, the platform) is a `SettingsRow` with the
+  value in the middle and the control at the end. A settings page has one card
+  for each subject, with its lines divided by `divide-y`, and no card for a
+  single setting. What a change leads to is in the form that opens under the
+  line, where the person decides.
 - **`StatRow`** draws the overview's labelled counts in a row, with the warning
   ink for the one count that needs a person.
 - **`ActorMark`** names who did something with two letters and a hue for each
