@@ -214,8 +214,8 @@ func newBillingTestServer(store billing.BillingStore) *Server {
 }
 
 // MonthlyAllocationMiddleware routes each workspace to the right credit
-// machinery: paid plans get the month's plan allocation; for Free and a trial it
-// checks the one-time credits instead, which are the credits of the account.
+// machinery: paid plans get the month's plan allocation; without one, and in a trial,
+// it checks the one-time credits instead, which are the credits of the account.
 func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 	var checked []string
 	run := func(store *mockBillingStore, plan string) {
@@ -235,9 +235,9 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		require.NoError(t, handler(c))
 	}
 
-	t.Run("free plan checks the one-time credits, never a plan allocation", func(t *testing.T) {
+	t.Run("a workspace without a plan checks the one-time credits, never a plan allocation", func(t *testing.T) {
 		store := &mockBillingStore{}
-		run(store, "free")
+		run(store, string(billing.PlanNone))
 		assert.Equal(t, []string{"ws-1"}, checked)
 		assert.Empty(t, store.grantedSource)
 	})
@@ -372,10 +372,9 @@ func TestHandleGetBilling_WithSubscription(t *testing.T) {
 	assert.Equal(t, billing.MonthEnd(now), resetsAt.UTC())
 }
 
-// A free workspace has no plan allocation (Free's recurring allowance is 0),
-// but the payload must still expose the full spendable balance — the remaining
-// one-time trial grant — so the billing page has a real number to show.
-func TestHandleGetBilling_FreeShowsSpendableTrialBalance(t *testing.T) {
+// A workspace in a trial has no monthly credits. The response has the balance that it
+// can spend, which is what is left of the one-time credits, for the Billing page.
+func TestHandleGetBilling_ATrialShowsItsBalance(t *testing.T) {
 	store := &mockBillingStore{spendable: 200_000}
 	s := newBillingTestServer(store)
 

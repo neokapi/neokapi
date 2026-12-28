@@ -2202,7 +2202,7 @@ export interface FlowDefinitionInfo {
 // Billing types (Bowrain AD-018)
 // ---------------------------------------------------------------------------
 
-/** Billing plan tier */
+/** The plan of a workspace. `free` is the value of a workspace without a plan. */
 export type BillingPlan = "free" | "team" | "enterprise";
 
 /** Billing subscription status */
@@ -2280,11 +2280,6 @@ export interface BillingPlanInfo {
   max_markets: number;
   /** The coarser boundary beside markets. -1 = unlimited. */
   max_brands: number;
-  /**
-   * How many people may change the voice and the terms. 1 on Free, where that is
-   * the owner, and -1 for a plan without a limit. Every other member is free.
-   */
-  max_editors: number;
   per_seat: boolean;
   /** The smallest number of seats to buy, on a plan with a price per seat. */
   min_seats?: number;
@@ -2307,11 +2302,6 @@ export interface BillingPrice {
 /** What this deployment can sell. */
 export interface BillingPlansResponse {
   plans: BillingPlanInfo[];
-  /**
-   * How many projects a workspace can have. Only a server that puts every workspace
-   * on the plan `free` sends it.
-   */
-  free_project_limit?: number;
   credit_pack: {
     credits: number;
     purchasable: boolean;

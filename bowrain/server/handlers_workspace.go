@@ -154,7 +154,7 @@ func (s *Server) ensureStartPlan(ctx context.Context, wsID, plan string) string 
 	if err == nil && !has {
 		plan, err = s.startMissingPlan(ctx, wsID)
 	}
-	if err == nil && plan == string(billing.PlanFree) && s.Config.WorkspacePlan == "" && !s.paymentOpen() {
+	if err == nil && plan == string(billing.PlanNone) && s.Config.WorkspacePlan == "" && !s.paymentOpen() {
 		plan, err = s.openTrial(ctx, wsID)
 	}
 	if err != nil {
@@ -172,12 +172,12 @@ type trialOpener interface {
 func (s *Server) openTrial(ctx context.Context, wsID string) (string, error) {
 	if store, ok := s.BillingStore.(trialOpener); ok {
 		if _, err := store.OpenTrials(ctx, s.trial(), wsID); err != nil {
-			return string(billing.PlanFree), err
+			return string(billing.PlanNone), err
 		}
 	}
 	w, err := s.AuthStore.GetWorkspace(ctx, wsID)
 	if err != nil {
-		return string(billing.PlanFree), err
+		return string(billing.PlanNone), err
 	}
 	return w.Plan, nil
 }
@@ -186,7 +186,7 @@ func (s *Server) openTrial(ctx context.Context, wsID string) (string, error) {
 func (s *Server) startMissingPlan(ctx context.Context, wsID string) (string, error) {
 	w, err := s.AuthStore.GetWorkspace(ctx, wsID)
 	if err != nil {
-		return string(billing.PlanFree), err
+		return string(billing.PlanNone), err
 	}
 	members, err := s.AuthStore.ListMembers(ctx, wsID)
 	if err != nil {
@@ -675,7 +675,7 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 
 	// A project already here under the id sent is the one connecting: a
 	// second clone of a recipe this workspace knows. It is answered with the
-	// existing project, before the abuse cap, which counts projects made.
+	// existing project.
 	if req.ID != "" {
 		existing, err := s.Services.Project.GetProject(ctx, req.ID)
 		if err != nil && !noSuch(err) {
@@ -687,18 +687,6 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 			}
 			return c.JSON(http.StatusOK, existing)
 		}
-	}
-
-	plan, _ := c.Get("workspace_plan").(string)
-	limitErr := s.projectLimit(ctx, workspaceID, plan)
-	if limit, ok := errors.AsType[*projectLimitError](limitErr); ok {
-		return apiErr(c, http.StatusForbidden, "project_limit_reached", map[string]any{
-			"current": limit.Current,
-			"limit":   limit.Limit,
-		})
-	}
-	if limitErr != nil {
-		return serverErr(c, limitErr)
 	}
 
 	p := &store.Project{
@@ -729,45 +717,13 @@ func (s *Server) equipProject(ctx context.Context, userID string, p *store.Proje
 	return errors.Join(collection, s.addProjectCreatorMembership(ctx, p.WorkspaceID, p.ID, userID))
 }
 
-// projectLimitError refuses another project in a workspace at its cap.
-type projectLimitError struct{ Current, Limit int }
-
-func (e *projectLimitError) Error() string {
-	return fmt.Sprintf("the workspace has %d projects and its limit is %d", e.Current, e.Limit)
-}
-
-// projectLimit is a *projectLimitError when the workspace holds as many
-// projects as its plan's abuse cap allows, and nil otherwise.
-//
-// A project is a container, not value: customers split and merge them for
-// tooling reasons, so metering one only made them contort their structure to
-// fit the bill. What a plan bounds is the scope of the context (markets and
-// brands) and how many editors change it.
-//
-// What survives is an abuse guard on Free, which is a different argument: a
-// workspace with no payment instrument can be created by script, and each one
-// holds storage. It is deliberately not a plan limit. See
-// billing.FreeProjectAbuseCap.
-func (s *Server) projectLimit(ctx context.Context, workspaceID, plan string) error {
-	limit := billing.ProjectAbuseCap(billing.Plan(plan))
-	if limit <= 0 {
-		return nil
-	}
-	held, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
-	if err != nil || len(held) < limit {
-		return nil
-	}
-	return &projectLimitError{Current: len(held), Limit: limit}
-}
-
 // projectCreators are the workspace roles that may create a project. The
 // permission is asked for beside the role.
 var projectCreators = []platauth.Role{platauth.RoleOwner, platauth.RoleAdmin, platauth.RoleMember}
 
 // createProjectAs creates p for a caller off the REST routes, whose
-// permission is already judged: it holds the caller to the roles and the cap
-// HandleCreateWorkspaceProject holds a request to. With no auth store it only
-// creates.
+// permission is already judged: the caller needs one of the roles that
+// HandleCreateWorkspaceProject needs. With no auth store it only creates.
 func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Project) error {
 	if s.AuthStore != nil {
 		m, err := s.AuthStore.GetMembership(ctx, p.WorkspaceID, userID)
@@ -779,13 +735,6 @@ func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Pr
 		}
 		if !slices.Contains(projectCreators, m.Role) {
 			return principal.ErrNotPermitted
-		}
-		w, err := s.AuthStore.GetWorkspace(ctx, p.WorkspaceID)
-		if err != nil {
-			return fmt.Errorf("read the workspace: %w", err)
-		}
-		if err := s.projectLimit(ctx, p.WorkspaceID, w.Plan); err != nil {
-			return err
 		}
 	}
 	return s.createProject(ctx, userID, p)

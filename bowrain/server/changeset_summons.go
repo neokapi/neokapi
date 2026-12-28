@@ -13,7 +13,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/mailer"
-	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -45,8 +44,7 @@ func changeSetGroupKey(changesetID string) string { return "changeset:" + change
 //
 // Permissions resolve as ProjectAccessMiddleware's workspace-role fallback
 // resolves them: a per-workspace role override when one is set, and the role
-// default otherwise, without what the workspace's plan suspends. So the members
-// summoned are the members the gate admits.
+// default otherwise. So the members summoned are the members the gate admits.
 //
 // The list is not narrowed by region, unlike the review queue. reviewersInView
 // narrows it to the members who may read the change-set.
@@ -60,19 +58,12 @@ func (s *Server) changeSetReviewers(ctx context.Context, wsID string, authors []
 			"workspace_id", wsID, "error", err)
 		return nil
 	}
-	workspace, err := s.AuthStore.GetWorkspace(ctx, wsID)
-	if err != nil {
-		slog.WarnContext(ctx, "change-set summons: cannot read the workspace's plan; no reviewer will be told",
-			"workspace_id", wsID, "error", err)
-		return nil
-	}
 	var out []string
 	for _, m := range members {
 		if m == nil || m.UserID == "" || slices.Contains(authors, m.UserID) {
 			continue
 		}
-		perms := s.workspaceRolePermissions(ctx, wsID, m.Role) &^ principal.Suspends(workspace.Plan, m.Role)
-		if perms.Has(platauth.PermManageVoice) {
+		if s.workspaceRolePermissions(ctx, wsID, m.Role).Has(platauth.PermManageVoice) {
 			out = append(out, m.UserID)
 		}
 	}

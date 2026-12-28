@@ -103,7 +103,7 @@ func (w *stripeWorkspace) invoices(t *testing.T) []billing.StripeInvoice {
 // changes nothing.
 func TestBillingAccount_FirstPayment(t *testing.T) {
 	w := newStripeWorkspace(t)
-	assert.JSONEq(t, noAccount, w.call(t, http.MethodGet, "account", "").Body.String(), "a workspace that pays for nothing has one editor, its owner")
+	assert.JSONEq(t, noAccount, w.call(t, http.MethodGet, "account", "").Body.String(), "the owner is the only editor of a new workspace")
 
 	preview := w.preview(t, "team", 2)
 	assert.True(t, preview.AtOnce)
@@ -528,7 +528,7 @@ func TestBillingAccount_CancelAndKeep(t *testing.T) {
 	read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "cancel", ""))
 	w.stripe.Renew(sub, stripetest.CardWorks)
 	w.event(t, "evt_end", "customer.subscription.deleted", w.stripe.Get(sub))
-	assert.Equal(t, billing.PlanFree, w.subscription(t).Plan)
+	assert.Equal(t, billing.PlanNone, w.subscription(t).Plan)
 	assert.Nil(t, w.account(t).Subscription)
 	w.rejected(t, w.call(t, http.MethodPost, "keep", ""), http.StatusConflict, "no paid plan")
 	assert.NotEqual(t, sub, w.buy(t, "team", 1, stripetest.CardWorks), "the workspace buys a new subscription")
@@ -797,7 +797,7 @@ func TestBillingAccount_PlansHaveTheirPrices(t *testing.T) {
 		assert.Equal(t, p.ID == billing.PlanTeam, p.Purchasable, p.ID)
 	}
 	assert.Equal(t, map[billing.Plan]*billing.Price{
-		billing.PlanFree: nil, billing.PlanTeam: {Amount: 2000, Currency: "usd"}, billing.PlanEnterprise: nil,
+		billing.PlanTeam: {Amount: 2000, Currency: "usd"}, billing.PlanEnterprise: nil,
 	}, prices)
 	assert.Nil(t, got.CreditPack.Price)
 	assert.True(t, got.CreditPack.Purchasable)

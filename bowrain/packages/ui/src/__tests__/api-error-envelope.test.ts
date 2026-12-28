@@ -9,37 +9,34 @@ import { parseAppError } from "../errors/parseAppError";
  * central code → copy map.
  */
 
-const limitBody = JSON.stringify({
-  current: 1,
-  error: "project_limit_reached",
-  limit: 1,
-  message: "This workspace's plan allows 1 project(s) and it already has 1.",
+const seatsBody = JSON.stringify({
+  current: 2,
+  error: "editor_seats_reached",
+  paid: 1,
+  message: "This change needs 2 editor seats, and the workspace pays for 1.",
   reference: "req-abc-123",
 });
 
 describe("apiErrorFromResponse", () => {
   it("parses the full envelope into structured fields", () => {
-    const err = apiErrorFromResponse(403, limitBody, "hdr-ref");
+    const err = apiErrorFromResponse(403, seatsBody, "hdr-ref");
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(403);
-    expect(err.code).toBe("project_limit_reached");
+    expect(err.code).toBe("editor_seats_reached");
     // The body's reference wins over the header.
     expect(err.referenceId).toBe("req-abc-123");
-    expect(err.details).toEqual({ current: 1, limit: 1 });
+    expect(err.details).toEqual({ current: 2, paid: 1 });
     // `.message` is the server's human sentence, so even raw `.message`
     // renderings never show JSON.
-    expect(err.message).toBe("This workspace's plan allows 1 project(s) and it already has 1.");
+    expect(err.message).toBe("This change needs 2 editor seats, and the workspace pays for 1.");
   });
 
   it("tolerates a legacy envelope without message/reference", () => {
-    const err = apiErrorFromResponse(
-      403,
-      '{"current":1,"error":"project_limit_reached","limit":1}',
-    );
-    expect(err.code).toBe("project_limit_reached");
+    const err = apiErrorFromResponse(403, '{"current":2,"error":"editor_seats_reached","paid":1}');
+    expect(err.code).toBe("editor_seats_reached");
     expect(err.referenceId).toBeUndefined();
-    expect(err.details).toEqual({ current: 1, limit: 1 });
-    expect(err.message).toBe("project_limit_reached");
+    expect(err.details).toEqual({ current: 2, paid: 1 });
+    expect(err.message).toBe("editor_seats_reached");
   });
 
   it("tolerates the reference_id spelling", () => {
@@ -56,38 +53,21 @@ describe("apiErrorFromResponse", () => {
 });
 
 describe("parseAppError(ApiError) — the central code → copy map", () => {
-  it("project_limit_reached reads as actionable copy with the reference", () => {
-    const parsed = parseAppError(apiErrorFromResponse(403, limitBody, null));
-    expect(parsed.title).toBe("This workspace's plan allows 1 project and already has 1");
-    expect(parsed.hint).toBe("Create a new workspace, choose another, or get in touch.");
+  it("editor_seats_reached reads as actionable copy with the reference", () => {
+    const parsed = parseAppError(apiErrorFromResponse(403, seatsBody, null));
+    expect(parsed.title).toBe("This workspace pays for 1 editor seat, and this change needs 2");
+    expect(parsed.hint).toMatch(/add a seat on the Billing page/);
     expect(parsed.reference).toBe("req-abc-123");
     expect(parsed.status).toBe(403);
   });
 
-  it("legacy project_limit_reached (no message/reference) still maps, pluralized", () => {
-    const parsed = parseAppError(
-      apiErrorFromResponse(403, '{"current":5,"error":"project_limit_reached","limit":3}'),
-    );
-    expect(parsed.title).toBe("This workspace's plan allows 3 projects and already has 5");
-    expect(parsed.hint).toBe("Create a new workspace, choose another, or get in touch.");
-    expect(parsed.reference).toBeUndefined();
-  });
-
-  it("editor_limit_reached offers Team and the roles that take no seat", () => {
-    const parsed = parseAppError(
-      apiErrorFromResponse(403, '{"current":2,"error":"editor_limit_reached","limit":1}'),
-    );
-    expect(parsed.title).toBe("On this plan, only the owner changes the voice and the terms");
-    expect(parsed.hint).toMatch(/Team plan/);
-    expect(parsed.hint).toMatch(/Developer/);
-  });
-
-  it("editor_seats_reached has the paid seats and how to add one", () => {
+  it("editor_seats_reached without message/reference still maps, pluralized", () => {
     const parsed = parseAppError(
       apiErrorFromResponse(403, '{"current":3,"error":"editor_seats_reached","paid":2}'),
     );
     expect(parsed.title).toBe("This workspace pays for 2 editor seats, and this change needs 3");
-    expect(parsed.hint).toMatch(/add a seat on the Billing page/);
+    expect(parsed.hint).toMatch(/Developer/);
+    expect(parsed.reference).toBeUndefined();
   });
 
   it("editor_seats_planned has the planned seats and how to undo the change", () => {
@@ -99,11 +79,6 @@ describe("parseAppError(ApiError) — the central code → copy map", () => {
     );
     expect(parsed.title).toBe("A change to 2 editor seats is planned, and this change needs 3");
     expect(parsed.hint).toMatch(/select Undo change on the Billing page/);
-  });
-
-  it("only_owner_edits explains a right that the plan suspends", () => {
-    const parsed = parseAppError(apiErrorFromResponse(403, '{"error":"only_owner_edits"}'));
-    expect(parsed.title).toBe("On this plan, only the owner changes the voice and the terms");
   });
 
   it("upgrade_required names the minimum plan", () => {

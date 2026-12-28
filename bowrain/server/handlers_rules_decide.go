@@ -566,7 +566,6 @@ func (s *Server) projectDeciders(c *echo.Context, proj *platstore.Project) (out 
 		return nil, false, nil
 	}
 	ctx := c.Request().Context()
-	plan, _ := c.Get("workspace_plan").(string)
 	me, _ := c.Get("user_id").(string)
 	members, err := s.AuthStore.ListMembers(ctx, proj.WorkspaceID)
 	if err != nil {
@@ -578,7 +577,7 @@ func (s *Server) projectDeciders(c *echo.Context, proj *platstore.Project) (out 
 			continue
 		}
 		p, _ := s.resolvePrincipal(ctx, principal.Request{
-			UserID: m.UserID, ProjectID: proj.ID, WorkspaceID: proj.WorkspaceID, Role: m.Role, Plan: plan,
+			UserID: m.UserID, ProjectID: proj.ID, WorkspaceID: proj.WorkspaceID, Role: m.Role,
 		})
 		if p.Project&governingPermissions == 0 {
 			continue
@@ -598,7 +597,7 @@ func (s *Server) HandleRuleAssignees(c *echo.Context) error {
 		return err
 	}
 	if p, _ := principalOf(c); p.Project&governingPermissions == 0 {
-		return s.denyLacking(c, p, projectInPath(c), governingPermissions)
+		return s.denyLacking(c, governingPermissions)
 	}
 	proj, err := s.requestProject(c)
 	if err != nil {

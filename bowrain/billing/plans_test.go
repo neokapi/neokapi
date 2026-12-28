@@ -16,16 +16,16 @@ func TestHasFeature(t *testing.T) {
 		overrides map[Feature]bool
 		want      bool
 	}{
-		{"free has no git connectors", PlanFree, FeatureConnectorsGit, nil, false},
+		{"no plan has no git connectors", PlanNone, FeatureConnectorsGit, nil, false},
 		{"team has git connectors", PlanTeam, FeatureConnectorsGit, nil, true},
 		{"team has no sso", PlanTeam, FeatureSSOSAML, nil, false},
 		{"enterprise has sso", PlanEnterprise, FeatureSSOSAML, nil, true},
 		{"enterprise has all features", PlanEnterprise, FeatureSSOSAML, nil, true},
-		{"free has api access — tokens are the front door to the kapi loop", PlanFree, FeatureAPIAccess, nil, true},
+		{"no plan has api access, so kapi pull works in a read-only workspace", PlanNone, FeatureAPIAccess, nil, true},
 		{"team has api access", PlanTeam, FeatureAPIAccess, nil, true},
-		{"override grants feature to free", PlanFree, FeatureConnectorsGit, map[Feature]bool{FeatureConnectorsGit: true}, true},
+		{"override grants feature without a plan", PlanNone, FeatureConnectorsGit, map[Feature]bool{FeatureConnectorsGit: true}, true},
 		{"override revokes feature from team", PlanTeam, FeatureConnectorsGit, map[Feature]bool{FeatureConnectorsGit: false}, false},
-		{"override only affects specified feature", PlanFree, FeatureSSOSAML, map[Feature]bool{FeatureConnectorsGit: true}, false},
+		{"override only affects specified feature", PlanNone, FeatureSSOSAML, map[Feature]bool{FeatureConnectorsGit: true}, false},
 		{"unknown plan returns false", Plan("unknown"), FeatureAPIAccess, nil, false},
 	}
 
@@ -46,7 +46,7 @@ func TestMinimumPlanFor(t *testing.T) {
 		want    Plan
 	}{
 		{FeatureConnectorsGit, PlanTeam},
-		{FeatureAPIAccess, PlanFree},
+		{FeatureAPIAccess, PlanTeam},
 		{FeatureConnectorsCustom, PlanTeam},
 		{FeatureSSOSAML, PlanEnterprise},
 	}
@@ -75,19 +75,13 @@ func TestPlanLimits(t *testing.T) {
 		limitName string
 		want      int
 	}{
-		{"free has one editor, the owner", PlanFree, LimitMaxEditors, 1},
-		{"free markets", PlanFree, LimitMaxMarkets, 2},
-		{"free brands", PlanFree, LimitMaxBrands, 1},
-		{"team has a seat for each editor", PlanTeam, LimitMaxEditors, -1},
 		{"team markets", PlanTeam, LimitMaxMarkets, 25},
 		{"team brands", PlanTeam, LimitMaxBrands, 3},
-		{"enterprise unlimited editors", PlanEnterprise, LimitMaxEditors, -1},
 		{"enterprise unlimited markets", PlanEnterprise, LimitMaxMarkets, -1},
-		{"unknown limit returns -1", PlanFree, "unknown-limit", -1},
-		// Members, projects and checks are not metered at all, so their old
-		// limit names resolve to unlimited like any other name nobody set.
-		{"members are not metered", PlanFree, "max-seats", -1},
-		{"projects are not metered", PlanFree, "max-projects", -1},
+		{"enterprise unlimited brands", PlanEnterprise, LimitMaxBrands, -1},
+		{"unknown limit returns -1", PlanTeam, "unknown-limit", -1},
+		{"members are not metered", PlanTeam, "max-seats", -1},
+		{"projects are not metered", PlanTeam, "max-projects", -1},
 	}
 
 	for _, tt := range tests {
@@ -106,9 +100,7 @@ func TestCreditsForPlan(t *testing.T) {
 		plan Plan
 		want int64
 	}{
-		// Free has NO recurring allowance — its credits are the one-time
-		// FreeTrialGrantCredits grant, not a monthly allocation.
-		{PlanFree, 0},
+		{PlanNone, 0},
 		{PlanTeam, TeamCreditsPerEditor},
 		{PlanEnterprise, -1},
 	}
@@ -125,7 +117,7 @@ func TestCreditsForPlan(t *testing.T) {
 func TestCreditsForPlan_Unknown(t *testing.T) {
 	t.Parallel()
 	got := CreditsForPlan(Plan("unknown"))
-	assert.Equal(t, int64(0), got, "unknown plan should default to free (no recurring allowance) — the safe default is to grant nothing")
+	assert.Equal(t, int64(0), got, "an unknown plan has no recurring allowance")
 }
 
 // The credits are part of what a plan costs. These pins exist so a change of them
@@ -138,7 +130,7 @@ func TestMonthlyCreditConstants(t *testing.T) {
 
 func TestMonthlyAllowance(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, int64(0), MonthlyAllowance(PlanFree, 1))
+	assert.Equal(t, int64(0), MonthlyAllowance(PlanNone, 1))
 	assert.Equal(t, int64(3_000_000), MonthlyAllowance(PlanTeam, 1))
 	assert.Equal(t, int64(21_000_000), MonthlyAllowance(PlanTeam, 7), "each editor adds the same credits, and the workspace shares them")
 	assert.Equal(t, int64(3_000_000), MonthlyAllowance(PlanTeam, 0), "a record without a number of seats has one")
@@ -154,8 +146,7 @@ func TestUnknownPlan(t *testing.T) {
 	assert.False(t, ValidPlans[old])
 	assert.False(t, HasFeature(old, FeatureConnectorsGit, nil))
 	assert.Equal(t, int64(0), CreditsForPlan(old))
-	assert.False(t, OnlyOwnerEdits(old))
-	assert.Equal(t, -1, GetLimit(old, LimitMaxEditors))
+	assert.Equal(t, -1, GetLimit(old, LimitMaxMarkets))
 	info := DescribePlan(old, false, true)
 	assert.Equal(t, "pro", info.Name)
 	assert.False(t, info.PerSeat)
@@ -163,7 +154,7 @@ func TestUnknownPlan(t *testing.T) {
 
 func TestValidPlans(t *testing.T) {
 	t.Parallel()
-	assert.True(t, ValidPlans[PlanFree])
+	assert.True(t, ValidPlans[PlanNone])
 	assert.True(t, ValidPlans[PlanTeam])
 	assert.True(t, ValidPlans[PlanEnterprise])
 	assert.False(t, ValidPlans[Plan("unknown")])

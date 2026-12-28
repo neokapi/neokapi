@@ -124,7 +124,7 @@ func TestPlanFromSubscription(t *testing.T) {
 		{
 			"no items defaults to free",
 			&stripe.Subscription{Items: &stripe.SubscriptionItemList{}},
-			PlanFree,
+			PlanNone,
 		},
 		{
 			"metadata bowrain_plan=team, one seat",
@@ -396,7 +396,7 @@ func TestHandleSubscriptionDeleted(t *testing.T) {
 
 	require.Len(t, store.upsertedSubs, 1)
 	sub := store.upsertedSubs[0]
-	assert.Equal(t, PlanFree, sub.Plan, "should downgrade to free")
+	assert.Equal(t, PlanNone, sub.Plan, "should downgrade to free")
 	assert.Equal(t, "canceled", sub.Status)
 	assert.Empty(t, sub.StripeSubscriptionID)
 	assert.Equal(t, 1, sub.SeatCount)

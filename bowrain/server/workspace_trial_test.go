@@ -101,7 +101,7 @@ func (s signUps) assertFree(t *testing.T, w map[string]any, credits int64) {
 	require.NoError(t, err)
 	assert.Equal(t, "free", stored.Plan)
 	if sub, err := s.BillingStore.GetSubscription(t.Context(), w["id"].(string)); err == nil {
-		assert.Equal(t, billing.PlanFree, sub.Plan)
+		assert.Equal(t, billing.PlanNone, sub.Plan)
 	}
 	s.assertCredits(t, w, credits)
 }
@@ -181,7 +181,7 @@ func TestTrial_WrittenByTheNextRequest(t *testing.T) {
 // one workspace of an account.
 func TestTrial_NoneOnAServerWithAPlan(t *testing.T) {
 	s := newSignUps(t)
-	s.Config.WorkspacePlan = billing.PlanFree
+	s.Config.WorkspacePlan = billing.PlanNone
 	kari := s.person(t, "kari")
 
 	s.assertFree(t, s.onboard(t, kari, "kari"), billing.FreeTrialGrantCredits)

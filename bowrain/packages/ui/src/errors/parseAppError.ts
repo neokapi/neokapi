@@ -113,18 +113,6 @@ function codePhrase(code: string): Phrase | undefined {
  * back to the server's own `message` sentence.
  */
 const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Phrase> = {
-  project_limit_reached: (obj) => ({
-    title: projectLimitTitle(obj),
-    // A free workspace's project ceiling guards against scripted signups
-    // rather than metering anything, so the hint does not sell an upgrade.
-    hint: t("Create a new workspace, choose another, or get in touch."),
-  }),
-  editor_limit_reached: () => ({
-    title: t("On this plan, only the owner changes the voice and the terms"),
-    hint: t(
-      "This role does both. The Team plan has a seat for each editor. Without it, give the person the role Member in the workspace or Developer in a project.",
-    ),
-  }),
   editor_seats_reached: (obj) => ({
     title: editorSeatsTitle(obj),
     hint: t(
@@ -136,16 +124,6 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
     hint: t(
       "The owner can select Undo change on the Billing page. A role that does not change the voice or the terms, such as Member or Developer, takes no seat.",
     ),
-  }),
-  former_owner_edits: () => ({
-    title: t("You would still be an editor of this workspace"),
-    hint: t(
-      "One of your teams, or the role Member, can change the voice or the terms. Leave the team or change what its role gives, and try again.",
-    ),
-  }),
-  only_owner_edits: () => ({
-    title: t("On this plan, only the owner changes the voice and the terms"),
-    hint: t("The Team plan has a seat for each editor."),
   }),
   upgrade_required: (obj) => ({
     title: t("This feature is not included in the workspace's current plan"),
@@ -239,15 +217,6 @@ function limitCounts(obj: Record<string, unknown>): { limit: number; current: nu
   const limit = typeof obj.limit === "number" ? obj.limit : undefined;
   if (limit === undefined) return undefined;
   return { limit, current: typeof obj.current === "number" ? obj.current : limit };
-}
-
-function projectLimitTitle(obj: Record<string, unknown>): string {
-  const counts = limitCounts(obj);
-  if (!counts) return t("This workspace has reached its plan's project limit");
-  return t(
-    "{limit, plural, one {This workspace's plan allows # project and already has {current}} other {This workspace's plan allows # projects and already has {current}}}",
-    counts,
-  );
 }
 
 function editorSeatsTitle(obj: Record<string, unknown>): string {

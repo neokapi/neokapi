@@ -288,7 +288,7 @@ func TestGRPCSubscribe_DeliversOnlyWhatTheCallerMayView(t *testing.T) {
 }
 
 // A project created over gRPC belongs to its creator, as one created over the
-// REST route does, and counts against the Free plan's cap.
+// REST route does.
 func TestGRPCCreateProject_GivesWhatTheRouteGives(t *testing.T) {
 	env := newCallerEnv(t)
 	ctx := env.as(t.Context(), "member")
@@ -298,13 +298,6 @@ func TestGRPCCreateProject_GivesWhatTheRouteGives(t *testing.T) {
 	members, err := env.srv.AuthStore.ListProjectMembers(t.Context(), p.Id)
 	require.NoError(t, err)
 	require.Len(t, members, 1)
-
-	setPlan(t, env.srv, env.wsID, billing.PlanFree)
-	for held := 2; held < billing.ProjectAbuseCap(billing.PlanFree); held++ {
-		mustCreateProject(t, env.srv, "Filler", env.wsID)
-	}
-	_, err = env.grpc.CreateProject(ctx, req)
-	require.Equal(t, codes.ResourceExhausted, status.Code(err), "%v", err)
 }
 
 // A stream ends when the token it was opened with expires.

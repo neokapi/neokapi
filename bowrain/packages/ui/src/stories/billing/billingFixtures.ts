@@ -25,7 +25,6 @@ export const plans: BillingPlansResponse = {
       monthly_credits: SEAT.credits,
       max_markets: 25,
       max_brands: 3,
-      max_editors: -1,
       per_seat: true,
       min_seats: 1,
       purchasable: true,

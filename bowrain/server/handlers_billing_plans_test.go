@@ -151,16 +151,12 @@ func TestListPlans_PurchasableFollowsConfiguredPrices(t *testing.T) {
 
 	plans := decodePlans(t, listPlans(t, checkoutServer(t, Config{StripeTeamPriceID: "price_team"})))
 
-	assert.Len(t, plans, 3)
+	assert.Len(t, plans, 2, "no plan is not on the list")
 	assert.True(t, plans[billing.PlanTeam].Purchasable)
-	assert.False(t, plans[billing.PlanFree].Purchasable, "free is the downgrade target, not a purchase")
 	assert.False(t, plans[billing.PlanEnterprise].Purchasable, "enterprise is sold by hand")
 
 	assert.Equal(t, int64(billing.TeamCreditsPerEditor), plans[billing.PlanTeam].MonthlyCredits)
-	assert.Equal(t, int64(0), plans[billing.PlanFree].MonthlyCredits, "free has no recurring allowance")
 	assert.True(t, plans[billing.PlanTeam].PerSeat)
-	assert.Equal(t, 1, plans[billing.PlanFree].MaxEditors)
-	assert.Equal(t, -1, plans[billing.PlanTeam].MaxEditors)
 }
 
 // With no Stripe at all (self-hosted, or prod before provisioning) nothing is
@@ -178,25 +174,6 @@ func TestListPlans_NoStripeMeansNothingPurchasable(t *testing.T) {
 	}
 }
 
-// The Billing page shows how many projects a workspace can have on a server that puts
-// every workspace on Free. The number is beside the plans: no plan sells more projects
-// (see TestProjectCapIsNotAPlanFeature).
-func TestListPlans_HasTheProjectsOfFree(t *testing.T) {
-	limit := func(plan billing.Plan) *int {
-		var resp struct {
-			FreeProjectLimit *int `json:"free_project_limit"`
-		}
-		rec := listPlans(t, checkoutServer(t, Config{WorkspacePlan: plan}))
-		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-		return resp.FreeProjectLimit
-	}
-	if got := limit(billing.PlanFree); assert.NotNil(t, got) {
-		assert.Equal(t, billing.ProjectAbuseCap(billing.PlanFree), *got)
-	}
-	assert.Nil(t, limit(""), "a workspace has a trial or a subscription, and neither has a limit")
-	assert.Nil(t, limit(billing.PlanEnterprise))
-}
-
 func TestListPlans_MarksCurrentPlan(t *testing.T) {
 	s := checkoutServer(t, Config{StripeTeamPriceID: "price_team"})
 	s.BillingStore = &mockBillingStore{
@@ -206,5 +183,5 @@ func TestListPlans_MarksCurrentPlan(t *testing.T) {
 	plans := decodePlans(t, listPlans(t, s))
 
 	assert.True(t, plans[billing.PlanTeam].Current)
-	assert.False(t, plans[billing.PlanFree].Current)
+	assert.False(t, plans[billing.PlanNone].Current)
 }

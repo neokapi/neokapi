@@ -85,7 +85,7 @@ type WriteGateStore interface {
 // CheckPlan returns the ReadOnlyError of a workspace with this plan, or nil when the
 // workspace may be changed. An empty plan is a server without billing.
 func (g *WriteGate) CheckPlan(ctx context.Context, workspaceID string, plan Plan) *ReadOnlyError {
-	if g == nil || plan != PlanFree || g.PaymentOpen == nil || !g.PaymentOpen() {
+	if g == nil || plan != PlanNone || g.PaymentOpen == nil || !g.PaymentOpen() {
 		return nil
 	}
 	sub, err := g.Store.GetSubscription(ctx, workspaceID)

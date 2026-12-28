@@ -324,7 +324,7 @@ type inboxToken struct {
 // failed.
 func (s *Server) inboxPrincipals(ctx context.Context, userID string, ws *platauth.Workspace, tok inboxToken) (func(projectID string) (principal.Principal, error), error) {
 	at, err := s.principals().InWorkspace(ctx, principal.Request{
-		UserID: userID, WorkspaceID: ws.ID, Role: ws.Role, Plan: ws.Plan,
+		UserID: userID, WorkspaceID: ws.ID, Role: ws.Role,
 		Scopes: tok.scopes, ScopesRead: true, TokenWorkspace: tok.workspace,
 	})
 	if principal.Unresolved(err) {

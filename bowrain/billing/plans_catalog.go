@@ -18,7 +18,6 @@ type CatalogPlan struct {
 	MonthlyCredits int64     `json:"monthlyCredits"` // -1 = unlimited, 0 = no recurring allowance
 	MaxMarkets     int       `json:"maxMarkets"`     // -1 = unlimited
 	MaxBrands      int       `json:"maxBrands"`      // -1 = unlimited
-	MaxEditors     int       `json:"maxEditors"`     // 1 on Free, -1 = no limit
 	Features       []Feature `json:"features"`
 	PerSeat        bool      `json:"perSeat"` // the price and the credits are for each editor
 	SelfServe      bool      `json:"selfServe"`
@@ -37,8 +36,7 @@ type PlanCatalog struct {
 	TrialPlan         Plan          `json:"trialPlan"`
 	TrialDays         int           `json:"trialDays"`
 	TrialGrantCredits int64         `json:"trialGrantCredits"`
-	PaymentOpen       bool          `json:"paymentOpen"`  // see SitePaymentOpen
-	FreeProjects      int           `json:"freeProjects"` // how many projects a workspace on Free can have
+	PaymentOpen       bool          `json:"paymentOpen"` // see SitePaymentOpen
 	CreditPack        CatalogPack   `json:"creditPack"`
 	Plans             []CatalogPlan `json:"plans"`
 }
@@ -62,8 +60,8 @@ func BuildPlanCatalog() PlanCatalog {
 	for _, p := range SelfServePlans {
 		selfServe[p] = true
 	}
-	plans := make([]CatalogPlan, 0, len(planOrder))
-	for _, p := range planOrder {
+	plans := make([]CatalogPlan, 0, len(Plans))
+	for _, p := range Plans {
 		included := make([]Feature, 0, len(features))
 		for _, f := range features {
 			if HasFeature(p, f) {
@@ -81,7 +79,6 @@ func BuildPlanCatalog() PlanCatalog {
 			MonthlyCredits: CreditsForPlan(p),
 			MaxMarkets:     GetLimit(p, LimitMaxMarkets),
 			MaxBrands:      GetLimit(p, LimitMaxBrands),
-			MaxEditors:     GetLimit(p, LimitMaxEditors),
 			Features:       included,
 			PerSeat:        PerSeatPlans[p],
 			SelfServe:      selfServe[p],
@@ -93,7 +90,6 @@ func BuildPlanCatalog() PlanCatalog {
 		TrialDays:         DefaultTrialDays,
 		TrialGrantCredits: FreeTrialGrantCredits,
 		PaymentOpen:       SitePaymentOpen,
-		FreeProjects:      FreeProjectAbuseCap,
 		CreditPack:        CatalogPack{Credits: CreditPackCredits, PriceCents: CreditPackPriceCents},
 		Plans:             plans,
 	}

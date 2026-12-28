@@ -133,7 +133,7 @@ func TestExpireTrials_OnlyDueTrials(t *testing.T) {
 
 	got, err := store.GetSubscription(ctx, "ws-expired")
 	require.NoError(t, err)
-	assert.Equal(t, PlanFree, got.Plan)
+	assert.Equal(t, PlanNone, got.Plan)
 	assert.Equal(t, "active", got.Status)
 	require.NotNil(t, got.TrialEndsAt, "the record keeps the date, which is the reason for the read-only state")
 	assert.WithinDuration(t, past, *got.TrialEndsAt, time.Second)
@@ -211,7 +211,7 @@ func TestTrialSweeper_SyncsPlanAndRecordsEvent(t *testing.T) {
 	// The plan cache — what the hot path actually reads — must be Free now, or
 	// the workspace keeps Team limits (and, once no longer trialing, would draw
 	// the Team monthly allowance) for nothing.
-	assert.Equal(t, string(PlanFree), workspacePlan(t, store, "ws-1"))
+	assert.Equal(t, string(PlanNone), workspacePlan(t, store, "ws-1"))
 
 	events, err := store.ListBillingEvents(ctx, 10, 0, "trial_expired")
 	require.NoError(t, err)
@@ -238,8 +238,8 @@ func TestExpireTrials_UpdatesPlanCacheAtomically(t *testing.T) {
 
 	sub, err := store.GetSubscription(ctx, "ws-1")
 	require.NoError(t, err)
-	assert.Equal(t, PlanFree, sub.Plan)
-	assert.Equal(t, string(PlanFree), workspacePlan(t, store, "ws-1"), "the plan cache must fall to Free with the subscription")
+	assert.Equal(t, PlanNone, sub.Plan)
+	assert.Equal(t, string(PlanNone), workspacePlan(t, store, "ws-1"), "the plan cache must fall to Free with the subscription")
 }
 
 // Run sweeps once at startup rather than waiting a full interval, so a worker
@@ -261,7 +261,7 @@ func TestTrialSweeper_SweepsOnStartup(t *testing.T) {
 
 	sub, err := store.GetSubscription(ctx, "ws-1")
 	require.NoError(t, err)
-	assert.Equal(t, PlanFree, sub.Plan)
+	assert.Equal(t, PlanNone, sub.Plan)
 }
 
 // A row can have a plan that no longer exists. Its trial ends as every other does,
@@ -279,7 +279,7 @@ func TestTrialSweeper_EndsATrialOfAPlanThatIsGone(t *testing.T) {
 
 	sub, err := store.GetSubscription(ctx, "ws-1")
 	require.NoError(t, err)
-	assert.Equal(t, PlanFree, sub.Plan)
+	assert.Equal(t, PlanNone, sub.Plan)
 	assert.Equal(t, "free", workspacePlan(t, store, "ws-1"))
 }
 

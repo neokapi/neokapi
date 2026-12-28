@@ -40,8 +40,6 @@ type EditorRole struct {
 //
 // Each person is resolved as a request of theirs is (Resolver), so a seat is
 // counted for exactly the people the server lets change the voice or the terms.
-// The plan is left out: what it suspends is stored and counts again after a
-// change of the plan.
 func Editors(ctx context.Context, access *platauth.WorkspaceAccess, projects []string) ([]Editor, error) {
 	resolver := &Resolver{Store: accessStore{access: access}}
 	var editors []Editor
@@ -63,7 +61,7 @@ func editorOf(ctx context.Context, resolver *Resolver, access *platauth.Workspac
 	if role == platauth.RoleOwner {
 		return &Editor{UserID: userID, Role: role}, nil
 	}
-	at, err := resolver.InWorkspace(ctx, Request{UserID: userID, WorkspaceID: access.WorkspaceID, Role: role, Stored: true})
+	at, err := resolver.InWorkspace(ctx, Request{UserID: userID, WorkspaceID: access.WorkspaceID, Role: role})
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +105,7 @@ func EditorRoles(ctx context.Context, access *platauth.WorkspaceAccess) ([]plata
 			continue
 		}
 		// Nobody has this id, so only the role gives and denies permissions.
-		at, err := resolver.InWorkspace(ctx, Request{UserID: "\x00anybody", WorkspaceID: access.WorkspaceID, Role: role, Stored: true})
+		at, err := resolver.InWorkspace(ctx, Request{UserID: "\x00anybody", WorkspaceID: access.WorkspaceID, Role: role})
 		if err != nil {
 			return nil, err
 		}
@@ -134,10 +132,6 @@ func (s accessStore) GetMembership(_ context.Context, workspaceID, userID string
 		return nil, sql.ErrNoRows
 	}
 	return &platauth.Membership{WorkspaceID: workspaceID, UserID: userID, Role: role}, nil
-}
-
-func (s accessStore) GetWorkspace(_ context.Context, id string) (*platauth.Workspace, error) {
-	return &platauth.Workspace{ID: id}, nil
 }
 
 func (s accessStore) GetWorkspaceRoleOverride(_ context.Context, _ string, role platauth.Role) (platauth.Permission, bool, error) {
