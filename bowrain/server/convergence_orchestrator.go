@@ -405,9 +405,9 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 }
 
 // Close stops the reconciler, the hold monitor and the counts of the
-// estimates. The views this server
-// drives stay open and their leases are given up, so another server adopts
-// them at once. It waits for the drives to end until ctx ends.
+// estimates. The views this server drives stay open and their leases are given
+// up, so another server adopts them at once. It waits for the drives to end
+// until ctx ends.
 func (o *convergenceOrchestrator) Close(ctx context.Context) {
 	o.estimates.close(ctx)
 	if o.stopOutage != nil {
