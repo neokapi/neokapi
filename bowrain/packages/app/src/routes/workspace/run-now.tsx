@@ -27,7 +27,7 @@ import {
 import { t } from "@neokapi/i18n-react/runtime";
 import { convergenceEstimateQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
-import { CreditsShort, noCreditsLeft, ownAI, rounded } from "./credits";
+import { CreditsShort, creditsStopAll, ownAI, rounded } from "./credits";
 import { sourceRemedy } from "./drafting";
 import type { ScreensScope } from "./project-screens-port";
 
@@ -63,12 +63,9 @@ export function EstimateLine({
   );
 }
 
-/**
- * Whether a run drafts any text: there are texts to draft, and either the
- * content memory has some of them or there are credits for the AI.
- */
+/** Whether a run drafts any text. */
 const draftsSomething = (estimate: ConvergenceEstimate) =>
-  estimate.totals.pending > 0 && (estimate.totals.via_memory > 0 || !noCreditsLeft(estimate));
+  estimate.totals.pending > 0 && !creditsStopAll(estimate);
 
 /** What a run would draft, from where, and what the AI part costs. */
 function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: ScreensScope }) {

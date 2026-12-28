@@ -352,6 +352,15 @@ export class TokenUsage {
              */
             this["cache_read_tokens"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * ReasoningTokens is the part of OutputTokens that a model used to reason
+             * before its reply, where the provider reports it.
+             * @member
+             * @type {number | undefined}
+             */
+            this["reasoning_tokens"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }

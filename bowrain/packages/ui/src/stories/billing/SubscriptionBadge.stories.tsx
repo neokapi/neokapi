@@ -10,8 +10,8 @@ const meta: Meta<typeof SubscriptionBadge> = {
 export default meta;
 type Story = StoryObj<typeof SubscriptionBadge>;
 
-export const FreeActive: Story = {
-  args: { plan: "free", status: "active" },
+export const NoPlan: Story = {
+  args: { plan: "free" },
 };
 
 export const TeamActive: Story = {

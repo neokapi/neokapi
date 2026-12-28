@@ -218,7 +218,7 @@ func (s *Server) managesAllTokens(c *echo.Context) (bool, error) {
 func (s *Server) requireMintableScopes(c *echo.Context, scopesJSON string) error {
 	var requested []string
 	if err := json.Unmarshal([]byte(scopesJSON), &requested); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid scopes"})
+		return answered(c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid scopes"}))
 	}
 	refuse := func() error {
 		_ = c.JSON(http.StatusForbidden, ErrorResponse{

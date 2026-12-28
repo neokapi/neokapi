@@ -43,7 +43,7 @@ type planWaitDTO struct {
 	Level string `json:"level"`
 	// Reason is the context level's scan state: queued or processing while
 	// the term scan reads the content, or waiting_content, waiting_quota,
-	// waiting_credits or no_ai while it cannot start. It is other_languages
+	// waiting_credits, no_ai or read_only while it cannot start. It is other_languages
 	// when the context's open decisions are target terms missing only in
 	// languages the caller does not follow, which other reviewers decide.
 	Reason string `json:"reason"`
@@ -94,12 +94,12 @@ type planStepDTO struct {
 	// Scan is the context level's term scan state: queued, processing,
 	// completed or failed for the last scan, or, while the level has not
 	// started and no scan runs, why the scan waits: waiting_content,
-	// waiting_push, waiting_quota, waiting_credits or no_ai.
+	// waiting_push, waiting_quota, waiting_credits, no_ai or read_only.
 	Scan string `json:"scan,omitempty"`
 	// Proposals is the context level's job proposing target terms: queued
 	// or processing while it runs, or, while concepts wait for a proposed
-	// term and no job runs, why none starts: waiting_quota, waiting_credits
-	// or no_ai.
+	// term and no job runs, why none starts: waiting_quota, waiting_credits,
+	// no_ai or read_only.
 	Proposals string `json:"proposals,omitempty"`
 	// QuotaResetsAt is when the workspace's monthly AI limit resets, set
 	// with the scan or proposals state waiting_quota.

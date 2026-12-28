@@ -1,14 +1,7 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { relative } from "node:path";
 
-/** Every source file under src/, tests left out. */
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return name === "__tests__" ? [] : sourceFiles(path);
-    return /\.tsx?$/.test(path) ? [path] : [];
-  });
-}
+import { sourceFiles, src } from "./sources";
 
 /** The t( calls in a source whose arguments hold another t( call. */
 function nestedCalls(source: string): string[] {
@@ -32,8 +25,7 @@ describe("t() calls", () => {
   // The i18n transform reads each call's own key: a call nested in another's
   // arguments is never extracted, and its string ships untranslated.
   it("never nest", () => {
-    const src = join(__dirname, "..");
-    const found = sourceFiles(src).flatMap((path) =>
+    const found = sourceFiles().flatMap((path) =>
       nestedCalls(readFileSync(path, "utf8")).map((c) => `${relative(src, path)}: ${c}`),
     );
     expect(found).toEqual([]);

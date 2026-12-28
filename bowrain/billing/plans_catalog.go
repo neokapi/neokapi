@@ -37,10 +37,17 @@ type PlanCatalog struct {
 	TrialPlan         Plan          `json:"trialPlan"`
 	TrialDays         int           `json:"trialDays"`
 	TrialGrantCredits int64         `json:"trialGrantCredits"`
+	PaymentOpen       bool          `json:"paymentOpen"`  // see SitePaymentOpen
 	FreeProjects      int           `json:"freeProjects"` // how many projects a workspace on Free can have
 	CreditPack        CatalogPack   `json:"creditPack"`
 	Plans             []CatalogPlan `json:"plans"`
 }
+
+// SitePaymentOpen is what the website states about payment. An administrator opens
+// payment with the switch in ctrl, and the website is built before that. Set this to
+// true, generate plans.json and release the website on the day payment opens. The app
+// reads the switch itself.
+const SitePaymentOpen = false
 
 const planCatalogNote = "GENERATED from bowrain/billing/plans.go by `go generate ./billing` in the bowrain module (directives in billing/gen.go). Do not edit by hand: change plans.go and generate the file again."
 
@@ -84,6 +91,7 @@ func BuildPlanCatalog() PlanCatalog {
 		TrialPlan:         DefaultTrialPlan,
 		TrialDays:         DefaultTrialDays,
 		TrialGrantCredits: FreeTrialGrantCredits,
+		PaymentOpen:       SitePaymentOpen,
 		FreeProjects:      FreeProjectAbuseCap,
 		CreditPack:        CatalogPack{Credits: CreditPackCredits, PriceCents: CreditPackPriceCents},
 		Plans:             plans,

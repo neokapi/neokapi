@@ -180,13 +180,14 @@ func TestExtractionAccountant_ByoKeyRecordsUsageAndDeductsNothing(t *testing.T) 
 			Operation: usageOpEntityExtract,
 			Model:     "own-model",
 			Source:    service.SpendOwnKey,
-			Usage:     aiprovider.TokenUsage{InputTokens: 10, OutputTokens: 4},
+			Usage:     aiprovider.TokenUsage{InputTokens: 10, OutputTokens: 4, ReasoningTokens: 3},
 		}},
 		Total: aiprovider.TokenUsage{InputTokens: 10, OutputTokens: 4},
 	})
 
 	require.Len(t, quota.written(), 1)
 	assert.Equal(t, "own-model", quota.written()[0].Model)
+	assert.Equal(t, 3, quota.written()[0].ReasoningTokens)
 	assert.Empty(t, credits.all(), "a bring-your-own key burns no credits")
 }
 

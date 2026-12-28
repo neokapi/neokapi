@@ -220,8 +220,8 @@ type planContextDTO struct {
 	// or from the plan, if any.
 	Scan *planScanDTO `json:"scan,omitempty"`
 	// ScanWaiting is why no scan runs while the context has not
-	// started: waiting_content, waiting_push, waiting_quota, waiting_credits
-	// or no_ai.
+	// started: waiting_content, waiting_push, waiting_quota, waiting_credits,
+	// no_ai or read_only.
 	ScanWaiting string `json:"scan_waiting,omitempty"`
 	// QuotaResetsAt is when the workspace's monthly AI limit resets, set
 	// with waiting_quota.
@@ -234,7 +234,7 @@ type planContextDTO struct {
 	// target terms, if any.
 	Proposals *planScanDTO `json:"proposals,omitempty"`
 	// ProposalsWaiting is why no proposal job runs while pairs wait:
-	// waiting_quota, waiting_credits or no_ai.
+	// waiting_quota, waiting_credits, no_ai or read_only.
 	ProposalsWaiting string `json:"proposals_waiting,omitempty"`
 }
 

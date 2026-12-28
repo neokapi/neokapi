@@ -45,6 +45,7 @@ const (
 	attrInputTokens  = "gen_ai.usage.input_tokens"
 	attrOutputTokens = "gen_ai.usage.output_tokens"
 	attrCacheRead    = "gen_ai.usage.cache_read_tokens"
+	attrReasoning    = "gen_ai.usage.reasoning_tokens"
 	attrTruncated    = "gen_ai.response.truncated"
 )
 
@@ -91,6 +92,9 @@ func recordUsage(span observe.Span, model string, usage TokenUsage, truncated bo
 	span.SetAttr(attrOutputTokens, strconv.Itoa(usage.OutputTokens))
 	if usage.CacheReadTokens > 0 {
 		span.SetAttr(attrCacheRead, strconv.Itoa(usage.CacheReadTokens))
+	}
+	if usage.ReasoningTokens > 0 {
+		span.SetAttr(attrReasoning, strconv.Itoa(usage.ReasoningTokens))
 	}
 	if truncated {
 		span.SetAttr(attrTruncated, "true")

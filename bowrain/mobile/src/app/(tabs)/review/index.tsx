@@ -41,6 +41,7 @@ import { PartSwitch } from "../../../components/PartSwitch";
 import { CardTexts } from "../../../components/review/CardTexts";
 import { ProjectChanges } from "../../../components/review/ContextChanges";
 import { LanguageCollections } from "../../../components/review/LanguageCollections";
+import { ReadOnlyLines } from "../../../components/review/ReadOnlyLines";
 import { PaneTitle } from "../../../components/SplitLayout";
 import { UnreadableDecisions, UnsavedDecisions } from "../../../components/DecisionStorage";
 import { FormsList, useScrollBy } from "../../../lib/aboveKeyboard";
@@ -347,6 +348,7 @@ function ReviewInbox({
       {title}
       <UnreadableDecisions />
       <UnsavedDecisions />
+      <ReadOnlyLines workspaces={inbox.data?.readOnly} />
       {switcher}
     </View>
   );
@@ -369,6 +371,7 @@ function ReviewInbox({
       {title}
       <UnreadableDecisions />
       <UnsavedDecisions />
+      <ReadOnlyLines workspaces={inbox.data?.readOnly} />
       {switcher}
       {sources.map((s) => (
         <ContextEntryCard

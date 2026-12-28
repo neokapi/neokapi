@@ -731,6 +731,11 @@ func (s *Server) HandlePseudoTranslate(c *echo.Context) error {
 // in a language, using an AI provider.
 //
 // POST /:ws/:id/actions/:ref/ai-translate  {item, target_locale, …}
+//
+// No app, MCP tool or command calls it: they start a run or a job. Its callers are
+// the recording scripts harness/scripts/seed-bowrain.ts and seed-collaboration.mjs.
+// Their review scenes need drafts whose author is the signed-in person. A draft of
+// a job has no person as its author.
 func (s *Server) HandleAITranslate(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermTranslate); err != nil {
 		return err
@@ -776,7 +781,7 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		}
 	}
 	byo := (req.ProviderConfigID != "" && req.ProviderConfigID != "platform") || req.APIKey != ""
-	if err := billing.GuardSyncCredits(c, s.BillingStore, byo, s.billingGuardEvent()); err != nil {
+	if refused, err := billing.GuardSyncCredits(c, s.BillingStore, byo, s.billingGuardEvent()); refused || err != nil {
 		return err
 	}
 

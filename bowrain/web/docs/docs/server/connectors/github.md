@@ -55,6 +55,9 @@ shows what the translation takes, on the page where you connected the repository
 | **Texts to translate** | How many texts, in how many languages, and how many of them content memory has |
 | **Credits** | About how many [credits](/server/billing-and-credits#what-consumes-credits) AI needs for the rest, and how many you have. A translation on your workspace's own AI uses none |
 
+Without credits, you can start only when content memory has some of the texts. The rest is
+drafted [when there are credits again](/server/runs#held-work).
+
 Press **Translate now** to start, or **Later**. The question stays until somebody starts
 the translation, and nothing is lost. You find it on the project's **Home**, and next to
 the connector under **Connections** in **Settings**. You need to be allowed to

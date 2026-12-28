@@ -66,12 +66,12 @@ import type {
   ProjectInfo,
   CallerPermissions,
   WorkspacePermissions,
+  WorkspaceReadOnly,
   ProjectReadOptions,
   UploadFilesResult,
   ConfigResponse,
   PublicPlatformConfig,
   BlockInfo,
-  AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
   FileTranslation,
@@ -1663,17 +1663,6 @@ export class RestApiAdapter implements ApiAdapter {
         method: "POST",
         body: JSON.stringify({ item: fileName, target_locale: targetLocale }),
       },
-    );
-  }
-
-  async aiTranslateFile(
-    workspaceSlug: string,
-    req: AITranslateFileRequest,
-    stream?: string,
-  ): Promise<TranslationStats> {
-    return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, req.project_id)}/actions/${this.ref(stream)}/ai-translate`,
-      { method: "POST", body: JSON.stringify({ ...req, item: req.item_name }) },
     );
   }
 
@@ -3330,6 +3319,8 @@ export class RestApiAdapter implements ApiAdapter {
       spendable_credits?: number;
       month_resets_at: string;
       subscription?: BillingSubscriptionDTO;
+      payment_open?: boolean;
+      read_only?: WorkspaceReadOnly | null;
     }>(this.billingEp(workspaceSlug));
 
     return {
@@ -3354,6 +3345,8 @@ export class RestApiAdapter implements ApiAdapter {
       spendableCredits: raw.spendable_credits ?? raw.credits_remaining,
       stripeCustomerId: raw.subscription?.stripe_customer_id || undefined,
       stripeSubscriptionId: raw.subscription?.stripe_subscription_id || undefined,
+      paymentOpen: raw.payment_open ?? false,
+      readOnly: raw.read_only ?? undefined,
     };
   }
 

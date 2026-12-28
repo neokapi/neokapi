@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -45,7 +46,9 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 	ctx := c.Request().Context()
 	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
 	if err != nil {
-		// No subscription means free plan.
+		if !errors.Is(err, sql.ErrNoRows) {
+			return serverErr(c, err)
+		}
 		sub = &billing.Subscription{
 			WorkspaceID: wsID,
 			Plan:        billing.PlanFree,
@@ -247,8 +250,9 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // not-yet-provisioned deployment every plan comes back purchasable=false and the
 // UI shows no upgrade buttons rather than buttons that 503.
 //
-// free_project_limit is how many projects a workspace on Free can have. It is
-// beside the plans because it is no limit that a plan sells more of (see
+// free_project_limit is how many projects a workspace can have on a server whose
+// setting BOWRAIN_WORKSPACE_PLAN is free. No other server sends it. It is beside the
+// plans because it is no limit that a plan sells more of (see
 // billing.FreeProjectAbuseCap).
 //
 // publishable_key is for the payment form in the Billing page. It is empty on a
@@ -288,12 +292,15 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 		publishableKey = s.Config.StripePublishableKey
 	}
 
-	return c.JSON(http.StatusOK, map[string]any{
-		"plans":              plans,
-		"free_project_limit": billing.FreeProjectAbuseCap,
-		"credit_pack":        pack,
-		"publishable_key":    publishableKey,
-	})
+	resp := map[string]any{
+		"plans":           plans,
+		"credit_pack":     pack,
+		"publishable_key": publishableKey,
+	}
+	if s.Config.WorkspacePlan == billing.PlanFree {
+		resp["free_project_limit"] = billing.FreeProjectAbuseCap
+	}
+	return c.JSON(http.StatusOK, resp)
 }
 
 // planPriceTimeout is how long the list of plans waits for the amounts. The

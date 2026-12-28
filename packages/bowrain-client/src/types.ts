@@ -125,6 +125,17 @@ export interface ReviewHome {
   /** Empty from a server that does not count them. */
   sources: SourceInboxEntry[];
   projects: ReviewInboxProject[];
+  /** The workspaces that reject every decision. Absent in a home stored by an earlier version. */
+  readOnly?: ReadOnlyWorkspace[];
+}
+
+/** A workspace that accepts no changes until its owner subscribes. */
+export interface ReadOnlyWorkspace {
+  workspace: string;
+  workspace_name: string;
+  reason: "trial_ended" | "subscription_ended" | "payment_failed" | "no_subscription";
+  /** What the owner can do, as the server writes it into a rejected change. */
+  message: string;
 }
 
 /**
@@ -1102,7 +1113,7 @@ export interface FeedEntry {
   /**
    * Why a parked run stopped: no_progress (the rest waits for review),
    * checks_failing, source_not_ready, needs_credits, needs_ai_key,
-   * rate_limited or first_import.
+   * rate_limited, first_import or read_only.
    */
   stall_reason?: string;
   diff?: FeedRecipeDiff;

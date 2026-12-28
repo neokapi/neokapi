@@ -44,6 +44,7 @@ import {
 import { openContext } from "../../lib/reviewNav";
 import { ContextChangeCard, PAGER_ROOM } from "./ContextChangeCard";
 import { useReadState } from "../../lib/readState";
+import { ownErrorText } from "../../lib/serverError";
 import { useSuggestionChoice } from "../../lib/suggestionChoice";
 import { useLargeText } from "../../lib/textScale";
 import { QueryState } from "../List";
@@ -147,7 +148,8 @@ export const ProjectChanges = memo(function ProjectChanges({
         // card here shows again as it reads, rather than at the end), then
         // the deck's, then a plain failure.
         setNotice(
-          pagerRefusedText(code) ??
+          ownErrorText(err) ??
+            pagerRefusedText(code) ??
             contextRefusedText(code) ??
             t("The decision was not saved. Try again."),
         );

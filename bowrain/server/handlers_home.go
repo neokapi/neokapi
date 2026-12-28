@@ -106,6 +106,8 @@ func (s *Server) HandleStoppedDrafting(c *echo.Context) error {
 		access[p.Project.ID] = p
 	}
 	wsID, _ := c.Get("workspace_id").(string)
+	// Every action on this list is a change, which a read-only workspace rejects.
+	writable := s.readOnly(c.Request().Context(), wsID) == nil
 	imports, err := s.firstImportsOf(c.Request().Context(), wsID, ids)
 	if err != nil {
 		return serverErr(c, err)
@@ -122,7 +124,7 @@ func (s *Server) HandleStoppedDrafting(c *echo.Context) error {
 		}
 		resp.Stopped = append(resp.Stopped, StoppedDrafting{
 			Project: FeedProject{ID: p.Project.ID, Name: p.Project.Name}, Stream: stream, Reason: StallFirstImport,
-			Files: files, Languages: len(p.Project.TargetLanguages), MayTranslate: p.Caller.Project.Has(platauth.PermTranslate),
+			Files: files, Languages: len(p.Project.TargetLanguages), MayTranslate: writable && p.Caller.Project.Has(platauth.PermTranslate),
 		})
 	}
 	stopped, err := s.ConvergenceRunStore.StoppedWork(c.Request().Context(), ids, stoppedDocuments)
@@ -143,12 +145,12 @@ func (s *Server) HandleStoppedDrafting(c *echo.Context) error {
 		}
 		switch w.Reason {
 		case "":
-			entry.MayTryAgain = p.Caller.Project.Has(platauth.PermManageProject)
+			entry.MayTryAgain = writable && p.Caller.Project.Has(platauth.PermManageProject)
 			entry.Documents = stoppedAt(w, true)
 		case convergence.StallSourceNotReady:
-			entry.MayApprove = p.Caller.Project.Has(platauth.PermEditSource) ||
+			entry.MayApprove = writable && (p.Caller.Project.Has(platauth.PermEditSource) ||
 				p.Caller.Project.Has(platauth.PermReview) &&
-					p.Caller.ReachesLanguage(string(p.Project.DefaultSourceLanguage))
+					p.Caller.ReachesLanguage(string(p.Project.DefaultSourceLanguage)))
 			entry.Documents = stoppedAt(w, false)
 			entry.MoreDocuments = max(0, w.Items-len(entry.Documents))
 		}

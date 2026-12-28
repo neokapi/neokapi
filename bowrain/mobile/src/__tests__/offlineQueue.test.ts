@@ -181,6 +181,25 @@ describe("the offline decision queue", () => {
     ]);
   });
 
+  it("gives a card back from a read-only workspace without a way to subscribe", async () => {
+    const message =
+      "The trial of this workspace has ended. The owner can subscribe under Settings.";
+    const s = server(() => ({
+      status: 403,
+      body: { error: message, message, code: "workspace_read_only", reason: "trial_ended" },
+    }));
+    setDecisionClient(s.client);
+    const qc = createQueryClient();
+    holdDecision(qc, made(6));
+    queue(qc, made(6));
+    await settled(qc, "d6");
+    expect(readLog(qc).map(hidesCard)).toEqual([false]);
+    const own = "This workspace is read-only. You can read everything, but you can't change it.";
+    const notices = qc.getQueryData<DecisionNotice[]>(NOTICES_KEY) ?? [];
+    expect(notices.map((n) => [n.kind, n.message])).toEqual([["refused", own]]);
+    expect(readLog(qc).map((e) => e.result?.message)).toEqual([own]);
+  });
+
   /**
    * A server that applies the first change set and loses its answer on the
    * way back, as Expo's fetch reports a dropped connection, then answers

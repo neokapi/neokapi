@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -309,6 +310,24 @@ func TestHandleGetBilling_FreePlan(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	assert.Equal(t, "free", resp["plan"])
 	assert.Equal(t, "active", resp["status"])
+}
+
+// unreadableSubscription is a store whose subscription cannot be read.
+type unreadableSubscription struct{ *mockBillingStore }
+
+func (unreadableSubscription) GetSubscription(context.Context, string) (*billing.Subscription, error) {
+	return nil, errors.New("the database is away")
+}
+
+// A paid workspace must not show up as one without a plan when its plan cannot be read.
+func TestHandleGetBilling_UnreadableSubscription(t *testing.T) {
+	s := newBillingTestServer(unreadableSubscription{&mockBillingStore{}})
+	rec := httptest.NewRecorder()
+	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/billing", nil), rec)
+	c.Set("workspace_id", "ws-1")
+	setCallerPermissions(c, platauth.PermViewContent)
+	require.ErrorContains(t, s.HandleGetBilling(c), "the database is away")
+	assert.Empty(t, rec.Body.String())
 }
 
 func TestHandleGetBilling_WithSubscription(t *testing.T) {

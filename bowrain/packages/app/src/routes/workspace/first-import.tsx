@@ -25,7 +25,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { firstImportQueryOptions } from "../../queries";
-import { CreditsShort, noCreditsLeft, ownAI, rounded } from "./credits";
+import { CreditsShort, creditsStopAll, ownAI, rounded } from "./credits";
 import { sourceRemedy } from "./drafting";
 import { EstimateLine, useRunEstimate } from "./run-now";
 
@@ -157,9 +157,10 @@ function Numbers({ scope, question }: { scope: FirstImportScope; question: Quest
 function Choices({ question, onLater }: { question: Question; onLater: () => void }) {
   const { start } = question;
   const { data: estimate, error } = question.estimate;
-  // Without an estimate that can be read, the translation can still be started.
+  // Without an estimate that can be read, the translation can still be started. So can one
+  // with no text left to draft, because it also releases the waiting files.
   const ready = estimate
-    ? (estimate.locales?.length ?? 0) > 0 && !noCreditsLeft(estimate)
+    ? (estimate.locales?.length ?? 0) > 0 && !creditsStopAll(estimate)
     : !!error;
   return (
     <>

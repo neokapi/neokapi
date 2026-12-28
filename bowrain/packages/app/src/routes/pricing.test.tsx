@@ -1,31 +1,84 @@
-import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ApiProvider, type ApiAdapter } from "@neokapi/ui";
 import { describe, expect, it } from "vite-plus/test";
 import catalog from "../generated/plans.json";
 import { PricingRoute } from "./pricing";
 
+const NO_END = "Payment is not open yet. Until then, your trial does not end.";
+
+/** Shows the page of a server that takes payments, or does not. */
+async function show(paymentOpen: boolean) {
+  const api = {
+    getPublicPlatformConfig: async () => ({ payment_open: paymentOpen }),
+  } as unknown as ApiAdapter;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <ApiProvider adapter={api}>
+        <PricingRoute />
+      </ApiProvider>
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+}
+
+/** Opens a question and returns its answer. */
+async function answer(question: string) {
+  const button = screen.getByRole("button", { name: question });
+  await userEvent.click(button);
+  return button.closest("[data-slot=collapsible]")?.textContent ?? "";
+}
+
 describe("the pricing page", () => {
-  it("has the prices and the credits of the generated catalog", async () => {
+  it("has the prices, the credits and the days of the generated catalog", async () => {
     const team = catalog.plans.find((p) => p.id === "team");
     const price = "$" + (team?.priceCents ?? 0) / 100;
     const { credits, priceCents } = catalog.creditPack;
-    render(<PricingRoute />);
+    await show(true);
 
     expect(screen.getByText(price)).toBeTruthy();
     const editors = within(screen.getByRole("row", { name: /^Editors/ }));
     expect(editors.getByText(price + " a month each")).toBeTruthy();
     expect(screen.getByText("25 markets, 3 brands")).toBeTruthy();
-    expect(screen.getByText("2 markets, 1 brand")).toBeTruthy();
-    expect(screen.getByText(catalog.freeProjects + " projects")).toBeTruthy();
-    const projects = within(screen.getByRole("row", { name: /^Projects/ }));
-    expect(projects.getByText(String(catalog.freeProjects))).toBeTruthy();
-    expect(projects.getAllByText("Unlimited")).toHaveLength(2);
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "What happens when the credits run out?" }),
+    expect(
+      screen.getByText("Try Team for " + catalog.trialDays + " days, without a card."),
+    ).toBeTruthy();
+    expect(await answer("How does the trial work?")).toContain(
+      catalog.trialDays + " days of Team and " + catalog.trialGrantCredits / 1000 + "K AI credits",
     );
-    expect(screen.getByText(/Nothing is ever bought by itself/).textContent).toContain(
+    expect(await answer("What happens when the credits run out?")).toContain(
       credits / 1000 + "K credits for $" + priceCents / 100,
+    );
+  });
+
+  it("has the plans that are sold, and no other", async () => {
+    await show(true);
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Feature",
+      "TeamRecommended",
+      "Enterprise",
+    ]);
+    expect(document.body.textContent).not.toMatch(/\bFree\b/);
+  });
+
+  it("states that a trial has no end while payment is closed", async () => {
+    await show(false);
+    expect(screen.getByText(NO_END)).toBeTruthy();
+    expect(await answer("How does the trial work?")).toContain(NO_END);
+    expect(await answer("What happens when the credits run out?")).toContain(
+      "Credit packs are not for sale yet.",
+    );
+    expect(await answer("Can I create more workspaces?")).toContain("needs no subscription");
+  });
+
+  it("states what a further workspace needs while payment is open", async () => {
+    await show(true);
+    expect(screen.queryByText(NO_END)).toBeNull();
+    expect(await answer("How does the trial work?")).not.toContain(NO_END);
+    expect(await answer("Can I create more workspaces?")).toContain(
+      "It needs a subscription before its first change.",
     );
   });
 });

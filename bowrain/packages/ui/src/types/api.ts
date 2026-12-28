@@ -694,8 +694,17 @@ export interface CallerPermissions {
   languages: string[];
 }
 
+/** Why a workspace accepts no changes. Reading and exporting still work. */
+export interface WorkspaceReadOnly {
+  reason: "trial_ended" | "subscription_ended" | "payment_failed" | "no_subscription";
+  /** What the owner can do, as the server writes it into a rejected change. */
+  message: string;
+}
+
 /** What the caller may do in a workspace (server WorkspacePermissionsResponse). */
 export interface WorkspacePermissions extends CallerPermissions {
+  /** Set while the workspace accepts no changes, whatever the permissions are. */
+  read_only?: WorkspaceReadOnly;
   /** A change the caller makes to a voice profile stands as a suggestion. */
   suggests_voices: boolean;
 }
@@ -784,6 +793,8 @@ export interface PublicPlatformConfig {
   ai_enabled_models?: PlatformModel[];
   /** The platform default model id (shown as the "Platform default" choice). */
   ai_default_model?: string;
+  /** Whether the server takes payments. While it does not, a trial has no end. */
+  payment_open?: boolean;
 }
 
 /** Static version.json served alongside the web SPA */
@@ -1001,17 +1012,6 @@ export interface NotificationInfo {
   task_id?: string;
   priority?: string;
   created_at: string;
-}
-
-/** AI translate file request */
-export interface AITranslateFileRequest {
-  project_id: string;
-  item_name: string;
-  target_locale: string;
-  provider: string;
-  api_key: string;
-  model: string;
-  provider_config_id?: string;
 }
 
 /** Translation stats */
@@ -1774,8 +1774,8 @@ export interface ConvergenceRun {
   /**
    * Machine-readable cause a run did not converge — needs_credits |
    * quota_exceeded | source_not_ready | needs_ai_key | rate_limited | no_progress |
-   * checks_failing | ai_unavailable | drive_panicked (epic 019). Empty on a converged run; drives the labeled
-   * stall/hold banner and next action.
+   * checks_failing | ai_unavailable | drive_panicked | read_only (epic 019). Empty on a
+   * converged run; drives the labeled stall/hold banner and next action.
    */
   stall_reason?: string;
   /** Live loop position: settle-source | translate | recycle | … (epic 019 theme D). */
@@ -1801,7 +1801,7 @@ export interface ConvergenceStream {
   project_id: string;
   stream: string;
   state: ConvergenceStreamState | (string & {});
-  /** On a held stream: ai_unavailable, needs_credits, quota_exceeded, provider_quota, needs_ai_key, drafting_off or source_not_ready. */
+  /** On a held stream: ai_unavailable, needs_credits, quota_exceeded, provider_quota, needs_ai_key, read_only, drafting_off or source_not_ready. */
   hold_reason?: string;
   work: {
     needs_work: number;
@@ -2222,14 +2222,17 @@ export interface BillingSubscription {
   currentPeriodStart?: string;
   currentPeriodEnd?: string;
   cancelAt?: string;
-  /** The end of the trial, which needs no card. Absent once a subscription exists. */
+  /**
+   * The end of the trial, which needs no card. Absent once a subscription exists, and
+   * while the server takes no payments, because the trial has no end then.
+   */
   trialEndsAt?: string;
 }
 
 /**
  * Monthly plan-credit allocation and tracking. Totals describe the monthly
- * PLAN bucket only — zero for Free workspaces, whose credits are the one-time
- * trial grant surfaced via BillingOverview.spendableCredits.
+ * PLAN bucket only, and zero in a trial, whose credits are the one-time grant in
+ * BillingOverview.spendableCredits.
  */
 export interface CreditAllocation {
   creditsTotal: number;
@@ -2252,6 +2255,10 @@ export interface BillingOverview {
   stripeCustomerId?: string;
   /** The subscription the workspace pays for. A plan that was given has none. */
   stripeSubscriptionId?: string;
+  /** Whether the server takes payments. */
+  paymentOpen: boolean;
+  /** Set while the workspace accepts no changes. */
+  readOnly?: WorkspaceReadOnly;
 }
 
 /**
@@ -2265,7 +2272,7 @@ export interface BillingPlanInfo {
   name: string;
   /**
    * The credits of each month, for each editor on a plan with a price per seat. -1
-   * means unlimited; 0 means no recurring allowance (Free).
+   * means unlimited; 0 means no recurring allowance.
    */
   monthly_credits: number;
   /** How many markets the plan covers. -1 = unlimited. */
@@ -2300,8 +2307,8 @@ export interface BillingPrice {
 export interface BillingPlansResponse {
   plans: BillingPlanInfo[];
   /**
-   * How many projects a workspace on Free can have. It is absent on a server that
-   * does not send it.
+   * How many projects a workspace can have. Only a server that puts every workspace
+   * on the plan `free` sends it.
    */
   free_project_limit?: number;
   credit_pack: {
