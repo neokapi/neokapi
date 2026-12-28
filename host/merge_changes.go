@@ -581,12 +581,12 @@ func (m *materializeServices) of(locale model.LocaleID) (*change.Service, error)
 // (blockstore.TargetOverlay.StaleFor) is not written. stale counts it, and
 // counts one an earlier kapi wrote apart as well.
 //
-// A stored target is not written either where the file has other wording that a
-// person wrote or approved for the present source. personal gives the texts
-// with such wording, by block key, and is called only when a stored target
-// would replace the wording of the file. The result names these blocks. ctx
+// A stored target is not written either where the file has other wording that
+// was edited or approved for the present source. recorded gives the texts with
+// such wording, by block key, and is called only when a stored target would
+// replace the wording of the file. The result lists these blocks. ctx
 // addresses the stored overlays by doc's key (blockstore.WithSourceRel).
-func materializeEdition(ctx context.Context, svc *change.Service, store blockstore.Store, kept *workhome.Held, doc string, source, locale model.LocaleID, personal func() (map[string]bool, error)) (editionWrite, error) {
+func materializeEdition(ctx context.Context, svc *change.Service, store blockstore.Store, kept *workhome.Held, doc string, source, locale model.LocaleID, recorded func() (map[string]bool, error)) (editionWrite, error) {
 	var out editionWrite
 	sess, err := store.Begin(ctx)
 	if err != nil {
@@ -662,16 +662,16 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 		return editionWrite{stale: out.stale}, err
 	}
 	out.blocks = len(ops)
-	if len(replaces) > 0 && personal != nil {
+	if len(replaces) > 0 && recorded != nil {
 		// The read above recorded the edits made outside kapi, so the record is
 		// read after it.
-		theirs, perr := personal()
+		keep, perr := recorded()
 		if perr != nil {
 			return editionWrite{stale: out.stale}, perr
 		}
 		written := ops[:0]
 		for i, op := range ops {
-			if block, ok := replaces[i]; ok && theirs[block] {
+			if block, ok := replaces[i]; ok && keep[block] {
 				if out.left == nil {
 					out.left = map[string]bool{}
 				}
@@ -705,12 +705,12 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 
 // editionWrite is what materializeEdition did with one translation.
 type editionWrite struct {
-	// blocks counts the blocks with a translation to write, and wrote says
-	// whether the file was written.
+	// blocks counts the blocks with a translation to write, and wrote is true
+	// when the file was written.
 	blocks int
 	wrote  bool
-	// left has the blocks, by key, whose stored target was not written because a
-	// person wrote or approved the wording in the file. blocks counts them too.
+	// left has the blocks, by key, whose stored target was not written because
+	// the wording in the file was edited or approved. blocks counts them too.
 	left  map[string]bool
 	stale editionStale
 }

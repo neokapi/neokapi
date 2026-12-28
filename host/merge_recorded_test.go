@@ -3,8 +3,10 @@ package host
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/devenvtest"
+	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/output"
@@ -131,11 +134,10 @@ func (p *draftedFile) merge() (string, output.MergeStoreOutput) {
 	return got["terminal"], out
 }
 
-// TestMerge_AStoredDraftNeverReplacesAPersonsTranslation: a stored draft stays
-// in the store after a person approved or wrote other wording. `kapi merge`
-// leaves that wording in the file while it is of the present original, and
-// writes the draft over everything else, as before.
-func TestMerge_AStoredDraftNeverReplacesAPersonsTranslation(t *testing.T) {
+// A stored draft stays in the store after a person or an agent approved or wrote
+// other wording. `kapi merge` leaves that wording in the file while it is of the
+// present original, and writes the draft over everything else.
+func TestMerge_AStoredDraftNeverReplacesAnEditOrAnApproval(t *testing.T) {
 	agent := change.Actor{Kind: change.ActorAgent, Name: "helper"}
 	tests := []struct {
 		name string
@@ -163,7 +165,16 @@ func TestMerge_AStoredDraftNeverReplacesAPersonsTranslation(t *testing.T) {
 		{"a tool wrote it", func(p *draftedFile) {
 			p.writes(change.Actor{Kind: change.ActorTool, Name: "translate"}, "Le terminal")
 		}, storedDraft, 0},
-		{"an agent wrote it", func(p *draftedFile) { p.writes(agent, "Le terminal") }, storedDraft, 0},
+		{"an agent wrote it", func(p *draftedFile) { p.writes(agent, "Le terminal") }, "Le terminal", 1},
+		{"an agent wrote it and the original changed after", func(p *draftedFile) {
+			p.writes(agent, "Le terminal")
+			p.source("Quay")
+			p.draft("Quay", "Quai")
+		}, "Quai", 0},
+		{"an agent wrote it and a person rejected it", func(p *draftedFile) {
+			p.writes(agent, "Le terminal")
+			p.decides("reject")
+		}, storedDraft, 0},
 		{"a tool wrote it, a person approved it, and the draft was made again", func(p *draftedFile) {
 			p.writes(change.Actor{Kind: change.ActorTool, Name: "translate"}, "Le terminal")
 			p.decides("establish")
@@ -229,7 +240,7 @@ func TestMerge_AHandEditIsOfTheOriginalItWasSeenBeside(t *testing.T) {
 	assert.Zero(t, out.LeftAsWritten)
 }
 
-// A person's wording for a held-back language is in the workspace home until
+// An edit in a withheld language is in the workspace home until
 // the first merge writes it. The draft it replaced is still in the store, and
 // the second merge leaves the wording in the file.
 func TestMerge_ASecondMergeLeavesTheWordingTheFirstOneDelivered(t *testing.T) {
@@ -262,6 +273,166 @@ func TestMergeStoreOutput_TextsLeftAsWritten(t *testing.T) {
 	}
 	const head = "\nMerge complete. wrote=1 file(s) from the project store.\n"
 	assert.Equal(t, head, text(0))
-	assert.Equal(t, head+"  1 text left as it is: a person wrote or approved its translation, and the stored draft is different.\n", text(1))
-	assert.Equal(t, head+"  2 texts left as they are: a person wrote or approved their translations, and the stored drafts are different.\n", text(2))
+	assert.Equal(t, head+"  1 text left as it is: its translation was edited or approved, and the stored draft is different.\n", text(1))
+	assert.Equal(t, head+"  2 texts left as they are: their translations were edited or approved, and the stored drafts are different.\n", text(2))
+}
+
+// editedLoop is a project with the texts "Fleet" and "Save" in one file, the
+// built-in convergence flow, and a Norwegian file that a run wrote.
+type editedLoop struct {
+	t      *testing.T
+	a      *App
+	cmd    *EnvCommand
+	recipe string
+	dir    string
+}
+
+func newEditedLoop(t *testing.T) *editedLoop {
+	t.Helper()
+	a, cmd, recipe, dir := newLoopProject(t, map[string]string{"app.json": `{"fleet":"Fleet","save":"Save"}`})
+	p := &editedLoop{t: t, a: a, cmd: cmd, recipe: recipe, dir: dir}
+	p.project(func(proj *project.KapiProject) {
+		proj.Defaults.Materialize = project.MaterializeOnConverge
+		proj.Defaults.TargetLanguages = []model.LocaleID{"nb"}
+		proj.Flows["translate"].Steps[1].Config["skip_matched"] = true
+	})
+	p.up()
+	require.NotEqual(t, "Hele flåten", p.file()["fleet"])
+	return p
+}
+
+func (p *editedLoop) project(change func(*project.KapiProject)) {
+	p.t.Helper()
+	proj, err := project.Load(p.recipe)
+	require.NoError(p.t, err)
+	change(proj)
+	require.NoError(p.t, project.Save(p.recipe, proj))
+}
+
+func (p *editedLoop) up() ConvergeOutput {
+	p.t.Helper()
+	return converge(p.t, p.a, p.cmd, p.recipe)
+}
+
+func (p *editedLoop) target() string { return filepath.Join(p.dir, "out", "nb", "app.json") }
+
+func (p *editedLoop) file() map[string]string {
+	p.t.Helper()
+	data, err := os.ReadFile(p.target())
+	require.NoError(p.t, err)
+	var texts map[string]string
+	require.NoError(p.t, json.Unmarshal(data, &texts))
+	return texts
+}
+
+func (p *editedLoop) source(fleet, save string) {
+	p.t.Helper()
+	data, err := json.Marshal(map[string]string{"fleet": fleet, "save": save})
+	require.NoError(p.t, err)
+	require.NoError(p.t, os.WriteFile(filepath.Join(p.dir, "src", "app.json"), data, 0o644))
+}
+
+// types puts wording into the Norwegian file as an editor does, outside kapi.
+func (p *editedLoop) types(fleet string) {
+	p.t.Helper()
+	texts := p.file()
+	texts["fleet"] = fleet
+	data, err := json.Marshal(texts)
+	require.NoError(p.t, err)
+	require.NoError(p.t, os.WriteFile(p.target(), data, 0o644))
+}
+
+// applies writes the wording through the change service, as `kapi apply`, Kapi
+// Desktop and the MCP tools do.
+func (p *editedLoop) applies(who change.Actor, fleet string) {
+	p.t.Helper()
+	svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe, Origin: "apply"})
+	require.NoError(p.t, err)
+	page, err := svc.Read(p.t.Context(), change.ReadRequest{Doc: "src/app.json", Blocks: []string{"fleet"}, Editions: []model.EditionKey{{Locale: "nb"}}})
+	require.NoError(p.t, err)
+	require.Len(p.t, page.Blocks, 1)
+	at := page.Blocks[0].Ref
+	at.Edition = model.EditionKey{Locale: "nb"}
+	res, err := svc.Apply(p.t.Context(), change.Set{Ops: []change.Op{setTo(at, page.Blocks[0].Editions["nb"].Rev, fleet)}}, who)
+	require.NoError(p.t, err)
+	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res.Ops)
+}
+
+// A run stores each draft it makes. Wording that a person or an agent put in
+// place of a draft stays in the file in every later run while its original is
+// the same, whether a ship gate withholds the language or not. A run that finds
+// nothing to do changes no file, and a run for another text of the file leaves
+// the wording too.
+func TestUp_LeavesAnEdit(t *testing.T) {
+	edits := []struct {
+		name string
+		do   func(p *editedLoop, text string)
+	}{
+		{"typed into the file", (*editedLoop).types},
+		{"applied by a person", func(p *editedLoop, text string) { p.applies(changePerson, text) }},
+		{"applied by an agent", func(p *editedLoop, text string) {
+			p.applies(change.Actor{Kind: change.ActorAgent, Name: "helper"}, text)
+		}},
+	}
+	for _, edit := range edits {
+		for _, withheld := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, withheld %t", edit.name, withheld), func(t *testing.T) {
+				p := newEditedLoop(t)
+				if withheld {
+					p.project(func(proj *project.KapiProject) { proj.ShipGate["established"] = gate.Threshold{Pct: 100} })
+				}
+				edit.do(p, "Hele flåten")
+				written, err := os.ReadFile(p.target())
+				require.NoError(t, err)
+				for range 2 {
+					out := p.up()
+					again, err := os.ReadFile(p.target())
+					require.NoError(t, err)
+					require.Equal(t, string(written), string(again), "a run with nothing to do changes no file")
+					assert.Zero(t, out.ReplacedEdits)
+				}
+
+				p.source("Fleet", "Save the plan")
+				saved := p.file()["save"]
+				out := p.up()
+				assert.Equal(t, "Hele flåten", p.file()["fleet"], "another text of the file changed")
+				assert.Equal(t, withheld, saved == p.file()["save"], "the changed text has its new draft once the language ships")
+				assert.Zero(t, out.ReplacedEdits)
+
+				cmd, _, stderr := mergeCommand(t, p.recipe)
+				require.NoError(t, p.a.MergeFromProjectStore(cmd), stderr.String())
+				assert.Equal(t, "Hele flåten", p.file()["fleet"], "after `kapi merge`")
+				assert.NotEqual(t, saved, p.file()["save"])
+			})
+		}
+	}
+}
+
+// Once the original changes, a run can draft the text again. The report counts
+// the edit that a draft replaced, in the command that writes the file: `kapi up`
+// or, for a language that a ship gate withholds, `kapi merge`.
+func TestUp_ReportsAnEditThatADraftReplaced(t *testing.T) {
+	for _, withheld := range []bool{false, true} {
+		t.Run(fmt.Sprintf("withheld %t", withheld), func(t *testing.T) {
+			p := newEditedLoop(t)
+			if withheld {
+				p.project(func(proj *project.KapiProject) { proj.ShipGate["established"] = gate.Threshold{Pct: 100} })
+			}
+			p.applies(changePerson, "Hele flåten")
+			p.up()
+			p.source("Our fleet", "Save")
+			out := p.up()
+			cmd, stdout, stderr := mergeCommand(t, p.recipe)
+			require.NoError(t, p.a.MergeFromProjectStore(cmd), stderr.String())
+			var merged output.MergeStoreOutput
+			require.NoError(t, json.Unmarshal(stdout.Bytes(), &merged), stdout.String())
+
+			assert.NotEqual(t, "Hele flåten", p.file()["fleet"])
+			assert.Equal(t, 1, out.ReplacedEdits+merged.ReplacedEdits)
+			assert.Equal(t, withheld, merged.ReplacedEdits == 1)
+			var text bytes.Buffer
+			require.NoError(t, out.FormatText(&text))
+			assert.Equal(t, !withheld, strings.Contains(text.String(), output.ReplacedEditsLine(1)), text.String())
+		})
+	}
 }

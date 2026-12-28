@@ -635,11 +635,16 @@ For a block that the workspace home does not store, a delivery writes the
 draft in the block store (`materializeEdition`). The draft stays in the block
 store after the file has other wording. So before a draft replaces wording in
 the file, the delivery reads the record of the text
-(`reviewedDocument.byPerson`). It leaves the wording in place when a person
-approved it for the present source, or wrote it for that source and has not
-rejected it. An edit made outside kapi counts as a person's when kapi has it
-on record. It gets a record when an earlier change to the same text is on
-record. An edit in a file without any record is replaced by the draft.
+(`reviewedDocument.writtenOrApproved`). It leaves the wording in place when it
+was approved for the present source, or edited for that source and not rejected
+since, by a person or by an agent. An edit made outside kapi counts when an
+earlier change to the same text is on record. An edit of a text without any
+record is replaced by the draft.
+
+The recorder counts each edit that a run or a delivery replaced
+(`editRecorder.Record`, `unitWriteTally`): wording that an edit on record left,
+or wording with nothing on record. `kapi up` and `kapi merge` print the count,
+and it is `replaced_edits` in their JSON.
 
 A translation's file can also appear in other ways. A person writes it,
 `kapi pull` or a checkout adds it, or a pass writes it after `kapi.yaml`

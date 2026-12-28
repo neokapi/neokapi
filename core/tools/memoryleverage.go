@@ -85,9 +85,9 @@ type MemoryLeverageConfig struct {
 	// drafted again: recycling leaves that unit to the drafting step, as it
 	// leaves a rejected one.
 	Redraft tool.ReviewFeedbackGrant `json:"-" schema:"-"`
-	// Approved is the host's grant of the approved translations the files hold
-	// (tool.ReviewFeedbackGrant.Approved). Recycling fills a unit's own before
-	// it asks the content memory.
+	// Approved is the host's grant of the approved and edited translations in
+	// the files (tool.ReviewFeedbackGrant.Approved and Edited). Recycling fills a
+	// unit's own before it reads the content memory.
 	Approved tool.ReviewFeedbackGrant `json:"-" schema:"-"`
 
 	// Governing context resolved once at construction from Profile + TermRules
@@ -232,7 +232,7 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 	}
 	cfg.ReviewFeedback = feedback.Units
 	cfg.Redraft = tool.ReviewFeedbackGrant{Redraft: feedback.Redraft}
-	cfg.Approved = tool.ReviewFeedbackGrant{Approved: feedback.Approved}
+	cfg.Approved = tool.ReviewFeedbackGrant{Approved: feedback.Approved, Edited: feedback.Edited}
 	if err := schema.ApplyConfig(config, cfg); err != nil {
 		return nil, fmt.Errorf("recycle config: %w", err)
 	}
@@ -427,14 +427,17 @@ func fillBreaksTermRules(conf *MemoryLeverageConfig, v tool.VariantView, candida
 	return len(errs) > 0
 }
 
-// fillApproved fills v with the translation its own file holds and a person
-// approved, and reports whether it did. The content memory answers for a source
+// fillApproved fills v with the translation in its own file that was approved or
+// edited, and reports whether it did. The content memory answers for a source
 // text wherever it occurs, so a wording approved for another file could take
 // this one's place. The guards of a recycled match hold here too: a translation
 // without the source's codes, or one that breaks a term rule, is left to the
 // steps after it.
 func fillApproved(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 	approved := conf.Approved.ApprovedFor(v.Context(), v.UnitKey())
+	if len(approved) == 0 {
+		approved = conf.Approved.EditedFor(v.Context(), v.UnitKey())
+	}
 	if len(approved) == 0 || !shouldFillTarget(conf, v, edit.None) ||
 		fillWouldDropCodes(v, approved) || fillBreaksTermRules(conf, v, approved) {
 		return false

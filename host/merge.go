@@ -284,13 +284,16 @@ func (a *App) MergeFromProjectStore(cmd Command) error {
 	// A collection in a format no installed reader opens has nothing in the
 	// store and cannot be rewritten, so the merge leaves it out and names it.
 	unread := a.newUnreadSetFor("materialized")
+	defer func(tally *unitWriteTally) { a.writeTally = tally }(a.writeTally)
+	a.writeTally = &unitWriteTally{}
 	written, stale, err := a.materializeProject(ctx, lineOut, proj, projectPath, locales, noMemoryUpdate, unread)
 	if err != nil {
 		return err
 	}
 	unread.warn(a, cmd)
 	warnings := append(unread.warnings(), stale.Unnamed...)
-	out := output.MergeStoreOutput{Written: written, Stale: stale.Blocks, Unstamped: stale.Unstamped, LeftAsWritten: stale.Left, FromProjectStore: true, Warnings: warnings}
+	out := output.MergeStoreOutput{Written: written, Stale: stale.Blocks, Unstamped: stale.Unstamped, LeftAsWritten: stale.Left,
+		ReplacedEdits: a.writeTally.replacedTotal(), FromProjectStore: true, Warnings: warnings}
 	// A merge that wrote nothing says what it compared and why.
 	if written == 0 && stale.Blocks == 0 && stale.Left == 0 {
 		_, pulls := serverBinding(proj)
@@ -508,7 +511,7 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 				return written, stale, fmt.Errorf("merge: %w", serr)
 			}
 			ref := filepath.ToSlash(f.Relative)
-			done, keptEd, merr := a.deliverEdition(ctx, fileCtx, svc, store, layout.Root, ref, pctx.SourceLocale, locale)
+			done, keptEd, merr := a.deliverEdition(ctx, fileCtx, svc, store, layout.Root, layout.RecipePath, ref, pctx.SourceLocale, locale)
 			stale.add(ref, locale, done)
 			if merr != nil {
 				return written, stale, fmt.Errorf("merge: materialize %s → %s: %w", f.Relative, locale, merr)
@@ -563,8 +566,8 @@ type materializeReport struct {
 
 	Blocks    int
 	Unstamped []output.UnstampedDrafts
-	// Left counts the stored drafts that were not written because a person
-	// wrote or approved the wording in the file.
+	// Left counts the stored drafts that were not written because the wording in
+	// the file was edited or approved.
 	Left int
 	// Unnamed names each source with a target nothing was written to
 	// (unsafeTargetWarning).
@@ -604,16 +607,18 @@ func (s *materializeReport) add(file string, locale model.LocaleID, e editionWri
 // delivery reads the edition again and writes it. It returns what was done
 // with the translation (materializeEdition), and what the workspace home kept
 // that the file now holds.
-func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, store blockstore.Store, root, ref string, source, locale model.LocaleID) (editionWrite, *workhome.Held, error) {
+func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, store blockstore.Store, root, recipe, ref string, source, locale model.LocaleID) (editionWrite, *workhome.Held, error) {
 	edition := model.EditionKey{Locale: locale}
-	personal := func() (map[string]bool, error) { return a.personalTexts(ctx, root, ref, locale) }
+	recorded := func() (map[string]bool, error) {
+		return a.writtenOrApproved(ctx, root, recipe, ref, locale)
+	}
 	wroteAny := false
 	for attempt := 0; ; attempt++ {
 		kept, err := a.keptEdition(ctx, root, ref, edition)
 		if err != nil {
 			return editionWrite{}, nil, fmt.Errorf("read the %s drafts of %s: %w", locale, ref, err)
 		}
-		done, err := materializeEdition(fileCtx, svc, store, kept, ref, source, locale, personal)
+		done, err := materializeEdition(fileCtx, svc, store, kept, ref, source, locale, recorded)
 		if err != nil {
 			return editionWrite{wrote: wroteAny}, nil, err
 		}
@@ -706,7 +711,7 @@ func absorbStoreTargets(ctx context.Context, reg *registry.FormatRegistry, root,
 			continue
 		}
 		if left[change.BlockKey(b)] {
-			continue // the file has the wording of a person, and not this draft
+			continue // the file has edited or approved wording, and not this draft
 		}
 		o, oerr := sess.GetOverlay(kind, blockstore.OverlayKey(ctx, b.ID, b.SourceText()))
 		if oerr != nil {
