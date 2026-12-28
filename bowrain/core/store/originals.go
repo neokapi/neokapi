@@ -12,6 +12,9 @@ type OriginalsQuery struct {
 	ProjectID string
 	// Stream is the stream to read. Empty is the default one.
 	Stream string
+	// Items limits the read to the originals of these items. Nil reads every
+	// item.
+	Items []string
 	// Languages are the languages the originals are translated into.
 	Languages []model.LocaleID
 }

@@ -1442,9 +1442,17 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		if err != nil {
 			return convergence.PassProduction{}, fmt.Errorf("list items: %w", err)
 		}
+		// A source-only item owes no translation, so it gets no job and is
+		// held for no reason.
+		sourceOnly, err := sourceOnlyItems(ctx, s.ContentStore, projectID, runStream(stream))
+		if err != nil {
+			return convergence.PassProduction{}, err
+		}
 		var itemNames []string
 		for _, it := range items {
-			itemNames = append(itemNames, it.Name)
+			if !sourceOnly[it.Name] {
+				itemNames = append(itemNames, it.Name)
+			}
 		}
 		// An item that needs a person in this language gets no job.
 		itemNames = o.withoutNeedsPerson(ctx, projectID, stream, locale, itemNames)
