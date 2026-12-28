@@ -1011,6 +1011,18 @@ func (s *Server) tracedQuestions(ctx context.Context, p *queueProject, userID st
 	return s.projectQuestions(ctx, p.Project, p.may, userID)
 }
 
+// tracedSettled is settledBySuggestion as a step of a request for the queue. It
+// reads the card of each write that can take the place of a proposal.
+func (s *Server) tracedSettled(ctx context.Context, rv deckReviewer, wsID, wsSlug string, suggested suggestedByProject, waiting map[termproposal.Pair]bool) (settled map[termproposal.Pair]string, err error) {
+	ctx, span := queueSpan(ctx, "read cards of suggested terms")
+	defer func() {
+		span.SetAttr("proposals", strconv.Itoa(len(waiting)))
+		span.SetAttr("settled", strconv.Itoa(len(settled)))
+		span.End(err)
+	}()
+	return s.settledBySuggestion(ctx, rv, wsID, wsSlug, suggested, waiting)
+}
+
 // waitingTerms is the concepts of the terms store that hold a proposal, by the
 // project whose deck decides them, and the terms members suggested.
 type waitingTerms struct {
@@ -1019,7 +1031,7 @@ type waitingTerms struct {
 	rules map[string]bool
 	// suggested are the suggested writes in the logs of the workspace's
 	// projects, and concepts those the writes name that the workspace holds.
-	suggested map[string]suggestedInProject
+	suggested suggestedByProject
 	concepts  map[string]termtypes.Concept
 	// projects are the projects the queue covers, in its order.
 	projects []*queueProject
@@ -1125,7 +1137,7 @@ func (s *Server) proposedTerms(c *echo.Context, projects []*queueProject, terms 
 			if found.concepts, err = s.heldConcepts(ctx, c.Param("ws"), namedIn(found.suggested)); err != nil {
 				return held, err
 			}
-			if settled, err = s.settledBySuggestion(ctx, reviewer(), wsID, c.Param("ws"), found.suggested, waiting); err != nil {
+			if settled, err = s.tracedSettled(ctx, reviewer(), wsID, c.Param("ws"), found.suggested, waiting); err != nil {
 				return held, err
 			}
 		}

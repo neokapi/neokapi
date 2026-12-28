@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/redaction"
+	"github.com/neokapi/neokapi/core/venue"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
@@ -266,14 +268,14 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 		// held, once, and the releaser queues one job for it when the limit
 		// allows, which reads the file as it is then.
 		if errors.Is(err, errExtractionQuotaExceeded) {
-			if holdFile(ctx, deps, job) {
+			if holdFile(ctx, deps, job, "") {
 				err = fmt.Errorf("%w; the file is queued again when the limit allows it", err)
 			}
 		}
 		// The file of a read-only workspace is held too, until its owner
 		// subscribes.
 		if errors.Is(err, resilience.ErrReadOnly) {
-			holdFile(ctx, deps, job)
+			holdFile(ctx, deps, job, "")
 		}
 		owner, ferr := deps.ExtractionJobStore.FailExtractionJob(ctx, jobID, epoch, err.Error())
 		if ferr != nil {
@@ -313,6 +315,9 @@ func processExtractionJob(ctx context.Context, deps *ExtractionWorkerDeps, jobID
 		return nil
 	}
 
+	if job.waits {
+		return nil
+	}
 	emitExtractionLog(deps, job.StepID, "info",
 		fmt.Sprintf("Extraction completed: %s, %d review items created, %d blocks skipped as already read",
 			job.ItemName, job.ItemsCreated, job.SkippedBlocks),
@@ -408,17 +413,16 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	}
 
 	// The metering scope of this job: every model call the extract tool makes
-	// lands in it, and Settle records the usage and deducts the credits once.
-	// It settles even when the run fails, because the tokens a run burned
-	// before it stopped are spent either way, and under a context that outlives
-	// the job's own cancellation.
+	// lands in it. Each chunk settles what it used, also when it fails, because
+	// the tokens are spent either way. The deferred calls cover a chunk that
+	// panics: it is charged, and then its credits are released.
+	var credits *billing.CreditReservation
+	defer func() { credits.Release(ctx) }()
 	aiRun := service.NewAIRun(accountantFor(deps, job), job.WorkspaceID, job.ProjectID, job.ID)
 	defer aiRun.Settle(context.WithoutCancel(ctx))
 
-	// The balance is checked here, before the first model call: deduction is
-	// post-hoc, so a workspace with nothing to spend must fail before a token
-	// is burned rather than after the whole item has been extracted. A
-	// provider that costs nothing spends nothing, so it is not asked.
+	// The usage limit is checked before the first model call. A provider that
+	// costs nothing spends nothing, so it is not asked.
 	source := spendSourceOf(resolved.Source)
 	if resolved.Metered() {
 		if err := aiRun.Admit(ctx, source); err != nil {
@@ -455,8 +459,12 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 	// read counts the blocks of toScan the chunks have sent to the model.
 	read := 0
 	// overBudget is set when the job has spent its token budget with blocks
-	// still to read.
+	// still to read, and stopped is the error of a chunk that ended the job.
+	// Both leave the rest of the file unread, and what was read is stored.
 	overBudget := false
+	var stopped error
+	// lastTokens is what the last chunk used. The next one reserves at least that.
+	lastTokens := 0
 
 	for i := 0; i < len(toScan); i += progressChunk {
 		// The budget needs the scanned-block record: without it the next job
@@ -481,13 +489,27 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 			return errLeaseLost
 		}
 
+		// The credits of the chunk are reserved before it is read, so several
+		// files that are read at once do not all use the same last credits.
+		if resolved.SpendsCredits() {
+			credits, stopped = deps.BillingHooks.ReserveTokens(ctx, job.WorkspaceID, job.ID, max(lastTokens, extractionReserveTokens(chunk)))
+			if stopped != nil {
+				break
+			}
+		}
+
+		before := aiRun.SpentTokens()
 		parts := storedBlocksToParts(chunk)
 		outParts, err := runToolOnParts(ctx, extractTool, parts)
+		lastTokens = aiRun.SpentTokens() - before
+		aiRun.SettleAs(context.WithoutCancel(ctx), chunkBillingRef(job.ID, chunk, i))
+		credits.Release(ctx)
 		if err != nil {
 			if resolved.Source == ProviderSourceBYO {
 				err = ownProviderFailure(err)
 			}
-			return fmt.Errorf("extract chunk %d-%d: %w", i, end, err)
+			stopped = fmt.Errorf("extract chunk %d-%d: %w", i, end, err)
+			break
 		}
 
 		blocks := partsToBlocks(outParts)
@@ -508,6 +530,12 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 		if err := deps.ExtractionJobStore.UpdateExtractionJobProgress(ctx, job.ID, skipped+end, totalBlocks, itemsCreated); err != nil {
 			slog.Info("warning: update extraction progress for", "id", job.ID, "error", err)
 		}
+	}
+
+	// A worker that shuts down stores nothing. The job runs again and reads the
+	// same chunks, which are charged once.
+	if ctx.Err() != nil {
+		return cmp.Or(stopped, ctx.Err())
 	}
 
 	// The last checkpoint before the annotated blocks are written back, which
@@ -537,10 +565,24 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 			slog.Warn("extraction: record scanned blocks failed", "job_id", job.ID, "error", err)
 		}
 	}
+	// A file whose workspace has no credits left waits for them, and the rest is
+	// read when there are some (HeldExtractionReleaser).
+	if errors.Is(stopped, resilience.ErrNeedsCredits) && holdFile(ctx, deps, job, WaitsForCredits) {
+		job.waits = true
+		emitExtractionLog(deps, job.StepID, "warn",
+			fmt.Sprintf("The workspace has no AI credits left. %s waits for them after %d of %d blocks",
+				job.ItemName, skipped+read, totalBlocks),
+			map[string]string{"item": job.ItemName, "waits_for": WaitsForCredits})
+		return nil
+	}
+	if stopped != nil {
+		return stopped
+	}
 	// A job that spent its budget holds the file, and the releaser queues it
 	// on a later round, when the next job reads the blocks this one did not.
 	if overBudget {
-		holdFile(ctx, deps, job)
+		holdFile(ctx, deps, job, "")
+		job.waits = true
 		emitExtractionLog(deps, job.StepID, "info",
 			fmt.Sprintf("Extraction of %s reached its token budget after %d of %d blocks; the rest is left for a later round",
 				job.ItemName, skipped+read, totalBlocks),
@@ -620,16 +662,26 @@ func extractionModelName(job *ExtractionJob, proj *bstore.Project) string {
 	return "gpt-4o-mini"
 }
 
+// extractionPromptOverhead is the tokens that the instructions and the known
+// terms of a chunk's requests use beside its text.
+const extractionPromptOverhead = 5_000
+
+// extractionReserveTokens is how many tokens a chunk reserves: more than it is
+// expected to use, so its charge stays within the reservation.
+func extractionReserveTokens(chunk []*venue.StoredBlock) int {
+	return 2*estimateTokens(chunk) + extractionPromptOverhead
+}
+
 // holdFile holds the job's file for a later extraction, once per file and
-// locale, and reports whether the file is held. A store that keeps nothing
-// held reports false.
-func holdFile(ctx context.Context, deps *ExtractionWorkerDeps, job *ExtractionJob) bool {
+// locale, and reports whether the file is held. waitsFor is what it waits for
+// (ExtractionJob.WaitsFor). A store that keeps nothing held reports false.
+func holdFile(ctx context.Context, deps *ExtractionWorkerDeps, job *ExtractionJob, waitsFor string) bool {
 	holder, ok := deps.ExtractionJobStore.(HeldExtractionStore)
 	if !ok {
 		return false
 	}
 	held := *job
-	held.ID = id.New()
+	held.ID, held.WaitsFor = id.New(), waitsFor
 	if _, err := holder.HoldExtractionJob(context.WithoutCancel(ctx), &held); err != nil {
 		slog.WarnContext(ctx, "extraction: could not hold a file for later", "job_id", job.ID, "error", err)
 		return false

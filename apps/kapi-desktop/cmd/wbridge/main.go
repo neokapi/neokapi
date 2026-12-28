@@ -24,6 +24,9 @@
 //   - a token in the environment (KAPI_SERVER_TOKEN) is for a server on this
 //     machine, so it never serves a real account; and
 //   - it binds to 127.0.0.1 only, with CORS limited to the local dev origin.
+//
+// Its keychain is in memory, so a provider key saved through the bridge never
+// reaches the person's keychain and is gone when the bridge stops.
 package main
 
 import (
@@ -39,6 +42,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/keychain"
 	// Parity with the desktop app: register bowrain recipe schema extensions.
 	"github.com/neokapi/neokapi/host/desktopclose"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -156,6 +160,7 @@ func main() {
 	if err := remoteTokenRefusal(); err != nil {
 		log.Fatalf("wbridge refuses to run: %v", err)
 	}
+	keychain.KeepInMemory()
 	// CORS origin limited to the local dev server (overridable for other ports).
 	allowOrigin := os.Getenv("WBRIDGE_ORIGIN")
 	if allowOrigin == "" {

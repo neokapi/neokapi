@@ -27,6 +27,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/safehttp"
+	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/core/ai/tools"
@@ -407,6 +408,11 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	var evidence *tools.DraftEvidence
 	if !req.TermScan {
 		setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressDrafting, "drafting-voice")
+		credits, err := reserveContextScan(ctx, deps, job, ai, corpus.Text)
+		if err != nil {
+			return err
+		}
+		defer credits.Release(ctx)
 		recorder := &usageRecordingProvider{LLMProvider: ai.LLM}
 		draft, evidence, err = tools.InferVoiceProfile(ctx, recorder, corpus.Text, tools.InferOptions{
 			ProfileName: req.ProfileName,
@@ -427,6 +433,7 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 		if err := charge("infer", inferUsage, inferTokens); err != nil {
 			return err
 		}
+		credits.Release(ctx)
 	}
 
 	// Phase: extract candidate terms over the corpus using the
@@ -436,7 +443,16 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	if termChunks == nil {
 		termChunks = chunkRunes(corpus.Text, contextScanTermChunkRunes, contextScanMaxTermChunks)
 	}
-	terms, termUsage, termErr := extractContextScanTerms(ctx, ai.LLM, termChunks, termLocale, req.Domain)
+	var terms []tools.TermEntry
+	var termUsage aiprovider.TokenUsage
+	termCredits, termErr := reserveContextScan(ctx, deps, job, ai, termChunks...)
+	defer termCredits.Release(ctx)
+	if termErr != nil && req.TermScan {
+		return termErr
+	}
+	if termErr == nil {
+		terms, termUsage, termErr = extractContextScanTerms(ctx, ai.LLM, termChunks, termLocale, req.Domain)
+	}
 	if termErr != nil && req.TermScan {
 		if err := charge("terms", termUsage, termUsage.TotalTokens()); err != nil {
 			return err
@@ -470,6 +486,7 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	if err := charge("terms", termUsage, termUsage.TotalTokens()); err != nil {
 		return err
 	}
+	termCredits.Release(ctx)
 
 	// Phase: discover the axes the corpus varies along. A failure here costs
 	// the axes and nothing else, the voice and the vocabulary are already
@@ -478,9 +495,15 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	var axes []tools.AxisProposal
 	if !req.TermScan {
 		setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressAxes, "discovering-axes")
-		found, axisUsage, axisErr := tools.InferAxes(ctx, &usageRecordingProvider{LLMProvider: ai.LLM}, corpus.Text, tools.AxisOptions{
-			Domain: req.Domain,
-		})
+		var found []tools.AxisProposal
+		var axisUsage aiprovider.TokenUsage
+		credits, axisErr := reserveContextScan(ctx, deps, job, ai, corpus.Text)
+		defer credits.Release(ctx)
+		if axisErr == nil {
+			found, axisUsage, axisErr = tools.InferAxes(ctx, &usageRecordingProvider{LLMProvider: ai.LLM}, corpus.Text, tools.AxisOptions{
+				Domain: req.Domain,
+			})
+		}
 		if axisErr != nil {
 			slog.WarnContext(ctx, "context-scan axis discovery failed; proposing at the default point only",
 				"job_id", job.ID, "error", axisErr)
@@ -575,6 +598,29 @@ func contextScanPlatform(ctx context.Context, deps *ContextScanWorkerDeps) (work
 		// The configured model, otherwise the provider kind (Azure path).
 		Model: cmp.Or(platform.Model, provKind),
 	}, nil
+}
+
+// scanPromptOverhead is the tokens that a phase of a scan uses beside the text it
+// reads: the instructions and the answer's fixed parts.
+const scanPromptOverhead = 5_000
+
+// reserveContextScan reserves the credits of a phase that reads texts, so that jobs
+// that run at once do not all use the same last credits. Release it after the phase
+// is charged. The workspace's own key needs none. It returns service.ErrOutOfCredits
+// when there are no credits left.
+func reserveContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob, ai workspaceProvider, texts ...string) (*billing.CreditReservation, error) {
+	if ai.Source == ProviderSourceBYO {
+		return nil, nil
+	}
+	tokens := scanPromptOverhead
+	for _, text := range texts {
+		tokens += 2 * utf8.RuneCountInString(text) / 4
+	}
+	credits, err := deps.BillingHooks.ReserveTokens(ctx, job.WorkspaceID, job.ID, tokens)
+	if errors.Is(err, resilience.ErrNeedsCredits) {
+		return nil, service.ErrOutOfCredits
+	}
+	return credits, err
 }
 
 // chargeContextScan records the tokens a phase of the job used, while the job

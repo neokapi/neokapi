@@ -4,8 +4,8 @@ import { Box, Highlight } from "@remotion/rough-notation";
 import { theme } from "./theme.ts";
 
 /**
- * How far a hand-drawn mark has been drawn at this frame of its scene: it
- * starts a third of a second in, once the eye has landed, and takes two
+ * How far a hand-drawn mark has been drawn: it starts a third of a second
+ * after what it marks is on screen, once the eye has landed, and takes two
  * thirds of a second to draw.
  */
 export function markProgress(frame: number, fps: number): number {
@@ -25,15 +25,16 @@ export function lineMatches(line: string, needles: string[] | undefined): boolea
 /**
  * A terminal line with a marker highlight drawn behind it when `on`. The
  * annotation's own wrapper never wraps text, so the line is given its width
- * back explicitly and wraps inside the mark like its neighbours.
+ * back explicitly and wraps inside the mark like its neighbours. `from` is the
+ * frame of the scene at which the line appears.
  */
-export const LineMark: React.FC<{ on: boolean; width: number; children: React.ReactNode }> = ({ on, width, children }) => {
+export const LineMark: React.FC<{ on: boolean; width: number; from?: number; children: React.ReactNode }> = ({ on, width, from = 0, children }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   if (!on) return <>{children}</>;
   return (
     <Highlight
-      progress={markProgress(frame, fps)}
+      progress={markProgress(frame - from, fps)}
       color={theme.markFill}
       padding={{ left: 8, right: 8, top: 2, bottom: 2 }}
       iterations={1}

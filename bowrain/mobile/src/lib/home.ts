@@ -24,7 +24,8 @@ import type { RecentProject } from "./recentProject";
 /** The query key the Review tab and the Home tab share. */
 export const inboxKey = ["review-inbox"] as const;
 
-function inboxQuery(client: BowrainClient) {
+/** The read of the review inbox. */
+export function inboxQuery(client: BowrainClient) {
   return {
     queryKey: inboxKey,
     queryFn: ({ signal }: { signal: AbortSignal }) => client.with({ signal }).reviewHome(),

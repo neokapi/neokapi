@@ -38,7 +38,7 @@ func committedStamp(t *testing.T, b *model.Block) string {
 	sess, err := blockstore.NewMemoryStore().Begin(ctx)
 	require.NoError(t, err)
 	kind := blockstore.TargetOverlayKind(model.LocaleFrench)
-	require.NoError(t, newCommitTargetsTool(model.LocaleFrench).commitOne(ctx, sess, kind, &model.Part{Type: model.PartBlock, Resource: b}))
+	require.NoError(t, newCommitTargetsTool(model.LocaleFrench).commitOne(ctx, sess, &model.Part{Type: model.PartBlock, Resource: b}))
 	o, err := sess.GetOverlay(kind, b.ID)
 	require.NoError(t, err)
 	var p blockstore.TargetOverlay

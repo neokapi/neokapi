@@ -85,7 +85,7 @@ const MARKETING: Record<PlanId, Marketing> = {
     features: () => [
       t("Everything in Team, plus:"),
       t("Unlimited markets, brands and editors"),
-      t("Unlimited AI credits"),
+      t("Additional AI credits"),
       t("SSO / SAML"),
       t("Audit trails"),
       t("On-premise deployment option"),
@@ -175,7 +175,7 @@ export function Plans() {
           )}
         </div>
 
-        <dl className="mt-8 grid max-w-4xl gap-6 text-sm leading-relaxed md:grid-cols-3 md:gap-8">
+        <dl className="mt-8 grid gap-6 text-sm leading-relaxed md:grid-cols-3 md:gap-8">
           <div>
             <dt className="font-medium">The trial</dt>
             <dd className="mt-1 text-muted-foreground">
@@ -199,7 +199,11 @@ export function Plans() {
           </div>
         </dl>
 
+<<<<<<< origin/main
+        <div className="mt-10 grid gap-6 md:grid-cols-2">
+=======
         <div className="mt-10 grid max-w-4xl gap-6 md:grid-cols-2">
+>>>>>>> 9ab0c31b329f995d73121b5e92e2361765220473
           {TIERS.map((tier) => {
             const Icon = tier.icon;
             const hasNote = tier.priceNote !== "";
@@ -278,7 +282,7 @@ export function Plans() {
           })}
         </div>
 
-        <p className="mt-8 max-w-4xl text-sm text-muted-foreground/80">
+        <p className="mt-8 text-sm text-muted-foreground/80">
           The open-source{" "}
           <code className="rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground">
             kapi

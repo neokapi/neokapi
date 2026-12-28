@@ -1,107 +1,90 @@
 id: kapi-bilingual-workflow
-title: The hand-off is a bilingual file
-subtitle: kapi writes the XLIFF pre-filled from memory, and takes the translated one back.
+title: Send your texts to a translator
+subtitle: ""
 kind: use-case
 publishAs: bilingual-workflow
-# A scripted plain-shell demo (no Claude): extract/merge/memory are deterministic, so
-# the commands run for real and their output is recorded exactly. KAPI_NO_PROJECT
-# is set by the shell harness, so extract/merge take the recipe via `-p kapi.yaml`.
+# Every command runs for real and without a model. The translator is a small
+# script that fills in the texts that are still open (translator-returns.sh);
+# it runs off camera, between the French file and the merge.
 terminal: shell
 brand: kapi
 cwd: ~/app
 needsAi: false
+oneshot: true
+project: true
+columns: 84
 captureTimeoutSec: 120
 aspects:
-  - XLIFF 2.x round-trip
-  - Content-memory pre-fill + absorb
-  - any CAT tool
-  - full provenance
-outro:
-  line: Extract, send the folder, merge the return.
-  pointer: kapi extract && kapi merge -i out/
+  - XLIFF files
+  - Older translations filled in
 
-# Each comment names exactly what the command below it does. The XLIFF file name
-# is <source path with dashes>.<src>-to-<tgt>.xliff (host/extract.go), so the pre-fill
-# beat can name the French file without a wildcard.
 script:
-  - comment: A React app's English strings, ready to send out for translation.
-  - command: cat src/locales/en/messages.json
-  - comment: "One-time: seed the project content memory from a corporate TMX."
-  - command: kapi memory import corporate.tmx -p kapi.yaml --all-pairs
-  - comment: kapi extract writes one bilingual XLIFF per target locale, pre-filled from memory.
-  - command: kapi extract -p kapi.yaml
-  - command: ls out/
-  - comment: Inside the file, every segment the memory already answers arrives with a target on it.
-  - command: head -20 out/src-locales-en-messages.json.en-US-to-fr-FR.xliff
-  - comment: A translator fills the rest in their CAT tool. Here, a stand-in that writes what a returned file carries.
-  - command: ./translator-returns.sh out/*.xliff
-  - comment: kapi merge applies the returned XLIFFs back onto the source.
-  - command: kapi merge -p kapi.yaml -i out/
-  - comment: kapi memory audit traces exactly what this merge wrote into the memory.
-  - command: kapi memory audit -p kapi.yaml --batch $(ls .kapi/work/cache/extractions | head -1) --limit 10
-  - comment: The catalog is now translated into French, ready to ship.
-  - command: cat src/locales/fr-FR/messages.json
-
-artifacts:
-  - id: fr
-    caption: "src/locales/fr-FR/messages.json, merged from the translator's return"
-    source: report
-    report: catalog
-    reportTitle: "src/locales/fr-FR/messages.json (Français)"
-    reportSub: "kapi · keys preserved, every value translated"
-    path: src/locales/fr-FR/messages.json
-    width: 1120
-    height: 720
+  - command: ls *.tmx
+  - command: kapi memory import older-translations.tmx
+  - command: kapi extract
+    clear: true
+  - command: ls out
+  - command: grep -E '<(source|target)>' out/*fr-FR.xliff
+    clear: true
+  - command: kapi merge -i out
+    before: ./translator-returns.sh out/*.xliff
+    clear: true
+  - command: cat src/locales/fr-FR/*
+    clear: true
+  # The next version of the app has one more text, and its file goes out again.
+  - command: kapi extract | tail -1; grep '<target>' out/*fr*
+    before: perl -0pi -e 's/"Settings"\n/"Settings",\n  "help":"Get help"\n/' src/locales/en/messages.json
+    clear: true
 
 narration:
   - id: title
     kind: title
     text: >-
-      When a person does the translating, the hand-off is a bilingual file. kapi
-      writes the XLIFF pre-filled from content memory, takes the translated file
-      back, and records where every entry came from.
+      You work with a translator, and they need the texts of your app in a
+      file.
+
+  - id: import
+    kind: terminal
+    through: 2
+    enter: [older, import]
+    highlight: { text: ["older-translations.tmx", "Imported 5"] }
+    hold: 7
+    text: >-
+      If you have older translations, load them first, with kapi memory import.
 
   - id: extract
     kind: terminal
-    through: 7
-    caption: One file per locale, and the leverage counted before it is sent.
+    through: 4
+    enter: [extract, file]
+    highlight: { text: ["-de-DE.xliff", "-fr-FR.xliff"] }
+    hold: 6
     text: >-
-      The project's memory is seeded once from a corporate exchange file. Then
-      one extract writes a bilingual file per target locale, and it reports what
-      it found: the exact matches, the fuzzy ones, and the segments nobody has
-      seen before.
+      Then type kapi extract. You get one file for each language.
 
-  - id: prefilled
+  - id: french-file
     kind: terminal
-    through: 9
-    highlight: { text: ["<target"] }
-    caption: The memory's answers are already in the file.
+    through: 5
+    enter: French
+    highlight: { text: ["<target>"] }
     text: >-
-      Open the French file and the pre-fill is visible. A segment the memory
-      answers arrives with a target already on it, so the translator opens a
-      file that is part done rather than empty.
+      This is the French one. Your older translations are already filled in.
+      Now send it to your translator. When it comes back,
 
   - id: merge
     kind: terminal
-    through: 15
-    caption: Applied, absorbed, and traceable to the return it came from.
+    through: 7
+    enter: [merge, app]
+    hold: 7
     text: >-
-      The translator returns the files and merge applies them back onto the
-      source. Every accepted segment is absorbed into the project's memory, and
-      the audit names which return each entry came from, which is what makes the
-      next extract warmer than this one.
+      type kapi merge. That puts the translations into your app. This is the
+      French.
 
-  - id: fr
-    kind: artifact
-    artifact: fr
-    caption: Every key preserved, every value translated.
+  # The French file again, with one more text in it: the sentence that the
+  # translator filled in is there now.
+  - id: end
+    kind: terminal
+    through: 8
+    enter: file
+    highlight: { text: ["<target>"] }
     text: >-
-      The French catalog is complete. Keys untouched, values translated, and the
-      memory now holds wording a person approved rather than wording a model
-      produced.
-
-  - id: outro
-    kind: outro
-    text: >-
-      Extract, send the folder to whoever is translating, and merge what comes
-      back. Any tool that reads the exchange format fits in the middle.
+      The next time you send a file, these texts are already filled in.

@@ -28,24 +28,21 @@ Remove a demo when its last page goes. **shell** marks a scripted shell demo and
 
 | id | What it shows |
 |----|----------------|
-| `05-ai-checks-guardrail`          | **shell.** `kapi check` reads an AI translation against its source, and the gate exits 3 on camera |
-| `09-toolbox-find-replace`         | **shell.** kcat, kgrep and ksed work on the text kapi reads out of a document, not on raw bytes |
-| `s0-northsea-checks`             | **shell.** Gates over prose, a correction the graph keeps, and a green converge |
-| `kapi-bilingual-workflow`        | **shell.** kapi emits a bilingual XLIFF pre-filled from content memory and merges the return |
-| `kapi-cli-first-project`         | **shell.** A project set up from the terminal, its rules chosen, the text that breaks them fixed, and the rules committed |
-| `kapi-desktop-projects`          | **desktop.** A folder opened as a project, given a language and a collection, and its plan read |
-| `kapi-desktop-flows`             | **desktop.** Project flows: a flow gains a step, is reordered, and becomes the project default |
-| `kapi-desktop-review`            | **desktop.** The translations of Review, and one decided in its place   |
-| `kapi-desktop-config`            | **desktop.** Appearance, plugins, and where a provider key is stored |
+| `05-ai-checks-guardrail`          | **shell.** `kapi check` finds a missing placeholder and a translated product name in a German file |
+| `09-toolbox-find-replace`         | **shell.** `kgrep` finds a product name in Word, Excel and Markdown files, and `ksed` changes it |
+| `kapi-bilingual-workflow`        | **shell.** Texts sent to a translator as XLIFF, with older translations filled in, and merged when they come back |
+| `kapi-cli-first-project`         | **shell.** A project set up in the terminal, two suggested rules kept, and one page corrected |
+| `kapi-desktop-projects`          | **desktop.** A folder of help pages opened as a project and translated into French. Runs one real translation with the Claude Code of the Mac it is recorded on |
+| `kapi-desktop-review`            | **desktop.** The French texts of a store read in their place: one corrected, one approved, and the rest approved together |
+| `kapi-desktop-config`            | **desktop.** An AI model connected at the first start: Claude Code, or a key |
 | `bowrain-cli-getting-started`    | **shell.** Your content stays in your repository: `kapi init` connects it, `push` moves the source up, and `kapi up` runs the loop on the server and pulls the results back |
-| `bowrain-cli-auth-and-workspaces` | **shell.** Pseudo-translate breaks the layout on your own screen first; `kapi auth` and `kapi workspace` then say where the content would go |
+| `kapi-pseudo-translate`          | **shell.** `kapi pseudo-translate` makes a test copy with longer texts, and the app page shows a button that is too narrow |
 | `bowrain-desktop-automations`    | **desktop.** A rule fires on push, a run is started on camera, and what needs a person waits in review |
 | `bowrain-web-editor`             | **desktop.** One block edited over the rendered page, a memory match applied in a click, and the same file in the next language |
 | `bowrain-web-review`             | **desktop.** Two people, one queue, and the server refusing an approval of its author's own work |
 | `bowrain-web-governance`         | **desktop.** One concept's record, the memory that answers for its wording, and that wording reaching the editor |
-| `bowrain-web-collaboration`      | **desktop.** A teammate's avatar arriving live in the file you are already in |
 | `bowrain-web-correction-loop`    | **desktop.** Corrections that recur become a suggested rule, shown where the project writes the word, and it is kept in the workspace's terms |
-| `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Home and settled in Review, then the brief for a file |
+| `kapi-desktop-context`           | **desktop.** Rules that two assistants suggested in the sample store, kept in Review, then what an assistant reads for a file |
 
 `vpx tsx src/cli/stills.ts <id>` renders the frame each scene settles on, in both
 themes, for a look before the whole video is rendered.
@@ -57,11 +54,14 @@ A demo can set `terminal: shell` with a `script:` of commands instead of a Claud
 and their output is recorded deterministically — no live `claude`, no billing, no
 Gemini. The renderer frames them as a plain terminal (a `$` prompt, no Claude
 banner or tool-call chrome) and the title/outro cards use the kapi-only lockup
-(`brand: kapi`). Everything else — the macOS window, captions, voice-over, artifact
+(`brand: kapi`). A session starts at the top of the window. Everything else — the macOS window, captions, voice-over, artifact
 spotlights — is identical to the Claude demos. `09-toolbox-find-replace` is the
 reference example.
 
-Three manifest keys belong to this class:
+Each take has a data folder of its own for kapi, empty at the start, and the
+recording shows the folder's usual place on a Mac.
+
+These manifest keys belong to this class:
 
 - `fixturesFrom: samples/<name>` seeds the sandbox from a committed sample
   project instead of the demo's own `fixtures/`, so the tree in the recording is
@@ -89,7 +89,17 @@ Three manifest keys belong to this class:
   capture if it exits 0. Every nonzero exit is displayed as an error in the
   recording, including expected failures.
 
-`s0-northsea-checks` uses all three.
+- `columns: 84` runs every command in a pseudo-terminal of that width, so kapi
+  fits its tables to the window. The window has room for 87 characters.
+- `keys: [k, k]` on a step types one line for each question the command asks.
+- `clear: true` on a step clears the window before the command.
+- `before:` on a step runs a command first that is left out of the recording. It
+  is for what another person does meanwhile, such as a translator who fills in a
+  file. State it in a comment in `demo.yaml`; it must exit with 0.
+
+A narration scene types its commands on spoken words with `enter`, in the table
+under [The beat fields](#the-beat-fields). `kapi-cli-first-project` uses all of
+these keys except `fixturesFrom` and `before`.
 
 ## How it works (pipeline)
 
@@ -132,7 +142,20 @@ beat on camera that long, so the recorded beat is about as long as the words ove
 it. A `hold:` on the scene in `demo.yaml` sets it explicitly. A walk can also wait
 inside a beat for a word of its narration (`cue("choose", 11)`, read from
 `captions.json`), so a click lands as the narration names it; the seconds are
-the fallback when there are no captions.
+the fallback when there are no captions. `clickOn(target, "choose", 11)` starts
+the pointer early enough for the click to land on the word, and `pointAt` does
+the same for a pointer that only shows something. The recorder reports a beat
+whose acts take longer than its scene: the renderer plays such a beat faster, and
+its clicks leave their words. Give the scene a longer `hold:`.
+
+Kapi Desktop starts for each theme with an empty home: no project, no model and
+no setting. A film that needs more has a function in `SETUPS`
+(`src/driver/record-desktop.ts`), which runs off camera before the walk.
+`windowWidth: 1024` in `demo.yaml` records a window of that width, drawn larger,
+so the app's text can be read at the size of a documentation page.
+
+The recording uses port 5174 for the frontend and 5175 for the backend. Set
+`HARNESS_BRIDGE_PORT` to use another port for the backend.
 
 ## Narration backends (pluggable)
 
@@ -288,8 +311,9 @@ the load rather than rendering a video that quietly ignores it.
 | `hold` | any | Seconds the scene stays on screen at least. The desktop recorder keeps the beat on camera this long; the renderer holds the last frame when the picture is still shorter. | the narration's measured length (recorder), the narration (renderer) |
 | `crop` | desktop | Where the camera crops to: `{ selector: '[data-testid="x"]' }` (or a list; resolved against the live page once the beat's actions have settled, the union of their boxes) or a box `{ x, y, w, h }` in [0,1] window coordinates. See [Sizing a crop](#sizing-a-crop). | the walk's own region |
 | `zoom` | desktop | A multiplier from 1 to 3 on the crop's fitted scale, for a region so small that the fitted scale clamps at 2.5. On any other crop it frames less than the region asked for, so leave it out. | 1 |
-| `highlight` | terminal, artifact, desktop | What to draw attention to, hand-drawn by frame: `text: "FAILS"` (or a list; terminal lines containing it are marked as they appear; a bare string is this form), `selector: '[data-x]'` (desktop; resolved at record time into a box), or `box: { x, y, w, h }` (desktop and artifact). | none |
+| `highlight` | terminal, artifact, desktop | What to draw attention to, hand-drawn by frame: `text: "FAILS"` (or a list; terminal lines containing it are marked as they appear; a bare string is this form), `selector: '[data-x]'` (desktop, and an artifact of source `html` or `url`, which also takes a list; resolved into a box when it is recorded), or `box: { x, y, w, h }` (desktop and artifact). | none |
 | `through` | terminal, shell demos | The 1-based index of the last `script` step (command or comment) revealed by the end of the scene. Scenes that leave it unset reveal an even share between the anchors around them. | uniform reveal |
+| `enter` | terminal, shell demos | The spoken word at the end of which the scene's command is entered: `enter: check`. The command is typed just before it, and its output appears just after. A scene with several commands takes a list, one word for each, in order; a word more for each of a step's `keys` types the answers on their words too. Needs `through`. | commands and output revealed evenly over the scene |
 
 The demo's closing card takes two lines of its own:
 
@@ -321,11 +345,16 @@ And one terminal beat of a scripted shell demo:
   - id: check
     kind: terminal
     through: 4
-    highlight: { text: [FAILS, REPORTS] }
-    caption: Two findings, one of them failing.
+    enter: check
+    highlight: { text: [FAILS] }
     text: >-
-      kapi check reads the German against the English ...
+      Type kapi check. In one line, the number of items in the cart is missing.
 ```
+
+Scenes in a row over the same output, or over the same artifact, show one still
+picture, and only the marks change. A `docx` artifact with
+`page: { x, y, w, h }` shows that part of the document's first page as
+LibreOffice draws it (`soffice` must be on the PATH).
 
 A selector crop or highlight is resolved by the recorder and lands in
 `screencast.json` on the beat; a box is applied by the renderer as it is.
@@ -466,51 +495,32 @@ phone is on the server when the next beat starts, so a walk can go back to the
 web and show what it changed. To crop such a beat, give `crop` as a box in the
 phone's screen, from 0 to 1. A selector finds nothing there.
 
-### Two-user collaboration (`bowrain-web-collaboration`)
+### Two-user review (`bowrain-web-review`)
 
-Collaboration is recorded with **two genuine authenticated users**. The recorded
-camera is the first user (Alice); a second, off-camera Playwright context (Bob,
-`BOWRAIN_PEER_TOKEN`) is a distinct workspace member who opens the **same**
-Translate file. The bowrain collab WebSocket (`server/ws_collab.go`) relays Yjs
-awareness between everyone in a room, so Bob's `PresenceAvatar` genuinely appears
-on Alice's recorded screen — real multi-user presence, never mocked.
+The review walk is recorded with two signed-in users. The camera is on the
+first (Alice, `BOWRAIN_SESSION_TOKEN`); a second browser, off camera, is signed
+in as another member of the workspace (Bob, `BOWRAIN_PEER_TOKEN`).
 
-Seed both users (Alice owns the workspace, invites Bob, joins him) and capture:
+`seed-collaboration.mjs` makes both users, a project, a file, terms and content
+memory. It sets the workspace separation-of-duties policy to `block`, grants Bob
+the reviewer role scoped to the target locale, and has Bob write one target of
+his own. That gives the walk
+a list where the recorded user can approve what Bob wrote, is refused by the
+server on what she wrote herself, and Bob can decide that one instead. The
+refusal is a real 403 from `reviewSoD.vet`, shown in the item it refuses;
+nothing about it is staged in the frontend.
 
 ```bash
-node scripts/seed-collaboration.mjs > /tmp/collab.json   # prints both tokens + project/item id + file name/locale
+node scripts/seed-collaboration.mjs > /tmp/collab.json   # both tokens, the project, the file and the language
 # read the JSON and export the env it printed:
 BOWRAIN_BACKEND_URL=http://localhost:8080 \
 BOWRAIN_SESSION_TOKEN=<alice.token> BOWRAIN_PEER_TOKEN=<bob.token> \
 BOWRAIN_PEER_NAME="<bob.name>" BOWRAIN_WORKSPACE_SLUG=<workspace> \
 BOWRAIN_PROJECT_ID=<project_id> BOWRAIN_ITEM_NAME=<file_name> \
 BOWRAIN_COLLAB_LOCALE=<locale> \
-  pnpm run demo bowrain-web-collaboration -- --only=capture --force --theme=both
-# then narrate + render + publish (no tokens needed):
-pnpm run demo bowrain-web-collaboration -- --only=narrate,render,publish
-```
-
-If `BOWRAIN_PEER_TOKEN` is unset the walk degrades to a single-user recording
-(editor + governance frames) and skips the live-presence beats — it never
-fabricates a teammate that isn't really connected.
-
-### Two-user review (`bowrain-web-review`)
-
-The review walk uses the same two users and the same seed. On top of the
-collaboration state, `seed-collaboration.mjs` sets the workspace
-separation-of-duties policy to `block`, grants Bob the reviewer role scoped to
-the target locale, and has Bob write one target of his own. That gives the walk
-a list where the recorded user can approve what Bob wrote, is refused by the
-server on what she wrote herself, and Bob can decide that one instead. The
-refusal is a real 403 from `reviewSoD.vet`, shown in the item it refuses;
-nothing about it is staged in the frontend.
-
-Two more values from the seed's JSON drive those beats:
-
-```bash
 BOWRAIN_PEER_BLOCK_ID=<peer_block_id> BOWRAIN_SELF_BLOCK_ID=<self_block_id> \
   pnpm run demo bowrain-web-review -- --only=capture --force --theme=both
 ```
 
-Without them the walk still records the list, one translation in its document and
+Without the two block ids the walk still records the list, one translation in its document and
 one approval, and the two governance beats act on whichever item is selected.

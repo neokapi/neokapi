@@ -11,7 +11,7 @@ description: The web app needs nothing installed. Install Bowrain Desktop, get t
 | --- | --- |
 | Web | Nothing to install. Open [app.bowrain.cloud](https://app.bowrain.cloud) or your team's own server |
 | [Desktop](#bowrain-desktop) | Install it on macOS, Windows or Linux |
-| [Phone](/server/review-on-your-phone) | In beta on iOS |
+| [Phone or tablet](/server/review-on-your-phone) | In beta on iPhone and iPad |
 | [kapi](#kapi-for-a-repository) | Only to work with the files of a repository |
 
 To run your own server, see [Self-hosting](/server/overview).

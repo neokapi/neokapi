@@ -143,7 +143,7 @@ Verify a download against [`checksums.txt`](https://github.com/neokapi/neokapi/r
 
 :::note Plugins on Windows arm64
 
-The pdfium, vision, check and sourcecode [plugins](/kapi/desktop/recipes/manage-plugins)
+The pdfium, vision, check and sourcecode [plugins](/kapi/plugins)
 have Windows x64 builds only. On Windows arm64, `kapi plugin search` marks them
 `(no build for windows/arm64)`.
 

@@ -51,6 +51,33 @@ func SourceWordRules(concepts []termtypes.Concept, loc model.LocaleID) []profile
 	return out
 }
 
+// RuleDecision is the decision that a word rule of a voice file makes on the
+// terms in loc, and false for a rule with no word. A rule with a term makes it
+// forbidden, and a rule with only a replacement makes that word preferred. A
+// name to keep (profile.TermRule.KeepsName) becomes preferred, in a concept
+// marked do-not-translate.
+func RuleDecision(r profile.TermRule, loc model.LocaleID) (Decision, bool) {
+	d := Decision{
+		Text:             strings.TrimSpace(r.Term),
+		Locale:           loc,
+		Status:           model.TermForbidden,
+		Replacement:      strings.TrimSpace(r.Replacement),
+		ReplacementForms: r.ReplacementForms,
+		Advisory:         r.Advisory,
+		TextScope:        r.Scope,
+		Competitor:       r.Competitor,
+		Forms:            r.Forms,
+	}
+	switch {
+	case r.KeepsName():
+		keep := true
+		d = Decision{Text: d.Text, Locale: loc, Status: model.TermPreferred, Forms: r.Forms, DoNotTranslate: &keep}
+	case d.Text == "":
+		d = Decision{Text: d.Replacement, Locale: loc, Status: model.TermPreferred, Forms: r.ReplacementForms}
+	}
+	return d, d.Text != ""
+}
+
 // InLocales reports whether a term written in loc is one of those a lookup in
 // langs finds (LookupLocales).
 func InLocales(loc model.LocaleID, langs []model.LocaleID) bool {

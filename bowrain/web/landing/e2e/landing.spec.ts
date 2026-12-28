@@ -70,6 +70,36 @@ test.describe("the page", () => {
     await expect(moments.nth(4).locator("mark")).toHaveText("Sign in");
   });
 
+  /** Scrolls until the phone of the fourth moment has its centre at a share of the window. */
+  async function phoneAt(page: Page, share: number) {
+    const card = page.locator("#loop > div > ol > li").nth(3).locator(".swipe-card");
+    await card.evaluate((el, at) => {
+      const { top, height } = el.closest("[data-swipe-phone]")!.getBoundingClientRect();
+      window.scrollBy({ top: top + height / 2 - window.innerHeight * at, behavior: "instant" });
+    }, share);
+    return card;
+  }
+
+  test("turns the card from reject to approve while the page scrolls", async ({ page }) => {
+    await page.goto("/");
+    for (const { share, seen, hidden } of [
+      { share: 0.8, seen: "Reject", hidden: "Approve" },
+      { share: 0.45, seen: "Approve", hidden: "Reject" },
+    ]) {
+      const card = await phoneAt(page, share);
+      await expect(card.getByText(seen, { exact: true })).toHaveCSS("opacity", "1");
+      await expect(card.getByText(hidden, { exact: true })).toHaveCSS("opacity", "0");
+    }
+  });
+
+  test("shows the approved card to somebody who asked for less motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const card = await phoneAt(page, 0.8);
+    await expect(card.getByText("Approve", { exact: true })).toHaveCSS("opacity", "1");
+    await expect(card.getByText("Reject", { exact: true })).toHaveCSS("opacity", "0");
+  });
+
   test("fits a phone without scrolling sideways", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto("/");

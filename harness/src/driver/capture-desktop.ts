@@ -35,7 +35,7 @@ export function beatSpecsOf(m: DemoManifest): Record<string, BeatSpec> {
     if (n.hold !== undefined) spec.hold = n.hold;
     const sel = n.crop?.selector;
     if (sel) spec.cropSelectors = Array.isArray(sel) ? sel : [sel];
-    if (typeof n.highlight === "object" && n.highlight?.selector) spec.highlightSelector = n.highlight.selector;
+    if (typeof n.highlight === "object" && typeof n.highlight?.selector === "string") spec.highlightSelector = n.highlight.selector;
     if (n.zoom !== undefined) spec.zoom = n.zoom;
     // A chapter line shortens the crop area, so the recorder needs it to
     // compute the same fit the composition will.
@@ -54,6 +54,7 @@ export async function captureDesktopDemo(m: DemoManifest, opts: CaptureDesktopOp
     web: m.target === "web",
     bowrainDesktop: m.target === "bowrain-desktop",
     uiLocale: opts.uiLocale,
+    windowWidth: m.windowWidth,
     beats: beatSpecsOf(m),
   });
 

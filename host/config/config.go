@@ -20,6 +20,8 @@ type AppConfig struct {
 	// set has the keys that Set has set, in lower case. They come before the
 	// environment variables.
 	set map[string]bool
+	// computer is the settings file of the whole computer, and nil without one.
+	computer *viper.Viper
 }
 
 // NewAppConfig creates a reader for kapi's app configuration: the global config
@@ -64,21 +66,23 @@ func envName(key string) string {
 	return "KAPI_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
 }
 
-// noVariable reports whether no environment variable sets key. The block
-// `telemetry:` has the answer of the person who uses kapi, and whoever sets a
-// variable can be somebody else.
-func noVariable(key string) bool {
-	return strings.HasPrefix(strings.ToLower(key), "telemetry.")
+// personal reports whether only the person's own file sets key. The block
+// `telemetry:` has the answer of the person who uses kapi. Whoever sets an
+// environment variable or writes the file of the whole computer can be somebody
+// else.
+func personal(key string) bool {
+	block, _, _ := strings.Cut(strings.ToLower(key), ".")
+	return block == "telemetry"
 }
 
 // read is the value of key: the one Set has set, else the one of its
-// environment variable (noVariable), else the one of the files and the defaults.
+// environment variable (personal), else the one of the files and the defaults.
 //
 // viper's AutomaticEnv is not used here. With it, a variable with the name of a
 // whole block hides every setting in the block, as KAPI_TELEMETRY does to
 // telemetry.consent.
 func read[T any](c *AppConfig, key string, get func(v *viper.Viper, key string) T) T {
-	if val := os.Getenv(envName(key)); val != "" && !noVariable(key) && !c.set[strings.ToLower(key)] {
+	if val := os.Getenv(envName(key)); val != "" && !personal(key) && !c.set[strings.ToLower(key)] {
 		one := viper.New()
 		one.Set(key, val)
 		return get(one, key)
@@ -118,6 +122,12 @@ func NewOverlayAppConfig(appName string, configure func(cfg *AppConfig)) *AppCon
 	return cfg
 }
 
+// ComputerConfigFilePath is the settings file for everybody who uses the
+// computer: /etc/kapi/kapi.yaml. kapi reads it and never writes it.
+func ComputerConfigFilePath() string {
+	return filepath.Join(dataroot.SystemConfigDir(), "kapi", "kapi.yaml")
+}
+
 // legacyConfigPaths are pre-existing app-config locations kept readable as
 // lower-precedence layers beneath the pinned global file, so an installation
 // that already had one keeps working:
@@ -128,7 +138,8 @@ func NewOverlayAppConfig(appName string, configure func(cfg *AppConfig)) *AppCon
 //     `~/Library/Application Support`, and a hand-written config at the
 //     documented path must not stop being read just because the reader stopped
 //     guessing.
-//   - `/etc/kapi/kapi.yaml`, a system-wide install.
+//   - `/etc/kapi/kapi.yaml`, the settings for everybody who uses the computer
+//     (ComputerString).
 //
 // The working directory is deliberately absent: `./kapi.yaml` is a project
 // recipe, not app configuration, and searching it is what made `kapi models
@@ -142,7 +153,7 @@ func legacyConfigPaths() []string {
 	if os.Getenv(EnvConfigDir) != "" {
 		return nil
 	}
-	paths := []string{filepath.Join("/etc", "kapi", "kapi.yaml")}
+	paths := []string{ComputerConfigFilePath()}
 	if home, err := dataroot.UserHomeDir(); err == nil {
 		paths = append([]string{filepath.Join(home, ".config", "kapi", "kapi.yaml")}, paths...)
 	}
@@ -176,6 +187,9 @@ func (c *AppConfig) Load() error {
 // the granularity is the block). Best-effort: a legacy file that cannot be parsed
 // is reported and skipped rather than failing the run, since it is not the file
 // kapi writes.
+//
+// A personal block of the computer's file is left out (personal). ComputerString
+// reads it.
 func (c *AppConfig) mergeLegacyLayers() {
 	for _, path := range legacyConfigPaths() {
 		if _, err := os.Stat(path); err != nil {
@@ -188,9 +202,16 @@ func (c *AppConfig) mergeLegacyLayers() {
 			fmt.Fprintf(os.Stderr, "Warning: config %s: %v\n", path, err)
 			continue
 		}
+		ofComputer := path == ComputerConfigFilePath()
+		if ofComputer {
+			c.computer = layer
+		}
 		for key, val := range layer.AllSettings() {
 			if c.v.InConfig(key) {
 				continue // the pinned file already decided this key
+			}
+			if ofComputer && personal(key) {
+				continue
 			}
 			c.v.SetDefault(key, val)
 		}
@@ -207,6 +228,16 @@ func (c *AppConfig) Viper() *viper.Viper {
 // GetString returns a string config value.
 func (c *AppConfig) GetString(key string) string {
 	return read(c, key, (*viper.Viper).GetString)
+}
+
+// ComputerString returns the value of key in the settings file of the whole
+// computer (ComputerConfigFilePath), whatever the person's own file has. It is
+// empty when that file does not set key, and when $KAPI_CONFIG_DIR is set.
+func (c *AppConfig) ComputerString(key string) string {
+	if c.computer == nil {
+		return ""
+	}
+	return c.computer.GetString(key)
 }
 
 // GetInt returns an integer config value.

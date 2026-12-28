@@ -56,13 +56,12 @@ terminology violations) still counts as translated, which it is, and its
 locale does not ship until the finding is fixed. 'kapi status' runs the same checks and
 reports the same verdict. --no-checks opts out.
 
-The materialize policy determines whether the run owns delivery of the
-target-language files. Under 'defaults.materialize: on-converge' (or the
---materialize flag) it does, and the ship gate controls delivery: each pass drafts
-into a run-local tree, and only a locale whose gated collections are all shippable
-has its files written where kapi.yaml points, and the files of a locale
-waiting for review are absent, not merely unblessed. The default ('manual') leaves delivery to
-'kapi merge' and applies no gate.
+By default ('defaults.materialize: manual'), the run writes each translation to
+its file as soon as it is made, and a ship gate does not stop that. Under
+'defaults.materialize: on-converge' (or the --materialize flag), the ship gate
+controls the files: the run writes the files of a locale only when nothing
+blocks the locale. It leaves the files of a blocked locale as they are and
+creates none. 'kapi merge' writes its translations.
 
 In a project connected to a server (a kapi.yaml with a server: block) the work
 happens on the Bowrain server by default, through the bowrain plugin, with your
