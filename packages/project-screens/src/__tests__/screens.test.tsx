@@ -9,6 +9,8 @@ import type { RuleDecideResult, RulesDecideView } from "../types";
 import {
   DECIDE_IDS,
   DECIDE_VIEW,
+  FORMS_DECISION,
+  FORMS_VIEW,
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
@@ -306,6 +308,33 @@ describe("the counts of the questions, read apart", () => {
     await act(async () => answered());
     await waitFor(() => expect(asked).toHaveLength(2));
     expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
+  });
+
+  it("reads what a keep without a form does, once, and records the forms left in", async () => {
+    const [plans] = FORMS_DECISION.also!.forms;
+    const decide = vi.fn(async () => ({ answer: "keep" as const, kept: 1, dropped: 0, later: 0 }));
+    const decideConsequence = vi.fn(async () => ({ consequence: "Four blocks." }));
+    const decideView = async () => FORMS_VIEW;
+    render(question(readOnly({ decide, decideConsequence, decideView }), DECIDE_IDS.plan));
+    const leaveOut = async () =>
+      userEvent.click(await screen.findByRole("button", { name: "Leave out tiers" }));
+    await leaveOut();
+    expect(await screen.findByText("Four blocks.")).toBeInTheDocument();
+    expect(decideConsequence).toHaveBeenCalledWith({
+      id: DECIDE_IDS.plan,
+      form: "",
+      word_forms: [plans],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByText("tiers → packages")).toBeInTheDocument();
+    await leaveOut();
+    expect(screen.getByText("Four blocks.")).toBeInTheDocument();
+    expect(decideConsequence).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: /^Keep/ }));
+    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.plan, "keep", undefined, undefined, {
+      word_forms: [plans],
+      exact: true,
+    });
   });
 
   it("says that a typed form is being counted, and when it could not be", async () => {

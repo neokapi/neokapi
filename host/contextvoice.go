@@ -103,6 +103,7 @@ func (a *App) landWordRules(ctx context.Context, tb terms.Terminology, rules []c
 			TextScope:        rule.Scope,
 			Competitor:       rule.Competitor,
 			Forms:            rule.Forms,
+			Exact:            rule.Exact,
 		}
 		if strings.TrimSpace(rule.Term) == "" {
 			d = termDecision{Text: rule.Replacement, Locale: locale, Status: model.TermPreferred, Forms: rule.ReplacementForms}

@@ -135,6 +135,11 @@ var tbMigrations = []storage.Migration{
 			return BackfillNormalizedText(ctx, tx, false)
 		},
 	},
+	{
+		Version:     9,
+		Description: "exact flag on terms",
+		SQL:         termsSQLiteV9,
+	},
 }
 
 // validityToColumns flattens a validity into its three column values:
@@ -281,12 +286,12 @@ func (tb *SQLiteStore) AddConceptWithStream(ctx context.Context, concept termtyp
 		}
 		validFrom, validTo, tags := validityToColumns(term.Validity)
 		_, err = tx.ExecContext(ctx, `
-			INSERT INTO tb_terms (concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO tb_terms (concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms, exact)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`, concept.ID, term.Text, strings.ToLower(term.Text), NormalizeTerm(term.Text),
 			string(term.Locale), string(term.Status),
 			term.PartOfSpeech, term.Gender, term.Note, competitorInt,
-			validFrom, validTo, tags, FormsColumn(term.Forms))
+			validFrom, validTo, tags, FormsColumn(term.Forms), term.Exact)
 		if err != nil {
 			return fmt.Errorf("insert term: %w", err)
 		}
@@ -945,7 +950,7 @@ func (tb *SQLiteStore) scanConcept(ctx context.Context, id string) (termtypes.Co
 	}
 
 	rows, err := tb.db.QueryContext(ctx, `
-		SELECT text, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms
+		SELECT text, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms, exact
 		FROM tb_terms WHERE concept_id = ?
 	`, id)
 	if err != nil {
@@ -958,7 +963,7 @@ func (tb *SQLiteStore) scanConcept(ctx context.Context, id string) (termtypes.Co
 		var locale, status, tags, forms string
 		var competitorInt int
 		var validFrom, validTo sql.NullString
-		if err := rows.Scan(&t.Text, &locale, &status, &t.PartOfSpeech, &t.Gender, &t.Note, &competitorInt, &validFrom, &validTo, &tags, &forms); err != nil {
+		if err := rows.Scan(&t.Text, &locale, &status, &t.PartOfSpeech, &t.Gender, &t.Note, &competitorInt, &validFrom, &validTo, &tags, &forms, &t.Exact); err != nil {
 			return c, fmt.Errorf("concept %s: scan term: %w", id, err)
 		}
 		t.Locale = model.LocaleID(locale)
@@ -1030,7 +1035,7 @@ func (tb *SQLiteStore) queryScopedTermsOrdered(ctx context.Context, what, where 
 	if needsJoin {
 		from += " JOIN tb_concepts c ON t.concept_id = c.id"
 	}
-	q := "SELECT t.concept_id, t.text, t.locale, t.status, t.part_of_speech, t.gender, t.note, t.competitor_term, t.valid_from, t.valid_to, t.tags, t.forms FROM " + from + " WHERE " + where + tail
+	q := "SELECT t.concept_id, t.text, t.locale, t.status, t.part_of_speech, t.gender, t.note, t.competitor_term, t.valid_from, t.valid_to, t.tags, t.forms, t.exact FROM " + from + " WHERE " + where + tail
 	args = append(args, tailArgs...)
 
 	rows, err := tb.db.QueryContext(ctx, q, args...)
@@ -1098,7 +1103,7 @@ func (tb *SQLiteStore) queryTermsByLocale(ctx context.Context, locale model.Loca
 	where, args, _ = sourceFilterSQL(where, args, opts.SourceFilter)
 
 	rows, err := tb.db.QueryContext(ctx, fmt.Sprintf(`
-		SELECT c.id, c.project_id, c.domain, c.definition, c.source, c.do_not_translate, c.advisory, t.text, t.locale, t.status, t.part_of_speech, t.gender, t.note, t.competitor_term, t.valid_from, t.valid_to, t.tags, t.forms
+		SELECT c.id, c.project_id, c.domain, c.definition, c.source, c.do_not_translate, c.advisory, t.text, t.locale, t.status, t.part_of_speech, t.gender, t.note, t.competitor_term, t.valid_from, t.valid_to, t.tags, t.forms, t.exact
 		FROM tb_terms t JOIN tb_concepts c ON t.concept_id = c.id
 		WHERE %s
 		ORDER BY c.id, t.text
@@ -1111,10 +1116,10 @@ func (tb *SQLiteStore) queryTermsByLocale(ctx context.Context, locale model.Loca
 	var results []LocaleTerm
 	for rows.Next() {
 		var cID, projectID, domain, definition, source, text, loc, status, pos, gender, note, tags, forms string
-		var doNotTranslate, advisory bool
+		var doNotTranslate, advisory, exact bool
 		var competitorInt int
 		var validFrom, validTo sql.NullString
-		if err := rows.Scan(&cID, &projectID, &domain, &definition, &source, &doNotTranslate, &advisory, &text, &loc, &status, &pos, &gender, &note, &competitorInt, &validFrom, &validTo, &tags, &forms); err != nil {
+		if err := rows.Scan(&cID, &projectID, &domain, &definition, &source, &doNotTranslate, &advisory, &text, &loc, &status, &pos, &gender, &note, &competitorInt, &validFrom, &validTo, &tags, &forms, &exact); err != nil {
 			return nil, fmt.Errorf("scan locale term: %w", err)
 		}
 		validity := validityFromColumns(validFrom, validTo, tags)
@@ -1136,6 +1141,7 @@ func (tb *SQLiteStore) queryTermsByLocale(ctx context.Context, locale model.Loca
 				CompetitorTerm: competitorInt != 0,
 				Validity:       validity,
 				Forms:          formList,
+				Exact:          exact,
 			},
 		})
 	}
@@ -1146,7 +1152,7 @@ func (tb *SQLiteStore) queryTermsByLocale(ctx context.Context, locale model.Loca
 }
 
 type scanTermRow struct {
-	competitor                                         bool
+	competitor, exact                                  bool
 	conceptID, text, locale, status, pos, gender, note string
 	validFrom, validTo                                 sql.NullString
 	tags, forms                                        string
@@ -1172,7 +1178,7 @@ func scanTermCandidates(rows *sql.Rows) ([]TermCandidate, error) {
 	var out []TermCandidate
 	for rows.Next() {
 		var r scanTermRow
-		if err := rows.Scan(&r.conceptID, &r.text, &r.locale, &r.status, &r.pos, &r.gender, &r.note, &r.competitor, &r.validFrom, &r.validTo, &r.tags, &r.forms); err != nil {
+		if err := rows.Scan(&r.conceptID, &r.text, &r.locale, &r.status, &r.pos, &r.gender, &r.note, &r.competitor, &r.validFrom, &r.validTo, &r.tags, &r.forms, &r.exact); err != nil {
 			return nil, fmt.Errorf("scan term candidate: %w", err)
 		}
 		out = append(out, TermCandidate{
@@ -1187,6 +1193,7 @@ func scanTermCandidates(rows *sql.Rows) ([]TermCandidate, error) {
 				CompetitorTerm: r.competitor,
 				Validity:       r.validity(),
 				Forms:          r.formList(),
+				Exact:          r.exact,
 			},
 		})
 	}

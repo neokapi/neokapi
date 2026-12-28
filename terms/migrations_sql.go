@@ -97,4 +97,8 @@ const (
 	termsSQLiteV7 = `		ALTER TABLE tb_terms ADD COLUMN text_normalized TEXT NOT NULL DEFAULT '';
 		CREATE INDEX IF NOT EXISTS idx_tb_terms_normalized ON tb_terms(locale, text_normalized);
 `
+
+	termsSQLiteV9 = `
+		ALTER TABLE tb_terms ADD COLUMN exact INTEGER NOT NULL DEFAULT 0;
+		`
 )

@@ -166,12 +166,12 @@ func (tb *PostgresStore) writeTerms(ctx context.Context, tx storage.Runner, conc
 	for _, term := range concept.Terms {
 		validFrom, validTo, tags := pgValidityColumns(term.Validity)
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO tb_terms (workspace_id, concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			INSERT INTO tb_terms (workspace_id, concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms, exact)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		`, tb.workspaceID, concept.ID, term.Text, strings.ToLower(term.Text), fw.NormalizeTerm(term.Text),
 			string(term.Locale), string(term.Status),
 			term.PartOfSpeech, term.Gender, term.Note, term.CompetitorTerm,
-			validFrom, validTo, tags, fw.FormsColumn(term.Forms)); err != nil {
+			validFrom, validTo, tags, fw.FormsColumn(term.Forms), term.Exact); err != nil {
 			return fmt.Errorf("insert term: %w", err)
 		}
 	}

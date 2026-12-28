@@ -22,10 +22,11 @@ import (
 )
 
 // Bounds on what one request may ask for, and on the walk that answers it. A
-// wording is a term or a short phrase. The walk stops at whichever of its two
-// bounds comes first, and the answer then says it is not complete.
+// wording is a term, a short phrase or a form of one. The walk stops at
+// whichever of its two bounds comes first, and the answer is then not marked
+// complete.
 const (
-	usesMaxForms   = 20
+	usesMaxForms   = 60
 	usesMaxFormLen = 200
 	usesMaxBlocks  = 20000
 	usesBudget     = 4 * time.Second

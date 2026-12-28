@@ -42,6 +42,7 @@ func RuleForConcept(c termtypes.Concept, source, target model.LocaleID) (profile
 	rule := profile.TermRule{
 		Term:      src.Text,
 		Forms:     NormalizeForms(src.Text, src.Forms),
+		Exact:     src.Exact,
 		ConceptID: c.ID,
 	}
 	if c.DoNotTranslate {

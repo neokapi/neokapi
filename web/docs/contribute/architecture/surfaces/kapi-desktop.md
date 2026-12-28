@@ -677,6 +677,12 @@ the blocks a check would then report, and where the rule applies ("If you keep
 typed under **Other…**, `RulesDecideConsequence` counts the effect over the
 blocks the last read counted.
 
+A question about an English word also shows the other forms of that word, each
+with the form that replaces it ("Also: clients → guests"). A form is kept with
+the rule unless the person takes it out, and the effect is counted with the
+forms that are left. The [terms decision](../context/terms.md) describes which
+forms are offered and what a rule keeps.
+
 Below that, the page shows the content the answer is about, each place as
 a [passage](passages.md) of its document with the words marked. **What becomes a
 finding** steps through the blocks a check would report once the selected option
@@ -688,8 +694,8 @@ page shows the text that was quoted, the name of the file and the reason. The
 last line shows who filed the suggestion.
 
 **Keep** (`a`), **Not a rule** (`r`) and **Later** (`l`) answer the question.
-The option numbers select an option. `DecideRule(tabID, id, answer, form)`
-records the answer through `host.App.DecideRule`. It makes the same calls that
+The option numbers select an option. `DecideRule` records the answer, with the
+selected form and the other forms that are left, through `host.App.DecideRule`. It makes the same calls that
 `kapi rules` makes for the same answers:
 
 - Keep calls `DecideContextReview`, with the suggestion kept in the selected

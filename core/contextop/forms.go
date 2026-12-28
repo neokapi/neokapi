@@ -136,7 +136,7 @@ func caseOnlyRule(rule profile.TermRule) (profile.TermRule, bool) {
 		return profile.TermRule{}, false
 	}
 	out := rule
-	out.Term, out.Forms = caseOnly[0], caseOnly[1:]
+	out.Term, out.Forms, out.WordForms = caseOnly[0], caseOnly[1:], nil
 	out.CaseSensitive = new(true)
 	return out, true
 }

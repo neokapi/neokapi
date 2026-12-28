@@ -1,9 +1,11 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,6 +214,9 @@ func TestImportProjectContext_ReadsTheLayout(t *testing.T) {
 		setup        func(t *testing.T, root string)
 		wantConcepts int
 		wantEntries  int
+		// wantLine is the end of the text form, for an import of terms with
+		// other forms that the file does not list.
+		wantLine string
 	}{
 		{
 			name:  "no context files reads nothing",
@@ -223,6 +228,7 @@ func TestImportProjectContext_ReadsTheLayout(t *testing.T) {
 				writeTermsSource(t, root, map[string]string{"content memory": "innholdsminne"})
 			},
 			wantConcepts: 1,
+			wantLine:     "1 English term has other forms that a check does not find. See them with kapi terms expand --locale en --dry-run.\n",
 		},
 		{
 			name: "every bundle under the memory directory is read",
@@ -264,6 +270,10 @@ func TestImportProjectContext_ReadsTheLayout(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantConcepts, res.Concepts)
 			assert.Equal(t, tc.wantEntries, res.Entries)
+			var text bytes.Buffer
+			require.NoError(t, res.FormatText(&text))
+			assert.True(t, strings.HasSuffix(text.String(), tc.wantLine), text.String())
+			assert.Equal(t, tc.wantLine != "", strings.Contains(text.String(), "other forms"), text.String())
 
 			concepts, entries := storeCounts(t, a, root)
 			assert.Equal(t, tc.wantConcepts, concepts, "concepts in the store")

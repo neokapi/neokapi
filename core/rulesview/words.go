@@ -216,6 +216,8 @@ func withPreferred(rule profile.TermRule, form string) profile.TermRule {
 			rule.Forms = slices.Clip(avoided[1:])
 		}
 	}
-	rule.Replacement = form
-	return rule
+	rule.WordForms = slices.DeleteFunc(slices.Clone(rule.WordForms), func(f profile.FormOffer) bool {
+		return !slices.Contains(rule.AllForms(), f.Word)
+	})
+	return rule.WithReplacement(form)
 }

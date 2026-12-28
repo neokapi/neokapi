@@ -1179,6 +1179,11 @@
       "identity": "feb95535cab2ce049cb3f472de707555",
       "names": ["a record of each terms import"]
     },
+    "19": {
+      "description": "exact flag on terms",
+      "identity": "a6af53afd114a9889c7322863a120bdf",
+      "names": ["exact flag on terms"]
+    },
     "5": {
       "description": "terms baseline (folds 1-4)",
       "identity": "bd2d041895d161479330f9773efe295b",

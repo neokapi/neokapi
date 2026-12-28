@@ -107,6 +107,16 @@ export interface Rendering {
 }
 
 /**
+ * A form of a word to avoid that a person accepted for its rule, with the
+ * matching form of the word to use. Mirrors core/profile.FormOffer.
+ */
+export interface FormOffer {
+  word: string;
+  form: string;
+  replacement?: string;
+}
+
+/**
  * One constraint on wording: a term, what to say instead, and how hard it
  * bites. Mirrors core/profile.TermRule.
  */
@@ -119,6 +129,8 @@ export interface TermRule {
   concept_id?: string;
   do_not_translate?: boolean;
   forms?: string[];
+  exact?: boolean;
+  word_forms?: FormOffer[];
   case_sensitive?: boolean;
   scope?: string;
   replacement_forms?: string[];

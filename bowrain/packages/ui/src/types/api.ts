@@ -11,7 +11,7 @@ import type {
   PassageStanding,
 } from "@neokapi/contract-types";
 import type { FeedText } from "@neokapi/bowrain-client";
-import type { QueueKind } from "@neokapi/project-screens";
+import type { FormOffer, QueueKind } from "@neokapi/project-screens";
 import type { Validity } from "./brand-graph";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
 import {
@@ -1350,6 +1350,8 @@ export interface TermInfo {
   gender?: string;
   note?: string;
   forms?: string[];
+  /** The list of forms is complete: no further form is offered. */
+  exact?: boolean;
   /** The term is a competitor's name. */
   competitor_term?: boolean;
   /** Where and when the term applies. */
@@ -2988,6 +2990,10 @@ export interface DecideRuleRequest {
    * carried it. The server refuses another one with 409.
    */
   revision?: string;
+  /** The other forms of the rule's words that the person was shown and accepted. */
+  word_forms?: FormOffer[];
+  /** The person took out a form that was shown, so none is offered again. */
+  exact?: boolean;
 }
 
 /** What an assignment holds now (POST /:ws/:id/rules/:ref/assign). */

@@ -49,7 +49,8 @@ Native storage is SQLite. TBX is used for import and export.
 
 A term has its text, locale, status (proposed, approved, preferred,
 admitted, deprecated, forbidden), part of speech, gender, note, a competitor
-flag, an optional validity, and its forms. A `Concept` has an id, domain,
+flag, an optional validity, its forms, and a mark that its list of forms is
+complete. A `Concept` has an id, domain,
 definition, its terms across locales, and two markings: do-not-translate and
 advisory.
 
@@ -57,8 +58,13 @@ advisory.
   as the Norwegian plural *varsler* for *varsel*. A form is a spelling and has
   no status. An alternative word is a separate term. Forms are declared,
   because the shapes of a word differ per language. `kapi terms expand`
-  requests them from a model once, at authoring time, and writes them where a
-  reviewer can read them. Matching therefore stays deterministic.
+  proposes them once, at authoring time, and writes them where a reviewer can
+  read them. The regular forms of an English term follow from its spelling. Any
+  other form comes from a model. Matching therefore stays deterministic.
+- **Exact** marks a term whose list of forms is complete, also when it is empty.
+  No surface offers another form for it, and `term-check` finds an English source
+  term by this list alone, without its regular endings. A person sets it by
+  leaving out a form that was offered.
 - **Do-not-translate** marks a concept whose source term is the same string in
   every language, such as a product name, a trademark or a format acronym. The
   marking is independent of whether a target term exists.
@@ -469,8 +475,10 @@ it. The matching rules are:
   `mooring`.
 
 `term-check` reads the two sides of a translation differently. On the source
-side it looks for the rule's term as a whole word, and for English also its
-regular inflections. It treats program syntax such as inline code and command
+side it looks for the rule's term and its forms as whole words, and for English
+also its regular inflections. A listed form adds to the inflections and never
+replaces them, so a longer list never finds less. Only a term marked exact is
+found by its list alone. The check treats program syntax such as inline code and command
 lines as syntax, because code keeps its words in a translation. On the target
 side the check passes if the text contains the preferred rendering, an
 accepted term or a declared form. This lets compounds such as *kaiplassene*

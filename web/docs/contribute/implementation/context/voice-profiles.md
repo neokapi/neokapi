@@ -45,11 +45,13 @@ A `profile.TermRule` has these fields:
 - `case_sensitive`, unset by default;
 - `scope`, the values that a pattern takes;
 - `do_not_translate`, which gives meaning to a bare term with no replacement;
+- `exact`, for a list of `forms` that is complete;
 - `concept_id`.
 
 A rule with a `replacement` and no `term` sets a preferred form and rejects
 nothing. The rule stores its `forms` explicitly. `kapi terms expand` fills
-them in with one model request in the term's own language.
+them in: from the spelling for an English term, and with one model request in the
+term's own language for any other.
 
 **What a fix writes.** `TermRule.ReplacementFor` returns the words to write for
 the words matched. The term itself, and a form that differs from the term or the

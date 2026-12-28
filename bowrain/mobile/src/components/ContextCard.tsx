@@ -37,11 +37,13 @@ import {
 } from "../lib/labels";
 import { useLargeText } from "../lib/textScale";
 import { localeName } from "../lib/localeName";
+import { avoidedWords, type WordForms } from "../lib/wordForms";
 
 import { Avatar } from "./feed/Avatar";
 import { RegexText } from "./RegexText";
 import { CARD_SHADOW } from "./ReviewCard";
 import { RuleExamples } from "./RuleExamples";
+import { WordFormsLine } from "./WordFormsLine";
 
 // What keeping the card approves: who proposed the waiting change, and each
 // governed rule it adds, changes or removes. The server refuses the keep when
@@ -180,9 +182,18 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
 }
 
 /** The item itself, in the shape its kind takes. */
-export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) {
+export function ContextBody({
+  card,
+  scope,
+  wordForms,
+}: {
+  card: Card;
+  scope?: CardScope;
+  /** The other forms of a term rule's words, which a keep takes as they are shown. */
+  wordForms?: WordForms;
+}) {
   if (card.term) {
-    const avoid = [card.term.term, ...(card.term.forms ?? [])].filter(Boolean);
+    const avoid = avoidedWords(card.term);
     return (
       <View className="gap-3">
         {card.term.replacement ? (
@@ -201,6 +212,7 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
             </Text>
           </View>
         ) : null}
+        {wordForms ? <WordFormsLine forms={wordForms} /> : null}
         {card.text ? <Text className="text-muted-foreground text-sm">{card.text}</Text> : null}
       </View>
     );
@@ -403,10 +415,12 @@ export function ContextCard({
   card,
   scope,
   textsBeside = false,
+  wordForms,
   onOpenOrigin,
   session,
 }: {
   card: Card;
+  wordForms?: WordForms;
   /** The card's project. Given, a voice rule shows where it matches the project's text. */
   scope?: CardScope;
   /** The texts the card is about are beside it, with their number (review/CardTexts.tsx). */
@@ -507,7 +521,7 @@ export function ContextCard({
 
       <ScrollView contentContainerClassName="gap-5 p-5">
         {large ? chips : null}
-        <ContextBody card={card} scope={textsBeside ? undefined : scope} />
+        <ContextBody card={card} scope={textsBeside ? undefined : scope} wordForms={wordForms} />
 
         {session && session.proposals.length > 0 ? (
           <Proposals proposals={session.proposals} />

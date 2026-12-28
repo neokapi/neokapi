@@ -36,8 +36,8 @@ name of that concept in one language, with a status of its own.
   another domain.
 - **A synonym** is another term of the same concept, so you can review it separately.
 - **A plural or another inflection** is a form of the term. Record `tableaux de bord` as a
-  form of `tableau de bord`, or a check reports it. With [`kapi terms expand`](/reference/commands/terms-expand),
-  a model suggests the forms.
+  form of `tableau de bord`, or a check reports it. [`kapi terms expand`](/reference/commands/terms-expand)
+  adds the regular forms of English terms, and gets those of other languages from a model.
 - **A product name** that is the same in every language: mark the concept
   `do_not_translate`. You need no term for each language.
 

@@ -88,7 +88,9 @@ document states the profile entire, so a section deleted in the editor is
 deleted from the profile.
 
 Show the user the rendered guide and a check on one of their own samples, then
-refine from their feedback. For an inflected language, `kapi terms expand`
+refine from their feedback. A term matches only as it is listed. `kapi terms
+expand --locale en` adds the regular forms of the English terms ("clients" for
+"client") without a model. For another inflected language, `kapi terms expand`
 asks a model for each term's other surface forms (inflections, declensions) and
 writes them onto the term, so the check matches them exactly
 (`kapi terms expand --locale nb`; `--dry-run` prints what would be added, and

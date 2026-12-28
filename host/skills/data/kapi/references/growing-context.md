@@ -36,8 +36,10 @@ the person made.
   `--instead-of` with the form that does not appear there, which is the split
   form of a one-word name, the other spelling, or the other word. kapi adds the
   spacing, hyphen and capitalisation variants (for `Quickcast`: `Quick cast`,
-  `Quick-cast` and `QuickCast`). A fact in prose, such as the form of address
-  or the register, is not a rule.
+  `Quick-cast` and `QuickCast`). For an English word, the person is also asked
+  about the plural and other forms, and the result lists them ("The person is
+  also asked about: clients → guests."), so do not record them yourself. A fact
+  in prose, such as the form of address or the register, is not a rule.
 
   Before you record a word, search the files for its other forms (spaced,
   hyphenated, closed, the other spelling). A word spelled more than one way
@@ -238,6 +240,7 @@ kapi context log --status suggested             # each entry with its evidence
 kapi context review                             # the user keeps or drops each one
 kapi context review --keep 0n794e2gk7 --use dashboard   # keep, editing the rule as you go
 kapi context review --drop 0n79gkq853
+kapi context review --keep 0n794e2gk7 --only-word      # keep without the forms listed after "Also:"
 ```
 
 `kapi rules` is the person's spelling of `kapi context review`: it records the

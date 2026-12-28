@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/host/screens/screentypes"
 
 	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/rulesview"
 )
 
@@ -27,6 +28,7 @@ func RuleDecisionFrom(d rulesview.Decision) screentypes.RuleDecisionDTO {
 		Uncounted:   d.Uncounted,
 		Consequence: d.Consequence,
 		Reported:    ReportedFrom(d.Reported),
+		Also:        OfferFrom(d.Also),
 		SeenLost:    string(d.SeenLost),
 		Applies:     d.Applies,
 		RecordedBy:  ActorFrom(d.RecordedBy),
@@ -53,7 +55,7 @@ func RuleDecisionFrom(d rulesview.Decision) screentypes.RuleDecisionDTO {
 		opt := screentypes.RuleOptionDTO{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
 			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence,
-			Reported: ReportedFrom(o.Reported),
+			Reported: ReportedFrom(o.Reported), Also: OfferFrom(o.Also),
 		}
 		if d.Kind == rulesview.DecisionDisagreement {
 			who := ActorFrom(o.RecordedBy)
@@ -63,6 +65,36 @@ func RuleDecisionFrom(d rulesview.Decision) screentypes.RuleDecisionDTO {
 		if i == d.Chosen {
 			out.Chosen = at
 		}
+	}
+	return out
+}
+
+// OfferFrom shapes the other forms offered with a rule.
+func OfferFrom(o *rulesview.Offer) *screentypes.OfferDTO {
+	if o == nil {
+		return nil
+	}
+	out := &screentypes.OfferDTO{Consequence: o.Consequence, Reported: ReportedFrom(o.Reported)}
+	for _, f := range o.Forms {
+		out.Forms = append(out.Forms, screentypes.FormOfferDTO(f))
+	}
+	return out
+}
+
+// ConsequenceFrom shapes what a keep does.
+func ConsequenceFrom(k rulesview.Kept) *screentypes.RuleConsequenceDTO {
+	return &screentypes.RuleConsequenceDTO{Consequence: k.Consequence, Reported: ReportedFrom(k.Reported), Also: OfferFrom(k.Also)}
+}
+
+// AcceptedForms reads the forms a screen sends back. It is nil for none sent,
+// and empty for a person who left out each of them.
+func AcceptedForms(forms []screentypes.FormOfferDTO) []profile.FormOffer {
+	if forms == nil {
+		return nil
+	}
+	out := make([]profile.FormOffer, len(forms))
+	for i, f := range forms {
+		out[i] = profile.FormOffer(f)
 	}
 	return out
 }

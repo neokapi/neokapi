@@ -156,7 +156,7 @@ func (s *contextOpsSession) recordMerge(ctx context.Context, req ContextSettleRe
 			continue
 		}
 		preferred, rejected := 0, 0
-		use, avoid := rulesview.FormMatcher([]string{rule.Replacement}, rule.MatchesCase()), rulesview.FormMatcher(append([]string{rule.Term}, rule.Forms...), rule.MatchesCase())
+		use, avoid := rulesview.FormMatcher(rule.Preferred(), rule.MatchesCase()), rulesview.FormMatcher(rule.Wordings(), rule.MatchesCase())
 		for _, f := range files {
 			if _, scope := s.basisAt([]optypes.Evidence{{Path: f.path}}); !r.Scope.CoversIn(s.proj.AxisSpace(), scope.Coordinates) {
 				continue

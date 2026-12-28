@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { DecideView, answerArgs, decisionForRow, type DecideViewProps } from "../DecideView";
@@ -11,6 +11,8 @@ import {
   DECIDE_VIEW,
   DISAGREEMENT,
   EMPTY_DECIDE_VIEW,
+  FORMS_DECISION,
+  FORMS_VIEW,
   NAME_DECISION,
   NAME_VIEW,
   WORD_DECISION,
@@ -21,8 +23,9 @@ import {
   VOICE_VIEW,
   WORD_VIEW,
   readKapiMart,
+  uncounted,
 } from "../stories/fixtures";
-import type { RulesDecideView } from "../types";
+import type { FormOffer, KeepAsked, RuleDecision, RulesDecideView } from "../types";
 
 function renderDecide(view: RulesDecideView = DECIDE_VIEW, extra: Partial<DecideViewProps> = {}) {
   const onAnswer = vi.fn().mockResolvedValue(undefined);
@@ -206,6 +209,93 @@ describe("Decide's question", () => {
   });
 });
 
+describe("the other forms of the words a rule avoids", () => {
+  const [plans, tiers] = FORMS_DECISION.also!.forms;
+  const forms = () => all("decide-form").map((f) => f.textContent);
+  const consequence = () => slot("decide-consequence")?.textContent;
+
+  it("shows each with what to write, states what keeping all of them does, and sends them back", () => {
+    const { onAnswer } = renderDecide(FORMS_VIEW);
+    expect(slot("decide-forms")!.textContent).toContain("Also:");
+    expect(forms()).toEqual(["plans → packages", "tiers → packages"]);
+    expect(consequence()).toBe(FORMS_DECISION.also!.consequence);
+    key("k");
+    expect(onAnswer).toHaveBeenCalledWith(
+      FORMS_DECISION,
+      "keep",
+      { option: 0 },
+      { word_forms: [plans, tiers] },
+    );
+  });
+
+  it("asks what the keep does without a form that is taken out, and offers none again", async () => {
+    const onAsk = vi.fn<(asked: KeepAsked) => void>();
+    const { onAnswer } = renderDecide(FORMS_VIEW, {
+      onAsk,
+      keepConsequence: ({ word_forms = [] }) => ({
+        consequence: `With ${word_forms.map((f: FormOffer) => f.form).join(", ")}.`,
+      }),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Leave out tiers" }));
+    expect(forms()).toEqual(["plans → packages"]);
+    expect(onAsk).toHaveBeenLastCalledWith({ id: DECIDE_IDS.plan, form: "", word_forms: [plans] });
+    expect(consequence()).toBe("With plans.");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(consequence()).toBe(FORMS_DECISION.also!.consequence);
+
+    await userEvent.click(screen.getByRole("button", { name: "Leave out tiers" }));
+    await userEvent.click(screen.getByRole("button", { name: "Leave out plans" }));
+    // The question itself states what the words alone do.
+    expect(consequence()).toBe(FORMS_DECISION.consequence);
+    await userEvent.click(screen.getByRole("button", { name: /^Keep/ }));
+    expect(onAnswer).toHaveBeenLastCalledWith(
+      FORMS_DECISION,
+      "keep",
+      { option: 0, without: ["tiers", "plans"] },
+      { word_forms: [], exact: true },
+    );
+  });
+
+  it("answers nothing about them where they are not shown, or where nothing is kept", () => {
+    const counting = renderDecide(
+      { ...FORMS_VIEW, decisions: [uncounted(FORMS_DECISION)] },
+      { counts: { view: null, status: "reading" } },
+    );
+    expect(slot("decide-forms")).toBeNull();
+    key("k");
+    expect(counting.onAnswer).toHaveBeenCalledWith(expect.anything(), "keep", { option: 0 });
+    cleanup();
+    const dropped = renderDecide(FORMS_VIEW);
+    key("n");
+    expect(dropped.onAnswer).toHaveBeenCalledWith(FORMS_DECISION, "drop", { option: 0 });
+  });
+
+  it("takes them from the side of a disagreement that is picked", async () => {
+    const shops: FormOffer = { word: "shop", form: "shops", replacement: "stores" };
+    const [store, market] = DISAGREEMENT.options;
+    const also = { forms: [shops], consequence: "Both forms.", reported: store.reported };
+    const d: RuleDecision = { ...DISAGREEMENT, options: [{ ...store, also }, market] };
+    const { onAnswer } = renderDecide({ ...DECIDE_VIEW, decisions: [d] });
+    expect(forms()).toEqual(["shops → stores"]);
+    const side = () => all("decide-side-consequence")[0].textContent;
+    expect(side()).toBe("Both forms.");
+    await userEvent.click(screen.getByRole("button", { name: "Leave out shops" }));
+    expect(side()).toBe(store.consequence);
+    key("2");
+    expect(slot("decide-forms")).toBeNull();
+    expect(side()).toBe("Both forms.");
+    key("1");
+    key("k");
+    expect(onAnswer).toHaveBeenLastCalledWith(d, "keep", { option: 0 }, { word_forms: [shops] });
+  });
+
+  it("offers no way to take one out where nothing is answered", () => {
+    renderDecide(FORMS_VIEW, { onAnswer: undefined });
+    expect(forms()).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /^Leave out/ })).toBeNull();
+  });
+});
+
 describe("the places a question is about", () => {
   const place = () => document.querySelector<HTMLElement>("[data-passage-place]");
   const words = () => place()?.querySelector("[data-passage-words]")?.textContent;
@@ -264,7 +354,7 @@ describe("the places a question is about", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Form to write" }), "Quick-cast");
     // Until then it is the text the suggestion was seen in.
     expect(screen.getByRole("region", { name: "Where it was seen" })).toBeInTheDocument();
-    rerender(<DecideView {...props} otherConsequence={() => ({ consequence: "…", reported })} />);
+    rerender(<DecideView {...props} keepConsequence={() => ({ consequence: "…", reported })} />);
     expect(position()).toBe("1 of the first 10, 13 in all");
   });
 
@@ -456,16 +546,16 @@ describe("Decide's answers", () => {
   });
 
   it("keeps a form typed for Other…, and asks what keeping it does", async () => {
-    const onOtherForm = vi.fn();
+    const onAsk = vi.fn();
     const { onAnswer } = renderDecide(NAME_VIEW, {
-      onOtherForm,
-      otherConsequence: (_d, form) => ({ consequence: `If you keep "${form}": it is counted.` }),
+      onAsk,
+      keepConsequence: ({ form }) => ({ consequence: `If you keep "${form}": it is counted.` }),
     });
     key("4");
     const field = screen.getByRole<HTMLInputElement>("textbox", { name: "Form to write" });
     expect(document.activeElement).toBe(field);
     await userEvent.type(field, "Quick-cast");
-    expect(onOtherForm).toHaveBeenLastCalledWith(NAME_DECISION, "Quick-cast");
+    expect(onAsk).toHaveBeenLastCalledWith({ id: DECIDE_IDS.quickcast, form: "Quick-cast" });
     expect(slot("decide-consequence")!.textContent).toBe(
       'If you keep "Quick-cast": it is counted.',
     );

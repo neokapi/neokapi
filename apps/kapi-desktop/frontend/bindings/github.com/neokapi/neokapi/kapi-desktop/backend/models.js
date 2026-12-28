@@ -10778,6 +10778,13 @@ export class TermDTO {
              * @member
              * @type {boolean | undefined}
              */
+            this["exact"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | undefined}
+             */
             this["competitor_term"] = undefined;
         }
         if (/** @type {any} */(false)) {
@@ -10800,13 +10807,13 @@ export class TermDTO {
      */
     static createFrom($$source = {}) {
         const $$createField6_0 = $$createType6;
-        const $$createField8_0 = $$createType156;
+        const $$createField9_0 = $$createType156;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("forms" in $$parsedSource) {
             $$parsedSource["forms"] = $$createField6_0($$parsedSource["forms"]);
         }
         if ("validity" in $$parsedSource) {
-            $$parsedSource["validity"] = $$createField8_0($$parsedSource["validity"]);
+            $$parsedSource["validity"] = $$createField9_0($$parsedSource["validity"]);
         }
         return new TermDTO(/** @type {Partial<TermDTO>} */($$parsedSource));
     }

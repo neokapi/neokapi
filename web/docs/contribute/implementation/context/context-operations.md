@@ -141,6 +141,53 @@ the term only in case, the rule matches case-sensitively. So the rule about
 `quickcast` never matches `Quickcast`. kapi rejects an observed term with no
 form to avoid.
 
+### Forms of a word {#forms-of-a-word}
+
+The forms of a rule from the log are other words, so the inflected forms of
+those words are in a field of their own: `TermRule.WordForms`, a list of
+`FormOffer{Word, Form, Replacement}`.
+
+`profile.OfferForms(rule, used, taken)` makes the offer. For each word to avoid
+it takes the regular forms from `check.RegularForms` and pairs each with the form
+of the replacement that has the same ending. `used` reports whether the project's
+text has a form, and `taken` whether a form is a word of another rule or term
+(`rulesview.TakenForms`). The offer has:
+
+- the form in -s, -es or -ies of each word;
+- the forms in -ed and -ing, when the text has one of the two or the word ends in
+  *-ize* or *-ify*;
+- a form without a replacement, when the replacement is irregular
+  ("purchased" for "buy");
+- nothing for a word with a capital, a phrase with a preposition, a common
+  adjective or adverb, a word without a plural, or a word with an irregular one.
+
+`core/check/englishforms.txt` contains the words that the spelling rules get
+wrong: words without a plural, irregular plurals and verbs, common adjectives, and
+exceptions of spelling such as a doubled last letter. It was written for
+kapi from general knowledge of English. The spellings that `RegularForms` gives
+were compared with the en_US dictionary of LibreOffice. No entry was copied from
+that dictionary or from any other list. `core/check/regularforms_test.go` reads
+the file.
+
+`rulesview` adds the offer to the question (`Decision.Also`), and each surface
+returns a `rulesview.FormAnswer{Forms, Exact}`. The zero value keeps the word
+alone. `profile.AcceptForms` drops a form that `OfferForms` would not give, so a
+client cannot add a word of its own. On the wire, `word_forms` contains the forms
+that were shown and left in, and `exact` is `true` when one was left out. Without
+`word_forms` there is no answer.
+
+A keep writes each form onto the term it belongs to (`terms.AddForms`), and a drop
+of the rule takes them out again.
+
+The forms that a set of questions can offer are known before the terms are read
+(`rulesview.PossibleForms`). The server therefore looks up only those words in the
+project's terms (`termscope.ConceptsSpelled`), and `TakenForms` compares them. With
+no possible form, the server reads no terms.
+
+`ContextOperation.AlsoAsked` lists the offer
+for a suggestion that was just recorded, without the forms that depend on the
+project's text (`host.App.WithAskedForms`).
+
 ## Settling {#settling}
 
 `contextop.settle` runs inside the fold, after every person's decision and

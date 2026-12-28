@@ -166,6 +166,30 @@ func ProposeTermForms(ctx context.Context, p aiprovider.LLMProvider, concepts []
 	return expand.Propose(ctx, p, concepts, opts)
 }
 
+// TermFormsBySpelling proposes the regular forms of the selected English terms
+// with no model, and lists those with an irregular plural (expand.BySpelling).
+func TermFormsBySpelling(concepts []termtypes.Concept, opts TermsExpandOptions) (proposals []FormsProposal, irregular []string) {
+	return expand.BySpelling(concepts, opts)
+}
+
+// CountUnlistedForms counts the English terms with regular forms that they do not
+// list and a check does not find, which an import reports (output.UnlistedFormsLine).
+func CountUnlistedForms(ctx context.Context, store interface {
+	Concepts(ctx context.Context) ([]termtypes.Concept, error)
+}) (int, error) {
+	concepts, err := store.Concepts(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("list concepts: %w", err)
+	}
+	n := 0
+	for _, u := range terms.UnlistedEnglishForms(concepts) {
+		if len(u.Missed) > 0 {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // ApplyFormsProposals writes each proposal's forms onto its term
 // (expand.Apply).
 func ApplyFormsProposals(concepts []termtypes.Concept, proposals []FormsProposal, overwrite bool) (map[string]bool, int) {

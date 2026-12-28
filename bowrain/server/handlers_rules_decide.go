@@ -32,13 +32,16 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/screens"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // The answers a member gives to a question, as `kapi rules` names them.
@@ -70,6 +73,9 @@ func (s *Server) registerRulesDecideRoutes(g *echo.Group) {
 // scope is read against.
 type decideState struct {
 	project *platstore.Project
+	// wsSlug is the slug of the request's workspace, whose stores have the
+	// project's terms.
+	wsSlug  string
 	stream  string
 	key     workspace.ProjectKey
 	member  LedgerMember
@@ -111,6 +117,7 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 	member := s.ledgerMemberOf(c)
 	st := &decideState{
 		project: proj,
+		wsSlug:  c.Param("ws"),
 		stream:  streamParamWithProject(c, proj),
 		member:  member,
 		reader:  optypes.Actor{Kind: optypes.ActorPerson, Name: s.ledgerName(ctx, member.UserID)},
@@ -396,7 +403,35 @@ func (st *decideState) read(ctx context.Context, cs platstore.ContentStore, want
 
 // counter counts over source where the project's places say a rule applies.
 func (st *decideState) counter(source *rulesview.Source) rulesview.Counter {
-	return rulesview.Counter{Space: st.places.Space, Applies: st.places.Applies, Source: source}
+	return rulesview.Counter{Space: st.places.Space, Applies: st.places.Applies, Source: source, Language: st.language()}
+}
+
+// language is the one the project is written in, as the rules it keeps are
+// written (admission).
+func (st *decideState) language() model.LocaleID {
+	return cmp.Or(st.project.DefaultSourceLanguage, "en")
+}
+
+// offering is counter with what it needs to offer the other forms of a rule's
+// words: the words that the project's terms or another question have already.
+func (st *decideState) offering(ctx context.Context, s *Server, source *rulesview.Source, questions []rulesview.Decision) (rulesview.Counter, error) {
+	counter := st.counter(source)
+	possible := rulesview.PossibleForms(questions, counter.Language)
+	if len(possible) == 0 {
+		return counter, nil
+	}
+	var concepts []termtypes.Concept
+	if s.wsStores != nil {
+		tb, err := s.wsStores.getProjectTerms(ctx, st.wsSlug, st.project.ID)
+		if err != nil {
+			return counter, fmt.Errorf("open the project's terms: %w", err)
+		}
+		if concepts, err = termscope.ConceptsSpelled(ctx, tb, possible); err != nil {
+			return counter, fmt.Errorf("read the project's terms: %w", err)
+		}
+	}
+	counter.Taken = rulesview.TakenForms(concepts, questions)
+	return counter, nil
 }
 
 // counted reads the questions and fills in their counts from the stream's
@@ -407,7 +442,10 @@ func (st *decideState) counted(ctx context.Context, s *Server) ([]rulesview.Deci
 	if err != nil {
 		return nil, err
 	}
-	counter := st.counter(source)
+	counter, err := st.offering(ctx, s, source, questions)
+	if err != nil {
+		return nil, err
+	}
 	for i := range questions {
 		counter.Fill(&questions[i])
 	}
@@ -733,16 +771,23 @@ func (s *Server) waitingOn(ctx context.Context, st *decideState, ids ...string) 
 // ruleConsequenceRequest is the body of POST
 // /:ws/:id/rules/:ref/decide/consequence.
 type ruleConsequenceRequest struct {
-	// ID names the suggestion, and Form is the form to write.
+	// ID is the id of the suggestion or of one side of a disagreement, and Form
+	// is the form to write, for a name.
 	ID   string `json:"id"`
 	Form string `json:"form"`
+	// WordForms are the other forms of the rule's words the person left in, and
+	// none when it is empty. Absent, the answer is for the words alone, with
+	// the forms to offer.
+	WordForms []screentypes.FormOfferDTO `json:"word_forms"`
 }
 
 // HandleRulesDecideConsequence answers POST
-// /:ws/:id/rules/:ref/decide/consequence with what keeping the name id names,
-// with form as the one to write, does (screentypes.RuleConsequenceDTO): the
+// /:ws/:id/rules/:ref/decide/consequence with what keeping the suggestion id
+// names does (screentypes.RuleConsequenceDTO), with form as the one to write
+// for a name, or with the other forms of its words the person left in: the
 // sentence rulesview.Counter.Consequence writes, counted over the stream's
-// blocks, and where a check then reports it. It records nothing.
+// blocks, where a check then reports it, and the forms to offer. It records
+// nothing.
 func (s *Server) HandleRulesDecideConsequence(c *echo.Context) error {
 	var req ruleConsequenceRequest
 	if err := c.Bind(&req); err != nil {
@@ -756,19 +801,39 @@ func (s *Server) HandleRulesDecideConsequence(c *echo.Context) error {
 	if err != nil {
 		return decideError(c, err)
 	}
-	d, _, ok := find(st.questions(), req.ID)
+	questions := st.questions()
+	d, option, ok := find(questions, req.ID)
 	if !ok {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("no suggestion %s waits for a decision", contextop.ShortID(req.ID))})
 	}
-	if d.Kind != rulesview.DecisionName {
+	if d.Kind != rulesview.DecisionName && req.Form != "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "only a name takes a form of its own"})
 	}
 	source, err := st.source(ctx, s, d)
 	if err != nil {
 		return countErr(c, err)
 	}
-	consequence, reported := st.counter(source).Consequence(d, req.Form)
-	return c.JSON(http.StatusOK, screentypes.RuleConsequenceDTO{Consequence: consequence, Reported: screens.ReportedFrom(reported)})
+	counter, err := st.offering(ctx, s, source, questions)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	kept := counter.Consequence(d, option, req.Form, screens.AcceptedForms(req.WordForms))
+	return c.JSON(http.StatusOK, screens.ConsequenceFrom(kept))
+}
+
+// wordFormsAnswer is what a keep says about the other forms of the rule's words
+// that the question showed. A client from before the offer sends neither field,
+// and the rule is then kept for its words alone, with the forms still offered.
+type wordFormsAnswer struct {
+	// WordForms are the forms the person accepted, each as it was shown.
+	WordForms []screentypes.FormOfferDTO `json:"word_forms,omitempty"`
+	// Exact is set when the person left out a form that was shown, so none is
+	// offered again.
+	Exact bool `json:"exact,omitempty"`
+}
+
+func (a wordFormsAnswer) answer() rulesview.FormAnswer {
+	return rulesview.FormAnswer{Forms: screens.AcceptedForms(a.WordForms), Exact: a.Exact}
 }
 
 // ruleDecideRequest is the body of POST /:ws/:id/rules/:ref/decide.
@@ -781,6 +846,7 @@ type ruleDecideRequest struct {
 	// Form is the form a kept name says to write. Empty keeps the form the
 	// suggestion names.
 	Form string `json:"form,omitempty"`
+	wordFormsAnswer
 	// Revision is the revision of a change to a voice that a keep accepts, as
 	// the question carried it (rulesview.VoiceQuestion). Another one is refused
 	// with 409.
@@ -837,7 +903,7 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 				return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
 			}
 		}
-		plan, err = st.keepPlan(d, option, req.Form)
+		plan, err = st.keepPlan(d, option, req.Form, req.answer())
 	case ruleAnswerDrop:
 		plan, err = st.dropPlan(d)
 	default:
@@ -922,8 +988,9 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 
 // keepPlan is the records a keep of option of d writes: for a disagreement, a
 // drop of every rival side that still answers and a keep of the chosen side;
-// otherwise a keep of the suggestion, which edits a name to write form.
-func (st *decideState) keepPlan(d rulesview.Decision, option int, form string) ([]contextop.Record, error) {
+// otherwise a keep of the suggestion, which edits a name to write form. forms is
+// the answer about the other forms of the rule's words.
+func (st *decideState) keepPlan(d rulesview.Decision, option int, form string, forms rulesview.FormAnswer) ([]contextop.Record, error) {
 	if d.Kind == rulesview.DecisionDisagreement {
 		if option < 0 || option >= len(d.Options) {
 			option = d.Chosen
@@ -945,6 +1012,9 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string) (
 		}
 		keep := st.record(contextop.KindKeep, chosen)
 		keep.Scope = chosen.Scope
+		if answered, changed := rulesview.WithForms(chosen.Subject, st.language(), forms); changed {
+			keep.Subject = answered
+		}
 		return append(append(plan, keep), st.settleOthers(chosen, d.Options[option].Others)...), nil
 	}
 	target, ok := st.byID[d.ID]
@@ -964,8 +1034,11 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string) (
 	keep.Scope = target.Scope
 	if rule, ok := target.Subject.Rule(); ok && form != "" && form != rule.Replacement {
 		if edited, changed := rulesview.EditSubject(target.Subject, form, nil); changed {
-			keep.Subject = edited
+			keep.Subject, target.Subject = edited, edited
 		}
+	}
+	if answered, changed := rulesview.WithForms(target.Subject, st.language(), forms); changed {
+		keep.Subject = answered
 	}
 	return append([]contextop.Record{keep}, st.settleOthers(target, d.Others)...), nil
 }

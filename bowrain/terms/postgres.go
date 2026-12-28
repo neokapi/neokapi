@@ -223,6 +223,11 @@ ON CONFLICT (workspace_id) DO NOTHING;`,
 		// writes carry its id (import.id).
 		SQL: termsPostgresImports,
 	},
+	{
+		Version:     19,
+		Description: "exact flag on terms",
+		SQL:         termsPostgresV19,
+	},
 }
 
 // Revision is the revision of the workspace's terms: a token every write
@@ -550,12 +555,12 @@ func (tb *PostgresStore) writeConcept(ctx context.Context, concept termtypes.Con
 	for _, term := range concept.Terms {
 		validFrom, validTo, tags := pgValidityColumns(term.Validity)
 		_, err = tx.ExecContext(ctx, `
-			INSERT INTO tb_terms (workspace_id, concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			INSERT INTO tb_terms (workspace_id, concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms, exact)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		`, tb.workspaceID, concept.ID, term.Text, strings.ToLower(term.Text), fw.NormalizeTerm(term.Text),
 			string(term.Locale), string(term.Status),
 			term.PartOfSpeech, term.Gender, term.Note, term.CompetitorTerm,
-			validFrom, validTo, tags, fw.FormsColumn(term.Forms))
+			validFrom, validTo, tags, fw.FormsColumn(term.Forms), term.Exact)
 		if err != nil {
 			return "", fmt.Errorf("insert term: %w", err)
 		}
@@ -1246,6 +1251,31 @@ func (tb *PostgresStore) Concepts(ctx context.Context) ([]termtypes.Concept, err
 	return concepts, nil
 }
 
+// ConceptsSpelled returns the workspace's concepts with a term or a listed form
+// spelled as one of words, which are in lower case, in any language. The shadow
+// namespace is not among them, as in Concepts.
+func (tb *PostgresStore) ConceptsSpelled(ctx context.Context, words []string) ([]termtypes.Concept, error) {
+	if len(words) == 0 {
+		return nil, nil
+	}
+	notShadow, shadowArg := fw.NotShadowSQL("t.concept_id", "$2")
+	rows, err := tb.run().QueryContext(ctx,
+		`SELECT DISTINCT t.concept_id FROM tb_terms t WHERE t.workspace_id = $1 AND `+notShadow+`
+		 AND (t.text_lower = ANY($3)
+		   OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(t.forms) f WHERE lower(f) = ANY($3)))
+		 ORDER BY t.concept_id`,
+		tb.workspaceID, shadowArg, words)
+	if err != nil {
+		return nil, fmt.Errorf("list concepts by spelling: %w", err)
+	}
+	defer rows.Close()
+	found, err := fw.ScanConceptIDs(rows)
+	if err != nil {
+		return nil, fmt.Errorf("iterate concepts: %w", err)
+	}
+	return tb.scanConcepts(ctx, found)
+}
+
 // ConceptsWith returns the workspace's concepts that hold a term of status,
 // and those among ids. The shadow namespace is not among them, as in Concepts.
 func (tb *PostgresStore) ConceptsWith(ctx context.Context, status model.TermStatus, ids []string) ([]termtypes.Concept, error) {
@@ -1328,7 +1358,7 @@ func (tb *PostgresStore) scanConcepts(ctx context.Context, ids []string) ([]term
 	}
 
 	termRows, err := tb.run().QueryContext(ctx, `
-		SELECT concept_id, text, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms
+		SELECT concept_id, text, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms, exact
 		FROM tb_terms WHERE workspace_id = $1 AND concept_id IN (`+inClause+`)
 		ORDER BY concept_id, text`, args...)
 	if err != nil {
@@ -1341,7 +1371,7 @@ func (tb *PostgresStore) scanConcepts(ctx context.Context, ids []string) ([]term
 		var t termtypes.Term
 		var locale, status, tags, forms string
 		var validFrom, validTo sql.NullTime
-		if err := termRows.Scan(&conceptID, &t.Text, &locale, &status, &t.PartOfSpeech, &t.Gender, &t.Note, &t.CompetitorTerm, &validFrom, &validTo, &tags, &forms); err != nil {
+		if err := termRows.Scan(&conceptID, &t.Text, &locale, &status, &t.PartOfSpeech, &t.Gender, &t.Note, &t.CompetitorTerm, &validFrom, &validTo, &tags, &forms, &t.Exact); err != nil {
 			return nil, fmt.Errorf("scan term: %w", err)
 		}
 		c, ok := byID[conceptID]
@@ -1404,7 +1434,7 @@ func (tb *PostgresStore) scanConceptAt(ctx context.Context, id string) (termtype
 	}
 
 	rows, err := tb.run().QueryContext(ctx, `
-		SELECT text, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms
+		SELECT text, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms, exact
 		FROM tb_terms WHERE workspace_id = $1 AND concept_id = $2
 	`, tb.workspaceID, id)
 	if err != nil {
@@ -1416,7 +1446,7 @@ func (tb *PostgresStore) scanConceptAt(ctx context.Context, id string) (termtype
 		var t termtypes.Term
 		var locale, status, tags, forms string
 		var validFrom, validTo sql.NullTime
-		if err := rows.Scan(&t.Text, &locale, &status, &t.PartOfSpeech, &t.Gender, &t.Note, &t.CompetitorTerm, &validFrom, &validTo, &tags, &forms); err != nil {
+		if err := rows.Scan(&t.Text, &locale, &status, &t.PartOfSpeech, &t.Gender, &t.Note, &t.CompetitorTerm, &validFrom, &validTo, &tags, &forms, &t.Exact); err != nil {
 			return c, "", fmt.Errorf("concept %s: scan term: %w", id, err)
 		}
 		t.Locale = model.LocaleID(locale)
@@ -1438,7 +1468,7 @@ func (tb *PostgresStore) scanConceptAt(ctx context.Context, id string) (termtype
 
 // pgTermSelectCols is the term projection every candidate
 // query selects, including the validity columns the shared lookup filters on.
-const pgTermSelectCols = "t.concept_id, t.text, t.locale, t.status, t.part_of_speech, t.gender, t.note, t.competitor_term, t.valid_from, t.valid_to, t.tags, t.forms"
+const pgTermSelectCols = "t.concept_id, t.text, t.locale, t.status, t.part_of_speech, t.gender, t.note, t.competitor_term, t.valid_from, t.valid_to, t.tags, t.forms, t.exact"
 
 func (tb *PostgresStore) queryExactTerms(ctx context.Context, sourceText string, opts fw.LookupOptions) ([]fw.TermCandidate, error) {
 	searchText := sourceText
@@ -1552,7 +1582,7 @@ func (tb *PostgresStore) queryTermsByLocale(ctx context.Context, locale model.Lo
 	}
 
 	rows, err := tb.run().QueryContext(ctx, fmt.Sprintf(`
-		SELECT c.id, c.domain, c.definition, c.source, c.do_not_translate, c.advisory, t.text, t.locale, t.status, t.part_of_speech, t.gender, t.note, t.competitor_term, t.valid_from, t.valid_to, t.tags, t.forms
+		SELECT c.id, c.domain, c.definition, c.source, c.do_not_translate, c.advisory, t.text, t.locale, t.status, t.part_of_speech, t.gender, t.note, t.competitor_term, t.valid_from, t.valid_to, t.tags, t.forms, t.exact
 		FROM tb_terms t JOIN tb_concepts c ON t.workspace_id = c.workspace_id AND t.concept_id = c.id
 		WHERE %s
 		ORDER BY c.id, t.text
@@ -1565,9 +1595,9 @@ func (tb *PostgresStore) queryTermsByLocale(ctx context.Context, locale model.Lo
 	var results []fw.LocaleTerm
 	for rows.Next() {
 		var cID, domain, definition, source, text, loc, status, pos, gender, note, tags, forms string
-		var doNotTranslate, advisory, competitor bool
+		var doNotTranslate, advisory, competitor, exact bool
 		var validFrom, validTo sql.NullTime
-		if err := rows.Scan(&cID, &domain, &definition, &source, &doNotTranslate, &advisory, &text, &loc, &status, &pos, &gender, &note, &competitor, &validFrom, &validTo, &tags, &forms); err != nil {
+		if err := rows.Scan(&cID, &domain, &definition, &source, &doNotTranslate, &advisory, &text, &loc, &status, &pos, &gender, &note, &competitor, &validFrom, &validTo, &tags, &forms, &exact); err != nil {
 			return nil, fmt.Errorf("scan locale term: %w", err)
 		}
 		// A malformed forms column keeps the term, unexpanded: dropping the row
@@ -1585,6 +1615,7 @@ func (tb *PostgresStore) queryTermsByLocale(ctx context.Context, locale model.Lo
 				CompetitorTerm: competitor,
 				Validity:       pgValidityFromColumns(validFrom, validTo, tags),
 				Forms:          formList,
+				Exact:          exact,
 			},
 		})
 	}
@@ -1595,7 +1626,7 @@ func (tb *PostgresStore) queryTermsByLocale(ctx context.Context, locale model.Lo
 }
 
 type pgScanTermRow struct {
-	competitor                                         bool
+	competitor, exact                                  bool
 	conceptID, text, locale, status, pos, gender, note string
 	validFrom, validTo                                 sql.NullTime
 	tags, forms                                        string
@@ -1629,7 +1660,7 @@ func pgScanTermCandidates(rows interface {
 	var out []fw.TermCandidate
 	for rows.Next() {
 		var r pgScanTermRow
-		if err := rows.Scan(&r.conceptID, &r.text, &r.locale, &r.status, &r.pos, &r.gender, &r.note, &r.competitor, &r.validFrom, &r.validTo, &r.tags, &r.forms); err != nil {
+		if err := rows.Scan(&r.conceptID, &r.text, &r.locale, &r.status, &r.pos, &r.gender, &r.note, &r.competitor, &r.validFrom, &r.validTo, &r.tags, &r.forms, &r.exact); err != nil {
 			return nil, fmt.Errorf("scan term candidate: %w", err)
 		}
 		out = append(out, fw.TermCandidate{
@@ -1644,6 +1675,7 @@ func pgScanTermCandidates(rows interface {
 				CompetitorTerm: r.competitor,
 				Validity:       r.validity(),
 				Forms:          r.formList(),
+				Exact:          r.exact,
 			},
 		})
 	}

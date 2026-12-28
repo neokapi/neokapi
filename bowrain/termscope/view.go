@@ -106,7 +106,11 @@ func (v *view) GetConcept(ctx context.Context, id string) (termtypes.Concept, bo
 }
 
 func (v *view) Concepts(ctx context.Context) ([]termtypes.Concept, error) {
-	concepts, err := v.Terminology.Concepts(ctx)
+	return v.kept(v.Terminology.Concepts(ctx))
+}
+
+// kept are the concepts of a read that the view has.
+func (v *view) kept(concepts []termtypes.Concept, err error) ([]termtypes.Concept, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -295,6 +299,23 @@ func (v *storeView) RelationsForStream(ctx context.Context, conceptID string, st
 		}
 	}
 	return relationsWithin(rels, visible), nil
+}
+
+// ConceptsSpelled reads the concepts of tb with a term or a listed form spelled as
+// one of words, which are in lower case. A store without such a read, one in
+// memory, returns all its concepts, so a caller compares the words itself.
+func ConceptsSpelled(ctx context.Context, tb terms.Terminology, words []string) ([]termtypes.Concept, error) {
+	if s, ok := tb.(interface {
+		ConceptsSpelled(ctx context.Context, words []string) ([]termtypes.Concept, error)
+	}); ok {
+		return s.ConceptsSpelled(ctx, words)
+	}
+	return tb.Concepts(ctx)
+}
+
+// ConceptsSpelled is the package's ConceptsSpelled for the concepts of the view.
+func (v *storeView) ConceptsSpelled(ctx context.Context, words []string) ([]termtypes.Concept, error) {
+	return v.kept(ConceptsSpelled(ctx, v.store, words))
 }
 
 // Revision is the store's revision, empty when the store names none. The

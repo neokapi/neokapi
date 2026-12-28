@@ -40,6 +40,9 @@ type Decision struct {
 	Competitor bool
 	// Forms are the other surface shapes the term takes.
 	Forms []string
+	// Exact marks the term's list of forms complete (Term.Exact). A decision
+	// without it leaves the mark of a term that is there.
+	Exact bool
 }
 
 // UpsertDecision lands a term decision in the concept set.
@@ -115,10 +118,11 @@ func UpsertDecision(concepts []termtypes.Concept, d Decision) (out []termtypes.C
 		t := &c.Terms[ti]
 		forms := NormalizeForms(d.Text, d.Forms)
 		formsChanged := len(forms) > 0 && !slices.Equal(t.Forms, forms)
-		if t.Status != d.Status || t.Text != d.Text || (noteWant != "" && t.Note != noteWant) || t.CompetitorTerm != d.Competitor || formsChanged {
+		if t.Status != d.Status || t.Text != d.Text || (noteWant != "" && t.Note != noteWant) || t.CompetitorTerm != d.Competitor || formsChanged || d.Exact && !t.Exact {
 			t.Status = d.Status
 			t.Text = d.Text
 			t.CompetitorTerm = d.Competitor
+			t.Exact = t.Exact || d.Exact
 			if formsChanged {
 				t.Forms = forms
 			}
@@ -135,6 +139,7 @@ func UpsertDecision(concepts []termtypes.Concept, d Decision) (out []termtypes.C
 			Note:           noteWant,
 			CompetitorTerm: d.Competitor,
 			Forms:          NormalizeForms(d.Text, d.Forms),
+			Exact:          d.Exact,
 		})
 		changed = true
 	}
@@ -245,6 +250,32 @@ func sameRuleFlags(c termtypes.Concept, d Decision) bool {
 		return t.Locale == d.Locale && (t.Status.Discouraged() || t.CompetitorTerm) && !strings.EqualFold(t.Text, d.Text)
 	})
 	return !holdsRule || (c.Advisory == d.Advisory && c.TextScope() == d.TextScope)
+}
+
+// AddForms adds forms to the term text in locale, beside the ones it has, and
+// marks its list complete when exact is set (Term.Exact). It returns the index of
+// the term's concept, and whether that changed: a form that is there, and one
+// that is a term of its own in the same language, is left out.
+func AddForms(concepts []termtypes.Concept, text string, locale model.LocaleID, forms []string, exact bool) (at int, changed bool) {
+	locale = model.NormalizeLocale(locale)
+	at = IndexOfTerm(concepts, text, locale)
+	if at < 0 {
+		return at, false
+	}
+	t := &concepts[at].Terms[TermIndex(&concepts[at], text, locale)]
+	add := slices.DeleteFunc(slices.Clone(forms), func(form string) bool { return IndexOfTerm(concepts, form, locale) >= 0 })
+	all := NormalizeForms(t.Text, slices.Concat(t.Forms, add))
+	if !slices.Equal(all, NormalizeForms(t.Text, t.Forms)) {
+		t.Forms, changed = all, true
+	}
+	if exact && !t.Exact {
+		t.Exact, changed = true, true
+	}
+	if !changed {
+		return at, false
+	}
+	concepts[at].UpdatedAt = time.Now().UTC()
+	return at, true
 }
 
 // IndexOfTerm returns the index of the concept declaring text in locale, or -1.

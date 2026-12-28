@@ -14,6 +14,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
@@ -46,7 +47,8 @@ advisory. Dropping a rule already in force takes it back out.
 In a terminal, review shows each suggestion in turn. Elsewhere it lists
 what is waiting, with the id each decision takes:
 
-  --keep <id>        keep a suggestion (repeatable); --use changes its wording
+  --keep <id>        keep a suggestion (repeatable) with the forms after "Also:";
+                     --use changes its wording, --only-word leaves the forms out
   --drop <id>        drop a suggestion or a rule (repeatable)
   --choose <id>      choose one side where two suggestions disagree, or one
                      version of what you and another member both changed
@@ -84,6 +86,7 @@ never in the project. --peek leaves it where it is.`,
 			widenTo, _ := cmd.Flags().GetString("widen-to")
 			use, _ := cmd.Flags().GetString("use")
 			note, _ := cmd.Flags().GetString("note")
+			onlyWord, _ := cmd.Flags().GetBool("only-word")
 			session, _ := cmd.Flags().GetString("session")
 			validFrom, _ := cmd.Flags().GetString("valid-from")
 			validTo, _ := cmd.Flags().GetString("valid-to")
@@ -96,6 +99,8 @@ never in the project. --peek leaves it where it is.`,
 				Session:     session,
 				WidenTo:     widenTo,
 				Replacement: use,
+				WithForms:   !onlyWord,
+				OnlyWord:    onlyWord,
 				Advisory:    confirmAdvisory(cmd),
 				ValidFrom:   validFrom,
 				ValidTo:     validTo,
@@ -111,13 +116,13 @@ never in the project. --peek leaves it where it is.`,
 			if of != "" {
 				return errors.New("--of picks one term or voice for --choose: give a version with --choose")
 			}
-			if widenTo != "" || use != "" || cmd.Flags().Changed("advisory") || validFrom != "" || validTo != "" {
-				return errors.New("--widen-to, --use, --advisory, --valid-from and --valid-to change a kept suggestion: give it with --keep")
+			if widenTo != "" || use != "" || onlyWord || cmd.Flags().Changed("advisory") || validFrom != "" || validTo != "" {
+				return errors.New("--widen-to, --use, --only-word, --advisory, --valid-from and --valid-to change a kept suggestion: give it with --keep")
 			}
 
 			peek, _ := cmd.Flags().GetBool("peek")
 			since, _ := cmd.Flags().GetString("since")
-			req := host.ContextDigestRequest{Project: projectPath}
+			req := host.ContextDigestRequest{Project: projectPath, WithForms: true}
 			if since != "" {
 				at, perr := parseSince(since)
 				if perr != nil {
@@ -149,6 +154,7 @@ never in the project. --peek leaves it where it is.`,
 	cmd.Flags().String("of", "", "with --choose: only this term or voice, by id, where the version changed several")
 	cmd.Flags().String("widen-to", "", "with --keep: apply it more widely: \"project\", \"workspace\", or a part of where it was seen")
 	cmd.Flags().String("use", "", "with one --keep or --choose: change the form writers should use instead")
+	cmd.Flags().Bool("only-word", false, onlyWordUsage)
 	cmd.Flags().Bool("advisory", false, "with --keep: make the rule report without failing a check (--advisory=false makes it fail)")
 	cmd.Flags().String("valid-from", "", "with --keep: the rule applies from this date (2006-01-02) or instant on")
 	cmd.Flags().String("valid-to", "", "with --keep: the rule applies until this date (2006-01-02) or instant, not including it")
@@ -292,7 +298,8 @@ walk:
 					skipped++
 					continue
 				}
-				decide(host.ContextReviewRequest{Choose: step.sides[n-1].ID})
+				side := step.sides[n-1]
+				decide(host.ContextReviewRequest{Choose: side.ID, Forms: shownForms(side)})
 			}
 		default:
 			it := step.item
@@ -303,10 +310,18 @@ walk:
 			fmt.Fprintf(w, "%s  %s\n", it.Short, termtext.Shown(it.Sentence))
 			writeReviewFacts(w, it, "  ")
 			prompt := "k keep, w keep and apply more widely, d drop, s skip, q quit"
-			if step.rule {
+			switch {
+			case step.rule:
 				prompt = "w apply more widely, d drop, s skip, q quit"
+			case len(it.Also) > 0:
+				prompt = "k keep, o keep only this word, w keep and apply more widely, d drop, s skip, q quit"
 			}
-			switch answer := ask(w, in, prompt); answer {
+			answer := ask(w, in, prompt)
+			if answer == "o" && len(it.Also) > 0 && !step.rule {
+				decide(host.ContextReviewRequest{Keep: []string{it.ID}, OnlyWord: true})
+				continue
+			}
+			switch answer {
 			case "q", "":
 				break walk
 			case "s":
@@ -316,7 +331,7 @@ walk:
 					skipped++
 					continue
 				}
-				decide(host.ContextReviewRequest{Keep: []string{it.ID}})
+				decide(host.ContextReviewRequest{Keep: []string{it.ID}, Forms: shownForms(it)})
 			case "d":
 				decide(host.ContextReviewRequest{Drop: []string{it.ID}})
 			case "w":
@@ -325,7 +340,7 @@ walk:
 					skipped++
 					continue
 				}
-				decide(host.ContextReviewRequest{Keep: []string{it.ID}, WidenTo: where})
+				decide(host.ContextReviewRequest{Keep: []string{it.ID}, WidenTo: where, Forms: shownForms(it)})
 			default:
 				fmt.Fprintln(w, "  skipped: answer with one of the letters shown")
 				skipped++
@@ -348,8 +363,20 @@ func ask(w io.Writer, in *bufio.Reader, prompt string) string {
 	return strings.ToLower(strings.TrimSpace(line))
 }
 
-// writeReviewFacts writes where an item was seen and who suggested it.
+// shownForms accepts the other forms that review prints under an item.
+func shownForms(it screentypes.DigestItem) map[string]rulesview.FormAnswer {
+	if len(it.Also) == 0 {
+		return nil
+	}
+	return map[string]rulesview.FormAnswer{it.ID: {Forms: it.Also}}
+}
+
+// writeReviewFacts writes the other forms that come with an item, where it was
+// seen and who suggested it.
 func writeReviewFacts(w io.Writer, it screentypes.DigestItem, indent string) {
+	if len(it.Also) > 0 {
+		fmt.Fprintf(w, "%sAlso: %s\n", indent, termtext.Shown(rulesview.FormList(it.Also)))
+	}
 	if it.Quote != nil && (it.Quote.Quote != "" || it.Quote.Path != "") {
 		line := it.Quote.Path
 		if it.Quote.Quote != "" {

@@ -10,6 +10,8 @@ import type {
   OverviewSummary,
   ReaderFile,
   RuleAnswer,
+  FormAnswer,
+  KeepAsked,
   RuleConsequence,
   RuleDecideResult,
   RulesDecideView,
@@ -72,14 +74,15 @@ export interface ProjectScreensPort {
   passage(request: PassageRequest): Promise<Passage>;
   /** The rules in force and who kept each. Absent, Kept by is not drawn. */
   keptRules?(): Promise<KeptRule[]>;
-  /** What keeping a name with a typed form does. */
-  decideConsequence?(id: string, form: string): Promise<RuleConsequence>;
+  /** What a keep does that its question does not state. */
+  decideConsequence?(asked: KeepAsked): Promise<RuleConsequence>;
   /** Record an answer. Absent, Decide draws no Keep, Not a rule or Later. */
   decide?(
     id: string,
     answer: RuleAnswer,
     form?: string,
     revision?: string,
+    forms?: FormAnswer,
   ): Promise<RuleDecideResult>;
   /**
    * Assign a question to a member, or to no one. Absent, Decide draws no

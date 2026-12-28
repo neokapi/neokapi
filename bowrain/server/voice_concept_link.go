@@ -136,10 +136,11 @@ func (s *Server) landWordRules(ctx context.Context, wsSlug, wsID string, rules [
 			TextScope:        r.Scope,
 			Competitor:       r.Competitor,
 			Forms:            r.Forms,
+			Exact:            r.Exact,
 		}
 		if d.Text == "" {
 			d.Text, d.Replacement, d.Status = d.Replacement, "", model.TermPreferred
-			d.Forms, d.ReplacementForms = r.ReplacementForms, nil
+			d.Forms, d.ReplacementForms, d.Exact = r.ReplacementForms, nil, false
 		}
 		if d.Text == "" {
 			continue

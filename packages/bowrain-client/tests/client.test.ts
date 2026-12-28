@@ -964,6 +964,28 @@ describe("contextUses", () => {
   });
 });
 
+describe("ruleConsequence", () => {
+  it("asks what keeping a suggestion does, with its id in the body", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const answer = {
+      consequence: "One block.",
+      also: { forms: [{ word: "client", form: "clients" }], consequence: "Two blocks." },
+    };
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        return new Response(JSON.stringify(answer), { status: 200 });
+      }) as typeof fetch,
+    });
+    expect(await client.ruleConsequence("ws", "p", "op-1")).toEqual(answer);
+    expect(calls[0].url).toBe("http://server/api/v1/ws/p/rules/main/decide/consequence");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(calls[0].init?.body as string)).toEqual({ id: "op-1" });
+  });
+});
+
 describe("feedDecisions", () => {
   it("reads a review entry's decisions as deck cards", async () => {
     const calls: string[] = [];

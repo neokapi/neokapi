@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T15:09:27Z",
+  "generatedAt": "2026-12-28T19:28:19Z",
   "commands": [
     {
       "id": "add",
@@ -1307,6 +1307,12 @@
           "name": "of",
           "usage": "ẉịṭḥ --çḥọọṣẹ: ọṇḷỵ ṭḥịṣ ṭẹṛṃ ọṛ ṿọịçẹ, ḅỵ ịḍ, ẉḥẹṛẹ ṭḥẹ ṿẹṛṣịọṇ çḥạṇg̣ẹḍ ṣẹṿẹṛạḷ",
           "type": "string"
+        },
+        {
+          "name": "only-word",
+          "usage": "with a keep: keep the rule without the other forms of its words",
+          "default": "false",
+          "type": "bool"
         },
         {
           "name": "peek",
@@ -8651,6 +8657,12 @@
           "type": "string"
         },
         {
+          "name": "only-word",
+          "usage": "with a keep: keep the rule without the other forms of its words",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "project",
           "shorthand": "p",
           "usage": "p̣ạṭḥ ṭọ kapi.ỵạṃḷ ọṛ ịṭṣ ḍịṛẹçṭọṛỵ (ạụṭọ-ḍịṣçọṿẹṛẹḍ f̣ṛọṃ çẉḍ ịf̣ ọṃịṭṭẹḍ)",
@@ -8750,6 +8762,12 @@
           "name": "note",
           "usage": "ẉḥỵ",
           "type": "string"
+        },
+        {
+          "name": "only-word",
+          "usage": "with a keep: keep the rule without the other forms of its words",
+          "default": "false",
+          "type": "bool"
         },
         {
           "name": "project",
@@ -9495,8 +9513,9 @@
         }
       ],
       "examples": [
-        "kapi terms expand --dry-run",
+        "kapi terms expand --locale en --dry-run",
         "kapi terms expand --locale nb --locale de",
+        "kapi terms expand --locale en --provider anthropic",
         "kapi terms expand .kapi/terms.json --overwrite"
       ],
       "offlineCapable": false,
@@ -9902,6 +9921,12 @@
       "long": "Çḥẹçḳ ạ ṣẹṭ ọf̣ ṭẹṛṃṣ ạṇḍ ṛẹp̣ọṛṭ ẉḥạṭ ịṣ ẉṛọṇg̣ ẉịṭḥ ṭḥẹṃ, ọṛ ẉḥạṭ ạ çḥẹçḳ ẉịḷḷ\nṛẹạḍ ḍịf̣f̣ẹṛẹṇṭḷỵ f̣ṛọṃ ẉḥạṭ ṭḥẹ ạụṭḥọṛ ṃẹạṇṭ.\n\nẸṛṛọṛṣ f̣ạịḷ ṭḥẹ çọṃṃạṇḍ: ạ çọṇçẹp̣ṭ ẉịṭḥ ṇọ ịḍ ọṛ ạṇ ịḍ ụṣẹḍ ṭẉịçẹ, ạ ṭẹṛṃ ẉịṭḥ ṇọ\nṭẹx̣ṭ ọṛ ṇọ ḷọçạḷẹ, ạ ṣṭạṭụṣ ọụṭṣịḍẹ ṭḥẹ ḷịf̣ẹçỵçḷẹ ṿọçạḅụḷạṛỵ.\n\nẈạṛṇịṇg̣ṣ ḍọ ṇọṭ. Ạ ṭạṛg̣ẹṭ ṭẹṛṃ ịṇ ạ ḷạṇg̣ụạg̣ẹ ṭḥạṭ ịṇf̣ḷẹçṭṣ, ẉịṭḥ ṇọ f̣ọṛṃṣ\nḍẹçḷạṛẹḍ, ịṣ ṛẹçọg̣ṇịṣẹḍ ọṇḷỵ ẉḥẹṛẹ ạ ṛẹṇḍẹṛịṇg̣ çọṇṭạịṇṣ ịṭṣ ẹx̣ạçṭ ṣp̣ẹḷḷịṇg̣, ṣọ\nṭḥẹ p̣ḷụṛạḷ \"ṿạṛṣḷẹṛ\" ịṣ ṇọṭ ạ ụṣẹ ọf̣ \"ṿạṛṣẹḷ\" ụṇṭịḷ ṭḥẹ ṭẹṛṃ ḷịṣṭṣ ịṭ (ṣẹẹ\n`kapi ṭẹṛṃṣ ẹx̣p̣ạṇḍ`). Ạ f̣ọṛṃ ṣp̣ẹḷḷẹḍ ṭḥẹ ṣạṃẹ ạṣ ạṇọṭḥẹṛ ṭẹṛṃ ịṇ ṭḥẹ ṣạṃẹ\nḷạṇg̣ụạg̣ẹ ṃạḳẹṣ ọṇẹ ẉọṛḍ ạ ụṣẹ ọf̣ ṭẉọ ẹṇṭṛịẹṣ.\n\nỊṭ ṛẹạḍṣ ṭḥẹ ḅụṇḍḷẹ g̣ịṿẹṇ ọṇ ṭḥẹ çọṃṃạṇḍ ḷịṇẹ, ọṛ ṭḥẹ p̣ṛọj̣ẹçṭ'ṣ çọṃṃịṭṭẹḍ ṭẹṛṃṣ\nṣọụṛçẹ, ọṛ ẹḷṣẹ ṭḥẹ ṣṭọṛẹ ṭḥẹ ṭẹṛṃṣ f̣ḷạg̣ṣ ṣẹḷẹçṭ.\n\nẸx̣ịṭ çọḍẹṣ: 0 ẉḥẹṇ ṭḥẹṛẹ ạṛẹ ṇọ ẹṛṛọṛṣ, 1 ọṭḥẹṛẉịṣẹ. Ẉịṭḥ --j̣ṣọṇ ṭḥẹ ṛẹṣụḷṭ ịṣ\n{\"valid\", \"source\", \"concepts\", \"problems\": [{\"concept_id\", \"locale\", \"term\",\n\"message\", \"warning\"}]}.",
       "flags": [
         {
+          "name": "all",
+          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "color",
           "usage": "çọḷọṛịẓẹ ọụṭp̣ụṭ: ạụṭọ, ạḷẉạỵṣ, ṇẹṿẹṛ",
           "default": "auto",
@@ -9960,6 +9985,7 @@
       ],
       "examples": [
         "kapi terms validate",
+        "kapi terms validate --all",
         "kapi terms validate .kapi/terms.json --json"
       ],
       "offlineCapable": true,

@@ -1,0 +1,117 @@
+# The English words that the spelling rules of regularforms.go get wrong.
+#
+# The lists were written for kapi from general knowledge of English. They are no
+# copy of a dictionary or of another word list. Add a word where the rules give a
+# form that nobody writes, in alphabetical order.
+
+# No plural, or one that is the word itself.
+[no-plural]
+advice aircraft baggage behaviour cash content data deer education equipment evidence
+feedback fish furniture hardware homework information infrastructure jewellery jewelry
+knowledge luggage machinery malware middleware money music offspring personnel rice
+safety scenery sheep software spacecraft staff traffic vocabulary wealth weather
+
+# A plural that the ending -s does not give: "matrices", "mice".
+[plural-irregular]
+alumnus appendix bacterium cactus calf corpus criterion curriculum datum die elf foot
+genus goose half knife leaf life loaf louse matrix medium mouse nucleus ox person
+phenomenon radius self shelf stimulus syllabus thief tooth vertex wife wolf
+
+# The past form is a word of its own, or the word itself.
+[past-irregular]
+arise awake be bear beat become begin bend bet bid bind bite bleed blow break breed
+bring broadcast build burst buy cast catch choose cling come cost creep cut deal dig do
+draw drink drive eat fall feed feel fight find flee fling fly forbid forecast foresee
+forget forgive freeze get give go grind grow hang have hear hide hit hold hurt input
+keep know lay lead leave lend let lie light lose make mean meet mislead mistake
+misunderstand offset outdo output overcome override overwrite pay put quit read rebuild
+redo remake rend reread rerun resend reset ride ring rise run say see seek sell send set
+shake shed shine shoot show shrink shut sing sink sit sleep slide speak spend spin split
+spread spring stand steal stick sting strike string strive swear sweep swim swing take
+teach tear tell think throw undergo understand undertake undo unwind upset wake wear
+weave weep win wind withdraw withstand write
+
+# Words with no form of any kind: articles, pronouns, conjunctions, adverbs, past forms.
+[no-form]
+a about above across after again against ahead aka all almost alone along alongside
+already also always am among an and another any anybody anyone anything anywhere apart
+are around as at away became because been before began behind being below beneath beside
+besides between beyond both broke broken brought built but by came can cannot caught
+chose chosen could despite did does done down drawn drew driven during each eg eight
+either else elsewhere enough etc etcetera even ever every everybody everyone everything
+everywhere far few five for found four from frozen gave given gone got had has he held
+her here herself hidden him himself his how however i ie if in inside instead into is it
+its itself just kept knew known least less lost made many may maybe me meant meanwhile
+met might more most much must my myself near neither never nine no nobody none nor not
+nothing now nowhere of off often on once one only onto or other otherwise our ourselves
+out outside over own paid past per perhaps please quite ran rather said same sat seen
+sent seven several shall she should shown since six so sold some somebody someone
+something sometimes somewhere soon spent still stood such taken taught ten than that the
+their them themselves then there therefore these they this those thought three through
+throughout till to today together told too took toward towards twice two under until up
+upon us versus very via vs was we went were what whatever when whenever where wherever
+whether which whichever while who whoever whom whose why will with withdrawn withheld
+within without won would written wrote yes yet you your yourself
+
+# Common adjectives. They take no ending of these.
+[adjective]
+able active actual annual any awesome bad basic best better big brilliant busy cheap
+clever common complex convenient crucial current cute deep different difficult digital
+early easy efficient elegant entire essential exact excellent extra fair fancy fast fine
+flexible fresh friendly full fun global good great handy happy hard heavy high huge
+ideal important innovative instant intuitive large last late later latest likely little
+local long loud lovely low main major massive mere minor modern native natural neat new
+next nice old optimal poor popular private proper public pure quick quiet rapid rare raw
+ready real recent rich robust rough sad serious sharp short significant simple small
+smart soft special specific state-of-the-art strategic strong sturdy sudden superb sure
+sweet tall terrific thick thin tight tiny tough true typical ugly unique urgent useful
+usual valid vast vital warm weak whole wide wise wonderful worse worst wrong young
+
+# Nouns and verbs with the ending of an adjective or an adverb.
+[not-adjective]
+ally anomaly apply armful assembly belly bible bless bully butterfly cable collectable
+collectible comply constable consumable convertible crucible deliverable disable enable
+executable fable family fly handful homily imply jelly lily mandible melancholy monopoly
+mouthful multiply national parable payable portable professional radical rally
+receivable rely reply spoonful subassembly supply table tablecloth tally timetable
+turntable unable unless usable variable vegetable wearable
+
+# Nouns in -man with a regular plural.
+[regular-man]
+caiman german human ottoman roman shaman talisman
+
+# Nouns in -ness with a plural.
+[counted-ness]
+business eyewitness governess harness highness illness likeness lioness sickness
+weakness wilderness witness
+
+# Words in -o that take -es.
+[plural-oes]
+cargo do echo embargo go hero mosquito potato tomato torpedo undergo veto
+
+# Words in -ch, said as k, that take -s.
+[hard-ch]
+epoch monarch patriarch stomach tech
+
+# Singular nouns in -s that take -es.
+[singular-s]
+alias atlas bias canvas christmas gas iris lens trellis
+
+# Words of two or more syllables that double the last letter before -ed and -ing.
+[doubled-letter]
+abet abhor acquit admit allot annul begin commit compel concur confer control debug
+defer demur deter disbar dispel distil embed emit enrol equip excel expel extol forbid
+forget format handicap impel incur infer input kidnap occur offset omit output outwit
+overrun patrol permit prefer program propel rebel rebut recap recur refer refit regret
+remit repel rerun reset submit transfer transmit unplug unwrap unzip upset worship
+zigzag
+
+# Words in -ed that are not a past form.
+[word-in-ed]
+bed biped embed infrared led moped newlywed red shed sled ted wed
+
+# Prepositions and particles. A phrase with one of them gets no form.
+[particle]
+a about across after against along an and around as at away back before behind by down
+for forward from in into of off on onto or out over per the through to together under up
+upon with within without

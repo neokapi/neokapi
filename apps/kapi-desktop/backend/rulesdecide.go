@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/host/screens/screentypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/screens"
 )
@@ -68,9 +69,11 @@ func (a *App) RulesDecideView(tabID string) (*screentypes.RulesDecideViewDTO, er
 // which records nothing. id names the suggestion, or for a disagreement the
 // side a keep chooses. revision is the revision of a change to a voice that a
 // keep accepts, as the question carried it, and empty for anything else.
-// Keeping is the first act that gives a folder opened without a recipe its
+// wordForms are the other forms of the rule's words that the person was shown
+// and accepted, and exact says that they left some out, so that none is offered
+// again. Keeping is the first act that gives a folder opened without a recipe its
 // kapi.yaml.
-func (a *App) DecideRule(tabID, id, answer, form, revision string) (*screentypes.RuleDecideResultDTO, error) {
+func (a *App) DecideRule(tabID, id, answer, form, revision string, wordForms []screentypes.FormOfferDTO, exact bool) (*screentypes.RuleDecideResultDTO, error) {
 	switch answer {
 	case host.RuleAnswerKeep:
 		a.actionUsed("keep_suggestion")
@@ -94,6 +97,7 @@ func (a *App) DecideRule(tabID, id, answer, form, revision string) (*screentypes
 		ID:       id,
 		Answer:   answer,
 		Form:     form,
+		Forms:    rulesview.FormAnswer{Forms: screens.AcceptedForms(wordForms), Exact: exact},
 		Revision: revision,
 	})
 	if res.Review != nil {
@@ -113,10 +117,13 @@ func (a *App) DecideRule(tabID, id, answer, form, revision string) (*screentypes
 	return out, nil
 }
 
-// RulesDecideConsequence states what keeping a name with a form the person
-// typed does, counted over the blocks the last read of the questions counted,
-// and where a check then reports it.
-func (a *App) RulesDecideConsequence(tabID, id, form string) (*screentypes.RuleConsequenceDTO, error) {
+// RulesDecideConsequence states what a keep does that the question does not
+// state itself, counted over the blocks the last read of the questions counted.
+// id names the suggestion or the side of a disagreement. form is a form of a
+// name that the person typed, or the option they chose. wordForms are the other
+// forms of the rule's words they left in: null for the words alone, with the
+// forms to offer beside it.
+func (a *App) RulesDecideConsequence(tabID, id, form string, wordForms []screentypes.FormOfferDTO) (*screentypes.RuleConsequenceDTO, error) {
 	op, err := a.decideTab(tabID)
 	if err != nil {
 		return nil, err
@@ -127,15 +134,14 @@ func (a *App) RulesDecideConsequence(tabID, id, form string) (*screentypes.RuleC
 	if view == nil {
 		return nil, errors.New("read the questions before asking what an answer does")
 	}
-	d, _, ok := view.Find(id)
+	d, option, ok := view.Find(id)
 	if !ok {
 		return nil, fmt.Errorf("no suggestion %s waits for a decision", contextop.ShortID(id))
 	}
-	if d.Kind != host.RuleDecisionName {
+	if d.Kind != host.RuleDecisionName && form != "" {
 		return nil, errors.New("only a name takes a form of its own")
 	}
-	consequence, reported := view.Consequence(d, form)
-	return &screentypes.RuleConsequenceDTO{Consequence: consequence, Reported: screens.ReportedFrom(reported)}, nil
+	return screens.ConsequenceFrom(view.Consequence(d, option, form, screens.AcceptedForms(wordForms))), nil
 }
 
 // decideTab is the tab a Decide call is for, which holds a checkout: a tab

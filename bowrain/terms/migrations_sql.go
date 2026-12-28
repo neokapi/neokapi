@@ -94,6 +94,9 @@ const (
 	termsPostgresV10 = `		ALTER TABLE tb_terms ADD COLUMN IF NOT EXISTS text_normalized TEXT NOT NULL DEFAULT '';
 		CREATE INDEX IF NOT EXISTS idx_tb_terms_ws_normalized ON tb_terms(workspace_id, locale, text_normalized);
 `
+
+	termsPostgresV19 = `		ALTER TABLE tb_terms ADD COLUMN IF NOT EXISTS exact BOOLEAN NOT NULL DEFAULT FALSE;
+`
 )
 
 // The SQL of the terms migrations that give tb_concepts its revision column,

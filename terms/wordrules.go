@@ -37,6 +37,7 @@ func SourceWordRules(concepts []termtypes.Concept, loc model.LocaleID) []profile
 			rule := profile.TermRule{
 				Term:       t.Text,
 				Forms:      NormalizeForms(t.Text, t.Forms),
+				Exact:      t.Exact,
 				Note:       UsageNote(t.Note),
 				Competitor: t.CompetitorTerm,
 				Advisory:   c.Advisory || retired,

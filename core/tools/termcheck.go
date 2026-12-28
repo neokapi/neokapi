@@ -106,10 +106,10 @@ func NewTermCheckFromConfig(config map[string]any, targetLang string) (tool.Tool
 // still has to be kept. The target is read with its
 // placeholders overwritten (check.PlaceholderText), so a placeholder's name
 // does not satisfy a rule and a rendering the target writes anywhere else does.
-// The source is matched per word: an English source
-// finds a term with its regular inflections unless the rule declares forms of
-// its own, and any other source finds the term and its declared forms as whole
-// words. Where the terms of two rules cover the same words, only the longer is
+// The source is matched per word: any source
+// finds the term and its declared forms as whole words, and an English source
+// finds its regular inflections too, unless the rule's list of forms is complete
+// (TermRule.Exact). Where the terms of two rules cover the same words, only the longer is
 // demanded. A demanded rule is satisfied when the target contains its
 // replacement, an accepted rendering, or a declared form of either. The target
 // is matched by containment, so a compound or a derivation that contains a
@@ -517,12 +517,11 @@ func sourceUses(source string, conf *TermCheckConfig) []sourceUse {
 			p = kept
 		}
 		cased := casedFor(conf, rule)
-		var hits [][2]int
-		if english && len(rule.Forms) == 0 {
-			hits = check.FindEnglishInflectionsIn(p, rule.Term, cased)
-		} else {
-			hits = check.FindTermFormsIn(p, rule.AllForms(), cased)
+		find := check.FindTermFormsIn
+		if english {
+			find = check.FindEnglishFormsIn
 		}
+		hits := find(p, sourceForms(rule, english), cased)
 		for _, h := range hits {
 			spans = append(spans, check.DeclaredSpan{Start: h[0], End: h[1], Index: i})
 		}

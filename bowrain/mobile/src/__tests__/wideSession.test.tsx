@@ -1,7 +1,7 @@
 // The session in a wide window: the texts of a suggestion on the left, its card
 // and the buttons on the right, and the card alone in a narrow window.
 import type { ContextCard } from "@neokapi/bowrain-client";
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 
 import Suggestions from "../app/[ws]/[project]/context";
 import { deckColumn, isWide } from "../lib/wide";
@@ -34,11 +34,20 @@ jest.mock("../lib/auth", () => {
     startContextSession: (...a: unknown[]) => mockStart(...a),
     endContextSession: async () => ({}),
     decideContext: async () => ({ outcome: "kept" }),
-    contextUses: async (_ws: string, _p: string, [word]: string[]) => {
-      const block = (id: string) => ({ doc: `${word}.md`, block: id });
-      const places = word === "berth" ? [block("b1"), block("b2")] : [block("a1")];
+    // One text for each word, and a second one for "berth".
+    contextUses: async (_ws: string, _p: string, words: string[]) => {
+      const block = (id: string) => ({ doc: `${words[0]}.md`, block: id });
+      const places = words.map((w, i) => block(`${w[0]}${i + 1}`));
+      if (words[0] === "berth") places.push(block("b2"));
       return { blocks: places.length, places, complete: true };
     },
+    ruleConsequence: async () => ({
+      consequence: "",
+      also: {
+        forms: [{ word: "client", form: "clients", replacement: "guests" }],
+        consequence: "",
+      },
+    }),
     readPassage: async (_scope: unknown, { ref }: { ref: { doc: string } }) => mockDocument(ref),
   };
   const auth = { client, session: { serverUrl: "https://server" } };
@@ -87,6 +96,25 @@ it("has the texts of the card beside it, and those of the next card after a deci
   await fireEvent.press(screen.getByTestId("action-approve"));
   expect(await texts().findByText("alert.md")).toBeTruthy();
   expect(texts().queryByTestId("card-texts-at")).toBeNull();
+});
+
+it("has the texts of the forms that the reviewer leaves in", async () => {
+  const term = { term: "client", replacement: "guest" };
+  const card = {
+    ...session.cards[0],
+    item: { kind: "op", id: "a1" },
+    kind: "term_rule",
+    status: "suggested",
+    translation: undefined,
+    term,
+  };
+  mockStart.mockResolvedValue({ ...session, cards: [card] });
+  await render(withTestProviders(<Suggestions />));
+  expect(await screen.findByTestId("card-texts-at")).toHaveTextContent("1 of 2");
+  await fireEvent.press(screen.getByLabelText("Leave out clients"));
+  await waitFor(() => expect(screen.queryByTestId("card-texts-at")).toBeNull());
+  await fireEvent.press(screen.getByTestId("word-forms-undo"));
+  expect(await screen.findByTestId("card-texts-at")).toHaveTextContent("1 of 2");
 });
 
 it("starts in the columns of its first card", async () => {
