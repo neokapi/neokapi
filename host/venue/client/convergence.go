@@ -154,6 +154,8 @@ type ConvergenceEstimateCredits struct {
 	Unlimited     bool `json:"unlimited,omitempty"`
 	CoversAllAI   bool `json:"covers_all_ai"`
 	CoversAIUnits int  `json:"covers_ai_units"`
+	// Purchasable is true when the owner of the workspace can buy credits.
+	Purchasable bool `json:"purchasable,omitempty"`
 }
 
 // EstimateConvergence fetches the provider-free pre-flight estimate for the

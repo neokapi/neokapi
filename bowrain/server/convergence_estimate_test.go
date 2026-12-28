@@ -188,6 +188,14 @@ func TestConvergenceEstimate_Credits(t *testing.T) {
 	assert.False(t, view.Credits.CoversAllAI)
 	assert.Zero(t, view.Credits.CoversAIUnits)
 
+	// A client offers to buy credits only where the owner can do that.
+	assert.False(t, view.Credits.Purchasable, "this server takes no payment")
+	s.PlatformConfig = openedPayment()
+	s.StripeClient, s.Config.StripeCreditPriceID = &billing.StripeClient{}, "price_credits"
+	view, err = s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
+	require.NoError(t, err)
+	assert.True(t, view.Credits.Purchasable)
+
 	// A generous balance covers everything.
 	s.BillingStore = balanceBillingStore{mockBillingStore: &mockBillingStore{}, balance: 1_000_000}
 	view, err = s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
