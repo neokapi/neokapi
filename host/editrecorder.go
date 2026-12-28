@@ -550,8 +550,8 @@ func WithStatedOrigins(ctx context.Context, origins []StatedOrigin) context.Cont
 
 // copiedProducer is the producer on record for a copied translation: the kind,
 // the engine and the tool of its maker. The governing context stays the one the
-// record has without it, because the context of another project says nothing
-// about the rules in force here.
+// record has without it, because the rules in force here are those of this
+// project.
 func copiedProducer(recorded *model.Origin, made model.Origin) *model.Origin {
 	out := model.Origin{Kind: made.Kind, Engine: made.Engine, Tool: made.Tool}
 	if recorded != nil {

@@ -52,7 +52,7 @@ func pulledTargets(blocks []apiclient.SyncBlock, locale string) map[string][]mod
 }
 
 // pulledOrigins maps each pulled block's match key (targetMatchKey) to who made
-// its translation into locale, as the venue's record of it says.
+// its translation into locale, from the venue's record of it.
 func pulledOrigins(blocks []apiclient.SyncBlock, locale string) map[string]model.Origin {
 	out := map[string]model.Origin{}
 	for _, sb := range blocks {
@@ -477,10 +477,10 @@ func (c *Connector) applyPull(ctx context.Context, services *pullServices, svc *
 // from. A translation made from the source this checkout holds is recorded
 // with that source as its basis, so it reads stale here once the source
 // moves. Any other is recorded with none (host.WithStatedBases), because
-// nothing says that it was made from that source. origins (pulledOrigins) says
-// who made each one, and the record keeps that (host.WithStatedOrigins). unsent,
-// where given, holds back what would replace a wording the venue never had
-// (unsentHere).
+// nothing says that it was made from that source. origins (pulledOrigins) has
+// the maker of each one, for the record of the write (host.WithStatedOrigins).
+// unsent, where given, leaves out what would replace a wording the venue never
+// had (unsentHere).
 func (c *Connector) pullEdition(ctx context.Context, services *pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, unsent unsentRule, bases map[string]pulledBasis, origins map[string]model.Origin, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc, err := c.pullService(ctx, services, locale, media)
 	if err != nil {
