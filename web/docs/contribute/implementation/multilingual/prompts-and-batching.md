@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: "Prompts and batching: checks, feedback and the eval record"
-description: "The checks a draft must pass before kapi keeps it, how reviewer feedback on rejected drafts is selected, quoted, fingerprinted and bounded, and how the batch-eval history is recorded."
+description: "The checks a draft must pass before kapi keeps it, how reviewer feedback on rejected drafts is selected, quoted, fingerprinted and bounded, how the tokens of requests are counted before a run, and how the batch-eval history is recorded."
 architecture: ../../architecture/multilingual/prompts-and-batching.md
 keywords: [prompts, batching, draft validation, rejected drafts, review feedback, batch-eval, implementation note]
 ---
@@ -76,6 +76,30 @@ drafted again and stamped the same way, and the run reports this once. After
 `tool.MaxRejections` (3) rejections of drafts of one source, counting each
 repeated draft, the loop stops drafting the unit and reports it as left for a
 person.
+
+## Token count before a request {#token-count}
+
+`AITranslateTool.CountRequests` returns a counter (`tools.RequestTokens`) for the
+requests of the tool. You add the blocks of each document in their order, and
+`Total` returns the tokens. No request is made.
+
+- **Grouping.** `batchFill` groups the texts into requests for the tool and for
+  the counter. The argument `handout` is the number of texts the caller gives the
+  tool at a time, because a request never contains texts of two handouts.
+- **Instructions.** Their size comes from the rendered prompt, with the voice and
+  the reply schema. A request for one text has the shorter instructions of the
+  single prompt.
+- **Texts.** A text counts with its inline codes and its key. Four characters
+  count as one token (`tool.EstimateTokens`), and a translation counts 1.35 times
+  its source (`translationPercent`).
+
+The counter leaves out the terms a text uses, the texts around it, an earlier
+version of a text, a draft made a second time, and reasoning tokens.
+
+`TestRequestTokens_MatchTheRequests` runs the tool on recorded translations and
+requires the count to be within 25% of the tokens the requests bill. The recorded
+token counts of the texts are those of the `o200k` tokenizer. Models with another
+tokenizer count differently.
 
 ## The batch-eval record {#batch-eval-record}
 

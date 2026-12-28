@@ -400,7 +400,7 @@ describe("the drafting of a project", () => {
   const estimate = {
     source: { total: 30, ready: 28, held: 2 },
     totals: { pending: 28, via_memory: 8, via_ai: 20, token_estimate: 5000 },
-    credits: { estimated_credits: 5000, balance: 1200, covers_all_ai: false, covers_ai_units: 5 },
+    credits: { estimated_credits: 5012, balance: 1200, covers_all_ai: false, covers_ai_units: 5 },
   };
 
   it("says what a run costs before somebody starts it", async () => {
@@ -416,7 +416,7 @@ describe("the drafting of a project", () => {
       "Texts to draft28",
       "From content memory8",
       "With AIAbout 5,000 credits20",
-      "Your creditsEnough for 5 texts AI settings1,200",
+      "Your creditsEnough for about 5 texts AI settings1,200",
       "Source texts not ready yetCorrect or approve it in kapi, then push.2",
     ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Run now" }));
@@ -425,9 +425,9 @@ describe("the drafting of a project", () => {
   });
 
   it.each([
-    [0, "owner", "None left, 5,000 credits missing AI settings"],
-    [-5000, "admin", "None left, 10,000 credits missing AI settings"],
-    [-5000, "member", "None left, 10,000 credits missing "],
+    [0, "owner", "None left, about 5,000 credits missing AI settings"],
+    [-5000, "admin", "None left, about 10,000 credits missing AI settings"],
+    [-5000, "member", "None left, about 10,000 credits missing "],
   ])(
     "shows how many credits are missing at a balance of %i to the %s",
     async (balance, role, text) => {

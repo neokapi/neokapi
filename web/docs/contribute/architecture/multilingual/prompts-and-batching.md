@@ -162,6 +162,11 @@ generation. A small local model often ignores the "return JSON" instruction
 and emits plain numbered text. kapi therefore sends one block per call to a
 local provider, unless the user explicitly asked for something smaller.
 
+A surface that shows the size of a run before it starts counts the tokens of the
+requests the tool would make. That count groups the blocks by the same rule and
+takes the size of the instructions from the prompt the tool renders. A change to
+the prompt or to the batch size therefore changes the count with it.
+
 ## Truncated replies {#a-truncated-reply-is-carried-as-a-signal}
 
 When a model stops at its output limit, it has produced only the *start* of a

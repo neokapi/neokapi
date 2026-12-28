@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -896,10 +897,16 @@ func (t *AITranslateTool) Process(ctx context.Context, in <-chan *model.Part, ou
 	// buffers the stream. So `batching: single` + `context: neighbours` routes
 	// here too, and lands on exactly the shape the evidence favours: a large
 	// non-translated context with a small translation unit.
-	if t.batchSize <= 1 && t.concurrency <= 1 && t.contextPolicy != ContextNeighbours {
+	if t.oneByOne() {
 		return t.BaseTool.Process(ctx, in, out)
 	}
 	return t.processBatched(ctx, in, out)
+}
+
+// oneByOne reports whether Process sends each text in a request of its own as
+// it arrives, without reading the document first.
+func (t *AITranslateTool) oneByOne() bool {
+	return t.batchSize <= 1 && t.concurrency <= 1 && t.contextPolicy != ContextNeighbours
 }
 
 // SessionProcess consults the session's `targets/<locale>` overlays
@@ -1474,6 +1481,23 @@ func readCodedReply(codes model.ModelCodes, reply string, sourceRuns []model.Run
 	return model.RestoreNonTranslatable(codes.ParseRuns(reply, sourceRuns), sourceRuns)
 }
 
+// modelText is a run sequence as a request carries it.
+type modelText struct {
+	text  string           // the text, with its inline codes as tags when coded
+	coded bool             // whether the runs take the coded route
+	runs  []model.Run      // the runs a reply is read against
+	codes model.ModelCodes // the plain ids text names its inline codes by
+}
+
+func modelTextOf(runs []model.Run) modelText {
+	if !needsCodedRoute(runs) {
+		return modelText{text: model.RunsText(runs), runs: runs}
+	}
+	runs = model.BracketNoTranslate(runs)
+	text, codes := model.RunsModelText(runs)
+	return modelText{text: text, coded: true, runs: runs, codes: codes}
+}
+
 // needsCodedRoute reports whether a run sequence goes to the model as tagged
 // text: it holds an inline code, or text marked NoTranslate that the tagged
 // route restores from the source.
@@ -1714,21 +1738,13 @@ func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.P
 		if t.leavesProducedAlone(ctx, block) {
 			continue
 		}
-		src := block.SourceText()
 		if NothingToDraft(block.SourceRuns()) {
 			continue
 		}
-		sourceRuns := block.SourceRuns()
-		inline := needsCodedRoute(sourceRuns)
-		text := src
-		var codes model.ModelCodes
-		if inline {
-			sourceRuns = model.BracketNoTranslate(sourceRuns)
-			text, codes = model.RunsModelText(sourceRuns)
-		}
+		text := modelTextOf(block.SourceRuns())
 		entries = append(entries, blockEntry{
 			index: i, part: part, block: block,
-			sourceText: text, hasInlineCodes: inline, sourceRuns: sourceRuns, codes: codes,
+			sourceText: text.text, hasInlineCodes: text.coded, sourceRuns: text.runs, codes: text.codes,
 		})
 	}
 
@@ -2174,10 +2190,18 @@ func keyUnder(entry *redaction.SecretAnnotation, address, name string) string {
 // model migration every approved block has a governed prior, so packing such
 // blocks alone would un-batch the whole corpus.
 func (t *AITranslateTool) packBatches(entries []blockEntry) [][]blockEntry {
-	if t.batchSize > 0 {
-		return chunkBlocks(entries, t.batchSize)
+	return packWith(entries, t.batchFill())
+}
+
+// batchFill is the rule by which Process groups the texts of a document.
+func (t *AITranslateTool) batchFill() batchFill {
+	if t.oneByOne() {
+		return batchFill{maxBlocks: 1, budget: math.MaxInt}
 	}
-	return packBlocks(entries, outputBudget(t.provider), MaxBlocksPerCall)
+	if t.batchSize > 0 {
+		return batchFill{maxBlocks: t.batchSize, budget: math.MaxInt}
+	}
+	return newBatchFill(outputBudget(t.provider), MaxBlocksPerCall)
 }
 
 // translateBatch translates a batch of blocks in a single LLM call using

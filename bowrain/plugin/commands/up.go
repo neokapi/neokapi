@@ -885,7 +885,7 @@ func printEstimatedWork(w io.Writer, est *apiclient.ConvergenceEstimate) {
 		return
 	}
 	fmt.Fprintf(w, "  Translate (ready source): %s pending · content memory %s (free) · AI %s · ~%s tokens.\n",
-		grouped(est.Totals.Pending), grouped(est.Totals.ViaMemory), grouped(est.Totals.ViaAI), grouped(est.Totals.TokenEstimate))
+		grouped(est.Totals.Pending), grouped(est.Totals.ViaMemory), grouped(est.Totals.ViaAI), rounded(est.Totals.TokenEstimate))
 	if est.Totals.ViaAI == 0 {
 		return
 	}
@@ -898,21 +898,30 @@ func printEstimatedWork(w io.Writer, est *apiclient.ConvergenceEstimate) {
 		return
 	}
 	if c.Unlimited {
-		fmt.Fprintf(w, "  Credits: ~%s credits for the AI work. This workspace has no credit limit.\n", grouped(c.EstimatedCredits))
+		fmt.Fprintf(w, "  Credits: ~%s credits for the AI work. This workspace has no credit limit.\n", rounded(c.EstimatedCredits))
 		return
 	}
 	fmt.Fprintf(w, "  Credits: ~%s credits for the AI work (~$%.2f at the price of a credit pack)",
-		grouped(c.EstimatedCredits), c.EstimatedUSD)
+		rounded(c.EstimatedCredits), c.EstimatedUSD)
 	switch {
 	case c.CoversAllAI:
 		fmt.Fprintf(w, "; balance %s, covering all AI work.\n", grouped(c.Balance))
 	case c.Balance <= 0:
 		fmt.Fprintf(w, ". The credits of this workspace are used up, and ~%s are missing. To translate, add an AI key of your own in the workspace settings.\n",
-			grouped(c.EstimatedCredits-c.Balance))
+			rounded(c.EstimatedCredits-c.Balance))
 	default:
 		fmt.Fprintf(w, "; balance %s, covering ~%s of %s AI translations. To translate the rest, add an AI key of your own in the workspace settings.\n",
 			grouped(c.Balance), grouped(c.CoversAIUnits), grouped(est.Totals.ViaAI))
 	}
+}
+
+// rounded formats an estimate of tokens or credits with two significant digits.
+func rounded[N int | int64](n N) string {
+	unit := N(1)
+	for n/unit >= 100 {
+		unit *= 10
+	}
+	return grouped((n + unit/2) / unit * unit)
 }
 
 // grouped formats a count with a comma between each three digits.

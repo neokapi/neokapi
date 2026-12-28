@@ -123,11 +123,13 @@ type ConvergenceSourceReadiness struct {
 // ConvergenceEstimateLocale is one locale's estimated work over the ready
 // source.
 type ConvergenceEstimateLocale struct {
-	Locale        string `json:"locale"`
-	Pending       int    `json:"pending"`
-	ViaMemory     int    `json:"via_memory"`
-	ViaAI         int    `json:"via_ai"`
-	TokenEstimate int    `json:"token_estimate"`
+	Locale    string `json:"locale"`
+	Pending   int    `json:"pending"`
+	ViaMemory int    `json:"via_memory"`
+	ViaAI     int    `json:"via_ai"`
+	// TokenEstimate is about how many tokens the AI requests bill, input and
+	// output.
+	TokenEstimate int `json:"token_estimate"`
 }
 
 // ConvergenceEstimateTotals rolls the per-locale work up across locales.

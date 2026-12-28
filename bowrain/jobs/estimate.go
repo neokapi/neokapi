@@ -8,7 +8,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
-	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
@@ -21,7 +20,9 @@ import (
 // For the ready source it computes, per locale, the pending units, the units
 // a content memory recycle would cover, and the paid-AI remainder with a token
 // estimate. It reuses the recycleBlocks the translation job uses, so the
-// "content memory N · AI M" split it reports is the split the run produces.
+// "content memory N · AI M" split it reports is the split the run produces. It
+// counts the tokens of the requests the job makes for the remainder
+// (estimateRequests), so the estimate and the ledger count the same thing.
 //
 // A person waits for the answer, and most texts of a project need nothing. So
 // the originals are read alone, in one query, and only the texts that may have
@@ -29,13 +30,13 @@ import (
 
 // EstimateLocaleWork is the estimated work for one target locale over the
 // READY source: pending units (owed a draft), the content memory-recyclable subset, the
-// remaining paid-AI subset, and a rough input-token estimate for that AI work.
+// remaining paid-AI subset, and about how many tokens that AI work bills.
 type EstimateLocaleWork struct {
 	Locale        string `json:"locale"`
 	Pending       int    `json:"pending"`        // translatable ready-source blocks the locale still owes a draft
 	ViaMemory     int    `json:"via_memory"`     // pending blocks a content memory recycle would fill (free)
 	ViaAI         int    `json:"via_ai"`         // pending blocks left for paid AI
-	TokenEstimate int    `json:"token_estimate"` // ~input tokens for the AI remainder (chars/4)
+	TokenEstimate int    `json:"token_estimate"` // tokens of the AI requests, input and output
 }
 
 // SourceReadiness reports how the project's source blocks split against its
@@ -75,7 +76,7 @@ type EstimateTotals struct {
 
 // estimateNote is the estimation-method disclosure carried in the estimate. It
 // mirrors the CLI plan note so both surfaces describe the same basis.
-const estimateNote = "Source readiness is evaluated against defaults.translate_after; only the ready source is estimated for translation. Content-memory leverage counts exact matches and cosmetic edits of an approved source; the token estimate is source chars / 4 for the AI remainder. No AI provider is called and no run is started."
+const estimateNote = "Source readiness is evaluated against defaults.translate_after; only the ready source is estimated for translation. Content-memory leverage counts exact matches and cosmetic edits of an approved source; the token estimate is about what the AI requests for the remainder bill: the instructions, the texts and their translations. It leaves out reasoning tokens, which some models bill too. No AI provider is called and no run is started."
 
 // EstimateConvergence computes the side-effect-free pre-flight estimate for a
 // run of one stream of a project ("" is main), the stream a run started from
@@ -119,7 +120,7 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	source := proj.DefaultSourceLanguage
 	locales := make([]*estimateLocale, len(proj.TargetLanguages))
 	for i, loc := range proj.TargetLanguages {
-		locales[i] = &estimateLocale{work: EstimateLocaleWork{Locale: string(loc)}, target: loc}
+		locales[i] = &estimateLocale{work: EstimateLocaleWork{Locale: string(loc)}, target: loc, requests: requestCounts{}}
 	}
 
 	var rules *StreamChecks
@@ -184,6 +185,7 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	// here exactly because the run will re-draft it.
 	if len(open) > 0 {
 		ledger := loadDecisionLedger(ctx, cs, proj.ID, stream)
+		requests := newEstimateRequests(binding, cs, proj, stream)
 		for ids := range slices.Chunk(open, store.DefaultBlockBatch) {
 			ready, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: stream, IDs: ids})
 			if err != nil {
@@ -199,10 +201,13 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 						est.Totals.NeedsPerson++
 					}
 				}
-				if err := loc.add(ctx, tm, tb, proj, source, ledger, work); err != nil {
+				if err := loc.add(ctx, tm, tb, proj, source, ledger, requests, work); err != nil {
 					return est, err
 				}
 			}
+		}
+		for _, loc := range locales {
+			loc.work.TokenEstimate = loc.requests.tokens()
 		}
 	}
 
@@ -239,13 +244,15 @@ type estimateLocale struct {
 	work   EstimateLocaleWork
 	target model.LocaleID
 
+	requests requestCounts
+
 	resolved bool
 	recycle  bool
 	rules    []coreprofile.TermRule
 }
 
 // add counts one batch of ready blocks into the locale's work.
-func (l *estimateLocale) add(ctx context.Context, tm memory.Store, tb terms.Terminology, proj *store.Project, source model.LocaleID, ledger decisionLedger, ready []*venue.StoredBlock) error {
+func (l *estimateLocale) add(ctx context.Context, tm memory.Store, tb terms.Terminology, proj *store.Project, source model.LocaleID, ledger decisionLedger, requests *estimateRequests, ready []*venue.StoredBlock) error {
 	// Pending = ready blocks the locale still owes a draft: no target, or one
 	// whose recorded basis names source wording the block no longer holds.
 	var pending []*venue.StoredBlock
@@ -287,10 +294,7 @@ func (l *estimateLocale) add(ctx context.Context, tm memory.Store, tb terms.Term
 		}
 	}
 	l.work.ViaAI += len(remainder)
-	for _, sb := range remainder {
-		l.work.TokenEstimate += estimateSourceTokens(sb.Block.SourceText())
-	}
-	return nil
+	return l.requests.add(ctx, requests, l.target, remainder)
 }
 
 // memoryHoldsPair reports whether the content memory holds any entry in both
@@ -314,8 +318,3 @@ func memoryHoldsPair(ctx context.Context, tm memory.Store, source, target model.
 	}
 	return held(source) && held(target)
 }
-
-// estimateSourceTokens approximates the input token count of a source text
-// through tool.EstimateTokens, the rule the CLI `up --plan` planner prices
-// with, so the server estimate and the CLI plan quote the same token basis.
-func estimateSourceTokens(text string) int { return tool.EstimateTokens(text) }

@@ -606,6 +606,12 @@ translation job for them. For the same reason `pending` leaves out the items tha
 need a person in the language. Their open texts are counted in
 `totals.needs_person`.
 
+`token_estimate` is about how many tokens the AI requests of the run bill, input
+and output (`jobs.requestCounts`). It is the count of
+[the translate tool](../multilingual/prompts-and-batching.md#token-count) for the
+texts of each item, with the voice of the item's collection and the settings of a
+translation job.
+
 `credits` is absent when the run spends none: the workspace drafts with a
 provider of its own, or the stream drafts nothing. The worker takes credits by
 the same rule (`jobs.ResolvedProvider.SpendsCredits`). `own_ai` is true for the

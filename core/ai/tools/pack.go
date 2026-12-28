@@ -105,38 +105,44 @@ const (
 // it would be worse than asking for more than the ceiling and letting the
 // truncation retry handle it.
 func packBlocks(entries []blockEntry, budgetTokens, maxBlocks int) [][]blockEntry {
-	if maxBlocks < 1 {
-		maxBlocks = 1
-	}
-	if budgetTokens < MinOutputBudgetTokens {
-		budgetTokens = MinOutputBudgetTokens
-	}
+	return packWith(entries, newBatchFill(budgetTokens, maxBlocks))
+}
 
-	var (
-		batches [][]blockEntry
-		cur     []blockEntry
-		curCost int
-	)
-	flush := func() {
-		if len(cur) > 0 {
-			batches = append(batches, cur)
-			cur, curCost = nil, 0
-		}
-	}
-
+func packWith(entries []blockEntry, fill batchFill) (batches [][]blockEntry) {
 	for _, e := range entries {
-		cost := estimateTokens(e.sourceText)
-		// Close the current batch before it would overflow either bound. A block
-		// that busts the budget on its own lands in a batch of one.
-		if len(cur) > 0 && (len(cur) >= maxBlocks || curCost+cost > budgetTokens) {
-			flush()
+		if fill.opens(e.sourceText) {
+			batches = append(batches, nil)
 		}
-		cur = append(cur, e)
-		curCost += cost
+		batches[len(batches)-1] = append(batches[len(batches)-1], e)
 	}
-	flush()
-
 	return batches
+}
+
+// batchFill groups texts into requests one after another. RequestTokens counts
+// requests by it, and packBatches makes them by it.
+type batchFill struct {
+	budget    int // the estimated output tokens a request may need
+	maxBlocks int
+
+	blocks, cost int // what the current request has
+}
+
+func newBatchFill(budgetTokens, maxBlocks int) batchFill {
+	return batchFill{budget: max(budgetTokens, MinOutputBudgetTokens), maxBlocks: max(maxBlocks, 1)}
+}
+
+// opens adds the text to the current request, or to a new one when it does not
+// fit, and reports whether it is the first of its request. A text over the
+// budget on its own is a request of its own.
+func (f *batchFill) opens(text string) bool {
+	cost := estimateTokens(text)
+	first := f.blocks == 0 || f.blocks >= f.maxBlocks || f.cost+cost > f.budget
+	if first {
+		f.blocks, f.cost = 0, 0
+	}
+	f.blocks++
+	f.cost += cost
+	return first
 }
 
 // batchOutputBudget is the cap to request for a batch's reply: room for a target

@@ -183,9 +183,11 @@ func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory
 			}
 		}
 		work.ViaAI = len(remainder)
-		for _, sb := range remainder {
-			work.TokenEstimate += estimateSourceTokens(sb.Block.SourceText())
+		counts := requestCounts{}
+		if err := counts.add(ctx, newEstimateRequests(PointCheckBinding{}, cs, proj, stream), target, remainder); err != nil {
+			return est, err
 		}
+		work.TokenEstimate = counts.tokens()
 		est.Locales = append(est.Locales, work)
 		est.Totals.Pending += work.Pending
 		est.Totals.ViaMemory += work.ViaMemory
