@@ -105,12 +105,11 @@ func (s *Server) demoteRuleFromTerms(ctx context.Context, wsSlug, wsID, term str
 }
 
 // landWordRules writes word rules a voice file carries (a starter pack's terms)
-// into the workspace terms store, in the workspace's source language: a rule
-// naming a term becomes a forbidden term (a competitor's name when the rule says
-// so, advisory when it says so) joined to the concept of its replacement, and a
-// rule naming only a replacement becomes a preferred term. Rules the store
-// already records are left as they are. It returns how many concepts changed.
-// A server with no terms store has nowhere to hold them, and lands none.
+// into the workspace terms store, in the workspace's source language, each as
+// the decision it makes (terms.RuleDecision). A term to avoid joins the concept
+// of its replacement. Rules the store already records are left as they are. It
+// returns how many concepts changed. A server with no terms store has nowhere to
+// hold them, and lands none.
 func (s *Server) landWordRules(ctx context.Context, wsSlug, wsID string, rules []coreprofile.TermRule) (int, error) {
 	if len(rules) == 0 || s.wsStores == nil {
 		return 0, nil
@@ -126,22 +125,8 @@ func (s *Server) landWordRules(ctx context.Context, wsSlug, wsID string, rules [
 	locale := s.voiceConceptLocale(ctx, wsID)
 	written := 0
 	for _, r := range rules {
-		d := terms.Decision{
-			Text:             strings.TrimSpace(r.Term),
-			Locale:           locale,
-			Status:           model.TermForbidden,
-			Replacement:      strings.TrimSpace(r.Replacement),
-			ReplacementForms: r.ReplacementForms,
-			Advisory:         r.Advisory,
-			TextScope:        r.Scope,
-			Competitor:       r.Competitor,
-			Forms:            r.Forms,
-		}
-		if d.Text == "" {
-			d.Text, d.Replacement, d.Status = d.Replacement, "", model.TermPreferred
-			d.Forms, d.ReplacementForms = r.ReplacementForms, nil
-		}
-		if d.Text == "" {
+		d, ok := terms.RuleDecision(r, locale)
+		if !ok {
 			continue
 		}
 		// Each rule is folded into the concepts as they stand when written

@@ -24,7 +24,7 @@ func TestLandWordRules_KeepsEachRulesMarkingAndScope(t *testing.T) {
 		{Term: "leverage", Replacement: "use", Advisory: true},
 		{Term: "synergy", Replacement: "cooperation", Scope: coreprofile.ScopeProse},
 	}
-	require.NoError(t, a.landWordRules(ctx, store, rules))
+	require.NoError(t, a.landWordRules(ctx, store, rules, nil))
 	concepts, err := store.Concepts(ctx)
 	require.NoError(t, err)
 
@@ -42,7 +42,7 @@ func TestLandWordRules_KeepsEachRulesMarkingAndScope(t *testing.T) {
 		"synergy":  {"cooperation", coreprofile.ScopeProse, true},
 	}, got)
 
-	require.NoError(t, a.landWordRules(ctx, store, rules))
+	require.NoError(t, a.landWordRules(ctx, store, rules, nil))
 	again, err := store.Concepts(ctx)
 	require.NoError(t, err)
 	assert.Len(t, again, len(concepts), "a second read opens no concept")
