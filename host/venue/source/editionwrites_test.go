@@ -256,7 +256,7 @@ func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 				require.NoError(t, err)
 				return read
 			}
-			wrote, refused, err := conn.pullEdition(ctx, newPullServices(), "locales/en.json", "fr", pulledTargets(blocks, "fr"), gate, nil, pulledBases(blocks, "fr", nil), nil)
+			wrote, refused, err := conn.pullEdition(ctx, newPullServices(), "locales/en.json", "fr", pulledTargets(blocks, "fr"), gate, nil, pulledBases(blocks, "fr", nil), pulledOrigins(blocks, "fr"), nil)
 			require.NoError(t, err)
 			if tc.held {
 				require.False(t, wrote)
@@ -297,6 +297,69 @@ func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.staleNext, plan.Totals.Stale, "a source edit after the pull")
 		})
+	}
+}
+
+// Who made a pulled translation is for the merge and the review. The push sends
+// the same write for it, and the plan and the coverage count it the same,
+// whoever made it.
+func TestPull_TheMakerOfATranslationChangesNoPushAndNoCount(t *testing.T) {
+	type outcome struct {
+		write         venue.EditionWrite
+		how           map[[3]string]model.Origin
+		pulled, moved host.UpPlanScope
+		coverage      []host.LocaleCoverage
+	}
+	after := func(t *testing.T, made model.Origin) outcome {
+		t.Helper()
+		ctx := t.Context()
+		srv := newRefServer(t, "proj1", ref.Ref{Content: 5})
+		conn := translatedCheckout(t, srv)
+		sent := &model.Block{ID: "row-greeting", Name: "greeting", Translatable: true, SourceLocale: "en"}
+		sent.SetSourceText("Hello world")
+		sent.SetTargetEdition(model.EditionKey{Locale: "fr"}, model.Edition{
+			Runs: []model.Run{model.TextR("Bonjour le monde")}, Origin: made, Derived: &model.Derivation{Rev: sourceRev("Hello world")}})
+		blocks := []apiclient.SyncBlock{apiclient.BlockToSyncBlock(sent, "locales/en.json")}
+		gate := newPullGateFor(blocks, "fr")
+		gate.record = conn.recordedHolds(ctx, blocks, "fr", nil, false, nil)
+		wrote, refused, err := conn.pullEdition(ctx, newPullServices(), "locales/en.json", "fr", pulledTargets(blocks, "fr"), gate, nil,
+			pulledBases(blocks, "fr", nil), pulledOrigins(blocks, "fr"), nil)
+		require.NoError(t, err)
+		require.True(t, wrote)
+		require.Empty(t, refused)
+
+		var out outcome
+		_, err = conn.Push(ctx, venueconn.PushOptions{})
+		require.NoError(t, err)
+		require.Len(t, srv.writes, 1)
+		out.write = srv.writes[0]
+		_, out.how, err = conn.projectEditionWrites(ctx, map[string][]*model.Block{"locales/en.json": {sent}}, map[*model.Block]string{sent: "greeting"})
+		require.NoError(t, err)
+		units, err := conn.app.UnitsFromProject(&conn.project.Recipe.KapiProject, conn.project.Root, "")
+		require.NoError(t, err)
+		out.coverage, err = conn.app.ComputeShipCoverage(ctx, &conn.project.Recipe.KapiProject, conn.project.Root, units, nil)
+		require.NoError(t, err)
+		plan, err := conn.app.UpPlan(ctx, conn.project.RecipePath(), "en")
+		require.NoError(t, err)
+		out.pulled = plan.Totals
+		require.NoError(t, os.WriteFile(filepath.Join(conn.project.Root, "locales", "en.json"),
+			[]byte(`{"greeting": "Hello, everyone", "farewell": "Goodbye now"}`+"\n"), 0o644))
+		plan, err = conn.app.UpPlan(ctx, conn.project.RecipePath(), "en")
+		require.NoError(t, err)
+		out.moved = plan.Totals
+		return out
+	}
+	unknown := after(t, model.Origin{})
+	assert.Equal(t, venue.WriterTool, unknown.write.Writer)
+	assert.Equal(t, venue.OriginPull, unknown.write.Origin)
+	assert.Empty(t, unknown.write.GoverningFingerprint)
+	assert.Empty(t, unknown.how)
+	for name, made := range map[string]model.Origin{
+		"a person": {Kind: model.OriginHuman},
+		"an agent": {Kind: model.OriginAgent, Engine: "claude"},
+		"a model":  {Kind: model.OriginAI, Engine: "demo", Tool: "translate", ContextFingerprint: "of-the-venue"},
+	} {
+		t.Run(name, func(t *testing.T) { assert.Equal(t, unknown, after(t, made)) })
 	}
 }
 

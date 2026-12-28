@@ -155,8 +155,13 @@ func (w *loopWrites) changed(doc, edition string) bool {
 }
 
 // isEdit reports whether r is an edit: by a person, by an agent, or outside
-// kapi. A run, a merge and a pull write as a tool.
+// kapi. A run, a merge and a pull write as a tool. The record of a pull has the
+// maker of the translation as its producer, so one that a person or an agent
+// wrote at the venue is an edit too.
 func isEdit(r history.Row) bool {
+	if r.Origin == history.OriginPull {
+		return byWriter(r.Producer)
+	}
 	switch r.Actor {
 	case string(change.ActorPerson), string(change.ActorAgent), history.ActorExternal:
 		return true
