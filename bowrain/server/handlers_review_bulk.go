@@ -64,6 +64,7 @@ type ApprovePassingRequest struct {
 // counts translations that miss no bar and whose original has changed since
 // they were made: a person reads both texts and approves such a one by itself.
 // The seven sum to Skipped.
+//
 // SelfReviewed counts translations the caller directed, in a team under a
 // warn or block policy, that the pass recorded as the caller's self-review: a
 // self-review already recorded at the same wording is not counted again. Each

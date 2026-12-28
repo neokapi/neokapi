@@ -65,10 +65,9 @@ type BulkReviewResponse struct {
 // read, applied through the stream's change service as the person, so the
 // status transitions, the separation-of-duties policy and the decision-ledger
 // writes are those of every decision. A block whose decision is refused (its
-// translation or its original moved, the person wrote it, it has no translation
-// to approve)
-// is reported in its own result and the rest land. The review-loop
-// continuation runs once, after the pass.
+// translation or its original moved, the person wrote it, it has no
+// translation to approve) is reported in its own result and the rest land. The
+// review-loop continuation runs once, after the pass.
 //
 // POST /:ws/:id/blocks/:ref/bulk-review
 //
