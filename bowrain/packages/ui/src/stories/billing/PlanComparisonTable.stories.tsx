@@ -13,10 +13,10 @@ type Story = StoryObj<typeof PlanComparisonTable>;
 
 const features: ComparisonFeature[] = [
   {
-    label: "Monthly AI credits",
-    values: { team: "3M for each editor", enterprise: "Custom" },
+    label: "AI credits",
+    values: { team: "3M per seat each month", enterprise: "Custom" },
   },
-  { label: "Editors", values: { team: "Unlimited", enterprise: "Unlimited" } },
+  { label: "Editors", values: { team: "$20 per seat per month", enterprise: "Unlimited" } },
   { label: "Markets", values: { team: "25", enterprise: "Unlimited" } },
   { label: "Brands", values: { team: "3", enterprise: "Unlimited" } },
   { label: "Git connectors", values: { team: true, enterprise: true } },

@@ -16,8 +16,8 @@ const team = {
   plan: "team" as const,
   name: "Team",
   price: "$20",
-  period: "editor/mo",
-  credits: "3M credits a month for each editor",
+  period: "per seat per month",
+  credits: "3M AI credits per seat each month, shared by the workspace",
   features: [
     { label: "25 markets", included: true },
     { label: "3 brands", included: true },

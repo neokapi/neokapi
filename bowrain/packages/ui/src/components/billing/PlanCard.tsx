@@ -77,7 +77,7 @@ export function PlanCard({
       <CardContent className="flex-1 space-y-4">
         <div>
           <span className="text-3xl font-bold text-foreground">{price}</span>
-          {period && <span className="ml-1 text-sm text-muted-foreground">/{period}</span>}
+          {period && <span className="ml-1 text-sm text-muted-foreground">{period}</span>}
         </div>
         <div className="text-sm text-muted-foreground">{credits}</div>
         <ul className="space-y-2">

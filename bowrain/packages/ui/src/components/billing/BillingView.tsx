@@ -498,7 +498,7 @@ export function BillingView({
             <CardContent>
               <p className="text-[11px] text-muted-foreground">
                 {t(
-                  "An editor may change the voice or the terms, for all of your content or a part of it. All other members are free.",
+                  "Only editors take a seat: they may change the voice or the terms, for all of your content or a part of it. Translators, reviewers and everybody else are free.",
                 )}
               </p>
               <EditorList seats={seats} />

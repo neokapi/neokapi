@@ -63,9 +63,14 @@ function featureRow(label: string, feature: string): ComparisonFeature {
 
 function teamFeatures(): PlanFeature[] {
   return [
+    {
+      label: t(
+        "Only editors take a seat: they may change the voice and the terms. Translators, reviewers and everybody else are free",
+      ),
+      included: true,
+    },
     { label: limitsText(team), included: true },
     { label: t("Unlimited projects"), included: true },
-    { label: t("As many editors as you pay for"), included: true },
     { label: t("Unlimited members"), included: true },
     { label: t("Bring your own AI key"), included: true },
     { label: t("API access"), included: team.features.includes("api-access") },
@@ -96,7 +101,7 @@ function comparison(): ComparisonFeature[] {
     {
       label: t("AI credits"),
       values: {
-        team: t("{credits} a month for each editor", {
+        team: t("{credits} per seat each month", {
           credits: formatCredits(team.monthlyCredits),
         }),
         enterprise: t("Unlimited"),
@@ -106,7 +111,7 @@ function comparison(): ComparisonFeature[] {
     {
       label: t("Editors"),
       values: {
-        team: t("{price} a month each", { price: dollars(team.priceCents) }),
+        team: t("{price} per seat per month", { price: dollars(team.priceCents) }),
         enterprise: t("Unlimited"),
       },
     },
@@ -150,7 +155,7 @@ function questions(paymentClosed: boolean): { q: string; a: string }[] {
     {
       q: t("What do you pay for on Team?"),
       a: t(
-        "You pay {price} a month for each editor, plus VAT where it applies. An editor is a person who may change the voice or the terms, for all of your content or a part of it: the owner, workspace admins, project admins, and everybody with a role that has one of these permissions. All other members are free, translators and reviewers included.",
+        "You pay {price} per seat per month, plus VAT where it applies. Only editors take a seat. An editor is a person who may change the voice or the terms, for all of your content or a part of it: the owner, workspace admins, project admins, and everybody with a role that has one of these permissions. Translators, reviewers and everybody else are free.",
         { price },
       ),
     },
@@ -163,7 +168,7 @@ function questions(paymentClosed: boolean): { q: string; a: string }[] {
     {
       q: t("How do the monthly credits work?"),
       a: t(
-        "One credit is one AI token, sent or returned. On the 1st of each month at 00:00 UTC, a workspace on Team gets {monthly} credits for each editor, and the whole workspace shares them. Unused monthly credits expire.",
+        "One credit is one AI token, sent or returned. On the 1st of each month at 00:00 UTC, a workspace on Team gets {monthly} AI credits per seat, shared by the workspace. Unused monthly credits expire.",
         { monthly },
       ),
     },
@@ -247,9 +252,9 @@ export function PricingRoute() {
           plan="team"
           name="Team"
           price={dollars(team.priceCents)}
-          period={t("editor/mo")}
+          period={t("per seat per month")}
           description={t("Plus VAT where it applies")}
-          credits={t("{credits} credits a month for each editor", {
+          credits={t("{credits} AI credits per seat each month, shared by the workspace", {
             credits: formatCredits(team.monthlyCredits),
           })}
           recommended

@@ -33,10 +33,10 @@ this page in the same change.
 
 | | **Team** | **Enterprise** |
 | --- | --- | --- |
-| Price | $20 a month for each editor, plus VAT | Custom |
-| Monthly AI credits | 3M for each editor | Unlimited |
+| Price | $20 per seat per month, plus VAT | Custom |
+| AI credits | 3M per seat each month, shared by the workspace | Unlimited |
 | Editors | One for each seat you pay for | Unlimited |
-| All other members | Free | Free |
+| Translators, reviewers and everybody else | Free | Free |
 | Markets | 25 | Unlimited |
 | Brands | 3 | Unlimited |
 | Projects | Unlimited | Unlimited |
@@ -92,8 +92,8 @@ of the content.
 
 ## What you pay on Team {#per-seat-pricing-on-team}
 
-You pay $20 a month for each editor, and for at least one. The owner is the first. Each seat
-adds 3M AI credits a month, and the whole workspace shares them.
+You pay $20 per seat per month, and for at least one seat. Only editors take a seat, and the
+owner is the first. Each seat adds 3M AI credits each month, shared by the workspace.
 
 To add an editor, first add a seat:
 

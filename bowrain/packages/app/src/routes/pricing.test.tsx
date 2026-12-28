@@ -39,8 +39,13 @@ describe("the pricing page", () => {
     await show(true);
 
     expect(screen.getByText(price)).toBeTruthy();
+    expect(screen.getByText("per seat per month")).toBeTruthy();
+    const monthly = (team?.monthlyCredits ?? 0) / 1_000_000 + "M";
+    expect(
+      screen.getByText(monthly + " AI credits per seat each month, shared by the workspace"),
+    ).toBeTruthy();
     const editors = within(screen.getByRole("row", { name: /^Editors/ }));
-    expect(editors.getByText(price + " a month each")).toBeTruthy();
+    expect(editors.getByText(price + " per seat per month")).toBeTruthy();
     expect(screen.getByText("25 markets, 3 brands")).toBeTruthy();
     expect(
       screen.getByText("Try Team for " + catalog.trialDays + " days, without a card."),
