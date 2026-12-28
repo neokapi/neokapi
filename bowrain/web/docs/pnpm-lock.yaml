@@ -1690,8 +1690,8 @@ packages:
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
 
-  '@posthog/browser-common@0.16.15':
-    resolution: {integrity: sha512-9YrdLom/iJe2Ly/HUYnHUwXp9PX2hISZym31PoscXAqrqDWgyTJi7tqH1Ghisq9E0oH3j3/STtx934JLhiLy6A==}
+  '@posthog/browser-common@0.16.19':
+    resolution: {integrity: sha512-8xPcP87fhasNOA3Vn5PE6G16bqEXUHVCierRpYbiyoMnOpRUH7N/AejrggucFK+VyKqJ9HJGUjqW0IEP+Y28Ew==}
 
   '@posthog/core@1.74.5':
     resolution: {integrity: sha512-B7tID2oO24Vk/+dhlDCx+JFOuDyWXynmkCroeH8XK5We/ONJrQxE7yniGHhpNtq/S+iIHSd7WI0RqYrFqvDkeg==}
@@ -4521,8 +4521,8 @@ packages:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
     engines: {node: ^10 || ^12 || >=14}
 
-  posthog-js@1.467.3:
-    resolution: {integrity: sha512-zE64XV3YNgP1fYL5caY4f/bW//GaGTSaCJn6rSj5RSE5OIzszriFHoAd+QNTg8AWfYgWQ0O7SGgKef66YLnFag==}
+  posthog-js@1.467.13:
+    resolution: {integrity: sha512-zP9xIYxx6r3MKpFl3Qt7aGO9CAyTgQGDx12BoipLmY1QFGuzqPkTSBjODHyOA/SJSgYcumjkU2k+NcUlRtB7hg==}
     peerDependencies:
       '@types/react': '>=16.8.0'
       react: '>=16.8.0'
@@ -7856,7 +7856,7 @@ snapshots:
   '@neokapi/docs-shared@file:../../../packages/docs-shared(@types/react@19.2.15)(react@19.3.1)':
     dependencies:
       pagefind: 1.6.0
-      posthog-js: 1.467.3(@types/react@19.2.15)(react@19.3.1)
+      posthog-js: 1.467.13(@types/react@19.2.15)(react@19.3.1)
       react: 19.3.1
     transitivePeerDependencies:
       - '@types/react'
@@ -8005,7 +8005,7 @@ snapshots:
 
   '@polka/url@1.0.0-next.29': {}
 
-  '@posthog/browser-common@0.16.15':
+  '@posthog/browser-common@0.16.19':
     dependencies:
       '@posthog/core': 1.74.5
       '@posthog/types': 1.430.2
@@ -11291,9 +11291,9 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.3.0
 
-  posthog-js@1.467.3(@types/react@19.2.15)(react@19.3.1):
+  posthog-js@1.467.13(@types/react@19.2.15)(react@19.3.1):
     dependencies:
-      '@posthog/browser-common': 0.16.15
+      '@posthog/browser-common': 0.16.19
       '@posthog/core': 1.74.5
       '@posthog/types': 1.430.2
       core-js: 3.49.0
