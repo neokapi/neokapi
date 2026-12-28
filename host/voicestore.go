@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -110,7 +111,12 @@ func (a *App) ProjectVoiceStore(ctx context.Context, root string) (coreprofile.S
 		return nil, noop, nil
 	}
 	w, err := a.Projector(ctx, root)
-	if err != nil {
+	if errors.Is(err, errNoProjectStore) {
+		// The caller creates no store. The workspace can have the project's
+		// voices without one, from another checkout.
+		w, _, err = a.existingContext(ctx, root)
+	}
+	if err != nil || w == nil {
 		return nil, noop, err
 	}
 	store := voiceWriter(w)

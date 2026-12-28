@@ -93,6 +93,14 @@ requests of the tool. You add the blocks of each document in their order, and
   count as one token (`tool.EstimateTokens`), and a translation counts 1.35 times
   its source (`translationPercent`).
 
+`kapi up --plan` builds the drafting step of the flow as a run builds it, for each
+file and language with a text to draft (`draftTokens` in `host/drafttokens.go`),
+and gives the counter the texts of the file. The step is built without the content
+memory, so a plan of a checkout without a project store creates none.
+`TestUpPlan_StatesTheTokensOfTheRun` compares the plan with the requests of the run.
+The server uses the counter for the estimate of a run and for the price of
+translating again what an older prompt produced.
+
 The counter leaves out the terms a text uses, the texts around it, an earlier
 version of a text, a draft made a second time, and reasoning tokens.
 

@@ -366,6 +366,25 @@ describe("a tour and a dialog", () => {
     expect(screen.getByTestId("active").textContent).toBe("tour:2");
   });
 
+  it("leaves the keys to a dialog from the moment the overlay is gone", async () => {
+    const view = render(app(false));
+    fireEvent.click(screen.getByText("start tour"));
+    await bubble();
+    let pressed = 0;
+    const observer = new MutationObserver(() => {
+      if (overlay() || pressed) return;
+      pressed++;
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+      );
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    view.rerender(app(true));
+    await waitFor(() => expect(pressed).toBe(1));
+    observer.disconnect();
+    expect(screen.getByTestId("active").textContent).toBe("tour:0");
+  });
+
   it("begins once a dialog that is already open closes", async () => {
     const view = render(app(true));
     fireEvent.click(screen.getByText("start tour"));

@@ -59,7 +59,7 @@ func newReviewProject(t *testing.T, app *App) (*TabInfo, string) {
 }
 
 func TestGetReviewUnit_ReturnsTextsAndCleanFindings(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newReviewProject(t, app)
 
 	d, err := app.GetReviewUnit(tab.ID, "fr-FR", filepath.Join("locales", "fr-FR.json"), "greeting")
@@ -73,7 +73,7 @@ func TestGetReviewUnit_ReturnsTextsAndCleanFindings(t *testing.T) {
 }
 
 func TestGetReviewUnit_SurfacesPlaceholderFinding(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newReviewProject(t, app)
 
 	d, err := app.GetReviewUnit(tab.ID, "de-DE", filepath.Join("locales", "de-DE.json"), "greeting")
@@ -110,7 +110,7 @@ func TestToDesktopFinding_CarriesTheAnchor(t *testing.T) {
 // exists for: a reviewer sees at least what the model was told. The prompt
 // carries a block's key and its neighbours; so does the unit detail.
 func TestGetReviewUnit_CarriesTheReviewContext(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newReviewProject(t, app)
 
 	d, err := app.GetReviewUnit(tab.ID, "fr-FR", filepath.Join("locales", "fr-FR.json"), "greeting")
@@ -151,7 +151,7 @@ func TestGetReviewUnit_CarriesTheReviewContext(t *testing.T) {
 // as patterns containing {filename}, {relpath} or *. The sample's Contracts
 // collection uses base legal and target "{lang}".
 func TestGetReviewUnit_DirectoryMirrorTarget(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "legal", "en"), 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "legal", "ar"), 0o755))
@@ -196,7 +196,7 @@ func TestGetReviewUnit_DirectoryMirrorTarget(t *testing.T) {
 // The unit detail shows what the project's content memory holds approved for
 // the unit's words, and nothing for a unit whose source only reads alike.
 func TestGetReviewUnit_ShowsWhatWasApprovedForItsWords(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newReviewProject(t, app)
 	db, err := app.projectStore(app.getOpenProject(tab.ID))
 	require.NoError(t, err)
@@ -243,7 +243,7 @@ func TestGetReviewUnit_ShowsWhatWasApprovedForItsWords(t *testing.T) {
 // A document names its texts by the source's path, whichever language it is
 // read in, and a language with no translation yet has a unit with no target.
 func TestGetReviewUnit_ByTheSourcesPath(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newReviewProject(t, app)
 
 	d, err := app.GetReviewUnit(tab.ID, "fr-FR", "locales/en.json", "greeting")
@@ -261,7 +261,7 @@ func TestGetReviewUnit_ByTheSourcesPath(t *testing.T) {
 }
 
 func TestGetReviewUnit_NotFound(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newReviewProject(t, app)
 	_, err := app.GetReviewUnit(tab.ID, "fr-FR", filepath.Join("locales", "fr-FR.json"), "missing")
 	require.Error(t, err)
@@ -272,7 +272,7 @@ func TestGetReviewUnit_NotFound(t *testing.T) {
 }
 
 func TestReviewQueue_MarksFindings(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newReviewProject(t, app)
 
 	queue, err := app.ReviewQueue(tab.ID, ProjectFilter{})
@@ -345,7 +345,7 @@ func recordLoopWrite(t *testing.T, app *App, root, doc string, locale model.Loca
 // no decision, so the unit waits in the queue for an explicit approval of the
 // text the reviewer typed.
 func TestReviewEdit_RecordsAHumanOrigin(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newReviewProject(t, app)
 	file := filepath.Join("locales", "fr-FR.json")
 

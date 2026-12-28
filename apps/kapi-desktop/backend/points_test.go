@@ -21,7 +21,7 @@ func mapPoint(t *testing.T, res *ProjectPointsResult, ref string) ProjectPointDT
 }
 
 func TestProjectPointsListsTheDeclaredCrossProduct(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectPoints(tab.ID)
@@ -37,7 +37,7 @@ func TestProjectPointsListsTheDeclaredCrossProduct(t *testing.T) {
 }
 
 func TestProjectPointsPlacesCollectionsWhereTheyAreGoverned(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectPoints(tab.ID)
@@ -54,7 +54,7 @@ func TestProjectPointsPlacesCollectionsWhereTheyAreGoverned(t *testing.T) {
 }
 
 func TestProjectPointsNamesTheVoiceInForce(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectPoints(tab.ID)
@@ -73,7 +73,7 @@ func TestProjectPointsNamesTheVoiceInForce(t *testing.T) {
 }
 
 func TestProjectPointsCarriesTheCoordinates(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ProjectPoints(tab.ID)
@@ -89,7 +89,7 @@ func TestProjectPointsCarriesTheCoordinates(t *testing.T) {
 }
 
 func TestProjectPointsRejectsAnUnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 
 	_, err := app.ProjectPoints("nope")
 	assert.Error(t, err)

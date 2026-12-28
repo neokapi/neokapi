@@ -620,6 +620,11 @@ credits. A server without billing returns neither field. For a stream that draft
 nothing, `via_ai` and `token_estimate` are 0, the texts count only as `pending`,
 and `own_ai` is absent.
 
+A run that covers the whole stream settles its originals with the same query. It
+reads a text in full, with its translations, only when the status of the text
+changes or the text was not settled at its present wording. It then settles the
+text again and writes the result.
+
 A run (`client.ConvergenceRun`) contains `id`, `project_id`, `stream`,
 `trigger`, `state` (`running`, `converged`, `parked`, `canceled`, `failed`),
 `passes`, `locales` (`convergence.LocaleStanding`), `failing_checks`, `error`,

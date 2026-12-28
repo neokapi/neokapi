@@ -160,7 +160,7 @@ func awaitTerminalRun(t *testing.T, app *App) {
 
 func TestBringUpToDate_ConnectedProjectRunsAtTheVenue(t *testing.T) {
 	argsFile := venueStubPlugin(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newVenueProject(t, app, true)
 
 	require.NoError(t, app.BringUpToDate(tab.ID))
@@ -185,7 +185,7 @@ func TestBringUpToDate_ConnectedProjectRunsAtTheVenue(t *testing.T) {
 
 func TestBringUpToDate_VenueRunStreamsProgressIntoTheRunView(t *testing.T) {
 	venueStubPlugin(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newVenueProject(t, app, true)
 
 	require.NoError(t, app.BringUpToDate(tab.ID))
@@ -222,7 +222,7 @@ func TestBringUpToDate_VenueRunStreamsProgressIntoTheRunView(t *testing.T) {
 // A project with no bound venue behaves exactly as it did: the loop runs here.
 func TestBringUpToDate_LocalProjectStillConvergesHere(t *testing.T) {
 	argsFile := venueStubPlugin(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tab, root := newVenueProject(t, app, false)
 
 	require.NoError(t, app.BringUpToDate(tab.ID))
@@ -240,7 +240,7 @@ func TestBringUpToDate_LocalProjectStillConvergesHere(t *testing.T) {
 // the same decision for the same recipe, so the chain covers all three.
 func TestBringUpToDate_VenueDecisionMatchesTheEmbeddedSurfaces(t *testing.T) {
 	venueStubPlugin(t)
-	app := NewApp()
+	app := newTestApp(t)
 	_, root := newVenueProject(t, app, true)
 	recipe := filepath.Join(root, project.RecipeFileName)
 
@@ -262,7 +262,7 @@ func TestBringUpToDate_VenueDecisionMatchesTheEmbeddedSurfaces(t *testing.T) {
 // a venue run's events must survive the JSON boundary with their fields intact.
 func TestBringUpToDate_VenueEventsSurviveTheBridge(t *testing.T) {
 	venueStubPlugin(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newVenueProject(t, app, true)
 
 	require.NoError(t, app.BringUpToDate(tab.ID))
@@ -306,7 +306,7 @@ func TestCheckAISetup_ConnectedProjectNeedsNoLocalModel(t *testing.T) {
 				}
 			}
 			t.Setenv("KAPI_AI_PROVIDER", "")
-			app := NewApp()
+			app := newTestApp(t)
 			tab, _ := newVenueProject(t, app, tc.connected)
 			// The built-in convergence flow translates with no provider named,
 			// so only a model choice answers it on this machine.

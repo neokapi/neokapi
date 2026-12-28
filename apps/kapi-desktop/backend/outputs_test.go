@@ -35,7 +35,7 @@ func TestListOutputs(t *testing.T) {
 	}
 	require.NoError(t, project.Save(kapiPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	outs, err := app.ListOutputs(tab.ID)
@@ -82,7 +82,7 @@ func TestListOutputsDiscoversUndeclaredLang(t *testing.T) {
 	}
 	require.NoError(t, project.Save(kapiPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	outs, err := app.ListOutputs(tab.ID)
@@ -116,7 +116,7 @@ func TestListOutputsNoTarget(t *testing.T) {
 	}
 	require.NoError(t, project.Save(kapiPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	outs, err := app.ListOutputs(tab.ID)
@@ -130,7 +130,7 @@ func TestInspectOutputRejectsTraversal(t *testing.T) {
 	proj := &project.KapiProject{Version: project.CurrentVersion, Name: "Test"}
 	require.NoError(t, project.Save(kapiPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	_, err := app.InspectOutput(tab.ID, "../escape.txt")
@@ -170,7 +170,7 @@ func TestListOutputs_FirstMatchingItemClaimsTheSource(t *testing.T) {
 	}
 	require.NoError(t, project.Save(kapiPath, proj))
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab := openTestProjectFile(t, app, kapiPath)
 
 	outs, err := app.ListOutputs(tab.ID)

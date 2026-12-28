@@ -594,6 +594,12 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 				BillingURL: "https://example.com/billing",
 			})
 		},
+		"trial-ending": func(l string) error {
+			return m.SendTrialEnding(t.Context(), "to@example.com", l, mailer.TrialEndingData{
+				WorkspaceName: "Acme", EndDate: "January 11, 2027", Price: "$20",
+				BillingURL: "https://example.com/acme/settings/billing",
+			})
+		},
 		"notification": func(l string) error {
 			return m.SendNotification(t.Context(), "to@example.com", l, mailer.NotificationData{
 				Title: "Check failed", Body: "Details", Category: "Quality",

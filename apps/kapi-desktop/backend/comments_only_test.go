@@ -62,7 +62,7 @@ func TestRunChecksReadsNoValueOfACommentsOnlyItem(t *testing.T) {
 	checked := func(t *testing.T, spelled string) map[string]int {
 		t.Helper()
 		isolateCheckPlugins(t)
-		app := NewApp()
+		app := newTestApp(t)
 		tabID, _ := commentsOnlyTab(t, app, spelled)
 		res, err := app.RunChecks(tabID, ProjectFilter{})
 		require.NoError(t, err)
@@ -87,13 +87,13 @@ func TestSourceEditsRefuseACommentsOnlyItem(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			app := NewApp()
+			app := newTestApp(t)
 			tabID, root := commentsOnlyTab(t, app, "{only: true}")
 			err := act(app, tabID, root)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "declared for its comments alone")
 
-			app = NewApp()
+			app = newTestApp(t)
 			tabID, root = commentsOnlyTab(t, app, "true")
 			if err := act(app, tabID, root); err != nil {
 				assert.False(t, strings.Contains(err.Error(), "declared for its comments alone"), "must fail: comments: true keeps the values: %v", err)

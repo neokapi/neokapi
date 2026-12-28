@@ -17,7 +17,7 @@ import (
 func TestRunChecksReportsTheGrammarRuleThatDidNotRun(t *testing.T) {
 	t.Setenv("KAPI_PLUGINS_DIR_ONLY", "1")
 	t.Setenv("KAPI_PLUGINS_DIR", "")
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, src := setupCheckProjectVoiced(t, app, `{"title":"The rule reads the text and decides."}`, "")
 	res, err := app.RunChecks(tabID, ProjectFilter{})
 	require.NoError(t, err)

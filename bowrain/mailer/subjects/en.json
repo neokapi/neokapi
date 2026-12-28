@@ -11,5 +11,6 @@
   "review-request": "Waiting for your review: {{.ChangeSetName}} ({{.WorkspaceName}})",
   "subscription-changed": "Your subscription has been updated ({{.WorkspaceName}})",
   "task-assigned": "{{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}})",
+  "trial-ending": "Your trial ends on {{.EndDate}} ({{.WorkspaceName}})",
   "welcome": "Welcome to Bowrain ({{.WorkspaceName}})"
 }

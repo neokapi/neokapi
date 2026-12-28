@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/tool"
 )
 
 // The text renderings are summaries for a person at a terminal: each shelf
@@ -214,7 +216,7 @@ func (a *ImpactAnswer) FormatText(w io.Writer) error {
 				l += fmt.Sprintf(", %d drafts", *li.Drafts)
 			}
 			if li.TokenEstimate > 0 {
-				l += fmt.Sprintf(", ≈%d tokens to re-draft", li.TokenEstimate)
+				l += fmt.Sprintf(", ≈%d tokens to re-draft", tool.RoundEstimate(li.TokenEstimate))
 			}
 			fmt.Fprintln(b, l)
 		}
@@ -228,7 +230,7 @@ func (a *ImpactAnswer) FormatText(w io.Writer) error {
 	if t.Drafts != nil {
 		fmt.Fprintf(b, ", %d drafts", *t.Drafts)
 	}
-	fmt.Fprintf(b, "; ≈%d tokens to re-draft\n", t.TokenEstimate)
+	fmt.Fprintf(b, "; ≈%d tokens to re-draft\n", tool.RoundEstimate(t.TokenEstimate))
 	if t.AlreadyStale > 0 {
 		fmt.Fprintf(b, "%d approvals are stale already\n", t.AlreadyStale)
 	}

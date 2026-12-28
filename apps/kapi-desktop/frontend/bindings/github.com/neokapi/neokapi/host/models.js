@@ -6352,9 +6352,9 @@ export class UpPlanScope {
         }
         if (/** @type {any} */(false)) {
             /**
-             * OlderPromptTokens estimates the input tokens translating the OlderPrompt
-             * units again would take, on the TokenEstimate heuristic. Zero for a flow
-             * that calls no provider.
+             * OlderPromptTokens is about how many tokens translating the OlderPrompt
+             * units again takes, counted as TokenEstimate is. Zero for a flow that
+             * calls no provider.
              * @member
              * @type {number | undefined}
              */
@@ -6439,10 +6439,10 @@ export class UpPlanScope {
         }
         if (!("token_estimate" in $$source)) {
             /**
-             * TokenEstimate approximates the input tokens for the remaining AI work:
-             * source characters / 4 (a common chars-per-token heuristic, the
-             * providers expose no tokenizer here, so this is an estimate, not a
-             * quote).
+             * TokenEstimate is about how many tokens the requests for the remaining AI
+             * work take, input and output (aitools.RequestTokens). For machine
+             * translation it counts the source text alone. It leaves out the tokens a
+             * model uses to reason.
              * @member
              * @type {number}
              */

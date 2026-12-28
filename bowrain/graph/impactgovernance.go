@@ -97,3 +97,27 @@ func (g ImpactGovernance) ResolveChange(ctx context.Context, change contextnav.C
 	}
 	return delta, nil
 }
+
+// Drafting counts the tokens of the requests a run drafts a collection's texts
+// with, for an impact question (contextnav.Sources.Drafting). It counts them as
+// the estimate of a run does (jobs.TranslateBinding.CountRequests).
+func Drafting(content platstore.ContentStore, b jobs.TranslateBinding) func(ctx context.Context, collection, locale string) (contextnav.DraftCounter, error) {
+	var byName map[string]*platstore.Collection
+	return func(ctx context.Context, collection, locale string) (contextnav.DraftCounter, error) {
+		if byName == nil {
+			collections, err := content.ListCollections(ctx, b.ProjectID, b.Stream)
+			if err != nil {
+				return nil, fmt.Errorf("impact: list collections: %w", err)
+			}
+			byName = make(map[string]*platstore.Collection, len(collections))
+			for _, col := range collections {
+				byName[col.Name] = col
+			}
+		}
+		counter, err := b.CountRequests(ctx, byName[collection], model.LocaleID(locale))
+		if err != nil {
+			return nil, fmt.Errorf("impact: %w", err)
+		}
+		return counter, nil
+	}
+}

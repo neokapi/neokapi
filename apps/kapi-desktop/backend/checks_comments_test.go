@@ -195,7 +195,7 @@ func TestRunChecksReportsCommentFindingsLikeKapiCheck(t *testing.T) {
 	assert.Subset(t, rules, []string{"terms.vocabulary", "voice.style", "hygiene.doubled-word"},
 		"the fixture exercises both points and the checkset")
 
-	app := NewApp()
+	app := newTestApp(t)
 	tab, err := app.OpenProject(projPath)
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })

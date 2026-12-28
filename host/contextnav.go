@@ -63,6 +63,7 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		Coordinates:  contextnav.NewRecipeCoordinates(proj, ""),
 		Axes:         proj.AxisSpace(),
 		Voices:       navVoices{h: history},
+		Drafting:     a.navDrafting(proj, recipe),
 	}
 	// The project's terms store, read for a concept's label and status.
 	if w, werr := a.Projector(ctx, root); werr == nil {

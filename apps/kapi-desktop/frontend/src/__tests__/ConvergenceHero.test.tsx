@@ -35,7 +35,7 @@ const driftedPlan: ConvergePlan = {
       ai_remaining: 12,
       token_estimate: 960,
     },
-    note: "content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 for the remaining blocks (no tokenizer, no provider calls).",
+    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
   },
   changedFiles: 0,
   removedFiles: 0,
@@ -67,7 +67,7 @@ const convergedPlan: ConvergePlan = {
     flow: "translate",
     scopes: null,
     totals: { missing_target: 0, memory_exact: 0, ai_remaining: 0, token_estimate: 0 },
-    note: "content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 for the remaining blocks (no tokenizer, no provider calls).",
+    note: "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
   },
   changedFiles: 0,
   removedFiles: 0,
@@ -407,7 +407,7 @@ describe("ConvergePlanDialog subscription wording", () => {
       ...driftedPlan.plan,
       provider: "claude-code",
       subscription: true,
-      note: "AI work runs on your Claude subscription — the token estimate is scale, not a metered cost. Content-memory leverage counts exact-hash hits only; token estimate is source chars / 4 (no tokenizer, no provider calls).",
+      note: "AI work runs on your Claude subscription, so the tokens show the size of the work and are not billed one by one. Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
     },
   };
 

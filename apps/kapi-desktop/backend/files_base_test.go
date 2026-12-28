@@ -61,7 +61,7 @@ func newBasedProject(t *testing.T, app *App) *TabInfo {
 }
 
 func TestMatchContentAddressesTheRecipeEntry(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newBasedProject(t, app)
 
 	matches, err := app.MatchContent(tab.ID)
@@ -89,7 +89,7 @@ func TestMatchContentAddressesTheRecipeEntry(t *testing.T) {
 }
 
 func TestMatchContentIndexAddressesEveryCollection(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newBasedProject(t, app)
 
 	matches, err := app.MatchContent(tab.ID)
@@ -105,7 +105,7 @@ func TestMatchContentIndexAddressesEveryCollection(t *testing.T) {
 }
 
 func TestResolvedFileIndexTracksTheRecipeOrder(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab := newBasedProject(t, app)
 
 	op := app.getOpenProject(tab.ID)

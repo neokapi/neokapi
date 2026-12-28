@@ -28,7 +28,7 @@ import (
 func newAIReviewApp(t *testing.T, mock *aiprovider.MockProvider) *App {
 	t.Helper()
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	app := NewApp()
+	app := newTestApp(t)
 	t.Cleanup(func() {
 		if app.aiActivityStop != nil {
 			app.aiActivityStop()
@@ -167,7 +167,7 @@ func TestReviewAIAction_UnknownAction(t *testing.T) {
 func TestReviewAIAction_NoProviderConfigured(t *testing.T) {
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("ANTHROPIC_API_KEY", "")
-	app := NewApp() // no factory injected — the real resolution path, empty store
+	app := newTestApp(t) // no factory injected — the real resolution path, empty store
 	tab, _ := newReviewProject(t, app)
 
 	_, err := app.ReviewAIAction(tab.ID, "fr-FR", filepath.Join("locales", "fr-FR.json"),
@@ -283,7 +283,7 @@ func TestReviewAIAction_NamedProviderWithoutKey(t *testing.T) {
 	}
 	t.Setenv("KAPI_AI_PROVIDER", "")
 	t.Setenv("KAPI_AI_MODEL", "")
-	app := NewApp()
+	app := newTestApp(t)
 	app.aiConfig.Set(appconfig.KeyAIProvider, "ollama")
 	app.aiConfig.Set(appconfig.KeyAIModel, "llama3.2:3b")
 	tab, _ := newReviewProject(t, app)

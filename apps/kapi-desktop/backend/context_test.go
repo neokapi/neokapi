@@ -189,7 +189,7 @@ func seedConcept(t *testing.T, app *App, tab *TabInfo) {
 }
 
 func TestContextGovernsResolvesTheFinestDeclaredPoint(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	docs, err := app.ContextGoverns(tab.ID, "Docs", "", "", 0)
@@ -206,7 +206,7 @@ func TestContextGovernsResolvesTheFinestDeclaredPoint(t *testing.T) {
 }
 
 func TestContextAtAnswersThroughTheRetrievalSurface(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	seedConcept(t, app, tab)
 
@@ -225,7 +225,7 @@ func TestContextAtAnswersThroughTheRetrievalSurface(t *testing.T) {
 }
 
 func TestContextAtRefusesAPathlessRequest(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	_, err := app.ContextAt(tab.ID, "", "", 10)
@@ -236,7 +236,7 @@ func TestContextAtRefusesAPathlessRequest(t *testing.T) {
 // voice store, so a point governed by a profile's own voice names that one and
 // a point at the project default names the project's.
 func TestContextGovernsNamesTheVoiceInForce(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	docs, err := app.ContextGoverns(tab.ID, "Docs", "", "", 0)
@@ -253,7 +253,7 @@ func TestContextGovernsNamesTheVoiceInForce(t *testing.T) {
 }
 
 func TestContextGovernsReportsAProfileWindow(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	res, err := app.ContextGoverns(tab.ID, "Docs", "", "", 0)
@@ -268,7 +268,7 @@ func TestContextGovernsReportsAProfileWindow(t *testing.T) {
 }
 
 func TestContextGovernsCarriesTheProjectVocabulary(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	seedConcept(t, app, tab)
 
@@ -287,7 +287,7 @@ func TestContextGovernsCarriesTheProjectVocabulary(t *testing.T) {
 }
 
 func TestContextGovernsNarrowsTheTermsToOneLanguage(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	seedConcept(t, app, tab)
 	db, err := app.projectStore(app.getOpenProject(tab.ID))
@@ -321,7 +321,7 @@ func TestContextGovernsNarrowsTheTermsToOneLanguage(t *testing.T) {
 }
 
 func TestContextLivesPlacesContentAtThePoint(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	_, err := app.RunExtract(tab.ID)
 	require.NoError(t, err)
@@ -345,7 +345,7 @@ func TestContextLivesPlacesContentAtThePoint(t *testing.T) {
 }
 
 func TestContextLivesNarrowsToADocument(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	_, err := app.RunExtract(tab.ID)
 	require.NoError(t, err)
@@ -363,7 +363,7 @@ func TestContextLivesNarrowsToADocument(t *testing.T) {
 }
 
 func TestContextSearchGroupsByKind(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	seedConcept(t, app, tab)
 	_, err := app.RunExtract(tab.ID)
@@ -381,7 +381,7 @@ func TestContextSearchGroupsByKind(t *testing.T) {
 }
 
 func TestContextSearchRefusesAnEmptyQuery(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	_, err := app.ContextSearch(tab.ID, "  ", "", 10)
@@ -389,7 +389,7 @@ func TestContextSearchRefusesAnEmptyQuery(t *testing.T) {
 }
 
 func TestContextRelatesAnswersAtProjectReach(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	seedConcept(t, app, tab)
 	_, err := app.RunExtract(tab.ID)
@@ -408,7 +408,7 @@ func TestContextRelatesAnswersAtProjectReach(t *testing.T) {
 // and left the graph would have the desktop showing a number `kapi context
 // search` no longer reports.
 func TestRunExtractRebuildsTheContextGraph(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	seedConcept(t, app, tab)
 
@@ -452,7 +452,7 @@ func TestRunExtractRebuildsTheContextGraph(t *testing.T) {
 }
 
 func TestContextRelatesSaysWhenTheSubjectIsUnknown(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 	seedConcept(t, app, tab)
 
@@ -463,7 +463,7 @@ func TestContextRelatesSaysWhenTheSubjectIsUnknown(t *testing.T) {
 }
 
 func TestContextOptionsOffersOnlyTheFreeDimensions(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	collections, err := app.ContextOptions(tab.ID, "collection")
@@ -494,7 +494,7 @@ func TestContextOptionsOffersOnlyTheFreeDimensions(t *testing.T) {
 }
 
 func TestContextExplorerRejectsAnUnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 
 	_, err := app.ContextGoverns("nope", "", "", "", 0)
 	require.Error(t, err)

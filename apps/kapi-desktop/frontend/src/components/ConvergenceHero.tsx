@@ -377,7 +377,7 @@ export function ConvergenceHero({
                         : t(
                             "{count} by the AI model, about {tokens} tokens",
                             "how many blocks the AI model drafts, and the token estimate",
-                            { count: byAI.toLocaleString(), tokens: tokens.toLocaleString() },
+                            { count: byAI.toLocaleString(), tokens: about(tokens) },
                           )),
                   ]
                     .filter(Boolean)
@@ -625,6 +625,12 @@ export interface ConvergePlanDialogProps {
   tabID?: string;
 }
 
+/** An estimate with two significant digits, since more digits suggest a precise
+ * count. */
+function about(tokens: number): string {
+  return tokens.toLocaleString(undefined, { maximumSignificantDigits: 2 });
+}
+
 /** One row label: locale pill + optional collection. */
 function scopeName(s: UpPlanScope) {
   return (
@@ -748,7 +754,7 @@ export function ConvergePlanDialog({
                       {s.ai_remaining.toLocaleString()}
                     </TableCell>
                     <TableCell className="py-1.5 pl-2 text-right tabular-nums">
-                      {s.token_estimate.toLocaleString()}
+                      {about(s.token_estimate)}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -768,7 +774,7 @@ export function ConvergePlanDialog({
                       {totals.ai_remaining.toLocaleString()}
                     </TableCell>
                     <TableCell className="py-1.5 pl-2 text-right tabular-nums">
-                      {totals.token_estimate.toLocaleString()}
+                      {about(totals.token_estimate)}
                     </TableCell>
                   </TableRow>
                 )}
@@ -794,7 +800,9 @@ export function ConvergePlanDialog({
 
         {scopes.length > 0 && (
           <p className="text-xs text-muted-foreground" data-slot="plan-note">
-            {t("The number of tokens is an estimate from the length of the texts.")}
+            {t(
+              "The number of tokens is an estimate. It includes the instructions, the voice and the translations.",
+            )}
           </p>
         )}
 

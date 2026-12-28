@@ -76,6 +76,11 @@ function Field({
   );
 }
 
+/** An estimate with two significant digits. More digits suggest a precise count. */
+function about(tokens: number): number {
+  return Number(tokens.toPrecision(2));
+}
+
 function Result({ answer, onlyChanged }: { answer: ImpactAnswer; onlyChanged: boolean }) {
   const changed = answer.scopes.filter((s) => s.changed);
   const governedDifferently = changed.reduce((n, s) => n + s.blocks, 0);
@@ -88,7 +93,7 @@ function Result({ answer, onlyChanged }: { answer: ImpactAnswer; onlyChanged: bo
       label: t("approvals going stale"),
       tone: answer.totals.would_stale > 0 ? "warning" : "default",
     },
-    { id: "tokens", value: answer.totals.token_estimate, label: t("tokens to re-draft") },
+    { id: "tokens", value: about(answer.totals.token_estimate), label: t("tokens to re-draft") },
   ];
   const rows = answer.scopes
     .filter((s) => !onlyChanged || s.changed)
@@ -156,7 +161,7 @@ function Result({ answer, onlyChanged }: { answer: ImpactAnswer; onlyChanged: bo
                     )}
                   </td>
                   <td className="px-3 py-2 text-right">
-                    {locale?.token_estimate ?? scope.source_tokens}
+                    {locale ? about(locale.token_estimate) : "–"}
                   </td>
                 </tr>
               ))

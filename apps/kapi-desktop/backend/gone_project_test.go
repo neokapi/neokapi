@@ -69,7 +69,7 @@ func TestOpenProjectRefusesAGoneRecipe(t *testing.T) {
 // previous pass was still in the map and matched by path. Reusing it restores a
 // project with nothing behind it.
 func TestOpenProjectDoesNotHandBackAStaleTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	path := scaffoldProject(t, "KapiMart")
 
 	tab, err := app.OpenProject(path)
@@ -93,7 +93,7 @@ func TestOpenProjectDoesNotHandBackAStaleTab(t *testing.T) {
 // project. Reporting it empty is what put the new-project template picker in
 // front of a project the user had deleted.
 func TestIsEmptyProjectOnAGoneDirectory(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	path := scaffoldProject(t, "KapiMart")
 
 	tab, err := app.OpenProject(path)

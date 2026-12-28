@@ -58,7 +58,7 @@ func TestFindingCarriesThePointItIsScopedTo(t *testing.T) {
 }
 
 func TestContextOptionsServesThePathDimension(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	paths, err := app.ContextOptions(tab.ID, "path")
@@ -76,7 +76,7 @@ func TestContextOptionsServesThePathDimension(t *testing.T) {
 }
 
 func TestProjectStreamComesFromTheProject(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tab, _ := newContextProject(t, app)
 
 	server, err := app.GetProjectServer(tab.ID)

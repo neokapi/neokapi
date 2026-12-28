@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Check, Gift, Users, Building2, type LucideIcon } from "lucide-react";
+import { Check, Users, Building2, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { CONTACT_EMAIL, SIGNUP_URL, signupUrl } from "../links";
+import { CONTACT_EMAIL, SIGNUP_URL } from "../links";
 import { useReveal } from "../useReveal";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_PLANS } from "../sections";
@@ -16,7 +16,7 @@ import plansCatalog from "../generated/plans.json";
 // Descriptions, icons and CTA labels are authored here and joined to generated
 // fields by plan ID.
 
-type PlanId = "free" | "team" | "enterprise";
+type PlanId = "team" | "enterprise";
 
 type PlanFacts = (typeof plansCatalog.plans)[number];
 
@@ -40,43 +40,23 @@ type Marketing = {
   price?: string;
   priceNote: string;
   cta: string;
+  ctaHref: string;
   featured?: boolean;
   /** Feature bullets: hand-authored phrasing, generated numbers woven in. */
   features: (f: PlanFacts) => string[];
 };
 
 const MARKETING: Record<PlanId, Marketing> = {
-  free: {
-    icon: Gift,
-    name: t("Free"),
-    description: t("For an individual evaluating the platform or running a single project."),
-    priceNote: t("forever"),
-    cta: t("Get started"),
-    features: (f) => [
-      t("{credits} AI trial credits, once for each account", {
-        credits: formatCredits(plansCatalog.trialGrantCredits),
-      }),
-      t("{markets} markets, {brands} brand", { markets: f.maxMarkets, brands: f.maxBrands }),
-      t("{projects} projects", { projects: plansCatalog.freeProjects }),
-      t("One editor, the owner. All other members are free"),
-      t("Unlimited checks"),
-      t("All formats and workflow tools"),
-      t("Content memory and terms"),
-      t("Translate and review together"),
-      t("Bring your own AI key: uses no credits"),
-      t("REST API access"),
-      t("Community support"),
-    ],
-  },
   team: {
     icon: Users,
     name: t("Team"),
     description: t("For one person or a whole team, with connectors and automation."),
     priceNote: t("a month for each editor"),
-    cta: t("Start free trial"),
+    cta: t("Start your trial"),
+    // A new account is in the trial at once, so the link has no plan to pay for.
+    ctaHref: SIGNUP_URL,
     featured: true,
     features: (f) => [
-      t("Everything in Free, plus:"),
       t("{credits} AI credits a month for each editor, shared by the workspace", {
         credits: formatCredits(f.monthlyCredits),
       }),
@@ -85,7 +65,13 @@ const MARKETING: Record<PlanId, Marketing> = {
         brands: f.maxBrands,
       }),
       t("Editors may change the voice or the terms. All other members are free"),
+      t("Unlimited projects and checks"),
+      t("All formats and workflow tools"),
+      t("Content memory and terms"),
+      t("Translate and review together"),
       t("Git and custom connectors"),
+      t("REST API access"),
+      t("Bring your own AI key: uses no credits"),
       t("Priority support"),
     ],
   },
@@ -96,6 +82,7 @@ const MARKETING: Record<PlanId, Marketing> = {
     price: t("Custom"),
     priceNote: "",
     cta: t("Talk to us"),
+    ctaHref: `mailto:${CONTACT_EMAIL}`,
     features: () => [
       t("Everything in Team, plus:"),
       t("Unlimited markets, brands and editors"),
@@ -107,19 +94,6 @@ const MARKETING: Record<PlanId, Marketing> = {
     ],
   },
 };
-
-/**
- * CTA target for a tier. A self-serve paid tier has `?plan=<id>`, with which the
- * app opens the billing page after signup; Free lands at the app
- * root (no param needed), Enterprise opens a mailto. The self-serve set is read
- * from the generated catalog, so retiring or adding a self-serve plan flows
- * through automatically.
- */
-function ctaHref(id: PlanId, facts: PlanFacts): string {
-  if (id === "enterprise") return `mailto:${CONTACT_EMAIL}`;
-  if (!facts.selfServe) return SIGNUP_URL;
-  return signupUrl({ plan: id });
-}
 
 type Tier = {
   id: PlanId;
@@ -134,29 +108,34 @@ type Tier = {
   features: string[];
 };
 
-// Tier order follows the generated catalog (free → team → enterprise).
-const TIERS: Tier[] = plansCatalog.plans.map((facts): Tier => {
-  const id = facts.id as PlanId;
+const isPlanId = (id: string): id is PlanId => id in MARKETING;
+
+// Tier order follows the generated catalog (team → enterprise). An entry of the
+// catalog without a text here is not for sale.
+const TIERS: Tier[] = plansCatalog.plans.flatMap((facts): Tier[] => {
+  const { id } = facts;
+  if (!isPlanId(id)) return [];
   const m = MARKETING[id];
-  return {
-    id,
-    name: m.name,
-    icon: m.icon,
-    description: m.description,
-    price: priceOf(facts, m),
-    priceNote: m.priceNote,
-    cta: m.cta,
-    ctaHref: ctaHref(id, facts),
-    featured: m.featured,
-    features: m.features(facts),
-  };
+  return [
+    {
+      id,
+      name: m.name,
+      icon: m.icon,
+      description: m.description,
+      price: priceOf(facts, m),
+      priceNote: m.priceNote,
+      cta: m.cta,
+      ctaHref: m.ctaHref,
+      featured: m.featured,
+      features: m.features(facts),
+    },
+  ];
 });
 
 /** The price of a tier. It depends on the buyer when VAT comes on top of it. */
 function priceOf(facts: PlanFacts, m: Marketing): Tier["price"] {
   const { priceCents } = facts;
   if (m.price !== undefined || priceCents === null) return m.price ?? "";
-  if (priceCents === 0) return formatDollars(0);
   return (buyer) => priceFor(buyer, priceCents);
 }
 
@@ -173,6 +152,8 @@ export function Plans() {
   const ref = useReveal();
   const [country] = useState(() => guessCountry(browserZone(), navigator.languages));
   const [buyer, setBuyer] = useState<Buyer>({ kind: "company" });
+  const { trialDays } = plansCatalog;
+  const trialCredits = formatCredits(plansCatalog.trialGrantCredits);
   const packCredits = formatCredits(plansCatalog.creditPack.credits);
   const packPrice = priceFor(buyer, plansCatalog.creditPack.priceCents);
 
@@ -181,18 +162,41 @@ export function Plans() {
       <div ref={ref} className="reveal mx-auto max-w-6xl px-6 py-24">
         <div className="max-w-3xl">
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
-          <p className="mt-4 leading-relaxed text-muted-foreground">
-            Your account starts with trial credits for AI, and Team adds credits each month. If you
-            need more, {packCredits} credits cost {packPrice} and never expire. With your own AI
-            key, you use no credits.
+          <p className="mt-4 text-lg font-medium">Try Team for {trialDays} days, without a card.</p>
+          <p className="mt-1 text-muted-foreground">
+            Payment is not open yet, and your trial does not end before it is.
           </p>
         </div>
+
+        <dl className="mt-8 grid max-w-4xl gap-6 text-sm leading-relaxed md:grid-cols-3 md:gap-8">
+          <div>
+            <dt className="font-medium">The trial</dt>
+            <dd className="mt-1 text-muted-foreground">
+              Your first workspace starts with {trialDays} days of Team and {trialCredits} AI
+              credits.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium">After the trial</dt>
+            <dd className="mt-1 text-muted-foreground">
+              The workspace is read-only until the owner subscribes. You can still read, search,
+              download and export everything. Nothing is deleted.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium">AI credits</dt>
+            <dd className="mt-1 text-muted-foreground">
+              Team adds credits each month. If you need more, {packCredits} credits cost {packPrice}{" "}
+              and never expire. With your own AI key, you use no credits.
+            </dd>
+          </div>
+        </dl>
 
         <div className="mt-8">
           <BuyerSwitch buyer={buyer} country={country} onChange={setBuyer} />
         </div>
 
-        <div className="mt-10 grid gap-6 lg:grid-cols-3">
+        <div className="mt-10 grid max-w-4xl gap-6 md:grid-cols-2">
           {TIERS.map((tier) => {
             const Icon = tier.icon;
             const hasNote = tier.priceNote !== "";
@@ -271,7 +275,7 @@ export function Plans() {
           })}
         </div>
 
-        <p className="mt-8 text-center text-sm text-muted-foreground/80">
+        <p className="mt-8 max-w-4xl text-sm text-muted-foreground/80">
           The open-source{" "}
           <code className="rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground">
             kapi

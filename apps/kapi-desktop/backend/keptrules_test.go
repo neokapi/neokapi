@@ -67,7 +67,7 @@ func TestKeptRules_NamesWhoKeptEachRule(t *testing.T) {
 
 // TestKeptRules_UnknownTab: a tab that is not open reads nothing.
 func TestKeptRules_UnknownTab(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	t.Cleanup(func() { app.shutdownEngine() })
 	_, err := app.KeptRules("no-such-tab")
 	require.Error(t, err)

@@ -294,6 +294,10 @@ type Sources struct {
 	Governance GovernanceResolver
 	// Approvals tallies the ledger by governing basis, for impact.
 	Approvals ApprovalIndex
+	// Drafting returns a counter for the tokens of the AI requests that draft
+	// texts of a collection in a language, for impact. Where it is nil or
+	// returns nil, impact counts the source of the texts alone.
+	Drafting func(ctx context.Context, collection, locale string) (DraftCounter, error)
 	// Decision reads one decision without listing its block's variants. A
 	// venue sets it, Decisions, or both.
 	Decision DecisionReader

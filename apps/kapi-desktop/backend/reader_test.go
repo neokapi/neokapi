@@ -16,7 +16,6 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
-	"github.com/neokapi/neokapi/kapi-desktop/backend/sample"
 )
 
 // readerFinding is the first finding of the read whose label is label.
@@ -53,45 +52,33 @@ func cachedBlocks(t *testing.T, app *App, tabID, rel string) map[string]string {
 	return out
 }
 
-// TestReaderFile_KapiMart: a read of a sample file answers what the other
+// readerFileOfKapiMart: a read of a sample file answers what the other
 // surfaces answer for it. Its blocks are the block cache's for the file, its
 // findings a checks run over that file alone, and its rules the context
 // answer for it, in that answer's order.
-func TestReaderFile_KapiMart(t *testing.T) {
-	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	t.Setenv("KAPI_DATA_DIR", t.TempDir())
-	app := NewApp()
-	t.Cleanup(func() { app.shutdownEngine() })
-	dir := t.TempDir()
-	require.NoError(t, sample.Scaffold("kapimart", dir))
-	tab, err := app.OpenProject(filepath.Join(dir, "kapi.yaml"))
+func readerFileOfKapiMart(t *testing.T, app *App, tabID string) {
+	summary, err := app.OverviewSummary(tabID)
 	require.NoError(t, err)
-	t.Cleanup(func() { app.CloseProject(tab.ID) })
-	_, err = app.SyncProjectStore(tab.ID)
-	require.NoError(t, err)
-
-	summary, err := app.OverviewSummary(tab.ID)
-	require.NoError(t, err)
-	res, err := app.RunChecks(tab.ID, ProjectFilter{Languages: summary.TargetLanguages})
+	res, err := app.RunChecks(tabID, ProjectFilter{Languages: summary.TargetLanguages})
 	require.NoError(t, err)
 	byPath := map[string]int{}
 	for _, f := range res.Files {
 		byPath[f.Path] += len(f.Findings)
 	}
 	// The file with the most findings, so the comparison has findings to make.
-	summary, err = app.OverviewSummary(tab.ID)
+	summary, err = app.OverviewSummary(tabID)
 	require.NoError(t, err)
 	require.NotEmpty(t, summary.FileRows)
 	row := summary.FileRows[0]
 	require.Positive(t, row.Findings, "the sample holds findings")
 
-	got, err := app.ReaderFile(tab.ID, row.Relative)
+	got, err := app.ReaderFile(tabID, row.Relative)
 	require.NoError(t, err)
 	assert.Equal(t, row.Relative, got.Path)
 	assert.Equal(t, row.Path, got.Abs)
 
 	// Blocks: the block cache's for the file, in the order the file holds them.
-	cache := cachedBlocks(t, app, tab.ID, row.Relative)
+	cache := cachedBlocks(t, app, tabID, row.Relative)
 	require.NotEmpty(t, cache)
 	read := map[string]string{}
 	for _, b := range got.Blocks {
@@ -102,7 +89,7 @@ func TestReaderFile_KapiMart(t *testing.T) {
 	// Findings: a checks run over this one file, in every target language,
 	// which is what the whole-project run reports for it too.
 	var one []*model.Block
-	single, err := app.runChecks(tab.ID, ProjectFilter{Languages: summary.TargetLanguages}, checkScope{file: row.Relative, blocks: &one})
+	single, err := app.runChecks(tabID, ProjectFilter{Languages: summary.TargetLanguages}, checkScope{file: row.Relative, blocks: &one})
 	require.NoError(t, err)
 	require.Len(t, single.Files, 1)
 	want := single.Files[0].Findings
@@ -135,7 +122,7 @@ func TestReaderFile_KapiMart(t *testing.T) {
 
 	// Rules: the context answer for the source of the file, row for row in its
 	// order.
-	answer, err := app.ContextAt(tab.ID, row.Relative, "en", 0)
+	answer, err := app.ContextAt(tabID, row.Relative, "en", 0)
 	require.NoError(t, err)
 	rules, total := readerRules(answer)
 	assert.Equal(t, rules, got.Rules)
@@ -158,7 +145,7 @@ func TestReaderFile_KapiMart(t *testing.T) {
 	}
 
 	// A narrowed run is never the one the Overview counts.
-	after, err := app.OverviewSummary(tab.ID)
+	after, err := app.OverviewSummary(tabID)
 	require.NoError(t, err)
 	assert.Equal(t, *summary.Findings, *after.Findings)
 }
@@ -167,7 +154,7 @@ func TestReaderFile_KapiMart(t *testing.T) {
 // through the change service. The words change and every other byte of the file
 // stays as it was, and the finding is gone from the file read again.
 func TestFixFile_TermRule(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	source := "{\n    \"greeting\":   \"Please utilize the dashboard\",\n  \"other\": \"Keep  this\"\n}\n"
 	tabID, srcPath := setupCheckProject(t, app, source)
 
@@ -234,7 +221,7 @@ func TestFixFile_RefusedIsReported(t *testing.T) {
 	// One workspace for the context the project reads in and for the
 	// desktop's engine, so the commit check holds the edit to the same rules.
 	wsRoot := t.TempDir()
-	app := NewApp()
+	app := newTestApp(t)
 	app.hostEngine().SetWorkspaceRoot(wsRoot)
 	source := `{"greeting":"Please utilize the dashboard"}`
 	tabID, srcPath := gatedProject(t, app, wsRoot, source, refusingVoiceYAML)
@@ -257,7 +244,7 @@ func TestFixFile_RefusedIsReported(t *testing.T) {
 // TestFixFile_AppliesEveryFix: Fix in this file applies every fix as one
 // change set, and the file read again holds none of the findings.
 func TestFixFile_AppliesEveryFix(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	source := `{"a":"Please utilize the dashboard","b":"We utilize it daily"}`
 	tabID, srcPath := setupCheckProject(t, app, source)
 
@@ -279,7 +266,7 @@ func TestFixFile_AppliesEveryFix(t *testing.T) {
 // file holds after it, without a second run over every file.
 func TestFixFile_UpdatesTheMapsRun(t *testing.T) {
 	wsRoot := t.TempDir()
-	app := NewApp()
+	app := newTestApp(t)
 	app.hostEngine().SetWorkspaceRoot(wsRoot)
 	tabID, srcPath := gatedProject(t, app, wsRoot, `{"a":"Please utilize the dashboard","b":"We utilize it daily"}`, houseVoiceYAML)
 
@@ -316,7 +303,7 @@ func TestFixFile_UpdatesTheMapsRun(t *testing.T) {
 // the counts of Home and of the Checks page up to date with it.
 func TestReaderFile_UpdatesTheProjectsRun(t *testing.T) {
 	wsRoot := t.TempDir()
-	app := NewApp()
+	app := newTestApp(t)
 	app.hostEngine().SetWorkspaceRoot(wsRoot)
 	tabID, srcPath := gatedProject(t, app, wsRoot, `{"a":"Please utilize the dashboard","b":"We utilize it daily"}`, houseVoiceYAML)
 	_, err := app.RunChecks(tabID, ProjectFilter{})
@@ -341,7 +328,7 @@ func TestReaderFile_UpdatesTheProjectsRun(t *testing.T) {
 // TestReaderRules: the page of a translation asks for the rules that hold for
 // text in its language, and that read leaves the project's last run as it is.
 func TestReaderRules(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, srcPath := setupCheckProject(t, app, `{"greeting":"Please utilize the dashboard"}`)
 	expected := func(language string) ([]screentypes.ReaderRuleDTO, int) {
 		answer, err := app.ContextAt(tabID, "locales/en.json", language, 0)
@@ -378,7 +365,7 @@ func TestReaderRules(t *testing.T) {
 
 // TestReaderRules_AVoiceThatIsNotThere: the page says why the list is short.
 func TestReaderRules_AVoiceThatIsNotThere(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, _ := setupCheckProjectVoiced(t, app, `{"greeting":"Open the dashboard"}`, "")
 	op := app.getOpenProject(tabID)
 	op.Project.Defaults.Voice = &project.VoiceBinding{Profile: "gone"}
@@ -411,7 +398,7 @@ vocabulary:
 // its reason, and the rest are sent again without it and land.
 func TestFixFile_PartialRefusal(t *testing.T) {
 	wsRoot := t.TempDir()
-	app := NewApp()
+	app := newTestApp(t)
 	app.hostEngine().SetWorkspaceRoot(wsRoot)
 	tabID, srcPath := gatedProject(t, app, wsRoot, `{"a":"Please utilize the dashboard","b":"Read it whilst you wait"}`, partialVoiceYAML)
 
@@ -437,7 +424,7 @@ func TestFixFile_PartialRefusal(t *testing.T) {
 // it in the preview.
 func TestReaderFile_RefusesACommentsOnlyFile(t *testing.T) {
 	isolateCheckPlugins(t)
-	app := NewApp()
+	app := newTestApp(t)
 	tabID, _ := commentsOnlyTab(t, app, "{only: true}")
 	_, err := app.ReaderFile(tabID, "config/app.yaml")
 	require.Error(t, err)
@@ -479,7 +466,7 @@ func gatedProject(t *testing.T, app *App, wsRoot, source, voiceYAML string) (tab
 // TestReaderFile_RefusesATranslation: the findings and the fixes are the source's.
 // A translation the recipe keeps is refused by name, before anything runs.
 func TestReaderFile_RefusesATranslation(t *testing.T) {
-	app := NewApp()
+	app := newTestApp(t)
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "locales"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "locales", "en.json"), []byte(`{"greeting":"Please utilize the dashboard"}`), 0o644))

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -91,7 +92,8 @@ func TestRetranslateOlderPrompt(t *testing.T) {
 
 	before := olderPromptOf(t, h.s, p)
 	assert.Equal(t, made, before.Count)
-	assert.Positive(t, before.Tokens)
+	assert.Greater(t, before.Tokens, 500, "the price includes the instructions of a request")
+	assert.Equal(t, billing.TokensToCredits(before.Tokens), before.Credits)
 	assert.Equal(t, 2, before.Contract)
 	assert.Equal(t, venue.RedraftAsk, before.Policy)
 	assert.False(t, before.Retranslating)

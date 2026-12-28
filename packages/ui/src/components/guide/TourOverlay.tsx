@@ -269,8 +269,9 @@ export function TourOverlay({ guide, step, onNext, onBack, onStop }: TourOverlay
   }, [shown, element, current?.advanceOn]);
 
   // Keyboard, in the capture phase so it runs before a dialog that holds the
-  // target.
-  React.useEffect(() => {
+  // target. A layout effect, so that the listener is removed in the same step as
+  // the overlay: a key pressed right after a dialog opens is for the dialog.
+  React.useLayoutEffect(() => {
     if (covered) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
