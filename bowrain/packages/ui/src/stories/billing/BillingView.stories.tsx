@@ -103,7 +103,7 @@ export const AfterTheTrial: Story = {
   args: {
     overview: readOnly("trial_ended"),
     account: account(undefined, 3),
-    seats: editorSeats(3, { limit: 1 }),
+    seats: editorSeats(3),
     invoices: [],
   },
 };

@@ -14,6 +14,7 @@ import {
 import { t } from "@neokapi/i18n-react/runtime";
 import { useApi } from "../context/ApiContext";
 import { memberLabel, useWorkspaceMembers } from "../hooks/useMembersApi";
+import { useWorkspacePermissions } from "../hooks/useWorkspacePermissions";
 import type { Membership, Workspace } from "../types/api";
 import { ErrorNotice } from "../errors";
 import { RoleItem } from "./billing/SeatChoice";
@@ -55,8 +56,14 @@ export function WorkspaceMembers({
   const manages = isOwner || workspace.role === "admin";
 
   const seats = useSeatPrice(manages ? workspace.slug : "");
-  // With one editor, a new owner takes the place of the reader.
-  const handsOver = isOwner && seats?.seats.limit === 1;
+  const { data: may } = useWorkspacePermissions();
+  // A read-only workspace accepts no change of a role. Its owner can hand it over.
+  const readOnly = !!may?.read_only;
+  const handsOver = isOwner && readOnly;
+  const rolesFor = (m: Membership) =>
+    (Object.keys(labels) as Role[]).filter(
+      (role) => role === m.role || (role === "owner" ? isOwner : !readOnly),
+    );
   const costOf = (role: Role, userId: string) => {
     if (role === "owner" && handsOver) return t("Hands over the workspace");
     return seats?.seats.roles.includes(role) ? seatCost(seats, userId) : undefined;
@@ -134,40 +141,38 @@ export function WorkspaceMembers({
                       {memberLabel(m)}
                     </span>
                   </span>
-                  {canChange(m) ? (
-                    <>
-                      <Select value={m.role} onValueChange={(role) => choose(m, role as Role)}>
-                        <SelectTrigger
-                          size="sm"
-                          className="w-28"
-                          aria-label={t("Role of {name}", { name: memberLabel(m) })}
-                        >
-                          <SelectValue>{labels[m.role]}</SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(Object.keys(labels) as Role[])
-                            .filter((role) => isOwner || role !== "owner")
-                            .map((role) => (
-                              <RoleItem
-                                key={role}
-                                value={role}
-                                label={labels[role]}
-                                cost={costOf(role, m.user_id)}
-                              />
-                            ))}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        variant="ghost"
+                  {canChange(m) && rolesFor(m).length > 1 ? (
+                    <Select value={m.role} onValueChange={(role) => choose(m, role as Role)}>
+                      <SelectTrigger
                         size="sm"
-                        onClick={() => setRemoving(m)}
-                        aria-label={t("Remove {name}", { name: memberLabel(m) })}
+                        className="w-28"
+                        aria-label={t("Role of {name}", { name: memberLabel(m) })}
                       >
-                        {t("Remove")}
-                      </Button>
-                    </>
+                        <SelectValue>{labels[m.role]}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {rolesFor(m).map((role) => (
+                          <RoleItem
+                            key={role}
+                            value={role}
+                            label={labels[role]}
+                            cost={costOf(role, m.user_id)}
+                          />
+                        ))}
+                      </SelectContent>
+                    </Select>
                   ) : (
                     <Badge variant="secondary">{labels[m.role] ?? m.role}</Badge>
+                  )}
+                  {canChange(m) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setRemoving(m)}
+                      aria-label={t("Remove {name}", { name: memberLabel(m) })}
+                    >
+                      {t("Remove")}
+                    </Button>
                   )}
                 </li>
               ))}

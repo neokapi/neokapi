@@ -66,7 +66,7 @@ func TestOpenPayment_GivesEveryTrialItsDays(t *testing.T) {
 	record(t, store, "soon", Subscription{Plan: PlanTeam, Status: "trialing", TrialEndsAt: &soon})
 	record(t, store, "later", Subscription{Plan: PlanTeam, Status: "trialing", TrialEndsAt: &later})
 	record(t, store, "undated", Subscription{Plan: PlanTeam, Status: "trialing"})
-	record(t, store, "free", Subscription{Plan: PlanFree, Status: "active"})
+	record(t, store, "free", Subscription{Plan: PlanNone, Status: "active"})
 	seedWorkspace(t, store, "bare", "free")
 	record(t, store, "given", Subscription{Plan: PlanEnterprise, Status: "active"})
 	record(t, store, "paid", Subscription{Plan: PlanTeam, Status: "active", SeatCount: 4, StripeSubscriptionID: "sub_1"})
@@ -144,8 +144,8 @@ func TestClosePayment(t *testing.T) {
 	require.NoError(t, err)
 	record(t, store, "over", Subscription{Plan: PlanTeam, Status: "trialing", TrialEndsAt: &over})
 	record(t, store, "long", Subscription{Plan: PlanTeam, Status: "trialing", TrialEndsAt: &long})
-	record(t, store, "ended", Subscription{Plan: PlanFree, Status: "canceled"})
-	record(t, store, "unpaid", Subscription{Plan: PlanFree, Status: "unpaid", StripeSubscriptionID: "sub_1"})
+	record(t, store, "ended", Subscription{Plan: PlanNone, Status: "canceled"})
+	record(t, store, "unpaid", Subscription{Plan: PlanNone, Status: "unpaid", StripeSubscriptionID: "sub_1"})
 	record(t, store, "paid", Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_2"})
 	seedWorkspace(t, store, "further", "free")
 	_, err = store.ExpireTrials(ctx, time.Now(), 100)
@@ -179,7 +179,7 @@ func TestOpenTrials(t *testing.T) {
 	store := newClosedStore(t)
 	ctx := t.Context()
 	date := days(9)
-	record(t, store, "spent", Subscription{Plan: PlanFree, Status: "active"})
+	record(t, store, "spent", Subscription{Plan: PlanNone, Status: "active"})
 	_, err := store.GrantTrialCredits(ctx, "spent", 200_000)
 	require.NoError(t, err)
 	require.NoError(t, store.DeductCredits(ctx, "spent", 210_000, "ai_translation", "job:0"))
@@ -238,10 +238,10 @@ func TestWriteGate(t *testing.T) {
 	record(t, store, "trial", Subscription{Plan: PlanTeam, Status: "trialing", TrialEndsAt: &date})
 	record(t, store, "trying again", Subscription{Plan: PlanTeam, Status: "past_due", StripeSubscriptionID: "sub_1"})
 	record(t, store, "given", Subscription{Plan: PlanEnterprise, Status: "active"})
-	record(t, store, "trial over", Subscription{Plan: PlanFree, Status: "active", TrialEndsAt: &date})
-	record(t, store, "ended", Subscription{Plan: PlanFree, Status: "canceled"})
-	record(t, store, "unpaid", Subscription{Plan: PlanFree, Status: "unpaid", StripeSubscriptionID: "sub_2"})
-	record(t, store, "customer only", Subscription{Plan: PlanFree, Status: "active", StripeCustomerID: "cus_1"})
+	record(t, store, "trial over", Subscription{Plan: PlanNone, Status: "active", TrialEndsAt: &date})
+	record(t, store, "ended", Subscription{Plan: PlanNone, Status: "canceled"})
+	record(t, store, "unpaid", Subscription{Plan: PlanNone, Status: "unpaid", StripeSubscriptionID: "sub_2"})
+	record(t, store, "customer only", Subscription{Plan: PlanNone, Status: "active", StripeCustomerID: "cus_1"})
 	seedWorkspace(t, store, "further", "free")
 
 	for id, want := range map[string]ReadOnlyReason{
@@ -264,7 +264,7 @@ func TestWriteGate(t *testing.T) {
 		require.NoError(t, err, id)
 		assert.Nil(t, got, "payment is closed: %s", id)
 	}
-	assert.Nil(t, (*WriteGate)(nil).CheckPlan(ctx, "further", PlanFree), "a server without billing")
+	assert.Nil(t, (*WriteGate)(nil).CheckPlan(ctx, "further", PlanNone), "a server without billing")
 
 	open = true
 	_, err := store.db.ExecContext(ctx, `ALTER TABLE workspaces RENAME TO hidden`)

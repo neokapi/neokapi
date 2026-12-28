@@ -71,10 +71,10 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return body.Error
 }
 
-// A workspace on Free changes its owner in one step. It has one editor before the
-// change and one after it.
-func TestHandOver_OnFree(t *testing.T) {
-	f := onFree(t)
+// A workspace changes its owner in one step. It has one editor before the change and
+// one after it, so one seat is enough.
+func TestHandOver_WithOneSeat(t *testing.T) {
+	f := onTeam(t, 1)
 	ada, sam := f.ownerID(), f.person("Sam", platauth.RoleViewer)
 	require.Equal(t, f.role("project-admin"), f.projectRole(ada), "who creates a project is an admin of it")
 	require.Equal(t, []string{"PM Admin"}, f.editorNames())
@@ -112,23 +112,27 @@ func TestHandOver_OnFree(t *testing.T) {
 	assert.Equal(t, map[string]platauth.Role{ada: platauth.RoleOwner, sam: platauth.RoleMember}, f.roles())
 }
 
-// After a trial, the rights of the other editors are stored. A hand-over adds
-// nobody to them, and leaves the other people as they are.
-func TestHandOver_AfterATrial(t *testing.T) {
-	f := onFree(t)
-	setPlan(t, f.srv, f.ws, billing.PlanTeam)
+// A hand-over leaves the other editors as they are. It needs no free seat, also in a
+// workspace with more editors than seats.
+func TestHandOver_WithOtherEditors(t *testing.T) {
+	f := onTeam(t, 3)
 	ada, admin := f.ownerID(), f.person("Admin", platauth.RoleAdmin)
 	lead := f.person("Lead", platauth.RoleMember)
+	sam := f.person("Sam", platauth.RoleMember)
 	require.Equal(t, http.StatusCreated, f.join(lead, "project-admin").Code)
-	setPlan(t, f.srv, f.ws, billing.PlanFree)
 	require.Len(t, f.editorNames(), 3)
+	f.sub.SeatCount = 1
+
+	require.Equal(t, http.StatusOK, f.handOver(f.owner, sam).Code)
+
+	assert.ElementsMatch(t, []string{"Admin", "Lead", "Sam"}, f.editorNames())
+	require.Equal(t, http.StatusOK, f.handOver(f.signIn(sam), ada).Code)
 
 	require.Equal(t, http.StatusOK, f.handOver(f.owner, admin).Code)
 
 	assert.ElementsMatch(t, []string{"Admin", "Lead"}, f.editorNames())
-	assert.Equal(t, map[string]platauth.Role{ada: platauth.RoleMember, admin: platauth.RoleOwner, lead: platauth.RoleMember}, f.roles())
+	assert.Equal(t, map[string]platauth.Role{ada: platauth.RoleMember, admin: platauth.RoleOwner, lead: platauth.RoleMember, sam: platauth.RoleMember}, f.roles())
 	assert.Equal(t, f.role("project-admin"), f.projectRole(lead))
-	assert.Equal(t, http.StatusForbidden, f.addTerm(lead, "lead").Code)
 	assert.Less(t, f.addTerm(admin, "admin").Code, http.StatusBadRequest)
 }
 
@@ -139,11 +143,6 @@ func TestHandOver_IsRejected(t *testing.T) {
 		_, plaintext, err := f.srv.Services.Auth.CreateAPIToken(t.Context(), spec)
 		require.NoError(t, err)
 		return plaintext
-	}
-	subscription := func(f *seatsFixture, plan billing.Plan, sub billing.Subscription) {
-		setPlan(t, f.srv, f.ws, plan)
-		sub.WorkspaceID, sub.Plan = f.ws, plan
-		f.srv.BillingStore = &mockBillingStore{sub: &sub}
 	}
 	for name, tc := range map[string]struct {
 		// ask changes the workspace, and sends the request for the member sam.
@@ -157,7 +156,7 @@ func TestHandOver_IsRejected(t *testing.T) {
 		"a member gives the workspace to another": {func(f *seatsFixture, sam string) *httptest.ResponseRecorder {
 			return f.handOver(f.signIn(f.person("Kim", platauth.RoleMember)), sam)
 		}, http.StatusForbidden, codeOwnerOnly},
-		"an admin from the trial": {func(f *seatsFixture, sam string) *httptest.ResponseRecorder {
+		"an admin": {func(f *seatsFixture, sam string) *httptest.ResponseRecorder {
 			return f.handOver(f.signIn(f.person("Kim", platauth.RoleAdmin)), sam)
 		}, http.StatusForbidden, codeOwnerOnly},
 		"somebody outside the workspace": {func(f *seatsFixture, sam string) *httptest.ResponseRecorder {
@@ -187,30 +186,18 @@ func TestHandOver_IsRejected(t *testing.T) {
 		"to the owner": {func(f *seatsFixture, _ string) *httptest.ResponseRecorder {
 			return f.handOver(f.owner, f.ownerID())
 		}, http.StatusConflict, codeAlreadyOwner},
-		"to a second owner from the trial": {func(f *seatsFixture, _ string) *httptest.ResponseRecorder {
+		"to a second owner": {func(f *seatsFixture, _ string) *httptest.ResponseRecorder {
 			return f.handOver(f.owner, f.person("Kim", platauth.RoleOwner))
 		}, http.StatusConflict, codeAlreadyOwner},
-		"in the trial": {func(f *seatsFixture, sam string) *httptest.ResponseRecorder {
-			subscription(f, billing.PlanTeam, billing.Subscription{Status: "trialing", SeatCount: 1})
-			return f.handOver(f.owner, sam)
-		}, http.StatusConflict, codeHandOverOnFree},
-		"on Team": {func(f *seatsFixture, sam string) *httptest.ResponseRecorder {
-			subscription(f, billing.PlanTeam, billing.Subscription{Status: "active", StripeSubscriptionID: "sub_1", SeatCount: 1})
-			return f.handOver(f.owner, sam)
-		}, http.StatusConflict, codeHandOverOnFree},
-		"on Enterprise": {func(f *seatsFixture, sam string) *httptest.ResponseRecorder {
-			subscription(f, billing.PlanEnterprise, billing.Subscription{Status: "active"})
-			return f.handOver(f.owner, sam)
-		}, http.StatusConflict, codeHandOverOnFree},
-		"the owner would stay an editor in a team": {func(f *seatsFixture, sam string) *httptest.ResponseRecorder {
+		"the owner would stay an editor in a team, and there is no seat": {func(f *seatsFixture, sam string) *httptest.ResponseRecorder {
 			team := f.team(f.ownerID())
 			rec := f.ask(http.MethodPost, "/groups/"+team+"/bindings", map[string]any{"project_id": f.pid, "role_id": f.role("project-admin")})
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 			return f.handOver(f.owner, sam)
-		}, http.StatusConflict, codeFormerOwnerEdits},
+		}, http.StatusForbidden, codeEditorSeatsReached},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := onFree(t)
+			f := onTeam(t, 1)
 			sam := f.person("Sam", platauth.RoleMember)
 			snapshot, stop := collectEvents(t, f.srv)
 			defer stop()
@@ -237,10 +224,46 @@ func TestHandOver_IsRejected(t *testing.T) {
 	}
 }
 
+// A former owner who stays an editor in a team takes the second seat.
+func TestHandOver_TheFormerOwnerStaysAnEditor(t *testing.T) {
+	f := onTeam(t, 2)
+	ada, sam := f.ownerID(), f.person("Sam", platauth.RoleMember)
+	team := f.team(ada)
+	rec := f.ask(http.MethodPost, "/groups/"+team+"/bindings", map[string]any{"project_id": f.pid, "role_id": f.role("project-admin")})
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	rec = f.handOver(f.owner, sam)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.ElementsMatch(t, []string{"PM Admin", "Sam"}, f.editorNames())
+	assert.Equal(t, map[string]platauth.Role{ada: platauth.RoleMember, sam: platauth.RoleOwner}, f.roles())
+}
+
+// A workspace that pays for no seat is handed over too.
+func TestHandOver_WithoutPaidSeats(t *testing.T) {
+	f := withoutPlan(t)
+	ada, sam := f.ownerID(), f.person("Sam", platauth.RoleMember)
+	for _, sub := range []billing.Subscription{
+		{Plan: billing.PlanTeam, Status: "trialing", SeatCount: 1},
+		{Plan: billing.PlanEnterprise, Status: "active", SeatCount: 1},
+		{Plan: billing.PlanNone, Status: "canceled", SeatCount: 1},
+	} {
+		setPlan(t, f.srv, f.ws, sub.Plan)
+		sub.WorkspaceID = f.ws
+		f.srv.BillingStore = &mockBillingStore{sub: &sub}
+
+		rec := f.handOver(f.owner, sam)
+
+		require.Equal(t, http.StatusOK, rec.Code, "%s: %s", sub.Plan, rec.Body)
+		assert.Equal(t, map[string]platauth.Role{ada: platauth.RoleMember, sam: platauth.RoleOwner}, f.roles(), sub.Plan)
+		require.Equal(t, http.StatusOK, f.handOver(f.signIn(sam), ada).Code)
+	}
+}
+
 // When the role of the former owner cannot be written, the other member does not
 // become an owner either.
 func TestHandOver_BothChangesOrNone(t *testing.T) {
-	f := onFree(t)
+	f := onTeam(t, 1)
 	sam := f.person("Sam", platauth.RoleMember)
 	before := f.roles()
 	db := outboxDB(t, f.srv)
@@ -269,7 +292,7 @@ func TestHandOver_BothChangesOrNone(t *testing.T) {
 // Of hand-overs at the same time, one is made. The workspace has one owner and
 // one editor after it.
 func TestHandOver_AtTheSameTime(t *testing.T) {
-	f := onFree(t)
+	f := onTeam(t, 1)
 	people := make([]string, 6)
 	for i := range people {
 		people[i] = f.person(string(rune('a'+i)), platauth.RoleMember)
@@ -299,7 +322,7 @@ func TestHandOver_AtTheSameTime(t *testing.T) {
 // A member who leaves while they become the owner either stays as the owner, or
 // is gone and the workspace keeps the one it had.
 func TestHandOver_WhileTheMemberLeaves(t *testing.T) {
-	f := onFree(t)
+	f := onTeam(t, 1)
 	ada := f.ownerID()
 	for round := range 8 {
 		sam := f.person(fmt.Sprintf("sam-%d", round), platauth.RoleMember)

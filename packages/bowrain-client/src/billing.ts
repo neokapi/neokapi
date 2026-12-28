@@ -7,7 +7,7 @@
 /** A plan with a price that the owner subscribes to in the app. */
 export type PaidPlan = "team";
 
-/** A plan of a workspace. */
+/** A plan of a workspace. `free` is the value of a workspace without a plan. */
 export type PlanId = "free" | PaidPlan | "enterprise";
 
 /** The payment at the end of the paid period. */
@@ -72,11 +72,9 @@ export interface BillingAccount {
   editors: number;
 }
 
-/** The people who take an editor's seat, and how many the workspace may have. */
+/** The people who take an editor's seat, and the seats that the workspace pays for. */
 export interface EditorSeats {
   editors: WorkspaceEditor[];
-  /** The number of editors that the plan has. Absent for a plan without a limit. */
-  limit?: number;
   /** The seats the workspace pays for. Absent for one that pays for none, such as in a trial. */
   paidSeats?: number;
   /**
@@ -106,7 +104,6 @@ export interface ServerEditorSeats {
     role?: string;
     projects?: { project_id: string; project_name: string; role: string; team?: string }[];
   }[];
-  limit: number;
   paid_seats?: number | null;
   planned_seats?: number | null;
   trial?: boolean;
@@ -126,7 +123,6 @@ export function editorSeatsFromServer(body: ServerEditorSeats): EditorSeats {
         team: p.team || undefined,
       })),
     })),
-    limit: body.limit < 0 ? undefined : body.limit,
     paidSeats: body.paid_seats ?? undefined,
     plannedSeats: body.planned_seats ?? undefined,
     trial: body.trial ?? false,

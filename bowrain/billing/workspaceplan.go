@@ -10,17 +10,17 @@ import (
 )
 
 // ParseWorkspacePlan reads BOWRAIN_WORKSPACE_PLAN, the plan of every workspace on
-// a server that sells none. An empty value gives no plan: a workspace then has a
+// a server that sells none. An empty value sets no plan: a workspace then has a
 // trial or a subscription.
 //
-// Team is no value for it, because the seats of Team come from a payment. For the
-// same reason the setting cannot be used together with Stripe.
+// Enterprise is the only plan for it, because the seats of Team come from a payment.
+// For the same reason the setting cannot be used together with Stripe.
 func ParseWorkspacePlan(value string, sells bool) (Plan, error) {
 	switch plan := Plan(value); {
 	case plan == "":
 		return "", nil
-	case plan != PlanFree && plan != PlanEnterprise:
-		return "", refusal.Newf("BOWRAIN_WORKSPACE_PLAN is %q, and it can be %s or %s", value, PlanEnterprise, PlanFree)
+	case plan != PlanEnterprise:
+		return "", refusal.Newf("BOWRAIN_WORKSPACE_PLAN is %q, and it can only be %s. Without it, a workspace is in a trial, which has no end while the server takes no payment", value, PlanEnterprise)
 	case sells:
 		return "", refusal.New("BOWRAIN_WORKSPACE_PLAN is for a server without Stripe. Remove it, or remove STRIPE_SECRET_KEY")
 	default:

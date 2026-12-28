@@ -255,7 +255,7 @@ func TestQuotaGuard_NextCredits(t *testing.T) {
 		plan   Plan
 		status string
 		has    bool
-	}{{PlanFree, "active", false}, {PlanTeam, "active", true}, {PlanTeam, "trialing", false}} {
+	}{{PlanNone, "active", false}, {PlanTeam, "active", true}, {PlanTeam, "trialing", false}} {
 		plan, has := tc.plan, tc.has
 		rec := httptest.NewRecorder()
 		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)

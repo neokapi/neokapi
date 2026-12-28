@@ -5,12 +5,38 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// A workspace that has spent the one-time credits is listed, in its trial and after
+// it. One with a plan is not, because it gets credits every month.
+func TestGetUpsellOpportunities_CreditExhaustion(t *testing.T) {
+	store := newTrialTestStore(t)
+	ctx := t.Context()
+	for id, spent := range map[string]int64{
+		"in-trial": FreeTrialGrantCredits, "over": FreeTrialGrantCredits, "on-team": FreeTrialGrantCredits, "has-credits": 1,
+	} {
+		startTrial(t, store, id)
+		require.NoError(t, store.DeductCredits(ctx, id, spent, "ai_translation", id+":0"))
+	}
+	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: "over", Plan: PlanNone, Status: "active"}))
+	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: "on-team", Plan: PlanTeam, Status: "active"}))
+
+	found, err := store.GetUpsellOpportunities(ctx)
+	require.NoError(t, err)
+	plans := map[string]Plan{}
+	for _, o := range found {
+		if o.Signal == "credit_exhaustion" {
+			plans[o.WorkspaceID] = o.CurrentPlan
+		}
+	}
+	assert.Equal(t, map[string]Plan{"in-trial": PlanTeam, "over": PlanNone}, plans)
+}
 
 func TestUpsellOpportunity_ScoreRange(t *testing.T) {
 	opp := UpsellOpportunity{
 		WorkspaceID:   "ws-1",
-		CurrentPlan:   PlanFree,
+		CurrentPlan:   PlanNone,
 		Signal:        "credit_exhaustion",
 		Score:         90,
 		SuggestedPlan: PlanTeam,
@@ -26,11 +52,11 @@ func TestUpsellOpportunity_AllSignalTypes(t *testing.T) {
 		suggestedPlan Plan
 		score         int
 	}{
-		"credit_exhaustion": {PlanFree, PlanTeam, 90},
+		"credit_exhaustion": {PlanNone, PlanTeam, 90},
 		"high_usage":        {PlanTeam, PlanEnterprise, 70},
 		"dormant_paid":      {PlanTeam, PlanTeam, 50},
-		"feature_gate_hits": {PlanFree, PlanTeam, 80},
-		"seat_pressure":     {PlanFree, PlanTeam, 75},
+		"feature_gate_hits": {PlanNone, PlanTeam, 80},
+		"seat_pressure":     {PlanNone, PlanTeam, 75},
 	}
 
 	for sig, tt := range signals {
@@ -56,7 +82,7 @@ func TestUpsellOpportunity_SuggestedPlanUpgrade(t *testing.T) {
 		currentPlan   Plan
 		suggestedPlan Plan
 	}{
-		{"free to team", PlanFree, PlanTeam},
+		{"no plan to team", PlanNone, PlanTeam},
 		{"team to enterprise", PlanTeam, PlanEnterprise},
 		{"dormant keeps same", PlanTeam, PlanTeam},
 	}

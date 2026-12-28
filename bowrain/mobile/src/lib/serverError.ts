@@ -10,8 +10,6 @@ import { t } from "@neokapi/i18n-react/runtime";
 
 import { entryOf } from "./labels";
 
-const onlyOwnerEdits = () =>
-  t("Only the owner can change the voice and the terms in this workspace.");
 const noMoreEditors = () =>
   t("No more people can change the voice and the terms in this workspace.");
 
@@ -21,13 +19,8 @@ const OWN: Record<string, () => string> = {
     t("This workspace is read-only. You can read everything, but you can't change it."),
   credits_exhausted: () => t("This workspace has no AI credits left."),
   upgrade_required: () => t("This workspace does not include this feature."),
-  project_limit_reached: () => t("This workspace can't have more projects."),
-  only_owner_edits: onlyOwnerEdits,
-  editor_limit_reached: onlyOwnerEdits,
   editor_seats_reached: noMoreEditors,
   editor_seats_planned: noMoreEditors,
-  former_owner_edits: () =>
-    t("Your role was not changed, because you could still change the voice or the terms."),
 };
 
 /** The app's own sentence for an error, where the server's one leads to a purchase. */

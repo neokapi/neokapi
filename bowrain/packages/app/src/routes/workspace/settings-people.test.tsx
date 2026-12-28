@@ -44,9 +44,14 @@ describe("the people of a workspace", () => {
       ],
       billingGetEditors: async () => ({
         editors: [{ userId: "u1", name: "Ada", role: "owner", projects: [] }],
-        limit: 1,
         trial: false,
         roles: ["owner", "admin"],
+      }),
+      getWorkspacePermissions: async () => ({
+        permissions: [],
+        languages: [],
+        suggests_voices: false,
+        read_only: { reason: "trial_ended", message: "" },
       }),
       billingGetPlans: () => Promise.reject(new Error("no plans")),
       handOverWorkspace: async (_, owner) => ({ owner, former_owner_role: "member" }),

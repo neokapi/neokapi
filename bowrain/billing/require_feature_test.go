@@ -19,7 +19,7 @@ func TestRequireFeature(t *testing.T) {
 		refused bool
 	}{
 		{"", false},
-		{string(PlanFree), true},
+		{string(PlanNone), true},
 		{string(PlanTeam), false},
 	}
 	for _, tc := range cases {

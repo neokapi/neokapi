@@ -178,7 +178,7 @@ func (s *Server) HandleAdminGetWorkspace(c *echo.Context) error {
 			if sub == nil {
 				plan := ws.Plan
 				if plan == "" {
-					plan = string(billing.PlanFree)
+					plan = string(billing.PlanNone)
 				}
 				result["plan"] = plan
 				if !ws.CreatedAt.IsZero() {
@@ -369,7 +369,7 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 			slog.Info("admin: failed to sync plan for workspace", "id", wsID, "error", err)
 		}
 	}
-	if plan == billing.PlanFree && !s.paymentOpen() {
+	if plan == billing.PlanNone && !s.paymentOpen() {
 		// Nobody could subscribe, so the workspace is in a trial again.
 		if _, err := s.openTrial(ctx, wsID); err != nil {
 			return serverErr(c, err)

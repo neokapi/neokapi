@@ -322,7 +322,7 @@ func TestHandleAdminUpdatePlan_ValidPlan(t *testing.T) {
 	store := &mockBillingStore{
 		sub: &billing.Subscription{
 			WorkspaceID: "ws-1",
-			Plan:        billing.PlanFree,
+			Plan:        billing.PlanNone,
 			Status:      "active",
 		},
 	}

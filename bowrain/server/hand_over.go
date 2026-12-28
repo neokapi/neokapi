@@ -11,21 +11,18 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
-	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 )
 
-// A workspace changes its owner in two steps: an owner makes another member an
-// owner, and then changes their own role. On a plan with one editor, the first
-// step would make a second one, so the server rejects it. There, both changes are
-// one step: the member becomes the owner, and the former owner gets a role that
-// changes neither the voice nor the terms.
+// A workspace can change its owner in two steps: an owner makes another member an
+// owner, and then changes their own role. A hand-over is both changes in one step:
+// the member becomes the owner, and the former owner gets a role that changes
+// neither the voice nor the terms. So it needs no further seat, and a read-only
+// workspace accepts it, where a role cannot be changed (writesInReadOnly).
 
 const (
-	codeHandOverOnFree   = "hand_over_on_free"
-	codeAlreadyOwner     = "already_owner"
-	codeFormerOwnerEdits = "former_owner_edits"
+	codeAlreadyOwner = "already_owner"
 
 	handOverOwnerOnlyMessage = "only the owner can hand over the workspace, signed in or with an API token of full access"
 )
@@ -43,8 +40,7 @@ type HandOverResponse struct {
 	FormerOwnerRole platauth.Role `json:"former_owner_role"`
 }
 
-// HandleHandOver makes a member the owner in place of the caller, on a plan whose
-// owner is the only editor.
+// HandleHandOver makes a member the owner in place of the caller.
 // POST /api/v1/:ws/members/:uid/hand-over
 func (s *Server) HandleHandOver(c *echo.Context) error {
 	if s.AuthStore == nil {
@@ -72,10 +68,7 @@ func (s *Server) HandleHandOver(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, fmt.Errorf("read the workspace's plan: %w", err))
 	}
-	if !billing.OnlyOwnerEdits(billing.Plan(workspace.Plan)) {
-		return apiErr(c, http.StatusConflict, codeHandOverOnFree)
-	}
-	change, err := s.planHandOver(ctx, wsID, from, to)
+	change, err := s.planHandOver(ctx, wsID, workspace.Plan, from, to)
 	if err != nil {
 		return handOverRefused(c, wsID, err)
 	}
@@ -100,13 +93,10 @@ func (s *Server) HandleHandOver(c *echo.Context) error {
 	return c.JSON(http.StatusOK, HandOverResponse{Owner: to, FormerOwnerRole: change.Role})
 }
 
-// errFormerOwnerEdits rejects a hand-over after which the former owner would still
-// be an editor.
-var errFormerOwnerEdits = errors.New("the former owner would still be an editor")
-
-// planHandOver returns the change that makes to the owner in place of from. The
-// workspace never has more editors after it than before.
-func (s *Server) planHandOver(ctx context.Context, wsID, from, to string) (auth.HandOver, error) {
+// planHandOver returns the change that makes to the owner in place of from. A former
+// owner who is still an editor, through a team or the role Member, needs a seat
+// beside the new one (checkSeats).
+func (s *Server) planHandOver(ctx context.Context, wsID, plan, from, to string) (auth.HandOver, error) {
 	change := auth.HandOver{From: from, To: to, Role: formerOwnerRole}
 	before, err := s.staffingOf(ctx, wsID)
 	if err != nil {
@@ -136,18 +126,7 @@ func (s *Server) planHandOver(ctx context.Context, wsID, from, to string) (auth.
 			change.ProjectRoles = append(change.ProjectRoles, g.RoleID)
 		}
 	}
-	had, err := before.editors(ctx)
-	if err != nil {
-		return change, err
-	}
-	has, err := after.editors(ctx)
-	if err != nil {
-		return change, err
-	}
-	if len(has) > len(had) {
-		return change, errFormerOwnerEdits
-	}
-	return change, nil
+	return change, s.checkSeats(ctx, wsID, plan, before, after)
 }
 
 // handOverRefused writes the response for a hand-over that was not made.
@@ -158,8 +137,8 @@ func handOverRefused(c *echo.Context, wsID string, err error) error {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: handOverOwnerOnlyMessage, Code: codeOwnerOnly})
 	case errors.Is(err, auth.ErrAlreadyOwner):
 		return apiErr(c, http.StatusConflict, codeAlreadyOwner)
-	case errors.Is(err, errFormerOwnerEdits):
-		return apiErr(c, http.StatusConflict, codeFormerOwnerEdits)
+	case noFreeSeat(err):
+		return seatsRefused(c, wsID, err)
 	case noSuch(err):
 		return notFoundOr(c, err, "membership")
 	default:

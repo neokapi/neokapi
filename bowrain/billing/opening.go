@@ -111,7 +111,7 @@ func (s *PgBillingStore) TrialsToOpen(ctx context.Context) (int64, error) {
 	err := s.db.QueryRowContext(ctx,
 		`SELECT count(*) FROM workspaces w LEFT JOIN subscriptions s ON s.workspace_id = w.id
 		  WHERE COALESCE(s.stripe_subscription_id, '') = ''
-		    AND (s.status = 'trialing' OR (w.plan = $1 AND COALESCE(s.plan, $1) = $1))`, string(PlanFree)).Scan(&n)
+		    AND (s.status = 'trialing' OR (w.plan = $1 AND COALESCE(s.plan, $1) = $1))`, string(PlanNone)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count the trials: %w", err)
 	}
@@ -169,7 +169,7 @@ func openTrials(ctx context.Context, e platformconfig.Execer, trial Trial, works
 			 WHERE s.workspace_id = w.id AND w.plan = $5 AND s.plan <> $5 AND ($6 = '' OR w.id = $6)
 		 )
 		 UPDATE workspaces w SET plan = $1 FROM opened WHERE w.id = opened.workspace_id`,
-		string(trial.Plan), time.Time{}, trial.ends(now), now.UTC(), string(PlanFree), workspaceID)
+		string(trial.Plan), time.Time{}, trial.ends(now), now.UTC(), string(PlanNone), workspaceID)
 	if err != nil {
 		return 0, fmt.Errorf("start the trials of the workspaces without a plan: %w", err)
 	}

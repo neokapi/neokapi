@@ -113,7 +113,7 @@ func (b *switchPlan) WorkspacePlan(context.Context, string) (billing.Plan, error
 	if b.subscribed.Load() {
 		return billing.PlanTeam, nil
 	}
-	return billing.PlanFree, nil
+	return billing.PlanNone, nil
 }
 
 // Content that arrived before the end of a trial is held in a read-only workspace,

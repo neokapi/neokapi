@@ -52,7 +52,7 @@ func TestMigration_ProIsTeam(t *testing.T) {
 		"trialing": {PlanTeam, "team", "trialing"},
 		"active":   {PlanTeam, "team", "active"},
 		"given":    {PlanTeam, "team", "active"},
-		"free":     {PlanFree, "free", "active"},
+		"free":     {PlanNone, "free", "active"},
 		"large":    {PlanEnterprise, "enterprise", "active"},
 	}
 	for ws, w := range want {
@@ -90,7 +90,7 @@ func TestPlatformMetrics_Revenue(t *testing.T) {
 		{WorkspaceID: "one", Plan: PlanTeam, Status: "active", SeatCount: 1, StripeSubscriptionID: "sub_2"},
 		{WorkspaceID: "trial", Plan: PlanTeam, Status: "trialing", SeatCount: 1},
 		{WorkspaceID: "given", Plan: PlanTeam, Status: "active", SeatCount: 3},
-		{WorkspaceID: "free", Plan: PlanFree, Status: "active", SeatCount: 1},
+		{WorkspaceID: "free", Plan: PlanNone, Status: "active", SeatCount: 1},
 		{WorkspaceID: "large", Plan: PlanEnterprise, Status: "active", SeatCount: 1},
 	} {
 		require.NoError(t, store.UpsertSubscription(t.Context(), sub))

@@ -94,7 +94,7 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 		ID:          sub.ID,
 		WorkspaceID: sub.Metadata["workspace_id"],
 		Status:      sub.Status,
-		Plan:        PlanFree,
+		Plan:        PlanNone,
 		Seats:       1,
 	}
 	if sub.Created > 0 {

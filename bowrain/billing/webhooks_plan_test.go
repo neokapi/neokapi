@@ -173,17 +173,11 @@ func TestDescribePlan(t *testing.T) {
 	assert.True(t, team.PerSeat)
 	assert.True(t, team.Purchasable)
 
-	assert.Equal(t, -1, team.MaxEditors, "an owner buys as many seats as they want")
 	assert.Equal(t, 1, team.MinSeats)
 
 	unsold := DescribePlan(PlanTeam, false, true)
 	assert.False(t, unsold.Purchasable, "an unconfigured price means not purchasable")
 	assert.True(t, unsold.Current)
-
-	free := DescribePlan(PlanFree, false, false)
-	assert.False(t, free.PerSeat)
-	assert.Equal(t, 1, free.MaxEditors)
-	assert.Equal(t, int64(0), free.MonthlyCredits, "Free has no recurring allowance — its credits are the one-time trial grant")
 
 	ent := DescribePlan(PlanEnterprise, false, false)
 	assert.Equal(t, int64(-1), ent.MonthlyCredits, "Enterprise credits are unlimited")

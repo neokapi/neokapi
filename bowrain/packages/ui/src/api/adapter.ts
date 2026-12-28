@@ -324,7 +324,7 @@ export interface ApiAdapter {
   addMember(workspaceSlug: string, userId: string, role: string): Promise<void>;
   updateMemberRole(workspaceSlug: string, userId: string, role: string): Promise<void>;
   removeMember(workspaceSlug: string, userId: string): Promise<void>;
-  /** Makes a member the owner in place of the reader, on a plan with one editor. */
+  /** Makes a member the owner in place of the reader, who becomes a member. */
   handOverWorkspace(workspaceSlug: string, userId: string): Promise<HandOverResponse>;
 
   // Invites

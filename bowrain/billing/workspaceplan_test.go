@@ -17,9 +17,8 @@ func TestParseWorkspacePlan(t *testing.T) {
 		{value: "", want: ""},
 		{value: "", sells: true, want: ""},
 		{value: "enterprise", want: PlanEnterprise},
-		{value: "free", want: PlanFree},
 		{value: "team", fails: `BOWRAIN_WORKSPACE_PLAN is "team"`},
-		{value: "pro", fails: "it can be enterprise or free"},
+		{value: "free", fails: "it can only be enterprise. Without it, a workspace is in a trial"},
 		{value: "enterprise", sells: true, fails: "a server without Stripe"},
 	} {
 		got, err := ParseWorkspacePlan(tc.value, tc.sells)
@@ -40,7 +39,7 @@ func TestMoveWorkspacesToPlan(t *testing.T) {
 	for id, plan := range map[string]string{"bare": "free", "free": "free", "trial": "free", "paid": "team"} {
 		seedWorkspace(t, store, id, plan)
 	}
-	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: "free", Plan: PlanFree, Status: "active", SeatCount: 1}))
+	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: "free", Plan: PlanNone, Status: "active", SeatCount: 1}))
 	startTrial(t, store, "trial")
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
 		WorkspaceID: "paid", Plan: PlanTeam, Status: "active", SeatCount: 2, StripeCustomerID: "cus_1", StripeSubscriptionID: "sub_1",

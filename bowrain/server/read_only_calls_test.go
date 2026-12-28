@@ -118,7 +118,7 @@ func TestReadOnly_FollowsPaymentAndThePlan(t *testing.T) {
 	for status, reason := range map[string]string{"canceled": "subscription_ended", "unpaid": "payment_failed"} {
 		sub, err := w.BillingStore.GetSubscription(t.Context(), w.id)
 		require.NoError(t, err)
-		sub.Plan, sub.Status = billing.PlanFree, status
+		sub.Plan, sub.Status = billing.PlanNone, status
 		require.NoError(t, w.BillingStore.UpsertSubscription(t.Context(), sub))
 		require.NoError(t, w.planSyncer().SyncWorkspacePlan(t.Context(), w.id, "free", ""))
 		assertOpen(false, reason)
