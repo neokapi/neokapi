@@ -84,7 +84,7 @@ type ExtractionJobStore interface {
 //
 // Baseline is version 4, above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 9.
+// repaired. Retired numbers are never reused; the next migration is version 10.
 var ExtractionMigrations = []storage.Migration{
 	{
 		Version:     4,
@@ -214,6 +214,11 @@ var ExtractionMigrations = []storage.Migration{
 				ON extraction_scanned_blocks(project_id, settings, right(block_key, 64));
 		`,
 	},
+	{
+		Version:     9,
+		Description: "what a held extraction waits for",
+		SQL:         `ALTER TABLE extraction_jobs ADD COLUMN IF NOT EXISTS waits_for TEXT NOT NULL DEFAULT '';`,
+	},
 }
 
 // supersededExtraction is the error a job is closed with when a queued job of
@@ -230,9 +235,13 @@ type extractionJobStore struct {
 // keeps the extractions a workspace's AI usage limit refused, so the work is
 // done once the limit allows it.
 type HeldExtractionStore interface {
-	// HoldExtractionJob records job as held, unless its project already holds
-	// one for the same item and locale. It reports whether it recorded one.
+	// HoldExtractionJob records job as held, with what it waits for. A project
+	// holds one for an item and locale, which then takes the new WaitsFor. It
+	// reports whether it recorded a further one.
 	HoldExtractionJob(ctx context.Context, job *ExtractionJob) (held bool, err error)
+	// FilesWaitingForCredits returns how many files of each project wait for
+	// AI credits. A project without one is not in the map.
+	FilesWaitingForCredits(ctx context.Context, projectIDs []string) (map[string]int, error)
 	// ReleaseHeldExtractionJobs turns every held extraction of the project
 	// into a queued job of the given push and step, and returns them. The
 	// caller enqueues them.
@@ -246,19 +255,42 @@ func (s *extractionJobStore) HoldExtractionJob(ctx context.Context, job *Extract
 	job.CreatedAt, job.UpdatedAt = now, now
 	job.Status = ExtractionStatusHeld
 	job.PushID, job.StepID = "", ""
-	res, err := s.db.ExecContext(ctx,
-		takeLeftOut+`INSERT INTO extraction_jobs
+	var added bool
+	err := s.db.QueryRowContext(ctx,
+		takeLeftOut+`INSERT INTO extraction_jobs AS e
 			(id, workspace_slug, workspace_id, project_id, item_name, locale, push_id, step_id, model,
-			 status, created_at, updated_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,'','',$7,'held',$8,$8)
-		 ON CONFLICT (project_id, item_name, locale) WHERE status = 'held' DO NOTHING`,
+			 status, waits_for, created_at, updated_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,'','',$7,'held',$8,$9,$9)
+		 ON CONFLICT (project_id, item_name, locale) WHERE status = 'held'
+			DO UPDATE SET waits_for = EXCLUDED.waits_for, updated_at = EXCLUDED.updated_at
+		 RETURNING e.id = $1`,
 		job.ID, job.WorkspaceSlug, job.WorkspaceID, job.ProjectID, job.ItemName, job.Locale,
-		job.Model, now)
+		job.Model, job.WaitsFor, now).Scan(&added)
 	if err != nil {
 		return false, fmt.Errorf("hold extraction job: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	return n > 0, nil
+	return added, nil
+}
+
+func (s *extractionJobStore) FilesWaitingForCredits(ctx context.Context, projectIDs []string) (map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT project_id, COUNT(*) FROM extraction_jobs
+		 WHERE status = 'held' AND waits_for = $1 AND project_id = ANY($2) GROUP BY project_id`,
+		WaitsForCredits, projectIDs)
+	if err != nil {
+		return nil, fmt.Errorf("count files that wait for credits: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var project string
+		var n int
+		if err := rows.Scan(&project, &n); err != nil {
+			return nil, fmt.Errorf("scan files that wait for credits: %w", err)
+		}
+		out[project] = n
+	}
+	return out, rows.Err()
 }
 
 // dropCoveredHeld deletes the held extractions, of the project or the
@@ -417,7 +449,7 @@ func (s *extractionJobStore) HeldExtractionWorkspaces(ctx context.Context) ([]st
 	return out, rows.Err()
 }
 
-func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceID string, limit int) ([]*ExtractionJob, error) {
+func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceID, waitsFor string, limit int) ([]*ExtractionJob, error) {
 	if err := s.dropCoveredHeld(ctx, "workspace_id", workspaceID); err != nil {
 		return nil, err
 	}
@@ -426,10 +458,11 @@ func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Co
 		`UPDATE extraction_jobs SET status = $1, updated_at = $5
 		 WHERE id IN (
 			SELECT id FROM extraction_jobs WHERE workspace_id = $2 AND status = $3
+			   AND waits_for = $6
 			ORDER BY created_at, id LIMIT $4)
 		   AND status = $3 AND NOT `+queuedSibling+`
 		 RETURNING id, project_id, item_name`,
-		string(ExtractionStatusQueued), workspaceID, string(ExtractionStatusHeld), limit, time.Now().UTC())
+		string(ExtractionStatusQueued), workspaceID, string(ExtractionStatusHeld), limit, time.Now().UTC(), waitsFor)
 	if err != nil {
 		return nil, fmt.Errorf("release held extraction jobs of workspace: %w", err)
 	}
