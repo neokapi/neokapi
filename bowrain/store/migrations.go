@@ -3697,18 +3697,22 @@ var Migrations = []storage.Migration{
 		Version:     127,
 		Description: "the stored estimate of each stream, and the transaction that last wrote each annotation",
 		SQL: `
-			-- What a run of the stream would do, as the server counted it when
-			-- somebody asked. counts and basis are JSON the server writes and
-			-- reads: basis is what the counts were read from, and the counts
-			-- are shown as current while it holds. counted_at is when the
-			-- count began, and took_ms how long it took.
+			-- What a run of the stream would do. counts and basis are JSON the
+			-- server writes and reads: basis is what the counts were counted
+			-- from beside the content, and content is the state of the content
+			-- at counted_at, when the count began. The started columns are
+			-- those of a count that has not ended. A second count of the
+			-- stream begins only after it, or when it has taken too long.
 			CREATE TABLE IF NOT EXISTS stream_estimates (
-				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-				stream     TEXT NOT NULL,
-				basis      JSONB NOT NULL,
-				counts     JSONB NOT NULL,
-				counted_at TIMESTAMPTZ NOT NULL,
-				took_ms    BIGINT NOT NULL,
+				project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream          TEXT NOT NULL,
+				counts          JSONB,
+				basis           JSONB,
+				content         JSONB,
+				counted_at      TIMESTAMPTZ,
+				started_at      TIMESTAMPTZ,
+				started_basis   JSONB,
+				started_content JSONB,
 				PRIMARY KEY (project_id, stream)
 			);
 

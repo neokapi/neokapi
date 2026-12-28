@@ -13,39 +13,76 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
-// GetStreamEstimate implements platstore.StreamEstimateStore.
-func (s *PostgresStore) GetStreamEstimate(ctx context.Context, projectID, stream string) (*platstore.StreamEstimate, error) {
-	out := platstore.StreamEstimate{ProjectID: projectID, Stream: storeutil.DefaultStream(stream)}
-	var took int64
+// StreamEstimate implements platstore.StreamEstimateStore.
+func (s *PostgresStore) StreamEstimate(ctx context.Context, projectID, stream string) (*platstore.StreamEstimate, error) {
+	var out platstore.StreamEstimate
+	var mark []byte
+	var counted, started sql.NullTime
 	err := s.db.QueryRowContext(ctx, `
-		SELECT basis, counts, counted_at, took_ms FROM stream_estimates WHERE project_id = $1 AND stream = $2`,
-		out.ProjectID, out.Stream).Scan(&out.Basis, &out.Counts, &out.CountedAt, &took)
+		SELECT counts, basis, content, counted_at, started_at FROM stream_estimates WHERE project_id = $1 AND stream = $2`,
+		projectID, storeutil.DefaultStream(stream)).Scan(&out.Counts, &out.Basis, &mark, &counted, &started)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil //nolint:nilnil // no estimate is not an error
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the estimate of %s: %w", projectID, err)
 	}
-	out.Took = time.Duration(took) * time.Millisecond
+	if started.Valid {
+		out.StartedAt = started.Time.UTC()
+	}
+	if !counted.Valid {
+		return &out, nil
+	}
+	out.CountedAt = counted.Time.UTC()
+	holds, err := s.streamContentHolds(ctx, projectID, stream, mark)
+	if err != nil {
+		return nil, err
+	}
+	out.Stale = !holds
 	return &out, nil
 }
 
-// PutStreamEstimate implements platstore.StreamEstimateStore.
-func (s *PostgresStore) PutStreamEstimate(ctx context.Context, est platstore.StreamEstimate) error {
-	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO stream_estimates AS e (project_id, stream, basis, counts, counted_at, took_ms)
-		VALUES ($1, $2, $3, $4, $5, $6)
+// StartStreamEstimate implements platstore.StreamEstimateStore. The row is the
+// lock: of two servers that start a count of the stream, one writes it.
+func (s *PostgresStore) StartStreamEstimate(ctx context.Context, projectID, stream string, basis []byte, limit time.Duration) (time.Time, error) {
+	mark, err := s.markStreamContent(ctx, projectID, stream)
+	if err != nil {
+		return time.Time{}, err
+	}
+	now := time.Now().UTC().Truncate(time.Microsecond) // as the column holds it
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO stream_estimates AS e (project_id, stream, started_at, started_basis, started_content)
+		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (project_id, stream) DO UPDATE
-		   SET basis = EXCLUDED.basis, counts = EXCLUDED.counts, counted_at = EXCLUDED.counted_at, took_ms = EXCLUDED.took_ms
-		 WHERE e.counted_at <= EXCLUDED.counted_at`,
-		est.ProjectID, storeutil.DefaultStream(est.Stream), est.Basis, est.Counts, est.CountedAt, est.Took.Milliseconds()); err != nil {
-		return fmt.Errorf("store the estimate of %s: %w", est.ProjectID, err)
+		   SET started_at = EXCLUDED.started_at, started_basis = EXCLUDED.started_basis, started_content = EXCLUDED.started_content
+		 WHERE e.started_at IS NULL OR e.started_at <= $6`,
+		projectID, storeutil.DefaultStream(stream), now, basis, mark, now.Add(-limit))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("start the estimate of %s: %w", projectID, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return time.Time{}, err
+	}
+	return now, nil
+}
+
+// FinishStreamEstimate implements platstore.StreamEstimateStore.
+func (s *PostgresStore) FinishStreamEstimate(ctx context.Context, projectID, stream string, started time.Time, counts []byte) error {
+	set := `counts = $4, basis = started_basis, content = started_content, counted_at = started_at, `
+	args := []any{projectID, storeutil.DefaultStream(stream), started, counts}
+	if counts == nil {
+		set, args = "", args[:3]
+	}
+	if _, err := s.db.ExecContext(ctx, `
+		UPDATE stream_estimates SET `+set+`started_at = NULL, started_basis = NULL, started_content = NULL
+		 WHERE project_id = $1 AND stream = $2 AND started_at = $3`, args...); err != nil {
+		return fmt.Errorf("store the estimate of %s: %w", projectID, err)
 	}
 	return nil
 }
 
-// streamContentMark is what MarkStreamContent encodes: the rows with a
-// written_xid, and a digest of the few rows without one.
+// streamContentMark is the state of what an estimate of a stream reads in the
+// store: the rows with a written_xid, and a digest of the few rows without one.
 type streamContentMark struct {
 	Rows     storage.RowsMark `json:"rows"`
 	Settings string           `json:"settings"`
@@ -85,25 +122,25 @@ func (s *PostgresStore) streamContentSettings(ctx context.Context, projectID, st
 	return digest, nil
 }
 
-// MarkStreamContent implements platstore.StreamEstimateStore.
-func (s *PostgresStore) MarkStreamContent(ctx context.Context, projectID, stream string) (string, error) {
+// markStreamContent takes the mark of what an estimate of the stream reads. A
+// reader takes it before it reads.
+func (s *PostgresStore) markStreamContent(ctx context.Context, projectID, stream string) ([]byte, error) {
 	var m streamContentMark
 	var err error
 	if m.Settings, err = s.streamContentSettings(ctx, projectID, stream); err != nil {
-		return "", err
+		return nil, err
 	}
 	if m.Rows, err = storage.MarkRows(ctx, s.db, streamContentRows, projectID, storeutil.DefaultStream(stream)); err != nil {
-		return "", fmt.Errorf("content of %s: %w", projectID, err)
+		return nil, fmt.Errorf("content of %s: %w", projectID, err)
 	}
-	b, err := json.Marshal(m)
-	return string(b), err
+	return json.Marshal(m)
 }
 
-// StreamContentHolds implements platstore.StreamEstimateStore. A mark it cannot
-// read is one of another release, and does not hold.
-func (s *PostgresStore) StreamContentHolds(ctx context.Context, projectID, stream, mark string) (bool, error) {
+// streamContentHolds reports whether all of it is as it was when mark was
+// taken. A mark it cannot read is one of another release, and does not hold.
+func (s *PostgresStore) streamContentHolds(ctx context.Context, projectID, stream string, mark []byte) (bool, error) {
 	var m streamContentMark
-	if json.Unmarshal([]byte(mark), &m) != nil {
+	if json.Unmarshal(mark, &m) != nil {
 		return false, nil
 	}
 	settings, err := s.streamContentSettings(ctx, projectID, stream)

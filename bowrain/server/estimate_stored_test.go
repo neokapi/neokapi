@@ -18,12 +18,14 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -32,7 +34,7 @@ import (
 	"github.com/neokapi/neokapi/terms"
 )
 
-// estimateHarness is a server that keeps its estimates, with one project of
+// estimateHarness is a server that stores its estimates, with one project of
 // six texts to be translated into French. No run, no worker and no reconciler
 // is at work beside the test.
 type estimateHarness struct {
@@ -51,11 +53,7 @@ func newEstimateHarness(t *testing.T) *estimateHarness {
 	h := &estimateHarness{outageHarness: &outageHarness{t: t, cs: cs, db: db, voice: vs, runs: bstore.NewConvergenceRunStore(db.DB)}, ws: "ws-estimate"}
 	h.auth, err = auth.NewAuthStoreFromDB(db)
 	require.NoError(t, err)
-	h.s = h.server(nil, nil)
-	t.Cleanup(func() { h.s.convergence.Close(context.Background()) })
-	h.s.AuthStore = h.auth
-	h.s.wsStores = newWorkspaceStores()
-	h.s.wsStores.pgDB = h.db
+	h.s = h.another()
 	h.p = h.projectIn("estimate", h.ws)
 	// The workspace is written in the voice house. The voice strict allows no
 	// text with the word Bravo.
@@ -64,6 +62,16 @@ func newEstimateHarness(t *testing.T) *estimateHarness {
 	}
 	h.writtenIn("house")
 	return h
+}
+
+// another returns a server on the stores of the harness.
+func (h *estimateHarness) another() *Server {
+	s := h.server(nil, nil)
+	h.t.Cleanup(func() { s.convergence.Close(context.Background()) })
+	s.AuthStore = h.auth
+	s.wsStores = newWorkspaceStores()
+	s.wsStores.pgDB = h.db
+	return s
 }
 
 var noBravo = coreprofile.StyleRules{ProhibitedPatterns: []coreprofile.Pattern{{Regex: "Bravo", Description: "Say something else", Fails: true}}}
@@ -86,15 +94,39 @@ func (h *estimateHarness) proj() *platstore.Project {
 
 func (h *estimateHarness) estimates() *streamEstimates { return h.s.convergence.estimates }
 
-// current returns the counts of a request that waits for the current ones.
-func (h *estimateHarness) current() countedEstimate {
+// stored returns the stored counts.
+func (h *estimateHarness) stored() countedEstimate {
 	h.t.Helper()
-	got, err := h.estimates().current(h.t.Context(), h.proj(), "")
+	got, err := h.estimates().stored(h.t.Context(), h.proj(), "")
 	require.NoError(h.t, err)
 	return got
 }
 
-// recount counts the stream as a server that keeps nothing.
+// begin starts a count and returns the counts that were stored before.
+func (h *estimateHarness) begin() countedEstimate {
+	h.t.Helper()
+	got, err := h.estimates().begin(h.t.Context(), h.proj(), "")
+	require.NoError(h.t, err)
+	return got
+}
+
+// count starts a count, waits for its end and returns the stored counts.
+func (h *estimateHarness) count() countedEstimate {
+	h.t.Helper()
+	h.begin()
+	h.estimates().going.Wait()
+	return h.stored()
+}
+
+// translate writes one more translation, so a run has one text less to draft.
+func (h *estimateHarness) translate(source string) {
+	h.t.Helper()
+	b := h.block("a.json", source)
+	b.SetTargetText("fr", "Une phrase")
+	h.write(b)
+}
+
+// recount counts the stream, whatever is stored.
 func (h *estimateHarness) recount() jobs.ConvergenceEstimate {
 	h.t.Helper()
 	est, err := h.s.convergence.countEstimate(h.t.Context(), h.proj(), "main")
@@ -161,8 +193,8 @@ func estimateMemory(id, en, fr string) memory.Entry {
 	}
 }
 
-// estimateChanges are the changes that put the kept counts of a stream out of
-// date. counts is true for one that changes the numbers of this project.
+// estimateChanges are the changes that make the stored counts of a stream stale.
+// counts is true for one that changes the numbers of this project.
 var estimateChanges = map[string]struct {
 	counts bool
 	change func(t *testing.T, h *estimateHarness)
@@ -178,11 +210,13 @@ var estimateChanges = map[string]struct {
 	"a push that removes a file": {true, func(t *testing.T, h *estimateHarness) {
 		require.NoError(t, h.cs.DeleteItem(t.Context(), h.p, "main", "b.json"))
 	}},
-	"a translation written in the app": {true, func(t *testing.T, h *estimateHarness) {
-		b := h.block("a.json", "Alpha sentence number 1")
-		b.SetTargetText("fr", "Une phrase")
-		h.write(b)
+	"a push that retires a file": {true, func(t *testing.T, h *estimateHarness) {
+		require.NoError(t, h.cs.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
+			_, err := tx.RetireItems(t.Context(), h.p, []string{"b.json"})
+			return err
+		}))
 	}},
+	"a translation written in the app": {true, func(_ *testing.T, h *estimateHarness) { h.translate("Alpha sentence number 1") }},
 	"an original edited in the app": {true, func(t *testing.T, h *estimateHarness) {
 		b := h.block("a.json", "Alpha sentence number 1")
 		b.SetSourceText("Alpha the the sentence number 1")
@@ -247,26 +281,32 @@ var estimateChanges = map[string]struct {
 	}},
 }
 
-// Every change of something the counts are made from is found by the next
-// request, though nobody announces it, and the counts are then the ones a new
-// count gives. The request after it takes the kept ones again.
-func TestStoredEstimate_CountsAgainAfterAChange(t *testing.T) {
+// Every change of something the counts are made from makes them stale, though
+// nobody announces it. They stay as they were counted, and a new count replaces
+// them.
+func TestStoredEstimate_AChangeMakesTheCountsStale(t *testing.T) {
 	for name, tc := range estimateChanges {
 		t.Run(name, func(t *testing.T) {
 			h := newEstimateHarness(t)
-			first := h.current()
+			first := h.count()
 			require.Equal(t, 6, first.Totals.ViaAI)
-			require.Equal(t, first, h.current(), "nothing changed: the kept counts answer")
+			require.True(t, first.isCurrent())
+			require.Equal(t, first, h.stored(), "nothing changed")
 
 			tc.change(t, h)
 
-			second := h.current()
-			assert.True(t, second.at.After(first.at), "the change was not found")
+			older := h.stored()
+			assert.True(t, older.stale, "the change was not found")
+			older.stale = false
+			assert.Equal(t, first, older)
+
+			second := h.count()
+			assert.True(t, second.isCurrent())
+			assert.True(t, second.at.After(first.at))
 			assert.Equal(t, h.recount(), second.ConvergenceEstimate)
 			if tc.counts {
 				assert.NotEqual(t, first.ConvergenceEstimate, second.ConvergenceEstimate)
 			}
-			assert.Equal(t, second, h.current())
 		})
 	}
 }
@@ -293,9 +333,10 @@ func TestStoredEstimate_StaysAfterAnythingElse(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newEstimateHarness(t)
 			h.govern("estimate")
-			first := h.current()
+			first := h.count()
 			change(t, h)
-			assert.Equal(t, first, h.current())
+			assert.True(t, first.isCurrent())
+			assert.Equal(t, first, h.stored())
 			assert.Equal(t, h.recount(), first.ConvergenceEstimate)
 		})
 	}
@@ -317,7 +358,7 @@ var estimateTables = map[string]string{
 
 var readTable = regexp.MustCompile(`(?i)\b(?:from|join)\s+(?:only\s+)?([a-z_][a-z_0-9]*)`)
 
-// A count that reads a table nothing in the basis covers would be kept past a
+// Counts from a table nothing in the basis covers would stay current past a
 // change of it. So a new read in the estimate needs an entry here, a part of
 // the basis that moves with it, and a change in estimateChanges.
 func TestStoredEstimate_BasisCoversEveryTableItReads(t *testing.T) {
@@ -350,38 +391,38 @@ func (h *estimateHarness) isTable(name string) bool {
 	return is
 }
 
-// A request whose counts hold reads no text and no entry of content memory.
-func TestStoredEstimate_AnswersWithoutReadingAText(t *testing.T) {
+// A request whose counts are current reads no text and no entry of content
+// memory, and none of the two ways to read an estimate writes.
+func TestStoredEstimate_AReadTakesFewStatementsAndWritesNothing(t *testing.T) {
 	h := newEstimateHarness(t)
-	first := h.current()
-	proj := h.proj()
-	var got countedEstimate
-	sent := pgtest.Queries(t, h.db, func() {
-		var err error
-		got, err = h.estimates().current(t.Context(), proj, "main")
-		require.NoError(t, err)
-	})
-	assert.Equal(t, first, got)
-	for _, statement := range sent {
-		if strings.Contains(statement, "blocks") || strings.Contains(statement, "tm_entries") {
-			assert.Contains(t, statement, "count(*)", "it compares the rows and reads none")
+	first := h.count()
+	for name, read := range map[string]func(context.Context, *platstore.Project, string) (countedEstimate, error){
+		"stored": h.estimates().stored, "current": h.estimates().current,
+	} {
+		proj := h.proj()
+		var got countedEstimate
+		sent := pgtest.Queries(t, h.db, func() {
+			var err error
+			got, err = read(t.Context(), proj, "main")
+			require.NoError(t, err)
+		})
+		assert.Equal(t, first, got, name)
+		for _, statement := range sent {
+			assert.NotRegexp(t, `(?i)\b(insert|update|delete)\b`, statement, name)
+			if strings.Contains(statement, "blocks") || strings.Contains(statement, "tm_entries") {
+				assert.Contains(t, statement, "count(*)", "%s compares the rows and reads none", name)
+			}
 		}
+		assert.Less(t, len(sent), 25, name)
 	}
-	assert.Less(t, len(sent), 25)
 }
 
 // estimateGate holds the counts of a harness until the test lets them go on.
 type estimateGate struct {
 	*bstore.PostgresStore
-	asked   chan struct{} // a request has read what is kept
 	entered chan struct{} // a count is at its long read
 	release chan struct{}
 	once    sync.Once
-}
-
-func (g *estimateGate) GetStreamEstimate(ctx context.Context, projectID, stream string) (*platstore.StreamEstimate, error) {
-	defer func() { g.asked <- struct{}{} }()
-	return g.PostgresStore.GetStreamEstimate(ctx, projectID, stream)
 }
 
 // EachOriginal is the read of a count that takes the time.
@@ -399,164 +440,157 @@ func (g *estimateGate) open() { g.once.Do(func() { close(g.release) }) }
 
 // hold makes each count of the harness wait at its long read.
 func (h *estimateHarness) hold() *estimateGate {
-	g := &estimateGate{PostgresStore: h.cs, asked: make(chan struct{}, 64), entered: make(chan struct{}, 16), release: make(chan struct{})}
+	g := &estimateGate{PostgresStore: h.cs, entered: make(chan struct{}, 16), release: make(chan struct{})}
 	h.s.ContentStore = g
-	h.estimates().soon = 10 * time.Millisecond
 	h.t.Cleanup(g.open)
 	return g
 }
 
-// Requests that come while the server counts take the result of that count. A
-// request that goes away leaves it to the others.
+// Of all requests to count a stream one starts a count, on whatever server they
+// arrive.
 func TestStoredEstimate_CountsOnceForAllWhoAsk(t *testing.T) {
 	h := newEstimateHarness(t)
 	g := h.hold()
+	another := h.another()
+	another.ContentStore = g
 	proj := h.proj()
 
-	leaves, leave := context.WithCancel(t.Context())
-	left := make(chan error, 1)
-	go func() {
-		_, err := h.estimates().current(leaves, proj, "main")
-		left <- err
-	}()
-	<-g.entered
-	results := make(chan countedEstimate, 5)
-	for range cap(results) {
-		go func() {
-			got, err := h.estimates().current(t.Context(), proj, "main")
+	var asking sync.WaitGroup
+	for _, s := range []*Server{h.s, another, h.s, another, h.s} {
+		asking.Go(func() {
+			got, err := s.convergence.estimates.begin(t.Context(), proj, "main")
 			assert.NoError(t, err)
-			results <- got
-		}()
+			assert.True(t, got.counting)
+			assert.Zero(t, got.at)
+		})
 	}
-	leave()
-	require.ErrorIs(t, <-left, context.Canceled)
-	got, err := h.estimates().latest(t.Context(), proj, "main")
-	require.NoError(t, err)
-	assert.True(t, got.counting)
-	assert.Zero(t, got.at)
-
+	asking.Wait()
+	<-g.entered
 	g.open()
-	first := <-results
-	assert.Equal(t, 6, first.Totals.ViaAI)
-	for range cap(results) - 1 {
-		assert.Equal(t, first, <-results)
-	}
+	h.estimates().going.Wait()
+	another.convergence.estimates.going.Wait()
 	assert.Empty(t, g.entered, "one count for all")
+	assert.Equal(t, 6, h.stored().Totals.ViaAI)
+
+	assert.True(t, h.begin().isCurrent())
+	h.estimates().going.Wait()
+	assert.Empty(t, g.entered, "current counts are not counted again")
 }
 
-// A person who changes something and then asks for the current counts gets
-// them, though a count that began before the change was still going on.
-func TestStoredEstimate_CurrentIncludesAChangeDuringACount(t *testing.T) {
+// Counts with a change after they began are stale, though the change was before
+// their end.
+func TestStoredEstimate_AChangeDuringTheCountMakesItStale(t *testing.T) {
 	h := newEstimateHarness(t)
 	g := h.hold()
-	before := h.proj()
-	go func() { _, _ = h.estimates().current(context.Background(), before, "main") }()
-	<-g.asked
+	h.begin()
 	<-g.entered
-	b := h.block("a.json", "Alpha sentence number 1")
-	b.SetTargetText("fr", "Une phrase")
-	h.write(b)
-	got := make(chan countedEstimate, 1)
-	proj := h.proj()
-	go func() {
-		c, err := h.estimates().current(t.Context(), proj, "main")
-		assert.NoError(t, err)
-		got <- c
-	}()
-	<-g.asked // and joins the count that is going on
+	h.translate("Alpha sentence number 1")
 	g.open()
-	assert.Equal(t, 5, (<-got).Totals.ViaAI)
-	assert.Len(t, g.entered, 1, "the joined count was before the change, so there is one more")
+	h.estimates().going.Wait()
+	assert.True(t, h.stored().stale)
+	second := h.count()
+	assert.True(t, second.isCurrent())
+	assert.Equal(t, 5, second.Totals.ViaAI)
 }
 
-// A read that fails leaves something out of the counts. The request that
-// started the count gets them, and the next one counts again.
-func TestStoredEstimate_CountsWithAFailedReadAreNotTakenAgain(t *testing.T) {
+// A read that fails leaves something out of the counts, so they are stale from
+// the start.
+func TestStoredEstimate_CountsWithAFailedReadAreStale(t *testing.T) {
 	h := newEstimateHarness(t)
 	require.NoError(t, h.memory().Add(t.Context(), estimateMemory("m-1", "Alpha sentence number 1", "Une phrase")))
 	h.exec(`ALTER TABLE tm_variants RENAME TO tm_variants_away`)
-	first := h.current()
+	first := h.count()
 	assert.Equal(t, 6, first.Totals.ViaAI, "the content memory could not be read")
+	assert.True(t, first.stale)
 	h.exec(`ALTER TABLE tm_variants_away RENAME TO tm_variants`)
-	second := h.current()
+	second := h.count()
 	assert.Equal(t, 5, second.Totals.ViaAI)
 	assert.Equal(t, 1, second.Totals.ViaMemory)
+	assert.True(t, second.isCurrent())
 }
 
-func (h *estimateHarness) request(query string) (int, convergenceEstimateView) {
+func (h *estimateHarness) request(method, query string) (int, convergenceEstimateView) {
 	h.t.Helper()
 	rec := httptest.NewRecorder()
-	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/?"+query, nil), rec)
+	c := echo.New().NewContext(httptest.NewRequest(method, "/?"+query, nil), rec)
 	c.Set("workspace_id", h.ws)
 	setCallerPermissions(c, platauth.PermViewContent)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: h.ws}, {Name: "id", Value: h.p}})
-	require.NoError(h.t, h.s.HandleConvergenceEstimate(c))
+	handle := h.s.HandleConvergenceEstimate
+	if method == http.MethodPost {
+		handle = h.s.HandleCountConvergenceEstimate
+	}
+	require.NoError(h.t, handle(c))
 	var view convergenceEstimateView
 	require.NoError(h.t, json.Unmarshal(rec.Body.Bytes(), &view), rec.Body.String())
 	return rec.Code, view
 }
 
-// A request of the app does not wait. First there are no counts yet, then it
-// gets them, and after a change the older ones with a mark until the server has
-// counted again.
-func TestStoredEstimate_AnswersAtOnceWithTheCountsItHas(t *testing.T) {
+// The app reads the stored counts, sends a POST when there are none or they are
+// stale, and reads again while the server counts.
+func TestStoredEstimate_TheAppNeverWaitsForACount(t *testing.T) {
 	h := newEstimateHarness(t)
-	h.estimates().rest = 0
-	h.exec(`SELECT 1`)
 	g := h.hold()
 
-	code, view := h.request("wait=false")
+	code, view := h.request(http.MethodGet, "wait=false")
+	assert.Equal(t, http.StatusOK, code)
+	assert.Zero(t, view.CountedAt)
+	assert.False(t, view.Counting || view.Stale)
+	assert.Nil(t, view.Credits)
+	assert.Empty(t, g.entered, "a GET counts nothing")
+
+	code, view = h.request(http.MethodPost, "")
 	assert.Equal(t, http.StatusAccepted, code)
 	assert.True(t, view.Counting)
 	assert.Zero(t, view.CountedAt)
-	assert.Nil(t, view.Credits)
+	_, view = h.request(http.MethodGet, "wait=false")
+	assert.True(t, view.Counting)
 	g.open()
-	code, first := h.request("")
-	assert.Equal(t, http.StatusOK, code)
+	h.estimates().going.Wait()
+	_, first := h.request(http.MethodGet, "wait=false")
 	assert.Equal(t, 6, first.Totals.ViaAI)
-	assert.False(t, first.Counting || first.Outdated)
+	assert.False(t, first.Counting || first.Stale)
 	assert.NotZero(t, first.CountedAt)
+	code, view = h.request(http.MethodPost, "stream=main")
+	assert.Equal(t, http.StatusOK, code, "the counts are current")
+	assert.Equal(t, first, view)
 
-	h.exec(`UPDATE stream_estimates SET counted_at = counted_at - interval '1 hour'`)
 	g = h.hold()
-	b := h.block("a.json", "Alpha sentence number 1")
-	b.SetTargetText("fr", "Une phrase")
-	h.write(b)
-	code, older := h.request("wait=false")
-	assert.Equal(t, http.StatusOK, code)
-	assert.True(t, older.Counting)
+	h.translate("Alpha sentence number 1")
+	_, older := h.request(http.MethodGet, "wait=false")
+	assert.True(t, older.Stale)
+	assert.False(t, older.Counting)
+	code, older = h.request(http.MethodPost, "")
+	assert.Equal(t, http.StatusAccepted, code)
+	assert.True(t, older.Stale && older.Counting)
 	assert.Equal(t, 6, older.Totals.ViaAI)
-	assert.True(t, older.CountedAt.Equal(first.CountedAt.Add(-time.Hour)))
+	assert.Equal(t, first.CountedAt, older.CountedAt)
 	g.open()
-	h.estimates().soon = time.Minute
-	code, second := h.request("wait=false")
-	assert.Equal(t, http.StatusOK, code)
-	assert.False(t, second.Counting || second.Outdated)
+	h.estimates().going.Wait()
+	_, second := h.request(http.MethodGet, "wait=false")
+	assert.False(t, second.Counting || second.Stale)
 	assert.Equal(t, 5, second.Totals.ViaAI)
 }
 
-// A stream that keeps changing is not counted all the time for a page that is
-// open: for a while after a count the older counts are marked as outdated.
-func TestStoredEstimate_RestsAfterACount(t *testing.T) {
+// A client that knows only the GET, such as an older kapi up after a push, gets
+// current counts and waits for them. The request stores nothing.
+func TestStoredEstimate_APlainRequestHasCurrentCounts(t *testing.T) {
 	h := newEstimateHarness(t)
-	h.estimates().rest = time.Hour
-	first := h.current()
-	b := h.block("a.json", "Alpha sentence number 1")
-	b.SetTargetText("fr", "Une phrase")
-	h.write(b)
+	_, first := h.request(http.MethodGet, "")
+	assert.Equal(t, 6, first.Totals.ViaAI)
+	assert.NotZero(t, first.CountedAt)
+	kept, err := h.cs.StreamEstimate(t.Context(), h.p, "main")
+	require.NoError(t, err)
+	assert.Nil(t, kept)
 
-	_, view := h.request("wait=false")
-	assert.True(t, view.Outdated)
-	assert.False(t, view.Counting)
-	assert.Equal(t, 6, view.Totals.ViaAI)
-	assert.Empty(t, h.estimates().counts)
-
-	h.exec(`UPDATE stream_estimates SET counted_at = counted_at - interval '2 hours'`)
-	h.estimates().soon = time.Minute
-	_, view = h.request("wait=false")
-	assert.False(t, view.Counting || view.Outdated)
-	assert.Equal(t, 5, view.Totals.ViaAI)
-	assert.True(t, view.CountedAt.After(first.at))
+	stored := h.count()
+	h.translate("Alpha sentence number 1")
+	_, second := h.request(http.MethodGet, "")
+	assert.Equal(t, 5, second.Totals.ViaAI)
+	assert.False(t, second.Stale || second.Counting)
+	older := h.stored()
+	assert.True(t, older.stale)
+	assert.Equal(t, stored.at, older.at)
 }
 
 // failingOriginals fails every count.
@@ -568,70 +602,117 @@ func (failingOriginals) EachOriginal(context.Context, platstore.OriginalsQuery, 
 	return assert.AnError
 }
 
-// A count that fails is not started again for each request that comes. The page
-// keeps the older counts, and has an error when there are none.
-func TestStoredEstimate_AFailedCountRests(t *testing.T) {
+// A count that fails leaves the older counts, and the next request to count
+// starts another one.
+func TestStoredEstimate_AFailedCountLeavesTheOlderOnes(t *testing.T) {
 	h := newEstimateHarness(t)
-	h.estimates().soon = time.Minute
 	h.s.ContentStore = failingOriginals{h.cs}
-	_, err := h.estimates().latest(t.Context(), h.proj(), "main")
-	require.ErrorIs(t, err, assert.AnError)
-
+	assert.Equal(t, countedEstimate{}, h.count())
 	h.s.ContentStore = h.cs
-	_, err = h.estimates().latest(t.Context(), h.proj(), "main")
-	require.ErrorIs(t, err, assert.AnError, "it rests")
-	assert.Equal(t, 6, h.current().Totals.ViaAI, "a request that waits counts")
+	first := h.count()
+	assert.Equal(t, 6, first.Totals.ViaAI)
 
-	b := h.block("a.json", "Alpha sentence number 1")
-	b.SetTargetText("fr", "Une phrase")
-	h.write(b)
-	got, err := h.estimates().latest(t.Context(), h.proj(), "main")
-	require.NoError(t, err)
-	assert.True(t, got.outdated)
-	assert.Equal(t, 6, got.Totals.ViaAI)
-
-	h.estimates().rest = 0
-	h.exec(`UPDATE stream_estimates SET counted_at = counted_at - interval '1 hour'`)
-	got, err = h.estimates().latest(t.Context(), h.proj(), "main")
-	require.NoError(t, err)
-	assert.Equal(t, 5, got.Totals.ViaAI)
+	h.translate("Alpha sentence number 1")
+	h.s.ContentStore = failingOriginals{h.cs}
+	first.stale = true
+	assert.Equal(t, first, h.count())
+	h.s.ContentStore = h.cs
+	assert.Equal(t, 5, h.count().Totals.ViaAI)
 }
 
-// A server that stops ends its counts.
-func TestStoredEstimate_CloseEndsTheCounts(t *testing.T) {
+// A server that stops ends its counts and starts none, so another server can
+// count the stream at once.
+func TestStoredEstimate_AStoppingServerLeavesNoCountOpen(t *testing.T) {
 	h := newEstimateHarness(t)
 	g := h.hold()
-	proj := h.proj()
-	failed := make(chan error, 1)
-	go func() {
-		_, err := h.estimates().current(context.Background(), proj, "main")
-		failed <- err
-	}()
+	h.begin()
 	<-g.entered
+	assert.True(t, h.stored().counting)
 	h.estimates().close(t.Context())
-	require.ErrorIs(t, <-failed, errServerStopping)
-	assert.Empty(t, h.estimates().counts)
+	assert.False(t, h.stored().counting)
+	assert.False(t, h.begin().counting)
+	assert.False(t, h.stored().counting)
+
+	h.s.convergence = newConvergenceOrchestrator(h.s)
+	g.open()
+	assert.Equal(t, 6, h.count().Totals.ViaAI)
 }
 
-// A server whose stores have no mark of their state keeps nothing and
-// counts for each request.
+// A server that is gone in the middle of a count holds the stream until the
+// count has taken too long.
+func TestStoredEstimate_ACountThatNeverEndsIsReplaced(t *testing.T) {
+	h := newEstimateHarness(t)
+	started, err := h.cs.StartStreamEstimate(t.Context(), h.p, "main", []byte(`{}`), time.Hour)
+	require.NoError(t, err)
+	require.NotZero(t, started)
+	assert.True(t, h.count().counting)
+	h.exec(`UPDATE stream_estimates SET started_at = started_at - interval '1 hour'`)
+	assert.False(t, h.stored().counting)
+	assert.Equal(t, 6, h.count().Totals.ViaAI)
+}
+
+// A first import and the end of a run start a count, so a page has current
+// numbers. A stream of a pull request is counted when somebody looked at its
+// numbers before.
+func TestStoredEstimate_CountsAfterAFirstImportAndARun(t *testing.T) {
+	t.Run("first import", func(t *testing.T) {
+		h := newEstimateHarness(t)
+		require.NoError(t, h.s.startOnPushRun(platev.Event{ProjectID: h.p, Data: map[string]string{jobs.DataFirstImport: "true"}}, "on-push"))
+		h.estimates().going.Wait()
+		assert.Equal(t, 6, h.stored().Totals.ViaAI)
+	})
+	t.Run("run", func(t *testing.T) {
+		h := newEstimateHarness(t)
+		h.driveByHand(h.start(h.s, h.p), convergence.LoopFuncs{
+			Derive: func(context.Context) (convergence.PassState, error) { return convergence.PassState{}, nil },
+		})
+		h.estimates().going.Wait()
+		assert.Equal(t, 6, h.stored().Totals.ViaAI)
+	})
+	t.Run("pull request", func(t *testing.T) {
+		h := newEstimateHarness(t)
+		h.overlayWith(h.p, "pr-7", "a.json")
+		h.estimates().refresh(h.p, "pr-7")
+		h.estimates().going.Wait()
+		kept, err := h.cs.StreamEstimate(t.Context(), h.p, "pr-7")
+		require.NoError(t, err)
+		assert.Nil(t, kept)
+
+		_, err = h.estimates().begin(t.Context(), h.proj(), "pr-7")
+		require.NoError(t, err)
+		h.estimates().going.Wait()
+		first, err := h.cs.StreamEstimate(t.Context(), h.p, "pr-7")
+		require.NoError(t, err)
+		h.exec(`UPDATE items SET format = 'yaml' WHERE project_id = $1 AND stream = 'pr-7'`, h.p)
+		h.estimates().refresh(h.p, "pr-7")
+		h.estimates().going.Wait()
+		second, err := h.cs.StreamEstimate(t.Context(), h.p, "pr-7")
+		require.NoError(t, err)
+		assert.True(t, second.CountedAt.After(first.CountedAt))
+	})
+}
+
+// A server whose stores have no mark of their state stores nothing and counts
+// for each request.
 func TestStoredEstimate_CountsEachTimeWithoutAMark(t *testing.T) {
 	h := newEstimateHarness(t)
 	h.s.wsStores.pgDB = nil
 	h.s.wsStores.termsFactory = func() terms.Store { return &testTermStore{terms.NewInMemoryStore()} }
-	first := h.current()
+	first := h.stored()
 	assert.Equal(t, 6, first.Totals.ViaAI)
-	assert.True(t, h.current().at.After(first.at))
-	kept, err := h.cs.GetStreamEstimate(t.Context(), h.p, "main")
+	assert.True(t, h.begin().isCurrent())
+	assert.True(t, h.stored().at.After(first.at))
+	kept, err := h.cs.StreamEstimate(t.Context(), h.p, "main")
 	require.NoError(t, err)
 	assert.Nil(t, kept)
 }
 
 // The tables of estimateTables and the changes above are two lists of the same
-// thing, so a part of the basis without a change that moves it is a gap.
+// thing, so a part of the basis without a change that moves it is a gap. The
+// state of the content is compared in the store.
 func TestStoredEstimate_EveryPartOfTheBasisIsCompared(t *testing.T) {
 	h := newEstimateHarness(t)
-	h.current()
+	h.count()
 	var parts []string
 	rows, err := h.db.QueryContext(t.Context(), `SELECT jsonb_object_keys(basis) FROM stream_estimates`)
 	require.NoError(t, err)
@@ -643,10 +724,11 @@ func TestStoredEstimate_EveryPartOfTheBasisIsCompared(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	slices.Sort(parts)
-	assert.Equal(t, []string{"content", "day", "left_to_a_person", "memory", "release", "terms", "voice", "voices"}, parts)
+	assert.Equal(t, []string{"day", "left_to_a_person", "memory", "release", "terms", "voice", "voices"}, parts)
 	for _, part := range parts {
+		require.True(t, h.stored().isCurrent())
 		h.exec(`UPDATE stream_estimates SET basis = jsonb_set(basis, ARRAY[$1], '"other"')`, part)
-		before := time.Now()
-		assert.True(t, h.current().at.After(before), "%s is not compared", part)
+		assert.True(t, h.stored().stale, "%s is not compared", part)
+		h.count()
 	}
 }

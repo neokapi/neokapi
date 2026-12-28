@@ -6,40 +6,39 @@ import (
 )
 
 // StreamEstimate is the stored count of what a run of one stream would do. The
-// server counts it for a request when no stored one holds, because the
-// count reads every text of the stream.
+// count reads every text of the stream, so the server stores the result.
 type StreamEstimate struct {
-	ProjectID string
-	Stream    string
-	// Basis is what the counts were read from, as the server encoded it: the
-	// mark of the stream's content (MarkStreamContent) and the rules.
-	Basis []byte
-	// Counts are the counts as the server encoded them.
-	Counts []byte
-	// CountedAt is when the count began. It holds what was written before.
+	// Counts are the counts, and Basis is what they were counted from beside
+	// the content of the store, both as the server encoded them. They are nil
+	// before the first count has ended.
+	Counts, Basis []byte
+	// CountedAt is when the count of Counts began.
 	CountedAt time.Time
-	// Took is how long the count took.
-	Took time.Duration
+	// Stale is true when something that an estimate reads in the store changed
+	// since CountedAt.
+	Stale bool
+	// StartedAt is when the count began that has not ended yet, and zero when
+	// there is none.
+	StartedAt time.Time
 }
 
-// StreamEstimateStore keeps one estimate for each stream, and finds out whether
-// the content it was counted from changed since. The PostgreSQL store
-// implements it.
+// StreamEstimateStore keeps one estimate for each stream, with the state of the
+// content it was counted from: the texts, translations, notes and decisions of
+// the stream, the project and its collections, the governance document and the
+// project's context. The PostgreSQL store implements it.
 type StreamEstimateStore interface {
-	// GetStreamEstimate returns the stream's stored estimate, or nil when it
-	// has none.
-	GetStreamEstimate(ctx context.Context, projectID, stream string) (*StreamEstimate, error)
-	// PutStreamEstimate stores an estimate in place of the stream's older one.
-	// It leaves one that was counted later.
-	PutStreamEstimate(ctx context.Context, est StreamEstimate) error
-	// MarkStreamContent returns a mark of everything the store holds that an
-	// estimate of the stream reads: its texts, translations, notes and
-	// decisions, the project and its collections, the governance document and
-	// the project's context. A reader takes the mark before it reads.
-	MarkStreamContent(ctx context.Context, projectID, stream string) (string, error)
-	// StreamContentHolds reports whether all of it is as it was when mark was
-	// taken. It reads no text.
-	StreamContentHolds(ctx context.Context, projectID, stream, mark string) (bool, error)
+	// StreamEstimate returns the stored estimate of the stream, or nil when it
+	// has none. It reads no text and writes nothing.
+	StreamEstimate(ctx context.Context, projectID, stream string) (*StreamEstimate, error)
+	// StartStreamEstimate records that a count of the stream begins now, with
+	// the present state of the content and with basis. The caller reads what
+	// it counts after that. started is zero when another count of the stream
+	// began less than limit ago and has not ended.
+	StartStreamEstimate(ctx context.Context, projectID, stream string, basis []byte, limit time.Duration) (started time.Time, err error)
+	// FinishStreamEstimate ends the count that began at started and stores its
+	// counts. Without counts, the older ones stay. It changes nothing when
+	// another count has begun since.
+	FinishStreamEstimate(ctx context.Context, projectID, stream string, started time.Time, counts []byte) error
 }
 
 // StreamEstimates finds the estimate store behind a content store, looking

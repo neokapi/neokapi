@@ -126,7 +126,7 @@ type convergenceOrchestrator struct {
 	activityQuiet time.Duration
 	activityCap   time.Duration
 
-	// estimates counts what a run would do and keeps the counts
+	// estimates counts what a run would do and stores the counts
 	// (estimate_stored.go).
 	estimates *streamEstimates
 
@@ -365,6 +365,7 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	if ev.Data[jobs.DataFirstImport] == "true" {
 		slog.Info("convergence: on-push skipped",
 			"reason", "the files of a first import wait for a person", "project", ev.ProjectID)
+		s.convergence.estimates.refresh(ev.ProjectID, ev.Data["stream"])
 		return nil
 	}
 	// Event-bus callback: a run is the project's own clock and must outlive
@@ -881,6 +882,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		cleared = vw.finish(context.WithoutCancel(ctx), false)
 	}
 	tokens := o.takeRunTokens(run.ID) // read once, terminal state: also frees the entry
+	o.estimates.refresh(run.ProjectID, run.Stream)
 
 	// A run whose work the platform's AI outage held announces nothing:
 	// announcing it would put the platform's outage in the workspace's

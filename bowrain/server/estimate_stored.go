@@ -5,9 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"sync"
 	"time"
 
@@ -21,29 +21,23 @@ import (
 )
 
 // The counts of an estimate take a read of every text of the stream, which is
-// longer than a person waits for a page. So the server keeps the counts of each
-// stream (store.StreamEstimateStore) with a basis: what they were counted from.
-// Each request compares the basis with what is there now, which reads no text,
-// and the counts are current while it holds. No change has to be announced: a
-// write that no event carries is found as well.
+// longer than a person waits for a page. So the server stores the counts of each
+// stream (store.StreamEstimateStore) with what they were counted from. A read
+// compares that with what is there now, which reads no text. No change has to be
+// announced: a write that no event carries makes the counts stale as well.
+//
+// Reading an estimate writes nothing. A count that is stored begins with a
+// request to count (begin), and after a run or a first import (refresh).
 //
 // What the credits cost, the balance and the provider are no part of the
 // counts. The server works them out for each request.
 
 const (
-	// estimateCountLimit is how long one count may take.
-	estimateCountLimit = 10 * time.Minute
+	// estimateCountLimit is how long one count may take. After that, another
+	// count of the stream can begin.
+	estimateCountLimit = 5 * time.Minute
 	// estimateCountsAtOnce is how many streams a server counts at a time.
 	estimateCountsAtOnce = 2
-	// estimateSoon is how long a request that takes older counts waits for new
-	// ones, so that a small project is shown current ones at once.
-	estimateSoon = time.Second
-	// estimateRest is how long a stream is not counted again for a request
-	// that takes older counts. After a longer count it is estimateRestShare
-	// times what that took, so that a stream that keeps changing is counted
-	// for a fourth of the time at most.
-	estimateRest      = 30 * time.Second
-	estimateRestShare = 3
 )
 
 // estimateRules is the part of a basis that is compared value by value.
@@ -63,18 +57,21 @@ type estimateRules struct {
 	LeftToAPerson string `json:"left_to_a_person"`
 }
 
-// estimateBasis is what the counts of a stream were counted from.
+// estimateBasis is what the counts of a stream were counted from, beside the
+// content the store compares itself.
 type estimateBasis struct {
 	estimateRules
-	// Content is the mark of the stream's content, of the project and its
-	// settings (store.StreamEstimateStore.MarkStreamContent).
-	Content string `json:"content"`
 	// Memory is the mark of the workspace's content memory, empty for a
 	// project without one.
 	Memory string `json:"memory"`
-	// Unread is true when a read failed and the counts went on without it.
-	// Such a basis never holds.
-	Unread bool `json:"unread,omitempty"`
+}
+
+// storedCounts are the counts of a stream as they are stored.
+type storedCounts struct {
+	jobs.ConvergenceEstimate
+	// Incomplete is true when a read failed and the counts went on without it.
+	// Such counts are stale from the start.
+	Incomplete bool `json:"incomplete,omitempty"`
 }
 
 // markedMemory is a content memory that finds out whether it changed
@@ -89,63 +86,50 @@ type countedEstimate struct {
 	jobs.ConvergenceEstimate
 	// at is when they were counted. It is zero when there are none yet.
 	at time.Time
-	// counting is true while the server counts them again, and outdated when
-	// something changed since and it does not count yet.
-	counting, outdated bool
+	// stale is true when something changed since, and counting while a server
+	// counts the stream.
+	stale, counting bool
 }
 
-// outOfDate returns older counts after a count that failed, or its error when
-// there are none.
-func (c countedEstimate) outOfDate(failed error) (countedEstimate, error) {
-	if c.at.IsZero() {
-		return c, failed
-	}
-	c.outdated = true
-	return c, nil
-}
+// isCurrent reports whether there are counts and nothing changed since.
+func (c countedEstimate) isCurrent() bool { return !c.at.IsZero() && !c.stale }
 
-// estimateCount is a count of one stream that is going on.
-type estimateCount struct {
-	done chan struct{} // closed when the fields below are set
-
-	basis   estimateBasis
-	counted countedEstimate
-	err     error
-}
-
-// estimateFailure is a count that failed, kept for estimateRest.
-type estimateFailure struct {
-	at  time.Time
-	err error
-}
-
-// streamEstimates counts what a run of a stream would do, keeps the counts, and
-// returns them while they hold.
+// streamEstimates reads and stores what a run of each stream would do.
 type streamEstimates struct {
-	o *convergenceOrchestrator
-
-	// start runs a count beside the requests. Its context ends with the server
-	// (stop), and not with the request that asked for the count.
-	start func(count func(ctx context.Context))
-	stop  context.CancelCauseFunc
+	o     *convergenceOrchestrator
 	slots chan struct{}
-	going sync.WaitGroup
-	soon  time.Duration
-	rest  time.Duration
+	limit time.Duration
 
-	mu     sync.Mutex
-	counts map[streamKey]*estimateCount
-	failed map[streamKey]estimateFailure
+	// work runs beside the requests. Its context ends with the server (stop),
+	// and not with the request that asked for it. After stop it runs nothing
+	// and returns false.
+	work  func(do func(ctx context.Context) error) bool
+	stop  context.CancelCauseFunc
+	going sync.WaitGroup
 }
 
 func newStreamEstimates(o *convergenceOrchestrator) *streamEstimates {
 	ctx, stop := context.WithCancelCause(context.Background())
-	e := &streamEstimates{
-		o: o, stop: stop, soon: estimateSoon, rest: estimateRest,
-		slots:  make(chan struct{}, estimateCountsAtOnce),
-		counts: map[streamKey]*estimateCount{}, failed: map[streamKey]estimateFailure{},
+	e := &streamEstimates{o: o, slots: make(chan struct{}, estimateCountsAtOnce), limit: estimateCountLimit}
+	var mu sync.Mutex // a wait for the work begins after the last work is added
+	e.stop = func(cause error) {
+		mu.Lock()
+		defer mu.Unlock()
+		stop(cause)
 	}
-	e.start = func(count func(ctx context.Context)) { e.going.Go(func() { count(ctx) }) }
+	e.work = func(do func(ctx context.Context) error) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if ctx.Err() != nil {
+			return false
+		}
+		e.going.Go(func() {
+			if err := observe.Contain(ctx, "estimate", func() error { return do(ctx) }); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "estimate: the stream was not counted", "error", err)
+			}
+		})
+		return true
+	}
 	return e
 }
 
@@ -160,9 +144,9 @@ func (e *streamEstimates) close(ctx context.Context) {
 	}
 }
 
-// kept is the store of the counts, for a project whose stores all find out
+// store is the store of the counts, for a project whose stores all find out
 // whether they changed. ok is false otherwise, and each request then counts.
-func (e *streamEstimates) kept(proj *platstore.Project) (platstore.StreamEstimateStore, bool) {
+func (e *streamEstimates) store(proj *platstore.Project) (platstore.StreamEstimateStore, bool) {
 	s := e.o.server
 	held, ok := platstore.StreamEstimates(s.ContentStore)
 	if !ok || (s.wsStores != nil && s.wsStores.pgDB == nil) {
@@ -182,219 +166,175 @@ type digestedVoices interface {
 	ProfilesDigest(ctx context.Context) (string, error)
 }
 
-// current returns the counts of the stream as they are now. It counts when
-// nothing kept holds, and waits for the end.
+// current returns the counts of the stream as they are now. Where the stored
+// ones are stale or missing it counts, and stores nothing.
 func (e *streamEstimates) current(ctx context.Context, proj *platstore.Project, stream string) (countedEstimate, error) {
-	asked, stream := time.Now(), runStream(stream)
-	held, ok := e.kept(proj)
-	if !ok {
-		est, err := e.o.countEstimate(ctx, proj, stream)
-		return countedEstimate{ConvergenceEstimate: est, at: asked}, err
-	}
-	last, holds, err := e.last(ctx, held, proj, stream)
-	if err != nil {
-		return countedEstimate{}, err
-	}
-	for !holds {
-		c := e.count(held, proj.ID, stream)
-		select {
-		case <-ctx.Done():
-			return countedEstimate{}, ctx.Err()
-		case <-c.done:
-		}
-		if c.err != nil {
-			return countedEstimate{}, c.err
-		}
-		last = c.counted
-		// A count another request began can be older than a change this caller
-		// made before it asked.
-		if holds = !last.at.Before(asked); !holds {
-			if holds, err = e.holds(ctx, held, proj, stream, c.basis); err != nil {
-				return countedEstimate{}, err
-			}
+	if held, ok := e.store(proj); ok {
+		if last, err := e.read(ctx, held, proj, stream); err != nil || last.isCurrent() {
+			return last, err
 		}
 	}
-	return last, nil
+	began := time.Now().UTC()
+	est, err := e.o.countEstimate(ctx, proj, runStream(stream))
+	return countedEstimate{ConvergenceEstimate: est, at: began}, err
 }
 
-// latest returns the counts of the stream the server has now. Where they do
-// not hold any more, it starts a count, waits a moment for its end, and
-// otherwise returns the older ones as counting. There are none before the
-// first count of a stream has ended.
-func (e *streamEstimates) latest(ctx context.Context, proj *platstore.Project, stream string) (countedEstimate, error) {
-	asked, stream := time.Now(), runStream(stream)
-	held, ok := e.kept(proj)
+// stored returns the stored counts of the stream, and counts nothing. There are
+// none before the first count of the stream has ended.
+func (e *streamEstimates) stored(ctx context.Context, proj *platstore.Project, stream string) (countedEstimate, error) {
+	held, ok := e.store(proj)
 	if !ok {
 		return e.current(ctx, proj, stream)
 	}
-	last, holds, err := e.last(ctx, held, proj, stream)
-	if err != nil || holds {
-		return last, err
+	return e.read(ctx, held, proj, stream)
+}
+
+func (e *streamEstimates) read(ctx context.Context, held platstore.StreamEstimateStore, proj *platstore.Project, stream string) (countedEstimate, error) {
+	kept, err := held.StreamEstimate(ctx, proj.ID, runStream(stream))
+	if err != nil || kept == nil {
+		return countedEstimate{}, err
 	}
-	if failed, ok := e.failure(streamKey{proj.ID, stream}); ok {
-		return last.outOfDate(failed.err)
+	out := countedEstimate{counting: !kept.StartedAt.IsZero() && time.Since(kept.StartedAt) < e.limit}
+	var counts storedCounts
+	var basis estimateBasis
+	if kept.CountedAt.IsZero() || json.Unmarshal(kept.Counts, &counts) != nil || json.Unmarshal(kept.Basis, &basis) != nil {
+		return out, nil // none, or those of another release in another form
 	}
-	if last.outdated {
-		return last, nil
-	}
-	c := e.count(held, proj.ID, stream)
-	moment := time.NewTimer(e.soon)
-	defer moment.Stop()
-	select {
-	case <-ctx.Done():
-		return countedEstimate{}, ctx.Err()
-	case <-moment.C:
-		last.counting = true
-		return last, nil
-	case <-c.done:
-	}
-	if c.err != nil {
-		return last.outOfDate(c.err)
-	}
-	last = c.counted
-	if last.at.Before(asked) {
-		holds, err := e.holds(ctx, held, proj, stream, c.basis)
+	out.ConvergenceEstimate, out.at = counts.ConvergenceEstimate, kept.CountedAt
+	out.stale = kept.Stale || counts.Incomplete
+	if !out.stale {
+		holds, err := e.holds(ctx, proj, stream, basis)
 		if err != nil {
 			return countedEstimate{}, err
 		}
-		last.outdated = !holds
+		out.stale = !holds
+	}
+	return out, nil
+}
+
+// begin starts a count of the stream, unless the stored counts are current or a
+// count is going on already, on this server or another. It returns the stored
+// counts, and does not wait for the new ones.
+func (e *streamEstimates) begin(ctx context.Context, proj *platstore.Project, stream string) (countedEstimate, error) {
+	held, ok := e.store(proj)
+	if !ok {
+		return e.current(ctx, proj, stream)
+	}
+	stream = runStream(stream)
+	last, err := e.read(ctx, held, proj, stream)
+	if err != nil || last.counting || last.isCurrent() {
+		return last, err
+	}
+	// The basis and the state of the content are read before the texts: a
+	// change during the count then makes its counts stale.
+	basis, err := e.basis(ctx, proj, stream)
+	if err != nil {
+		return last, fmt.Errorf("estimate: %w", err)
+	}
+	b, err := json.Marshal(basis)
+	if err != nil {
+		return last, fmt.Errorf("estimate: encode the basis: %w", err)
+	}
+	started, err := held.StartStreamEstimate(ctx, proj.ID, stream, b, e.limit)
+	if err != nil {
+		return last, err
+	}
+	last.counting = true
+	if started.IsZero() {
+		return last, nil // another request was first
+	}
+	began := e.work(func(ctx context.Context) error {
+		ctx, end := observe.Transaction(ctx, "background.task", "estimate")
+		observe.TagTransaction(ctx, "project_id", proj.ID)
+		err := e.count(ctx, held, proj.ID, stream, started)
+		end(err)
+		return err
+	})
+	if !began { // the server stops
+		last.counting = false
+		return last, held.FinishStreamEstimate(ctx, proj.ID, stream, started, nil)
 	}
 	return last, nil
 }
 
-// last returns the counts that are kept and whether they hold. outdated is set
-// on ones that do not and that were counted a moment ago. Without any, the
-// counts are zero.
-func (e *streamEstimates) last(ctx context.Context, held platstore.StreamEstimateStore, proj *platstore.Project, stream string) (last countedEstimate, holds bool, err error) {
-	kept, err := held.GetStreamEstimate(ctx, proj.ID, stream)
-	if err != nil || kept == nil {
-		return countedEstimate{}, false, err
+// count counts the stream and ends the count that began at started, with its
+// counts or without any.
+func (e *streamEstimates) count(ctx context.Context, held platstore.StreamEstimateStore, projectID, stream string, started time.Time) error {
+	counts, err := e.countTexts(ctx, projectID, stream, started)
+	if err != nil && ctx.Err() != nil {
+		err = fmt.Errorf("estimate: the count was ended: %w", context.Cause(ctx))
 	}
-	var basis estimateBasis
-	if json.Unmarshal(kept.Basis, &basis) != nil || json.Unmarshal(kept.Counts, &last.ConvergenceEstimate) != nil {
-		// Another release kept them in another form.
-		return countedEstimate{}, false, nil
-	}
-	last.at = kept.CountedAt.UTC()
-	if holds, err = e.holds(ctx, held, proj, stream, basis); err != nil {
-		return countedEstimate{}, false, err
-	}
-	rest := max(e.rest, estimateRestShare*kept.Took)
-	last.outdated = !holds && time.Since(kept.CountedAt.Add(kept.Took)) < rest
-	return last, holds, nil
+	// A server that stops ends its count, so that another one can begin.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	return errors.Join(err, held.FinishStreamEstimate(ctx, projectID, stream, started, counts))
 }
 
-// failure returns why the last count of a stream failed, for a moment after it.
-func (e *streamEstimates) failure(key streamKey) (estimateFailure, bool) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	maps.DeleteFunc(e.failed, func(_ streamKey, f estimateFailure) bool { return time.Since(f.at) >= e.rest })
-	f, ok := e.failed[key]
-	return f, ok
-}
-
-// count returns the count of the stream that is going on, or starts one.
-func (e *streamEstimates) count(held platstore.StreamEstimateStore, projectID, stream string) *estimateCount {
-	key := streamKey{projectID, stream}
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if c, ok := e.counts[key]; ok {
-		return c
+func (e *streamEstimates) countTexts(ctx context.Context, projectID, stream string, started time.Time) ([]byte, error) {
+	ctx, cancel := context.WithDeadline(ctx, started.Add(e.limit))
+	defer cancel()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case e.slots <- struct{}{}:
 	}
-	c := &estimateCount{done: make(chan struct{})}
-	e.counts[key] = c
-	e.start(func(ctx context.Context) {
-		ctx, cancel := context.WithTimeout(ctx, estimateCountLimit)
-		defer cancel()
-		select {
-		case <-ctx.Done():
-			c.err = context.Cause(ctx)
-		case e.slots <- struct{}{}:
-			ctx, end := observe.Transaction(ctx, "background.task", "estimate")
-			observe.TagTransaction(ctx, "project_id", projectID)
-			c.err = observe.Contain(ctx, "estimate", func() error { return e.countNow(ctx, held, projectID, stream, c) })
-			if c.err != nil && ctx.Err() != nil {
-				c.err = fmt.Errorf("estimate: the count was ended: %w", context.Cause(ctx))
-			}
-			end(c.err)
-			<-e.slots
-		}
-		e.mu.Lock()
-		defer e.mu.Unlock()
-		delete(e.counts, key)
-		if c.err != nil {
-			e.failed[key] = estimateFailure{at: time.Now(), err: c.err}
-		}
-		close(c.done)
-	})
-	return c
-}
-
-// countNow counts the stream and keeps the counts. The basis is read first: a
-// change during the count is one the basis does not hold.
-func (e *streamEstimates) countNow(ctx context.Context, held platstore.StreamEstimateStore, projectID, stream string, c *estimateCount) error {
-	began := time.Now()
+	defer func() { <-e.slots }()
 	proj, err := e.o.server.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return fmt.Errorf("estimate: read the project: %w", err)
-	}
-	if c.basis, err = e.basis(ctx, held, proj, stream); err != nil {
-		return fmt.Errorf("estimate: %w", err)
-	}
-	// Read again, now that a change of the project moves the basis.
-	if proj, err = e.o.server.ContentStore.GetProject(ctx, projectID); err != nil {
-		return fmt.Errorf("estimate: read the project: %w", err)
+		return nil, fmt.Errorf("estimate: read the project: %w", err)
 	}
 	est, err := e.o.countEstimate(ctx, proj, stream)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	c.basis.Unread = c.basis.Unread || est.Unread != nil
-	// As the store returns it, so that each request gets the same time.
-	at := began.UTC().Truncate(time.Microsecond)
-	c.counted = countedEstimate{ConvergenceEstimate: est, at: at}
-
-	kept := platstore.StreamEstimate{ProjectID: projectID, Stream: stream, CountedAt: at, Took: time.Since(began)}
-	if kept.Basis, err = json.Marshal(c.basis); err != nil {
-		return fmt.Errorf("estimate: encode the basis: %w", err)
-	}
-	if kept.Counts, err = json.Marshal(est); err != nil {
-		return fmt.Errorf("estimate: encode the counts: %w", err)
-	}
-	if err := held.PutStreamEstimate(ctx, kept); err != nil {
-		slog.WarnContext(ctx, "estimate: the counts were not kept, so the next request counts again",
-			"project", projectID, "stream", stream, "error", err)
-	}
-	return nil
+	return json.Marshal(storedCounts{ConvergenceEstimate: est, Incomplete: est.Unread != nil})
 }
 
-// basis reads what a count of the stream would be counted from now.
-func (e *streamEstimates) basis(ctx context.Context, held platstore.StreamEstimateStore, proj *platstore.Project, stream string) (b estimateBasis, err error) {
+// refresh starts a count after something that changes the numbers a person looks
+// at next: a run, or a first import. Of the other streams it counts those that
+// were counted before.
+func (e *streamEstimates) refresh(projectID, stream string) {
+	stream = runStream(stream)
+	e.work(func(ctx context.Context) error {
+		proj, err := e.o.server.ContentStore.GetProject(ctx, projectID)
+		if err != nil {
+			return fmt.Errorf("estimate: read the project: %w", err)
+		}
+		held, ok := e.store(proj)
+		if !ok {
+			return nil
+		}
+		if stream != mainStream {
+			if last, err := held.StreamEstimate(ctx, projectID, stream); err != nil || last == nil {
+				return err
+			}
+		}
+		_, err = e.begin(ctx, proj, stream)
+		return err
+	})
+}
+
+// basis reads what a count of the stream would be counted from now, beside the
+// content.
+func (e *streamEstimates) basis(ctx context.Context, proj *platstore.Project, stream string) (b estimateBasis, err error) {
 	if b.estimateRules, err = e.rules(ctx, proj, stream); err != nil {
 		return b, err
 	}
-	if b.Content, err = held.MarkStreamContent(ctx, proj.ID, stream); err != nil {
-		return b, err
-	}
 	stores := e.o.estimateStores(ctx, proj)
-	b.Unread = stores.unread != nil
 	if stores.memory == nil {
 		return b, nil
 	}
 	marked, ok := stores.memory.(markedMemory)
 	if !ok {
-		return b, fmt.Errorf("content memory %T cannot tell whether it changed", stores.memory)
+		return b, fmt.Errorf("content memory %T has no mark of its state", stores.memory)
 	}
 	b.Memory, err = marked.Mark(ctx)
 	return b, err
 }
 
 // holds reports whether a count of the stream would be counted from basis now.
-func (e *streamEstimates) holds(ctx context.Context, held platstore.StreamEstimateStore, proj *platstore.Project, stream string, basis estimateBasis) (bool, error) {
-	if basis.Unread {
-		return false, nil
-	}
-	now, err := e.rules(ctx, proj, stream)
+func (e *streamEstimates) holds(ctx context.Context, proj *platstore.Project, stream string, basis estimateBasis) (bool, error) {
+	now, err := e.rules(ctx, proj, runStream(stream))
 	if err != nil || now != basis.estimateRules {
 		return false, err
 	}
@@ -403,12 +343,10 @@ func (e *streamEstimates) holds(ctx context.Context, held platstore.StreamEstima
 	if stores.unread != nil || (marked == nil) != (basis.Memory == "") {
 		return false, nil
 	}
-	if marked != nil {
-		if holds, err := marked.Holds(ctx, basis.Memory); err != nil || !holds {
-			return false, err
-		}
+	if marked == nil {
+		return true, nil
 	}
-	return held.StreamContentHolds(ctx, proj.ID, stream, basis.Content)
+	return marked.Holds(ctx, basis.Memory)
 }
 
 // rules reads the part of the basis that is compared value by value.

@@ -650,40 +650,31 @@ func (s *EventEmittingStore) MarkReviewPlanSnapshotsChanged(ctx context.Context,
 
 var _ store.StreamEstimateStore = (*EventEmittingStore)(nil)
 
-// GetStreamEstimate forwards the optional StreamEstimateStore capability.
-func (s *EventEmittingStore) GetStreamEstimate(ctx context.Context, projectID string, stream string) (*store.StreamEstimate, error) {
+// StreamEstimate forwards the optional StreamEstimateStore capability.
+func (s *EventEmittingStore) StreamEstimate(ctx context.Context, projectID string, stream string) (*store.StreamEstimate, error) {
 	c, err := capability[store.StreamEstimateStore](s)
 	if err != nil {
 		return nil, err
 	}
-	return c.GetStreamEstimate(ctx, projectID, stream)
+	return c.StreamEstimate(ctx, projectID, stream)
 }
 
-// PutStreamEstimate forwards the optional StreamEstimateStore capability.
-func (s *EventEmittingStore) PutStreamEstimate(ctx context.Context, est store.StreamEstimate) error {
+// StartStreamEstimate forwards the optional StreamEstimateStore capability.
+func (s *EventEmittingStore) StartStreamEstimate(ctx context.Context, projectID string, stream string, basis []byte, limit time.Duration) (time.Time, error) {
+	c, err := capability[store.StreamEstimateStore](s)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return c.StartStreamEstimate(ctx, projectID, stream, basis, limit)
+}
+
+// FinishStreamEstimate forwards the optional StreamEstimateStore capability.
+func (s *EventEmittingStore) FinishStreamEstimate(ctx context.Context, projectID string, stream string, started time.Time, counts []byte) error {
 	c, err := capability[store.StreamEstimateStore](s)
 	if err != nil {
 		return err
 	}
-	return c.PutStreamEstimate(ctx, est)
-}
-
-// MarkStreamContent forwards the optional StreamEstimateStore capability.
-func (s *EventEmittingStore) MarkStreamContent(ctx context.Context, projectID string, stream string) (string, error) {
-	c, err := capability[store.StreamEstimateStore](s)
-	if err != nil {
-		return "", err
-	}
-	return c.MarkStreamContent(ctx, projectID, stream)
-}
-
-// StreamContentHolds forwards the optional StreamEstimateStore capability.
-func (s *EventEmittingStore) StreamContentHolds(ctx context.Context, projectID string, stream string, mark string) (bool, error) {
-	c, err := capability[store.StreamEstimateStore](s)
-	if err != nil {
-		return false, err
-	}
-	return c.StreamContentHolds(ctx, projectID, stream, mark)
+	return c.FinishStreamEstimate(ctx, projectID, stream, started, counts)
 }
 
 var _ store.ShipGateFailureStore = (*EventEmittingStore)(nil)
