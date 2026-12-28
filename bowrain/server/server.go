@@ -430,6 +430,8 @@ type Server struct {
 	// is judged, for a test. It is set before the server takes requests.
 	connectionCheckEvery time.Duration
 
+	// treesAsked counts the requests for a tree that nothing changed.
+	treesAsked treesAsked
 	// dashboardCache caches translation dashboard stats per project/stream.
 	dashboardCache sync.Map // map[dashboardKey]*dashboardCacheEntry
 

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -8,11 +10,14 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -55,7 +60,20 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache)
-	tree, err := diffEngine.LoadTree(ctx, projectID, stream, scope)
+	load := func(stream string) (tree venue.Tree, err error) {
+		ctx, span := treeSpan(ctx, "load")
+		defer func() {
+			texts := 0
+			for _, item := range tree {
+				texts += len(item.Keys)
+			}
+			span.SetAttr("files", strconv.Itoa(len(tree)))
+			span.SetAttr("texts", strconv.Itoa(texts))
+			span.End(err)
+		}()
+		return diffEngine.LoadTree(ctx, projectID, stream, scope)
+	}
+	tree, err := load(stream)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -76,7 +94,7 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 	streams := []string{stream}
 	unborn := st == nil && stream != mainStream && c.QueryParam("overlay") == "1"
 	if (st != nil && st.IsOverlay()) || unborn {
-		under, err := diffEngine.LoadTree(ctx, projectID, mainStream, scope)
+		under, err := load(mainStream)
 		if err != nil {
 			return serverErr(c, err)
 		}
@@ -89,7 +107,10 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 		languages = nil
 	}
 	if len(languages) > 0 {
-		said, err := diffEngine.MarkLacking(ctx, projectID, stream, tree, languages)
+		stepCtx, span := treeSpan(ctx, "mark missing translations")
+		said, err := diffEngine.MarkLacking(stepCtx, projectID, stream, tree, languages)
+		span.SetAttr("languages", strconv.Itoa(len(languages)))
+		span.End(err)
 		if err != nil {
 			return serverErr(c, err)
 		}
@@ -97,19 +118,30 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 			languages = nil
 		}
 	}
-	if err := diffEngine.MarkDecided(ctx, projectID, tree, streams...); err != nil {
+	stepCtx, span := treeSpan(ctx, "mark decided")
+	err = diffEngine.MarkDecided(stepCtx, projectID, tree, streams...)
+	span.End(err)
+	if err != nil {
 		return serverErr(c, err)
 	}
 
 	// The ref is best-effort in the same way the push's is: one that cannot be
 	// computed costs the producer its compare-and-swap, never its content.
-	currentRef, refErr := bowsync.CurrentRef(ctx, s.streamRefSource(), projectID, stream)
+	stepCtx, span = treeSpan(ctx, "read ref")
+	currentRef, refErr := bowsync.CurrentRef(stepCtx, s.streamRefSource(), projectID, stream)
+	span.End(refErr)
 	if refErr != nil {
 		currentRef = ref.Ref{}
 	}
 
+	_, span = treeSpan(ctx, "fingerprint")
 	root := bowsync.TreeRootHash(tree)
-	etag := `"` + bowsync.TreeTag(tree) + `"`
+	tag := bowsync.TreeTag(tree)
+	before, same := s.treesAsked.note(treeAsked(projectID, stream, c.QueryParam("overlay"), scope, languages), tag)
+	span.SetAttr("asked_before", oneIf(before))
+	span.SetAttr("unchanged", oneIf(same))
+	span.End(nil)
+	etag := `"` + tag + `"`
 	if match := c.Request().Header.Get("If-None-Match"); match != "" && etagMatches(match, etag) {
 		c.Response().Header().Set("ETag", etag)
 		return c.NoContent(http.StatusNotModified)
@@ -142,6 +174,52 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 		}
 	}
 	return writeSyncJSON(c, body)
+}
+
+// treeSpan traces one step of reading a tree. A trace leaves the workspace, so a
+// span holds the step and counts, and no text, name or id.
+func treeSpan(ctx context.Context, step string) (context.Context, coreobserve.Span) {
+	return coreobserve.Start(ctx, "sync.tree", "sync tree: "+step)
+}
+
+// treesAskedLimit bounds the kinds of request whose last tree is held. Past the
+// limit all of them are dropped.
+const treesAskedLimit = 1024
+
+// treesAsked holds the tag of the last tree served for each kind of request, so
+// that a span can count the requests for a tree that did not change since. The
+// tags are held in memory alone, and a restart begins again.
+type treesAsked struct {
+	mu   sync.Mutex
+	tags map[[sha256.Size]byte]string
+}
+
+// treeAsked is the kind of a request: everything but the caller that determines
+// which tree is served.
+func treeAsked(projectID, stream, overlay string, scope venue.Scope, languages []string) [sha256.Size]byte {
+	kind, _ := json.Marshal([]any{projectID, stream, overlay, scope, languages})
+	return sha256.Sum256(kind)
+}
+
+// note records the tag served for a kind of request, and reports whether one was
+// served before and whether it was the same.
+func (a *treesAsked) note(kind [sha256.Size]byte, tag string) (before, same bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	last, before := a.tags[kind]
+	if a.tags == nil || !before && len(a.tags) >= treesAskedLimit {
+		a.tags = map[[sha256.Size]byte]string{}
+	}
+	a.tags[kind] = tag
+	return before, last == tag
+}
+
+// oneIf is a yes or no that a trace can add up.
+func oneIf(yes bool) string {
+	if yes {
+		return "1"
+	}
+	return "0"
 }
 
 // treeRequest reads the scope from the query string of a GET, and the scope and
