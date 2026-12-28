@@ -10,6 +10,12 @@ appId: cloud.bowrain.app
     visible:
       id: workspace-${WORKSPACE}
     timeout: 20000
+# On a small phone the row starts under the tab bar, which floats over the end
+# of the list, and a row there counts as visible: scroll, so that the tap lands
+# on the row.
+- swipe:
+    start: 50%, 60%
+    end: 50%, 20%
 - tapOn:
     id: workspace-${WORKSPACE}
 - extendedWaitUntil:
