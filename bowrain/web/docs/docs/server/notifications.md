@@ -33,6 +33,9 @@ are on until you turn them off.
 The app shows you the same things either way. The last line of each email links to the
 switches.
 
+Emails about the plan go to the owner of the workspace and have no switch. On a server
+that takes payment, the owner gets one a few days before a trial ends.
+
 ## Get a summary instead {#digest}
 
 **Email digest** is off until you choose **Daily** or **Weekly**. It lists what you have

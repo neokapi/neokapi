@@ -297,6 +297,21 @@ var Migrations = []storage.Migration{
 			END $$;
 		`,
 	},
+	{
+		Version:     14,
+		Description: "each email about billing once for an occasion",
+		SQL: `
+			-- The emails that a workspace got, such as the one before the end of its
+			-- trial. The occasion is what the email is about, here the end itself.
+			CREATE TABLE IF NOT EXISTS billing_notices (
+				workspace_id TEXT NOT NULL,
+				notice       TEXT NOT NULL,
+				occasion     TEXT NOT NULL,
+				claimed_at   TIMESTAMPTZ NOT NULL,
+				PRIMARY KEY (workspace_id, notice, occasion)
+			);
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.

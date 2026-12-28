@@ -408,6 +408,42 @@ func (m *Mailer) renderSubscriptionChanged(locale string, data SubscriptionChang
 	return m.execute(locale, "subscription-changed.html", td)
 }
 
+// TrialEndingData holds the dynamic values for the trial-ending email, which the
+// owner of a workspace gets a few days before its trial ends.
+type TrialEndingData struct {
+	// WorkspaceName is the human-readable workspace name.
+	WorkspaceName string
+	// EndDate is the day the trial ends, in the form of the reader's language.
+	EndDate string
+	// Price is what one editor costs for a month, with the currency (e.g. "$20").
+	Price string
+	// BillingURL is the full URL of the workspace's Billing page.
+	BillingURL string
+}
+
+// SendTrialEnding renders and sends a trial-ending email to the given address.
+func (m *Mailer) SendTrialEnding(ctx context.Context, to, locale string, data TrialEndingData) error {
+	body, err := m.RenderTrialEnding(locale, data)
+	if err != nil {
+		return err
+	}
+	subject, err := m.subject(locale, "trial-ending", data)
+	if err != nil {
+		return err
+	}
+	return m.Sender.Send(ctx, to, subject, body)
+}
+
+// RenderTrialEnding renders the trial-ending email template to an HTML string.
+func (m *Mailer) RenderTrialEnding(locale string, data TrialEndingData) (string, error) {
+	return m.execute(locale, "trial-ending.html", map[string]string{
+		"WorkspaceName": html.EscapeString(data.WorkspaceName),
+		"EndDate":       html.EscapeString(data.EndDate),
+		"Price":         html.EscapeString(data.Price),
+		"BillingURL":    escapeURL(data.BillingURL),
+	})
+}
+
 // ReviewRequestData holds the dynamic values for the review-request email: the
 // summons a governed change-set sends to the people who may approve it.
 type ReviewRequestData struct {

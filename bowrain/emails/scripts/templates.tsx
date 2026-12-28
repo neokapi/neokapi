@@ -20,6 +20,7 @@ import CreditsWarningEmail from "../src/credits-warning.js";
 import CreditsExhaustedEmail from "../src/credits-exhausted.js";
 import PaymentFailedEmail from "../src/payment-failed.js";
 import SubscriptionChangedEmail from "../src/subscription-changed.js";
+import TrialEndingEmail from "../src/trial-ending.js";
 import NotificationEmail from "../src/notification.js";
 import DigestEmail from "../src/digest.js";
 import EmailChangeVerifyEmail from "../src/email-change-verify.js";
@@ -182,6 +183,16 @@ export async function renderTemplates(): Promise<Record<string, string>> {
   out["project-claim"] = await render(ProjectClaimEmail({ claimURL: "{{.ClaimURL}}" }), {
     pretty: false,
   });
+
+  out["trial-ending"] = await render(
+    TrialEndingEmail({
+      workspaceName: "{{.WorkspaceName}}",
+      endDate: "{{.EndDate}}",
+      price: "{{.Price}}",
+      billingURL: "{{.BillingURL}}",
+    }),
+    { pretty: false },
+  );
 
   out["welcome"] = await render(
     WelcomeEmail({
