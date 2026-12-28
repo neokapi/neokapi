@@ -29,7 +29,6 @@ import (
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/storage"
-	"github.com/neokapi/neokapi/core/storage/compression"
 	"github.com/neokapi/neokapi/core/venue"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -760,8 +759,8 @@ func readBody(c *echo.Context, maxBytes int64) ([]byte, error) {
 
 // HandleSyncPull returns full blocks, terms, and media for a project since the
 // given cursor. The response is a RichPullResponse (Bowrain AD-009 Phase 7) with structured
-// SyncBlock records instead of raw change log entries. When the client sends
-// Accept-Encoding: zstd, the response is zstd-compressed.
+// SyncBlock records instead of raw change log entries. It is compressed as the
+// request accepts it (writeSyncJSON).
 func (s *Server) HandleSyncPull(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -898,7 +897,7 @@ func (s *Server) HandleSyncPull(c *echo.Context) error {
 		s.trackPersonEvent(c.Request().Context(), userID, analytics.EventContentPulled, props)
 	}
 
-	return writePullResponse(c, resp)
+	return writeSyncJSON(c, resp)
 }
 
 // pullDecisions fills a pull page's decision ledger: the part written since
@@ -1029,30 +1028,6 @@ func writtenComponents(contexts, decisions bool) []ref.Component {
 		out = append(out, ref.ComponentDecisions)
 	}
 	return out
-}
-
-// syncCompressorPool is a lazily-initialized zstd compression pool for pull responses.
-var syncCompressorPool = compression.NewPool(nil)
-
-// writePullResponse marshals the response as JSON and optionally compresses with zstd.
-func writePullResponse(c *echo.Context, resp apiclient.RichPullResponse) error {
-	data, err := json.Marshal(resp)
-	if err != nil {
-		return apiErr(c, http.StatusInternalServerError, "marshal response")
-	}
-
-	// Compress with zstd if the client accepts it.
-	if strings.Contains(c.Request().Header.Get("Accept-Encoding"), "zstd") {
-		compressed, err := syncCompressorPool.Compress(data)
-		if err != nil {
-			return apiErr(c, http.StatusInternalServerError, "compress response")
-		}
-		c.Response().Header().Set("Content-Encoding", "zstd")
-		c.Response().Header().Set("Content-Type", "application/json")
-		return c.Blob(http.StatusOK, "application/json", compressed)
-	}
-
-	return c.JSONBlob(http.StatusOK, data)
 }
 
 // HandleSyncGetBlocks returns blocks with full structured content for a specific item.

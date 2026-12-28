@@ -1,0 +1,89 @@
+package server
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/neokapi/neokapi/core/storage/compression"
+)
+
+// syncCompressorPool is the zstd compression pool of the sync answers.
+var syncCompressorPool = compression.NewPool(nil)
+
+// writeSyncJSON answers with v as JSON, compressed where the request accepts it:
+// with zstd if the request lists it, else with gzip. kapi lists zstd for a pull.
+// For a tree it lists nothing, so Go's transport asks for gzip and unpacks it.
+//
+// The body is complete before the first byte is sent, and the header has its
+// length. A failure is therefore an error status, and an answer that is cut
+// short is an error for the client.
+func writeSyncJSON(c *echo.Context, v any) error {
+	body, err := json.Marshal(v)
+	if err != nil {
+		return serverErr(c, fmt.Errorf("marshal the sync answer: %w", err))
+	}
+	header := c.Response().Header()
+	header.Add(echo.HeaderVary, echo.HeaderAcceptEncoding)
+	accepted := c.Request().Header.Values(echo.HeaderAcceptEncoding)
+	switch {
+	case acceptsEncoding(accepted, "zstd"):
+		if body, err = syncCompressorPool.Compress(body); err != nil {
+			return serverErr(c, err)
+		}
+		header.Set(echo.HeaderContentEncoding, "zstd")
+	case acceptsEncoding(accepted, "gzip"):
+		if body, err = gzipHashes(body); err != nil {
+			return serverErr(c, err)
+		}
+		header.Set(echo.HeaderContentEncoding, "gzip")
+	}
+	header.Set(echo.HeaderContentLength, strconv.Itoa(len(body)))
+	return c.JSONBlob(http.StatusOK, body)
+}
+
+// gzipHashes compresses an answer that is mostly hashes in hexadecimal digits,
+// as a tree is. Hashes have no repeats to search for, and a digit has 4 bits of
+// information in its 8, so Huffman coding alone halves the answer in the least
+// time.
+func gzipHashes(data []byte) ([]byte, error) {
+	buf := bytes.NewBuffer(make([]byte, 0, len(data)*9/16+512))
+	w, err := gzip.NewWriterLevel(buf, gzip.HuffmanOnly)
+	if err != nil {
+		return nil, fmt.Errorf("gzip the sync answer: %w", err)
+	}
+	if _, err := w.Write(data); err != nil {
+		return nil, fmt.Errorf("gzip the sync answer: %w", err)
+	}
+	if err := w.Close(); err != nil {
+		return nil, fmt.Errorf("gzip the sync answer: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// acceptsEncoding reports whether the Accept-Encoding headers list name with a
+// weight above zero. A wildcard counts for nothing: the plain answer is always
+// acceptable there.
+func acceptsEncoding(headers []string, name string) bool {
+	for _, header := range headers {
+		for entry := range strings.SplitSeq(header, ",") {
+			coding, parameter, _ := strings.Cut(entry, ";")
+			if !strings.EqualFold(strings.TrimSpace(coding), name) {
+				continue
+			}
+			key, weight, _ := strings.Cut(parameter, "=")
+			if !strings.EqualFold(strings.TrimSpace(key), "q") {
+				return true
+			}
+			q, err := strconv.ParseFloat(strings.TrimSpace(weight), 64)
+			return err == nil && q > 0
+		}
+	}
+	return false
+}

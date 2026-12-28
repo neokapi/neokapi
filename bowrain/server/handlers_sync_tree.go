@@ -35,6 +35,9 @@ import (
 //
 // The ETag names the whole answer, so a producer that holds it reads nothing
 // back.
+//
+// The answer has three hashes for each block of the stream, so it is compressed
+// (writeSyncJSON).
 func (s *Server) HandleSyncTree(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -138,7 +141,7 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 			body["refused_languages"] = refused
 		}
 	}
-	return c.JSON(http.StatusOK, body)
+	return writeSyncJSON(c, body)
 }
 
 // treeRequest reads the scope from the query string of a GET, and the scope and
