@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -356,6 +357,85 @@ func TestReader_ATextWithoutAVoiceIsHeldToTheTerms(t *testing.T) {
 	got = read()
 	assert.Equal(t, "failed", got.Verdict)
 	assert.Equal(t, 2, got.Findings, "the voice that cannot be used, and the term")
+}
+
+// TestCheckOfAnItem_SendsTheSameStatementsForAnyNumberOfTexts: what the document
+// page and the editor's check of a document cost the database does not grow
+// with the texts of the document. The terms are kept in PostgreSQL here as a
+// server keeps them, because they are matched in each text. A term that changes
+// holds from the next read.
+func TestCheckOfAnItem_SendsTheSameStatementsForAnyNumberOfTexts(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	cs := s.ContentStore.(*bstore.PostgresStore)
+	db := cs.DB()
+	s.wsStores.pgDB = db
+	tb, err := s.wsStores.getTerms(t.Context(), "rc")
+	require.NoError(t, err)
+	forbid := func(word string) {
+		t.Helper()
+		require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-" + word, Terms: []termtypes.Term{
+			{Text: word, Locale: "en", Status: model.TermForbidden},
+		}}))
+	}
+	forbid("line")
+
+	ask := func(t *testing.T, handle echo.HandlerFunc, projID, target, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		method := http.MethodGet
+		if body != "" {
+			method = http.MethodPost
+		}
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(r, rec)
+		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "ref", Value: "main"}})
+		c.Set("workspace_id", wsID)
+		c.Set("user_id", "member-a")
+		setCallerPermissions(c, platauth.PermViewContent)
+		require.NoError(t, handle(c))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec
+	}
+	project := func(t *testing.T, texts int) string {
+		t.Helper()
+		projID, _ := seedReadItem(t, cs, texts)
+		_, err := db.ExecContext(t.Context(), `UPDATE projects SET workspace_id = $1 WHERE id = $2`, wsID, projID)
+		require.NoError(t, err)
+		return projID
+	}
+	checks := map[string]func(t *testing.T, projID string) (findings int){
+		"the document page": func(t *testing.T, projID string) int {
+			return decodeJSON[screentypes.ReaderFileDTO](t, ask(t, s.HandleReaderFile, projID, "/?item=greetings.txt", "")).Findings
+		},
+		"the editor": func(t *testing.T, projID string) (findings int) {
+			for _, r := range decodeJSON[[]FileCheckResultResponse](t, ask(t, s.HandleCheckFile, projID, "/", `{"item":"greetings.txt","locale":"en"}`)) {
+				findings += len(r.Issues)
+			}
+			return findings
+		},
+	}
+	for name, check := range checks {
+		t.Run(name, func(t *testing.T) {
+			statements := func(texts int) int {
+				projID := project(t, texts)
+				var findings int
+				sent := pgtest.Queries(t, db, func() { findings = check(t, projID) })
+				assert.Equal(t, texts, findings, "the forbidden word is found in every text")
+				return len(sent)
+			}
+			assert.Equal(t, statements(2), statements(60), "statements for 2 texts and for 60")
+		})
+	}
+
+	projID := project(t, 10)
+	for name, check := range checks {
+		assert.Equal(t, 10, check(t, projID), name)
+	}
+	forbid("4")
+	for name, check := range checks {
+		assert.Equal(t, 11, check(t, projID), "%s: a word forbidden since the last read", name)
+	}
 }
 
 // TestChecksAtSourceLocale: checking an item at the project's source

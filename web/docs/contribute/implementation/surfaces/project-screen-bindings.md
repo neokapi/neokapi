@@ -78,10 +78,15 @@ is counted before its questions are shown.
 
 Keep a port stable while it represents the same data source. `PortScope`
 remounts its children when the host replaces the port. `DocumentChecks` also
-keys its content by path. `usePortRead` numbers requests, ignores older
-responses and unsubscribes on cleanup. An optional `subscribe` callback
-signals a new Overview, Reader or Decide read. The kept rules view
-listens for Decide changes.
+keys its content by path. An optional `subscribe` callback signals a new
+Overview, Reader or Decide read. The kept rules view listens for Decide
+changes.
+
+`usePortRead` has one read in flight at a time. However many changes the port
+signals during a read, one more read follows it, so a project that changes
+often does not start reads that overlap. The hook ignores a response for an
+earlier path or port, and one to a read that started before the person recorded
+an answer on the screen. It unsubscribes on cleanup.
 
 The desktop's own page of a document is described in
 [Kapi Desktop](kapi-desktop.md#document-page).

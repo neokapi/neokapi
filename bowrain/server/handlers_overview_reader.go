@@ -312,7 +312,8 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string, languag
 	var blocks []*model.Block
 	var findings []screens.CheckedFinding
 	// The fixes name the item by its name, as a change set to the stream does.
-	checks, err := jobs.CheckItemSource(ctx, s.checkBinding(c.Param("ws")), jobs.ItemCheck{
+	binding := s.itemCheckBinding(c.Param("ws"), st.project.WorkspaceID, st.project.ID)
+	checks, err := jobs.CheckItemSource(ctx, binding, jobs.ItemCheck{
 		ProjectID: st.project.ID, Stream: st.stream, WorkspaceID: st.project.WorkspaceID, Item: item.Name,
 	}, func(sb *venue.StoredBlock, found []jobs.ItemFinding) error {
 		// The Reader names a block as the format's reader named it, as the

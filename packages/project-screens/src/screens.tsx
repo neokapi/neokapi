@@ -40,10 +40,21 @@ export function PortScope({ port, children }: { port: ProjectScreensPort; childr
   return <Fragment key={scope.version}>{children}</Fragment>;
 }
 
+/** A read in flight. */
+interface PortReading {
+  /** What it reads changed since it started, so one more read follows it. */
+  again: boolean;
+  /** The screen recorded something since it started, so its answer is not drawn. */
+  outdated: boolean;
+}
+
 /**
  * One read through the port: its answer, its error, and a way to read again.
  * It reads again when the port reports a change to what it reads, and when
  * `of` (what it reads, such as a path) changes.
+ *
+ * One read of an `of` is in flight at a time. However many changes the port
+ * reports during a read, one more read follows it.
  */
 export function usePortRead<T>(
   port: ProjectScreensPort,
@@ -52,38 +63,51 @@ export function usePortRead<T>(
   of = "",
 ) {
   const [answer, setAnswer] = useState<{ data: T; of: string } | null>(null);
-  const sequence = useRef(0);
+  const reading = useRef<PortReading | null>(null);
   const mounted = useRef(false);
   const [failed, setFailed] = useState<{ error: unknown; of: string } | null>(null);
   const readRef = useRef({ read, of });
   readRef.current = { read, of };
-  const reload = useCallback(() => {
-    if (!mounted.current) return;
-    const request = ++sequence.current;
+  const start = useCallback(() => {
+    const current: PortReading = { again: false, outdated: false };
+    reading.current = current;
     const { read, of } = readRef.current;
+    const settle = (draw: () => void) => {
+      // Another `of` or port is read by now, or the screen is gone.
+      if (reading.current !== current) return;
+      reading.current = null;
+      if (!current.outdated) draw();
+      if (current.again) start();
+    };
     read().then(
-      (data) => {
-        if (request !== sequence.current) return;
-        setAnswer({ data, of });
-        setFailed(null);
-      },
-      (error: unknown) => {
-        if (request === sequence.current) setFailed({ error, of });
-      },
+      (data) =>
+        settle(() => {
+          setAnswer({ data, of });
+          setFailed(null);
+        }),
+      (error: unknown) => settle(() => setFailed({ error, of })),
     );
   }, []);
+  const reload = useCallback(() => {
+    if (!mounted.current) return;
+    if (!reading.current) return start();
+    reading.current.again = true;
+    reading.current.outdated = true;
+  }, [start]);
   useEffect(() => {
     mounted.current = true;
-    reload();
+    start();
     const unsubscribe = port.subscribe?.((changed) => {
-      if (changed === what) reload();
+      if (changed !== what) return;
+      if (reading.current) reading.current.again = true;
+      else start();
     });
     return () => {
       mounted.current = false;
-      sequence.current++;
+      reading.current = null;
       unsubscribe?.();
     };
-  }, [port, what, reload, of]);
+  }, [port, what, start, of]);
   return {
     data: answer?.data ?? null,
     /** Whether `data` is an earlier answer, to another `of`. */
