@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RoleTemplateManager } from "../components/RoleTemplateManager";
 import { ApiProvider } from "../context/ApiContext";
@@ -41,5 +41,36 @@ describe("RoleTemplateManager", () => {
     expect(notice).toHaveTextContent("Couldn't delete the role");
     expect(notice).toHaveTextContent("This role is still in use by 2 project memberships");
     expect(screen.getByText("Terms keeper")).toBeInTheDocument();
+  });
+
+  it("lists the roles in the order of the server after a role is saved", async () => {
+    const reviewer = { id: "r2", name: "reviewer", display_name: "Reviewer" };
+    let stored = [
+      ...roles,
+      { ...reviewer, description: "", permission_names: ["review"] },
+    ] as RoleTemplate[];
+    const api = {
+      listRoleTemplates: vi.fn(async () => stored),
+      updateRoleTemplate: vi.fn(async () => {
+        stored = [{ ...stored[1], display_name: "Approver" }, stored[0]];
+        return reviewer;
+      }),
+    } as unknown as ApiAdapter;
+    render(
+      <ApiProvider adapter={api}>
+        <RoleTemplateManager title="Roles" workspace={workspace} />
+      </ApiProvider>,
+    );
+    const names = () =>
+      screen
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => within(row).getAllByRole("cell")[0].textContent);
+    await screen.findByText("Reviewer");
+    expect(names()).toEqual(["Terms keeper", "Reviewer"]);
+    await userEvent.click(screen.getAllByTestId("role-edit-btn")[1]);
+    await userEvent.click(screen.getByRole("button", { name: /save|update/i }));
+    await screen.findByText("Approver");
+    expect(names()).toEqual(["Approver", "Terms keeper"]);
   });
 });

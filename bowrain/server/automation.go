@@ -847,16 +847,22 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 		}
 
 		var assigneeIDs []string
-		for _, m := range s.findMembersForLocale(ctx, members, localeStr, mode, points) {
+		chosen, everyPart := s.findMembersForLocale(ctx, members, localeStr, mode, points)
+		for _, m := range chosen {
 			assigneeIDs = append(assigneeIDs, m.UserID)
 		}
-		// No project member covers this locale, the common case for a project
-		// created without explicit members (the onboarding gap that made governed
-		// review invisible: an unassigned task never surfaces on the assignee=me
-		// dashboard). Route the review to the workspace owner / review-capable
-		// workspace members so the work always reaches a person.
-		if len(assigneeIDs) == 0 && taskType == bstore.TaskReview {
-			assigneeIDs = s.fallbackReviewAssignees(ctx, proj, mode)
+		// No project member covers this locale in some part of the push, the
+		// common case for a project created without explicit members (the
+		// onboarding gap that made governed review invisible: an unassigned task
+		// never surfaces on the assignee=me dashboard). Route the review to the
+		// workspace owner / review-capable workspace members too, so the work
+		// always reaches a person.
+		if !everyPart && taskType == bstore.TaskReview {
+			for _, uid := range s.fallbackReviewAssignees(ctx, proj, mode) {
+				if !slices.Contains(assigneeIDs, uid) {
+					assigneeIDs = append(assigneeIDs, uid)
+				}
+			}
 		}
 
 		if len(assigneeIDs) == 0 {
@@ -1037,17 +1043,23 @@ func (s *Server) fallbackReviewAssignees(ctx context.Context, proj *store.Projec
 // languages include the locale, and whose part of the content the push touched.
 // A member without a limit on the content is considered for every push.
 //
-// Members who are not editors come first. The editors (auth.IsEditor), with a
-// limited reach or without one, get the task only when there is nobody else.
-// This queue grows with the content pushed, and an editor's own work is the
-// voice and the terms: a team with reviewers does not fill an editor's list,
-// and a team of editors alone still gets its tasks.
+// The members are chosen for each point the push touched, and taken together: a
+// reviewer of one brand does not take the place of the people of another. Each
+// member is in the result once. everyPart is false when a point has nobody, and
+// the caller sends review work to the workspace owners too
+// (fallbackReviewAssignees).
 //
-// With neither, the result is empty, and the caller sends review work to the
-// workspace owners (fallbackReviewAssignees).
-func (s *Server) findMembersForLocale(ctx context.Context, members []*platauth.ProjectMembership, locale, mode string, points []map[string]string) []*platauth.ProjectMembership {
+// At a point, members who are not editors come first. The editors
+// (auth.IsEditor), with a limited reach or without one, get the task only when
+// there is nobody else. This queue grows with the content pushed, and an
+// editor's own work is the voice and the terms: a team with reviewers does not
+// fill an editor's list, and a team of editors alone still gets its tasks.
+//
+// No points means that the collections of the push did not resolve. Every member
+// is then considered: a push must not reach nobody because its place is unknown.
+func (s *Server) findMembersForLocale(ctx context.Context, members []*platauth.ProjectMembership, locale, mode string, points []map[string]string) (chosen []*platauth.ProjectMembership, everyPart bool) {
 	if s.AuthStore == nil {
-		return nil
+		return nil, false
 	}
 	requiredPerm := platauth.PermReview
 	if mode == "translate" {
@@ -1064,31 +1076,48 @@ func (s *Server) findMembersForLocale(ctx context.Context, members []*platauth.P
 		if err != nil || !rt.Permissions.Has(requiredPerm) {
 			continue
 		}
-		if !reachesAnyPoint(platauth.CoordinateReach{}.Add(m.Coordinates), points) {
-			continue
-		}
 		if platauth.IsEditor(rt.Permissions) {
 			editors = append(editors, m)
 		} else {
 			others = append(others, m)
 		}
 	}
-	if len(others) > 0 {
-		return others
+	if len(points) == 0 {
+		if len(others) == 0 {
+			others = editors
+		}
+		return others, len(others) > 0
 	}
-	return editors
+
+	everyPart = true
+	taken := map[string]bool{}
+	for _, point := range points {
+		here := membersAt(others, point)
+		if len(here) == 0 {
+			here = membersAt(editors, point)
+		}
+		if len(here) == 0 {
+			everyPart = false
+		}
+		for _, m := range here {
+			if !taken[m.UserID] {
+				taken[m.UserID] = true
+				chosen = append(chosen, m)
+			}
+		}
+	}
+	return chosen, everyPart
 }
 
-// reachesAnyPoint reports whether a member's reach covers at least one of the
-// points a push touched. No points means the push told us nothing about where
-// its content sits, which routes to everyone as it did before regions existed.
-// Silence about the region must widen the audience, never narrow it, or a push
-// that failed to resolve its collections would quietly reach nobody.
-func reachesAnyPoint(reach platauth.CoordinateReach, points []map[string]string) bool {
-	if len(points) == 0 || reach.Unconstrained() {
-		return true
+// membersAt returns the members whose reach covers the point.
+func membersAt(members []*platauth.ProjectMembership, point map[string]string) []*platauth.ProjectMembership {
+	var here []*platauth.ProjectMembership
+	for _, m := range members {
+		if (platauth.CoordinateReach{}).Add(m.Coordinates).Reaches(point) {
+			here = append(here, m)
+		}
 	}
-	return slices.ContainsFunc(points, reach.Reaches)
+	return here
 }
 
 // pushPoints resolves the distinct points a push touched, by walking its items

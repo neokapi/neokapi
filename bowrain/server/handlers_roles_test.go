@@ -120,6 +120,50 @@ func TestUpdateRoleTemplate(t *testing.T) {
 	assert.Equal(t, "Updated Role", updated.DisplayName)
 }
 
+// A role keeps its place in the list when somebody changes something else of it,
+// and the answer to the change has the names of its permissions, as the list has.
+func TestUpdateRoleTemplateKeepsItsPlace(t *testing.T) {
+	srv, jwt, wsSlug := newRolesTestServer(t)
+	type role struct {
+		ID              string   `json:"id"`
+		Name            string   `json:"name"`
+		PermissionNames []string `json:"permission_names"`
+	}
+	call := func(method, path, body string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/v1/"+wsSlug+"/roles"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+jwt)
+		rec := httptest.NewRecorder()
+		srv.GetEcho().ServeHTTP(rec, req)
+		require.Equal(t, want, rec.Code, rec.Body.String())
+		return rec
+	}
+	list := func() (names []string, ids map[string]string) {
+		t.Helper()
+		ids = map[string]string{}
+		for _, r := range decodeJSON[[]role](t, call(http.MethodGet, "", "", http.StatusOK)) {
+			names = append(names, r.Name)
+			ids[r.Name] = r.ID
+		}
+		return names, ids
+	}
+
+	created := decodeJSON[role](t, call(http.MethodPost, "", `{"name":"agency","display_name":"Agency","permissions":["translate"]}`, http.StatusCreated))
+	assert.Equal(t, []string{"translate"}, created.PermissionNames)
+	before, ids := list()
+	assert.Equal(t, []string{"project-admin", "developer", "editor", "translator", "reviewer", "observer", "agency"}, before)
+
+	changed := decodeJSON[role](t, call(http.MethodPut, "/"+ids["reviewer"], `{"display_name":"Approver","permissions":["view_content","review"]}`, http.StatusOK))
+	assert.ElementsMatch(t, []string{"view_content", "review"}, changed.PermissionNames)
+	after, _ := list()
+	assert.Equal(t, before, after)
+
+	call(http.MethodPut, "/"+ids["observer"], `{"position":1}`, http.StatusOK)
+	moved, _ := list()
+	assert.Equal(t, []string{"project-admin", "developer", "editor", "observer", "translator", "reviewer", "agency"}, moved)
+}
+
 func TestDeleteRoleTemplate(t *testing.T) {
 	srv, jwt, wsSlug := newRolesTestServer(t)
 	e := srv.GetEcho()
