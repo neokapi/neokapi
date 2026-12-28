@@ -22,7 +22,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/registry"
-	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -695,17 +694,16 @@ func (m *termMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.
 	if err != nil {
 		return nil, err
 	}
-	cfg := gate.termCheckConfig(q.Edition.Locale)
-	if cfg == nil {
-		return out, nil
-	}
 	for _, b := range q.Blocks {
 		if !b.Translatable {
 			continue
 		}
 		e, _ := b.Edition(q.Edition)
-		out = append(out, passage.TermMarks(change.BlockKey(b.Block), q.Edition, len(e.Runs) > 0,
-			coretools.TermCheckOverlays(cfg, b.SourceRuns(), e.Runs))...)
+		overlays, err := gate.termOverlays(ctx, b.SourceRuns(), e.Runs, q.Edition.Locale)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, passage.TermMarks(change.BlockKey(b.Block), q.Edition, len(e.Runs) > 0, overlays)...)
 	}
 	return out, nil
 }

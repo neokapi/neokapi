@@ -324,7 +324,7 @@ export interface ApiAdapter {
   addMember(workspaceSlug: string, userId: string, role: string): Promise<void>;
   updateMemberRole(workspaceSlug: string, userId: string, role: string): Promise<void>;
   removeMember(workspaceSlug: string, userId: string): Promise<void>;
-  /** Makes a member the owner in place of the reader, on a plan with one editor. */
+  /** Makes a member the owner in place of the reader, who becomes a member. */
   handOverWorkspace(workspaceSlug: string, userId: string): Promise<HandOverResponse>;
 
   // Invites
@@ -1486,9 +1486,21 @@ export interface ApiAdapter {
    * The provider-free pre-flight estimate for the next run of one stream of a
    * project (main when `stream` is omitted, as for a started run): source
    * readiness first, then per-locale content memory/AI work and credit cost
-   * for the ready source, then the workspace balance. Starts no run.
+   * for the ready source, then the workspace balance. Starts no run. It returns
+   * the counts the server has stored, which can be `stale`, and none before the
+   * first count (no `counted_at`).
    */
   estimateConvergence(
+    workspaceSlug: string,
+    projectId: string,
+    stream?: string,
+  ): Promise<ConvergenceEstimate>;
+  /**
+   * Starts a count for the estimate of a stream, unless its counts are current,
+   * and returns what `estimateConvergence` returns. The new counts are there
+   * when the estimate is no longer `counting`.
+   */
+  countConvergenceEstimate(
     workspaceSlug: string,
     projectId: string,
     stream?: string,

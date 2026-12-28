@@ -211,11 +211,10 @@ func TestPgCredits_TrialGrantOnceEver(t *testing.T) {
 	assert.Len(t, events, 1, "exactly one trial_credits_granted event")
 }
 
-// TestPgCredits_SpentTrialBlocksNotDegrades: a free workspace that has spent
-// its trial grant must read as OUT of credits (balance 0 → QuotaGuard blocks),
-// not as "no allocation" (which degrades to allow). With no recurring Free
-// allowance this is the steady state of every free workspace, so getting it
-// wrong is unmetered AI for everyone.
+// TestPgCredits_SpentTrialBlocksNotDegrades: a workspace that has spent its trial
+// grant is out of credits (balance 0, so QuotaGuard blocks) and not "no allocation",
+// which lets a request pass. A trial gets no other credits, so the wrong answer is
+// AI work without a limit.
 func TestPgCredits_SpentTrialBlocksNotDegrades(t *testing.T) {
 	store := newCreditTestStore(t)
 	ctx := t.Context()
@@ -323,7 +322,7 @@ func TestPgCredits_MonthlyAllocation_SkipsFreeAndTrialing(t *testing.T) {
 	ctx := t.Context()
 
 	// Free plan: no recurring allowance.
-	alloc, err := EnsureMonthlyAllocation(ctx, store, "ws-free", PlanFree)
+	alloc, err := EnsureMonthlyAllocation(ctx, store, "ws-free", PlanNone)
 	require.NoError(t, err)
 	assert.Nil(t, alloc)
 	var rows int

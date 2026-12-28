@@ -181,3 +181,55 @@ func TestCheckAtPoint_TermsThatCannotBeReadPassNothing(t *testing.T) {
 		})
 	}
 }
+
+// A translation is checked for the words `kapi check` reports in it
+// (coretools.AvoidedWords): the retired ones, those of the language beneath a
+// regional one, and those in each form of a plural. A word the original uses in
+// a shared language is a finding on the original.
+func TestBlockTermVerdict_WordsKapiCheckReports(t *testing.T) {
+	cart := func(list ...termtypes.Term) termtypes.Concept {
+		return termtypes.Concept{ID: "cart", Terms: append([]termtypes.Term{
+			{Text: "cart", Locale: "en", Status: model.TermPreferred},
+			{Text: "basket", Locale: "en", Status: model.TermForbidden},
+			{Text: "panier", Locale: "fr", Status: model.TermPreferred},
+		}, list...)}
+	}
+	forbidden := termtypes.Term{Text: "panier d'achat", Locale: "fr", Status: model.TermForbidden}
+	retired := termtypes.Term{Text: "chariot", Locale: "fr", Status: model.TermDeprecated}
+	inCode := cart(termtypes.Term{Text: "chariot", Locale: "fr", Status: model.TermForbidden})
+	inCode.Properties = map[string]string{termtypes.PropTextScope: coreprofile.ScopeCode}
+	text := func(s string) []model.Run { return []model.Run{model.TextR(s)} }
+	tests := []struct {
+		name    string
+		concept termtypes.Concept
+		source  string
+		locale  model.LocaleID
+		target  []model.Run
+		want    string
+		fails   bool
+	}{
+		{"a retired term", cart(retired), "Your cart is empty", "fr", text("Votre chariot (panier) est vide"), `"chariot" is retired in fr; use "panier"`, false},
+		{"a word of the language beneath", cart(forbidden), "Your cart is empty", "fr-CA", text("Votre panier d'achat est vide"), `"panier d'achat" is not to be used in fr-CA; use "panier"`, true},
+		{"a retired term of the language beneath", cart(retired), "Your cart is empty", "fr-CA", text("Votre chariot est vide"), `"chariot" is retired in fr-CA; use "panier"`, false},
+		{"a word of another region", cart(termtypes.Term{Text: "panier d'achat", Locale: "fr-CA", Status: model.TermForbidden}), "Your cart is empty", "fr-FR", text("Votre panier d'achat est vide"), "", false},
+		{"a word the original uses too", cart(), "Your basket is empty", "en-GB", text("Your basket is empty"), "", false},
+		{"a word only the translation uses", cart(), "Your cart is empty", "en-GB", text("Your basket is empty"), `"basket" is not to be used in en-GB; use "cart"`, true},
+		{"a word in one form of a plural", cart(forbidden), "Your cart", "fr", []model.Run{{Plural: &model.PluralRun{Pivot: "count", Forms: map[model.PluralForm][]model.Run{
+			model.PluralOne: text("Un panier d'achat"), model.PluralOther: text("Vos paniers"),
+		}}}}, `"panier d'achat" is not to be used in fr; use "panier"`, true},
+		{"a word that applies only in code", inCode, "Your cart is empty", "fr", text("Votre chariot (panier) est vide"), "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tb := fwterms.NewInMemoryStore()
+			require.NoError(t, tb.AddConcept(t.Context(), tc.concept))
+			b := model.NewBlock("b1", tc.source)
+			b.SetTargetRuns(tc.locale, tc.target)
+			got, tally, err := BlockTermVerdict(t.Context(), b, "en", tc.locale, tb, nil, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, tally.Message)
+			assert.Equal(t, tc.fails, tally.Fails)
+			assert.Equal(t, tc.fails, got == store.TermComplianceViolation, "verdict %s", got)
+		})
+	}
+}

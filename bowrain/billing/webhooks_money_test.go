@@ -21,7 +21,7 @@ func TestSubscriptionUpdated_DoesNotResurrectCanceled(t *testing.T) {
 	// The workspace has already been canceled (what handleSubscriptionDeleted
 	// leaves behind: free/canceled, empty subscription id).
 	store.upsertedSubs = append(store.upsertedSubs, &Subscription{
-		WorkspaceID: "ws-1", Plan: PlanFree, Status: "canceled", StripeSubscriptionID: "",
+		WorkspaceID: "ws-1", Plan: PlanNone, Status: "canceled", StripeSubscriptionID: "",
 	})
 	before := len(store.upsertedSubs)
 

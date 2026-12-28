@@ -171,4 +171,24 @@ const (
 		ALTER TABLE tm_entry_origins ADD COLUMN IF NOT EXISTS unit TEXT NOT NULL DEFAULT '';
 		CREATE INDEX IF NOT EXISTS idx_tm_ws_decisions_unit ON memory_entry_decisions(workspace_id, project_id, unit);
 `
+
+	// The function is the content store's (version 104 of its schema), stated
+	// here as well because a database may hold the content memory alone. A
+	// column with a constant default rewrites no rows.
+	memoryPostgresWritten = `
+		CREATE OR REPLACE FUNCTION stamp_written_xid() RETURNS trigger
+		LANGUAGE plpgsql AS $fn$
+		BEGIN
+			NEW.written_xid := pg_current_xact_id();
+			RETURN NEW;
+		END
+		$fn$;
+
+		ALTER TABLE tm_entries ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+		DROP TRIGGER IF EXISTS tm_entries_written_xid ON tm_entries;
+		CREATE TRIGGER tm_entries_written_xid
+			BEFORE INSERT OR UPDATE ON tm_entries
+			FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+		CREATE INDEX IF NOT EXISTS idx_tm_entries_written ON tm_entries(workspace_id, written_xid);
+	`
 )

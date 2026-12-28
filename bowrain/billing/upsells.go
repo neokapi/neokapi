@@ -13,8 +13,8 @@ func detectUpsells(ctx context.Context, db *sql.DB) ([]UpsellOpportunity, error)
 
 	now := time.Now().UTC()
 
-	// 1. Credit exhaustion: free workspaces that have fully spent their
-	// one-time trial grant.
+	// 1. Credit exhaustion: workspaces in a trial, or without a plan, that have
+	// spent the one-time credits of the trial.
 	creditExhaustion, err := detectCreditExhaustion(ctx, db, now)
 	if err != nil {
 		return nil, fmt.Errorf("credit exhaustion: %w", err)
@@ -47,16 +47,15 @@ func detectUpsells(ctx context.Context, db *sql.DB) ([]UpsellOpportunity, error)
 }
 
 func detectCreditExhaustion(ctx context.Context, db *sql.DB, now time.Time) ([]UpsellOpportunity, error) {
-	// Free workspaces whose one-time trial grant is fully spent. With no
-	// recurring Free allowance, a spent grant is the hard stop — the strongest
-	// upgrade signal there is.
+	// Without a subscription, a workspace gets no other credits, so its AI work has
+	// stopped.
 	rows, err := db.QueryContext(ctx,
 		`SELECT ca.workspace_id, s.plan
 		 FROM credit_allocations ca
 		 JOIN subscriptions s ON s.workspace_id = ca.workspace_id
 		 WHERE ca.source = 'trial'
 		   AND ca.credits_used >= ca.credits_total
-		   AND s.plan = 'free'`)
+		   AND (s.status = 'trialing' OR s.plan = $1)`, string(PlanNone))
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +82,7 @@ func detectCreditExhaustion(ctx context.Context, db *sql.DB, now time.Time) ([]U
 
 func detectHighUsage(ctx context.Context, db *sql.DB, now time.Time) ([]UpsellOpportunity, error) {
 	// Monthly plan allocations for the current and two prior months. Only paid
-	// plans have plan allocations now; Free is covered by trial exhaustion.
+	// plans have them.
 	windowStart := MonthStart(now.AddDate(0, -2, 0))
 
 	rows, err := db.QueryContext(ctx,

@@ -14,7 +14,6 @@ import (
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
-	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -53,7 +52,7 @@ type containerUnit struct {
 	// never drawn by the client.
 	MessageText string `json:"message_text,omitempty"`
 	// Overlays are the term-check's spans over the source and the
-	// translation (coretools.TermCheckOverlays): where each demanded term sits,
+	// translation (termGate.termOverlays): where each demanded term sits,
 	// where the translation renders it, and whether it does. A client draws
 	// them by anchor and matches no text of its own.
 	Overlays []editor.OverlayView `json:"overlays,omitempty"`
@@ -156,13 +155,14 @@ func (s *Server) HandleGetReviewContainer(c *echo.Context) error {
 	if err != nil {
 		return gateErr(c, err)
 	}
-	termCheck := gate.termCheckConfig(targetLoc)
 	for _, pu := range p.Units {
 		row := src.rows[pu.ID]
 		u := containerUnitOf(row, pu, targetLoc)
-		if termCheck != nil {
-			u.Overlays = editor.OverlayViewsOf(row.Block, coretools.TermCheckOverlays(termCheck, row.Block.SourceRuns(), u.TargetRuns))
+		overlays, err := gate.termOverlays(ctx, row.Block.SourceRuns(), u.TargetRuns, targetLoc)
+		if err != nil {
+			return serverErr(c, err)
 		}
+		u.Overlays = editor.OverlayViewsOf(row.Block, overlays)
 		out.Units = append(out.Units, u)
 	}
 	if decks, ok := store.ReviewDeckStores(s.ContentStore); ok && sb.ItemName != "" && len(out.Units) > 0 {

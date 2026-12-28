@@ -27,7 +27,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { firstImportQueryOptions } from "../../queries";
 import { CreditsShort, creditsStopAll, ownAI, rounded } from "./credits";
 import { sourceRemedy } from "./drafting";
-import { EstimateLine, useRunEstimate } from "./run-now";
+import { CountedBefore, EstimateLine, useRunEstimate } from "./run-now";
 
 export interface FirstImportScope {
   ws: string;
@@ -48,7 +48,10 @@ function useFirstImportQuestion(scope: FirstImportScope, asked: boolean, onStart
   const queryClient = useQueryClient();
   const { capture } = useAnalytics();
   const waits = useQuery({ ...firstImportQueryOptions(api, ws, projectId), enabled: asked });
-  const estimate = useRunEstimate({ ws, projectId }, asked);
+  const { estimate: counted, error, retry } = useRunEstimate({ ws, projectId }, asked);
+  // Numbers that need another count can be from before the import.
+  const data = counted?.counted_at && !counted.counting && !error ? counted : undefined;
+  const estimate = { data, error, retry };
   const start = useMutation({
     mutationFn: () => api.translateFirstImport(ws, projectId),
     onSuccess: () => {
@@ -88,7 +91,7 @@ function languagesLine({ locales, totals }: ConvergenceEstimate): string {
 /** What the translation of the first import takes. */
 function Numbers({ scope, question }: { scope: FirstImportScope; question: Question }) {
   const waits: FirstImport = question.waits ?? { files: scope.files, files_to_read: 0 };
-  const { data: estimate, error } = question.estimate;
+  const { data: estimate, error, retry } = question.estimate;
   const credits = estimate && estimate.totals.via_ai > 0 ? estimate.credits : undefined;
   return (
     <dl className="divide-y divide-border/60 text-sm" data-slot="first-import-numbers">
@@ -98,6 +101,7 @@ function Numbers({ scope, question }: { scope: FirstImportScope; question: Quest
       {estimate && (
         <EstimateLine label={t("Texts to translate")} value={estimate.totals.pending}>
           {languagesLine(estimate)}
+          <CountedBefore estimate={estimate} />
         </EstimateLine>
       )}
       {credits && (
@@ -139,7 +143,12 @@ function Numbers({ scope, question }: { scope: FirstImportScope; question: Quest
           value={
             <span className="flex items-center gap-2 font-normal text-muted-foreground">
               {error ? (
-                t("Could not be calculated")
+                <>
+                  {t("Could not be calculated")}
+                  <Button variant="link" size="xs" className="px-0" onClick={retry}>
+                    {t("Try again")}
+                  </Button>
+                </>
               ) : (
                 <>
                   <LoadingSpinner size="sm" />

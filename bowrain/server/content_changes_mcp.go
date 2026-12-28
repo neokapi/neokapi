@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
@@ -65,17 +64,7 @@ func (s *Server) userSender(ctx context.Context, userID, tokenID string, proj *s
 	case err != nil && !errors.Is(err, principal.ErrNoMember):
 		return changeSender{}, fmt.Errorf("resolve the caller's permissions: %w", callerRefusal(ctx, err))
 	}
-	allows := principalAllows(p)
-	sender.allows = allows
-	if p.Suspended != 0 {
-		var once sync.Once
-		sender.allows = func(perm platauth.Permission, locale string) bool {
-			if p.Suspended&perm != 0 {
-				once.Do(func() { s.recordCallerSuspended(ctx, who, proj.WorkspaceID, proj.ID, perm) })
-			}
-			return allows(perm, locale)
-		}
-	}
+	sender.allows = principalAllows(p)
 	return sender, nil
 }
 

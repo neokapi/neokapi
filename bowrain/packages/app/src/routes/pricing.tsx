@@ -107,7 +107,7 @@ function comparison(): ComparisonFeature[] {
       label: t("Editors"),
       values: {
         team: t("{price} a month each", { price: dollars(team.priceCents) }),
-        enterprise: limit(enterprise.maxEditors),
+        enterprise: t("Unlimited"),
       },
     },
     {

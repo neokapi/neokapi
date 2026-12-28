@@ -8,14 +8,18 @@ import "cmp"
 type Plan string
 
 const (
-	PlanFree       Plan = "free"
+	// PlanNone is the value of a workspace without a plan: its trial is over, its
+	// subscription ended, or it never had either of them. While payment is open, such
+	// a workspace is read-only (ReadOnlyGuard). While payment is closed, the server
+	// puts it into a trial (OpenTrials). No page shows the stored value "free".
+	PlanNone       Plan = "free"
 	PlanTeam       Plan = "team"
 	PlanEnterprise Plan = "enterprise"
 )
 
-// ValidPlans is the set of valid Plan values.
+// ValidPlans is the set of valid Plan values, with the one for no plan.
 var ValidPlans = map[Plan]bool{
-	PlanFree:       true,
+	PlanNone:       true,
 	PlanTeam:       true,
 	PlanEnterprise: true,
 }
@@ -33,14 +37,9 @@ const (
 // PlanFeatures defines which features are available on each plan.
 // This is the source of truth for feature gating.
 var PlanFeatures = map[Plan]map[Feature]bool{
-	PlanFree: {
-		FeatureConnectorsGit: false,
-		// API tokens are the front door to the kapi loop — push from CI,
-		// machine-authored proposals, review in the app. Every plan has them;
-		// credits and token-count limits do the metering, not the door.
-		FeatureAPIAccess:        true,
-		FeatureConnectorsCustom: false,
-		FeatureSSOSAML:          false,
+	// A workspace without a plan can be read with an API token, and kapi pull works.
+	PlanNone: {
+		FeatureAPIAccess: true,
 	},
 	PlanTeam: {
 		FeatureConnectorsGit:    true,
@@ -56,60 +55,24 @@ var PlanFeatures = map[Plan]map[Feature]bool{
 	},
 }
 
-// PlanLimits defines numeric plan limits; -1 means unlimited.
-//
-// An editor is a person who may change the voice or the terms, in the workspace
-// or in any of its projects (principal.Editors). On Free that is the owner. Team
-// has a seat for each editor, and a workspace that buys it may have as many as it
-// pays for.
-//
-// Every other member is free, and so are machine tokens. Markets and brands are
-// plan limits, not per-coordinate charges.
-//
-// The prices are PriceCents and CreditPackPriceCents.
-// Named limits below let the compiler catch misspelled keys.
+// The names of the limits in PlanLimits, so that the compiler finds a misspelled one.
 const (
-	LimitMaxEditors = "max-editors"
 	LimitMaxMarkets = "max-markets"
 	LimitMaxBrands  = "max-brands"
 )
 
-// FreeProjectAbuseCap bounds how many projects a free workspace may hold.
+// PlanLimits defines numeric plan limits; -1 means unlimited.
 //
-// This is an abuse guard, not a meter, and the difference is the reason it
-// lives here rather than in PlanLimits. A meter is something a customer buys
-// more of. What this stops is scripted workspace creation burning storage behind
-// an account with no payment instrument, which is also why it applies only to
-// Free. A card is its own abuse control.
+// The number of editors is no limit of a plan. An editor is a person who may change
+// the voice or the terms, in the workspace or in any of its projects
+// (principal.Editors), and a workspace on Team pays for a seat for each of them.
+// Every other member is free, and so are machine tokens.
 //
-// A server whose own setting puts every workspace on Free shows the number on the
-// Billing page, so that people know it before they reach it. HandleListPlans sends
-// it there, beside the plans.
-//
-// Keep it out of PlanLimits, PlanInfo and CatalogPlan. With a project count for
-// each plan, customers start contorting their project structure to fit the bill,
-// which is exactly what dropping the old max-projects meter was for.
-const FreeProjectAbuseCap = 3
-
-// ProjectAbuseCap returns the project ceiling for a plan, or -1 for no ceiling.
-// Only Free is bounded; see FreeProjectAbuseCap for why.
-func ProjectAbuseCap(plan Plan) int {
-	if plan == PlanFree {
-		return FreeProjectAbuseCap
-	}
-	return -1
-}
-
+// The prices are PriceCents and CreditPackPriceCents.
 var PlanLimits = map[Plan]map[string]int{
-	PlanFree:       {LimitMaxEditors: 1, LimitMaxMarkets: 2, LimitMaxBrands: 1},
-	PlanTeam:       {LimitMaxEditors: -1, LimitMaxMarkets: 25, LimitMaxBrands: 3},
-	PlanEnterprise: {LimitMaxEditors: -1, LimitMaxMarkets: -1, LimitMaxBrands: -1},
+	PlanTeam:       {LimitMaxMarkets: 25, LimitMaxBrands: 3},
+	PlanEnterprise: {LimitMaxMarkets: -1, LimitMaxBrands: -1},
 }
-
-// OnlyOwnerEdits reports whether the owner is the only editor on a plan. The
-// rights of other people to change the voice and the terms are then stored and
-// have no effect.
-func OnlyOwnerEdits(plan Plan) bool { return GetLimit(plan, LimitMaxEditors) == 1 }
 
 // The credit allowances. Every surface (the allocations, the plans response, the
 // pricing pages) derives its numbers from them.
@@ -118,17 +81,16 @@ const (
 	// on Team. The workspace shares the credits of all its seats.
 	TeamCreditsPerEditor = 3_000_000
 	// FreeTrialGrantCredits is the one-time, non-expiring credit grant of an
-	// account, in the first workspace that it creates (source='trial'). Free has no
-	// monthly allowance, so an account that pays nothing costs at most one grant.
+	// account, in the first workspace that it creates (source='trial'). A trial has
+	// no monthly allowance, so an account that pays nothing costs at most one grant.
 	FreeTrialGrantCredits = 200_000
 )
 
 // MonthlyCredits defines the monthly AI credit allowance per plan, for each seat
 // on a plan with a price per seat. A value of -1 means unlimited (Enterprise); 0
-// means no recurring allowance (Free, whose credits are the one-time
-// FreeTrialGrantCredits grant).
+// means no recurring allowance, which a workspace without a plan has.
 var MonthlyCredits = map[Plan]int64{
-	PlanFree:       0,
+	PlanNone:       0,
 	PlanTeam:       TeamCreditsPerEditor,
 	PlanEnterprise: -1,
 }
@@ -142,7 +104,6 @@ var MonthlyCredits = map[Plan]int64{
 // the pricing pages. A buyer pays the amount in Stripe (DECISIONS L4), and the
 // Billing page reads it there.
 var PriceCents = map[Plan]int64{
-	PlanFree: 0,
 	PlanTeam: 2000,
 }
 
@@ -175,13 +136,13 @@ const MinSeats = 1
 // of their own.
 const MaxSeats = 999_999
 
-// SelfServePlans are the plans a workspace owner can buy in the app. Free has no
-// price, and Enterprise is sold by hand.
+// SelfServePlans are the plans a workspace owner can buy in the app. Enterprise is
+// sold by hand.
 var SelfServePlans = []Plan{PlanTeam}
 
 // PlanDisplayNames are the human-readable plan names shown in the UI.
 var PlanDisplayNames = map[Plan]string{
-	PlanFree:       "Free",
+	PlanNone:       "No plan",
 	PlanTeam:       "Team",
 	PlanEnterprise: "Enterprise",
 }
@@ -197,12 +158,8 @@ type PlanInfo struct {
 	// covers. -1 = unlimited.
 	MaxMarkets int `json:"max_markets"`
 	// MaxBrands is the coarser boundary. -1 = unlimited.
-	MaxBrands int `json:"max_brands"`
-	// MaxEditors is how many people may change the voice and the terms. It is 1
-	// on Free, where that is the owner, and -1 when the plan sets no limit. Every
-	// other member is free.
-	MaxEditors int  `json:"max_editors"`
-	PerSeat    bool `json:"per_seat"` // the Stripe quantity is the number of editors
+	MaxBrands int  `json:"max_brands"`
+	PerSeat   bool `json:"per_seat"` // the Stripe quantity is the number of editors
 	// MinSeats is the smallest number of seats to buy, on a plan with a price per
 	// seat.
 	MinSeats    int  `json:"min_seats,omitempty"`
@@ -224,7 +181,6 @@ func DescribePlan(plan Plan, purchasable, current bool) PlanInfo {
 		MonthlyCredits: CreditsForPlan(plan),
 		MaxMarkets:     GetLimit(plan, LimitMaxMarkets),
 		MaxBrands:      GetLimit(plan, LimitMaxBrands),
-		MaxEditors:     GetLimit(plan, LimitMaxEditors),
 		PerSeat:        PerSeatPlans[plan],
 		Purchasable:    purchasable,
 		Current:        current,
@@ -235,8 +191,8 @@ func DescribePlan(plan Plan, purchasable, current bool) PlanInfo {
 	return info
 }
 
-// planOrder defines the hierarchy from lowest to highest tier.
-var planOrder = []Plan{PlanFree, PlanTeam, PlanEnterprise}
+// Plans are the plans, from the lowest to the highest.
+var Plans = []Plan{PlanTeam, PlanEnterprise}
 
 // HasFeature checks whether a plan grants access to a feature,
 // considering optional per-workspace overrides. Overrides take
@@ -258,7 +214,7 @@ func HasFeature(plan Plan, feature Feature, overrides ...map[Feature]bool) bool 
 // MinimumPlanFor returns the lowest plan that includes the given feature.
 // Returns an empty string if no plan includes it.
 func MinimumPlanFor(feature Feature) Plan {
-	for _, p := range planOrder {
+	for _, p := range Plans {
 		if features, ok := PlanFeatures[p]; ok {
 			if features[feature] {
 				return p
@@ -270,7 +226,7 @@ func MinimumPlanFor(feature Feature) Plan {
 
 // CreditsForPlan returns the monthly credit allowance of a plan, for one seat on a
 // plan with a price per seat. It returns -1 for unlimited (Enterprise) and 0 for
-// no recurring allowance, which Free and an unknown plan have.
+// no recurring allowance, which a workspace without a plan has.
 func CreditsForPlan(plan Plan) int64 { return MonthlyCredits[plan] }
 
 // MonthlyAllowance returns the monthly credit allowance of a workspace on a plan

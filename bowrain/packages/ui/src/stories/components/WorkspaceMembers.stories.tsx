@@ -45,12 +45,18 @@ export const Team: Story = { decorators: [holding(team)] };
 
 export const OnePerson: Story = { decorators: [holding([ada])] };
 
-/** On Free, the role Owner opens the dialog that hands the workspace over. */
-export const OneEditor: Story = {
+/** In a read-only workspace, the role Owner opens the dialog that hands it over. */
+export const ReadOnly: Story = {
   decorators: [
     createProvidersDecorator(undefined, {
       listMembers: async () => [ada, member("u-2", "Sam Okafor", "member")],
-      billingGetEditors: async () => editorSeats(1, { limit: 1 }),
+      billingGetEditors: async () => editorSeats(1),
+      getWorkspacePermissions: async () => ({
+        permissions: [],
+        languages: [],
+        suggests_voices: false,
+        read_only: { reason: "trial_ended", message: "" },
+      }),
     }),
   ],
 };

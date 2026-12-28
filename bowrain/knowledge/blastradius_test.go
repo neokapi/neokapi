@@ -401,6 +401,40 @@ func TestConceptUsage(t *testing.T) {
 	require.Len(t, usage.Samples, 2)
 }
 
+// A term of a language is counted in the texts of its regions, where a check
+// applies it too. A term that the region records as well counts once.
+func TestImpact_ATermOfTheLanguageBeneath(t *testing.T) {
+	ctx := t.Context()
+	tb := terms.NewInMemoryStore()
+	require.NoError(t, tb.AddConcept(ctx, concept("cart",
+		term("panier", "fr", model.TermPreferred),
+		term("chariot", "fr", model.TermAdmitted),
+		term("chariot", "fr-BE", model.TermAdmitted),
+	)))
+	bs := newFakeBlockSource()
+	bs.addProject(&store.Project{ID: "p1", Name: "Shop", WorkspaceID: "ws"})
+	bs.addBlocks("p1", "main",
+		srcBlock("ca", "a.md", "fr-CA", "Votre chariot est vide"),
+		srcBlock("be", "a.md", "fr-BE", "Votre chariot est vide"),
+		srcBlock("de", "a.md", "de", "Der chariot ist leer"),
+	)
+	e := NewEngine(bs, tb, nil)
+
+	usage, err := e.ConceptUsage(ctx, "ws", "cart", EvalOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, 2, usage.Blocks)
+	assert.Equal(t, 2, usage.Occurrences)
+
+	ops := []ChangeSetOp{mustOp(t, 0, OpTermStatus, TermStatusPayload{ConceptID: "cart", Locale: "fr", Text: "chariot", From: model.TermAdmitted, To: model.TermForbidden})}
+	imp, err := e.EvaluateChangeSet(ctx, "ws", ChangeSet{}, ops, EvalOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, imp.NewViolations, "fr-BE keeps its own rule")
+	trial, err := e.TrialFindings(ctx, "ws", ChangeSet{ID: "cs"}, ops, "p1", "main", EvalOptions{})
+	require.NoError(t, err)
+	require.Len(t, trial.Raised, 1)
+	assert.Equal(t, "ca", trial.Raised[0].BlockID)
+}
+
 func TestConceptUsage_MissingConcept(t *testing.T) {
 	ctx := context.Background()
 

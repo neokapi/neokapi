@@ -1068,8 +1068,7 @@ permissions on the project in the request and in the workspace. Each permission 
 
 - start from the member's role where the effect lands, from a project
   membership, or from the workspace role with the workspace's override;
-- remove the deny rules and, for an editor of a part, the permissions that
-  the plan suspends;
+- remove the deny rules;
 - intersect with the token's scopes.
 
 A tool never has review permission. A token whose scopes do not parse is

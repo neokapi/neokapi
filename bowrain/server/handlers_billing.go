@@ -49,15 +49,16 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 		if !errors.Is(err, sql.ErrNoRows) {
 			return serverErr(c, err)
 		}
+		// Without a subscription there is no plan.
 		sub = &billing.Subscription{
 			WorkspaceID: wsID,
-			Plan:        billing.PlanFree,
+			Plan:        billing.PlanNone,
 			Status:      "active",
 		}
 	}
 
-	// Ensure this month's plan allocation exists (paid plans only; nil for
-	// Free and still-trialing workspaces).
+	// Ensure this month's plan allocation exists (paid plans only; nil for a
+	// workspace in its trial or without a plan).
 	alloc, _ := billing.EnsureMonthlyAllocation(ctx, s.BillingStore, wsID, sub.Plan)
 	var creditsTotal, creditsUsed, creditsRemaining int64
 	monthEnd := billing.MonthEnd(time.Now().UTC())
@@ -250,11 +251,6 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // not-yet-provisioned deployment every plan comes back purchasable=false and the
 // UI shows no upgrade buttons rather than buttons that 503.
 //
-// free_project_limit is how many projects a workspace can have on a server whose
-// setting BOWRAIN_WORKSPACE_PLAN is free. No other server sends it. It is beside the
-// plans because it is no limit that a plan sells more of (see
-// billing.FreeProjectAbuseCap).
-//
 // publishable_key is for the payment form in the Billing page. It is empty on a
 // server without one, and the page then opens Stripe's own pages. The prices are
 // without VAT, which Stripe adds.
@@ -265,7 +261,7 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 
-	current := billing.PlanFree
+	current := billing.PlanNone
 	if s.BillingStore != nil {
 		if sub, err := s.BillingStore.GetSubscription(c.Request().Context(), wsID); err == nil && sub != nil {
 			current = sub.Plan
@@ -274,8 +270,8 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 
 	ctx, cancel := context.WithTimeout(c.Request().Context(), planPriceTimeout)
 	defer cancel()
-	plans := make([]billing.PlanInfo, 0, len(billing.ValidPlans))
-	for _, p := range []billing.Plan{billing.PlanFree, billing.PlanTeam, billing.PlanEnterprise} {
+	plans := make([]billing.PlanInfo, 0, len(billing.Plans))
+	for _, p := range billing.Plans {
 		purchasable := s.paymentOpen() && s.priceForPlan(p) != ""
 		info := billing.DescribePlan(p, purchasable, p == current)
 		if purchasable {
@@ -292,15 +288,11 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 		publishableKey = s.Config.StripePublishableKey
 	}
 
-	resp := map[string]any{
+	return c.JSON(http.StatusOK, map[string]any{
 		"plans":           plans,
 		"credit_pack":     pack,
 		"publishable_key": publishableKey,
-	}
-	if s.Config.WorkspacePlan == billing.PlanFree {
-		resp["free_project_limit"] = billing.FreeProjectAbuseCap
-	}
-	return c.JSON(http.StatusOK, resp)
+	})
 }
 
 // planPriceTimeout is how long the list of plans waits for the amounts. The
@@ -318,9 +310,9 @@ func (s *Server) stripePrice(ctx context.Context, id string) *billing.Price {
 }
 
 // priceForPlan resolves a plan to its configured Stripe price ID. Only the
-// self-serve plans have one: Free is the downgrade target rather than a purchase,
-// and Enterprise is sold by hand. An unconfigured price yields "", which the
-// caller turns into "not purchasable", never into a call to Stripe.
+// self-serve plans have one: Enterprise is sold by hand. An unconfigured price
+// yields "", which the caller turns into "not purchasable", never into a call to
+// Stripe.
 func (s *Server) priceForPlan(plan billing.Plan) string {
 	if plan == billing.PlanTeam {
 		return s.Config.StripeTeamPriceID

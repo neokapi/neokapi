@@ -101,7 +101,7 @@ func TestInProjects(t *testing.T) {
 		ProjectID: "p-b", UserID: f.users["pm"], RoleID: templates[admin].ID, WorkspaceID: f.ws, Coordinates: acme,
 	}))
 	at := func(projectID string) (principal.Principal, error) {
-		return f.r.Resolve(t.Context(), principal.Request{UserID: f.users["pm"], WorkspaceID: f.ws, ProjectID: projectID, Plan: "team"})
+		return f.r.Resolve(t.Context(), principal.Request{UserID: f.users["pm"], WorkspaceID: f.ws, ProjectID: projectID})
 	}
 	own, err := at("p-a")
 	require.NoError(t, err)
@@ -285,7 +285,7 @@ func TestClaimAndSystemPrincipals(t *testing.T) {
 // failingGrants is a store one of whose reads fails.
 type failingGrants struct {
 	principal.Store
-	project, override, denies, membership, plan error
+	project, override, denies, membership error
 }
 
 func (s failingGrants) ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error) {
@@ -330,13 +330,6 @@ func (s failingGrants) GetMembership(ctx context.Context, workspaceID, userID st
 	return s.Store.GetMembership(ctx, workspaceID, userID)
 }
 
-func (s failingGrants) GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error) {
-	if s.plan != nil {
-		return nil, s.plan
-	}
-	return s.Store.GetWorkspace(ctx, id)
-}
-
 // A grant that cannot be read leaves no permissions: the workspace role does
 // not stand in for it.
 func TestResolve_AnUnreadableGrantGrantsNothing(t *testing.T) {
@@ -350,7 +343,6 @@ func TestResolve_AnUnreadableGrantGrantsNothing(t *testing.T) {
 		"role override": {Store: f.store, override: down},
 		"deny rules":    {Store: f.store, denies: down},
 		"membership":    {Store: f.store, membership: down},
-		"plan":          {Store: f.store, plan: down},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, err := (&principal.Resolver{Store: store}).Resolve(t.Context(), req)
@@ -400,7 +392,7 @@ func TestInWorkspace_AnswersAsResolve(t *testing.T) {
 
 	for _, req := range []principal.Request{
 		{},
-		{Role: platauth.RoleMember, Plan: "free"},
+		{Role: platauth.RoleMember},
 		{TokenID: "t1", ScopesRead: true, Scopes: `["project:p-b:translate:fr"]`, TokenWorkspace: f.ws},
 		{TokenID: "t1", ScopesRead: true, Scopes: `["read"]`, TokenWorkspace: f.ws, Tool: "agent"},
 	} {

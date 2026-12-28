@@ -47,9 +47,8 @@ func (s *Server) accessInView(c *echo.Context, projects []*platstore.Project) ([
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
 	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
 	out, err := s.accessOf(c.Request().Context(), requestPrincipal(c, principal.Request{
-		UserID: userID, WorkspaceID: wsID, Role: role, Plan: plan,
+		UserID: userID, WorkspaceID: wsID, Role: role,
 	}), projects, "path", c.Path(), "reference", requestID(c))
 	if err != nil {
 		return nil, permissionsUnavailable(c, err)

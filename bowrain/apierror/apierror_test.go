@@ -27,9 +27,9 @@ func newCtx(t *testing.T, withRequestID bool) (*echo.Context, *httptest.Response
 func TestWrite_EnvelopeShape(t *testing.T) {
 	c, rec := newCtx(t, true)
 
-	err := Write(c, http.StatusForbidden, "project_limit_reached", map[string]any{
+	err := Write(c, http.StatusForbidden, "editor_seats_reached", map[string]any{
 		"current": 2,
-		"limit":   1,
+		"paid":    1,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
@@ -39,15 +39,15 @@ func TestWrite_EnvelopeShape(t *testing.T) {
 
 	// The historical wire contract is untouched: the stable code stays in
 	// "error" and the structured detail fields stay at the top level.
-	assert.Equal(t, "project_limit_reached", body["error"])
+	assert.Equal(t, "editor_seats_reached", body["error"])
 	assert.Equal(t, float64(2), body["current"])
-	assert.Equal(t, float64(1), body["limit"])
+	assert.Equal(t, float64(1), body["paid"])
 
 	// The additive fields.
 	assert.Equal(t, "req-42", body["reference"])
 	msg, _ := body["message"].(string)
-	assert.Contains(t, msg, "1 projects")
-	assert.Contains(t, msg, "already has 2")
+	assert.Contains(t, msg, "needs 2 editor seats")
+	assert.Contains(t, msg, "pays for 1")
 	assert.False(t, strings.Contains(msg, "!"), "messages are plain factual sentences")
 }
 
@@ -132,9 +132,9 @@ func TestMessageFor(t *testing.T) {
 			want: "That workspace URL is already taken. Choose a different one.",
 		},
 		{
-			name: "project limit without details",
-			code: "project_limit_reached",
-			want: "A free workspace cannot have more projects. Get in touch if you need more.",
+			name: "editor seats without details",
+			code: "editor_seats_reached",
+			want: "This workspace has no free editor seat. The owner can add one on the Billing page.",
 		},
 		{
 			name: "unknown code falls back to itself so message is always present",

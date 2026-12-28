@@ -47,7 +47,7 @@ func TestPlanGate_StopsEveryConnectorRoute(t *testing.T) {
 			c.Set("workspace_id", "ws1")
 			c.Set("workspace_role", platauth.RoleOwner)
 			setCallerPermissions(c, platauth.PermManageConnectors)
-			c.Set("workspace_plan", string(billing.PlanFree))
+			c.Set("workspace_plan", string(billing.PlanNone))
 			return rec, s.HandleAddConnector(c)
 		}},
 		{"update a connector", func(t *testing.T, s *Server) (*httptest.ResponseRecorder, error) {
@@ -59,13 +59,13 @@ func TestPlanGate_StopsEveryConnectorRoute(t *testing.T) {
 			c.Set("workspace_id", "ws1")
 			c.Set("workspace_role", platauth.RoleOwner)
 			setCallerPermissions(c, platauth.PermViewContent|platauth.PermManageConnectors|platauth.PermManageProject)
-			c.Set("workspace_plan", string(billing.PlanFree))
+			c.Set("workspace_plan", string(billing.PlanNone))
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: "conn1"}})
 			return rec, s.HandleUpdateConnector(c)
 		}},
 		{"bind a repository of the GitHub App", func(t *testing.T, s *Server) (*httptest.ResponseRecorder, error) {
 			c, rec := setupCtx(t, http.MethodPost, `{"repository": "acme/docs", "project_id": "proj1"}`)
-			c.Set("workspace_plan", string(billing.PlanFree))
+			c.Set("workspace_plan", string(billing.PlanNone))
 			return rec, s.HandleBindInstallationRepo(c)
 		}},
 	}
@@ -109,7 +109,7 @@ func TestGuards_StopTheirCaller(t *testing.T) {
 		want   error
 	}{
 		{"plan gate", "", func(c *echo.Context) error {
-			c.Set("workspace_plan", string(billing.PlanFree))
+			c.Set("workspace_plan", string(billing.PlanNone))
 			return billing.RequireFeature(c, billing.FeatureConnectorsGit)
 		}, http.StatusForbidden, billing.ErrFeatureNotInPlan},
 		{"bulk delete, unreadable body", "{", func(c *echo.Context) error {

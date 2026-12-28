@@ -453,7 +453,7 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return recordChange{}, fmt.Errorf("read the workspace's subscription: %w", err)
 	}
-	stored := Subscription{WorkspaceID: workspaceID, Plan: PlanFree, Status: "active"}
+	stored := Subscription{WorkspaceID: workspaceID, Plan: PlanNone, Status: "active"}
 	if err == nil && before != nil {
 		stored = *before
 	}
@@ -486,7 +486,7 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 	h.syncPlan(ctx, workspaceID, after.Plan, after.StripeCustomerID)
 	// A purchase during the local trial, which needs no card, converts the trial
 	// (epic 007/018 funnel join). The first event about it ends the trial.
-	if stored.Status == "trialing" && stored.StripeSubscriptionID == "" && after.Plan != PlanFree {
+	if stored.Status == "trialing" && stored.StripeSubscriptionID == "" && after.Plan != PlanNone {
 		h.track(workspaceID, analytics.EventTrialConverted, map[string]any{
 			"workspace_id": workspaceID,
 			"plan":         string(after.Plan),
@@ -574,12 +574,12 @@ func recordOf(workspaceID string, s StripeSubscription) *Subscription {
 		return &Subscription{
 			WorkspaceID:      workspaceID,
 			StripeCustomerID: s.CustomerID,
-			Plan:             PlanFree,
+			Plan:             PlanNone,
 			Status:           "canceled",
 			SeatCount:        1,
 		}
 	}
-	plan := PlanFree
+	plan := PlanNone
 	if s.GivesPlan() {
 		plan = s.Plan
 	}
@@ -620,7 +620,7 @@ func (h *WebhookHandler) noteOtherSubscription(ctx context.Context, stored Subsc
 // metadata.
 func planFromMetadata(md map[string]string) Plan {
 	plan := Plan(md["plan"])
-	if ValidPlans[plan] && plan != PlanFree {
+	if ValidPlans[plan] && plan != PlanNone {
 		return plan
 	}
 	return PlanTeam
@@ -698,7 +698,7 @@ func subscriptionOf(event stripe.Event) (StripeSubscription, error) {
 // recordEnd records that the workspace's subscription ended. The workspace then has
 // no plan and is read-only (WriteGate).
 func (h *WebhookHandler) recordEnd(ctx context.Context, change recordChange) error {
-	ended := PlanFree
+	ended := PlanNone
 	if change.before != nil {
 		ended = change.before.Plan
 	}
@@ -841,7 +841,7 @@ func (h *WebhookHandler) applyPaymentFailure(ctx context.Context, workspaceID st
 // sold through Stripe.
 func planFromSubscription(sub *stripe.Subscription) Plan {
 	if sub.Items == nil || len(sub.Items.Data) == 0 {
-		return PlanFree
+		return PlanNone
 	}
 
 	item := sub.Items.Data[0]

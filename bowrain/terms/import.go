@@ -56,6 +56,15 @@ type ImportSource struct {
 	// id of the earlier import the person named this one an update of. A row
 	// changes a stored concept only when an import with this id wrote it.
 	ID string
+	// Wrote, when set, is called with each concept the import has written, as
+	// the store has it, and whether the import created it.
+	Wrote func(c termtypes.Concept, created bool)
+}
+
+func (s ImportSource) wrote(c termtypes.Concept, created bool) {
+	if s.Wrote != nil {
+		s.Wrote(c, created)
+	}
 }
 
 // ImportRows writes the concepts of a terms file to st, as the import src.
@@ -114,7 +123,7 @@ func ImportRows(ctx context.Context, st Store, rows []fw.ImportRow, src ImportSo
 			reason  string
 		)
 		if exported {
-			outcome, reason, err = importExportedRow(ctx, st, row, fp)
+			outcome, reason, err = importExportedRow(ctx, st, row, fp, src)
 		} else {
 			outcome, reason, err = importRow(ctx, st, row, given, fp, src, holders)
 		}
@@ -214,6 +223,7 @@ func importRow(ctx context.Context, st Store, row fw.ImportRow, given, fp string
 				}
 				return 0, "", err
 			}
+			src.wrote(next, true)
 			return importCreated, "", nil
 		}
 
@@ -240,6 +250,7 @@ func importRow(ctx context.Context, st Store, row fw.ImportRow, given, fp string
 			}
 			return 0, "", err
 		}
+		src.wrote(next, false)
 		return importUpdated, "", nil
 	}
 	return 0, "", fmt.Errorf("concept %s: %w", id, ErrKeptChanging)
@@ -260,7 +271,7 @@ func describeImport(ctx context.Context, st Store, id string) string {
 // conditional update every writer uses: the edit is the person's, made on
 // the export. A concept that changed since, or a revision that was never the
 // concept's, is reported, and nothing is written for the row.
-func importExportedRow(ctx context.Context, st Store, row fw.ImportRow, fp string) (importOutcome, string, error) {
+func importExportedRow(ctx context.Context, st Store, row fw.ImportRow, fp string, src ImportSource) (importOutcome, string, error) {
 	id := row.Concept.ID
 	stored, _, ok, err := st.GetConceptAt(ctx, id)
 	if err != nil {
@@ -285,6 +296,7 @@ func importExportedRow(ctx context.Context, st Store, row fw.ImportRow, fp strin
 		}
 		return 0, "", err
 	}
+	src.wrote(next, false)
 	return importUpdated, "", nil
 }
 

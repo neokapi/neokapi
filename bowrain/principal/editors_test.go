@@ -74,7 +74,7 @@ func (w *workspaceOfEditors) editors(t *testing.T) map[string]principal.Editor {
 		}
 		edits := false
 		for _, project := range append([]string{""}, openProjects...) {
-			p, err := w.r.Resolve(t.Context(), principal.Request{UserID: id, WorkspaceID: w.ws, ProjectID: project, Plan: "team"})
+			p, err := w.r.Resolve(t.Context(), principal.Request{UserID: id, WorkspaceID: w.ws, ProjectID: project})
 			require.False(t, principal.Unresolved(err))
 			edits = edits || platauth.IsEditor(p.Project) || platauth.IsEditor(p.Workspace)
 		}
@@ -189,32 +189,6 @@ func TestEditors_OnlyMembers(t *testing.T) {
 	after := w.editors(t)
 	assert.ElementsMatch(t, []string{"owner", "admin", "pm"}, names(before))
 	assert.ElementsMatch(t, []string{"owner", "admin"}, names(after))
-}
-
-// On Free, only the owner changes the voice and the terms. What the others were
-// given stays stored, is reported as suspended, and works again on Team.
-func TestResolve_OnFreeOnlyTheOwnerEdits(t *testing.T) {
-	w := newWorkspaceOfEditors(t)
-	edits := platauth.PermManageVoice | platauth.PermManageTerms
-	at := func(name, project, plan string) principal.Principal {
-		return w.resolve(t, principal.Request{UserID: w.users[name], ProjectID: project, Plan: plan})
-	}
-	for _, who := range []struct{ name, project string }{{"admin", "p-b"}, {"pm", "p-a"}} {
-		free := at(who.name, who.project, "free")
-		assert.False(t, platauth.IsEditor(free.Project), who.name)
-		assert.Equal(t, edits, free.Suspended, who.name)
-		team := at(who.name, who.project, "team")
-		assert.True(t, team.Project.Has(edits), who.name)
-		assert.Zero(t, team.Suspended, who.name)
-		assert.Equal(t, team.Project&^edits, free.Project, "%s keeps everything else", who.name)
-	}
-	owner := at("owner", "p-a", "free")
-	assert.True(t, owner.Project.Has(edits))
-	assert.Zero(t, owner.Suspended)
-	assert.Zero(t, at("tr", "p-a", "free").Suspended, "nothing is suspended for somebody who was given nothing")
-
-	stored := w.resolve(t, principal.Request{UserID: w.users["admin"], Plan: "free", Stored: true})
-	assert.True(t, stored.Workspace.Has(edits), "the stored permissions are without the plan")
 }
 
 // EditorRoles agrees with Editors about a person who has only the role.

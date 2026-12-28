@@ -191,9 +191,9 @@ func TestWebhook_StatusOfTheCurrentSubscription(t *testing.T) {
 		{"active", PlanTeam, "sub_team"},
 		{"trialing", PlanTeam, "sub_team"},
 		{"past_due", PlanTeam, "sub_team"},
-		{"unpaid", PlanFree, "sub_team"},
-		{"paused", PlanFree, "sub_team"},
-		{"canceled", PlanFree, ""},
+		{"unpaid", PlanNone, "sub_team"},
+		{"paused", PlanNone, "sub_team"},
+		{"canceled", PlanNone, ""},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			a := newAccount(t, Subscription{Plan: PlanTeam, Status: "active", StripeSubscriptionID: "sub_team", SeatCount: 2})

@@ -123,9 +123,6 @@ func (g *GRPCServer) CreateProject(ctx context.Context, req *pb.CreateProjectReq
 	} else {
 		err = g.srv.createProjectAs(ctx, platev.ActorFromContext(ctx), p)
 	}
-	if _, full := errors.AsType[*projectLimitError](err); full {
-		return nil, status.Error(codes.ResourceExhausted, err.Error())
-	}
 	if errors.Is(err, principal.ErrNotPermitted) {
 		return nil, status.Error(codes.PermissionDenied, "your role may not create projects")
 	}

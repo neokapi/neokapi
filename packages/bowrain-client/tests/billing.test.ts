@@ -219,10 +219,10 @@ describe("the client", () => {
   });
 
   it("reads the editors", async () => {
-    const seats = recording({ editors: [], limit: 1, paid_seats: null, trial: false, roles: [] });
+    const seats = recording({ editors: [], paid_seats: 2, trial: false, roles: [] });
     expect(await seats.client.editorSeats("acme")).toEqual({
       editors: [],
-      limit: 1,
+      paidSeats: 2,
       trial: false,
       roles: [],
     });

@@ -79,7 +79,7 @@ func MigratePostgres(ctx context.Context, db *storage.PgDB) error {
 // the baseline, which is re-applied and must not destroy what it preserves.
 //
 // Baseline is version 6, above every number issued. Retired numbers are never
-// reused; the next migration is version 17.
+// reused; the next migration is version 18.
 //
 //	7      the version chain: unit, point, and the governing context per origin
 //	8..12  tm_entries.revision, the token a person's edit names to say which
@@ -93,6 +93,9 @@ func MigratePostgres(ctx context.Context, db *storage.PgDB) error {
 //	16     tm_entry_origins.locale, project_id, point and unit: what an origin
 //	       stands for on an entry that several languages, projects or texts
 //	       share, and the index that finds what a project decided on a text
+//	17     tm_entries.written_xid, the transaction that last wrote the entry,
+//	       so that a reader can find out whether the memory changed since it
+//	       last read it
 //
 // Version 7 is an ALTER rather than an edit to the baseline. A live database
 // has already recorded 6, so the runner skips it forever; folding a column into
@@ -153,6 +156,11 @@ var Migrations = []storage.Migration{
 		Version:     16,
 		Description: "the language, the project, the point and the text an origin stands for",
 		SQL:         memoryPostgresOriginScope,
+	},
+	{
+		Version:     17,
+		Description: "the transaction that last wrote each content memory entry",
+		SQL:         memoryPostgresWritten,
 	},
 }
 

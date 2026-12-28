@@ -18,7 +18,6 @@ type CatalogPlan struct {
 	MonthlyCredits int64     `json:"monthlyCredits"` // -1 = unlimited, 0 = no recurring allowance
 	MaxMarkets     int       `json:"maxMarkets"`     // -1 = unlimited
 	MaxBrands      int       `json:"maxBrands"`      // -1 = unlimited
-	MaxEditors     int       `json:"maxEditors"`     // 1 on Free, -1 = no limit
 	Features       []Feature `json:"features"`
 	PerSeat        bool      `json:"perSeat"` // the price and the credits are for each editor
 	SelfServe      bool      `json:"selfServe"`
@@ -37,16 +36,16 @@ type PlanCatalog struct {
 	TrialPlan         Plan          `json:"trialPlan"`
 	TrialDays         int           `json:"trialDays"`
 	TrialGrantCredits int64         `json:"trialGrantCredits"`
-	PaymentOpen       bool          `json:"paymentOpen"`  // see SitePaymentOpen
-	FreeProjects      int           `json:"freeProjects"` // how many projects a workspace on Free can have
+	PaymentOpen       bool          `json:"paymentOpen"` // see SitePaymentOpen
 	CreditPack        CatalogPack   `json:"creditPack"`
 	Plans             []CatalogPlan `json:"plans"`
 }
 
 // SitePaymentOpen is what the website states about payment. An administrator opens
 // payment with the switch in ctrl, and the website is built before that. Set this to
-// true, generate plans.json and release the website on the day payment opens. The app
-// reads the switch itself.
+// true, generate plans.json and release the website on the day payment opens. The
+// pricing section and the docs page on billing then leave out the texts on the time
+// before it. The app reads the switch itself.
 const SitePaymentOpen = false
 
 const planCatalogNote = "GENERATED from bowrain/billing/plans.go by `go generate ./billing` in the bowrain module (directives in billing/gen.go). Do not edit by hand: change plans.go and generate the file again."
@@ -61,8 +60,8 @@ func BuildPlanCatalog() PlanCatalog {
 	for _, p := range SelfServePlans {
 		selfServe[p] = true
 	}
-	plans := make([]CatalogPlan, 0, len(planOrder))
-	for _, p := range planOrder {
+	plans := make([]CatalogPlan, 0, len(Plans))
+	for _, p := range Plans {
 		included := make([]Feature, 0, len(features))
 		for _, f := range features {
 			if HasFeature(p, f) {
@@ -80,7 +79,6 @@ func BuildPlanCatalog() PlanCatalog {
 			MonthlyCredits: CreditsForPlan(p),
 			MaxMarkets:     GetLimit(p, LimitMaxMarkets),
 			MaxBrands:      GetLimit(p, LimitMaxBrands),
-			MaxEditors:     GetLimit(p, LimitMaxEditors),
 			Features:       included,
 			PerSeat:        PerSeatPlans[p],
 			SelfServe:      selfServe[p],
@@ -92,7 +90,6 @@ func BuildPlanCatalog() PlanCatalog {
 		TrialDays:         DefaultTrialDays,
 		TrialGrantCredits: FreeTrialGrantCredits,
 		PaymentOpen:       SitePaymentOpen,
-		FreeProjects:      FreeProjectAbuseCap,
 		CreditPack:        CatalogPack{Credits: CreditPackCredits, PriceCents: CreditPackPriceCents},
 		Plans:             plans,
 	}

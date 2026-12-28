@@ -39,6 +39,6 @@ func TestPlanCatalog_Prices(t *testing.T) {
 	for _, p := range catalog.Plans {
 		prices[p.ID] = p.PriceCents
 	}
-	assert.Equal(t, map[Plan]*int64{PlanFree: new(int64(0)), PlanTeam: new(int64(2000)), PlanEnterprise: nil}, prices)
+	assert.Equal(t, map[Plan]*int64{PlanTeam: new(int64(2000)), PlanEnterprise: nil}, prices)
 	assert.InDelta(t, 10.0, CreditPackDollars(1_000_000), 0.0001)
 }

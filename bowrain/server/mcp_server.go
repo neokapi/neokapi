@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/neokapi/neokapi/bowrain/apierror"
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
@@ -73,9 +72,6 @@ func (s *Server) newMCPServer() (*mcpserver.MCPServer, error) {
 
 // createRefusal is err as a refusal when it says why the project cannot be made.
 func createRefusal(err error) error {
-	if limit, ok := errors.AsType[*projectLimitError](err); ok {
-		return refusal.New(apierror.MessageFor("project_limit_reached", map[string]any{"current": limit.Current, "limit": limit.Limit}))
-	}
 	if errors.Is(err, principal.ErrNoMember) || errors.Is(err, principal.ErrNotPermitted) {
 		return refusal.New("your role in this workspace does not include making a project")
 	}

@@ -71,9 +71,8 @@ func (s *Server) principalAt(c *echo.Context, projectID string) (principal.Princ
 		return principal.Principal{}, principal.ErrNoMember
 	}
 	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
 	p, err := s.resolvePrincipal(ctx, requestPrincipal(c, principal.Request{
-		UserID: own.UserID, ProjectID: projectID, WorkspaceID: own.WorkspaceID, Role: role, Plan: plan,
+		UserID: own.UserID, ProjectID: projectID, WorkspaceID: own.WorkspaceID, Role: role,
 	}))
 	if err != nil {
 		return principal.Principal{}, err
@@ -97,9 +96,8 @@ func (s *Server) principalsIn(c *echo.Context) func(projectID string) (principal
 		}
 		if at == nil {
 			role, _ := c.Get("workspace_role").(platauth.Role)
-			plan, _ := c.Get("workspace_plan").(string)
 			read, err := s.principals().InWorkspace(c.Request().Context(), requestPrincipal(c, principal.Request{
-				UserID: own.UserID, WorkspaceID: own.WorkspaceID, Role: role, Plan: plan,
+				UserID: own.UserID, WorkspaceID: own.WorkspaceID, Role: role,
 			}))
 			if err != nil {
 				return principal.Principal{}, err
@@ -162,7 +160,7 @@ func (s *Server) requireLandingPermission(c *echo.Context, projectID string, per
 		return deny(c, "insufficient project permissions")
 	}
 	if !p.Project.Has(perm) {
-		return s.denyLacking(c, p, projectID, perm)
+		return s.denyLacking(c, perm)
 	}
 	// The write is recorded and judged as the principal on that project.
 	c.SetRequest(c.Request().WithContext(principal.WithContext(c.Request().Context(), p)))
