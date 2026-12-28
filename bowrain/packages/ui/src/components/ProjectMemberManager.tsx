@@ -1,6 +1,7 @@
 import {
   Badge,
   Button,
+  ChangeButton,
   Card,
   CoordinatesEditor,
   Dialog,
@@ -212,10 +213,10 @@ export function ProjectMemberManager({
         count={loading ? undefined : members.length}
         data-testid="project-member-manager"
         action={
-          <Button size="sm" onClick={handleOpenAdd} data-testid="project-member-add-btn">
+          <ChangeButton size="sm" onClick={handleOpenAdd} data-testid="project-member-add-btn">
             <UserPlus className="h-4 w-4 mr-1" />
             Add member
-          </Button>
+          </ChangeButton>
         }
       >
         {error && (

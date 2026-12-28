@@ -16,6 +16,7 @@ import {
 } from "@neokapi/ui";
 import {
   Button,
+  ChangeButton,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -265,13 +266,13 @@ export function useRunNow(scope: ScreensScope): RunNow {
             <Button variant="ghost" onClick={() => setOpen(false)}>
               {t("Cancel")}
             </Button>
-            <Button
+            <ChangeButton
               data-slot="run-now-confirm"
               disabled={!counted || !draftsSomething(counted) || start.isPending}
               onClick={() => start.mutate()}
             >
               {t("Run now")}
-            </Button>
+            </ChangeButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -52,5 +52,5 @@ func (s *Server) syncPullAt(c *echo.Context, projectID, stream, at string, curso
 		slog.WarnContext(c.Request().Context(), "sync pull at a tag: left out block rows that belong to no item",
 			"project_id", projectID, "stream", stream, "tag", at, "count", len(unaddressed))
 	}
-	return writePullResponse(c, resp)
+	return writeSyncJSON(c, resp)
 }

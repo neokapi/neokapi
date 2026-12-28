@@ -24,6 +24,7 @@ import {
   startDecisionClock,
 } from "../lib/queryClient";
 import { forgetOpened } from "../lib/lastOpened";
+import { resetReadings } from "../lib/reading";
 import { setRecentProject } from "../lib/recentProject";
 import { UpdateBanner } from "./UpdateBanner";
 
@@ -79,17 +80,21 @@ export function QueryProvider({ children }: { children: ReactNode }) {
 
   // The end of a session drops the responses, the project the app shows and
   // what was opened last, so the next person on the device starts from nothing.
-  // The decisions leave the device too when the person signed out, which asks
-  // first. When the server ended the session, they stay for the same person's
-  // next sign-in.
+  // The decisions and the choice of what to read leave the device too when the
+  // person signed out, which asks first. When the server ended the session,
+  // they stay for the same person's next sign-in. The session's end has asked
+  // for the removals on the device already (auth.tsx); this clears the memory.
   const signedOut = ready && !session;
   useEffect(() => {
     if (!signedOut) return;
-    void decisions.close(ended === "signed_out");
+    decisions.close(ended === "signed_out").catch(() => {
+      // The removal is tried again (savedData.ts).
+    });
     queryClient.clear();
     void persister.removeClient();
     setRecentProject(null);
     forgetOpened();
+    if (ended === "signed_out") resetReadings();
   }, [signedOut, ended, queryClient, decisions, persister]);
 
   if (!ready) return null;

@@ -1,4 +1,4 @@
-import { Button, Card, Input, Label, Switch } from "@neokapi/ui-primitives";
+import { Button, ChangeButton, Card, Input, Label, Switch } from "@neokapi/ui-primitives";
 import { useState, useCallback } from "react";
 import type {
   CreateVoiceProfileRequest,
@@ -352,9 +352,9 @@ export function VoiceProfileWizard({ profile, onSave, onCancel }: VoiceProfileWi
                 Cancel
               </Button>
               {isLastStep ? (
-                <Button onClick={handleSubmit} disabled={!name.trim() || !minScore.valid}>
+                <ChangeButton onClick={handleSubmit} disabled={!name.trim() || !minScore.valid}>
                   {profile ? "Save Changes" : "Create Profile"}
-                </Button>
+                </ChangeButton>
               ) : (
                 <Button onClick={handleNext} disabled={!canProceed}>
                   Next

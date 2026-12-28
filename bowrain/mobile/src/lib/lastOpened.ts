@@ -4,8 +4,9 @@
 //
 // A tab opens on one place, and the place stays until the app starts again, so
 // Back from something opened later leads to it.
-import Storage from "expo-sqlite/kv-store";
 import { useSyncExternalStore } from "react";
+
+import { LAST_OPENED_KEY as KEY, savedData } from "./savedData";
 
 interface InProject {
   ws: string;
@@ -20,8 +21,6 @@ export interface Places {
 type Tab = keyof Places;
 type ByTab = { [T in Tab]?: Places[T] };
 
-const KEY = "bowrain.last-opened";
-
 /** What was opened last in each tab, as the device keeps it. */
 let opened: ByTab = {};
 /** What each tab opens on. */
@@ -34,8 +33,8 @@ function emit() {
 
 function store() {
   const write = Object.values(opened).some(Boolean)
-    ? Storage.setItem(KEY, JSON.stringify(opened))
-    : Storage.removeItem(KEY);
+    ? savedData.setItem(KEY, JSON.stringify(opened))
+    : savedData.removeItem(KEY);
   void write.catch(() => undefined);
 }
 
@@ -69,7 +68,7 @@ export function parseLastOpened(raw: string | null): ByTab {
 export function loadLastOpened(): void {
   opensOn = {};
   try {
-    opened = parseLastOpened(Storage.getItemSync(KEY));
+    opened = parseLastOpened(savedData.getItemSync(KEY));
   } catch {
     opened = {};
   }

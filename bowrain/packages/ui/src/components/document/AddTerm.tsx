@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { Button } from "@neokapi/ui-primitives";
+import { ChangeButton } from "@neokapi/ui-primitives";
 import type { PlaceText } from "@neokapi/ui-primitives/passage";
 import { Tag } from "lucide-react";
 import { useCallerPermissions } from "../../hooks/useCallerPermissions";
@@ -66,7 +66,7 @@ export function AddTerm({
         {said}
       </span>
       {words && (
-        <Button
+        <ChangeButton
           variant="ghost"
           size="xs"
           className="text-muted-foreground"
@@ -77,7 +77,7 @@ export function AddTerm({
         >
           <Tag aria-hidden />
           {t("Add a term")}
-        </Button>
+        </ChangeButton>
       )}
       {adding !== undefined && (
         <AddTermDialog

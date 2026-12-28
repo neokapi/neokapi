@@ -1,4 +1,5 @@
 import {
+  ChangeMenuItem,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -70,13 +71,13 @@ export function StreamSelector({
               Actions
             </div>
             {onEditStream && (
-              <DropdownMenuItem
+              <ChangeMenuItem
                 onClick={() => onEditStream(activeStream)}
                 className="flex items-center gap-2"
               >
                 <Pencil className="w-4 h-4 text-muted-foreground" />
                 <span className="text-sm">Edit stream</span>
-              </DropdownMenuItem>
+              </ChangeMenuItem>
             )}
             {isNonMain && onDiffStream && (
               <DropdownMenuItem
@@ -89,22 +90,22 @@ export function StreamSelector({
             )}
             {/* The server refuses to merge a preview. */}
             {isNonMain && activeStream.kind !== "overlay" && onMergeStream && (
-              <DropdownMenuItem
+              <ChangeMenuItem
                 onClick={() => onMergeStream(activeStream.name)}
                 className="flex items-center gap-2"
               >
                 <GitMerge className="w-4 h-4 text-success" />
                 <span className="text-sm">Merge into {activeStream.parent || "main"}</span>
-              </DropdownMenuItem>
+              </ChangeMenuItem>
             )}
             {isNonMain && onDeleteStream && (
-              <DropdownMenuItem
+              <ChangeMenuItem
                 onClick={() => onDeleteStream(activeStream.name)}
                 className="flex items-center gap-2 text-destructive"
               >
                 <Archive className="w-4 h-4" />
                 <span className="text-sm">Archive stream</span>
-              </DropdownMenuItem>
+              </ChangeMenuItem>
             )}
             <DropdownMenuSeparator />
           </>
@@ -131,10 +132,10 @@ export function StreamSelector({
         {onCreateStream && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onCreateStream} className="flex items-center gap-2">
+            <ChangeMenuItem onClick={onCreateStream} className="flex items-center gap-2">
               <Plus className="w-4 h-4" />
               <span className="text-sm">Create stream</span>
-            </DropdownMenuItem>
+            </ChangeMenuItem>
           </>
         )}
       </DropdownMenuContent>

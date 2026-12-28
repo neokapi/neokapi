@@ -162,6 +162,13 @@ without one. It is left out when no block of the item has a verdict. The ETag
 covers the content, the order, the verdicts and the missing translations
 (`bowsync.TreeTag`).
 
+The server compresses this response and the response to a pull. It uses zstd
+when `Accept-Encoding` lists it, else gzip, else none. The client sends no
+`Accept-Encoding` of its own for the tree, so Go's transport requests gzip and
+unpacks it. The three hashes of each block make up most of the tree, and
+compression halves its size. The header has the length of the response, and an
+error before the first byte is an error status.
+
 With `languages`, a request gets the blocks that have no translation in each of
 them. The response repeats the languages it covers. `refused_languages` lists
 those the caller may not translate into. `lacks` maps a language to positions in

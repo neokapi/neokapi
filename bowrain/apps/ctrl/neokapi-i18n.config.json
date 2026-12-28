@@ -8,6 +8,8 @@
     "Card": "div",
     "CardDescription": "div",
     "CardTitle": "div",
+    "ChangeButton": "button",
+    "ChangeMenuItem": "button",
     "CollapsibleTrigger": "button",
     "ComboboxEmpty": "div",
     "CommandEmpty": "div",

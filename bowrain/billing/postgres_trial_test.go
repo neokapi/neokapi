@@ -376,7 +376,7 @@ func TestStartTrial_KeepsASubscription(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "active", sub.Status)
 	assert.Equal(t, 3, sub.SeatCount)
-	assert.Zero(t, credits(t, store, "paid"))
+	assert.Equal(t, MonthlyAllowance(PlanTeam, 3), credits(t, store, "paid"), "the credits of its plan and none of a trial")
 	assert.True(t, startsTrial(ctx, store, "kari", "new", NewTrial("", 0), nil))
 	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "new"))
 }

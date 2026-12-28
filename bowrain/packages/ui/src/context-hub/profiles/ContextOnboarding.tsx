@@ -1,4 +1,4 @@
-import { Button, Card, CardContent } from "@neokapi/ui-primitives";
+import { ChangeButton, Card, CardContent } from "@neokapi/ui-primitives";
 import { StarterPromptCard } from "../../components/StarterPromptCard";
 import { Sparkles } from "../../components/icons";
 
@@ -41,13 +41,13 @@ export function ContextOnboarding({
                 and candidate terms for your review. No assistant required.
               </p>
             </div>
-            <Button
+            <ChangeButton
               className="shrink-0"
               onClick={onScanVoice}
               data-testid="context-onboarding-scan-btn"
             >
               <Sparkles className="mr-1.5 size-3.5" /> Scan your brand
-            </Button>
+            </ChangeButton>
           </CardContent>
         </Card>
       )}

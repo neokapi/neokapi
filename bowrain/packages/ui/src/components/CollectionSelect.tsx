@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   Button,
+  ChangeButton,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -15,7 +16,7 @@ import {
   CommandSeparator,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
+  ChangeMenuItem,
   DropdownMenuTrigger,
   Popover,
   PopoverContent,
@@ -178,7 +179,7 @@ export function CollectionSelect({
             {onCreate && (
               <>
                 <CommandSeparator />
-                <Button
+                <ChangeButton
                   variant="ghost"
                   size="sm"
                   className="m-1 justify-start"
@@ -190,7 +191,7 @@ export function CollectionSelect({
                 >
                   <Plus aria-hidden />
                   {t("New collection")}
-                </Button>
+                </ChangeButton>
               </>
             )}
           </Command>
@@ -209,16 +210,16 @@ export function CollectionSelect({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             {onEdit && (
-              <DropdownMenuItem onClick={() => onEdit(picked)}>
+              <ChangeMenuItem onClick={() => onEdit(picked)}>
                 <Pencil aria-hidden />
                 {t("Edit")}
-              </DropdownMenuItem>
+              </ChangeMenuItem>
             )}
             {onDelete && (
-              <DropdownMenuItem variant="destructive" onClick={() => onDelete(picked)}>
+              <ChangeMenuItem variant="destructive" onClick={() => onDelete(picked)}>
                 <Trash2 aria-hidden />
                 {t("Delete")}
-              </DropdownMenuItem>
+              </ChangeMenuItem>
             )}
           </DropdownMenuContent>
         </DropdownMenu>

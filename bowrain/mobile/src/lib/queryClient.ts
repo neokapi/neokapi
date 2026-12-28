@@ -13,7 +13,6 @@ import {
 } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
 import * as Network from "expo-network";
-import Storage from "expo-sqlite/kv-store";
 import * as Updates from "expo-updates";
 import { AppState, Platform } from "react-native";
 
@@ -29,6 +28,7 @@ import {
 import { UNREADABLE_KEY, UNSAVED_KEY, type DecisionStore } from "./decisionStore";
 import { serverReach } from "./reachability";
 import { isRefused } from "./refusal";
+import { RESPONSES_KEY, savedData } from "./savedData";
 
 /** How long the responses on the device stay usable: a reviewer may stay offline for a day. */
 export const CACHE_MAX_AGE = 24 * 60 * 60 * 1000;
@@ -140,8 +140,8 @@ export function decisionsIn(client: StampedClient | undefined) {
 }
 
 const stored = createAsyncStoragePersister({
-  storage: Storage,
-  key: "bowrain.query-cache",
+  storage: savedData,
+  key: RESPONSES_KEY,
   throttleTime: 500,
   // The update id is written inside the same record as the cache, when the
   // record is written, so the two can never disagree.
@@ -176,9 +176,11 @@ export function createPersister(decisions: DecisionStore): Persister {
         clientState: expired ? { queries: [], mutations: [] } : kept.clientState,
       };
     },
-    removeClient: () => {
+    removeClient: async () => {
       holdsDecisions = false;
-      return stored.removeClient();
+      // A removal that fails is tried again (savedData.ts), and the screens do
+      // not wait for it.
+      await Promise.resolve(stored.removeClient()).catch(() => undefined);
     },
   };
 }
