@@ -229,9 +229,7 @@ export function ConvergenceHero({
         { count: planned },
       ),
       tone: planned > 0 ? "default" : "muted",
-      hint: t(
-        "Exact content-memory matches are recycled as the files change. A run drafts the rest.",
-      ),
+      hint: t("A run recycles exact content-memory matches and drafts the rest."),
     },
     {
       id: "waiting-for-review",

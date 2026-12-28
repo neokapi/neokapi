@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 )
 
@@ -19,11 +20,20 @@ type RecycledNote struct {
 // when it has nothing to do; the app decides when to ask (on opening a tab and
 // after each extraction) and keeps the count for the Overview.
 //
+// The pass writes translated files, and nobody pressed a button for it. So it
+// runs only when the project leaves the delivery of its files to a run
+// (`materialize: on-converge`). Under `manual`, the default, a person delivers
+// them, and opening a project changes no file: the matches stay in the plan,
+// and the next run fills them.
+//
 // It does nothing, and reports 0, for a folder without a saved recipe or with
 // no target languages, and while a run holds the project, which it claims for
 // the pass so a run cannot start beside it. The caller holds storeSyncMu.
 func (a *App) recycleExactMatches(op *openProject) (int, error) {
 	if op.Project == nil || op.Path == "" || op.unsaved.Load() || !op.Project.DeclaresTargetLanguages() {
+		return 0, nil
+	}
+	if op.Project.Defaults.ResolvedMaterialize() != project.MaterializeOnConverge {
 		return 0, nil
 	}
 	a.runState.mu.Lock()
