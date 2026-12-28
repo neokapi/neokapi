@@ -44,28 +44,21 @@ func storedTargetKey(u VerifyUnit, b *model.Block) (kind, key string, ok bool) {
 // among them: a dry run that leaves a database behind has written to the
 // project it promised to only price.
 func (a *App) storedTargetStore(ctx context.Context, root string) blockstore.Store {
-	store, _ := a.openStoredTargets(ctx, root)
-	return store
-}
-
-// openStoredTargets is storedTargetStore with the error of a store that is
-// there and cannot be opened.
-func (a *App) openStoredTargets(ctx context.Context, root string) (blockstore.Store, error) {
-	layout, err := project.ResolveLayout(root)
-	if err != nil {
-		return nil, err
+	layout, lerr := project.ResolveLayout(root)
+	if lerr != nil {
+		return nil
 	}
-	if held, err := storage.Exists(layout.StorePath()); err != nil || !held {
-		return nil, err
+	if held, _ := storage.Exists(layout.StorePath()); !held {
+		return nil
 	}
 	db, err := a.ProjectDB(ctx, root)
 	if err != nil || db == nil {
-		return nil, err
+		return nil
 	}
 	// Autocommit: this is a read, and a read-only session on the transactional
 	// handle would hold the write permit for its whole life, parking any
 	// converge run writing beside it.
-	return db.BlocksAutocommit(), nil
+	return db.BlocksAutocommit()
 }
 
 // newerDraft reports whether a run made a translation of b into locale for the
@@ -78,14 +71,14 @@ func (a *App) newerDraft(ctx context.Context, root, rel string, b *model.Block, 
 	if !ok {
 		return false, nil
 	}
-	store, err := a.openStoredTargets(ctx, root)
+	db, err := a.openExistingProjectDB(ctx, root)
 	if err != nil {
 		return false, fmt.Errorf("open the stored targets: %w", err)
 	}
-	if store == nil {
+	if db == nil {
 		return false, nil
 	}
-	sess, err := store.Begin(ctx)
+	sess, err := db.BlocksAutocommit().Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("read the stored targets: %w", err)
 	}

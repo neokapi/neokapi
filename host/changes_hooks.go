@@ -100,20 +100,21 @@ func (r *lazyRecorder) before(prepare func() error) func() error {
 // there is no history, so a read shows no basis and a history lists nothing.
 // The history is read from the project store when one is open or exists; a
 // project with no store has recorded no change, and neither question creates
-// one.
-func (a *App) changeHistory(root string) *blockHistory {
+// one. recipe is the manifest the service was opened with.
+func (a *App) changeHistory(root, recipe string) *blockHistory {
 	if root == "" {
 		return nil
 	}
-	return &blockHistory{app: a, root: root}
+	return &blockHistory{app: a, root: root, recipe: recipe}
 }
 
 // blockHistory reads the block history, keyed as the recorder keys a change
 // (editRecorder): the document's key, the block's key, and the edition's key
 // in its text form.
 type blockHistory struct {
-	app  *App
-	root string
+	app    *App
+	root   string
+	recipe string
 
 	mu     sync.Mutex
 	hist   *history.Store
@@ -329,7 +330,7 @@ func (d *documentStates) reviewedIn(k model.EditionKey) (*reviewedDocument, erro
 	if doc, ok := d.reviewed[edition]; ok {
 		return doc, nil
 	}
-	blocks, translated, err := d.h.app.translatedBlocks(d.ctx, d.h.root, d.doc.Doc, k)
+	blocks, translated, err := d.h.app.translatedBlocks(d.ctx, d.h.root, d.h.recipe, d.doc.Doc, k)
 	if err != nil {
 		return nil, err
 	}

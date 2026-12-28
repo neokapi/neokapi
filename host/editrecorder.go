@@ -236,7 +236,7 @@ func (r *editRecorder) noteEqualTexts(ctx context.Context, scope, path string, s
 		if !writesEqualText(noted, was) {
 			continue
 		}
-		blocks, ok, _ := r.app.translatedBlocks(ctx, r.root, path, variant)
+		blocks, ok, _ := r.app.translatedBlocks(ctx, r.root, project.LayoutAt(r.root).RecipePath, path, variant)
 		if !ok {
 			continue
 		}
