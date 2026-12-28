@@ -108,7 +108,9 @@ assistant. Change it in **User Settings**, under **Usage data**. After a no, Bow
 sending at once and removes what it stored in your browser. Another browser or the desktop
 app that is open at that moment follows when you load a page or start the app again.
 
-After a yes, Bowrain sends usage data to PostHog, at its EU address by default:
+After a yes, Bowrain sends usage data to PostHog. On bowrain.cloud, the web app and the
+desktop app send it to `relay.bowrain.cloud`, an address of ours that passes it on to PostHog
+in the EU. The server sends its events to PostHog in the EU directly. This is all that is sent:
 
 | Sent | Never sent |
 | --- | --- |

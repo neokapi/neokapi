@@ -60,23 +60,28 @@ function useUsageData() {
 
 /**
  * The question on the pages of a workspace, in the sign-ins that may show it.
- * It stays until the person answers or closes it.
+ * It stays until the person answers, here or in another tab, or closes it, and
+ * signing out empties the cache.
+ *
+ * `ask` of the account only starts the request that records the question. From
+ * then on the account has `ask: false` for this sign-in, so what is shown
+ * depends on the result of that request. The request runs once: a second one in
+ * the same sign-in returns false, so no invalidation may repeat it.
  */
 export function UsageDataPrompt() {
   const api = useApi();
   const platform = usePlatform();
   const queryClient = useQueryClient();
   const { account, usage, sent, answer } = useUsageData();
-  const mayAsk = sent && usage?.ask === true;
-  const { data: ask = mayAsk } = useQuery({
+  const { data: shown = false } = useQuery({
     queryKey: askKey(account),
     queryFn: async () => (await api.askUsageData()).ask,
-    enabled: mayAsk,
-    staleTime: Infinity,
+    enabled: sent && usage?.ask === true,
+    staleTime: "static",
     gcTime: Infinity,
     retry: false,
   });
-  if (!mayAsk || !ask) return null;
+  if (!sent || !shown || usage?.allowed !== null) return null;
 
   return (
     <UsageDataQuestion

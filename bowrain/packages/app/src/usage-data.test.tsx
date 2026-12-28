@@ -16,7 +16,11 @@ interface Setting {
   answer?: (allowed: boolean) => Promise<UsageData>;
 }
 
-/** Shows the question and the setting to one account, over a server with one answer. */
+/**
+ * Shows the question and the setting to one account, over a server with one
+ * answer. As the real one, the server returns `ask: false` for the account once
+ * it recorded the question for this sign-in.
+ */
 function show({ usage, available = true, ask = true, answer }: Setting) {
   let kept = usage;
   const ran: string[] = [];
@@ -29,14 +33,19 @@ function show({ usage, available = true, ask = true, answer }: Setting) {
   };
   const api = {
     getCurrentUser: vi.fn(async () => ({ id: "u-ada", usage_data: kept })),
-    askUsageData: vi.fn(async () => ({ ask })),
+    askUsageData: vi.fn(async () => {
+      const first = ask && kept?.ask === true;
+      kept = kept && { ...kept, ask: false };
+      return { ask: first };
+    }),
     answerUsageData: vi.fn(
       answer ?? (async (allowed: boolean) => (kept = { allowed, ask: false, server_sends: true })),
     ),
   };
   const openExternal = vi.fn();
+  const queryClient = new QueryClient();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <ApiProvider adapter={api as unknown as ApiAdapter}>
         <PlatformProvider platform={{ ...webPlatform({ analytics }), openExternal }}>
           <UsageDataPrompt />
@@ -45,7 +54,19 @@ function show({ usage, available = true, ask = true, answer }: Setting) {
       </ApiProvider>
     </QueryClientProvider>,
   );
-  return { api, ran, openExternal };
+  /**
+   * Reads everything again, as the desktop app does when it reconnects. The
+   * query client informs the components in the next task.
+   */
+  const readAgain = () =>
+    act(async () => {
+      await queryClient.invalidateQueries();
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+  const answerInAnotherTab = (allowed: boolean) => {
+    kept = { allowed, ask: false, server_sends: true };
+  };
+  return { api, ran, openExternal, readAgain, answerInAnotherTab };
 }
 
 const question = () => screen.queryByRole("region", { name: "Help improve Bowrain?" });
@@ -79,10 +100,39 @@ describe("the question about usage data", () => {
     expect(ran).toEqual([]);
   });
 
-  it("goes when the server has shown it often enough", async () => {
-    show({ usage: UNANSWERED, ask: false });
+  it("is not shown when the server has shown it often enough", async () => {
+    const { api } = show({ usage: UNANSWERED, ask: false });
     await setting();
+    await waitFor(() => expect(api.askUsageData).toHaveBeenCalled());
+    await act(async () => {});
+    expect(question()).toBeNull();
+  });
+
+  it("stays when the account is read again without an answer", async () => {
+    const { api, readAgain } = show({ usage: UNANSWERED });
+    await screen.findByRole("button", { name: "No" });
+    await readAgain();
+    await readAgain();
+    expect((await api.getCurrentUser()).usage_data?.ask).toBe(false);
+    expect(question()).not.toBeNull();
+    expect(api.askUsageData).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])("goes after the answer %s from another tab", async (allowed) => {
+    const { readAgain, answerInAnotherTab } = show({ usage: UNANSWERED });
+    await screen.findByRole("button", { name: "No" });
+    answerInAnotherTab(allowed);
+    await readAgain();
+    expect(question()).toBeNull();
+    expect((await setting()).getAttribute("aria-checked")).toBe(String(allowed));
+  });
+
+  it("stays closed when the account is read again", async () => {
+    const { readAgain } = show({ usage: UNANSWERED });
+    fireEvent.click(await screen.findByRole("button", { name: "Close without an answer" }));
     await waitFor(() => expect(question()).toBeNull());
+    await readAgain();
+    expect(question()).toBeNull();
   });
 
   it("stays with a message when the answer is not saved", async () => {
