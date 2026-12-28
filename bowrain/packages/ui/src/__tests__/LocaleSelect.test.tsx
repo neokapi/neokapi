@@ -40,7 +40,6 @@ function createMockAdapter(locales: LocaleInfo[] = mockLocales): ApiAdapter {
     getFileBlocks: vi.fn(),
     applyChanges: vi.fn(),
     pseudoTranslateFile: vi.fn(),
-    aiTranslateFile: vi.fn(),
     memoryTranslateFile: vi.fn(),
     getWordCount: vi.fn(),
     getFileTranslation: vi.fn(),
