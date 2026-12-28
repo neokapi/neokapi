@@ -58,7 +58,8 @@ func TestMigration_ProIsTeam(t *testing.T) {
 	for ws, w := range want {
 		sub, err := store.GetSubscription(ctx, ws)
 		require.NoError(t, err)
-		assert.Equal(t, w, state{sub.Plan, workspacePlan(t, store, ws), sub.Status}, ws)
+		got := state{sub.Plan, workspacePlan(t, store, ws), sub.Status}
+		assert.Equal(t, w, got, ws)
 		assert.Equal(t, 1, sub.SeatCount, ws)
 		if ws == "trialing" {
 			require.NotNil(t, sub.TrialEndsAt)

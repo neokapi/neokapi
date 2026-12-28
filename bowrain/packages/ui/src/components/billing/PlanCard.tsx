@@ -55,7 +55,7 @@ export function PlanCard({
   return (
     <Card
       className={cn(
-        "relative flex flex-col",
+        "relative flex flex-col overflow-visible",
         recommended && `ring-2 ${planAccent[plan]}`,
         className,
       )}
