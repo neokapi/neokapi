@@ -25,7 +25,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { firstImportQueryOptions } from "../../queries";
-import { CreditsShort, ownAI, rounded } from "./credits";
+import { CreditsShort, noCreditsLeft, ownAI, rounded } from "./credits";
 import { sourceRemedy } from "./drafting";
 import { EstimateLine, useRunEstimate } from "./run-now";
 
@@ -73,10 +73,6 @@ function useFirstImportQuestion(scope: FirstImportScope, asked: boolean, onStart
 }
 
 type Question = ReturnType<typeof useFirstImportQuestion>;
-
-/** Whether the AI part of an estimate uses credits the workspace has none of. */
-const noCreditsLeft = ({ credits, totals }: ConvergenceEstimate) =>
-  !!credits && !credits.unlimited && credits.balance <= 0 && totals.via_ai > 0;
 
 function languagesLine({ locales, totals }: ConvergenceEstimate): string {
   const languages = locales?.length ?? 0;
