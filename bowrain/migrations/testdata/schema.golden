@@ -588,6 +588,11 @@ credit_ledger.id bigint NOT NULL DEFAULT nextval('credit_ledger_id_seq'::regclas
 credit_ledger.operation text NOT NULL
 credit_ledger.reference_id text NULL
 credit_ledger.workspace_id text NOT NULL
+credit_reservations.credits bigint NOT NULL
+credit_reservations.expires_at timestamp with time zone NOT NULL
+credit_reservations.holder text NOT NULL
+credit_reservations.id bigint NOT NULL DEFAULT nextval('credit_reservations_id_seq'::regclass)
+credit_reservations.workspace_id text NOT NULL
 decision_checks.checked integer NOT NULL DEFAULT 0
 decision_checks.checked_at timestamp with time zone NULL
 decision_checks.concepts ARRAY NOT NULL DEFAULT '{}'::text[]
@@ -682,6 +687,7 @@ extraction_jobs.status text NOT NULL DEFAULT 'queued'::text
 extraction_jobs.step_id text NOT NULL DEFAULT ''::text
 extraction_jobs.total_blocks integer NOT NULL DEFAULT 0
 extraction_jobs.updated_at timestamp with time zone NOT NULL DEFAULT now()
+extraction_jobs.waits_for text NOT NULL DEFAULT ''::text
 extraction_jobs.workspace_id text NOT NULL DEFAULT ''::text
 extraction_jobs.workspace_slug text NOT NULL
 extraction_scanned_blocks.block_key text NOT NULL
@@ -1931,6 +1937,7 @@ convergence_work convergence_work_project_id_fkey FOREIGN KEY (project_id) REFER
 credit_allocations credit_allocations_pkey PRIMARY KEY (id)
 credit_allocations credit_allocations_workspace_id_week_start_source_key UNIQUE (workspace_id, week_start, source)
 credit_ledger credit_ledger_pkey PRIMARY KEY (id)
+credit_reservations credit_reservations_pkey PRIMARY KEY (id)
 decision_checks decision_checks_pkey PRIMARY KEY (decision, project_id, stream)
 decision_checks decision_checks_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 decision_texts decision_texts_pkey PRIMARY KEY (project_id, stream, block_id, locale)
@@ -2261,6 +2268,7 @@ CREATE INDEX idx_convergence_runs_project ON public.convergence_runs USING btree
 CREATE INDEX idx_convergence_work_held ON public.convergence_work USING btree (hold_reason, marked_at) WHERE (state = 'held'::text)
 CREATE INDEX idx_convergence_work_unread ON public.convergence_work USING btree (project_id, stream) WHERE (generation > read_generation)
 CREATE INDEX idx_credit_ledger_workspace ON public.credit_ledger USING btree (workspace_id, created_at)
+CREATE INDEX idx_credit_reservations_workspace ON public.credit_reservations USING btree (workspace_id)
 CREATE INDEX idx_decision_texts_decision ON public.decision_texts USING btree (decision)
 CREATE INDEX idx_deny_rules_workspace ON public.deny_rules USING btree (workspace_id)
 CREATE INDEX idx_email_change_expires ON public.email_change_requests USING btree (expires_at)
@@ -2502,6 +2510,7 @@ CREATE UNIQUE INDEX credit_ledger_pkey ON public.credit_ledger USING btree (id)
 CREATE UNIQUE INDEX credit_ledger_purchase_ref ON public.credit_ledger USING btree (workspace_id, reference_id) WHERE ((operation = 'purchase'::text) AND (reference_id <> ''::text))
 CREATE UNIQUE INDEX credit_ledger_seats_ref ON public.credit_ledger USING btree (workspace_id, reference_id) WHERE ((operation = 'seats'::text) AND (reference_id <> ''::text))
 CREATE UNIQUE INDEX credit_ledger_usage_ref ON public.credit_ledger USING btree (workspace_id, operation, reference_id, allocation_id) WHERE (reference_id <> ''::text)
+CREATE UNIQUE INDEX credit_reservations_pkey ON public.credit_reservations USING btree (id)
 CREATE UNIQUE INDEX decision_checks_pkey ON public.decision_checks USING btree (decision, project_id, stream)
 CREATE UNIQUE INDEX decision_texts_pkey ON public.decision_texts USING btree (project_id, stream, block_id, locale)
 CREATE UNIQUE INDEX delivery_bars_pkey ON public.delivery_bars USING btree (project_id, locale, set_at)

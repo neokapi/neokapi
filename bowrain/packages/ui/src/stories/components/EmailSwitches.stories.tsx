@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
+import { Card } from "@neokapi/ui-primitives";
 import { EmailSwitches } from "../../components/EmailSwitches";
 
 const channels = { web: true, email: true, push: true, desktop: true };
@@ -11,8 +12,10 @@ const meta: Meta<typeof EmailSwitches> = {
   args: { onChange: fn() },
   decorators: [
     (Story) => (
-      <div style={{ padding: 24, maxWidth: 720 }}>
-        <Story />
+      <div style={{ padding: 24, maxWidth: 960 }}>
+        <Card className="gap-0 divide-y divide-border/50 px-4 py-1">
+          <Story />
+        </Card>
       </div>
     ),
   ],

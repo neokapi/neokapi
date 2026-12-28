@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vite-plus/test";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider, WorkspaceProvider, type ApiAdapter, type Workspace } from "@neokapi/ui";
-import { ProfileHandleCard } from "./ProfileHandleCard";
+import { HandleRow } from "./HandleRow";
 
 const { navigate, page } = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -53,7 +53,7 @@ function show(handle?: string, updateWorkspace = vi.fn(), under = "ada") {
     <QueryClientProvider client={client}>
       <ApiProvider adapter={api}>
         <WorkspaceProvider>
-          <ProfileHandleCard />
+          <HandleRow />
         </WorkspaceProvider>
       </ApiProvider>
     </QueryClientProvider>,
@@ -69,7 +69,7 @@ async function change(to: string, updateWorkspace = vi.fn(), under = "ada") {
   return screen.getByRole("button", { name: "Save" });
 }
 
-describe("ProfileHandleCard", () => {
+describe("HandleRow", () => {
   it("saves a new handle and opens the same page there", async () => {
     const update = vi.fn().mockResolvedValue(workspace("personal", "ada-l"));
     const save = await change("ada-l", update);

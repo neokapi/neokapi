@@ -44,6 +44,14 @@ func TestUserDirsFollowAHomeTheTestChose(t *testing.T) {
 	assert.Contains(t, UserConfigDir(), home)
 }
 
+// No test reads the settings of the whole computer, whatever home it chose.
+func TestSystemConfigDirStaysUnderTheTestRoot(t *testing.T) {
+	want := filepath.Join(testDataDir(), "etc")
+	assert.Equal(t, want, SystemConfigDir())
+	t.Setenv("HOME", t.TempDir())
+	assert.Equal(t, want, SystemConfigDir())
+}
+
 // A test that sets only XDG_CONFIG_HOME chose its configuration tree.
 func TestUserConfigDirFollowsAnXDGConfigHomeTheTestChose(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

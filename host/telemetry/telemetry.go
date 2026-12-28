@@ -62,8 +62,10 @@ const (
 	ReasonBuildTag   = "this build has no telemetry (notelemetry build tag)"
 	ReasonEnvOptOut  = "KAPI_TELEMETRY is set to 0 or false"
 	ReasonDoNotTrack = "DO_NOT_TRACK is set"
-	ReasonCI         = "CI is set"
-	ReasonNoKey      = "this build has no telemetry key and sends nothing"
+	// ReasonComputerOff is a no in config.ComputerConfigFilePath.
+	ReasonComputerOff = "/etc/kapi/kapi.yaml turns it off for everybody on this computer"
+	ReasonCI          = "CI is set"
+	ReasonNoKey       = "this build has no telemetry key and sends nothing"
 )
 
 // Status is whether telemetry is on, and the reason.
@@ -100,7 +102,7 @@ func Resolve(cfg *config.AppConfig) Status {
 	if consent == No {
 		return Status{Reason: ReasonConfigOff}
 	}
-	if reason := notAvailable(); reason != "" {
+	if reason := notAvailable(cfg); reason != "" {
 		return Status{Reason: reason}
 	}
 	if consent != Yes {
@@ -110,15 +112,18 @@ func Resolve(cfg *config.AppConfig) Status {
 }
 
 // Available reports whether a yes would send usage data: this build can send,
-// and nothing in the environment turns telemetry off. A program offers the
-// choice only then.
-func Available() bool { return notAvailable() == "" }
+// and neither the environment nor the settings file of the whole computer turns
+// telemetry off. A program offers the choice only then. cfg may be nil.
+func Available(cfg *config.AppConfig) bool { return notAvailable(cfg) == "" }
 
 // notAvailable returns the reason why a yes would send nothing, and "" when
 // there is none.
-func notAvailable() string {
+func notAvailable(cfg *config.AppConfig) string {
 	if compiledOut {
 		return ReasonBuildTag
+	}
+	if computerOff(cfg) {
+		return ReasonComputerOff
 	}
 	if reason := environmentOff(); reason != "" {
 		return reason
@@ -132,10 +137,17 @@ func notAvailable() string {
 	return ""
 }
 
-// turnedOff reports whether a person turned telemetry off, with a no or with an
-// environment variable. cfg may be nil.
+// turnedOff reports whether a person turned telemetry off, with a no, with an
+// environment variable or for the whole computer. cfg may be nil.
 func turnedOff(cfg *config.AppConfig) bool {
-	return ConsentOf(cfg) == No || environmentOff() != ""
+	return ConsentOf(cfg) == No || computerOff(cfg) || environmentOff() != ""
+}
+
+// computerOff reports whether the settings file of the whole computer turns
+// telemetry off. That file can turn it off for everybody and on for nobody: its
+// yes, its count and its identifier are not read. cfg may be nil.
+func computerOff(cfg *config.AppConfig) bool {
+	return cfg != nil && (configOff(cfg.ComputerString(KeyConsent)) || configOff(cfg.ComputerString(keyEnabled)))
 }
 
 // environmentOff returns the reason for the first environment variable with

@@ -56,13 +56,17 @@ func seatPaymentOf(inv *stripe.Invoice) SeatPayment {
 // seats from before, and a line for the same time with the new seats. from and to
 // are the paid period of the subscription. When the lines are for another period,
 // which is the case after a renewal, its length is one month.
+//
+// A line without an amount is for time that costs nothing, such as a trial, and gives
+// no credits. The total does not matter: a discount can make it 0, and the lines keep
+// their amounts.
 func seatCredits(inv *stripe.Invoice, from, to time.Time) int64 {
 	if inv.Lines == nil {
 		return 0
 	}
 	var credits int64
 	for _, line := range inv.Lines.Data {
-		if line.Period == nil || line.Parent == nil || line.Parent.SubscriptionItemDetails == nil || !line.Parent.SubscriptionItemDetails.Proration {
+		if line.Amount == 0 || line.Period == nil || line.Parent == nil || line.Parent.SubscriptionItemDetails == nil || !line.Parent.SubscriptionItemDetails.Proration {
 			continue
 		}
 		start, end := time.Unix(line.Period.Start, 0).UTC(), time.Unix(line.Period.End, 0).UTC()
