@@ -31,6 +31,9 @@ const WEB_APP_INIT = {
   disable_capture_url_hashes: true,
   // No session is recorded (noRecording.test.ts).
   disable_session_recording: true,
+  // No extra script for surveys or a support chat (loadedScripts.test.ts).
+  disable_surveys: true,
+  disable_conversations: true,
   // Every address is replaced by the pattern of its page (posthogAddresses.test.ts).
   before_send: expect.any(Function) as unknown,
   advanced_disable_feature_flags: true,

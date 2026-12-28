@@ -59,6 +59,11 @@ export function initPostHogSurface(client: PostHogClient, opts: PostHogSurfaceOp
     // No Bowrain app records a session, whatever the app or the analytics
     // project asks for: a recording contains the names and the texts on a page.
     disable_session_recording: true,
+    // The library loads an extra script for each of these when it is on in the
+    // settings of the analytics project. No Bowrain app shows a survey or a
+    // support chat.
+    disable_surveys: true,
+    disable_conversations: true,
   });
   client.register({ surface: opts.surface, environment: opts.environment });
   return true;

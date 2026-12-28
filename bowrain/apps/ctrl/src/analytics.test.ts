@@ -67,6 +67,8 @@ describe("ctrl analytics", () => {
       before_send: expect.any(Function) as unknown,
       advanced_disable_feature_flags: true,
       disable_session_recording: true,
+      disable_surveys: true,
+      disable_conversations: true,
     });
     expect(vi.mocked(posthog.register)).toHaveBeenCalledWith({
       surface: "ctrl",
