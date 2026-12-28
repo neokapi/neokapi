@@ -486,9 +486,14 @@ one step:
 - The app reads a value as absent from the moment its removal is requested, and
   does not write it again until the next session starts.
 - The names of the values to remove are saved in the keychain before the session
-  is deleted there. A removal that fails is tried again until it succeeds, also
-  at the next start of the app. The names are then deleted from the keychain.
-- A session whose deletion was interrupted ends at the next start.
+  is deleted there, and deleted when the values are gone. A later start finishes
+  what is open, so the end of a session can be interrupted at any point.
+- The database file is compacted last (`VACUUM`), and SQLite overwrites what is
+  deleted (`secure_delete`).
+
+When the decisions cannot be read at a start, because the database is busy, the
+app reads them again and adds the ones made meanwhile. Until then it writes no
+decisions.
 
 Background sync on iOS is opportunistic, so the app does not rely on it. Each
 decision is its own change set, so one stale card does not hold back the rest.

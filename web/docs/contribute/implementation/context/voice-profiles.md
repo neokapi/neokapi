@@ -77,6 +77,15 @@ is also case-sensitive. Every other rule ignores case.
 a source term with a replacement in another language, so it uses only the
 explicit field.
 
+**Capitals of a fix.** `check.KeepCapitals` writes a lower-case replacement with
+the capitals of the words it replaces, in the language of the edition: words in
+capitals give capitals, and an initial capital stays. A fix (`check.Fix`) and
+`RewriteTermRules` both use it. The matcher marks words in capitals that get the
+replacement in its own letters (`VocabHit.AsWritten`, `as_written` in the
+metadata of the finding): the rule lists the words in capitals itself, or the
+replacement is a protected term (`ProtectedTerms`, or a concept marked
+do-not-translate).
+
 **Legacy vocabulary.** kapi reads a file that lists its words under
 `vocabulary:` in the same way as `terms:`:
 
