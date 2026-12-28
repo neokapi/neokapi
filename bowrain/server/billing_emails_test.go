@@ -27,7 +27,9 @@ func (s *ownedWorkspaceStore) ListMembers(context.Context, string) ([]*platauth.
 	return s.members, nil
 }
 
-func TestTrialEndingEmail(t *testing.T) {
+// billingEmailHarness is a server with the workspace "Acme & Co", which Dana owns.
+func billingEmailHarness(t *testing.T) (*welcomeHarness, *ownedWorkspaceStore) {
+	t.Helper()
 	h := newWelcomeHarness(t)
 	h.store.users["u-member"] = &platauth.User{ID: "u-member", Email: "sam@example.test"}
 	store := &ownedWorkspaceStore{
@@ -39,6 +41,45 @@ func TestTrialEndingEmail(t *testing.T) {
 		},
 	}
 	h.srv.AuthStore = store
+	return h, store
+}
+
+func TestCreditAndPaymentEmails(t *testing.T) {
+	h, store := billingEmailHarness(t)
+	h.store.users["u-new"].Locale = "nb-NO"
+	mails := billingMailer{h.srv}
+	reset := time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
+
+	require.NoError(t, mails.SendCreditsLow(t.Context(), "ws", 2_460_000, 3_000_000, reset))
+	require.NoError(t, mails.SendCreditsUsedUp(t.Context(), "ws"))
+	require.NoError(t, mails.SendPaymentDue(t.Context(), "ws", "books@example.test"))
+
+	sent := h.sends.messages()
+	require.Len(t, sent, 3)
+	assert.Equal(t, "dana@example.test", sent[0].to, "the owner gets it")
+	assert.Regexp(t, `82(<!-- -->)?%`, sent[0].body)
+	assert.Contains(t, sent[0].body, "2027-02-01")
+	assert.Equal(t, "dana@example.test", sent[1].to, "the owner gets it")
+	assert.Equal(t, "books@example.test", sent[2].to, "the buyer gets it")
+	for _, mail := range sent {
+		assert.Contains(t, mail.subject, "Acme & Co")
+		assert.Contains(t, mail.body, `href="https://app.example.test/acme/settings/billing"`)
+		assert.NotContains(t, mail.body, "app.bowrain.cloud")
+	}
+
+	// The buyer gets the email also when the owner has no address.
+	h.store.users["u-new"].Email = ""
+	require.NoError(t, mails.SendCreditsUsedUp(t.Context(), "ws"))
+	require.NoError(t, mails.SendPaymentDue(t.Context(), "ws", "books@example.test"))
+	assert.Len(t, h.sends.messages(), 4)
+
+	store.workspace = nil
+	require.NoError(t, mails.SendPaymentDue(t.Context(), "ws", "books@example.test"))
+	assert.Len(t, h.sends.messages(), 4)
+}
+
+func TestTrialEndingEmail(t *testing.T) {
+	h, store := billingEmailHarness(t)
 	trial := billing.EndingTrial{WorkspaceID: "ws", EndsAt: time.Date(2027, 1, 11, 23, 30, 0, 0, time.UTC)}
 
 	require.NoError(t, h.srv.sendTrialEnding(t.Context(), trial))

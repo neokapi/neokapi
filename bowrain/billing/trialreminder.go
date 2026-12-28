@@ -20,14 +20,6 @@ const (
 	trialReminderBatch    = 100
 )
 
-// Notice is a kind of email about billing. A workspace gets each one once for an
-// occasion, such as the end of its trial (billing_notices).
-type Notice string
-
-// NoticeTrialEnds is the email before a trial ends. Its occasion is the end, so a
-// trial that got more days has a new one.
-const NoticeTrialEnds Notice = "trial_ends"
-
 // EndingTrial is a trial whose owner gets the email before its end.
 type EndingTrial struct {
 	WorkspaceID string
@@ -76,22 +68,10 @@ func (s *PgBillingStore) ClaimEndingTrials(ctx context.Context, now, before time
 	return ending, rows.Err()
 }
 
-// ReleaseEndingTrial takes the mark of ClaimEndingTrials away, for an email that was
-// not sent.
-func (s *PgBillingStore) ReleaseEndingTrial(ctx context.Context, t EndingTrial) error {
-	_, err := s.db.ExecContext(ctx,
-		`DELETE FROM billing_notices WHERE workspace_id = $1 AND notice = $2 AND occasion = $3`,
-		t.WorkspaceID, string(NoticeTrialEnds), t.occasion())
-	if err != nil {
-		return fmt.Errorf("release a trial that ends soon: %w", err)
-	}
-	return nil
-}
-
 // TrialReminderStore is the part of the store that the TrialReminder uses.
 type TrialReminderStore interface {
 	ClaimEndingTrials(ctx context.Context, now, before time.Time, limit int) ([]EndingTrial, error)
-	ReleaseEndingTrial(ctx context.Context, t EndingTrial) error
+	NoticeStore
 }
 
 // TrialReminder sends the owner of a trial one email before it ends. It runs in the
@@ -133,10 +113,7 @@ func (r *TrialReminder) remind(ctx context.Context, now time.Time) {
 			if err := r.Send(ctx, t); err != nil {
 				failed = true
 				slog.WarnContext(ctx, "the email before the end of a trial was not sent", "workspace", t.WorkspaceID, "error", err)
-				// The trial is free again also when the server stops now.
-				if err := r.Store.ReleaseEndingTrial(context.WithoutCancel(ctx), t); err != nil {
-					slog.WarnContext(ctx, "the email before the end of a trial is not tried again", "workspace", t.WorkspaceID, "error", err)
-				}
+				releaseNotice(ctx, r.Store, t.WorkspaceID, NoticeTrialEnds, t.occasion())
 			}
 		}
 		// A trial that failed is due again, so the next look waits for the ticker.

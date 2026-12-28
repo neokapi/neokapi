@@ -27,22 +27,6 @@ func (r *recordingBillingStore) DeductCredits(_ context.Context, _ string, amoun
 	return r.err
 }
 
-// mockEmailSender records Send calls.
-type mockEmailSender struct {
-	sendCalls int
-	lastTo    string
-	lastSubj  string
-	lastBody  string
-}
-
-func (m *mockEmailSender) Send(_ context.Context, to, subject, htmlBody string) error {
-	m.sendCalls++
-	m.lastTo = to
-	m.lastSubj = subject
-	m.lastBody = htmlBody
-	return nil
-}
-
 func TestUsageHooks_DeductTokens(t *testing.T) {
 	store := &recordingBillingStore{
 		remaining: 50000,
@@ -99,54 +83,20 @@ func TestUsageHooks_DeductContainerTime_NilReceiver(t *testing.T) {
 	})
 }
 
-func TestUsageHooks_CheckCreditThresholds_Warning(t *testing.T) {
-	sender := &mockEmailSender{}
-	// remaining=1000 out of total=1000+1000=2000 means 50% used -- not enough.
-	// We need 80%+ usage. With mockBillingStore: total = remaining + 1000, used = total - remaining.
-	// For 80%: used/total >= 0.8 => (total - remaining)/total >= 0.8
-	// => remaining/total <= 0.2 => remaining <= 0.2 * (remaining + 1000)
-	// => 0.8*remaining <= 200 => remaining <= 250.
-	// Use remaining=100: total=1100, used=1000, pct=1000/1100=0.909 > 0.8
-	store := &recordingBillingStore{
-		remaining: 100,
+// Each AI call deducts credits. The owner gets one email about credits that are nearly
+// used up, and one when none are left.
+func TestUsageHooks_CheckCreditThresholds_OneEmailForManyCalls(t *testing.T) {
+	for want, remaining := range map[string]int64{
+		"low ws":     100, // 1000 of 1100 credits are used
+		"used up ws": 0,
+	} {
+		mails := &sentEmails{}
+		h := &UsageHooks{Store: &recordingBillingStore{remaining: remaining}, Notifier: notifierOf(mails)}
+		for range 5 {
+			h.DeductTokens(t.Context(), "ws", 10, "ai_fix", "ref-1")
+		}
+		assert.Equal(t, []string{want}, mails.sent)
 	}
-	notifier := &BillingNotifier{Sender: sender, Store: store}
-	h := &UsageHooks{
-		Store:    store,
-		Notifier: notifier,
-		GetOwnerEmail: func(_ context.Context, _ string) string {
-			return "owner@example.com"
-		},
-	}
-
-	h.DeductTokens(t.Context(), "ws-warn", 10, "ai_translation", "ref-1")
-
-	assert.Equal(t, 1, sender.sendCalls)
-	assert.Equal(t, "owner@example.com", sender.lastTo)
-	assert.Contains(t, sender.lastSubj, "running low")
-}
-
-func TestUsageHooks_CheckCreditThresholds_Exhausted(t *testing.T) {
-	sender := &mockEmailSender{}
-	// remaining=0 triggers the exhausted path in mockBillingStore:
-	// total=50000, used=50000, remaining=0.
-	store := &recordingBillingStore{
-		remaining: 0,
-	}
-	notifier := &BillingNotifier{Sender: sender, Store: store}
-	h := &UsageHooks{
-		Store:    store,
-		Notifier: notifier,
-		GetOwnerEmail: func(_ context.Context, _ string) string {
-			return "exhausted@example.com"
-		},
-	}
-
-	h.DeductTokens(t.Context(), "ws-exhausted", 10, "ai_translation", "ref-2")
-
-	assert.Equal(t, 1, sender.sendCalls)
-	assert.Equal(t, "exhausted@example.com", sender.lastTo)
-	assert.Contains(t, sender.lastSubj, "exhausted")
 }
 
 func TestUsageHooks_CheckCreditThresholds_NoNotifier(t *testing.T) {
@@ -189,41 +139,35 @@ func (f *thresholdFakeStore) CheckCredits(context.Context, string) (int64, error
 // be told it is out of credits. Exhaustion is judged on CheckCredits (plan +
 // trial + purchased), not the plan-only allocation.
 func TestUsageHooks_CheckCreditThresholds_PurchasedSuppressesExhaustion(t *testing.T) {
-	sender := &mockEmailSender{}
+	mails := &sentEmails{}
 	h := &UsageHooks{
 		Store: &thresholdFakeStore{
 			alloc:          &CreditAllocation{CreditsTotal: 50_000, CreditsUsed: 50_000}, // plan drained
 			checkRemaining: 500_000,                                                      // purchased still spendable
 		},
-		Notifier:      &BillingNotifier{Sender: sender},
-		GetOwnerEmail: func(context.Context, string) string { return "owner@example.com" },
+		Notifier: notifierOf(mails),
 	}
 
 	h.checkCreditThresholds(t.Context(), "ws-1")
 
-	require.Equal(t, 1, sender.sendCalls, "the 80%-plan-used warning still fires")
-	assert.Contains(t, sender.lastSubj, "running low")
-	assert.NotContains(t, sender.lastSubj, "exhausted",
-		"must not send 'exhausted' while purchased credits remain spendable")
+	assert.Equal(t, []string{"low ws-1"}, mails.sent, "purchased credits are left")
 }
 
 // TestUsageHooks_CheckCreditThresholds_ExhaustedOnZeroSpendable verifies the
 // exhausted notice still fires when the full spendable balance is zero.
 func TestUsageHooks_CheckCreditThresholds_ExhaustedOnZeroSpendable(t *testing.T) {
-	sender := &mockEmailSender{}
+	mails := &sentEmails{}
 	h := &UsageHooks{
 		Store: &thresholdFakeStore{
 			alloc:          &CreditAllocation{CreditsTotal: 50_000, CreditsUsed: 50_000},
 			checkRemaining: 0,
 		},
-		Notifier:      &BillingNotifier{Sender: sender},
-		GetOwnerEmail: func(context.Context, string) string { return "owner@example.com" },
+		Notifier: notifierOf(mails),
 	}
 
 	h.checkCreditThresholds(t.Context(), "ws-1")
 
-	require.Equal(t, 1, sender.sendCalls)
-	assert.Contains(t, sender.lastSubj, "exhausted")
+	assert.Equal(t, []string{"used up ws-1"}, mails.sent)
 }
 
 func TestUsageHooks_ReportMeter_NilStripe(t *testing.T) {
