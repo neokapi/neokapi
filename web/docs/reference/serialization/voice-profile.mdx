@@ -278,7 +278,7 @@ leaves `docs.example.com` alone and still matches "the docs page".
 | Field | Type | Notes |
 | --- | --- | --- |
 | `term` | string | The word or phrase to reject. A rule with a `replacement` and no `term` sets a preferred form and rejects nothing. |
-| `replacement` | string | What to say instead. The translation tools skip a rule with no replacement unless `do_not_translate` is set, because "say this instead" needs a this; a check reads a bare term as "avoid this". |
+| `replacement` | string | What to say instead. The translation tools skip a rule with no replacement unless `do_not_translate` is set, because "say this instead" needs a this; a check reads a bare term as "avoid this". `kapi fix` writes it with the capitals of the text: "UTILIZE" becomes "USE", and "Utilize" becomes "Use". It keeps the letters of a `replacement` that has capitals of its own. For words in capitals, it also keeps them when the rule itself lists the words in capitals (`term: TM`), and when the project's terms mark the `replacement` as a name not to translate. |
 | `note` | string | Why, shown with the finding. Optional. |
 | `advisory` | bool | `true` makes a use of the term report without failing a check. Unset, a use fails. |
 | `competitor` | bool | `true` marks the term as a competitor's name. |

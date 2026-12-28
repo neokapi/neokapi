@@ -280,7 +280,7 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 		plans = append(plans, info)
 	}
 	pack := map[string]any{"credits": billing.CreditPackCredits, "purchasable": false, "price": nil}
-	if s.paymentOpen() && s.Config.StripeCreditPriceID != "" {
+	if s.sellsCredits() {
 		pack["purchasable"], pack["price"] = true, s.stripePrice(ctx, s.Config.StripeCreditPriceID)
 	}
 	publishableKey := ""

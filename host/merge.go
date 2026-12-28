@@ -284,15 +284,18 @@ func (a *App) MergeFromProjectStore(cmd Command) error {
 	// A collection in a format no installed reader opens has nothing in the
 	// store and cannot be rewritten, so the merge leaves it out and names it.
 	unread := a.newUnreadSetFor("materialized")
+	defer func(tally *unitWriteTally) { a.writeTally = tally }(a.writeTally)
+	a.writeTally = &unitWriteTally{}
 	written, stale, err := a.materializeProject(ctx, lineOut, proj, projectPath, locales, noMemoryUpdate, unread)
 	if err != nil {
 		return err
 	}
 	unread.warn(a, cmd)
 	warnings := append(unread.warnings(), stale.Unnamed...)
-	out := output.MergeStoreOutput{Written: written, Stale: stale.Blocks, Unstamped: stale.Unstamped, FromProjectStore: true, Warnings: warnings}
+	out := output.MergeStoreOutput{Written: written, Stale: stale.Blocks, Unstamped: stale.Unstamped, LeftAsWritten: stale.Left,
+		ReplacedEdits: a.writeTally.replacedTotal(), FromProjectStore: true, Warnings: warnings}
 	// A merge that wrote nothing says what it compared and why.
-	if written == 0 && stale.Blocks == 0 {
+	if written == 0 && stale.Blocks == 0 && stale.Left == 0 {
 		_, pulls := serverBinding(proj)
 		out.Note = emptyMergeNote(stale.Scope, pulls)
 	}
@@ -368,6 +371,10 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 	if len(locales) == 0 {
 		return 0, materializeReport{}, errors.New("merge: no target locales to materialize")
 	}
+
+	// The records of a text name its original under the language of the project.
+	defer a.scopeSourceLang()()
+	a.ResolveSourceLang(pctx.SourceLocale)
 
 	if err := project.EnsureLayout(layout); err != nil {
 		return 0, materializeReport{}, fmt.Errorf("merge: ensure project layout: %w", err)
@@ -504,18 +511,18 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 				return written, stale, fmt.Errorf("merge: %w", serr)
 			}
 			ref := filepath.ToSlash(f.Relative)
-			held, staleHere, wrote, keptEd, merr := a.deliverEdition(ctx, fileCtx, svc, store, layout.Root, ref, pctx.SourceLocale, locale)
-			stale.add(ref, locale, staleHere)
+			done, keptEd, merr := a.deliverEdition(ctx, fileCtx, svc, store, layout.Root, layout.RecipePath, ref, pctx.SourceLocale, locale)
+			stale.add(ref, locale, done)
 			if merr != nil {
 				return written, stale, fmt.Errorf("merge: materialize %s → %s: %w", f.Relative, locale, merr)
 			}
-			if held == 0 {
+			if done.blocks == 0 {
 				// Neither the workspace home nor the store holds a
 				// translation for this file: there is nothing to write.
 				continue
 			}
 			stale.Scope.Compared++
-			if wrote {
+			if done.wrote {
 				written++
 			} else {
 				stale.Scope.Current++
@@ -528,13 +535,13 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 			// TM is how the next run recycles this work, and a silent failure to
 			// record it looks like the translation never happened.
 			if absorber != nil {
-				if _, _, aerr := absorbStoreTargets(fileCtx, a.FormatReg, layout.Root, srcFormat, f.Path, pctx.SourceLocale, locale, store, keptBlocksOf(keptEd), absorber, f.Relative, pctx.FormatConfigFor(srcFormat, f.Item)); aerr != nil {
+				if _, _, aerr := absorbStoreTargets(fileCtx, a.FormatReg, layout.Root, srcFormat, f.Path, pctx.SourceLocale, locale, store, keptBlocksOf(keptEd), done.left, absorber, f.Relative, pctx.FormatConfigFor(srcFormat, f.Item)); aerr != nil {
 					fmt.Fprintf(os.Stderr, "Warning: merge: record %s → %s in the project content memory: %v (the target file was written)\n",
 						f.Relative, locale, aerr)
 				}
 			}
 
-			if wrote {
+			if done.wrote {
 				fmt.Fprintf(out, "Merged %s → %s\n", f.Relative, targetPath)
 			}
 		}
@@ -559,6 +566,9 @@ type materializeReport struct {
 
 	Blocks    int
 	Unstamped []output.UnstampedDrafts
+	// Left counts the stored drafts that were not written because the wording in
+	// the file was edited or approved.
+	Left int
 	// Unnamed names each source with a target nothing was written to
 	// (unsafeTargetWarning).
 	Unnamed []check.Warning
@@ -581,10 +591,11 @@ type materializeScope struct {
 	Compared, Current int
 }
 
-func (s *materializeReport) add(file string, locale model.LocaleID, e editionStale) {
-	s.Blocks += e.blocks
-	if e.unstamped > 0 {
-		s.Unstamped = append(s.Unstamped, output.UnstampedDrafts{File: file, Locale: string(locale), Blocks: e.unstamped})
+func (s *materializeReport) add(file string, locale model.LocaleID, e editionWrite) {
+	s.Left += len(e.left)
+	s.Blocks += e.stale.blocks
+	if e.stale.unstamped > 0 {
+		s.Unstamped = append(s.Unstamped, output.UnstampedDrafts{File: file, Locale: string(locale), Blocks: e.stale.unstamped})
 	}
 }
 
@@ -593,31 +604,34 @@ func (s *materializeReport) add(file string, locale model.LocaleID, e editionSta
 // (materializeEdition), then releases from the workspace home exactly what it
 // read there. The release expects the head the delivery read, so an edit to
 // the kept edition that lands in between is never released unwritten: the
-// delivery reads the edition again and writes it. It returns how many blocks
-// had a translation to write, how many held a stale one (materializeEdition),
-// whether the file was written, and what the workspace home kept that the
-// file now holds.
-func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, store blockstore.Store, root, ref string, source, locale model.LocaleID) (int, editionStale, bool, *workhome.Held, error) {
+// delivery reads the edition again and writes it. It returns what was done
+// with the translation (materializeEdition), and what the workspace home kept
+// that the file now holds.
+func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, store blockstore.Store, root, recipe, ref string, source, locale model.LocaleID) (editionWrite, *workhome.Held, error) {
 	edition := model.EditionKey{Locale: locale}
+	recorded := func() (map[string]settledWording, error) {
+		return a.writtenOrApproved(ctx, root, recipe, ref, locale)
+	}
 	wroteAny := false
 	for attempt := 0; ; attempt++ {
 		kept, err := a.keptEdition(ctx, root, ref, edition)
 		if err != nil {
-			return 0, editionStale{}, false, nil, fmt.Errorf("read the %s drafts of %s: %w", locale, ref, err)
+			return editionWrite{}, nil, fmt.Errorf("read the %s drafts of %s: %w", locale, ref, err)
 		}
-		n, stale, wrote, err := materializeEdition(fileCtx, svc, store, kept, ref, source, locale)
+		done, err := materializeEdition(fileCtx, svc, store, kept, ref, source, locale, recorded)
 		if err != nil {
-			return 0, editionStale{}, wroteAny, nil, err
+			return editionWrite{wrote: wroteAny}, nil, err
 		}
-		wroteAny = wroteAny || wrote
+		wroteAny = wroteAny || done.wrote
+		done.wrote = wroteAny
 		err = a.releaseKept(ctx, root, ref, edition, kept, nil, materializeActor, "merge")
 		if errors.Is(err, workspace.ErrHeadMoved) && attempt < 2 {
 			continue
 		}
 		if err != nil {
-			return n, stale, wroteAny, kept, fmt.Errorf("release the %s drafts of %s from the workspace home: %w", locale, ref, err)
+			return done, kept, fmt.Errorf("release the %s drafts of %s from the workspace home: %w", locale, ref, err)
 		}
-		return n, stale, wroteAny, kept, nil
+		return done, kept, nil
 	}
 }
 
@@ -661,9 +675,10 @@ func localesWithStoredTargets(ctx context.Context, store blockstore.Store, kept 
 // absorbStoreTargets reads the source blocks, applies each block's edition the
 // workspace home kept (kept, by block key) or else the stored
 // `targets/<locale>` overlay, and writes accepted source+target pairs into
-// the project content memory with kapi-merge provenance. Returns (new,
+// the project content memory with kapi-merge provenance. It leaves out the
+// stored targets the merge did not write (left, by block key). Returns (new,
 // updated) counts.
-func absorbStoreTargets(ctx context.Context, reg *registry.FormatRegistry, root, srcFormat, sourceAbs string, source, target model.LocaleID, store blockstore.Store, kept map[string]model.Edition, absorber *memoryAbsorber, sourceRel string, formatCfg map[string]any) (int, int, error) {
+func absorbStoreTargets(ctx context.Context, reg *registry.FormatRegistry, root, srcFormat, sourceAbs string, source, target model.LocaleID, store blockstore.Store, kept map[string]model.Edition, left map[string]bool, absorber *memoryAbsorber, sourceRel string, formatCfg map[string]any) (int, int, error) {
 	// The recipe's configuration for this item, not an unconfigured read: the
 	// overlays are addressed by the file-local block id, so a read that splits
 	// the document differently pairs each block's source text with another
@@ -694,6 +709,9 @@ func absorbStoreTargets(ctx context.Context, reg *registry.FormatRegistry, root,
 			newCount += n
 			updatedCount += u
 			continue
+		}
+		if left[change.BlockKey(b)] {
+			continue // the file has edited or approved wording, and not this draft
 		}
 		o, oerr := sess.GetOverlay(kind, blockstore.OverlayKey(ctx, b.ID, b.SourceText()))
 		if oerr != nil {

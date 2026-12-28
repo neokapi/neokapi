@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
@@ -16,6 +17,7 @@ var _ platstore.UntranslatedReader = (*PostgresStore)(nil)
 // translations of the languages once and the blocks once, whatever their
 // number.
 func (s *PostgresStore) ListUntranslated(ctx context.Context, projectID, stream string, languages []string) ([]platstore.UntranslatedUnit, error) {
+	defer observe.StartSpan(ctx, "db.query", "store.ListUntranslated")()
 	var asked []string
 	for _, l := range languages {
 		if !slices.Contains(asked, l) {

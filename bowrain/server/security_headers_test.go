@@ -44,6 +44,39 @@ func TestSecurityHeadersBaseline(t *testing.T) {
 	assert.Equal(t, "strict-origin-when-cross-origin", h.Get(headerReferrer))
 	assert.NotEmpty(t, h.Get(headerPermissions))
 	assert.Equal(t, defaultCSP, h.Get(headerCSP))
+	assert.Equal(t, "no-store", h.Get(echo.HeaderCacheControl))
+}
+
+// TestAnswersAreNotKept pins that no copy of an answer is kept, an error
+// included, and that a route can set another value.
+func TestAnswersAreNotKept(t *testing.T) {
+	for name, tt := range map[string]struct {
+		handler echo.HandlerFunc
+		want    string
+	}{
+		"an error": {
+			handler: func(*echo.Context) error { return echo.NewHTTPError(http.StatusNotFound, "not found") },
+			want:    "no-store",
+		},
+		"a file": {
+			handler: func(c *echo.Context) error {
+				return c.Blob(http.StatusOK, echo.MIMEOctetStream, []byte("content"))
+			},
+			want: "no-store",
+		},
+		"a route with a value of its own": {
+			handler: func(c *echo.Context) error {
+				c.Response().Header().Set(echo.HeaderCacheControl, "public, max-age=60")
+				return c.NoContent(http.StatusOK)
+			},
+			want: "public, max-age=60",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := serveWithSecurityHeaders(t, http.MethodGet, "/api/v1/ws/projects", false, tt.handler)
+			assert.Equal(t, []string{tt.want}, rec.Header().Values(echo.HeaderCacheControl))
+		})
+	}
 }
 
 // TestSecurityHeadersCSPShape checks the directives the default policy is
@@ -159,6 +192,7 @@ func TestSPAResponsesCarryNoContentPolicy(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code)
 			assert.Empty(t, rec.Header().Get(headerCSP),
 				"the application's content policy is owned by the CDN, not by this server")
+			assert.Empty(t, rec.Header().Get(echo.HeaderCacheControl), "the files of the application can be kept")
 			// Everything else still applies — these cannot break a SPA.
 			assert.Equal(t, "nosniff", rec.Header().Get(headerNosniff))
 			assert.Equal(t, "DENY", rec.Header().Get(headerFrameOpts))
@@ -216,4 +250,5 @@ func TestSecurityHeadersOnRealRoutes(t *testing.T) {
 	assert.Equal(t, "nosniff", rec.Header().Get(headerNosniff))
 	assert.Equal(t, "DENY", rec.Header().Get(headerFrameOpts))
 	assert.True(t, strings.HasPrefix(rec.Header().Get(headerCSP), "default-src 'none'"))
+	assert.Equal(t, "no-store", rec.Header().Get(echo.HeaderCacheControl))
 }

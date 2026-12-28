@@ -30,6 +30,10 @@ func TestPrintEstimate_Credits(t *testing.T) {
 		assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack). The credits of this workspace are used up, and "+missing+" are missing. To translate, add an AI key of your own in the workspace settings.\n",
 			line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: balance}))
 	}
+	assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack); balance 10, covering ~2 of 4 AI translations. To translate the rest, buy credits, or add an AI key of your own in the workspace settings.\n",
+		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 10, CoversAIUnits: 2, Purchasable: true}))
+	assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack). The credits of this workspace are used up, and ~20 are missing. To translate, buy credits, or add an AI key of your own in the workspace settings.\n",
+		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Purchasable: true}))
 	assert.Equal(t, "~20 credits for the AI work. This workspace has no credit limit.\n",
 		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 1<<62 - 1, Unlimited: true, CoversAllAI: true}))
 }

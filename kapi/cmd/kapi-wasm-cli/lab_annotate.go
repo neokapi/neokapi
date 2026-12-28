@@ -316,7 +316,7 @@ func addFixes(parts []*model.Part, doc string, source model.LocaleID) {
 				if !strings.EqualFold(span.Range.TextIn(b.SourceRuns()), span.Props["term"]) {
 					continue
 				}
-				op := check.Fix(check.Finding{Position: span.Range, Metadata: span.Props}, b.SourceRuns(), at, rev)
+				op := check.Fix(check.Finding{Position: span.Range, Metadata: span.Props}, b.SourceRuns(), at, rev, source)
 				if op == nil {
 					continue
 				}

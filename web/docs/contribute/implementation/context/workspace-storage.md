@@ -631,6 +631,36 @@ release requires the head that the delivery read. So an edit that arrives in
 between is delivered by reading again. A run that delivers a locale first
 replaces the drafts from an earlier run with its own.
 
+For a block that the workspace home does not store, a delivery writes the
+draft in the block store (`materializeEdition`). The draft stays in the block
+store after the file has other wording. So before a draft replaces wording in
+the file, the delivery reads the record of the text
+(`reviewedDocument.writtenOrApproved`). It leaves the wording in place when it
+was approved for the present source, or edited for that source and not rejected
+since, by a person or by an agent.
+
+An edit made outside kapi has no source on record (`reviewedDocument.edited`).
+It counts where the change before it left the text with the present source. Where
+the source changed as well, nothing on record shows which of the two came first,
+so the draft replaces the edit. The same holds after a decision on that wording
+for another source, and for a text without any record. The record of a pull has
+no author, so a translation that `kapi pull` brought counts as the draft of a run
+until it is approved.
+
+Somebody can ask for a new draft of an edited text (`App.Redraft`). Where a ship
+gate withholds the language, the stored draft then has the revision of the
+translation it was asked to replace and the time of its approval
+(`TargetOverlay.Replaces`, `ReplacesApproval`). The next delivery writes the draft
+while the file has that translation with that approval. It leaves wording that
+somebody wrote or approved after the request. In both cases it clears the fields.
+The time of an approval has whole seconds. A second approval of the same wording
+in the second of the first one is therefore not distinguished from it.
+
+The recorder counts each edit that a run or a delivery replaced
+(`editRecorder.Record`, `unitWriteTally`): wording that an edit on record left,
+or wording with nothing on record. `kapi up` and `kapi merge` print the count,
+and it is `replaced_edits` in their JSON.
+
 A translation's file can also appear in other ways. A person writes it,
 `kapi pull` or a checkout adds it, or a pass writes it after `kapi.yaml`
 switched to `manual`. The end of every run **settles** such an edition. The

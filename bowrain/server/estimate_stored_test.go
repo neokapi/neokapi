@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -580,6 +581,26 @@ func TestStoredEstimate_TheAppNeverWaitsForACount(t *testing.T) {
 	_, second := h.request(http.MethodGet, "wait=false")
 	assert.False(t, second.Counting || second.Stale)
 	assert.Equal(t, 5, second.Totals.ViaAI)
+}
+
+// Whether credits are for sale is read for each request and is not stored with the
+// counts, because payment can open or close after them.
+func TestStoredEstimate_PurchasableFollowsTheServer(t *testing.T) {
+	h := newEstimateHarness(t)
+	h.s.BillingStore = balanceBillingStore{mockBillingStore: &mockBillingStore{}, balance: 1}
+	h.s.StripeClient, h.s.Config.StripeCreditPriceID = &billing.StripeClient{}, "price_credits"
+	stored := h.count()
+	purchasable := func() bool {
+		_, view := h.request(http.MethodGet, "wait=false")
+		require.True(t, stored.at.Equal(view.CountedAt), "the counts are the stored ones")
+		require.NotNil(t, view.Credits)
+		return view.Credits.Purchasable
+	}
+	assert.False(t, purchasable(), "payment is closed")
+	h.s.PlatformConfig = openedPayment()
+	assert.True(t, purchasable())
+	h.s.Config.StripeCreditPriceID = ""
+	assert.False(t, purchasable(), "the server has no price for credits")
 }
 
 // A client that knows only the GET, such as an older kapi up after a push, gets

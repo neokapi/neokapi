@@ -152,6 +152,10 @@ type ConvergeOutput struct {
 	// does not report it: a server run writes to the server, and its summary
 	// leaves the figure out rather than give it another meaning.
 	Produced *int `json:"produced,omitempty"`
+	// ReplacedEdits counts the drafts the run wrote over a translation that no
+	// run made: an edit by a person or an agent, or a translation with no record
+	// (output.ReplacedEditsLine).
+	ReplacedEdits int `json:"replaced_edits,omitempty"`
 	// WaitingForReview counts the drafts the run holds for review in locales
 	// short of their ship gate, without the translations a person approved.
 	// They are not written to the project, so Produced leaves them out.
@@ -439,6 +443,9 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 	if redrafted := o.RedraftedUnits(); redrafted > 0 {
 		fmt.Fprintf(w, "Re-drafted %d stale block(s) against the current source. "+
 			"They return to review un-approved (the earlier approval is not restored).\n", redrafted)
+	}
+	if o.ReplacedEdits > 0 {
+		fmt.Fprintln(w, output.ReplacedEditsLine(o.ReplacedEdits))
 	}
 	if stale := o.StaleUnits(); stale > 0 {
 		fmt.Fprintf(w, "%d block(s) stale: their source reads differently now than when the translation was made. They do not ship.\n", stale)
@@ -1726,6 +1733,7 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 	// content its file did not hold.
 	produced := a.writeTally.total()
 	out.Produced = &produced
+	out.ReplacedEdits = a.writeTally.replacedTotal()
 	byEdition := a.writeTally.byEdition()
 	for i := range out.Locales {
 		for e, n := range byEdition {
