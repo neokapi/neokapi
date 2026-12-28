@@ -24,4 +24,4 @@ export type { PaymentFormProps } from "./PaymentPanel";
 
 export { editorSeatsKey, useSeatPrice } from "./seatPrice";
 
-export { formatCredits, formatMoney } from "./format";
+export { formatCredits, formatMoney, isUnlimited } from "./format";

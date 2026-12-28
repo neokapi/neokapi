@@ -141,8 +141,11 @@ type ConvergenceEstimateCredits struct {
 	EstimatedCredits int64   `json:"estimated_credits"`
 	EstimatedUSD     float64 `json:"estimated_usd"`
 	Balance          int64   `json:"balance"`
-	CoversAllAI      bool    `json:"covers_all_ai"`
-	CoversAIUnits    int     `json:"covers_ai_units"`
+	// Unlimited is true for a workspace without a credit limit. The balance is
+	// then a number to leave out.
+	Unlimited     bool `json:"unlimited,omitempty"`
+	CoversAllAI   bool `json:"covers_all_ai"`
+	CoversAIUnits int  `json:"covers_ai_units"`
 }
 
 // EstimateConvergence fetches the provider-free pre-flight estimate for the

@@ -1,11 +1,34 @@
 package commands
 
 import (
+	"strings"
 	"testing"
 
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/stretchr/testify/assert"
 )
+
+// The estimate shows the balance of a workspace that buys credits. A workspace
+// without a limit has neither a price nor a balance.
+func TestPrintEstimate_Credits(t *testing.T) {
+	line := func(credits apiclient.ConvergenceEstimateCredits) string {
+		var out strings.Builder
+		printEstimate(&out, &apiclient.ConvergenceEstimate{
+			Totals:  apiclient.ConvergenceEstimateTotals{Pending: 4, ViaAI: 4, TokenEstimate: 20},
+			Credits: &credits,
+		})
+		_, after, found := strings.Cut(out.String(), "  Credits: ")
+		assert.True(t, found, out.String())
+		return after
+	}
+
+	assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack); balance 1200, covering all AI work.\n",
+		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 1200, CoversAllAI: true}))
+	assert.Equal(t, "~20 credits for the AI work (~$0.01 at the price of a credit pack); balance 10, covering ~2 of 4 AI translations. Add credits to translate the rest.\n",
+		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 10, CoversAIUnits: 2}))
+	assert.Equal(t, "~20 credits for the AI work. This workspace has no credit limit.\n",
+		line(apiclient.ConvergenceEstimateCredits{EstimatedCredits: 20, EstimatedUSD: 0.01, Balance: 1<<62 - 1, Unlimited: true, CoversAllAI: true}))
+}
 
 // TestRunNeedsConfirm covers the `kapi up` server-run confirmation gate (epic
 // 019, theme B3): a run is gated only when it does paid AI work AND that work

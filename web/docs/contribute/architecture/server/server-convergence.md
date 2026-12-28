@@ -115,7 +115,8 @@ and calls no AI provider. It splits the source into content that is ready and
 content on hold, as the run will: text that no run has read yet is checked for
 the estimate as the run checks it. For each language, it lists the work content
 memory would recycle and the work AI would draft, with a token and cost estimate
-and the workspace's balance.
+and the workspace's balance. A workspace without a credit limit is marked as one,
+and a client shows no balance for it.
 
 A run reports its state, its completed passes, a status for each language, and
 its current loop phase. It ends in one of four states:

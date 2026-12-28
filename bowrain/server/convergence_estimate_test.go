@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
@@ -171,4 +172,15 @@ func TestConvergenceEstimate_Credits(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, view.Credits)
 	assert.True(t, view.Credits.CoversAllAI)
+	assert.False(t, view.Credits.Unlimited)
+
+	// A workspace without a limit has the largest allowance less what it used,
+	// and the credits of its trial.
+	s.BillingStore = balanceBillingStore{mockBillingStore: &mockBillingStore{}, balance: billing.UnlimitedCredits - 40_000_000 + billing.FreeTrialGrantCredits}
+	view, err = s.convergence.buildConvergenceEstimate(t.Context(), proj, "")
+	require.NoError(t, err)
+	require.NotNil(t, view.Credits)
+	assert.True(t, view.Credits.Unlimited)
+	assert.True(t, view.Credits.CoversAllAI)
+	assert.Positive(t, view.Credits.EstimatedCredits)
 }

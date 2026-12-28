@@ -65,7 +65,7 @@ function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: S
           {credits && t("About {credits, number} credits", { credits: credits.estimated_credits })}
         </Line>
       )}
-      {credits && totals.via_ai > 0 && (
+      {credits && !credits.unlimited && totals.via_ai > 0 && (
         <Line label={t("Your credits")} value={credits.balance}>
           {short && (
             <>
