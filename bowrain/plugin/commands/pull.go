@@ -75,7 +75,8 @@ has not made again, so a file never gets the translation of a sentence that is
 no longer there, and a translation a reviewer rejected. The file keeps its
 text, and the pull that brings a new translation writes it. Pull counts
 these; --all lists them, and --json includes each one with the rule "stale" or
-"rejected". A translation with no recorded source is written.
+"rejected". An outdated translation that the file has already is not counted. A
+translation with no recorded source is written.
 
 A translation somebody approved stays in its file when the server has only a
 machine's other one. Pull counts these too (rule "approved"). It writes the

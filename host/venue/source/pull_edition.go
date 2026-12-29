@@ -498,18 +498,22 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	found, near := map[string]bool{}, []refusedEdition(nil)
 	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		match, own := gate.find(b)
-		runs, ok := targets[match]
+		sent, ok := targets[match]
 		if !ok {
 			return nil
 		}
-		runs, hold := gate.admit(match, b, runs)
+		runs, hold := gate.admit(match, b, sent)
+		var held []refusedEdition
+		if hold != nil && !(hold.lagsBehind() && holdsWording(b, key, sent)) {
+			held = []refusedEdition{{match: match, block: r.Ref.Block, hold: hold}}
+		}
 		if !own {
-			near = append(near, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
+			near = append(near, held...)
 			return nil
 		}
 		found[match] = true
 		if hold != nil {
-			refused = append(refused, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
+			refused = append(refused, held...)
 			return nil
 		}
 		op := change.Op{
@@ -533,7 +537,7 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 		return false, nil, err
 	}
 	for _, r := range near {
-		if r.hold != nil && !found[r.match] {
+		if !found[r.match] {
 			refused = append(refused, r)
 		}
 	}
