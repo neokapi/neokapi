@@ -37,3 +37,12 @@ func RenamedParameterError(cfg any, formatName, key string) error {
 	}
 	return nil
 }
+
+// RemovedParameterLister is implemented by a format config that had settings which
+// it no longer has. Its ApplyMap ignores them instead of returning an error, so a
+// kapi.yaml written for an earlier version still loads, and the host prints a
+// warning for each one that a project sets.
+type RemovedParameterLister interface {
+	// RemovedParameters returns the keys of the removed settings.
+	RemovedParameters() []string
+}

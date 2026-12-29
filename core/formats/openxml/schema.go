@@ -27,16 +27,14 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Fields: []string{
 					"translate_doc_properties", "translate_hidden_text",
 					"translate_headers_footers", "translate_footnotes",
-					"translate_comments", "translate_hyperlinks",
-					"automatically_accept_revisions",
+					"translate_comments", "automatically_accept_revisions",
 				},
 			},
 			{
 				ID:    "excel",
 				Label: "Excel Options",
 				Fields: []string{
-					"translate_sheet_names", "translate_shared_strings", "translate_shapes",
-					"excluded_sheets", "excluded_columns",
+					"translate_shared_strings", "translate_shapes",
 				},
 			},
 			{
@@ -58,15 +56,6 @@ func (c *Config) Schema() *schema.FormatSchema {
 				},
 			},
 			{
-				ID:        "styles",
-				Label:     "Style & Color Filtering",
-				Collapsed: true,
-				Fields: []string{
-					"exclude_colors", "exclude_highlight_colors",
-					"include_highlight_colors", "exclude_styles", "include_styles",
-				},
-			},
-			{
 				ID:        "inlineCodes",
 				Label:     "Inline Codes",
 				Collapsed: true,
@@ -81,7 +70,6 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Fields: []string{
 					"complex_field_definitions_to_extract",
 					"font_mappings", "extract_run_fonts_info",
-					"replace_line_separator", "line_separator_replacement",
 				},
 			},
 		},
@@ -114,14 +102,8 @@ func (c *Config) Schema() *schema.FormatSchema {
 			"translate_comments": schema.Prop(coreschema.PropertySchema{
 				Type:        "boolean",
 				Title:       "Translate comments",
-				Default:     false,
-				Description: "Extract comment text from Word documents.",
-			}),
-			"translate_hyperlinks": schema.Prop(coreschema.PropertySchema{
-				Type:        "boolean",
-				Title:       "Extract external hyperlinks",
 				Default:     true,
-				Description: "Extract hyperlink text for translation.",
+				Description: "Extract comment text from Word documents.",
 			}),
 			"automatically_accept_revisions": schema.Prop(coreschema.PropertySchema{
 				Type:    "boolean",
@@ -134,27 +116,11 @@ func (c *Config) Schema() *schema.FormatSchema {
 					"<w:trPr><w:ins/> (§17.13.5.16) are kept.",
 			}),
 			// Excel options
-			"translate_sheet_names": schema.Prop(coreschema.PropertySchema{
-				Type:        "boolean",
-				Title:       "Translate sheet names",
-				Default:     false,
-				Description: "Extract sheet names in Excel workbooks.",
-			}),
 			"translate_shared_strings": schema.Prop(coreschema.PropertySchema{
 				Type:        "boolean",
 				Title:       "Translate shared strings",
 				Default:     true,
 				Description: "Extract shared strings from Excel workbooks.",
-			}),
-			"excluded_sheets": schema.Prop(coreschema.PropertySchema{
-				Type:        "array",
-				Title:       "Excluded sheets",
-				Description: "Sheet names to exclude from extraction.",
-			}),
-			"excluded_columns": schema.Prop(coreschema.PropertySchema{
-				Type:        "array",
-				Title:       "Excluded columns",
-				Description: "Column letters to exclude (e.g., \"A\", \"C\", \"AA\").",
 			}),
 			// PowerPoint options
 			"translate_slide_notes": schema.Prop(coreschema.PropertySchema{
@@ -196,7 +162,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 			"included_slides": schema.Prop(coreschema.PropertySchema{
 				Type:        "array",
 				Title:       "Included slide numbers",
-				Description: "If non-empty, only extract these slide numbers (1-based).",
+				Description: "Extract only the slides with these numbers. The first slide is 1.",
 			}),
 			// General options
 			"aggressive_cleanup": schema.Prop(coreschema.PropertySchema{
@@ -229,32 +195,6 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Default:     true,
 				Description: "If true (default), non-translatable contextual content is surfaced: image/shape alt-text (descr/title on docPr/cNvPr) as content blocks (visible to ingestion/LLM consumers, skipped by machine translation), PowerPoint/Excel comment text as data parts, and the place of each picture, instead of being hidden in opaque skeleton. Disable to keep it opaque.",
 			}),
-			// Style/color filtering
-			"exclude_colors": schema.Prop(coreschema.PropertySchema{
-				Type:        "array",
-				Title:       "Exclude specific font colors",
-				Description: "Font colors to exclude (hex RGB, e.g., \"FF0000\" for red).",
-			}),
-			"exclude_highlight_colors": schema.Prop(coreschema.PropertySchema{
-				Type:        "array",
-				Title:       "Exclude highlight colors",
-				Description: "Highlight colors to exclude (e.g., \"yellow\", \"red\").",
-			}),
-			"include_highlight_colors": schema.Prop(coreschema.PropertySchema{
-				Type:        "array",
-				Title:       "Include highlight colors",
-				Description: "If non-empty, only extract text with these highlight colors.",
-			}),
-			"exclude_styles": schema.Prop(coreschema.PropertySchema{
-				Type:        "array",
-				Title:       "Exclude styles",
-				Description: "Paragraph/character style names to exclude.",
-			}),
-			"include_styles": schema.Prop(coreschema.PropertySchema{
-				Type:        "array",
-				Title:       "Include styles",
-				Description: "If non-empty, only extract text with these styles.",
-			}),
 			// Inline codes
 			"use_code_finder": schema.Prop(coreschema.PropertySchema{
 				Type:        "boolean",
@@ -285,19 +225,6 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Title:       "Extract run fonts info",
 				Default:     false,
 				Description: "Emit font metadata as annotations on blocks.",
-			}),
-			"replace_line_separator": schema.Prop(coreschema.PropertySchema{
-				Type:        "boolean",
-				Title:       "Add line separator as character",
-				Default:     false,
-				Description: "Replace Unicode line separator (U+2028) in output.",
-			}),
-			"line_separator_replacement": schema.Prop(coreschema.PropertySchema{
-				Type:        "string",
-				Title:       "Line separator replacement string",
-				Default:     "\n",
-				Description: "Replacement string for line separator characters.",
-				Visible:     &coreschema.ConditionExpr{Field: "replace_line_separator", Eq: true},
 			}),
 		},
 	}

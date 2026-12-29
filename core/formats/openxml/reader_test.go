@@ -368,26 +368,14 @@ func TestReaderConfigListParams(t *testing.T) {
 	cfg.Reset()
 
 	err := cfg.ApplyMap(map[string]any{
-		"exclude_colors":             []any{"FF0000", "00FF00"},
-		"exclude_styles":             []string{"CodeBlock", "Quote"},
-		"excluded_columns":           []any{"A", "C"},
-		"excluded_sheets":            []any{"Sheet2"},
-		"included_slides":            []any{float64(1), float64(3)},
-		"line_separator_replacement": "\\n",
-		"replace_line_separator":     true,
-		"translate_charts":           true,
-		"translate_diagrams":         true,
-		"translate_hidden_slides":    true,
+		"included_slides":         []any{float64(1), float64(3)},
+		"translate_charts":        true,
+		"translate_diagrams":      true,
+		"translate_hidden_slides": true,
 	})
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"FF0000", "00FF00"}, cfg.ExcludeColors)
-	assert.Equal(t, []string{"CodeBlock", "Quote"}, cfg.ExcludeStyles)
-	assert.Equal(t, []string{"A", "C"}, cfg.ExcludedColumns)
-	assert.Equal(t, []string{"Sheet2"}, cfg.ExcludedSheets)
 	assert.Equal(t, []int{1, 3}, cfg.IncludedSlides)
-	assert.Equal(t, "\\n", cfg.LineSeparatorReplacement)
-	assert.True(t, cfg.ReplaceLineSeparator)
 	assert.True(t, cfg.TranslateCharts)
 	assert.True(t, cfg.TranslateDiagrams)
 	assert.True(t, cfg.TranslateHiddenSlides)
@@ -404,7 +392,6 @@ func TestReaderConfigAllBoolKeys(t *testing.T) {
 		"translate_headers_footers": false,
 		"translate_footnotes":       false,
 		"translate_comments":        true,
-		"translate_hyperlinks":      false,
 		"aggressive_cleanup":        false,
 		"tab_as_character":          true,
 		"translate_slide_notes":     false,
@@ -412,9 +399,7 @@ func TestReaderConfigAllBoolKeys(t *testing.T) {
 		"translate_hidden_slides":   true,
 		"translate_charts":          true,
 		"translate_diagrams":        true,
-		"translate_sheet_names":     true,
 		"translate_shared_strings":  false,
-		"replace_line_separator":    true,
 	})
 	require.NoError(t, err)
 
@@ -423,7 +408,6 @@ func TestReaderConfigAllBoolKeys(t *testing.T) {
 	assert.False(t, cfg.TranslateHeadersFooters)
 	assert.False(t, cfg.TranslateFootnotes)
 	assert.True(t, cfg.TranslateComments)
-	assert.False(t, cfg.TranslateHyperlinks)
 	assert.False(t, cfg.AggressiveCleanup)
 	assert.True(t, cfg.TabAsCharacter)
 	assert.False(t, cfg.TranslateSlideNotes)
@@ -431,9 +415,7 @@ func TestReaderConfigAllBoolKeys(t *testing.T) {
 	assert.True(t, cfg.TranslateHiddenSlides)
 	assert.True(t, cfg.TranslateCharts)
 	assert.True(t, cfg.TranslateDiagrams)
-	assert.True(t, cfg.TranslateSheetNames)
 	assert.False(t, cfg.TranslateSharedStrings)
-	assert.True(t, cfg.ReplaceLineSeparator)
 }
 
 func TestReaderConfigAllListKeys(t *testing.T) {
@@ -441,25 +423,36 @@ func TestReaderConfigAllListKeys(t *testing.T) {
 	cfg.Reset()
 
 	err := cfg.ApplyMap(map[string]any{
-		"exclude_colors":           []any{"FF0000"},
-		"exclude_highlight_colors": []any{"yellow", "red"},
-		"include_highlight_colors": []any{"green"},
-		"exclude_styles":           []any{"CodeBlock"},
-		"include_styles":           []any{"Normal", "Heading1"},
-		"excluded_sheets":          []any{"Sheet2", "Hidden"},
-		"excluded_columns":         []any{"A", "C", "AA"},
-		"included_slides":          []any{float64(1), float64(5)},
+		"code_finder_rules":                    []any{`\{[0-9]+\}`, "<br>"},
+		"complex_field_definitions_to_extract": []any{"HYPERLINK", "REF"},
+		"included_slides":                      []any{float64(1), float64(5)},
 	})
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"FF0000"}, cfg.ExcludeColors)
-	assert.Equal(t, []string{"yellow", "red"}, cfg.ExcludeHighlightColors)
-	assert.Equal(t, []string{"green"}, cfg.IncludeHighlightColors)
-	assert.Equal(t, []string{"CodeBlock"}, cfg.ExcludeStyles)
-	assert.Equal(t, []string{"Normal", "Heading1"}, cfg.IncludeStyles)
-	assert.Equal(t, []string{"Sheet2", "Hidden"}, cfg.ExcludedSheets)
-	assert.Equal(t, []string{"A", "C", "AA"}, cfg.ExcludedColumns)
+	assert.Equal(t, []string{`\{[0-9]+\}`, "<br>"}, cfg.CodeFinderRules)
+	assert.Equal(t, []string{"HYPERLINK", "REF"}, cfg.ComplexFieldDefinitionsToExtract)
 	assert.Equal(t, []int{1, 5}, cfg.IncludedSlides)
+}
+
+// A setting that was removed because it changed nothing is still accepted, and it
+// is in neither the schema nor its groups.
+func TestReaderConfigRemovedSettings(t *testing.T) {
+	want := &Config{}
+	want.Reset()
+	schema := want.Schema()
+	require.NotEmpty(t, want.RemovedParameters())
+	for _, key := range want.RemovedParameters() {
+		for _, val := range []any{true, "x", []any{"x"}, 42, nil} {
+			cfg := &Config{}
+			cfg.Reset()
+			require.NoError(t, cfg.ApplyMap(map[string]any{key: val}), key)
+			assert.Equal(t, want, cfg, key)
+		}
+		assert.NotContains(t, schema.Properties, key)
+		for _, group := range schema.Groups {
+			assert.NotContains(t, group.Fields, key)
+		}
+	}
 }
 
 func TestReaderConfigToBoolStringValues(t *testing.T) {
@@ -485,11 +478,11 @@ func TestReaderConfigNilListValues(t *testing.T) {
 	cfg.Reset()
 
 	err := cfg.ApplyMap(map[string]any{
-		"exclude_colors":  nil,
-		"included_slides": nil,
+		"code_finder_rules": nil,
+		"included_slides":   nil,
 	})
 	require.NoError(t, err)
-	assert.Nil(t, cfg.ExcludeColors)
+	assert.Nil(t, cfg.CodeFinderRules)
 	assert.Nil(t, cfg.IncludedSlides)
 }
 
@@ -499,11 +492,11 @@ func TestReaderConfigDirectSliceTypes(t *testing.T) {
 
 	// Test direct []string and []int paths (not []any)
 	err := cfg.ApplyMap(map[string]any{
-		"exclude_colors":  []string{"AABBCC"},
-		"included_slides": []int{2, 4, 6},
+		"code_finder_rules": []string{"<br>"},
+		"included_slides":   []int{2, 4, 6},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"AABBCC"}, cfg.ExcludeColors)
+	assert.Equal(t, []string{"<br>"}, cfg.CodeFinderRules)
 	assert.Equal(t, []int{2, 4, 6}, cfg.IncludedSlides)
 }
 
@@ -522,11 +515,10 @@ func TestReaderConfigInvalidTypes(t *testing.T) {
 		val  any
 		msg  string
 	}{
-		{"string list gets int", "exclude_colors", 42, "string list"},
-		{"string list item not string", "exclude_styles", []any{42}, "string"},
+		{"string list gets int", "code_finder_rules", 42, "string list"},
+		{"string list item not string", "complex_field_definitions_to_extract", []any{42}, "string"},
 		{"int list gets string", "included_slides", "nope", "int list"},
 		{"int list item not int", "included_slides", []any{"bad"}, "int"},
-		{"string key gets int", "line_separator_replacement", 42, "string"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -557,7 +549,6 @@ func TestReaderConfigDefaults(t *testing.T) {
 	// Mirrors okapi ConditionalParameters.reset() line 781:
 	//   setTranslateComments(true); // Word, Excel Comments
 	assert.True(t, cfg.TranslateComments)
-	assert.True(t, cfg.TranslateHyperlinks)
 	assert.True(t, cfg.AggressiveCleanup)
 	assert.False(t, cfg.TabAsCharacter)
 	assert.True(t, cfg.TranslateSlideNotes)
@@ -567,17 +558,7 @@ func TestReaderConfigDefaults(t *testing.T) {
 	assert.True(t, cfg.TranslateDiagrams)
 	assert.True(t, cfg.TranslateShapes)
 	assert.Nil(t, cfg.IncludedSlides)
-	assert.False(t, cfg.TranslateSheetNames)
 	assert.True(t, cfg.TranslateSharedStrings)
-	assert.Nil(t, cfg.ExcludedSheets)
-	assert.Nil(t, cfg.ExcludedColumns)
-	assert.Nil(t, cfg.ExcludeColors)
-	assert.Nil(t, cfg.ExcludeHighlightColors)
-	assert.Nil(t, cfg.IncludeHighlightColors)
-	assert.Nil(t, cfg.ExcludeStyles)
-	assert.Nil(t, cfg.IncludeStyles)
-	assert.False(t, cfg.ReplaceLineSeparator)
-	assert.Equal(t, "\n", cfg.LineSeparatorReplacement)
 }
 
 func TestExtractMediaConfig(t *testing.T) {

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T17:25:52Z",
+  "generatedAt": "2026-12-29T18:33:21Z",
   "kind": "format",
   "entries": [
     {
@@ -2778,7 +2778,6 @@
               "translate_headers_footers",
               "translate_footnotes",
               "translate_comments",
-              "translate_hyperlinks",
               "automatically_accept_revisions"
             ]
           },
@@ -2786,11 +2785,8 @@
             "id": "excel",
             "label": "Ẹx̣çẹḷ Ọp̣ṭịọṇṣ",
             "fields": [
-              "translate_sheet_names",
               "translate_shared_strings",
-              "translate_shapes",
-              "excluded_sheets",
-              "excluded_columns"
+              "translate_shapes"
             ]
           },
           {
@@ -2817,18 +2813,6 @@
             ]
           },
           {
-            "id": "styles",
-            "label": "Ṣṭỵḷẹ \u0026 Çọḷọṛ F̣ịḷṭẹṛịṇg̣",
-            "collapsed": true,
-            "fields": [
-              "exclude_colors",
-              "exclude_highlight_colors",
-              "include_highlight_colors",
-              "exclude_styles",
-              "include_styles"
-            ]
-          },
-          {
             "id": "inlineCodes",
             "label": "Ịṇḷịṇẹ Çọḍẹṣ",
             "collapsed": true,
@@ -2844,9 +2828,7 @@
             "fields": [
               "complex_field_definitions_to_extract",
               "font_mappings",
-              "extract_run_fonts_info",
-              "replace_line_separator",
-              "line_separator_replacement"
+              "extract_run_fonts_info"
             ]
           }
         ],
@@ -2878,31 +2860,6 @@
             "title": "Çọṃp̣ḷẹx̣ f̣ịẹḷḍ ḍẹf̣ịṇịṭịọṇṣ ṭọ ẹx̣ṭṛạçṭ",
             "description": "F̣ịẹḷḍ ịṇṣṭṛụçṭịọṇ p̣ṛẹf̣ịx̣ẹṣ ṭọ ẹx̣ṭṛạçṭ (ẹ.g̣., \"ḤỴP̣ẸṚḶỊṆḲ\", \"ṚẸF̣\")."
           },
-          "exclude_colors": {
-            "type": "array",
-            "title": "Ẹx̣çḷụḍẹ ṣp̣ẹçịf̣ịç f̣ọṇṭ çọḷọṛṣ",
-            "description": "F̣ọṇṭ çọḷọṛṣ ṭọ ẹx̣çḷụḍẹ (ḥẹx̣ ṚĢḄ, ẹ.g̣., \"F̣F̣0000\" f̣ọṛ ṛẹḍ)."
-          },
-          "exclude_highlight_colors": {
-            "type": "array",
-            "title": "Ẹx̣çḷụḍẹ ḥịg̣ḥḷịg̣ḥṭ çọḷọṛṣ",
-            "description": "Ḥịg̣ḥḷịg̣ḥṭ çọḷọṛṣ ṭọ ẹx̣çḷụḍẹ (ẹ.g̣., \"ỵẹḷḷọẉ\", \"ṛẹḍ\")."
-          },
-          "exclude_styles": {
-            "type": "array",
-            "title": "Ẹx̣çḷụḍẹ ṣṭỵḷẹṣ",
-            "description": "P̣ạṛạg̣ṛạp̣ḥ/çḥạṛạçṭẹṛ ṣṭỵḷẹ ṇạṃẹṣ ṭọ ẹx̣çḷụḍẹ."
-          },
-          "excluded_columns": {
-            "type": "array",
-            "title": "Ẹx̣çḷụḍẹḍ çọḷụṃṇṣ",
-            "description": "Çọḷụṃṇ ḷẹṭṭẹṛṣ ṭọ ẹx̣çḷụḍẹ (ẹ.g̣., \"Ạ\", \"Ç\", \"ẠẠ\")."
-          },
-          "excluded_sheets": {
-            "type": "array",
-            "title": "Ẹx̣çḷụḍẹḍ ṣḥẹẹṭṣ",
-            "description": "Ṣḥẹẹṭ ṇạṃẹṣ ṭọ ẹx̣çḷụḍẹ f̣ṛọṃ ẹx̣ṭṛạçṭịọṇ."
-          },
           "extract_non_translatable_content": {
             "type": "boolean",
             "title": "Ẹx̣ṭṛạçṭ ṇọṇ-ṭṛạṇṣḷạṭạḅḷẹ çọṇṭẹṇṭ",
@@ -2926,36 +2883,10 @@
             "description": "Ịg̣ṇọṛẹ ṣọf̣ṭ ḥỵp̣ḥẹṇ ṭạg̣ṣ ịṇ ṭḥẹ ḍọçụṃẹṇṭ.",
             "default": false
           },
-          "include_highlight_colors": {
-            "type": "array",
-            "title": "Ịṇçḷụḍẹ ḥịg̣ḥḷịg̣ḥṭ çọḷọṛṣ",
-            "description": "Ịf̣ ṇọṇ-ẹṃp̣ṭỵ, ọṇḷỵ ẹx̣ṭṛạçṭ ṭẹx̣ṭ ẉịṭḥ ṭḥẹṣẹ ḥịg̣ḥḷịg̣ḥṭ çọḷọṛṣ."
-          },
-          "include_styles": {
-            "type": "array",
-            "title": "Ịṇçḷụḍẹ ṣṭỵḷẹṣ",
-            "description": "Ịf̣ ṇọṇ-ẹṃp̣ṭỵ, ọṇḷỵ ẹx̣ṭṛạçṭ ṭẹx̣ṭ ẉịṭḥ ṭḥẹṣẹ ṣṭỵḷẹṣ."
-          },
           "included_slides": {
             "type": "array",
             "title": "Ịṇçḷụḍẹḍ ṣḷịḍẹ ṇụṃḅẹṛṣ",
             "description": "Ịf̣ ṇọṇ-ẹṃp̣ṭỵ, ọṇḷỵ ẹx̣ṭṛạçṭ ṭḥẹṣẹ ṣḷịḍẹ ṇụṃḅẹṛṣ (1-ḅạṣẹḍ)."
-          },
-          "line_separator_replacement": {
-            "type": "string",
-            "title": "Ḷịṇẹ ṣẹp̣ạṛạṭọṛ ṛẹp̣ḷạçẹṃẹṇṭ ṣṭṛịṇg̣",
-            "description": "Ṛẹp̣ḷạçẹṃẹṇṭ ṣṭṛịṇg̣ f̣ọṛ ḷịṇẹ ṣẹp̣ạṛạṭọṛ çḥạṛạçṭẹṛṣ.",
-            "default": "\n",
-            "ui:visible": {
-              "field": "replace_line_separator",
-              "eq": true
-            }
-          },
-          "replace_line_separator": {
-            "type": "boolean",
-            "title": "Ạḍḍ ḷịṇẹ ṣẹp̣ạṛạṭọṛ ạṣ çḥạṛạçṭẹṛ",
-            "description": "Ṛẹp̣ḷạçẹ Ụṇịçọḍẹ ḷịṇẹ ṣẹp̣ạṛạṭọṛ (Ụ+2028) ịṇ ọụṭp̣ụṭ.",
-            "default": false
           },
           "replace_no_break_hyphen_tag": {
             "type": "boolean",
@@ -2979,7 +2910,7 @@
             "type": "boolean",
             "title": "Ṭṛạṇṣḷạṭẹ çọṃṃẹṇṭṣ",
             "description": "Ẹx̣ṭṛạçṭ çọṃṃẹṇṭ ṭẹx̣ṭ f̣ṛọṃ Ẉọṛḍ ḍọçụṃẹṇṭṣ.",
-            "default": false
+            "default": true
           },
           "translate_diagrams": {
             "type": "boolean",
@@ -3017,12 +2948,6 @@
             "description": "Ẹx̣ṭṛạçṭ ṭẹx̣ṭ ẉịṭḥ ṭḥẹ ṿạṇịṣḥ (ḥịḍḍẹṇ) p̣ṛọp̣ẹṛṭỵ ịṇ Ẉọṛḍ ḍọçụṃẹṇṭṣ.",
             "default": false
           },
-          "translate_hyperlinks": {
-            "type": "boolean",
-            "title": "Ẹx̣ṭṛạçṭ ẹx̣ṭẹṛṇạḷ ḥỵp̣ẹṛḷịṇḳṣ",
-            "description": "Ẹx̣ṭṛạçṭ ḥỵp̣ẹṛḷịṇḳ ṭẹx̣ṭ f̣ọṛ ṭṛạṇṣḷạṭịọṇ.",
-            "default": true
-          },
           "translate_shapes": {
             "type": "boolean",
             "title": "Translate shapes on a sheet",
@@ -3034,12 +2959,6 @@
             "title": "Ṭṛạṇṣḷạṭẹ ṣḥạṛẹḍ ṣṭṛịṇg̣ṣ",
             "description": "Ẹx̣ṭṛạçṭ ṣḥạṛẹḍ ṣṭṛịṇg̣ṣ f̣ṛọṃ Ẹx̣çẹḷ ẉọṛḳḅọọḳṣ.",
             "default": true
-          },
-          "translate_sheet_names": {
-            "type": "boolean",
-            "title": "Ṭṛạṇṣḷạṭẹ ṣḥẹẹṭ ṇạṃẹṣ",
-            "description": "Ẹx̣ṭṛạçṭ ṣḥẹẹṭ ṇạṃẹṣ ịṇ Ẹx̣çẹḷ ẉọṛḳḅọọḳṣ.",
-            "default": false
           },
           "translate_slide_masters": {
             "type": "boolean",
