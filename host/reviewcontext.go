@@ -509,13 +509,14 @@ func (d *DocumentChecks) Findings(ctx context.Context, b *model.Block) []UnitFin
 		// a block carrying no locale of its own, which is most of them. The
 		// terms store is keyed by language, so without it a rule resolved from
 		// the store would match in a check of the file and not here.
-		source := ResolveSourceLocale(d.sourceLang, "")
+		source := model.LocaleID(ResolveSourceLocale(d.sourceLang, ""))
 		vocab := coretools.NewVoiceVocabCheckTool(entry.voice, entry.terms).
-			InSourceLocale(model.LocaleID(source)).ByPartOfSpeech(ReportsByPartOfSpeech(entry.wording, source))
+			InSourceLocale(source).ByPartOfSpeech(ReportsByPartOfSpeech(entry.wording, string(source)))
 		if err := RunCheckTool(ctx, vocab, b); err != nil {
 			fail("voice-vocab-check", err)
 		} else if ann, ok := model.AnnoAs[*coreprofile.VoiceAnnotation](b, model.AnnoVoice); ok {
-			for _, f := range ann.Findings {
+			found, _ := coreprofile.ForSource(ann.Findings, b, source)
+			for _, f := range found {
 				out = append(out, UnitFinding{Finding: f})
 			}
 			b.DelAnno(model.AnnoVoice)
@@ -538,6 +539,10 @@ func (d *DocumentChecks) Findings(ctx context.Context, b *model.Block) []UnitFin
 		for _, f := range check.ConstraintFindings(limit, b.TargetText(loc), fmt.Sprintf("Translation (%s)", loc)) {
 			out = append(out, UnitFinding{Finding: f, Target: true})
 		}
+	}
+
+	for _, f := range translationPatternFindings(entry.voice, b, loc) {
+		out = append(out, UnitFinding{Finding: f, Target: true})
 	}
 
 	// A unit with no translation yet is work to do and has nothing to judge.

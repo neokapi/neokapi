@@ -87,6 +87,22 @@ func (d *regionDrafts) stored() blockstore.TargetOverlay {
 	return stored
 }
 
+// forgetVoiceLocale takes the language of the voice out of the stored draft,
+// which an earlier version of kapi did not record.
+func (d *regionDrafts) forgetVoiceLocale() {
+	d.t.Helper()
+	stored := d.stored()
+	stored.Origin.VoiceLocale = ""
+	payload, err := json.Marshal(stored)
+	require.NoError(d.t, err)
+	sess, err := d.store.Begin(d.t.Context())
+	require.NoError(d.t, err)
+	b := regionBlock()
+	kind, key := blockstore.TargetOverlayKind("fr-CA"), blockstore.OverlayKey(d.t.Context(), b.ID, b.SourceText())
+	require.NoError(d.t, sess.PutOverlay(blockstore.Overlay{Kind: kind, BlockHash: key, Payload: payload}))
+	require.NoError(d.t, sess.Commit())
+}
+
 var (
 	invoiceRule = coreprofile.TermRule{Term: "invoice", Replacement: "facture"}
 	basketOfFr  = coreprofile.TermRule{Term: "basket", Replacement: "panier", FromLanguage: true}

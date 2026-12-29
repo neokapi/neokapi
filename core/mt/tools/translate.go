@@ -62,9 +62,9 @@ func (t *MTTranslateTool) ReusedTargets() int { return int(t.reused.Load()) }
 
 // ReusesStoredTarget implements tool.StoredTargetReuser: the stored target
 // answers this block when it was made from the same source wording by this
-// engine for this language pair, under the governing context in force, or under
-// that context without the words of a language beneath (Stamp.OwnFP). Every
-// store lookup this tool makes goes through here, and so does the plan's.
+// engine for this language pair, under a context that is current for it
+// (coreprofile.Stamp.Governs). Every store lookup this tool makes goes through
+// here, and so does the plan's.
 func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) bool {
 	// A unit a person asked to have drafted again is answered afresh. So is one
 	// whose stored target is a copy of the translation it replaces.
@@ -76,8 +76,8 @@ func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block
 		return stored.ReusableFor(b, t.targetLocale, stored.Config, stored.ContextFingerprint())
 	}
 	st, config := t.stamps.For(constraint.BlockOf(b)), blockstore.ReuseConfig(t.configFP, b)
-	return stored.ReusableFor(b, t.targetLocale, config, tool.FeedbackFingerprint(st.ContextFP, fb)) ||
-		stored.ReusableFor(b, t.targetLocale, config, tool.FeedbackFingerprint(st.OwnFP, fb))
+	return st.Governs(stored.ContextFingerprint(), stored.VoiceLocale(), fb) &&
+		stored.ReusableFor(b, t.targetLocale, config, stored.ContextFingerprint())
 }
 
 // MTTranslateConfig holds configuration for the MT translate tool.
@@ -304,6 +304,7 @@ func (t *MTTranslateTool) mtOrigin(ctx context.Context, key string, b constraint
 		Profile:            st.ProfileID,
 		ProfileVersion:     st.ProfileVersion,
 		ContextFingerprint: tool.FeedbackFingerprint(st.ContextFP, t.feedback.ForBlock(ctx, key)),
+		VoiceLocale:        st.VoiceLocale,
 	}
 }
 
@@ -370,11 +371,8 @@ func (t *MTTranslateTool) sessionHandleBlock(
 						v.SetTargetText(t.targetLocale, cached.TargetText())
 					}
 					origin := t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))
-					if own := tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(block)).OwnFP, t.feedback.ForBlock(ctx, block.UnitKey())); cached.ContextFingerprint() == own {
-						// It was made without the words of a language beneath.
-						origin.ContextFingerprint = own
-					}
-					v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, origin)
+					st, fb := t.stamps.For(constraint.BlockOf(block)), t.feedback.ForBlock(ctx, block.UnitKey())
+					v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, st.Served(origin, cached, fb))
 					return nil
 				})
 				if err != nil {

@@ -10,7 +10,13 @@ import { ArrowRight, Braces, Link2 } from "lucide-react";
 import { Badge, SimpleTooltip } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import type { Pattern, StyleRules, TermRule, VoiceProfile } from "../../types/voice";
+import type {
+  LocaleOverride,
+  Pattern,
+  StyleRules,
+  TermRule,
+  VoiceProfile,
+} from "../../types/voice";
 import { patternOutcome } from "../../types/voice";
 
 /**
@@ -178,10 +184,22 @@ export function TermRuleRow({ rule }: { rule: TermRule }) {
 }
 
 /** A titled group of rule rows within the Rules section. */
-export function RuleGroup({ title, children }: { title: string; children: React.ReactNode }) {
+export function RuleGroup({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  /** Where the rules come from, when the group can have two origins. */
+  note?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div>
-      <p className="mb-1 text-xs font-medium text-foreground">{title}</p>
+      <p className="mb-1 text-xs font-medium text-foreground">
+        {title}
+        {note && <span className="ml-2 font-normal text-muted-foreground">{note}</span>}
+      </p>
       <ul className="divide-y text-sm">{children}</ul>
     </div>
   );
@@ -218,6 +236,58 @@ export function PatternGroups({ style }: { style?: StyleRules }) {
           ))}
         </RuleGroup>
       )}
+    </>
+  );
+}
+
+/**
+ * One pattern list of a language, marked as its own or the voice's, or nothing
+ * where neither has one. An own list takes the place of the voice's.
+ */
+function LocalePatternGroup({
+  title,
+  own,
+  voice,
+}: {
+  title: string;
+  own?: Pattern[];
+  voice?: Pattern[];
+}) {
+  if (!own && !voice?.length) return null;
+  return (
+    <RuleGroup title={title} note={own ? t("Own list") : t("The voice's list")}>
+      {own?.map((p) => (
+        <PatternRuleRow key={p.regex} pattern={p} />
+      ))}
+      {own?.length === 0 && (
+        <li className="py-1.5 text-muted-foreground">
+          {t("No pattern applies in this language.")}
+        </li>
+      )}
+    </RuleGroup>
+  );
+}
+
+/** The pattern lists that apply in a language: its own, or the voice's. */
+export function LocalePatternGroups({
+  override,
+  style,
+}: {
+  override: LocaleOverride;
+  style?: StyleRules;
+}) {
+  return (
+    <>
+      <LocalePatternGroup
+        title={t("Never write")}
+        own={override.prohibited_patterns}
+        voice={style?.prohibited_patterns}
+      />
+      <LocalePatternGroup
+        title={t("Always write")}
+        own={override.required_patterns}
+        voice={style?.required_patterns}
+      />
     </>
   );
 }

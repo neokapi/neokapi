@@ -767,7 +767,8 @@ func raw(v any) (json.RawMessage, error) {
 
 // same reports whether two values say the same. A record read over the wire
 // has an empty list where a stored one has none, and a date in the time zone
-// of whoever wrote it.
+// of whoever wrote it. In what a voice sets for a language, an empty list and a
+// false are values of their own: they turn off what the voice sets elsewhere.
 func same(a, b any) bool { return reflect.DeepEqual(plain(a), plain(b)) }
 
 func plain(v any) any {
@@ -785,6 +786,9 @@ func plain(v any) any {
 	var out any
 	if err := json.Unmarshal(b, &out); err != nil {
 		return v
+	}
+	if _, ok := v.(profile.LocaleOverride); ok {
+		return out
 	}
 	return withoutEmpties(out)
 }

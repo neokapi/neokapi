@@ -468,9 +468,9 @@ func TestCommitCheck_ReturnsTheGovernanceFingerprint(t *testing.T) {
 	require.NoError(t, err)
 	wantFR, err := current.at(t.Context(), point, "fr")
 	require.NoError(t, err)
-	require.NotEmpty(t, wantEN.fingerprint)
-	require.NotEmpty(t, wantFR.fingerprint)
-	require.NotEqual(t, wantEN.fingerprint, wantFR.fingerprint)
+	require.NotEmpty(t, wantEN.ContextFP)
+	require.NotEmpty(t, wantFR.ContextFP)
+	require.NotEqual(t, wantEN.ContextFP, wantFR.ContextFP)
 
 	cc := f.app.CommitCheck(cmd)
 	b := f.paragraph(t, "We use the widget every day.", "Nous utilisons le gadget chaque jour.")
@@ -479,18 +479,18 @@ func TestCommitCheck_ReturnsTheGovernanceFingerprint(t *testing.T) {
 
 	_, got, err := cc.Check(t.Context(), []change.EditionChange{source})
 	require.NoError(t, err)
-	assert.Equal(t, wantEN.fingerprint, got)
+	assert.Equal(t, wantEN.ContextFP, got)
 	_, got, err = cc.Check(t.Context(), []change.EditionChange{fr})
 	require.NoError(t, err)
-	assert.Equal(t, wantFR.fingerprint, got)
+	assert.Equal(t, wantFR.ContextFP, got)
 
-	both := []string{wantEN.fingerprint, wantFR.fingerprint}
+	both := []string{wantEN.ContextFP, wantFR.ContextFP}
 	slices.Sort(both)
 	outcomes, got, err := cc.Check(t.Context(), []change.EditionChange{fr, source})
 	require.NoError(t, err)
 	assert.Equal(t, tool.OverlayConfigFingerprint(both...), got)
-	assert.Equal(t, wantFR.fingerprint, outcomes[0].Governing, "each edition names its own")
-	assert.Equal(t, wantEN.fingerprint, outcomes[1].Governing)
+	assert.Equal(t, wantFR.ContextFP, outcomes[0].Governing, "each edition names its own")
+	assert.Equal(t, wantEN.ContextFP, outcomes[1].Governing)
 }
 
 // Outside a project nothing governs the content: the edition meets hygiene
@@ -533,8 +533,8 @@ func TestCommitCheck_ReadsEachProjectInItsOwnLanguage(t *testing.T) {
 		defer current.close()
 		g, err := current.at(t.Context(), a.GovernancePointFor("", "docs/guide.md"), source)
 		require.NoError(t, err)
-		require.NotEmpty(t, g.fingerprint)
-		return g.fingerprint
+		require.NotEmpty(t, g.ContextFP)
+		return g.ContextFP
 	}
 	want := map[string]string{f.recipe: fingerprintOf(f.recipe, "en"), norsk: fingerprintOf(norsk, "nb")}
 
@@ -691,7 +691,7 @@ func TestCommitCheck_FingerprintsUnderTheProjectVoiceStore(t *testing.T) {
 	want, err := current.at(t.Context(), f.app.GovernancePointFor("", "docs/guide.md"), "en")
 	current.close()
 	require.NoError(t, err)
-	require.NotEmpty(t, want.profileID, "the project's voice governs the guide")
+	require.NotEmpty(t, want.ProfileID, "the project's voice governs the guide")
 
 	cmd := f.command(t)
 	AddResourceFlags(cmd)
@@ -699,7 +699,7 @@ func TestCommitCheck_FingerprintsUnderTheProjectVoiceStore(t *testing.T) {
 	ch := edit(t, f.paragraph(t, "We use the widget every day.", ""), "", "We use the widget each day.")
 	_, got, err := f.app.CommitCheck(cmd).Check(t.Context(), []change.EditionChange{ch})
 	require.NoError(t, err)
-	assert.Equal(t, want.fingerprint, got)
+	assert.Equal(t, want.ContextFP, got)
 }
 
 // channelRecipe binds the landing profile's voice to the web collection; the
@@ -747,7 +747,7 @@ func TestCommitCheck_FingerprintsAnIgnoredFileAtTheDefaultPoint(t *testing.T) {
 	atCollection, err := current.at(t.Context(), app.GovernancePointFor("", "web/drafts.md"), "en")
 	require.NoError(t, err)
 	current.close()
-	require.NotEqual(t, atDefault.fingerprint, atCollection.fingerprint, "the collection's voice differs from the project's")
+	require.NotEqual(t, atDefault.ContextFP, atCollection.ContextFP, "the collection's voice differs from the project's")
 
 	b := &model.Block{ID: "p1", Translatable: true, SourceLocale: "en"}
 	b.SetSourceText("We use the widget.")
@@ -755,6 +755,6 @@ func TestCommitCheck_FingerprintsAnIgnoredFileAtTheDefaultPoint(t *testing.T) {
 	ch.Ref.Doc = "web/drafts.md"
 	outcomes, got, err := app.CommitCheck(cmd).Check(t.Context(), []change.EditionChange{ch})
 	require.NoError(t, err)
-	assert.Equal(t, atDefault.fingerprint, got)
+	assert.Equal(t, atDefault.ContextFP, got)
 	assert.Empty(t, change.Introduced(outcomes[0]), "the landing voice's pattern holds at the collection, not at the default point")
 }

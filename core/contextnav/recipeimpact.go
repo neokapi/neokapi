@@ -96,7 +96,7 @@ func (r RecipeImpact) ResolveChange(ctx context.Context, change Change, document
 			return FingerprintPair{}, err
 		}
 		then, err := resolve(after, true, point, locale)
-		return FingerprintPair{Before: before.ContextFP, After: then.ContextFP, OwnBefore: before.OwnFP, OwnAfter: then.OwnFP}, err
+		return PairOf(before, then), err
 	}
 
 	delta := &GovernanceDelta{Locales: locales, Documents: map[string]map[string]FingerprintPair{}}

@@ -321,7 +321,7 @@ func (b TranslateBinding) voiceAt(ctx context.Context, rc *coreproject.ResolvedG
 	case !found:
 		return nil, "", nil
 	}
-	if voice, err = governing.ComposeVoice(ctx, bound, rc, "", "", ""); err != nil {
+	if voice, err = governing.ComposeVoice(ctx, bound, rc, string(b.TargetLocale), "", ""); err != nil {
 		return nil, fmt.Sprintf("the voice profile %q bound at %s has a rule that cannot be used; correct the voice (%v)", bound.Name, place, err), nil
 	}
 	return voice, "", nil

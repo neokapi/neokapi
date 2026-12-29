@@ -521,7 +521,7 @@ func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *ch
 				if err != nil {
 					return "", err
 				}
-				add(g.fingerprint, i)
+				add(g.ContextFP, i)
 			}
 			continue
 		}
@@ -536,7 +536,7 @@ func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *ch
 			if err != nil {
 				return "", err
 			}
-			fp = g.fingerprint
+			fp = g.ContextFP
 			resolved[key] = fp
 		}
 		add(fp, p.changes...)

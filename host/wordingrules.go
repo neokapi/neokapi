@@ -117,7 +117,7 @@ func wordingAt(ctx context.Context, at atPoint, b *model.Block, source model.Loc
 		out = append(out, own...)
 	}
 	if voice := at.profile.VoiceOnly(); voice != nil {
-		if err := run(coretools.NewVoiceVocabCheckTool(voice, nil)); err != nil {
+		if err := run(coretools.NewVoiceVocabCheckTool(voice, nil).InSourceLocale(source)); err != nil {
 			return nil, err
 		}
 	}

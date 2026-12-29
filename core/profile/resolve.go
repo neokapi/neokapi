@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -169,22 +170,13 @@ func ResolveProfile(profile *VoiceProfile, loc model.LocaleID, channel, persona 
 	// Create a shallow copy
 	resolved := *profile
 	resolved.constraintScope = ConstraintScope{Locale: loc, Channel: channel, Persona: persona}
+	resolved.plain, resolved.unnoted = nil, nil
 
 	// Apply locale override
 	if loc != "" {
+		resolved.plain = ResolveProfile(profile, "", channel, persona)
 		if override, ok := matchLocaleOverride(profile.Locales, loc); ok {
-			if override.Formality != "" {
-				resolved.Tone.Formality = override.Formality
-			}
-			if override.Humor != "" {
-				resolved.Tone.Humor = override.Humor
-			}
-			if override.PersonPOV != "" {
-				resolved.Style.PersonPOV = override.PersonPOV
-			}
-			if len(override.ExampleOverrides) > 0 {
-				resolved.Examples = slices.Concat(resolved.Examples, override.ExampleOverrides)
-			}
+			override.apply(&resolved)
 		}
 	}
 
@@ -213,7 +205,72 @@ func ResolveProfile(profile *VoiceProfile, loc model.LocaleID, channel, persona 
 		}
 	}
 
+	if loc != "" {
+		resolved.unnoted = withoutNotes(profile, loc, channel, persona)
+	}
 	return &resolved
+}
+
+// withoutNotes is the profile resolved as ResolveProfile resolves it, except for
+// the cultural notes of the language, or nil when the language has none.
+func withoutNotes(profile *VoiceProfile, loc model.LocaleID, channel, persona string) *VoiceProfile {
+	override, ok := matchLocaleOverride(profile.Locales, loc)
+	if !ok || strings.TrimSpace(override.CulturalNotes) == "" {
+		return nil
+	}
+	override.CulturalNotes = ""
+	c := *profile
+	c.Locales = map[model.LocaleID]LocaleOverride{loc: override}
+	resolved := ResolveProfile(&c, loc, channel, persona)
+	resolved.Locales = profile.Locales
+	return resolved
+}
+
+// apply puts what the override sets in place of the profile's own values.
+func (o LocaleOverride) apply(p *VoiceProfile) {
+	for _, f := range []struct {
+		value string
+		into  *string
+	}{
+		{o.Formality, &p.Tone.Formality},
+		{o.Humor, &p.Tone.Humor},
+		{o.PersonPOV, &p.Style.PersonPOV},
+		{o.SentenceLength, &p.Style.SentenceLength},
+		{o.Contractions, &p.Style.Contractions},
+	} {
+		if f.value != "" {
+			*f.into = f.value
+		}
+	}
+	if o.ActiveVoice != nil {
+		p.Style.ActiveVoice = *o.ActiveVoice
+	}
+	if o.ProhibitedPatterns != nil {
+		p.Style.ProhibitedPatterns = o.ProhibitedPatterns
+	}
+	if o.RequiredPatterns != nil {
+		p.Style.RequiredPatterns = o.RequiredPatterns
+	}
+	if notes := strings.TrimSpace(o.CulturalNotes); notes != "" {
+		p.Tone.Guidelines = joinSentences(p.Tone.Guidelines, notes)
+	}
+	if len(o.ExampleOverrides) > 0 {
+		p.Examples = slices.Concat(p.Examples, o.ExampleOverrides)
+	}
+}
+
+// joinSentences puts next after text, with a full stop between them where text
+// has no closing punctuation.
+func joinSentences(text, next string) string {
+	text = strings.TrimSpace(text)
+	switch {
+	case text == "":
+		return next
+	case strings.ContainsAny(text[len(text)-1:], ".!?:"):
+		return text + " " + next
+	default:
+		return text + ". " + next
+	}
 }
 
 // matchLocaleOverride finds the override whose key matches loc, tolerating

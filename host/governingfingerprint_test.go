@@ -43,8 +43,8 @@ func governingNow(t *testing.T, a *App, recipe, root string) string {
 	defer fps.close()
 	g, err := fps.at(t.Context(), a.unitGovernancePoint(root, units[0]), units[0].Locale)
 	require.NoError(t, err)
-	require.NotEmpty(t, g.fingerprint, "a governed project stamps a fingerprint")
-	return g.fingerprint
+	require.NotEmpty(t, g.ContextFP, "a governed project stamps a fingerprint")
+	return g.ContextFP
 }
 
 // TestDecide_RecordsTheGoverningContext: an approval records the

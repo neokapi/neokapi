@@ -323,6 +323,15 @@ func (o TargetOverlay) ContextFingerprint() string {
 	return o.Origin.ContextFingerprint
 }
 
+// VoiceLocale is the language the producer's voice was resolved for
+// (model.Origin.VoiceLocale), empty when it recorded none.
+func (o TargetOverlay) VoiceLocale() model.LocaleID {
+	if o.Origin == nil {
+		return ""
+	}
+	return o.Origin.VoiceLocale
+}
+
 // ReusableFor reports whether a producer about to translate b into target can
 // serve this stored target (For) instead of calling out. Three anchors must
 // hold:

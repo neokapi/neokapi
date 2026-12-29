@@ -135,7 +135,7 @@ func TestConvergeDraftsAPlacedBlockUnderItsPoint(t *testing.T) {
 	for _, b := range blocks {
 		g, err := fps.forBlock(t.Context(), point, units[0].Locale, b)
 		require.NoError(t, err)
-		want[blockKey(b)] = g.fingerprint
+		want[blockKey(b)] = g.ContextFP
 	}
 	require.Len(t, want, 3)
 	assert.NotEqual(t, want["tabs.home"], want["body"], "the tab sits at another point than the body")
@@ -197,7 +197,7 @@ func placedFingerprints(t *testing.T, recipe, root string) map[string]string {
 	for _, b := range blocks {
 		g, err := fps.forBlock(t.Context(), point, units[0].Locale, b)
 		require.NoError(t, err)
-		out[blockKey(b)] = g.fingerprint
+		out[blockKey(b)] = g.ContextFP
 	}
 	return out
 }

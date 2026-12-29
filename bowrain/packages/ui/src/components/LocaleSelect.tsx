@@ -44,7 +44,8 @@ export function LocaleSelect({
   // says "French (fr-FR)".
   const labelOf = useMemo(() => {
     const byCode = new Map(options.map((o) => [o.value, o.label]));
-    return (code: string) => byCode.get(code) ?? `${getDisplayName(code)} (${code})`;
+    return (code: string) =>
+      code ? (byCode.get(code) ?? `${getDisplayName(code)} (${code})`) : "";
   }, [options, getDisplayName]);
 
   return (

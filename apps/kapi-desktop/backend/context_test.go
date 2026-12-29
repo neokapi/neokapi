@@ -42,7 +42,7 @@ examples:
     category: vocabulary
 locales:
   nb-NO:
-    formality: informal
+    formality: casual
     cultural_notes: Norwegian readers expect direct address.
 channels:
   docs:

@@ -26,16 +26,12 @@ type otherLanguageSkips struct {
 // keep returns the findings of found that apply to the source language,
 // counting the ones it leaves out.
 func (s *otherLanguageSkips) keep(found []check.Finding, b *model.Block, source model.LocaleID) []check.Finding {
-	out := found[:0:0]
-	for _, f := range found {
-		if lang, ok := profile.InOtherLanguage(b, f.Position, source); ok {
-			s.count++
-			if !slices.Contains(s.languages, lang) {
-				s.languages = append(s.languages, lang)
-			}
-			continue
+	out, left := profile.ForSource(found, b, source)
+	s.count += len(left)
+	for _, lang := range left {
+		if !slices.Contains(s.languages, lang) {
+			s.languages = append(s.languages, lang)
 		}
-		out = append(out, f)
 	}
 	return out
 }
@@ -57,7 +53,7 @@ func (s *otherLanguageSkips) reason() string {
 // another language to the terms store's terms in that language: a forbidden
 // French term inside a French quotation in an English page is reported, and
 // the same word outside the quotation is not. Each finding names the language
-// in its metadata ("language") and its message.
+// in its metadata (profile.MetaLanguage) and its message.
 func spanLanguageFindings(ctx context.Context, store terms.Terminology, b *model.Block, source model.LocaleID) ([]check.Finding, error) {
 	if store == nil || b == nil {
 		return nil, nil
@@ -80,7 +76,7 @@ func spanLanguageFindings(ctx context.Context, store terms.Terminology, b *model
 			if f.Metadata == nil {
 				f.Metadata = map[string]string{}
 			}
-			f.Metadata["language"] = lang
+			f.Metadata[profile.MetaLanguage] = lang
 			f.Message = fmt.Sprintf("%s (%s)", f.Message, lang)
 			out = append(out, f)
 		}

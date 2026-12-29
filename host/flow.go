@@ -27,6 +27,7 @@ import (
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/governing"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/preset"
@@ -2288,8 +2289,9 @@ func (a *App) resolveBindingParts(cmd Command, proj *project.KapiProject, projec
 	store, release, voiceErr := a.VoiceLookupStore(cmd)
 	if voiceErr == nil {
 		profile, _, _, voiceErr = a.ResolveVoiceProfile(CmdContext(cmd), proj, root, VoiceResolveOptions{
-			Store: store,
-			Point: point,
+			Store:  store,
+			Point:  point,
+			Locale: governing.VoiceLanguage(a.SourceLocale(), targetLang),
 		})
 		release()
 	}

@@ -28,8 +28,11 @@ This note covers the schema and the commands of the voice profile subsystem.
   `heading`. An empty scope means everywhere.
 - **`VoiceExample`s**: before/after rewrites with explanations.
 - **`LocaleOverride`, `ChannelOverride` and persona maps**: a locale override
-  adjusts formality, humour, point of view, cultural notes and examples. The
-  tone and style of a channel or persona replace the resolved ones.
+  adjusts formality, humour, point of view, sentence length, contractions, active
+  voice, the two pattern lists, cultural notes and examples. A `PatternList`
+  keeps an empty list apart from one that is not set, in YAML and in JSON, and a
+  save compares the two as different values. The tone and style of a channel or
+  persona replace the resolved ones.
 - **`Constraints`**: see [Shared constraints](#shared-constraints).
 - Versioning fields: a version snapshot per update, and named tag references.
 

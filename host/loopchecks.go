@@ -110,6 +110,11 @@ func (a *App) loopCheckExclusions(ctx context.Context, cmd Command, proj *projec
 	// The term rules at each unit's point, the resolution the terminology gate
 	// uses, so a profile's terms hold that profile's content here too.
 	termRules := a.newUnitTermRules(cmd, proj, root)
+	voices, err := a.loopVoices(ctx, cmd, proj, root)
+	if err != nil {
+		return nil, err
+	}
+	defer voices.close()
 
 	for _, u := range units {
 		// Resolved before the target is read, so a unit's governance is known
@@ -123,6 +128,10 @@ func (a *App) loopCheckExclusions(ctx context.Context, cmd Command, proj *projec
 			return nil, werr
 		}
 		excl.TermsGoverned[TermsKey(u.SourcePath, u.Locale)] = len(rules) > 0 || words != nil
+		voice, verr := a.unitVoice(ctx, voices, root, u)
+		if verr != nil {
+			return nil, verr
+		}
 
 		blocks, missing, berr := a.bilingualBlocks(ctx, u)
 		if berr != nil {
@@ -190,6 +199,7 @@ func (a *App) loopCheckExclusions(ctx context.Context, cmd Command, proj *projec
 				}
 				fails = slices.ContainsFunc(avoided, checkFindingFails)
 			}
+			fails = fails || slices.ContainsFunc(translationPatternFindings(voice, b, model.LocaleID(u.Locale)), checkFindingFails)
 			if fails {
 				key := ExclusionKey(u.SourcePath, blockKey(b), u.Locale)
 				if !excl.Failing[key] {

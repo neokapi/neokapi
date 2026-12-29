@@ -348,12 +348,13 @@ func vocabularyFindings(ctx context.Context, block *model.Block, checks PointChe
 	scratch := *block
 	scratch.Annotations = nil
 	part := &model.Part{Type: model.PartBlock, Resource: &scratch}
-	vocab := tools.NewVoiceVocabCheckTool(checks.Voice, checks.Terms).InSourceLocale(checks.SourceLocale)
+	vocab := tools.NewVoiceVocabCheckTool(checks.Voice.ForSourceText(), checks.Terms).InSourceLocale(checks.SourceLocale)
 	if _, err := vocab.ApplyContext(ctx, part); err != nil {
 		return nil, fmt.Errorf("voice rules check: %w", err)
 	}
 	if ann, ok := model.AnnoAs[*coreprofile.VoiceAnnotation](&scratch, "voice"); ok {
-		return ann.Findings, nil
+		found, _ := coreprofile.ForSource(ann.Findings, &scratch, checks.SourceLocale)
+		return found, nil
 	}
 	return nil, nil
 }
@@ -472,8 +473,11 @@ func WordingFindings(ctx context.Context, runs []model.Run, locale model.LocaleI
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	scratch := model.NewRunsBlock("", runs)
-	vocab := tools.NewVoiceVocabCheckTool(checks.Voice, checks.Terms).InSourceLocale(locale)
+	scratch, voice := model.NewRunsBlock("", runs), checks.Voice
+	if locale == checks.SourceLocale {
+		voice = voice.ForSourceText()
+	}
+	vocab := tools.NewVoiceVocabCheckTool(voice, checks.Terms).InSourceLocale(locale)
 	if _, err := vocab.ApplyContext(ctx, &model.Part{Type: model.PartBlock, Resource: scratch}); err != nil {
 		return nil, fmt.Errorf("wording check: %w", err)
 	}

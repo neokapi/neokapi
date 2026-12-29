@@ -83,7 +83,7 @@ func TestProjectVoiceCarriesTheWholeProfile(t *testing.T) {
 
 	// The overrides arrive unapplied, so each audience reads as itself.
 	require.Contains(t, def.Profile.Locales, model.LocaleID("nb-NO"))
-	assert.Equal(t, "informal", def.Profile.Locales[model.LocaleID("nb-NO")].Formality)
+	assert.Equal(t, "casual", def.Profile.Locales[model.LocaleID("nb-NO")].Formality)
 	require.Contains(t, def.Profile.Channels, "docs")
 	require.Contains(t, def.Profile.Personas, "support-agent")
 

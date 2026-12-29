@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/core/governing"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -236,7 +237,7 @@ func (a *App) scanStaleness(cmd Command, proj *project.KapiProject, root string,
 			judged = true
 			scope.produced++
 			switch {
-			case want.produced(p.fingerprint, unitFeedback):
+			case want.Governs(p.fingerprint, p.origin.VoiceLocale, unitFeedback):
 				// Produced under the context in force, an ungoverned one
 				// included: both stamps are empty there.
 			case p.fingerprint == "":
@@ -313,22 +314,21 @@ func producedTargets(recorded []state.UnitState) map[reviewUnit]producedProvenan
 }
 
 // governingContext is the context in force at one point, for one locale: the
-// fingerprint a producer running there now would stamp, plus the profile stamp
-// it would carry alongside it.
-type governingContext struct {
-	fingerprint string
-	// own is fingerprint without the words of a language beneath
-	// (coreprofile.Stamp.OwnFP).
-	own            string
-	profileID      string
-	profileVersion string
-}
+// stamp a producer running there now would record.
+type governingContext struct{ coreprofile.Stamp }
 
-// produced reports whether a target stamped with fingerprint, of a unit with
-// the review feedback fb, was produced under this context. A target made
-// without the words of a language beneath was.
-func (g governingContext) produced(fingerprint string, fb tool.UnitReviewFeedback) bool {
-	return fingerprint == tool.FeedbackFingerprint(g.fingerprint, fb) || fingerprint == tool.FeedbackFingerprint(g.own, fb)
+// keepingSpans is the context with the keep_span rules of further voices in it.
+func (g governingContext) keepingSpans(from []*coreprofile.VoiceProfile, locale string) governingContext {
+	fps := []*string{&g.ContextFP, &g.OwnFP}
+	for i := range g.Earlier {
+		if g.Earlier[i] != (coreprofile.EarlierStamp{}) {
+			fps = append(fps, &g.Earlier[i].ContextFP, &g.Earlier[i].OwnFP)
+		}
+	}
+	for _, fp := range fps {
+		*fp = coreprofile.KeepSpansContext(*fp, from, locale)
+	}
+	return g
 }
 
 // movedComponent attributes a divergence to a ref component, from the stamps a
@@ -341,12 +341,12 @@ func (g governingContext) produced(fingerprint string, fb tool.UnitReviewFeedbac
 // and an unchanged one with a moved fingerprint means the terminology moved.
 func movedComponent(stamped model.Origin, want governingContext) (ref.Component, string) {
 	switch {
-	case stamped.Profile != want.profileID:
+	case stamped.Profile != want.ProfileID:
 		return ref.ComponentContext, fmt.Sprintf("the governing voice profile is now %s, was %s",
-			orNone(want.profileID), orNone(stamped.Profile))
-	case stamped.ProfileVersion != want.profileVersion:
+			orNone(want.ProfileID), orNone(stamped.Profile))
+	case stamped.ProfileVersion != want.ProfileVersion:
 		return ref.ComponentContext, fmt.Sprintf("voice profile %s is now revision %s, was %s",
-			orNone(want.profileID), orNone(want.profileVersion), orNone(stamped.ProfileVersion))
+			orNone(want.ProfileID), orNone(want.ProfileVersion), orNone(stamped.ProfileVersion))
 	default:
 		return ref.ComponentTerms, "the terminology in force has changed since they were written"
 	}
@@ -452,7 +452,8 @@ func (c *contextFingerprints) blockPlacements(ctx context.Context, point project
 				if err != nil {
 					return coreprofile.Governance{}, err
 				}
-				voice, _, found, err := c.app.resolveVoiceForGovernance(ctx, c.root, c.store, rc, VoiceResolveOptions{Store: c.store, Point: at})
+				voice, _, found, err := c.app.resolveVoiceForGovernance(ctx, c.root, c.store, rc, VoiceResolveOptions{Store: c.store, Point: at,
+					Locale: governing.VoiceLanguage(c.sourceLocale(), locale)})
 				if err != nil {
 					return coreprofile.Governance{}, err
 				}
@@ -529,8 +530,7 @@ func (c *contextFingerprints) forBlock(ctx context.Context, point project.Govern
 		return governingContext{}, err
 	}
 	// The keep_span rules of the other points' voices masked the draft too.
-	gc.fingerprint = coreprofile.KeepSpansContext(gc.fingerprint, g.KeepSpansFrom, locale)
-	gc.own = coreprofile.KeepSpansContext(gc.own, g.KeepSpansFrom, locale)
+	gc = gc.keepingSpans(g.KeepSpansFrom, locale)
 	c.cache[key] = gc
 	return gc, nil
 }

@@ -156,7 +156,7 @@ func (c *derivePointChecks) madeWithWordsOfLanguage(ctx context.Context, sb *ven
 		return false
 	}
 	now := stamps.For(constraint.BlockOf(sb.Block))
-	return now.ContextFP != now.OwnFP && e.Origin.ContextFingerprint == now.ContextFP
+	return now.HasWordsBeneath(e.Origin.ContextFingerprint)
 }
 
 // recheckFailures returns the items and languages a derive found failing the

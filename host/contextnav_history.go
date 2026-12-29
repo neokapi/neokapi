@@ -132,7 +132,8 @@ func (h *navHistory) GoverningAt(ctx context.Context, document, variant string, 
 		}
 		store = voiceAsOf{Store: store, voices: voices}
 	}
-	voice, src, found, err := h.a.ResolveVoiceProfile(ctx, h.proj, h.root, VoiceResolveOptions{Store: store, Point: point})
+	voice, src, found, err := h.a.ResolveVoiceProfile(ctx, h.proj, h.root, VoiceResolveOptions{Store: store, Point: point,
+		Locale: governing.VoiceLanguage(h.source, string(key.Locale))})
 	switch {
 	case err != nil && past && errors.Is(err, ErrVoiceProfileNotFound):
 		// The bound voice was not in the log at the instant: no voice

@@ -70,8 +70,11 @@ store. A profile contains:
   below).
 - **Examples**: before-and-after rewrites with explanations.
 - **Overrides**: locale, channel and persona adjustments, applied on top of
-  the base profile in that order. A channel's or persona's tone and style
-  replace the resolved ones. No override contains word rules or constraints.
+  the base profile in that order. A locale override replaces single values,
+  and each of its pattern lists replaces the whole list of the profile
+  ([Patterns of a language](#patterns-of-a-language)). A channel's or persona's
+  tone and style replace the resolved ones. No override contains word rules or
+  constraints.
 
 A stored profile has versions and named tags. Its id is its name slug, both in
 a checkout and on a server. A rename therefore gives the profile a new id. A
@@ -161,6 +164,30 @@ of these has a different amount of space.
 Surface guidance uses the same strength rule as a tone rule. It only reports
 until a person marks a slot `fails: true`, and `advisory: true` beside it
 takes precedence.
+
+### Patterns of a language {#patterns-of-a-language}
+
+A pattern is written for the words of one language. A locale override can
+therefore set the prohibited and the required patterns, the sentence length, the
+contractions and the active voice for its language:
+
+- A field that is not set keeps the profile's own value. A list that is set
+  replaces the profile's list in that language and is never joined with it. An
+  empty list turns the profile's list off there.
+- An override applies to its exact locale. `de` does not cover `de-CH`.
+- The source is held to the profile's own values, whatever the override of its
+  language contains.
+- A style that a channel or a persona sets replaces all of the resolved style,
+  the part of a language included. Validation reports such a combination.
+- Comment limits have no language.
+
+The patterns of a language apply in two places. A check of a translation applies
+the prohibited patterns set for the translation's locale, in `kapi check`, in the
+voice gate, in Review and in the checks of a run. A check of any block
+applies the prohibited patterns set for a language to the words marked as that
+language ([Span facts](../foundations/content-model.md#span-facts)). The other
+fields are guidance for the model. In both places, each finding includes the
+language in its metadata, and each pattern is part of the check's canaries.
 
 ### Findings and scoring {#findings-and-scoring}
 
@@ -258,7 +285,8 @@ as the already-loaded profile. The two kinds of project fill different tiers.
 The tiers rank the same way for both.
 
 The locale, channel and persona overrides are applied once, at the end of the
-chain. A `--channel` flag overrides the project manifest's channel for one call.
+chain. A producer of a translation passes the target locale, so the voice of a
+translation always includes the override of its language. A `--channel` flag overrides the project manifest's channel for one call.
 
 The most specific tier that binds an id is used. When the store has no
 profile under that id, resolution stops with an `UnresolvedBindingError` that

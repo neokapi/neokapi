@@ -55,10 +55,21 @@ export interface VoiceExample {
   category?: "tone" | "style" | "vocabulary";
 }
 
+/**
+ * What a voice sets for one language, in place of its own values. Mirror of Go
+ * core/profile.LocaleOverride.
+ */
 export interface LocaleOverride {
   formality?: string;
   humor?: string;
   person_pov?: string;
+  sentence_length?: string;
+  contractions?: string;
+  active_voice?: boolean;
+  /** Takes the place of the voice's own list. An empty list turns it off. */
+  prohibited_patterns?: Pattern[];
+  /** Takes the place of the voice's own list. An empty list turns it off. */
+  required_patterns?: Pattern[];
   cultural_notes?: string;
   example_overrides?: VoiceExample[];
 }
@@ -238,6 +249,7 @@ export interface CreateVoiceProfileRequest {
   tone: ToneProfile;
   style: StyleRules;
   examples: VoiceExample[] | null;
+  locales?: Record<string, LocaleOverride>;
   personas?: Record<string, PersonaOverride>;
   /**
    * The profile's own compliance bar (0–100); omitted or 0 means the default

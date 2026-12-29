@@ -50,6 +50,11 @@ type VoiceProfile struct {
 	// beside it: a starter pack's terms, or a voice file's `terms:` list. They
 	// are never stored with the profile and never serialized.
 	carried CarriedTerms
+
+	// plain is the profile without its adjustments for the language it was
+	// resolved for (WithoutLocale), and unnoted the one with all of them except
+	// its cultural notes, nil when it has none. ResolveProfile sets them.
+	plain, unnoted *VoiceProfile
 }
 
 // Slug spells a profile name as the id a project stores the profile under:
@@ -117,6 +122,53 @@ func (p *VoiceProfile) Carry(from string, rules []TermRule) *VoiceProfile {
 	return p
 }
 
+// WithoutLocale returns the profile without its adjustments for the language it
+// was resolved for: the same channel and persona on the same profile, with no
+// language. A profile that was resolved for no language returns itself.
+func (p *VoiceProfile) WithoutLocale() *VoiceProfile {
+	if p == nil || p.plain == nil {
+		return p
+	}
+	c := *p.plain
+	c.carried = p.carried
+	return &c
+}
+
+// ForSourceText returns the profile that text in the project's source language is
+// held to: the profile's own values, whatever language it was resolved for. Its
+// constraints stay resolved for that language.
+func (p *VoiceProfile) ForSourceText() *VoiceProfile {
+	if p == nil || p.plain == nil {
+		return p
+	}
+	return p.WithoutLocale().AtLocale(p.constraintScope.Locale)
+}
+
+// ResolvedLocale is the language the profile was resolved for, empty for none.
+func (p *VoiceProfile) ResolvedLocale() model.LocaleID {
+	if p == nil || p.plain == nil {
+		return ""
+	}
+	return p.constraintScope.Locale
+}
+
+// EarlierReadings returns the profile as earlier versions of kapi resolved it for
+// the same language, for the stamps and keys of the translations they made: with
+// every adjustment except the cultural notes, as Bowrain resolved a default
+// voice, and with no adjustment (WithoutLocale), as kapi resolved every voice.
+func (p *VoiceProfile) EarlierReadings() []*VoiceProfile {
+	if p == nil || p.plain == nil {
+		return nil
+	}
+	var out []*VoiceProfile
+	if p.unnoted != nil {
+		c := *p.unnoted
+		c.carried = p.carried
+		out = append(out, &c)
+	}
+	return append(out, p.WithoutLocale())
+}
+
 // DefaultMinScore is the compliance bar applied when a profile does not set its
 // own MinScore: one failing finding (25-point penalty) already drops a
 // block below it, while a handful of minor issues does not.
@@ -151,7 +203,9 @@ func (p *VoiceProfile) Clone() *VoiceProfile {
 	c.Examples = append([]VoiceExample(nil), p.Examples...)
 	if p.Locales != nil {
 		c.Locales = make(map[model.LocaleID]LocaleOverride, len(p.Locales))
-		maps.Copy(c.Locales, p.Locales)
+		for loc, o := range p.Locales {
+			c.Locales[loc] = o.clone()
+		}
 	}
 	if p.Channels != nil {
 		c.Channels = make(map[string]ChannelOverride, len(p.Channels))
@@ -515,13 +569,53 @@ type VoiceExample struct {
 	Category    string `json:"category,omitempty" yaml:"category,omitempty"` // "tone", "style", "vocabulary"
 }
 
-// LocaleOverride provides locale-specific adjustments to a voice profile.
+// LocaleOverride is what a voice profile sets for one language. A field that is
+// not set keeps the profile's own value there. ResolveProfile applies it to
+// text in the language, and LocalePatterns to words in the language inside a
+// block of another one.
 type LocaleOverride struct {
-	Formality        string         `json:"formality,omitempty" yaml:"formality,omitempty"`
-	Humor            string         `json:"humor,omitempty" yaml:"humor,omitempty"`
-	PersonPOV        string         `json:"person_pov,omitempty" yaml:"person_pov,omitempty"`
+	Formality string `json:"formality,omitempty" yaml:"formality,omitempty"`
+	Humor     string `json:"humor,omitempty" yaml:"humor,omitempty"`
+	PersonPOV string `json:"person_pov,omitempty" yaml:"person_pov,omitempty"`
+	// SentenceLength, Contractions and ActiveVoice are the measures of
+	// StyleRules in the language.
+	SentenceLength string `json:"sentence_length,omitempty" yaml:"sentence_length,omitempty"`
+	Contractions   string `json:"contractions,omitempty" yaml:"contractions,omitempty"`
+	ActiveVoice    *bool  `json:"active_voice,omitempty" yaml:"active_voice,omitempty"`
+	// ProhibitedPatterns and RequiredPatterns take the place of the profile's
+	// own lists in the language. An empty list turns the profile's list off
+	// there.
+	ProhibitedPatterns PatternList `json:"prohibited_patterns,omitzero" yaml:"prohibited_patterns,omitempty"`
+	RequiredPatterns   PatternList `json:"required_patterns,omitzero" yaml:"required_patterns,omitempty"`
+	// CulturalNotes are written guidance for the language, which follows the
+	// profile's own guidelines.
 	CulturalNotes    string         `json:"cultural_notes,omitempty" yaml:"cultural_notes,omitempty"`
 	ExampleOverrides []VoiceExample `json:"example_overrides,omitempty" yaml:"example_overrides,omitempty"`
+}
+
+// PatternList is a list of patterns that is not set (nil) or set, and a set one
+// can be empty. Both serializations keep the difference.
+type PatternList []Pattern
+
+// IsZero reports a list that is not set.
+func (l PatternList) IsZero() bool { return l == nil }
+
+func (l PatternList) clone() PatternList {
+	if l == nil {
+		return nil
+	}
+	return append(PatternList{}, l...)
+}
+
+func (o LocaleOverride) clone() LocaleOverride {
+	o.ProhibitedPatterns = o.ProhibitedPatterns.clone()
+	o.RequiredPatterns = o.RequiredPatterns.clone()
+	o.ExampleOverrides = append([]VoiceExample(nil), o.ExampleOverrides...)
+	if o.ActiveVoice != nil {
+		active := *o.ActiveVoice
+		o.ActiveVoice = &active
+	}
+	return o
 }
 
 // ChannelOverride provides channel-specific adjustments to a voice profile:

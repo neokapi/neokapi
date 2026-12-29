@@ -123,7 +123,6 @@ words, and the issue tracks the work.
 
 | What is missing | Page | Issue |
 | --- | --- | --- |
-| Patterns and style limits of a voice per language | [The content model](foundations/content-model.md#span-facts) | [#5324](https://github.com/neokapi/neokapi/issues/5324) |
 | Caching of the fixed part of a prompt | [Prompts and batching](multilingual/prompts-and-batching.md#what-the-sweep-found) | [#5325](https://github.com/neokapi/neokapi/issues/5325) |
 | One kind of stream for branches and previews | [Streams and previews](server/streams-and-previews.md#one-kind-of-stream) | [#4487](https://github.com/neokapi/neokapi/issues/4487) |
 

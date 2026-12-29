@@ -180,11 +180,31 @@ func (c Change) Describe() string {
 type FingerprintPair struct {
 	Before string `json:"before"`
 	After  string `json:"after"`
-	// OwnBefore and OwnAfter are the two without the words of a language beneath
-	// (profile.Stamp.OwnFP). An approval that recorded OwnBefore is current. An
-	// answer leaves them empty.
-	OwnBefore string `json:"-"`
-	OwnAfter  string `json:"-"`
+	// Others are the other fingerprints that a current approval can have
+	// recorded now, each with the one the change would put in its place
+	// (PairOf). An answer leaves them empty.
+	Others [5]FingerprintMove `json:"-"`
+}
+
+// FingerprintMove is one governing fingerprint now and after a change.
+type FingerprintMove struct{ Before, After string }
+
+// PairOf is the pair for the stamp of a place now and the one after a change.
+// An approval can have recorded the context without the words of a language
+// beneath (profile.Stamp.OwnFP), or the voice as an earlier version of kapi
+// resolved it (profile.Stamp.Earlier), and is current with either.
+func PairOf(before, after profile.Stamp) FingerprintPair {
+	p := FingerprintPair{Before: before.ContextFP, After: after.ContextFP}
+	p.Others[0] = FingerprintMove{before.OwnFP, after.OwnFP}
+	for i, was := range before.Earlier {
+		then := after.Earlier[i]
+		if then == (profile.EarlierStamp{}) {
+			then = profile.EarlierStamp{ContextFP: after.ContextFP, OwnFP: after.OwnFP}
+		}
+		p.Others[1+2*i] = FingerprintMove{was.ContextFP, then.ContextFP}
+		p.Others[2+2*i] = FingerprintMove{was.OwnFP, then.OwnFP}
+	}
+	return p
 }
 
 // Changed reports whether the change moves the fingerprint.
@@ -193,11 +213,13 @@ func (p FingerprintPair) Changed() bool { return p.Before != p.After }
 // grade reports whether an approval that recorded basis is current now, and
 // whether the change makes it stale.
 func (p FingerprintPair) grade(basis string) (current, stales bool) {
-	switch basis {
-	case p.Before:
+	if basis == p.Before {
 		return true, p.Changed()
-	case p.OwnBefore:
-		return true, p.OwnBefore != p.OwnAfter
+	}
+	for _, o := range p.Others {
+		if basis != "" && basis == o.Before {
+			return true, o.Before != o.After
+		}
 	}
 	return false, false
 }

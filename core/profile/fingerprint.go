@@ -12,10 +12,10 @@ import (
 // same fingerprint hold content to the same rules. A nil profile has the
 // fingerprint "".
 //
-// The two fields the wire form leaves out (carried, constraintScope) are
+// The fields the wire form leaves out (carried, constraintScope, plain, unnoted) are
 // folded in here, beside the type that owns them, so a field added to the
 // profile is either serialized or added to this digest. TestFingerprintCoversEveryField
-// fails on an unexported field it does not name.
+// fails on an unexported field that is not in its list.
 func (p *VoiceProfile) Fingerprint() string {
 	if p == nil {
 		return ""
@@ -24,7 +24,9 @@ func (p *VoiceProfile) Fingerprint() string {
 		Profile *VoiceProfile   `json:"profile"`
 		Carried CarriedTerms    `json:"carried"`
 		Scope   ConstraintScope `json:"scope"`
-	}{p, p.carried, p.constraintScope})
+		Plain   string          `json:"plain,omitempty"`
+		Unnoted string          `json:"unnoted,omitempty"`
+	}{p, p.carried, p.constraintScope, p.plain.Fingerprint(), p.unnoted.Fingerprint()})
 	if err != nil {
 		// A profile that will not serialize has no stable digest; an empty
 		// fingerprint would match a nil profile, so name the failure instead.

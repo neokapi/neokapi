@@ -614,7 +614,10 @@ export class FormOffer {
 }
 
 /**
- * LocaleOverride provides locale-specific adjustments to a voice profile.
+ * LocaleOverride is what a voice profile sets for one language. A field that is
+ * not set keeps the profile's own value there. ResolveProfile applies it to
+ * text in the language, and LocalePatterns to words in the language inside a
+ * block of another one.
  */
 export class LocaleOverride {
     /**
@@ -645,6 +648,48 @@ export class LocaleOverride {
         }
         if (/** @type {any} */(false)) {
             /**
+             * SentenceLength, Contractions and ActiveVoice are the measures of
+             * StyleRules in the language.
+             * @member
+             * @type {string | undefined}
+             */
+            this["sentence_length"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["contractions"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | null | undefined}
+             */
+            this["active_voice"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * ProhibitedPatterns and RequiredPatterns take the place of the profile's
+             * own lists in the language. An empty list turns the profile's list off
+             * there.
+             * @member
+             * @type {PatternList | undefined}
+             */
+            this["prohibited_patterns"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {PatternList | undefined}
+             */
+            this["required_patterns"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * CulturalNotes are written guidance for the language, which follows the
+             * profile's own guidelines.
              * @member
              * @type {string | undefined}
              */
@@ -667,10 +712,18 @@ export class LocaleOverride {
      * @returns {LocaleOverride}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType14;
+        const $$createField6_0 = $$createType13;
+        const $$createField7_0 = $$createType13;
+        const $$createField9_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("prohibited_patterns" in $$parsedSource) {
+            $$parsedSource["prohibited_patterns"] = $$createField6_0($$parsedSource["prohibited_patterns"]);
+        }
+        if ("required_patterns" in $$parsedSource) {
+            $$parsedSource["required_patterns"] = $$createField7_0($$parsedSource["required_patterns"]);
+        }
         if ("example_overrides" in $$parsedSource) {
-            $$parsedSource["example_overrides"] = $$createField4_0($$parsedSource["example_overrides"]);
+            $$parsedSource["example_overrides"] = $$createField9_0($$parsedSource["example_overrides"]);
         }
         return new LocaleOverride(/** @type {Partial<LocaleOverride>} */($$parsedSource));
     }
@@ -774,7 +827,7 @@ export class Pattern {
      * @returns {Pattern}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType16;
+        const $$createField4_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rate" in $$parsedSource) {
             $$parsedSource["rate"] = $$createField4_0($$parsedSource["rate"]);
@@ -782,6 +835,12 @@ export class Pattern {
         return new Pattern(/** @type {Partial<Pattern>} */($$parsedSource));
     }
 }
+
+/**
+ * PatternList is a list of patterns that is not set (nil) or set, and a set one
+ * can be empty. Both serializations keep the difference.
+ * @typedef {Pattern[]} PatternList
+ */
 
 /**
  * PatternRate is a density ceiling: at most Max matches per Per words.
@@ -1102,9 +1161,9 @@ export class StyleRules {
      * @returns {StyleRules}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType18;
-        const $$createField5_0 = $$createType18;
-        const $$createField6_0 = $$createType20;
+        const $$createField4_0 = $$createType15;
+        const $$createField5_0 = $$createType15;
+        const $$createField6_0 = $$createType21;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("prohibited_patterns" in $$parsedSource) {
             $$parsedSource["prohibited_patterns"] = $$createField4_0($$parsedSource["prohibited_patterns"]);
@@ -1302,9 +1361,9 @@ export class TermRule {
      */
     static createFrom($$source = {}) {
         const $$createField7_0 = $$createType12;
-        const $$createField9_0 = $$createType22;
+        const $$createField9_0 = $$createType23;
         const $$createField13_0 = $$createType12;
-        const $$createField14_0 = $$createType24;
+        const $$createField14_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("forms" in $$parsedSource) {
             $$parsedSource["forms"] = $$createField7_0($$parsedSource["forms"]);
@@ -1484,7 +1543,7 @@ export class VoiceBrief {
     static createFrom($$source = {}) {
         const $$createField4_0 = $$createType12;
         const $$createField5_0 = $$createType12;
-        const $$createField7_0 = $$createType26;
+        const $$createField7_0 = $$createType27;
         const $$createField8_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("avoid" in $$parsedSource) {
@@ -1721,14 +1780,14 @@ export class VoiceProfile {
      * @returns {VoiceProfile}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType27;
+        const $$createField0_0 = $$createType28;
         const $$createField4_0 = $$createType0;
         const $$createField5_0 = $$createType2;
-        const $$createField6_0 = $$createType14;
-        const $$createField7_0 = $$createType29;
-        const $$createField8_0 = $$createType31;
-        const $$createField9_0 = $$createType33;
-        const $$createField11_0 = $$createType34;
+        const $$createField6_0 = $$createType17;
+        const $$createField7_0 = $$createType30;
+        const $$createField8_0 = $$createType32;
+        const $$createField9_0 = $$createType34;
+        const $$createField11_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("constraints" in $$parsedSource) {
             $$parsedSource["constraints"] = $$createField0_0($$parsedSource["constraints"]);
@@ -1778,25 +1837,31 @@ const $$createType9 = ConstraintException.createFrom;
 const $$createType10 = $Create.Array($$createType9);
 const $$createType11 = Constraint.createFrom;
 const $$createType12 = $Create.Array($Create.Any);
-const $$createType13 = VoiceExample.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = PatternRate.createFrom;
-const $$createType16 = $Create.Nullable($$createType15);
-const $$createType17 = Pattern.createFrom;
-const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = CommentRules.createFrom;
-const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = FormOffer.createFrom;
-const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = Rendering.createFrom;
-const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = BriefExample.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = $Create.Array($$createType11);
-const $$createType28 = LocaleOverride.createFrom;
-const $$createType29 = $Create.Map($Create.Any, $$createType28);
-const $$createType30 = ChannelOverride.createFrom;
-const $$createType31 = $Create.Map($Create.Any, $$createType30);
-const $$createType32 = PersonaOverride.createFrom;
-const $$createType33 = $Create.Map($Create.Any, $$createType32);
-const $$createType34 = AutonomyConfig.createFrom;
+var $$createType13 = /** @type {(...args: any[]) => any} */(function $$initCreateType13(...args) {
+    if ($$createType13 === $$initCreateType13) {
+        $$createType13 = $$createType15;
+    }
+    return $$createType13(...args);
+});
+const $$createType14 = Pattern.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = VoiceExample.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = PatternRate.createFrom;
+const $$createType19 = $Create.Nullable($$createType18);
+const $$createType20 = CommentRules.createFrom;
+const $$createType21 = $Create.Nullable($$createType20);
+const $$createType22 = FormOffer.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = Rendering.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = BriefExample.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = $Create.Array($$createType11);
+const $$createType29 = LocaleOverride.createFrom;
+const $$createType30 = $Create.Map($Create.Any, $$createType29);
+const $$createType31 = ChannelOverride.createFrom;
+const $$createType32 = $Create.Map($Create.Any, $$createType31);
+const $$createType33 = PersonaOverride.createFrom;
+const $$createType34 = $Create.Map($Create.Any, $$createType33);
+const $$createType35 = AutonomyConfig.createFrom;

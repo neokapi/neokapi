@@ -288,6 +288,7 @@ export interface Origin {
   profile_version?: string;
   context_fingerprint?: string;
   prompt_contract?: number;
+  voice_locale?: string;
 }
 
 /**

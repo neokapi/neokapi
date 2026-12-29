@@ -220,8 +220,8 @@ func TestConverge_ProducerAndStalenessGateResolveOneContext(t *testing.T) {
 
 		want, ferr := fps.at(t.Context(), a.unitGovernancePoint(root, u), u.Locale)
 		require.NoError(t, ferr)
-		require.NotEmpty(t, want.fingerprint)
-		assert.Equal(t, want.fingerprint, produced,
+		require.NotEmpty(t, want.ContextFP)
+		assert.Equal(t, want.ContextFP, produced,
 			"the gate and the producer fold one context for %s", u.Locale)
 		byLocale[u.Locale] = produced
 	}

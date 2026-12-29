@@ -173,7 +173,7 @@ func TestStalenessGate_ConvergenceRecordsWhatGovernedIt(t *testing.T) {
 	defer fps.close()
 	want, err := fps.at(t.Context(), a.unitGovernancePoint(root, units[0]), units[0].Locale)
 	require.NoError(t, err)
-	require.NotEmpty(t, want.fingerprint, "a governed project stamps a fingerprint")
+	require.NotEmpty(t, want.ContextFP, "a governed project stamps a fingerprint")
 
 	// The run's record of each translation it wrote is the flow's write in
 	// the block history, and the producer's stamp travels with it: a JSON
@@ -187,7 +187,7 @@ func TestStalenessGate_ConvergenceRecordsWhatGovernedIt(t *testing.T) {
 
 	for _, r := range rows {
 		assert.Equal(t, "fr", r.Edition)
-		assert.Equal(t, want.fingerprint, r.Producer.ContextFingerprint,
+		assert.Equal(t, want.ContextFP, r.Producer.ContextFingerprint,
 			"block %s carries the fingerprint the run's producers resolved", r.Block)
 		assert.Equal(t, model.OriginAI, r.Producer.Kind, "the demo provider is an AI producer")
 		assert.NotEmpty(t, r.Basis, "block %s records the source it was translated from", r.Block)

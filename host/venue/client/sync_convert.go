@@ -23,6 +23,7 @@ const (
 	propOriginProfV  = "__origin_profile_version"
 	propOriginCtxFP  = "__origin_context_fingerprint"
 	propOriginPrompt = "__origin_prompt_contract"
+	propOriginVoiceL = "__origin_voice_locale"
 	// The basis a derived edition records (model.Edition.Derived): the key of
 	// the edition it was made from, in text form, and that edition's revision.
 	// Both are written when the edition records one, the key even when it is
@@ -184,6 +185,9 @@ func targetToWireSegment(t model.Edition) SyncSegment {
 	if t.Origin.PromptContract != 0 {
 		props[propOriginPrompt] = strconv.Itoa(t.Origin.PromptContract)
 	}
+	if t.Origin.VoiceLocale != "" {
+		props[propOriginVoiceL] = string(t.Origin.VoiceLocale)
+	}
 	if t.Derived != nil {
 		if from, err := t.Derived.From.MarshalText(); err == nil {
 			props[propDerivedFrom] = string(from)
@@ -315,6 +319,7 @@ func wireSegmentToTarget(runs []model.Run, first *SyncSegment) model.Edition {
 		Profile:            props[propOriginProf],
 		ProfileVersion:     props[propOriginProfV],
 		ContextFingerprint: props[propOriginCtxFP],
+		VoiceLocale:        model.LocaleID(props[propOriginVoiceL]),
 	}
 	if s := props[propOriginConf]; s != "" {
 		if v, err := strconv.ParseFloat(s, 64); err == nil {

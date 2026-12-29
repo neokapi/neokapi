@@ -6,6 +6,7 @@ import type {
   ToneProfile,
   StyleRules,
   VoiceExample,
+  LocaleOverride,
   PersonaOverride,
 } from "./types";
 import { ArrowLeft, Check } from "../components/icons";
@@ -17,6 +18,7 @@ import { PersonalityTagPicker } from "./PersonalityTagPicker";
 import { VoicePreview } from "./VoicePreview";
 import { PatternListEditor } from "./PatternListEditor";
 import { ExamplesEditor } from "./ExamplesEditor";
+import { LanguagesEditor } from "./LanguagesEditor";
 import { PersonasEditor } from "./PersonasEditor";
 import {
   formalitySpectrum,
@@ -42,6 +44,7 @@ const steps = [
   { key: "tone", label: "Tone" },
   { key: "style", label: "Style" },
   { key: "content", label: "Examples" },
+  { key: "languages", label: "Languages" },
   { key: "personas", label: "Personas" },
 ] as const;
 
@@ -55,6 +58,7 @@ export function VoiceProfileWizard({ profile, onSave, onCancel }: VoiceProfileWi
   const [tone, setTone] = useState<ToneProfile>(profile?.tone ?? defaultTone());
   const [style, setStyle] = useState<StyleRules>(profile?.style ?? defaultStyle());
   const [examples, setExamples] = useState<VoiceExample[]>(profile?.examples ?? []);
+  const [locales, setLocales] = useState<Record<string, LocaleOverride>>(profile?.locales ?? {});
   const [personas, setPersonas] = useState<Record<string, PersonaOverride>>(
     profile?.personas ?? {},
   );
@@ -85,12 +89,13 @@ export function VoiceProfileWizard({ profile, onSave, onCancel }: VoiceProfileWi
         tone,
         style,
         examples,
+        locales,
         personas,
         min_score: bar.value,
       },
       opened,
     );
-  }, [name, description, tone, style, examples, personas, minScoreText, onSave, opened]);
+  }, [name, description, tone, style, examples, locales, personas, minScoreText, onSave, opened]);
 
   const isLastStep = currentIndex === steps.length - 1;
   const canProceed = currentStep === "identity" ? name.trim().length > 0 && minScore.valid : true;
@@ -324,6 +329,12 @@ export function VoiceProfileWizard({ profile, onSave, onCancel }: VoiceProfileWi
           {currentStep === "content" && (
             <Card className="p-5">
               <ExamplesEditor examples={examples} onChange={setExamples} />
+            </Card>
+          )}
+
+          {currentStep === "languages" && (
+            <Card className="p-5">
+              <LanguagesEditor locales={locales} onChange={setLocales} style={style} />
             </Card>
           )}
 

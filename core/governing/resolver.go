@@ -47,10 +47,10 @@ type Context struct {
 	// Rules are the term rules in force at the point for the language.
 	Rules []coreprofile.TermRule
 
+	// Stamp is what a producer at the point records for the language. Its
+	// ContextFP is Fingerprint.
+	Stamp                                  coreprofile.Stamp
 	ProfileID, ProfileVersion, Fingerprint string
-	// OwnFingerprint is Fingerprint without the words of a language beneath
-	// (coreprofile.Stamp.OwnFP).
-	OwnFingerprint string
 	// Shadowed reports an extra rule whose term already had one.
 	Shadowed bool
 	// Limits name what the resolver read differently from a checkout.
@@ -87,7 +87,7 @@ func (r Resolver) At(ctx context.Context, point project.GovernancePoint, locale 
 		return nil, fmt.Errorf("resolve the voice profile: %w", err)
 	}
 	if found {
-		if out.Voice, err = ComposeVoice(ctx, voice, rc, "", "", ""); err != nil {
+		if out.Voice, err = ComposeVoice(ctx, voice, rc, VoiceLanguage(string(r.Source), locale), "", ""); err != nil {
 			return nil, err
 		}
 		out.VoiceSource = source
@@ -100,7 +100,7 @@ func (r Resolver) At(ctx context.Context, point project.GovernancePoint, locale 
 	}
 	stamp, shadowed := Fingerprint(out.Voice, out.Rules, extra, rc, locale)
 	out.ProfileID, out.ProfileVersion, out.Shadowed = stamp.ProfileID, stamp.ProfileVersion, shadowed
-	out.Fingerprint, out.OwnFingerprint = stamp.ContextFP, stamp.OwnFP
+	out.Fingerprint, out.Stamp = stamp.ContextFP, stamp
 	return out, nil
 }
 

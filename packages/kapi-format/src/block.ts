@@ -296,6 +296,12 @@ export interface Origin {
   context_fingerprint?: string;
   /** Translate prompt contract an AI target was made under; absent for other kinds. */
   prompt_contract?: number;
+  /**
+   * Language the voice profile was resolved for when the target was made.
+   * Absent for a target made without a profile, or without the profile's
+   * adjustments for the language.
+   */
+  voice_locale?: string;
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { ConceptField, FieldChange, VoiceField } from "@neokapi/contract-types";
 import type { ConceptInfo, TermInfo } from "../types/api";
-import type { VoiceProfile } from "../voice/types";
+import type { LocaleOverride, VoiceProfile } from "../voice/types";
 
 /** The parts of a concept a save can change. */
 export type ConceptFields = Pick<
@@ -46,9 +46,9 @@ export function voiceChanges(was: VoiceFields, now: VoiceFields): FieldChange[] 
   }
   d.single("style.comments", was.style.comments, now.style.comments);
   d.placed("examples", was.examples, now.examples, (e) => e.before);
-  for (const part of ["personas", "channels", "locales"] as const) {
-    d.named(part, was[part], now[part]);
-  }
+  d.named("personas", was.personas, now.personas);
+  d.named("channels", was.channels, now.channels);
+  d.named("locales", was.locales, now.locales, sameInLanguage);
   return d.changes;
 }
 
@@ -96,14 +96,29 @@ class Diff<Field extends ConceptField | VoiceField> {
     return left;
   }
 
-  named(field: Field, was: Record<string, unknown> = {}, now: Record<string, unknown> = {}): void {
+  named<E>(
+    field: Field,
+    was: Record<string, E> = {},
+    now: Record<string, E> = {},
+    equal: (a: E, b: E) => boolean = same,
+  ): void {
     for (const key of [...new Set([...Object.keys(was), ...Object.keys(now)])].sort()) {
       const kept = key in was && key in now;
-      if (!kept || !same(was[key], now[key])) {
+      if (!kept || !equal(was[key], now[key])) {
         this.changes.push({ field, key, was: was[key], now: now[key] });
       }
     }
   }
+}
+
+/**
+ * Whether a voice sets the same for a language. An empty list and a false are
+ * values of their own here: they turn off what the voice sets elsewhere.
+ */
+function sameInLanguage(a: LocaleOverride, b: LocaleOverride): boolean {
+  const sets = (v: LocaleOverride) =>
+    [v.active_voice, v.prohibited_patterns, v.required_patterns].map((part) => part != null);
+  return same(a, b) && sets(a).join() === sets(b).join();
 }
 
 /** Whether two values say the same: the wire leaves out what is empty. */

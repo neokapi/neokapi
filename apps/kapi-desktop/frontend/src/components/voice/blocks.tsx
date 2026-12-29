@@ -1,11 +1,12 @@
 // Tone and style, and the override maps built from them.
 //
 // A channel override carries a tone and a style; a persona
-// override carries a tone and a style; a locale override carries the scalars
-// that change per language and examples.
+// override carries a tone and a style; a locale override carries the values
+// that change per language, its patterns and examples.
 // Each is edited with the same components as the profile's own, so nothing is
 // editable at one scope and read-only at another.
 
+import { ACTIVE_VOICE, activeVoiceValue } from "../../types/voice";
 import { memo } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button, Input, Textarea, TagInput, Switch, Label } from "@neokapi/ui-primitives";
@@ -15,6 +16,7 @@ import { ExampleListEditor, PatternListEditor, type ValueSets } from "./lists";
 import type {
   ChannelOverride,
   LocaleOverride,
+  Pattern,
   PersonaOverride,
   StyleRules,
   ToneProfile,
@@ -229,14 +231,69 @@ function OverrideMap<T>({
   );
 }
 
+/**
+ * A pattern list of one language: the voice's own list, or one that takes its
+ * place there. An own list with no pattern turns the voice's list off.
+ */
+function LocalePatternsEditor({
+  label,
+  own,
+  voice,
+  onChange,
+  sets,
+  testid,
+}: {
+  label: string;
+  own?: Pattern[];
+  voice?: Pattern[];
+  onChange: (next: Pattern[] | undefined) => void;
+  sets: ValueSets;
+  testid: string;
+}) {
+  return (
+    <div className="space-y-2" data-testid={testid}>
+      <div className="flex items-center justify-between">
+        <Label className="text-xs font-medium">{label}</Label>
+        <label className="flex items-center gap-2 text-xs">
+          <Switch
+            checked={!!own}
+            onCheckedChange={(on) => onChange(on ? [] : undefined)}
+            aria-label={t("Own list for this language: {list}", { list: label })}
+          />
+          {t("Own list")}
+        </label>
+      </div>
+      {own ? (
+        <PatternListEditor
+          label={t("In this language")}
+          patterns={own}
+          onChange={onChange}
+          sets={sets}
+          emptyHint={t("No pattern applies in this language.")}
+          testid={`${testid}-own`}
+        />
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {voice?.length
+            ? t("The voice's list applies in this language.")
+            : t("The voice has no such pattern.")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function LocaleOverridesEditorInner({
   locales,
   onChange,
   sets,
+  style,
 }: {
   locales: Record<string, LocaleOverride>;
   onChange: (next: Record<string, LocaleOverride>) => void;
   sets: ValueSets;
+  /** The voice's own style, which applies where a language sets nothing. */
+  style: StyleRules;
 }) {
   return (
     <OverrideMap
@@ -272,7 +329,44 @@ function LocaleOverridesEditorInner({
               onChange={(person_pov) => update({ ...value, person_pov })}
               set={sets["style.person_pov"]}
             />
+            <ValueField
+              id={`locale-${key}-sentence-length`}
+              label={t("Sentences")}
+              value={value.sentence_length ?? ""}
+              onChange={(sentence_length) => update({ ...value, sentence_length })}
+              set={sets["style.sentence_length"]}
+            />
+            <ValueField
+              id={`locale-${key}-contractions`}
+              label={t("Contractions")}
+              value={value.contractions ?? ""}
+              onChange={(contractions) => update({ ...value, contractions })}
+              set={sets["style.contractions"]}
+            />
+            <ValueField
+              id={`locale-${key}-active-voice`}
+              label={t("Voice")}
+              value={activeVoiceValue(value.active_voice)}
+              onChange={(v) => update({ ...value, active_voice: v ? v === "active" : undefined })}
+              set={ACTIVE_VOICE}
+            />
           </div>
+          <LocalePatternsEditor
+            label={t("Never write")}
+            own={value.prohibited_patterns}
+            voice={style.prohibited_patterns}
+            onChange={(prohibited_patterns) => update({ ...value, prohibited_patterns })}
+            sets={sets}
+            testid={`locale-${key}-prohibited`}
+          />
+          <LocalePatternsEditor
+            label={t("Always write")}
+            own={value.required_patterns}
+            voice={style.required_patterns}
+            onChange={(required_patterns) => update({ ...value, required_patterns })}
+            sets={sets}
+            testid={`locale-${key}-required`}
+          />
           <Field label={t("What a reader here expects")}>
             <Textarea
               rows={2}

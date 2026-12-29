@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
@@ -149,17 +150,98 @@ type Stamp struct {
 	// stamped with it is current: a word from a language beneath does not
 	// supersede a translation made without it.
 	OwnFP string
+	// VoiceLocale is the language the voice was resolved for
+	// (VoiceProfile.ResolvedLocale), empty with no voice. A producer records it
+	// beside the fingerprint (model.Origin.VoiceLocale).
+	VoiceLocale model.LocaleID
+	// Earlier are ContextFP and OwnFP under the voice as earlier versions of
+	// kapi resolved it for the language (VoiceProfile.EarlierReadings), and
+	// empty where they are the same. Fingerprints reads them.
+	Earlier [2]EarlierStamp
 }
+
+// EarlierStamp is what an earlier version of kapi stamped a target with.
+type EarlierStamp struct{ ContextFP, OwnFP string }
 
 // StampOf is the stamp of g for the target language.
 func StampOf(g Governance, targetLocale string) Stamp {
 	id, version, fp := g.Context(targetLocale)
-	s := Stamp{ProfileID: id, ProfileVersion: version, ContextFP: fp, OwnFP: fp}
-	if own := OwnTermRules(g.TermRules); len(own) != len(g.TermRules) {
-		g.TermRules = own
-		_, _, s.OwnFP = g.Context(targetLocale)
+	s := Stamp{ProfileID: id, ProfileVersion: version, VoiceLocale: g.Profile.ResolvedLocale()}
+	s.ContextFP, s.OwnFP = fp, g.ownContext(fp, targetLocale)
+	for i, voice := range g.Profile.EarlierReadings() {
+		g.Profile = voice
+		if _, _, fp = g.Context(targetLocale); fp != s.ContextFP {
+			s.Earlier[i] = EarlierStamp{fp, g.ownContext(fp, targetLocale)}
+		}
 	}
 	return s
+}
+
+// ownContext is the context fingerprint of g under the rules of the two
+// languages themselves (OwnTermRules). fp is the one under all its rules.
+func (g Governance) ownContext(fp, targetLocale string) string {
+	own := OwnTermRules(g.TermRules)
+	if len(own) == len(g.TermRules) {
+		return fp
+	}
+	g.TermRules = own
+	_, _, fp = g.Context(targetLocale)
+	return fp
+}
+
+// Fingerprints returns the context fingerprints that a current target can have,
+// ContextFP first and each one once. voiceLocale is the language its voice was
+// resolved for (model.Origin.VoiceLocale).
+//
+// A target with no such language was made by a version of kapi that left out
+// what a voice sets for a language, or some of it, or under no voice. It is
+// judged by the voice as that version resolved it, so the part supersedes no
+// translation that was made before it applied. The current fingerprints hold for
+// it as well: a decision on the target can have been recorded since.
+func (s Stamp) Fingerprints(voiceLocale model.LocaleID) []string {
+	fps := []string{s.ContextFP, s.OwnFP}
+	if voiceLocale == "" {
+		for _, e := range s.Earlier {
+			if e != (EarlierStamp{}) {
+				fps = append(fps, e.ContextFP, e.OwnFP)
+			}
+		}
+	}
+	out := fps[:0:0]
+	for _, fp := range fps {
+		if !slices.Contains(out, fp) {
+			out = append(out, fp)
+		}
+	}
+	return out
+}
+
+// Governs reports whether a target with the context fingerprint fp and the voice
+// locale voiceLocale is current under this context. fb is the review feedback of
+// its unit, which a draft made under it has in its fingerprint
+// (tool.FeedbackFingerprint).
+func (s Stamp) Governs(fp string, voiceLocale model.LocaleID, fb tool.UnitReviewFeedback) bool {
+	return slices.ContainsFunc(s.Fingerprints(voiceLocale), func(have string) bool {
+		return fp == tool.FeedbackFingerprint(have, fb)
+	})
+}
+
+// Served is the origin a producer records on a block that it gives a stored
+// target: origin, the one of a target it makes now, with the governing context
+// that the stored one was made under while that is current (Governs).
+func (s Stamp) Served(origin model.Origin, stored blockstore.TargetOverlay, fb tool.UnitReviewFeedback) model.Origin {
+	if s.Governs(stored.ContextFingerprint(), stored.VoiceLocale(), fb) {
+		origin.ContextFingerprint, origin.VoiceLocale = stored.ContextFingerprint(), stored.VoiceLocale()
+	}
+	return origin
+}
+
+// HasWordsBeneath reports whether fp is a fingerprint of this context with the
+// words of a language beneath in it. A draft made under review feedback has
+// another fingerprint (tool.FeedbackFingerprint) and is not counted.
+func (s Stamp) HasWordsBeneath(fp string) bool {
+	return s.ContextFP != s.OwnFP && (fp == s.ContextFP ||
+		slices.ContainsFunc(s.Earlier[:], func(e EarlierStamp) bool { return e.ContextFP != "" && fp == e.ContextFP }))
 }
 
 // Context is the governing context g stamps for the target language: the

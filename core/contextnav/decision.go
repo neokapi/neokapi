@@ -192,7 +192,7 @@ func DecisionContext(ctx context.Context, src Sources, req DecisionContextReques
 	case d.GoverningFingerprint == "":
 		ans.Check = CheckUnrecorded
 		ans.Notes = append(ans.Notes, "The decision recorded no governing fingerprint, so the reconstruction cannot be checked against it.")
-	case d.GoverningFingerprint == ans.Then.Fingerprint || d.GoverningFingerprint == ownFingerprint(then):
+	case recordedUnder(then, d.GoverningFingerprint):
 		ans.Check = CheckMatches
 	default:
 		ans.Check = CheckDiffers
@@ -233,11 +233,20 @@ func governingContext(in *GoverningInputs, at time.Time) *GoverningContext {
 	return g
 }
 
-// ownFingerprint is the fingerprint of in without the words of a language
-// beneath (profile.Stamp.OwnFP), which a decision made without them recorded.
-func ownFingerprint(in *GoverningInputs) string {
-	_, _, fp := profile.GovernanceContext(in.Voice, profile.OwnTermRules(in.Rules), in.Limit)
-	return fp
+// recordedUnder reports whether fp is a fingerprint that a decision made under in
+// recorded: the one of the whole context, or the one of an earlier version of
+// kapi, which left out the words of a language beneath or resolved the voice
+// another way for the language (profile.Stamp.Fingerprints). Review feedback is
+// no part of the context a decision is compared with here.
+func recordedUnder(in *GoverningInputs, fp string) bool {
+	for _, voice := range append([]*profile.VoiceProfile{in.Voice}, in.Voice.EarlierReadings()...) {
+		for _, rules := range [][]profile.TermRule{in.Rules, profile.OwnTermRules(in.Rules)} {
+			if _, _, have := profile.GovernanceContext(voice, rules, in.Limit); have == fp {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // diffGoverning lists what differs between two governing contexts: the point,

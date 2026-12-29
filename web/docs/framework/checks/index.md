@@ -494,6 +494,12 @@ against its source):
   that is missing (`terms.terminology`, through the `term-check` tool), and a
   word to avoid in the language of the translation (`terms.vocabulary`). A word to avoid in the source is a finding on the source
   only.
+- **Voice patterns of a language**: the `voice.target` analyzer checks a
+  translation against the prohibited patterns that the voice sets for its
+  language (`locales.<language>.prohibited_patterns` in the
+  [voice profile](/reference/serialization/voice-profile#overrides)). The
+  voice's own patterns are written for the source and are not applied to a
+  translation.
 - **Link targets**: the `links.target` analyzer compares where the links and
   pictures of a translation lead with the ones of the source. A translation of
   one page that was used again on another page with the same words can still lead

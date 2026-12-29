@@ -56,9 +56,10 @@ import type {
   VoiceSaveResult,
   RulesFilesDTO,
 } from "../types/voice";
+import { activeVoiceValue } from "../types/voice";
 import { VoiceProfileEditor } from "./voice/VoiceProfileEditor";
 import { FactGrid } from "./voice/facts";
-import { PatternGroups, RulesBlock } from "./voice/rules";
+import { LocalePatternGroups, PatternGroups, RulesBlock } from "./voice/rules";
 import { ResolutionHeader } from "./voice/resolution-header";
 import { LabelledCoordinates, coordinateDifferences, sharedCoordinates } from "./PointCoordinates";
 
@@ -136,11 +137,7 @@ function StyleFacts({ style }: { style?: StyleRules }) {
     <FactGrid
       columns={4}
       facts={[
-        {
-          label: t("Voice"),
-          value:
-            style.active_voice === undefined ? undefined : style.active_voice ? "active" : "any",
-        },
+        { label: t("Voice"), value: activeVoiceValue(style.active_voice) },
         { label: t("Sentences"), value: style.sentence_length },
         { label: t("Point of view"), value: style.person_pov },
         { label: t("Contractions"), value: style.contractions },
@@ -318,26 +315,30 @@ function PointDetail({ point, onEdit }: { point: VoicePoint; onEdit?: () => void
               <Section title={t("By language")} icon={<Languages className="size-3.5" />}>
                 <div className="space-y-3">
                   {Object.entries(profile.locales).map(([locale, override]) => (
-                    <div key={locale} className="rounded-lg border px-3 py-2">
+                    <div
+                      key={locale}
+                      className="space-y-2 rounded-lg border px-3 py-2"
+                      data-testid={`voice-locale-${locale}`}
+                    >
                       <p className="text-sm font-medium">
                         <LocaleLabel locale={locale} />
                       </p>
-                      <div className="mt-1">
-                        <FactGrid
-                          facts={[
-                            { label: t("Formality"), value: override.formality },
-                            { label: t("Humor"), value: override.humor },
-                            { label: t("Point of view"), value: override.person_pov },
-                          ]}
-                        />
-                      </div>
+                      <FactGrid
+                        facts={[
+                          { label: t("Formality"), value: override.formality },
+                          { label: t("Humor"), value: override.humor },
+                          { label: t("Point of view"), value: override.person_pov },
+                          { label: t("Sentences"), value: override.sentence_length },
+                          { label: t("Contractions"), value: override.contractions },
+                          { label: t("Voice"), value: activeVoiceValue(override.active_voice) },
+                        ]}
+                      />
                       {override.cultural_notes && (
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {override.cultural_notes}
-                        </p>
+                        <p className="text-sm text-muted-foreground">{override.cultural_notes}</p>
                       )}
+                      <LocalePatternGroups override={override} style={profile.style} />
                       {!!override.example_overrides?.length && (
-                        <ul className="mt-2 divide-y text-sm">
+                        <ul className="divide-y text-sm">
                           {override.example_overrides.map((e) => (
                             <ExampleRow key={`${e.before}:${e.after}`} example={e} />
                           ))}

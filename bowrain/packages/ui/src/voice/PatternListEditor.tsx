@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useCallback } from "react";
 import type { Pattern } from "./types";
 import { patternOutcome, withPatternOutcome } from "./patternOutcome";
@@ -17,9 +18,16 @@ interface PatternListEditorProps {
   label: string;
   patterns: Pattern[];
   onChange: (patterns: Pattern[]) => void;
+  /** Shown where the list has no pattern. */
+  emptyHint?: string;
 }
 
-export function PatternListEditor({ label, patterns, onChange }: PatternListEditorProps) {
+export function PatternListEditor({
+  label,
+  patterns,
+  onChange,
+  emptyHint,
+}: PatternListEditorProps) {
   const addPattern = useCallback(() => {
     onChange([...patterns, { regex: "", description: "" }]);
   }, [patterns, onChange]);
@@ -49,7 +57,7 @@ export function PatternListEditor({ label, patterns, onChange }: PatternListEdit
         </Button>
       </div>
       {patterns.length === 0 && (
-        <p className="text-xs text-muted-foreground">No patterns defined.</p>
+        <p className="text-xs text-muted-foreground">{emptyHint ?? t("No patterns defined.")}</p>
       )}
       {patterns.map((pat, i) => (
         <div key={i} className="flex gap-2 items-start">

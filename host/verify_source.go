@@ -8,6 +8,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	coretools "github.com/neokapi/neokapi/core/tools"
 )
@@ -219,7 +220,8 @@ func (a *App) verifySourceTerminology(ctx context.Context, vocab *checkTerms, gr
 		}
 		execution.partOfSpeechAt(grammar, atPoint{terms: group.at.terms})
 		for i, b := range group.blocks {
-			for _, f := range found[i] {
+			findings, _ := coreprofile.ForSource(found[i], b, model.LocaleID(a.SourceLocale()))
+			for _, f := range findings {
 				finding := voiceFindingToVerify(u.DisplayPath, blockKey(b), f)
 				finding.Gate = gateTerms
 				finding.Locale = u.Locale

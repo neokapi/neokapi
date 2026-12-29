@@ -248,7 +248,7 @@ func (s *reviewScope) governing(ctx context.Context, u VerifyUnit, b *model.Bloc
 	if err != nil {
 		return "", fmt.Errorf("resolve the governing context: %w", err)
 	}
-	return g.fingerprint, nil
+	return g.ContextFP, nil
 }
 
 // documentOf is the document a unit's decisions belong to (DocumentIndex.Scope).
