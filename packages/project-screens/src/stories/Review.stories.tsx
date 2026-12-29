@@ -16,6 +16,7 @@ import {
   QUEUE_CHANGE,
   QUEUE_COUNTS,
   QUEUE_ENTRIES,
+  QUEUE_SOURCE,
   QUEUE_TRANSLATIONS,
   READER_WITH_FIXES,
   readKapiMart,
@@ -111,6 +112,7 @@ function Pane({ entry }: { entry: QueueEntry }) {
  */
 const meta: Meta<typeof ReviewView> = {
   title: "Project screens/Review",
+  parameters: { layout: "fullscreen" },
   component: ReviewView,
   tags: ["autodocs"],
   args: {
@@ -180,6 +182,15 @@ export const One: Story = {
   args: {
     entries: [QUEUE_CHANGE],
     counts: { kinds: [{ kind: "change", waiting: 1 }], languages: [] },
+    showProjects: false,
+  },
+};
+
+/** A proposed change to the source whose text has changed since. */
+export const OutOfDate: Story = {
+  args: {
+    entries: [{ ...QUEUE_SOURCE, outdated: "changed" }],
+    counts: { kinds: [{ kind: "source", waiting: 1 }], languages: [] },
     showProjects: false,
   },
 };

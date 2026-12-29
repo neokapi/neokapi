@@ -275,7 +275,8 @@ func TestJobTranslateConfig_BareWithoutVoiceDeps(t *testing.T) {
 	assert.Equal(t, model.LocaleID("en"), cfg.SourceLocale)
 	assert.Equal(t, model.LocaleID("fr"), cfg.TargetLocale)
 	assert.Equal(t, []string{"Kapi", "Bowrain"}, cfg.DNT)
-	assert.Equal(t, 20, cfg.BatchSize)
+	assert.Zero(t, cfg.BatchSize)
+	assert.Equal(t, translationRequestBlocks, cfg.MaxBlocks)
 	assert.Equal(t, 5, cfg.BatchConcurrency)
 }
 

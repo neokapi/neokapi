@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T12:04:52Z",
+  "generatedAt": "2026-12-29T17:25:52Z",
   "kind": "format",
   "entries": [
     {
@@ -2241,7 +2241,8 @@
               "translate_image_alt",
               "translate_urls",
               "translate_block_quotes",
-              "translate_html_blocks"
+              "translate_html_blocks",
+              "heading_ids"
             ]
           },
           {
@@ -2292,6 +2293,12 @@
               "field": "translate_front_matter",
               "eq": true
             }
+          },
+          "heading_ids": {
+            "type": "boolean",
+            "title": "Read Heading Ids",
+            "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text.",
+            "default": true
           },
           "subfilter": {
             "type": "string",
@@ -2474,7 +2481,8 @@
               "translate_image_alt",
               "translate_urls",
               "translate_block_quotes",
-              "translate_html_blocks"
+              "translate_html_blocks",
+              "heading_ids"
             ]
           },
           {
@@ -2511,6 +2519,12 @@
               "field": "translate_front_matter",
               "eq": true
             }
+          },
+          "heading_ids": {
+            "type": "boolean",
+            "title": "Read Heading Ids",
+            "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text.",
+            "default": true
           },
           "translate_block_quotes": {
             "type": "boolean",
@@ -2767,6 +2781,7 @@
             "fields": [
               "translate_sheet_names",
               "translate_shared_strings",
+              "translate_shapes",
               "excluded_sheets",
               "excluded_columns"
             ]
@@ -2778,8 +2793,6 @@
               "translate_slide_notes",
               "translate_slide_masters",
               "translate_hidden_slides",
-              "translate_charts",
-              "translate_diagrams",
               "included_slides"
             ]
           },
@@ -2787,6 +2800,8 @@
             "id": "general",
             "label": "Generelt",
             "fields": [
+              "translate_charts",
+              "translate_diagrams",
               "aggressive_cleanup",
               "tab_as_character",
               "ignore_soft_hyphen_tag",
@@ -2951,7 +2966,7 @@
             "type": "boolean",
             "title": "Oversett diagramtekst",
             "description": "Trekk ut strenger fra innebygde diagrammer.",
-            "default": false
+            "default": true
           },
           "translate_comments": {
             "type": "boolean",
@@ -2963,7 +2978,7 @@
             "type": "boolean",
             "title": "Oversett diagramdata",
             "description": "Trekk ut tekst fra SmartArt-diagrammer.",
-            "default": false
+            "default": true
           },
           "translate_doc_properties": {
             "type": "boolean",
@@ -2999,6 +3014,12 @@
             "type": "boolean",
             "title": "Trekk ut eksterne hyperlenker",
             "description": "Trekk ut hyperkoblingstekst for oversettelse.",
+            "default": true
+          },
+          "translate_shapes": {
+            "type": "boolean",
+            "title": "Translate shapes on a sheet",
+            "description": "Read the text of shapes and text boxes on an Excel sheet.",
             "default": true
           },
           "translate_shared_strings": {

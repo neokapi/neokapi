@@ -62,7 +62,7 @@ func TestAutomationRunStore_StepLifecycle(t *testing.T) {
 	require.NoError(t, store.CreateRun(ctx, run))
 
 	// Create two steps.
-	step1 := &AutomationStep{RunID: run.ID, RuleName: "auto-translate", ActionType: "auto_translate", Status: StepStatusRunning}
+	step1 := &AutomationStep{RunID: run.ID, RuleName: "extract", ActionType: "auto_extract", Status: StepStatusRunning}
 	require.NoError(t, store.CreateStep(ctx, step1))
 
 	step2 := &AutomationStep{RunID: run.ID, RuleName: "create-tasks", ActionType: "create_review_tasks", Status: StepStatusRunning}
@@ -105,12 +105,12 @@ func TestAutomationRunStore_Logs(t *testing.T) {
 
 	run := &AutomationRun{ProjectID: "test-proj", TriggerType: "test", Status: RunStatusRunning}
 	require.NoError(t, store.CreateRun(ctx, run))
-	step := &AutomationStep{RunID: run.ID, ActionType: "auto_translate", Status: StepStatusRunning}
+	step := &AutomationStep{RunID: run.ID, ActionType: "auto_extract", Status: StepStatusRunning}
 	require.NoError(t, store.CreateStep(ctx, step))
 
 	// Append logs.
 	logs := []AutomationLog{
-		{StepID: step.ID, RunID: run.ID, Level: "info", Message: "Translating en.json for fr-FR"},
+		{StepID: step.ID, RunID: run.ID, Level: "info", Message: "Reading en.json"},
 		{StepID: step.ID, RunID: run.ID, Level: "info", Message: "Blocks 1-50 of 418"},
 		{StepID: step.ID, RunID: run.ID, Level: "error", Message: "Rate limit exceeded", Data: map[string]string{"retry_after": "5s"}},
 	}
@@ -121,7 +121,7 @@ func TestAutomationRunStore_Logs(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 3)
 	assert.Equal(t, "info", got[0].Level)
-	assert.Equal(t, "Translating en.json for fr-FR", got[0].Message)
+	assert.Equal(t, "Reading en.json", got[0].Message)
 	assert.Equal(t, "error", got[2].Level)
 	assert.Equal(t, "5s", got[2].Data["retry_after"])
 }

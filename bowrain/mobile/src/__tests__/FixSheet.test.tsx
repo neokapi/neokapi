@@ -125,6 +125,32 @@ describe("FixSheet", () => {
     );
   });
 
+  it("shows the numbers and dates that a fix changes", async () => {
+    const h = setup();
+    const [term] = fixes.candidates;
+    h.loadFixes.mockResolvedValue({
+      ...fixes,
+      candidates: [
+        {
+          ...term,
+          id: "memory-0",
+          kind: "memory",
+          changed_values: [
+            { kind: "number", was: "30", now: "40" },
+            { kind: "date", now: "12. mai" },
+          ],
+        },
+        { ...term, id: "ai-1", kind: "ai", changed_values: [] },
+      ],
+    });
+    await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
+    const changed = within(await screen.findByTestId("candidate-memory"));
+    expect(changed.getByLabelText("30 becomes 40")).toBeTruthy();
+    expect(changed.getByLabelText("New: 12. mai")).toBeTruthy();
+    const same = within(screen.getByTestId("candidate-ai"));
+    expect(same.getByText("Same numbers and dates")).toBeTruthy();
+  });
+
   it("says which source an earlier translation was approved for", async () => {
     const h = setup();
     const earlier: FixCandidates = {

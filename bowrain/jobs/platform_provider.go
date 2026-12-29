@@ -9,9 +9,8 @@ import (
 )
 
 // PlatformProviderConfig configures the provider used for "platform" translation
-// jobs: the jobs created by the built-in auto-translate-on-push automation,
-// where the job carries no per-workspace credential (ProviderConfigID is empty
-// or "platform").
+// jobs: the jobs that carry no per-workspace credential (ProviderConfigID is
+// empty or "platform").
 //
 // A generic AI provider is used (hosted platform, self-hosted, or local-dev):
 // set Provider (e.g. "bedrock", "gemini", "openai", "anthropic", "ollama",
@@ -62,8 +61,8 @@ func activePlatform(ctx context.Context, workspaceID string, static *PlatformPro
 
 // Build returns the LLMProvider for a platform translation job plus the provider
 // type string used for rate limiting. jobModel is the model requested by the job
-// (set by the auto-translate automation). For the generic provider path the
-// operator-configured Model wins when set, because the automation's default model
+// (translationJobProvider in bowrain/server). For the generic provider path the
+// operator-configured Model wins when set, because the job's default model
 // is Azure/OpenAI-centric and may not name a valid model for other providers.
 //
 // Exported so the server's synchronous editor platform path can resolve the same

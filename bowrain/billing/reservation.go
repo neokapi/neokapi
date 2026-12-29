@@ -80,11 +80,11 @@ func (s *PgBillingStore) reserve(ctx context.Context, workspaceID, holder string
 	fail := func(what string, err error) (int64, int64, CreditOutcome, error) {
 		return 0, 0, CreditsUsedUp, fmt.Errorf("reserve credits: %s: %w", what, err)
 	}
-	if _, err := s.monthCredits(ctx, workspaceID); err != nil {
-		return fail("monthly credits", err)
+	plan, err := s.planCredits(ctx, workspaceID)
+	if err != nil {
+		return fail("the credits of the plan", err)
 	}
 	trialLeft, trialLimited := s.trialLeft(ctx, workspaceID)
-	now := time.Now().UTC()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fail("begin", err)
@@ -107,8 +107,8 @@ func (s *PgBillingStore) reserve(ctx context.Context, workspaceID, holder string
 		        (SELECT COALESCE(SUM(credits), 0) FROM credit_reservations WHERE workspace_id = $1)
 		   FROM credit_allocations
 		  WHERE workspace_id = $1
-		    AND (source IN ('trial', 'purchased') OR (source = 'plan' AND week_start = $2 AND week_end = $3))`,
-		workspaceID, MonthStart(now), MonthEnd(now)).Scan(&buckets, &balance, &reserved); err != nil {
+		    AND (source IN ('trial', 'purchased') OR id = $2)`,
+		workspaceID, plan.rowID()).Scan(&buckets, &balance, &reserved); err != nil {
 		return fail("read the balance", err)
 	}
 

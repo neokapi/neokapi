@@ -10,6 +10,7 @@ import (
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/credentials/providerenv"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -61,6 +62,19 @@ func newAIReviewApp(t *testing.T, mock *aiprovider.MockProvider) *App {
 		}
 	}
 	return app
+}
+
+// A person who decides about a proposal gets the numbers that it changes.
+func TestReviewAIAction_ShowsTheChangedValues(t *testing.T) {
+	mock := aiprovider.NewMockProvider()
+	mock.TranslateFunc = func(context.Context, aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
+		return &aiprovider.TranslateResponse{Translation: "Bonjour {name}, 40 minutes", Model: "mock-model"}, nil
+	}
+	app := newAIReviewApp(t, mock)
+	tab, _ := newReviewProject(t, app)
+	res, err := app.ReviewAIAction(tab.ID, "fr-FR", filepath.Join("locales", "fr-FR.json"), "greeting", ReviewAIRetranslate, "add the time")
+	require.NoError(t, err)
+	assert.Equal(t, []check.ValueChange{{Kind: check.FactNumber, Now: "40"}}, res.ChangedValues)
 }
 
 func TestReviewAIAction_Retranslate(t *testing.T) {

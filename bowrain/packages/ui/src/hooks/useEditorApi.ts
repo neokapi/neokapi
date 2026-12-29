@@ -17,6 +17,7 @@ import type {
   CheckIssue,
   FileCheckResult,
   CreateSourceProposalRequest,
+  SourceProposalDecision,
 } from "../types/api";
 import type { ChangeResult, ContentChangeSet } from "@neokapi/editor";
 
@@ -197,7 +198,7 @@ export function useEditorApi() {
     async (
       projectId: string,
       proposalId: string,
-      decision: "approve" | "reject",
+      decision: SourceProposalDecision,
       reason?: string,
       sourceRevision?: string,
     ) => api.decideSourceProposal(ws, projectId, proposalId, decision, reason, sourceRevision),

@@ -151,6 +151,7 @@ import type {
   ApprovePassingRequest,
   ApprovePassingResult,
   SourceProposal,
+  SourceProposalDecision,
   CreateSourceProposalRequest,
   ConflictAnswer,
   DecideConflictResult,
@@ -987,7 +988,7 @@ export interface ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     proposalId: string,
-    decision: "approve" | "reject",
+    decision: SourceProposalDecision,
     reason?: string,
     /** For a proposed approval: the revision of the source the reviewer read. */
     sourceRevision?: string,

@@ -164,7 +164,7 @@ function questions(paymentClosed: boolean): { q: string; a: string }[] {
     {
       q: t("How do the monthly credits work?"),
       a: t(
-        "One credit is one AI token, sent or returned. On the 1st of each month at 00:00 UTC, a workspace on Team gets {monthly} AI credits per seat, shared by the workspace. Unused monthly credits expire.",
+        "One credit is one AI token, sent or returned. With each monthly payment, a workspace on Team gets {monthly} AI credits per seat, shared by the workspace. They last until the next payment, and unused ones then expire.",
         { monthly },
       ),
     },
@@ -182,7 +182,7 @@ function questions(paymentClosed: boolean): { q: string; a: string }[] {
       q: t("What happens when the credits run out?"),
       a: [
         t(
-          "AI work pauses, and everything else continues. On Team it starts again on the 1st of the month.",
+          "AI work pauses, and everything else continues. On Team it starts again with the next payment.",
         ),
         paymentClosed
           ? t("Credit packs are not for sale yet.")

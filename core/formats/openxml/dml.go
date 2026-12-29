@@ -20,6 +20,11 @@ const dmlNamespace = "http://schemas.openxmlformats.org/drawingml/2006/main"
 // dmlStrictNamespace is the DrawingML namespace of a Strict document.
 const dmlStrictNamespace = strictNamespaceBase + "drawingml/main"
 
+// isDMLNamespace reports whether a namespace is DrawingML's, in either form.
+func isDMLNamespace(space string) bool {
+	return space == dmlNamespace || space == dmlStrictNamespace
+}
+
 // dmlParser parses DrawingML XML parts (PPTX slides, notes, masters).
 type dmlParser struct {
 	cfg *Config
@@ -52,6 +57,13 @@ type dmlParser struct {
 	// the existing behaviour preserved pPr verbatim.
 	stripEmptyParaProps bool
 
+	// drawing is set for the drawing of a sheet or of a chart. Its <mc:Fallback>
+	// elements pass through unread: they hold a note for programs that do not
+	// support the drawing beside them ("This shape represents a slicer...") or a
+	// formula as plain characters. So do its alternative texts, which the
+	// pictures of the sheet hold (readSheetPictures).
+	drawing bool
+
 	// Intrinsic slide geometry (WS2): when slideNum > 0 (a ppt/slides/slideN.xml
 	// part), each text-bearing shape's bounding box is derived from its
 	// DrawingML transform (<a:xfrm><a:off/><a:ext/>) and attached to the Block
@@ -81,10 +93,10 @@ type dmlParser struct {
 	placeholders *placeholderGeometry
 	phRawType    string
 	phIdx        string
-	// hiddenSlide is set when the part belongs to a slide marked show="0"
-	// (the slide, its notes or its comments); every block it yields is
-	// marked hidden.
-	hiddenSlide bool
+	// hidden is set when the part belongs to a slide marked show="0" (the
+	// slide, its notes, its comments or a drawing on it) or to a hidden sheet;
+	// every block it yields is marked hidden.
+	hidden bool
 	// Slide table geometry: the graphic frame's origin, the table grid's
 	// column widths, the open row's top and declared height, and the column
 	// the next a:tc occupies. cellBox is the open cell's frame.
@@ -349,10 +361,21 @@ func (p *dmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 					p.look.openCell(model.LimitPlace(p.rowIndex, p.cellCol+1, p.pendingColSpan, p.pendingRowSpan), t, emitBlock)
 				}
 				p.skelWriteStartElement(d, t)
+			case "Fallback":
+				if p.drawing {
+					raw, err := captureRawElement(d, t)
+					if err != nil {
+						return err
+					}
+					p.skelWriteString(raw)
+					continue
+				}
+				p.look.open(t.Name.Local, d.Offset())
+				p.skelWriteStartElement(d, t)
 			default:
 				p.look.open(t.Name.Local, d.Offset())
 				p.captureShapeGeometry(t)
-				if p.cfg != nil && p.cfg.ExtractNonTranslatableContent() && isDrawingPropertyElement(t) {
+				if !p.drawing && p.cfg != nil && p.cfg.ExtractNonTranslatableContent() && isDrawingPropertyElement(t) {
 					// Surface image/shape alt text (descr=) and object title
 					// (title=) on <p:cNvPr>/<p:docPr> as Translatable:false
 					// RoleCaption content (#928). PPTX does not extract the
@@ -792,7 +815,7 @@ func (p *dmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				}
 				p.attachShapeGeometry(block)
 				applyPPTXPartFacets(block, partPath)
-				if p.hiddenSlide {
+				if p.hidden {
 					block.SetVisibility(model.VisibilityHidden)
 				}
 				look := dmlParagraph{block: block, props: paraProps, list: p.listStyle, stretches: p.stretches}
@@ -1061,7 +1084,7 @@ func (p *dmlParser) emitDrawingProp(a xml.Attr, src, partPath string, emitBlock 
 	// RoleCaption lets semantic export and the editor identify it without
 	// treating it as MT input.
 	block.SetSemanticRole(model.RoleCaption, 0)
-	if p.hiddenSlide {
+	if p.hidden {
 		block.SetVisibility(model.VisibilityHidden)
 	}
 	emitBlock(block)

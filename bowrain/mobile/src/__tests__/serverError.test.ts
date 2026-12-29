@@ -25,6 +25,18 @@ describe("the text of a server error", () => {
     }
   });
 
+  it("has the day of the next credits when the server sends one", () => {
+    const body = { error: "credits_exhausted", message: sentence, can_buy: true };
+    const text = (more: object) => errorText(new ApiError(429, body.error, { ...body, ...more }));
+    expect(text({})).toBe("This workspace has no AI credits left.");
+    expect(text({ resets_at: "soon" })).toBe("This workspace has no AI credits left.");
+    const dated = text({ resets_at: "2027-02-28T12:00:00Z" });
+    expect(dated).toMatch(
+      /^This workspace has no AI credits left\. The next ones come on \D*28\D*\.$/,
+    );
+    expect(dated).not.toMatch(PURCHASE);
+  });
+
   it("is the server's sentence for any other error", () => {
     const body = { error: "insufficient permissions", message: "Ask an admin for access." };
     expect(errorText(new ApiError(403, body.error, body))).toBe(body.message);

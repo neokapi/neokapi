@@ -86,16 +86,17 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 		if data, ok := sess["subscription_data"].(Object); ok {
 			metadata, _ = data["metadata"].(Object)
 		}
-		now := s.now()
+		now := s.startOf(customer)
 		sub := s.create("subscriptions", Object{
 			"object": "subscription", "customer": customer, "status": "active", "metadata": metadata,
 			"default_payment_method": card, "test_vat": s.vat,
-			"managed_payments": Object{"enabled": true},
-			"automatic_tax":    Object{"enabled": true, "liability": Object{"type": "stripe"}},
+			"billing_cycle_anchor": now.Unix(),
+			"managed_payments":     Object{"enabled": true},
+			"automatic_tax":        Object{"enabled": true, "liability": Object{"type": "stripe"}},
 			"items": Object{"object": "list", "data": []any{Object{
 				"id": "si_" + sessionID, "object": "subscription_item", "quantity": whole(line["quantity"]),
 				"price":                Object{"id": line["price"], "object": "price"},
-				"current_period_start": now.Unix(), "current_period_end": now.AddDate(0, 1, 0).Unix(),
+				"current_period_start": now.Unix(), "current_period_end": MonthAfter(now, now).Unix(),
 			}}},
 		})
 		inv := s.invoice(sub, s.lineTotal(sess), "subscription_create", s.fullLines(sub))
@@ -104,6 +105,19 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 	}
 	sess["status"] = "complete"
 	return true
+}
+
+// startOf returns the start of a new subscription. A test pays twice in one second,
+// and a person doesn't, so each subscription of a customer starts in a second of its own.
+func (s *Server) startOf(customer string) time.Time {
+	now := s.now()
+	for _, id := range s.kinds["subscriptions"] {
+		sub := s.objects[id]
+		if sub["customer"] == customer && whole(sub["billing_cycle_anchor"]) == now.Unix() {
+			now = now.Add(time.Second)
+		}
+	}
+	return now
 }
 
 func (s *Server) lineTotal(sess Object) int64 {
@@ -141,7 +155,11 @@ func (s *Server) Renew(subscriptionID string, result CardResult) {
 	if sched := s.objects[str(sub["schedule"])]; sched != nil {
 		s.nextPhase(sub, sched, start)
 	}
-	item["current_period_start"], item["current_period_end"] = start.Unix(), start.AddDate(0, 1, 0).Unix()
+	anchor := start
+	if at := whole(sub["billing_cycle_anchor"]); at != 0 {
+		anchor = time.Unix(at, 0)
+	}
+	item["current_period_start"], item["current_period_end"] = start.Unix(), MonthAfter(start, anchor).Unix()
 	inv := s.invoice(sub, s.monthly(sub), "subscription_cycle", s.fullLines(sub))
 	if card := s.objects[s.cardOf(sub)]; card != nil {
 		card["test_result"] = string(result)
@@ -149,6 +167,15 @@ func (s *Server) Renew(subscriptionID string, result CardResult) {
 	if s.attempt(sub, inv) != nil || inv["status"] != "paid" {
 		sub["status"] = "past_due"
 	}
+}
+
+// MonthAfter returns the end of a period that starts at a renewal. A subscription renews
+// on the day of the month of its anchor, and on the last day of a month that is too short.
+func MonthAfter(start, anchor time.Time) time.Time {
+	start = start.UTC()
+	first := start.AddDate(0, 0, 1-start.Day()).AddDate(0, 1, 0)
+	last := first.AddDate(0, 1, -1).Day()
+	return first.AddDate(0, 0, min(anchor.UTC().Day(), last)-1)
 }
 
 func (s *Server) nextPhase(sub, sched Object, start time.Time) {

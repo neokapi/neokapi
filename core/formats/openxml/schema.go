@@ -35,7 +35,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 				ID:    "excel",
 				Label: "Excel Options",
 				Fields: []string{
-					"translate_sheet_names", "translate_shared_strings",
+					"translate_sheet_names", "translate_shared_strings", "translate_shapes",
 					"excluded_sheets", "excluded_columns",
 				},
 			},
@@ -44,14 +44,14 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Label: "PowerPoint Options",
 				Fields: []string{
 					"translate_slide_notes", "translate_slide_masters",
-					"translate_hidden_slides", "translate_charts",
-					"translate_diagrams", "included_slides",
+					"translate_hidden_slides", "included_slides",
 				},
 			},
 			{
 				ID:    "general",
 				Label: "General",
 				Fields: []string{
+					"translate_charts", "translate_diagrams",
 					"aggressive_cleanup", "tab_as_character",
 					"ignore_soft_hyphen_tag", "replace_no_break_hyphen_tag",
 					"extract_non_translatable_content",
@@ -178,14 +178,20 @@ func (c *Config) Schema() *schema.FormatSchema {
 			"translate_charts": schema.Prop(coreschema.PropertySchema{
 				Type:        "boolean",
 				Title:       "Translate chart text",
-				Default:     false,
-				Description: "Extract strings from embedded charts.",
+				Default:     true,
+				Description: "Read the title, the axis titles and other text written in a chart.",
 			}),
 			"translate_diagrams": schema.Prop(coreschema.PropertySchema{
 				Type:        "boolean",
-				Title:       "Translate diagram data",
-				Default:     false,
-				Description: "Extract text from SmartArt diagrams.",
+				Title:       "Translate SmartArt text",
+				Default:     true,
+				Description: "Read the text of SmartArt graphics.",
+			}),
+			"translate_shapes": schema.Prop(coreschema.PropertySchema{
+				Type:        "boolean",
+				Title:       "Translate shapes on a sheet",
+				Default:     true,
+				Description: "Read the text of shapes and text boxes on an Excel sheet.",
 			}),
 			"included_slides": schema.Prop(coreschema.PropertySchema{
 				Type:        "array",

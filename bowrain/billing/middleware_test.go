@@ -63,6 +63,8 @@ type mockBillingStore struct {
 	remaining int64
 	err       error
 	sub       *Subscription
+	// alloc is the credits of the plan. Without it, they are of this month.
+	alloc *CreditAllocation
 }
 
 func (m *mockBillingStore) GetSubscription(context.Context, string) (*Subscription, error) {
@@ -80,6 +82,9 @@ func (m *mockBillingStore) ListSubscriptions(context.Context, int, int) ([]*Subs
 func (m *mockBillingStore) GetCurrentAllocation(_ context.Context, _ string) (*CreditAllocation, error) {
 	if m.err != nil {
 		return nil, m.err
+	}
+	if m.alloc != nil {
+		return m.alloc, nil
 	}
 	now := time.Now().UTC()
 	total := m.remaining + 1000
@@ -102,7 +107,7 @@ func (m *mockBillingStore) CheckCredits(_ context.Context, _ string) (int64, err
 	return m.remaining, m.err
 }
 func (m *mockBillingStore) GrantCredits(context.Context, string, int64, string) error { return nil }
-func (m *mockBillingStore) GrantSeatCredits(context.Context, string, int64, string) (bool, error) {
+func (m *mockBillingStore) GrantPaidCredits(context.Context, PaidCredits) (bool, error) {
 	return false, nil
 }
 
@@ -248,26 +253,40 @@ func TestQuotaGuard_RetryAfterHeader(t *testing.T) {
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
 }
 
-// Only a workspace with monthly credits has a time for the next ones. A trial has
-// the features of Team and its credits once.
+// The response has the time of the next credits only when it is known. A trial has the
+// features of Team and its credits once, and a payment that is due has no date.
 func TestQuotaGuard_NextCredits(t *testing.T) {
+	to := time.Now().UTC().Truncate(time.Second).AddDate(0, 0, 9)
+	paid := &CreditAllocation{Source: SourcePayment, PeriodStart: to.AddDate(0, -1, 0), PeriodEnd: to}
 	for _, tc := range []struct {
 		plan   Plan
 		status string
-		has    bool
-	}{{PlanNone, "active", false}, {PlanTeam, "active", true}, {PlanTeam, "trialing", false}} {
-		plan, has := tc.plan, tc.has
+		stripe string
+		alloc  *CreditAllocation
+		next   time.Time
+	}{
+		{PlanNone, "active", "", nil, time.Time{}},
+		{PlanTeam, "active", "", nil, MonthEnd(time.Now())},
+		{PlanTeam, "trialing", "", nil, time.Time{}},
+		{PlanTeam, "active", "sub_1", paid, to},
+		{PlanTeam, "past_due", "sub_1", paid, time.Time{}},
+	} {
+		plan, has := tc.plan, !tc.next.IsZero()
 		rec := httptest.NewRecorder()
 		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
 		c.Set(contextKeyWorkspacePlan, string(plan))
 		c.Set("workspace_id", "ws-123")
-		store := &mockBillingStore{remaining: 0, sub: &Subscription{Plan: plan, Status: tc.status}}
+		store := &mockBillingStore{remaining: 0, alloc: tc.alloc, sub: &Subscription{Plan: plan, Status: tc.status, StripeSubscriptionID: tc.stripe}}
 		handler := QuotaGuard(store, nil)(func(c *echo.Context) error {
 			return c.String(http.StatusOK, "ok")
 		})
 		require.NoError(t, handler(c))
 		require.Equal(t, http.StatusTooManyRequests, rec.Code)
 		assert.Equal(t, has, strings.Contains(rec.Body.String(), `"resets_at"`), "%s %s: %s", plan, tc.status, rec.Body)
+		if has {
+			assert.Contains(t, rec.Body.String(), `"resets_at":"`+tc.next.Format(time.RFC3339)+`"`)
+			assert.Equal(t, tc.next.Format(time.RFC1123), rec.Header().Get("Retry-After"))
+		}
 	}
 }
 

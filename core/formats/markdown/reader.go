@@ -103,6 +103,12 @@ const BlockPropLinePrefix = "md:line-prefix"
 // 5.1 allows up to three spaces of it and it means nothing.
 const BlockPropQuoteMarker = "md:quote-marker"
 
+// BlockPropHeadingID is the per-block property holding a heading's explicit id
+// as the source spells it (`{#install}`). The id is the anchor of the heading
+// and no part of its text. The skeleton holds it, and the rebuild path, which
+// has none, writes it from here.
+const BlockPropHeadingID = "md:heading-id"
+
 // BlockPropFrontMatterQuote is the per-block property recording the quote
 // character ('"' or "'") that wrapped a front matter value in the source.
 // The skeleton drops the quotes (the block text is the unquoted value);
@@ -132,10 +138,6 @@ type Reader struct {
 	// markdown spans that make up one document.
 	naming    *NamingState
 	ownNaming NamingState
-
-	// headingIDs, set through KeepHeadingIDs, reads a heading's trailing
-	// `{#id}` as markup that stays in the skeleton.
-	headingIDs bool
 
 	// nonTranslatableDepth, when >0, marks every Block emitted as
 	// Translatable:false. It is raised while walking a sub-tree whose
@@ -203,15 +205,8 @@ func (r *Reader) ShareNaming(state *NamingState) {
 	}
 }
 
-// KeepHeadingIDs makes the reader keep a heading's trailing explicit id
-// (`## Title {#title}`) in the skeleton, out of the heading's block. The id is
-// the heading's anchor: a translation keeps it as written, and the block holds
-// only the words a reader sees. MDX turns it on, because in an MDX document
-// `{#id}` after a heading can only be a heading id.
-func (r *Reader) KeepHeadingIDs() { r.headingIDs = true }
-
-// headingIDRE matches an explicit heading id at the end of a heading's text,
-// with the whitespace before it, as Docusaurus reads one.
+// headingIDRE matches an explicit heading id at the end of a heading's text
+// (`## Title {#title}`), with the whitespace before it, as Docusaurus reads one.
 var headingIDRE = regexp.MustCompile(`\s*\{#[\w-]+\}$`)
 
 // splitHeadingID takes the trailing explicit id off a heading block's runs and
@@ -1325,7 +1320,7 @@ func (r *Reader) emitHeading(ctx context.Context, ch chan<- model.PartResult, n 
 	block := model.NewBlock(blockID, textContent)
 	r.addInlineRuns(block, n, source)
 	var headingID string
-	if r.headingIDs {
+	if r.cfg.HeadingIDs() {
 		lineStart, lineEnd := nodeAbsRange(n, source, baseOffset)
 		if headingID = splitHeadingID(block, r.source[lineStart:lineEnd]); headingID != "" {
 			textContent = strings.TrimSuffix(textContent, headingID)
@@ -1353,6 +1348,10 @@ func (r *Reader) emitHeading(ctx context.Context, ch chan<- model.PartResult, n 
 	// (#3104). See emitParagraph for why a soft break leaves it unset.
 	if prefix := hardBreakLinePrefix(n, source); prefix != "" {
 		block.Properties[BlockPropLinePrefix] = prefix
+	}
+
+	if headingID != "" {
+		block.Properties[BlockPropHeadingID] = strings.TrimSpace(headingID)
 	}
 
 	absStart, _ := fullNodeAbsRange(n, source, baseOffset)

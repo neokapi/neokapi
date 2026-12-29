@@ -100,6 +100,23 @@ func TestFrameworkMCPHandler_PseudoTranslate(t *testing.T) {
 	assert.Contains(t, out.Targets["qps"], "▒", "pseudo-translate markers present")
 }
 
+// Test text is in qps, also for a server whose project translates into French,
+// unless the call sets a language (#5518).
+func TestFrameworkMCPHandler_PseudoTranslateKeepsItsLanguageInAProject(t *testing.T) {
+	app := &App{}
+	app.InitRegistries()
+
+	handler := app.frameworkMCPHandler("pseudo-translate", "fr", targetWithheld)
+	for _, tc := range []struct{ asked, want string }{{"", "qps"}, {"fr", "fr"}} {
+		args, _ := json.Marshal(map[string]any{"text": "Hello", "target_lang": tc.asked})
+		res, err := handler(context.Background(), &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Arguments: args}})
+		require.NoError(t, err)
+		out, ok := res.StructuredContent.(*frameworkToolOutput)
+		require.True(t, ok)
+		assert.Contains(t, out.Targets, tc.want, "target_lang %q", tc.asked)
+	}
+}
+
 // TestFrameworkMCPHandler_RequiresText rejects a call with no text.
 func TestFrameworkMCPHandler_RequiresText(t *testing.T) {
 	app := &App{}

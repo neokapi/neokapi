@@ -250,7 +250,7 @@ function plannedSeatsTitle(obj: Record<string, unknown>): string {
 function formatResetDay(iso: string): string | undefined {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return undefined;
-  return d.toLocaleDateString(uiLocaleTag(), { weekday: "long" });
+  return d.toLocaleDateString(uiLocaleTag(), { day: "numeric", month: "long" });
 }
 
 function envelopePhrase(code: string, obj: Record<string, unknown>): Phrase | undefined {

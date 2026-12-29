@@ -138,8 +138,8 @@ field lists the reasons. `kapi check` exits `4` for this verdict, and
 
 `target.blocks` counts the content that was checked. The title, author and
 keywords a document records about itself are checked too, and a finding in one
-fails the check, but they are not counted: a presentation made of pictures and
-charts has a title and no text kapi can read, so a check of it did not run.
+fails the check, but they are not counted: a presentation made of pictures has a
+title and no text kapi can read, so a check of it did not run.
 `target.no_content` lists each file kapi read and found no content in. Beside
 other files such a file leaves the verdict and the exit code to them, so read
 the list before you rely on a pass:

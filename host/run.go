@@ -127,6 +127,11 @@ func (a *App) RunFromProject(cmd Command, flowName, projectPath string, opts Run
 		PrintRunConfigNotes(cmd, pf.Notes)
 	}
 	if pf != nil && pf.Source == FlowSourceBuiltin && (len(inputPaths) > 0 || explain) {
+		// A flow with a language of its own runs for that one, not for a language
+		// of the project: test text for qps must not be stored as French.
+		if own := a.toolDefaultLocale(flowName); own != "" && !cmd.Flags().Changed("target-lang") {
+			a.TargetLang = own
+		}
 		return a.RunFlow(cmd.Context(), cmd, flowName)
 	}
 	var spec *flow.StepsSpec

@@ -32,6 +32,13 @@ config:
       `false`, the alt text becomes a non-translatable inline code.
     okapi_param: translateImageAltText
 
+  - key: heading_ids
+    type: boolean
+    default: true
+    description: |
+      Read `{#id}` at the end of a heading as its explicit id, which is no
+      part of the text. With `false`, it is text.
+
   - key: translate_urls
     type: boolean
     default: false
@@ -150,6 +157,38 @@ features:
     native_refs:
       - markdown.TestReadHeadings
       - markdown.TestRead_HeadingUnderline
+
+  - id: heading_ids
+    name: Explicit heading ids
+    description: |
+      `{#id}` at the end of a heading is its explicit id, an extension
+      that Docusaurus, Pandoc and others read. The id is the heading's
+      anchor: it stays in the skeleton, and a translation keeps it.
+      Okapi's filter reads it as text of the heading.
+    examples:
+      - name: id_is_no_text
+        origin: "authored: a heading with an explicit id"
+        input_xml: "## Install {#install}\n\nRun it.\n"
+        block_count: 2
+        block_texts: ["Install", "Run it."]
+        expected_fail: |
+          Okapi's filter has no explicit heading id and keeps `{#install}` in
+          the heading's text.
+        divergence_kind: scope-diff
+      - name: braces_in_a_paragraph
+        origin: "authored: the same characters outside a heading"
+        input_xml: "Text with {#not-a-heading} braces.\n"
+        block_count: 1
+        first_block_text: "Text with {#not-a-heading} braces."
+      - name: ids_as_text
+        origin: "authored: a file that uses the characters as text"
+        config:
+          heading_ids: false
+        input_xml: "## Issue {#12}\n"
+        block_count: 1
+        first_block_text: "Issue {#12}"
+    native_refs:
+      - markdown.TestHeadingID
 
   - id: list_extraction
     name: Bullet and ordered list items

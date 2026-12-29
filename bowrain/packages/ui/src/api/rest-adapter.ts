@@ -181,6 +181,7 @@ import type {
   ApprovePassingRequest,
   ApprovePassingResult,
   SourceProposal,
+  SourceProposalDecision,
   CreateSourceProposalRequest,
   ConflictAnswer,
   DecideConflictResult,
@@ -2004,7 +2005,7 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     proposalId: string,
-    decision: "approve" | "reject",
+    decision: SourceProposalDecision,
     reason?: string,
     sourceRevision?: string,
   ): Promise<DecideSourceProposalResult> {
@@ -3334,7 +3335,9 @@ export class RestApiAdapter implements ApiAdapter {
       credits_used: number;
       credits_remaining: number;
       spendable_credits?: number;
-      month_resets_at: string;
+      credits_from: string;
+      next_credits_at?: string;
+      credits_until?: string;
       subscription?: BillingSubscriptionDTO;
       payment_open?: boolean;
       read_only?: WorkspaceReadOnly | null;
@@ -3357,7 +3360,9 @@ export class RestApiAdapter implements ApiAdapter {
         creditsTotal: raw.credits_total,
         creditsUsed: raw.credits_used,
         creditsRemaining: raw.credits_remaining,
-        resetsAt: raw.month_resets_at,
+        from: raw.credits_from,
+        nextAt: raw.next_credits_at,
+        until: raw.credits_until,
       },
       spendableCredits: raw.spendable_credits ?? raw.credits_remaining,
       stripeCustomerId: raw.subscription?.stripe_customer_id || undefined,

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
@@ -46,7 +47,10 @@ type ReviewAIActionResult struct {
 	// inline code an <x id="…"/> naming the code the translation holds, so a
 	// set_content of it keeps every code the proposal kept.
 	ProposedEdit string `json:"proposed_edit,omitempty"`
-	Explanation  string `json:"explanation,omitempty"`
+	// ChangedValues are the numbers and dates of the translation that the
+	// proposal changes (check.ChangedValues).
+	ChangedValues []check.ValueChange `json:"changed_values,omitzero"`
+	Explanation   string              `json:"explanation,omitempty"`
 	// Exchanges are the LLM calls this action made: the messages sent, the
 	// schema constraining the output, the reply and the token usage. A reviewer
 	// asked to accept a proposed translation can see what the model was told
@@ -155,14 +159,19 @@ func (a *App) reviewAIPropose(ctx context.Context, op *openProject, unit host.Un
 		return nil, err
 	}
 	defer release()
-	runs, err := reviewdeck.ProposeRewrite(ctx, tl, b, model.LocaleID(unit.TargetLang))
+	target := model.LocaleID(unit.TargetLang)
+	runs, err := reviewdeck.ProposeRewrite(ctx, tl, b, target)
 	if err != nil {
 		return nil, err
 	}
-	return &ReviewAIActionResult{
+	res := &ReviewAIActionResult{
 		ProposedTarget: model.RunsText(runs),
 		ProposedEdit:   model.RunsEditText(runs),
-	}, nil
+	}
+	if draft := b.TargetRuns(target); len(draft) > 0 {
+		res.ChangedValues = check.ChangedValues(draft, runs, target)
+	}
+	return res, nil
 }
 
 // reviewAIExplain runs the ai review tool over the block and renders its

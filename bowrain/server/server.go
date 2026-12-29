@@ -1045,10 +1045,8 @@ func NewServer(cfg Config) *Server {
 	}
 
 	// Wire up step completion tracker (Bowrain AD-013).
-	if s.AutomationRunStore != nil && s.JobStore != nil {
-		s.stepCompletionTracker = event.NewStepCompletionTracker(
-			s.AutomationRunStore, s.JobStore, s.ExtractionJobStore,
-		)
+	if s.AutomationRunStore != nil && s.ExtractionJobStore != nil {
+		s.stepCompletionTracker = event.NewStepCompletionTracker(s.AutomationRunStore, s.ExtractionJobStore)
 		s.stepCompletionTracker.SetRunNotifier(s.runHub)
 		if s.BillingHooks != nil {
 			s.stepCompletionTracker.SetBillingHooks(s.BillingHooks)

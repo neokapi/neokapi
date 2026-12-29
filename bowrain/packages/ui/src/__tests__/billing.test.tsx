@@ -29,44 +29,37 @@ function plainText(element: Element | null): string {
 // UsageBar
 // ---------------------------------------------------------------------------
 describe("UsageBar", () => {
-  const futureDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000 + 5 * 60 * 60 * 1000);
-
   it("shows usage text with credits and percentage", () => {
-    render(<UsageBar creditsUsed={300} creditsTotal={1000} resetsAt={futureDate} />);
+    render(<UsageBar creditsUsed={300} creditsTotal={1000} />);
     expect(screen.getByText("300 / 1K credits")).toBeInTheDocument();
     expect(screen.getByText("30%")).toBeInTheDocument();
   });
 
-  it("shows countdown text", () => {
-    render(<UsageBar creditsUsed={0} creditsTotal={1000} resetsAt={futureDate} />);
-    expect(screen.getByText(/Resets in 3d/)).toBeInTheDocument();
-  });
-
-  it("shows 'Resetting now' when resetsAt is in the past", () => {
-    const pastDate = new Date(Date.now() - 1000);
-    render(<UsageBar creditsUsed={0} creditsTotal={1000} resetsAt={pastDate} />);
-    expect(screen.getByText("Resetting now")).toBeInTheDocument();
+  it("shows a note when there is one", () => {
+    const { rerender, container } = render(
+      <UsageBar creditsUsed={0} creditsTotal={1000} note="Next credits on February 1, 2027" />,
+    );
+    expect(screen.getByText("Next credits on February 1, 2027")).toBeInTheDocument();
+    rerender(<UsageBar creditsUsed={0} creditsTotal={1000} />);
+    expect(plainText(container)).toBe("0 / 1K credits0%");
   });
 
   it("handles zero total gracefully", () => {
-    render(<UsageBar creditsUsed={0} creditsTotal={0} resetsAt={futureDate} />);
+    render(<UsageBar creditsUsed={0} creditsTotal={0} />);
     expect(screen.getByText("0 / 0 credits")).toBeInTheDocument();
     expect(screen.getByText("0%")).toBeInTheDocument();
   });
 
   it("clamps percentage to 100 when used exceeds total", () => {
-    render(<UsageBar creditsUsed={1500} creditsTotal={1000} resetsAt={futureDate} />);
+    render(<UsageBar creditsUsed={1500} creditsTotal={1000} />);
     expect(screen.getByText("100%")).toBeInTheDocument();
   });
 
   it("has its numbers in the language of the app", () => {
     readIn("nb");
-    const { container } = render(
-      <UsageBar creditsUsed={1_250_000} creditsTotal={2_500_000} resetsAt={futureDate} />,
-    );
+    const { container } = render(<UsageBar creditsUsed={1_250_000} creditsTotal={2_500_000} />);
     expect(plainText(container)).toContain("1,3 mill. / 2,5 mill.");
     expect(plainText(container)).toContain("50 %");
-    expect(plainText(container)).toContain("3d");
   });
 });
 

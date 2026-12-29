@@ -1,31 +1,16 @@
 import { t } from "@neokapi/i18n-react/runtime";
 import { cn } from "@neokapi/ui-primitives";
-import { formatCredits, formatShare, formatTime } from "./format";
+import { formatCredits, formatShare } from "./format";
 
 export interface UsageBarProps {
   creditsUsed: number;
   creditsTotal: number;
-  /** When the monthly plan allowance resets (first of next month, UTC). */
-  resetsAt: Date;
+  /** When the next credits come, or when these end. */
+  note?: string;
   className?: string;
 }
 
-function formatCountdown(resetsAt: Date): string {
-  const now = new Date();
-  const diff = resetsAt.getTime() - now.getTime();
-  if (diff <= 0) return t("Resetting now");
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-  if (days > 0) {
-    const time = `${formatTime(days, "day")} ${formatTime(hours, "hour")}`;
-    return t("Resets in {time}", { time });
-  }
-  if (hours > 0) return t("Resets in {time}", { time: formatTime(hours, "hour") });
-  const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-  return t("Resets in {time}", { time: formatTime(minutes, "minute") });
-}
-
-export function UsageBar({ creditsUsed, creditsTotal, resetsAt, className }: UsageBarProps) {
+export function UsageBar({ creditsUsed, creditsTotal, note, className }: UsageBarProps) {
   const pct = creditsTotal > 0 ? Math.min((creditsUsed / creditsTotal) * 100, 100) : 0;
 
   const barColor =
@@ -52,7 +37,7 @@ export function UsageBar({ creditsUsed, creditsTotal, resetsAt, className }: Usa
           style={{ width: `${pct}%` }}
         />
       </div>
-      <div className="text-xs text-muted-foreground">{formatCountdown(resetsAt)}</div>
+      {note && <div className="text-xs text-muted-foreground">{note}</div>}
     </div>
   );
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -39,6 +40,7 @@ type priorFixture struct {
 	tm        *bmemory.PostgresStore
 	deps      *WorkerDeps
 	projectID string
+	db        *storage.PgDB
 }
 
 // newPriorFixture stores a project whose item sits in a collection at a
@@ -87,7 +89,7 @@ func newPriorFixture(t *testing.T) priorFixture {
 		}},
 		WorkspaceDefault: fakeWorkspaceDefault{id: priorVoiceID},
 	}
-	return priorFixture{cs: cs, tm: tm, deps: deps, projectID: projectID}
+	return priorFixture{cs: cs, tm: tm, deps: deps, projectID: projectID, db: db}
 }
 
 func (f priorFixture) job(id string) *TranslationJob {

@@ -81,8 +81,7 @@ func detectCreditExhaustion(ctx context.Context, db *sql.DB, now time.Time) ([]U
 }
 
 func detectHighUsage(ctx context.Context, db *sql.DB, now time.Time) ([]UpsellOpportunity, error) {
-	// Monthly plan allocations for the current and two prior months. Only paid
-	// plans have them.
+	// The credits of a plan from this month and the two before it.
 	windowStart := MonthStart(now.AddDate(0, -2, 0))
 
 	rows, err := db.QueryContext(ctx,
@@ -90,7 +89,7 @@ func detectHighUsage(ctx context.Context, db *sql.DB, now time.Time) ([]UpsellOp
 		        AVG(CASE WHEN ca.credits_total > 0 THEN (ca.credits_used::float / ca.credits_total) * 100 ELSE 0 END) as avg_pct
 		 FROM credit_allocations ca
 		 JOIN subscriptions s ON s.workspace_id = ca.workspace_id
-		 WHERE ca.source = 'plan'
+		 WHERE ca.source IN ('plan', 'payment')
 		   AND ca.week_start >= $1
 		   AND s.plan = 'team'
 		 GROUP BY ca.workspace_id, s.plan
@@ -121,7 +120,7 @@ func detectHighUsage(ctx context.Context, db *sql.DB, now time.Time) ([]UpsellOp
 }
 
 func detectDormantPaid(ctx context.Context, db *sql.DB, now time.Time) ([]UpsellOpportunity, error) {
-	// Current and two prior monthly allocations.
+	// The credits of a plan from this month and the two before it.
 	windowStart := MonthStart(now.AddDate(0, -2, 0))
 
 	rows, err := db.QueryContext(ctx,
@@ -129,7 +128,7 @@ func detectDormantPaid(ctx context.Context, db *sql.DB, now time.Time) ([]Upsell
 		        AVG(CASE WHEN ca.credits_total > 0 THEN (ca.credits_used::float / ca.credits_total) * 100 ELSE 0 END) as avg_pct
 		 FROM credit_allocations ca
 		 JOIN subscriptions s ON s.workspace_id = ca.workspace_id
-		 WHERE ca.source = 'plan'
+		 WHERE ca.source IN ('plan', 'payment')
 		   AND ca.week_start >= $1
 		   AND s.plan = 'team'
 		 GROUP BY ca.workspace_id, s.plan

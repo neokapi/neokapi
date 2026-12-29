@@ -24,9 +24,12 @@ type Config struct {
 	TranslateSlideNotes   bool  // Extract slide notes
 	TranslateSlideMasters bool  // Extract slide master text
 	TranslateHiddenSlides bool  // Extract hidden slides
-	TranslateCharts       bool  // Extract chart strings
-	TranslateDiagrams     bool  // Extract diagram data text
 	IncludedSlides        []int // If non-empty, only extract these slide numbers (1-based)
+
+	// --- Charts, SmartArt and shapes ---
+	TranslateCharts   bool // Extract the text of charts, in all three formats
+	TranslateDiagrams bool // Extract the text of SmartArt, in all three formats
+	TranslateShapes   bool // Extract the text of shapes on an Excel sheet
 
 	// --- XLSX options ---
 	TranslateSheetNames    bool     // Extract sheet names
@@ -100,8 +103,9 @@ func (c *Config) Reset() {
 	c.TranslateSlideNotes = true
 	c.TranslateSlideMasters = false
 	c.TranslateHiddenSlides = false
-	c.TranslateCharts = false
-	c.TranslateDiagrams = false
+	c.TranslateCharts = true
+	c.TranslateDiagrams = true
+	c.TranslateShapes = true
 	c.IncludedSlides = nil
 	c.TranslateSheetNames = false
 	c.TranslateSharedStrings = true
@@ -203,6 +207,8 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			c.TranslateCharts = toBool(val)
 		case "translate_diagrams":
 			c.TranslateDiagrams = toBool(val)
+		case "translate_shapes":
+			c.TranslateShapes = toBool(val)
 		case "translate_sheet_names":
 			c.TranslateSheetNames = toBool(val)
 		case "translate_shared_strings":

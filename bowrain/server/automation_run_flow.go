@@ -19,7 +19,6 @@ import (
 // rule naming any other type is rejected when it is saved, and one that
 // reaches the executor anyway fails its step instead of doing nothing.
 var knownAutomationActions = map[string]bool{
-	"auto_translate":       true,
 	"auto_extract":         true,
 	"notify":               true,
 	"create_review_tasks":  true,

@@ -367,6 +367,10 @@ type FlowRunOutput struct {
 	// the run landed `targets/<locale>` overlays in the project block store
 	// instead of writing an output file.
 	ProcessOnly bool `json:"process_only,omitempty"`
+	// NoTargetIn is the language of a run that left its result in the project
+	// store, when the project has no target in that language, so that
+	// `kapi merge` writes no file of it.
+	NoTargetIn string `json:"no_target_in,omitempty"`
 	// Discarded reports a run whose output is `none`: the steps ran, and
 	// nothing is written.
 	Discarded bool `json:"discarded,omitempty"`
@@ -375,8 +379,19 @@ type FlowRunOutput struct {
 	ParseCacheOff string `json:"parse_cache_off,omitempty"`
 }
 
+// noTargetNote tells the reader how to get a file in a language that the project
+// has no target for.
+func noTargetNote(language string) string {
+	return fmt.Sprintf("The project has no target in %s, so `kapi merge` writes no file. Set -o to write one.", language)
+}
+
 func (o FlowRunOutput) FormatText(w io.Writer) error {
 	s := Theme(w)
+	if o.ProcessOnly && o.NoTargetIn != "" {
+		fmt.Fprintf(w, "Committed overlays for %s to the project store. %s\n",
+			s.Accent.Render(filepath.Base(o.InputPath)), noTargetNote(o.NoTargetIn))
+		return nil
+	}
 	if o.ProcessOnly {
 		fmt.Fprintf(w,
 			"Committed overlays for %s to the project store. Run `kapi merge` to write target files.\n",
@@ -391,6 +406,9 @@ func (o FlowRunOutput) FormatText(w io.Writer) error {
 	if o.FilesProcessed > 0 {
 		fmt.Fprintf(w, "Flow %s completed: processed %d files\n",
 			s.Accent.Render(o.FlowName), o.FilesProcessed)
+		if o.NoTargetIn != "" {
+			Note(w, "  %s", noTargetNote(o.NoTargetIn))
+		}
 	} else {
 		fmt.Fprintf(w, "Flow %s completed: %s → %s\n",
 			s.Accent.Render(o.FlowName), o.InputPath, o.OutputPath)

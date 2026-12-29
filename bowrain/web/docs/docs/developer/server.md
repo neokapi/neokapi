@@ -289,6 +289,9 @@ that already waits, it has the proposal that is there. A member with
 source that a connector or a push owns.
 `POST …/:id/source-proposals` files one with the new source as text. Each inline
 code has to be there as its marker, `<x id="…"/>`, or the route returns `422`.
+`GET …/:id/source-proposals` lists the open ones. `changed_values` has the numbers and
+dates that a new wording changes, as `{kind, was, now}`. It is empty when they are the
+same, and absent when there are none to compare.
 
 **Read before you change.** `changes/read` takes `{doc, blocks, editions, cursor,
 limit}` and returns 100 blocks, or up to 1000 with `limit`. `next` continues the read.

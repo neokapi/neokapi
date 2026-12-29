@@ -79,11 +79,11 @@ func TestExecuteTranslation_LeaseLostStopsBilling(t *testing.T) {
 		ID: projectID, Name: "Lease", DefaultSourceLanguage: "en",
 	}))
 
-	// 60 source blocks in one item → two progress chunks (progressChunk=50).
-	const nBlocks = 60
+	// Enough source blocks in one item for two progress chunks.
+	const nBlocks = translationProgressChunk + 10
 	blocks := make([]*model.Block, 0, nBlocks)
 	for i := range nBlocks {
-		b := &model.Block{ID: fmt.Sprintf("b%02d", i), Translatable: true}
+		b := &model.Block{ID: fmt.Sprintf("b%03d", i), Translatable: true}
 		b.SetSourceText(fmt.Sprintf("Hello number %d", i))
 		blocks = append(blocks, b)
 	}

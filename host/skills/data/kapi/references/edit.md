@@ -222,6 +222,11 @@ that your edit changed, such as `"40 seconds" is now "30 seconds"`. The edit was
 written. Correct the block, or tell the person which value changed and why. No such
 finding means the same numbers and dates, so never report that the facts are right.
 
+An edit that leaves out bold, a link or another `<x id="…"/>` token that may be
+deleted is written, and its operation lists each one under `findings` with the rule
+`formatting.removed`. If you did not mean to remove it, send the text again with the
+tokens of your first read.
+
 An agent's term is recorded as a suggestion, which a person keeps in review.
 An agent's change is refused as `not_permitted` when it writes a
 content-memory pair or a field of `kapi.yaml` (record a suggestion instead), records a

@@ -578,6 +578,7 @@ credit_allocations.credits_total bigint NOT NULL
 credit_allocations.credits_used bigint NOT NULL DEFAULT 0
 credit_allocations.id text NOT NULL
 credit_allocations.source text NOT NULL DEFAULT 'plan'::text
+credit_allocations.stripe_subscription_id text NOT NULL DEFAULT ''::text
 credit_allocations.week_end timestamp with time zone NOT NULL
 credit_allocations.week_start timestamp with time zone NOT NULL
 credit_allocations.workspace_id text NOT NULL
@@ -2521,8 +2522,10 @@ CREATE UNIQUE INDEX convergence_run_events_pkey ON public.convergence_run_events
 CREATE UNIQUE INDEX convergence_runs_pkey ON public.convergence_runs USING btree (id)
 CREATE UNIQUE INDEX convergence_streams_pkey ON public.convergence_streams USING btree (project_id, stream)
 CREATE UNIQUE INDEX convergence_work_pkey ON public.convergence_work USING btree (project_id, stream, item, locale)
+CREATE UNIQUE INDEX credit_allocations_paid_period ON public.credit_allocations USING btree (workspace_id, stripe_subscription_id, week_end) WHERE (source = 'payment'::text)
 CREATE UNIQUE INDEX credit_allocations_pkey ON public.credit_allocations USING btree (id)
 CREATE UNIQUE INDEX credit_allocations_workspace_id_week_start_source_key ON public.credit_allocations USING btree (workspace_id, week_start, source)
+CREATE UNIQUE INDEX credit_ledger_payment_ref ON public.credit_ledger USING btree (workspace_id, reference_id) WHERE ((operation = 'payment'::text) AND (reference_id <> ''::text))
 CREATE UNIQUE INDEX credit_ledger_pkey ON public.credit_ledger USING btree (id)
 CREATE UNIQUE INDEX credit_ledger_purchase_ref ON public.credit_ledger USING btree (workspace_id, reference_id) WHERE ((operation = 'purchase'::text) AND (reference_id <> ''::text))
 CREATE UNIQUE INDEX credit_ledger_seats_ref ON public.credit_ledger USING btree (workspace_id, reference_id) WHERE ((operation = 'seats'::text) AND (reference_id <> ''::text))

@@ -75,7 +75,7 @@ func TestAwaitActions_GivesUpWhenTheBudgetRunsOut(t *testing.T) {
 
 	release := make(chan struct{})
 	defer close(release)
-	s.runAction(t.Context(), "auto_translate", cancel, func() { <-release })
+	s.runAction(t.Context(), "auto_extract", cancel, func() { <-release })
 
 	ctx, stop := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer stop()

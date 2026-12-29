@@ -6,7 +6,7 @@
 // the owner how to subscribe, pay or add a seat. For each of these codes the app has
 // a sentence of its own, which has the fact and no way to buy.
 import { ApiError } from "@neokapi/bowrain-client";
-import { t } from "@neokapi/i18n-react/runtime";
+import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { entryOf } from "./labels";
 import type { ReadOnly } from "./readOnly";
@@ -14,11 +14,23 @@ import type { ReadOnly } from "./readOnly";
 const noMoreEditors = () =>
   t("No more people can change the voice and the terms in this workspace.");
 
+/** A day as the reader's language writes it, "28 February". */
+function dayOf(iso: string): string | undefined {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return undefined;
+  return at.toLocaleDateString(activeLocale(), { day: "numeric", month: "long" });
+}
+
 /** The codes of purchaseCodes.json, which a test of the server's `apierror` keeps complete. */
-const OWN: Record<string, () => string> = {
+const OWN: Record<string, (body: { resets_at?: unknown }) => string> = {
   workspace_read_only: () =>
     t("This workspace is read-only. You can read everything, but you can't change it."),
-  credits_exhausted: () => t("This workspace has no AI credits left."),
+  credits_exhausted: ({ resets_at }) => {
+    const day = typeof resets_at === "string" ? dayOf(resets_at) : undefined;
+    return day
+      ? t("This workspace has no AI credits left. The next ones come on {day}.", { day })
+      : t("This workspace has no AI credits left.");
+  },
   upgrade_required: () => t("This workspace does not include this feature."),
   editor_seats_reached: noMoreEditors,
   editor_seats_planned: noMoreEditors,
@@ -26,13 +38,14 @@ const OWN: Record<string, () => string> = {
 
 /** The app's own sentence for an error, where the server's one leads to a purchase. */
 export function ownErrorText(error: unknown): string | undefined {
-  const { code, error: named } = ((error instanceof ApiError ? error.body : error) ?? {}) as {
+  const body = ((error instanceof ApiError ? error.body : error) ?? {}) as {
     code?: unknown;
     error?: unknown;
+    resets_at?: unknown;
   };
-  for (const value of [code, named]) {
+  for (const value of [body.code, body.error]) {
     const own = typeof value === "string" ? entryOf(OWN, value) : undefined;
-    if (own) return own();
+    if (own) return own(body);
   }
   return undefined;
 }

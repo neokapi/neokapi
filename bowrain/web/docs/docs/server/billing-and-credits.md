@@ -93,7 +93,8 @@ of the content.
 ## What you pay on Team {#per-seat-pricing-on-team}
 
 You pay $20 per seat per month, and for at least one seat. Only editors take a seat, and the
-owner is the first. Each seat adds 3M AI credits each month, shared by the workspace.
+owner is the first. Each monthly payment adds 3M AI credits per seat, shared by the workspace.
+They last until the next payment.
 
 To add an editor, first add a seat:
 
@@ -107,8 +108,8 @@ You pay for the new seat for the rest of the month you have paid for, and its cr
 added at once for the same time. For example, with 15 of 30 days left, a seat costs $10 plus
 VAT and adds 1.5M credits.
 
-When you reduce the seats, the lower price starts at the end of the month you have paid
-for. Each editor takes a seat, so you cannot go below the number of editors. To reduce the
+When you reduce the seats, the lower price and the lower number of credits start at the end of
+the month you have paid for. Each editor takes a seat, so you cannot go below the number of editors. To reduce the
 seats further, first change the role of an editor in **People**. The planned number of
 seats also counts for new editors. To add another one before the change starts, select
 **Undo change**.
@@ -140,9 +141,12 @@ Editing, reviewing, checks, and reading content memory or terms use no credits.
 
 | Order | Credits | When they end |
 | --- | --- | --- |
-| 1 | The monthly allowance of a paid plan, and the credits of seats you add during the month | On the 1st of each month at 00:00 UTC, when the new allowance starts. Unused credits expire |
+| 1 | The monthly credits of your plan, and the credits of seats you add during the month | On Team with the next payment, which adds new ones. On Enterprise on the 1st of each month at 00:00 UTC. Unused credits expire |
 | 2 | The 200K trial credits of your account, in the first workspace that you create | They do not expire, and they do not renew |
 | 3 | Credit packs: 500K credits for $5 plus VAT, a one-time purchase | They do not expire |
+
+**Billing** shows the day of the next credits. After you cancel the plan, it shows the last
+day on which you can use the ones you have.
 
 To buy a pack, the owner selects **Buy credits**. Bowrain never buys one by itself.
 
@@ -188,16 +192,16 @@ by itself when you add credits. The rule starts it the next time, for the files 
 | Your plan | How AI work starts again |
 | --- | --- |
 | The trial | Buy a pack, subscribe to Team, or add your own AI key |
-| Team | Wait for the 1st of the month, buy a pack, add a seat, or add your own AI key |
+| Team | Wait for the next payment, buy a pack, add a seat, or add your own AI key |
 | Enterprise | Wait for the 1st of the month, ask us for more credits, or add your own AI key |
 
-The owner of a paid workspace also gets an email when 80% of the monthly allowance is used.
+The owner of a paid workspace also gets an email when 80% of the monthly credits are used.
 
 ## The trial {#trials}
 
 Your first workspace starts with 14 days of Team and 200K AI credits, without a card. It has
 the markets, the brands and the connectors of Team, and as many editors as you like. The
-monthly credits of Team start with a subscription. You can subscribe before or after the
+monthly credits of Team start with the first payment. You can subscribe before or after the
 trial ends, and you are not charged when it ends.
 
 Each account has one trial, and gets the 200K credits once. If you only accept an
@@ -290,7 +294,7 @@ amount. Select **Pay** to try the card again, or **Use another card**, which pay
 at once.
 
 While Stripe repeats the payment, the workspace stays on Team, and you can use the credits
-you still have. The allowance of a new month is added after the payment. If the last try
+you still have. New credits come with the payment. If the last try
 fails, the workspace is [read-only](#read-only) until you pay the open invoice.
 
 ## Related {#related}
