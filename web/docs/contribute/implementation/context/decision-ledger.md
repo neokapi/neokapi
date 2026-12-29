@@ -580,6 +580,22 @@ treats a basis-stale block in the same way as a block with no translation:
 - `kapi up --plan` prices it with the same recycle-versus-AI split.
 - The pass produces a translation of the current source.
 
+A file can have its translations beside the source, as an Xcode string catalog
+or an XLIFF file does. Each block then has its translation when a run reads it,
+and a drafting step leaves a block that has one. So the run first takes out each
+translation that is stale or rejected (`tool.ReviewFeedbackGrant.Owed`,
+`App.owedHook`), and its steps work on the block as on one with no translation.
+Where no step makes another, the run puts the translation back: the file is
+unchanged and the block stays stale. Two kinds of translation stay in the block:
+a stale one that somebody edited, and one that is left for a person after
+`tool.MaxRejections` rejections. A flow with no step that writes a translation
+takes out none.
+
+A draft made in place of such a translation is stored with a stamp of it
+(`TargetOverlay.InPlaceOf`). A stored translation with the same wording and no
+such stamp is a copy from the file, and no producer made it for the current
+source. Neither a run nor the plan reuses it.
+
 The server computes this from its ledger by revision. One grouped query
 grades every recorded basis against the revision of the current source. A
 stale block is withheld from the produced count until a pass drafts it. So a

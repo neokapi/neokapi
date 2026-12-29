@@ -186,10 +186,12 @@ func (a *App) holdSource(ctx context.Context, spec *flow.StepsSpec, proj *projec
 	}, nil
 }
 
-// readHook is FlowReadHook with the hook holdSource put on the App. A block kept as written is marked
-// first: it takes no translation, so nothing has to judge it.
+// readHook is FlowReadHook with the hook holdSource put on the App. A block
+// kept as written is marked first: it takes no translation, so nothing has to
+// judge it. The last hook takes away the translations that need a new one
+// (owedHook).
 func (a *App) readHook(root string) func(string, *model.Block) {
-	return thenBlockHook(a.keepAsWrittenIn(root), a.sourceHold)
+	return thenBlockHook(thenBlockHook(a.keepAsWrittenIn(root), a.sourceHold), a.owedHook(root))
 }
 
 // holdsSource reports whether a flow has a stage that holds texts back.
