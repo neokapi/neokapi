@@ -265,6 +265,7 @@ func (r checkReport) formatSummary(w io.Writer) error {
 	r.writeVerdict(w)
 	if r.Execution != nil {
 		writeCoverage(w, r.Execution.Analyzers)
+		writePartOfSpeech(w, r.Execution.PartOfSpeech)
 	}
 	if r.Scope != nil {
 		writeScopeSummary(w, r.Scope, r.limit)

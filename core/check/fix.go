@@ -46,7 +46,7 @@ func Fix(f Finding, runs []model.Run, at change.Ref, rev string, source model.Lo
 	if f.Metadata != nil {
 		replacement = f.Metadata["replacement"]
 	}
-	if replacement == "" || rev == "" || f.Metadata[MetaSpelled] != "" {
+	if replacement == "" || rev == "" || f.Metadata[MetaSpelled] != "" || f.Metadata[MetaPartOfSpeechUnchecked] != "" {
 		return nil
 	}
 	lang := source

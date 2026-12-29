@@ -425,6 +425,14 @@ type TermRule struct {
 	// their own casing. Unset, MatchesCase decides from the rule itself.
 	CaseSensitive *bool `json:"case_sensitive,omitempty" yaml:"case_sensitive,omitempty"`
 
+	// PartOfSpeech is the part of speech of the term: "verb" for a rule on
+	// "leverage" that leaves the noun alone. It is information until the grammar
+	// check is on. From then on the rule only reports, and where the parser of the
+	// grammar check runs, a use with another part of speech is left out
+	// (check.ComparedPartOfSpeech). It is about the term that the rule rejects, so
+	// a check of a translation does not use it.
+	PartOfSpeech string `json:"part_of_speech,omitempty" yaml:"part_of_speech,omitempty"`
+
 	// Scope limits where the rule applies, with the same values a Pattern uses.
 	// Empty means everywhere, which is what every existing rule does.
 	//

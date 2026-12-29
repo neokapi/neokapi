@@ -1,6 +1,7 @@
 package terms
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"regexp"
@@ -43,6 +44,9 @@ type Decision struct {
 	// Exact marks the term's list of forms complete (Term.Exact). A decision
 	// without it leaves the mark of a term that is there.
 	Exact bool
+	// PartOfSpeech is the part of speech of the term (Term.PartOfSpeech). A
+	// decision without one leaves that of a term that is there.
+	PartOfSpeech string
 }
 
 // UpsertDecision lands a term decision in the concept set.
@@ -118,11 +122,12 @@ func UpsertDecision(concepts []termtypes.Concept, d Decision) (out []termtypes.C
 		t := &c.Terms[ti]
 		forms := NormalizeForms(d.Text, d.Forms)
 		formsChanged := len(forms) > 0 && !slices.Equal(t.Forms, forms)
-		if t.Status != d.Status || t.Text != d.Text || (noteWant != "" && t.Note != noteWant) || t.CompetitorTerm != d.Competitor || formsChanged || d.Exact && !t.Exact {
+		if t.Status != d.Status || t.Text != d.Text || (noteWant != "" && t.Note != noteWant) || t.CompetitorTerm != d.Competitor || formsChanged || d.Exact && !t.Exact || d.PartOfSpeech != "" && d.PartOfSpeech != t.PartOfSpeech {
 			t.Status = d.Status
 			t.Text = d.Text
 			t.CompetitorTerm = d.Competitor
 			t.Exact = t.Exact || d.Exact
+			t.PartOfSpeech = cmp.Or(d.PartOfSpeech, t.PartOfSpeech)
 			if formsChanged {
 				t.Forms = forms
 			}
@@ -140,6 +145,7 @@ func UpsertDecision(concepts []termtypes.Concept, d Decision) (out []termtypes.C
 			CompetitorTerm: d.Competitor,
 			Forms:          NormalizeForms(d.Text, d.Forms),
 			Exact:          d.Exact,
+			PartOfSpeech:   d.PartOfSpeech,
 		})
 		changed = true
 	}

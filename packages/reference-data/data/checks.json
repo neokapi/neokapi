@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T17:45:04Z",
+  "generatedAt": "2026-12-29T18:33:24Z",
   "kind": "check",
   "entries": [
     {
@@ -285,7 +285,7 @@
         }
       ],
       "doc": {
-        "overview": "The **grammar rule** finds what the [Plain Wording](/reference/checks/plain-wording)\ncheck looks for, with a parser that marks the subject of each verb. It also finds a\nthing that is not on the list of that check, and a subject that is far from its verb.\nFrom the base form of each word, it finds the forms of a word to avoid that its rule\ndoes not list.\n\nThe rule is off until you turn it on with `--grammar` or with\n`defaults.wording.grammar`. It needs the `kapi-check` plugin and one model. See\n[The grammar rule](/framework/checks/grammar-rule).\n",
+        "overview": "The **grammar rule** finds what the [Plain Wording](/reference/checks/plain-wording)\ncheck looks for, with a parser that marks the subject of each verb. It also finds a\nthing that is not on the list of that check, and a subject that is far from its verb.\nFrom the base form of each word, it finds the forms of a word to avoid that its rule\ndoes not list. A word rule with a `part_of_speech` then reports only the uses of the word\nwith that part of speech, and it never fails.\n\nThe rule is off until you turn it on with `--grammar` or with\n`defaults.wording.grammar`. It needs the `kapi-check` plugin and one model. See\n[The grammar rule](/framework/checks/grammar-rule).\n",
         "parameters": {
           "--grammar": {
             "description": "Run the rule in this check. The check stops when the plugin or the model is missing."

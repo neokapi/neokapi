@@ -109,6 +109,9 @@ func (x *UnlistedForms) Findings(t *check.GrammarText, runs []model.Run, words [
 		if w.use || w.listed[form] || seen[at] || x.used(found, f) || check.InURL(t.Text, f.Start, f.End) {
 			continue
 		}
+		if pos := check.ComparedPartOfSpeech(w.rule.PartOfSpeech); pos != "" && !f.HasPartOfSpeech(pos) {
+			continue
+		}
 		anchor := t.Range(f.Start, f.End)
 		if start, _ := anchor.ByteSpan(runs); !scoped.Applies(w.rule.Scope, start) {
 			continue

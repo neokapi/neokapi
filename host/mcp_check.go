@@ -202,7 +202,7 @@ func (a *App) resolveTextCheckContext(ctx context.Context, projectPath, contextP
 	// sits at the destination's own point.
 	*opts = opts.govern(g)
 	opts.comments = nil
-	opts.grammar, err = newGrammarCheck(ctx, false, opts.wording, recipe)
+	opts.grammar, err = newGrammarCheck(ctx, false, opts.wording, recipe, opts.source(a))
 	return err
 }
 
@@ -268,7 +268,7 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 		return nil, check.Report{}, err
 	}
 	opts = opts.govern(g)
-	if opts.grammar, err = newGrammarCheck(ctx, false, opts.wording, recipe); err != nil {
+	if opts.grammar, err = newGrammarCheck(ctx, false, opts.wording, recipe, opts.source(a)); err != nil {
 		return nil, check.Report{}, err
 	}
 	defer opts.grammar.close()

@@ -20,7 +20,8 @@ not on the list, and a subject that is far from its verb.
 | `The reviewer decides.` | | |
 
 The parser also gives the base form of each word, so kapi finds
-[other forms of the words you avoid](#unlisted-forms).
+[other forms of the words you avoid](#unlisted-forms), and it can report
+[a word only where it is a verb](#part-of-speech), for example.
 
 The rule is off until you turn it on. It only reports, so it never fails a check, also
 when your project sets `fails: true` for Plain Wording.
@@ -72,6 +73,45 @@ kapi leaves these out:
 - a word that the parser marks as a name;
 - a form that begins another way than the word, such as *bought* for *buy*. Add it to the
   forms of the word.
+
+## A word to avoid as one part of speech {#part-of-speech}
+
+Some words are fine in one use and not in another one. You may want to avoid the verb in
+`We leverage the cache`, and keep the noun in `This gives us leverage`. Add
+`part_of_speech` to the word rule:
+
+```yaml
+terms:
+  - term: leverage
+    replacement: use
+    part_of_speech: verb
+```
+
+A concept in the terms store has the same field on its term. The values that kapi
+compares are `noun`, `verb`, `adjective` and `adverb`. A name counts as a noun. Any other
+value, such as `properNoun` from a TBX file, stays information about the term.
+
+The field has an effect only in English content with the grammar rule on:
+
+| | Grammar rule off | Grammar rule on | On, and the parser cannot run |
+| --- | --- | --- | --- |
+| `We leverage the cache.` | fails | reports | reports, "if it is a verb here" |
+| `This gives us leverage.` | fails | | reports, "if it is a verb here" |
+
+A rule with a part of speech never fails a check when the grammar rule is on, because the
+result would depend on whether the parser is on the computer. The report has a line for
+it:
+
+```text
+  1 word rule has a part of speech, so it reports and never fails.
+```
+
+With `--json`, the numbers are in `execution.part_of_speech`: `report_only` is the number of
+these rules, and `checked` is `false` when the parser did not run.
+
+A word in inline code has no part of speech, so kapi reports it with "if it is a verb
+here". `kapi fix` writes the replacement for a finding that fails, so it leaves these
+uses for you.
 
 ## When the rule cannot run {#when-the-rule-cannot-run}
 

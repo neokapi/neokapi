@@ -6,9 +6,11 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
@@ -93,6 +95,40 @@ func TestVoiceVocabCheckForbiddenTerms(t *testing.T) {
 	assert.Equal(t, 0, findings[0].Position.Start.Run)
 	assert.Equal(t, 10, findings[0].Position.Start.Offset)
 	assert.Equal(t, 15, findings[0].Position.End.Offset)
+}
+
+// A rule with a part of speech fails like any other one, until the grammar check is
+// on. Then it reports, whether the terms store has it or a voice file.
+func TestVoiceVocabCheckByPartOfSpeech(t *testing.T) {
+	t.Parallel()
+	store := terms.NewInMemoryStore()
+	for word, pos := range map[string]string{"leverage": "verb", "synergy": "properNoun"} {
+		require.NoError(t, store.AddConcept(t.Context(), termtypes.Concept{ID: word, Terms: []termtypes.Term{
+			{Text: word, Locale: "en", Status: model.TermForbidden, PartOfSpeech: pos},
+		}}))
+	}
+	profile := (&coreprofile.VoiceProfile{ID: "p"}).Carry("p", []coreprofile.TermRule{{Term: "simple", PartOfSpeech: "adjective", Replacement: "short"}})
+	for on, want := range map[bool]map[string]string{
+		false: {"leverage": "fails", "synergy": "fails", "simple": "fails"},
+		true:  {"leverage": "reports as a verb", "synergy": "fails", "simple": "reports as a adjective"},
+	} {
+		block := model.NewBlock("b", "We leverage a simple synergy.")
+		vocab := tools.NewVoiceVocabCheckTool(profile, store).InSourceLocale("en").ByPartOfSpeech(on)
+		require.NoError(t, vocab.Annotate(tool.NewBlockView(block)))
+		ann, ok := model.AnnoAs[*coreprofile.VoiceAnnotation](block, model.AnnoVoice)
+		require.True(t, ok)
+		got := map[string]string{}
+		for _, f := range ann.Findings {
+			switch {
+			case f.Fails:
+				got[f.OriginalText] = "fails"
+				assert.NotContains(t, f.Metadata, check.MetaPartOfSpeech)
+			default:
+				got[f.OriginalText] = "reports as a " + f.Metadata[check.MetaPartOfSpeech]
+			}
+		}
+		assert.Equal(t, want, got)
+	}
 }
 
 func TestVoiceVocabCheckCompetitorTerms(t *testing.T) {

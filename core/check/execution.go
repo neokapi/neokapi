@@ -66,6 +66,19 @@ type Execution struct {
 	// TermMatching records, per target language, how the terminology checks
 	// matched terms. Omitted when no terminology check ran.
 	TermMatching []TermMatching `json:"term_matching,omitempty"`
+	// PartOfSpeech is about the word rules with a part of speech, where the
+	// grammar check is on. Omitted when there are none.
+	PartOfSpeech *PartOfSpeechRules `json:"part_of_speech,omitempty"`
+}
+
+// PartOfSpeechRules are the word rules that only report because they have a part of
+// speech (ComparedPartOfSpeech). They fail a check where the grammar check is off.
+type PartOfSpeechRules struct {
+	// ReportOnly is the number of these rules at the points that were checked.
+	ReportOnly int `json:"report_only"`
+	// Checked is false when the grammar check did not run. Each use of the words
+	// is reported then, whatever its part of speech.
+	Checked bool `json:"checked"`
 }
 
 // How the terminology checks found a source term and recognised a rendering.
