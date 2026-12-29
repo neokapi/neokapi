@@ -2,6 +2,7 @@ package packs
 
 import (
 	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/profile"
@@ -48,6 +49,31 @@ func TestEveryPackCarriesItsTerms(t *testing.T) {
 			assert.True(t, r.Term != "" || r.Replacement != "", "pack %q has an empty rule", name)
 		}
 		assert.Empty(t, p.VoiceOnly().CarriedTerms().Rules, "the voice alone carries no terms")
+	}
+}
+
+// The part of speech of a word rule is no input of a translation, so a pack with one
+// leaves the drafts made under the pack without it as they are.
+func TestPartOfSpeechLeavesTheStampAsItIs(t *testing.T) {
+	for name, words := range map[string][]string{"professional-b2b": {"leverage"}, "friendly-dtc": {"implement", "purchase"}} {
+		p, err := Load(name)
+		require.NoError(t, err)
+		rules := p.CarriedTerms().Rules
+		var verbs []string
+		without := slices.Clone(rules)
+		for i, r := range rules {
+			if r.PartOfSpeech != "" {
+				assert.Equal(t, "verb", r.PartOfSpeech)
+				assert.True(t, r.Advisory)
+				verbs = append(verbs, r.Term)
+			}
+			without[i].PartOfSpeech = ""
+		}
+		assert.ElementsMatch(t, words, verbs)
+		stamp := func(rules []profile.TermRule) profile.Stamp {
+			return profile.StampOf(profile.Governance{Profile: p.VoiceOnly().Carry(From(name), rules), TermRules: rules}, "nb")
+		}
+		assert.Equal(t, stamp(without), stamp(rules))
 	}
 }
 

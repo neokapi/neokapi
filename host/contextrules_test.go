@@ -27,7 +27,7 @@ func TestSayThisNotThatStatesEachRuleOnce(t *testing.T) {
 	})
 	binding := []coreprofile.TermRule{{Term: "seat", Replacement: "person"}}
 
-	rules, total := sayThisNotThat(hits, binding, voice, 0)
+	rules, total := sayThisNotThat(hits, binding, voice, nil, 0)
 	require.Equal(t, 3, total)
 	assert.Equal(t, ContextRule{Say: "Fernwell Ledger", Not: []string{"the Ledger", "Fernwell"}, Note: "The product.", Locale: "en", From: []string{"terms", "pack fernwell"}}, rules[0])
 	assert.Equal(t, ContextRule{Say: "person", Not: []string{"seat"}, Note: "who uses the studio", From: []string{"workspace", "pack fernwell"}}, rules[1])
@@ -36,7 +36,7 @@ func TestSayThisNotThatStatesEachRuleOnce(t *testing.T) {
 	assert.Equal(t, `- Fernwell Ledger, not "the Ledger" or "Fernwell": The product.`, ruleLine(rules[0], false))
 	assert.Equal(t, `- Avoid "synergy"`, ruleLine(rules[2], false))
 
-	capped, total := sayThisNotThat(hits, binding, voice, 2)
+	capped, total := sayThisNotThat(hits, binding, voice, nil, 2)
 	assert.Len(t, capped, 2)
 	assert.Equal(t, 3, total)
 }
@@ -50,7 +50,7 @@ func TestSayThisNotThatKeepsAdvisoryRulesApart(t *testing.T) {
 		{ConceptID: "leverage", Term: "leverage", Locale: "en", Status: "forbidden", Discouraged: true, Replacement: "use", Advisory: true},
 		{ConceptID: "employ", Term: "employ", Locale: "en", Status: "forbidden", Discouraged: true, Replacement: "use"},
 	}
-	rules, total := sayThisNotThat(hits, nil, nil, 0)
+	rules, total := sayThisNotThat(hits, nil, nil, nil, 0)
 	require.Equal(t, 2, total)
 	assert.Equal(t, ContextRule{Say: "use", Not: []string{"utilize", "employ"}, Locale: "en", From: []string{"terms"}}, rules[0])
 	assert.Equal(t, ContextRule{Say: "use", Not: []string{"leverage"}, Locale: "en", From: []string{"terms"}, Advisory: true}, rules[1])
@@ -65,7 +65,7 @@ func TestSayThisNotThatMergesABareWordingIntoAnAdvisoryLine(t *testing.T) {
 
 	// The bare wording after the advisory rule.
 	voice := (&coreprofile.VoiceProfile{}).Carry("voice house", []coreprofile.TermRule{{Replacement: "shopping cart"}})
-	rules, total := sayThisNotThat([]ContextTermHit{advisory}, nil, voice, 0)
+	rules, total := sayThisNotThat([]ContextTermHit{advisory}, nil, voice, nil, 0)
 	require.Equal(t, 1, total)
 	assert.Equal(t, want, rules[0])
 
@@ -73,7 +73,7 @@ func TestSayThisNotThatMergesABareWordingIntoAnAdvisoryLine(t *testing.T) {
 	// the advisory rule from the voice file.
 	binding := []coreprofile.TermRule{{Replacement: "shopping cart"}}
 	voice = (&coreprofile.VoiceProfile{}).Carry("voice house", []coreprofile.TermRule{{Term: "cart", Replacement: "shopping cart", Advisory: true}})
-	rules, total = sayThisNotThat(nil, binding, voice, 0)
+	rules, total = sayThisNotThat(nil, binding, voice, nil, 0)
 	require.Equal(t, 1, total)
 	assert.Equal(t, ContextRule{Say: "shopping cart", Not: []string{"cart"}, From: []string{"workspace", "voice house"}, Advisory: true}, rules[0])
 
@@ -82,7 +82,7 @@ func TestSayThisNotThatMergesABareWordingIntoAnAdvisoryLine(t *testing.T) {
 		{Term: "cart", Replacement: "shopping cart", Advisory: true},
 		{Term: "basket", Replacement: "shopping cart"},
 	})
-	rules, total = sayThisNotThat(nil, binding, voice, 0)
+	rules, total = sayThisNotThat(nil, binding, voice, nil, 0)
 	require.Equal(t, 2, total)
 	assert.Equal(t, []string{"basket"}, rules[1].Not)
 	assert.False(t, rules[1].Advisory)
@@ -110,7 +110,7 @@ func TestContextAnswerTextIsTaskShaped(t *testing.T) {
 		},
 		Notes: []string{"project scope: concept relations, revisions and market scoping live in a connected workspace"},
 	}
-	res.Rules, res.RulesTotal = sayThisNotThat(nil, nil, voice, 0)
+	res.Rules, res.RulesTotal = sayThisNotThat(nil, nil, voice, nil, 0)
 
 	var buf bytes.Buffer
 	require.NoError(t, res.FormatText(&buf))

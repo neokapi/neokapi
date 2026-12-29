@@ -84,6 +84,16 @@ unlisted form is compared with the same tags.
 each use: the findings on the source in Review, and the check of a block before its
 translation. Neither of them fails because of such a rule.
 
+`WordRuleFails` in the same file returns whether a use of a word to avoid fails, from the
+advisory mark, the part of speech and the state of the grammar rule. The word search, the
+count of rules and the list of `kapi rules` use it, and so does `GuidedPartOfSpeech`, which returns the
+part of speech for the guidance. `rulesview.SayThisNotThat` puts it into `not_as` of a
+line, and leaves it out when two rules about the word differ. For the guidance, the grammar
+rule counts as on when the source at the point is English, and the project has no English
+target language and no connection to a server (`grammarCheckOn` in `host/contextpoint.go`):
+translations and the text on a server are checked without the rule. A caller without the
+rule gives none, and its lines have the part of speech of advisory rules only.
+
 `execution.part_of_speech` in the report has the number of rules (`report_only`), counted
 once for a run, and `checked`, which is false when a finding stayed without a parse because
 the plugin did not run.
@@ -162,7 +172,10 @@ the build tag `onnx`, the ONNX Runtime library and the model.
 
 `TestGrammarCheckWithItsModel` in `kapi/e2e` uses the real kapi binary, plugin and model. It
 installs the packaged plugin, downloads the model with `kapi models pull`, and compares the
-findings of two short texts and their positions. The workflow `grammar-model.yml` runs it on
+findings of two short texts and their positions. It also compares the part of speech of a
+word in the sentences of `grammar_sentences_test.go`, where most words are in two uses, such
+as a noun and a verb. The test has the list of the errors that we accept, and fails when a
+new model or a changed rule gives another list. The workflow `grammar-model.yml` runs it on
 Linux and Windows when a pull request changes the plugin, the rule or the model download. To
 run it on your machine, package the plugin with `scripts/package-check-plugin.sh` and give
 the archive to `scripts/test-grammar-model.sh`. The test fails when the archive or the model

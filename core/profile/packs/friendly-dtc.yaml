@@ -29,9 +29,11 @@ terms:
     advisory: true
   - term: implement
     replacement: set up
+    part_of_speech: verb
     advisory: true
   - term: purchase
     replacement: buy
+    part_of_speech: verb
     advisory: true
   - term: commence
     replacement: start

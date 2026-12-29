@@ -176,3 +176,60 @@ func TestPartOfSpeechAtTheGates(t *testing.T) {
 		assert.Equal(t, passes, !reviewed[0].Fails)
 	}
 }
+
+// The guidance has the part of speech of a word only where no other use of the word
+// fails a check: for an advisory rule, and with the grammar check on.
+func TestTheGuidanceOfAPartOfSpeechFollowsTheCheck(t *testing.T) {
+	useFakeGrammar(t)
+	registerVenue(t)
+	const asVerb, eachUse = `- use, not "leverage" as a verb`, `- use, not "leverage"`
+	for _, tc := range []struct {
+		name, settings string
+		advisory       bool
+		line           string
+		fails          bool
+	}{
+		{name: "a rule that fails", line: eachUse, fails: true},
+		{name: "a rule that fails, with the grammar check", settings: grammarOn, line: asVerb},
+		{name: "an advisory rule", advisory: true, line: asVerb},
+		{name: "an advisory rule, with the grammar check", advisory: true, settings: grammarOn, line: asVerb},
+		{name: "a project that translates to English", settings: grammarOn + "  target_languages: [en-GB]\n", line: eachUse},
+		{name: "a project on a server", settings: grammarOn + "server:\n  url: https://example.com/acme/words\n", line: eachUse},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := wordingProject(t, "en", tc.settings, "This gives us leverage.\n")
+			concepts := leverageConcepts("en")
+			concepts[0].Advisory = tc.advisory
+			writeConceptsBundle(t, filepath.Join(root, ".kapi", "terms.json"), concepts)
+			readProjectContext(t, root)
+
+			report, err := checkGrammarProject(t, root, false)
+			require.NoError(t, err)
+			failed := report.Verdict == check.VerdictFailed
+			assert.Equal(t, tc.fails, failed, "%+v", report.Findings)
+
+			app := &App{}
+			t.Cleanup(app.Shutdown)
+			answer := answerAt(t, app, root, "docs/guide.md")
+			require.Len(t, answer.Rules, 1)
+			line := ruleLine(answer.Rules[0], false)
+			assert.Equal(t, tc.line, line)
+			assert.False(t, failed && line == asVerb, "a use that fails is in no guidance")
+
+			_, err = app.WriteRulesFiles(t.Context(), recipeOf(root))
+			require.NoError(t, err)
+			assert.Contains(t, rulesFilesIn(t, root)[rulesPath("")], tc.line+"\n")
+
+			listing, err := app.ListRules(t.Context(), RulesRequest{Project: recipeOf(root)})
+			require.NoError(t, err)
+			for _, group := range listing.Groups {
+				for _, rule := range group.Rules {
+					if strings.Contains(rule.Sentence, "leverage") {
+						assert.Equal(t, line == asVerb, strings.Contains(rule.Sentence, "as a verb"), rule.Sentence)
+						assert.Equal(t, line == eachUse, rule.Fails)
+					}
+				}
+			}
+		})
+	}
+}

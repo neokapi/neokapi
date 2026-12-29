@@ -280,6 +280,8 @@ type ContextTermHit struct {
 	// Advisory marks a discouraged term whose concept is advisory: a check
 	// reports a use of it and fails nothing.
 	Advisory bool `json:"advisory,omitempty"`
+	// PartOfSpeech is the part of speech of the term, when it has one.
+	PartOfSpeech string `json:"part_of_speech,omitempty"`
 	// ValidFrom/ValidTo carry the term's own time scoping when it has any.
 	// A rule that starts or stops on a date lets a context survive a rename
 	// without being rewritten. A caller sees that the answer has an expiry,

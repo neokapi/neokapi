@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/agentrules"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -768,7 +769,7 @@ func neutraliseAnswer(in rulesPointAnswer) rulesPointAnswer {
 	for _, r := range in.rules {
 		r.Say = neutraliseLine(r.Say)
 		r.Also = neutraliseAll(r.Also)
-		r.Not = neutraliseAll(r.Not)
+		r.Not, r.NotAs = neutraliseAll(r.Not), neutraliseKeys(r.NotAs)
 		r.Note = neutraliseLine(r.Note)
 		out.rules = append(out.rules, r)
 	}
@@ -800,6 +801,18 @@ func neutraliseAll(in []string) []string {
 	out := make([]string, len(in))
 	for i, s := range in {
 		out[i] = neutraliseLine(s)
+	}
+	return out
+}
+
+// neutraliseKeys neutralises the wordings that a map is keyed by.
+func neutraliseKeys(in map[string]string) map[string]string {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for word, value := range in {
+		out[neutraliseLine(word)] = value
 	}
 	return out
 }
@@ -988,12 +1001,13 @@ func wordingKey(say, locale string) [2]string {
 	return [2]string{fold(say), locale}
 }
 
-// ruleKey identifies a rule by its wordings. The wordings it avoids are
-// quoted, so a wording holding a comma stays one wording.
+// ruleKey identifies a rule by its wordings, with the part of speech of those it
+// avoids. The wordings it avoids are quoted, so a wording holding a comma stays one
+// wording.
 func ruleKey(r ContextRule) [3]string {
 	not := make([]string, len(r.Not))
 	for i, n := range r.Not {
-		not[i] = strconv.Quote(fold(n))
+		not[i] = check.WithPartOfSpeech(strconv.Quote(fold(n)), r.NotAs[n])
 	}
 	sort.Strings(not)
 	return [3]string{fold(r.Say), strings.Join(not, ","), r.Locale}
@@ -1235,7 +1249,7 @@ func folderSummary(f rulesFolder) string {
 		}
 		for _, r := range s.Rules {
 			if r.Say != "" && len(r.Not) > 0 {
-				parts = append(parts, fmt.Sprintf("write %q, not %s", r.Say, quotedAlternatives(r.Not)))
+				parts = append(parts, fmt.Sprintf("write %q, not %s", r.Say, r.avoided()))
 			}
 		}
 		for _, e := range s.Keep {

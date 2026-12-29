@@ -393,7 +393,7 @@ func reportByPartOfSpeech(sets []coreprofile.TermRuleSet) []coreprofile.TermRule
 	for i := range sets {
 		sets[i].Rules = slices.Clone(sets[i].Rules)
 		for j, r := range sets[i].Rules {
-			sets[i].Rules[j].Advisory = r.Advisory || check.ComparedPartOfSpeech(r.PartOfSpeech) != ""
+			sets[i].Rules[j].Advisory = !check.WordRuleFails(r.Advisory, r.PartOfSpeech, true)
 		}
 	}
 	return sets

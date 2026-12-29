@@ -8,6 +8,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -27,6 +28,8 @@ type TermHit struct {
 	Discouraged bool
 	Replacement string
 	Advisory    bool
+	// PartOfSpeech is the part of speech of the term, when it has one.
+	PartOfSpeech string
 	// Validity is the term's own time scoping, when it has any.
 	Validity *graph.Validity
 }
@@ -61,6 +64,8 @@ func TermsInForce(concepts []termtypes.Concept, locale model.LocaleID, at time.T
 				Domain:      c.Domain,
 				Discouraged: t.Status.Discouraged(),
 				Validity:    t.Validity,
+
+				PartOfSpeech: t.PartOfSpeech,
 			}
 			if hit.Discouraged {
 				hit.Replacement = terms.Replacement(c, t)
@@ -107,6 +112,9 @@ type WordRule struct {
 	Also []string
 	// Not are the wordings to avoid.
 	Not []string
+	// NotAs has the part of speech of a wording to avoid, where the rule is about
+	// that use only and no other use fails a check (check.GuidedPartOfSpeech).
+	NotAs map[string]string
 	// Note says what the rule is about.
 	Note string
 	// Locale is the language the rule is stated in, empty for a rule held
@@ -130,6 +138,33 @@ type ruleList struct {
 	rules   []WordRule
 	bySay   map[sayKey]int
 	avoided map[string]bool
+	// as has the part of speech that every rule about a wording has, and is empty
+	// for a wording that one of them is about in each use.
+	as map[string]string
+}
+
+// avoid records the part of speech, or none, of a wording that a rule is about.
+func (l *ruleList) avoid(word, partOfSpeech string) {
+	word = FoldWording(word)
+	if held, ok := l.as[word]; ok && held != partOfSpeech {
+		partOfSpeech = ""
+	}
+	l.as[word] = partOfSpeech
+}
+
+// withPartsOfSpeech returns the lines with the part of speech of their wordings.
+func (l *ruleList) withPartsOfSpeech() []WordRule {
+	for i := range l.rules {
+		for _, n := range l.rules[i].Not {
+			if pos := l.as[FoldWording(n)]; pos != "" {
+				if l.rules[i].NotAs == nil {
+					l.rules[i].NotAs = map[string]string{}
+				}
+				l.rules[i].NotAs[n] = pos
+			}
+		}
+	}
+	return l.rules
 }
 
 // add merges one rule into the list. A rule whose Say is already listed adds
@@ -215,9 +250,14 @@ func sayKeyOf(r WordRule) sayKey {
 // SayThisNotThat builds the one list for a point from the terms in force
 // there, the rules established across the workspace, and the terms the bound
 // voice's file carries, in that order, and caps it at limit. It returns the
-// total as well, so a capped list says what it is a part of.
-func SayThisNotThat(hits []TermHit, binding []coreprofile.TermRule, voice *coreprofile.VoiceProfile, limit int) ([]WordRule, int) {
-	l := &ruleList{bySay: map[sayKey]int{}, avoided: map[string]bool{}}
+// total as well, so a capped list says what it is a part of. grammar reports
+// whether the grammar check is on for text in a language, or outside a language for
+// "", which determines whether a line has a part of speech. nil is off.
+func SayThisNotThat(hits []TermHit, binding []coreprofile.TermRule, voice *coreprofile.VoiceProfile, grammar func(locale string) bool, limit int) ([]WordRule, int) {
+	l := &ruleList{bySay: map[sayKey]int{}, avoided: map[string]bool{}, as: map[string]string{}}
+	guided := func(advisory bool, partOfSpeech, locale string) string {
+		return check.GuidedPartOfSpeech(advisory, partOfSpeech, grammar != nil && grammar(locale))
+	}
 
 	// One line per concept and language: its preferred wording, the other
 	// admitted ones, and the discouraged ones.
@@ -239,6 +279,7 @@ func SayThisNotThat(hits []TermHit, binding []coreprofile.TermRule, voice *corep
 		switch {
 		case h.Discouraged:
 			r.Not = append(r.Not, h.Term)
+			l.avoid(h.Term, guided(h.Advisory, h.PartOfSpeech, h.Locale))
 			r.Advisory = h.Advisory
 			if !pinned[key] && h.Replacement != "" {
 				if r.Say != "" && FoldWording(r.Say) != FoldWording(h.Replacement) {
@@ -268,6 +309,7 @@ func SayThisNotThat(hits []TermHit, binding []coreprofile.TermRule, voice *corep
 	}
 
 	for _, rule := range binding {
+		l.avoid(rule.Term, guided(rule.Advisory, rule.PartOfSpeech, ""))
 		l.add(WordRule{Say: rule.Replacement, Not: wordOrNone(rule.Term), Note: rule.Note, Advisory: rule.Advisory && rule.Term != ""}, "workspace")
 	}
 
@@ -279,14 +321,30 @@ func SayThisNotThat(hits []TermHit, binding []coreprofile.TermRule, voice *corep
 			l.add(WordRule{Say: t.Term, Note: t.Note}, carried.From)
 			continue
 		}
+		l.avoid(t.Term, guided(t.Advisory, t.PartOfSpeech, ""))
 		l.add(WordRule{Say: t.Replacement, Not: wordOrNone(t.Term), Note: t.Note, Advisory: t.Advisory && t.Term != ""}, carried.From)
 	}
 
-	total := len(l.rules)
+	rules, total := l.withPartsOfSpeech(), len(l.rules)
 	if limit > 0 && total > limit {
-		return l.rules[:limit], total
+		return rules[:limit], total
 	}
-	return l.rules, total
+	return rules, total
+}
+
+// Avoided lists the wordings to avoid as a reader sees them, each written by show and
+// followed by its part of speech, if it has one: `"leverage" as a verb`. Those come
+// first, so that the part of speech reads as that of one wording only.
+func (r WordRule) Avoided(show func(string) string) []string {
+	var some, every []string
+	for _, n := range r.Not {
+		if pos := r.NotAs[n]; pos != "" {
+			some = append(some, check.WithPartOfSpeech(show(n), pos))
+		} else {
+			every = append(every, show(n))
+		}
+	}
+	return append(some, every...)
 }
 
 func wordOrNone(s string) []string {

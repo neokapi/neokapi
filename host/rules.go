@@ -13,9 +13,8 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
-	"github.com/neokapi/neokapi/terms/termtypes"
-
 	"github.com/neokapi/neokapi/core/axis"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -403,7 +402,7 @@ func (a *App) ListRules(ctx context.Context, req RulesRequest) (RulesListing, er
 }
 
 func (a *App) listRules(ctx context.Context, st *rulesState) (RulesListing, error) {
-	answer, voice, concepts, err := a.rulesAnswer(st)
+	answer, src, err := a.rulesAnswer(st)
 	if err != nil {
 		return RulesListing{}, err
 	}
@@ -420,7 +419,7 @@ func (a *App) listRules(ctx context.Context, st *rulesState) (RulesListing, erro
 			Sentence: contextRuleSentence(r),
 			From:     slices.Clone(r.From),
 			Applies:  "the whole project",
-			Fails:    answerRuleFails(r, concepts, voice),
+			Fails:    answerRuleFails(r, src),
 			words:    append(append([]string{r.Say}, r.Not...), r.Also...),
 		}
 		if op, ok := matchEstablished(r, established, matched); ok {
@@ -465,7 +464,7 @@ func (a *App) listRules(ctx context.Context, st *rulesState) (RulesListing, erro
 	}
 
 	// The voice: its measures and pattern rules.
-	lines = append(lines, voiceLines(voice)...)
+	lines = append(lines, voiceLines(src.Voice)...)
 
 	// The notes a person kept, where they hold.
 	noted := map[string]bool{}
@@ -572,23 +571,24 @@ func saidAgain(times int, last time.Time) string {
 }
 
 // rulesAnswer reads the answer `kapi context` gives at the project's own
-// point, and the voice profile in force there.
-func (a *App) rulesAnswer(st *rulesState) (*ContextAnswer, *coreprofile.VoiceProfile, []termtypes.Concept, error) {
+// point, and what it was resolved from.
+func (a *App) rulesAnswer(st *rulesState) (*ContextAnswer, ContextPointSources, error) {
 	req := ContextPointRequest{Path: filepath.Join(st.root, rulesRootSample), Limit: 1 << 16, rulesOnly: true}
 	src, release := a.ContextSourcesAt(st.cmd, req)
 	defer release()
 	res, err := ResolveContextAt(CmdContext(st.cmd), src, req)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, src, err
 	}
-	return res, src.Voice, src.Concepts, nil
+	return res, src, nil
 }
 
 // answerRuleFails reports whether a check fails on a word rule of the answer:
 // a rule that avoids a wording fails unless the concept or the voice file
-// holding it marks it advisory. A rule that only names the wording to use
-// avoids nothing, so nothing fails on it.
-func answerRuleFails(r ContextRule, concepts []termtypes.Concept, voice *coreprofile.VoiceProfile) bool {
+// holding it marks it advisory, or gives it a part of speech in a project with the
+// grammar check. A rule that only names the wording to use avoids nothing, so
+// nothing fails on it.
+func answerRuleFails(r ContextRule, src ContextPointSources) bool {
 	if len(r.Not) == 0 {
 		return false
 	}
@@ -596,17 +596,17 @@ func answerRuleFails(r ContextRule, concepts []termtypes.Concept, voice *corepro
 		return slices.ContainsFunc(r.Not, func(n string) bool { return fold(n) == fold(word) })
 	}
 	if slices.Contains(r.From, "terms") {
-		for _, c := range concepts {
+		for _, c := range src.Concepts {
 			for _, t := range c.Terms {
 				if avoided(t.Text) {
-					return !c.Advisory
+					return check.WordRuleFails(c.Advisory, t.PartOfSpeech, src.grammarCheckOn(string(t.Locale)))
 				}
 			}
 		}
 	}
-	for _, t := range voice.CarriedTerms().Rules {
+	for _, t := range src.Voice.CarriedTerms().Rules {
 		if avoided(t.Term) {
-			return !t.Advisory
+			return check.WordRuleFails(t.Advisory, t.PartOfSpeech, src.grammarCheckOn(""))
 		}
 	}
 	return true
@@ -682,11 +682,11 @@ func rulesSubjectGroup(s optypes.Subject) string {
 func contextRuleSentence(r ContextRule) string {
 	switch {
 	case r.Say != "" && len(r.Not) > 0:
-		return "Write " + r.Say + ", not " + rulesview.OrList(r.Not) + "."
+		return "Write " + r.Say + ", not " + rulesview.OrList(r.WordRule().Avoided(strings.Clone)) + "."
 	case r.Say != "":
 		return "Write " + r.Say + "."
 	}
-	return "Avoid " + rulesview.OrList(r.Not) + "."
+	return "Avoid " + rulesview.OrList(r.WordRule().Avoided(strings.Clone)) + "."
 }
 
 // subjectWords are the wordings a subject mentions.

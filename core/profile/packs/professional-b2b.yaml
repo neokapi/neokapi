@@ -22,6 +22,7 @@ style:
 terms:
   - term: leverage
     replacement: use
+    part_of_speech: verb
     advisory: true
   - term: synergy
     replacement: collaboration
