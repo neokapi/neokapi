@@ -65,6 +65,26 @@ and the publications, and ends the subscription. It repeats until nothing is lef
 - A deletion needs an owner who is signed in and types the name of the workspace. A
   token or a tool cannot do it.
 
+### The end of an account {#account-deletion}
+
+A person can delete their account. A workspace never loses its last owner this way:
+
+- One with other members and no other owner blocks the deletion, until the person hands
+  it over or deletes it.
+- One with nobody else in it is deleted with the account.
+- The person leaves every other one, and it keeps their work.
+
+The deletion needs a session, the email address of the account and a fresh sign-in of the
+same person. A token or a tool cannot do it. The workspaces go first and the sign-in at the
+identity provider last, and the session lasts until then, so that the person can try again
+after a failure. A server that cannot delete the sign-in shows that before the person
+confirms.
+
+The decisions, edits and suggestions of the person stay with the ID of the account, and
+readers show "Former member" for it. No name is stored beside the ID, except in entries of
+the audit log from before. An ID is never used again. The same email address gets a new
+account, which has nothing of the former one.
+
 A direct project with a claim token can exist outside a workspace. Claiming
 it binds it to the workspace of the person who claims it, and the token opens
 nothing from then on. A claim that stops part way can be made again by that
@@ -82,6 +102,10 @@ An audit event describes a committed write. For writers that stage an
 audit event, its intent commits with the change. Delivery can recover
 after a process stops between commit and publication. Replaying that
 intent must never produce a second audit entry.
+
+An audit entry has the IDs of the people it is about, and no name or email address. The
+reader of the log gets the current name for an ID, and "Former member" without IP address
+and browser for a deleted account.
 
 ## Capacity and credits {#usage}
 

@@ -70,8 +70,9 @@ the Bearer token from the OS keychain. Uploads behave as in the browser.
   the server you are signed in to. For another server it shows a prompt first,
   and sends that server nothing until you confirm.
 - Native menus and the in-app updater.
-- A flow that needs a browser origin, such as registering a passkey or paying
-  for a plan, opens the same page of the web app in the browser.
+- A flow that needs a browser origin, such as registering a passkey, paying
+  for a plan or deleting the account, opens the same page of the web app in the
+  browser.
 
 ## How the documentation treats them {#how-the-documentation-treats-them}
 
@@ -83,7 +84,9 @@ documents what the desktop shell adds, as additions to the same application.
 ## Clients with separate interfaces {#other-clients}
 
 The phone app has its own review screens and reads the same server
-decisions. It is the client that keeps a context card approving a change
+decisions. It deletes an account on the page of the web app too, and afterwards asks
+the server whether the account still exists (`isAccountDeleted` in
+`@neokapi/bowrain-client`). It is the client that keeps a context card approving a change
 that waits for review: it shows the card's difference and sends back the
 approval from the card (`ContextCard.approval` in `@neokapi/bowrain-client`).
 When the server records an approval as a self-review, it returns the op code

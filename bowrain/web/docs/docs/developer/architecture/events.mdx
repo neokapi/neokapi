@@ -44,6 +44,11 @@ The main consumers are:
 - the **live relay**, which forwards changes to connected web and desktop
   clients over server-sent events.
 
+An event can have the name of the person who caused it, for the feed and the notices. The
+audit log, an automation run and a task store the event without it, because a name that is
+stored in many places stays behind when the
+[account is deleted](/developer/architecture/workspace-access#account-deletion).
+
 ## Automation {#automation}
 
 An automation rule has an event type and conditions, and runs actions such
