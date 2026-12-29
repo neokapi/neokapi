@@ -29,6 +29,11 @@ The target format is taken from --to, or inferred from the -o output extension.
 With no -o, the result is written to standard output. With no FILE, or "-",
 standard input is read.
 
+Inside a kapi project (the one found from the working directory, or the one
+set in KAPI_PROJECT), a file of the project is read with the format and the
+format settings that kapi.yaml has for its collection, as a run reads it.
+A conversion to the same format writes with those settings too.
+
 Converting to a binary format (.docx, .idml, …) writes a binary document, so
 kconv does not write one to a terminal. When standard output is a terminal,
 pass -o FILE, redirect stdout, or ask for it explicitly with "-o -". Redirected
@@ -59,7 +64,11 @@ target, and a format it writes and cannot read (mo) is rejected as an input.`,
 			if err != nil {
 				return err
 			}
-			return a.RunConv(cmd.Context(), args, ConvOptions{
+			ctx, err := a.ReadInProject(cmd.Context(), cmd)
+			if err != nil {
+				return err
+			}
+			return a.RunConv(ctx, args, ConvOptions{
 				To:           toFmt,
 				TargetLocale: model.LocaleID(targetLoc),
 				Output:       outPath,
@@ -73,7 +82,7 @@ target, and a format it writes and cannot read (mo) is rejected as an input.`,
 	f.StringVarP(&outPath, "output", "o", "", "output file, a directory (`-o out/`) to write one file per input, or - for standard output (default: stdout)")
 	f.BoolVarP(&recursive, "recursive", "r", false, "recurse into directory arguments")
 	f.StringVar(&targetLoc, "target", "", "convert the target translation for LOCALE instead of the source")
-	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: auto-detect by extension/content)")
+	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: what kapi.yaml binds, else auto-detect by extension/content)")
 	a.AddEngineFlag(f)
 	a.AddSourceLangFlag(f)
 	a.AddEncodingFlag(f, "", "charset the input is read in and the output written in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)")

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T17:25:52Z",
+  "generatedAt": "2026-12-29T18:33:21Z",
   "kind": "format",
   "entries": [
     {
@@ -2771,7 +2771,6 @@
               "translate_headers_footers",
               "translate_footnotes",
               "translate_comments",
-              "translate_hyperlinks",
               "automatically_accept_revisions"
             ]
           },
@@ -2779,11 +2778,8 @@
             "id": "excel",
             "label": "Excel-innstillinger",
             "fields": [
-              "translate_sheet_names",
               "translate_shared_strings",
-              "translate_shapes",
-              "excluded_sheets",
-              "excluded_columns"
+              "translate_shapes"
             ]
           },
           {
@@ -2810,18 +2806,6 @@
             ]
           },
           {
-            "id": "styles",
-            "label": "Filtrering etter stil og farge",
-            "collapsed": true,
-            "fields": [
-              "exclude_colors",
-              "exclude_highlight_colors",
-              "include_highlight_colors",
-              "exclude_styles",
-              "include_styles"
-            ]
-          },
-          {
             "id": "inlineCodes",
             "label": "Innebygde koder",
             "collapsed": true,
@@ -2837,9 +2821,7 @@
             "fields": [
               "complex_field_definitions_to_extract",
               "font_mappings",
-              "extract_run_fonts_info",
-              "replace_line_separator",
-              "line_separator_replacement"
+              "extract_run_fonts_info"
             ]
           }
         ],
@@ -2871,31 +2853,6 @@
             "title": "Komplekse feltdefinisjoner som skal trekkes ut",
             "description": "Feltinstruksjonsprefikser som skal trekkes ut (f.eks. «HYPERLINK», «REF»)."
           },
-          "exclude_colors": {
-            "type": "array",
-            "title": "Utelat bestemte skriftfarger",
-            "description": "Skriftfarger som skal utelates (heksadesimal RGB, f.eks. «FF0000» for rødt)."
-          },
-          "exclude_highlight_colors": {
-            "type": "array",
-            "title": "Utelat uthevingsfarger",
-            "description": "Uthevingsfarger som skal utelates (f.eks. «yellow», «red»)."
-          },
-          "exclude_styles": {
-            "type": "array",
-            "title": "Ekskluder stiler",
-            "description": "Navn på avsnitts- og tegnstiler som skal utelates."
-          },
-          "excluded_columns": {
-            "type": "array",
-            "title": "Utelatte kolonner",
-            "description": "Kolonnebokstaver som skal utelates (f.eks. «A», «C», «AA»)."
-          },
-          "excluded_sheets": {
-            "type": "array",
-            "title": "Ekskluderte regneark",
-            "description": "Navn på ark som skal utelates fra uttrekket."
-          },
           "extract_non_translatable_content": {
             "type": "boolean",
             "title": "Trekk ut innhold som ikke skal oversettes",
@@ -2919,36 +2876,10 @@
             "description": "Ignorer tagger for myk bindestrek i dokumentet.",
             "default": false
           },
-          "include_highlight_colors": {
-            "type": "array",
-            "title": "Inkluder uthevingsfarger",
-            "description": "Hvis listen ikke er tom, trekkes bare tekst med disse uthevingsfargene ut."
-          },
-          "include_styles": {
-            "type": "array",
-            "title": "Inkluder stiler",
-            "description": "Hvis listen ikke er tom, trekkes bare tekst med disse stilene ut."
-          },
           "included_slides": {
             "type": "array",
             "title": "Numre på inkluderte lysbilder",
             "description": "Hvis listen ikke er tom, trekkes bare disse lysbildenumrene ut (nummerert fra 1)."
-          },
-          "line_separator_replacement": {
-            "type": "string",
-            "title": "Erstatningsstreng for linjeskilletegn",
-            "description": "Erstatningsstreng for linjeskilletegn.",
-            "default": "\n",
-            "ui:visible": {
-              "field": "replace_line_separator",
-              "eq": true
-            }
-          },
-          "replace_line_separator": {
-            "type": "boolean",
-            "title": "Legg til linjeskilletegn som tegn",
-            "description": "Erstatt Unicode-linjeskilletegnet (U+2028) i utdata.",
-            "default": false
           },
           "replace_no_break_hyphen_tag": {
             "type": "boolean",
@@ -2972,7 +2903,7 @@
             "type": "boolean",
             "title": "Oversett kommentarer",
             "description": "Hent ut kommentartekst fra Word-dokumenter.",
-            "default": false
+            "default": true
           },
           "translate_diagrams": {
             "type": "boolean",
@@ -3010,12 +2941,6 @@
             "description": "Trekk ut tekst med egenskapen vanish (skjult) i Word-dokumenter.",
             "default": false
           },
-          "translate_hyperlinks": {
-            "type": "boolean",
-            "title": "Trekk ut eksterne hyperlenker",
-            "description": "Trekk ut hyperkoblingstekst for oversettelse.",
-            "default": true
-          },
           "translate_shapes": {
             "type": "boolean",
             "title": "Translate shapes on a sheet",
@@ -3027,12 +2952,6 @@
             "title": "Oversett delte strenger",
             "description": "Trekk ut delte strenger fra Excel-arbeidsbøker.",
             "default": true
-          },
-          "translate_sheet_names": {
-            "type": "boolean",
-            "title": "Oversett arknavn",
-            "description": "Trekk ut arknavn i Excel-arbeidsbøker.",
-            "default": false
           },
           "translate_slide_masters": {
             "type": "boolean",

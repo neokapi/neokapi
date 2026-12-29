@@ -70,6 +70,72 @@ func (a *App) NewConfiguredReader(fmtRef string) (format.DataFormatReader, strin
 	return reader, registryName, nil
 }
 
+// underPreset returns cfg, the project's configuration for the format of fmtRef,
+// with the configuration of the preset in fmtRef over it. fmtRef is the reference
+// that --format sets, and a preset in it takes priority over kapi.yaml. A
+// reference that does not resolve leaves cfg as it is, and NewConfiguredReader
+// returns the error for it.
+func (a *App) underPreset(cfg map[string]any, fmtRef string) map[string]any {
+	_, over, err := a.resolveFormatRef(fmtRef)
+	if err != nil || len(over) == 0 {
+		return cfg
+	}
+	return preset.DeepMerge(cfg, over)
+}
+
+// configureRunReader applies to the reader of a run the configuration of a preset
+// (presetCfg) and the project's configuration for the format and the content
+// item. See applyInPriority for their order.
+func (a *App) configureRunReader(reader format.DataFormatReader, presetCfg map[string]any, formatName string, item *project.ContentItem) error {
+	return a.applyInPriority(func() error {
+		if err := applyFormatConfig(reader, presetCfg); err != nil {
+			return fmt.Errorf("apply format config: %w", err)
+		}
+		return nil
+	}, func(pctx *project.ProjectContext) error {
+		if err := pctx.ConfigureReaderFor(reader, formatName, item); err != nil {
+			return fmt.Errorf("apply project format config: %w", err)
+		}
+		return nil
+	})
+}
+
+// configureRunWriter is configureRunReader for the writer of a run: the shared
+// output options and the format's own serialization keys.
+func (a *App) configureRunWriter(writer format.DataFormatWriter, presetCfg map[string]any, formatName string, item *project.ContentItem) error {
+	return a.applyInPriority(func() error {
+		if err := applyWriterOutputConfig(writer, presetCfg); err != nil {
+			return fmt.Errorf("apply writer output config: %w", err)
+		}
+		return nil
+	}, func(pctx *project.ProjectContext) error {
+		if err := pctx.ConfigureWriterFor(writer, formatName, item); err != nil {
+			return fmt.Errorf("apply project writer config: %w", err)
+		}
+		return nil
+	})
+}
+
+// applyInPriority runs applyPreset, and applyProject in a project. The one that
+// takes priority runs last: a preset that --format sets over the project, and the
+// project over a preset in a format reference of its own.
+func (a *App) applyInPriority(applyPreset func() error, applyProject func(*project.ProjectContext) error) error {
+	inProject := func() error {
+		if a.ProjectContext == nil {
+			return nil
+		}
+		return applyProject(a.ProjectContext)
+	}
+	first, last := applyPreset, inProject
+	if a.FormatFlag != "" {
+		first, last = inProject, applyPreset
+	}
+	if err := first(); err != nil {
+		return err
+	}
+	return last()
+}
+
 // mergedFormatConfig returns the format config the project declares for a
 // content item: defaults.formats[<format>].config overlaid by the item's own
 // format.config (item wins per key). nil when nothing is configured.

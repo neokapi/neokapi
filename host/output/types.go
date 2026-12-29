@@ -3,6 +3,7 @@ package output
 import (
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // VersionOutput represents version information.
@@ -443,11 +445,13 @@ type ExtractPairOutput struct {
 // ExtractOutput represents the result of `kapi extract` (project batch
 // extraction).
 type ExtractOutput struct {
-	BatchID  string              `json:"batch_id"`
-	Format   string              `json:"format"`
-	Targets  []string            `json:"targets"`
-	Sources  int                 `json:"sources"`
-	Manifest string              `json:"manifest"`
+	BatchID  string   `json:"batch_id"`
+	Format   string   `json:"format"`
+	Targets  []string `json:"targets"`
+	Sources  int      `json:"sources"`
+	Manifest string   `json:"manifest"`
+	// OutDir is the folder with the files of the batch.
+	OutDir   string              `json:"out_dir"`
 	Pairs    []ExtractPairOutput `json:"pairs"`
 	Reused   int                 `json:"reused,omitempty"`
 	Leverage LeverageOutput      `json:"leverage"`
@@ -478,25 +482,31 @@ func (o ExtractOutput) FormatText(w io.Writer) error {
 			"Redaction enabled (rules=%s): originals stay in %s",
 			o.RedactionRules, o.RedactionVault)))
 	}
-	fmt.Fprintf(w, "Extracting batch %s (format=%s, targets=%s, sources=%d)\n\n",
-		s.Accent.Render(o.BatchID), o.Format, strings.Join(o.Targets, ", "), o.Sources)
-
 	// One row per target locale, as a table, so the record set stays
 	// readable with more than a handful of locales.
 	t := NewTable(w).Accent(0).Headers("LOCALE", "FILES", "BLOCKS", "EXACT", "FUZZY", "NEW")
+	files := 0
 	for _, p := range o.Pairs {
+		files += p.Files
 		t.Rowf(p.TargetLocale, p.Files, p.Blocks,
 			p.Leverage.Exact, p.Leverage.Fuzzy, p.Leverage.New)
 	}
 	t.Render()
 
-	fmt.Fprintf(w, "\nBatch %s complete. Manifest: %s\n",
-		s.Accent.Render(o.BatchID), s.Muted.Render(o.Manifest))
-	if o.Reused > 0 {
-		Note(w, "Reused %d unchanged file(s) from a prior batch (no re-parse).", o.Reused)
+	if files == 0 {
+		return nil
 	}
-	Note(w, "Aggregate content-memory leverage: exact=%d fuzzy=%d new=%d (total=%d)",
-		o.Leverage.Exact, o.Leverage.Fuzzy, o.Leverage.New, o.Leverage.Total())
+	fmt.Fprintf(w, "\nThe files to translate are in %s.\n", s.Accent.Render(termtext.Path(shortPath(o.OutDir))))
+	if o.Reused > 0 {
+		Note(w, "%d of them did not change since the last extract.", o.Reused)
+	}
+	if total := o.Leverage.Total(); total > 0 {
+		similar := ""
+		if o.Leverage.Fuzzy > 0 {
+			similar = fmt.Sprintf(", and %d more have a similar match there", o.Leverage.Fuzzy)
+		}
+		Note(w, "%d of %d translations come from the content memory%s.", o.Leverage.Exact, total, similar)
+	}
 	return nil
 }
 
@@ -918,11 +928,36 @@ func (o FormatInfoOutput) FormatText(w io.Writer) error {
 	return nil
 }
 
+// storeText is a store in a sentence: the words for it, or else its path.
+func storeText(store, path string) string {
+	if store != "" {
+		return store
+	}
+	return termtext.Path(shortPath(path))
+}
+
+// shortPath is path from the current folder when it is inside it, and path as
+// it is when it is not.
+func shortPath(path string) string {
+	cwd, err := os.Getwd()
+	if err != nil || !filepath.IsAbs(path) {
+		return path
+	}
+	rel, err := filepath.Rel(cwd, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return path
+	}
+	return rel
+}
+
 // TermsImportOutput represents the result of a terms store import.
 type TermsImportOutput struct {
 	Imported int    `json:"imported"`
 	DBPath   string `json:"db_path"`
-	Total    int    `json:"total"`
+	// Store is the words for the store that the text output has in place of
+	// DBPath, such as "the project's terms". Empty for a store in a file.
+	Store string `json:"-"`
+	Total int    `json:"total"`
 	// TermsAdded, TermsChanged and TermsLeft count the terms the file names
 	// (terms.ImportResult).
 	TermsAdded   int `json:"terms_added"`
@@ -934,7 +969,7 @@ type TermsImportOutput struct {
 }
 
 func (o TermsImportOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Imported %d concepts into %s (total: %d)\n", o.Imported, o.DBPath, o.Total)
+	fmt.Fprintf(w, "Imported %d concepts into %s (total: %d)\n", o.Imported, storeText(o.Store, o.DBPath), o.Total)
 	fmt.Fprintf(w, "Terms: %d added, %d changed, %d already there\n", o.TermsAdded, o.TermsChanged, o.TermsLeft)
 	if line := UnlistedFormsLine(o.UnlistedForms); line != "" {
 		fmt.Fprintln(w, line)
@@ -1110,7 +1145,10 @@ func (o TermsStatsOutput) FormatText(w io.Writer) error {
 type MemoryImportOutput struct {
 	Imported int    `json:"imported"`
 	DBPath   string `json:"db_path"`
-	Total    int    `json:"total"`
+	// Store is the words for the store that the text output has in place of
+	// DBPath, such as "the project's content memory". Empty for a store in a file.
+	Store string `json:"-"`
+	Total int    `json:"total"`
 	// The units skipped, by reason: no text in the source language the
 	// import chose, a source the same as the target, no translation.
 	SkippedNoSource           int `json:"skipped_no_source"`
@@ -1120,7 +1158,7 @@ type MemoryImportOutput struct {
 }
 
 func (o MemoryImportOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Imported %d entries into %s (total: %d)\n", o.Imported, o.DBPath, o.Total)
+	fmt.Fprintf(w, "Imported %d entries into %s (total: %d)\n", o.Imported, storeText(o.Store, o.DBPath), o.Total)
 	if o.SkippedNoSource > 0 {
 		fmt.Fprintf(w, "  skipped %d unit(s) with no text in the source language\n", o.SkippedNoSource)
 	}

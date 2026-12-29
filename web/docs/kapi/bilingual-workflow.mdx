@@ -46,6 +46,9 @@ kapi extract --format po              # PO files
   LOCALE  FILES  BLOCKS  EXACT  FUZZY  NEW
   fr      2      12      11     0      1
   de      2      12      5      0      7
+
+The files to translate are in out.
+16 of 24 translations come from the content memory.
 ```
 
 Send the files in `out/`. There is one for each original and language. `EXACT` blocks
@@ -99,8 +102,8 @@ dates of the two files.
 
 ### Which translations came from a file {#audit}
 
-`kapi memory audit --batch <id>` lists them. The id is the one that `kapi extract`
-printed. To leave the content memory alone, use `--no-memory` in the export and `--no-memory-update` in the
+`kapi memory audit --batch <id>` lists them. The id is `batch_id` in the
+output of `kapi extract --json`. To leave the content memory alone, use `--no-memory` in the export and `--no-memory-update` in the
 merge.
 
 ## XLIFF, PO or KPZ {#po-gettext-alternative}

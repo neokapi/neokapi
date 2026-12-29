@@ -1705,6 +1705,8 @@ export interface LocaleCoverage {
   /** Translations that wait for a person after a source change: redrafted ones,
    *  and ones that somebody wrote, which a run leaves as they are. */
   stale_awaiting_review?: number;
+  /** Of these, the ones that have a translation of the current source. */
+  stale_redrafted?: number;
   /** Decisions that no longer count, by source file: the source reads differently
    *  now than when they were made. */
   stale_decisions?: { file: string; approved?: number; rejected?: number }[];
@@ -2036,9 +2038,9 @@ export interface UpPlanScope {
   /** Units whose translation is ready, in a language that waits for a person:
    *  the next run leaves them as they are. */
   held?: number;
-  /** Of the held units, the ones that the review list does not show, because
-   *  their language file exists. */
-  held_unlisted?: number;
+  /** Units whose stored draft is in the language file already. A run writes the
+   *  same translation again, so no other field counts them. */
+  in_files?: number;
   /** Units the next run works on: every counted one without the held ones. */
   to_translate: number;
   /** Units the plan cannot price: the content memory does not answer them, and

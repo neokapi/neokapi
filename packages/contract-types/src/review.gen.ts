@@ -132,6 +132,7 @@ export interface TermRule {
   exact?: boolean;
   word_forms?: FormOffer[];
   case_sensitive?: boolean;
+  part_of_speech?: string;
   scope?: string;
   replacement_forms?: string[];
   accepted?: Rendering[];

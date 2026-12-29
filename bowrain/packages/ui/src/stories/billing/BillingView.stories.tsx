@@ -187,6 +187,18 @@ export const Cancelled: Story = {
   args: paying(paid({ cancelAt: PERIOD_END, nextPayment: undefined })),
 };
 
+export const PaymentNeedsConfirmation: Story = {
+  args: {
+    ...paying(
+      paid({
+        status: "past_due",
+        nextPayment: undefined,
+        openInvoice: { amount: 2500, confirm: true },
+      }),
+    ),
+  },
+};
+
 export const PaymentFailed: Story = {
   args: {
     ...paying(paid({ status: "past_due", nextPayment: undefined, openInvoice: { amount: 2500 } })),

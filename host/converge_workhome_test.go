@@ -359,16 +359,19 @@ func TestMerge_MaterializeDeliversTheKeptEdition(t *testing.T) {
 // TestConverge_AFileThatAppearsKeepsAPersonsEdit: a translation's file can
 // appear by a path other than a delivery of what the workspace keeps: a
 // person writes it, or a recipe that stops withholding delivery has its pass
-// write it from the flow's drafts. The file is the edition's home from then
-// on, so the workspace releases the drafts a tool made, and keeps the wording
-// a person wrote that the file does not hold, which kapi status lists and
-// kapi merge writes into the file.
+// write it from the flow's drafts. The file is the home of the blocks it has from
+// then on, so the workspace releases the drafts a tool made of them, and keeps
+// the wording a person wrote that the file does not hold, which kapi status lists
+// and kapi merge writes into the file. It keeps the drafts of the blocks that the
+// file lacks.
 func TestConverge_AFileThatAppearsKeepsAPersonsEdit(t *testing.T) {
 	cases := []struct {
 		name   string
 		appear func(t *testing.T, recipe, dir string)
+		// lacks lists the blocks that the file does not have.
+		lacks []string
 	}{
-		{name: "a person writes the file", appear: func(t *testing.T, _, dir string) {
+		{name: "a person writes the file", lacks: []string{"cta", "footer", "subtitle"}, appear: func(t *testing.T, _, dir string) {
 			path := filepath.Join(dir, "site", "locales", "nl.json")
 			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 			require.NoError(t, os.WriteFile(path, []byte(`{"title": "Iets anders"}`+"\n"), 0o644))
@@ -393,6 +396,12 @@ func TestConverge_AFileThatAppearsKeepsAPersonsEdit(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
 
+			want := map[string]string{"title": "Tijvenster"}
+			for _, block := range tc.lacks {
+				want[block] = keptTexts(t, a, dir, "nl")[block]
+				require.NotEmpty(t, want[block])
+			}
+
 			tc.appear(t, recipe, dir)
 			parkedReviewPass(t, a, cmd, recipe)
 			nl := filepath.Join(dir, "site", "locales", "nl.json")
@@ -400,8 +409,8 @@ func TestConverge_AFileThatAppearsKeepsAPersonsEdit(t *testing.T) {
 			body, err := os.ReadFile(nl)
 			require.NoError(t, err)
 			require.NotContains(t, string(body), "Tijvenster")
-			assert.Equal(t, map[string]string{"title": "Tijvenster"}, keptTexts(t, a, dir, "nl"),
-				"the person's wording stays kept, and the tool's drafts are released")
+			assert.Equal(t, want, keptTexts(t, a, dir, "nl"),
+				"the person's wording stays kept, and the tool's drafts of what the file has are released")
 			conflicts := a.statusConflicts(ctx, recipe)
 			require.Len(t, conflicts, 1)
 			assert.Equal(t, StatusConflict{Kind: ConflictFile, Doc: parkedSource, Locale: "nl", File: "site/locales/nl.json", Blocks: []string{"title"},
@@ -496,11 +505,11 @@ func TestStatus_AConflictClearsWhenItsDraftIsDelivered(t *testing.T) {
 	assert.Empty(t, a.statusConflicts(ctx, recipe), "the delivery settled the conflict")
 }
 
-// TestConverge_AParkedLocaleWithAFileKeepsNoDraft: a locale delivered once
-// parks again when its source gains a sentence. Its file is its home, so the
-// run keeps none of its drafts in the workspace, the new sentence's included:
-// the workspace never holds a second copy of an edition a file holds.
-func TestConverge_AParkedLocaleWithAFileKeepsNoDraft(t *testing.T) {
+// TestConverge_AParkedLocaleWithAFileKeepsWhatTheFileLacks: a locale delivered
+// once parks again when its source gains a sentence. The run keeps the draft of
+// that sentence in the workspace, and none of the others: the workspace never
+// holds a second copy of a translation a file holds.
+func TestConverge_AParkedLocaleWithAFileKeepsWhatTheFileLacks(t *testing.T) {
 	a, cmd, recipe, dir := parkedReviewProject(t)
 	parkedReviewPass(t, a, cmd, recipe)
 	for _, key := range []string{"title", "subtitle"} {
@@ -531,8 +540,14 @@ func TestConverge_AParkedLocaleWithAFileKeepsNoDraft(t *testing.T) {
 	was := keptOps()
 	out, _ = parkedReviewPass(t, a, cmd, recipe)
 	require.False(t, parkedLocaleResult(t, out, "nl").Shippable, "two approvals of five units are short of the gate")
-	assert.Empty(t, keptDrafts(t, a, dir, "nl"))
-	assert.Equal(t, was, keptOps(), "the run records nothing in the workspace home for a locale with a file")
+	kept := keptDrafts(t, a, dir, "nl")
+	assert.Len(t, kept, 1)
+	assert.Contains(t, kept, "note")
+	assert.Equal(t, was+1, keptOps(), "one write records the one draft")
+
+	parkedReviewPass(t, a, cmd, recipe)
+	assert.Equal(t, kept, keptDrafts(t, a, dir, "nl"))
+	assert.Equal(t, was+1, keptOps(), "a run that makes the same draft records nothing")
 }
 
 // TestMerge_AKeptDraftOfAChangedSourceStaysStale: kapi merge writes a kept

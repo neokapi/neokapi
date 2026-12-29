@@ -19,6 +19,9 @@ type checkExecution struct {
 	// warnings collects the configuration warnings of the voice profiles the
 	// operation loads, and report hands them to the Report.
 	warnings voiceWarnings
+	// grammar is the grammar check of the run, when it compares the part of
+	// speech of word rules (partOfSpeechAt).
+	grammar *grammarCheck
 }
 
 // pluginLedger records the plugins that served one operation: each plugin and
@@ -166,6 +169,9 @@ func (e *checkExecution) merge(f *checkExecution) {
 	e.Timings.ExtractionMS += f.Timings.ExtractionMS
 	e.Timings.AnalyzersMS += f.Timings.AnalyzersMS
 	e.warnings.merge(&f.warnings)
+	if f.grammar != nil {
+		e.grammar = f.grammar
+	}
 }
 
 func newCheckExecution() *checkExecution {
@@ -300,6 +306,7 @@ func (e *checkExecution) report(ctx context.Context, a *App, cmd Command, target
 	report := check.BuildReport(target, diags)
 	if e != nil {
 		report.Warnings = check.MergeWarnings(e.warnings.merged(), unread)
+		e.PartOfSpeech = e.grammar.partOfSpeechRules()
 		e.Timings.ReportMS = elapsedMS(start)
 		e.Timings.TotalMS = elapsedMS(e.started)
 		report.Execution = &e.Execution
@@ -340,6 +347,7 @@ func (e *checkExecution) recordContext(file, destination string, opts checkRunOp
 	if file != "" {
 		file = DisplayName(file)
 	}
+	e.partOfSpeechAt(opts.grammar, opts.here())
 	e.Contexts = append(e.Contexts, check.CheckContext{
 		File: file, ContextPath: destination, Voice: opts.voiceContext, TermsApplied: opts.terms != nil,
 		Point: clonePoint(opts.point),

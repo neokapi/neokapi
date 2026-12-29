@@ -544,6 +544,20 @@ describe("a failed payment", () => {
     await waitFor(() => expect(actions.pay).toHaveBeenCalledOnce());
   });
 
+  it("opens the bank's confirmation when the payment waits for it", async () => {
+    const pay = vi.fn(async () => ({ status: "confirm", clientSecret: "pi_1_secret" }) as const);
+    const { user, actions } = show(
+      paying(paid({ status: "past_due", openInvoice: { amount: 2500, confirm: true } })),
+      actionsWith({ pay }),
+    );
+    const alert = screen.getByTestId("payment-failed");
+    expect(alert).toHaveTextContent("The payment of $25.00 needs a confirmation");
+    expect(within(alert).getByRole("button", { name: "Use another card" })).toBeEnabled();
+    await user.click(within(alert).getByRole("button", { name: "Confirm the payment" }));
+    await waitFor(() => expect(actions.confirmWithBank).toHaveBeenCalledWith("pi_1_secret"));
+    await waitFor(() => expect(screen.getByTestId("billing-status")).toHaveTextContent("Paid"));
+  });
+
   it("shows that the bank of the new card declined it too", async () => {
     const finishForm = vi.fn(async () => {
       throw refusal(402, {

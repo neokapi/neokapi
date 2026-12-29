@@ -209,6 +209,12 @@ func (h *Home) Holds(ctx context.Context, ref string, k model.EditionKey) (bool,
 	return h.Store.Held(ctx, h.docKey(ref), editionText(k))
 }
 
+// Writes reads every write the log holds to edition k of the document ref names,
+// also after a delivery released what it kept.
+func (h *Home) Writes(ctx context.Context, ref string, k model.EditionKey) ([]Write, error) {
+	return h.Log.Writes(ctx, h.docKey(ref), editionText(k))
+}
+
 // EditionOf is the edition a row keeps, its runs read from the blob that
 // holds them where the row keeps none inline.
 func (h *Home) EditionOf(ctx context.Context, r Row) (model.Edition, error) { return h.edition(ctx, r) }
@@ -512,9 +518,11 @@ type Release struct {
 	Token string
 	// Blocks are the blocks to release; nil releases every block.
 	Blocks []string
-	// Actor and Origin are the delivery's: the tool and the surface.
+	// Actor and Origin are the delivery's: the tool and the surface. Note is
+	// the reason, for the record.
 	Actor  change.Actor
 	Origin string
+	Note   string
 }
 
 // ErrReleaseMoved is what Release returns when the edition's head moved
@@ -542,7 +550,7 @@ func (h *Home) Release(ctx context.Context, ref string, k model.EditionKey, r Re
 		keys = slices.Sorted(maps.Keys(rows))
 	}
 	c := Commit{Doc: doc, Path: ref, Edition: edition, Expect: seq, Base: head.Op,
-		Actor: r.Actor, Origin: r.Origin, DocBefore: Digest(rows)}
+		Actor: r.Actor, Origin: r.Origin, Note: r.Note, DocBefore: Digest(rows)}
 	after := maps.Clone(rows)
 	for _, key := range keys {
 		row, ok := rows[key]

@@ -345,7 +345,6 @@ describe("ConvergenceHero", () => {
       memory_exact: 0,
       ai_remaining: 0,
       held: 19,
-      held_unlisted: 19,
       to_translate: 0,
       token_estimate: 0,
     };
@@ -378,9 +377,6 @@ describe("ConvergenceHero", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /Plan/ }));
     expect(document.querySelector('[data-slot="plan-totals"]')).toHaveTextContent("Total0000190");
-    expect(document.querySelector('[data-slot="plan-held-unlisted"]')).toHaveTextContent(
-      "Review does not show 19 of them yet.",
-    );
     expect(document.querySelector('[data-slot="plan-confirm"]')).not.toBeInTheDocument();
   });
 

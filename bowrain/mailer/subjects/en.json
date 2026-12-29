@@ -6,6 +6,7 @@
   "job-failed": "A {{.JobKind}} job did not finish ({{.WorkspaceName}})",
   "job-failures": "{{.Count}} {{.JobKind}} jobs did not finish ({{.WorkspaceName}})",
   "notification": "{{.Title}} (Bowrain)",
+  "payment-confirm": "Confirm your payment ({{.WorkspaceName}})",
   "payment-due": "Your last payment did not go through ({{.WorkspaceName}})",
   "project-claim": "Your project on Bowrain is ready",
   "review-request": "Waiting for your review: {{.ChangeSetName}} ({{.WorkspaceName}})",

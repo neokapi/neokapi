@@ -7,6 +7,7 @@
   ],
   "sources": 2,
   "manifest": ".kapi/work/cache/extractions/0b6be731/manifest.yaml",
+  "out_dir": "out",
   "pairs": [
     {
       "target_locale": "fr",

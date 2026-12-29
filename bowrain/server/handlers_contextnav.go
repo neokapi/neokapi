@@ -77,6 +77,7 @@ func (s *Server) navReadSources(c *echo.Context, projectID string) (contextnav.S
 		// reads them.
 		if tb, terr := s.wsStores.getProjectTerms(ctx, c.Param("ws"), projectID); terr == nil && tb != nil {
 			src.Terms = tb
+			src.Concepts = tb
 		}
 		if tm, merr := s.wsStores.getMemory(ctx, c.Param("ws")); merr == nil {
 			if vr, ok := tm.(memory.VersionReader); ok {

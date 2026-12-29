@@ -96,3 +96,37 @@ func TestTrialLimit_WithoutAnAllocation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, CreditsUsedUp, outcome)
 }
+
+// The answer agrees with the credits themselves: it is true where work without
+// credits stops, and false where it goes on.
+func TestLimitedByCredits(t *testing.T) {
+	store, err := NewPgBillingStore(pgtest.NewTestDB(t))
+	require.NoError(t, err)
+	store.LimitTrials(usedTokens{})
+	team := func(status string) *Subscription { return &Subscription{Plan: PlanTeam, Status: status, SeatCount: 1} }
+	for _, tc := range []struct {
+		name    string
+		sub     *Subscription
+		credits int64
+		want    bool
+	}{
+		{name: "no plan"},
+		{name: "a trial", sub: team("trialing"), credits: 1, want: true},
+		{name: "a trial without credits", sub: team("trialing"), want: true},
+		{name: "a paid plan", sub: team("active"), credits: 1, want: true},
+		{name: "enterprise", sub: &Subscription{Plan: PlanEnterprise, Status: "active", SeatCount: 1}, credits: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.sub != nil {
+				tc.sub.WorkspaceID = tc.name
+				require.NoError(t, store.UpsertSubscription(t.Context(), tc.sub))
+			}
+			if tc.credits > 0 {
+				grant(t, store, tc.name, tc.credits, SourcePurchased)
+			}
+			limited, err := store.LimitedByCredits(t.Context(), tc.name)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, limited)
+		})
+	}
+}

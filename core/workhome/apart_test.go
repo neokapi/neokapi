@@ -39,12 +39,12 @@ func (l apartLayout) Locate(ctx context.Context, doc string) (filehome.Doc, erro
 	d.EditionFile = func(k model.EditionKey) (filehome.EditionFile, bool) {
 		f, ok := kept(k)
 		f.Bilingual, f.Pairs = filepath.Ext(f.Path) == ".po", l.pairs
-		f.Apart = func(_ context.Context, blocks []filehome.TwoPlaces) []bool {
+		f.Apart = func(_ context.Context, blocks []filehome.TwoPlaces) ([]bool, error) {
 			out := make([]bool, len(blocks))
 			for i, b := range blocks {
 				out[i] = b.File == nil || model.RunsText(b.File.Runs) == b.Block.SourceText() || l.outdated[change.BlockKey(b.Block)]
 			}
-			return out
+			return out, nil
 		}
 		return f, ok
 	}

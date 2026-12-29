@@ -17,16 +17,12 @@ func TestOkapiOpenXMLTransform_DirectMappings(t *testing.T) {
 	from := config.OkapiFilterConfigKind("openxml")
 	to := config.FormatConfigKind("openxml")
 	spec := map[string]any{
-		"translateDocProperties":   true,
-		"translateHiddenText":      true,
-		"aggressiveCleanup":        false,
-		"tabAsCharacter":           true,
-		"translateSlideNotes":      false,
-		"excludeColors":            []string{"FF0000", "00FF00"},
-		"excludeStyles":            []string{"CodeBlock"},
-		"excludedColumns":          []string{"A", "B"},
-		"includedSlides":           []int{1, 3, 5},
-		"lineSeparatorReplacement": "\\n",
+		"translateDocProperties": true,
+		"translateHiddenText":    true,
+		"aggressiveCleanup":      false,
+		"tabAsCharacter":         true,
+		"translateSlideNotes":    false,
+		"includedSlides":         []int{1, 3, 5},
 	}
 
 	result, err := config.DefaultTransforms.Transform(from, to, spec)
@@ -37,11 +33,7 @@ func TestOkapiOpenXMLTransform_DirectMappings(t *testing.T) {
 	assert.Equal(t, false, result["aggressive_cleanup"])
 	assert.Equal(t, true, result["tab_as_character"])
 	assert.Equal(t, false, result["translate_slide_notes"])
-	assert.Equal(t, []string{"FF0000", "00FF00"}, result["exclude_colors"])
-	assert.Equal(t, []string{"CodeBlock"}, result["exclude_styles"])
-	assert.Equal(t, []string{"A", "B"}, result["excluded_columns"])
 	assert.Equal(t, []int{1, 3, 5}, result["included_slides"])
-	assert.Equal(t, "\\n", result["line_separator_replacement"])
 }
 
 func TestOkapiOpenXMLTransform_RenamedKeys(t *testing.T) {
@@ -73,18 +65,17 @@ func TestOkapiOpenXMLTransform_RenamedKeys(t *testing.T) {
 	assert.Equal(t, false, result["translate_slide_notes"])
 	assert.Equal(t, true, result["translate_slide_masters"])
 	assert.Equal(t, true, result["translate_hidden_slides"])
-	assert.Equal(t, true, result["translate_sheet_names"])
-	assert.Equal(t, []string{"Heading1"}, result["exclude_styles"])
-	assert.Equal(t, []string{"Normal"}, result["include_styles"])
-	assert.Equal(t, []string{"C"}, result["excluded_columns"])
-	assert.Equal(t, []string{"Sheet2"}, result["excluded_sheets"])
 	assert.Equal(t, []any{float64(1), float64(2)}, result["included_slides"])
-	assert.Equal(t, "\n", result["line_separator_replacement"])
-	assert.Equal(t, true, result["replace_line_separator"])
 	assert.Equal(t, false, result["aggressive_cleanup"])
 	assert.Equal(t, true, result["tab_as_character"])
 	assert.Equal(t, true, result["translate_charts"])
 	assert.Equal(t, true, result["translate_diagrams"])
+
+	cfg := &Config{}
+	cfg.Reset()
+	require.NoError(t, cfg.ApplyMap(result), "a parameter that kapi has no setting for is left out")
+	assert.Equal(t, []int{1, 2}, cfg.IncludedSlides)
+	assert.Len(t, result, 9)
 }
 
 func TestOkapiOpenXMLTransform_AdvancedParams(t *testing.T) {

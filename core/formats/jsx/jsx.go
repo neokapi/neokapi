@@ -316,6 +316,7 @@ func (r *Reader) streamKBF(ctx context.Context, ch chan<- model.PartResult, data
 func toModelBlock(project kbf.ProjectInfo, doc *kbf.Document, b *kbf.Block) *model.Block {
 	source := b.SourceRuns()
 	mb := model.NewRunsBlock(b.ID, cloneRuns(source))
+	markSpanFacts(mb)
 	mb.Translatable = b.Translatable
 	mb.Type = string(b.Type)
 	if b.Properties.File != "" {

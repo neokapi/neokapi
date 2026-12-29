@@ -49,6 +49,10 @@ func (m *sentEmails) SendPaymentDue(_ context.Context, ws, email string) error {
 	return m.add("payment " + ws + " " + email)
 }
 
+func (m *sentEmails) SendPaymentConfirm(_ context.Context, ws, email string) error {
+	return m.add("confirm " + ws + " " + email)
+}
+
 // noticesInMemory is a NoticeStore for the tests of the callers.
 type noticesInMemory struct {
 	mu     sync.Mutex
@@ -157,6 +161,7 @@ func TestBillingNotifier_WithoutEmails(t *testing.T) {
 				n.NotifyCreditsLow(t.Context(), "a", nil, time.Time{})
 				n.NotifyCreditsUsedUp(t.Context(), "a", nil)
 				n.NotifyPaymentDue(t.Context(), "buyer@example.com", "a", "in_1")
+				n.NotifyPaymentConfirm(t.Context(), "buyer@example.com", "a", "in_1")
 			})
 		})
 	}

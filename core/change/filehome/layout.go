@@ -95,8 +95,8 @@ type EditionFile struct {
 	// that place, and a change is written there. A file written from the document
 	// has the text of the original where a translation is missing, and TwoPlaces
 	// has that text as the edition in the file. When Apart is nil, the keeper has
-	// the edition whole.
-	Apart func(ctx context.Context, blocks []TwoPlaces) []bool
+	// the edition whole. An error fails the read or the change.
+	Apart func(ctx context.Context, blocks []TwoPlaces) ([]bool, error)
 	// Pairs, when set, says which block of the document each block of the file
 	// translates. A layout sets it where it knows more than the names the two
 	// files give their blocks, which decide when it is nil (reconcile.Place).

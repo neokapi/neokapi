@@ -890,13 +890,18 @@ func (a *App) declaredLanguages(root, name, path string, source model.LocaleID) 
 // in the project: the project's defaults for the format, and the content
 // item's own configuration when the item binds that format (bound). A format
 // that --format puts in place of the item's takes the defaults alone, because
-// the item's configuration is written for another reader.
+// the item's configuration is written for another reader. A preset that --format
+// sets applies over both.
 func (l *projectChangeLayout) formatConfig(name, bound string, item *project.ContentItem) map[string]any {
 	reg := func(n string) string { return preset.ParseFormatRef(n).RegistryName() }
 	if item != nil && reg(name) != reg(bound) {
 		item = nil
 	}
-	return mergedFormatConfig(l.proj, reg(name), item)
+	cfg := mergedFormatConfig(l.proj, reg(name), item)
+	if name == l.format {
+		return l.app.underPreset(cfg, name)
+	}
+	return cfg
 }
 
 // hooked is b with the layout's writer hook given every writer b opens.
@@ -917,7 +922,8 @@ func (l *projectChangeLayout) hooked(b filehome.Binding) filehome.Binding {
 
 // sourceDoc is a source file the recipe claims, with the file of each of its
 // translations. A translation whose file does not exist yet lives in the
-// workspace home while the workspace keeps it (keptPolicy).
+// workspace home while the workspace keeps it, and one in a file that exists does
+// so for the blocks that the workspace home has in place of the file (keptPolicy).
 func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf project.ResolvedFile) filehome.Doc {
 	name := rf.Format
 	if l.format != "" {
@@ -966,15 +972,19 @@ func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf proj
 		if l.made != nil {
 			made = func() []state.UnitState { return l.made(ref, k.Locale) }
 		}
-		return filehome.EditionFile{
+		out := filehome.EditionFile{
 			Ref:          filepath.ToSlash(u.DisplayPath),
 			Path:         path,
 			Format:       l.app.formatBinding(u.TargetFormat, u.TargetConfig, l.enc),
 			Bilingual:    l.app.editionsOf(u.TargetFormat) == change.EditionsInFile,
 			Multilingual: l.app.holdsEveryLanguage(registry.FormatID(preset.ParseFormatRef(u.TargetFormat).RegistryName())),
-			Kept:         l.kept.keeps(ctx, ref, k.Canonical(), path),
 			Pairs:        l.app.editionPairs(file, l.source, l.app.formatBinding(u.TargetFormat, nil, "").Name == d.Format.Name, made),
-		}, true
+		}
+		var beside bool
+		if out.Kept, beside = l.kept.keeps(ctx, ref, k.Canonical(), path); beside {
+			out.Apart = l.app.besideFile(file)
+		}
+		return out, true
 	}
 	for loc, u := range targets {
 		path := filepath.Join(l.root, u.DisplayPath)

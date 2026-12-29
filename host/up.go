@@ -60,11 +60,15 @@ func formatPlanLine(plan UpPlanOutput) string {
 		if t.UnreadTargets > 0 {
 			return "plan: " + unpriced(t.UnreadTargets) + aside
 		}
-		if t.LeftForPerson > 0 {
-			return "plan: nothing to translate" + aside
-		}
 		if plan.waiting > 0 {
-			return fmt.Sprintf("plan: nothing to translate · %d have a new translation since their source changed, and wait for a person", plan.waiting) + aside
+			aside = fmt.Sprintf(" · %d have a new translation since their source changed, and wait for a person", plan.waiting) + aside
+		}
+		if t.InFiles > 0 {
+			return fmt.Sprintf("plan: nothing to translate · %d translation(s) in the language files: %s",
+				t.InFiles, waitForPerson(plan.inFilesOf)) + olderPromptNote(plan) + aside
+		}
+		if t.LeftForPerson > 0 || plan.waiting > 0 {
+			return "plan: nothing to translate" + aside
 		}
 		if plan.upToDate {
 			return "plan: every language is up to date, so this run drafts nothing and verifies gates" + aside

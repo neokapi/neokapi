@@ -489,6 +489,29 @@ func TestUp_WhatWaitsForAPersonStartsNoPass(t *testing.T) {
 		assert.Contains(t, formatPlanLine(plan), "1 have a new translation since their source changed, and wait for a person")
 		leaves(p)
 	})
+	t.Run("one of each", func(t *testing.T) {
+		p := newEditedLoop(t)
+		p.project(func(proj *project.KapiProject) { proj.ShipGate = nil })
+		p.approves()
+		p.source("Our fleet", "Save")
+		p.up()
+		p.merge()
+		texts := p.file()
+		texts["save"] = "Ta vare på"
+		data, err := json.Marshal(texts)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(p.target(), data, 0o644))
+		p.up()
+		p.source("Our fleet", "Save it")
+		plan, text := plans(p)
+		assert.Equal(t, 1, plan.Totals.LeftForPerson)
+		assert.Equal(t, 1, plan.waiting)
+		assert.Contains(t, text, "Nothing to translate. 1 block(s) wait for a person: their source changed after somebody wrote the translation")
+		assert.Contains(t, text, "1 block(s) have a new translation since their source changed")
+		line := formatPlanLine(plan)
+		assert.Contains(t, line, "1 have a new translation since their source changed, and wait for a person")
+		assert.Contains(t, line, "1 wait for a person: their source changed after somebody wrote the translation")
+	})
 }
 
 // A person approves a draft, its original changes, and a run drafts the text

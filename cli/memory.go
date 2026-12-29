@@ -146,7 +146,9 @@ without pre-conversion. For web-crawl TMX sets (bitextor output) the per-TUV
 			// inserts. Rebuild the search/fuzzy side-tables so imported
 			// entries are visible to `kapi memory search` and fuzzy lookup,
 			// matching what import-dir does after its bulk load.
+			prog := a.NewProgress(cmd, "indexing the content memory", 0)
 			a.RebuildMemorySearchIndexes(host.CmdContext(cmd), tm)
+			prog.Done()
 
 			if a.Quiet {
 				return nil
@@ -156,7 +158,7 @@ without pre-conversion. For web-crawl TMX sets (bitextor output) the per-TUV
 			if err != nil {
 				return fmt.Errorf("count content-memory entries: %w", err)
 			}
-			return output.Print(cmd, memoryImportOutput(counts, dbPath, memoryTotal))
+			return output.Print(cmd, memoryImportOutput(counts, dbPath, a.StoreWords(cmd, "content memory"), memoryTotal))
 		},
 	}
 
@@ -261,7 +263,9 @@ Examples:
 			// The bulk path deliberately skips per-row FTS5 inserts, the
 			// dominant cost on large corpora, and this restores text search
 			// and fuzzy matching.
+			prog := a.NewProgress(cmd, "indexing the content memory", 0)
 			a.RebuildMemorySearchIndexes(host.CmdContext(cmd), tm)
+			prog.Done()
 
 			// A file that imported nothing usable is a failure, and a run with
 			// failures is not reported as a success.
@@ -281,7 +285,7 @@ Examples:
 			}
 			fmt.Fprintf(os.Stderr, "\nDone. %d files processed (%d failed), %d entries imported, content memory now has %d entries\n",
 				len(files), failed, total.Imported, memoryTotal)
-			return output.Print(cmd, memoryImportOutput(total, dbPath, memoryTotal))
+			return output.Print(cmd, memoryImportOutput(total, dbPath, a.StoreWords(cmd, "content memory"), memoryTotal))
 		},
 	}
 
@@ -646,10 +650,11 @@ const tmxSourceLocaleUsage = "source locale; without it each unit is read in the
 
 // memoryImportOutput is the summary of a content-memory import: what was
 // imported and, by reason, what was skipped.
-func memoryImportOutput(c memory.ImportCounts, dbPath string, total int) output.MemoryImportOutput {
+func memoryImportOutput(c memory.ImportCounts, dbPath, store string, total int) output.MemoryImportOutput {
 	return output.MemoryImportOutput{
 		Imported:                  c.Imported,
 		DBPath:                    dbPath,
+		Store:                     store,
 		Total:                     total,
 		SkippedNoSource:           c.NoSource,
 		SkippedSourceEqualsTarget: c.SameLanguage,

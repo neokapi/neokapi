@@ -44,6 +44,17 @@ type VoiceVocabCheckTool struct {
 	// not yet decided on (core/contextop). They go through the same matcher as
 	// everything else, so one pass covers the lot.
 	extra []coreprofile.TermRuleSet
+	// partOfSpeech is set where the grammar check is on (ByPartOfSpeech).
+	partOfSpeech bool
+}
+
+// ByPartOfSpeech sets whether the grammar check is on for the content, and returns
+// the tool so a caller can chain it onto the constructor. Where it is on, a rule with
+// a part of speech reports and never fails, and its findings are marked for the
+// comparison with the parse (check.ReportByPartOfSpeech).
+func (t *VoiceVocabCheckTool) ByPartOfSpeech(on bool) *VoiceVocabCheckTool {
+	t.partOfSpeech = on
+	return t
 }
 
 // Holding adds rule sets the caller resolved elsewhere to what this tool checks
@@ -142,7 +153,16 @@ func (t *VoiceVocabCheckTool) annotateBlock(v tool.BlockView) error {
 	if err != nil {
 		return err
 	}
-	findings = append(findings, findingsFor(violations(occurrences), sourceText, sourceRuns)...)
+	used := violations(occurrences)
+	words := findingsFor(used, sourceText, sourceRuns)
+	if t.partOfSpeech {
+		for i, occ := range used {
+			if pos := check.ComparedPartOfSpeech(occ.PartOfSpeech); pos != "" {
+				check.ReportByPartOfSpeech(&words[i], pos)
+			}
+		}
+	}
+	findings = append(findings, words...)
 
 	if len(findings) > 0 {
 		// Add the voice annotation (which carries the findings + score).

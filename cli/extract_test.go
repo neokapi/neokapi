@@ -581,29 +581,29 @@ func TestExtract_IncrementalReuse(t *testing.T) {
 	// First extract: nothing to reuse.
 	out1, err := runExtractCmd(t, recipe, "--out-dir", outDir)
 	require.NoError(t, err, out1)
-	assert.NotContains(t, out1, "Reused")
+	assert.NotContains(t, out1, "since the last extract")
 
 	// Second extract, source unchanged: reuse it (no re-parse).
 	out2, err := runExtractCmd(t, recipe, "--out-dir", outDir)
 	require.NoError(t, err, out2)
-	assert.Contains(t, out2, "Reused 1", "an unchanged source is reused")
+	assert.Contains(t, out2, "1 of them did not change since the last extract.", "an unchanged source is reused")
 
 	// Change the source: it must re-extract (not reuse a stale result).
 	require.NoError(t, os.WriteFile(filepath.Join(srcDir, "a.json"), []byte(`{"x":"Hello","y":"World"}`), 0o644))
 	out3, err := runExtractCmd(t, recipe, "--out-dir", outDir)
 	require.NoError(t, err, out3)
-	assert.NotContains(t, out3, "Reused", "a changed source re-extracts")
+	assert.NotContains(t, out3, "since the last extract", "a changed source re-extracts")
 
 	// Unchanged again: reuse the new (3-key) result — content-addressed, so it
 	// must not pick the stale 1-key batch from the same test second.
 	out4, err := runExtractCmd(t, recipe, "--out-dir", outDir)
 	require.NoError(t, err, out4)
-	assert.Contains(t, out4, "Reused 1")
+	assert.Contains(t, out4, "1 of them did not change since the last extract.")
 
 	// --force bypasses reuse.
 	out5, err := runExtractCmd(t, recipe, "--out-dir", outDir, "--force")
 	require.NoError(t, err, out5)
-	assert.NotContains(t, out5, "Reused")
+	assert.NotContains(t, out5, "since the last extract")
 }
 
 // seedProjectMemory puts entries into the PROJECT's own content memory, which

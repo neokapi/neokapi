@@ -35,14 +35,15 @@ func SourceWordRules(concepts []termtypes.Concept, loc model.LocaleID) []profile
 				continue
 			}
 			rule := profile.TermRule{
-				Term:       t.Text,
-				Forms:      NormalizeForms(t.Text, t.Forms),
-				Exact:      t.Exact,
-				Note:       UsageNote(t.Note),
-				Competitor: t.CompetitorTerm,
-				Advisory:   c.Advisory || retired,
-				ConceptID:  c.ID,
-				Scope:      c.TextScope(),
+				Term:         t.Text,
+				Forms:        NormalizeForms(t.Text, t.Forms),
+				Exact:        t.Exact,
+				Note:         UsageNote(t.Note),
+				Competitor:   t.CompetitorTerm,
+				Advisory:     c.Advisory || retired,
+				ConceptID:    c.ID,
+				PartOfSpeech: t.PartOfSpeech,
+				Scope:        c.TextScope(),
 			}
 			rule.Replacement = Replacement(c, t)
 			rule.ReplacementForms = formsOf(c, rule.Replacement, loc)
@@ -56,8 +57,8 @@ func SourceWordRules(concepts []termtypes.Concept, loc model.LocaleID) []profile
 // terms in loc, and false for a rule with no word. A rule with a term makes it
 // forbidden, and a rule with only a replacement makes that word preferred. A
 // name to keep (profile.TermRule.KeepsName) becomes preferred, in a concept
-// marked do-not-translate. The exact marking of a rule is about the forms of its
-// term, so a rule with only a replacement has none.
+// marked do-not-translate. The exact marking and the part of speech of a rule are
+// about its term, so a rule with only a replacement has none.
 func RuleDecision(r profile.TermRule, loc model.LocaleID) (Decision, bool) {
 	d := Decision{
 		Text:             strings.TrimSpace(r.Term),
@@ -70,11 +71,12 @@ func RuleDecision(r profile.TermRule, loc model.LocaleID) (Decision, bool) {
 		Competitor:       r.Competitor,
 		Forms:            r.Forms,
 		Exact:            r.Exact,
+		PartOfSpeech:     r.PartOfSpeech,
 	}
 	switch {
 	case r.KeepsName():
 		keep := true
-		d = Decision{Text: d.Text, Locale: loc, Status: model.TermPreferred, Forms: r.Forms, Exact: r.Exact, DoNotTranslate: &keep}
+		d = Decision{Text: d.Text, Locale: loc, Status: model.TermPreferred, Forms: r.Forms, Exact: r.Exact, PartOfSpeech: r.PartOfSpeech, DoNotTranslate: &keep}
 	case d.Text == "":
 		d = Decision{Text: d.Replacement, Locale: loc, Status: model.TermPreferred, Forms: r.ReplacementForms}
 	}

@@ -811,9 +811,7 @@ func (p *smlParser) parseWorksheetFrom(d *rawDecoder, scan *sheetScan, partPath 
 // gated behind ExtractNonTranslatableContent and carrying no skeleton ref, like
 // the grid anchors it precedes: additive, so extraction, word count and the
 // round-trip are untouched, and the parity runner (which forces the flag off)
-// sees an unchanged part stream. Sheet names have their own translatability
-// switch — TranslateSheetNames, default false, mirroring upstream Okapi's
-// translateExcelSheetNames — and this is deliberately not that.
+// sees an unchanged part stream. The name itself is not translated.
 func (p *smlParser) emitSheetHeading(partPath string, emitBlock func(*model.Block)) {
 	if p.cfg == nil || !p.cfg.ExtractNonTranslatableContent() {
 		return

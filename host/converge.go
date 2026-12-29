@@ -87,6 +87,9 @@ type ConvergeLocaleResult struct {
 	// (LocaleCoverage).
 	StaleAwaitingDraft  int `json:"stale_awaiting_draft,omitempty"`
 	StaleAwaitingReview int `json:"stale_awaiting_review,omitempty"`
+	// StaleRedrafted counts the units among StaleAwaitingReview that have a
+	// translation of the current source (LocaleCoverage.StaleRedrafted).
+	StaleRedrafted int `json:"stale_redrafted,omitempty"`
 	// OutdatedFiles counts the translated files that still have the shape of an
 	// earlier source after the run (LocaleCoverage.OutdatedFiles).
 	OutdatedFiles int `json:"outdated_files,omitempty"`
@@ -307,14 +310,23 @@ func (o ConvergeOutput) LeftForPersonUnits() int {
 	return n
 }
 
-// staleSplit totals, across every locale, the stale units that await a draft
-// and those that await a review.
-func (o ConvergeOutput) staleSplit() (awaitingDraft, awaitingReview int) {
+// staleSplit totals, across every locale, the stale units that await a draft,
+// those with a translation of an earlier source that a person has to bring up to
+// date, and those with a new translation that awaits a review.
+func (o ConvergeOutput) staleSplit() (awaitingDraft, awaitingPerson, redrafted int) {
 	for _, lc := range o.Locales {
 		awaitingDraft += lc.StaleAwaitingDraft
-		awaitingReview += lc.StaleAwaitingReview
+		awaitingPerson += lc.StaleAwaitingReview - lc.StaleRedrafted
+		redrafted += lc.StaleRedrafted
 	}
-	return awaitingDraft, awaitingReview
+	return awaitingDraft, awaitingPerson, redrafted
+}
+
+// writeRedrafted reports the units that have a new translation and wait for a
+// decision on it.
+func writeRedrafted(w io.Writer, n int) {
+	fmt.Fprintf(w, "%d block(s) have a new translation, because the source changed after the last decision. "+
+		"They do not ship until a person approves them: `kapi status --review` lists them.\n", n)
 }
 
 // writeStaleSplit says which of two things stale units wait on, so the reader
@@ -452,10 +464,13 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 	if o.ReplacedEdits > 0 {
 		fmt.Fprintln(w, output.ReplacedEditsLine(o.ReplacedEdits))
 	}
-	if stale := o.StaleUnits(); stale > 0 {
+	awaitingDraft, awaitingPerson, withNew := o.staleSplit()
+	if stale := awaitingDraft + awaitingPerson; stale > 0 {
 		fmt.Fprintf(w, "%d block(s) stale: their source reads differently now than when the translation was made. They do not ship.\n", stale)
-		awaitingDraft, awaitingReview := o.staleSplit()
-		writeStaleSplit(w, awaitingDraft, awaitingReview)
+		writeStaleSplit(w, awaitingDraft, awaitingPerson)
+	}
+	if withNew > 0 {
+		writeRedrafted(w, withNew)
 	}
 	// A refusal the run could not answer. The wording a reviewer turned down is
 	// still in the file, so the locale is held whatever the percentages say, and
@@ -1619,6 +1634,12 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 		a.printOps.note("the source is not ready to translate, so kapi up delivers no file and none is printed")
 	}
 
+	if a.printOps == nil {
+		if err := a.noteRequestedDraft(ctx, projectPath, opts.redraft); err != nil {
+			return err
+		}
+	}
+
 	producedBeforeDelivery := a.writeTally.total()
 	var withheld []*flowDoc
 	if gated && out.StallReason != convergence.StallSourceNotReady {
@@ -1815,6 +1836,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 			res.Stale += c.Stale
 			res.StaleAwaitingDraft += c.StaleAwaitingDraft
 			res.StaleAwaitingReview += c.StaleAwaitingReview
+			res.StaleRedrafted += c.StaleRedrafted
 			res.Rejected += c.RejectedAwaitingDraft
 			res.LeftForPerson += c.RejectedLeftForPerson
 			res.FailingChecks += c.FailingChecks

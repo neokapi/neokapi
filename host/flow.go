@@ -29,6 +29,7 @@ import (
 	"github.com/neokapi/neokapi/core/format"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/preset"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
@@ -473,15 +474,7 @@ func (a *App) runSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 
 	configureReader := func(reader format.DataFormatReader, detectedFmt registry.FormatID) error {
 		readReader = reader
-		if err := applyFormatConfig(reader, mergedConfig); err != nil {
-			return fmt.Errorf("apply format config: %w", err)
-		}
-		if a.ProjectContext != nil {
-			if err := a.ProjectContext.ConfigureReaderFor(reader, string(detectedFmt), item); err != nil {
-				return fmt.Errorf("apply project format config: %w", err)
-			}
-		}
-		return nil
+		return a.configureRunReader(reader, mergedConfig, string(detectedFmt), item)
 	}
 
 	// Build writer configuration callback: applies the shared output options
@@ -489,15 +482,7 @@ func (a *App) runSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 	// serialization keys, from preset config + the recipe's configuration for
 	// this item.
 	configureWriter := func(writer format.DataFormatWriter, fmtName registry.FormatID) error {
-		if err := applyWriterOutputConfig(writer, mergedConfig); err != nil {
-			return fmt.Errorf("apply writer output config: %w", err)
-		}
-		if a.ProjectContext != nil {
-			if err := a.ProjectContext.ConfigureWriterFor(writer, string(fmtName), item); err != nil {
-				return fmt.Errorf("apply project writer config: %w", err)
-			}
-		}
-		return nil
+		return a.configureRunWriter(writer, mergedConfig, string(fmtName), item)
 	}
 
 	// Project root so a process-only run keys its target overlays uniquely per
@@ -1108,18 +1093,12 @@ func (a *App) processFlowFile(ctx context.Context, cmd Command, flowName, inputP
 		return "", nil, fmt.Errorf("no reader for format %q: %w", fmtName, err)
 	}
 
-	if err := applyFormatConfig(reader, mergedConfig); err != nil {
-		return "", nil, fmt.Errorf("apply format config: %w", err)
-	}
-
 	// The project's format defaults overlaid by the claiming item's own
 	// format.config. Both halves, or the run reads the document under a
 	// configuration the recipe never described and extracts identifiers and
 	// slugs as prose.
-	if a.ProjectContext != nil {
-		if err := a.ProjectContext.ConfigureReaderFor(reader, fmtName, item); err != nil {
-			return "", nil, fmt.Errorf("apply project format config: %w", err)
-		}
+	if err := a.configureRunReader(reader, mergedConfig, preset.ParseFormatRef(fmtName).RegistryName(), item); err != nil {
+		return "", nil, err
 	}
 
 	// All formats use the standard read → process → write pipeline.
@@ -1267,13 +1246,8 @@ func (a *App) processFlowFileNative(ctx context.Context, cmd Command, flowName, 
 	}
 
 	// Apply the shared output options (preset config + project defaults).
-	if err := applyWriterOutputConfig(writer, mergedConfig); err != nil {
-		return traceNodes, fmt.Errorf("apply writer output config: %w", err)
-	}
-	if a.ProjectContext != nil {
-		if err := a.ProjectContext.ConfigureWriterFor(writer, writerFormatName, item); err != nil {
-			return traceNodes, fmt.Errorf("apply project writer config: %w", err)
-		}
+	if err := a.configureRunWriter(writer, mergedConfig, writerFormatName, item); err != nil {
+		return traceNodes, err
 	}
 
 	if err := runner.RunFileWithReaderWriter(ctx, flowName, flowTools, inputPath, outputPath, a.TargetLang, reader, writer); err != nil {

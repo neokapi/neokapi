@@ -83,8 +83,9 @@ func (w *wordingRules) findings(ctx context.Context, file string, b *model.Block
 	}
 	var out []check.Finding
 	one := []*model.Block{b}
+	byPartOfSpeech := ReportsByPartOfSpeech(opts.wording, ResolveSourceLocale(string(w.source), ""))
 	for _, g := range opts.pointGroups(one, one) {
-		found, err := wordingAt(ctx, g.at, b, w.source)
+		found, err := wordingAt(ctx, g.at, b, w.source, byPartOfSpeech)
 		if err != nil {
 			return nil, fmt.Errorf("check the wording of %q: %w", blockKey(b), err)
 		}
@@ -94,8 +95,9 @@ func (w *wordingRules) findings(ctx context.Context, file string, b *model.Block
 }
 
 // wordingAt is what the word rules and the voice in force at a place find in a
-// block's source.
-func wordingAt(ctx context.Context, at atPoint, b *model.Block, source model.LocaleID) ([]check.Finding, error) {
+// block's source. byPartOfSpeech is set where the grammar check is on, so that a rule
+// with a part of speech holds nothing back. No text is parsed for this.
+func wordingAt(ctx context.Context, at atPoint, b *model.Block, source model.LocaleID, byPartOfSpeech bool) ([]check.Finding, error) {
 	var foreign otherLanguageSkips
 	var out []check.Finding
 	run := func(t *coretools.VoiceVocabCheckTool) error {
@@ -105,7 +107,7 @@ func wordingAt(ctx context.Context, at atPoint, b *model.Block, source model.Loc
 		return err
 	}
 	if words := at.wordRules(); at.terms != nil || len(words) > 0 {
-		if err := run(coretools.NewVoiceVocabCheckTool(nil, at.terms).InSourceLocale(source).Holding(words...)); err != nil {
+		if err := run(coretools.NewVoiceVocabCheckTool(nil, at.terms).InSourceLocale(source).ByPartOfSpeech(byPartOfSpeech).Holding(words...)); err != nil {
 			return nil, err
 		}
 		own, err := spanLanguageFindings(ctx, at.terms, b, source)

@@ -80,7 +80,19 @@ reads them back.
 - HTML, and inline HTML in Markdown: an element with `lang=` or `xml:lang=`
   gives a `language` span over its words, and `<q>`, `<cite>` and `<code>`,
   `<kbd>` or `<samp>` give a `role` span.
+  A `lang=` value that is not a language tag, such as a template's variable,
+  gives nothing.
+- KBF bundles of components: an HTML element in the text, such as
+  `<code>` or `<span lang="fr">`, gives the same spans as in HTML. A component
+  such as `<Code>` gives none.
 - Markdown: an inline code span gives a `code` role span.
+- AsciiDoc: text in monospace gives a `code` role span.
+- WebVTT: a `<lang de>` tag gives a `language` span.
+- XML: an inline element with `xml:lang` gives a `language` span. The elements
+  of DocBook, DITA and HTML for a quotation, a citation and code, such as
+  `<quote>`, `<cite>` and `<codeph>`, give a `role` span. The namespace of the
+  element, the document type declaration or the DITA version on the root
+  element identifies the vocabulary.
 - XLIFF 2: an `<mrk>` or `<sm>`/`<em>` marker with `xml:lang` or `its:lang`
   gives a `language` span, beside the marker the format keeps for its own
   round trip.
@@ -89,8 +101,19 @@ reads them back.
   document is read as gives a `language` span. Adjacent runs in one language
   give one span. A run in the document's own language, or a regional form of
   it, records nothing, because Word marks nearly every run with a language.
-- DocLang: a `<code>` block gives a `code` role span over all of its text.
-  DocLang has no inline language or code markup.
+- OpenDocument: the language that the style of a paragraph or a `<text:span>`
+  sets (`fo:language`, `fo:country`), its own or an inherited one, gives a
+  `language` span by the same rule as in Word.
+- DocLang and Docling: a code block gives a `code` role span over all of its
+  text. These formats have no inline language or code markup.
+
+XLIFF 1.2 and TMX have no markup for the language of a part of a text. Their
+`xml:lang` belongs to a whole text. A tagged PDF can have it, and the PDF reader
+does not read it.
+
+`core/formats/internal/spanmarkup` has the parts that several readers share: the
+reading of an HTML tag, the form of a language tag, and the joining of
+neighbouring stretches in one language.
 
 ## Copying span facts into a translation {#carrying-span-facts-into-a-translation}
 

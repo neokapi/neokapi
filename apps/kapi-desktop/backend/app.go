@@ -701,7 +701,7 @@ func (a *App) openFolder(recipe string) (*TabInfo, error) {
 	if err := dataroot.AdmitBuild(stateDir); err != nil {
 		return nil, err
 	}
-	proj, draft, err := draftRecipe(dir, draftID(stateDir), a.draftSourceLocale(), a.initFormats())
+	proj, draft, err := draftRecipe(context.Background(), dir, draftID(stateDir), a.draftSourceLocale(), a.initFormats())
 	if err != nil {
 		return nil, err
 	}

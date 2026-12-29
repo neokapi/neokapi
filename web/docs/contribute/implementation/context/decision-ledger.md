@@ -788,7 +788,11 @@ locally, and `stale_awaiting_draft_blocks` and `stale_awaiting_review_blocks`
 in the dashboard stats. Each side, local and remote, computes the split from data it already
 stores. Locally, the block waits for a person when the decision no longer
 describes the translation on disk, or when somebody wrote that translation
-(`leftForPerson`). On the server, a stale block waits for a person when the row's
+(`leftForPerson`). `StaleRedrafted` counts the ones among them with a translation
+that is on record as made from the current source
+(`reviewedDocument.translatedAgain`). They count as `translated`, as on the
+server, and `kapi status` prints `blocked: review` for them and not
+`blocked: stale`. On the server, a stale block waits for a person when the row's
 draft mark refers to the block's current source, or when somebody wrote the
 translation and nobody has rejected it. The other stale blocks are the `Owed` half
 of the grouped tally. `Owed` stays a subset of `Stale`. So the derive step can subtract it
@@ -853,19 +857,22 @@ the producer reads the same earlier version of the block. So both use one
 function for it. The plan counts such a block as a **stored draft**, at zero
 tokens.
 
+When the language file has that same draft already, the run writes the same
+translation again. The block is then no work: `in_files` counts it, and no other
+field does. Without `materialize: on-converge`, each draft that waits for a
+review is such a block after the run that made it.
+
 Under `materialize: on-converge`, some languages stay withheld whatever the next
 run translates, because only a person can clear the gate (`waitsForPerson`). The
 plan compares the shortfall in the coverage with what the run can add. In such a
-language, a block with an exact match or a stored draft is **held** (`held`): a
-run changes nothing for it, so it is neither recycled nor a stored draft. Two
-groups are held:
+language, a block with a draft that the workspace home keeps already is **held**
+(`held`): a run changes nothing for it, so it is neither recycled nor a stored
+draft. The review list has these blocks.
 
-- a block whose language file exists. The workspace home keeps no draft of it, so
-  the review list does not have it (`held_unlisted`);
-- a block whose draft the workspace home keeps already.
-
-A match for a block of a language without a file is work once, because the run
-stores it in the workspace home. `to_translate` is every counted block without
+A match for a block that neither the file nor the workspace home has is work
+once, because the run stores it in the workspace home. In a language that has
+reached its gate, the drafts that the workspace home keeps are work: the run
+writes them to the file. `to_translate` is every counted block without
 the held ones. The first line of `kapi up`, the table of `kapi up --plan` and
 the button in Kapi Desktop all use it.
 

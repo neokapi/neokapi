@@ -314,7 +314,7 @@ func (s *Server) attempt(sub, inv Object) *Failure {
 		return &Failure{Status: http.StatusPaymentRequired, Type: "card_error", Code: "card_declined", Decline: "generic_decline", Message: "Your card was declined."}
 	case CardConfirm:
 		intent["status"] = "requires_action"
-		return &Failure{Status: http.StatusBadRequest, Type: "invalid_request_error", Code: "invoice_payment_intent_requires_action", Message: "This payment requires additional user action before it can be completed successfully."}
+		return &Failure{Status: http.StatusPaymentRequired, Type: "card_error", Code: "invoice_payment_intent_requires_action", Message: "The invoice payment requires additional action. Retrieve the invoice's PaymentIntent, then use `client_secret` and `next_action` to complete it: https://stripe.com/docs/billing/subscriptions/overview#requires-action"}
 	}
 	intent["status"] = "succeeded"
 	s.paid(inv)
@@ -387,7 +387,7 @@ func (s *Server) preview(form Object) (Object, *Failure) {
 	case form["schedule"] != nil:
 		sched := s.objects[str(form["schedule"])]
 		if sched == nil {
-			return nil, missing(str(form["schedule"]))
+			return nil, missing("subscription_schedules", str(form["schedule"]))
 		}
 		sub = s.objects[str(sched["subscription"])]
 		total = s.monthly(sub)
@@ -399,7 +399,7 @@ func (s *Server) preview(form Object) (Object, *Failure) {
 			}
 		}
 	case sub == nil:
-		return nil, missing(str(form["subscription"]))
+		return nil, missing("subscriptions", str(form["subscription"]))
 	case details != nil:
 		if details["proration_behavior"] != "always_invoice" {
 			return nil, invalid("only a preview with proration_behavior=always_invoice has an answer here")
@@ -468,11 +468,14 @@ func (s *Server) act(kind, action string, o Object) (Object, *Failure) {
 	switch kind + "/" + action {
 	case "checkout/sessions/expire":
 		if o["status"] != "open" {
-			return nil, invalid("Only Checkout Sessions with a status in [\"open\"] can be expired.")
+			return nil, invalid("Only Checkout Sessions with a status in [\"open\"] can be expired. This Checkout Session has a status of `" + str(o["status"]) + "`.")
 		}
 		o["status"] = "expired"
 		return o, nil
 	case "invoices/pay":
+		if o["status"] == "void" {
+			return nil, invalid("Voided invoices cannot be paid.")
+		}
 		if o["status"] != "open" {
 			return nil, invalid("Invoice is already " + str(o["status"]))
 		}
@@ -482,8 +485,11 @@ func (s *Server) act(kind, action string, o Object) (Object, *Failure) {
 		}
 		return o, nil
 	case "invoices/void":
+		if o["status"] == "paid" {
+			return nil, invalid("Invoices with `paid` payments cannot be voided.")
+		}
 		if o["status"] != "open" {
-			return nil, invalid("You can only void an open invoice.")
+			return nil, invalid("You can only pass in open invoices. This invoice isn't open.")
 		}
 		o["status"] = "void"
 		sub := s.objects[str(o["parent"].(Object)["subscription_details"].(Object)["subscription"])]
@@ -515,10 +521,10 @@ func (s *Server) act(kind, action string, o Object) (Object, *Failure) {
 func (s *Server) createSchedule(form Object) (Object, *Failure) {
 	sub := s.objects[str(form["from_subscription"])]
 	if sub == nil {
-		return nil, missing(str(form["from_subscription"]))
+		return nil, missing("subscriptions", str(form["from_subscription"]))
 	}
 	if s.objects[str(sub["schedule"])] != nil {
-		return nil, invalid("You cannot migrate a subscription that is already attached to a schedule")
+		return nil, invalid("You cannot migrate a subscription that is already attached to a schedule: `" + str(sub["schedule"]) + "`.")
 	}
 	item := firstItem(sub)
 	sched := s.create("subscription_schedules", Object{

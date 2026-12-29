@@ -108,7 +108,7 @@ func (r *sourceCheckResolvers) get(a *App, cmd Command, warnings *voiceWarnings)
 			return nil, nil, err
 		}
 		recipe, _ := ResolveProjectPath(cmd)
-		if r.grammar, err = grammarCheckFor(cmd, recipe, r.voice, vocab); err != nil {
+		if r.grammar, err = grammarCheckFor(cmd, recipe, a.SourceLocale(), r.voice, vocab); err != nil {
 			return nil, nil, err
 		}
 		r.vocab = vocab
@@ -141,14 +141,13 @@ func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit,
 		return err
 	}
 	execution.Timings.ContextMS = elapsedMS(contextStart)
-	opts := checkRunOptions{execution: execution}.govern(g)
+	opts := checkRunOptions{execution: execution, grammar: resolvers.grammar}.govern(g)
 	opts.maxChars, _ = cmd.Flags().GetInt("max-chars")
 	opts.maxWords, _ = cmd.Flags().GetInt("max-words")
 	opts.forbid, _ = cmd.Flags().GetStringSlice("forbid")
 	opts.require, _ = cmd.Flags().GetStringSlice("require")
 	opts.voice, _ = cmd.Flags().GetBool("voice")
 	opts.voiceMin, _ = cmd.Flags().GetFloat64("voice-min")
-	opts.grammar = resolvers.grammar
 	diagnostics, err := a.collectFileDiagnostics(ctx, blocks, u.DisplayPath, opts)
 	if err != nil {
 		return err
@@ -160,6 +159,7 @@ func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit,
 	}
 	execution.recordContexts(u.DisplayPath, "", opts, blocks)
 	gate.Execution.Contexts = append(gate.Execution.Contexts, execution.Contexts...)
+	gate.Execution.PartOfSpeech = resolvers.grammar.partOfSpeechRules()
 	gate.Execution.Analyzers = append(gate.Execution.Analyzers, execution.Analyzers...)
 	gate.Execution.Timings.AnalyzersMS += execution.Timings.AnalyzersMS
 	gate.Execution.Timings.ExtractionMS += execution.Timings.ExtractionMS
@@ -191,7 +191,7 @@ func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit,
 // Each block is judged against the vocabulary at the point it sits at. governed
 // reports whether terms govern either of the file's points, decided before the
 // file is read.
-func (a *App) verifySourceTerminology(ctx context.Context, vocab *checkTerms, u VerifyUnit, gate *verifyGateResult, execution *checkExecution) (governed bool, err error) {
+func (a *App) verifySourceTerminology(ctx context.Context, vocab *checkTerms, grammar *grammarCheck, u VerifyUnit, gate *verifyGateResult, execution *checkExecution) (governed bool, err error) {
 	g, err := a.governFile(ctx, nil, vocab, u.SourcePath, atPoint{})
 	if err != nil {
 		return false, err
@@ -209,15 +209,17 @@ func (a *App) verifySourceTerminology(ctx context.Context, vocab *checkTerms, u 
 		if group.at.terms == nil {
 			continue
 		}
-		checker := coretools.NewVoiceVocabCheckTool(nil, group.at.terms).InSourceLocale(model.LocaleID(a.SourceLocale()))
+		checker := coretools.NewVoiceVocabCheckTool(nil, group.at.terms).InSourceLocale(model.LocaleID(a.SourceLocale())).
+			ByPartOfSpeech(grammar.comparesPartOfSpeech())
 		gate.Coverage.Blocks += contentBlockCount(group.blocks)
 		start, before := time.Now(), len(gate.Findings)
-		for _, b := range group.blocks {
-			findings, err := runVoiceVocabOnBlock(ctx, checker, b)
-			if err != nil {
-				return true, fmt.Errorf("source terminology %s: %w", u.DisplayPath, err)
-			}
-			for _, f := range findings {
+		found, err := wordRuleFindings(ctx, checker, grammar, group.blocks, g.wording)
+		if err != nil {
+			return true, fmt.Errorf("source terminology %s: %w", u.DisplayPath, err)
+		}
+		execution.partOfSpeechAt(grammar, atPoint{terms: group.at.terms})
+		for i, b := range group.blocks {
+			for _, f := range found[i] {
 				finding := voiceFindingToVerify(u.DisplayPath, blockKey(b), f)
 				finding.Gate = gateTerms
 				finding.Locale = u.Locale

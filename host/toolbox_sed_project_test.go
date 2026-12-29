@@ -265,6 +265,33 @@ func TestSedTargetEditsTheTranslationEveryBilingualFormatHolds(t *testing.T) {
 	}
 }
 
+// TestSedPresetOfFormatOverProject: a preset that --format sets takes priority
+// over the configuration in kapi.yaml, and --format without a preset leaves it.
+func TestSedPresetOfFormatOverProject(t *testing.T) {
+	root := textProjectDir(t, textProjectRecipe)
+	inProject(t, root)
+	for name, tt := range map[string]struct {
+		format      string
+		title, desc string
+	}{
+		"no preset": {"markdown", "title: TIDE tables", "description: HOW to read them"},
+		"a preset": {"markdown:" + presetFile(t, "front_matter_keys: [description]\n"),
+			"title: Tide tables", "description: HOW to read them"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, os.WriteFile("docs/tides.md", []byte(formatConfigDoc), 0o644))
+			app := newToolboxApp(t)
+			app.FormatFlag = tt.format
+			prog, err := ParseSedProgram([]string{"s/Tide/TIDE/", "s/How/HOW/"})
+			require.NoError(t, err)
+			require.NoError(t, app.RunSed(t.Context(), sedCommand(), []string{"docs/tides.md"}, prog, SedOptions{InPlace: true}))
+			got := fileText(t, "docs/tides.md")
+			assert.Contains(t, got, tt.title)
+			assert.Contains(t, got, tt.desc)
+		})
+	}
+}
+
 // Each format whose file keeps translations beside the source holds its
 // editions in the file; any other holds one.
 func TestEditionsOfAFormat(t *testing.T) {

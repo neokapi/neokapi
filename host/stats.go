@@ -93,7 +93,10 @@ func (o StatsOutput) FormatText(w io.Writer) error {
 
 func (a *App) RunStats(cmd Command, args []string) error {
 	a.InitRegistries()
-	ctx := CmdContext(cmd)
+	ctx, err := a.ReadInProject(CmdContext(cmd), cmd)
+	if err != nil {
+		return err
+	}
 
 	hadError := false
 	files, err := a.ResolveInputs(cmd, args, InputOptions{

@@ -58,6 +58,7 @@ func TestCLIJSONContract(t *testing.T) {
 				Targets:  []string{"fr", "de"},
 				Sources:  2,
 				Manifest: ".kapi/work/cache/extractions/0b6be731/manifest.yaml",
+				OutDir:   "out",
 				Pairs: []output.ExtractPairOutput{
 					{TargetLocale: "fr", Files: 2, Blocks: 10, Leverage: output.LeverageOutput{Exact: 4, Fuzzy: 1, New: 5}},
 					{TargetLocale: "de", Files: 2, Blocks: 10, Leverage: output.LeverageOutput{New: 10}},
@@ -184,6 +185,7 @@ func TestCLIContractText(t *testing.T) {
 		Targets:  []string{"fr", "de"},
 		Sources:  2,
 		Manifest: ".kapi/work/cache/extractions/0b6be731/manifest.yaml",
+		OutDir:   "out",
 		Pairs: []output.ExtractPairOutput{
 			{TargetLocale: "fr", Files: 2, Blocks: 10, Leverage: output.LeverageOutput{Exact: 4, Fuzzy: 1, New: 5}},
 		},
@@ -193,13 +195,11 @@ func TestCLIContractText(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, res.FormatText(&buf))
 	assert.Equal(t,
-		"Extracting batch 0b6be731-3a5c-4a02-9e04-2f79e4c2d1aa (format=xliff2, targets=fr, de, sources=2)\n"+
-			"\n"+
-			"  LOCALE  FILES  BLOCKS  EXACT  FUZZY  NEW\n"+
+		"  LOCALE  FILES  BLOCKS  EXACT  FUZZY  NEW\n"+
 			"  fr      2      10      4      1      5\n"+
-			"\nBatch 0b6be731-3a5c-4a02-9e04-2f79e4c2d1aa complete. Manifest: .kapi/work/cache/extractions/0b6be731/manifest.yaml\n"+
-			"Reused 1 unchanged file(s) from a prior batch (no re-parse).\n"+
-			"Aggregate content-memory leverage: exact=4 fuzzy=1 new=15 (total=20)\n",
+			"\nThe files to translate are in out.\n"+
+			"1 of them did not change since the last extract.\n"+
+			"4 of 20 translations come from the content memory, and 1 more have a similar match there.\n",
 		buf.String())
 
 	mres := output.MergeOutput{

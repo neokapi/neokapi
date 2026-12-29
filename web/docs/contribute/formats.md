@@ -619,6 +619,11 @@ func (c *Config) ApplyMap(values map[string]any) error {
 }
 ```
 
+A project can still have a setting that you remove from a format. List the key in
+`RemovedParameters()` (`format.RemovedParameterLister`) and ignore it in `ApplyMap`. The
+project then loads as before, and kapi prints a warning with the place of the key
+in `kapi.yaml`. Without this, the key is unknown and stops the command.
+
 ## Registration {#registration}
 
 Add your format inside `formats.RegisterAll()` in `core/formats/register.go`.

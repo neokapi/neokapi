@@ -1,13 +1,16 @@
-// Package spanmarkup records the span facts (model.SpanFact) that inline HTML
-// markup declares, for the readers that carry inline HTML as codes: the
-// language of an element with lang= or xml:lang=, and the role of a <q>, a
-// <cite>, or a <code>, <kbd> or <samp>.
+// Package spanmarkup records the span facts (model.SpanFact) that a format's
+// markup declares. For the readers that carry inline HTML as codes, that is
+// the language of an element with lang= or xml:lang=, and the role of a <q>, a
+// <cite>, or a <code>, <kbd> or <samp>. For the readers of formats that set
+// the language of text in styles, it is the language of each stretch of a
+// block (MarkStretches).
 //
 // A tag is read with the golang.org/x/net/html tokenizer and never sliced by
 // hand, so no input can push an offset out of range.
 package spanmarkup
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -38,7 +41,23 @@ type Tag struct {
 }
 
 // Role is the role the tag's element gives its words, "" for none.
-func (t Tag) Role() model.SpanRole { return roles[t.Name] }
+func (t Tag) Role() model.SpanRole { return RoleOf(t.Name) }
+
+// RoleOf is the role the HTML element name gives its words, "" for none.
+func RoleOf(name string) model.SpanRole { return roles[name] }
+
+// languageTag is the form of a language tag, with "-" or "_" between subtags.
+var languageTag = regexp.MustCompile(`^[A-Za-z]{1,8}(?:[-_][A-Za-z0-9]{1,8})*$`)
+
+// Language returns value without surrounding white space if it has the form of
+// a language tag, and "" for anything else, such as a template's variable.
+func Language(value string) string {
+	value = strings.TrimSpace(value)
+	if !languageTag.MatchString(value) {
+		return ""
+	}
+	return value
+}
 
 // ReadTag reads the one tag raw holds, such as `<span lang="fr">` or
 // `</span>`. It reports false when raw does not begin with a start, end or
@@ -63,7 +82,7 @@ func languageOf(attrs []html.Attribute) string {
 		if a.Namespace != "" {
 			name = strings.ToLower(a.Namespace) + ":" + name
 		}
-		switch v := strings.TrimSpace(a.Val); name {
+		switch v := Language(a.Val); name {
 		case "xml:lang":
 			if v != "" {
 				return v
@@ -147,4 +166,49 @@ func MarkSplit(b *model.Block, isTag func(model.Run) (string, bool)) {
 			break
 		}
 	}
+}
+
+// Stretch is the language that a document's styles set for the text runes
+// [Start, End) of a block, "" for none.
+type Stretch struct {
+	Start, End int
+	Language   string
+}
+
+// MarkStretches records a language span fact over each stretch whose language
+// differs from the one the document is read as. Adjacent stretches in one
+// language join into one span. Word processors write a language on nearly
+// every run, usually the document's own language or a regional form of it, so
+// only a different primary language is recorded. The stretches are in the order
+// of the text.
+func MarkStretches(b *model.Block, stretches []Stretch, document model.LocaleID) {
+	own := primaryLanguage(string(document))
+	var open Stretch
+	at := model.NewRunCursor(b.SourceRuns())
+	flush := func() {
+		if open.End > open.Start {
+			start := at.Position(open.Start)
+			b.MarkSpanLanguage(model.SpanAnchor(start, at.Position(open.End)), open.Language)
+		}
+		open = Stretch{}
+	}
+	for _, st := range stretches {
+		if st.Language == "" || primaryLanguage(st.Language) == own {
+			flush()
+			continue
+		}
+		if open.Language == st.Language && open.End == st.Start {
+			open.End = st.End
+			continue
+		}
+		flush()
+		open = st
+	}
+	flush()
+}
+
+// primaryLanguage is a tag's language subtag, lower case: "fr" for "fr-CA".
+func primaryLanguage(tag string) string {
+	lang, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(tag)), "-")
+	return lang
 }

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/termtext"
@@ -21,7 +22,7 @@ const maxKeyShown = 60
 // projectWarnings are the warnings about a kapi.yaml that need the tools and the
 // installed plugins (project.HostWarnings).
 func (a *App) projectWarnings(p *project.KapiProject) []string {
-	return append(a.presetWarnings(p), a.unusedKeyWarnings(p)...)
+	return slices.Concat(a.presetWarnings(p), a.removedSettingWarnings(p), a.unusedKeyWarnings(p))
 }
 
 // unusedKeyWarnings reports each key of kapi.yaml that neither kapi nor an
@@ -35,6 +36,46 @@ func (a *App) unusedKeyWarnings(p *project.KapiProject) []string {
 	var warnings []string
 	for _, path := range p.UnusedKeys() {
 		warnings = append(warnings, termtext.Plain(path, maxKeyShown)+" has no effect. kapi has no setting with this name here, and no installed plugin uses it.")
+	}
+	return warnings
+}
+
+// removedSettingWarnings reports each setting of a format that an earlier kapi had
+// and that this one ignores (format.RemovedParameterLister).
+func (a *App) removedSettingWarnings(p *project.KapiProject) []string {
+	var warnings []string
+	look := func(at, name string, config map[string]any) {
+		if len(config) == 0 {
+			return
+		}
+		reader, err := a.FormatReg.NewReader(registry.FormatID(name))
+		if err != nil {
+			return // the command that reads the files reports an unknown format
+		}
+		lister, ok := reader.Config().(format.RemovedParameterLister)
+		if !ok {
+			return
+		}
+		for _, key := range slices.Sorted(maps.Keys(config)) {
+			if slices.Contains(lister.RemovedParameters(), key) {
+				warnings = append(warnings, fmt.Sprintf("%s.%s has no effect. The %s format no longer has this setting.", at, key, name))
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Defaults.Formats)) {
+		look("defaults.formats."+name+".config", name, p.Defaults.Formats[name].Config)
+	}
+	for i := range p.Collections {
+		c := &p.Collections[i]
+		at := "collections[" + c.Name + "]."
+		if c.Format != nil {
+			look(at+"format.config", c.Format.Name, c.Format.Config)
+		}
+		for _, item := range c.Content {
+			if item.Format != nil {
+				look(at+"content.format.config", item.Format.Name, item.Format.Config)
+			}
+		}
 	}
 	return warnings
 }

@@ -46,8 +46,10 @@ for each kind of content it recognises: documents grouped by directory
 where a framework preset's layout or a file named for the source language
 marks them. A folder that contains translations of these documents, such as
 help/fr/ beside help/, goes under exclude: in kapi.yaml, so kapi does not read
-it as originals. Each collection has a comment with what it matched. The
-result is the same every time for the same tree, and there are no prompts.
+it as originals. An HTML page without text in its body, such as the index.html
+of a React app, gets no collection. Each collection has a comment with what it
+matched. The result is the same every time for the same tree, and there are no
+prompts.
 
 Run it again on a project that already has a kapi.yaml and it leaves your
 collections as they are. It prints the content no collection reads yet, as

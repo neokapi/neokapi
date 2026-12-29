@@ -24,8 +24,7 @@ collections:
     target: "i18n/{lang}/{path}.kbf.json"
 ```
 
-To add a language, add its code to `target_languages`. If `kapi init` also added a collection for
-`index.html`, remove it: the page of a React app is empty until the app starts.
+To add a language, add its code to `target_languages`.
 
 ## With AI {#ai-translation}
 

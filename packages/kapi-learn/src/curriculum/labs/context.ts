@@ -110,9 +110,9 @@ export const contextEngine: Lab = {
       id: "decide",
       title: "A review becomes a record",
       narration:
-        "Applying the change set establishes twenty blocks. Nothing is written into a target file; what changes is the project's record: twenty Dutch blocks now have a decision a person made, the edition's established share rises to match, and the decisions join the record at the bottom of the graph beside the imports.",
+        "Applying the change set establishes nineteen blocks. Nothing is written into a target file; what changes is the project's record: nineteen Dutch blocks now have a decision a person made, the edition's established share rises to match, and the decisions join the record at the bottom of the graph beside the imports.",
       command: "kapi apply dutch.json",
-      expect: ["20 applied"],
+      expect: ["19 applied"],
       focus: "record",
     },
     {
@@ -128,7 +128,7 @@ export const contextEngine: Lab = {
       id: "again",
       title: "Converge again",
       narration:
-        "The second run reads the twenty decisions, draws on the memory for the rest, and every gated edition is shippable. The graph is the same graph, with more in it: that is the whole mechanism, and it is what an agent, a reviewer and a build all read.",
+        "The second run reads the nineteen decisions, draws on the memory for the rest, and every gated edition is shippable. The graph is the same graph, with more in it: that is the whole mechanism, and it is what an agent, a reviewer and a build all read.",
       command: "kapi up",
       expect: ["every gated locale is shippable"],
       focus: "editions",

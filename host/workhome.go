@@ -26,7 +26,7 @@ import (
 )
 
 // The workspace home of a project (core/workhome) keeps the editions that
-// have no file yet: a parked locale's drafts under `materialize: on-converge`,
+// no file has yet: a parked locale's drafts under `materialize: on-converge`,
 // the drafts a gated run produced that kapi merge has not delivered, and every
 // edit a person or an agent makes to them. They live in the project's
 // operation log, outside the checkout, so deleting `work/` in the checkout's
@@ -36,19 +36,21 @@ import (
 // translation whose file does not exist lives in the workspace home until a
 // delivery writes its file. Under `manual` it lives in its file, except while
 // the workspace still keeps a draft of it (a recipe switched from
-// on-converge). Once the file exists, the file is the edition's home and the
-// workspace's copy is never read or written there.
+// on-converge). When the file exists, the home is picked for each block: the file
+// has the current translations, and the workspace home the new ones that a gate
+// withholds (withheld.go).
 
 // A gated run keeps the drafts of every locale it parks (keepDrafts). A
 // delivery (kapi merge, or kapi up for a locale that cleared its gate) writes
 // the file from what the workspace keeps and releases exactly what it read,
-// so the workspace never keeps a second copy of an edition a file holds. A
-// file that appears by another path is settled at the end of the next run
+// so the workspace never keeps a second copy of an edition a file holds. What the
+// file has got by another path is settled at the end of the next run
 // (settleKept): a person's or an agent's wording the file lacks stays kept
-// until kapi merge writes it, and the rest is released.
+// until kapi merge writes it, and every other block whose place is the file is
+// released.
 
 // keptEditions is the workspace home of the project rooted at root, as a file
-// home reaches it for the editions that have no file (filehome.Keeper). It
+// home reaches it for the editions that no file has yet (filehome.Keeper). It
 // opens the project store only when it has to: a project with no store keeps
 // nothing, and the first write creates the store.
 type keptEditions struct {
@@ -277,22 +279,24 @@ func (a *App) newKeptPolicy(root string, proj *project.KapiProject) *keptPolicy 
 }
 
 // keeps returns the keeper of edition ed of the document ref names, whose
-// file is path, or nil when the edition's home is its file: the file exists,
-// or the recipe delivers every translation as it is written and the
-// workspace keeps nothing of the edition.
-func (p *keptPolicy) keeps(ctx context.Context, ref string, ed model.EditionKey, path string) filehome.Keeper {
+// file is path, or nil when the edition's home is its file: the workspace keeps
+// nothing of the edition, and the file exists or the recipe delivers every
+// translation as it is written. beside reports that the file exists and the
+// workspace keeps some blocks beside it, so the place of each block is
+// determined on its own (App.besideFile).
+func (p *keptPolicy) keeps(ctx context.Context, ref string, ed model.EditionKey, path string) (k filehome.Keeper, beside bool) {
 	if p == nil || p.keeper == nil {
-		return nil
+		return nil, false
 	}
-	if _, err := statInProject(p.keeper.root, path); !errors.Is(err, fs.ErrNotExist) {
-		// The file is the edition's home; whatever the workspace still keeps
-		// of the edition is never read beside it.
-		return nil
+	_, err := statInProject(p.keeper.root, path)
+	beside = err == nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, false
 	}
-	if p.withheld || p.keeper.holds(ctx, ref, ed) {
-		return p.keeper
+	if (p.withheld && !beside) || p.keeper.holds(ctx, ref, ed) {
+		return p.keeper, beside
 	}
-	return nil
+	return nil, false
 }
 
 // draftStamp is what a producer recognizes a draft it made by, kept beside
@@ -309,6 +313,10 @@ type draftStamp struct {
 	Source      string      `json:"source,omitempty"`
 	SourceCodes []model.Run `json:"source_codes,omitempty"`
 	Runs        []model.Run `json:"runs,omitempty"`
+	// Replaces and ReplacesApproval are those of the overlay: the translation in
+	// the file that somebody asked to replace with this draft.
+	Replaces         string `json:"replaces,omitempty"`
+	ReplacesApproval string `json:"replaces_approval,omitempty"`
 }
 
 // keptTargetBlocks reads a unit's source blocks with the edition the
@@ -381,8 +389,9 @@ func normalizeKeptStatus(b *model.Block, loc model.LocaleID) {
 // latest pass left, against the edition as the run first read it), with the
 // basis each was made from and the stamp its producer serves it again by. A
 // block a person or an agent changed while the run worked, or wrote from the
-// draft's source, keeps their edition. A translation whose file exists is
-// never kept: its file is its home.
+// draft's source, keeps their edition. Where the translation has a file, the
+// drafts of the blocks that the file lacks, or has outdated or rejected, are kept
+// (draftsBeside), and the file is the home of the others.
 //
 // A parked locale keeps every draft. A locale about to be delivered keeps
 // drafts only of the editions the workspace already holds (held), so the
@@ -420,14 +429,19 @@ func (a *App) keepDrafts(ctx context.Context, root string, locale model.LocaleID
 	}
 	written := 0
 	for _, doc := range docs {
-		if _, err := statInProject(root, doc.dest); !errors.Is(err, fs.ErrNotExist) {
-			// The file is there, or it is not the project's to keep for.
-			continue
+		_, serr := statInProject(root, doc.dest)
+		if serr != nil && !errors.Is(serr, fs.ErrNotExist) {
+			continue // the file is not the project's to keep for
 		}
 		if held && !kept.holds(ctx, doc.ref, doc.edition) {
 			continue
 		}
 		p := doc.parked(ctx, store)
+		if serr == nil && len(p.Blocks) > 0 {
+			if p.Blocks, err = a.draftsBeside(ctx, h, root, doc, p.Blocks, held); err != nil {
+				return written, fmt.Errorf("keep the %s drafts of %s: %w", locale, doc.ref, err)
+			}
+		}
 		if len(p.Blocks) == 0 {
 			continue
 		}
@@ -494,7 +508,8 @@ func draftStampOf(sess blockstore.Session, doc *flowDoc, lb *leftBlock, ed leftE
 	if json.Unmarshal(o.Payload, &stored) != nil {
 		return nil
 	}
-	st := draftStamp{Key: key, Provider: stored.Provider, Config: stored.Config, Source: stored.Source, SourceCodes: stored.SourceCodes}
+	st := draftStamp{Key: key, Provider: stored.Provider, Config: stored.Config, Source: stored.Source, SourceCodes: stored.SourceCodes,
+		Replaces: stored.Replaces, ReplacesApproval: stored.ReplacesApproval}
 	if stored.TargetText() != model.RunsText(ed.runs) {
 		st.Runs = stored.Runs
 		if len(st.Runs) == 0 && stored.TargetText() != "" {
@@ -586,6 +601,7 @@ func (a *App) restoreKeptOverlays(ctx context.Context, root string) (int, error)
 			payload, err := json.Marshal(blockstore.TargetOverlay{
 				Runs: runs, Text: model.RunsText(runs), Status: string(r.Status),
 				Provider: st.Provider, Config: st.Config, Source: st.Source, SourceCodes: st.SourceCodes,
+				Replaces: st.Replaces, ReplacesApproval: st.ReplacesApproval,
 				Origin: blockstore.OverlayOrigin(r.Origin),
 			})
 			if err != nil {
@@ -655,9 +671,9 @@ func (a *App) keptEdition(ctx context.Context, root, ref string, ed model.Editio
 // releaseKept removes from the workspace home the blocks of edition ed of
 // the document ref names that a delivery read at held and wrote into the
 // edition's file (nil: every block it read), recorded as actor's write
-// through origin. It returns workhome.ErrReleaseMoved when the edition
-// changed in the workspace after the delivery read it.
-func (a *App) releaseKept(ctx context.Context, root, ref string, ed model.EditionKey, held *workhome.Held, blocks []string, actor change.Actor, origin string) error {
+// through origin, with note as the reason. It returns workhome.ErrReleaseMoved
+// when the edition changed in the workspace after the delivery read it.
+func (a *App) releaseKept(ctx context.Context, root, ref string, ed model.EditionKey, held *workhome.Held, blocks []string, actor change.Actor, origin, note string) error {
 	if held == nil {
 		return nil
 	}
@@ -665,26 +681,33 @@ func (a *App) releaseKept(ctx context.Context, root, ref string, ed model.Editio
 	if err != nil || h == nil {
 		return err
 	}
-	_, err = h.Release(ctx, ref, ed, workhome.Release{Token: held.Token, Blocks: blocks, Actor: actor, Origin: origin})
+	_, err = h.Release(ctx, ref, ed, workhome.Release{Token: held.Token, Blocks: blocks, Actor: actor, Origin: origin, Note: note})
 	return err
 }
 
-// besideFile is an edition the workspace home keeps whose file exists: what
-// the file already holds or a tool drafted, which the workspace releases, and
-// the wording a person or an agent wrote that the file does not hold, which
-// the workspace keeps until kapi merge writes it.
-type besideFile struct {
+// keptBeside is an edition the workspace home keeps whose file exists. A block
+// is in none of the two lists while the workspace home is the place of its
+// translation (fileTranslations.atWorkspace), which a delivery writes to the file.
+type keptBeside struct {
 	path    string
 	edition model.EditionKey
 	file    string
 	held    *workhome.Held
+	// release lists the blocks that the workspace releases: the file has the
+	// same translation, or a current one where a tool drafted another.
 	release []string
-	kept    []string
+	// kept lists the blocks for which a person or an agent wrote a wording and
+	// the file has another current translation. The workspace keeps the wording
+	// until kapi merge writes it.
+	kept []string
+	// approved says that a draft is released because somebody approved the
+	// translation in the file for the present original.
+	approved bool
 }
 
 // keptBesideFiles lists every edition the workspace home keeps whose file,
 // where the recipe at recipe points, now exists.
-func (a *App) keptBesideFiles(ctx context.Context, recipe string) ([]besideFile, error) {
+func (a *App) keptBesideFiles(ctx context.Context, recipe string) ([]keptBeside, error) {
 	root := filepath.Dir(recipe)
 	h, err := a.keptEditions(root).open(ctx, false)
 	if err != nil || h == nil {
@@ -708,7 +731,7 @@ func (a *App) keptBesideFiles(ctx context.Context, recipe string) ([]besideFile,
 		source = pl.source
 	}
 	services := &materializeServices{app: a, ctx: ctx, recipe: recipe, source: source}
-	var out []besideFile
+	var out []keptBeside
 	for _, head := range heads {
 		if head.Path == "" {
 			continue
@@ -746,23 +769,37 @@ func (a *App) keptBesideFiles(ctx context.Context, recipe string) ([]besideFile,
 		if err != nil {
 			return nil, err
 		}
-		inFile := map[string]string{}
+		var blocks []*model.Block
 		if _, err := svc.ReadEach(ctx, change.ReadRequest{Doc: head.Path, Editions: []model.EditionKey{key}}, func(b *model.Block, _ change.BlockRead) error {
-			inFile[change.BlockKey(b)] = model.EditionRevision(b, key)
+			blocks = append(blocks, b)
 			return nil
 		}); err != nil {
 			// A file no reader opens holds nothing to compare: what the
 			// workspace keeps stays kept until the file reads.
 			continue
 		}
-		bf := besideFile{path: head.Path, edition: key, file: f.Ref, held: &read}
+		in, err := a.translationsIn(ctx, TranslatedFile{Root: root, Source: d.Path, Path: f.Path, Locale: key.Locale}, blocks)
+		if err != nil {
+			return nil, err
+		}
+		inFile := make(map[string]*model.Block, len(blocks))
+		for _, b := range blocks {
+			inFile[change.BlockKey(b)] = b
+		}
+		bf := keptBeside{path: head.Path, edition: key, file: f.Ref, held: &read}
 		for _, block := range slices.Sorted(maps.Keys(read.Rows)) {
-			r := read.Rows[block]
-			if rev, ok := inFile[block]; (ok && rev == r.Rev) || !byWriter(r.Origin) {
+			r, b := read.Rows[block], inFile[block]
+			switch {
+			case b != nil && in.atWorkspace(b, r):
+			case (b != nil && model.EditionRevision(b, key) == r.Rev) || !byWriter(r.Origin):
 				bf.release = append(bf.release, block)
-				continue
+				bf.approved = bf.approved || (b != nil && in.approved(b))
+			default:
+				bf.kept = append(bf.kept, block)
 			}
-			bf.kept = append(bf.kept, block)
+		}
+		if err := in.readError(); err != nil {
+			return nil, err
 		}
 		out = append(out, bf)
 	}
@@ -772,10 +809,11 @@ func (a *App) keptBesideFiles(ctx context.Context, recipe string) ([]besideFile,
 // settleKept settles every edition the workspace home keeps whose file, where
 // the recipe points, now exists, whichever path wrote the file: a pass of a
 // recipe that stops withholding delivery, a person, kapi pull or a checkout.
-// The file is the edition's home from then on, so the workspace releases what
-// the file already holds and the drafts a tool made, which the file
-// supersedes. A person's or an agent's wording the file does not hold stays
-// kept, and kapi status lists it until kapi merge writes it into the file.
+// Where the file has a current translation of a block, the workspace releases the
+// draft a tool made of it, and also wording that the file has. A person's or an
+// agent's wording the file does not hold stays kept, and kapi status lists it
+// until kapi merge writes it into the file. Where the file lacks the translation
+// or has it outdated, the workspace keeps it for a delivery.
 func (a *App) settleKept(ctx context.Context, recipe string) error {
 	beside, err := a.keptBesideFiles(ctx, recipe)
 	if err != nil {
@@ -786,7 +824,11 @@ func (a *App) settleKept(ctx context.Context, recipe string) error {
 		if len(bf.release) == 0 {
 			continue
 		}
-		err := a.releaseKept(ctx, root, bf.path, bf.edition, bf.held, bf.release, change.Actor{Kind: change.ActorTool, Name: "up"}, "flow:up")
+		note := ""
+		if bf.approved {
+			note = "The translation in the file was approved for the present original."
+		}
+		err := a.releaseKept(ctx, root, bf.path, bf.edition, bf.held, bf.release, change.Actor{Kind: change.ActorTool, Name: "up"}, "flow:up", note)
 		if errors.Is(err, workspace.ErrHeadMoved) {
 			// Someone wrote the edition after this read; the next run
 			// settles what it holds then.

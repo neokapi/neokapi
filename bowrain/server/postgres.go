@@ -159,6 +159,7 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 		slog.Warn("failed to init billing store (billing features disabled)", "error", err)
 	} else {
 		bils.LimitTrials(qs)
+		qs.LeaveOutPaidCalls(bils)
 		stores.Billing = bils
 	}
 

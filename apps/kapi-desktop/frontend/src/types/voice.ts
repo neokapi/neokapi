@@ -59,6 +59,8 @@ export interface TermRule {
   forms?: string[];
   case_sensitive?: boolean;
   scope?: string;
+  /** Compared by the grammar check: noun, verb, adjective or adverb. */
+  part_of_speech?: string;
 }
 
 /** A rewrite that shows the voice rather than describing it. */

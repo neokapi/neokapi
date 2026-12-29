@@ -290,8 +290,21 @@ func answered(o Object) Object {
 	return out
 }
 
-func missing(id string) *Failure {
-	return &Failure{Status: http.StatusNotFound, Type: "invalid_request_error", Code: "resource_missing", Message: "No such object: '" + id + "'"}
+// missing is the answer for an id that no object of the kind has. kind is the
+// collection in the address, such as "subscriptions".
+func missing(kind, id string) *Failure {
+	what := strings.TrimSuffix(kind[strings.LastIndex(kind, "/")+1:], "s")
+	switch kind {
+	case "checkout/sessions":
+		return &Failure{Status: http.StatusNotFound, Type: "invalid_request_error", Code: "resource_missing", Message: "No such checkout.session: " + id}
+	case "payment_methods":
+		what = "PaymentMethod"
+	case "setup_intents":
+		what = "setupintent"
+	case "subscription_schedules":
+		what = "subscription schedule"
+	}
+	return &Failure{Status: http.StatusNotFound, Type: "invalid_request_error", Code: "resource_missing", Message: "No such " + what + ": '" + id + "'"}
 }
 
 func invalid(message string) *Failure {
@@ -328,7 +341,7 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 	}
 	o, ok := s.objects[id]
 	if !ok {
-		return nil, missing(id)
+		return nil, missing(kind, id)
 	}
 	switch {
 	case method == http.MethodGet && action == "":
@@ -472,7 +485,7 @@ func (s *Server) checkPortalFlow(form Object) *Failure {
 	confirm := flow["subscription_update_confirm"].(Object)
 	sub := s.objects[confirm["subscription"].(string)]
 	if sub == nil {
-		return missing(confirm["subscription"].(string))
+		return missing("subscriptions", confirm["subscription"].(string))
 	}
 	want := confirm["items"].([]any)[0].(Object)
 	have := sub["items"].(Object)["data"].([]any)[0].(Object)

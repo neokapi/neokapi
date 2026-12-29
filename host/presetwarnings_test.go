@@ -178,3 +178,31 @@ func TestWarningsForAKeyThatNothingUses(t *testing.T) {
 	a.InitRegistries()
 	assert.Empty(t, loadedWarnings(t, a, key), "the installed plugins are not known")
 }
+
+// A setting that a format no longer has gives a warning with its place, and the
+// project loads and reads its files.
+func TestRemovedSettingWarnings(t *testing.T) {
+	a := &App{}
+	a.InitRegistries()
+	got := loadedWarnings(t, a, `  formats:
+    openxml: { config: { excluded_sheets: [Notes], translate_charts: false } }
+    json: { config: { excluded_sheets: [Notes] } }
+collections:
+  - name: books
+    path: "in/*.xlsx"
+    format: { name: openxml, config: { exclude_colors: [FF0000], translate_sheet_names: true } }
+  - name: decks
+    content:
+      - path: "in/*.pptx"
+        format: { name: openxml, config: { include_styles: [Title], included_slides: [1] } }
+      - path: "in/*.docx"
+        format: { name: nosuch, config: { include_styles: [Title] } }
+`)
+	const why = " has no effect. The openxml format no longer has this setting."
+	assert.Equal(t, []string{
+		"defaults.formats.openxml.config.excluded_sheets" + why,
+		"collections[books].format.config.exclude_colors" + why,
+		"collections[books].format.config.translate_sheet_names" + why,
+		"collections[decks].content.format.config.include_styles" + why,
+	}, got)
+}

@@ -45,6 +45,33 @@ func TestVoiceOverlay_CarriedTerms(t *testing.T) {
 	}
 }
 
+// A rule with a part of speech fails, until the project turns the grammar check on.
+func TestVoiceOverlay_PartOfSpeech(t *testing.T) {
+	words := []coreprofile.TermRuleSet{{Kind: coreprofile.VocabForbidden, Rules: []coreprofile.TermRule{
+		{Term: "leverage", PartOfSpeech: "verb"}, {Term: "synergy"},
+	}}}
+	src := "We leverage synergy"
+	runs := []model.Run{{Text: &model.TextRun{Text: src}}}
+	for name, tc := range map[string]struct {
+		words []coreprofile.TermRuleSet
+		want  []string
+	}{
+		"off": {words, []string{"true", "true"}},
+		"on":  {reportByPartOfSpeech(words), []string{"false", "true"}},
+	} {
+		var got []string
+		for _, s := range voiceOverlay(tc.words, nil, runs, src).Spans {
+			got = append(got, s.Props["fails"])
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("grammar check %s: fails = %v, want %v", name, got, tc.want)
+		}
+	}
+	if words[0].Rules[0].Advisory {
+		t.Error("the rules of the project are changed")
+	}
+}
+
 // The term overlay asks the terms store about the search text, so a term
 // beside a character reference is found and anchored in its own text run, and
 // a term a reference spells an edge of carries the page's spelling.

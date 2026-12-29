@@ -303,13 +303,15 @@ text and its cell. The look of single words shows only in the original.
 | Excel | Yes | Yes | No | Yes | Yes | No |
 | AsciiDoc | In part | No | No | No | No | No |
 | Markdown | In part | No | No | No | No | No |
+| Email | No | No | No | No | No | No |
 
 <!-- /appearance-table -->
 
 A worksheet has no colour behind a part of a text. It can have thousands of
 coloured cells with no text, and their colours are not recorded. A web page on its
 own is read without the style sheets it links to. A chapter of an EPUB is read with
-the style sheets of the book.
+the style sheets of the book. An email is read from its plain text, and only its HTML
+body has colours and sizes.
 
 To add a name to your reader, record it, and add a row for its construct to the
 `vocabulary.yaml` of your format with a test as evidence. Where one format covers

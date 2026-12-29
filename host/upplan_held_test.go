@@ -2,8 +2,11 @@ package host
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -73,8 +76,8 @@ const twoNorwegianTexts = `{"title": "Tidevannsvindu", "subtitle": "Når prognos
 
 // A run that translated the missing texts of a language that waits for a person
 // leaves nothing to translate: the translations are held, and the next plan and
-// the first line of the next run count them that way. The language file exists,
-// so the review list does not have them, and the plan states that.
+// the first line of the next run count them that way. The language file exists
+// and lacks them, and the review list has them.
 func TestUpPlan_HeldTranslationsOfAFileAreNotWork(t *testing.T) {
 	a, recipe, _ := heldProject(t, gate.Gate{"translated": {Pct: 100}, "established": {Pct: 100}}, twoNorwegianTexts)
 
@@ -91,18 +94,94 @@ func TestUpPlan_HeldTranslationsOfAFileAreNotWork(t *testing.T) {
 	after := upPlan(t, a, recipe)
 	assert.Zero(t, after.Totals.ToTranslate)
 	assert.Equal(t, 2, after.Totals.Held)
-	assert.Equal(t, 2, after.Totals.HeldUnlisted)
 	assert.Zero(t, after.Totals.Drafts)
 	assert.Equal(t, "plan: nothing to translate · 2 translation(s) ready, not written: nb waits for a person", formatPlanLine(after))
 	text := planText(t, after)
-	assert.Contains(t, text, "does not list 2 of them")
+	assert.Contains(t, text, "`kapi status --review` lists them")
 	assert.NotContains(t, text, "so the pass drafts them")
+	var waits []string
 	for _, waiting := range waitingTexts(t, a, recipe) {
-		assert.Contains(t, []string{"title", "subtitle"}, waiting.Key)
+		waits = append(waits, waiting.Key)
 	}
+	assert.Subset(t, waits, []string{"cta", "footer"})
 
 	_, viaAI = up(t, a, recipe)
 	assert.Zero(t, viaAI)
+}
+
+// A run without materialize: on-converge writes its drafts to the language file.
+// They wait for the review the gate requires, and the next run writes the same
+// ones, so the plan has nothing to translate. A new source and a changed one are
+// still work, and the drafts in another file are not.
+func TestUpPlan_DraftsInTheFileAreNotWork(t *testing.T) {
+	a, recipe, dir := heldProject(t, gate.Gate{"established": {Pct: 100}}, "")
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	proj.Defaults.Materialize = ""
+	proj.Collections = append(proj.Collections, project.Collection{Name: "help", Path: "src/help.json", Target: "site/help/{lang}.json"})
+	require.NoError(t, project.Save(recipe, proj))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "src", "help.json"),
+		[]byte(`{"open": "Open the gate", "close": "Close the gate"}`), 0o644))
+
+	out, viaAI := up(t, a, recipe)
+	require.Positive(t, viaAI)
+	require.NotNil(t, out.Produced)
+	assert.Equal(t, viaAI, *out.Produced)
+
+	for range 2 {
+		after := upPlan(t, a, recipe)
+		assert.Zero(t, after.Totals.ToTranslate)
+		assert.Zero(t, after.Totals.Unanswered)
+		assert.Zero(t, after.Totals.Held, "the file has them")
+		assert.Equal(t, viaAI, after.Totals.InFiles)
+		assert.Empty(t, after.Scopes)
+		assert.Equal(t, fmt.Sprintf("plan: nothing to translate · %d translation(s) in the language files: nb waits for a person", viaAI),
+			formatPlanLine(after))
+		assert.Contains(t, planText(t, after), fmt.Sprintf("Nothing to translate: %d translation(s) are in the language files, and nb waits for a person.", viaAI))
+
+		again, viaAI := up(t, a, recipe)
+		assert.Zero(t, viaAI)
+		assert.Zero(t, *again.Produced)
+	}
+	assert.Len(t, waitingTexts(t, a, recipe), viaAI, "the review list has them")
+
+	source := filepath.Join(dir, "src", "en.json")
+	raw, err := os.ReadFile(source)
+	require.NoError(t, err)
+	var texts map[string]string
+	require.NoError(t, json.Unmarshal(raw, &texts))
+	texts["title"], texts["added"] = "Another title", "A new line"
+	raw, err = json.Marshal(texts)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(source, raw, 0o644))
+
+	next := upPlan(t, a, recipe)
+	assert.Equal(t, 1, next.Totals.MissingTarget)
+	assert.Equal(t, 1, next.Totals.Stale)
+	assert.Equal(t, 2, next.Totals.ToTranslate)
+	assert.Equal(t, 2, next.Totals.AIRemaining)
+	assert.Equal(t, 2, next.Totals.InFiles, "the drafts of help.json")
+	assert.Contains(t, planText(t, next), "2 other translation(s) are in the language files already.")
+}
+
+// The drafts of a file that were made with an older prompt can still be
+// translated again. Then they are work.
+func TestPlanUnder_TranslatesDraftsOfTheFilesAgain(t *testing.T) {
+	plan := UpPlanOutput{FlowCallsProvider: true, FlowDrafts: true, inFilesOf: []string{"nb"}, Totals: UpPlanScope{
+		InFiles: 5, inFilesOlder: 3, OlderPrompt: 3, OlderPromptTokens: 1200,
+	}}
+	kept := planUnder(plan, tool.OlderPromptKeep)
+	assert.Equal(t, plan.Totals, kept.Totals)
+	assert.Equal(t, "plan: nothing to translate · 5 translation(s) in the language files: nb waits for a person"+
+		" · 3 AI translation(s) made with an older prompt, kept (≈1.2k tokens to translate again with --redraft=redraft)", formatPlanLine(kept))
+	assert.Contains(t, planText(t, kept), "Translating them again costs ≈1.2k tokens")
+
+	again := planUnder(plan, tool.OlderPromptRedraft)
+	assert.Equal(t, 2, again.Totals.InFiles)
+	assert.Equal(t, 3, again.Totals.ToTranslate)
+	assert.Equal(t, 3, again.Totals.AIRemaining)
+	assert.Zero(t, again.Totals.Drafts)
+	assert.Contains(t, formatPlanLine(again), "drafting 3 block(s)")
 }
 
 // Before the first run of a language without a file, every text is work: the
@@ -123,9 +202,8 @@ func TestUpPlan_HeldDraftsWithoutAFileAreListed(t *testing.T) {
 	after := upPlan(t, a, recipe)
 	assert.Zero(t, after.Totals.ToTranslate)
 	assert.Equal(t, 3, after.Totals.Held)
-	assert.Zero(t, after.Totals.HeldUnlisted)
 	assert.Len(t, waitingTexts(t, a, recipe), 4)
-	assert.Contains(t, planText(t, after), "`kapi status --review` lists 3 of them.")
+	assert.Contains(t, planText(t, after), "`kapi status --review` lists them.")
 }
 
 // Once the approvals meet the gate, the held translations are work again: the
@@ -185,23 +263,24 @@ func TestUpPlan_CountsTheCallsForAChangedText(t *testing.T) {
 	}
 }
 
-// A recycle-only pass counts the translations it adds. One that a gate holds
-// back from an existing file is not added, and neither is one that is there.
+// A recycle-only pass counts the translations it adds. One that a gate withholds
+// is kept for review, whether or not the language has a file, so it is counted
+// once. A second pass adds none.
 func TestRecycleExactMatches_CountsOnlyNewTranslations(t *testing.T) {
 	ship := gate.Gate{"translated": {Pct: 100}, "established": {Pct: 100}}
 	for _, tc := range []struct {
 		name, nb string
-		want     int
 	}{
-		{"a language without a file", "", 1},
-		{"a file the gate withholds", twoNorwegianTexts, 0},
+		{"a language without a file", ""},
+		{"a file the gate withholds", twoNorwegianTexts},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, recipe, _ := heldProject(t, ship, tc.nb)
+			a, recipe, dir := heldProject(t, ship, tc.nb)
 			seedMemory(t, a, recipe, map[string]string{"Plan a crossing": "Planlegg en overfart"})
 			first, err := a.RecycleExactMatches(t.Context(), recipe, "en", RecycleOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, first.Blocks)
+			assert.Equal(t, 1, first.Blocks)
+			assert.Equal(t, map[string]string{"cta": "Planlegg en overfart"}, keptTexts(t, a, dir, "nb"))
 			again, err := a.RecycleExactMatches(t.Context(), recipe, "en", RecycleOptions{})
 			require.NoError(t, err)
 			assert.Zero(t, again.Blocks)
@@ -210,10 +289,24 @@ func TestRecycleExactMatches_CountsOnlyNewTranslations(t *testing.T) {
 	}
 }
 
+// Drafts in the language files, and translations that somebody wrote, both wait
+// for a person. A plan without work states each of them.
+func TestUpPlanText_DraftsInTheFilesBesideCorrectedTranslations(t *testing.T) {
+	plan := UpPlanOutput{Totals: UpPlanScope{InFiles: 4, LeftForPerson: 1}, inFilesOf: []string{"de", "fr"}, waiting: 2}
+	assert.Equal(t, "plan: nothing to translate · 4 translation(s) in the language files: de, fr wait for a person"+
+		" · 2 have a new translation since their source changed, and wait for a person"+
+		" · 1 wait for a person: their source changed after somebody wrote the translation", formatPlanLine(plan))
+	var text strings.Builder
+	require.NoError(t, plan.FormatText(&text))
+	assert.Contains(t, text.String(), "Nothing to translate: 4 translation(s) are in the language files, and de, fr wait for a person.")
+	assert.Contains(t, text.String(), "\n  1 block(s) wait for a person: ")
+	assert.Contains(t, text.String(), "\n  2 block(s) have a new translation since their source changed")
+}
+
 // Translating the held translations of an older prompt again is work.
 func TestPlanUnder_TranslatesHeldTranslationsAgain(t *testing.T) {
 	s := UpPlanScope{Locale: "nb", MissingTarget: 3, Drafts: 3, OlderPrompt: 2, OlderPromptTokens: 40,
-		storedReady: unitKinds{missing: 3}, olderReady: unitKinds{missing: 2}, unlistedReady: 3}
+		storedReady: unitKinds{missing: 3}, olderReady: unitKinds{missing: 2}}
 	s.hold()
 	s.ToTranslate = s.work().total()
 	require.Equal(t, 3, s.Held)
@@ -221,7 +314,6 @@ func TestPlanUnder_TranslatesHeldTranslationsAgain(t *testing.T) {
 
 	plan := planUnder(UpPlanOutput{Totals: s, Scopes: []UpPlanScope{s}, FlowCallsProvider: true}, tool.OlderPromptRedraft)
 	assert.Equal(t, 1, plan.Totals.Held)
-	assert.Equal(t, 1, plan.Totals.HeldUnlisted)
 	assert.Equal(t, 2, plan.Totals.ToTranslate)
 	assert.Equal(t, 2, plan.Totals.AIRemaining)
 	assert.Zero(t, plan.Totals.Drafts)

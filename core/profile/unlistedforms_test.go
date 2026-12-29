@@ -52,6 +52,15 @@ func TestUnlistedForms(t *testing.T) {
 			ruleSet(TermRule{Term: "client", Replacement: "customer"}), text, words,
 			[]string{`clients: Use "customers" instead, and add "clients" to the forms of the rule so that every check finds it`},
 		},
+		"with the same part of speech": {
+			ruleSet(TermRule{Term: "client", PartOfSpeech: "noun"}), text, words,
+			[]string{`clients: Add "clients" to the forms of the rule so that every check finds it`},
+		},
+		"with another part of speech": {ruleSet(TermRule{Term: "client", PartOfSpeech: "verb"}), text, words, nil},
+		"with a part of speech that is not compared": {
+			ruleSet(TermRule{Term: "client", PartOfSpeech: "properNoun"}), text, words,
+			[]string{`clients: Add "clients" to the forms of the rule so that every check finds it`},
+		},
 		"without a replacement": {
 			ruleSet(TermRule{Term: "client"}), text, words,
 			[]string{`clients: Add "clients" to the forms of the rule so that every check finds it`},

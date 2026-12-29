@@ -3,7 +3,9 @@ package billing
 import (
 	"encoding/json"
 	"iter"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,6 +95,7 @@ func newAccount(t *testing.T, stored Subscription) *account {
 	srv := stripetest.New()
 	t.Cleanup(srv.Close)
 	srv.Create("customers", stripetest.Object{"id": "cus_1"})
+	srv.Create("invoices", stripetest.Object{"id": "in_1", "object": "invoice", "customer": "cus_1", "status": "open"})
 	a := &account{Server: srv, store: storedOn(stored), tracker: &funnelTracker{}, mails: &sentEmails{}}
 	a.handler = NewWebhookHandler(a.store, "whsec_test")
 	a.handler.SetSubscriptionReader(NewStripeClient("sk_test_1", WithStripeAPI(srv.URL)))
@@ -112,6 +115,49 @@ func (a *account) deliver(t *testing.T, events ...stripe.Event) {
 	t.Helper()
 	for _, e := range events {
 		require.NoError(t, a.handler.dispatch(t.Context(), e))
+	}
+}
+
+// For a renewal that the bank wants confirmed, Stripe sends two events, in any order. The
+// buyer gets one email, and it is about the confirmation.
+func TestPaymentThatNeedsAConfirmation_SendsOneEmail(t *testing.T) {
+	failed := failedInvoice(t, "sub_1")
+	action := failed
+	action.Type = "invoice.payment_action_required"
+	for name, tc := range map[string]struct {
+		intent string
+		events []stripe.Event
+		want   string
+	}{
+		"failed first":                   {"requires_action", []stripe.Event{failed, action, failed, action}, "confirm ws-1 owner@example.com"},
+		"action first":                   {"requires_action", []stripe.Event{action, failed}, "confirm ws-1 owner@example.com"},
+		"a declined card":                {"requires_payment_method", []stripe.Event{failed, failed}, "payment ws-1 owner@example.com"},
+		"declined after the action":      {"requires_payment_method", []stripe.Event{action, failed}, "payment ws-1 owner@example.com"},
+		"paid before the events arrived": {"succeeded", []stripe.Event{action, failed}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAccount(t, Subscription{WorkspaceID: "ws-1", Plan: PlanTeam, Status: "active", StripeCustomerID: "cus_1", StripeSubscriptionID: "sub_1"})
+			status := "past_due"
+			if tc.intent == "succeeded" {
+				status = "active"
+			}
+			a.subscribe("sub_1", "team", 1, status)
+			intent := a.Create("payment_intents", stripetest.Object{"object": "payment_intent", "status": tc.intent})
+			a.Update("in_1", stripetest.Object{"payments": stripetest.Object{"object": "list", "data": []any{stripetest.Object{
+				"object": "invoice_payment", "is_default": true, "payment": stripetest.Object{"type": "payment_intent", "payment_intent": intent},
+			}}}})
+
+			// Without the state of the payment there is no email, and Stripe sends the event again.
+			if tc.want != "" {
+				a.Fail("GET /v1/invoices/in_1", stripetest.Failure{Status: http.StatusInternalServerError, Type: "api_error", Message: "try again"})
+				require.Error(t, a.handler.dispatch(t.Context(), tc.events[0]))
+				require.Empty(t, a.mails.sent)
+				a.Fail("GET /v1/invoices/in_1", stripetest.Failure{})
+			}
+
+			a.deliver(t, tc.events...)
+			assert.Equal(t, tc.want, strings.Join(a.mails.sent, ", "))
+		})
 	}
 }
 

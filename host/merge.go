@@ -600,7 +600,7 @@ func (s *materializeReport) add(file string, locale model.LocaleID, e editionWri
 }
 
 // deliverEdition writes the translation of ref into locale from what the
-// workspace home keeps of it and the targets the block store holds
+// workspace home keeps of it (keptForFile) and the targets the block store holds
 // (materializeEdition), then releases from the workspace home exactly what it
 // read there. The release expects the head the delivery read, so an edit to
 // the kept edition that lands in between is never released unwritten: the
@@ -610,13 +610,17 @@ func (s *materializeReport) add(file string, locale model.LocaleID, e editionWri
 func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, store blockstore.Store, root, recipe, ref string, source, locale model.LocaleID) (editionWrite, *workhome.Held, error) {
 	edition := model.EditionKey{Locale: locale}
 	recorded := func() (map[string]settledWording, error) {
-		return a.writtenOrApproved(ctx, root, recipe, ref, locale)
+		return a.settledInFile(ctx, root, recipe, ref, locale)
 	}
 	wroteAny := false
 	for attempt := 0; ; attempt++ {
-		kept, err := a.keptEdition(ctx, root, ref, edition)
+		held, err := a.keptEdition(ctx, root, ref, edition)
 		if err != nil {
 			return editionWrite{}, nil, fmt.Errorf("read the %s drafts of %s: %w", locale, ref, err)
+		}
+		kept, err := a.keptForFile(ctx, root, recipe, ref, edition, held)
+		if err != nil {
+			return editionWrite{}, nil, err
 		}
 		done, err := materializeEdition(fileCtx, svc, store, kept, ref, source, locale, recorded)
 		if err != nil {
@@ -624,7 +628,7 @@ func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, 
 		}
 		wroteAny = wroteAny || done.wrote
 		done.wrote = wroteAny
-		err = a.releaseKept(ctx, root, ref, edition, kept, nil, materializeActor, "merge")
+		err = a.releaseKept(ctx, root, ref, edition, held, nil, materializeActor, "merge", "")
 		if errors.Is(err, workspace.ErrHeadMoved) && attempt < 2 {
 			continue
 		}

@@ -140,7 +140,7 @@ func (d *draftDeliveries) drafts(locale model.LocaleID) []*flowDoc {
 
 // draftsNotInFiles counts the translations that docs, the latest drafts of a
 // run, have and their files do not. Wording of a file that `kapi merge` leaves
-// as it is (App.writtenOrApproved) counts as the text's translation, also where
+// as it is (App.settledInFile) counts as the text's translation, also where
 // the draft is different. recipe is the manifest of the project. It reads the
 // files, so the run's draft tree is closed by then.
 func (a *App) draftsNotInFiles(ctx context.Context, recipe string, docs []*flowDoc) (int, error) {
@@ -148,7 +148,7 @@ func (a *App) draftsNotInFiles(ctx context.Context, recipe string, docs []*flowD
 	for _, doc := range docs {
 		texts := doc.notInFile()
 		if len(texts) > 0 && doc.exists {
-			settled, err := a.writtenOrApproved(ctx, filepath.Dir(recipe), recipe, doc.ref, doc.edition.Locale)
+			settled, err := a.settledInFile(ctx, filepath.Dir(recipe), recipe, doc.ref, doc.edition.Locale)
 			if err != nil {
 				return 0, err
 			}
@@ -164,8 +164,8 @@ func (a *App) draftsNotInFiles(ctx context.Context, recipe string, docs []*flowD
 
 // notInFile lists, by block key, the texts whose translation the run made and
 // the file does not have. The run read the file before it started, together with
-// the drafts of the workspace home where the document has no file yet, so a
-// document without a file lists every translation of the run.
+// the drafts of the workspace home. A translation that was in the workspace home
+// then is listed too, although the run made it again as it was.
 func (doc *flowDoc) notInFile() []string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -176,11 +176,9 @@ func (doc *flowDoc) notInFile() []string {
 			made[key] = true
 		}
 	}
-	if !doc.exists {
-		for at := range doc.producers {
-			if at[1] == text {
-				made[at[0]] = true
-			}
+	for at := range doc.producers {
+		if at[1] == text && (!doc.exists || doc.before[at[0]].kept) {
+			made[at[0]] = true
 		}
 	}
 	return slices.Collect(maps.Keys(made))

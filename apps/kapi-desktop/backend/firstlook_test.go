@@ -49,7 +49,7 @@ func explained(t *testing.T, dir string) *host.LookProject {
 	recipe := filepath.Join(dir, project.RecipeFileName)
 	e := &host.App{}
 	e.InitRegistries()
-	proposals, err := host.ProposeCollections(dir, host.ProposeOptions{Formats: e.FormatReg, SourceLocale: "en"})
+	proposals, err := host.ProposeCollections(t.Context(), dir, host.ProposeOptions{Formats: e.FormatReg, SourceLocale: "en"})
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(recipe, host.ScaffoldRecipe("handbook", project.NewID(), "en", nil, proposals), 0o644))
 	cmd := host.NewEnvCommand(t.Context(), "explain")
