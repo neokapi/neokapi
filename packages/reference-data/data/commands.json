@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T16:25:14Z",
+  "generatedAt": "2026-12-29T17:45:04Z",
   "commands": [
     {
       "id": "add",
@@ -209,7 +209,7 @@
         },
         {
           "name": "grammar",
-          "usage": "also find things described as people with a parser, in English text (needs the kapi-check plugin and its model); the findings only report",
+          "usage": "also find things described as people and unlisted forms of the words to avoid with a parser, in English text (needs the kapi-check plugin and its model); the findings only report",
           "default": "false",
           "type": "bool"
         },

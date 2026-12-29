@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T21:25:59Z",
+  "generatedAt": "2026-12-29T17:45:04Z",
   "kind": "check",
   "entries": [
     {
@@ -276,6 +276,12 @@
           "severity": "minor",
           "reports": "A thing as the subject of a verb that fits only a person, or after \"by\" in the passive voice, such as \"the change was decided by the schedule\". The verbs are those of the Plain Wording check and those in `defaults.wording.verbs`.",
           "fix": "Use the verb for what happens, or make the person the subject."
+        },
+        {
+          "id": "grammar.unlisted-form",
+          "severity": "minor",
+          "reports": "A form of a word to avoid that its rule does not list, such as \"clients\" for a rule on \"client\".",
+          "fix": "Write the form of the replacement, and add the form to the rule so that every check finds it."
         }
       ],
       "doc": {

@@ -43,6 +43,23 @@ The key of a checked file and the fingerprint of the project snapshot contain th
 the version of the model and whether the rule can run. A run in which the plugin stopped
 with an error records neither.
 
+## Unlisted forms {#unlisted-forms}
+
+`core/check/parsedforms.go` finds the forms of a list of words and phrases in a parse, and
+`core/profile/unlistedforms.go` makes the findings from the word rules of a point: those
+of the terms store, of a starter pack and of the workspace. The files at a point share one
+search.
+
+A word of the text is a form of a word to avoid when the parser tags it as a noun, a verb,
+an adjective or an adverb, and gives it the same base form. The parser gives some verbs a
+wrong base form, such as "implemente" for "implementing", so a verb with a regular ending
+of the word counts too. In a phrase, one word takes the form, and the others are as in the
+rule: "signs up" for "sign up".
+
+A text is parsed only when it has a word that can be such a form. The word begins as the
+word to avoid does, without a last "e", "y", "d" or "f", and is at most four letters
+longer. A text with listed forms only is not parsed.
+
 ## The model {#the-model}
 
 `plugins/check/internal/parse` splits a text into sentences and words, runs the model on
@@ -90,6 +107,24 @@ set, with the noun "name" or "promise" after an article, were counted as no use 
 a judgement of their own, and the rule reports none of them. Both sets are known now, so
 a later change of the rule needs a new set.
 
+### Unlisted forms {#accuracy-of-unlisted-forms}
+
+The test part of the Universal Dependencies English EWT treebank has the base form of each
+word, written by people. The measurement took each word with two or more uses of another
+form as a word to avoid: 341 words in 2,077 sentences.
+
+| Measure | Result |
+| --- | --- |
+| Findings | 1,296 |
+| Findings with the base form of the treebank | 1,280 (98.8%) |
+| Uses with the beginning of the word that the search found | 1,280 of 1,310 (97.7%) |
+| Uses that begin another way, such as "had" for "have" | 311, none is looked for |
+
+Seven of the other 16 findings are in names such as "alt.animals". The training data of
+the model has another part of the same treebank, so a text of another kind can give a lower
+share. In 65 pages of our documentation, a list of 56 words had 567 findings with 39
+different forms, and each one was a form of its word.
+
 ## Tests {#tests}
 
 `core/check/grammar_test.go` contains sentences with their parses from the model, so the
@@ -99,7 +134,7 @@ the build tag `onnx`, the ONNX Runtime library and the model.
 
 `TestGrammarCheckWithItsModel` in `kapi/e2e` uses the real kapi binary, plugin and model. It
 installs the packaged plugin, downloads the model with `kapi models pull`, and compares the
-findings of a short text and their positions. The workflow `grammar-model.yml` runs it on
+findings of two short texts and their positions. The workflow `grammar-model.yml` runs it on
 Linux and Windows when a pull request changes the plugin, the rule or the model download. To
 run it on your machine, package the plugin with `scripts/package-check-plugin.sh` and give
 the archive to `scripts/test-grammar-model.sh`. The test fails when the archive or the model

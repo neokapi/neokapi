@@ -1503,7 +1503,11 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		opts.execution.unsupported(check.FamilyGrammar, file, "The grammar check reads English content only.")
 	default:
 		start = time.Now()
-		found, canary, reason, err := opts.grammar.check(blocks, check.WordingOptions{People: opts.wording.People, Things: opts.wording.Things, Verbs: opts.wording.Verbs})
+		points, err := opts.grammar.pointsOf(ctx, groups, model.LocaleID(opts.source(a)))
+		if err != nil {
+			return nil, fmt.Errorf("grammar check %s: %w", DisplayName(file), err)
+		}
+		found, canary, reason, err := opts.grammar.check(blocks, check.WordingOptions{People: opts.wording.People, Things: opts.wording.Things, Verbs: opts.wording.Verbs}, points)
 		if err != nil {
 			return nil, fmt.Errorf("grammar check %s: %w", DisplayName(file), err)
 		}
