@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 # The lockfile, the workspace definition and the patches it names. The
 # dependencies are fetched in the build step below, not in a layer of their
 # own: that layer held the pnpm store and node_modules (about 1 GiB), and the
-# gha layer cache the image builds export kept it for a fetch that takes
+# layer cache the image builds export kept it for a fetch that takes
 # about 20 seconds. The lockfile records no tarball URLs, so pnpm fetches from
 # the registry its configuration names: .npmrc names the one the lockfile was
 # resolved against (scripts/check-lockfiles.py holds it to that).

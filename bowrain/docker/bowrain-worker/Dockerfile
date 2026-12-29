@@ -1,5 +1,5 @@
 # Bowrain async worker — self-contained multi-stage build.
-# Shares Go module cache layers with bowrain-server via GHA cache.
+# Shares Go module cache layers with bowrain-server through the layer cache of the CI builds.
 #
 # Build: docker build -f bowrain/docker/bowrain-worker/Dockerfile .
 
