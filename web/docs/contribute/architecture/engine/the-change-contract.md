@@ -490,6 +490,24 @@ delivered to. A keeper (`filehome.Keeper`) stores the edition until then.
   a moved file. If the head moves after the stage settled, the service
   rejects the change set as `doc_changed` and nothing lands.
 
+An edition can also be in both places. The file then has some blocks, and the
+keeper the others, such as the new translations that a ship gate withholds beside
+a file that exists. The layout determines the place of each block. The guarantees
+are the same as for one place:
+
+- A read shows each block's edition from its place, and a stage writes a change to
+  that place. What the other place has of the block stays as it is.
+- Where the document gains a block, the layout also determines the place of its
+  edition. Where the document loses one, the file loses its edition.
+- The settle checks the file and the head in the log. If either moved, the stage
+  reads and applies again.
+- The keeper commits first. If the head moves after the stage settled, nothing
+  lands in the file either. If the file then cannot be written, the result is
+  `partial`, and the operations on the file are `not_applied`.
+- The result has one entry for each place, and `change.PlacingStaged` gives the
+  entry of a block. The service records only the blocks of the file. The keeper's
+  commit records the others.
+
 The record is the commit. `change.RecordingStaged` passes the staged change
 the record of its document before `Commit`. The result reports the workspace
 home for that edition (`StagedFile.Home`). The service's recorder records
