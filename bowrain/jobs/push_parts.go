@@ -59,6 +59,9 @@ type storedLedger struct {
 	Outcome *venue.PushLedgerOutcome
 	Carried termspush.Carried
 	Change  platev.ContextChange
+	// Settled reports that its answers took changes out of review
+	// (admission.AdmitPush).
+	Settled bool
 }
 
 // applyPushLedger stores the ledger objects and binds the project's context
@@ -123,7 +126,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	// Admission judges each operation by the principal the server resolved
 	// for the request that committed the push, and records the judgement on
 	// the push's transaction.
-	judged, err := admission.Admit(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
+	judged, settled, err := admission.AdmitPush(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
 		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people, Others: others})
 	if err != nil {
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
@@ -161,6 +164,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 		Outcome: out,
 		Carried: carried,
 		Change:  contextchange.Pushed(judged, ops, subjects, out.Bound),
+		Settled: len(settled) > 0,
 	}, nil
 }
 
@@ -397,13 +401,15 @@ func recordPushParts(ctx context.Context, deps *WorkerDeps, jobID string, parts 
 
 // publishPushParts publishes the events the terms and ledger parts produced,
 // once the transition has committed: the knowledge events of each concept
-// and change-set the push touched, and the context change the ledger made.
-func publishPushParts(deps *WorkerDeps, projectID, workspaceID, slug, actor string, terms *termspush.Result, contextEvent map[string]string) {
+// and change-set the push touched, the context change the ledger made, and
+// that its answers took changes out of review.
+func publishPushParts(deps *WorkerDeps, projectID, workspaceID, slug, actor string, rec pushApplyRecord) {
 	if deps.EventBus == nil {
 		return
 	}
 	now := time.Now().UTC()
-	if terms != nil {
+	contextEvent := rec.ContextEvent
+	if terms := rec.termsResult(); terms != nil {
 		// The feed tells of the terms with the context change, which is part of
 		// the same decision.
 		if decision := knowledge.OneDecision(terms.Events); decision != "" && len(contextEvent) > 0 {
@@ -426,6 +432,19 @@ func publishPushParts(deps *WorkerDeps, projectID, workspaceID, slug, actor stri
 			WorkspaceID:  workspaceID,
 			Actor:        actor,
 			Data:         contextEvent,
+			ResourceType: contextchange.ResourceType,
+			ResourceID:   projectID,
+			Timestamp:    now,
+		})
+	}
+	if rec.Settled {
+		deps.EventBus.Publish(platev.Event{
+			Type:         platev.EventContextAnswered,
+			Source:       "sync-worker",
+			ProjectID:    projectID,
+			WorkspaceID:  workspaceID,
+			Actor:        actor,
+			Data:         map[string]string{"workspace_slug": slug},
 			ResourceType: contextchange.ResourceType,
 			ResourceID:   projectID,
 			Timestamp:    now,

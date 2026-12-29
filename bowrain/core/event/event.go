@@ -306,6 +306,11 @@ const (
 	// ContextChange.
 	EventContextRecorded EventType = "context.recorded"
 
+	// EventContextAnswered records that the answers of a push settled changes
+	// that waited for review. The server then brings the open change-sets that
+	// hold them up to what still waits. Data carries workspace_slug.
+	EventContextAnswered EventType = "context.answered"
+
 	// EventRecipeChanged records one change to what a project declares: the
 	// collections and their coordinates a push reconciled, the recipe-owned
 	// settings a push applied, or the target languages a member set. Data

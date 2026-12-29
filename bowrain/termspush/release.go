@@ -112,7 +112,7 @@ func LeftToReview(ctx context.Context, tx platstore.ContextTx, project admission
 		}
 		unnamed = append(unnamed, op)
 	}
-	waiting, err := admission.LeftWaiting(ctx, entries, unnamed)
+	waiting, err := admission.SettledBy(ctx, entries, unnamed)
 	if err != nil {
 		return nil, err
 	}

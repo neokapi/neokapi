@@ -3,6 +3,7 @@ package admission
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -93,6 +94,55 @@ func Withdraw(ctx context.Context, tx platstore.ContextTx, p principal.Principal
 		return err
 	}
 	return tx.PutContextObjects(ctx, project.ID, platstore.ServerPusher(), []platstore.ContextObject{verdict})
+}
+
+// AdmitPush is Admit for what a checkout pushed. An answer of the push that
+// takes effect also takes out of review what it settles (Withdraw), as an
+// answer in the web app does. settled lists those operations. A change-set that
+// releases one of them has to be brought up to date, since its merge would be
+// refused as out of date.
+//
+// Admission has judged by then that p may settle them, or the answer would stand
+// as a suggestion. The answer stands when p may not withdraw all of them, so
+// they go on waiting.
+func AdmitPush(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, batch Batch) (judged contextop.Judged, settled []string, err error) {
+	if judged, err = Admit(ctx, tx, p, project, batch); err != nil {
+		return judged, nil, err
+	}
+	var answers []workspace.Op
+	inForce := func(op workspace.Op) {
+		if ledgerAnswer(op) || storeAnswer(op) {
+			answers = append(answers, op)
+		}
+	}
+	for _, j := range judged.Ops {
+		if j.Outcome == contextop.Admitted {
+			inForce(j.Op)
+		}
+	}
+	for _, id := range judged.Reinstated {
+		if i := slices.IndexFunc(batch.Ops, func(op workspace.Op) bool { return op.ID == id }); i >= 0 {
+			inForce(batch.Ops[i])
+		}
+	}
+	if len(answers) == 0 {
+		return judged, nil, nil
+	}
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+	if err != nil {
+		return judged, nil, err
+	}
+	if settled, err = SettledBy(ctx, entries, answers); err != nil || len(settled) == 0 {
+		return judged, nil, err
+	}
+	switch err := Withdraw(ctx, tx, p, project, settled); {
+	case errors.Is(err, ErrMayNotWithdraw):
+		slog.WarnContext(ctx, "admission: what a pushed answer settles goes on waiting for review", "project", project.ID, "ops", settled, "error", err)
+		return judged, nil, nil
+	case err != nil:
+		return judged, nil, err
+	}
+	return judged, settled, nil
 }
 
 // links reads what an operation acts on, for contextop.Bearer: a context
@@ -188,11 +238,15 @@ func HeldAnswers(judged contextop.Judged) []workspace.Op {
 	return out
 }
 
-// LeftWaiting lists the operations of the log entries that wait for review
-// and that the held answers ops leave to a reviewer. A reset is read on its
-// own, since what it sets aside can hold another answer.
-func LeftWaiting(ctx context.Context, entries []Entry, ops []workspace.Op) ([]string, error) {
+// SettledBy lists the operations of the log entries that wait for review and
+// that the answers ops settle once they take effect: what a held answer leaves
+// to a reviewer, and what one in force has decided. A reset is read on its own,
+// since what it sets aside can hold another answer.
+func SettledBy(ctx context.Context, entries []Entry, ops []workspace.Op) ([]string, error) {
 	waiting := WaitingIn(entries)
+	if len(waiting) == 0 {
+		return nil, nil
+	}
 	settles := waitingOn(entries, waiting, linksIn(entries, nil))
 	left := map[string]bool{}
 	var answers []string

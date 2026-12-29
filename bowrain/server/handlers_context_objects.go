@@ -386,8 +386,9 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 		ops, err = pushedOps(batch, key)
 	}
 	var judged contextop.Judged
+	var settled []string
 	if err == nil {
-		judged, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
+		judged, settled, err = s.admitPush(ctx, projectID, key, p, admission.Batch{
 			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "", People: s.people(), Others: s.otherReviewers(),
 		})
 	}
@@ -429,6 +430,9 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	waiting, err := s.proposeWaiting(c, projectID, key, p.Pusher().UserID)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	if len(settled) > 0 {
+		s.settleOpenChangeSets(ctx, p.UserID, projectID)
 	}
 	left, inEffect, err := s.pushOutcome(ctx, admission.Project{ID: projectID, Key: key}, judged)
 	if err != nil {

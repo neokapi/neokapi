@@ -536,7 +536,7 @@ func TestAdmit_AResetOfTheSuggestionAloneIsLeftToItsReviewer(t *testing.T) {
 			assert.Equal(t, shown, changes(t, s, proj, keep.ID))
 			entries, err := admission.ReadProjectLog(t.Context(), s, proj.ID, proj.Key)
 			require.NoError(t, err)
-			left, err := admission.LeftWaiting(t.Context(), entries, []workspace.Op{between})
+			left, err := admission.SettledBy(t.Context(), entries, []workspace.Op{between})
 			require.NoError(t, err)
 			assert.Equal(t, []string{keep.ID}, left)
 			require.NoError(t, release(t, s, proj, []string{keep.ID}, shown))
