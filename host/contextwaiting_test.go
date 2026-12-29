@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,4 +177,107 @@ func TestPullLeavesOutARuleThatIsInForce(t *testing.T) {
 	pulled, err := ben.PullProjectContext(ctx, recipeOf(second))
 	require.NoError(t, err)
 	assert.Equal(t, []connector.WaitingChange{{Kind: connector.ConflictTerm, Name: "vessel", Change: connector.ChangeAdded}}, pulled.Waiting)
+}
+
+// TestPullLeavesOutARuleSomebodyDropped: one pull reads that rules wait and that
+// another member has dropped some of them since. It lists only what still waits: a
+// rule nobody answered, and a term that stays in review although its rule was
+// dropped.
+func TestPullLeavesOutARuleSomebodyDropped(t *testing.T) {
+	first, second := sharedVenueProject(t)
+	ctx := t.Context()
+	dir := t.TempDir()
+	RegisterContextRemote(project.ContextBackendVenue, func(context.Context, project.ContextBackend) (workspace.Remote, error) {
+		return judgingRemote{workspace.NewFileRemote(dir)}, nil
+	})
+	owner, _ := contextOpsApp(t)
+	member, _ := contextOpsApp(t)
+	ws, err := member.Workspace(ctx)
+	require.NoError(t, err)
+	key := workspace.ProjectKey(projectIDFor("ctxsync-shared"))
+
+	t.Setenv("KAPI_ACTOR", "person")
+	apply := NewEnvCommand(ctx, "apply")
+	AddProjectFlag(apply)
+	require.NoError(t, apply.Flags().Set("project", recipeOf(second)))
+	// wrote returns the operations that record adds to the member's log.
+	wrote := func(record func()) []string {
+		head, err := ws.Head(ctx)
+		require.NoError(t, err)
+		record()
+		return writesSince(t, ws, key, head)
+	}
+	word := func(term, replacement string) []string {
+		return wrote(func() {
+			_, err := applyJSON(t, member, apply, changeSetOf(t, map[string]any{
+				"op": "term", "action": "upsert", "term": term, "status": "forbidden", "replacement": replacement,
+			}), ApplyOptions{})
+			require.NoError(t, err)
+		})
+	}
+	dropped, approved, waits := word("ascertain", "find out"), word("prior", "before"), word("commence", "start")
+	// termOf splits what a word wrote into its rule and its term.
+	termOf := func(ids []string) (rule, term []string) {
+		ops, err := ws.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: projector.KindTerms})
+		require.NoError(t, err)
+		for _, id := range ids {
+			if slices.ContainsFunc(ops, func(op workspace.Op) bool { return op.ID == id }) {
+				term = append(term, id)
+			} else {
+				rule = append(rule, id)
+			}
+		}
+		require.NotEmpty(t, rule)
+		require.NotEmpty(t, term)
+		return rule, term
+	}
+	// The server asks no reviewer about the term of a word that the workspace has,
+	// and one that says more than its rule stays in review without it.
+	known, unasked := termOf(word("utilise", "use"))
+	more, stays := termOf(word("facilitate", "help"))
+	// The terms store holds no rule about case, and nobody reviews what a member
+	// who may only suggest sends.
+	cased := wrote(func() {
+		rule, err := member.RecordContextObservation(ctx, ContextObserveRequest{Actor: person, Project: recipeOf(second), Term: "kapi", InsteadOf: []string{"Kapi"}})
+		require.NoError(t, err)
+		_, err = member.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: recipeOf(second), ID: rule.ID})
+		require.NoError(t, err)
+	})
+	_, err = member.PushProjectContext(ctx, recipeOf(second))
+	require.NoError(t, err)
+	review := slices.Concat(dropped, approved, waits, known, more, stays)
+	held, err := workspace.GateVerdictOn(key, time.Now(), workspace.Verdict{Demoted: slices.Concat(review, cased, unasked), Review: review, By: "ben"})
+	require.NoError(t, err)
+	judge(t, dir, held)
+
+	_, err = owner.PullProjectContext(ctx, recipeOf(first))
+	require.NoError(t, err)
+	shared, err := owner.Workspace(ctx)
+	require.NoError(t, err)
+	records, err := owner.contextLedger(ctx, shared).Records(ctx, contextop.Filter{Project: key})
+	require.NoError(t, err)
+	drops := 0
+	for _, r := range records {
+		if r.Kind.Bears() && slices.Contains(slices.Concat(dropped, known, more, cased), r.ID) {
+			_, err = owner.DropContextOperation(ctx, ContextDropRequest{Actor: person, Project: recipeOf(first), ID: r.ID})
+			require.NoError(t, err)
+			drops++
+		}
+	}
+	require.Equal(t, 4, drops)
+	_, err = owner.PushProjectContext(ctx, recipeOf(first))
+	require.NoError(t, err)
+	settled, err := workspace.GateVerdictBy(key, time.Now(), slices.Concat(dropped, known, more), nil, "ann")
+	require.NoError(t, err)
+	judge(t, dir, settled)
+	approval, err := workspace.GateApproval(key, time.Now(), approved, "ann")
+	require.NoError(t, err)
+	judge(t, dir, approval)
+
+	pulled, err := member.PullProjectContext(ctx, recipeOf(second))
+	require.NoError(t, err)
+	assert.Equal(t, []connector.WaitingChange{
+		{Kind: connector.ConflictTerm, Name: "commence", Change: connector.ChangeAdded},
+		{Kind: connector.ConflictTerm, Name: "facilitate", Change: connector.ChangeAdded},
+	}, pulled.Waiting)
 }

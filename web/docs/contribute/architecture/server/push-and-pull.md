@@ -913,8 +913,9 @@ The contracts are:
   that wrote it until a pull reads that the server keeps it for approval. From
   then on a new rule is a suggestion there, a changed rule applies as it was
   before, and a removed rule applies again. The pull that reads this lists each
-  change under `waiting`, with what applies until somebody approves it. A
-  machine that never had the change in force lists nothing.
+  change under `waiting`, with what applies until somebody approves it. It
+  leaves out a change that is decided by then, for example a word that a
+  reviewer dropped. A machine that never had the change in force lists nothing.
 - **A rejected context part is reported.** The server returns a code. The
   message then states the number of operations and that nothing was stored,
   content included (`transfer.ContextRefusedError`).
