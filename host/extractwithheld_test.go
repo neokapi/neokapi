@@ -498,3 +498,26 @@ func TestExtract_LeavesOutARecycledTranslationThatHoldsAValue(t *testing.T) {
 	assert.Contains(t, string(data), "The plan stays")
 	assert.Contains(t, string(data), "<target>Celui-ci reste</target>")
 }
+
+// A note for the translator goes with its text into the extract. A note with a
+// withheld value stays out of it, and its text does not.
+func TestExtract_KeepsATextWhoseNoteHoldsAValue(t *testing.T) {
+	const strings = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- The status of Project Nightfall -->
+  <string name="ships">It ships</string>
+  <!-- Verb: opens the selected file -->
+  <string name="open">This one stays</string>
+</resources>
+`
+	for _, format := range []string{ExtractFormatXLIFF2, extractFormatPO} {
+		t.Run(format, func(t *testing.T) {
+			a, recipe, dir := extractProject(t, "strings.xml", "androidxml", strings)
+			_, content, said := extractOnly(t, a, recipe, dir, format)
+			assertHoldsNoNightfall(t, content)
+			assert.Contains(t, content, "It ships")
+			assert.Contains(t, content, "Verb: opens the selected file")
+			assert.NotContains(t, said, "left out")
+		})
+	}
+}

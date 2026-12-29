@@ -197,3 +197,40 @@ func TestContextChangesTheFingerprintOnlyViaPolicy(t *testing.T) {
 	p := ctxBasic()
 	assert.Equal(t, p.Fingerprint(), ctxBasic().Fingerprint(), "fingerprint must be stable")
 }
+
+// A note is what the developer wrote about a text. It reaches the model as
+// reference under an origin of its own, alone and in a batch, and a long one is
+// cut as every note is.
+func TestDeveloperNoteReachesThePrompt(t *testing.T) {
+	t.Parallel()
+
+	turns := ctxBasic().SingleWithContext("Open", false, Context{Note: "Verb: opens\nthe file"})
+	assert.Equal(t, "Open", turns[1].Text)
+	var got []Section
+	for _, s := range turns[0].Sections {
+		if s.Kind == KindContext {
+			got = append(got, s)
+		}
+	}
+	require.Len(t, got, 1)
+	assert.Equal(t, "document (the developer's note)", got[0].Origin)
+	assert.Equal(t, "Verb: opens the file", got[0].Text)
+	assert.Contains(t, got[0].Heading, "Do not translate it and do not return it")
+
+	batch := ctxBasic().Batch([]BatchSegment{{ID: "s1", Text: "Open", Note: strings.Repeat("x", MaxNoteRunes+1)}, {ID: "s2", Text: "Save"}})
+	assert.Contains(t, batch[0].Text, "A segment may carry `note`")
+	var payload struct {
+		Segments []BatchSegment `json:"segments"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(batch[1].Text), &payload))
+	assert.Equal(t, strings.Repeat("x", MaxNoteRunes)+"…", payload.Segments[0].Note)
+	assert.NotContains(t, ctxBasic().Batch([]BatchSegment{{ID: "s1", Text: "Open"}})[0].Text, "A segment may carry `note`")
+}
+
+// A reworded note leaves a stored translation as it is.
+func TestDeveloperNoteIsNoPartOfTheDigest(t *testing.T) {
+	t.Parallel()
+
+	assert.Empty(t, Context{Note: "Verb: opens the file"}.Digest())
+	assert.False(t, Context{Note: "Verb: opens the file"}.Empty())
+}

@@ -16,7 +16,7 @@ func NeighbourhoodOf(blocks []*model.Block, idx, window int, loc model.LocaleID)
 	if window <= 0 {
 		window = DefaultWindow
 	}
-	out := Neighbourhood{Key: PromptKey(blocks[idx]), Window: window}
+	out := Neighbourhood{Key: PromptKey(blocks[idx]), Note: blocks[idx].DeveloperNote(), Window: window}
 	if n, ok := NeighbourOf(blocks[idx], loc); ok {
 		out.Unit = &n
 	}

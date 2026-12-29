@@ -8,6 +8,7 @@ import type { Run } from "@neokapi/kapi-format";
 import {
   ErrorNotice,
   HistoryCard,
+  NoteCard,
   PointCard,
   ProvenanceCard,
   LinesShape,
@@ -52,6 +53,7 @@ export function AboutText({ tabID, at, changes, onUse }: AboutTextProps) {
       {known.isLoading && <LinesShape />}
       {context && (
         <>
+          <NoteCard note={context.neighbourhood.note} />
           <HistoryCard
             history={context.history}
             sourceLocale={at.document.language}

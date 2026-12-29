@@ -19,6 +19,7 @@ import (
 // entry to make the test pass is the failure it exists to catch.
 var promptContextAnswers = map[string]string{
 	"Key":    "Neighbourhood.Key",
+	"Note":   "Neighbourhood.Note",
 	"Before": "Neighbourhood.Before",
 	"After":  "Neighbourhood.After",
 	"Prior":  "History.Prior",

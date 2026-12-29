@@ -558,8 +558,8 @@ export class Neighbour {
 }
 
 /**
- * Neighbourhood is the unit in its document: its key, and the blocks either
- * side of it in the order the file holds them.
+ * Neighbourhood is the unit in its document: its key, the developer's note, and
+ * the blocks either side of it in the order the file holds them.
  * 
  * The blocks travel as Run sequences rather than as text. Flattening a run
  * sequence into a string reads as "concatenate the text" and behaves as
@@ -581,6 +581,15 @@ export class Neighbourhood {
              * @type {string | undefined}
              */
             this["key"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Note is what the developer wrote about the block in the document
+             * (model.DeveloperNotes), which a translate request also has.
+             * @member
+             * @type {string | undefined}
+             */
+            this["note"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -630,18 +639,18 @@ export class Neighbourhood {
      * @returns {Neighbourhood}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType17;
         const $$createField2_0 = $$createType17;
-        const $$createField3_0 = $$createType18;
+        const $$createField3_0 = $$createType17;
+        const $$createField4_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("before" in $$parsedSource) {
-            $$parsedSource["before"] = $$createField1_0($$parsedSource["before"]);
+            $$parsedSource["before"] = $$createField2_0($$parsedSource["before"]);
         }
         if ("after" in $$parsedSource) {
-            $$parsedSource["after"] = $$createField2_0($$parsedSource["after"]);
+            $$parsedSource["after"] = $$createField3_0($$parsedSource["after"]);
         }
         if ("unit" in $$parsedSource) {
-            $$parsedSource["unit"] = $$createField3_0($$parsedSource["unit"]);
+            $$parsedSource["unit"] = $$createField4_0($$parsedSource["unit"]);
         }
         return new Neighbourhood(/** @type {Partial<Neighbourhood>} */($$parsedSource));
     }

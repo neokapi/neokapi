@@ -19,6 +19,12 @@ type Context struct {
 	// It helps disambiguate short text and is already part of block identity.
 	Key string
 
+	// Note is what the developer wrote about the text, in the file it is from
+	// (model.DeveloperNotes). It is no part of Digest: it helps to choose a
+	// meaning and is no rule, so a reworded comment leaves a translation as it
+	// is.
+	Note string
+
 	// Before and After are the blocks beside the block in its document, in the
 	// order of the document, as reference. They are not translated and must not
 	// be returned. They are no part of Digest: a changed block does not cause a
@@ -85,7 +91,7 @@ func (p *PriorVersion) empty() bool {
 
 // Empty reports whether there is nothing to say about this block.
 func (c Context) Empty() bool {
-	return strings.TrimSpace(c.Key) == "" && len(c.Before) == 0 && len(c.After) == 0 &&
+	return strings.TrimSpace(c.Key) == "" && strings.TrimSpace(c.Note) == "" && len(c.Before) == 0 && len(c.After) == 0 &&
 		c.Prior.empty() && len(c.Rejections) == 0 && c.Limit.IsZero()
 }
 
@@ -95,7 +101,8 @@ func (c Context) Empty() bool {
 //
 // Key is excluded, because a cache keyed by the block already accounts for it.
 // Before and After are excluded, because an edit of one block would otherwise
-// cause new drafts of every block beside it.
+// cause new drafts of every block beside it. Note is excluded, because a comment
+// that is only reworded would otherwise cause a new draft in every language.
 func (c Context) Digest() string {
 	if c.Prior.empty() && len(c.Rejections) == 0 && c.Limit.IsZero() {
 		return ""
@@ -144,6 +151,16 @@ func (c Context) sections() []Section {
 			Heading: "Where the text sits in the document, for context only. It is a " +
 				"location, not content: do not translate it and do not return it:",
 			Text: key,
+		})
+	}
+
+	if note := BoundNote(c.Note); note != "" {
+		out = append(out, Section{
+			Kind:   KindContext,
+			Origin: "document (the developer's note)",
+			Heading: "What the developer wrote about the text, for context only. Use it to choose the " +
+				"meaning and the wording. Do not translate it and do not return it:",
+			Text: note,
 		})
 	}
 
@@ -283,8 +300,9 @@ func SegmentLimitOf(l constraint.Limit) *SegmentLimit {
 	return out
 }
 
-// MaxNoteRunes bounds a reviewer's note as a prompt carries it. A longer note
-// is cut and marked; the full note stays in the review record.
+// MaxNoteRunes bounds a note as a prompt carries it: of a reviewer, a context
+// file or a developer. A longer note is cut and marked; the full note stays
+// where it was written.
 const MaxNoteRunes = 400
 
 // rejectionsHeading introduces the rejected drafts. The section comes after
@@ -333,7 +351,7 @@ func RenderRejections(rs []Rejection) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// BoundNote is a reviewer's note as a prompt carries it: on one line, and cut
+// BoundNote is a note as a prompt carries it: on one line, and cut
 // at MaxNoteRunes with a closing ellipsis.
 func BoundNote(note string) string {
 	n := collapse(note)

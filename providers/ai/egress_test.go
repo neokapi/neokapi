@@ -69,6 +69,7 @@ func TestRedacting_RedactsEveryFieldOfATranslateRequest(t *testing.T) {
 		Instruction:    "Keep Ada Lovelace in English.",
 		BlockContext: prompt.Context{
 			Key:    "ada_lovelace",
+			Note:   "Ada Lovelace reads this",
 			Before: []prompt.Nearby{{Text: "Dear Ada Lovelace,", Translation: "Chère Ada Lovelace,"}, {Text: "Hello"}},
 			After:  []prompt.Nearby{{Text: "Regards, Ada Lovelace"}},
 			Prior:  &prompt.PriorVersion{Source: "Write to Ada Lovelace now.", Target: "Écrivez à Ada Lovelace maintenant."},
@@ -85,6 +86,7 @@ func TestRedacting_RedactsEveryFieldOfATranslateRequest(t *testing.T) {
 		"the prior version shows the value as the source does")
 	assert.Equal(t, []prompt.Nearby{{Text: `Dear <x id="rdx1/"/>,`, Translation: `Chère <x id="rdx1/"/>,`}, {Text: "Hello"}},
 		sent.BlockContext.Before)
+	assert.Equal(t, `<x id="rdx1/"/> reads this`, sent.BlockContext.Note)
 	assert.Equal(t, []prompt.Nearby{{Text: `Regards, <x id="rdx1/"/>`}}, sent.BlockContext.After)
 	assert.Equal(t, "Regards, Ada Lovelace", req.BlockContext.After[0].Text, "the caller's request is left as it was")
 	assert.Equal(t, map[string]string{`<x id="rdx1/"/>`: `<x id="rdx1/"/>`}, sent.PreferredTerms)
