@@ -280,7 +280,8 @@ A schema fixes where the translation goes, but what goes in the field still
 comes from the model. Before kapi writes any reply, batched or single, it runs the
 checks that a stored translation would fail anyway: placeholders and inline
 codes present exactly once, no added line breaks, a limited length, and no
-trace of the model reasoning aloud. The exact checks and their limits are in
+trace of the model reasoning aloud. A translation that the block can't take
+fails too. The exact checks and their limits are in
 [the prompts and batching note](/contribute/implementation/multilingual/prompts-and-batching#draft-validation).
 
 If a segment in a batch fails, kapi drafts it on its own. If a single reply

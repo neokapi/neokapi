@@ -156,7 +156,7 @@ A property test applies the diff of every fixture and variant, including codes, 
 
 ## Tool writes {#tools-write-through-it}
 
-A tool's view (`core/tool/view.go`) applies each target write, provenance stamp and overlay write as an operation immediately. It goes through `ApplyBlock`, as the tool, and guard violations become findings. Immediate application keeps read-your-writes: a handler that sets a new target and then stamps it finds the target it set. A write that the applier rejects becomes the handler's error.
+A tool's view (`core/tool/view.go`) applies each target write, provenance stamp and overlay write as an operation immediately. It goes through `ApplyBlock`, as the tool, and guard violations become findings. Immediate application keeps read-your-writes: a handler that sets a new target and then stamps it finds the target it set. A write that the applier rejects becomes the handler's error, unless the handler takes it with `tool.TakeRefusal`, as `translate` does for each block of a request.
 
 A tool that overrides `Process` writes through `tool.WriteAs`, which returns the same rejection. A `Transform` returns an `EditPlan`. Its `Ops` compile to `set_content` operations on the source and on each replaced target. Each pass of in-place text edits (`EditPlan.TextEdits`) compiles to a `replace_text`, which keeps the inline codes, structure and run flags outside the edits.
 
