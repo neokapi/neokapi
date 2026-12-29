@@ -1016,7 +1016,10 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 				continue
 			}
 			card.Kind = deckKindTermRule
-			card.Term = &contextDeckTermRule{Term: rule.Term, Replacement: rule.Replacement, Forms: rule.Forms, WordForms: rule.WordForms}
+			card.Term = &contextDeckTermRule{Term: rule.Term, Replacement: rule.Replacement, Forms: rule.Forms}
+			if r.Established {
+				card.Term.WordForms = rule.WordForms
+			}
 			card.Text = r.Subject.Text
 			if r.Subject.Entry != nil {
 				// The fields of a term rule have no place for its standing or

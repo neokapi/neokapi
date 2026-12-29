@@ -1019,14 +1019,15 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 			target := st.byID[card.Item.ID]
 			keep := st.record(contextop.KindKeep, target)
 			keep.Scope = target.Scope
-			again := st.settleOthers(target, st.waiting.Others(target.ID))
+			others := st.waiting.Others(target.ID)
+			again := st.settleOthers(target, others)
 			// The reviewer's wording is kept as an edit of the rule, as a keep
 			// in Decide records a name's form (keepPlan). The edit gives the
 			// rule a new revision, which attestEdited attests once the keep
 			// is recorded.
-			asked, restated := rulesview.AsAsked(target, st.language())
+			kept, restated := rulesview.AsKept(target, st.recordsOf(others), st.language())
 			if restated {
-				keep.Subject, target.Subject = asked.Subject, asked.Subject
+				keep.Subject, target.Subject = kept.Subject, kept.Subject
 			}
 			edited, changed := rulesview.EditSubject(target.Subject, req.Text, nil)
 			if changed {

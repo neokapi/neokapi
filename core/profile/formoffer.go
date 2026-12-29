@@ -83,18 +83,19 @@ func OfferForms(rule TermRule, used, taken func(form string) bool) []FormOffer {
 	return offers
 }
 
-// WithoutRegularForms is the rule without the listed words that are regular English
-// forms of another one, and reports whether that changed it. An author writes such a
-// list when a text has both: "guest", not "client" and not "clients". Each word of a
-// rule takes the same replacement, so the rule would write "guest" for "clients"
-// too. As a form of "client", the word is part of the offer to the person who
-// decides (OfferForms), with "guests".
+// WithListedForms is the rule with each listed word that is a regular English form
+// of another one in WordForms, and reports whether that changed it. An author writes
+// such a list when a text has both: "guest", not "client" and not "clients". Each
+// word of a rule takes the same replacement, so the rule would write "guest" for
+// "clients" too. As a form of "client", the word has a replacement of its own,
+// "guests", or none where the spelling gives none.
 //
-// A plural that is listed without its singular is replaced by the singular, for the
-// same reason. When the word to use is a plural itself, a plural stays as it is:
+// A plural that is listed without its singular becomes a form of the singular, for
+// the same reason. When the word to use is a plural itself, a plural stays as it is:
 // "guests" is right for "clients". It is for a rule in English that nobody has
-// decided about. A rule that gets no offer stays as it is.
-func (r TermRule) WithoutRegularForms() (TermRule, bool) {
+// decided about. A rule that gets no offer stays as it is, and no listed word is
+// left out.
+func (r TermRule) WithListedForms() (TermRule, bool) {
 	replacement := strings.TrimSpace(r.Replacement)
 	if replacement == "" || r.Exact || r.DoNotTranslate || r.Competitor || r.MatchesCase() || len(r.WordForms) > 0 {
 		return r, false
@@ -124,6 +125,17 @@ func (r TermRule) WithoutRegularForms() (TermRule, bool) {
 		return r, false
 	}
 	r.Term, r.Forms = words[0], words[1:]
+	for _, o := range OfferForms(r, func(string) bool { return true }, nil) {
+		if slices.Contains(listed, o.Form) {
+			r.WordForms = append(r.WordForms, o)
+		}
+	}
+	covered := append(r.Wordings(), replacement)
+	for _, word := range listed {
+		if !slices.Contains(covered, word) {
+			r.Forms = append(r.Forms, word)
+		}
+	}
 	return r, true
 }
 

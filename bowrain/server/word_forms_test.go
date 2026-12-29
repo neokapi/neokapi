@@ -182,7 +182,8 @@ func TestRulesDecide_OffersNoFormsOfANameToKeep_Postgres(t *testing.T) {
 
 // A keep adds the forms the person was shown and accepted. A request from a
 // client that shows no forms has none, and the rule is kept for its word alone. A
-// suggestion that lists the word and its plural gets the same answers.
+// suggestion that lists the word and its plural keeps the plural, unless the answer
+// leaves it out.
 func TestDecide_KeepsAcceptedWordForms(t *testing.T) {
 	// send keeps the suggestion through one of the two routes.
 	type send func(t *testing.T, e *echo.Echo, pid, id string, answer map[string]any) int
@@ -227,7 +228,11 @@ func TestDecide_KeepsAcceptedWordForms(t *testing.T) {
 				rule := keptTerm(t, srv, pid, id)
 				assert.Equal(t, "client", rule.Term)
 				assert.Equal(t, "guest", rule.Replacement)
-				assert.Equal(t, tc.forms, rule.WordForms)
+				forms := tc.forms
+				if len(by.words) > 1 && !tc.exact {
+					forms = []profile.FormOffer{profile.FormOffer(guests)}
+				}
+				assert.Equal(t, forms, rule.WordForms)
 				assert.Equal(t, tc.exact, rule.Exact)
 				if route == "deck" {
 					for _, c := range readContextDeck(t, e, pid, "").Cards {

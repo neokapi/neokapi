@@ -113,12 +113,12 @@ func TestTermRule_WithReplacement(t *testing.T) {
 	assert.Equal(t, "orders", rule.WordForms[0].Replacement, "the rule itself stays")
 }
 
-func TestTermRule_WithoutRegularForms(t *testing.T) {
+func TestTermRule_WithListedForms(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		rule  TermRule
 		words []string
-		offer []FormOffer
+		forms []FormOffer
 	}{
 		{"a word and its plural", TermRule{Term: "client", Forms: []string{"clients"}, Replacement: "guest"}, []string{"client"}, []FormOffer{{"client", "clients", "guests"}}},
 		{"the plural first", TermRule{Term: "clients", Forms: []string{"client"}, Replacement: "guest"}, []string{"client"}, []FormOffer{{"client", "clients", "guests"}}},
@@ -131,9 +131,9 @@ func TestTermRule_WithoutRegularForms(t *testing.T) {
 		},
 		{
 			"the forms of a verb", TermRule{Term: "utilize", Forms: []string{"utilizing", "utilized"}, Replacement: "use"}, []string{"utilize"},
-			[]FormOffer{{"utilize", "utilizes", "uses"}, {"utilize", "utilized", "used"}, {"utilize", "utilizing", "using"}},
+			[]FormOffer{{"utilize", "utilized", "used"}, {"utilize", "utilizing", "using"}},
 		},
-		{"a past form of an irregular word to use", TermRule{Term: "purchase", Forms: []string{"purchased"}, Replacement: "buy"}, []string{"purchase"}, []FormOffer{{"purchase", "purchases", "buys"}}},
+		{"a past form of an irregular word to use", TermRule{Term: "purchase", Forms: []string{"purchased"}, Replacement: "buy"}, []string{"purchase"}, []FormOffer{{"purchase", "purchased", ""}}},
 
 		{"two words", TermRule{Term: "client", Forms: []string{"customer"}, Replacement: "guest"}, nil, nil},
 		{"two plurals", TermRule{Term: "clients", Replacement: "guests"}, nil, nil},
@@ -147,7 +147,7 @@ func TestTermRule_WithoutRegularForms(t *testing.T) {
 		{"a competitor", TermRule{Term: "globex", Forms: []string{"globexes"}, Replacement: "rival", Competitor: true}, nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, changed := tc.rule.WithoutRegularForms()
+			got, changed := tc.rule.WithListedForms()
 			if tc.words == nil {
 				assert.False(t, changed)
 				assert.Equal(t, tc.rule, got)
@@ -155,8 +155,9 @@ func TestTermRule_WithoutRegularForms(t *testing.T) {
 			}
 			assert.True(t, changed)
 			assert.Equal(t, tc.words, got.AllForms())
-			assert.Equal(t, tc.offer, OfferForms(got, nil, nil))
-			_, again := got.WithoutRegularForms()
+			assert.Equal(t, tc.forms, got.WordForms)
+			assert.Subset(t, got.Wordings(), tc.rule.AllForms(), "no listed word is left out")
+			_, again := got.WithListedForms()
 			assert.False(t, again)
 		})
 	}

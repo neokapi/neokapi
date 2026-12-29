@@ -1010,8 +1010,8 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string, f
 		}
 		keep := st.record(contextop.KindKeep, chosen)
 		keep.Scope = chosen.Scope
-		if asked, changed := rulesview.AsAsked(chosen, st.language()); changed {
-			keep.Subject, chosen.Subject = asked.Subject, asked.Subject
+		if kept, changed := rulesview.AsKept(chosen, st.recordsOf(d.Options[option].Others), st.language()); changed {
+			keep.Subject, chosen.Subject = kept.Subject, kept.Subject
 		}
 		if answered, changed := rulesview.WithForms(chosen.Subject, st.language(), forms); changed {
 			keep.Subject = answered
@@ -1033,8 +1033,8 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string, f
 	}
 	keep := st.record(contextop.KindKeep, target)
 	keep.Scope = target.Scope
-	if asked, changed := rulesview.AsAsked(target, st.language()); changed {
-		keep.Subject, target.Subject = asked.Subject, asked.Subject
+	if kept, changed := rulesview.AsKept(target, st.recordsOf(d.Others), st.language()); changed {
+		keep.Subject, target.Subject = kept.Subject, kept.Subject
 	}
 	if rule, ok := target.Subject.Rule(); ok && form != "" && form != rule.Replacement {
 		if edited, changed := rulesview.EditSubject(target.Subject, form, nil); changed {
@@ -1045,6 +1045,17 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string, f
 		keep.Subject = answered
 	}
 	return append([]contextop.Record{keep}, st.settleOthers(target, d.Others)...), nil
+}
+
+// recordsOf are the records of ids that the log holds.
+func (st *decideState) recordsOf(ids []string) []contextop.Record {
+	var out []contextop.Record
+	for _, id := range ids {
+		if r, ok := st.byID[id]; ok {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // settleOthers is the records that settle others, which say the same as the

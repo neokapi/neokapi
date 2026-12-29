@@ -242,7 +242,8 @@ func TestDecideRules_AWordAndItsPlural(t *testing.T) {
 			app, _ := contextOpsApp(t)
 			root, op := clientProject(t, app, "wordandplural", avoid...)
 			assert.Equal(t, []string{"client"}, op.Subject.Term.AllForms())
-			assert.Equal(t, []profile.FormOffer{guests}, app.WithAskedForms(t.Context(), recipeOf(root), op).AlsoAsked)
+			assert.Equal(t, []profile.FormOffer{guests}, op.Subject.Term.WordForms)
+			assert.Empty(t, app.WithAskedForms(t.Context(), recipeOf(root), op).AlsoAsked, "the suggestion lists the plural itself")
 
 			view, err := app.DecideRules(t.Context(), RulesRequest{Project: recipeOf(root)})
 			require.NoError(t, err)
@@ -285,6 +286,7 @@ func TestDecideRules_ARecordWithAWordAndItsPlural(t *testing.T) {
 		forms  string
 	}{
 		"with the plural":    {rulesview.FormAnswer{Forms: []profile.FormOffer{customers}}, "customers"},
+		"not mentioned":      {rulesview.FormAnswer{}, "customers"},
 		"without the plural": {rulesview.FormAnswer{Exact: true}, "exact"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -299,6 +301,14 @@ func TestDecideRules_ARecordWithAWordAndItsPlural(t *testing.T) {
 			assert.Equal(t, "Write visitor, not customer.", d.Sentence)
 			require.NotNil(t, d.Also)
 			assert.Equal(t, []profile.FormOffer{customers}, d.Also.Forms)
+
+			var use []string
+			for _, f := range checkWith(t, app, root).Findings {
+				if f.Suggested && strings.Contains(f.Suggestion, "visitor") {
+					use = append(use, strings.Split(f.Suggestion, `"`)[1])
+				}
+			}
+			assert.ElementsMatch(t, []string{"visitor", "visitors"}, use, "while the suggestion waits, the check reports each word with its own replacement")
 
 			_, err = app.DecideRule(t.Context(), RuleDecideRequest{Actor: person, Project: recipeOf(root), ID: id, Answer: RuleAnswerKeep, Forms: tc.answer})
 			require.NoError(t, err)

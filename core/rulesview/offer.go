@@ -53,8 +53,9 @@ func FormList(forms []profile.FormOffer) string {
 }
 
 // FormAnswer is what a person decided about the forms offered with a rule: the
-// ones to add, of those that were shown, and with Exact that no more are to be
-// offered. The zero answer keeps the words alone and leaves the offer open.
+// ones to add, of those that were shown, and with Exact that the rule has no other
+// ones. The zero answer adds none and leaves the offer open. The forms that the
+// author listed stay in the rule then: only an answer with Exact leaves one out.
 type FormAnswer struct {
 	Forms []profile.FormOffer
 	Exact bool
@@ -62,28 +63,28 @@ type FormAnswer struct {
 
 // OfferedForms are the forms to ask about with the rule subject states, in a
 // project written in language. used reports a form that the project's texts
-// write, and may be nil. known are the words that the project has already. A
-// subject in another language than English gets none, and neither does a rule that
-// avoids a name to keep or writes one.
+// write, and may be nil. known are the words that the project has already. The forms
+// that the rule has come first. A subject in another language than English gets none,
+// and neither does a rule that avoids a name to keep or writes one.
 func OfferedForms(subject optypes.Subject, language model.LocaleID, used func(form string) bool, known KnownWords) []profile.FormOffer {
 	rule, ok := subject.Rule()
 	if !ok || !inEnglish(subject, language) || slices.ContainsFunc(append(rule.AllForms(), rule.Replacement), known.isName) {
 		return nil
 	}
-	return profile.OfferForms(rule, used, known.isTaken)
+	return append(slices.Clone(rule.WordForms), profile.OfferForms(rule, used, known.isTaken)...)
 }
 
 // AsAsked is r as a question states it, in a project written in language, and
 // reports whether that differs from the record. A suggested rule can list a word and
 // a regular form of it as two words to avoid. The question then asks about the word
-// and offers the form with it (profile.TermRule.WithoutRegularForms), and an answer
-// adds the form back as one. A correction has the two words a person wrote, and
-// stays as it is, and so does a rule that somebody has decided about.
+// and offers the form with it (profile.TermRule.WithListedForms). A correction has
+// the two words a person wrote, and stays as it is, and so does a rule that somebody
+// has decided about.
 func AsAsked(r contextop.Record, language model.LocaleID) (contextop.Record, bool) {
 	if r.Kind != contextop.KindObserve || r.Established || r.Subject.Kind != optypes.SubjectTerm || r.Subject.Term == nil || !inEnglish(r.Subject, language) {
 		return r, false
 	}
-	rule, changed := r.Subject.Term.WithoutRegularForms()
+	rule, changed := r.Subject.Term.WithListedForms()
 	if changed {
 		r.Subject.Term = &rule
 	}
@@ -99,19 +100,63 @@ func AllAsAsked(records []contextop.Record, language model.LocaleID) []contextop
 	return out
 }
 
-// WithForms is subject with the forms a person accepted in its rule, and reports
-// whether that changed it. A form that is none of the rule's words is left out, and so is
+// AsKept is r as a keep of it starts from: as its question states it, with the forms
+// that again list, the records that say the same (Waiting.Others) and that the keep
+// settles. It reports whether that differs from the record.
+func AsKept(r contextop.Record, again []contextop.Record, language model.LocaleID) (contextop.Record, bool) {
+	r, changed := AsAsked(r, language)
+	if r.Subject.Kind != optypes.SubjectTerm || r.Subject.Term == nil {
+		return r, changed
+	}
+	rule := *r.Subject.Term
+	for _, other := range again {
+		other, _ = AsAsked(other, language)
+		if other.Subject.Kind != optypes.SubjectTerm || other.Subject.Term == nil {
+			continue
+		}
+		for _, f := range other.Subject.Term.WordForms {
+			if slices.Contains(rule.AllForms(), f.Word) && !slices.Contains(rule.Wordings(), f.Form) {
+				rule.WordForms, changed = append(slices.Clip(rule.WordForms), f), true
+			}
+		}
+	}
+	r.Subject.Term = &rule
+	return r, changed
+}
+
+// wordsAlone is subject without the other forms of its rule's words.
+func wordsAlone(subject optypes.Subject) optypes.Subject {
+	if subject.Kind != optypes.SubjectTerm || subject.Term == nil || len(subject.Term.WordForms) == 0 {
+		return subject
+	}
+	rule := *subject.Term
+	rule.WordForms = nil
+	subject.Term = &rule
+	return subject
+}
+
+// WithForms is subject with the forms a person accepted in its rule, beside the ones
+// the rule has, and reports whether that changed it. With Exact, the rule has the
+// accepted ones alone. A form that is none of the rule's words is left out, and so is
 // one that was shown with another word to write (profile.AcceptForms).
 func WithForms(subject optypes.Subject, language model.LocaleID, answer FormAnswer) (optypes.Subject, bool) {
 	if subject.Kind != optypes.SubjectTerm || subject.Term == nil || !inEnglish(subject, language) || len(subject.Term.AllForms()) == 0 {
 		return subject, false
 	}
-	accepted := profile.AcceptForms(*subject.Term, answer.Forms)
-	if len(accepted) == 0 && !answer.Exact {
-		return subject, false
+	rule, had := *subject.Term, subject.Term.WordForms
+	rule.WordForms, rule.Exact = nil, false
+	accepted := profile.AcceptForms(rule, answer.Forms)
+	if !answer.Exact {
+		for _, f := range had {
+			if !slices.ContainsFunc(accepted, func(a profile.FormOffer) bool { return a.Form == f.Form }) {
+				accepted = append(accepted, f)
+			}
+		}
+		if len(accepted) == len(had) {
+			return subject, false
+		}
 	}
-	rule := *subject.Term
-	rule.WordForms, rule.Exact = accepted, answer.Exact
+	rule.WordForms, rule.Exact = accepted, answer.Exact || subject.Term.Exact
 	subject.Term = &rule
 	return subject, true
 }

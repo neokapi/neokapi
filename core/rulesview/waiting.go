@@ -59,6 +59,14 @@ func WaitingIn(records []contextop.Record, project workspace.ProjectKey, voices 
 	for _, r := range records {
 		if r.Project == project && r.Kind.Bears() && r.Established && r.Status.Answers() && !r.Provenance() && !r.VoiceWrite() {
 			inForce[statedKey(r)] = true
+			// A rule in force can have a word and its plural as two words, and a
+			// suggestion of it has the plural as a form (AsAsked).
+			if r.Subject.Kind == optypes.SubjectTerm && r.Subject.Term != nil {
+				if rule, ok := r.Subject.Term.WithListedForms(); ok {
+					r.Subject.Term = &rule
+					inForce[statedKey(r)] = true
+				}
+			}
 		}
 	}
 	for _, r := range records {
