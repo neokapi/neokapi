@@ -326,7 +326,7 @@ func (a *App) annotateParts(ctx context.Context, op *openProject, parts []*model
 	// point it sits at.
 	profile := a.newPointResolver(op, false).at(ctx, "", relPath)
 	words := wordRuleSets(ctx, tb, profile, sourceLoc)
-	if host.ReportsByPartOfSpeech(op.Project.Defaults.Wording, string(sourceLoc)) {
+	if op.Project.Defaults.Wording.ReportsByPartOfSpeech(sourceLoc) {
 		words = reportByPartOfSpeech(words)
 	}
 

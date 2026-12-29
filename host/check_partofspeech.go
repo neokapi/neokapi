@@ -64,13 +64,7 @@ func ComparesPartOfSpeech(cmd Command) bool {
 		return false
 	}
 	proj, err := project.LoadWithOptions(path, project.LoadOptions{SkipRequiresCheck: true})
-	return err == nil && ReportsByPartOfSpeech(proj.Defaults.Wording, ResolveSourceLocale("", proj.Defaults.SourceLanguage))
-}
-
-// ReportsByPartOfSpeech reports whether a word rule with a part of speech only
-// reports in the content of a project: its grammar check is on, and source is English.
-func ReportsByPartOfSpeech(wording project.WordingDefaults, source string) bool {
-	return grammarTurnedOn(wording) && writtenInEnglish(source)
+	return err == nil && proj.Defaults.Wording.ReportsByPartOfSpeech(proj.Defaults.SourceLanguage)
 }
 
 // wordRuleFindings applies the word rules of checker to each block, and compares their

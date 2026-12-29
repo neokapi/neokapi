@@ -194,7 +194,7 @@ func TestTheGuidanceOfAPartOfSpeechFollowsTheCheck(t *testing.T) {
 		{name: "an advisory rule", advisory: true, line: asVerb},
 		{name: "an advisory rule, with the grammar check", advisory: true, settings: grammarOn, line: asVerb},
 		{name: "a project that translates to English", settings: grammarOn + "  target_languages: [en-GB]\n", line: eachUse},
-		{name: "a project on a server", settings: grammarOn + "server:\n  url: https://example.com/acme/words\n", line: eachUse},
+		{name: "a project on a server", settings: grammarOn + "server:\n  url: https://example.com/acme/words\n", line: asVerb},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := wordingProject(t, "en", tc.settings, "This gives us leverage.\n")

@@ -340,7 +340,12 @@ func (c *StreamChecks) sourceAt(ctx context.Context, item, collection string, so
 	if err != nil {
 		return sourcePlace{}, err
 	}
-	if at.rules, err = digestOf(sourceCheckRevision, source, checks.Voice, checks.VoiceUnresolved, words); err != nil {
+	rules := []any{sourceCheckRevision, source, checks.Voice, checks.VoiceUnresolved, words}
+	if checks.PartOfSpeech {
+		// Only then, so the results of every other project stay as they are.
+		rules = append(rules, check.MetaPartOfSpeech)
+	}
+	if at.rules, err = digestOf(rules...); err != nil {
 		return sourcePlace{}, err
 	}
 	c.sources[collection] = at

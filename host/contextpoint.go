@@ -1204,35 +1204,10 @@ func notesAt(records []contextop.Record, coordinates map[string]string, space ax
 }
 
 // grammarCheckOn reports whether each check of text in a language, or of the content at
-// the point for "", compares the part of speech of a word rule. That is so for the
-// English source of a project with the grammar check. A translation is checked without
-// it, also one from English to another English, and so is the text on a server. A project
-// that translates to English, or that is connected to a server, gets false.
+// the point for "", compares the part of speech of a word rule
+// (project.KapiProject.ComparesPartOfSpeech). A translation is checked without it.
 func (src *ContextPointSources) grammarCheckOn(language string) bool {
-	proj := src.Recipe
-	if proj == nil || src.EditionOf != nil || language != "" && !writtenInEnglish(language) {
-		return false
-	}
-	if _, connected := proj.Venue(); connected {
-		return false
-	}
-	compared := func(source model.LocaleID) bool {
-		return ReportsByPartOfSpeech(proj.Defaults.Wording, ResolveSourceLocale("", source))
-	}
-	english := func(l model.LocaleID) bool { return writtenInEnglish(string(l)) }
-	if !compared(proj.Defaults.SourceLanguage) || slices.ContainsFunc(proj.Defaults.TargetLanguages, english) {
-		return false
-	}
-	for i := range proj.Collections {
-		c := &proj.Collections[i]
-		for _, item := range c.EffectiveItems() {
-			if slices.ContainsFunc(item.ResolvedTargetLanguages(c, proj.Defaults), english) ||
-				(src.Collection == "" || src.Collection == c.Name) && !compared(item.ResolvedSourceLanguage(c, proj.Defaults)) {
-				return false
-			}
-		}
-	}
-	return true
+	return src.EditionOf == nil && src.Recipe.ComparesPartOfSpeech(src.Collection, model.LocaleID(language))
 }
 
 // suggestionKey folds a term for comparison the way the resolution folds it, so

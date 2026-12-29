@@ -83,7 +83,7 @@ func (w *wordingRules) findings(ctx context.Context, file string, b *model.Block
 	}
 	var out []check.Finding
 	one := []*model.Block{b}
-	byPartOfSpeech := ReportsByPartOfSpeech(opts.wording, ResolveSourceLocale(string(w.source), ""))
+	byPartOfSpeech := opts.wording.ReportsByPartOfSpeech(w.source)
 	for _, g := range opts.pointGroups(one, one) {
 		found, err := wordingAt(ctx, g.at, b, w.source, byPartOfSpeech)
 		if err != nil {

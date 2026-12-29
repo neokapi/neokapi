@@ -37,6 +37,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -91,6 +92,8 @@ type decideState struct {
 	items        []*platstore.Item
 	collectionOf map[string]string
 	coordinates  map[string]map[string]string
+	// settings are the project settings the last push brought, nil for none.
+	settings *project.KapiProject
 	// also are further projects whose logs get the answer (contextLog.also).
 	also []admission.Project
 }
@@ -168,6 +171,7 @@ func (st *decideState) readPlaces(ctx context.Context, cs platstore.ContentStore
 	if err != nil {
 		return err
 	}
+	st.settings = settings
 	byID := map[string]*platstore.Collection{}
 	var root map[string]string
 	first := true

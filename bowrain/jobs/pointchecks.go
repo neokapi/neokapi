@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/neokapi/neokapi/core/comment"
 	"github.com/neokapi/neokapi/core/constraint"
@@ -64,6 +65,11 @@ type PointChecks struct {
 	// the item's collection, as the push carried them. Each block is held to
 	// them combined with its own format facts, the way `kapi check` holds it.
 	Constraints constraint.Constraint
+	// PartOfSpeech is set where the project's grammar rule is on for its source. A
+	// word rule with a part of speech then only reports on the source, as in `kapi
+	// check` without the parser (check.ReportByPartOfSpeech). A translation is
+	// checked without it.
+	PartOfSpeech bool
 	// OlderPromptBelow holds an AI translation a model wrote, not yet decided,
 	// to the prompt contract: one made under a contract below it fails, so a
 	// recheck drafts it again. Zero when the project keeps those
@@ -129,6 +135,12 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 		// this project.
 		checks.Terms = termscope.View(checks.Terms, projectID)
 	}
+	// The settings of the last push.
+	settings, err := store.ItemGovernance(ctx, b.Store, projectID, stream)
+	if err != nil {
+		return checks, fmt.Errorf("check settings: %w", err)
+	}
+	checks.PartOfSpeech = settings != nil && settings.Defaults.Wording.ReportsByPartOfSpeech(checks.SourceLocale)
 	rows := voicescope.Rows{Project: proj}
 	collectionName := ""
 	if stream != "" {
@@ -163,9 +175,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 			}
 			rows.Collection = col
 			collectionName = col.Name
-			if checks.Constraints, err = store.ItemConstraints(ctx, b.Store, projectID, stream, col, itemName); err != nil {
-				return checks, fmt.Errorf("check constraints: %w", err)
-			}
+			checks.Constraints = store.GovernanceConstraints(settings, col.Name, itemName, time.Now().UTC())
 		}
 	}
 	if workspaceID == "" {
@@ -348,7 +358,8 @@ func vocabularyFindings(ctx context.Context, block *model.Block, checks PointChe
 	scratch := *block
 	scratch.Annotations = nil
 	part := &model.Part{Type: model.PartBlock, Resource: &scratch}
-	vocab := tools.NewVoiceVocabCheckTool(checks.Voice.ForSourceText(), checks.Terms).InSourceLocale(checks.SourceLocale)
+	vocab := tools.NewVoiceVocabCheckTool(checks.Voice.ForSourceText(), checks.Terms).
+		InSourceLocale(checks.SourceLocale).ByPartOfSpeech(checks.PartOfSpeech)
 	if _, err := vocab.ApplyContext(ctx, part); err != nil {
 		return nil, fmt.Errorf("voice rules check: %w", err)
 	}
@@ -474,10 +485,11 @@ func WordingFindings(ctx context.Context, runs []model.Run, locale model.LocaleI
 		return nil, err
 	}
 	scratch, voice := model.NewRunsBlock("", runs), checks.Voice
-	if locale == checks.SourceLocale {
+	ofSource := locale == checks.SourceLocale
+	if ofSource {
 		voice = voice.ForSourceText()
 	}
-	vocab := tools.NewVoiceVocabCheckTool(voice, checks.Terms).InSourceLocale(locale)
+	vocab := tools.NewVoiceVocabCheckTool(voice, checks.Terms).InSourceLocale(locale).ByPartOfSpeech(ofSource && checks.PartOfSpeech)
 	if _, err := vocab.ApplyContext(ctx, &model.Part{Type: model.PartBlock, Resource: scratch}); err != nil {
 		return nil, fmt.Errorf("wording check: %w", err)
 	}

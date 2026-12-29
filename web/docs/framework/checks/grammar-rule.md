@@ -122,9 +122,8 @@ uses for you.
 They do so only when no other use of the word can fail a check: for a rule with
 `advisory: true`, as in the starter packs, and in a project with the grammar rule on. In
 all other cases the line is `use, not "leverage"`, because the noun can fail too. That
-includes two kinds of projects with the grammar rule on: one that translates to English,
-because kapi checks a translation without the rule, and one that is connected to a server,
-because the server checks the text without it.
+includes a project that translates to English, with the grammar rule on or off, because kapi
+checks a translation without the rule.
 
 ## When the rule cannot run {#when-the-rule-cannot-run}
 
