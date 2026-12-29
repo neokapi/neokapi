@@ -12,10 +12,12 @@ import (
 // Credit allocation sources. Credits are the single user-facing ledger (Epic
 // 004). A workspace draws from three buckets:
 //
-//   - SourcePlan: the monthly allowance of a paid plan (MonthlyAllowance), and
-//     the credits of the seats added during the month. Scoped to the current
-//     calendar month; unspent plan credits expire at month rollover. Free has no
-//     recurring allowance.
+//   - The credits of its plan. A subscription in Stripe gives them with each paid
+//     invoice (SourcePayment, GrantPaidCredits), for the seats of the invoice. They
+//     last until the next payment, and what is left then expires. A plan that was
+//     given without a payment has its credits for each calendar month (SourcePlan,
+//     EnsureMonthlyAllocation). GetCurrentAllocation returns the ones that apply. A
+//     trial, and a workspace without a plan, have none.
 //   - SourceTrial: the one-time trial grant of an account, in the first workspace
 //     that it creates (FreeTrialGrantCredits, StartTrial). Non-expiring. Every
 //     other workspace has this bucket with 0 credits, so an account without a
@@ -25,12 +27,13 @@ import (
 //     sentinel below).
 //
 // Spend cascades plan → trial → purchased (PgBillingStore.DeductCredits): the
-// expiring bucket is drained first (it evaporates at month end anyway), then
+// expiring bucket is drained first (it ends with its period anyway), then
 // the promotional trial grant, and paid-for pack credits last — a customer's
 // paid balance is preserved the longest. The spendable balance sums all three
 // (PgBillingStore.CheckCredits).
 const (
 	SourcePlan      = "plan"
+	SourcePayment   = "payment"
 	SourceTrial     = "trial"
 	SourcePurchased = "purchased"
 )
@@ -51,16 +54,16 @@ func IsUnlimited(balance int64) bool {
 // collapses every grant of a source into a single row per workspace via the
 // UNIQUE(workspace_id, week_start, source) constraint — one accumulating row
 // for purchased packs, one grant-once row for the trial — and keeps them out of
-// current-month ("this month's plan allowance") queries. They are identified
-// and summed purely by source, so they never expire at month rollover.
+// the queries for the credits of the plan. They are identified and summed purely by
+// source, so they never expire.
 var (
 	nonExpiringPeriodStart = time.Date(1970, 1, 1, 0, 0, 0, 0, time.UTC)
 	nonExpiringPeriodEnd   = time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
 )
 
 // allocationPeriod returns the (period start, period end) bounds to store a
-// grant of the given source under: the current calendar month for plan credits,
-// the non-expiring sentinel for trial grants and purchased packs.
+// grant of the given source under: the current calendar month for the credits of a
+// plan that was given, the non-expiring sentinel for trial grants and purchased packs.
 //
 // The columns holding these bounds are still named week_start/week_end — a
 // historical name from the weekly-allowance era, kept because renaming them is
@@ -80,35 +83,27 @@ func MonthStart(t time.Time) time.Time {
 }
 
 // MonthEnd returns the first instant of the next calendar month (the exclusive
-// end of the month containing t) — which is also when a paid plan's allowance
-// refreshes.
+// end of the month containing t) — which is also when a plan that was given has its
+// next credits.
 func MonthEnd(t time.Time) time.Time {
 	return MonthStart(t).AddDate(0, 1, 0)
 }
 
-// EnsureMonthlyAllocation lazily creates the current month's plan allocation
-// for a PAID plan if one does not already exist, and returns it. It is invoked
-// on every workspace-scoped request (MonthlyAllocationMiddleware) and with every
-// check and charge of credits (PgBillingStore.monthCredits), so the fast path is a
-// single read.
+// EnsureMonthlyAllocation returns the credits of the workspace's plan that apply now
+// (GetCurrentAllocation). For a plan that was given without a payment, it creates those
+// of a new calendar month first. It is invoked on every workspace-scoped request
+// (MonthlyAllocationMiddleware) and with every check and charge of credits
+// (PgBillingStore.planCredits), so the fast path is a single read.
 //
-// These workspaces get no new month (the function returns (nil, nil)):
+// It creates nothing, and can return (nil, nil), for:
 //
-//   - Plans with no recurring allowance (Free, MonthlyCredits == 0). The Free
-//     tier's credits are the one-time trial grant (StartTrial), not a recurring
-//     allocation.
-//   - Workspaces whose subscription is still `trialing`. The local card-free
-//     trial has the features of its plan and not the monthly allowance, so a new
-//     workspace costs at most one trial grant. The allowance starts when the plan
-//     is paid.
-//   - Workspaces with a payment that is due (`past_due`). The credits they still
-//     have stay usable, and the first call after the payment creates the month.
-//
-// Transition note (weekly → monthly): rows from the weekly era are keyed on
-// their old week bounds, so they simply age out — a paid workspace mid-week at
-// deploy time gets its month allocation on next touch, and the month-keyed
-// UNIQUE constraint (plus grant-once-per-period semantics in GrantCredits)
-// prevents double-granting within the transition month.
+//   - A plan with no recurring allowance (MonthlyCredits == 0), which is a workspace
+//     without a plan.
+//   - A trial. It has the features of its plan and not the monthly allowance, so a new
+//     workspace costs at most one trial grant.
+//   - A subscription in Stripe. Its credits come with each paid invoice
+//     (GrantPaidCredits), and never with its status: Stripe sets that to active before
+//     it takes the payment of a new period.
 func EnsureMonthlyAllocation(ctx context.Context, store BillingStore, workspaceID string, plan Plan) (*CreditAllocation, error) {
 	alloc, err := store.GetCurrentAllocation(ctx, workspaceID)
 	if err == nil && alloc != nil {
@@ -121,11 +116,11 @@ func EnsureMonthlyAllocation(ctx context.Context, store BillingStore, workspaceI
 	seats := MinSeats
 	sub, err := store.GetSubscription(ctx, workspaceID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		// The allowance is for the paid seats, so the next request tries again.
+		// The allowance is for the seats, so the next request tries again.
 		return nil, fmt.Errorf("read the workspace's subscription: %w", err)
 	}
 	if err == nil && sub != nil {
-		if sub.Status == "trialing" || sub.Status == "past_due" {
+		if sub.Status == "trialing" || sub.paysByInvoice() {
 			return nil, nil
 		}
 		seats = sub.SeatCount

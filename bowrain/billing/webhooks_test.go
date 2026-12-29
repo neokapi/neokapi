@@ -29,8 +29,8 @@ type recordingStore struct {
 	// grantedRefs mirrors the store's reference-keyed idempotency: a second grant
 	// for a session id already granted is a no-op (granted=false).
 	grantedRefs map[string]bool
-	// seatCredits has the credits of added seats, by invoice.
-	seatCredits map[string]int64
+	// paid has the credits of each invoice.
+	paid map[string]PaidCredits
 
 	// processedEvents records Stripe event IDs that have been claimed, mirroring
 	// the processed_stripe_events table's ON CONFLICT DO NOTHING semantics.
@@ -66,14 +66,14 @@ func (r *recordingStore) RecordBillingEvent(_ context.Context, evt *BillingEvent
 	return nil
 }
 
-func (r *recordingStore) GrantSeatCredits(_ context.Context, _ string, amount int64, invoiceID string) (bool, error) {
-	if r.seatCredits == nil {
-		r.seatCredits = map[string]int64{}
+func (r *recordingStore) GrantPaidCredits(_ context.Context, paid PaidCredits) (bool, error) {
+	if r.paid == nil {
+		r.paid = map[string]PaidCredits{}
 	}
-	if _, already := r.seatCredits[invoiceID]; already {
+	if _, already := r.paid[paid.InvoiceID]; already {
 		return false, nil
 	}
-	r.seatCredits[invoiceID] = amount
+	r.paid[paid.InvoiceID] = paid
 	return true, nil
 }
 

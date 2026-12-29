@@ -118,7 +118,7 @@ func TestUsageHooks_CheckCreditThresholds_NoNotifier(t *testing.T) {
 // thresholdFakeStore decouples the plan-only allocation from the full spendable
 // balance so the MINOR-7 case can be expressed: a depleted monthly plan bucket
 // while purchased credits keep CheckCredits positive. It embeds BillingStore so
-// only the two methods checkCreditThresholds calls are provided.
+// only the methods checkCreditThresholds calls are provided.
 type thresholdFakeStore struct {
 	BillingStore
 	alloc          *CreditAllocation
@@ -127,6 +127,10 @@ type thresholdFakeStore struct {
 
 func (f *thresholdFakeStore) GetCurrentAllocation(context.Context, string) (*CreditAllocation, error) {
 	return f.alloc, nil
+}
+
+func (f *thresholdFakeStore) GetSubscription(context.Context, string) (*Subscription, error) {
+	return &Subscription{WorkspaceID: "ws-1", Plan: PlanTeam, Status: "active", SeatCount: 1}, nil
 }
 
 func (f *thresholdFakeStore) CheckCredits(context.Context, string) (int64, error) {

@@ -28,8 +28,8 @@ type Subscription struct {
 }
 
 // CreditAllocation tracks credit usage for a workspace within one allocation
-// period: the current calendar month for plan allowances, the non-expiring
-// sentinel period for trial grants and purchased packs. (The backing DB
+// period: the period of a payment or a calendar month for the credits of a plan, the
+// non-expiring sentinel period for trial grants and purchased packs. (The backing DB
 // columns are still named week_start/week_end — historical, see billing
 // migration 6.)
 type CreditAllocation struct {
@@ -39,7 +39,7 @@ type CreditAllocation struct {
 	CreditsUsed  int64     `json:"credits_used"`
 	PeriodStart  time.Time `json:"period_start"`
 	PeriodEnd    time.Time `json:"period_end"`
-	Source       string    `json:"source"` // "plan", "trial", or "purchased"
+	Source       string    `json:"source"` // "plan", "payment", "trial", or "purchased"
 	CreatedAt    time.Time `json:"created_at"`
 }
 
@@ -50,7 +50,7 @@ type LedgerEntry struct {
 	AllocationID string    `json:"allocation_id,omitempty"`
 	Amount       int64     `json:"amount"` // negative = debit, positive = credit
 	BalanceAfter int64     `json:"balance_after"`
-	Operation    string    `json:"operation"` // ai_translation, automation_run, purchase, grant, trial_grant, expire
+	Operation    string    `json:"operation"` // ai_translation, automation_run, payment, seats, purchase, grant, trial_grant
 	ReferenceID  string    `json:"reference_id,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 }

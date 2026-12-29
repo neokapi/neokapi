@@ -80,7 +80,7 @@ func (s *Server) billingNotifier() *billing.BillingNotifier {
 // billingMailer implements billing.BillingMailer.
 type billingMailer struct{ s *Server }
 
-func (m billingMailer) SendCreditsLow(ctx context.Context, workspaceID string, used, total int64, resetAt time.Time) error {
+func (m billingMailer) SendCreditsLow(ctx context.Context, workspaceID string, used, total int64, next time.Time) error {
 	to, err := m.s.planEmailTo(ctx, workspaceID)
 	if err != nil || to == nil {
 		return err
@@ -88,7 +88,7 @@ func (m billingMailer) SendCreditsLow(ctx context.Context, workspaceID string, u
 	return m.s.Mailer.SendCreditsLow(ctx, to.email, to.locale, mailer.CreditsLowData{
 		WorkspaceName: to.workspace,
 		UsedPercent:   strconv.FormatInt(min(used*100/total, 100), 10),
-		ResetDate:     mailDate(to.locale, resetAt),
+		ResetDate:     mailDate(to.locale, next),
 		BillingURL:    to.billingURL,
 	})
 }

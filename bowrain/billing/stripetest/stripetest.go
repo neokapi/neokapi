@@ -274,6 +274,9 @@ func answered(o Object) Object {
 	for _, field := range requestOnly {
 		delete(out, field)
 	}
+	if out["object"] == "invoice" && out["lines"] != nil {
+		out["lines"] = linesOf(o, Object{})
+	}
 	if data, ok := out["data"].([]any); ok {
 		list := make([]any, len(data))
 		for i, item := range data {
@@ -330,6 +333,8 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 	switch {
 	case method == http.MethodGet && action == "":
 		return o, nil
+	case method == http.MethodGet && kind == "invoices" && action == "lines":
+		return linesOf(o, form), nil
 	case method == http.MethodPost && action != "":
 		return s.act(kind, action, o)
 	case method == http.MethodDelete && kind == "subscriptions":
@@ -370,6 +375,38 @@ func (s *Server) list(kind string, form Object) (Object, *Failure) {
 		data = append(data, o)
 	}
 	return Object{"object": "list", "data": data, "has_more": more, "url": "/v1/" + kind}, nil
+}
+
+// linesOf returns a page of the lines of an invoice. With the invoice itself, Stripe
+// returns the first 10.
+func linesOf(inv, form Object) Object {
+	var all []any
+	if lines, ok := inv["lines"].(Object); ok {
+		all, _ = lines["data"].([]any)
+	}
+	limit := 10
+	if n, ok := form["limit"].(int64); ok {
+		limit = int(n)
+	}
+	page, more := []any{}, false
+	after := str(form["starting_after"])
+	for i, item := range all {
+		id := fmt.Sprintf("il_%s_%d", inv["id"], i)
+		switch {
+		case after != "":
+			if id == after {
+				after = ""
+			}
+			continue
+		case len(page) == limit:
+			more = true
+		default:
+			line := maps.Clone(item.(Object))
+			line["id"] = id
+			page = append(page, line)
+		}
+	}
+	return Object{"object": "list", "data": page, "has_more": more, "url": fmt.Sprintf("/v1/invoices/%s/lines", inv["id"])}
 }
 
 func matches(kind string, o, form Object) bool {

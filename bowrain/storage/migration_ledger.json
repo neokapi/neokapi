@@ -74,6 +74,11 @@
       "identity": "4ff6e8dc90246ff753730d493ba8bb42",
       "names": ["credits that running work has reserved"]
     },
+    "16": {
+      "description": "the credits of a plan come with each payment",
+      "identity": "1fddbad3838705150f76216bca66f17f",
+      "names": ["the credits of a plan come with each payment"]
+    },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",
