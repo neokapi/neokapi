@@ -925,7 +925,7 @@ language is English, and the findings never fail a check. Change it here:
 | `people` | string[] | Words that mean a person in your content, although the check lists them as things, such as `server` for a restaurant |
 | `things` | string[] | Words to treat as things in addition to the built-in list, such as the names of your products |
 | `verbs`  | map      | Verbs your project does not use for a thing, each with the verbs to use instead |
-| `grammar` | bool    | Also finds things described as people with a parser. It needs the `kapi-check` plugin and one model, and its findings only report (see [The grammar rule](/framework/checks/grammar-rule)) |
+| `grammar` | bool    | Also finds things described as people, and unlisted forms of the words to avoid, with a parser. It needs the `kapi-check` plugin and one model, and its findings only report (see [The grammar rule](/framework/checks/grammar-rule)) |
 
 ```yaml
 defaults:

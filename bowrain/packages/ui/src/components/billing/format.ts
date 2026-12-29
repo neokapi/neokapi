@@ -75,7 +75,7 @@ export function formatMoment(iso: string): string {
 }
 
 /** A length of time in one unit and the UI language, such as "2.5h". */
-export function formatTime(value: number, unit: "day" | "hour" | "minute" | "second"): string {
+export function formatTime(value: number, unit: "hour" | "minute" | "second"): string {
   return new Intl.NumberFormat(uiLocaleTag(), {
     style: "unit",
     unit,

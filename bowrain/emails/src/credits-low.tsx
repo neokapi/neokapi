@@ -34,15 +34,15 @@ interface CreditsLowEmailProps {
   workspaceName: string;
   /** The part of the monthly credits that is used, in percent, without the sign. */
   usedPercent: string;
-  /** The day the workspace gets new credits. */
+  /** The day of the next credits. */
   resetDate: string;
   /** Deep link to the Billing page of the workspace. */
   billingURL: string;
 }
 
 /**
- * The email that the owner gets once a month, when most of the monthly credits are
- * used.
+ * The email that the owner gets when most of the monthly credits are used, once until
+ * the next credits come.
  *
  * Props are populated at build time with Go text/template tokens
  * (e.g. workspaceName = "{{.WorkspaceName}}") so the rendered HTML doubles as a
@@ -57,7 +57,7 @@ export const CreditsLowEmail = ({
 }: CreditsLowEmailProps) => (
   <Html lang="en" dir="ltr">
     <Head />
-    <Preview>{usedPercent}% of the AI credits for this month are used</Preview>
+    <Preview>{usedPercent}% of the monthly AI credits are used</Preview>
     <Body style={main}>
       <Container style={container}>
         {/* ── Header ─────────────────────────────────── */}
@@ -74,7 +74,7 @@ export const CreditsLowEmail = ({
 
           <Text style={paragraph}>
             The workspace <strong>{workspaceName}</strong> has used <strong>{usedPercent}%</strong>{" "}
-            of its AI credits for this month. It gets new ones on <strong>{resetDate}</strong>.
+            of its monthly AI credits. It gets new ones on <strong>{resetDate}</strong>.
           </Text>
 
           <Text style={paragraph}>

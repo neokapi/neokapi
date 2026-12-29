@@ -68,12 +68,13 @@ func (w *stripeWorkspace) finish(t *testing.T, id string) *httptest.ResponseReco
 func (w *stripeWorkspace) buy(t *testing.T, plan string, seats int, card stripetest.CardResult) string {
 	t.Helper()
 	form := w.openForm(t, fmt.Sprintf(`{"kind":"plan","plan":%q,"seats":%d,"return_url":"https://app.test/billing"}`, plan, seats))
+	w.stripe.SetClock(func() time.Time { return time.Now().AddDate(0, 0, -15) })
 	require.True(t, w.stripe.Pay(form.ID, "visa", "4242", stripetest.CardWorks))
+	w.stripe.SetClock(time.Now)
 	outcome := read[billing.PaymentOutcome](t, w.finish(t, form.ID))
 	require.Equal(t, billing.PaymentDone, outcome.Status)
 	id, _ := w.stripe.Get(form.ID)["subscription"].(string)
 	require.NotEmpty(t, id)
-	w.halfPeriod(id)
 	w.stripe.Update(w.stripe.Get(id)["default_payment_method"].(string), stripetest.Object{"test_result": string(card)})
 	return id
 }

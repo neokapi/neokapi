@@ -1,7 +1,7 @@
 ---
 sidebar_position: 4
 title: The grammar rule
-description: Find sentences that describe a thing as a person with a parser that runs on your computer. An optional rule of kapi check for English content.
+description: Find sentences that describe a thing as a person, and other forms of the words you avoid, with a parser that runs on your computer. An optional rule of kapi check for English content.
 keywords: [grammar, plain wording, checks, parser, English, kapi-check, model]
 ---
 
@@ -18,6 +18,9 @@ not on the list, and a subject that is far from its verb.
 | `The rule reads the text and decides.` | | reports |
 | `The change was decided by the schedule.` | | reports |
 | `The reviewer decides.` | | |
+
+The parser also gives the base form of each word, so kapi finds
+[other forms of the words you avoid](#unlisted-forms).
 
 The rule is off until you turn it on. It only reports, so it never fails a check, also
 when your project sets `fails: true` for Plain Wording.
@@ -44,6 +47,32 @@ defaults:
 The rule uses the other settings of [`wording`](/reference/project-manifest#wording) too:
 your own verbs, things and people.
 
+## Forms of a word to avoid {#unlisted-forms}
+
+A [word rule](/framework/terminology) finds the word and the forms that it lists. When
+the rule on *client* has no plural, a check does not find *clients*. With the grammar
+rule on, the check reports such a form as `grammar.unlisted-form`:
+
+```text
+FAILS    terms.vocabulary       Forbidden term "client" found
+                                ↳ Use "customer" instead
+REPORTS  grammar.unlisted-form  "clients" is an unlisted form of "client"
+                                ↳ Use "customers" instead, and add "clients" to the
+                                  forms of the rule so that every check finds it
+```
+
+Only a listed word can fail a check. The result is then the same on every computer, with
+or without the plugin. To add the regular forms of all English words in your terms, run
+[`kapi terms expand --locale en`](/kapi/recipes/terminology-checks#other-forms).
+
+kapi leaves these out:
+
+- a word with `exact: true`, the name of a product or a competitor, and a rule that
+  depends on capital letters, such as *ripgrep* for *Ripgrep*;
+- a word that the parser marks as a name;
+- a form that begins another way than the word, such as *bought* for *buy*. Add it to the
+  forms of the word.
+
 ## When the rule cannot run {#when-the-rule-cannot-run}
 
 - With `--grammar`, the check stops and shows the command to run, such as
@@ -56,8 +85,9 @@ your own verbs, things and people.
 
 ## Time {#time}
 
-The first run over a project parses each block that has one of the verbs. kapi keeps the
-parses, so the next run parses only new and changed blocks.
+The first run over a project parses each block that has one of the verbs, or a word that
+begins as a word to avoid does. kapi keeps the parses, so the next run parses only new and
+changed blocks.
 
 ## Limits {#limits}
 
@@ -68,7 +98,7 @@ parses, so the next run parses only new and changed blocks.
   128 KB, translations, and the comments in source code. The other sentences of the text
   are checked.
 - When Plain Wording and the grammar rule find the same words, the report has one
-  finding.
+  finding. The same is true for a listed form and an unlisted one.
 
 ## The model {#the-model}
 

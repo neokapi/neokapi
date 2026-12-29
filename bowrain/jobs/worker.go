@@ -294,9 +294,17 @@ func (d *WorkerDeps) queueLabel() string {
 // a crashed worker and swept out from under itself.
 const jobHeartbeatInterval = 2 * time.Minute
 
+// translationRequestBlocks is the most blocks of one translation request. A
+// request repeats the instructions, the voice and the terms, so many small
+// requests cost more than a few large ones. The model needs longer for a large
+// one, because it writes the translations of a request one after another.
+const translationRequestBlocks = 50
+
 // translationProgressChunk is how many blocks a translation bills, persists and
-// reports progress for at a time. It is also the unit a retry resumes on.
-const translationProgressChunk = 50
+// reports progress for at a time. It is also the unit a retry resumes on. It is
+// two requests, which are sent at the same time, so that a large file takes no
+// longer than with small requests.
+const translationProgressChunk = 2 * translationRequestBlocks
 
 // defaultDrainGrace is how long a job in flight when SIGTERM arrives may keep
 // running. It sits just under the orchestrator's stop timeout, so the job
@@ -1626,20 +1634,19 @@ func estimateTokens(blocks []*venue.StoredBlock) int {
 // queued translation and an interactive one carry the same voice, terminology,
 // protected terms, content memory, neighbourhood and point.
 func jobTranslateConfig(ctx context.Context, job *TranslationJob, b TranslateBinding, g GoverningContext, blocks []*venue.StoredBlock) tools.AITranslateConfig {
-	// Default batch/concurrency for automation jobs if not explicitly set.
-	batchSz := 20
-	if job.BatchSize > 0 {
-		batchSz = job.BatchSize
-	}
 	concurrency := 5
 	if job.Concurrency > 0 {
 		concurrency = job.Concurrency
 	}
 
-	b.BatchSize = batchSz
+	b.BatchSize = job.BatchSize
 	b.BatchConcurrency = concurrency
 	b.Blocks = blocks
-	return BuildTranslateConfig(ctx, b, g)
+	cfg := BuildTranslateConfig(ctx, b, g)
+	// A request has as many blocks as the model can reply to, up to this number,
+	// unless the job sets how many.
+	cfg.MaxBlocks = translationRequestBlocks
+	return cfg
 }
 
 // jobGoverningContext is what a job's translation is bound to, and what governs

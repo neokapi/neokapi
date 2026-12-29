@@ -18,6 +18,8 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // parsedTexts are parses of the kniv-v8-small-en model, a word per
@@ -27,6 +29,8 @@ var parsedTexts = map[string]string{
 	"The rule reads the text and decides.":   "The/the/DET/1/det rule/rule/NOUN/2/nsubj reads/read/VERB/-1/root the/the/DET/4/det text/text/NOUN/2/obj and/and/CCONJ/6/cc decides/decide/VERB/2/conj ././PUNCT/2/punct",
 	"The reviewer says it.":                  "The/the/DET/1/det reviewer/reviewer/NOUN/2/nsubj says/say/VERB/-1/root it/it/PRON/2/obj ././PUNCT/2/punct",
 	"The file says it, and the page agrees.": "The/the/DET/1/det file/file/NOUN/2/nsubj says/say/VERB/-1/root it/it/PRON/2/obj ,/,/PUNCT/8/punct and/and/CCONJ/8/cc the/the/DET/7/det page/page/NOUN/8/nsubj agrees/agree/VERB/2/conj ././PUNCT/2/punct",
+	"The clients pay.":                       "The/the/DET/1/det clients/client/NOUN/2/nsubj pay/pay/VERB/-1/root ././PUNCT/2/punct",
+	"Our patrons pay.":                       "Our/our/PRON/1/nmod:poss patrons/patron/NOUN/2/nsubj pay/pay/VERB/-1/root ././PUNCT/2/punct",
 }
 
 // fakeGrammar is the plugin with fixed parses. Like the plugin process, it takes
@@ -280,7 +284,7 @@ func TestGrammarParsesOutsideAProject(t *testing.T) {
 	require.NoError(t, err)
 	b := &model.Block{ID: "b", Translatable: true}
 	b.SetSourceText("The rule reads the text and decides.")
-	found, canary, reason, err := g.check([]*model.Block{b}, check.WordingOptions{})
+	found, canary, reason, err := g.check([]*model.Block{b}, check.WordingOptions{}, nil)
 	require.NoError(t, err)
 	assert.Empty(t, reason)
 	assert.Equal(t, check.CanaryCaught, canary.Status)
@@ -355,4 +359,83 @@ func TestGrammarCheckAtTheGates(t *testing.T) {
 
 	f.missing = "not installed"
 	assert.NotContains(t, fmt.Sprintf("%+v", gate().Findings), "grammar.")
+}
+
+// unlistedForms are the unlisted forms in a report with their points.
+func unlistedForms(report check.Report) []string {
+	var out []string
+	for _, d := range familyFindings(report, check.FamilyGrammar) {
+		at := ""
+		if d.Point != nil && d.Point.Profile != "" {
+			at = " at " + d.Point.Profile
+		}
+		out = append(out, d.Rule+" "+d.Location.Snippet+at)
+	}
+	return out
+}
+
+// clientsProject is a project whose terms forbid "client", and "patron" with its
+// plural.
+func clientsProject(t *testing.T, settings string) string {
+	t.Helper()
+	root := wordingProject(t, "en", settings, "The clients pay.\n\nOur patrons pay.\n")
+	writeConceptsBundle(t, filepath.Join(root, ".kapi", "terms.json"), []termtypes.Concept{{ID: "customer", Terms: []termtypes.Term{
+		{Text: "customer", Locale: "en", Status: model.TermPreferred},
+		{Text: "client", Locale: "en", Status: model.TermForbidden},
+		{Text: "patron", Forms: []string{"patrons"}, Locale: "en", Status: model.TermForbidden},
+	}}})
+	readProjectContext(t, root)
+	return root
+}
+
+func TestGrammarCheckReportsUnlistedForms(t *testing.T) {
+	f := useFakeGrammar(t)
+	plain, err := checkGrammarProject(t, clientsProject(t, ""), false)
+	require.NoError(t, err)
+	assert.Empty(t, unlistedForms(plain))
+	assert.Zero(t, f.started)
+
+	root := clientsProject(t, grammarOn)
+	report, err := checkGrammarProject(t, root, false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"grammar.unlisted-form clients"}, unlistedForms(report))
+	assert.False(t, familyFindings(report, check.FamilyGrammar)[0].Fails)
+	assert.Len(t, familyFindings(report, "terms"), 1)
+	assert.Len(t, familyFindings(plain, "terms"), 1)
+	assert.Equal(t, plain.Verdict, report.Verdict)
+	assert.NotContains(t, f.texts, "Our patrons pay.", "a text with listed forms only needs no parse")
+
+	f.started = 0
+	require.NoError(t, os.WriteFile(filepath.Join(root, "docs", "new.md"), []byte("The clients pay.\n"), 0o600))
+	report, err = checkGrammarProject(t, root, false)
+	require.NoError(t, err)
+	assert.Len(t, unlistedForms(report), 2)
+	assert.Zero(t, f.started, "the parse of the text is kept")
+
+	f.missing, f.key = "not installed", "2"
+	report, err = checkGrammarProject(t, root, false)
+	require.NoError(t, err)
+	assert.Empty(t, unlistedForms(report))
+	assert.Equal(t, plain.Verdict, report.Verdict)
+}
+
+// The words of each point are looked for in the blocks at that point.
+func TestGrammarCheckReportsUnlistedFormsAtEachPoint(t *testing.T) {
+	useFakeGrammar(t)
+	root := commentPointProject(t, onItem)
+	recipe, err := os.ReadFile(filepath.Join(root, "kapi.yaml"))
+	require.NoError(t, err)
+	writeRel(t, root, "kapi.yaml", strings.Replace(string(recipe), "defaults:\n", "defaults:\n"+grammarOn, 1))
+	writeRel(t, root, "config/app.yaml", "greeting: The clients pay.\nfarewell: Our patrons pay.\n")
+	add := func(store, term string) {
+		s, err := terms.NewSQLiteStore(namedTermStorePath(t, store))
+		require.NoError(t, err)
+		require.NoError(t, s.AddConcept(t.Context(), termtypes.Concept{ID: term, Terms: []termtypes.Term{{Text: term, Locale: "en", Status: model.TermForbidden}}}))
+		require.NoError(t, s.Close())
+	}
+	add("site", "client")
+	add("source", "patron")
+	report, err := checkGrammarProject(t, root, false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"grammar.unlisted-form clients at site"}, unlistedForms(report))
 }

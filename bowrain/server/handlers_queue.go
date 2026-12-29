@@ -105,6 +105,10 @@ type queueEntry struct {
 	Assignee *ruleAssignee `json:"assignee,omitempty"`
 	// State is where a change stands: draft, in_review or approved.
 	State string `json:"state,omitempty"`
+	// Outdated is set for a proposed change to the source that can't be
+	// approved any more: the text has changed since (changed), already has the
+	// wording (written), or is gone (gone).
+	Outdated string `json:"outdated,omitempty"`
 	// BlockID is the stored block of a translation, a source proposal or a
 	// conflict, and Locale the translation's language.
 	BlockID string `json:"block_id,omitempty"`
@@ -1362,6 +1366,10 @@ func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKin
 			if err != nil {
 				return nil, err
 			}
+			why, err := s.outdatedProposals(ctx, p.ID, open)
+			if err != nil {
+				return nil, err
+			}
 			rows := make([]queueRow, 0, len(open))
 			for _, o := range open {
 				at := passage.At(o.ItemName, cmp.Or(o.Unit, o.BlockID), model.EditionKey{})
@@ -1370,7 +1378,7 @@ func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKin
 					entry: queueEntry{
 						ID: o.ID, Kind: queueSource, Project: p.ID, ProjectName: p.Name, Stream: p.stream,
 						Place: &at, BlockID: o.BlockID, At: &o.CreatedAt, Mine: userID != "" && o.FinderUser == userID,
-						Line: queueLine(cmp.Or(proposedWords(&o), o.OriginalSource)),
+						Line: queueLine(cmp.Or(proposedWords(&o), o.OriginalSource)), Outdated: why[o.ID],
 					},
 				})
 			}

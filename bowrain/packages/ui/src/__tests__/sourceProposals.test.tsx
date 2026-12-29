@@ -196,6 +196,66 @@ describe("a proposed change to the source", () => {
     expect(onAnswered).not.toHaveBeenCalled();
   });
 
+  it("offers no approval once the text has changed, and shows all three wordings", async () => {
+    const changed_values = [{ kind: "number" as const, was: "40 seconds", now: "30 seconds" }];
+    const { adapter, onAnswered } = open({ outdated: "changed", changed_values }, "sp-1", [
+      waitingBlock({ source: "Pick a colour", source_runs: [{ text: "Pick a colour" }] }),
+    ]);
+    expect(
+      await screen.findByText("The text has changed since this was proposed"),
+    ).toBeInTheDocument();
+    for (const words of ["Colour picker", "Pick a colour", "Color picker"]) {
+      expect(screen.getByText(words)).toBeInTheDocument();
+    }
+    expect(document.querySelector("[data-slot='review-approve']")).toBeNull();
+    expect(screen.queryByText(/drafts the translation again/)).toBeNull();
+    // The values are compared with the text before.
+    expect(screen.queryByText(/40 seconds/)).toBeNull();
+    await userEvent.click(act("reject"));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome: "decided" }));
+    expect(adapter.decideSourceProposalCalls).toMatchObject([{ decision: "reject" }]);
+  });
+
+  it("closes a proposal whose wording the text already has", async () => {
+    const { adapter, onAnswered } = open({ outdated: "written" }, "sp-1", [
+      waitingBlock({ source: "Color picker", source_runs: [{ text: "Color picker" }] }),
+    ]);
+    expect(await screen.findByText("The text already has this wording")).toBeInTheDocument();
+    expect(screen.getAllByText("Color picker")).toHaveLength(1);
+    for (const none of ["approve", "reject"]) {
+      expect(document.querySelector(`[data-slot='review-${none}']`)).toBeNull();
+    }
+    await userEvent.click(act("close"));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome: "decided" }));
+    expect(adapter.decideSourceProposalCalls).toMatchObject([{ decision: "close" }]);
+  });
+
+  it("can only be rejected once the document no longer has the text", async () => {
+    open({ outdated: "gone" });
+    expect(await screen.findByText("The document no longer has this text")).toBeInTheDocument();
+    expect(document.querySelector("[data-slot='review-approve']")).toBeNull();
+    expect(act("reject")).toBeInTheDocument();
+  });
+
+  it("offers the reject act alone after an approval that came too late", async () => {
+    const { adapter } = open({}, "sp-1", [
+      waitingBlock({ source: "Pick a colour", source_runs: [{ text: "Pick a colour" }] }),
+    ]);
+    vi.spyOn(adapter, "decideSourceProposal").mockImplementation(async () => {
+      adapter.sourceProposals[0] = { ...adapter.sourceProposals[0], outdated: "changed" };
+      throw apiErrorFromResponse(
+        409,
+        JSON.stringify({ error: "the text changed after this was proposed" }),
+      );
+    });
+    await screen.findByText("Color picker");
+    await userEvent.click(act("approve"));
+    expect(
+      await screen.findByText("The text has changed since this was proposed"),
+    ).toBeInTheDocument();
+    expect(document.querySelector("[data-slot='review-approve']")).toBeNull();
+  });
+
   it("says that it no longer waits once it was decided", async () => {
     open({}, "sp-gone");
     expect(await screen.findByText("It no longer waits.")).toBeInTheDocument();

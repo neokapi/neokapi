@@ -30,6 +30,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 					"translate_code_blocks", "translate_front_matter", "front_matter_keys",
 					"translate_image_alt", "translate_urls",
 					"translate_block_quotes", "translate_html_blocks",
+					"heading_ids",
 				},
 			},
 			{
@@ -86,6 +87,12 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Default:     false,
 				Title:       "Translate HTML Blocks",
 				Description: "If true, raw HTML blocks are translatable. If false, emitted as non-translatable data.",
+			}),
+			"heading_ids": schema.Prop(coreschema.PropertySchema{
+				Type:        "boolean",
+				Default:     true,
+				Title:       "Read Heading Ids",
+				Description: "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text.",
 			}),
 			"use_code_finder": schema.Prop(coreschema.PropertySchema{
 				Type:        "boolean",

@@ -138,8 +138,8 @@ field lists the reasons. `kapi check` exits `4` for this verdict, and
 
 `target.blocks` counts the content that was checked. The title, author and
 keywords a document records about itself are checked too, and a finding in one
-fails the check, but they are not counted: a presentation made of pictures and
-charts has a title and no text kapi can read, so a check of it did not run.
+fails the check, but they are not counted: a presentation made of pictures has a
+title and no text kapi can read, so a check of it did not run.
 `target.no_content` lists each file kapi read and found no content in. Beside
 other files such a file leaves the verdict and the exit code to them, so read
 the list before you rely on a pass:
@@ -442,7 +442,8 @@ checkset):
   [`defaults.wording`](/reference/project-manifest#wording). See the
   [Plain Wording reference](/reference/checks/plain-wording).
 - **Grammar rule**: the same mistake found with a parser in English text, also for a
-  thing that is not on the list of the check above (`grammar.thing-as-person`). It is
+  thing that is not on the list of the check above (`grammar.thing-as-person`), and the
+  forms of a word to avoid that its rule does not list (`grammar.unlisted-form`). It is
   off until you turn it on with `--grammar` or `defaults.wording.grammar`, and needs the
   `kapi-check` plugin with one model. See
   [The grammar rule](/framework/checks/grammar-rule).
@@ -491,8 +492,7 @@ against its source):
 - **Target terms**: the `terms.target` analyzer checks a translation against the
   project [terms store](/framework/terminology). It reports a required rendering
   that is missing (`terms.terminology`, through the `term-check` tool), and a
-  word that the terms say to avoid in the language of the translation
-  (`terms.vocabulary`). A word to avoid in the source is a finding on the source
+  word to avoid in the language of the translation (`terms.vocabulary`). A word to avoid in the source is a finding on the source
   only.
 - **Link targets**: the `links.target` analyzer compares where the links and
   pictures of a translation lead with the ones of the source. A translation of

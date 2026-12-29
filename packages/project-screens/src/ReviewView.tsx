@@ -501,6 +501,11 @@ function QueueRow({ entry: e, showLanguage }: { entry: QueueEntry; showLanguage:
               </SimpleTooltip>
             )
           )}
+          {e.outdated && (
+            <span data-slot="review-outdated" className="text-[11px] text-muted-foreground">
+              {t("Out of date", "a suggestion that can't be approved any more")}
+            </span>
+          )}
           {showLanguage && e.locale && (
             <LocaleLabel locale={e.locale} compact className="text-[11px]" />
           )}

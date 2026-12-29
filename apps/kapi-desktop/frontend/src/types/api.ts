@@ -2038,6 +2038,9 @@ export interface UpPlanScope {
   /** Units whose translation is ready, in a language that waits for a person:
    *  the next run leaves them as they are. */
   held?: number;
+  /** Units whose stored draft is in the language file already. A run writes the
+   *  same translation again, so no other field counts them. */
+  in_files?: number;
   /** Units the next run works on: every counted one without the held ones. */
   to_translate: number;
   /** Units the plan cannot price: the content memory does not answer them, and

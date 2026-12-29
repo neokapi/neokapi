@@ -913,6 +913,15 @@ export type SourceProposalKind = "text-fix" | "mark-dnt" | "approve";
 export type SourceProposalStatus = "open" | "approved" | "rejected" | "lapsed" | "settled";
 
 /**
+ * Why an open proposal can't be approved: its text has changed since, already
+ * has the wording, or is gone.
+ */
+export type OutdatedProposal = "changed" | "written" | "gone";
+
+/** close is for a proposal whose wording the text already has. */
+export type SourceProposalDecision = "approve" | "reject" | "close";
+
+/**
  * A reviewer's proposed change to a block's SOURCE text (back-to-source review,
  * RV-F). Any reviewer may create one while reviewing a target; a source owner
  * (PermEditSource) approves it — applying the change and re-drafting every locale
@@ -942,6 +951,8 @@ export interface SourceProposal {
   push_job_id?: string;
   /** For a proposed approval: the push also wrote the wording. */
   wrote_source?: boolean;
+  /** Set in the list, on a proposal that can't be approved any more. */
+  outdated?: OutdatedProposal;
   status: SourceProposalStatus;
   decided_by?: string;
   decision_reason?: string;
@@ -2249,16 +2260,20 @@ export interface BillingSubscription {
 }
 
 /**
- * Monthly plan-credit allocation and tracking. Totals describe the monthly
- * PLAN bucket only, and zero in a trial, whose credits are the one-time grant in
- * BillingOverview.spendableCredits.
+ * The credits of the plan and what is used of them. They come with each payment and
+ * last until the next one. The totals are zero in a trial, whose credits are the
+ * one-time grant in BillingOverview.spendableCredits.
  */
 export interface CreditAllocation {
   creditsTotal: number;
   creditsUsed: number;
   creditsRemaining: number;
-  /** When the monthly plan allowance resets (first of next month, UTC). */
-  resetsAt: string;
+  /** The start of the period of these credits. The usage is counted from it. */
+  from: string;
+  /** When the next credits come. Absent when that is not known. */
+  nextAt?: string;
+  /** When these credits end, after a cancellation. */
+  until?: string;
 }
 
 /** Combined billing overview for a workspace */
@@ -2266,7 +2281,7 @@ export interface BillingOverview {
   subscription: BillingSubscription;
   credits: CreditAllocation;
   /**
-   * Full spendable balance across every bucket: monthly plan allowance +
+   * Full spendable balance across every bucket: the credits of the plan + the
    * one-time trial grant + purchased packs. This is what the server's quota
    * guard actually enforces.
    */

@@ -215,8 +215,9 @@ func TestWorker_ShowsTheBlocksOfTheNextPart(t *testing.T) {
 	f.page(t, translationProgressChunk+3, nil, nil)
 	f.run(t, "job-parts", nil)
 	got := strings.Join(requests(), "\n")
-	assert.Contains(t, got, " | T50 | T51, T52")
-	assert.Contains(t, got, "T49=⟦fr⟧ T49é, T50=⟦fr⟧ T50é | T51 | ")
+	const last = translationProgressChunk
+	assert.Contains(t, got, fmt.Sprintf(" | T%d | T%d, T%d", last, last+1, last+2))
+	assert.Contains(t, got, fmt.Sprintf("T%[1]d=⟦fr⟧ T%[1]dé, T%[2]d=⟦fr⟧ T%[2]dé | T%[3]d | ", last-1, last, last+1))
 }
 
 // A push can change or remove a block while a job runs. The requests after it no
@@ -224,8 +225,10 @@ func TestWorker_ShowsTheBlocksOfTheNextPart(t *testing.T) {
 func TestWorker_ATextThatChangesDuringTheJobIsShownNoMore(t *testing.T) {
 	f := newPriorFixture(t)
 	requests := besideTexts(t)
-	// The first part of the job is T1 to T50, and T51 is translated already.
-	f.page(t, 60, []int{51}, nil)
+	// The first part of the job ends with the block last, and the next block is
+	// translated already.
+	const last = translationProgressChunk
+	f.page(t, last+10, []int{last + 1}, nil)
 	file, err := f.cs.GetBlocks(t.Context(), store.BlockQuery{ProjectID: f.projectID, Stream: "main", ItemName: pageItem, Order: store.BlockOrderDocument})
 	require.NoError(t, err)
 	var once sync.Once
@@ -234,7 +237,7 @@ func TestWorker_ATextThatChangesDuringTheJobIsShownNoMore(t *testing.T) {
 			pushed := make([]*model.Block, len(file))
 			for i, sb := range file {
 				text := sb.Block.SourceText()
-				if text == "T49" || text == "T51" {
+				if text == fmt.Sprintf("T%d", last-1) || text == fmt.Sprintf("T%d", last+1) {
 					text = "changed"
 				}
 				pushed[i] = model.NewBlock(sb.SourceID, text)
@@ -244,13 +247,13 @@ func TestWorker_ATextThatChangesDuringTheJobIsShownNoMore(t *testing.T) {
 		})
 	}))
 	f.run(t, "job-moved", nil)
-	var last string
+	var next string
 	for _, r := range requests() {
-		if strings.Contains(r, "| T52 |") {
-			last = r
+		if strings.Contains(r, fmt.Sprintf("| T%d |", last+2)) {
+			next = r
 		}
 	}
-	assert.Equal(t, "T50=⟦fr⟧ T50é | T52 | ", last)
+	assert.Equal(t, fmt.Sprintf("T%[1]d=⟦fr⟧ T%[1]dé | T%[2]d | ", last, last+2), next)
 }
 
 // A re-draft reads its one block and those beside it, and drafts the one.
@@ -288,7 +291,7 @@ func TestWorker_AChunkReservesTheTextsBesideIt(t *testing.T) {
 	f.deps.QuotaStore = quota
 	f.deps.Platform = &PlatformProviderConfig{Provider: string(meteredai.Provider)}
 	var blocks []*model.Block
-	const texts, every = 400, 5
+	const texts, every = 800, 5
 	for i := range texts {
 		source := fmt.Sprintf("Sentence %d explains in some detail how a person who manages the project exports the reports of the last quarter.", i)
 		basis := srcRevision(source)

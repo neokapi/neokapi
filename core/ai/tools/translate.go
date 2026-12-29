@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -85,6 +86,7 @@ type AITranslateTool struct {
 	ownFP         string
 	skipMatched   bool
 	batchSize     int
+	maxBlocks     int
 	contextPolicy string
 	contextWindow int
 	document      *nearTexts // the blocks of AITranslateConfig.Document
@@ -661,7 +663,14 @@ type AITranslateConfig struct {
 	// field: it exists for a recipe that must reproduce a historical run, and for
 	// the eval harness sweeping N to measure the quality curve we currently have
 	// to take on faith.
-	BatchSize        int `json:"batch_size,omitempty" schema:"-"`
+	BatchSize int `json:"batch_size,omitempty" schema:"-"`
+
+	// MaxBlocks is the most blocks of a request for a caller that sets it, such as
+	// one that gives the tool a number of blocks at a time. A request with long
+	// blocks has fewer, as many as the model can reply to. Without it the most is
+	// MaxBlocksPerCall.
+	MaxBlocks int `json:"-" schema:"-"`
+
 	BatchConcurrency int `json:"batch_concurrency,omitempty" schema:"title=Batch Concurrency,description=Number of concurrent batch calls (0 or 1 = sequential),default=1,min=1"`
 
 	// OnProgress is called for each block during translation. It receives
@@ -789,6 +798,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		grant:        cfg.ReviewFeedback,
 		skipMatched:  cfg.SkipMatched,
 		batchSize:    cfg.BatchSize,
+		maxBlocks:    cfg.MaxBlocks,
 		concurrency:  cfg.BatchConcurrency,
 		onProgress:   cfg.OnProgress,
 
@@ -2013,8 +2023,13 @@ func (t *AITranslateTool) batchFill() batchFill {
 	if t.batchSize > 0 {
 		return batchFill{maxBlocks: t.batchSize, budget: math.MaxInt}
 	}
-	return newBatchFill(outputBudget(t.provider), MaxBlocksPerCall)
+	return newBatchFill(outputBudget(t.provider), cmp.Or(t.maxBlocks, MaxBlocksPerCall))
 }
+
+// packsRedacted reports whether redacted blocks share a request with others. By
+// default each of them is a request of its own. A caller that sets how many blocks
+// a request has gets that many.
+func (t *AITranslateTool) packsRedacted() bool { return t.batchSize > 0 || t.maxBlocks > 0 }
 
 // translateBatch translates a batch of blocks in a single LLM call using
 // structured output. The response is constrained to a JSON schema with

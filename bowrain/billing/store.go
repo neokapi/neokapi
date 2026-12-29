@@ -34,6 +34,10 @@ type BillingStore interface {
 	LockBilling(ctx context.Context, workspaceID string) (unlock func(), err error)
 
 	// Credits
+
+	// GetCurrentAllocation returns the credits of the workspace's plan that apply now:
+	// those of the latest payment of its subscription, or those of this calendar month
+	// for a plan that was given without one. The error is sql.ErrNoRows when it has none.
 	GetCurrentAllocation(ctx context.Context, workspaceID string) (*CreditAllocation, error)
 	DeductCredits(ctx context.Context, workspaceID string, amount int64, op string, refID string) error
 	CheckCredits(ctx context.Context, workspaceID string) (remaining int64, err error)
@@ -46,11 +50,10 @@ type BillingStore interface {
 	// implementation for why the webhook's marker-rollback makes this necessary.
 	GrantPurchasedCredits(ctx context.Context, workspaceID string, amount int64, referenceID string) (granted bool, err error)
 
-	// GrantSeatCredits adds the credits of the seats that an invoice paid for to
-	// this month's allowance, once for an invoice. granted is false for an invoice
-	// that added them before. The workspace has the allowance already
-	// (EnsureMonthlyAllocation).
-	GrantSeatCredits(ctx context.Context, workspaceID string, amount int64, invoiceID string) (granted bool, err error)
+	// GrantPaidCredits adds the credits of a paid invoice to the period that it pays
+	// for, once for an invoice. granted is false when they were added before, and for
+	// an invoice that gives none.
+	GrantPaidCredits(ctx context.Context, paid PaidCredits) (granted bool, err error)
 
 	// GrantTrialCredits grants the workspace's one-time trial credits
 	// (source='trial', non-expiring). At most one grant per workspace, EVER —

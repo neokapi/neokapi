@@ -92,7 +92,7 @@ the page, and in the XLIFF file. A new or changed note does not translate the bl
 ## Into a test language {#pseudo-translation-for-ui-checks}
 
 ```bash
-kapi pseudo-translate i18n/src --target-lang qps -o i18n/qps/
+kapi pseudo-translate i18n/src -o i18n/qps/
 npm run compile
 ```
 

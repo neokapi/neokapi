@@ -129,7 +129,7 @@ func registerFrameworkMCPTools(server *mcp.Server, a *App) {
 		scope := "tools." + name
 		desc := t.T(i18n.Scope(scope+".description"), entry.Info.Description)
 		if desc == "" {
-			desc = t.T(i18n.Scope(scope+".DisplayName"), entry.Info.DisplayName)
+			desc = t.T(i18n.Scope(scope+".displayName"), entry.Info.DisplayName)
 		}
 
 		policy := targetPolicyFor(entry.Info)
@@ -349,6 +349,11 @@ func (a *App) frameworkMCPHandler(name registry.ToolID, defaultTargetLang string
 				return nil, err
 			}
 			targetLang = resolved
+			// A tool with a language of its own, such as qps for pseudo-translate,
+			// uses that one in a project too.
+			if own := a.toolDefaultLocale(string(name)); own != "" {
+				targetLang = own
+			}
 		}
 		// A target with no locale to file it under cannot be matched to the
 		// locale the tool was configured for, so the tool would read past it.

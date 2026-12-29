@@ -229,18 +229,18 @@ func TestPgCredits_SpentTrialBlocksNotDegrades(t *testing.T) {
 	assert.Equal(t, int64(0), balance)
 }
 
-// TestPgCredits_MonthlyAllocation_PaidPlanLifecycle drives the allocation
-// helper end to end for a paying workspace: the month allocation is created
+// TestPgCredits_MonthlyAllocation_GivenPlanLifecycle drives the allocation
+// helper end to end for a plan that was given without a payment: the month
+// allocation is created
 // once (no double grant on re-ensure), and a workspace that drained it gets a
 // fresh full allowance after the month rolls over.
-func TestPgCredits_MonthlyAllocation_PaidPlanLifecycle(t *testing.T) {
+func TestPgCredits_MonthlyAllocation_GivenPlanLifecycle(t *testing.T) {
 	store := newCreditTestStore(t)
 	ctx := t.Context()
-	const ws = "ws-paid"
+	const ws = "ws-given"
 
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
 		WorkspaceID: ws, Plan: PlanTeam, Status: "active", SeatCount: 1,
-		StripeCustomerID: "cus_paid", StripeSubscriptionID: "sub_paid",
 	}))
 
 	alloc, err := EnsureMonthlyAllocation(ctx, store, ws, PlanTeam)
@@ -339,15 +339,24 @@ func TestPgCredits_MonthlyAllocation_SkipsFreeAndTrialing(t *testing.T) {
 		`SELECT COUNT(*) FROM credit_allocations WHERE workspace_id = 'ws-trialing' AND source = 'plan'`).Scan(&rows))
 	assert.Equal(t, 0, rows)
 
-	// Once converted (what the checkout webhook writes), the allowance starts.
+	// A subscription in Stripe gets its credits with each payment, and none before.
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
 		WorkspaceID: "ws-trialing", Plan: PlanTeam, Status: "active", SeatCount: 1,
 		StripeCustomerID: "cus_1", StripeSubscriptionID: "sub_1",
 	}))
 	alloc, err = EnsureMonthlyAllocation(ctx, store, "ws-trialing", PlanTeam)
 	require.NoError(t, err)
+	assert.Nil(t, alloc, "a subscription without a payment has no credits")
+	_, err = store.GrantPaidCredits(ctx, PaidCredits{
+		InvoiceID: "in_1", WorkspaceID: "ws-trialing", SubscriptionID: "sub_1",
+		From: time.Now(), Until: time.Now().AddDate(0, 1, 0), Period: TeamCreditsPerEditor,
+	})
+	require.NoError(t, err)
+	alloc, err = EnsureMonthlyAllocation(ctx, store, "ws-trialing", PlanTeam)
+	require.NoError(t, err)
 	require.NotNil(t, alloc)
 	assert.Equal(t, int64(TeamCreditsPerEditor), alloc.CreditsTotal)
+	assert.Equal(t, SourcePayment, alloc.Source)
 }
 
 // TestPgCredits_PurchasedGrantsAccumulate verifies repeated pack purchases

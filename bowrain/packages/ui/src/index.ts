@@ -1144,6 +1144,7 @@ export {
   editorSeatsKey,
   useSeatPrice,
   formatCredits,
+  formatDay,
   formatMoney,
   isUnlimited,
 } from "./components/billing";

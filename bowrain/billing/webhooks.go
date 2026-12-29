@@ -34,8 +34,8 @@ type SubscriptionReader interface {
 	// UnfinishedSubscriptions returns the customer's subscriptions that have not
 	// ended, the newest first, or ErrNoStripeCustomer.
 	UnfinishedSubscriptions(ctx context.Context, customerID string) ([]StripeSubscription, error)
-	// SeatPayment returns what an invoice pays for the seats of a workspace.
-	SeatPayment(ctx context.Context, invoiceID string) (SeatPayment, error)
+	// PaidCredits returns the credits that an invoice of a subscription gives.
+	PaidCredits(ctx context.Context, invoiceID string) (PaidCredits, error)
 }
 
 // CardSetter uses the card of a completed payment form. StripeClient implements
@@ -146,14 +146,33 @@ func (h *WebhookHandler) Sync(ctx context.Context, workspaceID, subscriptionID s
 	if change.after.Status == "canceled" {
 		return h.recordEnd(ctx, change)
 	}
-	if h.subs == nil || change.latestInvoice == "" {
-		return nil
+	return h.addLatestCredits(ctx, workspaceID, change)
+}
+
+// addLatestCredits adds the credits of the latest invoice of a subscription that was
+// just applied, when it is paid. The invoice.paid event adds them too. Whichever comes
+// first does it, so credits do not depend on one event.
+//
+// The credits of an invoice that came before its subscription can be used from now on,
+// so the work that waits for credits starts in that case too.
+func (h *WebhookHandler) addLatestCredits(ctx context.Context, workspaceID string, change recordChange) error {
+	var paid PaidCredits
+	if h.subs != nil && change.latestInvoice != "" {
+		var err error
+		if paid, err = h.subs.PaidCredits(ctx, change.latestInvoice); err != nil {
+			return err
+		}
 	}
-	payment, err := h.subs.SeatPayment(ctx, change.latestInvoice)
+	granted, err := h.addPaidCredits(ctx, workspaceID, paid)
 	if err != nil {
 		return err
 	}
-	return h.addSeatCredits(ctx, workspaceID, payment)
+	before, after := change.before, change.after
+	starts := after.paysByInvoice() && !(before.paysByInvoice() && before.StripeSubscriptionID == after.StripeSubscriptionID)
+	if (granted || starts) && h.creditsAdded != nil {
+		h.creditsAdded(ctx, workspaceID)
+	}
+	return nil
 }
 
 // FinishPayment applies a completed payment form to its workspace: the plan, the
@@ -221,23 +240,21 @@ func (h *WebhookHandler) addCreditPack(ctx context.Context, workspaceID, session
 	return nil
 }
 
-// addSeatCredits adds the credits of the seats that an invoice paid for, once for
-// an invoice. An invoice that adds no seat adds none.
-func (h *WebhookHandler) addSeatCredits(ctx context.Context, workspaceID string, payment SeatPayment) error {
-	if payment.Credits <= 0 || payment.WorkspaceID != workspaceID {
-		return nil
+// addPaidCredits adds the credits of an invoice, once for an invoice, and reports
+// whether it added any. One that is not paid gives none.
+//
+// The credits are for the subscription of the invoice, and the workspace can use them
+// while that is its current one. So the order of the events does not matter: an invoice
+// can come before its subscription is known here, or after it has ended.
+func (h *WebhookHandler) addPaidCredits(ctx context.Context, workspaceID string, paid PaidCredits) (bool, error) {
+	if paid.WorkspaceID != workspaceID || (paid.Period <= 0 && paid.Seats <= 0) {
+		return false, nil
 	}
-	if _, err := EnsureMonthlyAllocation(ctx, h.store, workspaceID, PlanTeam); err != nil {
-		return fmt.Errorf("grant the allowance of this month: %w", err)
-	}
-	granted, err := h.store.GrantSeatCredits(ctx, workspaceID, payment.Credits, payment.InvoiceID)
+	granted, err := h.store.GrantPaidCredits(ctx, paid)
 	if err != nil {
-		return fmt.Errorf("grant the credits of the seats: %w", err)
+		return false, fmt.Errorf("add the credits of a payment: %w", err)
 	}
-	if granted && h.creditsAdded != nil {
-		h.creditsAdded(ctx, workspaceID)
-	}
-	return nil
+	return granted, nil
 }
 
 // HandleWebhook verifies the Stripe signature and processes the event.
@@ -336,9 +353,8 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 	}
 
 	// Handle one-time credit pack purchase. Purchased packs are non-expiring
-	// (SourcePurchased) — they persist across monthly rollovers until spent, and
-	// spend draws from them only after the monthly plan allowance and the trial
-	// grant (Epic 004).
+	// (SourcePurchased), and spend draws from them only after the credits of the plan
+	// and the trial grant (Epic 004).
 	//
 	// Granted idempotently on the checkout session id: Stripe delivers webhooks
 	// at-least-once and this handler's marker is rolled back on any error, so a
@@ -472,13 +488,6 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 	after := recordOf(workspaceID, next)
 	if after.StripeCustomerID == "" {
 		after.StripeCustomerID = stored.StripeCustomerID
-	}
-	if stored.StripeSubscriptionID != "" && stored.SeatCount != after.SeatCount {
-		// The allowance of this month is for the seats before the change, and the
-		// invoice of the added seats has the credits of those.
-		if _, err := EnsureMonthlyAllocation(ctx, h.store, workspaceID, stored.Plan); err != nil {
-			return recordChange{}, fmt.Errorf("grant the allowance of this month: %w", err)
-		}
 	}
 	if err := h.store.UpsertSubscription(ctx, after); err != nil {
 		return recordChange{}, fmt.Errorf("upsert subscription: %w", err)
@@ -654,6 +663,9 @@ func (h *WebhookHandler) handleSubscriptionUpdated(ctx context.Context, event st
 	if after.Status == "canceled" {
 		return h.recordEnd(ctx, change)
 	}
+	if err := h.addLatestCredits(ctx, state.WorkspaceID, change); err != nil {
+		return err
+	}
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
 		WorkspaceID: after.WorkspaceID,
 		EventType:   "subscription_updated",
@@ -737,15 +749,22 @@ func (h *WebhookHandler) handleInvoicePaid(ctx context.Context, event stripe.Eve
 		return nil
 	}
 
-	payment := seatPaymentOf(&inv)
+	var paid PaidCredits
+	var err error
 	if h.subs != nil {
-		var err error
-		if payment, err = h.subs.SeatPayment(ctx, inv.ID); err != nil {
-			return err
-		}
+		paid, err = h.subs.PaidCredits(ctx, inv.ID)
+	} else {
+		paid, err = paidCreditsOf(&inv)
 	}
-	if err := h.addSeatCredits(ctx, workspaceID, payment); err != nil {
+	if err != nil {
 		return err
+	}
+	granted, err := h.addPaidCredits(ctx, workspaceID, paid)
+	if err != nil {
+		return err
+	}
+	if granted && h.creditsAdded != nil {
+		h.creditsAdded(ctx, workspaceID)
 	}
 
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{

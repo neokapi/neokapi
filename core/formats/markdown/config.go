@@ -40,6 +40,10 @@ type Config struct {
 	// block, so tags stay skeleton and the text between them is extracted.
 	TranslateHTMLBlocks bool
 
+	// headingIDsAsText makes a heading's explicit id part of its text. Default
+	// false: the id is the heading's anchor (see HeadingIDs).
+	headingIDsAsText bool
+
 	// UnescapeBackslashCharacters controls whether backslash-escaped
 	// punctuation in source documents is parsed. Default false.
 	UnescapeBackslashCharacters bool
@@ -84,6 +88,12 @@ func (c *Config) TranslateImageAlt() bool {
 // TranslateBlockQuotes returns true if blockquote content should be translatable.
 func (c *Config) TranslateBlockQuotes() bool {
 	return !c.nonTranslatableBlockQuotes
+}
+
+// HeadingIDs reports whether `{#id}` at the end of a heading is read as the
+// heading's explicit id, which stays out of its text. Default true.
+func (c *Config) HeadingIDs() bool {
+	return !c.headingIDsAsText
 }
 
 // ExtractNonTranslatableContent reports whether non-translatable contextual
@@ -137,6 +147,12 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			if v, ok := val.(bool); ok {
 				c.TranslateHTMLBlocks = v
 			}
+		case "heading_ids":
+			v, ok := val.(bool)
+			if !ok {
+				return fmt.Errorf("heading_ids: expected bool, got %T", val)
+			}
+			c.headingIDsAsText = !v
 		case "unescape_backslash_characters":
 			if v, ok := val.(bool); ok {
 				c.UnescapeBackslashCharacters = v

@@ -76,6 +76,10 @@ func (a *App) RunFlow(ctx context.Context, cmd Command, flowName string) error {
 		return err
 	}
 	if len(inputPaths) > 0 {
+		if a.TargetLang == "" {
+			// The flow's own language, such as qps for pseudo-translate.
+			a.TargetLang = a.toolDefaultLocale(flowName)
+		}
 		outputFlag, _ := cmd.Flags().GetString("output")
 		// Running a flow on a .kpz transforms the workspace IN PLACE
 		// (appends overlays); output files come later from `kapi merge`. The
@@ -92,12 +96,7 @@ func (a *App) RunFlow(ctx context.Context, cmd Command, flowName string) error {
 			}, a.TargetLang, "", false, doPack)
 		}
 		if a.TargetLang == "" {
-			// Check tool registry for a default locale (e.g., pseudo-translate → "qps").
-			if info := a.ToolReg.ToolInfo(registry.ToolID(flowName)); info != nil && info.DefaultLocale != "" {
-				a.TargetLang = string(info.DefaultLocale)
-			} else {
-				return errors.New("--target-lang is required")
-			}
+			return errors.New("--target-lang is required")
 		}
 		sink, err := a.resolveRunSink(cmd, nil, inputPaths)
 		if err != nil {
@@ -579,6 +578,7 @@ func (a *App) runSingleFile(ctx context.Context, cmd Command, flowName, inputPat
 				FlowName:    flowName,
 				InputPath:   inputPath,
 				ProcessOnly: processOnly,
+				NoTargetIn:  a.languageWithoutTarget(dest),
 				Discarded:   !processOnly,
 			})
 		}
@@ -782,6 +782,25 @@ func filePreviewIn(root, path string) string {
 	return string(head) + "\n... (truncated)"
 }
 
+// languageWithoutTarget is the run's language when the run leaves its result in
+// the project store and no collection has a target in that language, so that
+// `kapi merge` writes no file of it. It is "" for every other run.
+func (a *App) languageWithoutTarget(dest runSink) string {
+	if !dest.commits() || a.ProjectContext == nil || a.ProjectContext.Project == nil {
+		return ""
+	}
+	proj := a.ProjectContext.Project
+	same := func(l model.LocaleID) bool { return format.SameLanguage(l, model.LocaleID(a.TargetLang)) }
+	for i := range proj.Collections {
+		for _, item := range proj.Collections[i].EffectiveItems() {
+			if slices.ContainsFunc(item.ResolvedTargetLanguages(nil, proj.Defaults), same) {
+				return ""
+			}
+		}
+	}
+	return a.TargetLang
+}
+
 func (a *App) runMultipleFiles(ctx context.Context, cmd Command, flowName string, inputPaths []string, concurrency int, dest runSink) error {
 	// One collector for the batch: the report covers the files this run's own
 	// output line covers.
@@ -975,6 +994,7 @@ func (a *App) runMultipleFiles(ctx context.Context, cmd Command, flowName string
 		if err := a.printFlowRun(cmd, output.FlowRunOutput{
 			FlowName:       flowName,
 			FilesProcessed: processed,
+			NoTargetIn:     a.languageWithoutTarget(dest),
 		}); err != nil {
 			return err
 		}

@@ -2,6 +2,8 @@ package billing
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -75,29 +77,43 @@ func (h *UsageHooks) DeductContainerTime(ctx context.Context, workspaceID string
 	h.reportMeter(ctx, workspaceID, "container_time_usage", int64(duration.Seconds()), OpAutomationRun, refID)
 }
 
-// checkCreditThresholds sends the owner an email when most of the monthly credits are
-// used, and one when none are left. Each is sent once a month.
+// checkCreditThresholds sends the owner an email when most credits of the plan are
+// used, and one when none are left. Each is sent once in a period (creditOccasion).
 //
 // "None left" is the whole balance from CheckCredits (plan, trial and purchased), so
-// a workspace whose monthly credits are used up and that has bought more is not told
-// that its AI work is paused. "Most used" is about the monthly allowance, which is
-// what starts again. A trial has none, so its owner gets the second email only.
+// a workspace whose plan credits are used up and that has bought more is not told
+// that its AI work is paused. "Most used" is about the credits that come again, and the
+// email has their date. A trial has none, and after a cancellation or while a payment
+// is due there is no date, so those owners get the second email only.
 func (h *UsageHooks) checkCreditThresholds(ctx context.Context, workspaceID string) {
 	if h.Notifier == nil {
 		return
 	}
 
-	if spendable, err := h.Store.CheckCredits(ctx, workspaceID); err == nil && spendable <= 0 {
-		h.Notifier.NotifyCreditsUsedUp(ctx, workspaceID)
-		return
-	}
-
+	spendable, balanceErr := h.Store.CheckCredits(ctx, workspaceID)
 	alloc, err := h.Store.GetCurrentAllocation(ctx, workspaceID)
-	if err != nil || alloc == nil || alloc.CreditsTotal == 0 {
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return // the period of the email is not known
+	}
+	if err != nil {
+		alloc = nil
+	}
+	if balanceErr == nil && spendable <= 0 {
+		h.Notifier.NotifyCreditsUsedUp(ctx, workspaceID, alloc)
 		return
 	}
-	if usagePct := float64(alloc.CreditsUsed) / float64(alloc.CreditsTotal); usagePct >= creditsLowShare {
-		h.Notifier.NotifyCreditsLow(ctx, workspaceID, alloc.CreditsUsed, alloc.CreditsTotal)
+	if alloc == nil || alloc.CreditsTotal == 0 || float64(alloc.CreditsUsed)/float64(alloc.CreditsTotal) < creditsLowShare {
+		return
+	}
+	sub, err := h.Store.GetSubscription(ctx, workspaceID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	if err != nil {
+		sub = nil
+	}
+	if next := CreditDatesOf(sub, alloc, time.Now()).Next; next != nil {
+		h.Notifier.NotifyCreditsLow(ctx, workspaceID, alloc, *next)
 	}
 }
 

@@ -407,3 +407,37 @@ func TestWithheld_ARunThatStoppedBeforeTheRelease(t *testing.T) {
 	assert.Empty(t, keptDrafts(t, a, dir, "nl"))
 	assert.Equal(t, kept, dutchTexts(t, a, recipe)["note"])
 }
+
+// TestWithheld_ThePlanCountsEachBlockOnce: one language file has drafts that wait
+// for a person, and the workspace home has a block of another file that a gate
+// withholds. The plan counts each of them in one place and none as work.
+func TestWithheld_ThePlanCountsEachBlockOnce(t *testing.T) {
+	a, recipe, dir := heldProject(t, gate.Gate{"established": {Pct: 100}}, "")
+	change := func(f func(*project.KapiProject)) {
+		proj, err := project.Load(recipe)
+		require.NoError(t, err)
+		f(proj)
+		require.NoError(t, project.Save(recipe, proj))
+	}
+	change(func(p *project.KapiProject) {
+		p.Defaults.Materialize = ""
+		p.Collections = append(p.Collections, project.Collection{Name: "help", Path: "src/help.json", Target: "site/help/{lang}.json"})
+	})
+	writeRel(t, dir, "src/help.json", `{"open": "Open the gate", "close": "Close the gate"}`)
+	up(t, a, recipe)
+	change(func(p *project.KapiProject) { p.Defaults.Materialize = project.MaterializeOnConverge })
+	editOriginal(t, dir, "{", `{ "added": "Tide tables are estimates",`)
+	_, viaAI := up(t, a, recipe)
+	require.Equal(t, 1, viaAI)
+	require.Len(t, keptTexts(t, a, dir, "nb"), 1)
+
+	plan := upPlan(t, a, recipe)
+	assert.Equal(t, 1, plan.Totals.Held, "the block that the gate withholds")
+	assert.Equal(t, 2, plan.Totals.InFiles, "the drafts of help.json")
+	assert.Zero(t, plan.Totals.ToTranslate)
+	assert.Zero(t, plan.Totals.LeftForPerson)
+	text := planText(t, plan)
+	assert.Contains(t, text, "1 translation(s) are ready and not in the language files: nb waits for a person.")
+	assert.Contains(t, text, "2 other translation(s) are in the language files already.")
+	assert.Equal(t, 1, strings.Count(text, "waits for a person"))
+}
