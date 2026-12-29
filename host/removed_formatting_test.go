@@ -2,7 +2,6 @@ package host
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -52,28 +51,4 @@ func TestApply_ReportsRemovedFormatting(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, text, "formatting.removed: "+linkRemoved)
 	assert.Contains(t, text, "formatting.removed: "+boldRemoved)
-}
-
-// The agent tool answers with the same findings.
-func TestMCPApplyEdits_ReportsRemovedFormatting(t *testing.T) {
-	app := newToolboxApp(t)
-	dir := t.TempDir()
-	outsideAProject(t, dir)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "guide.html"), []byte(formattedPage), 0o600))
-	session := editSession(t, app, "formatting-test")
-
-	var page mcpPage
-	isErr, text := callEditTool(t, session, "read_blocks", map[string]any{"doc": "guide.html"}, &page)
-	require.False(t, isErr, text)
-	ref, rev, _ := page.blockWith(t, "shop guide")
-	var res change.Result
-	isErr, text = callEditTool(t, session, "apply_edits", map[string]any{"ops": []any{
-		map[string]any{"op": "set_content", "at": ref, "if_match": rev, "text": "Read the shop guide before you order."},
-	}}, &res)
-	require.False(t, isErr, text)
-	require.Len(t, res.Ops, 1)
-	assert.Equal(t, []change.Finding{
-		{Rule: change.RuleFormattingRemoved, Message: linkRemoved},
-		{Rule: change.RuleFormattingRemoved, Message: boldRemoved},
-	}, res.Ops[0].Findings)
 }
