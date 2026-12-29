@@ -212,31 +212,10 @@ func (a *App) resolveNamedFile(path string, content io.ReadSeeker) (string, bool
 type unclosable struct{ io.ReadSeeker }
 
 // StreamBlocks opens path (or stdin), detects its format, and calls fn for each
-// Block part in document order. Read-only — the backbone of cat and grep.
+// Block part in document order. Read-only — the backbone of cat and grep. A file
+// of the project in ctx (ReadInProject) is read with the project's settings.
 func (a *App) StreamBlocks(ctx context.Context, path string, fn func(index int, b *model.Block) error) (string, error) {
 	return a.streamBlocks(ctx, path, fn)
-}
-
-// openReader builds the reader for a document and names its format: the
-// --format flag, with a preset it names applied to the reader, and otherwise
-// the format detection finds in content.
-func (a *App) openReader(path string, content io.ReadSeeker) (string, format.DataFormatReader, error) {
-	if a.FormatFlag != "" {
-		reader, name, err := a.NewConfiguredReader(a.FormatFlag)
-		if err != nil {
-			return "", nil, err
-		}
-		return name, reader, nil
-	}
-	name, err := a.resolveFormatFrom(path, content)
-	if err != nil {
-		return "", nil, err
-	}
-	reader, err := a.FormatReg.NewReader(registry.FormatID(name))
-	if err != nil {
-		return name, nil, fmt.Errorf("no reader for format %q: %w", name, err)
-	}
-	return name, reader, nil
 }
 
 func (a *App) streamBlocks(ctx context.Context, path string, fn func(index int, b *model.Block) error) (string, error) {
@@ -254,7 +233,8 @@ func (a *App) streamBlocks(ctx context.Context, path string, fn func(index int, 
 	if err != nil {
 		return "", err
 	}
-	fmtName, reader, err := a.openReader(path, sniff)
+	text, err := a.openText(ctx, path, "", sniff)
+	fmtName, reader := text.format, text.reader
 	if err != nil {
 		return fmtName, err
 	}
@@ -262,8 +242,8 @@ func (a *App) streamBlocks(ctx context.Context, path string, fn func(index int, 
 
 	doc := &model.RawDocument{
 		URI:          DisplayName(path),
-		SourceLocale: model.LocaleID(a.SourceLocale()),
-		Encoding:     a.InputEncoding(),
+		SourceLocale: text.source,
+		Encoding:     text.encoding,
 	}
 	if err := src.rawDocument(doc); err != nil {
 		return fmtName, err

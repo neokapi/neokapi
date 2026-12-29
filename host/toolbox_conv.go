@@ -131,15 +131,11 @@ func (a *App) convertDocument(ctx context.Context, path string, toFmt registry.F
 	if err != nil {
 		return err
 	}
-	inFmt, err := a.resolveFormatFrom(path, sniff)
+	text, err := a.openText(ctx, path, "", sniff)
 	if err != nil {
 		return err
 	}
-
-	reader, err := a.FormatReg.NewReader(registry.FormatID(inFmt))
-	if err != nil {
-		return fmt.Errorf("no reader for format %q: %w", inFmt, err)
-	}
+	inFmt, reader := text.format, text.reader
 	defer reader.Close()
 	// Reading a file of a write-only format refuses every document, so a
 	// same-format conversion has nothing to round-trip.
@@ -149,6 +145,12 @@ func (a *App) convertDocument(ctx context.Context, path string, toFmt registry.F
 	writer, err := a.conversionWriter(registry.FormatID(inFmt), toFmt)
 	if err != nil {
 		return fmt.Errorf("no writer for format %q: %w", toFmt, err)
+	}
+	writer.SetEncoding(text.encoding)
+	if text.config != nil {
+		if err := applyWriterOutputConfig(writer, text.config(string(toFmt))); err != nil {
+			return fmt.Errorf("apply the %s configuration: %w", toFmt, err)
+		}
 	}
 
 	sameFormat := reader.Name() == writer.Name()
@@ -195,9 +197,9 @@ func (a *App) convertDocument(ctx context.Context, path string, toFmt registry.F
 
 	doc := &model.RawDocument{
 		URI:          DisplayName(path),
-		SourceLocale: model.LocaleID(a.SourceLocale()),
+		SourceLocale: text.source,
 		TargetLocale: targetLoc,
-		Encoding:     a.InputEncoding(),
+		Encoding:     text.encoding,
 	}
 	if err := src.rawDocument(doc); err != nil {
 		return err
@@ -225,7 +227,6 @@ func (a *App) convertDocument(ctx context.Context, path string, toFmt registry.F
 			return err
 		}
 	}
-	writer.SetEncoding(a.InputEncoding())
 	writer.SetLocale(targetLoc)
 
 	// readCtx lets a writer that stops early stop the reader with it, rather

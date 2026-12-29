@@ -61,6 +61,7 @@ text file, each line is a block.
 | --- | --- |
 | **Input from a pipe** | With no file, or with `-`, a tool reads standard input and finds the format from the content |
 | **Another format** | `-f json` sets the format. In `grep` and `sed`, `-f` means something else |
+| **A file of your project** | In a kapi project, the tools read its files with the settings in `kapi.yaml`. You see the text that kapi checks and translates |
 | **Translations** | The tools read the original text. `--target fr` reads the French translation in the file |
 | **Folders** | Add `-r`. For `ksed` it is `-R`, because `-r` has another meaning in `sed` |
 | **Patterns** | Put a pattern such as `'src/**/*.md'` in quotes, and it works the same in each shell |

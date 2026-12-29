@@ -39,6 +39,10 @@ segments of an XLIFF file, skipping markup and structure. Output mirrors grep:
 one matching block per line, optionally prefixed with the file name and the
 block number.
 
+Inside a kapi project (the one found from the working directory, or the one
+set in KAPI_PROJECT), a file of the project is read with the format and the
+format settings that kapi.yaml has for its collection, as a run reads it.
+
 With no FILE, or when FILE is "-", standard input is read. Exit status is 0 if
 any block matched, 1 if none did, 2 on error.`,
 		Example: `  kgrep "Tervetuloa" report.docx
@@ -69,7 +73,11 @@ any block matched, 1 if none did, 2 on error.`,
 			colorMode, _ := cmd.Flags().GetString("color")
 			jsonOut, _ := cmd.Flags().GetBool("json")
 			quiet, _ := cmd.Flags().GetBool("quiet")
-			return a.RunGrep(cmd.Context(), files, m, GrepOptions{
+			ctx, err := a.ReadInProject(cmd.Context(), cmd)
+			if err != nil {
+				return err
+			}
+			return a.RunGrep(ctx, files, m, GrepOptions{
 				Count:        count,
 				Number:       number,
 				OnlyMatching: onlyMatching,
@@ -99,7 +107,7 @@ any block matched, 1 if none did, 2 on error.`,
 	f.BoolVar(&noFilename, "no-filename", false, "suppress file-name prefixes on output")
 	f.StringArrayVarP(&patterns, "regexp", "e", nil, "pattern to search for (repeatable; PATTERN positional not needed)")
 	f.StringVar(&targetLoc, "target", "", "search the target translation for LOCALE instead of the source")
-	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: auto-detect by extension/content)")
+	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: what kapi.yaml binds, else auto-detect by extension/content)")
 	a.AddEngineFlag(f)
 	a.AddSourceLangFlag(f)
 	a.AddEncodingFlag(f, "", "charset the input is read in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)")
