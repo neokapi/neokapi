@@ -14,6 +14,10 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/workspace"
+	"io"
+	"unicode/utf8"
+
+	"github.com/neokapi/neokapi/host/output"
 )
 
 // TestLookReader_CaretsFollowTheWrappedLine: a block wider than the terminal
@@ -331,4 +335,30 @@ func TestLookProject_KeptRuleRunsNoPass(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, first.At, second.At, "the second look writes nothing")
 	assert.Zero(t, kapiRecords(t, app, root))
+}
+
+// Every line of the suggestions fits in the terminal, and a count is beside the
+// text it belongs to, however long a note without one is.
+func TestSuggestionLines_FitTheTerminal(t *testing.T) {
+	note := "The reader is addressed as you (person_pov: second): 7 of 8 blocks with a personal pronoun contain you, and none contains we"
+	shown := []LookSuggestion{
+		{Kind: "Name", Text: "email, not e-mail, e mail", Evidence: "5 of 7 uses"},
+		{Kind: "Note", Text: note},
+	}
+	styles := output.Theme(io.Discard)
+	assert.Equal(t, []string{
+		"  Name  email, not e-mail, e mail  5 of 7 uses",
+		"  Note  " + note,
+	}, suggestionLines(styles, shown, 0))
+
+	lines := suggestionLines(styles, shown, 84)
+	assert.Equal(t, "  Name  email, not e-mail, e mail  5 of 7 uses", lines[0])
+	assert.Equal(t, 84, utf8.RuneCountInString(lines[1]))
+	assert.True(t, strings.HasSuffix(lines[1], "…"))
+
+	shown = append(shown, LookSuggestion{Kind: "Name", Text: strings.Repeat("harbour ", 12), Evidence: "3 files"})
+	for _, line := range suggestionLines(styles, shown, 60) {
+		assert.LessOrEqual(t, utf8.RuneCountInString(line), 60, line)
+	}
+	assert.Contains(t, suggestionLines(styles, shown, 60)[2], "…  3 files")
 }

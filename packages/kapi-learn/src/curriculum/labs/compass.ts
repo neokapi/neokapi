@@ -324,7 +324,10 @@ export const compassHandoff: Lab = {
       narration:
         "kapi extract writes one bilingual exchange file per language, in XLIFF, the format translation tools read. It is pre-filled from the content memory: every German unit comes back as an exact match, so a translator starts from what the project already established.",
       command: "kapi extract --target-lang de",
-      expect: ["format=xliff2", "exact=38"],
+      expect: [
+        "files to translate are in out",
+        "38 of 38 translations come from the content memory",
+      ],
     },
     {
       id: "out",

@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mattn/go-isatty"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -78,6 +77,23 @@ func (a *App) ResolveMemoryStore(cmd Command) (StoreSelection, error) {
 		return StoreSelection{}, err
 	}
 	return StoreSelection{Path: path}, nil
+}
+
+// StoreWords is the words for the store that cmd selects with its flags, for a
+// sentence of its output: the project's own, or the one that --name gives. It is
+// empty for a store in a file. contents is what the store has in it.
+func (a *App) StoreWords(cmd Command, contents string) string {
+	name, local, file := resourceFlags(cmd)
+	switch {
+	case name != "":
+		return fmt.Sprintf("the %s %q", contents, name)
+	case file != "" || local:
+		return ""
+	}
+	if root, err := a.projectRootFor(cmd); err != nil || root == "" {
+		return ""
+	}
+	return "the project's " + contents
 }
 
 // projectRootFor returns the root of the project in scope, or "" when there is
@@ -384,18 +400,8 @@ func (a *App) RebuildMemorySearchIndexes(ctx context.Context, tm memory.Store) {
 		return
 	}
 	ctx = ctxOrBackground(ctx)
-	// Progress for a person watching a terminal, and nothing else: a command
-	// whose output is read by a program (a pull, a --json import, a log) keeps
-	// its own lines. Failures are warned about whoever is reading.
-	progress := !a.Quiet && isatty.IsTerminal(os.Stderr.Fd())
-	if progress {
-		fmt.Fprintln(os.Stderr, "Rebuilding search index...")
-	}
 	if err := sq.RebuildSearchIndex(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: rebuild search index: %v\n", err)
-	}
-	if progress {
-		fmt.Fprintln(os.Stderr, "Rebuilding fuzzy index...")
 	}
 	if err := sq.RebuildFuzzyIndex(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: rebuild fuzzy index: %v\n", err)
