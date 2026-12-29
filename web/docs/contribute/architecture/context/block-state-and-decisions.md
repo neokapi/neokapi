@@ -212,8 +212,22 @@ without failing. The content memory gets no pair for it.
   it. Only a run that wrote other words is the author of a translation. In a
   checkout without the record of that run, its draft has the status of any other
   translation without a record, and waits for a person too.
+- A copy of the source is no translation. A run writes one into the file for a block
+  that it has no translation for, and a file from before kapi can have one. Its first
+  record shows the source it is a copy of, so a run drafts the block also when the
+  source changed since. In a variety of the source language, such as British English
+  for American English, the copy is a translation, and the third case applies.
 - A pair that only the place in the file shows gets no first record.
 - A first record is no operation of the log, so another checkout does not have it.
+
+**The rule applies to each flow.** A step that drafts, with a model or a machine
+translation engine, leaves a translation that a person approved or that somebody
+made, also in a flow that has no recycle step or lets the drafting step translate
+every block. The guards of a recycled translation apply: one that lost a
+placeholder or breaks a term rule is drafted again. A step that changes
+translations for another purpose, such as a script, gets these like any other. A
+drafting tool that runs alone on a file (`kapi exec translate`) translates every
+block.
 
 A record with no basis has no information about its source. It is therefore
 **unknown** and not stale. It keeps its rung, and `kapi status` counts it.

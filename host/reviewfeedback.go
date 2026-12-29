@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/flow"
+	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
@@ -40,20 +41,26 @@ import (
 // reviewFeedbackTools are the steps a run hands review feedback to: the
 // drafting step, which tells the model and stamps the draft, and recycling,
 // which leaves a rejected unit for the drafter.
-var reviewFeedbackTools = map[string]bool{"translate": true, "recycle": true}
+var reviewFeedbackTools = map[string]bool{draftingTool: true, recycleTool: true}
+
+const (
+	draftingTool = "translate"
+	recycleTool  = "recycle"
+)
 
 // reviewFeedbackFor is what the project's decisions say to one chain about the
 // units of inputs, its source files, in locale: the feedback on the rejected
 // ones, the approved and the edited translations in the files, and the
-// translations that need a new one.
-func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, root, locale string, inputs []string) (tool.ReviewFeedbackGrant, error) {
+// translations that need a new one. found asks for the ones made outside kapi
+// too (tool.ReviewFeedbackGrant.Found), which reads every file.
+func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, root, locale string, inputs []string, found bool) (tool.ReviewFeedbackGrant, error) {
 	x := a.newReviewFeedbackIndex(proj, root)
 	units, err := x.forInputs(ctx, locale, inputs)
 	if err != nil {
 		return tool.ReviewFeedbackGrant{}, err
 	}
 	grant := tool.ReviewFeedbackGrant{Units: units}
-	if err := x.settledIn(ctx, locale, inputs, &grant); err != nil {
+	if err := x.settledIn(ctx, locale, inputs, &grant, found); err != nil {
 		return tool.ReviewFeedbackGrant{}, err
 	}
 	return grant, nil
@@ -63,7 +70,7 @@ func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, 
 // step that writes a translation, one of checks for example, reads the
 // translations as the file has them, so none is owed (Owed).
 func (a *App) chainFeedback(ctx context.Context, spec *flow.StepsSpec, proj *project.KapiProject, root, locale string, inputs []string) (tool.ReviewFeedbackGrant, error) {
-	grant, err := a.reviewFeedbackFor(ctx, proj, root, locale, inputs)
+	grant, err := a.reviewFeedbackFor(ctx, proj, root, locale, inputs, spec != nil && a.draftsOver(spec))
 	if err == nil && (spec == nil || !a.writesTranslations(spec.Steps)) {
 		grant.Owed = nil
 	}
@@ -75,6 +82,38 @@ func (a *App) writesTranslations(steps []flow.FlowStep) bool {
 	return slices.ContainsFunc(steps, func(s flow.FlowStep) bool {
 		return s.Tool != "" && toolProducesTarget(a.ToolReg.Schema(registry.ToolID(s.Tool))) || a.writesTranslations(s.Parallel)
 	})
+}
+
+// draftsOver reports whether a drafting step of the flow can write over a
+// translation that is in the files. The flow has no step that recycles, or the
+// drafting step does not skip the blocks that have a translation.
+func (a *App) draftsOver(spec *flow.StepsSpec) bool {
+	recycles := a.specRecycles(spec)
+	return slices.ContainsFunc(spec.Steps, func(s flow.FlowStep) bool {
+		skips, _ := a.withToolPresets(s.Tool, s.Config)["skip_matched"].(bool)
+		return s.Tool == draftingTool && (!recycles || !skips)
+	})
+}
+
+// keepingStep is the step that a flow with no recycle step gets before its first
+// drafting step. It gives each block the translation that its file has, where a
+// person approved it or somebody made it. The drafting step leaves those, and the
+// steps after it read them. It is a recycle step with no content memory, so its
+// guards are the ones of any recycled translation: one that breaks a term rule or
+// lost a placeholder is drafted again. It is nil when there is no such
+// translation.
+func (a *App) keepingStep() (tool.Tool, error) {
+	grant := a.flowReviewFeedback
+	if len(grant.Approved)+len(grant.Edited)+len(grant.Found) == 0 {
+		return nil, nil
+	}
+	made := make(map[string][]model.Run, len(grant.Edited)+len(grant.Found))
+	maps.Copy(made, grant.Found)
+	maps.Copy(made, grant.Edited)
+	config := a.ApplyProjectBindings(recycleTool, a.ToolReg.Schema(recycleTool), map[string]any{"fill_target": true, "make_tmx": false})
+	config[corememory.SourceLocaleKey] = a.SourceLocale()
+	config[tool.ReviewFeedbackKey] = tool.ReviewFeedbackGrant{Units: grant.Units, Approved: grant.Approved, Edited: made, Redraft: a.flowRedraft}
+	return a.newStepTool(recycleTool, config)
 }
 
 // reviewFeedbackIndex answers reviewFeedbackFor for many (locale, inputs)
@@ -96,6 +135,9 @@ type reviewFeedbackIndex struct {
 	// units holds the project's units by locale, then by source path, each
 	// path's units in the order the project resolves them.
 	units map[string]map[string][]VerifyUnit
+	// first reads the first records of the files, for a run that keeps the
+	// translations that somebody made (firstRecordsOf).
+	first *firstRecords
 	// sources holds one source-block cache per locale.
 	sources      map[string]*sourceBlockCache
 	sourceLocale model.LocaleID
@@ -240,9 +282,10 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 
 // settledIn puts in grant the translation of each unit of inputs, by
 // tool.FeedbackUnitKey, that its file in locale has and that was approved
-// (Approved), and of each further one that was edited (Edited). A run writes
-// the whole file again, and this is what keeps these texts in it: the content
-// memory has one answer for a source text, whichever file it comes from. An
+// (Approved), and of each further one that was edited (Edited). With found, it
+// puts in each one that somebody made outside kapi before that (Found). A run
+// writes the whole file again, and this is what keeps these texts in it: the
+// content memory has one answer for a source text, whichever file it comes from. An
 // approval or an edit of another wording than the file's, or for an earlier
 // source, counts for nothing here (reviewedDocument.grade,
 // reviewedDocument.edited).
@@ -255,7 +298,7 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 // A file that has its translations beside the original gives the run each of
 // them with its text. Those that need a new one go into Owed
 // (reviewedDocument.owed), except for a unit that is left for a person.
-func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inputs []string, grant *tool.ReviewFeedbackGrant) error {
+func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inputs []string, grant *tool.ReviewFeedbackGrant, found bool) error {
 	if x.proj == nil || x.root == "" || locale == "" || len(inputs) == 0 {
 		return nil
 	}
@@ -268,6 +311,7 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 	}
 	reviewed.source = x.sourceLocale
 	grant.Approved, grant.Edited, grant.Owed = map[string][]model.Run{}, map[string][]model.Run{}, map[string]model.Edition{}
+	grant.Found = map[string][]model.Run{}
 	seen := make(map[string]bool, len(inputs))
 	for _, in := range inputs {
 		abs, aerr := filepath.Abs(in)
@@ -281,7 +325,7 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 			if beside {
 				settles = func(u state.UnitState) bool { return establishes(u) || u.Status == model.TargetStatusDraft }
 			}
-			if !slices.ContainsFunc(reviewed.records[reviewDocument{scope, locale}], settles) &&
+			if !found && !slices.ContainsFunc(reviewed.records[reviewDocument{scope, locale}], settles) &&
 				!reviewed.loop.changed(scope, localeEdition(locale)) && !reviewed.loop.originalsChanged(u, scope) {
 				continue
 			}
@@ -291,6 +335,11 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 			}
 			recorded, rel := reviewed.document(scope, blocks, locale), blockstore.SourceNamespace(x.root, u.SourcePath)
 			recorded.guessed = over.Guessed
+			if found {
+				if err := x.firstRecordsOf(ctx, u, scope, recorded); err != nil {
+					return err
+				}
+			}
 			for _, b := range blocks {
 				if !b.Translatable {
 					continue
@@ -312,11 +361,17 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 				if e, _, applies := recorded.grade(b); approvesTarget(e, applies) {
 					into = grant.Approved
 				} else if applies || !recorded.edited(b) {
-					continue
+					if applies || !found || !recorded.foundInFile(b) {
+						continue
+					}
+					into = grant.Found
 				}
 				into[unit] = b.TargetRuns(model.LocaleID(locale))
 			}
 		}
+	}
+	if err := x.first.save(ctx, x.a.printOps == nil); err != nil {
+		return err
 	}
 	return reviewed.loop.readError()
 }
@@ -506,10 +561,7 @@ func (a *App) applyReviewFeedback(toolName string, config map[string]any, cmd Co
 	}
 	grant := a.flowReviewFeedback
 	grant.Redraft = a.flowRedraft
-	if toolName != "recycle" {
-		grant.Approved, grant.Edited = nil, nil
-	}
-	if (len(grant.Units) == 0 && len(grant.Approved) == 0 && len(grant.Edited) == 0 && len(grant.Owed) == 0 && grant.Redraft == "") || !reviewFeedbackTools[toolName] {
+	if (len(grant.Units) == 0 && len(grant.Approved) == 0 && len(grant.Edited) == 0 && len(grant.Found) == 0 && len(grant.Owed) == 0 && grant.Redraft == "") || !reviewFeedbackTools[toolName] {
 		return config, nil
 	}
 	out := make(map[string]any, len(config)+1)
@@ -518,7 +570,7 @@ func (a *App) applyReviewFeedback(toolName string, config map[string]any, cmd Co
 		grant.Repeated = a.reviewRepeats.note
 	}
 	out[tool.ReviewFeedbackKey] = grant
-	if rejected := grant.Units.Rejected(); toolName == "translate" && rejected > 0 && !a.reviewFeedbackMTNoted && aitools.IsMTProvider(stringConfig(config, "provider")) && cmd != nil {
+	if rejected := grant.Units.Rejected(); toolName == draftingTool && rejected > 0 && !a.reviewFeedbackMTNoted && aitools.IsMTProvider(stringConfig(config, "provider")) && cmd != nil {
 		a.reviewFeedbackMTNoted = true
 		fmt.Fprintf(cmd.ErrOrStderr(), "Note: machine translation takes no instructions, so the reviewers' reasons and notes for %s are not sent to it; those units are drafted again without them.\n",
 			pluralUnit(rejected, "rejected unit", "rejected units"))
@@ -633,7 +685,7 @@ func (a *App) reviewRejections(ctx context.Context, req ReviewContextRequest, b 
 	if !filepath.IsAbs(source) {
 		source = filepath.Join(req.Root, source)
 	}
-	fb, err := a.reviewFeedbackFor(ctx, proj, req.Root, req.Locale, []string{source})
+	fb, err := a.reviewFeedbackFor(ctx, proj, req.Root, req.Locale, []string{source}, false)
 	if err != nil {
 		return nil
 	}

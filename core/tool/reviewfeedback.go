@@ -32,6 +32,12 @@ type ReviewFeedbackGrant struct {
 	// person, by an agent or outside kapi. A recycle step fills it as it fills
 	// an approved one.
 	Edited map[string][]model.Run
+	// Found has, by FeedbackUnitKey, the translation of each further unit that
+	// somebody made outside kapi for the source the unit has now, and that was in
+	// its file when kapi first read it. The content memory has these too, so a
+	// recycle step looks there. A host sets it for a flow whose drafting step can
+	// write over what is in the files.
+	Found map[string][]model.Run
 	// Owed has, by FeedbackUnitKey, the translation of each unit that needs a
 	// new one although the file the run reads has one: the original of the unit
 	// changed after it was made, or a reviewer rejected it. A host sets it for a
@@ -78,6 +84,18 @@ func (g ReviewFeedbackGrant) EditedFor(ctx context.Context, unit string) []model
 		return nil
 	}
 	return g.Edited[FeedbackUnitKey(blockstore.SourceRel(ctx), unit)]
+}
+
+// KeepsTranslation reports whether a drafting step leaves unit with the
+// translation it has: any translation under skip_matched, and in every flow one
+// that a person approved or somebody made (Approved, Edited, Found). A unit that
+// somebody asked to have drafted again gets a new one.
+func (g ReviewFeedbackGrant) KeepsTranslation(ctx context.Context, unit string, skipMatched bool) bool {
+	if g.Redrafts(ctx, unit) {
+		return false
+	}
+	key := FeedbackUnitKey(blockstore.SourceRel(ctx), unit)
+	return skipMatched || len(g.Approved[key]) > 0 || len(g.Edited[key]) > 0 || len(g.Found[key]) > 0
 }
 
 // OwedFor returns the translation of unit that a new one replaces (Owed), in

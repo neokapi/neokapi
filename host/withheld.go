@@ -85,7 +85,7 @@ func (f *fileTranslations) missing(b *model.Block) bool {
 		return true
 	}
 	source := model.LocaleID(f.app.SourceLocale())
-	if f.recorded == nil || !coretools.TargetKeepsSource(b.SourceRuns(), b.TargetRuns(f.file.Locale)) {
+	if f.recorded == nil || (!coretools.TargetKeepsSource(b.SourceRuns(), b.TargetRuns(f.file.Locale)) && !f.recorded.copiesOriginal(b)) {
 		return false
 	}
 	if f.original == nil && f.err == nil {

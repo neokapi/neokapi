@@ -26,6 +26,7 @@ import (
 type ProjectContext struct {
 	Project    *KapiProject
 	ProjectDir string // absolute path to the directory containing kapi.yaml
+	RecipePath string // absolute path to the recipe, which can have another name than kapi.yaml
 
 	// Resolved defaults
 	SourceLocale   model.LocaleID
@@ -48,10 +49,11 @@ type ProjectContext struct {
 // NewProjectContext creates a ProjectContext from a loaded project and its
 // file path. It resolves defaults and computes derived state.
 func NewProjectContext(proj *KapiProject, projectPath string) *ProjectContext {
-	dir := filepath.Dir(projectPath)
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
+	recipe := projectPath
+	if abs, err := filepath.Abs(projectPath); err == nil {
+		recipe = abs
 	}
+	dir := filepath.Dir(recipe)
 
 	// Resolve allowed format sources from declared plugins, ranked by
 	// format_priority and then name so detection is the same for every
@@ -88,6 +90,7 @@ func NewProjectContext(proj *KapiProject, projectPath string) *ProjectContext {
 	return &ProjectContext{
 		Project:        proj,
 		ProjectDir:     dir,
+		RecipePath:     recipe,
 		SourceLocale:   locale.Normalize(proj.Defaults.SourceLanguage),
 		TargetLocales:  targetLocales,
 		AllowedSources: sources,

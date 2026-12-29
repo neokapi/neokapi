@@ -177,7 +177,7 @@ func TestReviewFeedback_OnlyANewRejectionMovesTheStamp(t *testing.T) {
 
 	proj, err := project.Load(recipe)
 	require.NoError(t, err)
-	fb, err := a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{filepath.Join(root, "src", "en.json")})
+	fb, err := a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{filepath.Join(root, "src", "en.json")}, false)
 	require.NoError(t, err)
 	key := tool.FeedbackUnitKey("src/en.json", "greeting")
 	require.Contains(t, fb.Units, key)
@@ -233,7 +233,7 @@ func TestReviewFeedback_TheGateFoldsInTheFeedback(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, gate.Pass, "a note edit alone asks for no draft: %v", gate.Findings)
 
-	fb, err := a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{filepath.Join(root, "src", "en.json")})
+	fb, err := a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{filepath.Join(root, "src", "en.json")}, false)
 	require.NoError(t, err)
 	got := fb.Units[tool.FeedbackUnitKey("src/en.json", "greeting")].Rejections
 	require.NotEmpty(t, got)
@@ -393,7 +393,7 @@ func TestReviewFeedback_ARepeatedDraftCountsTowardsTheStop(t *testing.T) {
 	require.NoError(t, err)
 	source := filepath.Join(root, "src", "en.json")
 	key := tool.FeedbackUnitKey("src/en.json", "greeting")
-	fb, err := a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{source})
+	fb, err := a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{source}, false)
 	require.NoError(t, err)
 	require.Len(t, fb.Units[key].Rejections, 2)
 	require.False(t, fb.Units[key].Held)
@@ -405,7 +405,7 @@ func TestReviewFeedback_ARepeatedDraftCountsTowardsTheStop(t *testing.T) {
 	end(&line)
 	assert.Contains(t, line.String(), "1 draft came back in wording a reviewer had rejected")
 
-	fb, err = a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{source})
+	fb, err = a.reviewFeedbackFor(t.Context(), proj, root, "fr", []string{source}, false)
 	require.NoError(t, err)
 	assert.True(t, fb.Units[key].Held, "two rejections and a repeated draft reach the stop")
 }
@@ -426,7 +426,7 @@ func TestReviewFeedback_OneIndexAnswersEachUnitAsTheOneShotForm(t *testing.T) {
 	idx := a.newReviewFeedbackIndex(proj, root)
 	held := 0
 	for _, u := range units {
-		want, err := a.reviewFeedbackFor(t.Context(), proj, root, u.Locale, []string{u.SourcePath})
+		want, err := a.reviewFeedbackFor(t.Context(), proj, root, u.Locale, []string{u.SourcePath}, false)
 		require.NoError(t, err)
 		got, err := idx.forInputs(t.Context(), u.Locale, []string{u.SourcePath})
 		require.NoError(t, err)

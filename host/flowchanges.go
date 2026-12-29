@@ -99,7 +99,7 @@ func (a *App) flowDocumentsIn(ctx context.Context, cmd Command, root string, sou
 	if root == "" && a.printOps == nil {
 		return home, nil
 	}
-	recipe := runRecipe(cmd, root)
+	recipe := a.runRecipe(cmd, root)
 	fc := &flowChanges{app: a, ctx: ctx, root: root, print: a.printOps, home: home, source: source}
 	fc.changes = a.newCommandChanges(flowHookCommand(ctx, cmd, recipe), recipe, ChangeServiceOptions{
 		Format:       a.FormatFlag,
@@ -1123,9 +1123,9 @@ func (doc *flowDoc) producer(key, text string) (model.Origin, bool) {
 
 // runRecipe is the recipe of the project rooted at root that the run cmd
 // starts reads: the one its -p (or discovery) names when that recipe sits in
-// root, so a recipe under another name than kapi.yaml is the project's, else
-// root's kapi.yaml. "" outside a project.
-func runRecipe(cmd Command, root string) string {
+// root, so a recipe under another name than kapi.yaml is the project's, else the
+// one the run opened, else root's kapi.yaml. "" outside a project.
+func (a *App) runRecipe(cmd Command, root string) string {
 	if root == "" {
 		return ""
 	}
@@ -1133,6 +1133,9 @@ func runRecipe(cmd Command, root string) string {
 		if path, err := ResolveProjectPath(cmd); err == nil && path != "" && filepath.Dir(path) == root {
 			return path
 		}
+	}
+	if pctx := a.ProjectContext; pctx != nil && pctx.RecipePath != "" && pctx.ProjectDir == root {
+		return pctx.RecipePath
 	}
 	return project.LayoutAt(root).RecipePath
 }
