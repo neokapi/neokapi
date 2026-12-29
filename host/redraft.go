@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -87,6 +88,9 @@ type redraftUnit struct {
 	// source is the absolute source path.
 	source string
 
+	// over is the translation the file had when somebody asked for the draft.
+	over askedOver
+
 	mu      sync.Mutex
 	drafted *redraftedTarget
 }
@@ -124,6 +128,13 @@ func (r *redraftUnit) noteDrafted(tap *convergeTap) {
 	if seen != nil {
 		r.drafted = seen
 	}
+}
+
+// result is what the run drafted, nil before it did.
+func (r *redraftUnit) result() *redraftedTarget {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.drafted
 }
 
 // Redraft drafts one block again into one language through the convergence
@@ -185,8 +196,7 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 	// in the project's source language and encoding, as the run reads it.
 	a.ResolveSourceLang(proj.Defaults.SourceLanguage)
 	a.ResolveEncoding(proj.Defaults.Encoding)
-	asked, err := a.wordingAskedOver(ctx, projectPath, document, unit, loc)
-	if err != nil {
+	if target.over, err = a.wordingAskedOver(ctx, projectPath, document, unit, loc); err != nil {
 		return nil, err
 	}
 
@@ -199,9 +209,7 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 		return nil, err
 	}
 
-	target.mu.Lock()
-	drafted := target.drafted
-	target.mu.Unlock()
+	drafted := target.result()
 	if drafted == nil {
 		return nil, fmt.Errorf("no block %s in %s was drafted for %s: check the block's key, or whether its source is below the project's translate_after level", unit, document, loc)
 	}
@@ -209,9 +217,6 @@ func (a *App) Redraft(ctx context.Context, projectPath string, req RedraftReques
 	case model.OriginAI, model.OriginMT:
 	default:
 		return nil, fmt.Errorf("the run left block %s in %s without a new %s draft: the provider returned none (a draft that repeats a rejected one is not kept)", unit, document, loc)
-	}
-	if err := a.noteRequestedDraft(ctx, projectPath, document, unit, loc, asked); err != nil {
-		return nil, err
 	}
 	return &RedraftResult{
 		Document: document,
@@ -235,9 +240,9 @@ type askedOver struct {
 	approval string
 }
 
-// wordingAskedOver reads the translation a file has now, and its approval. The
-// result is empty for a document or a block that does not exist; the run reports
-// that.
+// wordingAskedOver reads the translation a file has now, and its approval. A
+// draft in the workspace home is no part of it. The result is empty for a document
+// or a block that does not exist; the run reports that.
 func (a *App) wordingAskedOver(ctx context.Context, projectPath, document, unit string, loc model.LocaleID) (askedOver, error) {
 	var has askedOver
 	root := filepath.Dir(projectPath)
@@ -245,14 +250,9 @@ func (a *App) wordingAskedOver(ctx context.Context, projectPath, document, unit 
 	if err != nil {
 		return has, err
 	}
-	key := model.EditionKey{Locale: loc}
 	var block string
-	if _, err := svc.ReadEach(ctx, change.ReadRequest{Doc: document, Blocks: []string{unit}, Editions: []model.EditionKey{key}}, func(b *model.Block, _ change.BlockRead) error {
-		if ed, ok := b.Edition(key); ok && model.RunsHaveContent(ed.Runs) {
-			has.stored = blockstore.StoreKey(blockstore.SourceNamespace(root, filepath.Join(root, filepath.FromSlash(document))), b.ID, b.SourceText())
-			has.revision = model.EditionRevision(b, key)
-			block = change.BlockKey(b)
-		}
+	if _, err := svc.ReadEach(ctx, change.ReadRequest{Doc: document, Blocks: []string{unit}}, func(b *model.Block, _ change.BlockRead) error {
+		block = change.BlockKey(b)
 		return nil
 	}); err != nil {
 		var missing *change.Error
@@ -261,24 +261,39 @@ func (a *App) wordingAskedOver(ctx context.Context, projectPath, document, unit 
 		}
 		return has, fmt.Errorf("read the %s translation of %s: %w", loc, document, err)
 	}
-	if has.stored == "" {
+	key := model.EditionKey{Locale: loc}
+	blocks, _, over, err := a.translationInFile(ctx, root, projectPath, document, key)
+	if err != nil {
+		return has, fmt.Errorf("read the %s translation of %s: %w", loc, document, err)
+	}
+	i := slices.IndexFunc(blocks, func(b *model.Block) bool { return change.BlockKey(b) == block })
+	if i < 0 || !model.RunsHaveContent(blocks[i].TargetRuns(loc)) {
 		return has, nil
 	}
-	settled, err := a.writtenOrApproved(ctx, root, projectPath, document, loc)
+	b := blocks[i]
+	has.stored = blockstore.StoreKey(blockstore.SourceNamespace(root, filepath.Join(root, filepath.FromSlash(document))), b.ID, b.SourceText())
+	has.revision = model.EditionRevision(b, key)
+	settled, err := a.settledAmong(ctx, root, document, loc, blocks, over)
 	has.approval = settled[block].approval
 	return has, err
 }
 
-// noteRequestedDraft marks the stored draft of a block with the translation it
-// was asked to replace (blockstore.TargetOverlay.Replaces), where the file still
-// has it: a ship gate withholds the language, and `kapi merge` writes the draft.
-// Wording that was written or approved while the draft was made came after the
-// request, so the draft gets no mark.
-func (a *App) noteRequestedDraft(ctx context.Context, projectPath, document, unit string, loc model.LocaleID, asked askedOver) error {
-	if asked.stored == "" {
+// noteRequestedDraft marks the stored draft that a run made for r with the
+// translation it was asked to replace (blockstore.TargetOverlay.Replaces), where
+// the file still has it: a ship gate can withhold the language, and the delivery
+// writes the draft. The run marks it before it keeps its drafts in the workspace
+// home, so the mark is kept with the draft (draftStamp). Wording that was written
+// or approved while the draft was made came after the request, so the draft gets
+// no mark.
+func (a *App) noteRequestedDraft(ctx context.Context, projectPath string, r *redraftUnit) error {
+	if r == nil || r.over.stored == "" {
 		return nil
 	}
-	if now, err := a.wordingAskedOver(ctx, projectPath, document, unit, loc); err != nil || now != asked {
+	if d := r.result(); d == nil || (d.Origin.Kind != model.OriginAI && d.Origin.Kind != model.OriginMT) {
+		return nil // the run left the block as it was
+	}
+	asked, unit, loc := r.over, r.Unit, r.Locale
+	if now, err := a.wordingAskedOver(ctx, projectPath, r.Document, unit, loc); err != nil || now != asked {
 		return err
 	}
 	db, err := a.openExistingProjectDB(ctx, filepath.Dir(projectPath))

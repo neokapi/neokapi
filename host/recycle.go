@@ -18,8 +18,7 @@ type RecycleOptions struct {
 type RecycleResult struct {
 	// Blocks counts the new translations from the content memory, over every
 	// locale: those written to a file, and those newly kept for review. One that
-	// was there before is not counted, and neither is one that a ship gate
-	// withholds from an existing file.
+	// was there before is not counted.
 	Blocks int `json:"blocks"`
 	// ByLocale splits Blocks by target locale.
 	ByLocale map[string]int `json:"by_locale,omitempty"`

@@ -109,8 +109,8 @@ func (a *App) findReviewSource(op *openProject, locale, file string) (project.Re
 // returns both document-ordered blocks and a lookup by stable unit key. This is
 // the same source/target pairing used by RunChecks. The ordered slice preserves
 // neighboring content for the review pane; the map supports direct unit lookup.
-// Before the first translation there is no target file, and no unit has a
-// target.
+// A language without a target file has the translations that its ship gate
+// withholds, and before the first translation no unit has a target.
 func (a *App) reviewUnitBlocks(ctx context.Context, op *openProject, rf project.ResolvedFile, tgtPath, locale string) ([]*model.Block, map[string]*model.Block, error) {
 	pctx := project.NewProjectContext(op.Project, op.Path)
 	sourceLang := string(pctx.SourceLocale)
@@ -121,18 +121,20 @@ func (a *App) reviewUnitBlocks(ctx context.Context, op *openProject, rf project.
 	if err != nil {
 		return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
 	}
+	var targetBlocks []*model.Block
 	switch _, serr := os.Stat(tgtPath); {
 	case errors.Is(serr, os.ErrNotExist):
 	case serr != nil:
 		return nil, nil, fmt.Errorf("target file %q: %w", tgtPath, serr)
 	default:
-		targetBlocks, err := a.readBlocksForChecks(ctx, tgtPath, rf.Format, fmtCfg, sourceLang)
-		if err != nil {
+		if targetBlocks, err = a.readBlocksForChecks(ctx, tgtPath, rf.Format, fmtCfg, sourceLang); err != nil {
 			return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
 		}
-		a.newProjectEngine(op).OverlayRecordedTargets(ctx, host.TranslatedFile{
-			Root: filepath.Dir(op.Path), Source: rf.Path, Path: tgtPath, Format: rf.Format, Locale: model.LocaleID(locale),
-		}, passBlocks, targetBlocks)
+	}
+	if _, err := a.newProjectEngine(op).OverlayRecordedTargets(ctx, host.TranslatedFile{
+		Root: filepath.Dir(op.Path), Source: rf.Path, Path: tgtPath, Format: rf.Format, Locale: model.LocaleID(locale),
+	}, passBlocks, targetBlocks); err != nil {
+		return nil, nil, err
 	}
 	byKey := make(map[string]*model.Block, len(passBlocks))
 	for _, b := range passBlocks {

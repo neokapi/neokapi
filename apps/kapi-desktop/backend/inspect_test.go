@@ -85,11 +85,18 @@ vocabulary:
 
 func findBlock(t *testing.T, tree *editor.ContentTree) *editor.ContentNode {
 	t.Helper()
-	var found *editor.ContentNode
+	blocks := blocksOfTree(tree)
+	require.NotEmpty(t, blocks, "expected at least one block in the tree")
+	return blocks[0]
+}
+
+// blocksOfTree lists the blocks of a content tree in document order.
+func blocksOfTree(tree *editor.ContentTree) []*editor.ContentNode {
+	var blocks []*editor.ContentNode
 	var walk func(n *editor.ContentNode)
 	walk = func(n *editor.ContentNode) {
-		if n.Kind == "block" && found == nil {
-			found = n
+		if n.Kind == "block" {
+			blocks = append(blocks, n)
 		}
 		for _, c := range n.Children {
 			walk(c)
@@ -98,8 +105,7 @@ func findBlock(t *testing.T, tree *editor.ContentTree) *editor.ContentNode {
 	for _, n := range tree.Root {
 		walk(n)
 	}
-	require.NotNil(t, found, "expected at least one block in the tree")
-	return found
+	return blocks
 }
 
 func TestInspectFileReturnsContentTree(t *testing.T) {

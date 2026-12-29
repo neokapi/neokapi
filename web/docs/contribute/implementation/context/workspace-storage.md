@@ -625,9 +625,8 @@ The file home connects to the workspace home through a keeper
 (`filehome.Keeper`). Under `on-converge`, a translation without a file is
 stored in the workspace home, so a change set never delivers a file that the
 ship gate withholds. Under `manual`, the translation is written to its file,
-unless the workspace still has a draft of it. Once the edition's file exists,
-the file is its home, and a gated run keeps no draft of a translation whose
-file exists.
+unless the workspace still has a draft of it. When the file exists, each block has
+[a place of its own](#beside-a-file).
 
 Every delivery (`kapi merge`, or `kapi up` for a locale that passed its gate)
 writes the file from the workspace's copy, with the basis of each draft. It
@@ -663,12 +662,61 @@ The workspace home can have an edit for a source that has changed since. The
 delivery writes it to the file with its own basis, so the block is stale there too.
 The content memory gets no pair from it (`editionWrite.earlier`).
 
+### Beside a file {#beside-a-file}
+
+A gate can withhold a language whose file exists. `host/withheld.go` has the rule
+for the place of a block (`fileTranslations.atWorkspace`), and every reader and
+writer uses it:
+
+| The file has | The workspace home has | Place |
+| --- | --- | --- |
+| no translation, or the text of the original | a translation | workspace home |
+| an outdated or a rejected one | an edit of a person or an agent | workspace home |
+| a rejected one, or an outdated one that a run made | a tool's draft of the present original | workspace home |
+| an outdated one that somebody wrote | a tool's draft | file, or the workspace home when a person asked for the draft |
+| a current one, or one without a record | anything | file |
+| the same runs | the same runs | file |
+
+An older draft, made from an earlier original, is never the place beside a file
+that has a translation. A rejected translation stays rejected in the file, and a
+new draft takes its place in the workspace home.
+
+- **Readers.** `readBilingual` in `host/verify.go` reads the file and joins the
+  blocks of the workspace home (`joinWorkspace`), and `Overlaid.Withheld` marks
+  them. Coverage, the plan, the checks and the review list use it. Kapi Desktop
+  uses the same join through `OverlayRecordedTargets`. The earlier version of a
+  block and the rejected wordings for the AI prompt come from the file and from
+  the log of the workspace home, so they are the same before and after a draft is
+  kept.
+- **Change sets.** The layout sets `filehome.EditionFile.Apart` to `besideFile`,
+  so one change set can write some blocks to the file and others to the workspace
+  home ([the file home](../engine/file-home.md)).
+- **Runs.** `keepDrafts` keeps the blocks whose draft has its place in the
+  workspace home (`draftsBeside`), and leaves the others out. A block that the
+  workspace keeps nothing of is written to the file by a change set, as before.
+- **Deliveries.** `kapi merge` and `kapi up` write the file and then release what
+  they read. When a run stops in between, the file has the block as current, and
+  `settleKept` releases the other copy at the end of the next run.
+
+When a person approves the translation in the file for the new original, that
+translation is current, so the file is the place again. The next run releases a
+tool's draft of the block, with the approval as its reason (`Release.Note`). The
+wording of a person stays, and `kapi status` lists it as a conflict.
+
+An older kapi on the same workspace does not read the blocks beside a file, and
+its next run releases the tools' drafts among them. kapi then makes them again.
+
+### Requested drafts {#requested-drafts}
+
 Somebody can ask for a new draft of an edited text (`App.Redraft`). Where a ship
 gate withholds the language, the stored draft then has the revision of the
 translation it was asked to replace and the time of its approval
 (`TargetOverlay.Replaces`, `ReplacesApproval`). The next delivery writes the draft
 while the file has that translation with that approval. It leaves wording that
 somebody wrote or approved after the request. In both cases it clears the fields.
+The workspace home keeps the same draft with the request in its stamp. A delivery of
+that copy clears the fields too, so a later merge does not replace wording that
+somebody put back.
 A run between the request and the delivery reads the translation of the file
 again. It then leaves the stored draft and its fields (`blockstore.PutTarget`).
 The time of an approval has whole seconds. A second approval of the same wording
@@ -682,9 +730,8 @@ and it is `replaced_edits` in their JSON.
 A translation's file can also appear in other ways. A person writes it,
 `kapi pull` or a checkout adds it, or a pass writes it after `kapi.yaml`
 switched to `manual`. The end of every run **settles** such an edition. The
-workspace releases each block that the file already contains and each draft
-that a tool made. It keeps the wording that a person or an agent wrote and that
-is missing from the file. `kapi status` lists that wording as a conflict, and
+workspace releases each block whose place is the file now, except the wording
+that a person or an agent wrote and that is missing from the file. `kapi status` lists that wording as a conflict, and
 `kapi merge` writes it into the file. When a person resolves it in Kapi
 Desktop, the chosen wording is written into the file, and the workspace then
 releases its copy (`host.ReleaseKeptWording`).

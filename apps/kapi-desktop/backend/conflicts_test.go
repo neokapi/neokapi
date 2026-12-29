@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 )
@@ -86,4 +87,41 @@ func TestKeptConflicts_TheDesktopDecidesWordingTheFileDoesNotHold(t *testing.T) 
 	after, err := app.GetKeptConflicts(tab)
 	require.NoError(t, err)
 	assert.Empty(t, after)
+}
+
+// TestWithheld_TheDesktopShowsWhatNoFileHas: Review and the document view show a
+// translation that is in the workspace home, before the language has a file and
+// beside a file that lacks it.
+func TestWithheld_TheDesktopShowsWhatNoFileHas(t *testing.T) {
+	app := newTestApp(t)
+	tab, root := parkedTab(t, app)
+	inspected := func() map[string]string {
+		t.Helper()
+		out, err := app.InspectFile(tab, filepath.Join(root, "locales", "en.json"))
+		require.NoError(t, err)
+		var tree editor.ContentTree
+		require.NoError(t, json.Unmarshal([]byte(out), &tree))
+		french := map[string]string{}
+		for _, b := range blocksOfTree(&tree) {
+			if runs, ok := b.Targets["fr"]; ok {
+				french[b.Name] = model.RunsText(runs)
+			}
+		}
+		return french
+	}
+	reviewed := func(key string) string {
+		t.Helper()
+		unit, err := app.GetReviewUnit(tab, "fr", "locales/fr.json", key)
+		require.NoError(t, err)
+		return unit.Target
+	}
+
+	assert.Equal(t, "Fenêtre de marée", reviewed("title"))
+	assert.Empty(t, reviewed("cta"))
+	assert.Equal(t, map[string]string{"title": "Fenêtre de marée"}, inspected())
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, "locales", "fr.json"), []byte(`{"cta": "Planifier"}`+"\n"), 0o644))
+	assert.Equal(t, "Fenêtre de marée", reviewed("title"))
+	assert.Equal(t, "Planifier", reviewed("cta"))
+	assert.Equal(t, map[string]string{"title": "Fenêtre de marée", "cta": "Planifier"}, inspected())
 }

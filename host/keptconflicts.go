@@ -23,8 +23,8 @@ import (
 //     wording, or of a new one, guarded by the held revision, decides the
 //     block: the workspace home records a person keeping the held wording
 //     as a write too (change.ContestedSession).
-//   - Wording the workspace keeps that the translation's file, which exists
-//     now, does not hold: the file is the edition's home. A set_content to
+//   - Wording the workspace keeps of a block that the translation's file has
+//     another current translation of: the file is the block's home. A set_content to
 //     the file writes the kept wording or a new one into it, and
 //     ReleaseKeptWording then drops the workspace's copy; keeping the file's
 //     wording is the release alone.
@@ -34,8 +34,8 @@ const (
 	// ConflictEdit is an edit two machines made from one version of a kept
 	// draft that a pull merged and that could not land.
 	ConflictEdit = "edit"
-	// ConflictFile is wording a person or an agent wrote into a kept draft
-	// whose file has appeared since without it.
+	// ConflictFile is wording a person or an agent wrote into a kept draft,
+	// where the file has another current translation of the block.
 	ConflictFile = "file"
 )
 
@@ -236,14 +236,14 @@ func (a *App) ReleaseKeptWording(ctx context.Context, recipe, doc string, locale
 		}
 		var release []string
 		for _, block := range blocks {
-			if _, ok := bf.held.Rows[block]; ok {
+			if slices.Contains(bf.kept, block) || slices.Contains(bf.release, block) {
 				release = append(release, block)
 			}
 		}
 		if len(release) == 0 {
 			break
 		}
-		return a.releaseKept(ctx, filepath.Dir(recipe), bf.path, bf.edition, bf.held, release, change.Actor{Kind: change.ActorPerson}, origin)
+		return a.releaseKept(ctx, filepath.Dir(recipe), bf.path, bf.edition, bf.held, release, change.Actor{Kind: change.ActorPerson}, origin, "")
 	}
 	return ErrNotKeptBesideFile
 }

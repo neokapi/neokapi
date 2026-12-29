@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/gate"
 )
 
@@ -273,4 +274,35 @@ func rep(state string, n int) []string {
 		out[i] = state
 	}
 	return out
+}
+
+// TestStatus_ANewTranslationAfterADecisionWaitsForAReview: a unit whose source
+// changed is stale until it has a translation of the new source. From then on a
+// review is what it waits for, and the ship column and the lines below the table
+// state that.
+func TestStatus_ANewTranslationAfterADecisionWaitsForAReview(t *testing.T) {
+	ship := map[string]gate.RuleSet{
+		"no gate":                      {},
+		"the gate is met":              {Rules: []gate.Rule{{Gate: gate.Gate{"translated": {Pct: 100}}}}},
+		"the gate requires a decision": {Rules: []gate.Rule{{Gate: gate.Gate{"translated": {Pct: 100}, "established": {Pct: 100}}}}},
+	}
+	for name, gates := range ship {
+		t.Run(name, func(t *testing.T) {
+			tally := convergence.NewCoverageTally()
+			nl := convergence.Scope{Locale: "nl"}
+			tally.Add(nl, "established")
+			tally.AddRedrafted(nl)
+			text := renderStatus(t, StatusOutput{Locales: tally.Rollup(gates)})
+			assert.Contains(t, text, "blocked: review")
+			assert.Contains(t, text, "1 block(s) have a new translation, because the source changed after the last decision.")
+			assert.NotContains(t, text, "stale")
+
+			tally.AddStale(nl, false)
+			text = renderStatus(t, StatusOutput{Locales: tally.Rollup(gates)})
+			assert.Contains(t, text, "blocked: stale")
+			assert.Contains(t, text, "1 block(s) stale")
+			assert.Contains(t, text, "1 still have the earlier translation")
+			assert.NotContains(t, text, "wait for a person")
+		})
+	}
 }

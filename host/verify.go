@@ -2155,6 +2155,12 @@ func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block
 // bilingualFile is bilingualBlocks, and says how the file stands beside its
 // source.
 func (a *App) bilingualFile(ctx context.Context, u VerifyUnit) (blocks []*model.Block, missing bool, over Overlaid, err error) {
+	return a.readBilingual(ctx, u, true)
+}
+
+// readBilingual is bilingualFile, and without withheld it reads the translations
+// of the file alone, none of those in the workspace home.
+func (a *App) readBilingual(ctx context.Context, u VerifyUnit, withheld bool) (blocks []*model.Block, missing bool, over Overlaid, err error) {
 	// A blocked path holds no translation, whatever it holds. Report it as
 	// missing so every measurement path (coverage, plan, checks, review) treats
 	// the locale as untranslated. The reason is reported where a person can act
@@ -2165,6 +2171,9 @@ func (a *App) bilingualFile(ctx context.Context, u VerifyUnit) (blocks []*model.
 	}
 	if _, err := statIn(u.ProjectRoot, u.TargetPath); err != nil {
 		if os.IsNotExist(err) {
+			if !withheld {
+				return nil, true, over, nil
+			}
 			// No delivered file, and under a gate that is what a parked locale
 			// looks like: the pass drafted it and delivery was withheld, so its
 			// home is the workspace home. Read it there, so the work is
@@ -2210,9 +2219,16 @@ func (a *App) bilingualFile(ctx context.Context, u VerifyUnit) (blocks []*model.
 
 	fileUnderSource(sourceBlocks, model.LocaleID(a.SourceLocale()))
 	format, _ := a.unitFormat(u.TargetFormat, u.TargetConfig)
-	over = a.OverlayRecordedTargets(ctx, TranslatedFile{
+	file := TranslatedFile{
 		Root: u.ProjectRoot, Source: u.SourcePath, Path: u.TargetPath, Format: format, Locale: model.LocaleID(u.Locale),
-	}, sourceBlocks, targetBlocks)
+	}
+	if !withheld {
+		over = a.overlayRecorded(ctx, file, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
+		return sourceBlocks, false, over, nil
+	}
+	if over, err = a.OverlayRecordedTargets(ctx, file, sourceBlocks, targetBlocks); err != nil {
+		return nil, false, over, err
+	}
 	return sourceBlocks, false, over, nil
 }
 

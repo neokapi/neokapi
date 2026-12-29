@@ -471,7 +471,7 @@ each file a commit replaces to a backup beside it.
 locates a document, stages and commits it, writes editions in files of their
 own and in bilingual files, and adds and removes blocks.
 
-**The workspace home** (`core/workhome`) keeps the editions that have no file
+**The workspace home** (`core/workhome`) keeps the editions that no file has
 yet: a withheld locale's drafts and the edits made to them
 ([the context store and graph](../context/context-store-and-graph.md#the-workspace-home)).
 Such an edition belongs to a document whose own edition is a file, so the
@@ -522,7 +522,11 @@ leave the file the translation will be delivered to.
 `kapi.yaml` sets the home of a translation whose file does not exist. Under
 `materialize: on-converge`, the home is the workspace home, whether or not the
 workspace contains anything of that translation yet. Under `manual`, the home
-is the file, unless the workspace still keeps a draft of it. A project that
+is the file, unless the workspace still keeps a draft of it. When the file
+exists, the home is determined for each block
+([the context store and graph](../context/context-store-and-graph.md#the-workspace-home)).
+An operation on a block that the workspace keeps nothing of is written to the
+file. A project that
 declares redaction records a kept edition in redacted form and reads it back
 from the vault
 ([the context store and graph](../context/context-store-and-graph.md#the-workspace-home)).
@@ -705,7 +709,7 @@ given on the command line instead of the project manifest's target), a conversio
 export and an archive.
 
 `kapi apply` of the change set writes the bytes the run would have written.
-Under `materialize: on-converge`, a translation whose file does not exist yet
+Under `materialize: on-converge`, a translation that its file does not have yet
 lands in the workspace home, which is its home until a delivery, and
 `kapi merge` writes those bytes. `kapi apply` records the edit as made by the
 person or agent who ran it. So the `origin` that the operations state is not

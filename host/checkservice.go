@@ -96,10 +96,16 @@ type Overlaid struct {
 	// Outdated reports that the source lost a text the file still translates,
 	// or has its texts in another order. A run writes the file again.
 	Outdated bool
+	// Withheld holds the source blocks whose translation is in the workspace
+	// home and not in the file yet (joinWorkspace).
+	Withheld map[*model.Block]bool
 }
 
 // OverlayRecordedTargets is OverlayTargets for the translated file of a
-// document of a project.
+// document of a project. Where a ship gate withholds a translation that the file
+// lacks or has outdated, the block gets the one that the workspace home keeps
+// (joinWorkspace). It fails when the workspace home or the records of the project
+// cannot be read.
 //
 // In most formats the names count the texts. A file kapi wrote keeps the shape
 // its source had then, and a paragraph added to the source since takes the name
@@ -111,11 +117,20 @@ type Overlaid struct {
 // A file whose format names its texts by key, as a JSON catalog does, pairs by
 // those keys and never by place. The items of a list in it are counted, and pair
 // as the texts of any other format do.
-func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) Overlaid {
-	return a.overlayRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
+func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) (Overlaid, error) {
+	over := a.overlayRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
+	var err error
+	if over.Withheld, err = a.joinWorkspace(ctx, tf, sourceBlocks); err != nil {
+		return over, err
+	}
+	for b := range over.Withheld {
+		delete(over.Guessed, b)
+	}
+	return over, nil
 }
 
-// overlayRecorded is OverlayRecordedTargets for a document in language source.
+// overlayRecorded is OverlayRecordedTargets for a document in language source,
+// with the translations of the file alone.
 func (a *App) overlayRecorded(ctx context.Context, tf TranslatedFile, source model.LocaleID, sourceBlocks, targetBlocks []*model.Block) Overlaid {
 	paired, _ := a.pairRecorded(ctx, tf, source, sourceBlocks, targetBlocks, nil)
 	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale, a.holdsTranslations(a.formatOf(tf)))

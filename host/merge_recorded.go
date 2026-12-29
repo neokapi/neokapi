@@ -27,24 +27,27 @@ type settledWording struct {
 // approvalWithoutTime is the approval of a record that has no time.
 const approvalWithoutTime = "approved"
 
-// writtenOrApproved finds the texts of a document whose translation into locale
-// a merge leaves as it is (reviewedDocument.writtenOrApproved). recipe is the
-// manifest of the project at root, ref is the document's path in it, and the
-// result has the texts by their key in the change service (change.BlockKey). A
-// project with no store has no record of either.
-func (a *App) writtenOrApproved(ctx context.Context, root, recipe, ref string, locale model.LocaleID) (map[string]settledWording, error) {
+// settledInFile finds the texts of a document whose translation into locale, as
+// the file has it, a merge leaves as it is (reviewedDocument.writtenOrApproved).
+// recipe is the manifest of the project at root, ref is the document's path in it,
+// and the result has the texts by their key in the change service
+// (change.BlockKey). A project with no store has no record of either.
+func (a *App) settledInFile(ctx context.Context, root, recipe, ref string, locale model.LocaleID) (map[string]settledWording, error) {
+	blocks, _, over, err := a.translationInFile(ctx, root, recipe, ref, model.EditionKey{Locale: locale})
+	if err != nil {
+		return nil, fmt.Errorf("read the %s translation of %s: %w", locale, ref, err)
+	}
+	return a.settledAmong(ctx, root, ref, locale, blocks, over)
+}
+
+// settledAmong finds the settled texts among blocks, the document ref with its
+// translations into locale.
+func (a *App) settledAmong(ctx context.Context, root, ref string, locale model.LocaleID, blocks []*model.Block, over Overlaid) (map[string]settledWording, error) {
 	db, err := a.openExistingProjectDB(ctx, root)
 	if err != nil {
 		return nil, fmt.Errorf("open the records of the project: %w", err)
 	}
-	if db == nil {
-		return nil, nil
-	}
-	blocks, over, ok, err := a.translatedDocument(ctx, root, recipe, ref, model.EditionKey{Locale: locale})
-	if err != nil {
-		return nil, fmt.Errorf("read the %s translation of %s: %w", locale, ref, err)
-	}
-	if !ok {
+	if db == nil || len(blocks) == 0 {
 		return nil, nil
 	}
 	doc, err := a.reviewedDocumentAt(ctx, root, db.Work(), a.documentIndexOrEmpty(ctx, root).Key(ref), ref, blocks, string(locale))

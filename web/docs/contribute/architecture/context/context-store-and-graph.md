@@ -264,10 +264,27 @@ overlap. If the blocks overlap, the pull reports a conflict
 ([Kapi Desktop](../surfaces/kapi-desktop.md)).
 
 A delivery (`kapi merge`, or `kapi up` for a locale that passed its gate)
-writes the files from the workspace home and releases what it read. When an
-edition's file exists, the file is its home, and the workspace keeps no second
-copy. The workspace home also stores whole documents that have no file of
-their own, such as a source inside a `.kpz`.
+writes the files from the workspace home and releases what it read. The
+workspace home also stores whole documents that have no file of their own,
+such as a source inside a `.kpz`.
+
+A withheld locale can have a file already, which lacks the newest translations.
+The place of a translation is therefore determined for each block:
+
+- The file, when it has a current translation of the block. A translation
+  without any record counts as current.
+- The workspace home, when it has a translation of the block and the file has
+  none, or one that is outdated or was rejected. A tool's draft takes the place
+  of an outdated translation that a person or an agent wrote only when a person
+  asked for that draft.
+
+Each block has one place at a time. Every reader joins the two places, so
+coverage, the checks, review, `kapi inspect` and Kapi Desktop have the same
+translation of a block. For an outdated translation, review shows the new one,
+with the one in the file as the earlier version. A change is written to the
+place of the block. A delivery writes the file before it releases anything. If
+a run stops between the two, both places have the block, the file is its place,
+and the next run releases the other copy.
 
 Folding, rebasing, settling and delivery are in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#the-workspace-home).
