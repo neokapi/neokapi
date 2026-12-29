@@ -14,19 +14,16 @@ const MANIFEST: ReviewManifest = {
     source: "Welcome back to KapiMart",
     targets: { ja: "KapiMart へようこそ" },
     properties: { file: "App.tsx", line: 3, element: "h1", component: "App" },
-    annotations: [],
   },
   h2: {
     source: "KapiMart",
     targets: { ja: "カピマート" },
     properties: { file: "App.tsx", line: 8, element: "a", component: "Nav" },
-    annotations: [],
   },
   h3: {
     source: "Checkout",
     targets: {}, // untranslated for the active locale
     properties: { file: "Cart.tsx", line: 2, element: "button", component: "Cart" },
-    annotations: [],
   },
 };
 

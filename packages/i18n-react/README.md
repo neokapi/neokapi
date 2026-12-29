@@ -997,13 +997,13 @@ neokapi({ mode: "runtime", review: true });
 - **⌥/Alt+hover** outlines any translated element; **⌥/Alt+click**
   opens the review panel: source text, translator note, and an
   editable target for the active locale.
-- **Saving writes straight into the local `.kbf.json` file**, so your
-  review is a git diff, and the live UI repaints in place (no
-  reload).
-- **terms/checks** in the floating toolbar marks terminology matches
-  and check findings on the live page (run `kapi exec term-check` or
-  `kapi exec qa` over `i18n/` to produce them). The marks change no
-  markup and cause no layout shift.
+- **Saving writes straight into the local `.kbf.json` file** of that
+  language, `i18n/fr/App.kbf.json`, so your review is a git diff, and
+  the live UI repaints in place (no reload). Before 3.1.0, an edit went
+  to the first file with the block, which could be another language's.
+- The page shows no findings of a check. `kapi check` reports them for
+  the files. Version 3.1.0 removed the **terms/checks** button, because
+  no command wrote the file it read.
 - Every open browser window of the dev server repaints together after
   an edit.
 
@@ -1049,9 +1049,8 @@ initKapiReviewHosted(); // fetches <base>translations/review.json
   no specific block hash required. A filter box narrows the list.
 - **Deep link** `?kapi-focus=<hash>` scrolls to the element with that
   block's `data-kapi-id`, outlines it, and opens a read-only panel:
-  source, target for the active locale, note, other locales, and term/check
-  annotations. Point a "view in context" link at
-  `https://your-site/?kapi-focus=<hash>`.
+  source, target for the active locale, note and other locales. Point a
+  "view in context" link at `https://your-site/?kapi-focus=<hash>`.
 - **⌥/Alt+click** opens the same panel for any translated element; its
   "copy context link" button yields the shareable deep link.
 

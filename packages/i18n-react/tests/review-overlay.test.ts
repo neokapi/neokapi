@@ -15,9 +15,6 @@ const PAYLOAD = {
   targets: { de: { text: "Willkommen zurück" } },
   properties: { file: "src/Page.tsx", line: 4, component: "Page", element: "h1" },
   placeholders: [],
-  annotations: [
-    { id: "a1", annotationType: "@neokapi/term-detector", data: { term: "Willkommen" } },
-  ],
 };
 
 function altClick(el: Element): void {
@@ -55,7 +52,6 @@ describe("review overlay", () => {
     expect(panel).toBeTruthy();
     expect(panel.textContent).toContain("Welcome back");
     expect(panel.textContent).toContain("src/Page.tsx:4");
-    expect(panel.textContent).toContain("term-detector");
 
     const textarea = panel.querySelector("#kapi-review-target") as HTMLTextAreaElement;
     expect(textarea.value).toBe("Willkommen zurück");
@@ -73,6 +69,31 @@ describe("review overlay", () => {
     });
     // Optimistic in-place repaint through the runtime store.
     expect(__t("h123", "src")).toBe("Willkommen zurück!");
+  });
+
+  it("shows why an edit was not saved, and leaves the page as it was", async () => {
+    document.body.innerHTML = `<h1 data-kapi-id="h123">Welcome back</h1>`;
+    setTranslations("fr", {});
+    const reason = 'i18n has no file for "fr" with this block.';
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "PUT"
+          ? ({ ok: false, status: 409, json: async () => ({ error: reason }) } as Response)
+          : ({ ok: true, status: 200, json: async () => PAYLOAD } as Response),
+      ),
+    );
+    initKapiReview({ endpoint: "/__kapi/review" });
+
+    altClick(document.querySelector("h1")!);
+    await new Promise((r) => setTimeout(r, 10));
+    const panel = document.getElementById("kapi-review-panel")!;
+    (panel.querySelector("#kapi-review-target") as HTMLTextAreaElement).value = "Bon retour";
+    (panel.querySelector("#kapi-review-save") as HTMLElement).click();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(panel.querySelector("#kapi-review-status")!.textContent).toBe(`not saved: ${reason}`);
+    expect(__t("h123", "Welcome back")).toBe("Welcome back");
   });
 
   it("does nothing on plain clicks", async () => {

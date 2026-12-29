@@ -1,6 +1,6 @@
 {
   "name": "@neokapi/i18n-react",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "private": false,
   "description": "Zero-config i18n for React. Transforms vanilla JSX (React DOM and React Native) at build time using W3C HTML5 translatability rules. Supports build-time inlining (zero runtime) and OTA dynamic loading. Extracts translatable content as Kapi Bundle Format (KBF).",
   "keywords": [

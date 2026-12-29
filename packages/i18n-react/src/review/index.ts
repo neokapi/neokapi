@@ -8,12 +8,9 @@
  *
  *   - Hold ⌥/Alt: hovering a translated element outlines it.
  *   - ⌥/Alt+click: opens the review panel — source text, editable
- *     target for the active locale, translator note, term/check
- *     annotations. Saving writes back into the local `.kbf.json` file
- *     (git-diffable review) and repaints the live UI in place.
- *   - "Highlight terms & checks": paints run-level term matches and
- *     findings onto the live page via the CSS Custom Highlight API —
- *     zero DOM mutation, no layout shift.
+ *     target for the active locale, translator note. Saving writes back
+ *     into the local `.kbf.json` file of that locale (git-diffable review)
+ *     and repaints the live UI in place.
  *
  * Deliberately framework-free (plain DOM): the overlay must never
  * interfere with the host app's React tree.
@@ -36,7 +33,6 @@ interface ReviewPayload {
   sourceText: string;
   targets: Record<string, { text: string }>;
   properties: { file: string; line: number; component: string; element: string; locNote?: string };
-  annotations: Array<{ id: string; annotationType: string; data: unknown }>;
 }
 
 let installed = false;
@@ -51,7 +47,7 @@ export function initKapiReview(options: ReviewOptions = {}): void {
   installHoverHighlight();
   installClickHandler(endpoint);
   subscribeToUpdates(endpoint);
-  installToolbar(endpoint);
+  installToolbar();
   installHeadPanel(endpoint);
 }
 
@@ -83,8 +79,6 @@ const STYLES = `
 #kapi-review-panel .kapi-source { white-space: pre-wrap; background: #f4f4f5; border-radius: 6px; padding: 8px; }
 #kapi-review-panel textarea { width: 100%; box-sizing: border-box; min-height: 64px; border: 1px solid #d4d4d8; border-radius: 6px; padding: 8px; font: inherit; background: #fff; color: inherit; }
 #kapi-review-panel .kapi-note { background: #fef9c3; border-radius: 6px; padding: 6px 8px; }
-#kapi-review-panel .kapi-ann { border-left: 3px solid #3b82f6; padding: 4px 8px; margin: 4px 0; background: #eff6ff; border-radius: 0 6px 6px 0; }
-#kapi-review-panel .kapi-ann.kapi-check { border-left-color: #ef4444; background: #fef2f2; }
 #kapi-review-panel .kapi-row { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
 #kapi-review-panel button { border: 1px solid #d4d4d8; background: #fafafa; border-radius: 6px; padding: 5px 12px; font: inherit; cursor: pointer; }
 #kapi-review-panel button.kapi-primary { background: #4f46e5; border-color: #4f46e5; color: #fff; }
@@ -98,7 +92,6 @@ const STYLES = `
 }
 #kapi-review-toolbar button { border: none; background: none; color: inherit; font: inherit; cursor: pointer; opacity: .85; }
 #kapi-review-toolbar button:hover { opacity: 1; }
-#kapi-review-toolbar .kapi-on { color: #a5b4fc; }
 #kapi-review-head-panel {
   position: fixed; left: 16px; bottom: 16px; z-index: 2147483646;
   width: 380px; max-height: 72vh; overflow: auto;
@@ -124,8 +117,6 @@ const STYLES = `
   #kapi-review-panel .kapi-source { background: #27272a; }
   #kapi-review-panel textarea { background: #27272a; border-color: #3f3f46; }
   #kapi-review-panel .kapi-note { background: #422006; }
-  #kapi-review-panel .kapi-ann { background: #172554; }
-  #kapi-review-panel .kapi-ann.kapi-check { background: #450a0a; }
   #kapi-review-panel button { background: #27272a; border-color: #3f3f46; }
   #kapi-review-head-panel { background: #18181b; color: #fafafa; border-color: #3f3f46; }
   #kapi-review-head-panel .kapi-source { background: #27272a; }
@@ -135,8 +126,6 @@ const STYLES = `
   #kapi-review-head-panel .kapi-head-kind { color: #a5b4fc; }
   #kapi-review-head-panel .kapi-head-entry { border-top-color: #27272a; }
 }
-::highlight(kapi-term) { background-color: rgb(59 130 246 / 0.28); text-decoration: underline; text-decoration-color: #3b82f6; }
-::highlight(kapi-check) { background-color: rgb(239 68 68 / 0.22); text-decoration: underline; text-decoration-style: wavy; text-decoration-color: #ef4444; }
 `;
 
 function injectStyles(): void {
@@ -227,7 +216,6 @@ async function openPanel(endpoint: string, hash: string, el: Element): Promise<v
     ${payload.properties.locNote ? `<div class="kapi-label">Note</div><div class="kapi-note">${escapeHTML(payload.properties.locNote)}</div>` : ""}
     <div class="kapi-label">Target <span class="kapi-locale">(${escapeHTML(locale || "set a locale")})</span></div>
     <textarea id="kapi-review-target">${escapeHTML(target)}</textarea>
-    ${renderAnnotations(payload.annotations)}
     <div class="kapi-row">
       <button class="kapi-primary" id="kapi-review-save">Save to .kbf.json</button>
       <span class="kapi-status" id="kapi-review-status"></span>
@@ -268,134 +256,23 @@ async function saveTargetEdit(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ locale, text }),
     });
-    if (!res.ok) throw new Error(`${res.status}`);
+    if (!res.ok) {
+      const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(error ?? `${res.status}`);
+    }
     setTranslations(locale, { [hash]: text }, { merge: true });
     refreshTranslations();
     if (status) status.textContent = "saved ✓";
     return true;
   } catch (err) {
-    if (status) status.textContent = `save failed (${String(err)})`;
+    if (status)
+      status.textContent = `not saved: ${err instanceof Error ? err.message : String(err)}`;
     return false;
   }
 }
 
-function renderAnnotations(annotations: ReviewPayload["annotations"]): string {
-  if (annotations.length === 0) return "";
-  const items = annotations
-    .map((a) => {
-      const isCheck = /qa|check|error|issue/i.test(a.annotationType);
-      const summary = annotationSummary(a.data) ?? a.annotationType;
-      return `<div class="kapi-ann${isCheck ? " kapi-check" : ""}"><strong>${escapeHTML(shortType(a.annotationType))}</strong> ${escapeHTML(summary)}</div>`;
-    })
-    .join("");
-  return `<div class="kapi-label">Annotations</div>${items}`;
-}
-
-function shortType(t: string): string {
-  return t.split("/").pop() ?? t;
-}
-
-function annotationSummary(data: unknown): string | null {
-  if (typeof data === "string") return data;
-  if (typeof data === "number" || typeof data === "boolean") return JSON.stringify(data);
-  if (data === null || typeof data !== "object") return null;
-  const d = data as Record<string, unknown>;
-  for (const key of ["message", "term", "text", "match", "note", "summary"]) {
-    if (typeof d[key] === "string") return d[key] as string;
-  }
-  return null;
-}
-
 function closePanel(): void {
   document.getElementById("kapi-review-panel")?.remove();
-}
-
-// ─── Term / check highlight painting ─────────────────────────
-
-let highlightsOn = false;
-
-async function toggleHighlights(endpoint: string, button: HTMLElement): Promise<void> {
-  const highlights = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
-  if (!highlights) {
-    showToast("kapi review: CSS Custom Highlight API unavailable in this browser");
-    return;
-  }
-  if (highlightsOn) {
-    highlights.delete("kapi-term");
-    highlights.delete("kapi-check");
-    highlightsOn = false;
-    button.classList.remove("kapi-on");
-    return;
-  }
-  let byHash: Record<string, Array<{ annotationType: string; data: unknown }>>;
-  try {
-    const res = await fetch(`${endpoint}/annotations`);
-    byHash = (await res.json()) as typeof byHash;
-  } catch {
-    showToast("kapi review: middleware unreachable");
-    return;
-  }
-
-  const HighlightCtor = (globalThis as Record<string, unknown>).Highlight as
-    | (new (...ranges: Range[]) => unknown)
-    | undefined;
-  if (!HighlightCtor) return;
-  const termRanges: Range[] = [];
-  const checkRanges: Range[] = [];
-
-  for (const el of document.querySelectorAll(MARKED)) {
-    const hash =
-      el.getAttribute("data-kapi-id") ??
-      el.getAttribute("data-kapi-attr")?.split(" ")[0]?.split(":")[1];
-    const annotations = hash ? byHash[hash] : undefined;
-    if (!annotations) continue;
-    for (const a of annotations) {
-      const needle = annotationSummaryForMatch(a.data);
-      if (!needle) continue;
-      const isCheck = /qa|check|error|issue/i.test(a.annotationType);
-      for (const range of findTextRanges(el, needle)) {
-        (isCheck ? checkRanges : termRanges).push(range);
-      }
-    }
-  }
-
-  if (termRanges.length > 0) highlights.set("kapi-term", new HighlightCtor(...termRanges));
-  if (checkRanges.length > 0) highlights.set("kapi-check", new HighlightCtor(...checkRanges));
-  highlightsOn = true;
-  button.classList.add("kapi-on");
-  showToast(`kapi review: ${termRanges.length} term / ${checkRanges.length} check highlights`);
-}
-
-/** The string to locate in the rendered text for an annotation. */
-function annotationSummaryForMatch(data: unknown): string | null {
-  if (data === null || typeof data !== "object") return null;
-  const d = data as Record<string, unknown>;
-  for (const key of ["term", "match", "text", "target"]) {
-    if (typeof d[key] === "string" && (d[key] as string).length > 1) return d[key] as string;
-  }
-  return null;
-}
-
-/** All occurrences of `needle` across the element's text nodes. */
-function findTextRanges(el: Element, needle: string): Range[] {
-  const ranges: Range[] = [];
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  const lower = needle.toLowerCase();
-  let node: Node | null;
-  while ((node = walker.nextNode())) {
-    const text = node.textContent ?? "";
-    const hay = text.toLowerCase();
-    let from = 0;
-    let at: number;
-    while ((at = hay.indexOf(lower, from)) >= 0) {
-      const range = document.createRange();
-      range.setStart(node, at);
-      range.setEnd(node, at + needle.length);
-      ranges.push(range);
-      from = at + needle.length;
-    }
-  }
-  return ranges;
 }
 
 // ─── Live updates (SSE) ──────────────────────────────────────
@@ -422,16 +299,13 @@ function subscribeToUpdates(endpoint: string): void {
 
 // ─── Toolbar + toast ─────────────────────────────────────────
 
-function installToolbar(endpoint: string): void {
+function installToolbar(): void {
   const bar = document.createElement("div");
   bar.id = "kapi-review-toolbar";
   bar.innerHTML =
     `<span>⌥ kapi review</span>` +
-    `<button id="kapi-review-hl" title="Highlight terms & checks">terms/checks</button>` +
     `<button id="kapi-review-head-btn" title="Review head & SEO blocks (title, meta, og)" hidden>head/SEO</button>`;
   document.body.appendChild(bar);
-  const button = bar.querySelector("#kapi-review-hl") as HTMLElement;
-  button.addEventListener("click", () => void toggleHighlights(endpoint, button));
 }
 
 // ─── Head / SEO strings panel ────────────────────────────────

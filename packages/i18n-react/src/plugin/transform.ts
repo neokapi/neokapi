@@ -1533,7 +1533,7 @@ function recordReviewEntry(
 ): void {
   let e = entries[info.hash];
   if (!e) {
-    e = { source: info.source, targets: {}, properties: {}, annotations: [] };
+    e = { source: info.source, targets: {}, properties: {} };
     entries[info.hash] = e;
   }
   if (!e.source) e.source = info.source;
