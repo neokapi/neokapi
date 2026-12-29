@@ -30,6 +30,9 @@ type AuthService struct {
 
 	// admit checks a person before they join a workspace (SetAdmission).
 	admit Admission
+
+	// emailChanged gets an account whose email address has changed (OnEmailChange).
+	emailChanged func(ctx context.Context, user *platauth.User, former string)
 }
 
 // Admission checks that a person may join a workspace with a role. It returns
@@ -38,6 +41,12 @@ type Admission func(ctx context.Context, workspaceID, userID string, role platau
 
 // SetAdmission sets the check that AcceptInvite makes before a person joins.
 func (s *AuthService) SetAdmission(admit Admission) { s.admit = admit }
+
+// OnEmailChange sets what runs when an account takes over the address of a sign-in.
+// former is the address that it had until then.
+func (s *AuthService) OnEmailChange(run func(ctx context.Context, user *platauth.User, former string)) {
+	s.emailChanged = run
+}
 
 // NotAdmittedError is an error of the Admission check for an invitation.
 type NotAdmittedError struct {
@@ -97,9 +106,13 @@ func (s *AuthService) GetOrCreateUser(ctx context.Context, in SignIn) (*platauth
 	u, err := s.store.GetUserByEmail(ctx, in.Email)
 	if errors.Is(err, sql.ErrNoRows) {
 		if u, err = s.store.GetUserBySignIn(ctx, in.Issuer, in.Subject); err == nil {
+			former := u.Email
 			u.Email = in.Email
 			if err := s.store.UpdateUser(ctx, u); err != nil {
 				return nil, fmt.Errorf("take over the new email address: %w", err)
+			}
+			if s.emailChanged != nil {
+				s.emailChanged(ctx, u, former)
 			}
 		}
 	}

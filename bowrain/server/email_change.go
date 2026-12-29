@@ -537,11 +537,13 @@ func (s *Server) takeNewEmail(ctx context.Context, user *platauth.User, newEmail
 	// The person may close the page now. What has started is finished.
 	ctx = context.WithoutCancel(ctx)
 	if newEmail != "" {
+		former := user.Email
 		user.Email = newEmail
 		if err := s.AuthStore.UpdateUser(ctx, user); err != nil {
 			slog.ErrorContext(ctx, "a changed email address waits for the next sign-in", "user_id", user.ID, "error", err)
 		} else {
 			stored = true
+			s.tellFormerAddress(ctx, user, former)
 		}
 	}
 	if err := s.AuthStore.DeleteEmailChangeRequestsForUser(ctx, user.ID); err != nil {
@@ -553,6 +555,35 @@ func (s *Server) takeNewEmail(ctx context.Context, user *platauth.User, newEmail
 	s.clearEmailAccess(ctx, user.ID)
 	s.clearElevatedToken(ctx, user.ID)
 	return stored
+}
+
+// tellFormerAddress sends a notice to the address that an account had until now, so that
+// its owner notices a change that somebody else made. The email goes out after the
+// request, and a mail server that fails undoes nothing.
+func (s *Server) tellFormerAddress(ctx context.Context, user *platauth.User, former string) {
+	if s.Mailer == nil || former == "" || strings.EqualFold(former, user.Email) {
+		return
+	}
+	id, locale, hidden := user.ID, user.Locale, partlyHidden(user.Email)
+	s.goContained(context.WithoutCancel(ctx), "changed address email", func(ctx context.Context) {
+		if err := s.Mailer.SendEmailChanged(ctx, former, locale, mailer.EmailChangedData{NewEmail: hidden}); err != nil {
+			slog.WarnContext(ctx, "the former email address got no notice", "user_id", id, "error", err)
+		}
+	})
+}
+
+// partlyHidden returns an address with only the first letter before the @. The notice
+// can reach a mailbox that is no longer the person's own.
+func partlyHidden(email string) string {
+	at := strings.LastIndexByte(email, '@')
+	if at < 0 {
+		return "***"
+	}
+	first := ""
+	if name := []rune(email[:at]); len(name) > 1 {
+		first = string(name[:1])
+	}
+	return first + "***" + email[at:]
 }
 
 // looksLikeEmail is a permissive check (RFC-5321/5322 are not worth

@@ -852,6 +852,7 @@ func NewServer(cfg Config) *Server {
 			if s.AuthStore != nil && cfg.JWTSecret != "" {
 				s.Services.Auth = service.NewAuthService(s.AuthStore, cfg.JWTSecret)
 				s.Services.Auth.SetAdmission(s.admitMember)
+				s.Services.Auth.OnEmailChange(s.tellFormerAddress)
 			}
 		}
 	}

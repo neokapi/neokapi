@@ -2,6 +2,7 @@
   "credits-low": "Your AI credits are running low ({{.WorkspaceName}})",
   "credits-used-up": "Your AI credits are used up ({{.WorkspaceName}})",
   "email-change-verify": "Confirm your new Bowrain email",
+  "email-changed": "Your Bowrain email address has changed",
   "invite": "You've been invited to join {{.WorkspaceName}} on Bowrain",
   "job-failed": "A {{.JobKind}} job did not finish ({{.WorkspaceName}})",
   "job-failures": "{{.Count}} {{.JobKind}} jobs did not finish ({{.WorkspaceName}})",

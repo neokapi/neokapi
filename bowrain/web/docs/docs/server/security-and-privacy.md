@@ -155,9 +155,9 @@ You sign in with this address, and Bowrain sends its emails to it.
 3. **Enter the code** that the new address got, within 15 minutes. On a server with Keycloak,
    open the link in the email instead, within 24 hours.
 
-Your old address works until then. Afterwards you are signed out everywhere else. A server
-without **Change** on that page doesn't have [the setting](/server/configuration#authentication)
-for it.
+Your old address works until then. Afterwards it gets an email about the change, and you are
+signed out everywhere else. A server without **Change** on that page doesn't have
+[the setting](/server/configuration#authentication) for it.
 
 ## Delete your account {#delete-your-account}
 

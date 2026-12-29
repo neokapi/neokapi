@@ -167,6 +167,10 @@ After Cognito has accepted the code, the server reads the address there and stor
 one, when it is verified and no other account has it. Otherwise it stores nothing, and the
 person signs in again, which stores the address.
 
+The former address gets an email when Bowrain stores the new one (`tellFormerAddress`). That
+email also goes out when the address changed at the identity provider, at the first sign-in
+with the new address.
+
 An API token gets a 403 for each of these requests.
 
 A browser that has no session at the callback goes to `/account/session-ended`, which signs

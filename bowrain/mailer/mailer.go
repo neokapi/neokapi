@@ -710,6 +710,30 @@ func (m *Mailer) renderEmailChangeVerify(locale string, data EmailChangeVerifyDa
 	return m.execute(locale, "email-change-verify.html", td)
 }
 
+// EmailChangedData holds the dynamic values for the notice about a changed address.
+type EmailChangedData struct {
+	// NewEmail is the address that the account has now, partly hidden.
+	NewEmail string
+}
+
+// SendEmailChanged tells the former address of an account that it has another one now.
+func (m *Mailer) SendEmailChanged(ctx context.Context, to, locale string, data EmailChangedData) error {
+	body, err := m.RenderEmailChanged(locale, data)
+	if err != nil {
+		return err
+	}
+	subject, err := m.subject(locale, "email-changed", data)
+	if err != nil {
+		return err
+	}
+	return m.Sender.Send(ctx, to, subject, body)
+}
+
+// RenderEmailChanged renders the notice to an HTML string.
+func (m *Mailer) RenderEmailChanged(locale string, data EmailChangedData) (string, error) {
+	return m.execute(locale, "email-changed.html", map[string]string{"NewEmail": html.EscapeString(data.NewEmail)})
+}
+
 // escapeURL writes a web address as the href of a link needs it. An address
 // that is not http or https gives an empty link.
 func escapeURL(address string) string {
