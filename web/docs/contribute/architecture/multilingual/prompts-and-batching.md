@@ -461,12 +461,20 @@ segment, so output tokens grow, and output costs several times as much as
 input. The two effects cancel out, and the cost stays flat. On *every*
 provider, batching increases throughput.
 
+**A stored prompt pays off only when a later request begins the same way.** Some
+providers store the beginning of each long request by themselves, charge more for
+the tokens they store, and charge less when they read them again. The requests
+for the blocks of a document have the instructions and the voice in common. Their
+terms and blocks are different, so nearly nothing is read again. kapi therefore
+turns the storing off for translation requests where a provider has a switch for
+it. A provider that rejects the switch gets the same request without it.
+
 :::note[Not built yet]
-kapi never requests that a provider cache the fixed part of a prompt. Caching
-charges the overhead of each call at a fraction of the input rate. It is the
-largest saving that the measurements show and kapi does not use. It would also
-reduce the cost advantage of batching
-([#5325](https://github.com/neokapi/neokapi/issues/5325)).
+kapi never requests that a provider cache only the fixed part of a prompt.
+Caching charges the overhead of each call at a fraction of the input rate. It
+would also reduce the cost advantage of batching. Providers store a beginning
+only above a minimum length, which the instructions with a short voice do not
+reach ([#5325](https://github.com/neokapi/neokapi/issues/5325)).
 :::
 
 **The output limit constrains a batch in practice, and it raises cost instead

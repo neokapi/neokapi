@@ -100,13 +100,20 @@ func (p *openaiChat) complete(ctx context.Context, body openaiRequest) (*ChatRes
 		if !p.omitReasoningEffort.Load() {
 			req.ReasoningEffort = p.effort
 		}
+		req.PromptCacheOptions = p.promptCacheOptions(ctx)
 		resp, apiErr, err := p.post(ctx, req)
 		if err != nil {
 			return nil, err
 		}
 		if apiErr != nil {
-			if apiErr.Status == http.StatusBadRequest && attempt == 0 && p.adapt([]byte(apiErr.Body), req) {
-				continue
+			if apiErr.Status == http.StatusBadRequest {
+				if p.rejectsPromptCacheOptions(apiErr, req) {
+					attempt-- // the next request has no options, so this happens once
+					continue
+				}
+				if attempt == 0 && p.adapt([]byte(apiErr.Body), req) {
+					continue
+				}
 			}
 			return nil, apiErr
 		}
@@ -150,23 +157,14 @@ func (p *openaiChat) completionTokens() bool {
 	case tokensParamLegacy:
 		return false
 	}
-	return p.config.BaseURL == "https://api.openai.com"
+	return p.config.BaseURL == openaiBaseURL
 }
 
 // adapt reads a 400 response and, when it names a parameter this request sent
 // that the model does not take, switches the provider away from it. It reports
 // whether anything changed, so the caller retries only then.
 func (p *openaiChat) adapt(respBody []byte, sent openaiRequest) bool {
-	var e struct {
-		Error struct {
-			Param string `json:"param"`
-			Code  string `json:"code"`
-		} `json:"error"`
-	}
-	if json.Unmarshal(respBody, &e) != nil {
-		return false
-	}
-	switch e.Error.Param {
+	switch rejectedParam(respBody) {
 	case "max_tokens":
 		if sent.MaxTokens != nil {
 			p.tokensParam.Store(tokensParamCompletion)
