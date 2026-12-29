@@ -788,10 +788,30 @@ locally, and `stale_awaiting_draft_blocks` and `stale_awaiting_review_blocks`
 in the dashboard stats. Each side, local and remote, computes the split from data it already
 stores. Locally, the block waits for a person when the decision no longer
 describes the translation on disk, or when somebody wrote that translation
-(`leftForPerson`). On the server, the test is whether the row's draft mark
-refers to the block's current source, which is the `Owed` half of the grouped
-tally. `Owed` stays a subset of `Stale`. So the derive step can subtract it
+(`leftForPerson`). On the server, a stale block waits for a person when the row's
+draft mark refers to the block's current source, or when somebody wrote the
+translation and nobody has rejected it. The other stale blocks are the `Owed` half
+of the grouped tally. `Owed` stays a subset of `Stale`. So the derive step can subtract it
 from a produced count that already includes the stale blocks.
+
+**The server reads the writer from the edition.** `store.WrittenByHand` is true for
+an origin of the kind `human` or `agent` (`Edition.Origin`). The jobs, the estimate
+and the tallies of both stores use this one rule, in Go (`decisionLedger.needsDraft`)
+and in SQL (`storeutil.PgWrittenByHand`, `storeutil.SQLiteWrittenByHand`). The origin
+comes from three places:
+
+- An edit through the change service records it.
+- A push carries the writes of a checkout. The store records a write of a person or
+  an agent on the edition when the revision of the write is the one that it holds
+  (`writeRecorder.recordOrigins`).
+- A push of a file has the words alone. When they are the words of a translation
+  that the server has as written by hand, its origin and its derivation stay
+  (`pushGovernor.keepWriters`).
+
+When its source changes, an approved edit goes back to `translated` and into the
+review deck. A job never sends it to the model as a finished neighbor
+(`decisionLedger.stands`), because it is a translation of an earlier source. A
+person can ask for a new draft of the block, and that draft replaces the edit.
 
 ## Pricing the plan {#pricing-the-plan}
 

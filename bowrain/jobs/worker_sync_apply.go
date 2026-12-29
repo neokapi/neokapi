@@ -335,6 +335,7 @@ func applyStagedPush(
 	if err != nil {
 		return nil, err
 	}
+	gov.keepWriters(staged)
 	gov.vetTargets(staged)
 	// A block's own source approval goes to the same gate, whether or not the
 	// block names an item.

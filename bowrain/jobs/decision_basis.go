@@ -158,7 +158,9 @@ func (l decisionLedger) record(sb *venue.StoredBlock, key model.EditionKey) (led
 // owed a draft when it carries no target for the locale, when its target's
 // recorded basis names another source revision than the block holds, or when
 // a reviewer turned the translation down. A unit already drafted against the
-// current source waits on a person, whatever the row's verdict says.
+// current source waits on a person, whatever the row's verdict says. So does a
+// translation that a person or an agent wrote (store.WrittenByHand): when only
+// its source has changed, no draft replaces their words.
 //
 // The verdict is read beside the basis because a rejection of a translation of
 // the current source moves neither revision (#2564).
@@ -189,7 +191,7 @@ func (l decisionLedger) needsDraft(sb *venue.StoredBlock, locale model.LocaleID)
 			// translation recorded on it. A target with none is one nothing
 			// says the source of, and re-drafting it on a silence would
 			// discard somebody's work on a guess.
-			if b, ok := derivedBasis(t, auth); ok && store.BasisStale(b, current) {
+			if b, ok := derivedBasis(t, auth); ok && store.BasisStale(b, current) && !store.WrittenByHand(t) {
 				return true
 			}
 			continue
@@ -215,7 +217,30 @@ func (l decisionLedger) needsDraft(sb *venue.StoredBlock, locale model.LocaleID)
 			// reading it as stale would re-draft a translation on a silence.
 			continue
 		}
+		if store.WrittenByHand(t) {
+			continue
+		}
 		return true
+	}
+	return false
+}
+
+// outdated reports whether a person's or an agent's translation of the block in
+// the locale waits for a review because its source has changed: needsDraft leaves
+// it to the reviewer.
+func (l decisionLedger) outdated(sb *venue.StoredBlock, locale model.LocaleID) bool {
+	auth := sb.Block.Authoritative(model.AuthorityPolicy{})
+	for key, t := range sb.Block.EachEdition {
+		if key.Locale != locale || key == auth || !store.WrittenByHand(t) {
+			continue
+		}
+		basis, _ := derivedBasis(t, auth)
+		if d, ok := l.record(sb, key); ok {
+			basis = d.Basis
+		}
+		if store.BasisStale(basis, sb.SourceRevision) {
+			return true
+		}
 	}
 	return false
 }

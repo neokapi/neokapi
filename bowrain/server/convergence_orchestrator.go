@@ -903,11 +903,12 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 // a target and none fails the checks.
 //
 // A target counts only while it translates the block's current source and
-// nobody has turned it down. A stale unit the platform has not drafted against the current
-// source is withheld, as AddStale does locally (host/coverage.go), so a source
-// change gives the run work. A stale unit already drafted counts as produced:
-// its re-review is a person's work, and it keeps the ship state pending
-// without keeping the run producing.
+// nobody has turned it down. A stale unit that is owed a draft
+// (DecisionBasisTally.Owed) is withheld, as AddStale does locally
+// (host/coverage.go), so a source change gives the run work. A stale unit
+// already drafted, or written by hand, counts as produced: its re-review is a
+// person's work, and it keeps the ship state pending without keeping the run
+// producing.
 //
 // A rejection is withheld from the same mark and counted apart
 // (DecisionBasisTally.RejectedOwed). It clears the draft mark, which buys the

@@ -806,11 +806,11 @@ type LocaleTranslationStats struct {
 	// basis leave it 0 (omitted from JSON).
 	StaleBlocks int `json:"stale_blocks,omitempty"`
 	// StaleAwaitingDraftBlocks and StaleAwaitingReviewBlocks split StaleBlocks
-	// by what the pair is waiting on, and sum to it. A stale pair the loop has
-	// not yet drafted against the source the block holds now is owed a
-	// convergence pass; one it has drafted is owed a person's attention. The
-	// verdict is the same either way, and the work is not, so a surface showing
-	// only the total sent a reader to re-run a loop that had nothing left to do.
+	// by what the pair is waiting on, and sum to it. A convergence pass drafts
+	// a stale pair once against the source the block holds now. A pair it has
+	// drafted waits on a person, and so does a translation written by hand
+	// (WrittenByHand) that nobody has rejected. A surface that shows only the
+	// total sends a reader to a loop that has nothing left to do.
 	// Additive: producers that do not grade the basis leave both 0.
 	StaleAwaitingDraftBlocks  int `json:"stale_awaiting_draft_blocks,omitempty"`
 	StaleAwaitingReviewBlocks int `json:"stale_awaiting_review_blocks,omitempty"`
@@ -1192,8 +1192,9 @@ type DecisionBasisTally struct {
 	// Owed counts the stale decisions whose unit still owes a draft: the unit
 	// carries a target for the variant, and the platform has recorded no
 	// draft against the source the block holds now (DraftBasis). It is the
-	// part of Stale a convergence pass can settle; the remainder has been
-	// re-drafted and waits on a reviewer.
+	// part of Stale a convergence pass can settle. The remainder waits on a
+	// reviewer: it has been re-drafted, or a person or an agent wrote it
+	// (WrittenByHand) and nobody has rejected it.
 	Owed int
 	// RejectedOwed counts the units a REJECTION owes a draft: the row's verdict
 	// is a rejection, the unit carries a target for the variant, and no draft
@@ -1236,20 +1237,22 @@ func AddRejected(tallies []DecisionBasisTally, item, variant string, forPerson b
 	return tallies
 }
 
-// AddDerivedStale adds n translations of (item, variant) that no decision
+// AddDerivedStale adds the translations of (item, variant) that no decision
 // records and whose recorded derivation names a source the block no longer
-// holds. Each is stale, and owed a draft: the write that left it was the
-// platform's latest word on the unit, made from the old source. It returns
-// tallies with the scope's counts raised, adding the scope when it is new.
-func AddDerivedStale(tallies []DecisionBasisTally, item, variant string, n int) []DecisionBasisTally {
+// holds. All of them are stale. owed is the part to draft again: the write that
+// left each was the platform's latest word on the unit, made from the old
+// source. The others were written by hand (WrittenByHand) and wait on a
+// reviewer. It returns tallies with the scope's counts raised, adding the scope
+// when it is new.
+func AddDerivedStale(tallies []DecisionBasisTally, item, variant string, stale, owed int) []DecisionBasisTally {
 	for i := range tallies {
 		if tallies[i].ItemName == item && tallies[i].Variant == variant {
-			tallies[i].Stale += n
-			tallies[i].Owed += n
+			tallies[i].Stale += stale
+			tallies[i].Owed += owed
 			return tallies
 		}
 	}
-	return append(tallies, DecisionBasisTally{ItemName: item, Variant: variant, Stale: n, Owed: n})
+	return append(tallies, DecisionBasisTally{ItemName: item, Variant: variant, Stale: stale, Owed: owed})
 }
 
 // DraftBasis is the platform's own record of the latest draft it produced for

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,7 +22,8 @@ import (
 //     A write that names no source clears it;
 //   - the draft mark, for a tool's translation from a recorded source;
 //   - the author of a translation written by hand, in edition_writers and on
-//     this push's block history row.
+//     this push's block history row. The edition records whether a person or an
+//     agent wrote it (platstore.WrittenByHand).
 //
 // A write about another translation than the one held changes nothing.
 
@@ -159,6 +161,20 @@ type basisMark struct {
 	derived          *model.Derivation
 }
 
+// originMark is the kind of writer a write by hand gives the translation the
+// venue holds.
+type originMark struct {
+	blockID, variant, kind string
+}
+
+// writerKind is the origin kind of a translation that writer wrote by hand.
+func writerKind(writer string) string {
+	if writer == venue.WriterAgent {
+		return model.OriginAgent
+	}
+	return model.OriginHuman
+}
+
 // draftMark is the source a tool's write says it drafted a unit's translation
 // from.
 type draftMark struct {
@@ -237,6 +253,7 @@ func (r *writeRecorder) item(ctx context.Context, item string, writes []venue.Ed
 	}
 
 	var bases []basisMark
+	var origins []originMark
 	var drafts []draftMark
 	recorded := 0
 	for _, w := range writes {
@@ -268,6 +285,9 @@ func (r *writeRecorder) item(ctx context.Context, item string, writes []venue.Ed
 					return recorded, fmt.Errorf("record the basis of %s/%s in its history: %w", w.Unit, w.Variant, err)
 				}
 			}
+		}
+		if held != nil && w.ByHand() && !platstore.WrittenByHand(*held) {
+			origins = append(origins, originMark{blockID: blockID, variant: w.Variant, kind: writerKind(w.Writer)})
 		}
 		if m, had := marks[unitVariant{w.Unit, w.Variant}]; w.Produced() && had && m.basis != w.Basis && !m.rejects(w) {
 			drafts = append(drafts, draftMark{unit: w.Unit, variant: w.Variant, basis: w.Basis})
@@ -308,6 +328,9 @@ func (r *writeRecorder) item(ctx context.Context, item string, writes []venue.Ed
 	// A statement may name a row once, so the last write of a translation
 	// answers for it.
 	if err := r.recordBases(ctx, lastOf(bases, func(b basisMark) unitVariant { return unitVariant{b.blockID, b.variant} })); err != nil {
+		return recorded, err
+	}
+	if err := r.recordOrigins(ctx, lastOf(origins, func(o originMark) unitVariant { return unitVariant{o.blockID, o.variant} })); err != nil {
 		return recorded, err
 	}
 	return recorded, r.markDrafts(ctx, item, lastOf(drafts, func(d draftMark) unitVariant { return unitVariant{d.unit, d.variant} }))
@@ -384,6 +407,30 @@ func (r *writeRecorder) recordBases(ctx context.Context, bases []basisMark) erro
 			 WHERE t.project_id=$1 AND t.stream=$2 AND t.block_id=v.block_id AND t.locale=v.locale`,
 			args...); err != nil {
 			return fmt.Errorf("record the bases of a push's translations: %w", err)
+		}
+	}
+	return nil
+}
+
+// recordOrigins records on each edition the kind of writer that wrote it by
+// hand, basisChunk to a statement. What a tool recorded there described other
+// words, so it goes.
+func (r *writeRecorder) recordOrigins(ctx context.Context, origins []originMark) error {
+	for chunk := range slices.Chunk(origins, basisChunk) {
+		args := []any{r.projectID, r.stream}
+		values := make([]string, len(chunk))
+		for i, o := range chunk {
+			n := len(args)
+			values[i] = fmt.Sprintf("($%d::text,$%d::text,$%d::text)", n+1, n+2, n+3)
+			args = append(args, o.blockID, o.variant, o.kind)
+		}
+		if _, err := r.tx.ExecContext(ctx,
+			`UPDATE translations t SET
+				target_json = jsonb_set(t.target_json, '{origin}', jsonb_build_object('kind', v.kind)), updated_at = NOW()
+			 FROM (VALUES `+strings.Join(values, ",")+`) AS v(block_id, locale, kind)
+			 WHERE t.project_id=$1 AND t.stream=$2 AND t.block_id=v.block_id AND t.locale=v.locale`,
+			args...); err != nil {
+			return fmt.Errorf("record who wrote a push's translations: %w", err)
 		}
 	}
 	return nil
