@@ -16,12 +16,25 @@ type table struct {
 }
 
 const (
-	ofWorkspace = `workspace_id = ANY({names})`
-	bySlug      = `workspace_slug = ANY({names})`
-	ofProject   = `project_id = ANY({projects})`
-	ofJob       = ofWorkspace + ` OR ` + bySlug + ` OR ` + ofProject
+	// byID finds the rows in a table that has the id of the workspace.
+	byID = `workspace_id = {id}`
+	// byKey finds them in a table that has its key (package storekey). The rows of
+	// some of these have the id instead.
+	byKey = `workspace_id = ANY({keys})`
+	// byQuotaKey is byKey for the tables of the AI limit, whose column with the
+	// key has the name of an address.
+	byQuotaKey = `workspace_slug = ANY({keys})`
+	// byAddress finds the jobs that have an address of the workspace and no id. Any
+	// other job with the address can be of another workspace that had it.
+	byAddress = `(workspace_id = '' AND ` + hadAddress + `workspace_slug))`
+	// hadAddress is true for a row that was written while the workspace had the
+	// address that follows.
+	hadAddress = `EXISTS (SELECT 1 FROM jsonb_to_recordset({addresses}::jsonb) AS had(slug text, since timestamptz, until timestamptz)` +
+		` WHERE created_at BETWEEN had.since AND had.until AND had.slug = `
+	ofProject = `project_id = ANY({projects})`
+	ofJob     = byID + ` OR ` + byAddress + ` OR ` + ofProject
 	// The graph has them in the properties of a row, where an index finds them.
-	inGraph = `properties @> ANY(ARRAY(SELECT jsonb_build_object('workspace', n) FROM unnest({names}::text[]) n))` +
+	inGraph = `properties @> jsonb_build_object('workspace', {id}::text)` +
 		` OR properties @> ANY(ARRAY(SELECT jsonb_build_object('project_id', p) FROM unnest({projects}::text[]) p))`
 )
 
@@ -32,43 +45,43 @@ var tables = []table{
 	{"push_applies", `job_id IN (SELECT id FROM translation_jobs WHERE ` + ofJob + `)`},
 	{"translation_jobs", ofJob},
 	{"extraction_jobs", ofJob},
-	{"context_scan_jobs", ofWorkspace + ` OR ` + bySlug},
+	{"context_scan_jobs", byID + ` OR ` + byAddress},
 	{"pending_pushes", ofProject},
-	{"pending_recipe_changes", ofWorkspace + ` OR ` + ofProject},
+	{"pending_recipe_changes", byID + ` OR ` + ofProject},
 	{"automation_logs", `run_id IN (SELECT id FROM automation_runs WHERE ` + ofProject + `)`},
 	{"automation_history", ofProject},
 
 	// What connects it to other services. The secrets of a connection and the
 	// keys of an AI provider are in these rows.
-	{"connector_configs", ofWorkspace},
-	{"connector_deliveries", ofWorkspace},
-	{"forge_installations", ofWorkspace},
-	{"provider_configs", ofWorkspace + ` OR ` + bySlug},
+	{"connector_configs", byID},
+	{"connector_deliveries", byID},
+	{"forge_installations", byID},
+	{"provider_configs", byID},
 
 	// Terms, content memory and voice.
-	{"tb_concepts", ofWorkspace},
-	{"tb_imports", ofWorkspace},
-	{"tb_revision", ofWorkspace},
-	{"tm_entries", ofWorkspace},
-	{"tm_import_sessions", ofWorkspace},
-	{"memory_entry_decisions", ofWorkspace},
-	{"voice_corrections", ofWorkspace},
-	{"voice_profile_renames", ofWorkspace},
-	{"voice_profile_tags", ofWorkspace},
-	{"voice_profile_versions", ofWorkspace},
-	{"voice_profiles", ofWorkspace},
-	{"voice_profiles_legacy", ofWorkspace},
-	{"voice_rule_decisions", ofWorkspace},
+	{"tb_concepts", byKey},
+	{"tb_imports", byKey},
+	{"tb_revision", byKey},
+	{"tm_entries", byKey},
+	{"tm_import_sessions", byKey},
+	{"memory_entry_decisions", byKey},
+	{"voice_corrections", byID},
+	{"voice_profile_renames", byID},
+	{"voice_profile_tags", byID},
+	{"voice_profile_versions", byID},
+	{"voice_profiles", byID},
+	{"voice_profiles_legacy", byID},
+	{"voice_rule_decisions", byID},
 	{"voice_scores", ofProject},
-	{"kg_changeset_ops", ofWorkspace},
-	{"kg_changeset_reviews", ofWorkspace},
-	{"kg_changesets", ofWorkspace},
-	{"kg_comments", ofWorkspace},
-	{"kg_concept_revisions", ofWorkspace},
-	{"kg_markets", ofWorkspace},
-	{"kg_observations", ofWorkspace},
-	{"kg_pilots", ofWorkspace},
-	{"channel_alias_proposals", ofWorkspace + ` OR ` + ofProject},
+	{"kg_changeset_ops", byID},
+	{"kg_changeset_reviews", byID},
+	{"kg_changesets", byID},
+	{"kg_comments", byID},
+	{"kg_concept_revisions", byID},
+	{"kg_markets", byID},
+	{"kg_observations", byID},
+	{"kg_pilots", byID},
+	{"channel_alias_proposals", byID + ` OR ` + ofProject},
 	{"graph_edges", inGraph},
 	{"graph_nodes", inGraph},
 
@@ -81,42 +94,42 @@ var tables = []table{
 	{"dnt_entries", ofProject},
 	{"extraction_scanned_blocks", ofProject},
 	{"model_sweep_results", ofProject},
-	{"proposed_source_changes", ofWorkspace + ` OR ` + ofProject},
+	{"proposed_source_changes", byID + ` OR ` + ofProject},
 	{"pushed_blocks", ofProject},
 	{"unclaimed_projects", ofProject},
 	{"unit_decisions", ofProject},
 
 	// What people did and were told.
-	{"activity_rollup_events", `activity_id IN (SELECT id FROM activities WHERE ` + ofWorkspace + ` OR ` + ofProject + `)`},
-	{"activities", ofWorkspace + ` OR ` + ofProject},
-	{"activity_state", ofWorkspace},
-	{"tasks", ofWorkspace + ` OR ` + ofProject},
-	{"workspace_notes", ofWorkspace},
-	{"notifications", ofProject + ` OR (project_id = '' AND created_at <= {closed} AND split_part(link_url, '/', 2) = ANY({addresses}))`},
-	{"notification_preferences", ofWorkspace},
-	{"digest_settings", ofWorkspace},
-	{"digest_state", ofWorkspace},
-	{"agent_config", ofWorkspace},
-	{"agent_conversations", ofWorkspace},
-	{"project_members", ofWorkspace + ` OR ` + ofProject},
+	{"activity_rollup_events", `activity_id IN (SELECT id FROM activities WHERE ` + byKey + ` OR ` + ofProject + `)`},
+	{"activities", byKey + ` OR ` + ofProject},
+	{"activity_state", byID},
+	{"tasks", byID + ` OR ` + ofProject},
+	{"workspace_notes", byID},
+	{"notifications", ofProject + ` OR (project_id = '' AND ` + hadAddress + `split_part(link_url, '/', 2)))`},
+	{"notification_preferences", byKey},
+	{"digest_settings", byKey},
+	{"digest_state", byKey},
+	{"agent_config", byID},
+	{"agent_conversations", byID},
+	{"project_members", byID + ` OR ` + ofProject},
 
 	// Usage and billing. The invoices are at Stripe.
-	{"agent_usage", ofWorkspace},
-	{"ai_quota_reservations", bySlug},
-	{"ai_quotas", ofWorkspace + ` OR ` + bySlug},
-	{"ai_usage", ofWorkspace + ` OR ` + bySlug},
-	{"runner_usage", ofWorkspace},
-	{"feature_overrides", ofWorkspace},
-	{"billing_events", ofWorkspace},
-	{"billing_notices", ofWorkspace},
-	{"credit_reservations", ofWorkspace},
-	{"credit_ledger", ofWorkspace},
-	{"credit_allocations", ofWorkspace},
-	{"subscriptions", ofWorkspace},
+	{"agent_usage", byID},
+	{"ai_quota_reservations", byQuotaKey},
+	{"ai_quotas", byID + ` OR ` + byQuotaKey},
+	{"ai_usage", byID + ` OR ` + byQuotaKey},
+	{"runner_usage", byID},
+	{"feature_overrides", byID},
+	{"billing_events", byID},
+	{"billing_notices", byID},
+	{"credit_reservations", byID},
+	{"credit_ledger", byID},
+	{"credit_allocations", byID},
+	{"subscriptions", byID},
 
 	// The audit log is last, because every step above can still be written to it.
-	{"audit_outbox", ofWorkspace + ` OR ` + ofProject},
-	{auditLog, ofWorkspace + ` OR ` + ofProject + ` OR chain_key = ANY({names}) OR chain_key = ANY({projects})`},
+	{"audit_outbox", byID + ` OR ` + ofProject},
+	{auditLog, byID + ` OR ` + ofProject + ` OR chain_key = {id} OR chain_key = ANY({projects})`},
 }
 
 // auditLog has a trigger that rejects every deletion without a setting of its own

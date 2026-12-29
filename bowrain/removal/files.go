@@ -25,12 +25,12 @@ const filesOfWorkspace = `SELECT DISTINCT key FROM (
 	SELECT v.blob_key FROM asset_variants v JOIN assets a ON a.id = v.asset_id WHERE a.project_id = ANY({projects})
 	UNION ALL
 	SELECT jsonb_array_elements_text(request->'upload_keys') FROM context_scan_jobs
-	 WHERE workspace_id = ANY({names}) AND jsonb_typeof(request->'upload_keys') = 'array'
+	 WHERE (` + byID + ` OR ` + byAddress + `) AND jsonb_typeof(request->'upload_keys') = 'array'
 	UNION ALL
 	SELECT model FROM translation_jobs WHERE ` + pushOfWorkspace + `) f
 	WHERE key <> ''`
 
-const pushOfWorkspace = `item_name = '` + jobs.SyncPushItemName + `' AND (workspace_id = ANY({names}) OR project_id = ANY({projects}))`
+const pushOfWorkspace = `item_name = '` + jobs.SyncPushItemName + `' AND (` + byID + ` OR ` + ofProject + `)`
 
 // filesInUse lists which of the keys in $1 are in the rows of a workspace that
 // exists, or of a project that nobody has claimed. A file is stored once for all
@@ -44,7 +44,7 @@ const filesInUse = `SELECT a.blob_key FROM assets a JOIN projects p ON p.id = a.
 	SELECT k.key FROM context_scan_jobs j
 	 CROSS JOIN LATERAL jsonb_array_elements_text(
 	   CASE WHEN jsonb_typeof(j.request->'upload_keys') = 'array' THEN j.request->'upload_keys' ELSE '[]' END) AS k(key)
-	 WHERE k.key = ANY($1) AND EXISTS (SELECT 1 FROM workspaces w WHERE j.workspace_id IN (w.id, w.slug))`
+	 WHERE k.key = ANY($1) AND EXISTS (SELECT 1 FROM workspaces w WHERE w.id = j.workspace_id OR (j.workspace_id = '' AND w.slug = j.workspace_slug))`
 
 // deleteFiles deletes the files of the workspace, except those that another
 // workspace has too. It runs before the rows with their keys are deleted.
@@ -53,7 +53,10 @@ const filesInUse = `SELECT a.blob_key FROM assets a JOIN projects p ON p.id = a.
 // it again before it stores the row for it (verifyStoredBlob), and the sender
 // uploads it again when it is gone.
 func (r *Remover) deleteFiles(ctx context.Context, d *auth.WorkspaceDeletion) error {
-	query, args := bind(filesOfWorkspace, d)
+	query, args, err := bind(filesOfWorkspace, d)
+	if err != nil {
+		return err
+	}
 	next := fmt.Sprintf("%s AND key > $%d ORDER BY key LIMIT %d", query, len(args)+1, filePage)
 	last := ""
 	for {
@@ -90,7 +93,10 @@ func (r *Remover) deleteFiles(ctx context.Context, d *auth.WorkspaceDeletion) er
 
 // deletePushes deletes the parts of the pushes that are not finished.
 func (r *Remover) deletePushes(ctx context.Context, d *auth.WorkspaceDeletion) error {
-	query, args := bind(`SELECT project_id, model FROM translation_jobs WHERE model <> '' AND `+pushOfWorkspace, d)
+	query, args, err := bind(`SELECT project_id, model FROM translation_jobs WHERE model <> '' AND `+pushOfWorkspace, d)
+	if err != nil {
+		return err
+	}
 	rows, err := r.DB.QueryContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("list the pushes of a deleted workspace: %w", err)

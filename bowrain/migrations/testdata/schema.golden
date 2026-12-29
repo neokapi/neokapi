@@ -1789,7 +1789,7 @@ voice_scores.profile_version integer NOT NULL DEFAULT 0
 voice_scores.project_id text NOT NULL
 voice_scores.score integer NOT NULL
 voice_scores.stream text NOT NULL DEFAULT 'main'::text
-workspace_deletions.addresses ARRAY NOT NULL DEFAULT '{}'::text[]
+workspace_deletions.addresses jsonb NOT NULL DEFAULT '[]'::jsonb
 workspace_deletions.attempts integer NOT NULL DEFAULT 0
 workspace_deletions.customer_ids ARRAY NOT NULL DEFAULT '{}'::text[]
 workspace_deletions.emptied_at timestamp with time zone NULL

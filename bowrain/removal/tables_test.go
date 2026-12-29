@@ -120,8 +120,18 @@ func TestEveryTableIsAccountedFor(t *testing.T) {
 	}
 }
 
+// keyed are the tables that have the key of a workspace in the column for its id or
+// its address, because their stores ask package storekey. Every other table has the
+// id, and a job has the address that the workspace had then beside it.
+var keyed = map[string]bool{
+	"activities": true, "activity_rollup_events": true, "ai_quota_reservations": true, "ai_quotas": true, "ai_usage": true,
+	"digest_settings": true, "digest_state": true, "memory_entry_decisions": true,
+	"notification_preferences": true, "tb_concepts": true, "tb_imports": true, "tb_revision": true,
+	"tm_entries": true, "tm_import_sessions": true,
+}
+
 // A table is emptied by the workspace of its rows when it has that column, and by
-// their project when it has only that.
+// their project when it has only that. An address finds only a row without an id.
 func TestATableIsEmptiedByItsOwnColumns(t *testing.T) {
 	s := readSchema(t)
 	listed := map[string]bool{}
@@ -133,27 +143,49 @@ func TestATableIsEmptiedByItsOwnColumns(t *testing.T) {
 		}
 		columns := s.columns[tab.name]
 		require.NotEmpty(t, columns, "%s is not in the schema", tab.name)
-		byWorkspace := false
-		for _, column := range []string{"workspace_id", "workspace_slug"} {
-			if slices.Contains(columns, column) {
-				byWorkspace = true
-				assert.Contains(t, tab.where, column+` = ANY(`, tab.name)
-			}
+		hasID, hasAddress := slices.Contains(columns, "workspace_id"), slices.Contains(columns, "workspace_slug")
+		switch {
+		case hasAddress && keyed[tab.name]:
+			assert.Contains(t, tab.where, byQuotaKey, tab.name)
+		case keyed[tab.name]:
+			assert.Contains(t, tab.where, byKey, tab.name)
+		case hasID:
+			assert.Contains(t, tab.where, byID, tab.name)
+		case slices.Contains(columns, "project_id"):
+			assert.Contains(t, tab.where, ofProject, tab.name)
 		}
-		if !byWorkspace && slices.Contains(columns, "project_id") {
-			assert.Contains(t, tab.where, `project_id = ANY(`, tab.name)
+		if !keyed[tab.name] {
+			assert.NotContains(t, tab.where, "{keys}", tab.name)
+			assert.NotContains(t, strings.ReplaceAll(tab.where, byAddress, ""), "workspace_slug", tab.name)
 		}
+	}
+	for name := range keyed {
+		assert.True(t, listed[name], name)
 	}
 }
 
 func TestBind(t *testing.T) {
 	d := &auth.WorkspaceDeletion{WorkspaceID: "W1", StoreKey: "fernwell", ProjectIDs: []string{"p1"}}
 
-	where, args := bind(ofProject+` OR `+ofWorkspace+` OR chain_key = ANY({projects})`, d)
+	where, args, err := bind(ofProject+` OR `+byKey+` OR chain_key = ANY({projects})`, d)
 
+	require.NoError(t, err)
 	assert.Equal(t, `project_id = ANY($1) OR workspace_id = ANY($2) OR chain_key = ANY($1)`, where)
-	assert.Equal(t, []any{[]string{"p1"}, []string{"W1", "fernwell"}}, args)
-	assert.Panics(t, func() { bind(`a = {other}`, d) })
+	assert.Equal(t, []any{[]string{"p1"}, []string{"fernwell", "W1"}}, args)
+	assert.Panics(t, func() { _, _, _ = bind(`a = {other}`, d) })
+}
+
+// An empty value is in the rows that belong to no workspace or to no project.
+func TestBindRejectsAnEmptyValue(t *testing.T) {
+	for name, d := range map[string]auth.WorkspaceDeletion{
+		"id":      {StoreKey: "fernwell"},
+		"key":     {WorkspaceID: "W1"},
+		"project": {WorkspaceID: "W1", StoreKey: "fernwell", ProjectIDs: []string{"p1", ""}},
+		"address": {WorkspaceID: "W1", StoreKey: "fernwell", Addresses: []auth.AddressStay{{}}},
+	} {
+		_, _, err := bind(byID, &d)
+		assert.Error(t, err, name)
+	}
 }
 
 func TestWaitAfter(t *testing.T) {

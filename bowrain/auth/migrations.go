@@ -427,10 +427,10 @@ var Migrations = []storage.Migration{
 				requested_by    TEXT NOT NULL DEFAULT '',
 				requested_at    TIMESTAMPTZ NOT NULL,
 				-- What the rows of the workspace are stored under (package
-				-- storekey), the addresses its links start with, its projects,
-				-- and its customers in Stripe.
+				-- storekey), the addresses it had with their times, its
+				-- projects, and its customers in Stripe.
 				store_key       TEXT NOT NULL,
-				addresses       TEXT[] NOT NULL DEFAULT '{}',
+				addresses       JSONB NOT NULL DEFAULT '[]',
 				project_ids     TEXT[] NOT NULL DEFAULT '{}',
 				customer_ids    TEXT[] NOT NULL DEFAULT '{}',
 				emptied_at      TIMESTAMPTZ,

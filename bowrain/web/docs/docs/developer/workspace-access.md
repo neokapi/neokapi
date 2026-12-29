@@ -107,8 +107,9 @@ workspace in its body, and `GET /api/v1/:ws/deletion` returns what goes. The
 handler holds the lock for billing and calls `DeleteWorkspace` in
 `auth/workspace_deletion.go`. That deletes the row of the workspace, and with it the
 members, invitations, roles and tokens, and writes a row to `workspace_deletions` in
-the same transaction. The row has what the rest is found with: the store key, the
-former slugs, the projects and the customer in Stripe.
+the same transaction. The row has what the rest is found with: the store key, each
+slug with the time in which the workspace had it, the projects and the customer in
+Stripe.
 
 `removal.Remover` in the worker takes one deletion at a time:
 
@@ -125,6 +126,13 @@ minute up to an hour. After the first attempt that leaves nothing, the worker lo
 again every hour for a day, because a job or an event that was on its way can still
 write a row. Then `finished_at` is set, and the lists in the row are emptied. A webhook
 of Stripe for a workspace in `workspace_deletions` changes nothing.
+
+A row is found by the ID of the workspace, in a table with store keys by its key, or by its
+project. A slug can be of another workspace before and after, so it counts only for a row
+without an ID, and only for the time in which the workspace had it. An attempt stops without
+deleting anything when the row in `workspace_deletions` has no ID or no key, or when an
+existing workspace has one of them. A worker whose deletion was finished by another one
+deletes nothing either (`LockWorkspaceDeletion`).
 
 A new table needs an entry in `removal/tables.go`: in `tables` with the condition for the
 rows of a workspace, or in `kept` with the reason why they stay. A table whose rows a

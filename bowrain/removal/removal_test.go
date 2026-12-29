@@ -16,14 +16,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/storage/localblob"
 	"github.com/neokapi/neokapi/bowrain/storage/staging"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 )
@@ -47,13 +51,15 @@ func (p *payments) EndCustomer(_ context.Context, id string) error {
 	return nil
 }
 
-// world is a server with two workspaces: "gone" is deleted, and "stays" is not.
+// world is a server. newWorld gives it two workspaces: "gone" is deleted, and
+// "stays" is not.
 type world struct {
 	db       *storage.PgDB
 	auth     *auth.PostgresAuthStore
 	files    corestorage.BlobStore
 	payments *payments
 	remover  *Remover
+	audits   *event.AuditLogger
 }
 
 const (
@@ -63,6 +69,15 @@ const (
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
+	w := newServer(t)
+	w.open(t, goneID, goneKey, goneProject)
+	w.open(t, staysID, staysKey, staysProject)
+	return w
+}
+
+// newServer is a server without a workspace.
+func newServer(t *testing.T) *world {
+	t.Helper()
 	db := pgtest.NewTestDB(t)
 	store, err := auth.NewAuthStoreFromDB(db)
 	require.NoError(t, err)
@@ -71,12 +86,35 @@ func newWorld(t *testing.T) *world {
 	require.NoError(t, err)
 	w := &world{db: db, auth: store, files: files, payments: &payments{}}
 	w.remover = &Remover{DB: db, Deletions: store, Files: files, Payments: w.payments}
-	for _, one := range [][3]string{{goneID, goneKey, goneProject}, {staysID, staysKey, staysProject}} {
-		require.NoError(t, store.CreateWorkspace(t.Context(), &platauth.Workspace{ID: one[0], Name: one[1], Slug: one[1]}))
-		w.exec(t, `INSERT INTO projects (id, name, workspace_id) VALUES ($1, 'Docs', $2)`, one[2], one[0])
-		require.NoError(t, store.CreateUser(t.Context(), &platauth.User{ID: "ada-" + one[0], Email: one[0] + "@fernwell.test"}))
-	}
+	bus := event.NewChannelEventBus()
+	w.audits = event.NewAuditLogger(db.DB, bus)
+	t.Cleanup(func() {
+		w.audits.Close()
+		bus.Close()
+	})
 	return w
+}
+
+// open creates a workspace with a project and an owner.
+func (w *world) open(t *testing.T, id, address, project string) tenant {
+	t.Helper()
+	require.NoError(t, w.auth.CreateWorkspace(t.Context(), &platauth.Workspace{ID: id, Name: address, Slug: address}))
+	w.exec(t, `INSERT INTO projects (id, name, workspace_id) VALUES ($1, 'Docs', $2)`, project, id)
+	require.NoError(t, w.auth.CreateUser(t.Context(), &platauth.User{ID: "ada-" + id, Email: id + "@fernwell.test"}))
+	require.NoError(t, w.auth.AddMember(t.Context(), id, "ada-"+id, platauth.RoleOwner))
+	return w.tenant(t, id)
+}
+
+// tenant reads how the rows of a workspace are written now.
+func (w *world) tenant(t *testing.T, id string) tenant {
+	t.Helper()
+	key, err := storekey.Of(t.Context(), storekey.In(w.db), id)
+	require.NoError(t, err)
+	return tenant{
+		id: id, key: key.String(),
+		address: w.text(t, `SELECT slug FROM workspaces WHERE id = $1`, id),
+		project: w.text(t, `SELECT id FROM projects WHERE workspace_id = $1`, id),
+	}
 }
 
 func (w *world) exec(t *testing.T, query string, args ...any) {
@@ -166,84 +204,148 @@ func (w *world) row(t *testing.T, table string, values map[string]any) {
 
 var rowNumber int
 
-var byColumn = regexp.MustCompile(`(\w+) = ANY\(\{(\w+)\}\)`)
+// tenant is a workspace with what its rows are written with.
+type tenant struct{ id, key, address, project string }
 
-// fill writes rows of a workspace to every table of the list: one for each way
-// that a row can belong to it.
-func (w *world) fill(t *testing.T, id, key, project string) {
+var condition = regexp.MustCompile(`(\w+) = (?:ANY\()?\{(id|keys|projects)\}`)
+
+// fill writes rows of a workspace to every table of the list. The first of a table
+// is what the server writes: the id, the key or the address of the workspace, each
+// in its column. The others belong to it by one column alone.
+func (w *world) fill(t *testing.T, of tenant) {
 	t.Helper()
-	jobID, activityID, runID := "job-"+id, "activity-"+id, "run-"+id
-	w.row(t, "automation_runs", map[string]any{"id": runID, "project_id": project})
+	columns := readSchema(t).columns
+	jobID, activityID, runID := "job-"+of.id, "activity-"+of.id, "run-"+of.id
+	w.row(t, "automation_runs", map[string]any{"id": runID, "project_id": of.project})
+	w.audit(t, of)
 	for _, tab := range slices.Backward(tables) {
-		switch tab.name {
-		case "push_applies":
-			w.row(t, tab.name, map[string]any{"job_id": jobID})
-			continue
-		case "activity_rollup_events":
-			w.row(t, tab.name, map[string]any{"activity_id": activityID})
-			continue
-		case "automation_logs":
-			w.row(t, tab.name, map[string]any{"run_id": runID})
-			continue
-		case "graph_nodes":
-			w.row(t, tab.name, map[string]any{"id": "collection:" + id, "properties": `{"workspace": "` + id + `"}`})
-			w.row(t, tab.name, map[string]any{"id": "block-" + id, "properties": `{"project_id": "` + project + `"}`})
-			continue
-		case "graph_edges":
-			w.row(t, tab.name, map[string]any{"source": "collection:" + id, "target": "block-" + id, "properties": `{"workspace": "` + id + `"}`})
-			continue
-		case "translation_jobs":
-			w.row(t, tab.name, map[string]any{"id": jobID, "workspace_id": id})
-		case "activities":
-			w.row(t, tab.name, map[string]any{"id": activityID, "workspace_id": id})
-		case "notifications":
-			w.row(t, tab.name, map[string]any{"link_url": "/" + key + "/settings/billing", "project_id": ""})
-		}
-		for _, m := range byColumn.FindAllStringSubmatch(tab.where, -1) {
-			for _, value := range map[string][]string{"names": {id, key}, "projects": {project}}[m[2]] {
-				// A quota is one row for each workspace, found by its key.
-				if tab.name == "ai_quotas" && (m[1] == "workspace_id") != (value == id) {
-					continue
-				}
-				values := map[string]any{m[1]: value}
-				switch tab.name {
-				case "project_members":
-					values["user_id"] = "ada-" + id
-				case "subscriptions":
-					values["stripe_customer_id"] = "cus-" + value
+		written := map[string]bool{}
+		add := func(values map[string]any) {
+			t.Helper()
+			if name := fmt.Sprint(values); !written[name] {
+				written[name] = true
+				if tab.name == "audit_outbox" {
+					// The relay leaves it there.
+					values["parked_at"] = time.Now()
 				}
 				w.row(t, tab.name, values)
 			}
 		}
+		switch tab.name {
+		case auditLog:
+			continue
+		case "push_applies":
+			add(map[string]any{"job_id": jobID})
+			continue
+		case "activity_rollup_events":
+			add(map[string]any{"activity_id": activityID})
+			continue
+		case "automation_logs":
+			add(map[string]any{"run_id": runID})
+			continue
+		case "graph_nodes":
+			add(map[string]any{"id": "collection:" + of.id, "properties": `{"workspace": "` + of.id + `"}`})
+			add(map[string]any{"id": "block-" + of.id, "properties": `{"project_id": "` + of.project + `"}`})
+			continue
+		case "graph_edges":
+			add(map[string]any{"source": "collection:" + of.id, "target": "block-" + of.id, "properties": `{"workspace": "` + of.id + `"}`})
+			continue
+		case "subscriptions":
+			add(map[string]any{"workspace_id": of.id, "stripe_customer_id": "cus-" + of.id})
+			continue
+		case "project_members":
+			add(map[string]any{"user_id": "ada-" + of.id, "workspace_id": of.id, "project_id": of.project})
+			continue
+		case "ai_quotas":
+			// It is one row for each workspace.
+			add(map[string]any{"workspace_slug": of.key, "workspace_id": of.id})
+			continue
+		}
+		server := map[string]any{}
+		for _, column := range columns[tab.name] {
+			switch column {
+			case "workspace_id":
+				server[column] = of.id
+				if keyed[tab.name] && !slices.Contains(columns[tab.name], "workspace_slug") {
+					server[column] = of.key
+				}
+			case "workspace_slug":
+				server[column] = of.address
+				if keyed[tab.name] {
+					server[column] = of.key
+				}
+			case "project_id":
+				server[column] = of.project
+			case "link_url":
+				server[column] = "/" + of.address + "/projects/" + of.project
+			}
+		}
+		if id := map[string]string{"translation_jobs": jobID, "activities": activityID}[tab.name]; id != "" {
+			server["id"] = id
+		}
+		add(server)
+		for _, m := range condition.FindAllStringSubmatch(tab.where, -1) {
+			for _, value := range map[string][]string{"id": {of.id}, "keys": {of.key, of.id}, "projects": {of.project}}[m[2]] {
+				add(map[string]any{m[1]: value})
+			}
+		}
 	}
+	w.withAddress(t, of)
 }
 
-// rows counts the rows of every table of the list, and of those below a project.
-func (w *world) rows(t *testing.T) map[string]int {
+// withAddress writes the rows that have only the address of a workspace: a
+// notification about no project, and jobs without an id.
+func (w *world) withAddress(t *testing.T, of tenant) {
 	t.Helper()
-	counts := map[string]int{}
-	for _, name := range append(Tables(), "projects", "automation_runs", "workspaces") {
-		counts[name] = w.count(t, `SELECT count(*) FROM `+name)
+	w.row(t, "notifications", map[string]any{
+		"link_url": "/" + of.address + "/settings/billing", "project_id": "", "created_at": time.Now(),
+	})
+	for _, name := range []string{"translation_jobs", "extraction_jobs", "context_scan_jobs"} {
+		w.row(t, name, map[string]any{"workspace_id": "", "workspace_slug": of.address, "created_at": time.Now()})
 	}
-	return counts
 }
 
-func TestADeletedWorkspaceLeavesNoRow(t *testing.T) {
-	w := newWorld(t)
-	w.fill(t, staysID, staysKey, staysProject)
-	want := w.rows(t)
-	want["workspaces"], want["projects"] = 1, 1
-	w.fill(t, goneID, goneKey, goneProject)
-	for name, n := range w.rows(t) {
-		assert.Greater(t, n, want[name], "%s has no row of the workspace, so this test shows nothing for it", name)
+// audit writes to the audit log as the server does: a row for the workspace, one
+// for a project of it, and one of a project alone.
+func (w *world) audit(t *testing.T, of tenant) {
+	t.Helper()
+	events := []platev.Event{
+		{Type: "member.added", WorkspaceID: of.id},
+		{Type: "project.created", WorkspaceID: of.id, ProjectID: of.project},
+		{Type: "push.completed", ProjectID: of.project},
 	}
+	for i := range events {
+		events[i] = auditoutbox.Stamp(events[i])
+	}
+	require.NoError(t, auditoutbox.WriteEvents(t.Context(), w.db, events...))
+	_, err := event.NewAuditOutboxRelay(w.audits, time.Nanosecond, time.Hour).RelayOnce(t.Context())
+	require.NoError(t, err)
+	for _, ev := range events {
+		require.Equal(t, 1, w.count(t, `SELECT count(*) FROM audit_log WHERE event_id = $1`, ev.ID))
+	}
+}
 
-	w.close(t)
-	w.remover.Sweep(t.Context())
+// schema has the columns of every table, except the one of the deletions.
+func (w *world) schema(t *testing.T) map[string][]string {
+	t.Helper()
+	columns := readSchema(t).columns
+	columns["graph_nodes"], columns["graph_edges"] = []string{"properties"}, []string{"properties"}
+	delete(columns, "workspace_deletions")
+	return columns
+}
 
-	assert.Equal(t, "empty 0", w.state(t), w.text(t, `SELECT last_error FROM workspace_deletions`))
-	assert.Equal(t, want, w.rows(t), "the other workspace keeps every row")
-	assert.Equal(t, []string{"cus-" + goneID}, w.payments.ended)
+// contents are the rows of every table, except the deletions themselves.
+func (w *world) contents(t *testing.T) map[string][]string {
+	t.Helper()
+	all := map[string][]string{}
+	for name := range w.schema(t) {
+		rows, err := w.remover.strings(t.Context(), `SELECT to_jsonb(r)::text FROM `+name+` r ORDER BY 1`)
+		require.NoError(t, err, name)
+		if len(rows) > 0 {
+			all[name] = rows
+		}
+	}
+	return all
 }
 
 // A request or a job that was on its way when the workspace closed can still
@@ -282,7 +384,7 @@ func TestADeletionIsFinishedAfterADay(t *testing.T) {
 	w.again(t)
 
 	assert.Equal(t, "finished 0", w.state(t))
-	assert.Equal(t, goneID+"|ada||{}|{}|{}", w.text(t,
+	assert.Equal(t, goneID+"|ada||[]|{}|{}", w.text(t,
 		`SELECT concat_ws('|', workspace_id, requested_by, store_key, addresses, project_ids, customer_ids) FROM workspace_deletions`),
 		"only the ids of the workspace and of the person stay")
 	ended := len(w.payments.ended)
@@ -338,6 +440,13 @@ func TestAMissingServiceKeepsItOpen(t *testing.T) {
 	w.again(t)
 	assert.Equal(t, "empty 0", w.state(t))
 	assert.False(t, w.has(t, picture))
+}
+
+// key is the key of a file that is stored under its content.
+func (w *world) key(t *testing.T, content string) string {
+	t.Helper()
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
 }
 
 func (w *world) upload(t *testing.T, content, key string) string {

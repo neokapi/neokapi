@@ -24,9 +24,8 @@ type WorkspaceDeletion struct {
 	// StoreKey is what the rows of the workspace are stored under beside its id
 	// (package storekey).
 	StoreKey string
-	// Addresses are the first part of the links to the workspace: its address,
-	// and the ones it gave up and still had reserved.
-	Addresses []string
+	// Addresses are the ones that the workspace had, each with when it had it.
+	Addresses []AddressStay
 	// ProjectIDs and CustomerIDs grow while the deletion runs (AddToDeletion).
 	ProjectIDs  []string
 	CustomerIDs []string
@@ -37,7 +36,19 @@ type WorkspaceDeletion struct {
 	Attempts int
 }
 
-const deletionColumns = `workspace_id, store_key, array_to_json(addresses)::text, array_to_json(project_ids)::text,
+// AddressStay is the time in which a workspace had an address. Before and after it,
+// the address can be of another workspace.
+type AddressStay struct {
+	Slug  string    `json:"slug"`
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`
+}
+
+// ErrDeletionFinished is returned for a change to a deletion that is finished or
+// that does not exist.
+var ErrDeletionFinished = errors.New("there is no open deletion")
+
+const deletionColumns = `workspace_id, store_key, addresses::text, array_to_json(project_ids)::text,
 	array_to_json(customer_ids)::text, requested_at, emptied_at, attempts`
 
 // scanDeletion reads a row of deletionColumns.
@@ -50,7 +61,7 @@ func scanDeletion(row *sql.Row) (*WorkspaceDeletion, error) {
 	}
 	for _, list := range []struct {
 		json string
-		into *[]string
+		into any
 	}{{addresses, &d.Addresses}, {projects, &d.ProjectIDs}, {customers, &d.CustomerIDs}} {
 		if err := json.Unmarshal([]byte(list.json), list.into); err != nil {
 			return nil, fmt.Errorf("read a list of a deletion: %w", err)
@@ -80,14 +91,16 @@ func (s *PostgresAuthStore) DeleteWorkspace(ctx context.Context, id, by string) 
 	if err != nil {
 		return fmt.Errorf("delete workspace: %w", err)
 	}
-	// An address that the workspace gave up can belong to another one now.
+	// A reservation has the time when the workspace gave the address up, which is
+	// when it got the next one.
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO workspace_deletions
 		   (workspace_id, requested_by, requested_at, next_attempt_at, store_key, addresses, customer_ids)
-		 SELECT w.id, $2, $3, $3, COALESCE(NULLIF(w.store_key, ''), w.slug),
-		   array_prepend(w.slug, ARRAY(
-		     SELECT r.slug FROM workspace_slug_reservations r
-		      WHERE r.workspace_id = w.id AND NOT EXISTS (SELECT 1 FROM workspaces o WHERE o.slug = r.slug))),
+		 SELECT w.id, $2, $3::timestamptz, $3::timestamptz, COALESCE(NULLIF(w.store_key, ''), w.slug),
+		   (SELECT jsonb_agg(jsonb_build_object('slug', slug, 'since', since, 'until', until) ORDER BY until) FROM (
+		     SELECT slug, until, lag(until, 1, w.created_at) OVER (ORDER BY until) AS since FROM (
+		       SELECT slug, created_at AS until FROM workspace_slug_reservations WHERE workspace_id = w.id
+		       UNION ALL SELECT w.slug, $3::timestamptz) AS had) AS stays),
 		   array_remove(ARRAY[w.stripe_customer_id], '')
 		 FROM workspaces w WHERE w.id = $1`, id, by, time.Now().UTC()); err != nil {
 		return fmt.Errorf("delete workspace: %w", err)
@@ -135,7 +148,7 @@ func (s *PostgresAuthStore) NextWorkspaceDeletion(ctx context.Context, hold time
 // HoldWorkspaceDeletion holds a deletion for a further time.
 func (s *PostgresAuthStore) HoldWorkspaceDeletion(ctx context.Context, id string, hold time.Duration) error {
 	return s.changeDeletion(ctx, "hold", id,
-		`UPDATE workspace_deletions SET next_attempt_at = $2 WHERE workspace_id = $1`, time.Now().UTC().Add(hold))
+		`UPDATE workspace_deletions SET next_attempt_at = $2 WHERE workspace_id = $1 AND finished_at IS NULL`, time.Now().UTC().Add(hold))
 }
 
 // AddToDeletion adds projects and customers of the workspace to its deletion and
@@ -146,7 +159,10 @@ func (s *PostgresAuthStore) AddToDeletion(ctx context.Context, id string, projec
 		`UPDATE workspace_deletions SET
 		   project_ids  = ARRAY(SELECT DISTINCT unnest(project_ids || $2::text[]) ORDER BY 1),
 		   customer_ids = ARRAY(SELECT DISTINCT unnest(customer_ids || $3::text[]) ORDER BY 1)
-		 WHERE workspace_id = $1 RETURNING `+deletionColumns, id, orEmpty(projectIDs), orEmpty(customerIDs)))
+		 WHERE workspace_id = $1 AND finished_at IS NULL RETURNING `+deletionColumns, id, orEmpty(projectIDs), orEmpty(customerIDs)))
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrDeletionFinished
+	}
 	if err != nil {
 		return nil, fmt.Errorf("add to the deletion of workspace %s: %w", id, err)
 	}
@@ -165,7 +181,7 @@ func orEmpty(list []string) []string {
 func (s *PostgresAuthStore) RetryWorkspaceDeletion(ctx context.Context, id string, cause error, wait time.Duration) error {
 	return s.changeDeletion(ctx, "retry", id,
 		`UPDATE workspace_deletions SET attempts = attempts + 1, last_error = $2, next_attempt_at = $3
-		 WHERE workspace_id = $1`, cause.Error(), time.Now().UTC().Add(wait))
+		 WHERE workspace_id = $1 AND finished_at IS NULL`, cause.Error(), time.Now().UTC().Add(wait))
 }
 
 // RepeatWorkspaceDeletion records an attempt that left nothing behind, and when
@@ -175,7 +191,7 @@ func (s *PostgresAuthStore) RepeatWorkspaceDeletion(ctx context.Context, id stri
 	return s.changeDeletion(ctx, "repeat", id,
 		`UPDATE workspace_deletions SET attempts = 0, last_error = '', emptied_at = COALESCE(emptied_at, $2),
 		   next_attempt_at = $3
-		 WHERE workspace_id = $1`, now, now.Add(wait))
+		 WHERE workspace_id = $1 AND finished_at IS NULL`, now, now.Add(wait))
 }
 
 // FinishWorkspaceDeletion records that nothing is left. The ids of the workspace
@@ -183,23 +199,47 @@ func (s *PostgresAuthStore) RepeatWorkspaceDeletion(ctx context.Context, id stri
 func (s *PostgresAuthStore) FinishWorkspaceDeletion(ctx context.Context, id string) error {
 	return s.changeDeletion(ctx, "finish", id,
 		`UPDATE workspace_deletions SET finished_at = $2, emptied_at = COALESCE(emptied_at, $2), attempts = 0, last_error = '',
-		   store_key = '', addresses = '{}', project_ids = '{}', customer_ids = '{}'
-		 WHERE workspace_id = $1`, time.Now().UTC())
+		   store_key = '', addresses = '[]', project_ids = '{}', customer_ids = '{}'
+		 WHERE workspace_id = $1 AND finished_at IS NULL`, time.Now().UTC())
 }
 
 func (s *PostgresAuthStore) changeDeletion(ctx context.Context, what, id, query string, args ...any) error {
-	if _, err := s.db.ExecContext(ctx, query, append([]any{id}, args...)...); err != nil {
+	res, err := s.db.ExecContext(ctx, query, append([]any{id}, args...)...)
+	if err == nil {
+		var n int64
+		if n, err = res.RowsAffected(); err == nil && n == 0 {
+			err = ErrDeletionFinished
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("%s the deletion of workspace %s: %w", what, id, err)
 	}
 	return nil
 }
 
+// LockWorkspaceDeletion keeps a deletion from being finished before tx ends, and
+// returns ErrDeletionFinished when it is finished already. Another workspace can
+// get the key of the deleted one only after that (keyOfDeleted).
+func LockWorkspaceDeletion(ctx context.Context, tx storage.Runner, id string) error {
+	var found string
+	err := tx.QueryRowContext(ctx,
+		`SELECT workspace_id FROM workspace_deletions WHERE workspace_id = $1 AND finished_at IS NULL FOR SHARE`, id).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrDeletionFinished
+	}
+	if err != nil {
+		return fmt.Errorf("lock the deletion of workspace %s: %w", id, err)
+	}
+	return nil
+}
+
 // keyOfDeleted reports whether a workspace that is being deleted has rows under
-// key. Call it after the address of the new workspace is written: that waits for a
-// deletion that is not committed yet, and this read then has its row.
+// key, which can be its key or its id. Call it after the address of the new
+// workspace is written: that waits for a deletion that is not committed yet, and
+// this read then has its row.
 func keyOfDeleted(ctx context.Context, tx storage.Runner, key string) (bool, error) {
 	var used bool
 	err := tx.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM workspace_deletions WHERE store_key = $1 AND finished_at IS NULL)`, key).Scan(&used)
+		`SELECT EXISTS (SELECT 1 FROM workspace_deletions WHERE (store_key = $1 OR workspace_id = $1) AND finished_at IS NULL)`, key).Scan(&used)
 	return used, err
 }

@@ -14,6 +14,7 @@ package removal
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -130,6 +131,10 @@ func (r *Remover) attempt(ctx context.Context, d *auth.WorkspaceDeletion) {
 		return
 	}
 	switch {
+	case errors.Is(err, auth.ErrDeletionFinished):
+		// This attempt took longer than hold, and another worker finished it.
+		slog.InfoContext(ctx, "a deleted workspace was finished by another worker", "workspace", d.WorkspaceID)
+		return
 	case err != nil:
 		report := slog.WarnContext
 		if d.Attempts+1 >= tellAfter {
@@ -171,6 +176,9 @@ func waitAfter(failed int) time.Duration {
 // remove runs the steps. One that fails does not stop the others, except that the
 // rows that a step finds its work in stay until it is done.
 func (r *Remover) remove(ctx context.Context, d *auth.WorkspaceDeletion) error {
+	if err := r.check(ctx, d); err != nil {
+		return err
+	}
 	d, err := r.collect(ctx, d)
 	if err != nil {
 		return err
@@ -184,6 +192,41 @@ func (r *Remover) remove(ctx context.Context, d *auth.WorkspaceDeletion) error {
 		return errors.Join(paid, down, err)
 	}
 	return errors.Join(paid, down, r.deleteRows(ctx, d))
+}
+
+// check rejects a deletion that would reach the rows of another workspace: one that
+// is not complete, or one whose id or key is the id or the key of a workspace that
+// exists. auth.CreateWorkspace gives out neither before the deletion is finished.
+func (r *Remover) check(ctx context.Context, d *auth.WorkspaceDeletion) error {
+	if err := complete(d); err != nil {
+		return err
+	}
+	var shared bool
+	if err := r.DB.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = ANY($1) OR COALESCE(NULLIF(store_key, ''), slug) = ANY($1))`,
+		[]string{d.WorkspaceID, d.StoreKey}).Scan(&shared); err != nil {
+		return fmt.Errorf("look for a workspace with the same key: %w", err)
+	}
+	if shared {
+		return errors.New("another workspace has the id or the key of the deleted one")
+	}
+	return nil
+}
+
+// complete rejects a deletion without an id or a key, and one with an empty value
+// in a list. Rows that belong to no workspace or to no project have an empty value
+// there.
+func complete(d *auth.WorkspaceDeletion) error {
+	if d.WorkspaceID == "" || d.StoreKey == "" {
+		return errors.New("the deletion has no id or no key of a workspace")
+	}
+	if slices.Contains(d.ProjectIDs, "") {
+		return errors.New("the deletion has an empty project")
+	}
+	if slices.ContainsFunc(d.Addresses, func(had auth.AddressStay) bool { return had.Slug == "" }) {
+		return errors.New("the deletion has an empty address")
+	}
+	return nil
 }
 
 // collect adds the projects and the customers that the workspace has rows for to
@@ -266,14 +309,17 @@ func (r *Remover) empty(ctx context.Context, t table, d *auth.WorkspaceDeletion)
 	if err := r.DB.QueryRowContext(ctx, `SELECT to_regclass($1) IS NOT NULL`, t.name).Scan(&there); err != nil || !there {
 		return err
 	}
-	where, args := bind(t.where, d)
+	where, args, err := bind(t.where, d)
+	if err != nil {
+		return err
+	}
 	query := `DELETE FROM ` + t.name + ` WHERE ctid = ANY(ARRAY(SELECT ctid FROM ` + t.name +
 		` WHERE ` + where + ` LIMIT ` + strconv.Itoa(batch) + `))`
 	for {
 		if err := r.renew(ctx, d); err != nil {
 			return err
 		}
-		n, err := r.deleteBatch(ctx, query, args, t.name == auditLog)
+		n, err := r.deleteBatch(ctx, d, query, args, t.name == auditLog)
 		if err != nil {
 			return err
 		}
@@ -283,12 +329,15 @@ func (r *Remover) empty(ctx context.Context, t table, d *auth.WorkspaceDeletion)
 	}
 }
 
-func (r *Remover) deleteBatch(ctx context.Context, query string, args []any, audit bool) (int64, error) {
+func (r *Remover) deleteBatch(ctx context.Context, d *auth.WorkspaceDeletion, query string, args []any, audit bool) (int64, error) {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := auth.LockWorkspaceDeletion(ctx, tx, d.WorkspaceID); err != nil {
+		return 0, err
+	}
 	if audit {
 		// The trigger on the table rejects any other deletion.
 		if _, err := tx.ExecContext(ctx, `SET LOCAL bowrain.audit_allow_delete = 'on'`); err != nil {
@@ -310,16 +359,23 @@ var scopeName = regexp.MustCompile(`\{[a-z]+\}`)
 
 // bind puts parameters in place of the braces in a condition, and returns them:
 //
-//	names      what a row can be filed under: the id and the store key
-//	projects   the projects of the workspace
-//	addresses  the first part of its links
-//	closed     when it was deleted
-func bind(where string, d *auth.WorkspaceDeletion) (string, []any) {
+//	id         the id of the workspace
+//	keys       its key (package storekey) and its id
+//	projects   its projects
+//	addresses  the addresses that it had, with their times, as JSON
+func bind(where string, d *auth.WorkspaceDeletion) (string, []any, error) {
+	if err := complete(d); err != nil {
+		return "", nil, err
+	}
+	addresses, err := json.Marshal(d.Addresses)
+	if err != nil {
+		return "", nil, err
+	}
 	scope := map[string]any{
-		"{names}":     []string{d.WorkspaceID, d.StoreKey},
+		"{id}":        d.WorkspaceID,
+		"{keys}":      []string{d.StoreKey, d.WorkspaceID},
 		"{projects}":  d.ProjectIDs,
-		"{addresses}": d.Addresses,
-		"{closed}":    d.RequestedAt,
+		"{addresses}": string(addresses),
 	}
 	var used []string
 	var args []any
@@ -334,7 +390,7 @@ func bind(where string, d *auth.WorkspaceDeletion) (string, []any) {
 		}
 		return "$" + strconv.Itoa(at+1)
 	})
-	return bound, args
+	return bound, args, nil
 }
 
 // strings runs a query for one column of text.
