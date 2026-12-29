@@ -3,7 +3,11 @@
 
 package openxml
 
-import "github.com/neokapi/neokapi/core/model"
+import (
+	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/xmlesc"
+)
 
 // Property a DrawingML paragraph block carries when the writer would spell its
 // run sequence differently from the source: the paragraph's run-bearing
@@ -70,4 +74,37 @@ func propertyGoesInAnAttribute(block *model.Block) bool {
 		return true
 	}
 	return false
+}
+
+// propertySourceProp holds the text of a property block as the source spelled
+// it, on a block whose text the writer would spell differently: a literal ">",
+// a reference to a character that needs none, a CDATA section.
+const propertySourceProp = "openxml:property-source"
+
+// renderPropertyText spells the text of a property block for the place it goes
+// back into.
+func renderPropertyText(block *model.Block, text string) string {
+	if propertyGoesInAnAttribute(block) {
+		return xmlesc.AttrExact(text)
+	}
+	return xmlesc.Attr(text)
+}
+
+// keepPropertySource keeps src, the bytes a property block's text was read
+// from, on a block that is otherwise complete, when the writer would spell the
+// text differently.
+func keepPropertySource(block *model.Block, src string) {
+	if src != renderPropertyText(block, model.FlattenRuns(block.SourceRuns())) {
+		block.Properties[propertySourceProp] = src
+	}
+}
+
+// propertySource returns the spelling the source has for text, for a block whose
+// text nothing has changed.
+func propertySource(block *model.Block, text string) (string, bool) {
+	src := block.Properties[propertySourceProp]
+	if src == "" || !sourceRunsAsRead(block) || text != model.FlattenRuns(format.AuthoritativeRuns(block)) {
+		return "", false
+	}
+	return src, true
 }
