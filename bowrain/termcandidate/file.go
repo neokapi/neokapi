@@ -235,6 +235,15 @@ func PromoteAvoiding(cp *termtypes.Concept, source model.LocaleID, avoid string)
 	return changed
 }
 
+// ChangesRule reports whether promoting a candidate would change a rule and not
+// only add a term: its concept holds a governed term in the source language
+// already, or is one to leave untranslated.
+func ChangesRule(cp termtypes.Concept, source model.LocaleID) bool {
+	return cp.DoNotTranslate || slices.ContainsFunc(cp.Terms, func(t termtypes.Term) bool {
+		return sameLanguage(t.Locale, source) && terms.IsGovernedTerm(t)
+	})
+}
+
 // SourceText is a concept's term in the source language, or "".
 func SourceText(cp termtypes.Concept, source model.LocaleID) string {
 	for _, t := range cp.Terms {

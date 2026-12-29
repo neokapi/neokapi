@@ -365,7 +365,8 @@ func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckR
 	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 		conceptEdited(knowledge.EventConceptUpdated, src.wsID, rv.userID, platev.ContextOpKeep, concept, words.text),
 	})
-	if sod == platauth.SoDWarn {
+	if sod == platauth.SoDWarn && card.Basis != contextop.BasisSelfWarned {
+		// The keep of the reviewer's own item is recorded below.
 		s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, sod, 1)
 	}
 	if !conceptPending {

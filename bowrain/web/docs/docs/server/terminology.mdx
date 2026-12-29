@@ -75,15 +75,27 @@ manage. Somebody who does decides.
 
 ### Who can keep a term {#who-can-keep-a-term}
 
-You need permission to manage terms, and the term has to be somebody else's. The card
-shows who wrote it. If you are alone in the workspace, you keep your own.
+You need permission to manage terms. The card shows who wrote the term. For a term you
+wrote yourself, the workspace's setting for
+[separation of duties](/server/members-and-roles#governance-controls) applies:
 
-| Who wrote it | Who can keep it |
-| --- | --- |
-| A member, in Bowrain or with their own API token | Another member |
-| A member, in a repository | Another member than the one who pushed it |
-| A member, in a [change](/server/changes) | Another member, such as the one who applied the change |
-| A tool, with its own token | The member who issued the token, or another member. Where the workspace [warns or blocks](/server/members-and-roles#governance-controls), the issuer reviews it first and another member decides |
+| Who wrote it | **Off** | **Warn** | **Block** |
+| --- | --- | --- | --- |
+| You, in Bowrain, in a [change](/server/changes) or in a repository you pushed from | You can keep it | You can keep it, and a warning is recorded | Another member keeps it |
+| Another member, or a tool of theirs | You can keep it | You can keep it | You can keep it |
+| No author is recorded | You can keep it | You can keep it | Nobody can keep it. Edit the term first, and another member can keep your version |
+| A tool, with a token you issued | You can keep it | You review it first, and another member decides | You review it first, and another member decides |
+
+The same table applies to the rules of a [voice](/server/context-voice), with permission
+to manage voices. The [audit log](/server/security-and-privacy#the-audit-log) shows each
+time somebody keeps their own work, or a term without an author.
+
+- **Two kinds of suggestion need another member under every setting**, because they
+  change a rule that applies: a suggested word rule from a repository, and a proposed
+  term beside a word that is already preferred or forbidden.
+- **Sign in to keep your own.** An API token cannot do it for you.
+- **If you own the workspace and nobody else can decide**, you keep your own under every
+  setting.
 
 ## Add terms {#adding-concepts}
 

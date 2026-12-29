@@ -801,6 +801,7 @@ func (s *Server) cardOfSuggested(ctx context.Context, project *platstore.Project
 		Author:  s.pusherAuthor(ctx, sg.by, names),
 		governs: len(effect.Rules) > 0,
 	}
+	card.secondPerson = card.governs
 	card.show(sg, *effect, project.ID, may.keeps, source)
 	card.decidedBy = dropsWrite(project.ID, sg)
 	card.judge(rv, platauth.PermManageTerms, may.drops, key != "", suggests)

@@ -303,10 +303,12 @@ export function approvedAlone(): string {
 
 /**
  * Who suggested what the entry's actor approved: "Suggested by Ana and Bo". For
- * their own work, that nobody else could approve it.
+ * their own work, that it is theirs, or that nobody else could approve it.
  */
 export function suggestedByLine(e: FeedEntry, locale: string): string | undefined {
   if (e.approved_alone) return approvedAlone();
+  if (e.review_basis === "self_warned") return t("Written by the same person");
+  if (e.review_basis === "unknown_author") return t("The author is not known");
   const by = e.proposed_by ?? [];
   if (by.length === 1 && by[0].viewer) return t("Suggested by you");
   const names = by.flatMap((m) => m.name ?? []);

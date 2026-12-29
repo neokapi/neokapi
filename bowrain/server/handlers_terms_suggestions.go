@@ -447,6 +447,7 @@ func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op works
 			return nil, err
 		}
 		card.governs = len(sg.effect.Rules) > 0
+		card.secondPerson = card.governs
 		may, err := rv.terms.answers(projectID, sg)
 		if err != nil {
 			return nil, err

@@ -128,9 +128,16 @@ func Pushed(judged contextop.Judged, batch []workspace.Op, subjects Subjects, bo
 }
 
 // Decided is the change a person's answer makes: what admission decided about
-// the operations the answer recorded.
+// the operations the answer recorded. It says so when the answer keeps an item of
+// the person's own, or one without a known author, beside other reviewers.
 func Decided(judged contextop.Judged, recorded []workspace.Op, subjects Subjects) event.ContextChange {
-	return byPerson(build(counted(judged, recorded), subjects))
+	change := byPerson(build(counted(judged, recorded), subjects))
+	for _, op := range recorded {
+		if a := bodyOf(op).Attest; a != nil && (a.Basis == contextop.BasisSelfWarned || a.Basis == contextop.BasisUnknownAuthor) {
+			change.ReviewBasis = string(a.Basis)
+		}
+	}
+	return change
 }
 
 // OnVoice counts an answer to a suggested edit of a voice under the voice, and

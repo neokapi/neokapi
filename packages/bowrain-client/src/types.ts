@@ -158,6 +158,7 @@ export type ContextReviewBasis =
   | "agent_authored"
   | "solo_owner"
   | "self_warned"
+  | "unknown_author"
   | "self_review";
 
 /** The item a context card names, in whichever store holds it. */
@@ -1145,6 +1146,12 @@ export interface FeedEntry {
   proposed_by?: FeedMember[];
   /** The actor approved work of their own, which no other member could approve. */
   approved_alone?: boolean;
+  /**
+   * The actor kept an item without another person's review, as the workspace
+   * lets them: one of their own (`self_warned`), or one with no recorded author
+   * (`unknown_author`).
+   */
+  review_basis?: "self_warned" | "unknown_author";
   /** The reason that the actor of a context change wrote. */
   note?: string;
   /** A run's result per language. */

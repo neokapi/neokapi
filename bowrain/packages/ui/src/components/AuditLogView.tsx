@@ -193,7 +193,10 @@ function describeEvent(
       to: data.to_name || nameOf(data.to_user ?? ""),
     });
   }
-  if (eventType === "context.self_review" && ownerAlone(data)) return "Kept their own work";
+  if (eventType === "context.self_review") {
+    if (ownerAlone(data) || data.basis === "self_warned") return "Kept their own work";
+    if (data.basis === "unknown_author") return "Kept an item without a known author";
+  }
   if (eventType === "changeset.abandoned" && data.nothing_left) {
     return "Closed a change that had nothing left to do";
   }

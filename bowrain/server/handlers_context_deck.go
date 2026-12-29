@@ -193,7 +193,7 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 		languages: languages,
 		sod:       s.reviewerSoD(ctx, wsID),
 		person:    member.Tool == "" && member.Claim == "",
-		signedIn:  member.Tool == "" && member.Claim == "" && member.TokenID == "",
+		signedIn:  requestActorOf(c).signedIn(),
 		terms:     s.termDeciderOf(c, wsID),
 	}
 }
@@ -621,15 +621,23 @@ func (s *Server) approveCard(c *echo.Context, src deckSource, rv deckReviewer, c
 }
 
 // recordSelfReview records, under every separation-of-duties policy, a keep
-// by the member who directed the agent or tool work it keeps. The keep is
-// allowed, and the event keeps it visible: co-authorship is the pushing
-// client's declaration, so the audit log is where a self-review of it is
-// traced.
+// that no peer is shown to make: by the member who directed the agent or tool
+// work it keeps, by the author of the item, or of an item that no record names
+// an author for. The keep is allowed, and the event keeps it visible:
+// co-authorship is the pushing client's declaration, so the audit log is where a
+// self-review of it is traced. Where the policy warns, a keep of the reviewer's
+// own item is also recorded as an approval of their own translation is.
 func (s *Server) recordSelfReview(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard) {
-	// The workspace's sole reviewer keeping their own work is a self-keep
-	// too.
-	if !card.selfReview && card.Basis != contextop.BasisSoloOwner {
-		return
+	switch card.Basis {
+	case contextop.BasisSoloOwner, contextop.BasisUnknownAuthor:
+	case contextop.BasisSelfWarned:
+		if rv.sod == platauth.SoDWarn {
+			s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, rv.sod, 1)
+		}
+	default:
+		if !card.selfReview {
+			return
+		}
 	}
 	s.emitAudit(c, auditEvent{
 		Type:         platev.EventType(eventContextSelfReview),
@@ -1199,9 +1207,10 @@ type contextInboxEntry struct {
 }
 
 // contextInbox counts the pending context of the project that a member may
-// keep, and reports false when there is none. terms answers for the terms
-// among it.
-func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *platstore.Project, userID string, perms platauth.Permission, reach platauth.CoordinateReach, terms *termDecider) (contextInboxEntry, bool, error) {
+// keep, and reports false when there is none. The deck deals the same cards to
+// them, so caller says who asks as requestReviewer does.
+func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *platstore.Project, caller planCaller) (contextInboxEntry, bool, error) {
+	userID, perms := caller.userID, caller.perms
 	if perms&(platauth.PermManageTerms|platauth.PermManageVoice) == 0 {
 		return contextInboxEntry{}, false, nil
 	}
@@ -1211,8 +1220,9 @@ func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *pl
 	}
 	_, byTool := platev.ToolFromContext(ctx)
 	rv := deckReviewer{
-		userID: userID, name: s.ledgerName(ctx, userID), perms: perms, reach: reach,
-		alone: s.aloneIn(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID), person: !byTool, terms: terms,
+		userID: userID, name: s.ledgerName(ctx, userID), perms: perms, reach: caller.reach,
+		alone: s.aloneIn(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID),
+		person: !byTool, signedIn: caller.signedIn, terms: caller.terms,
 	}
 	cards, err := s.pendingContext(ctx, src, rv)
 	if err != nil {

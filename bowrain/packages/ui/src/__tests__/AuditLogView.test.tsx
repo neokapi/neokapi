@@ -79,6 +79,8 @@ describe("AuditLogView", () => {
           alone("changeset.approved", { review_basis: "solo_owner" }),
           alone("context.self_review", { basis: "solo_owner" }),
           alone("changeset.merged", { review_basis: "peer" }),
+          alone("context.self_review", { basis: "self_warned", mode: "warn" }),
+          alone("context.self_review", { basis: "unknown_author", mode: "off", item: "c-1" }),
         ]}
         nameOf={nameOf}
         link={link}
@@ -86,7 +88,8 @@ describe("AuditLogView", () => {
     );
     expect(screen.getAllByText(/approved alone, as the only reviewer/)).toHaveLength(2);
     expect(screen.getByText(/Approved a change/)).toBeInTheDocument();
-    expect(screen.getByText(/Kept their own work/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Kept their own work/)).toHaveLength(2);
+    expect(screen.getByText(/Kept an item without a known author/)).toBeInTheDocument();
   });
 
   it("tells a change that somebody withdrew from one that had nothing left to do", () => {

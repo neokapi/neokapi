@@ -234,6 +234,23 @@ func TestFile_DedupesAndRemembersRejections(t *testing.T) {
 	assert.Equal(t, []string{"Flow"}, res.Existing)
 }
 
+func TestChangesRule(t *testing.T) {
+	proposed := termtypes.Term{Text: "wharf", Locale: "en", Status: model.TermProposed}
+	for _, tt := range []struct {
+		name    string
+		concept termtypes.Concept
+		want    bool
+	}{
+		{"a term on its own", termtypes.Concept{Terms: []termtypes.Term{proposed}}, false},
+		{"beside a target term", termtypes.Concept{Terms: []termtypes.Term{proposed, {Text: "kai", Locale: "nb", Status: model.TermPreferred}}}, false},
+		{"beside a term to avoid", termtypes.Concept{Terms: []termtypes.Term{proposed, {Text: "quayside", Locale: "en", Status: model.TermForbidden}}}, true},
+		{"beside the preferred term", termtypes.Concept{Terms: []termtypes.Term{proposed, {Text: "quay", Locale: "en", Status: model.TermPreferred}}}, true},
+		{"one to leave untranslated", termtypes.Concept{DoNotTranslate: true, Terms: []termtypes.Term{proposed}}, true},
+	} {
+		assert.Equal(t, tt.want, ChangesRule(tt.concept, "en"), tt.name)
+	}
+}
+
 func TestRejectedList(t *testing.T) {
 	props := map[string]string{}
 	assert.True(t, AddRejected(props, " Synergy "))

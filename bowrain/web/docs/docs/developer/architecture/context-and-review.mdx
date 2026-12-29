@@ -105,6 +105,14 @@ wording recorded a self-review of it. The card still waits for another
 member's approval, and `own_work` is set only for wording the caller wrote by
 hand.
 
+A card with `own_work`, or one with no recorded author, offers `keep` when the
+workspace's separation of duties is off or on warn, and the caller signed in and
+may decide the item. The keep is recorded with the basis `self_warned` or
+`unknown_author`, in the project's log, in the feed (`review_basis`) and in the
+audit log. Under block the card has `keep_refused` with `own_work` or
+`unknown_author`. A keep that changes a rule in force needs a second person under
+every policy.
+
 The workspace graph shows where a concept is already used. To estimate
 the effect of a proposed change, the knowledge service evaluates the draft
 against content, each project's blocks under the terms that apply in that
