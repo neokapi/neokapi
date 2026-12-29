@@ -131,9 +131,9 @@ func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, 
 	// The metering scope of this run, opened once: it scopes the AI provider
 	// every step calls to the project's workspace, checks that workspace can
 	// spend before the first model-backed step is built, and accumulates what
-	// the run spends. Settling under a context that outlives the run's own
-	// cancellation, because a run that failed or was cancelled still spent
-	// whatever it spent before it stopped.
+	// the run spends. Each pass is charged when it ends (runPass), and this
+	// covers a pass that fails or panics, because the tokens are spent either
+	// way. The context outlives the run's own cancellation.
 	aiRun := s.BeginAIRun(ctx, run.ProjectID, run.RunID)
 	defer aiRun.Settle(context.WithoutCancel(ctx))
 
@@ -171,15 +171,15 @@ func (s *FlowService) RunFlow(ctx context.Context, run FlowRun) (FlowRunResult, 
 		}
 		written, denied, kept, err := s.runItemPasses(ctx, def, nodes, aiRun, proj, stream, blocks, current, locales, run.Judge)
 		release()
+		res.Blocks += written
+		res.Denied += denied
+		res.Kept += kept
 		if err != nil {
 			s.trackDefinitionRun(ctx, run, res.Blocks, time.Since(start), "failed")
 			return res, fmt.Errorf("item %q: %w", item, err)
 		}
 		res.Items++
 		res.Passes += len(locales)
-		res.Blocks += written
-		res.Denied += denied
-		res.Kept += kept
 	}
 
 	s.trackDefinitionRun(ctx, run, res.Blocks, time.Since(start), "completed")
@@ -267,7 +267,8 @@ func (s *FlowService) checkWithholds(def *flow.FlowDefinition, n flow.FlowNode) 
 // a fresh tool chain because a tool holds its target locale in its config. It
 // returns the number of blocks the last pass that wrote anything committed,
 // the number the judge left unwritten, and the number of approved
-// translations the passes kept over their drafts.
+// translations the passes kept over their drafts. With an error, they are the
+// numbers of the passes before the one that failed.
 func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinition, nodes []flow.FlowNode, aiRun *AIRun, proj *store.Project, stream string, reads []*venue.StoredBlock, blocks []*model.Block, locales []string, judge *changes.Judge) (int, int, int, error) {
 	producer := changes.NewProducer(s.store, proj, stream, s.formatReg, nil)
 	producer.JudgeBy(judge)
@@ -275,20 +276,16 @@ func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinitio
 	current := blocks
 	written := 0
 	for _, locale := range locales {
-		tools, err := s.buildFlowTools(ctx, aiRun, nodes, locale)
+		out, err := s.runPass(ctx, def, nodes, aiRun, current, locale)
 		if err != nil {
-			return 0, 0, 0, err
-		}
-		out, err := runBlocksThroughTools(ctx, def.ID, tools, current)
-		if err != nil {
-			return 0, 0, 0, err
+			return written, producer.Denied(), producer.Kept(), err
 		}
 		if len(out) == 0 {
 			continue
 		}
 		landed, err := producer.Commit(ctx, "flow:"+def.ID, out)
 		if err != nil {
-			return 0, 0, 0, fmt.Errorf("persist flow output: %w", err)
+			return written, producer.Denied(), producer.Kept(), fmt.Errorf("persist flow output: %w", err)
 		}
 		if len(landed) > 0 {
 			written = len(landed)
@@ -297,6 +294,22 @@ func (s *FlowService) runItemPasses(ctx context.Context, def *flow.FlowDefinitio
 		current = out
 	}
 	return written, producer.Denied(), producer.Kept(), nil
+}
+
+// runPass runs one item's blocks through the flow for one locale. It reserves the
+// credits of the pass before the first model call, and charges what the pass used
+// when it ends.
+func (s *FlowService) runPass(ctx context.Context, def *flow.FlowDefinition, nodes []flow.FlowNode, aiRun *AIRun, blocks []*model.Block, locale string) ([]*model.Block, error) {
+	tools, err := s.buildFlowTools(ctx, aiRun, nodes, locale)
+	if err != nil {
+		return nil, err
+	}
+	if err := aiRun.StartPart(ctx, blocks); err != nil {
+		return nil, err
+	}
+	out, err := runBlocksThroughTools(ctx, def.ID, tools, blocks)
+	aiRun.Settle(context.WithoutCancel(ctx))
+	return out, err
 }
 
 // buildFlowTools constructs the tool chain for one pass. Each node's own
@@ -394,9 +407,24 @@ func (s *FlowService) grantAIProvider(ctx context.Context, aiRun *AIRun, name re
 		}
 	}
 	if prov != nil {
-		cfg[aitools.ProviderKey] = aiRun.Meter(prov, aiOperation(name), SpendPlatformKey)
+		cfg[aitools.ProviderKey] = aiRun.meterStep(prov, aiOperation(name), SpendPlatformKey, translatedLeftOut(cfg))
 	}
 	return nil
+}
+
+// translatedLeftOut returns the target language of a step that leaves out the blocks
+// with a translation (skip_matched), and none for a step that reads every block.
+func translatedLeftOut(cfg map[string]any) model.LocaleID {
+	if skip, _ := cfg["skip_matched"].(bool); !skip {
+		return ""
+	}
+	switch locale := cfg["target_locale"].(type) {
+	case string:
+		return model.LocaleID(locale)
+	case model.LocaleID:
+		return locale
+	}
+	return ""
 }
 
 // stepHoldsItsOwnKey reports whether a node's config points the step at a

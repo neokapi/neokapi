@@ -180,6 +180,11 @@ have left. It keeps everything that is drafted or read by then. **Home** shows w
 waits: the drafting, and the files that are not yet read for names and terms. Both continue
 by themselves when there are credits again.
 
+A flow that a rule runs works on one file and language at a time. When the next one needs
+far more credits than you have left, the flow stops before it. The log of the run shows how
+many credits it needs. The files that are finished are kept. The flow does not start again
+by itself when you add credits. The rule starts it the next time, for the files of that push.
+
 | Your plan | How AI work starts again |
 | --- | --- |
 | The trial | Buy a pack, subscribe to Team, or add your own AI key |

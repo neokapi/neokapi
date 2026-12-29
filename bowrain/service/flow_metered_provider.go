@@ -48,6 +48,9 @@ func (m *meteringProvider) record(model string, usage aiprovider.TokenUsage) {
 }
 
 func (m *meteringProvider) Translate(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
+	if err := m.run.mayCall(m.source); err != nil {
+		return nil, err
+	}
 	resp, err := m.inner.Translate(ctx, req)
 	if resp != nil {
 		m.record(resp.Model, resp.Usage)
@@ -56,6 +59,9 @@ func (m *meteringProvider) Translate(ctx context.Context, req aiprovider.Transla
 }
 
 func (m *meteringProvider) Chat(ctx context.Context, messages []aiprovider.Message) (*aiprovider.ChatResponse, error) {
+	if err := m.run.mayCall(m.source); err != nil {
+		return nil, err
+	}
 	resp, err := m.inner.Chat(ctx, messages)
 	if resp != nil {
 		m.record(resp.Model, resp.Usage)
@@ -64,6 +70,9 @@ func (m *meteringProvider) Chat(ctx context.Context, messages []aiprovider.Messa
 }
 
 func (m *meteringProvider) ChatStructured(ctx context.Context, messages []aiprovider.Message, schema aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
+	if err := m.run.mayCall(m.source); err != nil {
+		return nil, err
+	}
 	resp, err := m.inner.ChatStructured(ctx, messages, schema)
 	if resp != nil {
 		m.record(resp.Model, resp.Usage)
@@ -80,6 +89,9 @@ type meteringStreamingProvider struct {
 }
 
 func (m *meteringStreamingProvider) ChatStream(ctx context.Context, messages []aiprovider.Message, onEvent func(aiprovider.ChatStreamEvent)) (*aiprovider.ChatResponse, error) {
+	if err := m.run.mayCall(m.source); err != nil {
+		return nil, err
+	}
 	resp, err := m.stream.ChatStream(ctx, messages, onEvent)
 	if resp != nil {
 		m.record(resp.Model, resp.Usage)

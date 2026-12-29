@@ -707,7 +707,7 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 	}
 	w.note(ctx, vs, q, why)
 	// What the slice judged is counted by the next read of the dashboard.
-	j.s.invalidateDashboardCache(proj.WorkspaceID, proj.ID)
+	j.s.keptDashboards.drop(dashboardKey{proj.WorkspaceID, proj.ID, w.stream})
 	return true, nil
 }
 
@@ -716,7 +716,7 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 // not known. It records what the voice scores add up to, whatever it judged.
 func (j *shipJudge) finish(ctx context.Context, proj *store.Project, w *shipJudgeWork, q store.ShipGateQuery, gate *termGate) {
 	if w.stored > 0 {
-		j.s.invalidateDashboardCache(proj.WorkspaceID, proj.ID)
+		j.s.keptDashboards.drop(dashboardKey{proj.WorkspaceID, proj.ID, w.stream})
 		j.s.announceShipGatesForProject(ctx, proj.ID, w.stream)
 		slog.InfoContext(ctx, "ship judge: judged translations",
 			"project", w.projectID, "stream", w.stream, "count", w.stored, "of", w.of, "due", w.why, "took", time.Since(w.since).Round(time.Millisecond))

@@ -66,6 +66,9 @@ type Client struct {
 
 	compressor *compression.Pool // optional zstd compressor for chunk upload
 
+	// trees keeps the trees this client fetched, or is nil (KeepTrees).
+	trees *keptTrees
+
 	// streamIdleBound overrides runStreamIdleBound for a run's event stream.
 	// Zero means the default; a test sets it to keep its wait short.
 	streamIdleBound time.Duration

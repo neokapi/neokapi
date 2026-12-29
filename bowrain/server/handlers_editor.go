@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/resilience"
+	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -353,7 +354,7 @@ func (s *Server) HandlePermanentlyDeleteProject(c *echo.Context) error {
 	if err := s.ContentStore.DeleteProject(ctx, pid); err != nil {
 		return serverErr(c, err)
 	}
-	s.invalidateDashboardCache(proj.WorkspaceID, pid)
+	s.keptDashboards.dropWhere(func(k dashboardKey) bool { return k.project == pid })
 	// Archiving requested a revocation already; this one finds the project
 	// gone, and covers one archived before revocation existed.
 	s.requestContentRevoke(c, proj.WorkspaceID, pid, "deleted")
@@ -444,8 +445,7 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 		return notFoundOr(c, err, "item")
 	}
 
-	wsID, _ := c.Get("workspace_id").(string)
-	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
+	s.shipInputsChanged(c.Request().Context(), pid, streamParam(c))
 	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }
@@ -800,8 +800,9 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	if err := s.streamTakesWrites(c.Request().Context(), pid, streamParam(c)); err != nil {
 		return serverErr(c, err)
 	}
-	stats, err := editorAITranslate(c.Request().Context(), s.ContentStore, commit, s.ProviderStore, s.QuotaStore,
-		pid, streamParam(c), fname, req, s.BillingHooks, wsID, c.Param("ws"),
+	aiRun := service.NewAIRun(directTranslationAccountant(s), wsID, pid, "")
+	stats, err := editorAITranslate(c.Request().Context(), s.ContentStore, commit, s.ProviderStore, aiRun,
+		pid, streamParam(c), fname, req, wsID, c.Param("ws"),
 		s.platformProviderConfigForWorkspace(c.Request().Context(), wsID), voiceCtx, s.Config.PseudoAI)
 	if err != nil {
 		// The provider is circuit-broken: nothing was sent, no credits were
@@ -812,6 +813,9 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		}
 		if errors.Is(err, credentials.ErrUnknownProvider) {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		}
+		if lacksCredits(err) {
+			return refusedOr(c, http.StatusTooManyRequests, err)
 		}
 		return serverErr(c, err)
 	}
@@ -1673,8 +1677,9 @@ func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
 //
 // Locale totals and collection rollups are always complete. A `limit` pages the
 // per-file item_stats (`offset`, `sort` = name|words|completion, `dir` =
-// asc|desc), and `item_total` carries the full count. The computation is cached
-// per project and stream, so a page slices the cached result.
+// asc|desc), and `item_total` carries the full count. The server keeps the
+// counts of each stream until something changes them (shipDashboardStats), and
+// a page is taken from them.
 //
 // `collection=<id>` narrows item_stats and `item_total` to one collection.
 // `ungrouped=1` asks for the items in no collection, whose collection id is
@@ -1716,23 +1721,13 @@ func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "collection and ungrouped are mutually exclusive"})
 	}
 
-	// Check cache first
-	cacheKey := dashboardCacheKey(wsID, pid, stream)
-	if cached, ok := s.dashboardCache.Load(cacheKey); ok {
-		entry := cached.(*dashboardCacheEntry)
-		if time.Now().Before(entry.expiresAt) {
-			return c.JSON(http.StatusOK, pageDashboardStats(entry.stats, window))
-		}
-		s.dashboardCache.Delete(cacheKey)
-	}
-
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
 		return notFoundOr(c, err, "project")
 	}
 
-	// The cached result carries the ship states and compliance rates of every
-	// scope, and each request slices its own page from it.
+	// The counts have the ship states and compliance rates of every scope, and
+	// each request takes its own page from them.
 	stats, err := s.shipDashboardStats(ctx, proj, stream, wsID)
 	if err != nil {
 		return gateErr(c, err)

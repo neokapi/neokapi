@@ -217,7 +217,7 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 	if len(written) == 0 && !decided {
 		return false
 	}
-	sc.s.shipInputsChanged(ctx, sc.wsID, sc.proj.ID, sc.stream)
+	sc.s.shipInputsChanged(ctx, sc.proj.ID, sc.stream)
 	sc.markChangedSource(ctx, res)
 	if sc.c != nil {
 		for doc, ids := range written {

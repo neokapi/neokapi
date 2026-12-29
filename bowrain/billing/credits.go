@@ -177,3 +177,8 @@ func ContainerTimeCredits(d time.Duration) int64 {
 func TokensToCredits(tokens int) int64 {
 	return int64(tokens)
 }
+
+// CreditsToTokens is the inverse of TokensToCredits.
+func CreditsToTokens(credits int64) int {
+	return int(credits)
+}

@@ -18,13 +18,13 @@ const shipGatesOnPushGroup = "ship-gates-on-push"
 
 // shipInputsChanged is called by every write that changes what a project's ship
 // states are derived from: block content and targets, review decisions, and a
-// landed push. It drops the project's cached dashboard and announces the gates
-// whose result the write changed. Reads derive ship states and never announce,
-// so a gate event follows the change that moved the gate, whoever reads next.
+// landed push. It announces the gates whose result the write changed. Reads
+// derive ship states and never announce, so a gate event follows the change that
+// moved the gate, whoever reads next. The dashboard's counts need no notice: each
+// read compares them with what the database holds (shipDashboardStats).
 //
 // A pass some minutes later records what the voice scores add up to by then.
-func (s *Server) shipInputsChanged(ctx context.Context, workspaceID, projectID, stream string) {
-	s.invalidateDashboardCache(workspaceID, projectID)
+func (s *Server) shipInputsChanged(ctx context.Context, projectID, stream string) {
 	s.announceShipGatesForProject(context.WithoutCancel(ctx), projectID, stream)
 	if s.shipJudge != nil {
 		s.shipJudge.later(projectID, runStream(stream), shipJudgeAfterEdit)
@@ -52,7 +52,7 @@ func (s *Server) subscribeShipGatesOnPush() {
 			slog.WarnContext(ctx, "ship gate: could not load the pushed project to announce its gates", "project", ev.ProjectID, "error", err)
 			return nil
 		}
-		s.shipInputsChanged(ctx, proj.WorkspaceID, proj.ID, pushedStream(ev.Data["stream"], proj))
+		s.shipInputsChanged(ctx, proj.ID, pushedStream(ev.Data["stream"], proj))
 		return nil
 	})
 }
@@ -187,7 +187,7 @@ func (s *Server) announceShipGatesForProject(ctx context.Context, projectID, str
 		return
 	}
 	stream = runStream(stream)
-	stats, err := s.shipStats(ctx, proj, stream, proj.WorkspaceID)
+	stats, err := s.shipDashboardStats(ctx, proj, stream, proj.WorkspaceID)
 	if err != nil {
 		slog.WarnContext(ctx, "ship gate: could not derive the project's ship states", "project", projectID, "error", err)
 		return

@@ -268,6 +268,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	}
 	stream = schema.NormalizeStreamName(stream)
 	client.SetStream(stream)
+	client.KeepTrees(keptTreesOf(project.Layout))
 
 	return &Connector{
 		app:       app,
@@ -844,14 +845,15 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// committed: a fresh clone has none, and another machine may have pushed
 	// since. Trusting it makes a reset venue and a cold CI runner two different
 	// kinds of wrong. One pushes nothing and reports success, and the other
-	// pushes everything. One fetch answers for both, and the ref it comes with
-	// is what the commit asserts, so a tree that went stale between fetch and
-	// push is refused rather than acted on.
+	// pushes everything. One fetch answers for both. The commit asserts the ref
+	// this checkout observed last (AssertRef below), so a push from a state
+	// that somebody has changed since is rejected.
 
 	// The tree is fetched even under --force. Force means "send everything regardless
 	// of the diff", never "re-key everything": without priors, resolution below
 	// would mint a fresh unit for every block and the declared tree would ask
-	// the venue to drop every translation it holds.
+	// the venue to drop every translation it holds. It fetches the whole tree,
+	// whatever this checkout kept (apiclient.Client.KeepTrees).
 	translated, err := c.translatedFiles(ctx)
 	if err != nil {
 		return nil, err
@@ -863,6 +865,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		}
 		if c.preview {
 			fetch = c.client.OverlayTree
+		}
+		if opts.Force {
+			c.client.RefreshTrees()
 		}
 		fetched, terr := fetch(ctx, scope)
 		var claimed *apiclient.ClaimRefusedError

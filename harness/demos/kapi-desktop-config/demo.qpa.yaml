@@ -1,0 +1,42 @@
+id: kapi-desktop-config
+title: Çọṇṇẹçṭ ỵọụṛ ẠỊ
+subtitle: ""
+kind: use-case
+publishAs: kapi-connect-ai
+terminal: desktop
+brand: desktop
+needsAi: false
+# One continuous narration read: uniform voice speed and tone across scenes.
+oneshot: true
+windowWidth: 800
+aspects:
+  - Claude Code
+  - API keys
+
+# The app opens on Home over two projects, with no model connected, so the
+# "Connect your AI" card is there. The recorder makes both projects off camera.
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ḅẹf̣ọṛẹ kapi çạṇ ṭṛạṇṣḷạṭẹ f̣ọṛ ỵọụ, ịṭ ṇẹẹḍṣ ạṇ ẠỊ ṃọḍẹḷ.
+  - id: claude-code
+    kind: desktop
+    beat: claude-code
+    text: >-
+      Ịf̣ ỵọụ ụṣẹ Çḷạụḍẹ Çọḍẹ, çḷịçḳ ịṭ ḥẹṛẹ. kapi ṭḥẹṇ ṛụṇṣ ọṇ ỵọụṛ Çḷạụḍẹ ṣụḅṣçṛịp̣ṭịọṇ.
+  - id: key
+    kind: desktop
+    beat: key
+    text: >-
+      Ỵọụ çạṇ ạḷṣọ ụṣẹ ạ ḳẹỵ f̣ṛọṃ Ạṇṭḥṛọp̣ịç, Ọp̣ẹṇẠỊ ọṛ Ģọọg̣ḷẹ. Çḷịçḳ "Ị ḥạṿẹ ạṇ ẠP̣Ị ḳẹỵ", ạṇḍ p̣ạṣṭẹ ịṭ.
+  - id: keychain
+    kind: desktop
+    beat: keychain
+    text: >-
+      Ṭḥẹ ḳẹỵ ịṣ ṣṭọṛẹḍ ịṇ ỵọụṛ Ṃạç'ṣ ḳẹỵçḥạịṇ.
+  - id: save
+    kind: desktop
+    beat: save
+    text: >-
+      Çḷịçḳ Ṣạṿẹ, ạṇḍ ỵọụ'ṛẹ ṛẹạḍỵ ṭọ ṭṛạṇṣḷạṭẹ.

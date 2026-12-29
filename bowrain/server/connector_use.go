@@ -56,7 +56,7 @@ func (s *Server) checkConnectorUse() {
 // starts no run for them.
 func (s *Server) startFetched(ctx context.Context, f service.Fetched) {
 	if s.firstImport(ctx, f) {
-		s.shipInputsChanged(context.WithoutCancel(ctx), f.WorkspaceID, f.ProjectID, f.Stream)
+		s.shipInputsChanged(context.WithoutCancel(ctx), f.ProjectID, f.Stream)
 		return
 	}
 	s.contentArrived(ctx, triggerFetch, f.WorkspaceID, f.ProjectID, f.Stream, f.Changed)

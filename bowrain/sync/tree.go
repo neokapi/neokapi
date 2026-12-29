@@ -14,6 +14,37 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
+// TreeReads are the reads a tree is made from. A content store has them, and so
+// does one state of it (platstore.StreamTreeReads). The missing translations and
+// the verdicts are optional capabilities of either.
+type TreeReads interface {
+	ListItems(ctx context.Context, projectID, stream string) ([]*platstore.Item, error)
+	ListBlockHashes(ctx context.Context, projectID, stream string) ([]platstore.BlockHashRow, error)
+}
+
+// TreeReader makes trees from what it reads.
+type TreeReader struct{ reads TreeReads }
+
+// NewTreeReader returns a TreeReader over reads.
+func NewTreeReader(reads TreeReads) TreeReader { return TreeReader{reads} }
+
+func (d *DiffEngine) trees() TreeReader { return TreeReader{d.contentStore} }
+
+// LoadTree is TreeReader.LoadTree over the engine's store.
+func (d *DiffEngine) LoadTree(ctx context.Context, projectID, stream string, scope venue.Scope) (venue.Tree, error) {
+	return d.trees().LoadTree(ctx, projectID, stream, scope)
+}
+
+// MarkDecided is TreeReader.MarkDecided over the engine's store.
+func (d *DiffEngine) MarkDecided(ctx context.Context, projectID string, tree venue.Tree, streams ...string) error {
+	return d.trees().MarkDecided(ctx, projectID, tree, streams...)
+}
+
+// MarkLacking is TreeReader.MarkLacking over the engine's store.
+func (d *DiffEngine) MarkLacking(ctx context.Context, projectID, stream string, tree venue.Tree, languages []string) (bool, error) {
+	return d.trees().MarkLacking(ctx, projectID, stream, tree, languages)
+}
+
 // LoadTree is the stream's whole content, reduced to hashes: per item, its
 // durable block keys, the content hash of each block, and the transfer hash of
 // each block, in document order.
@@ -30,12 +61,12 @@ import (
 // that holds either text is recognised as that block and sends nothing for it.
 // A block kept after its file dropped it is not listed, because no file is
 // expected to hold it.
-func (d *DiffEngine) LoadTree(ctx context.Context, projectID, stream string, scope venue.Scope) (venue.Tree, error) {
-	items, err := d.contentStore.ListItems(ctx, projectID, stream)
+func (r TreeReader) LoadTree(ctx context.Context, projectID, stream string, scope venue.Scope) (venue.Tree, error) {
+	items, err := r.reads.ListItems(ctx, projectID, stream)
 	if err != nil {
 		return nil, err
 	}
-	byItem, err := d.blockHashesByItem(ctx, projectID, stream)
+	byItem, err := blockHashesByItem(ctx, r.reads, projectID, stream)
 	if err != nil {
 		return nil, err
 	}
@@ -73,8 +104,8 @@ func (d *DiffEngine) LoadTree(ctx context.Context, projectID, stream string, sco
 // them by item, each item's rows in the order the store reads that item. The
 // tree and the item hashes need nothing else from a block, so no block is
 // decoded and the read costs one query whatever the item count.
-func (d *DiffEngine) blockHashesByItem(ctx context.Context, projectID, stream string) (map[string][]platstore.BlockHashRow, error) {
-	rows, err := d.contentStore.ListBlockHashes(ctx, projectID, stream)
+func blockHashesByItem(ctx context.Context, reads TreeReads, projectID, stream string) (map[string][]platstore.BlockHashRow, error) {
+	rows, err := reads.ListBlockHashes(ctx, projectID, stream)
 	if err != nil {
 		return nil, err
 	}
@@ -115,11 +146,11 @@ func treeItem(itemName string, rows []platstore.BlockHashRow) venue.TreeItem {
 // MarkDecided names the verdicts on the equal texts of each document in a tree
 // (venue.TreeItem.Decided) from the ledgers of streams, where a later stream answers
 // before an earlier one: an overlay's own verdict before main's beneath it.
-func (d *DiffEngine) MarkDecided(ctx context.Context, projectID string, tree venue.Tree, streams ...string) error {
+func (r TreeReader) MarkDecided(ctx context.Context, projectID string, tree venue.Tree, streams ...string) error {
 	type unit struct{ item, unit, variant string }
 	verdicts := map[unit]platstore.UnitVerdict{}
 	for _, stream := range streams {
-		list, err := platstore.ListVerdicts(ctx, d.contentStore, projectID, stream)
+		list, err := platstore.ListVerdicts(ctx, r.reads, projectID, stream)
 		if err != nil {
 			return err
 		}
@@ -181,8 +212,8 @@ const maxLackingStretches = 20_000
 // Past maxLackingStretches, each further document answers with one stretch
 // from its first such text to its last. That can name a text that has a
 // translation, so whoever takes a translation in asks again.
-func (d *DiffEngine) MarkLacking(ctx context.Context, projectID, stream string, tree venue.Tree, languages []string) (bool, error) {
-	reader, ok := platstore.Capability[platstore.UntranslatedReader](d.contentStore)
+func (r TreeReader) MarkLacking(ctx context.Context, projectID, stream string, tree venue.Tree, languages []string) (bool, error) {
+	reader, ok := platstore.Capability[platstore.UntranslatedReader](r.reads)
 	if !ok {
 		return false, nil
 	}
@@ -226,15 +257,16 @@ func (d *DiffEngine) MarkLacking(ctx context.Context, projectID, stream string, 
 	return true, nil
 }
 
-// TreeTag names everything a tree says: its content (TreeRootHash), the order of
-// each document, what was decided on its texts and which translations it lacks.
+// TreeTag names everything a tree says: its content (TreeRootHash), the identity
+// and the order of each document, what was decided on its texts and which
+// translations it lacks.
 func TreeTag(tree venue.Tree) string {
 	hash := sha256.New()
 	enc := json.NewEncoder(hash)
 	_ = enc.Encode(TreeRootHash(tree))
 	for _, path := range SortedPaths(tree) {
 		ti := tree[path]
-		_ = enc.Encode([]any{path, ti.Ordered, ti.Keys, ti.Decided, ti.Lacks})
+		_ = enc.Encode([]any{path, ti.ID, ti.Ordered, ti.Keys, ti.Decided, ti.Lacks})
 	}
 	return hex.EncodeToString(hash.Sum(nil))
 }

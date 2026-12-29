@@ -74,8 +74,9 @@ keys, content hashes, context hashes and record hashes. It also shows whether
 the server has the document order of every block, and which blocks have the same
 verdicts. Both distinguish [equal
 texts](../context/block-state-and-decisions.md#a-decision-stays-with-its-text).
-The tree also contains a root hash over the whole tree and the freshness ref it
-was computed at ([Freshness and the composite ref](../context/freshness.md)).
+The tree also contains a root hash over the whole tree. The response has the
+stream's present freshness ref beside it
+([Freshness and the composite ref](../context/freshness.md)).
 
 The request of a push lists the languages the project has translated files in.
 For each of them, the tree then also shows which blocks have no translation on
@@ -92,8 +93,36 @@ Besides that, a push uses the tree for two purposes:
   A cold checkout and a warm one therefore assign the same keys to the same
   blocks.
 
-The push never uses the checkout's own cache for either purpose. A fresh clone
-has no cache, and a push from another machine makes the cache wrong.
+The push never uses the checkout's own sync cache for either purpose. A fresh
+clone has no cache, and a push from another machine makes the cache wrong.
+
+#### A tree the checkout has kept {#a-kept-tree}
+
+Most pushes find the same tree as the push before. So a checkout keeps the last
+trees it fetched, each with its **tag**. When it sends the same request again,
+it adds the tag, and the server returns the tree only if it changed. The
+contract has these parts:
+
+- **The server compares, and the checkout does not.** The tag means something
+  to the server alone. The checkout uses a kept tree only after the server has
+  returned that it is unchanged, in this request.
+- **Unchanged means equal.** The kept tree is then equal to the one the server
+  would return. A write that commits while the server reads the tree is in the
+  next tree, because the server reads the tree and its tag from one state of the
+  database. A write that leaves the tree as it is can cost a full response, and
+  never a missed one.
+- **A tag is of one request.** It covers the project, stream, scope and
+  languages, and the languages the member may not translate into. The server
+  checks the member's permissions before it compares a tag.
+- **An unknown tag is a changed tree.** The server returns the whole tree for a
+  tag of another release, a damaged tag and a tag of another request.
+- **The ref is always the present one.** A term or a collection that changes
+  moves the ref and leaves the tree as it is, so a client cannot infer from the
+  ref whether the tree changed, or the reverse.
+
+A kept tree is derived state. A checkout without one, such as a fresh clone or a
+CI runner, gets the whole tree. `kapi push --force` always fetches the whole
+tree.
 
 ### The push {#the-push}
 

@@ -1140,6 +1140,7 @@ pushed_blocks.source_revision text NOT NULL
 pushed_blocks.stream text NOT NULL DEFAULT 'main'::text
 pushed_blocks.translatable boolean NOT NULL DEFAULT true
 pushed_blocks.updated_at timestamp with time zone NOT NULL DEFAULT now()
+pushed_blocks.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 quota_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
 quota_schema_migrations.description text NOT NULL
 quota_schema_migrations.identity text NOT NULL DEFAULT ''::text
@@ -2317,6 +2318,7 @@ CREATE INDEX idx_project_members_user ON public.project_members USING btree (use
 CREATE INDEX idx_projects_workspace ON public.projects USING btree (workspace_id)
 CREATE INDEX idx_provider_configs_ws ON public.provider_configs USING btree (workspace_id)
 CREATE INDEX idx_provider_configs_ws_slug ON public.provider_configs USING btree (workspace_slug) WHERE (workspace_slug <> ''::text)
+CREATE INDEX idx_pushed_blocks_written ON public.pushed_blocks USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_refresh_tokens_family ON public.refresh_tokens USING btree (family_id)
 CREATE INDEX idx_refresh_tokens_user ON public.refresh_tokens USING btree (user_id)
 CREATE INDEX idx_review_deck_facts_written ON public.review_deck_facts USING btree (project_id, stream, written_xid)

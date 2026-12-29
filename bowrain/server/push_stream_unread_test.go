@@ -34,6 +34,20 @@ func (s *streamUnread) GetStream(ctx context.Context, projectID, name string) (*
 	return s.PostgresStore.GetStream(ctx, projectID, name)
 }
 
+// ReadStreamTree reads the stream of a tree as GetStream does.
+func (s *streamUnread) ReadStreamTree(ctx context.Context, read func(platstore.StreamTreeReads) error) error {
+	return s.PostgresStore.ReadStreamTree(ctx, func(at platstore.StreamTreeReads) error { return read(treeOfUnread{at, s}) })
+}
+
+type treeOfUnread struct {
+	platstore.StreamTreeReads
+	store *streamUnread
+}
+
+func (r treeOfUnread) GetStream(ctx context.Context, projectID, name string) (*platstore.Stream, error) {
+	return r.store.GetStream(ctx, projectID, name)
+}
+
 // A push is judged by what its stream holds: the content model of the kapi that
 // wrote it, and the kind of the stream. While the stream cannot be read the
 // push gets a 503 and nothing is queued. The next try gets the answer the push

@@ -1310,7 +1310,7 @@
         },
         {
           "name": "only-word",
-          "usage": "with a keep: keep the rule without the other forms of its words",
+          "usage": "ẉịṭḥ ạ ḳẹẹp̣: ḳẹẹp̣ ṭḥẹ ṛụḷẹ ẉịṭḥọụṭ ṭḥẹ ọṭḥẹṛ f̣ọṛṃṣ ọf̣ ịṭṣ ẉọṛḍṣ",
           "default": "false",
           "type": "bool"
         },
@@ -8658,7 +8658,7 @@
         },
         {
           "name": "only-word",
-          "usage": "with a keep: keep the rule without the other forms of its words",
+          "usage": "ẉịṭḥ ạ ḳẹẹp̣: ḳẹẹp̣ ṭḥẹ ṛụḷẹ ẉịṭḥọụṭ ṭḥẹ ọṭḥẹṛ f̣ọṛṃṣ ọf̣ ịṭṣ ẉọṛḍṣ",
           "default": "false",
           "type": "bool"
         },
@@ -8765,7 +8765,7 @@
         },
         {
           "name": "only-word",
-          "usage": "with a keep: keep the rule without the other forms of its words",
+          "usage": "ẉịṭḥ ạ ḳẹẹp̣: ḳẹẹp̣ ṭḥẹ ṛụḷẹ ẉịṭḥọụṭ ṭḥẹ ọṭḥẹṛ f̣ọṛṃṣ ọf̣ ịṭṣ ẉọṛḍṣ",
           "default": "false",
           "type": "bool"
         },
@@ -9148,7 +9148,7 @@
         },
         {
           "name": "earlier-original",
-          "usage": "with --review, list the approved translations that were made for an earlier version of the original, each beside both originals, instead of the blocks awaiting review",
+          "usage": "ẉịṭḥ --ṛẹṿịẹẉ, ḷịṣṭ ṭḥẹ ạp̣p̣ṛọṿẹḍ ṭṛạṇṣḷạṭịọṇṣ ṭḥạṭ ẉẹṛẹ ṃạḍẹ f̣ọṛ ạṇ ẹạṛḷịẹṛ ṿẹṛṣịọṇ ọf̣ ṭḥẹ ọṛịg̣ịṇạḷ, ẹạçḥ ḅẹṣịḍẹ ḅọṭḥ ọṛịg̣ịṇạḷṣ, ịṇṣṭẹạḍ ọf̣ ṭḥẹ ḅḷọçḳṣ ạẉạịṭịṇg̣ ṛẹṿịẹẉ",
           "default": "false",
           "type": "bool"
         },
@@ -9496,7 +9496,7 @@
         },
         {
           "name": "provider",
-          "usage": "ẠỊ p̣ṛọṿịḍẹṛ (ḍẹf̣ạụḷṭ: ạṇṭḥṛọp̣ịç)",
+          "usage": "ẠỊ p̣ṛọṿịḍẹṛ (ḍẹf̣ạụḷṭ: ạṇṭḥṛọp̣ịç; ẉịṭḥọụṭ ịṭ, Ẹṇg̣ḷịṣḥ ṭẹṛṃṣ g̣ẹṭ ṭḥẹịṛ ṛẹg̣ụḷạṛ f̣ọṛṃṣ ẉịṭḥ ṇọ ṃọḍẹḷ)",
           "type": "string"
         },
         {
@@ -9922,7 +9922,7 @@
       "flags": [
         {
           "name": "all",
-          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "usage": "p̣ṛịṇṭ ẹṿẹṛỵ ṛọẉ ịṇ ṭẹx̣ṭ ọụṭp̣ụṭ; ḅỵ ḍẹf̣ạụḷṭ ṭẹx̣ṭ ọụṭp̣ụṭ ịṣ ạ ṣụṃṃạṛỵ, ạṇḍ --j̣ṣọṇ ịṣ ạḷẉạỵṣ çọṃp̣ḷẹṭẹ",
           "default": "false",
           "type": "bool"
         },

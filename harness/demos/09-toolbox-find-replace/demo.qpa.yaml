@@ -1,0 +1,65 @@
+id: 09-toolbox-find-replace
+title: Ṛẹṇạṃẹ ạ p̣ṛọḍụçṭ ịṇ ẹṿẹṛỵ f̣ịḷẹ
+subtitle: ""
+kind: use-case
+publishAs: kapi-rename-product
+# Two commands over three files: find, and change. Both run for real.
+terminal: shell
+brand: kapi
+cwd: ~/sales
+needsAi: false
+oneshot: true
+columns: 84
+captureTimeoutSec: 120
+aspects:
+  - kgrep and ksed
+  - Word, Excel and Markdown
+
+script:
+  - command: kgrep SalesPilot *
+  - command: ksed -i 's/SalesPilot/Northstar/g' *
+    clear: true
+  - command: kgrep -c Northstar *
+
+artifacts:
+  - id: word
+    caption: The first page of proposal.docx after the change
+    source: docx
+    path: proposal.docx
+    page: { x: 0.07, y: 0.095, w: 0.76, h: 0.247 }
+    width: 1120
+    height: 471
+
+# The closing card has the tools and the command that installs them.
+outro:
+  line: ḳg̣ṛẹp̣ ạṇḍ ḳṣẹḍ
+  pointer: brew install neokapi/tap/kapi-cli
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ỵọụṛ p̣ṛọḍụçṭ ḥạṣ ạ ṇẹẉ ṇạṃẹ, ḅụṭ ṭḥẹ ọḷḍ ọṇẹ ịṣ ṣṭịḷḷ ịṇ ṭḥṛẹẹ f̣ịḷẹṣ.
+  - id: find
+    kind: terminal
+    through: 1
+    enter: name
+    highlight: { text: ["proposal.docx", "pricing.xlsx"] }
+    text: >-
+      Ṭỵp̣ẹ ḳg̣ṛẹp̣ ạṇḍ ṭḥẹ ọḷḍ ṇạṃẹ. Ỵọụ g̣ẹṭ ẹṿẹṛỵ p̣ḷạçẹ, ẹṿẹṇ ịṇṣịḍẹ ṭḥẹ Ẉọṛḍ ḍọçụṃẹṇṭ ạṇḍ ṭḥẹ ṣp̣ṛẹạḍṣḥẹẹṭ.
+  - id: change
+    kind: terminal
+    through: 3
+    enter: [one, three]
+    highlight: { text: ["pitch.md:3", "pricing.xlsx:4", "proposal.docx:5"] }
+    text: >-
+      Ṇọẉ ṭỵp̣ẹ ḳṣẹḍ, ẉịṭḥ ṭḥẹ ọḷḍ ṇạṃẹ ạṇḍ ṭḥẹ ṇẹẉ ọṇẹ. Ạḷḷ ṭḥṛẹẹ f̣ịḷẹṣ ạṛẹ çḥạṇg̣ẹḍ.
+  - id: word
+    kind: artifact
+    artifact: word
+    text: >-
+      Ọp̣ẹṇ ṭḥẹ Ẉọṛḍ ḍọçụṃẹṇṭ. Ṭḥẹ ṇẹẉ ṇạṃẹ ịṣ ịṇ, ạṇḍ ṭḥẹ f̣ọṛṃạṭṭịṇg̣ ịṣ ṭḥẹ ṣạṃẹ.
+  - id: end
+    kind: outro
+    text: >-
+      Ỵọụ g̣ẹṭ ṭḥẹṣẹ ṭọọḷṣ ẉḥẹṇ ỵọụ ịṇṣṭạḷḷ kapi. Ỵọụ ḍọṇ'ṭ ṇẹẹḍ ạṇ ạççọụṇṭ.

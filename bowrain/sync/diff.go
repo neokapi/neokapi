@@ -220,7 +220,7 @@ func (d *DiffEngine) loadItemHashes(ctx context.Context, projectID, stream strin
 		return nil, err
 	}
 
-	byItem, err := d.blockHashesByItem(ctx, projectID, stream)
+	byItem, err := blockHashesByItem(ctx, d.contentStore, projectID, stream)
 	if err != nil {
 		return nil, err
 	}

@@ -79,7 +79,11 @@ func (g *GRPCServer) authorizeProject(ctx context.Context, method, projectID str
 // log, and the caller is asked to try again.
 func grpcFailed(ctx context.Context, call string, err error) error {
 	if why, ok := refusal.Of(err); ok {
-		return status.Error(codes.FailedPrecondition, why.Error())
+		code := codes.FailedPrecondition
+		if lacksCredits(err) {
+			code = codes.ResourceExhausted
+		}
+		return status.Error(code, why.Error())
 	}
 	if class := resilience.ClassifyFailure(err, true); class != resilience.FailureOwn {
 		return status.Error(codes.Unavailable, resilience.PublicReason(class, ""))
@@ -347,6 +351,16 @@ func (g *GRPCServer) ExecuteFlow(req *pb.ExecuteFlowRequest, stream pb.NeokapiSe
 			return status.FromContextError(err).Err()
 		}
 		defer release()
+	}
+
+	// The whole project is one part of the run: its credits are reserved here, and
+	// charged when the route returns.
+	reads := make([]*model.Block, 0, len(blocks))
+	for _, sb := range blocks {
+		reads = append(reads, sb.Block)
+	}
+	if err := aiRun.StartPart(ctx, reads); err != nil {
+		return grpcFailed(ctx, "reserve AI credits", err)
 	}
 
 	// Send execution progress.

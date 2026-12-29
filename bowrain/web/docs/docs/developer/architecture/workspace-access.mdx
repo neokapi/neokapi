@@ -91,6 +91,14 @@ and then releases what it reserved. So several jobs cannot use the same last cre
   and nobody has to start it. A scan and a term proposal are the exception: they end, and
   the next one does the rest.
 
+A flow works in larger parts, one file in one language at a time, and the direct
+translation of a file through the API is one part. The steps of a flow depend on each
+other, so nothing of an unfinished part is written. Such a part starts only when its
+estimate takes the workspace at most 50,000 credits below zero, together with all that is
+reserved. It stops when it has used that much. The error has the number of credits that the
+part needs. Parts that are finished are kept, and so are the finished blocks of a direct
+translation.
+
 When a balance cannot be read, the work continues.
 
 A workspace has at most one current subscription at the payment provider. A
