@@ -3,6 +3,7 @@ package project
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -26,11 +27,16 @@ import (
 // anything. So a key close to a known sibling is reported, and everything else
 // is left alone.
 
-// KeyWarning is one unknown key that looks like a known one.
+// A key in the wrong place is silent for the same reason: `target_languages:` at
+// the top level, or `batching:` under `defaults:`. So a key that is a field of
+// another place, a tool, or a setting of a tool is reported with its place.
+
+// KeyWarning is one unknown key with what it most likely meant.
 type KeyWarning struct {
-	// Path is where the key sits, e.g. "defaults.source".
+	// Path is where the key is, e.g. "defaults.source".
 	Path string
-	// DidYouMean is the known field it resembles.
+	// DidYouMean is the known key: a field of the same place by its name, and any
+	// other with its path.
 	DidYouMean string
 	// TopLevel reports that DidYouMean is a key of the top level of kapi.yaml,
 	// while Path is below it.
@@ -45,27 +51,34 @@ func (w KeyWarning) String() string {
 	return fmt.Sprintf("%s is not a known field. Did you mean %s%s?", w.Path, w.DidYouMean, place)
 }
 
-// KeyWarnings reports unknown keys that resemble a known field of the same
-// struct, over the whole recipe.
+// KeyWarnings reports the unknown keys of the whole recipe that resemble a known
+// field, or that belong in another place.
 //
-// Sorted by path, so a recipe with several produces the same list every time
-// and a caller can print them without ordering surprises.
+// Sorted by path and without repeats, so a recipe with several produces the same
+// list every time and a caller can print them without ordering surprises.
 func (p *KapiProject) KeyWarnings() []string {
 	if p == nil {
 		return nil
 	}
 	var out []KeyWarning
-	out = append(out, nearMisses("", p.Extras, knownFields(reflect.TypeFor[KapiProject]()))...)
-	out = append(out, nearMisses("defaults", p.Defaults.Extras, knownFields(reflect.TypeFor[Defaults]()))...)
-	out = append(out, misplacedGates(p.Defaults.Extras)...)
-	for _, c := range p.Collections {
-		path := "collections[" + c.Name + "]"
-		if c.Name == "" {
-			path = "collections[]"
+	report := func(at keyPlace, path string, extras map[string]yaml.Node) {
+		for key := range extras {
+			if at.registered(key) {
+				continue
+			}
+			if w, ok := at.meant(key); ok {
+				w.Path = path + key
+				out = append(out, w)
+			}
 		}
-		out = append(out, nearMisses(path, c.Extras, knownFields(reflect.TypeFor[Collection]()))...)
+	}
+	report(atTop, "", p.Extras)
+	report(atDefaults, "defaults.", p.Defaults.Extras)
+	for _, c := range p.Collections {
+		path := "collections[" + c.Name + "]."
+		report(atCollection, path, c.Extras)
 		for _, item := range c.Content {
-			out = append(out, nearMisses(path+".content", item.Extras, knownFields(reflect.TypeFor[ContentItem]()))...)
+			report(atContent, path+"content.", item.Extras)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
@@ -74,7 +87,111 @@ func (p *KapiProject) KeyWarnings() []string {
 	for _, w := range out {
 		msgs = append(msgs, w.String())
 	}
-	return msgs
+	return slices.Compact(msgs)
+}
+
+// keyPlace is a place of kapi.yaml that has fields of its own.
+type keyPlace int
+
+const (
+	atTop keyPlace = iota
+	atDefaults
+	atCollection
+	atContent
+)
+
+// keyPlaces has, for each place, its path in a suggestion, its fields, and the
+// other places in the order in which a misplaced key is looked for.
+var keyPlaces = [...]struct {
+	path   string
+	fields []string
+	others []keyPlace
+}{
+	atTop:        {"", knownFields(reflect.TypeFor[KapiProject]()), []keyPlace{atDefaults, atCollection, atContent}},
+	atDefaults:   {"defaults.", knownFields(reflect.TypeFor[Defaults]()), []keyPlace{atTop, atCollection, atContent}},
+	atCollection: {"collections[].", knownFields(reflect.TypeFor[Collection]()), []keyPlace{atContent, atDefaults, atTop}},
+	atContent:    {"collections[].content[].", knownFields(reflect.TypeFor[ContentItem]()), []keyPlace{atCollection, atDefaults, atTop}},
+}
+
+// identityKeys name the thing they are on. The same key elsewhere means something
+// else, and is not a field in the wrong place.
+var identityKeys = []string{"id", "name", "version"}
+
+// registered reports whether an extension has the key here. A path under
+// `content:` has no extensions.
+func (at keyPlace) registered(key string) bool {
+	scope, ok := map[keyPlace]Scope{atTop: ScopeProject, atDefaults: ScopeDefaults, atCollection: ScopeCollection}[at]
+	if !ok {
+		return false
+	}
+	_, ok = ExtensionRegistered(scope, key)
+	return ok
+}
+
+// meant returns what an unknown key here most likely meant, the most certain
+// reading first.
+func (at keyPlace) meant(key string) (KeyWarning, bool) {
+	here := keyPlaces[at].fields
+	if slices.Contains(here, key) {
+		return KeyWarning{}, false
+	}
+	inPlace := func(like func(field string) bool) (KeyWarning, bool) {
+		for _, other := range keyPlaces[at].others {
+			for _, f := range keyPlaces[other].fields {
+				if like(f) && !slices.Contains(identityKeys, f) {
+					return KeyWarning{DidYouMean: keyPlaces[other].path + f, TopLevel: other == atTop}, true
+				}
+			}
+		}
+		return KeyWarning{}, false
+	}
+	exact, misplaced := inPlace(func(f string) bool { return f == key })
+	var tool string
+	var settings []string
+	if ToolPlaces != nil {
+		tool, settings = ToolPlaces(key)
+	}
+	near, score := closestKey(key, here)
+	switch {
+	case tool != "" && !misplaced: // `translate:` without `tools:` around it
+		return KeyWarning{DidYouMean: "defaults.tools." + tool}, true
+	case score > nearMissDistance: // `source` for `source_language`
+		return KeyWarning{DidYouMean: near}, true
+	case misplaced:
+		return exact, true
+	}
+	for _, f := range here {
+		if sameKey(key, f) {
+			return KeyWarning{DidYouMean: f}, true
+		}
+	}
+	if w, ok := inPlace(func(f string) bool { return sameKey(key, f) }); ok {
+		return w, true
+	}
+	if len(settings) > 0 {
+		return KeyWarning{DidYouMean: "defaults.tools." + strings.Join(settings, " or defaults.tools.")}, true
+	}
+	if score > 0 {
+		return KeyWarning{DidYouMean: near}, true
+	}
+	if gate, ok := ClosestKey(key, projectGateKeys); ok && at == atDefaults {
+		return KeyWarning{DidYouMean: gate, TopLevel: true}, true
+	}
+	return KeyWarning{}, false
+}
+
+// sameKey reports whether a person who writes key can mean the field: the two
+// differ only in the plural, or in the word for a language (`target_locale`,
+// `target_langs` and `target_languages`).
+func sameKey(key, field string) bool {
+	word := func(s string) string {
+		s = strings.TrimSuffix(strings.ToLower(s), "s")
+		if head, last, ok := strings.Cut(s, "_"); ok && (last == "locale" || last == "lang") {
+			return head + "_language"
+		}
+		return s
+	}
+	return word(key) == word(field)
 }
 
 // knownFields is the yaml key of every field a struct declares, taken by
@@ -104,39 +221,6 @@ func knownFields(t reflect.Type) []string {
 // actually guesses.
 const nearMissDistance = 2
 
-// nearMisses pairs each unknown key with the known field it resembles.
-func nearMisses(prefix string, extras map[string]yaml.Node, known []string) []KeyWarning {
-	var out []KeyWarning
-	for key := range extras {
-		best, ok := ClosestKey(key, known)
-		if !ok {
-			continue
-		}
-		path := key
-		if prefix != "" {
-			path = prefix + "." + key
-		}
-		out = append(out, KeyWarning{Path: path, DidYouMean: best})
-	}
-	return out
-}
-
-// misplacedGates reports a key under defaults: that resembles a gate of the top
-// level, such as `gate`. The project loads, and no gate applies. The exact name
-// of such a gate is an error (validate).
-func misplacedGates(extras map[string]yaml.Node) []KeyWarning {
-	var out []KeyWarning
-	for key := range extras {
-		if _, registered := ExtensionRegistered(ScopeDefaults, key); registered {
-			continue
-		}
-		if best, ok := ClosestKey(key, projectGateKeys); ok {
-			out = append(out, KeyWarning{Path: "defaults." + key, DidYouMean: best, TopLevel: true})
-		}
-	}
-	return out
-}
-
 // ClosestKey returns the known key that an unknown one most likely meant.
 //
 // Three shapes, in the order a person produces them: the key is a known field
@@ -146,11 +230,17 @@ func misplacedGates(extras map[string]yaml.Node) []KeyWarning {
 // `target`). Of two fields at a small edit distance, the nearer one wins. A key
 // matching none of them is an extension and is not reported.
 func ClosestKey(key string, known []string) (string, bool) {
+	best, score := closestKey(key, known)
+	return best, score > 0
+}
+
+// closestKey is ClosestKey with a score. It is above nearMissDistance when the key
+// is the start of a known one, and 0 when none is close.
+func closestKey(key string, known []string) (best string, bestScore int) {
 	k := strings.ToLower(key)
-	best, bestScore := "", 0
 	for _, f := range known {
 		if f == key {
-			return "", false // it IS a known field; nothing to warn about
+			return "", 0 // it IS a known field; nothing to warn about
 		}
 		score := 0
 		switch d := editDistance(k, f); {
@@ -168,7 +258,7 @@ func ClosestKey(key string, known []string) (string, bool) {
 			best, bestScore = f, score
 		}
 	}
-	return best, bestScore > 0
+	return best, bestScore
 }
 
 // editDistance is Levenshtein, bounded by the shorter string's length.
@@ -208,6 +298,12 @@ func editDistance(a, b string) int {
 // The host sets it once at startup. Set it before loading anything, from one
 // goroutine; it is read, not synchronised.
 var OnKeyWarnings func(recipePath string, warnings []string)
+
+// ToolPlaces returns where a key that kapi.yaml does not have belongs under
+// `defaults.tools`: the tool with this name, and the setting with this name of
+// each tool that has one, as "translate.batching". The host sets it beside
+// OnKeyWarnings, because its registry has the tools and their settings.
+var ToolPlaces func(key string) (tool string, settings []string)
 
 // PresetWarnings returns the warnings about the tool presets of a project, which
 // OnKeyWarnings then gets with the others. The host sets it beside that hook,
