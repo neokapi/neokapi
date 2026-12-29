@@ -259,8 +259,8 @@ export function ReviewCard({
           accessibilityRole="button"
           accessibilityLabel={
             besideDocument
-              ? t("Details of this text, in {file}", { file })
-              : t("This text in context, in {file}", { file })
+              ? t("Details of this block, in {file}", { file })
+              : t("This block in context, in {file}", { file })
           }
           onPress={onDetails}
           className="border-border flex-row items-center gap-3 border-t px-5 py-3 active:opacity-60"

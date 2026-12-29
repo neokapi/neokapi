@@ -153,6 +153,23 @@ func (s *ConvergenceRunStore) DecisionsToCheck(ctx context.Context, projectID, s
 	return out, rows.Err()
 }
 
+// ConceptsToCheck returns the terms of the decisions that no run has finished
+// checking for in the stream, the uncounted ones included.
+func (s *ConvergenceRunStore) ConceptsToCheck(ctx context.Context, projectID, stream string) ([]string, error) {
+	var raw string
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(json_agg(DISTINCT x.concept), '[]')::text
+		 FROM (SELECT unnest(concepts) AS concept FROM decision_checks
+		       WHERE project_id = $1 AND stream = $2 AND checked_at IS NULL) x`, projectID, RunStream(stream)).Scan(&raw); err != nil {
+		return nil, fmt.Errorf("read the terms to check for: %w", err)
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, fmt.Errorf("read the terms to check for: %w", err)
+	}
+	return out, nil
+}
+
 // RecordFailedFor records the translations that fail the check a decision asked
 // for. One that failed for another decision before belongs to this one from here.
 func (s *ConvergenceRunStore) RecordFailedFor(ctx context.Context, projectID, stream, decision string, failed []TranslationRef) error {
@@ -412,7 +429,7 @@ func (s *ConvergenceRunStore) textsIn(ctx context.Context, p LedToScope, id, sho
 			SELECT (SELECT count(*) FROM kept), COALESCE((SELECT json_agg(json_build_object('block', x.block_id, 'locale', x.locale)) FROM (
 				SELECT * FROM kept ORDER BY item_name, position, block_id, locale LIMIT $4 OFFSET $5) x), '[]')::text`
 	default:
-		return nil, 0, fmt.Errorf("a decision has no texts called %q", show)
+		return nil, 0, fmt.Errorf("a decision has no blocks called %q", show)
 	}
 	var page string
 	err = s.db.QueryRowContext(ctx, query, args...).Scan(&total, &page)

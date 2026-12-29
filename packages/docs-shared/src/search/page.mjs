@@ -55,6 +55,30 @@ export function indexedPage(html, internal) {
   return page;
 }
 
+/** What Pagefind writes before the JSON in each of its files. */
+const SIGNATURE = "pagefind_dcd";
+
+/**
+ * A page as pages.json lists it.
+ *
+ * @param {string} id The name of the page in the results of Pagefind.
+ * @param {string} file The unpacked file Pagefind keeps for the page.
+ * @param {string} baseUrl
+ * @returns {import("./results").Page}
+ */
+export function listedPage(id, file, baseUrl) {
+  if (!file.startsWith(SIGNATURE)) throw new Error(`docs search: ${id} is no page of Pagefind`);
+  const { url, meta, anchors } = JSON.parse(file.slice(SIGNATURE.length));
+  return {
+    id,
+    title: meta.title ?? url,
+    href: baseUrl + url.replace(/^\//, ""),
+    section: meta.section,
+    internal: meta.internal === undefined ? undefined : true,
+    headings: anchors.length > 0 ? true : undefined,
+  };
+}
+
 /** @param {string} html */
 function menuGroup(html) {
   const nav = /<nav[^>]*class="[^"]*theme-doc-breadcrumbs[^"]*"[\s\S]*?<\/nav>/.exec(html);

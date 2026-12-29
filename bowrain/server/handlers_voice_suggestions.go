@@ -256,7 +256,7 @@ func (s *Server) answerVoiceQuestion(c *echo.Context, write string, accept bool,
 		if err := d.Voice.Shown(revision); err != nil {
 			return true, c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
 		}
-		plan, err = st.keepPlan(d, -1, "")
+		plan, err = st.keepPlan(d, -1, "", rulesview.FormAnswer{})
 	}
 	if refusal, ok := errors.AsType[*decideRefusal](err); ok {
 		return true, c.JSON(refusal.status, ErrorResponse{Error: refusal.msg, Code: refusal.code})

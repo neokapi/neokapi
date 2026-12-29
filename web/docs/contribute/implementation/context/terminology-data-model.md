@@ -114,9 +114,39 @@ concept is marked do-not-translate. For example, a proposed translation of
 *alert* stays visible for review. Once approved, it can supply the replacement
 for *alert* even if the reviewer has selected no preferred term.
 
+`terms/languages.go` has the languages whose terms apply to a locale, the nearest
+first ([Regions of a language](../../architecture/context/terms.md#regions)).
+`LookupLocales` lists the languages for a word that is looked up in a text, such
+as a word to avoid. `renderingLocales` leaves out the ones in another script and
+is used for source terms and required words. `locale.WithScript` returns the
+language with the script that a region implies (CLDR likely subtags).
+
+- `terms.SourceTerm` and `terms.Renderings` are the term of a concept in a source
+  text and the terms that a translation may use. The editor, the review cards and
+  the prompt read them.
+- `RulesFromConcepts` derives the rule of each concept with its `distance`: how
+  far beneath the target and the source its words are. Of the rules for one source
+  term, those with the smallest distance apply.
+- `LookupApplying` is `Terminology.LookupAll` with the same choice, for a surface
+  that lists the terms in a text.
+- `profile.TermRule.FromLanguage` marks a rule with a word from a language beneath
+  the source or the target. `profile.OwnTermRules` returns the list without them,
+  and `profile.Stamp.OwnFP` is the context fingerprint over that list.
+
 ### Declaring and checking forms {#declaring-and-checking-forms}
 
-`host.ProposeTermForms` selects the terms to expand. It selects every language
+`terms.UnlistedEnglishForms` lists the English terms that have no forms and have
+regular ones, by the rules of an
+[offer](context-operations.md#forms-of-a-word) with no text to read. `Forms` are the forms to list: every form of a word
+to avoid and of the word that replaces it, and for any other term those that a
+check does not find by itself, such as "companies" for `company`. `Missed` are the
+ones that a check does not find. `kapi terms expand` without a provider writes
+`Forms` for English terms (`expand.BySpelling`). `kapi terms validate` and the last
+line of an import count the terms with `Missed` forms. A term marked `Exact` is in
+neither, since its list of forms is complete. The source side of `term-check` then
+finds the term by that list alone ([below](#matching-a-text)).
+
+`host.ProposeTermForms` selects the terms to expand with a model. It selects every language
 except the source language, unless `TermsExpandOptions.Locales` lists some. It
 skips do-not-translate concepts and terms that already declare forms. It calls
 the provider through `aitools.ExpandTermForms` in batches of 40 per language, and
@@ -127,7 +157,8 @@ command line, the project's committed terms source, or the selected store.
 
 `terms.ValidateConcepts(concepts, sourceLocale)` returns `Problem`s. Errors are a
 missing or repeated concept id, a term with no text or locale, and an unknown
-status. Warnings are a form spelled the same as another term in its language, and
+status. Warnings are a form spelled the same as another term in its language, an
+English term with forms that a check misses, and
 a target term with no forms whose language `terms.LanguageInflects`, which is
 false for languages whose nouns keep their written shape (Chinese, Japanese,
 Korean, Vietnamese, Thai, Lao, Khmer, Burmese, Indonesian, Malay) and for
@@ -231,7 +262,7 @@ The pattern rules of a voice read the same characters (`profile.RunsPatternText`
 and so do `term-check` and `dnt-check`, on both sides of a translation. A caller
 that looks terms up in a store passes `profile.SearchTextOf(runs)`.
 
-**Many terms, many texts.** The in-memory store lists the terms that a set of
+**Many terms, many blocks.** The in-memory store lists the terms that a set of
 lookup options makes eligible once, and indexes them with `check.FormIndex`. The
 index contains one word of each form, the one the fewest forms share.
 `LookupAll` runs the matcher only for the terms whose word occurs in the text,
@@ -248,7 +279,8 @@ compared again for each text, so a rule that changed is indexed again. A config
 without `Indexes` scans for every rule, with the same findings.
 
 **Source side of `term-check`.** An English source also finds a term's regular
-inflections, the endings -s, -es, -ed and -ing and -d after a final e, so "Two
+inflections beside its declared forms, unless the term is marked `Exact`. They
+are the endings -s, -es, -ed and -ing and -d after a final e, so "Two
 new alerts" uses `alert`. A derivation is a separate word ("translation" uses
 `translation`), and a hyphenated compound such as "pseudo-translate" is one
 word. In a source in another language, a term is found as written or as a
@@ -330,10 +362,12 @@ index in the block cache. It searches each term under its text and every
 declared form, because the block cache's text search matches one string and
 *varsler* does not contain *varsel*.
 
-`kapi terms expand` requests the forms of each term in the term's own language
-from a model, one language at a time and in batches. It keeps a proposal only
-when the proposal starts with the term's first three characters and is spelled
-differently from every other term in that language. By default it requests forms
+`kapi terms expand` gives an English term its regular forms from the spelling when
+no `--provider` is given. It requests the forms of every other term in the term's
+own language from a model, one language at a time and in batches. It keeps a
+proposal only when the proposal starts with the term's first three characters and
+is spelled differently from every other term in that language. For an English noun
+with an irregular plural, the first character is enough ("mouse", "mice"). By default it requests forms
 for target terms and skips terms that already declare forms. `kapi terms validate` reports the structural
 errors a store rejects, and warns about a target term with no forms in a
 language that inflects and about a form spelled the same as another term.

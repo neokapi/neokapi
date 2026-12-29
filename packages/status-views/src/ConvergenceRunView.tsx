@@ -352,17 +352,19 @@ function ConvergeOutcomeBlock({
         >
           <p className="text-[11px] text-warning-ink">
             {t(
-              "{count, plural, one {# source text waits} other {# source texts wait}} for review before translation.",
+              "{count, plural, one {# source block waits} other {# source blocks wait}} for review before translation.",
               { count: result.blocked_on_source ?? 0 },
             )}
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {result.stall_reason === "source_not_ready"
               ? t(
-                  "Nothing was drafted for any language: a source text has to be {level} first. Approve the source texts on the Review page.",
+                  "Nothing was drafted for any language: a source block has to be {level} first. Approve the source blocks on the Review page.",
                   { level: statusWord(result.translate_after || "written") },
                 )
-              : t("They were drafted in no language. Approve the source texts on the Review page.")}
+              : t(
+                  "They were drafted in no language. Approve the source blocks on the Review page.",
+                )}
           </p>
         </div>
       )}

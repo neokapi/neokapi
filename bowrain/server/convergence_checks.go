@@ -10,7 +10,9 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -27,6 +29,7 @@ import (
 // derivePointChecks resolves the checks at each item's point once per derive.
 type derivePointChecks struct {
 	s         *Server
+	proj      *platstore.Project
 	projectID string
 	stream    string
 	workspace string
@@ -34,6 +37,10 @@ type derivePointChecks struct {
 
 	mu sync.Mutex
 	at map[[2]string]resolvedChecks
+	// stamps are the stamps of a draft made now at the points asked about
+	// (madeWithWordsOfLanguage), by item and language, nil where what governs
+	// the item could not be read.
+	stamps map[[2]string]*coreprofile.PlacedStamps
 	// warned and voiceWarned say that the log has the one line a derive writes
 	// for checks it could not resolve, and for a voice it could not use.
 	warned, voiceWarned bool
@@ -54,9 +61,9 @@ func (o *convergenceOrchestrator) newDerivePointChecks(ctx context.Context, proj
 // both hold a translation to the same checks.
 func (s *Server) newPointChecks(ctx context.Context, proj *platstore.Project, stream string) *derivePointChecks {
 	return &derivePointChecks{
-		s: s, projectID: proj.ID, stream: runStream(stream),
+		s: s, proj: proj, projectID: proj.ID, stream: runStream(stream),
 		workspace: proj.WorkspaceID, slug: s.workspaceSlugOf(ctx, proj.WorkspaceID),
-		at: map[[2]string]resolvedChecks{},
+		at: map[[2]string]resolvedChecks{}, stamps: map[[2]string]*coreprofile.PlacedStamps{},
 	}
 }
 
@@ -124,6 +131,34 @@ func (c *derivePointChecks) resolve(ctx context.Context, item string, loc model.
 	return pc, err
 }
 
+// madeWithWordsOfLanguage reports whether the block's translation was drafted
+// under the context in force, with words of a language beneath loc in it. A draft
+// from before such a word applied has another stamp.
+func (c *derivePointChecks) madeWithWordsOfLanguage(ctx context.Context, sb *venue.StoredBlock, loc model.LocaleID) bool {
+	e, ok := sb.Block.TargetEdition(loc)
+	if c == nil || !ok || e.Origin.ContextFingerprint == "" {
+		return false
+	}
+	pc := c.checks(ctx, sb.ItemName, loc)
+	key := [2]string{sb.ItemName, string(loc)}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	stamps, ok := c.stamps[key]
+	if !ok {
+		b := c.s.draftBinding(c.proj, c.stream)
+		b.ItemName, b.TargetLocale, b.Terms = sb.ItemName, loc, pc.Terms
+		if governs, err := b.Resolve(ctx); err == nil {
+			stamps = governs.Stamps()
+		}
+		c.stamps[key] = stamps
+	}
+	if stamps == nil {
+		return false
+	}
+	now := stamps.For(constraint.BlockOf(sb.Block))
+	return now.ContextFP != now.OwnFP && e.Origin.ContextFingerprint == now.ContextFP
+}
+
 // recheckFailures returns the items and languages a derive found failing the
 // checks whose rows in the view are check marks (checkMarked). failing counts
 // the failing blocks by language and item.
@@ -185,12 +220,17 @@ func (vw *viewWork) addCheckFailedOwed(owed map[string]map[string]bool, pending 
 // language: a mark of the item or of the whole stream, in the language or in
 // every language. The caller holds vw.mu.
 func (vw *viewWork) checkMarked(item, locale string) bool {
-	for _, k := range [...]workKey{{item, locale}, {item, ""}, {"", locale}, {"", ""}} {
+	for _, k := range workMarksOf(item, locale) {
 		if r, ok := vw.rows[k]; ok && r.Kind == bstore.WorkCheck {
 			return true
 		}
 	}
 	return false
+}
+
+// workMarksOf are the keys of the marks that cover the item in the language.
+func workMarksOf(item, locale string) [4]workKey {
+	return [...]workKey{{item, locale}, {item, ""}, {"", locale}, {"", ""}}
 }
 
 // markRecheckFailures turns the check marks a derive found failing into draft
@@ -222,15 +262,32 @@ func (o *convergenceOrchestrator) markRecheckFailures(ctx context.Context, vw *v
 // against the source they hold. The next pass drafts them, so a pass after
 // which some are found has not stalled. A stream that drafts nothing owes
 // none.
+//
+// A draft that fails only for words of the language beneath its region is owed
+// one when it was made with those words in its prompt, when a decision about one
+// of them waits for a check, or when a person has the translations checked again.
+// The ledger then has a row for it, which its draft job reads.
 type redraftsOwed struct {
-	mu   sync.Mutex
-	done map[platstore.CheckRedraftKey]bool
-	n    int
+	o                 *convergenceOrchestrator
+	vw                *viewWork
+	projectID, stream string
+	ledger            platstore.CheckRedraftLedger
+	// done and asked are the translations that have had their redraft, and the
+	// ones whose redraft is asked for.
+	done, asked map[platstore.CheckRedraftKey]bool
+
+	mu sync.Mutex
+	n  int
+	// ask are the rows for the ledger.
+	ask []platstore.CheckRedraft
+	// decided are the terms of the decisions that wait for a check, read once
+	// they are needed.
+	decided map[string]bool
 }
 
 // newRedraftsOwed reads the stream's check redrafts. A store that keeps none,
 // or cannot be read, owes none: the derive then counts nothing for them.
-func (o *convergenceOrchestrator) newRedraftsOwed(ctx context.Context, projectID, stream string) *redraftsOwed {
+func (o *convergenceOrchestrator) newRedraftsOwed(ctx context.Context, vw *viewWork, projectID, stream string) *redraftsOwed {
 	ledger, ok := o.server.ContentStore.(platstore.CheckRedraftLedger)
 	if !ok {
 		return nil
@@ -243,9 +300,16 @@ func (o *convergenceOrchestrator) newRedraftsOwed(ctx context.Context, projectID
 		slog.WarnContext(ctx, "convergence: reading the check redrafts failed", "project", projectID, "stream", stream, "error", err)
 		return nil
 	}
-	r := &redraftsOwed{done: make(map[platstore.CheckRedraftKey]bool, len(rows))}
+	r := &redraftsOwed{
+		o: o, vw: vw, projectID: projectID, stream: runStream(stream), ledger: ledger,
+		done: make(map[platstore.CheckRedraftKey]bool, len(rows)), asked: map[platstore.CheckRedraftKey]bool{},
+	}
 	for _, row := range rows {
-		r.done[row.Key()] = true
+		if row.State == platstore.CheckRedraftAsked {
+			r.asked[row.Key()] = true
+		} else {
+			r.done[row.Key()] = true
+		}
 	}
 	return r
 }
@@ -260,25 +324,68 @@ func (r *redraftsOwed) note(ctx context.Context, checks *derivePointChecks, sb *
 	if checks != nil {
 		pc = checks.checks(ctx, sb.ItemName, loc)
 	}
-	if _, owed, _ := jobs.CheckRedraftOwed(ctx, sb.Block, pc); !owed {
-		return false
-	}
 	key := platstore.CheckRedraftKey{ItemName: sb.ItemName, Unit: jobs.CheckRedraftUnit(sb), Variant: jobs.CheckRedraftVariant(loc), Basis: sb.SourceRevision}
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.done[key] {
 		return false
+	}
+	ask := false
+	v, owed, _ := jobs.CheckRedraftOwed(ctx, sb.Block, pc, func(concepts []string) bool {
+		if r.asked[key] {
+			return true
+		}
+		ask = r.vw.askedAgain(sb.ItemName, string(loc)) || r.decidedOn(ctx, concepts) || checks.madeWithWordsOfLanguage(ctx, sb, loc)
+		return ask
+	})
+	if !owed {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if ask {
+		r.ask = append(r.ask, platstore.CheckRedraft{
+			ItemName: key.ItemName, Unit: key.Unit, Variant: key.Variant, Basis: key.Basis,
+			State: platstore.CheckRedraftAsked, Check: v.Failing, Message: v.Message,
+		})
 	}
 	r.n++
 	return true
 }
 
-// count is how many redrafts the derive found owed.
-func (r *redraftsOwed) count() int {
+// decidedOn reports whether a decision about one of the concepts waits for a check
+// of the stream that no view has finished.
+func (r *redraftsOwed) decidedOn(ctx context.Context, concepts []string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.decided == nil {
+		r.decided = map[string]bool{}
+		if runs := r.o.server.ConvergenceRunStore; runs != nil {
+			ids, err := runs.ConceptsToCheck(ctx, r.projectID, r.stream)
+			if err != nil {
+				slog.WarnContext(ctx, "convergence: reading the terms of the decisions to check failed", "project", r.projectID, "stream", r.stream, "error", err)
+			}
+			for _, id := range ids {
+				r.decided[id] = true
+			}
+		}
+	}
+	return slices.ContainsFunc(concepts, func(id string) bool { return r.decided[id] })
+}
+
+// owed is how many redrafts the derive found owed. It records the ones that are
+// asked for, for the jobs of the next pass. One that cannot be recorded is not
+// owed yet: the next derive finds it again.
+func (r *redraftsOwed) owed(ctx context.Context) int {
 	if r == nil {
 		return 0
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if len(r.ask) == 0 {
+		return r.n
+	}
+	if err := r.ledger.RecordCheckRedrafts(ctx, r.projectID, r.stream, r.ask); err != nil {
+		slog.WarnContext(ctx, "convergence: recording the redrafts asked for failed", "project", r.projectID, "stream", r.stream, "error", err)
+		return r.n - len(r.ask)
+	}
 	return r.n
 }

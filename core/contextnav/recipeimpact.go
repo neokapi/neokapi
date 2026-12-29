@@ -27,8 +27,8 @@ type RecipeImpact struct {
 	At time.Time
 	// Resolve folds the governing context at a point of a recipe for a
 	// language, with extra rules after the ones in force, into its
-	// fingerprint. shadowed reports an extra rule whose term already had one.
-	Resolve func(ctx context.Context, proj *project.KapiProject, point project.GovernancePoint, rc *project.ResolvedGovernance, locale string, extra []coreprofile.TermRule) (fingerprint string, shadowed bool, err error)
+	// fingerprints. shadowed reports an extra rule whose term already had one.
+	Resolve func(ctx context.Context, proj *project.KapiProject, point project.GovernancePoint, rc *project.ResolvedGovernance, locale string, extra []coreprofile.TermRule) (stamp coreprofile.Stamp, shadowed bool, err error)
 	// VoiceNotHeld reports an error from Resolve as a voice the venue's store
 	// does not hold, which a voice change names. Nil reports none.
 	VoiceNotHeld func(error) bool
@@ -58,13 +58,13 @@ func (r RecipeImpact) ResolveChange(ctx context.Context, change Change, document
 		return nil, err
 	}
 	locales := RecipeTargetLocales(r.Before)
-	cache := map[governanceKey]string{}
+	cache := map[governanceKey]coreprofile.Stamp{}
 	ruleShadowed := false
 
-	resolve := func(proj *project.KapiProject, isAfter bool, point project.GovernancePoint, locale string) (string, error) {
+	resolve := func(proj *project.KapiProject, isAfter bool, point project.GovernancePoint, locale string) (coreprofile.Stamp, error) {
 		rc, err := proj.ResolveGovernanceFor(point)
 		if err != nil {
-			return "", err
+			return coreprofile.Stamp{}, err
 		}
 		key := governanceKey{
 			profile: rc.Profile, channel: rc.Channel, voice: VoiceName(rc.Voice), voiceField: rc.VoiceField,
@@ -81,10 +81,10 @@ func (r RecipeImpact) ResolveChange(ctx context.Context, change Change, document
 		}
 		fp, shadowed, err := r.Resolve(ctx, proj, point, rc, locale, extra)
 		if isAfter && change.Kind == ChangeVoice && r.VoiceNotHeld != nil && r.VoiceNotHeld(err) {
-			return "", fmt.Errorf("voice %q is not in the project's voice store (`kapi voice profiles` lists what is in it)", change.Voice)
+			return coreprofile.Stamp{}, fmt.Errorf("voice %q is not in the project's voice store (`kapi voice profiles` lists what is in it)", change.Voice)
 		}
 		if err != nil {
-			return "", err
+			return coreprofile.Stamp{}, err
 		}
 		ruleShadowed = ruleShadowed || shadowed
 		cache[key] = fp
@@ -95,8 +95,8 @@ func (r RecipeImpact) ResolveChange(ctx context.Context, change Change, document
 		if err != nil {
 			return FingerprintPair{}, err
 		}
-		afterFP, err := resolve(after, true, point, locale)
-		return FingerprintPair{Before: before, After: afterFP}, err
+		then, err := resolve(after, true, point, locale)
+		return FingerprintPair{Before: before.ContextFP, After: then.ContextFP, OwnBefore: before.OwnFP, OwnAfter: then.OwnFP}, err
 	}
 
 	delta := &GovernanceDelta{Locales: locales, Documents: map[string]map[string]FingerprintPair{}}

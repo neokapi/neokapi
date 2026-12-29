@@ -26,7 +26,7 @@ caller's followed languages and eligible decisions separately.
 
 A job checks the source of the main stream on the worker
 (`jobs/projectcheck.go`) and stores one count per document. A count has a
-basis: a digest of the document's texts, and a digest of the terms, the voice
+basis: a digest of the document's blocks, and a digest of the terms, the voice
 and the limits that apply to it. The next job checks the documents whose basis
 is another one.
 
@@ -38,7 +38,7 @@ beside them.
 A run applies the same rules when it settles the source (`StreamChecks.SettleSource`),
 and a finding that fails keeps the text from being translated. The status it leaves is
 good for the wording it was given at (`store.SourceReady`). The translation worker and
-a new draft requested in Review check a text themselves when its status is for another
+a new draft requested in Review check a block themselves when its status is for another
 wording, and leave it out when its rules can't be read. A finding on the source is
 no finding on its translations.
 
@@ -115,6 +115,10 @@ the queue, the deck and the card of a suggestion share it.
 - The position comes from the database, so a change that another server writes counts at
   the next request too. Each server keeps a result of its own, and a new one starts with
   none.
+- Requests that need a replay of the same position at the same time wait for one
+  (`replaySuggested`). The Review page sends such requests: its list and its counts, when
+  it opens and after each answer to a suggestion. A request that also shows what another
+  suggestion would change starts a replay of its own. A server runs two replays at a time.
 - The result has no data about the reader. Permissions, the terms in the terms store and
   the proposals of the server are read for each request.
 - When a log refers to content that is not stored yet, or when a suggestion cannot be
@@ -122,7 +126,8 @@ the queue, the deck and the card of a suggestion share it.
 - A server keeps 32 MB in all and 8 MB for one workspace. For a workspace with more, each
   request replays the logs. A result that no request has used for an hour is dropped.
 - In a trace, the span `context log: read suggested terms` has `kept` 1 when the logs
-  were not replayed, and `whole` 0 when the result could not be kept.
+  were not replayed, `joined` 1 when the request used the replay of another one, and
+  `whole` 0 when the result could not be kept.
 
 ## Decide a term {#terms}
 

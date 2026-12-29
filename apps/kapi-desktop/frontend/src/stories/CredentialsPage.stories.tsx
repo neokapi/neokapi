@@ -302,7 +302,7 @@ export const DetectedProviders: StoryObj<typeof CredentialsPage> = {
             provider: "claude-code",
             label: "Claude Code",
             model: "sonnet",
-            detail: "signed in on this Mac · uses your Claude subscription",
+            detail: "signed in on this computer · uses your Claude subscription",
             subscription: true,
           },
           {

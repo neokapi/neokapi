@@ -50,6 +50,10 @@ func TestSeatCredits(t *testing.T) {
 		"fewer seats": {[]*stripe.InvoiceLineItem{
 			seatLine(-2000, 2, half, to, true), seatLine(1000, 1, half, to, true),
 		}, 0},
+		"a second editor in a trial": {[]*stripe.InvoiceLineItem{seatLine(0, 2, half, to, false)}, 0},
+		"a second editor in a trial, as a change in the middle of it": {[]*stripe.InvoiceLineItem{
+			seatLine(0, 1, half, to, true), seatLine(0, 2, half, to, true),
+		}, 0},
 		"no lines": {nil, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -57,6 +61,18 @@ func TestSeatCredits(t *testing.T) {
 			assert.Equal(t, tc.want, seatCredits(inv, from, to))
 		})
 	}
+}
+
+// A discount of 100% leaves nothing to pay, and the lines keep their amounts. The
+// customer gets the credits of the seat.
+func TestSeatCredits_WithAFullDiscount(t *testing.T) {
+	from := time.Date(2027, 6, 10, 9, 0, 0, 0, time.UTC)
+	to := from.Add(30 * seatDay)
+	half := from.Add(15 * seatDay)
+	inv := &stripe.Invoice{Subtotal: 1000, Total: 0, AmountPaid: 0, Lines: &stripe.InvoiceLineItemList{Data: []*stripe.InvoiceLineItem{
+		seatLine(-1000, 1, half, to, true), seatLine(2000, 2, half, to, true),
+	}}}
+	assert.Equal(t, int64(1_500_000), seatCredits(inv, from, to))
 }
 
 // After a renewal, an invoice from the period before still gives the credits of

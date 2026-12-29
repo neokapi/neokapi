@@ -1,0 +1,82 @@
+id: kapi-bilingual-workflow
+title: Ṣẹṇḍ ỵọụṛ ṭẹx̣ṭṣ ṭọ ạ ṭṛạṇṣḷạṭọṛ
+subtitle: ""
+kind: use-case
+publishAs: kapi-send-to-translator
+# Every command runs for real and without a model. The translator is a small
+# script that fills in the texts that are still open (translator-returns.sh);
+# it runs off camera, between the French file and the merge.
+terminal: shell
+brand: kapi
+cwd: ~/app
+needsAi: false
+oneshot: true
+project: true
+columns: 84
+captureTimeoutSec: 120
+aspects:
+  - XLIFF files
+  - Older translations filled in
+
+script:
+  - command: ls *.tmx
+  - command: kapi memory import older-translations.tmx
+  - command: kapi extract
+    clear: true
+  - command: ls out
+  - command: grep -E '<(source|target)>' out/*fr-FR.xliff
+    clear: true
+  - command: kapi merge -i out
+    before: ./translator-returns.sh out/*.xliff
+    clear: true
+  - command: cat src/locales/fr-FR/*
+    clear: true
+  # The next version of the app has one more text, and its file goes out again.
+  - command: kapi extract | tail -1; grep '<target>' out/*fr*
+    before: perl -0pi -e 's/"Settings"\n/"Settings",\n  "help":"Get help"\n/' src/locales/en/messages.json
+    clear: true
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ỵọụ ẉọṛḳ ẉịṭḥ ạ ṭṛạṇṣḷạṭọṛ, ạṇḍ ṭḥẹỵ ṇẹẹḍ ṭḥẹ ṭẹx̣ṭṣ ọf̣ ỵọụṛ ạp̣p̣ ịṇ ạ f̣ịḷẹ.
+  - id: import
+    kind: terminal
+    through: 2
+    enter: [older, import]
+    highlight: { text: ["older-translations.tmx", "Imported 5"] }
+    hold: 7
+    text: >-
+      Ịf̣ ỵọụ ḥạṿẹ ọḷḍẹṛ ṭṛạṇṣḷạṭịọṇṣ, ḷọạḍ ṭḥẹṃ f̣ịṛṣṭ, ẉịṭḥ kapi ṃẹṃọṛỵ ịṃp̣ọṛṭ.
+  - id: extract
+    kind: terminal
+    through: 4
+    enter: [extract, file]
+    highlight: { text: ["-de-DE.xliff", "-fr-FR.xliff"] }
+    hold: 6
+    text: >-
+      Ṭḥẹṇ ṭỵp̣ẹ kapi ẹx̣ṭṛạçṭ. Ỵọụ g̣ẹṭ ọṇẹ f̣ịḷẹ f̣ọṛ ẹạçḥ ḷạṇg̣ụạg̣ẹ.
+  - id: french-file
+    kind: terminal
+    through: 5
+    enter: French
+    highlight: { text: ["<target>"] }
+    text: >-
+      Ṭḥịṣ ịṣ ṭḥẹ F̣ṛẹṇçḥ ọṇẹ. Ỵọụṛ ọḷḍẹṛ ṭṛạṇṣḷạṭịọṇṣ ạṛẹ ạḷṛẹạḍỵ f̣ịḷḷẹḍ ịṇ. Ṇọẉ ṣẹṇḍ ịṭ ṭọ ỵọụṛ ṭṛạṇṣḷạṭọṛ. Ẉḥẹṇ ịṭ çọṃẹṣ ḅạçḳ,
+  - id: merge
+    kind: terminal
+    through: 7
+    enter: [merge, app]
+    hold: 7
+    text: >-
+      ṭỵp̣ẹ kapi ṃẹṛg̣ẹ. Ṭḥạṭ p̣ụṭṣ ṭḥẹ ṭṛạṇṣḷạṭịọṇṣ ịṇṭọ ỵọụṛ ạp̣p̣. Ṭḥịṣ ịṣ ṭḥẹ F̣ṛẹṇçḥ.
+  # The French file again, with one more text in it: the sentence that the
+  # translator filled in is there now.
+  - id: end
+    kind: terminal
+    through: 8
+    enter: file
+    highlight: { text: ["<target>"] }
+    text: >-
+      Ṭḥẹ ṇẹx̣ṭ ṭịṃẹ ỵọụ ṣẹṇḍ ạ f̣ịḷẹ, ṭḥẹṣẹ ṭẹx̣ṭṣ ạṛẹ ạḷṛẹạḍỵ f̣ịḷḷẹḍ ịṇ.

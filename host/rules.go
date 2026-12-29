@@ -17,6 +17,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
@@ -246,16 +247,18 @@ type RulesRequest struct {
 // rulesState is what every rules call reads once: the project, its log as
 // the person reading it sees it, and the answer at the project's own point.
 type rulesState struct {
-	cmd     *EnvCommand
-	recipe  string
-	root    string
-	proj    *project.KapiProject
-	key     workspace.ProjectKey
-	space   axis.Space
-	at      time.Time
-	records []contextop.Record
-	byID    map[string]contextop.Record
-	acts    map[string][]contextop.Record
+	cmd    *EnvCommand
+	recipe string
+	root   string
+	proj   *project.KapiProject
+	key    workspace.ProjectKey
+	space  axis.Space
+	// language is the one the project is written in.
+	language model.LocaleID
+	at       time.Time
+	records  []contextop.Record
+	byID     map[string]contextop.Record
+	acts     map[string][]contextop.Record
 	// waiting says which suggestions a person is asked about.
 	waiting rulesview.Waiting
 	// places are the project's own point, its named collections and its source
@@ -288,16 +291,17 @@ func (a *App) rulesState(ctx context.Context, recipePath string) (*rulesState, e
 		records = seenBy(records, reader.Actor)
 	}
 	st := &rulesState{
-		cmd:     cmd,
-		recipe:  s.recipe,
-		root:    root,
-		proj:    proj,
-		key:     s.key,
-		space:   proj.AxisSpace(),
-		places:  rulesview.Places{Space: proj.AxisSpace()},
-		at:      a.GovernanceInstant(),
-		records: records,
-		byID:    make(map[string]contextop.Record, len(records)),
+		cmd:      cmd,
+		recipe:   s.recipe,
+		root:     root,
+		proj:     proj,
+		key:      s.key,
+		space:    proj.AxisSpace(),
+		places:   rulesview.Places{Space: proj.AxisSpace()},
+		at:       a.GovernanceInstant(),
+		language: model.LocaleID(s.sourceLocale()),
+		records:  records,
+		byID:     make(map[string]contextop.Record, len(records)),
 	}
 	for _, r := range records {
 		st.byID[r.ID] = r
@@ -688,7 +692,7 @@ func contextRuleSentence(r ContextRule) string {
 // subjectWords are the wordings a subject mentions.
 func subjectWords(s optypes.Subject) []string {
 	if rule, ok := s.Rule(); ok {
-		return append([]string{rule.Term, rule.Replacement}, rule.Forms...)
+		return append(rule.Preferred(), rule.Wordings()...)
 	}
 	if s.Memory != nil {
 		return []string{s.Memory.Source, s.Memory.Target}

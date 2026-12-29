@@ -43,13 +43,13 @@ export function statusText(e: LoggedDecision, online: boolean): string {
         case "self_reviewed":
           return t("Self-reviewed. Waits for another member");
         case "stale":
-          return t("The text changed first");
+          return t("The block changed first");
         case "partial":
           return t("Recorded where the text matches");
         case "refused":
           return t("Not accepted");
         default:
-          return e.vars.kind === "fix" ? t("Sent. Edit the text again to change it") : t("Sent");
+          return e.vars.kind === "fix" ? t("Sent. Edit the block again to change it") : t("Sent");
       }
   }
 }

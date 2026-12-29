@@ -2,7 +2,7 @@ id: kapi-cli-first-project
 title: Your first project
 subtitle: ""
 kind: use-case
-publishAs: kapi-cli-first-project
+publishAs: kapi-first-project
 # The terminal half of "Your first project"
 # (web/docs/kapi/get-started/first-project.mdx). Every command is offline, and
 # nothing calls a model.

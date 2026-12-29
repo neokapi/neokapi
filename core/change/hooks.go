@@ -25,6 +25,17 @@ func Previewing(ctx context.Context) bool {
 	return v
 }
 
+// senderKey has the actor of a change set in the context of its commit check.
+type senderKey struct{}
+
+// Sender returns who sent the change set that a commit check gets with ctx: the
+// actor that the record of the change has. ok is false for a check that no
+// change set started.
+func Sender(ctx context.Context) (sender Actor, ok bool) {
+	sender, ok = ctx.Value(senderKey{}).(Actor)
+	return sender, ok
+}
+
 // EditionChange is one edition a change set changed, as the commit check and
 // the recorder see it. Runs are read-only.
 type EditionChange struct {
@@ -69,7 +80,9 @@ type CheckOutcome struct {
 
 // CommitCheck runs the deterministic rules that govern the changed editions
 // before anything is written. It returns one outcome per change, in order,
-// and the governance fingerprint it resolved, which the record stores.
+// and the governance fingerprint it resolved, which the record stores. The
+// context has the sender of the change set (Sender), for a check that depends on
+// whether a person or an agent made the edit.
 type CommitCheck interface {
 	Check(ctx context.Context, changes []EditionChange) (outcomes []CheckOutcome, fingerprint string, err error)
 }

@@ -99,4 +99,8 @@ func TestLookupLocales_Canonical(t *testing.T) {
 	assert.Equal(t, []model.LocaleID{"en-GB", "en"}, LookupLocales("en_gb"))
 	assert.Equal(t, []model.LocaleID{"nb"}, LookupLocales("NB"))
 	assert.Nil(t, LookupLocales(""))
+	assert.Equal(t, []model.LocaleID{"zh-TW", "zh-Hant", "zh"}, LookupLocales("zh_tw"))
+	assert.Equal(t, []model.LocaleID{"zh-Hant", "zh"}, LookupLocales("zh-Hant"))
+	assert.Equal(t, []model.LocaleID{"zh"}, LookupLocales("zh"))
+	assert.Equal(t, []model.LocaleID{"qps-Ploc", "qps"}, LookupLocales("qps-Ploc"))
 }

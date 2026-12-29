@@ -561,6 +561,59 @@ export class FieldValueSet {
 }
 
 /**
+ * FormOffer is a form of a word to avoid that a person can add to its rule,
+ * with the matching form of the word to use: "clients" with "guests". A check
+ * finds only the forms a rule lists, so without the offer a rule on "client"
+ * passes "Two clients".
+ */
+export class FormOffer {
+    /**
+     * Creates a new FormOffer instance.
+     * @param {Partial<FormOffer>} [$$source = {}] - The source object to create the FormOffer.
+     */
+    constructor($$source = {}) {
+        if (!("word" in $$source)) {
+            /**
+             * Word is the word to avoid that Form is a form of: the rule's term, or one
+             * of the other words the rule avoids.
+             * @member
+             * @type {string}
+             */
+            this["word"] = "";
+        }
+        if (!("form" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["form"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Replacement is what to write in its place. Empty when the rule has no word
+             * to use instead, or when the spelling does not give the form of that word
+             * ("purchased" for a rule that writes "buy").
+             * @member
+             * @type {string | undefined}
+             */
+            this["replacement"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FormOffer instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {FormOffer}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new FormOffer(/** @type {Partial<FormOffer>} */($$parsedSource));
+    }
+}
+
+/**
  * LocaleOverride provides locale-specific adjustments to a voice profile.
  */
 export class LocaleOverride {
@@ -1160,6 +1213,29 @@ export class TermRule {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Exact marks a rule whose word list is complete: a person has seen the
+             * other forms of the word that kapi offers (OfferForms) and left out the
+             * ones the rule does not list. A check that rejects the word finds the listed
+             * ones either way. One that requires its translation also finds the regular
+             * forms of an English word, unless the rule is marked so.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["exact"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * WordForms are the forms that a person accepted for the words of a rule in
+             * the context log, where Forms are other words to avoid
+             * (TermRuleSet.OtherWords). A voice file and the terms store list the forms
+             * of a word under the word itself, so only the log has these.
+             * @member
+             * @type {FormOffer[] | undefined}
+             */
+            this["word_forms"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * CaseSensitive, when set, says whether the term and its forms match in
              * their own casing. Unset, MatchesCase decides from the rule itself.
              * @member
@@ -1213,17 +1289,21 @@ export class TermRule {
      */
     static createFrom($$source = {}) {
         const $$createField7_0 = $$createType12;
-        const $$createField10_0 = $$createType12;
-        const $$createField11_0 = $$createType22;
+        const $$createField9_0 = $$createType22;
+        const $$createField12_0 = $$createType12;
+        const $$createField13_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("forms" in $$parsedSource) {
             $$parsedSource["forms"] = $$createField7_0($$parsedSource["forms"]);
         }
+        if ("word_forms" in $$parsedSource) {
+            $$parsedSource["word_forms"] = $$createField9_0($$parsedSource["word_forms"]);
+        }
         if ("replacement_forms" in $$parsedSource) {
-            $$parsedSource["replacement_forms"] = $$createField10_0($$parsedSource["replacement_forms"]);
+            $$parsedSource["replacement_forms"] = $$createField12_0($$parsedSource["replacement_forms"]);
         }
         if ("accepted" in $$parsedSource) {
-            $$parsedSource["accepted"] = $$createField11_0($$parsedSource["accepted"]);
+            $$parsedSource["accepted"] = $$createField13_0($$parsedSource["accepted"]);
         }
         return new TermRule(/** @type {Partial<TermRule>} */($$parsedSource));
     }
@@ -1391,7 +1471,7 @@ export class VoiceBrief {
     static createFrom($$source = {}) {
         const $$createField4_0 = $$createType12;
         const $$createField5_0 = $$createType12;
-        const $$createField7_0 = $$createType24;
+        const $$createField7_0 = $$createType26;
         const $$createField8_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("avoid" in $$parsedSource) {
@@ -1628,14 +1708,14 @@ export class VoiceProfile {
      * @returns {VoiceProfile}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType25;
+        const $$createField0_0 = $$createType27;
         const $$createField4_0 = $$createType0;
         const $$createField5_0 = $$createType2;
         const $$createField6_0 = $$createType14;
-        const $$createField7_0 = $$createType27;
-        const $$createField8_0 = $$createType29;
-        const $$createField9_0 = $$createType31;
-        const $$createField11_0 = $$createType32;
+        const $$createField7_0 = $$createType29;
+        const $$createField8_0 = $$createType31;
+        const $$createField9_0 = $$createType33;
+        const $$createField11_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("constraints" in $$parsedSource) {
             $$parsedSource["constraints"] = $$createField0_0($$parsedSource["constraints"]);
@@ -1693,15 +1773,17 @@ const $$createType17 = Pattern.createFrom;
 const $$createType18 = $Create.Array($$createType17);
 const $$createType19 = CommentRules.createFrom;
 const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = Rendering.createFrom;
+const $$createType21 = FormOffer.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = BriefExample.createFrom;
+const $$createType23 = Rendering.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = $Create.Array($$createType11);
-const $$createType26 = LocaleOverride.createFrom;
-const $$createType27 = $Create.Map($Create.Any, $$createType26);
-const $$createType28 = ChannelOverride.createFrom;
+const $$createType25 = BriefExample.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = $Create.Array($$createType11);
+const $$createType28 = LocaleOverride.createFrom;
 const $$createType29 = $Create.Map($Create.Any, $$createType28);
-const $$createType30 = PersonaOverride.createFrom;
+const $$createType30 = ChannelOverride.createFrom;
 const $$createType31 = $Create.Map($Create.Any, $$createType30);
-const $$createType32 = AutonomyConfig.createFrom;
+const $$createType32 = PersonaOverride.createFrom;
+const $$createType33 = $Create.Map($Create.Any, $$createType32);
+const $$createType34 = AutonomyConfig.createFrom;

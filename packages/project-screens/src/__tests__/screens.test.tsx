@@ -9,6 +9,8 @@ import type { RuleDecideResult, RulesDecideView } from "../types";
 import {
   DECIDE_IDS,
   DECIDE_VIEW,
+  FORMS_DECISION,
+  FORMS_VIEW,
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
@@ -212,14 +214,14 @@ describe("the counts of the questions, read apart", () => {
     render(question(port, DECIDE_IDS.quickcast));
     expect(await screen.findByText("Which spelling should the project use?")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Where it was seen" })).toBeInTheDocument();
-    expect(screen.getByText("Counting the texts this changes…")).toBeInTheDocument();
+    expect(screen.getByText("Counting the blocks this changes…")).toBeInTheDocument();
     await waitFor(() => expect(passage).toHaveBeenCalled());
     await act(async () => {});
     const reads = passage.mock.calls.length;
 
     const first = await count(0);
     await act(async () => first.answer(counted));
-    expect(screen.queryByText("Counting the texts this changes…")).toBeNull();
+    expect(screen.queryByText("Counting the blocks this changes…")).toBeNull();
     expect(screen.getByText("12 blocks · 5 files")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "What becomes a finding" })).toBeInTheDocument();
     expect(passage).toHaveBeenCalledTimes(reads);
@@ -256,10 +258,10 @@ describe("the counts of the questions, read apart", () => {
   it("says when the count did not come, and counts again when asked", async () => {
     const { port, count } = counting();
     render(question(port, DECIDE_IDS.business));
-    await screen.findByText("Counting the texts this changes…");
+    await screen.findByText("Counting the blocks this changes…");
     const first = await count(0);
     await act(async () => first.fail(new Error("no answer")));
-    expect(screen.getByText(/number of texts is unknown/)).toBeInTheDocument();
+    expect(screen.getByText(/number of blocks is unknown/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Count again" }));
     const second = await count(1);
@@ -308,15 +310,42 @@ describe("the counts of the questions, read apart", () => {
     expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
   });
 
+  it("reads what a keep without a form does, once, and records the forms left in", async () => {
+    const [plans] = FORMS_DECISION.also!.forms;
+    const decide = vi.fn(async () => ({ answer: "keep" as const, kept: 1, dropped: 0, later: 0 }));
+    const decideConsequence = vi.fn(async () => ({ consequence: "Four blocks." }));
+    const decideView = async () => FORMS_VIEW;
+    render(question(readOnly({ decide, decideConsequence, decideView }), DECIDE_IDS.plan));
+    const leaveOut = async () =>
+      userEvent.click(await screen.findByRole("button", { name: "Leave out tiers" }));
+    await leaveOut();
+    expect(await screen.findByText("Four blocks.")).toBeInTheDocument();
+    expect(decideConsequence).toHaveBeenCalledWith({
+      id: DECIDE_IDS.plan,
+      form: "",
+      word_forms: [plans],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByText("tiers → packages")).toBeInTheDocument();
+    await leaveOut();
+    expect(screen.getByText("Four blocks.")).toBeInTheDocument();
+    expect(decideConsequence).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: /^Keep/ }));
+    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.plan, "keep", undefined, undefined, {
+      word_forms: [plans],
+      exact: true,
+    });
+  });
+
   it("says that a typed form is being counted, and when it could not be", async () => {
     let fail!: (err: Error) => void;
     const decideConsequence = vi.fn(() => new Promise<never>((_, reject) => (fail = reject)));
     render(question(readOnly({ decide: vi.fn(), decideConsequence }), DECIDE_IDS.quickcast));
     await userEvent.type(await screen.findByLabelText("Form to write"), "Quick-cast");
-    expect(screen.getByText("Counting the texts this changes…")).toBeInTheDocument();
+    expect(screen.getByText("Counting the blocks this changes…")).toBeInTheDocument();
     await waitFor(() => expect(decideConsequence).toHaveBeenCalled());
     await act(async () => fail(new Error("no answer")));
-    expect(screen.getByText(/number of texts is unknown/)).toBeInTheDocument();
+    expect(screen.getByText(/number of blocks is unknown/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
   });
 });

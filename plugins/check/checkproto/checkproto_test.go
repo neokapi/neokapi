@@ -167,5 +167,5 @@ func TestParseRoundTrip(t *testing.T) {
 func TestParseCountsTheTexts(t *testing.T) {
 	in := strings.NewReader(`{"id":1,"parses":[[]]}` + "\n")
 	_, err := NewClient(io.Discard, in).Parse([]string{"a", "b"}, "")
-	assert.ErrorContains(t, err, "1 parses for 2 texts")
+	assert.ErrorContains(t, err, "1 parses for 2 blocks")
 }

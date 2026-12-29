@@ -215,7 +215,11 @@ export function usePausedWork(ws: string, picked?: ScreensScope): PausedWork[] {
     ...olderPromptQueryOptions(api, ws, picked?.projectId ?? ""),
     enabled: manages,
   });
-  const credits = useCreditsRemedy(ws, role, !!stopped?.some((s) => s.reason === "needs_credits"));
+  const credits = useCreditsRemedy(
+    ws,
+    role,
+    !!stopped?.some((s) => s.reason === "needs_credits" || s.reason === UNREAD),
+  );
   return useMemo(() => {
     const paused: PausedWork[] = [];
     for (const entry of stopped ?? []) {
@@ -255,6 +259,22 @@ export function usePausedWork(ws: string, picked?: ScreensScope): PausedWork[] {
         title: t("AI drafting is paused"),
         detail: [pauseReason(reason), !picked && projectNames(held)].filter(Boolean).join(" · "),
         action,
+      });
+    }
+    const unread = (stopped ?? []).filter((s) => s.reason === UNREAD);
+    if (unread.length > 0 && credits) {
+      paused.push({
+        id: UNREAD,
+        title: filesWaitForCredits(unread.reduce((sum, s) => sum + (s.files ?? 0), 0)),
+        detail: [t("To be read for names and terms"), !picked && projectNames(unread)]
+          .filter(Boolean)
+          .join(" · "),
+        action: pauseRemedy("needs_credits", {
+          ws,
+          role,
+          search: inProject(picked?.projectId, picked?.stream),
+          credits,
+        }),
       });
     }
     for (const entry of stopped ?? []) {
@@ -299,6 +319,14 @@ export function usePausedWork(ws: string, picked?: ScreensScope): PausedWork[] {
   }, [stopped, older, ws, picked, role, credits]);
 }
 
+/** The reason of files that wait for AI credits before they are read for names and terms. */
+const UNREAD = "reading_needs_credits";
+
+const filesWaitForCredits = (count: number) =>
+  t("{count, plural, one {# file waits for AI credits} other {# files wait for AI credits}}", {
+    count,
+  });
+
 /** Whether Home asks the reader about the first import of a project. */
 const asksAboutFirstImport = (s: StoppedDrafting) =>
   s.reason === "first_import" && !!s.may_translate;
@@ -340,6 +368,8 @@ export function DraftingLine({
   const { data: state } = useQuery(convergenceStreamQueryOptions(api, ws, projectId, stream));
   const runNow = useRunNow(scope);
   const asked = useFirstImportAsked(scope);
+  const { data: stopped } = useQuery(stoppedDraftingQueryOptions(api, ws, projectId, stream));
+  const unread = stopped?.find((s) => s.reason === UNREAD)?.files ?? 0;
   const count = textsToDraft(languages);
   const working = state?.state === "working";
   const run = working ? state?.runs?.find((r) => r.state === "running") : undefined;
@@ -347,7 +377,7 @@ export function DraftingLine({
   const reason = pauseReason(held);
   const texts =
     count > 0
-      ? t("{count, plural, one {# text to draft} other {# texts to draft}}", { count })
+      ? t("{count, plural, one {# block to draft} other {# blocks to draft}}", { count })
       : t("Everything is drafted");
 
   return (
@@ -368,6 +398,7 @@ export function DraftingLine({
           texts
         )}
         {reason && <span className="block text-xs">{reason}</span>}
+        {unread > 0 && <span className="block text-xs">{filesWaitForCredits(unread)}</span>}
       </span>
       {/* A run drafts nothing before the source text is ready or while the workspace is
           read-only, and starts by itself after that. A first import has a button of its own. */}

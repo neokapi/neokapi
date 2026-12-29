@@ -407,16 +407,16 @@ func TestAITranslate_NeighboursOfFilesInParallel(t *testing.T) {
 	for _, call := range mock.TranslateCalls {
 		file, _, _ := strings.Cut(call.Source, " ")
 		for _, n := range append(call.BlockContext.Before, call.BlockContext.After...) {
-			assert.True(t, strings.HasPrefix(n, file+" "), "%q next to %q", n, call.Source)
+			assert.True(t, strings.HasPrefix(n.Text, file+" "), "%q next to %q", n.Text, call.Source)
 		}
 	}
 }
 
-// With neighbour context a stored translation answers while the texts around it
-// are the ones it was made with.
-func TestAITranslate_AStoredTranslationAnswersWithItsNeighbours(t *testing.T) {
+// A changed block is drafted alone. The stored translations of the blocks beside
+// it still answer.
+func TestAITranslate_AChangedTextLeavesTheTextsBesideIt(t *testing.T) {
 	cfg := autoConfig()
-	cfg.Context, cfg.ContextWindow, cfg.BatchSize = tools.ContextNeighbours, 1, 4
+	cfg.BatchSize = 4
 	store := openBlocks(t)
 	_, err := runStored(t, store, tools.NewAITranslateTool(groupMock(t, nil), cfg), textBlocks(12))
 	require.NoError(t, err)
@@ -431,5 +431,5 @@ func TestAITranslate_AStoredTranslationAnswersWithItsNeighbours(t *testing.T) {
 	again := tools.NewAITranslateTool(groupMock(t, nil), cfg)
 	_, err = runStored(t, store, again, changed)
 	require.NoError(t, err)
-	assert.Equal(t, 9, again.ReusedTargets(), "the changed text and the two next to it are sent")
+	assert.Equal(t, 11, again.ReusedTargets(), "only the changed text is sent")
 }

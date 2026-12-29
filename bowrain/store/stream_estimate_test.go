@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -126,27 +127,81 @@ func TestStreamEstimate_ARetiredFileMakesItStale(t *testing.T) {
 	assert.True(t, estimateOf(t, s, p.ID, "main").Stale)
 }
 
+// The mark of a stream with a retired file is the one the stream has without the
+// file. No change of the file or of a decision on it makes another mark, and its
+// return does.
+func TestStreamCoverage_LeavesARetiredFileOut(t *testing.T) {
+	s := newTestStore(t)
+	p := createTestProject(t, s)
+	mark := func() string {
+		t.Helper()
+		m, err := s.MarkStreamCoverage(t.Context(), p.ID, "main")
+		require.NoError(t, err)
+		return string(m)
+	}
+	change := func(statement string) {
+		t.Helper()
+		done, err := s.db.ExecContext(t.Context(), statement, p.ID)
+		require.NoError(t, err)
+		n, err := done.RowsAffected()
+		require.NoError(t, err)
+		require.Positive(t, n, "the statement changed no row")
+	}
+	file := func(unit string) []*model.Block {
+		return []*model.Block{blockWithTarget(unit, "Words of "+unit, "Ord fra "+unit, model.TargetStatusTranslated)}
+	}
+	storeFile(t, s, p.ID, "keep.json", file("k1"))
+	approveNB(t, s, p.ID, "keep.json", "k1", "Words of k1")
+	without := mark()
+
+	storeFile(t, s, p.ID, "gone.json", file("g1"))
+	approveNB(t, s, p.ID, "gone.json", "g1", "Words of g1")
+	with := mark()
+	require.NotEqual(t, without, with)
+
+	retire(t, s, p.ID, "gone.json")
+	assert.Equal(t, without, mark(), "the file is retired")
+	change(`UPDATE unit_decisions SET review_state = 'rejected' WHERE project_id = $1 AND item_name = 'gone.json'`)
+	assert.Equal(t, without, mark(), "a decision on the retired file changed")
+	change(`UPDATE items SET format = 'yaml' WHERE project_id = $1 AND name = 'gone.json'`)
+	assert.Equal(t, without, mark(), "the retired file changed")
+
+	storeFile(t, s, p.ID, "gone.json", file("g1"))
+	back := mark()
+	assert.NotEqual(t, without, back, "the file is back")
+	change(`UPDATE unit_decisions SET review_state = 'approved' WHERE project_id = $1 AND item_name = 'gone.json'`)
+	decided := mark()
+	assert.NotEqual(t, back, decided, "a decision on the file that is back changed")
+	change(`UPDATE items SET format = 'json' WHERE project_id = $1 AND name = 'gone.json'`)
+	assert.NotEqual(t, decided, mark(), "the file that is back changed")
+}
+
 // An estimate is stale after a change of each row it reads, by whatever
-// statement it was written, and after no change of a row it does not read.
+// statement it was written, and after no change of a row it does not read. The
+// coverage of a stream reads the same tables without its notes and the project's
+// context.
 func TestStreamEstimate_StaleAfterAChangeOfEveryRow(t *testing.T) {
 	for name, tc := range map[string]struct {
 		stream    string // main when empty
 		statement string // over project $1
 		current   bool
+		covered   bool // the coverage stays, though the estimate does not
 	}{
-		"a text":                       {statement: `UPDATE blocks SET source_id = source_id WHERE project_id = $1 AND stream = 'main' AND source_id = 'one'`},
-		"a text that is removed":       {statement: `DELETE FROM blocks WHERE project_id = $1 AND stream = 'main' AND source_id = 'two'`},
-		"a translation":                {statement: `UPDATE translations SET locale = locale WHERE project_id = $1 AND stream = 'main'`},
-		"a note":                       {statement: `UPDATE annotations SET stream = stream WHERE project_id = $1 AND stream = 'main'`},
-		"a note that is removed":       {statement: `DELETE FROM annotations WHERE project_id = $1 AND stream = 'main'`},
-		"a decision":                   {statement: `UPDATE unit_decisions SET note = 'new' WHERE project_id = $1 AND stream = 'main'`},
-		"a file":                       {statement: `UPDATE items SET format = 'yaml' WHERE project_id = $1 AND stream = 'main'`},
-		"the project":                  {statement: `UPDATE projects SET converge_policy = 'manual' WHERE id = $1`},
-		"the stream":                   {statement: `UPDATE streams SET description = 'new' WHERE project_id = $1 AND name = 'main'`},
-		"a collection":                 {statement: `UPDATE collections SET name = 'new' WHERE project_id = $1`},
-		"the governance document":      {statement: `UPDATE project_governance SET digest = 'new' WHERE project_id = $1`},
-		"the project's context":        {statement: `DELETE FROM context_objects WHERE project_id = $1`},
-		"the parent of another stream": {stream: "pr-7", statement: `UPDATE streams SET description = 'new' WHERE project_id = $1 AND name = 'main'`},
+		"a text":                        {statement: `UPDATE blocks SET source_id = source_id WHERE project_id = $1 AND stream = 'main' AND source_id = 'one'`},
+		"a text that is removed":        {statement: `DELETE FROM blocks WHERE project_id = $1 AND stream = 'main' AND source_id = 'two'`},
+		"a translation":                 {statement: `UPDATE translations SET locale = locale WHERE project_id = $1 AND stream = 'main'`},
+		"a note":                        {covered: true, statement: `UPDATE annotations SET stream = stream WHERE project_id = $1 AND stream = 'main'`},
+		"a note that is removed":        {covered: true, statement: `DELETE FROM annotations WHERE project_id = $1 AND stream = 'main'`},
+		"a translation that is removed": {statement: `DELETE FROM translations WHERE project_id = $1 AND stream = 'main'`},
+		"a decision that is removed":    {statement: `DELETE FROM unit_decisions WHERE project_id = $1 AND stream = 'main'`},
+		"a decision":                    {statement: `UPDATE unit_decisions SET note = 'new' WHERE project_id = $1 AND stream = 'main'`},
+		"a file":                        {statement: `UPDATE items SET format = 'yaml' WHERE project_id = $1 AND stream = 'main'`},
+		"the project":                   {statement: `UPDATE projects SET converge_policy = 'manual' WHERE id = $1`},
+		"the stream":                    {statement: `UPDATE streams SET description = 'new' WHERE project_id = $1 AND name = 'main'`},
+		"a collection":                  {statement: `UPDATE collections SET name = 'new' WHERE project_id = $1`},
+		"the governance document":       {statement: `UPDATE project_governance SET digest = 'new' WHERE project_id = $1`},
+		"the project's context":         {covered: true, statement: `DELETE FROM context_objects WHERE project_id = $1`},
+		"the parent of another stream":  {stream: "pr-7", statement: `UPDATE streams SET description = 'new' WHERE project_id = $1 AND name = 'main'`},
 
 		"the time of the project":     {current: true, statement: `UPDATE projects SET updated_at = '2030-01-01T00:00:00Z' WHERE id = $1`},
 		"the time of the governance":  {current: true, statement: `UPDATE project_governance SET pushed_at = '2030-01-01T00:00:00Z' WHERE project_id = $1`},
@@ -168,6 +223,14 @@ func TestStreamEstimate_StaleAfterAChangeOfEveryRow(t *testing.T) {
 			countStream(t, s, p.ID, "main", `{}`)
 			countStream(t, s, p.ID, "pr-7", `{}`)
 			require.False(t, estimateOf(t, s, p.ID, tc.stream).Stale, "nothing changed")
+			coverage, err := s.MarkStreamCoverage(ctx, p.ID, tc.stream)
+			require.NoError(t, err)
+			holds := func() bool {
+				holds, err := s.StreamCoverageHolds(ctx, p.ID, tc.stream, coverage)
+				require.NoError(t, err)
+				return holds
+			}
+			require.True(t, holds(), "nothing changed")
 
 			done, err := s.db.ExecContext(ctx, tc.statement, p.ID)
 			require.NoError(t, err)
@@ -176,6 +239,7 @@ func TestStreamEstimate_StaleAfterAChangeOfEveryRow(t *testing.T) {
 			require.Positive(t, n, "the statement changed no row")
 
 			assert.Equal(t, !tc.current, estimateOf(t, s, p.ID, tc.stream).Stale)
+			assert.Equal(t, tc.current || tc.covered, holds())
 		})
 	}
 }
@@ -224,8 +288,20 @@ func TestStreamEstimate_UnknownContentIsStale(t *testing.T) {
 // The tables a mark covers have the stamp, its trigger and an index that finds
 // what was written since without a read of the table.
 func TestStreamEstimate_EveryMarkedTableIsStampedAndIndexed(t *testing.T) {
-	s := newTestStore(t)
+	estimated := map[string]bool{}
 	for _, rows := range streamContentRows {
+		estimated[rows.Table] = true
+	}
+	for _, rows := range streamCoverageRows {
+		require.True(t, estimated[rows.Table], "an estimate counts the coverage too, and its mark is without %s", rows.Table)
+	}
+	requireStampedAndIndexed(t, newTestStore(t), streamContentRows)
+	requireStampedAndIndexed(t, newTestStore(t), streamCoverageRows)
+}
+
+func requireStampedAndIndexed(t *testing.T, s *PostgresStore, tables []storage.MarkedRows) {
+	t.Helper()
+	for _, rows := range tables {
 		var triggers, indexes int
 		require.NoError(t, s.db.QueryRowContext(t.Context(), `
 			SELECT (SELECT count(*) FROM pg_trigger WHERE tgrelid = to_regclass($1::text) AND tgfoid::regproc::text LIKE '%written_xid' AND tgenabled = 'O'),

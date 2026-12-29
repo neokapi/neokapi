@@ -111,7 +111,8 @@ func (sg suggestedTerm) self() contextop.ItemRef {
 //
 // To find what a write changes, the logs are replayed with it. The result is kept
 // for the next request (keptSuggested), which reads the position of the logs
-// first and replays them only when it changed.
+// first and replays them only when it changed. Requests that need the replay of
+// the same position at the same time wait for one (replaySuggested).
 func (s *Server) suggestedTerms(ctx context.Context, project *platstore.Project, effects func(projectID string, sg suggestedTerm) bool) (_ suggestedByProject, err error) {
 	objects, ok := s.contextObjects()
 	if !ok || project == nil {
@@ -122,11 +123,12 @@ func (s *Server) suggestedTerms(ctx context.Context, project *platstore.Project,
 		return nil, errNoContextTx
 	}
 	var out suggestedByProject
-	kept, whole := false, true
+	kept, joined, whole := false, false, true
 	ctx, span := coreobserve.Start(ctx, "context.log", "context log: read suggested terms")
 	defer func() {
 		writes, read := out.count()
 		span.SetAttr("kept", oneIf(kept))
+		span.SetAttr("joined", oneIf(joined))
 		span.SetAttr("whole", oneIf(whole))
 		span.SetAttr("suggestions", strconv.Itoa(writes))
 		span.SetAttr("effects", strconv.Itoa(read))
@@ -136,44 +138,85 @@ func (s *Server) suggestedTerms(ctx context.Context, project *platstore.Project,
 	if err != nil {
 		return nil, err
 	}
+	var listed *admission.Listed
 	err = txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-		listed, err := admission.ListWorkspace(ctx, tx, admission.Project{ID: project.ID, Key: workspace.ProjectKey(key)})
-		if err != nil {
-			return err
-		}
-		at := position(listed.Position())
-		held, same := s.keptSuggested.of(project.WorkspaceID, at)
-		if same {
-			if out, kept = held.asked(effects); kept {
-				return nil
-			}
-		}
-		var all suggestedByProject
-		// The effects that others asked for stay with what is kept.
-		all, whole, err = readSuggested(ctx, listed, func(projectID string, sg suggestedTerm) bool {
-			return effects(projectID, sg) || held.hasEffect(projectID, sg.op.ID)
-		})
-		if err != nil {
-			return err
-		}
-		if whole {
-			s.keptSuggested.keep(project.WorkspaceID, at, all)
-		}
-		out, _ = all.asked(effects)
-		return nil
+		var err error
+		listed, err = admission.ListWorkspace(ctx, tx, admission.Project{ID: project.ID, Key: workspace.ProjectKey(key)})
+		return err
 	})
 	if err != nil {
+		return nil, fmt.Errorf("list the suggested terms: %w", err)
+	}
+	at := position(listed.Position())
+	if held, same := s.keptSuggested.of(project.WorkspaceID, at); same {
+		if out, kept = held.asked(effects); kept {
+			return out, nil
+		}
+	}
+	if out, joined, whole, err = s.replaySuggested(ctx, txs, project.WorkspaceID, listed, at, effects); err != nil {
 		return nil, fmt.Errorf("read the suggested terms: %w", err)
 	}
 	return out, nil
 }
 
-// readSuggested reads the suggested terms from the logs, with the effect of each
-// write that effects names (Server.suggestedTerms). whole is false when a write
-// was left out or an object was missing, so that a later read of the same logs
-// can find more.
-func readSuggested(ctx context.Context, listed *admission.Listed, effects func(projectID string, sg suggestedTerm) bool) (out suggestedByProject, whole bool, err error) {
-	logs, err := listed.Read(ctx)
+// suggestedRead is what a replay of a workspace's logs found. whole is that of
+// readSuggested.
+type suggestedRead struct {
+	terms suggestedByProject
+	whole bool
+}
+
+// suggestedReadKey is the key in Server.suggestedReads of a replay of a
+// workspace's logs at a position.
+func suggestedReadKey(workspaceID string, at position) string { return workspaceID + string(at[:]) }
+
+// replaySuggested replays the logs of a workspace as listed at the position at, for
+// suggestedTerms, and keeps the result. When a replay of that position is under way,
+// the caller waits for it. joined reports that the result is that of another
+// caller's replay.
+func (s *Server) replaySuggested(ctx context.Context, txs platstore.ContextTxStore, workspaceID string, listed *admission.Listed, at position, effects func(projectID string, sg suggestedTerm) bool) (_ suggestedByProject, joined, whole bool, err error) {
+	replay := func(ctx context.Context) (read suggestedRead, err error) {
+		held, same := s.keptSuggested.of(workspaceID, at)
+		if same {
+			if _, all := held.asked(effects); all {
+				return suggestedRead{terms: held, whole: true}, nil
+			}
+		}
+		err = txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
+			// The effects that others asked for stay with what is kept.
+			read.terms, read.whole, err = readSuggested(ctx, tx, listed, func(projectID string, sg suggestedTerm) bool {
+				return effects(projectID, sg) || held.hasEffect(projectID, sg.op.ID)
+			})
+			return err
+		})
+		if err == nil && read.whole {
+			s.keptSuggested.keep(workspaceID, at, read.terms)
+		}
+		return read, err
+	}
+	for again := false; ; again = true {
+		read, joined, err := s.suggestedReads.do(ctx, suggestedReadKey(workspaceID, at), replay)
+		if err != nil {
+			return nil, joined, false, err
+		}
+		if joined && !read.whole && !again {
+			// What that replay missed can have arrived before this caller asked. The
+			// next one begins after that.
+			continue
+		}
+		if out, all := read.terms.asked(effects); all || !joined {
+			return out, joined, read.whole, nil
+		}
+		// The other caller needed the effects of other writes.
+	}
+}
+
+// readSuggested reads the suggested terms from the listed logs, with the effect of
+// each write that effects names (Server.suggestedTerms). whole is false when a
+// write was left out or an object was missing, so that a later read of the same
+// logs can find more.
+func readSuggested(ctx context.Context, tx platstore.ContextTx, listed *admission.Listed, effects func(projectID string, sg suggestedTerm) bool) (out suggestedByProject, whole bool, err error) {
+	logs, err := listed.Read(ctx, tx)
 	if err != nil {
 		return nil, false, err
 	}

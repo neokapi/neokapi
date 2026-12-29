@@ -65,12 +65,13 @@ type termRuleIndex struct {
 type indexedRule struct {
 	term  string
 	forms []string
+	exact bool
 }
 
 func indexTermRules(cfg *TermCheckConfig) *termRuleIndex {
 	x := &termRuleIndex{english: englishSource(cfg), rules: make([]indexedRule, len(cfg.TermRules))}
 	for i, rule := range cfg.TermRules {
-		x.rules[i] = indexedRule{term: rule.Term, forms: slices.Clone(rule.Forms)}
+		x.rules[i] = indexedRule{term: rule.Term, forms: slices.Clone(rule.Forms), exact: rule.Exact}
 	}
 	x.forms = check.NewFormIndex(func(yield func([]string) bool) {
 		for _, rule := range cfg.TermRules {
@@ -89,7 +90,7 @@ func (x *termRuleIndex) holds(cfg *TermCheckConfig) bool {
 	}
 	for i := range x.rules {
 		was, is := &x.rules[i], &cfg.TermRules[i]
-		if was.term != is.Term || !slices.Equal(was.forms, is.Forms) {
+		if was.term != is.Term || was.exact != is.Exact || !slices.Equal(was.forms, is.Forms) {
 			return false
 		}
 	}
@@ -119,15 +120,16 @@ func (x *termRuleIndex) possible(cfg *TermCheckConfig, prose, kept *check.Prepar
 
 func englishSource(cfg *TermCheckConfig) bool { return terms.BaseLanguage(cfg.SourceLocale) == "en" }
 
-// sourceForms are the shapes a rule's term is looked for in a source text. An
-// English source finds a term that declares no forms with its regular
-// inflections. A rule without a term has none.
+// sourceForms are the shapes a rule's term is looked for in a source text: the
+// term and its declared forms, and in an English source its regular inflections
+// too, unless the rule's list of forms is complete. A rule without a term has
+// none.
 func sourceForms(rule profile.TermRule, english bool) []string {
 	switch {
 	case strings.TrimSpace(rule.Term) == "":
 		return nil
-	case english && len(rule.Forms) == 0:
-		return check.EnglishInflections(rule.Term)
+	case english && !rule.Exact:
+		return append(check.EnglishInflections(rule.Term), rule.Forms...)
 	default:
 		return rule.AllForms()
 	}

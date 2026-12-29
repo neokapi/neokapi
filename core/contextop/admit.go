@@ -497,12 +497,27 @@ func checkBase(ctx context.Context, project AdmitProject, op workspace.Op, head 
 // reach, every governed operation the admission would admit stands as a
 // suggestion instead (AnswerWhy), and no held operation is reinstated.
 func AsSuggestions(j Judged, a Admission) (Judged, Admission) {
+	return AsSuggestionsOf(j, a, func(string) bool { return true })
+}
+
+// AsSuggestionsOf is AsSuggestions for an append with several answers: in
+// reports the operations, by id, of the answers that become suggestions. The
+// others stay as they were judged.
+func AsSuggestionsOf(j Judged, a Admission, in func(id string) bool) (Judged, Admission) {
 	demote := map[string]bool{}
+	a.Demoted = slices.Clone(a.Demoted)
+	var admitted []string
 	for _, id := range a.Admitted {
-		demote[id] = true
+		if in(id) {
+			demote[id] = true
+			a.Demoted = append(a.Demoted, id)
+		} else {
+			admitted = append(admitted, id)
+		}
 	}
-	a.Demoted = append(slices.Clone(a.Demoted), a.Admitted...)
-	a.Admitted, a.Reinstated, j.Reinstated = nil, nil, nil
+	a.Admitted = admitted
+	a.Reinstated = slices.DeleteFunc(slices.Clone(a.Reinstated), in)
+	j.Reinstated = slices.DeleteFunc(slices.Clone(j.Reinstated), in)
 	ops := slices.Clone(j.Ops)
 	for i := range ops {
 		if demote[ops[i].Op.ID] {

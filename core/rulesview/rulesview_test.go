@@ -193,7 +193,7 @@ func TestCounterFill(t *testing.T) {
 		s.Term.Advisory = true
 		d := Decision{Kind: DecisionWord, Subject: s, Scope: docs}
 		counter(d).Fill(&d)
-		assert.Equal(t, `If you keep it: "Quick cast" or "sign on" become findings in 3 blocks. They report and fail nothing. Applies to docs.`, d.Consequence)
+		assert.Equal(t, `If you keep it: "Quick cast" or "sign on" becomes a finding in 3 blocks. They report and fail nothing. Applies to docs.`, d.Consequence)
 	})
 
 	t.Run("a note and a content-memory pair are stated, not counted", func(t *testing.T) {
@@ -222,12 +222,12 @@ func TestCounterFill(t *testing.T) {
 func TestConsequenceOfATypedForm(t *testing.T) {
 	d := suggestion(Item{ID: "n", Subject: term("Quickcast", "Quick cast", "QuickCast")}, docs)
 	// Keeping a form the rule avoided makes the suggested form one to avoid.
-	consequence, reported := counter(d).Consequence(d, "Quick cast")
-	assert.Equal(t, `If you keep "Quick cast": the other 2 forms become findings in 1 block. Applies to docs.`, consequence)
-	assert.Equal(t, 1, reported.Blocks)
-	consequence, reported = counter(d).Consequence(d, "QUICKCAST")
-	assert.Equal(t, `If you keep "QUICKCAST": the other 2 forms become findings in 2 blocks. Applies to docs.`, consequence)
-	assert.Equal(t, 2, reported.Blocks)
+	kept := counter(d).Consequence(d, -1, "Quick cast", nil)
+	assert.Equal(t, `If you keep "Quick cast": the other 2 forms become findings in 1 block. Applies to docs.`, kept.Consequence)
+	assert.Equal(t, 1, kept.Reported.Blocks)
+	kept = counter(d).Consequence(d, -1, "QUICKCAST", nil)
+	assert.Equal(t, `If you keep "QUICKCAST": the other 2 forms become findings in 2 blocks. Applies to docs.`, kept.Consequence)
+	assert.Equal(t, 2, kept.Reported.Blocks)
 }
 
 func TestSentence(t *testing.T) {

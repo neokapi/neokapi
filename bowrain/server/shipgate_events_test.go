@@ -115,7 +115,6 @@ func storeGateBlocks(t *testing.T, srv *Server, projectID string, locale model.L
 		blocks = append(blocks, b)
 	}
 	require.NoError(t, srv.ContentStore.StoreBlocksForItem(t.Context(), projectID, "main", "en.json", blocks))
-	srv.invalidateDashboardCache("test-ws", projectID)
 }
 
 func TestShipGateEvents_WithheldLocalePublishesFail(t *testing.T) {
@@ -123,7 +122,7 @@ func TestShipGateEvents_WithheldLocalePublishesFail(t *testing.T) {
 	events := captureGateEvents(t, srv)
 	pid := seedGateProject(t, srv, "nb", "Setning 1", "")
 
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 
 	got := events.drain(t, srv)
 	require.Equal(t, []string{"quality.gate.fail translated nb actual=1 required=2 not_checked=false"}, gateLines(got),
@@ -141,11 +140,11 @@ func TestShipGateEvents_RecoveryPublishesPass(t *testing.T) {
 	srv, _ := newTestServer(t)
 	events := captureGateEvents(t, srv)
 	pid := seedGateProject(t, srv, "nb", "Setning 1", "")
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 	require.Len(t, events.drain(t, srv), 1)
 
 	storeGateBlocks(t, srv, pid, "nb", "Setning 1", "Setning 2")
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 
 	assert.Equal(t, []string{"quality.gate.pass translated nb actual=2 required=2 not_checked=false"}, gateLines(events.drain(t, srv)),
 		"the announced failure clears with a pass for the same gate and language")
@@ -155,18 +154,16 @@ func TestShipGateEvents_UnchangedVerdictPublishesNothing(t *testing.T) {
 	srv, _ := newTestServer(t)
 	events := captureGateEvents(t, srv)
 	pid := seedGateProject(t, srv, "nb", "Setning 1", "")
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 	require.Len(t, events.drain(t, srv), 1)
 
-	srv.invalidateDashboardCache("test-ws", pid)
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 	assert.Empty(t, events.drain(t, srv), "a withheld language that stays withheld is not announced again")
 
 	storeGateBlocks(t, srv, pid, "nb", "Setning 1", "Setning 2")
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 	require.Len(t, events.drain(t, srv), 1)
-	srv.invalidateDashboardCache("test-ws", pid)
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 	assert.Empty(t, events.drain(t, srv), "a recovered language that stays shippable is not announced again")
 }
 
@@ -175,7 +172,7 @@ func TestShipGateEvents_FirstShippableVerdictPublishesNothing(t *testing.T) {
 	events := captureGateEvents(t, srv)
 	pid := seedGateProject(t, srv, "nb", "Setning 1", "Setning 2")
 
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 	assert.Empty(t, events.drain(t, srv), "a language whose first verdict is shippable has no failure to clear")
 }
 
@@ -203,15 +200,14 @@ func TestShipGateEvents_NotCheckedTermsPublishFailAndNeverPass(t *testing.T) {
 	}
 	require.NoError(t, srv.ContentStore.StoreBlocksForItem(t.Context(), proj.ID, "main", "en.json", []*model.Block{codeOnly()}))
 
-	srv.shipInputsChanged(t.Context(), "test-ws", proj.ID, "main")
+	srv.shipInputsChanged(t.Context(), proj.ID, "main")
 	assert.Equal(t, []string{"quality.gate.fail terms fr actual=1 required=0 not_checked=true"}, gateLines(events.drain(t, srv)))
 
 	untranslated := &model.Block{ID: "later", Translatable: true}
 	untranslated.SetSourceText("Later")
 	require.NoError(t, srv.ContentStore.StoreBlocksForItem(t.Context(), proj.ID, "main", "en.json", []*model.Block{codeOnly(), untranslated}))
-	srv.invalidateDashboardCache("test-ws", proj.ID)
 
-	srv.shipInputsChanged(t.Context(), "test-ws", proj.ID, "main")
+	srv.shipInputsChanged(t.Context(), proj.ID, "main")
 	got := events.drain(t, srv)
 	assert.Equal(t, []string{"quality.gate.fail translated fr actual=1 required=2 not_checked=false"}, gateLines(got),
 		"terminology below full coverage is not evaluated, so it announces no pass")
@@ -249,7 +245,7 @@ func TestShipGateEvents_QualityGateFailTriggerRunsItsRule(t *testing.T) {
 	}))
 	srv.reloadAutomationRules()
 
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 
 	require.Eventually(t, func() bool {
 		runs, err := srv.AutomationRunStore.ListRuns(context.Background(), pid, "", 10, 0)
@@ -258,7 +254,8 @@ func TestShipGateEvents_QualityGateFailTriggerRunsItsRule(t *testing.T) {
 }
 
 // judgedByEarlierChecks leaves a language of the project as a server with other
-// checks left it: every translation judged, and none failing.
+// checks left it: every translation judged, and none failing. The server that
+// starts after it has no counts yet.
 func judgedByEarlierChecks(t *testing.T, srv *Server, projectID, locale string) {
 	t.Helper()
 	proj, err := srv.ContentStore.GetProject(t.Context(), projectID)
@@ -274,6 +271,7 @@ func judgedByEarlierChecks(t *testing.T, srv *Server, projectID, locale string) 
 	n, err := res.RowsAffected()
 	require.NoError(t, err)
 	require.NotZero(t, n)
+	srv.keptDashboards.drop(dashboardKey{"test-ws", projectID, "main"})
 }
 
 // A language that shipped does not announce what a change of the checks finds
@@ -289,7 +287,7 @@ func TestShipGateEvents_AChangeOfTheChecksAnnouncesNothing(t *testing.T) {
 		if len(targets) > 0 {
 			storeGateBlocks(t, srv, pid, "nb", targets...)
 		}
-		srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+		srv.shipInputsChanged(t.Context(), pid, "main")
 		return gateLines(events.drain(t, srv))
 	}
 
@@ -314,7 +312,7 @@ func TestShipGateEvents_TheFirstChangeUnderNewChecksIsAnnounced(t *testing.T) {
 	judgedByEarlierChecks(t, srv, pid, "nb")
 
 	storeGateBlocks(t, srv, pid, "nb", "Sentence 1", "Sentence 2")
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 
 	assert.Equal(t, []string{"quality.gate.fail checks nb actual=2 required=0 not_checked=false"}, gateLines(events.drain(t, srv)))
 }
@@ -325,7 +323,7 @@ func TestShipGateEvents_ANewProjectAnnouncesItsFirstFailure(t *testing.T) {
 	events := captureGateEvents(t, srv)
 	pid := seedGateProject(t, srv, "nb", "Sentence 1", "Setning 2")
 
-	srv.shipInputsChanged(t.Context(), "test-ws", pid, "main")
+	srv.shipInputsChanged(t.Context(), pid, "main")
 
 	assert.Equal(t, []string{"quality.gate.fail checks nb actual=1 required=0 not_checked=false"}, gateLines(events.drain(t, srv)))
 }

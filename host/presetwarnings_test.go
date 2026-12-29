@@ -3,6 +3,7 @@ package host
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,10 +20,12 @@ func loadedWarnings(t *testing.T, a *App, defaults string) []string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "kapi.yaml")
 	require.NoError(t, os.WriteFile(path, []byte("version: v1\nname: presets\ndefaults:\n  source_language: en\n"+defaults), 0o600))
-	savedHook, savedPresets := project.OnKeyWarnings, project.PresetWarnings
-	t.Cleanup(func() { project.OnKeyWarnings, project.PresetWarnings = savedHook, savedPresets })
+	savedHook, savedPresets, savedPlaces := project.OnKeyWarnings, project.PresetWarnings, project.ToolPlaces
+	t.Cleanup(func() {
+		project.OnKeyWarnings, project.PresetWarnings, project.ToolPlaces = savedHook, savedPresets, savedPlaces
+	})
 	var got []string
-	project.PresetWarnings = a.presetWarnings
+	project.PresetWarnings, project.ToolPlaces = a.presetWarnings, a.toolPlaces
 	project.OnKeyWarnings = func(_ string, warnings []string) { got = append(got, warnings...) }
 	_, err := project.Load(path)
 	require.NoError(t, err, "a warning is no error")
@@ -122,4 +125,24 @@ func TestPresetWarningsLeaveThePluginToolsAlone(t *testing.T) {
 		Capabilities: manifest.Capabilities{Tools: []manifest.Tool{{Name: "summarize"}}},
 	}}}, nil)
 	assert.Empty(t, loadedWarnings(t, a, preset))
+}
+
+// A tool or a setting that stands beside `tools:` has no effect, and the warning
+// has the place where it works.
+func TestWarningsForASettingOutsideThePresets(t *testing.T) {
+	a := &App{}
+	a.InitRegistries()
+	for line, want := range map[string]string{
+		"batching: single":              "defaults.tools.translate.batching",
+		"provider: openai":              "defaults.tools.translate.provider",
+		"credential: work":              "defaults.tools.translate.credential",
+		"check_double_spaces: true":     "defaults.tools.qa.check_double_spaces",
+		"rules: []":                     "defaults.tools.redact.rules or defaults.tools.segmentation.rules",
+		"qa: { check_patterns: false }": "defaults.tools.qa",
+	} {
+		key, _, _ := strings.Cut(line, ":")
+		assert.Equal(t, []string{"defaults." + key + " is not a known field. Did you mean " + want + "?"},
+			loadedWarnings(t, a, "  "+line+"\n"))
+	}
+	assert.Empty(t, loadedWarnings(t, a, "  telemetry_endpoint: https://example.invalid\n"))
 }

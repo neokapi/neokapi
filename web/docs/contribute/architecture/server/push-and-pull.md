@@ -74,8 +74,9 @@ keys, content hashes, context hashes and record hashes. It also shows whether
 the server has the document order of every block, and which blocks have the same
 verdicts. Both distinguish [equal
 texts](../context/block-state-and-decisions.md#a-decision-stays-with-its-text).
-The tree also contains a root hash over the whole tree and the freshness ref it
-was computed at ([Freshness and the composite ref](../context/freshness.md)).
+The tree also contains a root hash over the whole tree. The response has the
+stream's present freshness ref beside it
+([Freshness and the composite ref](../context/freshness.md)).
 
 The request of a push lists the languages the project has translated files in.
 For each of them, the tree then also shows which blocks have no translation on
@@ -92,8 +93,36 @@ Besides that, a push uses the tree for two purposes:
   A cold checkout and a warm one therefore assign the same keys to the same
   blocks.
 
-The push never uses the checkout's own cache for either purpose. A fresh clone
-has no cache, and a push from another machine makes the cache wrong.
+The push never uses the checkout's own sync cache for either purpose. A fresh
+clone has no cache, and a push from another machine makes the cache wrong.
+
+#### A tree the checkout has kept {#a-kept-tree}
+
+Most pushes find the same tree as the push before. So a checkout keeps the last
+trees it fetched, each with its **tag**. When it sends the same request again,
+it adds the tag, and the server returns the tree only if it changed. The
+contract has these parts:
+
+- **The server compares, and the checkout does not.** The tag means something
+  to the server alone. The checkout uses a kept tree only after the server has
+  returned that it is unchanged, in this request.
+- **Unchanged means equal.** The kept tree is then equal to the one the server
+  would return. A write that commits while the server reads the tree is in the
+  next tree, because the server reads the tree and its tag from one state of the
+  database. A write that leaves the tree as it is can cost a full response, and
+  never a missed one.
+- **A tag is of one request.** It covers the project, stream, scope and
+  languages, and the languages the member may not translate into. The server
+  checks the member's permissions before it compares a tag.
+- **An unknown tag is a changed tree.** The server returns the whole tree for a
+  tag of another release, a damaged tag and a tag of another request.
+- **The ref is always the present one.** A term or a collection that changes
+  moves the ref and leaves the tree as it is, so a client cannot infer from the
+  ref whether the tree changed, or the reverse.
+
+A kept tree is derived state. A checkout without one, such as a fresh clone or a
+CI runner, gets the whole tree. `kapi push --force` always fetches the whole
+tree.
 
 ### The push {#the-push}
 
@@ -465,7 +494,7 @@ another text opens a conflict, because the server has no record of whether the
 file changed too. If the last change was a push, the stored text counts as the
 base. The history of edits must therefore outlive the first push after that.
 
-**A conflict.** A block has at most one open conflict. It contains the two
+**A conflict.** A block has at most one open conflict. It contains both
 texts, who pushed the file's, and when. A person who may edit the source text
 answers it by keeping the server's text, taking the file's, or writing a third.
 For a block the file no longer has, the answer keeps the block or removes it,
@@ -483,7 +512,7 @@ its author. Two rules differ, because an answer settles what a push brought:
 - The file's text lands with its findings, as the push would have landed it. A
   text the person writes is subject to the checks.
 
-The edit and the answer are one transaction. An answer applies to the two texts
+The edit and the answer are one transaction. An answer applies to the texts
 the person read: if either changed, it is rejected and nothing is written. The
 server's text reaches the file with a pull, and the file keeps its own until
 then.
@@ -581,7 +610,7 @@ A decision is made once. A checkout that has no record of the document a
 decision was made in, such as a fresh clone, can file it under another text with
 the same words and translation, where equal texts were added or removed. The
 server finds the units that have the decision by the time it was made. It takes
-an approval on no more texts than had it, and no such copy in place of another
+an approval on no more blocks than had it, and no such copy in place of another
 verdict. It rejects the rest with `RefusedRepeatedVerdict` and lists each unit,
 with the verdict it has there. The text itself lands. The checkout then leaves
 its copy out or takes the server's verdict. A rejection that arrives on one more

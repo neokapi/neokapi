@@ -47,7 +47,7 @@ func TestExecScript_ATextLeftOutStaysInTheFile(t *testing.T) {
 			got, err := os.ReadFile(path)
 			require.NoError(t, err)
 			assert.Equal(t, content, string(got))
-			assert.Contains(t, stderr, "script left out text 2. The file keeps it as the step received it")
+			assert.Contains(t, stderr, "script left out block 2. The file keeps it as the step received it")
 		})
 	}
 }
@@ -74,8 +74,8 @@ func TestKeptTextLines(t *testing.T) {
 		{Step: acting + strings.Repeat("x", 200), Texts: []int{1}},
 	})
 	require.Len(t, lines, 3)
-	assert.Equal(t, "script left out text 3. The file keeps it as the step received it", lines[0])
-	assert.Equal(t, "remove-target left out texts 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more. The file keeps them as the step received them", lines[1])
+	assert.Equal(t, "script left out block 3. The file keeps it as the step received it", lines[0])
+	assert.Equal(t, "remove-target left out blocks 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 2 more. The file keeps them as the step received them", lines[1])
 	assertOneLine(t, lines[2])
 	assert.Less(t, len(lines[2]), 150)
 	assert.Empty(t, keptTextLines(nil))
@@ -90,7 +90,7 @@ func TestKeptTextLines(t *testing.T) {
 type reportingTool struct{ *tool.BaseTool }
 
 func (reportingTool) NotRead() []string {
-	return []string{"entity-extract did not look for names in 1 text: the recognizer failed: " + acting}
+	return []string{"entity-extract did not look for names in 1 block: the recognizer failed: " + acting}
 }
 
 func (reportingTool) FailedDrafts() []aitools.FailedDraft {

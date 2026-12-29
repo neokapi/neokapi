@@ -402,7 +402,7 @@ export function ownerLine(owner: PassageOwner): string {
     case "connector":
       return t("Edited where a connector reads it");
     case "unread":
-      return t("Can't tell right now where this text is edited. Reload the page to try again.");
+      return t("Can't tell right now where this block is edited. Reload the page to try again.");
   }
 }
 
@@ -689,10 +689,10 @@ function TextEditor({
           {held > 0 && changed
             ? t("Save or cancel first")
             : changedSince
-              ? t("This text changed after you opened it. Save shows you the new text.")
+              ? t("This block changed after you opened it. Save shows you the new text.")
               : how === "write" && !translated(at) && languages && changed
                 ? t(
-                    "{count, plural, one {# language is translated from this text} other {# languages are translated from this text}}",
+                    "{count, plural, one {# language is translated from this block} other {# languages are translated from this block}}",
                     { count: languages },
                   )
                 : null}

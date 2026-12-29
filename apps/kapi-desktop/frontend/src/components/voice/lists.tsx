@@ -132,7 +132,7 @@ function TermRuleListEditorInner({
             />
           </Field>
           <div className="grid gap-2 sm:grid-cols-2">
-            <Field label={t("Other forms")} hint={t("Spellings the matcher should also catch.")}>
+            <Field label={t("Other forms")} hint={t("A check also finds these.")}>
               <TagInput
                 value={rule.forms ?? []}
                 onChange={(forms) => update({ ...rule, forms })}

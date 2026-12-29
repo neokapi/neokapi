@@ -3763,4 +3763,21 @@ var Migrations = []storage.Migration{
 			CREATE INDEX IF NOT EXISTS idx_annotations_written ON annotations (project_id, stream, written_xid);
 		`,
 	},
+	{
+		Version:     128,
+		Description: "the transaction that last wrote what a file pushed",
+		SQL: `
+			-- The tree a push compares its files with is made from these rows
+			-- too. A client that keeps a tree asks whether it is still
+			-- current, and the server finds that out from the state of the
+			-- rows (storage.RowsState). Rows written before this version hold
+			-- 0. Adding a column with a constant default rewrites no rows.
+			ALTER TABLE pushed_blocks ADD COLUMN IF NOT EXISTS written_xid xid8 NOT NULL DEFAULT '0';
+			DROP TRIGGER IF EXISTS pushed_blocks_written_xid ON pushed_blocks;
+			CREATE TRIGGER pushed_blocks_written_xid
+				BEFORE INSERT OR UPDATE ON pushed_blocks
+				FOR EACH ROW EXECUTE FUNCTION stamp_written_xid();
+			CREATE INDEX IF NOT EXISTS idx_pushed_blocks_written ON pushed_blocks (project_id, stream, written_xid);
+		`,
+	},
 }

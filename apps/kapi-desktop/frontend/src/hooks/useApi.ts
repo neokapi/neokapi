@@ -46,6 +46,8 @@ import type {
   VenuePreviewAnswer,
   VenuePreviewPart,
   RuleAnswer,
+  FormAnswer,
+  KeepAsked,
   RuleConsequence,
   RuleDecideResult,
   ConvergenceReport,
@@ -601,13 +603,30 @@ export const api = {
   /**
    * Record one answer: keep (with the form a kept name writes, empty for the
    * suggestion's own), drop (Not a rule) or later. `id` names the suggestion,
-   * or the side of a disagreement a keep chooses.
+   * or the side of a disagreement a keep chooses. `forms` is what the person
+   * answered about the other forms of its words that they were shown.
    */
-  decideRule: (tabID: string, id: string, answer: RuleAnswer, form: string, revision = "") =>
-    call<RuleDecideResult>("DecideRule", tabID, id, answer, form, revision),
-  /** What keeping a name with a form the person typed does. */
-  rulesDecideConsequence: (tabID: string, id: string, form: string) =>
-    call<RuleConsequence>("RulesDecideConsequence", tabID, id, form),
+  decideRule: (
+    tabID: string,
+    id: string,
+    answer: RuleAnswer,
+    form: string,
+    revision = "",
+    forms?: FormAnswer,
+  ) =>
+    call<RuleDecideResult>(
+      "DecideRule",
+      tabID,
+      id,
+      answer,
+      form,
+      revision,
+      forms?.word_forms ?? null,
+      forms?.exact ?? false,
+    ),
+  /** What a keep does that its question does not state. */
+  rulesDecideConsequence: (tabID: string, { id, form, word_forms }: KeepAsked) =>
+    call<RuleConsequence>("RulesDecideConsequence", tabID, id, form, word_forms ?? null),
   /** The atlas of the tab's project: rules, terms and content on their axes, over time. */
   projectContextAtlas: (tabID: string) => call<AtlasData>("ProjectContextAtlas", tabID),
   /** Record that the person looked now; returns the marker it replaced. */

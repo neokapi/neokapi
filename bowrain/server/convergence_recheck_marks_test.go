@@ -64,7 +64,7 @@ func recheckAndWait(t *testing.T, h *outageHarness, p string) *bstore.Convergenc
 // failing sentences.
 func bravoCalls(from int) int {
 	n := 0
-	for _, c := range theOutageFake.snapshot()[from:] {
+	for _, c := range theOutageFake.asked()[from:] {
 		if strings.Contains(c, "sentence number 1") || strings.Contains(c, "sentence number 2") {
 			n++
 		}
@@ -238,10 +238,11 @@ func TestCheckRedraft_AChangedSourceEarnsAnotherRedraft(t *testing.T) {
 	assert.Equal(t, convergence.StallChecksFailing, run.StallReason)
 }
 
-// countIn counts the calls after the first `from` that carry s.
+// countIn counts the calls after the first `from` that ask for a translation of a
+// text with s.
 func countIn(from int, s string) int {
 	n := 0
-	for _, c := range theOutageFake.snapshot()[from:] {
+	for _, c := range theOutageFake.asked()[from:] {
 		if strings.Contains(c, s) {
 			n++
 		}

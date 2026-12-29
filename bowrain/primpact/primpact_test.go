@@ -181,7 +181,7 @@ func TestReport_ListsABoundedNumberOfTexts(t *testing.T) {
 	}
 	body := rep.Comment()
 	assert.Equal(t, TextsShown, strings.Count(body, "…</code> | New | "))
-	assert.Contains(t, body, "\nAnd 10 texts more.\n")
+	assert.Contains(t, body, "\nAnd 10 blocks more.\n")
 	assert.Contains(t, body, "| <code>"+strings.Repeat("æ", 120)+"…</code> | New | <code>"+strings.Repeat("p", 120)+"…</code> | da, de, es, fr, it and 2 more |  |\n")
 	assert.Contains(t, body, `| da, de, es, fr, it and 2 more | <code>log\-in</code>, <code>sign\|in</code>, <code>c</code>, <code>d</code>, <code>e</code> and 2 more |`)
 	assert.NotContains(t, body, "A link opens", "no text here has a link")
@@ -191,7 +191,7 @@ func TestReport_ListsABoundedNumberOfTexts(t *testing.T) {
 	}
 	body = rep.Comment()
 	assert.Less(t, len(body), 65_536)
-	assert.Contains(t, body, "\nAnd 23 texts more.\n")
+	assert.Contains(t, body, "\nAnd 23 blocks more.\n")
 
 	rep.TermsNotRead = true
 	assert.Contains(t, rep.Comment(), "The project's terms could not be read, so no word is marked.")

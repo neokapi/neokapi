@@ -315,7 +315,8 @@ blocks, so the last column shows what happens under a policy that includes it.
 | --- | --- | --- | --- |
 | The block and its plural forms | the block | every prompt | Read |
 | Its translation | the block | review, quality check, external-command | The flow is rejected (`refuseUnreadTranslations`) |
-| The neighbouring blocks | the document | translate | Read. A block no extractor read is one placeholder |
+| The neighbouring blocks | the document | translate | Read. A text that no extractor read is left out |
+| The translations of those blocks | the document, the run | translate | Left out |
 | The neighbouring lines | the document | media-refine | Read |
 | The block's key | the block's name | translate | Left out |
 | The previous source and approved translation | the content memory (`prompt.Context.Prior`) | translate | Left out |
@@ -336,6 +337,16 @@ in lower case. Under a policy the block's structural address
 (`model.Block.StructuralAddress`, `h#2/p`) is sent as its key. No draft is stored
 under a policy (see [Token sharing](#token-sharing)), so the other key makes no
 stored draft unusable.
+
+### Neighbouring blocks {#neighbouring-blocks}
+
+A translate request shows the blocks before and after the ones it translates.
+`redaction.ReferenceText` redacts each of them, and its translation, under its
+own entry, and the egress wrapper then redacts the whole request.
+A withheld value is drawn as `[…]`. Its token could be the token of another value in
+the request, and `unredact` would then restore the wrong one in the reply. A neighbour
+that is held back itself is left out. When the whole request is held back, the block
+is sent without its neighbours (`AITranslateTool.translateBlock`).
 
 ### The egress wrapper {#the-egress-wrapper}
 
@@ -425,8 +436,8 @@ request that contains it.
 
 `entity-extract` reads `redaction.VisibleForms`, which adds the plural forms and
 select cases the visible text does not show. It pairs the model's answers with
-the texts by id, under a number of its own where two texts share one, and sends
-a text without an answer once more. A text still without one, and a text the
+the blocks by id, under a number of its own where two blocks share one, and sends
+a block without an answer once more. A block still without one, and a block the
 recognizer failed on or read in part (`ner.Response.Unread`), gets the block
 annotation `redaction.EntitiesUnread`. The redact step turns it into a hold and
 removes it. `NotRead` gives the run its warning.

@@ -2309,8 +2309,8 @@
           "type": "string"
         },
         "context": {
-          "default": "key",
-          "description": "What the model receives about a block besides the block itself",
+          "default": "neighbours",
+          "description": "What the model receives about a block besides its text. neighbours sends its key and the blocks before and after it with their translations. key sends the key alone",
           "options": [
             {
               "label": "none",
@@ -2330,7 +2330,7 @@
         },
         "context_window": {
           "default": 2,
-          "description": "Blocks either side to send as reference (with context: neighbours)",
+          "description": "How many blocks before and after a block the model receives as reference (with context: neighbours)",
           "maximum": 10,
           "minimum": 1,
           "title": "Context Window",

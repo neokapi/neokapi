@@ -112,7 +112,8 @@ The **Runs** tab lists each time a rule ran, with its steps and their logs. A ru
 progress updates as you watch. Look here first when a rule didn't do what you expected.
 
 A step that failed shows the reason: the flow was deleted, this server lacks one of its
-tools, or a tool stopped part of the way.
+tools, a tool stopped part of the way, or the workspace has
+[too few AI credits](/server/billing-and-credits#when-credits-run-out) for the next file.
 
 ## When a language stops meeting a requirement {#quality-gate-events}
 
@@ -121,10 +122,10 @@ requirement, when it is no longer met:
 
 | Requirement | It fails when |
 | --- | --- |
-| `translated` | A text has no translation |
-| `checks` | A text fails a check, or breaks a rule about terms |
+| `translated` | A block has no translation |
+| `checks` | A block fails a check, or breaks a rule about terms |
 | `terms` | The terms of a translation haven't been checked |
-| `stale` | Somebody decided on a text, and the original changed afterwards |
+| `stale` | Somebody decided on a block, and the original changed afterwards |
 | `rejected` | A reviewer rejected a translation, and there is no new one yet |
 
 Bowrain looks after each push, edit and decision, and at the end of a run. The

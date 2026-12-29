@@ -72,7 +72,7 @@ describe("ProposeSourceChangeDialog", () => {
       "Somebody who may edit the source text approves it.",
     );
     expect(
-      screen.getByText("Once approved, the text is translated again in 3 languages."),
+      screen.getByText("Once approved, the block is translated again in 3 languages."),
     ).toBeTruthy();
   });
 });
@@ -106,7 +106,7 @@ describe("a proposed change to the source", () => {
       proposed_source: "",
       source_revision: "r:0123456789abcdef",
     });
-    expect(await screen.findByText("Approve this source text?")).toBeInTheDocument();
+    expect(await screen.findByText("Approve this source block?")).toBeInTheDocument();
     expect(screen.getByText("Reset your password")).toBeInTheDocument();
     await userEvent.click(act("approve"));
     await waitFor(() =>

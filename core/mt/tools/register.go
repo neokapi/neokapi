@@ -38,7 +38,7 @@ func NewMTTranslateFromConfig(id mtprovider.ProviderID) registry.ToolConfigFacto
 	return func(config map[string]any, targetLang string) (tool.Tool, error) {
 		// The voice profile is injected by the flow bindings as a live pointer, not
 		// a serializable value, so it is lifted out before the JSON round-trip that
-		// ApplyConfig performs. The term rules bind directly.
+		// ApplyConfig performs.
 		var profile *coreprofile.VoiceProfile
 		if pf, ok := config["profile"].(*coreprofile.VoiceProfile); ok {
 			profile = pf
@@ -58,6 +58,9 @@ func NewMTTranslateFromConfig(id mtprovider.ProviderID) registry.ToolConfigFacto
 			return nil, fmt.Errorf("%s translate config: %w", id, err)
 		}
 		cfg.Profile = profile
+		if rules := coreprofile.TypedTermRules(config); rules != nil {
+			cfg.TermRules = rules
+		}
 		cfg.Placements = placements
 		cfg.ReviewFeedback = feedback
 		cfg.ToolName = "translate"

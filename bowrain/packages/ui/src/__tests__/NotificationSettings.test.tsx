@@ -11,7 +11,16 @@ const defaults: DigestSettings = {
 };
 
 describe("NotificationSettings", () => {
-  it("renders all three cards", () => {
+  it("shows only how often while there is no digest", () => {
+    render(
+      <NotificationSettings settings={{ ...defaults, frequency: "off" }} onChange={() => {}} />,
+    );
+    expect(screen.getByLabelText("Email digest")).toBeInTheDocument();
+    expect(screen.queryByText("Quiet hours")).not.toBeInTheDocument();
+    expect(screen.queryByText("Timezone")).not.toBeInTheDocument();
+  });
+
+  it("shows all three lines", () => {
     render(<NotificationSettings settings={defaults} onChange={() => {}} />);
     expect(screen.getByText("Email digest")).toBeInTheDocument();
     expect(screen.getByText("Quiet hours")).toBeInTheDocument();

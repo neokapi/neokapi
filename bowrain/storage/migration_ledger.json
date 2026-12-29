@@ -69,6 +69,11 @@
       "identity": "4ed4fcba5deab40e039e683828f25106",
       "names": ["each email about billing once for an occasion"]
     },
+    "15": {
+      "description": "credits that running work has reserved",
+      "identity": "4ff6e8dc90246ff753730d493ba8bb42",
+      "names": ["credits that running work has reserved"]
+    },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",
@@ -122,6 +127,11 @@
       "description": "files a sync left out, and the file a text was read in",
       "identity": "5913e633c07ec63c9591ca61dbec3e9a",
       "names": ["files a sync left out, and the file a text was read in"]
+    },
+    "9": {
+      "description": "what a held extraction waits for",
+      "identity": "c1085602a843ea1e47d7983e6b418eea",
+      "names": ["what a held extraction waits for"]
     }
   },
   "jobs_schema_migrations": {
@@ -755,6 +765,11 @@
         "the stored estimate of each stream, and the transaction that last wrote each annotation"
       ]
     },
+    "128": {
+      "description": "the transaction that last wrote what a file pushed",
+      "identity": "8273fe712fd5306c1b998c2318b82b85",
+      "names": ["the transaction that last wrote what a file pushed"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",
@@ -1178,6 +1193,11 @@
       "description": "a record of each terms import",
       "identity": "feb95535cab2ce049cb3f472de707555",
       "names": ["a record of each terms import"]
+    },
+    "19": {
+      "description": "exact flag on terms",
+      "identity": "a6af53afd114a9889c7322863a120bdf",
+      "names": ["exact flag on terms"]
     },
     "5": {
       "description": "terms baseline (folds 1-4)",

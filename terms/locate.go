@@ -367,26 +367,6 @@ func anchorFor(runs []model.Run, start, end int) model.Anchor {
 	return model.RangeAnchorForBytes(runs, start, end)
 }
 
-// LookupLocales is the candidate list a terms lookup is tried against: the
-// locale as written, then the language beneath it.
-//
-// A lookup matches the locale exactly, so a project writing en-GB against a
-// vocabulary recorded as `en` would be held to nothing at all, and the gate
-// would report PASS because it asked the wrong question. An empty locale yields
-// no candidate: there is no language to look terms up in, and the empty string
-// is a locale like any other in the store.
-func LookupLocales(loc model.LocaleID) []model.LocaleID {
-	loc = model.NormalizeLocale(loc)
-	if loc == "" {
-		return nil
-	}
-	out := []model.LocaleID{loc}
-	if i := strings.IndexAny(string(loc), "-_"); i > 0 {
-		out = append(out, loc[:i])
-	}
-	return out
-}
-
 // PreferredTerm answers "what should this say instead" for a matched term, as
 // Replacement does: the replacement the term's own note names, else the
 // preferred term its concept carries in loc, else the one in the term's own

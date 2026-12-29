@@ -411,7 +411,9 @@ func TestConceptTermsUseStringFieldsAndRestrictOrdinaryWrites(t *testing.T) {
 	assert.Contains(t, string(read), `"competitor_term":true`)
 	assert.Contains(t, string(read), `"validity":`)
 
-	expected := `{"domain":"ui","definition":"A term","terms":[{"text":"Sample","locale":"en","status":"approved"}]}`
+	// A write states whether the list of forms is complete: without the field, the
+	// server keeps the mark it has.
+	expected := `{"domain":"ui","definition":"A term","terms":[{"text":"Sample","locale":"en","status":"approved","exact":false}]}`
 	for _, params := range []any{
 		CreateConceptParams{Domain: "ui", Definition: "A term", Terms: concept.Terms},
 		UpdateConceptParams{Domain: "ui", Definition: "A term", Terms: concept.Terms},

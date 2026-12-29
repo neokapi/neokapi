@@ -597,8 +597,10 @@ unknown blocks and ignores them. The plugin that owns a block decodes it from
 `Extras`. `KapiProject.KeyWarnings` reports an unknown key that is one edit
 away from a known field of the same struct, together with that field. So a
 typo such as `source:` for `source_language:` cannot silently load as a
-monolingual project. A key under `defaults:` that resembles a gate of the top
-level, such as `gate:`, gives a warning too. The host adds the warnings about
+monolingual project. A key in the wrong place gives a warning with the right one:
+a field of another place, such as `target_languages:` at the top level, a tool
+outside `defaults.tools`, and a setting of a tool (`project.ToolPlaces`, which the
+host sets). A key that an extension has registered gives none. The host adds the warnings about
 tool presets (`project.PresetWarnings`). It compares each preset with the schema
 of the tool and with `ComponentSchema.Unlisted`, the settings that a tool reads
 and its schema leaves out. `requires:` (a map of plugin name to semver constraint)

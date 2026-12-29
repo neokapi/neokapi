@@ -212,6 +212,28 @@ their numbers agree.
   pull by a release before 1.5 recorded the arrival of terms as a plain note.
   The fold reads such a note as the `import` record it represents.
 
+A question about an English word to avoid also offers the other forms of the
+word that the rule does not list, each with the matching form of the word to
+write. The engine makes the offer with the question, so it is the same on every
+surface. These rules apply to it:
+
+- A keep adds only the forms that the person was shown. A client sends them with
+  the decision, and the writer adds those it would offer itself. A decision
+  without them, such as one from an older client, keeps the word alone.
+- On the command line, `kapi rules --keep <id>` adds the forms that are offered
+  when it runs, and prints them. They can differ from an earlier list, because a
+  text or a term changed since.
+- A person can leave out a form or all of them. The rule is then marked exact,
+  and no surface offers a form for it again.
+- A name to keep gets no other forms. A question that avoids such a name or writes
+  it offers none.
+- A form is offered once, with the longest word it belongs to. A form that is a
+  word of another rule or a term of the project is not offered.
+- An agent cannot accept a form. Whoever records a suggestion reads which forms
+  the person is asked about.
+- An accepted form is a listed word like any other: it can fail a check, and a
+  fix replaces it. A form that nobody accepted does neither.
+
 Accepting a change to a voice profile takes the revision that was shown. The
 question includes a `revision` over the profile as it is now, the profile as the
 change leaves it, and the records the decision settles. A decision that accepts
@@ -517,8 +539,20 @@ its principal's permissions, every governed operation of the answer becomes a
 suggestion (`contextop.AsSuggestions`). A push contains many answers, and
 admission evaluates its operations one by one.
 
+An import of terms is one append with one answer for each concept
+(`admission.Batch.Answers`). A concept that its author may not decide about
+becomes a suggestion alone, in every log it reaches, and the others take
+effect. The append is stored whole or not at all: after an error, no log
+contains any part of the import.
+
+A concept waits for a person once. When an import, or another write of several
+new concepts, would add a suggestion and an open one has the same content in
+every log it reaches, admission leaves that answer out
+(`admission.Batch.Repeats`). An author who may decide about the concept puts it
+in force, whether or not it waits.
+
 A server runs admission in one transaction with the data it evaluates: the
-segment, a verdict for each suggestion, and a judgement for each admitted
+segments, a verdict for each suggestion, and a judgement for each admitted
 governed operation. Every append takes the workspace's lock before any
 narrower lock, so two appends never wait on each other in opposite orders
 ([the log transaction](../../implementation/context/context-operations.md#the-log-transaction)).

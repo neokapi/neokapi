@@ -19,8 +19,10 @@ import (
 // The sync cache mirrors what the venue holds, a hash for each block. It can't
 // be relied on alone: it isn't committed, so a fresh clone has none, and another
 // machine may have pushed since. A push therefore fetches the tree in one
-// request, compares it with the scan here and sends one pack. The commit names
-// the ref the tree was fetched at, and is refused when the venue moved on.
+// request, compares it with the scan here and sends one pack. A checkout keeps
+// the tree it fetched, and the next request gets it only if it changed
+// (KeepTrees). The commit asserts the ref this checkout observed last
+// (AssertRef), which can be an earlier one than the tree's.
 
 // errNotConnected is the same guard the push carries: callers build the client
 // from the recipe's server: block, which is absent until the project is
@@ -31,8 +33,8 @@ func errNotConnected() error {
 
 // TreeResponse is the venue's content for a scope, reduced to hashes.
 type TreeResponse struct {
-	// Ref is the freshness ref this tree was computed at. A push built from
-	// this tree asserts it at commit.
+	// Ref is the stream's freshness ref at the time of the answer. It is the
+	// present one also when the tree is a kept one.
 	Ref *ref.Ref `json:"ref,omitempty"`
 	// RootHash folds the whole tree, so a caller holding a warm mirror can ask
 	// whether anything moved without reading it back.
@@ -45,6 +47,14 @@ type TreeResponse struct {
 	// RefusedLanguages are those of Languages the signed-in member may not
 	// translate into, so the venue takes no translation from them.
 	RefusedLanguages []string `json:"refused_languages,omitempty"`
+	// Tag names this tree. The client sends it with the same request the next
+	// time. It means something to the server alone, and is empty from a server
+	// that has no tags.
+	Tag string `json:"tag,omitempty"`
+	// Unchanged is set in the answer to a request with a tag when the tree is
+	// still that one. The answer then has no items, and the client returns the
+	// tree it kept.
+	Unchanged bool `json:"unchanged,omitempty"`
 }
 
 // Tree returns the venue's tree for the stream, optionally narrowed to a scope.
@@ -89,22 +99,53 @@ func (c *Client) tree(ctx context.Context, scope venue.Scope, languages []string
 	if query != "" {
 		endpoint += "?" + query
 	}
-	if len(patterns) == 0 && len(languages) == 0 {
-		return c.fetchTree(ctx, http.MethodGet, endpoint, nil)
-	}
-	request := map[string][]string{"scope": patterns}
-	if len(languages) > 0 {
-		request["languages"] = languages
-	}
-	body, err := json.Marshal(request)
+	request := treeRequest(endpoint, patterns, languages)
+	kept := c.trees.load(ctx, request)
+	tree, body, err := c.askTree(ctx, endpoint, query, patterns, languages, kept.Tag)
 	if err != nil {
 		return nil, err
 	}
-	tree, err := c.fetchTree(ctx, http.MethodPost, endpoint, body)
+	if tree.Unchanged {
+		if held, err := decodeTree(kept.Body); err == nil {
+			// The ref is the present one. The tag can be another one for the
+			// same tree.
+			held.Ref, held.Tag = tree.Ref, tree.Tag
+			c.trees.retag(ctx, request, kept.Tag, tree.Tag)
+			return held, nil
+		}
+		if tree, body, err = c.askTree(ctx, endpoint, query, patterns, languages, ""); err != nil {
+			return nil, err
+		}
+		if tree.Unchanged {
+			return nil, errors.New("fetch tree: the server sent no tree for a request without a tag")
+		}
+	}
+	c.trees.save(ctx, request, KeptTree{Tag: tree.Tag, Body: body})
+	return tree, nil
+}
+
+// askTree sends the request for a tree, with the tag of the one the client has
+// when there is one, and returns the answer with its body.
+func (c *Client) askTree(ctx context.Context, endpoint, query string, patterns, languages []string, have string) (*TreeResponse, []byte, error) {
+	if len(patterns) == 0 && len(languages) == 0 && have == "" {
+		return c.fetchTree(ctx, http.MethodGet, endpoint, nil)
+	}
+	request := map[string]any{"scope": patterns}
+	if len(languages) > 0 {
+		request["languages"] = languages
+	}
+	if have != "" {
+		request["have"] = have
+	}
+	sent, err := json.Marshal(request)
+	if err != nil {
+		return nil, nil, err
+	}
+	tree, body, err := c.fetchTree(ctx, http.MethodPost, endpoint, sent)
 	var se *StatusError
 	if err == nil || !errors.As(err, &se) ||
 		(se.StatusCode != http.StatusNotFound && se.StatusCode != http.StatusMethodNotAllowed) {
-		return tree, err
+		return tree, body, err
 	}
 	q, _ := url.ParseQuery(query)
 	for _, pat := range patterns {
@@ -113,30 +154,39 @@ func (c *Client) tree(ctx context.Context, scope venue.Scope, languages []string
 	return c.fetchTree(ctx, http.MethodGet, c.streamPrefix()+"/tree?"+q.Encode(), nil)
 }
 
-func (c *Client) fetchTree(ctx context.Context, method, endpoint string, body []byte) (*TreeResponse, error) {
+func (c *Client) fetchTree(ctx context.Context, method, endpoint string, sent []byte) (*TreeResponse, []byte, error) {
 	var reader io.Reader
-	if body != nil {
-		reader = bytes.NewReader(body)
+	if sent != nil {
+		reader = bytes.NewReader(sent)
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if body != nil {
+	if sent != nil {
 		httpReq.Header.Set("Content-Type", "application/json")
 	}
 	// A read, also by POST.
 	resp, err := c.Do(sameEffect(httpReq))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, NewStatusError("fetch tree", resp.StatusCode, b)
+		return nil, nil, NewStatusError("fetch tree", resp.StatusCode, b)
 	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read tree: %w", err)
+	}
+	tree, err := decodeTree(body)
+	return tree, body, err
+}
+
+func decodeTree(body []byte) (*TreeResponse, error) {
 	var out TreeResponse
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	if err := json.Unmarshal(body, &out); err != nil {
 		return nil, fmt.Errorf("decode tree: %w", err)
 	}
 	return &out, nil

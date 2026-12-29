@@ -360,7 +360,7 @@ describe("ChecksPanel", () => {
     expect(screen.getByText("Please do utilize the dashboard")).toBeInTheDocument();
 
     // Applied again, the fix finds its words in the text as it stands.
-    await userEvent.click(screen.getByRole("button", { name: /Apply the fix to this text/i }));
+    await userEvent.click(screen.getByRole("button", { name: /Apply the fix to this block/i }));
     await waitFor(() => expect(changes.sets).toHaveLength(2));
     const again = changes.sets[1].ops[0];
     expect(again).toMatchObject({
@@ -388,7 +388,7 @@ describe("ChecksPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: /Apply fix/i }));
     await screen.findByText("Changed since you opened it");
     expect(
-      screen.queryByRole("button", { name: /Apply the fix to this text/i }),
+      screen.queryByRole("button", { name: /Apply the fix to this block/i }),
     ).not.toBeInTheDocument();
     expect(document.querySelector("[data-slot='stale-prompt-note']")).toHaveTextContent(
       /there is now formatting among them/,

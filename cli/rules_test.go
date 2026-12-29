@@ -139,6 +139,92 @@ func TestRulesAsksAboutEachSuggestionAtAPrompt(t *testing.T) {
 	assert.Contains(t, list, "Write Sign In, not Sign in,", "the picked form is the one the rule writes")
 }
 
+// addToGuide adds paragraphs to the guide of a test project, which a note about
+// one of their words names as the file it was seen in.
+func addToGuide(t *testing.T, recipe string, paragraphs ...string) {
+	t.Helper()
+	guide := filepath.Join(filepath.Dir(recipe), "docs", "guide.md")
+	text, err := os.ReadFile(guide)
+	require.NoError(t, err)
+	for _, p := range paragraphs {
+		text = append(text, "\n"+p+"\n"...)
+	}
+	require.NoError(t, os.WriteFile(guide, text, 0o644))
+}
+
+// formsInTerms are the forms that the project's terms list for each word.
+func formsInTerms(t *testing.T, a *App, recipe string) map[string][]string {
+	t.Helper()
+	w, err := a.Projector(t.Context(), filepath.Dir(recipe))
+	require.NoError(t, err)
+	concepts, err := w.Terms().Concepts(t.Context())
+	require.NoError(t, err)
+	out := map[string][]string{}
+	for _, c := range concepts {
+		for _, term := range c.Terms {
+			if len(term.Forms) > 0 {
+				out[term.Text] = term.Forms
+			}
+		}
+	}
+	return out
+}
+
+// The question shows the other forms of the word, k keeps the rule with them
+// and o keeps the word alone.
+func TestRulesKeepsTheOtherFormsOfAWordAtAPrompt(t *testing.T) {
+	t.Setenv("KAPI_ACTOR", "person")
+	recipe := writeRulesProject(t)
+	addToGuide(t, recipe, "A client signs in.", "Clients pay later.", "Open the folder.", "Move two folders.")
+	a := &App{}
+	noteID(t, a, recipe, "guest", "client")
+	noteID(t, a, recipe, "directory", "folder")
+	asTerminal(t)
+
+	out, err := runRules(t, a, func(prompt string) string {
+		if strings.Contains(prompt, "folder") {
+			return "o"
+		}
+		return "k"
+	}, "rules", "-p", recipe)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "  Also: clients → guests\n")
+	assert.Contains(t, out, "  Also: folders → directories\n")
+	assert.Contains(t, out, `If you keep it: "client" or "clients" becomes a finding in 2 blocks.`)
+	assert.Contains(t, out, "k keep, o keep only this word, n not a rule, l later, q quit")
+	assert.Contains(t, out, "Kept 2, not a rule 0, later 0.")
+
+	assert.Equal(t, map[string][]string{"client": {"clients"}, "guest": {"guests"}}, formsInTerms(t, a, recipe))
+}
+
+func TestRulesKeepsTheOtherFormsOfAWordByFlag(t *testing.T) {
+	t.Setenv("KAPI_ACTOR", "person")
+	recipe := writeRulesProject(t)
+	addToGuide(t, recipe, "A client signs in.", "Open the folder.", "The purchase is made.")
+	a := &App{}
+	client := noteID(t, a, recipe, "guest", "client")
+	folder := noteID(t, a, recipe, "directory", "folder")
+	purchase := noteID(t, a, recipe, "order", "purchase")
+
+	listed := mustRules(t, a, "rules", "-p", recipe)
+	assert.Contains(t, listed, "Also: clients → guests")
+	assert.Contains(t, listed, "Also: folders → directories")
+
+	out := mustRules(t, a, "rules", "--keep", client, "-p", recipe)
+	assert.Contains(t, out, "Also: clients → guests", "a keep prints the forms it wrote")
+	out = mustRules(t, a, "rules", "--keep", folder, "--only-word", "-p", recipe)
+	assert.NotContains(t, out, "folders")
+	out = mustRules(t, a, "rules", "keep", purchase, "-p", recipe)
+	assert.Contains(t, out, "Also: purchases → orders")
+
+	assert.Equal(t, map[string][]string{
+		"client": {"clients"}, "guest": {"guests"}, "purchase": {"purchases"}, "order": {"orders"},
+	}, formsInTerms(t, a, recipe))
+
+	_, err := runRules(t, a, nil, "rules", "--only-word", "-p", recipe)
+	require.ErrorContains(t, err, "--only-word")
+}
+
 func TestRulesLeavesASuggestionForLaterAtAPrompt(t *testing.T) {
 	t.Setenv("KAPI_ACTOR", "person")
 	recipe := writeRulesProject(t)
@@ -149,7 +235,7 @@ func TestRulesLeavesASuggestionForLaterAtAPrompt(t *testing.T) {
 	out, err := runRules(t, a, func(string) string { return "l" }, "rules", "-p", recipe)
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "Keep this as a rule?")
-	assert.Contains(t, out, "If you keep it: \"utilise\" becomes a finding in 1 block. Applies to the whole project.")
+	assert.Contains(t, out, "  Also: utilises → uses\n  If you keep it: \"utilise\" or \"utilises\" becomes a finding in 1 block. Applies to the whole project.")
 	assert.Contains(t, out, "Kept 0, not a rule 0, later 1.")
 	assert.Equal(t, "suggested", statusOf(t, a, recipe, word))
 	assert.Equal(t, []string{word}, waitingIDs(t, a, recipe))
@@ -210,7 +296,7 @@ func TestRulesDecidesByFlag(t *testing.T) {
 	assert.Equal(t, "dropped", statusOf(t, a, recipe, other), "dropping a kept rule takes it back out")
 
 	_, err := runRules(t, a, nil, "rules", "--use", "Sign In", "-p", recipe)
-	require.ErrorContains(t, err, "--use and --advisory change a kept rule")
+	require.ErrorContains(t, err, "--use, --only-word and --advisory change a kept rule")
 
 	// The two rules are the kept name and "editor": dropping the editor rule
 	// took "redactor" out of the terms store and left the concept's preferred

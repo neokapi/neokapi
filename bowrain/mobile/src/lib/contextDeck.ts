@@ -66,7 +66,8 @@ export function feedDecision(
  * it when the concept moved since the deal. A card that approves a waiting
  * change sends back what it showed of it, so the server refuses the keep
  * when the change moved. edit is the reviewer's wording for a proposed term
- * or a rule's replacement, sent only where it differs from the proposal.
+ * or a rule's replacement, sent only where it differs from the proposal. forms
+ * is what a keep answers about the other forms the card showed (useWordForms).
  */
 export function contextDecision(
   card: Pick<
@@ -75,6 +76,7 @@ export function contextDecision(
   >,
   action: ContextDecision["action"],
   edit?: WordingEdit,
+  forms?: Pick<ContextDecision, "word_forms" | "exact">,
 ): ContextDecision {
   return {
     item: card.item,
@@ -85,6 +87,7 @@ export function contextDecision(
       : undefined,
     action,
     ...wordingDecision(proposedWording(card), edit),
+    ...(action === "keep" && forms),
   };
 }
 

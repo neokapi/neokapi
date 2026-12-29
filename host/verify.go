@@ -735,7 +735,7 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 				Gate:   gateShip,
 				Locale: lc.Locale,
 				Fails:  true,
-				Message: fmt.Sprintf("%s: %d translated file(s) contain a text the source no longer has, or contain its texts in another order",
+				Message: fmt.Sprintf("%s: %d translated file(s) contain a block the source no longer has, or contain its blocks in another order",
 					scope, lc.OutdatedFiles),
 				Suggestion: "run kapi up, which writes them from the source again",
 			})

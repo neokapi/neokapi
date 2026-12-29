@@ -192,7 +192,7 @@ func DecisionContext(ctx context.Context, src Sources, req DecisionContextReques
 	case d.GoverningFingerprint == "":
 		ans.Check = CheckUnrecorded
 		ans.Notes = append(ans.Notes, "The decision recorded no governing fingerprint, so the reconstruction cannot be checked against it.")
-	case d.GoverningFingerprint == ans.Then.Fingerprint:
+	case d.GoverningFingerprint == ans.Then.Fingerprint || d.GoverningFingerprint == ownFingerprint(then):
 		ans.Check = CheckMatches
 	default:
 		ans.Check = CheckDiffers
@@ -231,6 +231,13 @@ func governingContext(in *GoverningInputs, at time.Time) *GoverningContext {
 		g.Voice = &VoiceState{ID: in.Voice.ID, Name: in.Voice.Name, Revision: in.Voice.Version, Source: in.VoiceSource}
 	}
 	return g
+}
+
+// ownFingerprint is the fingerprint of in without the words of a language
+// beneath (profile.Stamp.OwnFP), which a decision made without them recorded.
+func ownFingerprint(in *GoverningInputs) string {
+	_, _, fp := profile.GovernanceContext(in.Voice, profile.OwnTermRules(in.Rules), in.Limit)
+	return fp
 }
 
 // diffGoverning lists what differs between two governing contexts: the point,

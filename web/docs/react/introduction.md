@@ -44,7 +44,7 @@ With neokapi-i18n, the JSX stays as it is:
 />
 
 1. Add the plugin to Vite, webpack, Rspack, Rollup, esbuild or Metro.
-2. Extract the texts into files in your repository.
+2. Extract the blocks into files in your repository.
 3. Translate the files with [kapi](/kapi/overview), or send them to a translator.
 4. Load the translations in the app, or build the app once for each language.
 
@@ -55,7 +55,7 @@ The [quick start](./quickstart) goes through these steps in a small app.
 - **You change a text in the JSX.** The new text is translated, and until then the app shows
   it in English.
 - **You move or wrap an element, and its translation stays.** Only a change of the words or of
-  the element itself, such as `<p>` to `<h2>`, makes a new text to translate.
+  the element itself, such as `<p>` to `<h2>`, makes a new block to translate.
 - **A text outside JSX needs one call.** Labels in an array or a message from a function go
   through [`t()`](./t-escape-hatch).
 - **[Plurals](./plurals-and-select)** are React elements, one for each form.

@@ -105,7 +105,7 @@ function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: S
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   return (
     <dl className="divide-y divide-border/60 text-sm">
-      <EstimateLine label={t("Texts to draft")} value={totals.pending}>
+      <EstimateLine label={t("Blocks to draft")} value={totals.pending}>
         <CountedBefore estimate={estimate} />
       </EstimateLine>
       {totals.via_memory > 0 && (
@@ -132,7 +132,7 @@ function Estimate({ estimate, scope }: { estimate: ConvergenceEstimate; scope: S
         </EstimateLine>
       )}
       {source.held > 0 && (
-        <EstimateLine label={t("Source texts not ready yet")} value={source.held}>
+        <EstimateLine label={t("Source blocks not ready yet")} value={source.held}>
           {sourceRemedy()}
         </EstimateLine>
       )}
@@ -191,7 +191,7 @@ export function useRunEstimate(
   const error =
     readError ??
     countError ??
-    (withoutCounts ? new Error(t("The texts could not be counted")) : null);
+    (withoutCounts ? new Error(t("The blocks could not be counted")) : null);
   const counting = !error && (!!data?.counting || (old && status !== "success"));
   const estimate = useMemo(() => data && { ...data, counting }, [data, counting]);
 

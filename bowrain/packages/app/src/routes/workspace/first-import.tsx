@@ -100,7 +100,7 @@ function Numbers({ scope, question }: { scope: FirstImportScope; question: Quest
         {waits.files_to_read > 0 && t("Also read for names and terms")}
       </EstimateLine>
       {estimate && (
-        <EstimateLine label={t("Texts to translate")} value={estimate.totals.pending}>
+        <EstimateLine label={t("Blocks to translate")} value={estimate.totals.pending}>
           {languagesLine(estimate)}
           <CountedBefore estimate={estimate} />
         </EstimateLine>
@@ -134,7 +134,7 @@ function Numbers({ scope, question }: { scope: FirstImportScope; question: Quest
         </EstimateLine>
       )}
       {estimate && estimate.source.held > 0 && (
-        <EstimateLine label={t("Source texts not ready yet")} value={estimate.source.held}>
+        <EstimateLine label={t("Source blocks not ready yet")} value={estimate.source.held}>
           {sourceRemedy()}
         </EstimateLine>
       )}

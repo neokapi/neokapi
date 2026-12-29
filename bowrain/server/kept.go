@@ -92,6 +92,17 @@ func (k *kept[K, V]) drop(key K) {
 	k.dropHeld(key)
 }
 
+// dropWhere forgets what is kept under each key that gone is true for.
+func (k *kept[K, V]) dropWhere(gone func(K) bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for key := range k.sets {
+		if gone(key) {
+			k.dropHeld(key)
+		}
+	}
+}
+
 // dropHeld is drop for a caller that holds the lock.
 func (k *kept[K, V]) dropHeld(key K) {
 	if set := k.sets[key]; set != nil {

@@ -72,7 +72,7 @@ describe("the first import of a repository", () => {
 
     fireEvent.click(within(line).getByRole("button", { name: "Translate now" }));
     const dialog = within(await screen.findByRole("dialog"));
-    await dialog.findByText("Texts to translate");
+    await dialog.findByText("Blocks to translate");
     expect(translate).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole("button", { name: "Translate now" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

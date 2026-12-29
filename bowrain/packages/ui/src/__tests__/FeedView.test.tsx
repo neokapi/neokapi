@@ -50,7 +50,7 @@ describe("FeedView", () => {
   it("shows a card per entry with who did what", async () => {
     renderFeed(shows(feedEveryKind));
     await waitFor(() => expect(cards()).toHaveLength(feedEveryKind.length));
-    expect(card("e-push").textContent).toContain("Ada Lindqvist pushed 40 texts");
+    expect(card("e-push").textContent).toContain("Ada Lindqvist pushed 40 blocks");
     // As in git, the member an agent worked for is the author and the agent a
     // co-author.
     expect(card("e-context").textContent).toContain("Ada Lindqvist suggested 6 term rules");
@@ -111,7 +111,7 @@ describe("FeedView", () => {
     expect(approved.querySelector("ins")).toBeNull();
     expect(card("e-review").textContent).toContain("and 151 more");
     // Work on the source text shows that text alone.
-    expect(card("e-source").textContent).toContain("Sam Okafor changed 1 text in English");
+    expect(card("e-source").textContent).toContain("Sam Okafor changed 1 block in English");
     expect(card("e-source").textContent).toContain("You can change your plan at any time");
   });
 
@@ -161,7 +161,7 @@ describe("FeedView", () => {
     );
     await waitFor(() => expect(cards()).toHaveLength(1));
     const [day] = cards();
-    expect(day.textContent).toContain("Ada Lindqvist pushed 3 times, 2 texts");
+    expect(day.textContent).toContain("Ada Lindqvist pushed 3 times, 2 blocks");
     expect(day.textContent).toContain("2 files removed");
     expect(day.textContent).not.toContain("1 file");
     expect(
@@ -175,8 +175,8 @@ describe("FeedView", () => {
         a.textContent,
       ]),
     ).toEqual([
-      ["#p1", "1 text"],
-      ["#p3", "1 text"],
+      ["#p1", "1 block"],
+      ["#p3", "1 block"],
       ["#p4", "2 files removed"],
     ]);
   });
@@ -197,7 +197,7 @@ describe("FeedView", () => {
     );
     renderFeed(list as unknown as ApiAdapter["listFeed"]);
     await waitFor(() =>
-      expect(cards()[0]?.textContent).toContain("Ada Lindqvist pushed 3 times, 6 texts"),
+      expect(cards()[0]?.textContent).toContain("Ada Lindqvist pushed 3 times, 6 blocks"),
     );
     // Somebody else's push is on its own page.
     expect(cards()).toHaveLength(1);
@@ -231,7 +231,7 @@ describe("FeedView", () => {
     renderFeed(shows(feedEveryKind));
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     const line = card("e-context-approved").querySelector('[data-slot="feed-led-to"]')!;
-    expect(line.textContent).toBe("42 texts checked, 9 drafted again, 3 wait for you");
+    expect(line.textContent).toBe("42 blocks checked, 9 drafted again, 3 wait for you");
     expect([...line.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       "#e-context-approved/checked",
       "#e-context-approved/drafted",
@@ -245,7 +245,7 @@ describe("FeedView", () => {
     renderFeed(shows([{ ...decided, led_to: { checked: 1 } }]));
     await waitFor(() => expect(cards()).toHaveLength(1));
     expect(cards()[0].querySelector('[data-slot="feed-led-to"]')?.textContent).toBe(
-      "1 text checked",
+      "1 block checked",
     );
   });
 
@@ -262,7 +262,7 @@ describe("FeedView", () => {
     renderFeed(shows(feedEveryKind), { link: () => null });
     await waitFor(() => expect(cards().length).toBeGreaterThan(0));
     expect(document.querySelector("a")).toBeNull();
-    expect(cards()[0].textContent).toContain("Ada Lindqvist pushed 40 texts");
+    expect(cards()[0].textContent).toContain("Ada Lindqvist pushed 40 blocks");
   });
 
   it("folds one actor's runs into one card and leaves out quiet runs", async () => {

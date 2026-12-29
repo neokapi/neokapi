@@ -1,13 +1,10 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import {
   Button,
   Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   EmailSwitches,
   ErrorNotice,
   LicensesDialog,
@@ -19,6 +16,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  SettingLine,
   useWorkspace,
   useApi,
   type DigestSettingsDTO,
@@ -28,32 +26,34 @@ import {
   PageContainer,
 } from "@neokapi/ui";
 import { getStoredUILocale, setUILocale, UI_LOCALES, type UILocale } from "../../i18n";
-import { ProfileEmailCard } from "../../auth/ProfileEmailCard";
-import { ProfileHandleCard } from "../../auth/ProfileHandleCard";
-import { SecurityCard } from "../../auth/SecurityCard";
-import { GitHubAccountCard } from "../../auth/GitHubAccountCard";
+import { EmailRow } from "../../auth/EmailRow";
+import { GitHubAccountRow } from "../../auth/GitHubAccountRow";
+import { HandleRow } from "../../auth/HandleRow";
+import { PasskeysRow } from "../../auth/PasskeysRow";
 import { usePlatform } from "../../platform";
-import { UsageDataCard } from "../../usage-data";
+import { UsageDataRow } from "../../usage-data";
 import { FieldsShape } from "@neokapi/ui-primitives";
 
 /** The licenses a desktop app holds. The web app has none of its own to show. */
-function LicensesCard() {
+function LicensesRow() {
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Licenses</CardTitle>
-        <CardDescription>
-          The license of this app, and of the open source software in it.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-          Show licenses
+    <SettingLine
+      label="Licenses"
+      help={t("The license of this app, and of the open source software in it.")}
+      action={
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label="Show licenses"
+          onClick={() => setOpen(true)}
+        >
+          Show
         </Button>
-        <LicensesDialog open={open} onOpenChange={setOpen} />
-      </CardContent>
-    </Card>
+      }
+    >
+      <LicensesDialog open={open} onOpenChange={setOpen} />
+    </SettingLine>
   );
 }
 
@@ -67,7 +67,7 @@ function LicensesCard() {
 /** The workspace this repository's own content converges in (kapi.yaml). */
 const DOGFOOD_WORKSPACE = "bowrain-hq";
 
-function LanguageCard() {
+function LanguageRow() {
   const [locale, setLocale] = useState<UILocale>(() => getStoredUILocale());
   const { activeWorkspace } = useWorkspace();
 
@@ -85,16 +85,13 @@ function LanguageCard() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Language</CardTitle>
-        <CardDescription>
-          Display language for the Bowrain interface. Untranslated text falls back to English.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <SettingLine
+      label="Language"
+      help={t("Untranslated text falls back to English.")}
+      htmlFor="interface-language"
+      action={
         <Select value={locale} onValueChange={handleChange}>
-          <SelectTrigger className="w-56" aria-label="Interface language">
+          <SelectTrigger id="interface-language" className="w-56" aria-label="Interface language">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -105,13 +102,13 @@ function LanguageCard() {
             ))}
           </SelectContent>
         </Select>
-      </CardContent>
-    </Card>
+      }
+    />
   );
 }
 
 /** What one workspace tells the person by email, and when. */
-function WorkspaceNotifications({ workspace, many }: { workspace: Workspace; many: boolean }) {
+function WorkspaceEmails({ workspace, many }: { workspace: Workspace; many: boolean }) {
   const api = useApi();
   const queryClient = useQueryClient();
   const { slug } = workspace;
@@ -179,7 +176,7 @@ function WorkspaceNotifications({ workspace, many }: { workspace: Workspace; man
   return (
     <section ref={section} className="scroll-mt-6 space-y-4">
       <div>
-        <SectionHeading>Notifications from {workspace.name}</SectionHeading>
+        <SectionHeading>Emails from {workspace.name}</SectionHeading>
         {many && !sendsNone && (
           <p className="mt-1 text-sm text-muted-foreground">Each workspace has its own settings.</p>
         )}
@@ -193,7 +190,7 @@ function WorkspaceNotifications({ workspace, many }: { workspace: Workspace; man
       {sendsNone ? (
         <p className="text-sm">This server sends no emails.</p>
       ) : (
-        <>
+        <Card className="gap-0 divide-y divide-border/50 px-4 py-1">
           <EmailSwitches
             preferences={preferences}
             onChange={(category, email) => change.mutate({ category, channels: { email } })}
@@ -203,7 +200,7 @@ function WorkspaceNotifications({ workspace, many }: { workspace: Workspace; man
           ) : (
             <FieldsShape rows={2} />
           )}
-        </>
+        </Card>
       )}
     </section>
   );
@@ -219,26 +216,23 @@ export function UserSettingsRoute() {
 
   return (
     <PageContainer width="standard" className="space-y-6">
-      <PageHeader
-        title="User Settings"
-        subtitle="Profile, handle, and notification preferences for your Bowrain account."
-      />
-
-      <ProfileEmailCard />
-      <ProfileHandleCard />
-      <SecurityCard />
-      <GitHubAccountCard />
-      <LanguageCard />
-      <UsageDataCard />
-
+      <PageHeader title="User Settings" />
+      <Card className="gap-0 divide-y divide-border/50 px-4 py-1">
+        <EmailRow />
+        <HandleRow />
+        <PasskeysRow />
+        <GitHubAccountRow />
+        <LanguageRow />
+        <UsageDataRow />
+        {platform.kind === "desktop" && <LicensesRow />}
+      </Card>
       {activeWorkspace && (
-        <WorkspaceNotifications
+        <WorkspaceEmails
           key={activeWorkspace.slug}
           workspace={activeWorkspace}
           many={workspaces.length > 1}
         />
       )}
-      {platform.kind === "desktop" && <LicensesCard />}
     </PageContainer>
   );
 }

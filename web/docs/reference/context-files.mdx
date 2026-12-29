@@ -8,7 +8,7 @@ keywords: [context file, kapictx, slot kind, max_chars, translator note, block e
 # Context files
 
 A context file describes the content beside it: the kind of
-slot a text fills, an exact limit, a note for the translator, text that stays
+slot a block fills, an exact limit, a note for the translator, text that stays
 as written, and the point the content is at. The [project
 manifest](project-manifest.mdx) covers whole folders and files. A context file covers
 parts of a file too.
@@ -51,7 +51,7 @@ blocks:
 | Key           | Type   | Description |
 | ------------- | ------ | ----------- |
 | `kind`        | string | The slot kind the text fills, such as `button`, `label` or `heading`. It selects the surface profile's guidance |
-| `max_chars`   | int    | An exact hard character limit on the source. A translation may run longer by its language's allowance. A text over it fails |
+| `max_chars`   | int    | An exact hard character limit on the source. A translation may run longer by its language's allowance. A block over it fails |
 | `max_lines`   | int    | An exact hard line limit, source and translation alike |
 | `note`        | string | A note for the translator. The translate prompt includes it with the text |
 | `translate`   | bool   | `false` keeps the text as written in every language. The translation tools leave it alone |

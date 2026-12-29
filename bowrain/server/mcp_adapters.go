@@ -12,8 +12,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	mcpserver "github.com/neokapi/neokapi/bowrain/server/mcp"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // eventTrackerAdapter bridges analytics.PostHogClient → mcpserver.EventTracker.
@@ -202,7 +202,7 @@ type tbResolverAdapter struct {
 	s *Server
 }
 
-func (a *tbResolverAdapter) GetTB(workspaceID string) (terms.Store, error) {
+func (a *tbResolverAdapter) GetTB(workspaceID string) (sqlterms.Store, error) {
 	return a.s.wsStores.termsOf(context.Background(), workspaceID)
 }
 

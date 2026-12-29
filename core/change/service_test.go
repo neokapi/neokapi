@@ -474,11 +474,16 @@ type wordCheck struct {
 	// previewing records, per call, whether the call's context was a
 	// preview's.
 	previewing []bool
+	// senders records, per call, who sent the change set.
+	senders []change.Actor
 }
 
 func (c *wordCheck) Check(ctx context.Context, changes []change.EditionChange) ([]change.CheckOutcome, string, error) {
 	c.seen = append(c.seen, changes)
 	c.previewing = append(c.previewing, change.Previewing(ctx))
+	if sender, ok := change.Sender(ctx); ok {
+		c.senders = append(c.senders, sender)
+	}
 	out := make([]change.CheckOutcome, len(changes))
 	find := func(runs []model.Run) []change.Finding {
 		if strings.Contains(model.RunsText(runs), c.word) {
@@ -536,6 +541,20 @@ func TestService_CommitCheck(t *testing.T) {
 			require.NotEqual(t, change.SetRefused, res.Status, "%+v", res.Ops)
 		}
 		assert.Equal(t, []bool{true, false}, check.previewing, "a preview's hooks read the stores that exist and create none")
+	})
+
+	t.Run("the check gets the sender of the change set", func(t *testing.T) {
+		check := &wordCheck{word: "utilize"}
+		svc := newMemService(newHome(), change.WithCommitCheck(check))
+		for _, sender := range []change.Actor{svcPerson, svcAgent} {
+			b := readBlock(t, svc, "a", "two")
+			res, err := svc.Apply(context.Background(), change.Set{Mode: change.ModePreview, Ops: []change.Op{edit(b.Ref, b.Rev, "Now use it")}}, sender)
+			require.NoError(t, err)
+			require.Equal(t, change.SetPreviewed, res.Status, "%+v", res.Ops)
+		}
+		assert.Equal(t, []change.Actor{svcPerson, svcAgent}, check.senders)
+		_, ok := change.Sender(context.Background())
+		assert.False(t, ok)
 	})
 
 	t.Run("a violation the edition already had is not held against the edit", func(t *testing.T) {

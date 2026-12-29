@@ -56,7 +56,7 @@ func (e leftAsItIs) Error() string { return string(e) }
 // mayHold is the reason for a file nothing can be read back from while the
 // gate holds back the translations of blocks.
 func mayHold(blocks []string) leftAsItIs {
-	return leftAsItIs("its texts cannot be read back, and it may contain an earlier translation of " + blockList(blocks) + ", which the pull does not write")
+	return leftAsItIs("its blocks cannot be read back, and it may contain an earlier translation of " + blockList(blocks) + ", which the pull does not write")
 }
 
 // leave refuses every translation this pull brought for file, which stays as

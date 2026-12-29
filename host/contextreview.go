@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/host/screens/screentypes"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/rulesview"
 )
 
 // Reviewing a project's context (the context operations AD): the decisions a person makes about
@@ -54,6 +55,15 @@ type ContextReviewRequest struct {
 	// Replacement changes what the one kept rule says to write instead: the
 	// one Keep names, or the side Choose keeps.
 	Replacement string
+	// WithForms keeps each suggestion with the other forms of its words that its
+	// question offers (RuleDecision.Also), for a command that lists them and then
+	// takes an id alone. OnlyWord keeps it for its words, and none of their forms
+	// is offered again. Forms are the answers of a surface that sends back what a
+	// person was shown, by the id of the suggestion or of the side. With none of
+	// the three, a rule is kept for its words and its forms are still offered.
+	WithForms bool
+	OnlyWord  bool
+	Forms     map[string]rulesview.FormAnswer
 	// Advisory, when set, replaces whether a kept rule only reports (true) or
 	// fails a check (false).
 	Advisory *bool
@@ -142,6 +152,13 @@ func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest)
 	if req.Revision != "" && len(req.Keep) != 1 {
 		return out, errors.New("a revision needs exactly one suggestion in keep")
 	}
+	if req.WithForms && req.Forms == nil {
+		forms, err := a.offeredForms(ctx, req)
+		if err != nil {
+			return out, err
+		}
+		req.Forms = forms
+	}
 	// One round of decisions writes the rules files once, at its end.
 	release := a.holdRulesFiles()
 	defer release(ctx)
@@ -156,7 +173,8 @@ func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest)
 	}
 	if req.Choose != "" {
 		chosen, err := a.ChooseContextSide(ctx, ContextChooseRequest{
-			Actor: req.Actor, Project: req.Project, ID: req.Choose, Replacement: req.Replacement, Note: req.Note,
+			Actor: req.Actor, Project: req.Project, ID: req.Choose, Replacement: req.Replacement,
+			Forms: req.Forms, OnlyWord: req.OnlyWord, Note: req.Note,
 		})
 		if err != nil {
 			return out, err
@@ -175,7 +193,7 @@ func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest)
 			return out, errors.New("--keep all keeps what one session suggested: name it with --session")
 		}
 		kept, err := a.KeepContextOperations(ctx, ContextKeepRequest{
-			Actor: req.Actor, Project: req.Project, Session: req.Session,
+			Actor: req.Actor, Project: req.Project, Session: req.Session, Forms: req.Forms, OnlyWord: req.OnlyWord,
 			Advisory: req.Advisory, WidenTo: req.WidenTo, ValidFrom: req.ValidFrom, ValidTo: req.ValidTo, Note: req.Note,
 		})
 		out.Kept, out.Skipped = append(out.Kept, kept.Kept...), kept.Skipped
@@ -210,7 +228,7 @@ func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest)
 			continue
 		}
 		kept, err := a.KeepContextOperations(ctx, ContextKeepRequest{
-			Actor: req.Actor, Project: req.Project, IDs: []string{id}, Revision: req.Revision,
+			Actor: req.Actor, Project: req.Project, IDs: []string{id}, Revision: req.Revision, Forms: req.Forms, OnlyWord: req.OnlyWord,
 			Replacement: req.Replacement, Advisory: req.Advisory, WidenTo: req.WidenTo,
 			ValidFrom: req.ValidFrom, ValidTo: req.ValidTo, Note: req.Note,
 		})

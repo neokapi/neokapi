@@ -56,15 +56,15 @@ your own verbs, things and people.
 
 ## Time {#time}
 
-The first run over a project parses each text that has one of the verbs. kapi keeps the
-parses, so the next run parses only new and changed texts.
+The first run over a project parses each block that has one of the verbs. kapi keeps the
+parses, so the next run parses only new and changed blocks.
 
 ## Limits {#limits}
 
 - The rule reports a finding when the parser marks a thing as the subject. A parser makes
   mistakes, more often in long sentences and in dialogue, so read a finding before you
   change the text.
-- It leaves out sentences of more than 100 words or 1,000 bytes, texts of more than
+- It leaves out sentences of more than 100 words or 1,000 bytes, blocks of more than
   128 KB, translations, and the comments in source code. The other sentences of the text
   are checked.
 - When Plain Wording and the grammar rule find the same words, the report has one

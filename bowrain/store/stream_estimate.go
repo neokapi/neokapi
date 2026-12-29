@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -97,6 +98,37 @@ var streamContentRows = []storage.MarkedRows{
 	{Table: "unit_decisions", Where: "project_id = $1 AND stream = $2"},
 	{Table: "items", Where: "project_id = $1 AND stream = $2"},
 	{Table: "context_objects", Where: "project_id = $1"},
+}
+
+// streamCoverageRows are the ones that count for its coverage. No count of it
+// comes from a note, from the project's context, or from a retired file and the
+// decisions on it, so these are left out.
+var streamCoverageRows = []storage.MarkedRows{
+	{Table: "blocks", Where: "project_id = $1 AND stream = $2"},
+	{Table: "translations", Where: "project_id = $1 AND stream = $2"},
+	{Table: "unit_decisions", Where: "project_id = $1 AND stream = $2 AND " + decisionOnLiveItem},
+	{Table: "items", Where: "project_id = $1 AND stream = $2 AND " + itemIsLive},
+}
+
+// MarkStreamCoverage implements platstore.StreamCoverageMarker. The mark is a
+// digest of the settings and the name of the state of the rows
+// (storage.RowsState), so equal marks are marks of the same content.
+func (s *PostgresStore) MarkStreamCoverage(ctx context.Context, projectID, stream string) ([]byte, error) {
+	settings, err := s.streamContentSettings(ctx, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
+	state, err := storage.RowsState(ctx, s.db, streamCoverageRows, projectID, storeutil.DefaultStream(stream))
+	if err != nil {
+		return nil, fmt.Errorf("content of %s: %w", projectID, err)
+	}
+	return json.Marshal([]string{settings, state})
+}
+
+// StreamCoverageHolds implements platstore.StreamCoverageMarker.
+func (s *PostgresStore) StreamCoverageHolds(ctx context.Context, projectID, stream string, mark []byte) (bool, error) {
+	now, err := s.MarkStreamCoverage(ctx, projectID, stream)
+	return err == nil && bytes.Equal(now, mark), err
 }
 
 // streamContentSettings is a digest of the rows of project $1 with the settings

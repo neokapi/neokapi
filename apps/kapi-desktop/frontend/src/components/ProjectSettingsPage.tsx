@@ -527,9 +527,9 @@ export function ProjectSettingsPage({
                   </SettingsRow>
                   <SettingsRow
                     htmlFor="parallel-blocks"
-                    label={t("Segments at once")}
+                    label={t("Blocks at once")}
                     help={t(
-                      "How many text segments a tool works on at once within a file. Leave empty for automatic.",
+                      "How many blocks a tool works on at once within a file. Leave empty for automatic.",
                     )}
                   >
                     <Input

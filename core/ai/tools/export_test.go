@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -62,7 +63,14 @@ func ToolProvider(t any) aiprovider.LLMProvider {
 // prompt contract and the key it carries computed over the rendered prompt,
 // which a stored target made under prompt contract 1 holds.
 func ExportConfigFingerprints(t *AITranslateTool) (contract, rendered string) {
-	return t.configFP, t.renderedFP
+	return t.configFP, t.earlier[0].key
+}
+
+// ExportNearbyFingerprint is the key that a translation of the tool's
+// configuration had when the blocks beside a block were part of it.
+func ExportNearbyFingerprint(t *AITranslateTool) string {
+	i := slices.IndexFunc(t.earlier, func(k earlierKey) bool { return k.nearby && k.contract == t.contract })
+	return t.earlier[i].key
 }
 
 // RewordVoiceGuide replaces the translate prompt's voice section for the

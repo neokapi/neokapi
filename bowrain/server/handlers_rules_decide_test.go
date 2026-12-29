@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/host/screens/screentypes"
+	"github.com/neokapi/neokapi/terms"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -57,6 +58,7 @@ func decideSQLiteServer(t *testing.T, caller *decideCaller) (*echo.Echo, *sqlite
 // decideServer serves the Decide and context object routes over cs.
 func decideServer(caller *decideCaller, cs platstore.ContentStore) (*echo.Echo, *Server) {
 	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores()}
+	srv.wsStores.termsFactory = func() terms.Store { return &testTermStore{terms.NewInMemoryStore()} }
 	e := echo.New()
 	g := e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {

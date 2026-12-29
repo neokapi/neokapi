@@ -284,7 +284,8 @@ export function TextPane({
       role: "other",
       shortcut: "e",
       disabled: !canWrite,
-      title: read && !canWrite ? t("This format does not write a change to this text.") : undefined,
+      title:
+        read && !canWrite ? t("This format does not write a change to this block.") : undefined,
       onAct: () => setEditing(true),
     },
     {
@@ -370,7 +371,7 @@ export function TextPane({
                 language: localeLabel(item.locale),
               },
             })}
-            {...(isSource && { reapplyLabel: t("Approve the text as it is") })}
+            {...(isSource && { reapplyLabel: t("Approve the block as it is") })}
             onReapply={() => void decideAgain()}
             onDiscard={() => void decisions.discard()}
           />
@@ -386,7 +387,7 @@ export function TextPane({
       {readQuery.error && (
         <ErrorNotice
           error={readQuery.error}
-          title={t("The text could not be read, so you cannot decide on it here")}
+          title={t("The block could not be read, so you cannot decide on it here")}
           variant="inline"
         />
       )}

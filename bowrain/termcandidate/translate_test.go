@@ -45,6 +45,58 @@ func TestNeedsTranslation(t *testing.T) {
 	assert.False(t, NeedsTranslation(translated, "en", "nb"))
 }
 
+// A region does not wait for a word that its language has, and a person may still
+// keep one for it.
+func TestNeedsTranslation_Regions(t *testing.T) {
+	term := func(loc model.LocaleID, text string, status model.TermStatus) termtypes.Term {
+		return termtypes.Term{Locale: loc, Text: text, Status: status}
+	}
+	basket := term("en", "basket", model.TermPreferred)
+	for name, x := range map[string]struct {
+		terms          []termtypes.Term
+		source, target model.LocaleID
+		waits, lacks   bool
+	}{
+		"no word at all":                           {[]termtypes.Term{basket}, "en", "fr-CA", true, true},
+		"a word of the language":                   {[]termtypes.Term{basket, term("fr", "panier", model.TermPreferred)}, "en", "fr-CA", false, true},
+		"a word of the region":                     {[]termtypes.Term{basket, term("fr-CA", "chariot", model.TermPreferred)}, "en", "fr-CA", false, false},
+		"a word of another region":                 {[]termtypes.Term{basket, term("fr-FR", "panier", model.TermPreferred)}, "en", "fr-CA", true, true},
+		"a word forbidden in the region":           {[]termtypes.Term{basket, term("fr", "panier", model.TermPreferred), term("fr-CA", "panier", model.TermForbidden)}, "en", "fr-CA", true, true},
+		"a proposal in the language":               {[]termtypes.Term{basket, term("fr", "panier", model.TermProposed)}, "en", "fr-CA", true, true},
+		"originals in a region":                    {[]termtypes.Term{basket}, "en-US", "fr", true, true},
+		"originals in a region, with a word":       {[]termtypes.Term{basket, term("fr", "panier", model.TermPreferred)}, "en-US", "fr", false, false},
+		"a term for the texts of another region":   {[]termtypes.Term{term("en-GB", "basket", model.TermPreferred)}, "en-US", "fr", false, false},
+		"a word in the other script":               {[]termtypes.Term{basket, term("zh", "购物篮", model.TermPreferred)}, "en", "zh-TW", true, true},
+		"a word in the script, without a region":   {[]termtypes.Term{basket, term("zh-Hant", "購物籃", model.TermPreferred)}, "en", "zh-TW", false, true},
+		"a translation into the source language":   {[]termtypes.Term{basket}, "en-US", "en-GB", false, false},
+		"a word of the language for a region's id": {[]termtypes.Term{basket, term("fr", "panier", model.TermPreferred)}, "en", "fr", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cp := termtypes.Concept{ID: "c", Terms: x.terms}
+			assert.Equal(t, x.waits, NeedsTranslation(cp, x.source, x.target), "waits for a proposal")
+			assert.Equal(t, x.lacks, LacksOwnTerm(cp, x.source, x.target), "a person may keep a word")
+		})
+	}
+}
+
+// Keeping a word for a region changes the terms of that region alone.
+func TestKeepTranslation_LeavesTheOtherRegions(t *testing.T) {
+	cp := termtypes.Concept{ID: "c", Terms: []termtypes.Term{
+		{Text: "basket", Locale: "en", Status: model.TermPreferred},
+		{Text: "panier", Locale: "fr", Status: model.TermPreferred},
+		{Text: "chariot", Locale: "fr-FR", Status: model.TermProposed},
+	}}
+	was := slices.Clone(cp.Terms)
+	KeepTranslation(&cp, "fr-CA", "chariot", nil)
+	assert.Equal(t, append(was, termtypes.Term{Text: "chariot", Locale: "fr-CA", Status: model.TermPreferred}), cp.Terms)
+
+	for target, want := range map[model.LocaleID]string{"fr": "panier", "fr-CA": "chariot", "fr-BE": "panier"} {
+		rule, ok := terms.RuleForConcept(cp, "en", target)
+		require.True(t, ok)
+		assert.Equal(t, want, rule.Replacement, target)
+	}
+}
+
 // TestKeepTranslation adds the term, with its forms, as the preferred term of
 // the language.
 func TestKeepTranslation(t *testing.T) {
@@ -139,6 +191,7 @@ func TestTranslationRevision(t *testing.T) {
 		{"PartOfSpeech", func(x *termtypes.Term) { x.PartOfSpeech = "noun" }},
 		{"Gender", func(x *termtypes.Term) { x.Gender = "neuter" }},
 		{"Note", func(x *termtypes.Term) { x.Note = "in dialogs" }},
+		{"Exact", func(x *termtypes.Term) { x.Exact = true }},
 		{"CompetitorTerm", func(x *termtypes.Term) { x.CompetitorTerm = true }},
 		{"Validity", func(x *termtypes.Term) { x.Validity = &graph.Validity{Tags: map[string]string{"market": "eu"}} }},
 		{"Forms", func(x *termtypes.Term) { x.Forms = []string{"varsler"} }},

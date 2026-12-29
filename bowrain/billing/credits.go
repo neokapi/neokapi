@@ -92,7 +92,7 @@ func MonthEnd(t time.Time) time.Time {
 // check and charge of credits (PgBillingStore.monthCredits), so the fast path is a
 // single read.
 //
-// Two deliberate skips (both return (nil, nil)):
+// These workspaces get no new month (the function returns (nil, nil)):
 //
 //   - Plans with no recurring allowance (Free, MonthlyCredits == 0). The Free
 //     tier's credits are the one-time trial grant (StartTrial), not a recurring
@@ -101,6 +101,8 @@ func MonthEnd(t time.Time) time.Time {
 //     trial has the features of its plan and not the monthly allowance, so a new
 //     workspace costs at most one trial grant. The allowance starts when the plan
 //     is paid.
+//   - Workspaces with a payment that is due (`past_due`). The credits they still
+//     have stay usable, and the first call after the payment creates the month.
 //
 // Transition note (weekly → monthly): rows from the weekly era are keyed on
 // their old week bounds, so they simply age out — a paid workspace mid-week at
@@ -123,7 +125,7 @@ func EnsureMonthlyAllocation(ctx context.Context, store BillingStore, workspaceI
 		return nil, fmt.Errorf("read the workspace's subscription: %w", err)
 	}
 	if err == nil && sub != nil {
-		if sub.Status == "trialing" {
+		if sub.Status == "trialing" || sub.Status == "past_due" {
 			return nil, nil
 		}
 		seats = sub.SeatCount
@@ -174,4 +176,9 @@ func ContainerTimeCredits(d time.Duration) int64 {
 // 1 token = 1 credit.
 func TokensToCredits(tokens int) int64 {
 	return int64(tokens)
+}
+
+// CreditsToTokens is the inverse of TokensToCredits.
+func CreditsToTokens(credits int64) int {
+	return int(credits)
 }

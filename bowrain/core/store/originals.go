@@ -19,6 +19,21 @@ type OriginalsQuery struct {
 	Languages []model.LocaleID
 }
 
+// OriginalState is what EachOriginal reads about a block beside its original.
+type OriginalState struct {
+	// Open is false when no translation is due: each language of the query has
+	// one with text, all were made from the present original, and no decision
+	// rejects one or was made about an earlier original. It is true for every
+	// other block, including some with no work, so a caller that counts work
+	// reads those in full (GetBlocks) and applies its own test. A query without
+	// languages asks for the originals alone, and Open is false for each.
+	Open bool
+	// Position is the block's place in its item, counted from 1, or 0 for a
+	// block that no push or upload has placed. Blocks at one position are in the
+	// order of their ids, as in a listing in document order (BlockOrderDocument).
+	Position int
+}
+
 // LanguageKeys returns the languages of the query as a translation of the
 // language itself, in no tone or channel, is filed under them, and the number
 // of translations an original has when every language has one. A language that

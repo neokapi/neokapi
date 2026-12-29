@@ -125,6 +125,26 @@ type TargetOverlay struct {
 	// a draft that nobody asked for.
 	Replaces         string `json:"replaces,omitempty"`
 	ReplacesApproval string `json:"replaces_approval,omitempty"`
+
+	// InPlaceOf is the stamp (TranslationStamp) of the translation that the
+	// file had for the text when a producer made this one, where the file needed
+	// a new one (tool.ReviewFeedbackGrant.Owed). It is empty for any other
+	// translation. An overlay that has the wording of that translation and no
+	// such stamp was copied from the file, and no producer made it for the
+	// source it is stamped with (CopiedFrom).
+	InPlaceOf string `json:"in_place_of,omitempty"`
+}
+
+// TranslationStamp is the value TargetOverlay.InPlaceOf takes for a
+// translation.
+func TranslationStamp(runs []model.Run) string { return SourceStamp(model.RunsText(runs)) }
+
+// CopiedFrom reports whether the overlay is a copy of replaced, a translation
+// the file has for the text and that needs a new one: it has the same wording,
+// and no producer made it in place of replaced.
+func (o TargetOverlay) CopiedFrom(replaced []model.Run) bool {
+	stamp := TranslationStamp(replaced)
+	return o.InPlaceOf != stamp && SourceStamp(o.TargetText()) == stamp
 }
 
 // PutTarget stores o, the translation into target that a step of a flow has for
@@ -138,8 +158,9 @@ type TargetOverlay struct {
 //     it from the file and made nothing new. A step that has the draft itself
 //     stores it with the request.
 //   - A step with no fingerprint of its own (Config) keeps the one of the
-//     producer while the text is the same. The next run needs it to serve the
-//     translation. Without it, that run pays for the translation again (#2356).
+//     producer, with InPlaceOf, while the text is the same. The next run needs
+//     both to serve the translation. Without them, that run pays for the
+//     translation again (#2356).
 func PutTarget(ctx context.Context, sess Session, b *model.Block, target model.LocaleID, o TargetOverlay) error {
 	kind, key := TargetOverlayKind(target), OverlayKey(ctx, b.ID, b.SourceText())
 	if now, err := sess.GetOverlay(kind, key); err == nil && len(now.Payload) > 0 {
@@ -155,7 +176,7 @@ func PutTarget(ctx context.Context, sess Session, b *model.Block, target model.L
 			}
 			if stored.TargetText() == o.TargetText() {
 				if o.Config == "" {
-					o.Provider, o.Config = stored.Provider, stored.Config
+					o.Provider, o.Config, o.InPlaceOf = stored.Provider, stored.Config, stored.InPlaceOf
 				}
 				if asked {
 					o.Replaces, o.ReplacesApproval = stored.Replaces, stored.ReplacesApproval
@@ -272,10 +293,14 @@ func (o TargetOverlay) Unstamped() bool { return o.Source == "" }
 // the same text. A block whose source no step rewrote returns config as it is.
 func ReuseConfig(config string, b *model.Block) string {
 	if sent := b.SourceText(); sent != AsReadSourceText(b) {
-		return config + ":sent=" + SourceStamp(sent)
+		return config + SentPrefix + SourceStamp(sent)
 	}
 	return config
 }
+
+// SentPrefix precedes the stamp of the text sent in a configuration that
+// ReuseConfig extended.
+const SentPrefix = ":sent="
 
 // TargetText renders the overlay's translation: the runs when it has them,
 // otherwise the plain text (or the legacy Target alias).

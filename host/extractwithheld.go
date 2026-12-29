@@ -327,6 +327,6 @@ func writeWithheldWarning(w io.Writer, source string, locale model.LocaleID, pla
 		}
 		named = append(named, strconv.Itoa(p))
 	}
-	fmt.Fprintf(w, "Warning: extract: %s → %s: left out %d of its texts (by number: %s): each still contains a value a redaction rule withholds. "+
+	fmt.Fprintf(w, "Warning: extract: %s → %s: left out %d of its blocks (by number: %s): each still contains a value a redaction rule withholds. "+
 		"kapi merge leaves them as they are\n", termtext.Path(source), termtext.Path(string(locale)), len(places), strings.Join(named, ", "))
 }

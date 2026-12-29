@@ -77,3 +77,12 @@ func TestCarryReasons(t *testing.T) {
 	none.Reasons = []string{}
 	assert.Equal(t, []string{}, CarryReasons(stored, none).Reasons, "a sender that says none is heard")
 }
+
+// Released clients compare a refusal reason with the value they were built
+// with, so its spelling stays, and only the wording a person reads has the
+// project's word for the unit.
+func TestReasonLabel_KeepsTheWireValue(t *testing.T) {
+	assert.Equal(t, "the decision was made on another text with the same words: decide this one on its own", RefusedRepeatedVerdict)
+	assert.Equal(t, "the decision was made on another block with the same words: decide this one on its own", ReasonLabel(RefusedRepeatedVerdict))
+	assert.Equal(t, RefusedNewerVerdict, ReasonLabel(RefusedNewerVerdict))
+}

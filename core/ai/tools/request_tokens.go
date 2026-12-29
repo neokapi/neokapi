@@ -23,12 +23,14 @@ const translationPercent = 135
 // and the reply schema once, and for each text the text, the JSON around it and
 // its translation. So RequestTokens groups the texts of a document into requests
 // as the tool does (batchFill), and takes the size of the instructions from the
-// prompt that the tool renders.
+// prompt that the tool renders. It adds the blocks that a request shows beside
+// its own (nearTexts). Add gives it the blocks to draft, and Pass or PassTokens the
+// others.
 //
 // It leaves out what only the finished request shows: the terms its texts use,
-// the texts around it, an earlier version of a text, and a draft made a second
-// time. The four characters tool.EstimateTokens counts as a token are fewer than
-// the instructions have, which makes up for a part of that.
+// an earlier version of a block, and a draft made a second time. The four
+// characters tool.EstimateTokens counts as a token are fewer than the instructions
+// have, which makes up for a part of that.
 //
 // It also leaves out the reasoning tokens that some models bill as output. How
 // many there are depends on the model and has to be measured on billed requests,
@@ -37,6 +39,11 @@ const translationPercent = 135
 // TestRequestTokens_MatchTheRequests compares the count with the requests of the
 // tool.
 type RequestTokens struct {
+	// Redacted is set for texts that a redact step reads before the tool does.
+	// The tool then sends each of them alone (draftsAlone), and the blocks given
+	// to Add do not show it.
+	Redacted bool
+
 	t       *AITranslateTool
 	handout int
 
@@ -45,25 +52,53 @@ type RequestTokens struct {
 	singleCoded int // the same for a text with inline codes
 	item        int // the JSON around one text in the payload
 
-	done hundredths // the requests that are complete
-	open map[string]*openRequest
+	window       int // how many blocks on each side a request shows beside a block
+	budget       int // the most tokens of a request for the blocks beside its own
+	batchNearby  int // the rule about them in a request for several blocks
+	singleNearby int // the same in a request for one block
+
+	done      hundredths // the requests that are complete
+	documents map[string]*countedDocument
 }
 
 // hundredths of a token. A sum of them is exact in any order.
 type hundredths int
 
-// openRequest is the request that the next text of a document can join.
-type openRequest struct {
-	fill   batchFill
-	given  int        // the texts of the current handout
+// countedDocument is a document whose texts are being counted.
+type countedDocument struct {
+	fill  batchFill
+	given int             // the blocks of the current handout
+	open  *countedRequest // the request that the next text can join
+	// closed is the requests that are full and still show blocks after theirs.
+	closed []*countedRequest
+	number int           // the number of the next text
+	recent []countedText // the blocks before it, at most window
+}
+
+// countedText is a block that a request can show beside its own.
+type countedText struct {
+	text        int  // tokens
+	translation int  // tokens of its translation, which it can get in this run
+	translated  bool // it has the translation before the run
+	own         bool // the tool drafts it
+	drafted     bool // and a request before gives it the translation
+}
+
+type countedRequest struct {
 	texts  int        // the texts in the request
 	size   hundredths // what the texts add to the request and the reply
 	single int        // the instructions, should the request stay at one text
+
+	last   int // the number of its last text
+	shown  int // the last number that is in the request or shown beside it
+	beside int // the tokens of the blocks beside its own
+	forms  int // how many requests show them: one for each form of a plural
 }
 
 // CountRequests returns a counter for the requests of the tool. handout is how
-// many texts of a document the caller gives the tool at a time. 0 gives it the
-// whole document.
+// many of the blocks to draft the caller gives the tool at a time, together with
+// the document they are from (AITranslateConfig.Document). 0 gives it the whole
+// document.
 func (t *AITranslateTool) CountRequests(handout int) *RequestTokens {
 	p := prompt.Translate{SourceLocale: t.sourceLocale, TargetLocale: t.targetLocale,
 		VoiceGuide: t.voiceGuide, Instruction: t.instruction}
@@ -82,11 +117,21 @@ func (t *AITranslateTool) CountRequests(handout int) *RequestTokens {
 	schema, _ := json.Marshal(batchTranslationSchema())
 	one := chars(p.Batch([]prompt.BatchSegment{segment}))
 	item := chars(p.Batch([]prompt.BatchSegment{segment, segment})) - one
-	return &RequestTokens{t: t, handout: handout, open: map[string]*openRequest{},
-		batch:       tokensOf(one-item) + tokensOf(utf8.RuneCount(schema)),
-		single:      tokensOf(chars(p.SingleWithContext("", false, prompt.Context{Key: key}))),
-		singleCoded: tokensOf(chars(p.SingleWithContext("", true, prompt.Context{Key: key}))),
-		item:        tokensOf(item),
+	beside := prompt.Context{Key: key, Before: []prompt.Nearby{{}}}
+	withNearby := segment
+	withNearby.Before = beside.Before
+	window := 0
+	if t.contextPolicy == ContextNeighbours {
+		window = t.contextWindow
+	}
+	return &RequestTokens{t: t, handout: handout, documents: map[string]*countedDocument{},
+		window: window, budget: nearbyBudget(t.provider),
+		batchNearby:  tokensOf(chars(p.Batch([]prompt.BatchSegment{withNearby})) - one),
+		singleNearby: tokensOf(chars(p.SingleWithContext("", false, beside)) - chars(p.SingleWithContext("", false, prompt.Context{Key: key}))),
+		batch:        tokensOf(one-item) + tokensOf(utf8.RuneCount(schema)),
+		single:       tokensOf(chars(p.SingleWithContext("", false, prompt.Context{Key: key}))),
+		singleCoded:  tokensOf(chars(p.SingleWithContext("", true, prompt.Context{Key: key}))),
+		item:         tokensOf(item),
 	}
 }
 
@@ -103,56 +148,188 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 	if r.t.contextPolicy != ContextNone {
 		key = tool.EstimateTokens(blockKey(b))
 	}
+	doc := r.document(document)
+	size := func(text modelText) hundredths { return 100*hundredths(key) + translated(text) }
+	text := modelTextOf(b.SourceRuns())
 	if model.HasStructuredRuns(b.SourceRuns()) {
 		// Each form of a plural or select is a request of its own.
+		q := &countedRequest{}
 		_, _ = tool.TranslateStructures(b.SourceRuns(), func(seq []model.Run) ([]model.Run, error) {
 			text := modelTextOf(seq)
-			r.done += 100*hundredths(r.instructions(text)+key) + translated(text)
+			r.done += 100*hundredths(r.instructions(text)) + size(text)
+			q.forms++
 			return seq, nil
 		})
+		r.join(doc, q)
+		doc.closed = append(doc.closed, q)
+	} else if r.t.draftsAlone(b) || r.Redacted && r.t.batchSize < 1 {
+		q := &countedRequest{texts: 1, size: size(text), single: r.instructions(text), forms: 1}
+		r.join(doc, q)
+		doc.closed = append(doc.closed, q)
+	} else {
+		if r.handout > 0 && doc.given == r.handout {
+			// A request translates blocks of one handout. The next handout begins
+			// with the translations of this one.
+			doc.closed, doc.open = append(doc.closed, doc.open), nil
+			doc.fill, doc.given = r.t.batchFill(), 0
+			for i := range doc.recent {
+				doc.recent[i].drafted = doc.recent[i].own
+			}
+		}
+		doc.given++
+		if doc.fill.opens(text.text) {
+			if doc.open != nil {
+				doc.closed = append(doc.closed, doc.open)
+			}
+			doc.open = &countedRequest{single: r.instructions(text), forms: 1}
+		}
+		doc.open.texts++
+		doc.open.size += size(text)
+		r.join(doc, doc.open)
+	}
+	next := countBeside(tool.EstimateTokens(model.RunsDisplayText(b.SourceRuns())))
+	next.own, next.drafted = true, r.t.concurrency <= 1
+	r.passed(doc, next)
+}
+
+// Pass counts the block as the next text of the document that the tool does not
+// draft. A request for a block beside it shows it. translated reports whether it
+// has a translation of its source, which the request then shows too.
+func (r *RequestTokens) Pass(document string, b *model.Block, translated bool) {
+	if r.t.limitOf(b).Untranslated {
 		return
 	}
-	text := modelTextOf(b.SourceRuns())
-	if r.t.draftsAlone(b) {
-		r.done += 100*hundredths(r.instructions(text)+key) + translated(text)
+	r.PassTokens(document, TokensBeside(b), translated)
+}
+
+// PassTokens is Pass for a block whose tokens the caller has kept (TokensBeside).
+func (r *RequestTokens) PassTokens(document string, tokens int, translated bool) {
+	if tokens == 0 {
 		return
 	}
-	doc := r.open[document]
+	next := countBeside(tokens)
+	next.translated = translated
+	r.passed(r.document(document), next)
+}
+
+// TokensBeside is the tokens of a block's text in a request that shows it beside
+// its own blocks, or 0 for a block that no request shows.
+func TokensBeside(b *model.Block) int {
+	if b == nil || !b.Translatable || b.SourceHeld() || NothingToDraft(b.SourceRuns()) {
+		return 0
+	}
+	return tool.EstimateTokens(model.RunsDisplayText(b.SourceRuns()))
+}
+
+func countBeside(tokens int) countedText {
+	return countedText{text: tokens, translation: tokens * translationPercent / 100}
+}
+
+func (r *RequestTokens) document(name string) *countedDocument {
+	doc := r.documents[name]
 	if doc == nil {
-		doc = &openRequest{fill: r.t.batchFill()}
-		r.open[document] = doc
+		doc = &countedDocument{fill: r.t.batchFill()}
+		r.documents[name] = doc
 	}
-	if r.handout > 0 && doc.given == r.handout {
-		doc.given, doc.fill = 0, r.t.batchFill()
+	return doc
+}
+
+// join puts the next text of the document in the request, which then shows the
+// blocks before it (besideEach).
+func (r *RequestTokens) join(doc *countedDocument, q *countedRequest) {
+	first := doc.number - len(doc.recent)
+	for i, t := range doc.recent {
+		if first+i >= q.shown {
+			r.show(q, t, t.translated || t.drafted)
+		}
 	}
-	doc.given++
-	if doc.fill.opens(text.text) {
-		r.done += r.sizeOf(doc)
-		doc.texts, doc.size, doc.single = 0, 0, r.instructions(text)
+	q.last, q.shown = doc.number, doc.number+1
+}
+
+// passed moves the document past its next text. The requests that end before it
+// show it when it is in their window.
+func (r *RequestTokens) passed(doc *countedDocument, t countedText) {
+	n := doc.number
+	doc.number++
+	if r.window == 0 {
+		for _, q := range doc.closed {
+			r.done += r.sizeOfRequest(q)
+		}
+		doc.closed = nil
+		return
 	}
-	doc.texts++
-	doc.size += 100*hundredths(key) + translated(text)
+	after := func(q *countedRequest) {
+		if q != nil && q.last < n && n <= q.last+r.window {
+			r.show(q, t, t.translated)
+			q.shown = n + 1
+		}
+	}
+	after(doc.open)
+	wait := doc.closed[:0]
+	for _, q := range doc.closed {
+		after(q)
+		if n >= q.last+r.window {
+			r.done += r.sizeOfRequest(q)
+		} else {
+			wait = append(wait, q)
+		}
+	}
+	doc.closed = wait
+	if doc.recent = append(doc.recent, t); len(doc.recent) > r.window {
+		doc.recent = doc.recent[1:]
+	}
+}
+
+// show adds a block to those the request shows beside its own, while there is
+// room for it (nearbyBudget).
+func (r *RequestTokens) show(q *countedRequest, t countedText, translated bool) {
+	tokens := NearbyOverheadTokens + t.text
+	if translated {
+		tokens += NearbyOverheadTokens + t.translation
+	}
+	if q.beside+tokens <= r.budget {
+		q.beside += tokens
+	}
 }
 
 // Total returns the tokens of all texts so far, 0 without one.
 func (r *RequestTokens) Total() int {
 	total := r.done
-	for _, doc := range r.open {
+	for _, doc := range r.documents {
 		total += r.sizeOf(doc)
 	}
 	return int(total+50) / 100
 }
 
-// sizeOf is the tokens of a request with the texts it has now.
-func (r *RequestTokens) sizeOf(q *openRequest) hundredths {
+// sizeOf is the tokens of the document's requests that are not in done.
+func (r *RequestTokens) sizeOf(doc *countedDocument) hundredths {
+	size := r.sizeOfRequest(doc.open)
+	for _, q := range doc.closed {
+		size += r.sizeOfRequest(q)
+	}
+	return size
+}
+
+// sizeOfRequest is the tokens of a request with the blocks it has now.
+func (r *RequestTokens) sizeOfRequest(q *countedRequest) (size hundredths) {
+	if q == nil {
+		return 0
+	}
 	switch q.texts {
 	case 0:
-		return 0
 	case 1:
-		return 100*hundredths(q.single) + q.size
+		size = 100*hundredths(q.single) + q.size
 	default:
-		return 100*hundredths(r.batch+q.texts*(r.item+ReplyItemOverheadTokens)) + q.size
+		size = 100*hundredths(r.batch+q.texts*(r.item+ReplyItemOverheadTokens)) + q.size
 	}
+	if q.beside > 0 {
+		rule := r.singleNearby
+		if q.texts > 1 {
+			rule = r.batchNearby
+		}
+		size += 100 * hundredths(q.forms*(rule+q.beside))
+	}
+	return size
 }
 
 func (r *RequestTokens) instructions(text modelText) int {

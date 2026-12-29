@@ -167,7 +167,7 @@ func TestRedact_WithholdsTheTextOfAnEntityItCannotPlace(t *testing.T) {
 	held, ok := errors.AsType[*redaction.HeldError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, redaction.HoldUnplaced, held.Hold)
-	assert.Equal(t, "text 1: entity-extract named a value kapi cannot find in the text, so kapi did not send it", err.Error())
+	assert.Equal(t, "block 1: entity-extract named a value kapi cannot find in the text, so kapi did not send it", err.Error())
 	require.ErrorAs(t, redaction.EgressFrom(redaction.EntryOf(b).BindContext(t.Context())).Check(t.Context(), shown), &held)
 	assert.True(t, redaction.SameText(runs, putBack(t, b)))
 }

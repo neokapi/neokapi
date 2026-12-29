@@ -2,7 +2,7 @@
 id: rewrite-content
 title: "Edit a file"
 description: "Change the text in a Word document, a web page, a JSON catalog or a Markdown file, and keep everything else in the file as it was."
-keywords: [kapi inspect, kapi apply, edit, docx, JSON, Markdown, HTML, change set, ref, rev, if_match, inline codes, stale, guard, round-trip]
+keywords: [kapi inspect, kapi apply, edit, numbers, dates, docx, JSON, Markdown, HTML, change set, ref, rev, if_match, inline codes, stale, guard, round-trip]
 ---
 
 import Tabs from "@theme/Tabs";
@@ -19,7 +19,7 @@ own, and outside a project it needs no setup.
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Kapi Desktop" default>
 
-Open **Content** and click the file. Click a text, then **Edit**. Links, formatting
+Open **Content** and click the file. Click a block, then **Edit**. Links, formatting
 and variables are small labels that you type around. **Save** writes the text into
 the file.
 
@@ -42,7 +42,8 @@ and keep every link.
 ```
 
 The agent reads the text with `read_blocks`, writes it back with `apply_edits`, and
-checks the result. kapi rejects an edit that would lose a link or a variable.
+checks the result. kapi rejects an edit that would lose a link or a variable, and
+reports [a number or a date that changed](#numbers-and-dates).
 
 </TabItem>
 <TabItem value="cli" label="Command line">
@@ -91,6 +92,29 @@ kapi apply edits.json --in-place=.bak     # write them, and keep a copy
   `structures`.
 
 `kapi apply --schema` prints every operation.
+
+## Numbers and dates {#numbers-and-dates}
+
+When an agent rewrites a block, kapi compares the numbers and dates of both versions.
+The result has a line for each one that changed, went or came:
+
+```text
+launch.md p: reports facts.number: "40 seconds" is now "30 seconds"
+launch.md p#2: reports facts.number: "a week" is new
+launch.md p#3: reports facts.date: "12 January 2027" is gone
+```
+
+Times, versions, web addresses and e-mail addresses are compared too. "3" and "three"
+are the same number, "€12" and "12 EUR" the same price, and "3 May 2027" and
+"2027-05-03" the same date. A number that moved to another paragraph of the same edit
+is no change.
+
+kapi writes the edit, because a new price can be the reason for it. What you type
+yourself is not compared.
+
+Without such a line, both versions have the same numbers and dates. kapi does not find
+a new sentence without a number, such as "You keep your plan", so read the text before
+you publish it.
 
 ## When an edit is rejected {#what-refuses-an-edit}
 

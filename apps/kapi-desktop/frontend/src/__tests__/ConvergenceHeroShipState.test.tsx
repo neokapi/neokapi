@@ -159,7 +159,7 @@ describe("ConvergenceHero ship states", () => {
     expect(screen.getByRole("button", { name: "Catch up" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: /language not shipping yet/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent(
-      "1 file to write again: its source lost or moved a text",
+      "1 file to write again: its source lost or moved a block",
     );
   });
 
@@ -190,7 +190,7 @@ describe("ConvergenceHero ship states", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: /language not shipping yet/ }));
     expect(await screen.findByRole("dialog")).toHaveTextContent(
-      "docs/nb/harbor.md: which text each translation belongs to is not known",
+      "docs/nb/harbor.md: which block each translation belongs to is not known",
     );
   });
 });

@@ -35,7 +35,7 @@ The bar on the left opens each part of the app:
 | Place | What you do there |
 | --- | --- |
 | [Home](#overview) | See what needs you and what changed |
-| [Review](#decide) | Decide on suggestions, and approve texts and translations |
+| [Review](#decide) | Decide on suggestions, and approve blocks and translations |
 | [Content](#documents) | Read the documents, fix what the checks found, and translate |
 | [Context](#search-and-explore) | Look up and edit the terms, the rules, the voice and the content memory |
 | [Settings](#project-settings) | Set up the project, connect an assistant, and share the rules |
@@ -114,7 +114,7 @@ back** restores it. On the command line, use
 ## Review {#decide}
 
 **Review** lists everything in the project that waits for you: suggested rules
-first, then texts in the original language that block their translations,
+first, then blocks in the original language that their translations wait for,
 then translations nobody has approved.
 
 <ThemedImage
@@ -128,7 +128,7 @@ then translations nobody has approved.
 Select a row to see it in its document. Then decide with a button or a key. `j`
 and `k` move through the list.
 
-| Key | A suggestion | A text or a translation |
+| Key | A suggestion | A block or a translation |
 | --- | --- | --- |
 | `a` | **Keep** makes it a rule | **Approve** |
 | `r` | **Not a rule** removes it, and the checks stop reporting it | **Reject**, for a translation. You write what is wrong, and the next draft gets your answer. |
@@ -167,17 +167,17 @@ findings and the rules that apply to the file are beside it.
 
 - **Fix** replaces the words with the wording of the rule. **Fix all** does it
   for every finding that has a wording.
-- To write a text yourself, click it, then **Edit**. **Save** writes it into the
-  file. **Save and next**, or Enter with Ctrl or ⌘, also opens the next text.
+- To write a block yourself, click it, then **Edit**. **Save** writes it into the
+  file. **Save and next**, or Enter with Ctrl or ⌘, also opens the next block.
 - The menu at the top changes the language. **With original** shows a
   translation beside its original. You can **Approve** or **Reject** a
   translation that waits.
 - **Missing**, under a translation you write, lists the formatting, links and
   variables that it does not have yet. Click one to insert it.
-- **Find** shows the texts that contain your words. In a translation you can also
-  show only the texts that are **Not translated**, **Waiting for approval** or
+- **Find** shows the blocks that contain your words. In a translation you can also
+  show only the blocks that are **Not translated**, **Waiting for approval** or
   **Rejected**.
-- **This text**, beside the document, shows every change to the text you clicked.
+- **This block**, beside the document, shows every change to the block you clicked.
 
 The rest of the file stays as it was. There is no **Fix** for a finding about
 tone or style, or when the words contain a link or other formatting. Edit those
@@ -188,7 +188,7 @@ Office files, web pages and e-books show their own colours and pictures, with
 
 ## Checks and findings {#checks}
 
-A check compares every text with the rules of the project. Each place that
+A check compares every block with the rules of the project. Each place that
 breaks a rule is a finding.
 
 - To check everything, click **Run on everything** on **Home**. The app also
@@ -333,7 +333,7 @@ Kapi Desktop and `kapi` work on the same project:
 
 ## The sample {#sample}
 
-**Try with KapiMart** opens the documents of a sample store, with a voice
+**Try a sample project** opens KapiMart, the documents of a sample store, with a voice
 profile, terms, a content memory and five languages to translate into. Two
 assistant sessions in it disagree, so **Review** has a question for you at once.
 Opening the sample calls no AI model.

@@ -19,7 +19,7 @@ which checks apply. `bowrain/changes/home.go` locks the rows and writes them.
 1. The server resolves what the sender may do in the project. An agent on the MCP
    endpoint goes through the same resolver, for the user it acts for. When the
    workspace or the membership can't be read, the call fails and can be sent again.
-2. It checks each text the change set writes, with the rules the editor and the ship
+2. It checks each block the change set writes, with the rules the editor and the ship
    gate use at that place:
 
    | Text | Checks |
@@ -28,7 +28,7 @@ which checks apply. `bowrain/changes/home.go` locks the rows and writes them.
    | The source | The voice profile's rules, and the workspace's retired, forbidden and competitor terms |
 
 3. In one transaction it locks the blocks' rows, compares the revision in each
-   operation, and writes the texts, the block history and the change log. Nothing
+   operation, and writes the blocks, the block history and the change log. Nothing
    can be committed between the comparison and the write.
 4. Each history entry records the sender and the change set's correlation id, which
    `revert` takes. A committed change set is a `content.changed` event.
@@ -98,7 +98,7 @@ person who asked, against the revision each translation has when the route reads
 ## Work that writes later {#jobs}
 
 A job reads blocks, works for a while and then writes. These jobs commit what they
-made as a change set from the tool, against the revision of each text they read: the
+made as a change set from the tool, against the revision of each block they read: the
 translation and extraction jobs, pseudo-translation, translation from content memory
 and the passes of a flow. A mark is guarded by the revision of the text it is on.
 

@@ -57,7 +57,7 @@ export function uncheckedBars(j: Judged): Bar[] {
 export function uncheckedReasons(j: Judged): string[] {
   return uncheckedBars(j).map((bar) =>
     bar === "terms"
-      ? t("This text has nothing to compare with the terms.")
+      ? t("This block has nothing to compare with the terms.")
       : t("This wording has no voice score yet."),
   );
 }

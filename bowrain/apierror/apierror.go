@@ -92,6 +92,11 @@ const (
 	// part.
 	CodeContextUnread = "context_unread"
 
+	// CodeNothingImported is an import of terms that the server could not finish.
+	// All of an import is stored or none of it, and none of this one was. The same
+	// file can be sent again.
+	CodeNothingImported = "nothing_imported"
+
 	// CodeGovernanceMoved is a compare-and-swap failure on a stream's freshness
 	// ref: the write asserted the governance component it last observed, and
 	// that component had moved. Detail fields: "component", "expected",
@@ -214,7 +219,7 @@ var messages = map[string]string{
 	// The translated copy of an uploaded file. The screen that asks for it says
 	// how many texts are meant.
 	"nothing_translated":     "No translation of this document is ready to go out in that language yet.",
-	"file_differs":           "This file does not have the same texts as the document.",
+	"file_differs":           "This file does not have the same blocks as the document.",
 	"file_unreadable":        "This file could not be read. Choose the file the document was uploaded from.",
 	"file_unwritable":        "The translations could not be written into this file. Its structure does not allow them.",
 	"file_only_read":         "Bowrain reads files of this kind and can't write them.",
@@ -305,6 +310,8 @@ func MessageFor(code string, details map[string]any) string {
 		return fmt.Sprintf("This workspace is now at %q. Put the new address in server.url of kapi.yaml.", detailOr(details, "address", ""))
 	case "wordings_pending":
 		return "The server is still reading the project's translations. Ask again in a moment."
+	case CodeNothingImported:
+		return "The import stopped because of an error on the server, and nothing of the file was imported. Import it again. If it stops again, quote the reference when you report it."
 	case CodePushInProgress:
 		return "A push is being applied to this stream. Nothing more was saved. Try again in a moment."
 	case CodeGovernanceMoved:

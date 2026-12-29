@@ -376,7 +376,7 @@ describe("a document", () => {
     // Once for the hidden row, and once for the hidden sheet.
     expect(screen.getAllByText("Hidden in the document")).toHaveLength(1);
     expect(screen.getAllByLabelText("Hidden in the document")).toHaveLength(1);
-    expect(screen.getAllByText("Other texts in this file")).toHaveLength(1);
+    expect(screen.getAllByText("Other blocks in this file")).toHaveLength(1);
   });
 
   it("reads on in both directions, from where each page ends", async () => {

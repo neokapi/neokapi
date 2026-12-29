@@ -80,7 +80,7 @@ describe("hosted review — whole-page mode", () => {
     const files = [...index!.querySelectorAll(".kapi-idx-file")].map((f) => f.textContent);
     expect(files).toEqual(["App.tsx2", "Cart.tsx1"]); // name + per-file count
 
-    expect(index!.querySelector(".kapi-idx-sub")!.textContent).toBe("3 strings · 2 translated");
+    expect(index!.querySelector(".kapi-idx-sub")!.textContent).toBe("3 blocks · 2 translated");
 
     // One row per distinct stamped block, in document order.
     const rows = index!.querySelectorAll(".kapi-idx-row");

@@ -25,7 +25,7 @@ Open **Context**, then **Terms**. All projects of a workspace share one list.
 
 ## What the status does {#term-lifecycle-statuses}
 
-| Status | What it means for a text |
+| Status | What it means for a block |
 | --- | --- |
 | **Preferred** | Use this one |
 | **Approved** | You can use it |
@@ -35,26 +35,40 @@ Open **Context**, then **Terms**. All projects of a workspace share one list.
 | **Proposed** | Nobody has approved it yet |
 
 A translation with a forbidden word fails its checks. A deprecated word only reports: the
-card in **Review** shows it, and the translation can still be approved. Both apply in the
-regions of a language too, so a word that is forbidden in French is also forbidden in
-Canadian French.
+card in **Review** shows it, and the translation can still be approved.
 
 A name that stays the same everywhere is marked **Do not translate**, and needs no word
 in any language.
+
+## Regions of a language {#regions}
+
+A word for a language also applies in its regions. With *panier* for French, a translation
+into Canadian French has to use *panier* as well, and a word that is forbidden in French is
+forbidden there too.
+
+If a region uses another word, add it to the same concept for that region. From then on,
+only that word is required there. It changes nothing in the other regions. From English
+into British English, only the words you add for British English are required.
+
+Translations you already have stay as they are, and Bowrain uses no AI credits for them.
+One without the word fails its checks and is not published. A member who manages the
+project can have the failing drafts written again with
+[**Check translations again**](/server/runs#recheck). An approved translation stays until
+somebody changes it.
 
 ## Decide on a suggested term {#review-a-term}
 
 Bowrain suggests terms from your content. They are in [**Review**](/server/review) under
 **Suggestions**, and the [review plan](/reviewing-a-large-project) shows which languages
-still miss a word.
+still miss a word. A region misses one only when its language does.
 
 1. **The meaning.** Read the definition and the sentence it is used in. Choose **Keep**,
    or **Not a term** to leave it out of later scans.
 2. **The word in each language.** Each language you review has a row. **Keep** makes the
    word preferred. To use another, write it in the field first. **Add form** adds a
    plural or another form, and **Reject** turns down that word only.
-3. **The texts.** The checks now look for that word wherever the term is used. Correct
-   the texts that have another one.
+3. **The blocks.** The checks now look for that word wherever the term is used. Correct
+   the blocks that have another one.
 
 If the button is **Suggest**, the term also applies in projects whose terms you do not
 manage. Somebody who does decides.
@@ -75,7 +89,7 @@ shows who wrote it. If you are alone in the workspace, you keep your own.
 
 | From | How |
 | --- | --- |
-| A text | Select words of the original in a document or in **Review**, and choose **Add a term**. It applies to that project. If the term exists without a word in your language, it gets yours |
+| A block | Select words of the original in a document or in **Review**, and choose **Add a term**. It applies to that project. If the term exists without a word in your language, it gets yours |
 | Your site or style guide | Run a [context scan](/server/context-scan). The terms you select are **Proposed** |
 | A repository | `kapi push` sends its terms |
 | A spreadsheet or a TBX file | Import it with kapi, as below |
@@ -164,7 +178,22 @@ The import leaves a concept alone, and lists the row with the reason, when:
 - the row's id also identifies a concept in the workspace;
 - the row's term already belongs to a different concept;
 - a person edited the concept after it was last imported;
-- the same term appears in two rows of the file.
+- the same term appears in two rows of the file;
+- a term in the row has an unknown status.
+
+The other rows are imported. Any other error stops the import before anything is stored.
+The terms are then as they were, and you get an error with the text that nothing was
+imported. You can send the same file again.
+
+A change you may not make yourself is kept as a suggestion, for example a term outside the
+region you manage. The response counts these concepts under `suggested`, and not under
+`created` or `updated`. They take effect when somebody who manages those terms keeps them.
+If you import the file again while they wait, no second suggestion is added, and they are
+counted under `suggested` again.
+
+An edit that a person saves during an import waits until the import is stored, and is
+then applied to the terms as the import left them. If the import changed the same field,
+Bowrain shows the person the change instead of saving over it.
 
 To change concepts that are already in the workspace, export the terms as JSON, edit the
 file and import it back. A concept someone changed after the export is listed and keeps

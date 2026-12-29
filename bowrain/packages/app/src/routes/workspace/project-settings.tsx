@@ -128,7 +128,9 @@ export function ProjectSettingsRoute() {
               value={project.properties?.voice_profile_id || undefined}
               options={voiceProfileOptions(voiceProfiles)}
               inheritLabel="Workspace default"
-              help="Governs checks and scoring for this project's content. Streams and collections can override it."
+              help={t(
+                "Governs checks and scoring for this project's content. Streams and collections can override it.",
+              )}
               onChange={(next) => void setProperty("voice_profile_id", next ?? "")}
             />
           </CardContent>
@@ -145,7 +147,9 @@ export function ProjectSettingsRoute() {
             <div className="border-b border-border/50">
               <SettingsRow
                 label="When new content arrives"
-                help="Covers a push, an uploaded file and a fetch from a connected site. Drafting uses AI."
+                help={t(
+                  "Covers a push, an uploaded file and a fetch from a connected site. Drafting uses AI.",
+                )}
               >
                 <Select
                   value={convergePolicy}
@@ -168,7 +172,9 @@ export function ProjectSettingsRoute() {
             </div>
             <SettingsRow
               label="Translator workflow"
-              help="Ask the reviewers of a language after AI has translated it. On by default; turn off to skip human review."
+              help={t(
+                "Ask the reviewers of a language after AI has translated it. On by default; turn off to skip human review.",
+              )}
             >
               <Switch
                 checked={workflowEnabled}
@@ -181,7 +187,9 @@ export function ProjectSettingsRoute() {
             <div className="border-t border-border/50">
               <SettingsRow
                 label="When the AI prompt changes"
-                help="What happens to unreviewed AI translations made with an older prompt. Ask shows how many there are and what translating them again costs."
+                help={t(
+                  "What happens to unreviewed AI translations made with an older prompt. Ask shows how many there are and what translating them again costs.",
+                )}
               >
                 <Select
                   value={project.properties?.redraft_on_contract_change || "ask"}

@@ -333,6 +333,21 @@ voice again can fix is no reason to draft. Neither is a translation that is its
 source's text: a model that returned the source once mostly returns it again,
 and a name or a number is its own translation.
 
+A word that a region takes from its language
+([Regions of a language](../context/terms.md#regions)) can begin to apply after a
+translation was made. A draft that fails only for such words is drafted again in
+three cases:
+
+- The draft was made with the word in its prompt.
+- A person changed a term of the concept, and the translations are rechecked for
+  that decision.
+- A person requested a recheck of the stream.
+
+Until then the draft waits for review, and no run uses AI for it. A translation
+that a person approved without the word keeps its text and its approval in every
+case. It fails the ship check, so it is withheld until a person changes it or the
+term.
+
 Each translation gets one redraft per revision of its source. The server
 records the redraft, by item, unit, language and source revision, before it
 drafts. A redraft that fails again waits for review, and the loop drafts that

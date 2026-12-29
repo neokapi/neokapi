@@ -54,7 +54,7 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
       return t("Content-Memory Leverage + Translate", "flow template name");
     },
     get description() {
-      return t("Leverage content memory first, then AI-translate unmatched segments.");
+      return t("Leverage content memory first, then AI-translate unmatched blocks.");
     },
     category: "translation",
     stepCount: 2,

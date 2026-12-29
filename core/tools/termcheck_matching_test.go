@@ -60,6 +60,37 @@ func TestTermCheck_EnglishSourceStopsBeforeDerivation(t *testing.T) {
 	}
 }
 
+// TestTermCheck_ListedFormsAddToTheEnglishInflections: a list of forms adds to
+// what an English source finds, so a term that lists its plural is still found
+// with the other endings, and never inside a compound. A list marked complete is
+// all that is found.
+func TestTermCheck_ListedFormsAddToTheEnglishInflections(t *testing.T) {
+	company := coreprofile.TermRule{Term: "company", Replacement: "selskap"}
+	passed, _ := termCheck(t, nb(company), "Two companies", "Ingen treff")
+	assert.True(t, passed, "the endings do not give this plural")
+
+	company.Forms = []string{"companies"}
+	translate := coreprofile.TermRule{Term: "translate", Replacement: "oversett", Forms: []string{"translates"}}
+	exact := translate
+	exact.Exact = true
+	for _, tc := range []struct {
+		rule     coreprofile.TermRule
+		source   string
+		demanded bool
+	}{
+		{company, "Two companies", true},
+		{translate, "She translates it", true},
+		{translate, "It is translated", true},
+		{translate, "Run pseudo-translate first", false},
+		{exact, "Translate it", true},
+		{exact, "She translates it", true},
+		{exact, "It is translated", false},
+	} {
+		passed, msg := termCheck(t, nb(tc.rule), tc.source, "Ingen treff")
+		assert.Equal(t, tc.demanded, !passed, "%q, exact %v: %s", tc.source, tc.rule.Exact, msg)
+	}
+}
+
 // TestTermCheck_LongestDeclaredTermWins: a project that declared "berth plan"
 // has said those words are not a use of "berth", so the reviewed "Kaiplan" is
 // held to the longer concept alone.

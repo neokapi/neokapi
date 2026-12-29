@@ -140,7 +140,7 @@ func TestAnEditStaysWithItsText(t *testing.T) {
 			// text to send the change over.
 			now := blockReading(t, p.read(), "Unload the crates.")
 			require.NotEqual(t, before.Ref.Block, now.Ref.Block)
-			assert.Contains(t, stale.Error.Message, now.Ref.Block+" has the text you read as "+before.Ref.Block)
+			assert.Contains(t, stale.Error.Message, now.Ref.Block+" has the block you read as "+before.Ref.Block)
 			assert.Nil(t, stale.Current)
 
 			// Sent again from a fresh read, it reaches the text it is about.
@@ -217,7 +217,7 @@ func TestAChangeFromAnOldReadNamesWhereTheTextIs(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, change.OpRefused, res.Ops[0].Status, op.Kind)
 		assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
-		assert.Contains(t, res.Ops[0].Error.Message, "p#3 has the text you read as p#2")
+		assert.Contains(t, res.Ops[0].Error.Message, "p#3 has the block you read as p#2")
 		assert.Nil(t, res.Ops[0].Current)
 	}
 }
@@ -234,7 +234,7 @@ func TestAChangeFromAnOldReadNamesAFewBlocks(t *testing.T) {
 	}}, change.Actor{Kind: change.ActorPerson, Name: "test"})
 	require.NoError(t, err)
 	require.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
-	assert.Contains(t, res.Ops[0].Error.Message, "p#3 or p#4 or p#5 or another has the text you read as p#2")
+	assert.Contains(t, res.Ops[0].Error.Message, "p#3 or p#4 or p#5 or another has the block you read as p#2")
 }
 
 // A text somebody else changed in place is shown as it stands, and so is one

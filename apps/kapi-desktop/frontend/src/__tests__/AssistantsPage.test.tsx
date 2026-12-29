@@ -193,7 +193,7 @@ describe("the Assistants page", () => {
   it("context-only: says connecting needs a checkout, and keeps the sessions", () => {
     page(ASSISTANTS_NO_CHECKOUT);
     expect(document.querySelector("[data-slot='assistants-needs-checkout']")?.textContent).toBe(
-      "Connecting an assistant needs a checkout of this project on this Mac.",
+      "Connecting an assistant needs the project's files on this computer.",
     );
     expect(document.querySelector("[data-slot='assistant-host']")).toBeNull();
     expect(document.querySelector("[data-slot='assistants-pitch']")).toBeNull();

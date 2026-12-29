@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -11,7 +12,6 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/panics"
 	"github.com/neokapi/neokapi/core/redaction"
-	"github.com/neokapi/neokapi/core/tool"
 )
 
 // maxHeldParts is how many parts of a document processGroups keeps in memory
@@ -21,13 +21,14 @@ const maxHeldParts = 1024
 
 // blockEntry tracks a translatable block within the batch pipeline.
 type blockEntry struct {
-	index          int              // position in the stream of parts
+	number         int              // position among the blocks of the document (nearTexts)
 	block          *model.Block     // the Block resource
 	sourceText     string           // text to send to the LLM (placeholder-rendered when inline codes present)
 	hasInlineCodes bool             // whether the source has inline codes (Ph/PcOpen/PcClose/Sub)
 	sourceRuns     []model.Run      // source Run sequence (for placeholder reconstruction)
 	codes          model.ModelCodes // the plain ids sourceText names its inline codes by
 	cacheFP        string           // the key its translation is stored under (cacheFingerprint)
+	had            []model.Run      // the translation that the draft replaces
 }
 
 // heldPart is a part that waits until its text and every part before it are
@@ -49,10 +50,11 @@ type textGroup struct {
 type textGroups struct {
 	t      *AITranslateTool
 	stored *storedTargets // nil without a session
+	near   *nearTexts     // nil when requests show no blocks beside theirs
 
-	read  int
 	held  []*heldPart  // in the order of the document
 	open  []*textGroup // the request that the next text joins, one for each tool
+	full  []*textGroup // the requests that wait for the blocks after them
 	ready []*textGroup // the requests to send, in order
 }
 
@@ -64,23 +66,9 @@ type textGroups struct {
 // the requests in flight, a person sees the progress of a long file, and the
 // memory it takes does not depend on the length of the file.
 //
-// Neighbour context is the exception: a text needs the texts after it, so the
-// document is read whole first.
+// With neighbour context, a request also waits until the blocks after it are read
+// (nearTexts).
 func (t *AITranslateTool) processGroups(ctx context.Context, stored *storedTargets, in <-chan *model.Part, out chan<- *model.Part) error {
-	if t.contextPolicy == ContextNeighbours {
-		parts, err := tool.ReadAll(ctx, in)
-		if err != nil {
-			return err
-		}
-		ctx = withDocument(ctx, t.textsOf(ctx, parts))
-		whole := make(chan *model.Part, len(parts))
-		for _, p := range parts {
-			whole <- p
-		}
-		close(whole)
-		in = whole
-	}
-
 	type result struct {
 		group *textGroup
 		err   error
@@ -94,17 +82,21 @@ func (t *AITranslateTool) processGroups(ctx context.Context, stored *storedTarge
 		running   int
 		failed    error
 	)
+	if g.near = t.document; g.near == nil && t.contextPolicy == ContextNeighbours {
+		g.near = &nearTexts{window: t.contextWindow}
+	}
 	stop := func(err error) {
 		if failed == nil {
 			failed = err
 		}
-		in, g.open, g.ready = nil, nil, nil
+		in, g.open, g.full, g.ready = nil, nil, nil, nil
 	}
 	for {
 		for running < t.concurrency && len(g.ready) > 0 {
 			next := g.ready[0]
 			g.ready = g.ready[1:]
 			running++
+			ctx := withAround(ctx, g.near.around(next.entries))
 			go func() {
 				r := result{next, errors.New("translate: the request did not finish")}
 				defer func() { results <- r }()
@@ -140,18 +132,22 @@ func (t *AITranslateTool) processGroups(ctx context.Context, stored *storedTarge
 		case part, ok := <-next:
 			if !ok {
 				in = nil
-				g.ready, g.open = append(g.ready, g.open...), nil
+				g.ready = slices.Concat(g.ready, g.full, g.open)
+				g.full, g.open = nil, nil
 				continue
 			}
 			if err := g.add(ctx, part); err != nil {
 				stop(err)
+				continue
 			}
+			g.release()
 		case r := <-results:
 			running--
 			if r.err != nil {
 				stop(r.err)
 				continue
 			}
+			g.drafted(r.group.entries)
 			for _, p := range r.group.parts {
 				p.finished = true
 			}
@@ -166,19 +162,26 @@ func (t *AITranslateTool) processGroups(ctx context.Context, stored *storedTarge
 func (g *textGroups) add(ctx context.Context, part *model.Part) error {
 	p := &heldPart{part: part}
 	g.held = append(g.held, p)
-	g.read++
 	block := translatableOf(part)
+	// A text that is not for translation, or that waits for its source, is
+	// never sent, not even as a neighbour.
 	if block == nil || g.t.limitOf(block).Untranslated {
 		p.finished = true
 		return nil
 	}
+	number := noNumber
+	if !block.SourceHeld() && !NothingToDraft(block.SourceRuns()) {
+		number = g.near.read(block)
+	}
 	if g.stored.serve(ctx, g.t, block) {
 		p.finished = true
+		g.leftAlone(ctx, number, block, true)
 		return nil
 	}
-	entry := blockEntry{index: g.read, block: block, cacheFP: g.stored.fingerprint(ctx, g.t, block)}
+	entry := blockEntry{number: number, block: block, cacheFP: g.stored.fingerprint(ctx, g.t, block), had: block.TargetRuns(g.t.targetLocale)}
 	if !g.t.needsDraft(ctx, block) {
 		p.finished = true
+		g.leftAlone(ctx, number, block, false)
 		return g.keep(ctx, entry)
 	}
 	text := modelTextOf(block.SourceRuns())
@@ -186,7 +189,7 @@ func (g *textGroups) add(ctx context.Context, part *model.Part) error {
 
 	by := g.t.forBlock(constraint.BlockOf(block))
 	if by.draftsAlone(block) {
-		g.ready = append(g.ready, &textGroup{by: by, entries: []blockEntry{entry}, parts: []*heldPart{p}})
+		g.full = append(g.full, &textGroup{by: by, entries: []blockEntry{entry}, parts: []*heldPart{p}})
 		return nil
 	}
 	i := slices.IndexFunc(g.open, func(o *textGroup) bool { return o.by == by })
@@ -196,7 +199,7 @@ func (g *textGroups) add(ctx context.Context, part *model.Part) error {
 	}
 	if g.open[i].fill.opens(entry.sourceText) && len(g.open[i].entries) > 0 {
 		full := g.open[i]
-		g.ready = append(g.ready, full)
+		g.full = append(g.full, full)
 		g.open[i] = &textGroup{by: by, fill: full.fill}
 	}
 	g.open[i].entries = append(g.open[i].entries, entry)
@@ -204,12 +207,41 @@ func (g *textGroups) add(ctx context.Context, part *model.Part) error {
 	return nil
 }
 
+// release sends the full requests whose blocks after them have been read, and
+// drops the blocks that no request shows any more.
+func (g *textGroups) release() {
+	wait := g.full[:0]
+	for _, f := range g.full {
+		if g.near.surrounds(f.entries[len(f.entries)-1].number) {
+			g.ready = append(g.ready, f)
+		} else {
+			wait = append(wait, f)
+		}
+	}
+	clear(g.full[len(wait):])
+	g.full = wait
+	if g.near == nil {
+		return
+	}
+	first := g.near.next()
+	for _, groups := range [][]*textGroup{g.open, g.full, g.ready} {
+		for _, o := range groups {
+			first = min(first, o.entries[0].number)
+		}
+	}
+	g.near.keepFrom(first)
+}
+
 // sendFirst sends the request that the first held part waits for, though the
-// request is not full.
+// request is not full or the blocks after it are not read.
 func (g *textGroups) sendFirst() {
-	i := slices.IndexFunc(g.open, func(o *textGroup) bool { return o.parts[0] == g.held[0] })
-	g.ready = append(g.ready, g.open[i])
-	g.open = slices.Delete(g.open, i, i+1)
+	for _, groups := range []*[]*textGroup{&g.full, &g.open} {
+		if i := slices.IndexFunc(*groups, func(o *textGroup) bool { return o.parts[0] == g.held[0] }); i >= 0 {
+			g.ready = append(g.ready, (*groups)[i])
+			*groups = slices.Delete(*groups, i, i+1)
+			return
+		}
+	}
 }
 
 // keep stores the translation of a finished text.
@@ -250,35 +282,6 @@ func translatableOf(part *model.Part) *model.Block {
 	return b
 }
 
-// documentKey is the context key of the texts of a document (withDocument).
-type documentKey struct{}
-
-// withDocument returns a context with the texts of the document in order. A
-// request made with it can give a text its neighbours. A tool translates several
-// files at once, so the texts belong to the call and not to the tool.
-func withDocument(ctx context.Context, texts []blockEntry) context.Context {
-	return context.WithValue(ctx, documentKey{}, texts)
-}
-
-func documentOf(ctx context.Context) []blockEntry {
-	texts, _ := ctx.Value(documentKey{}).([]blockEntry)
-	return texts
-}
-
-// textsOf is the texts of the parts that the tool sends to the model.
-func (t *AITranslateTool) textsOf(ctx context.Context, parts []*model.Part) []blockEntry {
-	var texts []blockEntry
-	for i, p := range parts {
-		b := translatableOf(p)
-		if b == nil || t.limitOf(b).Untranslated || !t.needsDraft(ctx, b) {
-			continue
-		}
-		texts = append(texts, blockEntry{index: i + 1, block: b, sourceText: modelTextOf(b.SourceRuns()).text})
-	}
-	t.run.totalBlocks.Store(int32(len(texts)))
-	return texts
-}
-
 // storedTargets is the translations a session has from earlier runs, its
 // `targets/<locale>` overlays. The nil value has none and keeps none.
 type storedTargets struct {
@@ -300,6 +303,20 @@ func (s *storedTargets) serve(ctx context.Context, t *AITranslateTool, b *model.
 	}
 	o, err := s.sess.GetOverlay(s.kind, blockstore.OverlayKey(ctx, b.ID, b.SourceText()))
 	return err == nil && len(o.Payload) > 0 && t.serveStored(ctx, s.sess, o, b)
+}
+
+// outdated reports whether target, which the block had before the tool read it,
+// is what the store has for an earlier source of the block.
+func (s *storedTargets) outdated(ctx context.Context, b *model.Block, target []model.Run) bool {
+	if s == nil || !s.randomAccess || b.ID == "" {
+		return false
+	}
+	o, err := s.sess.GetOverlay(s.kind, blockstore.OverlayKey(ctx, b.ID, b.SourceText()))
+	var stored blockstore.TargetOverlay
+	if err != nil || len(o.Payload) == 0 || json.Unmarshal(o.Payload, &stored) != nil {
+		return false
+	}
+	return stored.Source != blockstore.BlockSourceStamp(b) && stored.TargetText() == model.RunsText(target)
 }
 
 // fingerprint is the key the block's translation is stored under. It is read

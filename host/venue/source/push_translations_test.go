@@ -1,6 +1,8 @@
 package source
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"maps"
@@ -48,6 +50,9 @@ type takingVenue struct {
 	// commits counts the pushes, inits those that began.
 	commits, inits int
 	parts          venue.PushParts
+	// trees are the answers to the requests for the tree. One that is
+	// unchanged has the tag the request had and no items.
+	trees []apiclient.TreeResponse
 }
 
 func newTakingVenue(t *testing.T) *takingVenue {
@@ -67,7 +72,9 @@ func newTakingVenue(t *testing.T) *takingVenue {
 	})
 	answer("/sync/main/tree", func(r *http.Request) any {
 		var asked struct {
+			Scope     []string `json:"scope"`
 			Languages []string `json:"languages"`
+			Have      string   `json:"have"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&asked)
 		out := apiclient.TreeResponse{Ref: &ref.Ref{Content: 1}}
@@ -96,6 +103,19 @@ func newTakingVenue(t *testing.T) *takingVenue {
 			}
 			out.Items = append(out.Items, item)
 		}
+		if !v.older {
+			data, err := json.Marshal([]any{asked.Scope, asked.Languages, out.Items, out.Languages, out.RefusedLanguages})
+			if err != nil {
+				t.Error(err)
+				return nil
+			}
+			sum := sha256.Sum256(data)
+			out.Tag = hex.EncodeToString(sum[:])
+			if asked.Have == out.Tag {
+				out = apiclient.TreeResponse{Ref: out.Ref, Tag: out.Tag, Unchanged: true}
+			}
+		}
+		v.trees = append(v.trees, out)
 		return out
 	})
 	answer("/sync/main/push/init", func(*http.Request) any {
@@ -236,6 +256,51 @@ func TestPush_BringsTheTranslationsOfTheFiles(t *testing.T) {
 	_, err = c.Push(t.Context(), venueconn.PushOptions{Force: true})
 	require.NoError(t, err)
 	assert.Empty(t, v.words())
+}
+
+// A checkout keeps the tree a push fetched. The next push gets it again only if
+// it changed, and does the same either way. --force fetches it whole.
+func TestPush_KeepsTheTree(t *testing.T) {
+	v := newTakingVenue(t)
+	c := catalogs(t, v, map[string]string{"locales/en.json": threeTexts, "locales/fr.json": `{"greeting": "Bonjour"}` + "\n"})
+	t.Setenv("KAPI_SERVER_TOKEN", "test-token")
+	t.Setenv("KAPI_SERVER_URL", v.URL)
+	push := func(opts venueconn.PushOptions) (*venueconn.PushResult, bool) {
+		t.Helper()
+		opened, err := NewSourceConnectorOnStream(t.Context(), c.app, c.project, c.formatReg, "main")
+		require.NoError(t, err)
+		got, err := opened.Push(t.Context(), opts)
+		require.NoError(t, err)
+		return got, v.trees[len(v.trees)-1].Unchanged
+	}
+	got, unchanged := push(venueconn.PushOptions{})
+	assert.False(t, unchanged)
+	assert.Equal(t, 3, got.BlocksPushed)
+	_, unchanged = push(venueconn.PushOptions{})
+	assert.False(t, unchanged, "the first push changed it")
+	assert.Equal(t, 1, v.commits)
+
+	got, unchanged = push(venueconn.PushOptions{})
+	assert.True(t, unchanged)
+	assert.Zero(t, got.BlocksPushed)
+	assert.Equal(t, 1, v.commits)
+	assert.FileExists(t, filepath.Join(c.project.Layout.CacheDir(), treesFileName))
+
+	write(t, c, "locales/en.json", `{"greeting": "Hello again", "farewell": "Goodbye now", "ok": "OK"}`+"\n")
+	got, unchanged = push(venueconn.PushOptions{})
+	assert.True(t, unchanged)
+	assert.Equal(t, 1, got.BlocksPushed, "the push compares its texts with the kept tree")
+	assert.Equal(t, 2, v.commits)
+
+	_, unchanged = push(venueconn.PushOptions{DryRun: true})
+	assert.False(t, unchanged)
+	_, unchanged = push(venueconn.PushOptions{DryRun: true, Force: true})
+	assert.False(t, unchanged)
+	require.NoError(t, os.RemoveAll(c.project.Layout.CacheDir()))
+	_, unchanged = push(venueconn.PushOptions{DryRun: true})
+	assert.False(t, unchanged)
+	_, unchanged = push(venueconn.PushOptions{DryRun: true})
+	assert.True(t, unchanged)
 }
 
 // A push of named files brings the translations of those files alone.

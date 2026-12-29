@@ -78,7 +78,10 @@ func (a *App) newPlanReuse(ctx context.Context, basis upPlanBasis, proj *project
 // older reports that the stored target is an AI translation made with an older
 // prompt contract that a producer would serve if it were kept, whatever the
 // run's policy for those is (tool.OlderPromptReuser).
-func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block) (reused, older bool, err error) {
+//
+// replaced is the translation the run replaces, where the file has one that
+// needs a new one. A stored copy of it is not reused.
+func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block, replaced []model.Run) (reused, older bool, err error) {
 	if p == nil {
 		return false, false, nil
 	}
@@ -86,7 +89,7 @@ func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block) (r
 	// earlier version and its rejections by that file.
 	ctx = blockstore.WithSourceRel(ctx, blockstore.SourceNamespace(u.ProjectRoot, u.SourcePath))
 	stored, ok, err := p.storedTarget(ctx, u, b)
-	if err != nil || !ok {
+	if err != nil || !ok || len(replaced) > 0 && stored.CopiedFrom(replaced) {
 		return false, false, err
 	}
 	for _, r := range p.producersFor(u) {

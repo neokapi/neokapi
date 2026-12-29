@@ -266,7 +266,7 @@ function FixSheetBody({
               <Text className="text-muted-foreground">This server offers no ready-made fixes.</Text>
             ) : null}
             {fixes.data && fixes.data.candidates.length === 0 ? (
-              <Text className="text-muted-foreground">No ready-made fix for this text.</Text>
+              <Text className="text-muted-foreground">No ready-made fix for this block.</Text>
             ) : null}
             {fixes.data?.candidates.map((c) => (
               <Candidate
@@ -305,7 +305,7 @@ function FixSheetBody({
           <Section title="Edit">
             {!editable(card.target) ? (
               <Text className="text-muted-foreground">
-                This text has plural or select forms. Edit it on a computer.
+                This block has plural or select forms. Edit it on a computer.
               </Text>
             ) : segments === null ? (
               <Pressable
@@ -376,7 +376,7 @@ function FixSheetBody({
           >
             <Text className="text-foreground text-base font-semibold">Fix it instead</Text>
             <Text className="text-muted-foreground px-4 text-center text-xs">
-              A correction settles the text now. A rejection waits for a new draft.
+              A correction settles the block now. A rejection waits for a new draft.
             </Text>
           </Pressable>
         ) : null}

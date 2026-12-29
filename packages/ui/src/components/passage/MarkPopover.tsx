@@ -199,7 +199,7 @@ export function MarkTrigger({
         align="start"
         collisionPadding={12}
         className="w-80 max-w-[calc(100vw-1.5rem)] p-3"
-        aria-label={t("Recorded about this text")}
+        aria-label={t("Recorded about this block")}
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => {
           // Whatever took the focus keeps it. With nothing focused, the

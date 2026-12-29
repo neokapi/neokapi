@@ -20,6 +20,7 @@ func DigestItemFrom(it rulesview.Item) screentypes.DigestItem {
 		Theme:         it.Theme,
 		Sentence:      it.Sentence,
 		Subject:       it.Subject,
+		Also:          it.Also,
 		Quote:         it.Quote,
 		Collection:    it.Collection,
 		Standing:      it.Standing,

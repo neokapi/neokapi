@@ -117,10 +117,10 @@ func TestRulesDecideView_KapiMart(t *testing.T) {
 	assert.Contains(t, word.Consequence, "If you keep it: ")
 
 	// A form the person types is counted over the same blocks.
-	typed, err := app.RulesDecideConsequence(tabID, quickcast.ID, "QuickCast")
+	typed, err := app.RulesDecideConsequence(tabID, quickcast.ID, "QuickCast", nil)
 	require.NoError(t, err)
 	assert.Contains(t, typed.Consequence, "If you keep \"QuickCast\": ")
-	_, err = app.RulesDecideConsequence(tabID, business.ID, "trade")
+	_, err = app.RulesDecideConsequence(tabID, business.ID, "trade", nil)
 	require.Error(t, err, "only a name takes a form of its own")
 }
 
@@ -153,7 +153,7 @@ func TestRulesDecideView_CountsAgainWhenAFileChanges(t *testing.T) {
 	again, err := app.RulesDecideView(tabID)
 	require.NoError(t, err)
 	assert.Equal(t, blocksOf(first, "Kapi Mart"), blocksOf(again, "Kapi Mart"))
-	typedBefore, err := app.RulesDecideConsequence(tabID, name.ID, "KapiMart")
+	typedBefore, err := app.RulesDecideConsequence(tabID, name.ID, "KapiMart", nil)
 	require.NoError(t, err)
 
 	path := filepath.Join(filepath.Dir(recipe), "web", "en", "faq.md")
@@ -166,7 +166,7 @@ func TestRulesDecideView_CountsAgainWhenAFileChanges(t *testing.T) {
 	changed, err := app.RulesDecideView(tabID)
 	require.NoError(t, err)
 	assert.Equal(t, blocksOf(again, "Kapi Mart")+1, blocksOf(changed, "Kapi Mart"), "the written file is read again")
-	typedAfter, err := app.RulesDecideConsequence(tabID, name.ID, "KapiMart")
+	typedAfter, err := app.RulesDecideConsequence(tabID, name.ID, "KapiMart", nil)
 	require.NoError(t, err)
 	assert.Equal(t, typedBefore.Reported.Blocks+1, typedAfter.Reported.Blocks, "a typed form is counted over the new read")
 }
@@ -182,7 +182,7 @@ func TestDecideRule_KeepRecordsWhatRulesKeepRecords(t *testing.T) {
 	notARule := agentSuggest(t, engine, recipe, "sess-1", "utilise", "use", "site/about.html", "We utilise it.")
 	later := agentSuggest(t, engine, recipe, "sess-1", "commence", "start", "site/about.html", "Commence now.")
 
-	res, err := app.DecideRule(tabID, inDecide.ID, host.RuleAnswerKeep, "", "")
+	res, err := app.DecideRule(tabID, inDecide.ID, host.RuleAnswerKeep, "", "", nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, &screentypes.RuleDecideResultDTO{Answer: "keep", Kept: 1}, res)
 	// What `kapi rules --keep <id>` calls, from a process of its own.
@@ -216,14 +216,14 @@ func TestDecideRule_KeepRecordsWhatRulesKeepRecords(t *testing.T) {
 		assert.Equal(t, optypes.StatusEstablished, subject.Status)
 	}
 
-	dropped, err := app.DecideRule(tabID, notARule.ID, host.RuleAnswerDrop, "", "")
+	dropped, err := app.DecideRule(tabID, notARule.ID, host.RuleAnswerDrop, "", "", nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, 1, dropped.Dropped)
 	subject, err := engine.ContextSubject(context.Background(), recipe, notARule.ID)
 	require.NoError(t, err)
 	assert.Equal(t, optypes.StatusDropped, subject.Status)
 
-	left, err := app.DecideRule(tabID, later.ID, host.RuleAnswerLater, "", "")
+	left, err := app.DecideRule(tabID, later.ID, host.RuleAnswerLater, "", "", nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, 1, left.Later)
 	subject, err = engine.ContextSubject(context.Background(), recipe, later.ID)
@@ -233,6 +233,63 @@ func TestDecideRule_KeepRecordsWhatRulesKeepRecords(t *testing.T) {
 	view, err := app.RulesDecideView(tabID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{later.ID}, decisionIDs(view.Decisions))
+}
+
+// TestDecideRule_KeepsTheFormsItShowed: the question about a word comes with the
+// other forms of it, a keep writes the ones the person left in, and a keep
+// without them keeps the word alone.
+func TestDecideRule_KeepsTheFormsItShowed(t *testing.T) {
+	app, recipe, tabID := openKapiMart(t)
+	engine := agentProcess(t, app)
+	purchase := agentSuggest(t, engine, recipe, "sess-1", "purchase", "order", "site/about.html", "Purchase today.")
+	folder := agentSuggest(t, engine, recipe, "sess-1", "folder", "directory", "site/about.html", "Open the folder.")
+
+	also := func(id string) *screentypes.OfferDTO {
+		t.Helper()
+		view, err := app.RulesDecideView(tabID)
+		require.NoError(t, err)
+		for _, d := range view.Decisions {
+			if d.ID == id {
+				return d.Also
+			}
+		}
+		t.Fatalf("no question about %s", id)
+		return nil
+	}
+	offer := also(purchase.ID)
+	require.NotNil(t, offer)
+	purchases := screentypes.FormOfferDTO{Word: "purchase", Form: "purchases", Replacement: "orders"}
+	require.Contains(t, offer.Forms, purchases)
+	assert.Contains(t, offer.Consequence, `"purchases"`)
+
+	// What a keep does follows the forms that are left in.
+	left, err := app.RulesDecideConsequence(tabID, purchase.ID, "", []screentypes.FormOfferDTO{purchases})
+	require.NoError(t, err)
+	assert.Contains(t, left.Consequence, `"purchase" or "purchases"`)
+
+	formsOf := func(word string) []string {
+		t.Helper()
+		w, perr := engine.Projector(t.Context(), filepath.Dir(recipe))
+		require.NoError(t, perr)
+		concepts, cerr := w.Terms().Concepts(t.Context())
+		require.NoError(t, cerr)
+		for _, c := range concepts {
+			for _, term := range c.Terms {
+				if term.Text == word {
+					return term.Forms
+				}
+			}
+		}
+		t.Fatalf("%q is no term of the project", word)
+		return nil
+	}
+	_, err = app.DecideRule(tabID, purchase.ID, host.RuleAnswerKeep, "", "", []screentypes.FormOfferDTO{purchases}, false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"purchases"}, formsOf("purchase"))
+
+	_, err = app.DecideRule(tabID, folder.ID, host.RuleAnswerKeep, "", "", nil, false)
+	require.NoError(t, err)
+	assert.Empty(t, formsOf("folder"))
 }
 
 // TestDecideRule_ChoosesASide: two assistants disagree about one word, and
@@ -256,7 +313,7 @@ func TestDecideRule_ChoosesASide(t *testing.T) {
 		assert.NotEmpty(t, o.Consequence)
 	}
 
-	res, err := app.DecideRule(tabID, shop.ID, host.RuleAnswerKeep, "", "")
+	res, err := app.DecideRule(tabID, shop.ID, host.RuleAnswerKeep, "", "", nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.Kept)
 	assert.Equal(t, 1, res.Dropped)

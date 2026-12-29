@@ -29,6 +29,14 @@ anybody opens them.
       somebody adds or removes an editor meanwhile, and the owner pays. Write down what
       Stripe charges and what **Billing** shows. Both have the number of seats at the moment
       of the payment. If they don't, correct that before the day.
+- [ ] **Give the credits of a month for a paid invoice.** The credits of a new month
+      follow the status of the subscription. Stripe sets that to `active` for about an hour
+      before it takes a payment, also after a trial, and an unpaid month then has its
+      credits. The month needs an invoice that is paid, with an amount in one of its lines.
+      This is in the code before the day.
+- [ ] **Look at the real cost of a seat.** Compare what the AI provider charges for the
+      credits of a seat with the price of the seat. Use a workspace of ours with real
+      content, for translating and for finding terms.
 - [ ] **Look at the phone app.** It has no price, and no button, link or sentence that leads
       to a purchase (Apple's App Store Review Guidelines, 3.1.1). Two tests check the
       texts: `bowrain/mobile/src/__tests__/serverError.test.ts` and

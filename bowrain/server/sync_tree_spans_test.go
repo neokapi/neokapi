@@ -50,7 +50,7 @@ func TestSyncTree_IsTracedByStep(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{
-		"sync tree: load", "sync tree: mark missing translations", "sync tree: mark decided",
+		"sync tree: read state", "sync tree: load", "sync tree: mark missing translations", "sync tree: mark decided",
 		"sync tree: read ref", "sync ref: content", "sync ref: context", "sync ref: decisions", "sync ref: terms",
 		"sync tree: fingerprint", "sync answer: encode", "sync answer: compress", "sync answer: send",
 	}, steps)
@@ -61,9 +61,9 @@ func TestSyncTree_IsTracedByStep(t *testing.T) {
 	fingerprint := func(rec *spanRecorder) map[string]string { return rec.byName("sync tree: fingerprint")[0].attrs }
 	const never, same, changed = "never", "same", "changed"
 	want := map[string]map[string]string{
-		never:   {"asked_before": "0", "unchanged": "0"},
-		same:    {"asked_before": "1", "unchanged": "1"},
-		changed: {"asked_before": "1", "unchanged": "0"},
+		never:   {"asked_before": "0", "unchanged": "0", "kept": "0"},
+		same:    {"asked_before": "1", "unchanged": "1", "kept": "0"},
+		changed: {"asked_before": "1", "unchanged": "0", "kept": "0"},
 	}
 	assert.Equal(t, want[never], fingerprint(rec))
 	assert.Equal(t, want[same], fingerprint(ask(`{"scope":["secret-*"],"languages":["fr","de"]}`)))

@@ -703,7 +703,7 @@ func (r *applyRun) checkCommit(ctx context.Context, p *docPlan) error {
 	if r.s.check == nil || len(p.changes) == 0 {
 		return nil
 	}
-	outcomes, fp, err := r.s.check.Check(ctx, p.changes)
+	outcomes, fp, err := r.s.check.Check(context.WithValue(ctx, senderKey{}, r.actor), p.changes)
 	if err != nil {
 		return fmt.Errorf("check %s: %w", p.info.Doc, err)
 	}

@@ -13,6 +13,7 @@ export {
     ConstraintScope,
     DensityLimits,
     FieldValueSet,
+    FormOffer,
     LocaleOverride,
     Pattern,
     PatternRate,

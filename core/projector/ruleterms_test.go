@@ -132,6 +132,56 @@ func TestWithRule(t *testing.T) {
 	})
 }
 
+// The forms a person accepted with a rule go to the term of their word, and the
+// matching forms to the term of the word to write.
+func TestWithRule_AcceptedForms(t *testing.T) {
+	clients := coreprofile.FormOffer{Word: "client", Form: "clients", Replacement: "guests"}
+	forms := func(c projector.TermsChange) map[string][]string {
+		out := map[string][]string{}
+		for _, concept := range c.PutConcepts {
+			for _, t := range concept.Terms {
+				out[t.Text] = append([]string{}, t.Forms...)
+				if t.Exact {
+					out[t.Text] = append(out[t.Text], "exact")
+				}
+			}
+		}
+		return out
+	}
+	guest := termtypes.Concept{ID: "guest", Terms: []termtypes.Term{{Text: "guest", Locale: "en", Status: model.TermPreferred, Forms: []string{"guest's"}}}}
+
+	rule := ruleSaying(coreprofile.TermRule{Term: "client", Replacement: "guest", WordForms: []coreprofile.FormOffer{clients}})
+	change := projector.WithRule([]termtypes.Concept{guest}, rule, "en", false)
+	assert.Equal(t, map[string][]string{"guest": {"guest's", "guests"}, "client": {"clients"}}, forms(change))
+	assert.True(t, projector.WithRule(change.PutConcepts, rule, "en", false).Empty(), "it says all of it already")
+	_, removed := changeOf(projector.WithoutRule(change.PutConcepts, rule, "en"))
+	assert.Empty(t, removed)
+
+	t.Run("a word that the terms have gets its forms", func(t *testing.T) {
+		held := projector.WithRule(nil, ruleSaying(coreprofile.TermRule{Term: "client", Replacement: "guest"}), "en", false).PutConcepts
+		assert.Equal(t, map[string][]string{"guest": {"guests"}, "client": {"clients"}}, forms(projector.WithRule(held, rule, "en", false)))
+	})
+	t.Run("each word gets its own", func(t *testing.T) {
+		two := ruleSaying(coreprofile.TermRule{Term: "client", Forms: []string{"patron"}, Replacement: "guest", Exact: true, WordForms: []coreprofile.FormOffer{clients}})
+		assert.Equal(t, map[string][]string{"guest": {"guests"}, "client": {"clients", "exact"}, "patron": {"exact"}}, forms(projector.WithRule(nil, two, "en", false)))
+	})
+	t.Run("a form that is a term of its own stays one", func(t *testing.T) {
+		own := termtypes.Concept{ID: "own", Terms: []termtypes.Term{{Text: "clients", Locale: "en", Status: model.TermApproved}}}
+		assert.Equal(t, map[string][]string{"guest": {"guests"}, "client": {}}, forms(projector.WithRule([]termtypes.Concept{own}, rule, "en", false)))
+	})
+	t.Run("a name to keep gets no form", func(t *testing.T) {
+		name := termtypes.Concept{ID: "name", DoNotTranslate: true, Terms: []termtypes.Term{{Text: "guest", Locale: "en", Status: model.TermPreferred}}}
+		change := projector.WithRule([]termtypes.Concept{name}, rule, "en", false)
+		assert.Equal(t, map[string][]string{"guest": {}, "client": {"clients"}}, forms(change))
+		require.Len(t, change.PutConcepts, 1)
+		assert.True(t, change.PutConcepts[0].DoNotTranslate)
+	})
+	t.Run("a form with nothing to write in its place", func(t *testing.T) {
+		buy := ruleSaying(coreprofile.TermRule{Term: "purchase", Replacement: "buy", WordForms: []coreprofile.FormOffer{{Word: "purchase", Form: "purchased"}}})
+		assert.Equal(t, map[string][]string{"buy": {}, "purchase": {"purchased"}}, forms(projector.WithRule(nil, buy, "en", false)))
+	})
+}
+
 func TestWithoutRule(t *testing.T) {
 	term := func(text string, status model.TermStatus) termtypes.Term {
 		return termtypes.Term{Text: text, Locale: "en", Status: status}

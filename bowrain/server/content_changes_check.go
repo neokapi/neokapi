@@ -25,6 +25,9 @@ import (
 //   - The source meets the vocabulary governing the point: the voice
 //     profile's rules and the workspace's retired, forbidden and competitor
 //     terms.
+//   - The edit of an agent or a tool also reports the values that it changed,
+//     such as a number or a date (check.AddFactFindings). What a person types
+//     is not compared.
 //
 // Every analyzer is deterministic; a model-backed check never runs at commit.
 // The governance is resolved once per item and language within one call.
@@ -137,6 +140,9 @@ func (k *streamCommitCheck) Check(ctx context.Context, changes []change.EditionC
 				outcomes[i].After = found
 			}
 		}
+	}
+	if sender, ok := change.Sender(ctx); ok {
+		check.AddFactFindings(sender, source, changes, outcomes)
 	}
 	locales := make([]string, 0, len(languages))
 	for _, l := range languages {

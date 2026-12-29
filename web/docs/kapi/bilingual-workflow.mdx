@@ -48,9 +48,9 @@ kapi extract --format po              # PO files
   de      2      12      5      0      7
 ```
 
-Send the files in `out/`. There is one for each original and language. `EXACT` texts
+Send the files in `out/`. There is one for each original and language. `EXACT` blocks
 have a translation from the [content memory](/kapi/recipes/pre-translate-from-memory)
-already. A text that differs only in punctuation, case or spacing is filled in too, and
+already. A block that differs only in punctuation, case or spacing is filled in too, and
 marked for review.
 
 Translations that are in your files, but not yet in the content memory, are not in
@@ -115,7 +115,7 @@ For terms and content memory alone, use [TBX and TMX](/reference/serialization/c
 
 ## Without a project: one file for the whole job {#one-file}
 
-A `.kpz` file contains the texts, the translations so far and the settings of a job. You
+A `.kpz` file contains the blocks, the translations so far and the settings of a job. You
 can stop, send the file to another machine and go on there.
 
 ```bash
@@ -137,13 +137,14 @@ Try it in your browser: work, pack, and open the file as if on another machine.
 
 ## Watch it {#watch}
 
+**Send your texts to a translator** (38 seconds): load older translations, export a file for the translator, and merge it when it comes back.
+
 <ThemedVideo
   sources={{
-    light: "/video/kapi/bilingual-workflow-light.webm",
-    dark: "/video/kapi/bilingual-workflow-dark.webm",
+    light: "/video/kapi/kapi-send-to-translator-light.webm",
+    dark: "/video/kapi/kapi-send-to-translator-dark.webm",
   }}
   maxWidth="900px"
-  outdated="wording"
 />
 
 ## Next {#next}

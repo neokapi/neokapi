@@ -69,8 +69,8 @@ func TestRedacting_RedactsEveryFieldOfATranslateRequest(t *testing.T) {
 		Instruction:    "Keep Ada Lovelace in English.",
 		BlockContext: prompt.Context{
 			Key:    "ada_lovelace",
-			Before: []string{"Dear Ada Lovelace,"},
-			After:  []string{"Regards, Ada Lovelace"},
+			Before: []prompt.Nearby{{Text: "Dear Ada Lovelace,", Translation: "Chère Ada Lovelace,"}, {Text: "Hello"}},
+			After:  []prompt.Nearby{{Text: "Regards, Ada Lovelace"}},
 			Prior:  &prompt.PriorVersion{Source: "Write to Ada Lovelace now.", Target: "Écrivez à Ada Lovelace maintenant."},
 		},
 	}
@@ -83,6 +83,10 @@ func TestRedacting_RedactsEveryFieldOfATranslateRequest(t *testing.T) {
 	assert.NotContains(t, string(raw), "Lovelace")
 	assert.Equal(t, `Write to <x id="rdx1/"/> now.`, sent.BlockContext.Prior.Source,
 		"the prior version shows the value as the source does")
+	assert.Equal(t, []prompt.Nearby{{Text: `Dear <x id="rdx1/"/>,`, Translation: `Chère <x id="rdx1/"/>,`}, {Text: "Hello"}},
+		sent.BlockContext.Before)
+	assert.Equal(t, []prompt.Nearby{{Text: `Regards, <x id="rdx1/"/>`}}, sent.BlockContext.After)
+	assert.Equal(t, "Regards, Ada Lovelace", req.BlockContext.After[0].Text, "the caller's request is left as it was")
 	assert.Equal(t, map[string]string{`<x id="rdx1/"/>`: `<x id="rdx1/"/>`}, sent.PreferredTerms)
 }
 
@@ -217,7 +221,7 @@ func TestRedacting_RefusesARequestThatStillHoldsAValue(t *testing.T) {
 	var held *redaction.HeldError
 	_, err = p.Chat(ctx, msgs)
 	require.ErrorAs(t, err, &held)
-	assert.Contains(t, err.Error(), "docs/page.json, text 2")
+	assert.Contains(t, err.Error(), "docs/page.json, block 2")
 	assert.NotContains(t, err.Error(), "Lovelace")
 	_, err = p.ChatStructured(ctx, msgs, JSONSchema{})
 	require.ErrorAs(t, err, &held)

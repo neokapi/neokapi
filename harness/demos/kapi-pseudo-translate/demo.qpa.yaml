@@ -1,0 +1,76 @@
+id: kapi-pseudo-translate
+title: Ṣẹẹ ịf̣ ḷọṇg̣ẹṛ ṭẹx̣ṭṣ f̣ịṭ
+subtitle: ""
+kind: use-case
+publishAs: kapi-pseudo-translate
+# A ticket page (index.html) that reads its texts from en.json. One button has
+# a fixed width, and one text is written in the page instead of the file; the
+# test copy makes both visible.
+terminal: shell
+brand: kapi
+cwd: ~/ferries
+needsAi: false
+oneshot: true
+columns: 84
+captureTimeoutSec: 120
+aspects:
+  - A test copy with longer texts
+  - Texts that are not in the file
+
+script:
+  - command: kapi pseudo-translate en.json
+  - command: cat en_qps.json
+
+artifacts:
+  - id: app
+    caption: The page in English
+    source: url
+    path: /index.html?lang=en
+    width: 1120
+    height: 471
+  - id: app-test-copy
+    caption: The page with the test copy
+    source: url
+    path: /index.html?lang=en_qps
+    width: 1120
+    height: 471
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ỵọụ'ṛẹ ạḅọụṭ ṭọ ṭṛạṇṣḷạṭẹ ỵọụṛ ạp̣p̣, ạṇḍ ṭṛạṇṣḷạṭịọṇṣ ạṛẹ ọf̣ṭẹṇ ḷọṇg̣ẹṛ ṭḥạṇ ṭḥẹ Ẹṇg̣ḷịṣḥ.
+  - id: app
+    kind: artifact
+    artifact: app
+    text: >-
+      Çḥẹçḳ ṇọẉ ịf̣ ṭḥẹỵ'ḷḷ f̣ịṭ.
+  - id: pseudo
+    kind: terminal
+    through: 2
+    enter: [file, copy]
+    text: >-
+      Ṭỵp̣ẹ kapi p̣ṣẹụḍọ-ṭṛạṇṣḷạṭẹ, ạṇḍ ṭḥẹ ṇạṃẹ ọf̣ ỵọụṛ f̣ịḷẹ. Ỵọụ g̣ẹṭ ạ ṭẹṣṭ çọp̣ỵ. Ẹṿẹṛỵ ḷịṇẹ ịṣ ḷọṇg̣ẹṛ, ạṇḍ ṭḥẹ ḷẹṭṭẹṛṣ ḥạṿẹ ạççẹṇṭṣ.
+  - id: open
+    kind: artifact
+    artifact: app-test-copy
+    text: >-
+      Ọp̣ẹṇ ỵọụṛ ạp̣p̣ ẉịṭḥ ṭḥẹ ṭẹṣṭ çọp̣ỵ.
+  - id: button
+    kind: artifact
+    artifact: app-test-copy
+    highlight: { selector: .pay }
+    text: >-
+      Ṭḥịṣ ḅụṭṭọṇ ịṣ çụṭ ọf̣f̣, ṣọ ịṭ ṇẹẹḍṣ ṃọṛẹ ṛọọṃ.
+  - id: no-accents
+    kind: artifact
+    artifact: app-test-copy
+    highlight: { selector: .note }
+    text: >-
+      Ṭḥịṣ ṭẹx̣ṭ ḥạṣ ṇọ ạççẹṇṭṣ. Ṭḥạṭ ṃẹạṇṣ ịṭ ịṣṇ'ṭ ịṇ ỵọụṛ f̣ịḷẹ, ạṇḍ ṇọḅọḍỵ ẉọụḷḍ ṭṛạṇṣḷạṭẹ ịṭ.
+  - id: end
+    kind: artifact
+    artifact: app-test-copy
+    highlight: { selector: [.pay, .note] }
+    text: >-
+      F̣ịx̣ ḅọṭḥ ḅẹf̣ọṛẹ ỵọụ ṣẹṇḍ ṭḥẹ ṭẹx̣ṭṣ ṭọ ạ ṭṛạṇṣḷạṭọṛ.

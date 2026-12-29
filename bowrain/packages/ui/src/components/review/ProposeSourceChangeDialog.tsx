@@ -37,10 +37,10 @@ function effectOf(kind: SourceProposalKind, languages = 0): string {
     return t("Once approved, these words stay as they are in every language.");
   return languages > 0
     ? t(
-        "{count, plural, one {Once approved, the text is translated again in # language.} other {Once approved, the text is translated again in # languages.}}",
+        "{count, plural, one {Once approved, the block is translated again in # language.} other {Once approved, the block is translated again in # languages.}}",
         { count: languages },
       )
-    : t("Once approved, the text is translated again in every language.");
+    : t("Once approved, the block is translated again in every language.");
 }
 
 export interface ProposeSourceChangeDialogProps {

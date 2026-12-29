@@ -143,6 +143,19 @@ func TestContextReviewDecidesByFlag(t *testing.T) {
 
 	_, err := runContextE(t, a, "review", "--widen-to", "workspace", "-p", recipe)
 	require.Error(t, err, "--widen-to applies what --keep names")
+	_, err = runContextE(t, a, "review", "--only-word", "-p", recipe)
+	require.ErrorContains(t, err, "--only-word")
+
+	// A keep writes the other forms of the word, and prints them.
+	addToGuide(t, recipe, "A client opens the folder.")
+	guest := noteID(t, a, recipe, "guest", "client")
+	directory := noteID(t, a, recipe, "directory", "folder")
+	out = runContext(t, a, "review", "--peek", "-p", recipe)
+	assert.Contains(t, out, "Also: clients → guests")
+	out = runContext(t, a, "review", "--keep", guest, "-p", recipe)
+	assert.Contains(t, out, "Also: clients → guests")
+	out = runContext(t, a, "review", "--keep", directory, "--only-word", "-p", recipe)
+	assert.NotContains(t, out, "folders")
 }
 
 func TestContextReviewListsWhatIsWaitingWithoutATerminal(t *testing.T) {
@@ -163,6 +176,8 @@ func TestContextReviewWalksTheSuggestionsAtAPrompt(t *testing.T) {
 	a := &App{}
 	kept := noteID(t, a, recipe, "use", "utilise")
 	dropped := noteID(t, a, recipe, "editor", "redactor")
+	addToGuide(t, recipe, "Open the folder.")
+	alone := noteID(t, a, recipe, "directory", "folder")
 
 	prev := reviewInteractive
 	reviewInteractive = func(*cobra.Command) bool { return true }
@@ -171,13 +186,19 @@ func TestContextReviewWalksTheSuggestionsAtAPrompt(t *testing.T) {
 	// Suggestions are asked about in the order the digest lists them; answer
 	// by what each one is about.
 	out, err := runContextWithInput(t, a, func(prompt string) string {
-		if strings.Contains(prompt, "redactor") {
+		switch {
+		case strings.Contains(prompt, "redactor"):
 			return "d"
+		case strings.Contains(prompt, "folder"):
+			return "o"
 		}
 		return "k"
 	}, "review", "--peek", "-p", recipe)
 	require.NoError(t, err, out)
-	assert.Contains(t, out, "Kept 1, dropped 1")
+	assert.Contains(t, out, "Also: utilises → uses")
+	assert.Contains(t, out, "k keep, o keep only this word, w keep and apply more widely, d drop, s skip, q quit")
+	assert.Contains(t, out, "Kept 2, dropped 1")
+	assert.Equal(t, "established", statusOf(t, a, recipe, alone))
 	assert.Equal(t, "established", statusOf(t, a, recipe, kept))
 	assert.Equal(t, "dropped", statusOf(t, a, recipe, dropped))
 }

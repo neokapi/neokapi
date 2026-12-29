@@ -22,13 +22,14 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/neokapi/neokapi/bowrain/billing"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
+	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/storekey"
@@ -37,7 +38,6 @@ import (
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/editor"
-	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
@@ -1092,25 +1092,24 @@ func editorMemory(ctx context.Context, voiceCtx editorVoiceContext, workspaceSlu
 // Provider resolution mirrors the worker (Epic 004): a saved provider_config_id
 // resolves from the per-workspace Postgres ProviderStore, scoped to the caller's
 // durable workspace id (never the keychain, which is empty in a headless
-// container); an inline api_key/provider builds a one-off provider. Both the
-// platform path and any bring-your-own path RECORD ai_usage (the monthly abuse
-// cap must see all traffic), while only the platform path DEDUCTS credits.
+// container); an inline api_key/provider builds a one-off provider. aiRun records
+// the usage of all of them, because the monthly abuse cap must see all traffic,
+// and reserves and deducts credits for the platform's key only. When the credits
+// are used up during the translation, the finished blocks are kept, and the error
+// says so.
 //
 // The translate config carries the project's standing context via
 // editorTranslateConfig, so an interactive translation gets the guidance an
 // async worker job does: the voice profile, the term rules, the protected
-// terms, the content memory, the surrounding blocks and the point. The tool is
-// handed the item's blocks in document order, which is the neighbourhood the
-// context window is measured over.
+// terms, the content memory, the blocks beside each request and the point.
 func editorAITranslate(
 	ctx context.Context,
 	cs store.ContentStore,
 	commit commitDrafts,
 	providerStore *bstore.ProviderConfigStore,
-	quotaStore jobs.QuotaStore,
+	aiRun *service.AIRun,
 	projectID, stream, itemName string,
 	req TranslateRequest,
-	billingHooks *billing.UsageHooks,
 	workspaceID, workspaceSlug string,
 	platform jobs.PlatformProviderConfig,
 	voiceCtx editorVoiceContext,
@@ -1180,45 +1179,34 @@ func editorAITranslate(
 		}
 	}
 
+	source := service.SpendPlatformKey
+	if byo {
+		source = service.SpendOwnKey
+	}
+	prov = aiRun.Meter(prov, "translate", source)
+
 	cfg, err := editorTranslateConfig(ctx, cs, voiceCtx, action.proj, projectID, stream, itemName, workspaceID, workspaceSlug, req, action.blocks)
 	if err != nil {
 		return nil, err
 	}
+	cfg.Document = jobs.DocumentOf(ctx, cs, projectID, stream, action.blocks, action.open, action.locale)
 	translateTool := tools.NewAITranslateTool(prov, cfg)
 
-	outParts, err := tool.RunOnParts(ctx, translateTool, action.parts())
+	parts := action.parts()
+	if err := aiRun.StartPart(ctx, partsToBlocks(parts)); err != nil {
+		return nil, err
+	}
+	defer aiRun.Settle(context.WithoutCancel(ctx))
+	outParts, err := tool.RunOnParts(ctx, translateTool, parts)
+	if errors.Is(err, service.ErrOutOfCredits) {
+		stats, cerr := action.commit(ctx, commit, "ai-translate", action.translated(parts))
+		if cerr != nil {
+			return nil, fmt.Errorf("store blocks: %w", cerr)
+		}
+		return nil, refusal.Newf("%w, and %d of %d blocks have a translation now", service.ErrOutOfCredits, stats.TranslatedBlocks, stats.TotalBlocks)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("AI translate: %w", err)
-	}
-
-	usage := translateTool.TotalUsage()
-
-	// Record ai_usage for BOTH platform and BYO (mirror the worker): the monthly
-	// DefaultMonthlyQuota abuse cap must see every AI call, including BYO ones
-	// that burn no credits. Without this, the synchronous editor path was a blind
-	// spot in the cap.
-	if quotaStore != nil && usage.TotalTokens() > 0 {
-		_ = quotaStore.RecordUsage(ctx, jobs.AIUsageRecord{
-			WorkspaceID:     workspaceID,
-			ProjectID:       projectID,
-			Model:           req.Model,
-			Operation:       "translate",
-			PromptTokens:    usage.InputTokens,
-			OutputTokens:    usage.OutputTokens,
-			TotalTokens:     usage.TotalTokens(),
-			ReasoningTokens: usage.ReasoningTokens,
-		})
-	}
-
-	// Deduct billing credits based on actual token usage from the provider, but
-	// only for the platform-held key. A workspace bring-your-own key (an inline
-	// api_key or a saved provider_config_id) burns NO credits (Epic 004): it is
-	// capped via ai_usage above, not charged here. The reference id is unique per
-	// deduction (project+item+locale+nonce) so distinct editor translations never
-	// collapse into one Stripe meter event.
-	if usage.TotalTokens() > 0 && !byo {
-		refID := fmt.Sprintf("%s:%s:%s:%s", projectID, itemName, req.TargetLocale, id.New())
-		billingHooks.DeductTokens(ctx, workspaceID, usage.TotalTokens(), "ai_translation", refID)
 	}
 
 	stats, err := action.commit(ctx, commit, "ai-translate", outParts)
@@ -1464,11 +1452,11 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 }
 
 // termMatchesIn is where the terms of tb are in a source of the project, each
-// with the wordings its concept has for locale. The offsets index the text of
-// the runs (model.RunsText).
+// with the wordings that a translation into locale may use (terms.Renderings).
+// The offsets index the text of the runs (model.RunsText).
 func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Project, source []model.Run, locale model.LocaleID) ([]BlockTermMatchResponse, error) {
 	search := coreprofile.SearchTextOf(source)
-	matches, err := tb.LookupAll(ctx, search.Text, terms.LookupOptions{
+	matches, err := terms.LookupApplying(ctx, tb, search.Text, terms.LookupOptions{
 		SourceLocale: proj.DefaultSourceLanguage,
 		TargetLocale: locale,
 		ProjectID:    proj.ID,
@@ -1480,7 +1468,7 @@ func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Projec
 	result := make([]BlockTermMatchResponse, 0, len(matches))
 	for _, m := range matches {
 		var targetTerms []string
-		for _, t := range m.Concept.UsableTerms(locale) {
+		for _, t := range terms.Renderings(m.Concept, proj.DefaultSourceLanguage, locale) {
 			targetTerms = append(targetTerms, t.Text)
 		}
 		result = append(result, BlockTermMatchResponse{
@@ -1940,44 +1928,6 @@ func editorConceptToInfo(c termtypes.Concept) ConceptInfoResponse {
 // ---------------------------------------------------------------------------
 // Translation Dashboard Stats
 // ---------------------------------------------------------------------------
-
-const (
-	dashboardCacheTTL = 30 * time.Second
-	// dashboardPendingTTL is how long a result is kept while a pass still
-	// judges the project's translations.
-	dashboardPendingTTL = 5 * time.Second
-)
-
-// dashboardCacheEntry holds a cached dashboard stats result.
-type dashboardCacheEntry struct {
-	stats     *store.TranslationDashboardStats
-	expiresAt time.Time
-}
-
-// dashboardKey names one stream's dashboard in the cache.
-type dashboardKey struct{ workspace, project, stream string }
-
-// dashboardCacheKey returns the cache key for a project/stream combination.
-func dashboardCacheKey(workspaceID, projectID, stream string) dashboardKey {
-	return dashboardKey{workspaceID, projectID, stream}
-}
-
-// invalidateDashboardCache clears the dashboard cache for a project.
-func (s *Server) invalidateDashboardCache(workspaceID, projectID string) {
-	s.dropDashboards(func(k dashboardKey, _ *dashboardCacheEntry) bool {
-		return k.workspace == workspaceID && k.project == projectID
-	})
-}
-
-// dropDashboards removes the cached dashboards drop answers true for.
-func (s *Server) dropDashboards(drop func(dashboardKey, *dashboardCacheEntry) bool) {
-	s.dashboardCache.Range(func(key, value any) bool {
-		if drop(key.(dashboardKey), value.(*dashboardCacheEntry)) {
-			s.dashboardCache.Delete(key)
-		}
-		return true
-	})
-}
 
 // editorGetDashboardStats computes aggregated translation stats for a project.
 // Uses GetBlockStats for a lightweight single-query approach that avoids full

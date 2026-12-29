@@ -2,6 +2,7 @@ package host
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/gate"
+	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/output"
@@ -281,8 +283,8 @@ func TestMergeStoreOutput_TextsLeftAsWritten(t *testing.T) {
 	}
 	const head = "\nMerge complete. wrote=1 file(s) from the project store.\n"
 	assert.Equal(t, head, text(0))
-	assert.Equal(t, head+"  1 text left as it is: its translation was edited or approved, and the stored draft is different.\n", text(1))
-	assert.Equal(t, head+"  2 texts left as they are: their translations were edited or approved, and the stored drafts are different.\n", text(2))
+	assert.Equal(t, head+"  1 block left as it is: its translation was edited or approved, and the stored draft is different.\n", text(1))
+	assert.Equal(t, head+"  2 blocks left as they are: their translations were edited or approved, and the stored drafts are different.\n", text(2))
 }
 
 // editedLoop is a project with the texts "Fleet" and "Save" in one file, the
@@ -366,14 +368,28 @@ func (p *editedLoop) types(fleet string) {
 // Desktop and the MCP tools do.
 func (p *editedLoop) applies(who change.Actor, fleet string) {
 	p.t.Helper()
-	svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe, Origin: "apply"})
+	p.writes(p.t.Context(), "apply", who, fleet)
+}
+
+// pulls writes the wording as `kapi pull` does with a translation made on the
+// server.
+func (p *editedLoop) pulls(made model.Origin, fleet string) {
+	p.t.Helper()
+	at := change.Ref{Doc: "src/app.json", Block: "fleet", Edition: model.EditionKey{Locale: "nb"}}
+	ctx := WithStatedOrigins(WithStatedBases(p.t.Context(), change.Set{}), []StatedOrigin{{At: at, Origin: made}})
+	p.writes(ctx, history.OriginPull, change.Actor{Kind: change.ActorTool, Name: "pull"}, fleet)
+}
+
+func (p *editedLoop) writes(ctx context.Context, origin string, who change.Actor, fleet string) {
+	p.t.Helper()
+	svc, err := p.a.ChangeService(ctx, ChangeServiceOptions{Project: p.recipe, Origin: origin})
 	require.NoError(p.t, err)
-	page, err := svc.Read(p.t.Context(), change.ReadRequest{Doc: "src/app.json", Blocks: []string{"fleet"}, Editions: []model.EditionKey{{Locale: "nb"}}})
+	page, err := svc.Read(ctx, change.ReadRequest{Doc: "src/app.json", Blocks: []string{"fleet"}, Editions: []model.EditionKey{{Locale: "nb"}}})
 	require.NoError(p.t, err)
 	require.Len(p.t, page.Blocks, 1)
 	at := page.Blocks[0].Ref
 	at.Edition = model.EditionKey{Locale: "nb"}
-	res, err := svc.Apply(p.t.Context(), change.Set{Ops: []change.Op{setTo(at, page.Blocks[0].Editions["nb"].Rev, fleet)}}, who)
+	res, err := svc.Apply(ctx, change.Set{Ops: []change.Op{setTo(at, page.Blocks[0].Editions["nb"].Rev, fleet)}}, who)
 	require.NoError(p.t, err)
 	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res.Ops)
 }
@@ -393,6 +409,8 @@ func TestUp_LeavesAnEdit(t *testing.T) {
 		{"applied by an agent", func(p *editedLoop, text string) {
 			p.applies(change.Actor{Kind: change.ActorAgent, Name: "helper"}, text)
 		}},
+		{"written by a person on the server", func(p *editedLoop, text string) { p.pulls(model.Origin{Kind: model.OriginHuman}, text) }},
+		{"written by an agent on the server", func(p *editedLoop, text string) { p.pulls(model.Origin{Kind: model.OriginAgent}, text) }},
 	}
 	for _, edit := range edits {
 		for _, withheld := range []bool{false, true} {

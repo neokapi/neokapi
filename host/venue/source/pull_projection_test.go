@@ -117,7 +117,7 @@ func TestPull_ProjectionKeepsWhatItsFileHolds(t *testing.T) {
 			assert.Equal(t, "done", res.Held[0].Block)
 			require.Len(t, res.Unwritten, 1, "the pull names the translation the file waits for")
 			assert.Equal(t, "saved", res.Unwritten[0].Block)
-			assert.Equal(t, "out/nb.mo was left as it is: its texts cannot be read back, and it may contain an earlier translation of block done, which the pull does not write", res.Unwritten[0].Reason)
+			assert.Equal(t, "out/nb.mo was left as it is: its blocks cannot be read back, and it may contain an earlier translation of block done, which the pull does not write", res.Unwritten[0].Reason)
 			assert.Zero(t, res.FilesWritten)
 			assert.Equal(t, first, p.read(t, "out/nb.mo"))
 		}

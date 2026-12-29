@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/profile"
 )
 
 // ContextActorDTO is who performed an operation.
@@ -45,6 +46,10 @@ type DigestItem struct {
 	Sentence string `json:"sentence"`
 	// Subject is the rule itself, for a surface that renders its parts.
 	Subject optypes.Subject `json:"subject"`
+	// Also is the other forms of the rule's words that a person is asked about
+	// with a suggestion, for a digest that reads them
+	// (host.ContextDigestRequest.WithForms).
+	Also []profile.FormOffer `json:"also,omitempty"`
 	// Quote is the evidence the item was seen in, with the file it links to.
 	Quote *optypes.Evidence `json:"quote,omitempty"`
 	// Collection is the collection the evidence sits in, empty when the

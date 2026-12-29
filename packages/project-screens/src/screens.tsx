@@ -21,6 +21,8 @@ import { KeptRulesView } from "./KeptRulesView";
 import { OverviewShape } from "./shapes";
 import type { OverviewPort, ProjectScreensPort, ScreenNavigation } from "./port";
 import type {
+  FormAnswer,
+  KeepAsked,
   RuleAnswer,
   RuleConsequence,
   RuleDecision,
@@ -28,7 +30,7 @@ import type {
   ScreenMember,
 } from "./types";
 
-/** How long a typed form rests before what keeping it does is read. */
+/** How long a typed form or a changed offer rests before what keeping it does is read. */
 const OTHER_DEBOUNCE_MS = 250;
 
 /** Starts its children anew for another port. */
@@ -241,32 +243,35 @@ function useDecidePort(port: ProjectScreensPort) {
     };
   }, [port]);
 
-  // What keeping a typed form does, read once the person stops typing.
-  const [typed, setTyped] = useState<{ id: string; form: string } | null>(null);
-  const [consequence, setConsequence] = useState<{
-    id: string;
-    form: string;
-    kept: RuleConsequence | "failed";
-  } | null>(null);
+  // What a keep does that its question does not state, read once the person
+  // stops typing. Those of the questions of an earlier read are not drawn.
+  const [asked, setAsked] = useState<KeepAsked | null>(null);
+  const [consequences, setConsequences] = useState<{
+    of: RulesDecideView | null;
+    read: Record<string, RuleConsequence | "failed">;
+  }>({ of: null, read: {} });
+  const known = consequences.of === data ? consequences.read : {};
+  const askedKey = asked && JSON.stringify(asked);
+  const isKnown = !!askedKey && askedKey in known;
   useEffect(() => {
-    if (!port.decideConsequence || !typed?.id || !typed.form) return;
+    if (!port.decideConsequence || !asked?.id || !askedKey || isKnown) return;
     const readConsequence = port.decideConsequence.bind(port);
     let current = true;
+    const add = (kept: RuleConsequence | "failed") => {
+      if (!current) return;
+      setConsequences((c) => ({
+        of: data,
+        read: { ...(c.of === data ? c.read : {}), [askedKey]: kept },
+      }));
+    };
     const handle = window.setTimeout(() => {
-      void readConsequence(typed.id, typed.form).then(
-        (kept) => {
-          if (current) setConsequence({ ...typed, kept });
-        },
-        () => {
-          if (current) setConsequence({ ...typed, kept: "failed" });
-        },
-      );
+      void readConsequence(asked).then(add, () => add("failed"));
     }, OTHER_DEBOUNCE_MS);
     return () => {
       current = false;
       window.clearTimeout(handle);
     };
-  }, [typed, port]);
+  }, [asked, askedKey, isKnown, data, port]);
 
   return {
     data,
@@ -277,25 +282,25 @@ function useDecidePort(port: ProjectScreensPort) {
     members,
     onAnswer:
       decide &&
-      ((d: RuleDecision, answer: RuleAnswer, pick: DecidePick) => {
+      ((d: RuleDecision, answer: RuleAnswer, pick: DecidePick, forms?: FormAnswer) => {
         const { id, form, revision } = answerArgs(d, answer, pick);
         // Read again once the answer is recorded, so the counts follow it on
         // a port that reports no change, and once it is refused, because the
         // question can say something else by then.
-        return decide(id, answer, form || undefined, revision).finally(reload);
+        const record = forms
+          ? decide(id, answer, form || undefined, revision, forms)
+          : decide(id, answer, form || undefined, revision);
+        return record.finally(reload);
       }),
-    onOtherForm: (d: RuleDecision, form: string) => setTyped({ id: d.id ?? "", form: form.trim() }),
+    onAsk: setAsked,
     onAssign:
       assign &&
       ((d: RuleDecision, userId: string | null) => {
         const id = d.id ?? d.options[0]?.id ?? "";
         return assign(id, userId).finally(reload);
       }),
-    otherConsequence: port.decideConsequence
-      ? (d: RuleDecision, form: string) =>
-          consequence && consequence.id === d.id && consequence.form === form
-            ? consequence.kept
-            : undefined
+    keepConsequence: port.decideConsequence
+      ? (of: KeepAsked): RuleConsequence | "failed" | undefined => known[JSON.stringify(of)]
       : undefined,
   };
 }
@@ -374,13 +379,13 @@ function QuestionContent({
       suggested={suggested === id}
       onAnswer={
         onAnswer &&
-        ((answer, pick) => {
+        ((answer, pick, forms) => {
           // Later records nothing.
           if (answer === "later") return onAnswered(answer);
           setBusy(true);
           setFailure(null);
           setSuggested(null);
-          onAnswer(d, answer, pick)
+          onAnswer(d, answer, pick, forms)
             .then((result) => (result?.proposed_by?.length ? setSuggested(id) : onAnswered(answer)))
             .catch((err: unknown) => setFailure({ id, error: err }))
             .finally(() => setBusy(false));

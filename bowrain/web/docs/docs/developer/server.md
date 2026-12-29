@@ -165,17 +165,22 @@ counted. `limit=0` returns the counts alone. A suggestion whose answer waits in 
 change is listed as that change.
 
 **How far a change reaches.** In a change, `concept_names` has the name of each
-concept it edits, and `affected` the first texts it changes a check for. Both
-leave out the projects you may not view. The texts are looked up when the change
+concept it edits, and `affected` the first blocks it changes a check for. Both
+leave out the projects you may not view. The blocks are looked up when the change
 is submitted, so a draft lists none.
 
-`rules/:stream/decide` returns how many texts each answer changes, and reads every
+`rules/:stream/decide` returns how many blocks each answer changes, and reads every
 source text of the stream to count them. With `?counts=false` it returns at once,
 and marks each question `uncounted` where a count is to come. Read the counts with
 a second request.
 
+A question about an English word lists other forms of it in `also.forms`, such as
+"clients" with "guests". To keep the rule with forms, send the ones that you showed to
+the person as `word_forms`. If the person left one out, send `"exact": true` too. A keep
+without `word_forms` keeps the word alone.
+
 `POST …/:id/context/uses` returns where the project uses a wording. Send
-`{"forms": ["quick cast"]}`. `blocks` is the number of source texts with one of
+`{"forms": ["quick cast"]}`. `blocks` is the number of source blocks with one of
 the wordings as whole words, and `places` the first of them by document. A large
 project is read up to a limit. `complete` is then `false`, and the real number can
 be higher.
@@ -267,7 +272,7 @@ rejection:
 - **An agent** has to send the revision it read, can't send `gate: report`, and
   records no decision other than `prereview`.
 
-**Checks run before the commit.** The server checks each text a change set writes
+**Checks run before the commit.** The server checks each block a change set writes
 against the rules that apply at its place. No AI is used. A failing finding rejects the
 change set with `gate_failed` and the findings. A person can save anyway with
 `gate: "report"`, and the findings are recorded. When the terms or the voice can't
@@ -581,7 +586,7 @@ the same permission as its REST route:
 | `connector_status` | `view_content` |
 | `tm_search`, `term_search` | `view_content`. The response leaves out the entries of projects you may not view |
 | `tm_import` | `manage_memory` |
-| `term_add`, `promote_rule` | Any permission that writes. A change you may not make is kept as a suggestion |
+| `term_add`, `promote_rule` | Any permission that writes. A change you may not make is kept as a suggestion. A term that waits already gets no second one |
 | `list_profiles`, `get_voice_guide`, `check_vocabulary`, `get_suggested_rules` | `view_content` |
 | `score_voice_compliance`, `suggest_corrections`, `rewrite_in_voice` | `view_content` on the project whose terms the text is checked against |
 | `evaluate_rule` | `manage_voice` in the workspace |

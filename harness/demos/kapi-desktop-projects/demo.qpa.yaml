@@ -1,0 +1,96 @@
+id: kapi-desktop-projects
+title: Ṭṛạṇṣḷạṭẹ ạ f̣ọḷḍẹṛ ọf̣ ḥẹḷp̣ p̣ạg̣ẹṣ
+subtitle: ""
+kind: use-case
+publishAs: kapi-translate-folder
+terminal: desktop
+brand: desktop
+needsAi: false
+# One continuous narration read: uniform voice speed and tone across scenes.
+oneshot: true
+windowWidth: 800
+aspects:
+  - A folder becomes a project
+  - Languages
+  - Where translations go
+  - Translate
+
+# The recorder makes the folder of help pages and picks Claude Code as the
+# model, both off camera. "translate" runs one real translation with the Claude
+# Code of the Mac the film is recorded on. A wait is cut between two scenes.
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ḥẹṛẹ ạṛẹ ṭḥṛẹẹ ḥẹḷp̣ p̣ạg̣ẹṣ ịṇ Ẹṇg̣ḷịṣḥ. Ḷẹṭ'ṣ g̣ẹṭ ṭḥẹṃ ịṇṭọ F̣ṛẹṇçḥ.
+  # After the words, the project's Home opens.
+  - id: drop
+    kind: desktop
+    beat: drop
+    hold: 6.3
+    text: >-
+      Ọp̣ẹṇ Kapi Ḍẹṣḳṭọp̣, ạṇḍ ḍṛọp̣ ṭḥẹ f̣ọḷḍẹṛ ọṇ ṭḥẹ ẉịṇḍọẉ.
+  - id: language
+    kind: desktop
+    beat: language
+    hold: 4.8
+    text: >-
+      Ọp̣ẹṇ Ṣẹṭṭịṇg̣ṣ. Ụṇḍẹṛ Ṭṛạṇṣḷạṭẹ ịṇṭọ, p̣ịçḳ F̣ṛẹṇçḥ, ạṇḍ çḷịçḳ Ṣạṿẹ Çḥạṇg̣ẹṣ.
+  - id: save
+    kind: desktop
+    beat: save
+    hold: 1.8
+    text: >-
+      Ọṇ ṭḥẹ F̣ịḷẹṣ ṭạḅ, ẹḍịṭ ṭḥẹ çọḷḷẹçṭịọṇ ṭḥẹ ạp̣p̣ f̣ọụṇḍ, ẹṇṭẹṛ ạ f̣ọḷḍẹṛ f̣ọṛ ṭḥẹ ṭṛạṇṣḷạṭịọṇṣ, ạṇḍ çḷịçḳ Ṣạṿẹ Çḥạṇg̣ẹṣ.
+  - id: files
+    kind: desktop
+    beat: files
+    text: >-
+      Ọp̣ẹṇ Çọṇṭẹṇṭ, ṭḥẹṇ Ḷạṇg̣ụạg̣ẹṣ. Çḷịçḳ P̣ḷạṇ ṭọ ṣẹẹ ḥọẉ ṃụçḥ ṭẹx̣ṭ ḥạṣ ṇọ F̣ṛẹṇçḥ ṭṛạṇṣḷạṭịọṇ ỵẹṭ. Çḷịçḳ Ṭṛạṇṣḷạṭẹ ẉḥẹṇ ỵọụ ẉạṇṭ ṭọ ṭṛạṇṣḷạṭẹ ịṭ.
+  # After the words, the folder is typed and saved. The recording takes about
+  # seven seconds, and the film plays it in five.
+  - id: target
+    kind: desktop
+    beat: target
+    hold: 5
+    text: >-
+      Çḷịçḳ Ṭṛạṇṣḷạṭẹ ṭọ ṭṛạṇṣḷạṭẹ ṭḥẹ ṇẹẉ ṭẹx̣ṭ.
+  - id: content
+    kind: desktop
+    beat: content
+    text: >-
+      Ṇọẉ ọp̣ẹṇ Çọṇṭẹṇṭ, ṭḥẹṇ Ḷạṇg̣ụạg̣ẹṣ.
+  - id: plan
+    kind: desktop
+    beat: plan
+    text: >-
+      Çḷịçḳ P̣ḷạṇ ṭọ ṣẹẹ ḥọẉ ṃụçḥ ṭḥẹṛẹ ịṣ ṭọ ṭṛạṇṣḷạṭẹ.
+  - id: translate
+    kind: desktop
+    beat: translate
+    hold: 4
+    text: >-
+      Ịf̣ ṭḥạṭ ḷọọḳṣ ṛịg̣ḥṭ, çḷịçḳ Ṭṛạṇṣḷạṭẹ.
+  # After the words, the page opens in English, and French is picked.
+  - id: page
+    kind: desktop
+    beat: page
+    hold: 7.4
+    text: >-
+      Ẉḥẹṇ ịṭ'ṣ f̣ịṇịṣḥẹḍ, ọp̣ẹṇ ṭḥẹ f̣ịṛṣṭ p̣ạg̣ẹ.
+  - id: french
+    kind: desktop
+    beat: french
+    hold: 3.5
+    text: >-
+      Ịṭ'ṣ ịṇ F̣ṛẹṇçḥ ṇọẉ.
+  - id: again
+    kind: desktop
+    beat: again
+    text: >-
+      Ịf̣ ỵọụ çḥạṇg̣ẹ ṭḥẹ Ẹṇg̣ḷịṣḥ ḷạṭẹṛ, çḷịçḳ Ṭṛạṇṣḷạṭẹ ạg̣ạịṇ.
+  - id: changed
+    kind: desktop
+    beat: changed
+    text: >-
+      Ọṇḷỵ ṭḥẹ ṭẹx̣ṭ ỵọụ çḥạṇg̣ẹḍ ịṣ ṭṛạṇṣḷạṭẹḍ.

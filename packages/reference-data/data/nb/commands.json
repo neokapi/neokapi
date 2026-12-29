@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T15:09:27Z",
+  "generatedAt": "2026-12-29T01:59:15Z",
   "commands": [
     {
       "id": "add",
@@ -1307,6 +1307,12 @@
           "name": "of",
           "usage": "with --choose: only this term or voice, by id, where the version changed several",
           "type": "string"
+        },
+        {
+          "name": "only-word",
+          "usage": "with a keep: keep the rule without the other forms of its words",
+          "default": "false",
+          "type": "bool"
         },
         {
           "name": "peek",
@@ -5441,7 +5447,7 @@
         {
           "name": "context",
           "usage": "Hva modellen får vite om en blokk i tillegg til selve blokken (none, key, neighbours)",
-          "default": "key",
+          "default": "neighbours",
           "type": "string"
         },
         {
@@ -8651,6 +8657,12 @@
           "type": "string"
         },
         {
+          "name": "only-word",
+          "usage": "with a keep: keep the rule without the other forms of its words",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "project",
           "shorthand": "p",
           "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den ikke er angitt)",
@@ -8750,6 +8762,12 @@
           "name": "note",
           "usage": "hvorfor",
           "type": "string"
+        },
+        {
+          "name": "only-word",
+          "usage": "with a keep: keep the rule without the other forms of its words",
+          "default": "false",
+          "type": "bool"
         },
         {
           "name": "project",
@@ -9495,8 +9513,9 @@
         }
       ],
       "examples": [
-        "kapi terms expand --dry-run",
+        "kapi terms expand --locale en --dry-run",
         "kapi terms expand --locale nb --locale de",
+        "kapi terms expand --locale en --provider anthropic",
         "kapi terms expand .kapi/terms.json --overwrite"
       ],
       "offlineCapable": false,
@@ -9902,6 +9921,12 @@
       "long": "Kontroller et sett med termer og rapporter feil, eller tilfeller der en kontroll\nvil tolke termene annerledes enn forfatteren mente.\n\nFeil gjør at kommandoen feiler: et begrep uten id eller med en id som brukes\nto ganger, en term uten tekst eller språkkode, eller en status utenfor det\ntillatte settet av livssyklusstatuser.\n\nAdvarsler gjør ikke det. En målterm i et språk med bøyning, uten oppgitte\nbøyningsformer, gjenkjennes bare der en gjengivelse inneholder den nøyaktige\nstavemåten. Flertallsformen «varsler» regnes derfor ikke som bruk av «varsel»\nfør den er oppført under termen (se `kapi terms expand`). En form som staves\nlikt som en annen term i samme språk, gjør at ett ord regnes som bruk av to\noppføringer.\n\nKommandoen leser pakken som er angitt på kommandolinjen, prosjektets\ninnsjekkede termkilde eller lageret som velges med termflaggene.\n\nAvslutningskoder: 0 når det ikke er noen feil, ellers 1. Med --json er resultatet\n{\"valid\", \"source\", \"concepts\", \"problems\": [{\"concept_id\", \"locale\", \"term\",\n\"message\", \"warning\"}]}.",
       "flags": [
         {
+          "name": "all",
+          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "color",
           "usage": "fargelegg utdata: auto, always, never",
           "default": "auto",
@@ -9960,6 +9985,7 @@
       ],
       "examples": [
         "kapi terms validate",
+        "kapi terms validate --all",
         "kapi terms validate .kapi/terms.json --json"
       ],
       "offlineCapable": true,

@@ -1,0 +1,128 @@
+id: kapi-cli-first-project
+title: Ỵọụṛ f̣ịṛṣṭ p̣ṛọj̣ẹçṭ
+subtitle: ""
+kind: use-case
+publishAs: kapi-first-project
+# The terminal half of "Your first project"
+# (web/docs/kapi/get-started/first-project.mdx). Every command is offline, and
+# nothing calls a model.
+#
+# `kapi rules` runs with `keys:`, so it asks as it does for a person, and the
+# two answers are typed at its prompts. The `kapi check` with `expectExit: 3`
+# is the kept rule failing; a take in which it passed fails the capture.
+terminal: shell
+brand: kapi
+cwd: ~/acme-docs
+needsAi: false
+oneshot: true
+# The sandbox is the folder: kapi init writes kapi.yaml, and every command
+# after it finds the project.
+project: true
+columns: 84
+captureTimeoutSec: 240
+aspects:
+  - Suggested rules
+  - Checks and fixes
+
+# A repository, so the files kapi writes are committed in the film.
+setup:
+  - git init -q
+  - git config user.email docs@acme.example
+  - git config user.name Acme
+  - git config core.pager cat
+  - git add -A
+  - git commit -qm "Acme help center"
+
+script:
+  - command: kapi init
+  - command: kapi explain
+    clear: true
+  - command: kapi rules
+    keys: [k, k]
+    clear: true
+  - command: kapi check docs/guide.md
+    clear: true
+    expectExit: 3
+  - command: kapi fix
+    clear: true
+  - command: git diff -U0 docs/guide.md
+  - command: git add -A && git commit -qm "Add kapi"
+    clear: true
+  - command: grep email .kapi/rules.md
+
+artifacts:
+  - id: page
+    caption: docs/guide.md before the change
+    source: report
+    report: markdown
+    path: docs/guide.md
+    from: fixture
+    width: 800
+    height: 336
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ọṇ ṃọṣṭ ọf̣ ṭḥẹṣẹ ḥẹḷp̣ p̣ạg̣ẹṣ, ẹṃạịḷ ịṣ ẉṛịṭṭẹṇ ẉịṭḥọụṭ ạ ḥỵp̣ḥẹṇ.
+  - id: page
+    kind: artifact
+    artifact: page
+    highlight: { box: { x: 0.526, y: 0.315, w: 0.063, h: 0.063 } }
+    text: >-
+      Ọṇ ọṇẹ p̣ạg̣ẹ, ịṭ ḥạṣ ạ ḥỵp̣ḥẹṇ. Ḷẹṭ'ṣ f̣ịx̣ ṭḥạṭ p̣ạg̣ẹ.
+  - id: init
+    kind: terminal
+    through: 1
+    enter: init
+    highlight: { text: ["README.md  ", "docs/**/*.md"] }
+    text: >-
+      Ọp̣ẹṇ ạ ṭẹṛṃịṇạḷ ịṇ ṭḥẹ f̣ọḷḍẹṛ, ạṇḍ ṭỵp̣ẹ kapi ịṇịṭ. Ịṭ ḷịṣṭṣ ṭḥẹ f̣ịḷẹṣ ịṭ f̣ọụṇḍ, ạṇḍ çḥạṇg̣ẹṣ ṇọṇẹ ọf̣ ṭḥẹṃ.
+  - id: explain
+    kind: terminal
+    through: 2
+    enter: explain
+    highlight: { text: ["kapi suggests 2"] }
+    text: >-
+      Ṭỵp̣ẹ kapi ẹx̣p̣ḷạịṇ. Ỵọụ g̣ẹṭ ṭẉọ ṣụg̣g̣ẹṣṭịọṇṣ.
+  - id: explain-email
+    kind: terminal
+    through: 2
+    highlight: { text: ["  Name  "] }
+    text: >-
+      Ọṇẹ ịṣ ṭọ ḷẹạṿẹ ọụṭ ṭḥẹ ḥỵp̣ḥẹṇ ịṇ ẹṃạịḷ.
+  - id: explain-you
+    kind: terminal
+    through: 2
+    highlight: { text: ["  Note  "] }
+    text: >-
+      Ṭḥẹ ọṭḥẹṛ ịṣ ṭọ ẉṛịṭẹ "ỵọụ" ẉḥẹṇ ỵọụ ṃẹạṇ ṭḥẹ ṛẹạḍẹṛ.
+  - id: rules
+    kind: terminal
+    through: 3
+    enter: [rules, k, suggestion]
+    highlight: { text: ["k keep", "Kept 2"] }
+    hold: 5
+    text: >-
+      Ṭỵp̣ẹ kapi ṛụḷẹṣ, ạṇḍ p̣ṛẹṣṣ ḳ ṭọ ḳẹẹp̣ ạ ṣụg̣g̣ẹṣṭịọṇ.
+  - id: check
+    kind: terminal
+    through: 4
+    enter: file
+    highlight: { text: ["FAILS"] }
+    text: >-
+      Ṇọẉ ṭỵp̣ẹ kapi çḥẹçḳ, ạṇḍ ṭḥẹ ṇạṃẹ ọf̣ ṭḥẹ f̣ịḷẹ. Ṭḥẹ ḥỵp̣ḥẹṇ ịṣ ịṇ ṭḥẹṛẹ ṭẉịçẹ.
+  - id: fix
+    kind: terminal
+    through: 6
+    enter: [fix, gone]
+    highlight: { text: ["2 fixed in 1 file"] }
+    text: >-
+      Ṭỵp̣ẹ kapi f̣ịx̣. Ḅọṭḥ ạṛẹ g̣ọṇẹ, ạṇḍ ṇọṭḥịṇg̣ ẹḷṣẹ ọṇ ṭḥẹ p̣ạg̣ẹ ḥạṣ çḥạṇg̣ẹḍ.
+  - id: commit
+    kind: terminal
+    through: 8
+    enter: [Git, rules]
+    highlight: { text: ["- email, not"] }
+    text: >-
+      Çọṃṃịṭ ṭḥẹ f̣ịḷẹṣ ṭọ Ģịṭ. Ṭḥẹṇ Çḷạụḍẹ Çọḍẹ ṛẹạḍṣ ṭḥẹ ṣạṃẹ ṛụḷẹṣ ọṇ ỵọụṛ çọḷḷẹạg̣ụẹṣ' çọṃp̣ụṭẹṛṣ ṭọọ.

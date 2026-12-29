@@ -224,6 +224,20 @@ Servers add their published refs to the framework's shared comparison. With
 the comparison in one place, results stay consistent when a component is
 added.
 
+### Words that a region takes from its language {#words-of-the-language}
+
+A term of `fr` applies in `fr-CA` while the concept has no term for `fr-CA`
+([Regions of a language](terms.md#regions)). A context therefore has two
+fingerprints at such a point. One covers every rule, and a new draft is stamped
+with it. The other leaves out the rules with a word of a language beneath the
+source or the target. The gate accepts either one, and so do impact analysis and
+the reuse of a stored draft.
+
+A translation that was made or approved before such a word applied is then
+current. The terms gate reports the missing word, and a person decides what to
+do. A new term recorded for `fr-CA` itself changes both fingerprints, so the
+translations of the texts it applies to are stale.
+
 ### Impact analysis {#impact-freshness-before-a-change}
 
 The comparison above runs after a change and reports that governance changed.

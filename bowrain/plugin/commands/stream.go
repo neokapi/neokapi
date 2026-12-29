@@ -36,7 +36,7 @@ var streamDiffCmd = &cobra.Command{
 	Short: "Compare a stream with its parent",
 	Long: `Compare a stream with the stream it was created from, as both are now:
 
-  +  a text or a translation that only the stream has
+  +  a block or a translation that only the stream has
   ~  one that reads differently, with the parent's text below it
   -  one that only the parent has
 
@@ -80,7 +80,7 @@ var streamStatusCmd = &cobra.Command{
 	Use:   "status [stream]",
 	Short: "Show the status of a stream",
 	Long: `Show the status of the current (or named) stream: its state, how many
-texts and translations differ from its parent, how many remote changes are
+blocks and translations differ from its parent, how many remote changes are
 available to pull, and how many local blocks are pending push.
 
 With no argument, the active stream (resolved from --stream, KAPI_STREAM,

@@ -348,10 +348,10 @@ func (r DocumentRecords) refile(ctx context.Context, st *state.WorkStore, path, 
 		return err
 	}
 	for _, u := range leftOut {
-		warnDropped(ctx, path, u, "another text with the same words and translation has a different one under the same name")
+		warnDropped(ctx, path, u, "another block with the same words and translation has a different one under the same name")
 	}
 	for _, unit := range r.names.Unsettled() {
-		warnDropped(ctx, path, r.units[unit], "the document has more or fewer texts with the same words and translation than before, and no record shows which of them was decided")
+		warnDropped(ctx, path, r.units[unit], "the document has more or fewer blocks with the same words and translation than before, and no record shows which of them was decided")
 	}
 	return nil
 }

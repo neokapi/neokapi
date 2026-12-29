@@ -197,6 +197,7 @@ func TestTermsPostgresSemanticEquivalence(t *testing.T) {
 	assertStmtSetEqual(t, "v6 forms", `ALTER TABLE tb_terms ADD COLUMN IF NOT EXISTS forms JSONB NOT NULL DEFAULT '[]';`, RenderTermsPostgresV6())
 	assertStmtSetEqual(t, "v7 do not translate", `ALTER TABLE tb_concepts ADD COLUMN IF NOT EXISTS do_not_translate BOOLEAN NOT NULL DEFAULT FALSE;`, RenderTermsPostgresV7())
 	assertStmtSetEqual(t, "v8 advisory", `ALTER TABLE tb_concepts ADD COLUMN IF NOT EXISTS advisory BOOLEAN NOT NULL DEFAULT FALSE;`, RenderTermsPostgresV8())
+	assertStmtSetEqual(t, "v19 exact", `ALTER TABLE tb_terms ADD COLUMN IF NOT EXISTS exact BOOLEAN NOT NULL DEFAULT FALSE;`, RenderTermsPostgresV19())
 }
 
 // TestTermsPostgresBaselineCarriesAdvisory pins that a database created from

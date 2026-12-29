@@ -10,12 +10,14 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/tool"
 )
 
 // What a flow writes, as the kapi host commits and records it.
@@ -162,7 +164,7 @@ func (fc *flowChanges) Destination(d flow.Document) string {
 // that writes elsewhere (an export) and a run that writes another format are
 // the same.
 func (fc *flowChanges) Open(ctx context.Context, d flow.Document) (flow.DocumentRun, error) {
-	doc := &flowDoc{fc: fc, d: d, dest: d.OutputPath, inPlace: d.InPlace()}
+	doc := &flowDoc{fc: fc, d: d, dest: d.OutputPath, inPlace: d.InPlace(), owed: fc.app.flowReviewFeedback.Owed}
 	if dest, ok := fc.app.draftDestination(d.TargetLocale, d.OutputPath); ok {
 		// The destination as the run first read it, whichever pass this is:
 		// the drafts are the run's, and the destination keeps what it held.
@@ -348,6 +350,9 @@ type flowDoc struct {
 	// reader gave with each block, by block id, for a run over the file it
 	// reads.
 	given map[string]map[model.EditionKey][]model.Run
+	// owed are the translations that need a new one, by tool.FeedbackUnitKey.
+	// The run took each of them from its block (App.owedHook).
+	owed map[string]model.Edition
 	// producers are the stamps the run's tools left on each derived edition
 	// it wrote, by block key and edition text, for the record.
 	producers map[[2]string]model.Origin
@@ -605,6 +610,7 @@ func passedThrough(given map[model.EditionKey][]model.Run, b *model.Block, k mod
 // Leave keeps each tracked edition of the block the run changed from what the
 // service read before the run.
 func (doc *flowDoc) Leave(b *model.Block) {
+	doc.putBack(b)
 	if !doc.track {
 		return
 	}
@@ -660,6 +666,26 @@ func (doc *flowDoc) Leave(b *model.Block) {
 		doc.order = append(doc.order, key)
 	}
 	doc.left[key] = lb
+}
+
+// putBack gives b the translation the run took from it, where no step made
+// another. The file then keeps it, and the run records nothing about it: it
+// still needs a new one.
+func (doc *flowDoc) putBack(b *model.Block) {
+	if len(doc.owed) == 0 || b == nil {
+		return
+	}
+	k := model.EditionKey{Locale: doc.d.TargetLocale}.Canonical()
+	was, ok := doc.owed[tool.FeedbackUnitKey(blockstore.SourceNamespace(doc.fc.root, doc.d.InputPath), blockKey(b))]
+	if !ok {
+		return
+	}
+	if ed, has := b.Edition(k); has && model.RunsHaveContent(ed.Runs) {
+		return
+	}
+	was.Runs = model.CloneRuns(was.Runs)
+	b.SetEdition(k, was)
+	b.MarkNative(k)
 }
 
 // keepHeld gives a block the run made no translation of the one its file holds,

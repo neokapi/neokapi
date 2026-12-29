@@ -82,6 +82,28 @@ func TestTermsImport_BilingualUnchanged(t *testing.T) {
 	require.Len(t, matches, 1)
 	// Bilingual concept keeps both the source and the target term.
 	assert.Len(t, matches[0].Concept.Terms, 2)
+	assert.NotContains(t, out.String(), "other forms", "a check finds dashboards")
+}
+
+// An import ends with the number of English words to avoid that have forms nobody
+// listed. One that changes nothing does not.
+func TestTermsImport_CountsUnlistedForms(t *testing.T) {
+	dir := t.TempDir()
+	csvPath := filepath.Join(dir, "words.csv")
+	require.NoError(t, os.WriteFile(csvPath, []byte("term,definition,status\nguest,A person who stays,preferred\nclient,,forbidden\n"), 0o644))
+	cmd := newTermsImportCmd(&App{})
+	AddResourceFlags(cmd)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{csvPath, "--monolingual", "--header", "-s", "en", "--file", filepath.Join(dir, "terms.db")})
+	line := "1 English term has other forms that a check does not find. See them with kapi terms expand --locale en --dry-run.\n"
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, out.String(), line)
+	out.Reset()
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, out.String(), "0 added, 0 changed")
+	assert.NotContains(t, out.String(), line)
 }
 
 // TestTermsImport_AdvisoryIntoTheProjectIsLogged imports with --advisory into a

@@ -75,9 +75,9 @@ type Place struct {
 
 func (p Place) String() string {
 	if p.Doc == "" {
-		return fmt.Sprintf("text %d", p.Number)
+		return fmt.Sprintf("block %d", p.Number)
 	}
-	return fmt.Sprintf("%s, text %d", termtext.Path(p.Doc), p.Number)
+	return fmt.Sprintf("%s, block %d", termtext.Path(p.Doc), p.Number)
 }
 
 // AnnotationType identifies this annotation.

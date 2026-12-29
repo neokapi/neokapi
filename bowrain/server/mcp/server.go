@@ -22,12 +22,12 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/service"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/flow"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/registry"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/memory"
-	"github.com/neokapi/neokapi/terms"
 )
 
 // MemoryResolver provides workspace-scoped content memory access.
@@ -37,7 +37,7 @@ type MemoryResolver interface {
 
 // TermsResolver provides workspace-scoped terminology access.
 type TermsResolver interface {
-	GetTB(workspaceID string) (terms.Store, error)
+	GetTB(workspaceID string) (sqlterms.Store, error)
 }
 
 // ConnectorResolver provides workspace-scoped connector access.

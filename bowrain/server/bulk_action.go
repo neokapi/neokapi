@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"slices"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
@@ -53,6 +54,7 @@ func beginBulkAction(ctx context.Context, cs store.ContentStore, projectID, stre
 		ProjectID: projectID,
 		Stream:    stream,
 		ItemName:  itemName,
+		Order:     store.BlockOrderDocument,
 	})
 	if err != nil {
 		return nil, err
@@ -78,6 +80,15 @@ func beginBulkAction(ctx context.Context, cs store.ContentStore, projectID, stre
 
 // parts are what the tool runs over.
 func (a *bulkAction) parts() []*model.Part { return storedBlocksToParts(a.open) }
+
+// translated returns the parts that have a translation, for a tool that stopped
+// before it was finished. The tool changes the blocks in place.
+func (a *bulkAction) translated(parts []*model.Part) []*model.Part {
+	return slices.DeleteFunc(slices.Clone(parts), func(p *model.Part) bool {
+		b, ok := p.Resource.(*model.Block)
+		return !ok || !hasWording(b, a.locale)
+	})
+}
 
 // commit writes what the tool made of the open blocks and returns what the
 // action did.

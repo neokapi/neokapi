@@ -13,7 +13,7 @@ import (
 
 // EachOriginal reads the originals and what is open about them in one query,
 // as the PostgreSQL store does.
-func (s *SQLiteStore) EachOriginal(ctx context.Context, query platstore.OriginalsQuery, fn func(sb *venue.StoredBlock, open bool) error) error {
+func (s *SQLiteStore) EachOriginal(ctx context.Context, query platstore.OriginalsQuery, fn func(sb *venue.StoredBlock, at platstore.OriginalState) error) error {
 	keys, all := query.LanguageKeys()
 	languages, err := json.Marshal(append([]string{}, keys...))
 	if err != nil {
@@ -34,7 +34,7 @@ func (s *SQLiteStore) EachOriginal(ctx context.Context, query platstore.Original
 			b.content_hash, b.context_hash, b.source_revision, b.source_json, b.properties, b.overlays, b.stored_at, b.updated_at,
 			COALESCE(w.languages, 0) < ?4 OR o.id IS NOT NULL
 				OR COALESCE(w.first_rev <> b.source_revision OR w.last_rev <> b.source_revision, 0),
-			COALESCE(n.annotations, '')
+			b.position, COALESCE(n.annotations, '')
 		 FROM blocks b
 		 LEFT JOIN (
 			SELECT t.block_id, sum(t.locale IN (SELECT value FROM json_each(?3)) AND trim(t.text, ?5) <> '') AS languages,

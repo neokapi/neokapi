@@ -135,7 +135,7 @@ export function UnitFixes({
       ref={root}
       tabIndex={-1}
       className={styles.fixes}
-      aria-label={t("Fixes for this text")}
+      aria-label={t("Fixes for this block")}
       // A press here is about the fix, and chooses no other place.
       onClick={(e) => e.stopPropagation()}
     >
@@ -180,7 +180,7 @@ export function UnitFixes({
           {proposed ? (
             <span className={styles.became}>
               <Clock aria-hidden />
-              {t("A new wording of this text waits for approval")}
+              {t("A new wording of this block waits for approval")}
             </span>
           ) : (
             <Button
@@ -247,7 +247,7 @@ export function FixSaid({ outcome }: { outcome: FixOutcome }): React.ReactElemen
           <Clock aria-hidden />
           {outcome.left
             ? t(
-                "{count, plural, one {Suggested, except for # text. It waits for approval.} other {Suggested, except for # texts. It waits for approval.}}",
+                "{count, plural, one {Suggested, except for # block. It waits for approval.} other {Suggested, except for # blocks. It waits for approval.}}",
                 { count: outcome.left },
               )
             : t("Suggested. It waits for approval.")}

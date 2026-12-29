@@ -180,7 +180,7 @@ Variants the rule handles cleanly:
 
 - A template literal with alphabetic text (`` `Loading ${n}...` ``) → flagged, in either branch.
 - Format-only templates with no alphabetic quasi (`` `${pct}%` ``, `` `v${version}` ``) → **not** flagged (code-level formatting, not UI copy).
-- A plain string literal (`"Save"`) → **not** flagged. It is translated as a text of its own; see [Rules at a glance](./writing-components#rules-at-a-glance).
+- A plain string literal (`"Save"`) → **not** flagged. It is translated as a block of its own; see [Rules at a glance](./writing-components#rules-at-a-glance).
 - A `t()` call, an element or a computed value → **not** flagged.
 
 ### `no-string-literal-jsx-expr` {#no-string-literal-jsx-expr}

@@ -59,6 +59,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | [The PDF reader (kapi-pdfium and the browser bridge)](engine/pdf-reader.md) | [Document structure tiers](../architecture/engine/document-structure-tiers.md) |
 | [Running a check function](engine/check-functions.md) | [Check functions](../architecture/engine/check-functions.md) |
 | [Running the grammar rule](engine/grammar-rule.md) | [The grammar rule](../architecture/engine/grammar-rule.md) |
+| [Comparing the values of a block](engine/changed-values.md) | [The change contract](../architecture/engine/the-change-contract.md) |
 
 ## Context {#context}
 

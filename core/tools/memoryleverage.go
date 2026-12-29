@@ -57,8 +57,9 @@ type MemoryLeverageConfig struct {
 
 	// Profile and TermRules carry the context governing the collection, injected
 	// by the flow's bindings. Recycling consults neither for matching. TermRules
-	// decide whether a match may fill: one that breaks a rule is recorded and left
-	// for the drafter (fillBreaksTermRules). A filled target is stamped with both,
+	// decide whether a match may fill: one that breaks a rule of the two languages
+	// themselves is recorded and left for the drafter (fillBreaksTermRules). A
+	// filled target is stamped with both,
 	// so a recycled target is as attributable as a freshly translated one. See
 	// recycleOrigin for the stamp.
 	Profile   *coreprofile.VoiceProfile `json:"-" schema:"-"`
@@ -95,6 +96,8 @@ type MemoryLeverageConfig struct {
 	profileID      string
 	profileVersion string
 	contextFP      string
+	// fillRules are the rules a fill must keep (coreprofile.OwnTermRules).
+	fillRules []coreprofile.TermRule
 	// placed holds the configs built for placed blocks (at), one per
 	// distinct governance.
 	placed *placedConfigs
@@ -131,6 +134,7 @@ func (c *MemoryLeverageConfig) at(b constraint.BlockRef) *MemoryLeverageConfig {
 	p.Profile, p.TermRules, p.Constraints, p.Point = g.Profile, g.TermRules, g.Constraints, g.Point
 	p.Placements, p.placed = nil, nil
 	p.profileID, p.profileVersion, p.contextFP = g.Context(string(p.TargetLocale))
+	p.fillRules = coreprofile.OwnTermRules(p.TermRules)
 	c.placed.by[key] = p
 	return p
 }
@@ -184,6 +188,7 @@ func (c *MemoryLeverageConfig) Reset() {
 	c.profileID = ""
 	c.profileVersion = ""
 	c.contextFP = ""
+	c.fillRules = nil
 	c.placed = nil
 }
 
@@ -204,7 +209,6 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 	cfg.Reset()
 	// The voice profile is injected by the flow bindings as a live pointer, not a
 	// serializable value, so it is lifted out before ApplyConfig's JSON round-trip.
-	// The term rules bind directly.
 	// Lifted before ApplyConfig's JSON round trip, like the voice profile below:
 	// both are live values rather than data, so neither survives it.
 	if m, ok := config[corememory.ConfigKey].(corememory.Provider); ok {
@@ -237,6 +241,9 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 		return nil, fmt.Errorf("recycle config: %w", err)
 	}
 	cfg.Profile = profile
+	if rules := coreprofile.TypedTermRules(config); rules != nil {
+		cfg.TermRules = rules
+	}
 	cfg.Placements = placements
 	if targetLang != "" {
 		cfg.TargetLocale = model.LocaleID(targetLang)
@@ -255,6 +262,7 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 // matches without filling.
 func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 	cfg.profileID, cfg.profileVersion, cfg.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
+	cfg.fillRules = coreprofile.OwnTermRules(cfg.TermRules)
 	cfg.placed = &placedConfigs{by: map[string]*MemoryLeverageConfig{}}
 	cfg.indexes = &TermRuleIndexes{}
 
@@ -411,15 +419,19 @@ func fillWouldDropCodes(v tool.VariantView, candidate []model.Run) bool {
 // fillBreaksTermRules reports whether committing candidate as v's target would
 // break a term rule governing the block: the source uses a ruled term and the
 // candidate holds none of the renderings the rule accepts, or the candidate
-// changes a do-not-translate term. Term-check decides, over the texts the ship
-// gate reads, so recycle never fills a target the gate would fail. A rule that
-// only warns never refuses a fill, and a block with no rules has none to break.
+// changes a do-not-translate term. It applies term-check to the texts the ship
+// gate reads, and a rule that only warns never prevents a fill.
+//
+// A rule with a word from a language beneath prevents no fill either
+// (coreprofile.OwnTermRules). The content memory has what was approved for the
+// region itself, and an approved translation is not drafted again because its
+// language has a word it lacks. The gate reports it.
 func fillBreaksTermRules(conf *MemoryLeverageConfig, v tool.VariantView, candidate []model.Run) bool {
-	if len(conf.TermRules) == 0 {
+	if len(conf.fillRules) == 0 {
 		return false
 	}
 	errs, _ := TermCheckRunViolations(&TermCheckConfig{
-		TermRules:    conf.TermRules,
+		TermRules:    conf.fillRules,
 		SourceLocale: conf.SourceLocale,
 		TargetLocale: conf.TargetLocale,
 		Indexes:      conf.indexes,

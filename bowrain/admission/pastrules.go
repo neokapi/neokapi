@@ -257,7 +257,7 @@ func wordsChanged(was, is termtypes.Concept) []pastWord {
 // project's, or of the one kapi 1.4 kept every rule in.
 func (l *pastLog) wordsOf(rec contextop.Record) []pastWord {
 	rule, _ := rec.Rule()
-	words := rule.AllForms()
+	words := rule.Wordings()
 	if len(words) == 0 {
 		words = []string{rule.Replacement}
 	}

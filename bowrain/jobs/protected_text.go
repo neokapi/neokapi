@@ -2,7 +2,6 @@ package jobs
 
 import (
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/venue"
 )
 
 // ChangedProtectedText reports whether the block's target in the locale is a
@@ -21,15 +20,4 @@ func ChangedProtectedText(b *model.Block, locale model.LocaleID) bool {
 		return false
 	}
 	return len(model.MissingProtectedText(b.SourceRuns(), e.Runs)) > 0
-}
-
-// onlyRedrafts returns the blocks of stored whose ids redrafts names.
-func onlyRedrafts(stored []*venue.StoredBlock, redrafts map[string]bool) []*venue.StoredBlock {
-	var out []*venue.StoredBlock
-	for _, sb := range stored {
-		if sb != nil && sb.Block != nil && redrafts[sb.Block.ID] {
-			out = append(out, sb)
-		}
-	}
-	return out
 }

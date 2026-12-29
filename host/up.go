@@ -89,7 +89,7 @@ func formatPlanLine(plan UpPlanOutput) string {
 		work = append(work, fmt.Sprintf("%s%d stale block(s): their source reads differently now than when the translation was made", doing, of.stale))
 	}
 	if t.OutdatedFiles > 0 {
-		work = append(work, fmt.Sprintf("writing %d translated file(s) again: their source lost a text or has its texts in another order", t.OutdatedFiles))
+		work = append(work, fmt.Sprintf("writing %d translated file(s) again: their source lost a block or has its blocks in another order", t.OutdatedFiles))
 	}
 	if of.unanswered > 0 {
 		doing := "drafting "

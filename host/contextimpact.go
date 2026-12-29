@@ -52,9 +52,9 @@ func (r impactResolver) ResolveChange(ctx context.Context, change contextnav.Cha
 	return contextnav.RecipeImpact{
 		Before: r.before,
 		At:     a.GovernanceInstant(),
-		Resolve: func(ctx context.Context, proj *project.KapiProject, point project.GovernancePoint, rc *project.ResolvedGovernance, locale string, extra []coreprofile.TermRule) (string, bool, error) {
+		Resolve: func(ctx context.Context, proj *project.KapiProject, point project.GovernancePoint, rc *project.ResolvedGovernance, locale string, extra []coreprofile.TermRule) (coreprofile.Stamp, bool, error) {
 			g, res, err := a.governingContextAt(ctx, r.cmd, proj, r.root, store, source, point, rc, locale, extra)
-			return g.fingerprint, res.extraShadowed, err
+			return coreprofile.Stamp{ContextFP: g.fingerprint, OwnFP: g.own}, res.extraShadowed, err
 		},
 		VoiceNotHeld: func(err error) bool { return errors.Is(err, ErrVoiceProfileNotFound) },
 	}.ResolveChange(ctx, change, documents)
@@ -96,9 +96,9 @@ func (a *App) governingContextAt(ctx context.Context, cmd Command, proj *project
 	// The constraint in force at the point, resolved for the locale, as the
 	// flow's bindings hand it to every producer, folded with the voice and the
 	// rules as every venue folds them (governing.Fingerprint).
-	id, version, fingerprint, shadowed := governing.Fingerprint(p, rules, extra, rc, locale)
+	stamp, shadowed := governing.Fingerprint(p, rules, extra, rc, locale)
 	res.extraShadowed = shadowed
-	return governingContext{fingerprint: fingerprint, profileID: id, profileVersion: version}, res, nil
+	return governingContext{fingerprint: stamp.ContextFP, own: stamp.OwnFP, profileID: stamp.ProfileID, profileVersion: stamp.ProfileVersion}, res, nil
 }
 
 // ledgerTallies tallies the local ledger by governing basis for impact

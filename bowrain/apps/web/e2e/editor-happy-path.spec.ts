@@ -214,7 +214,7 @@ test.describe("Editor happy path", () => {
     // approved text is written into it, and the drafts stay out.
     const before = (await servedBlocks()).find((b) => b.targets?.fr?.text === FRENCH_TEXT);
     await page.getByRole("button", { name: "Download translation" }).click();
-    await expect(page.getByText(/^1 of \d+ texts translated$/)).toBeVisible();
+    await expect(page.getByText(/^1 of \d+ blocks translated$/)).toBeVisible();
     const downloading = page.waitForEvent("download");
     await page.locator('[data-slot="original-file"]').setInputFiles(seedFile);
     const download = await downloading;

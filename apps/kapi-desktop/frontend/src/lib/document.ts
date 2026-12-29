@@ -194,7 +194,7 @@ function fixOutcome(result: NonNullable<Awaited<ReturnType<ChangePort["apply"]>>
   if (outcome.status === "stale") {
     return {
       status: "refused",
-      reason: t("This text has changed since it was checked. You now see it as it is."),
+      reason: t("This block has changed since it was checked. You now see it as it is."),
     };
   }
   if (outcome.status === "gate_failed") {

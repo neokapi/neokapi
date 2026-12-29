@@ -350,7 +350,7 @@ export function PassageAt({
         // What a reader of a host throws can quote the request.
         <div className={className} data-sensitive="">
           <ErrorNotice
-            title={t("The text could not be read")}
+            title={t("The block could not be read")}
             error={state.error}
             actions={
               <Button
@@ -380,7 +380,7 @@ export function PassageAt({
           {state.lost && (
             <div role="status" data-passage-gone="block" className="mb-4">
               <GoneNotice icon={SearchX} at={at}>
-                {t("The text this link leads to is no longer in the document.")}
+                {t("The block this link leads to is no longer in the document.")}
               </GoneNotice>
             </div>
           )}

@@ -283,7 +283,7 @@ func (g *grammarCheck) parse(texts []string) ([][]check.GrammarWord, error) {
 	g.mu.Unlock()
 	parses, err := t.parse(texts, g.parser.model)
 	if err == nil && len(parses) != len(texts) {
-		err = fmt.Errorf("the plugin returned %d parses for %d texts", len(parses), len(texts))
+		err = fmt.Errorf("the plugin returned %d parses for %d blocks", len(parses), len(texts))
 	}
 	return parses, err
 }

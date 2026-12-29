@@ -497,6 +497,10 @@ together must therefore meet the rules for the new source. An edition that the
 change set removed, alone or with its deleted block, has no content after the
 change and introduces no findings.
 
+For an edit by an agent or a tool, the check also reports the numbers, dates and
+other values that the edit changed. These findings never reject a change set
+([The change contract](../engine/the-change-contract.md#hooks)).
+
 The check returns the governance fingerprint it resolved, and the record stores
 it. For each document and language that the change set touches, the staleness
 gate recomputes a fingerprint of the governance there

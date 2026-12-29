@@ -110,10 +110,10 @@ func TestRecheckStream_RedraftsTheFailingModelDrafts(t *testing.T) {
 	assert.Equal(t, convergence.StallChecksFailing, done.StallReason)
 	assert.Equal(t, []string{"b.json/fr"}, h.workLeft(p))
 	assert.Len(t, h.runsOf(p), 2, "the push and the recheck")
-	sent := theOutageFake.snapshot()[callsBefore:]
+	sent := theOutageFake.asked()[callsBefore:]
 	require.Len(t, sent, 1, "one call drafts the failing translation")
 	assert.Contains(t, sent[0], "sentence number 1", "the model's failing draft is drafted again")
-	assert.NotContains(t, sent[0], "sentence number 2", "a person's translation is never sent")
+	assert.NotContains(t, sent[0], "sentence number 2", "a person's translation is never sent to be drafted again")
 	blocks, err := h.cs.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: p, Stream: "main", ItemName: "b.json"})
 	require.NoError(t, err)
 	for _, sb := range blocks {
@@ -189,7 +189,7 @@ func TestRecheckStream_DraftsFailuresFoundAfterThePass(t *testing.T) {
 	assert.Equal(t, bstore.ConvergenceRunConverged, done.State, "the run drafts what its own checks found")
 	assert.Len(t, h.runsOf(p), 2, "the push and the recheck: no later run was needed")
 	var bravo int
-	for _, c := range theOutageFake.snapshot()[callsBefore:] {
+	for _, c := range theOutageFake.asked()[callsBefore:] {
 		if strings.Contains(c, "sentence number 1") || strings.Contains(c, "sentence number 2") {
 			bravo++
 		}

@@ -2,7 +2,7 @@ id: kapi-desktop-projects
 title: Translate a folder of help pages
 subtitle: ""
 kind: use-case
-publishAs: kapi-desktop-projects
+publishAs: kapi-translate-folder
 terminal: desktop
 brand: desktop
 needsAi: false

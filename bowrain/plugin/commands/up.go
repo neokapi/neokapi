@@ -873,9 +873,9 @@ func printEstimate(w io.Writer, est *apiclient.ConvergenceEstimate) {
 
 	printEstimatedWork(w, est)
 	if n := est.Totals.NeedsPerson; n == 1 {
-		fmt.Fprintln(w, "  Left for a person: 1 text that AI could not draft. Translate it yourself, or change the original.")
+		fmt.Fprintln(w, "  Left for a person: 1 block that AI could not draft. Translate it yourself, or change the original.")
 	} else if n > 1 {
-		fmt.Fprintf(w, "  Left for a person: %s texts that AI could not draft. Translate them yourself, or change the originals.\n", grouped(n))
+		fmt.Fprintf(w, "  Left for a person: %s blocks that AI could not draft. Translate them yourself, or change the originals.\n", grouped(n))
 	}
 }
 

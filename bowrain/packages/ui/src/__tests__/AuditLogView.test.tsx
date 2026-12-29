@@ -150,7 +150,7 @@ describe("AuditLogView", () => {
     const place = screen.getByRole("link", { name: "help/returns.md" });
     expect(place).toHaveAttribute("href", "#p1:main:help/returns.md:intro:nb");
     expect(screen.getAllByText(/help\/returns\.md/)).toHaveLength(1);
-    expect(screen.getByText(/app\/en\.json · 3 texts/)).toBeInTheDocument();
+    expect(screen.getByText(/app\/en\.json · 3 blocks/)).toBeInTheDocument();
     // A code says nothing to a reader. The details hold it.
     expect(document.body).not.toHaveTextContent("4be1f0aa");
     expect(document.body).not.toHaveTextContent("77aa21cc");

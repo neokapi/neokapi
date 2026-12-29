@@ -393,7 +393,7 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 			a.ProjectBindings = b
 		}
 		a.flowRedaction = &group.Redaction
-		fb, ferr := a.reviewFeedbackFor(ctx, pctx.Project, pctx.ProjectDir, lang, group.Inputs)
+		fb, ferr := a.chainFeedback(ctx, spec, pctx.Project, pctx.ProjectDir, lang, group.Inputs)
 		if ferr != nil {
 			return ferr
 		}
@@ -472,7 +472,7 @@ func (a *App) RunFlowAllLocales(ctx context.Context, opts FlowRunOptions, sink R
 				ConfigureWriter: func(writer format.DataFormatWriter, fmtName registry.FormatID) error {
 					return pctx.ConfigureWriterFor(writer, string(fmtName), item)
 				},
-				SeedBlockState: readHook,
+				SeedBlockState: thenBlockHook(readHook, a.owedHook(pctx.ProjectDir)),
 
 				TargetElsewhere: a.targetElsewhere(inputPath, model.LocaleID(lang)),
 				Recorder:        recorder,
@@ -666,7 +666,7 @@ func (a *App) BuildProjectFlowTools(ctx context.Context, flowName string, spec *
 	pass := a.passApp(pctx, recipePresets(pctx.Project), src, tgt)
 	resolved := pctx.Project.RedactionForPath(redactionPath(pctx.ProjectDir, inputPath))
 	pass.flowRedaction = &resolved
-	fb, err := pass.reviewFeedbackFor(ctx, pctx.Project, pctx.ProjectDir, tgt, []string{inputPath})
+	fb, err := pass.chainFeedback(ctx, spec, pctx.Project, pctx.ProjectDir, tgt, []string{inputPath})
 	if err != nil {
 		return nil, nil, err
 	}

@@ -337,3 +337,40 @@ func TestWellKnownLocalesFormatted(t *testing.T) {
 	assert.True(t, codeSet["zh_Hans"], "POSIX format should use underscore")
 	assert.True(t, codeSet["en"], "language-only codes unchanged")
 }
+
+func TestWithScript(t *testing.T) {
+	for in, want := range map[string]string{
+		"zh-TW": "zh-Hant", "zh-HK": "zh-Hant", "zh-Hant-TW": "zh-Hant", "zh-Hant": "zh-Hant",
+		"zh-CN": "zh-Hans", "zh-SG": "zh-Hans", "zh": "zh-Hans",
+		"sr-Latn-RS": "sr-Latn", "sr-RS": "sr-Cyrl", "sr-ME": "sr-Latn",
+		"fr": "", "fr-CA": "", "en-US": "", "ja": "", "qps-Ploc": "", "": "", "not a tag": "",
+	} {
+		t.Run(in, func(t *testing.T) {
+			assert.Equal(t, model.LocaleID(want), WithScript(model.LocaleID(in)))
+		})
+	}
+}
+
+func TestSameScript(t *testing.T) {
+	tests := []struct {
+		a, b string
+		want bool
+	}{
+		{"fr-CA", "fr", true},
+		{"en", "fr", true},
+		{"zh-TW", "zh-Hant", true},
+		{"zh-HK", "zh-TW", true},
+		{"zh-TW", "zh", false},
+		{"zh-CN", "zh", true},
+		{"sr-Latn", "sr", false},
+		{"sr-ME", "sr-Latn", true},
+		{"qps-Ploc", "qps", true},
+		{"ja", "en", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.a+" and "+tt.b, func(t *testing.T) {
+			assert.Equal(t, tt.want, SameScript(model.LocaleID(tt.a), model.LocaleID(tt.b)))
+			assert.Equal(t, tt.want, SameScript(model.LocaleID(tt.b), model.LocaleID(tt.a)))
+		})
+	}
+}

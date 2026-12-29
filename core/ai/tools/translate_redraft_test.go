@@ -11,7 +11,7 @@ import (
 
 // A re-draft grant (tool.ReviewFeedbackGrant.Redraft) drafts the one unit it
 // names over the target that unit holds, with its prior version in the
-// prompt, and sends no other unit to the model.
+// prompt, and asks for no other unit. The units beside it are reference.
 func TestARedraftDraftsTheNamedUnitAlone(t *testing.T) {
 	t.Parallel()
 
@@ -38,8 +38,8 @@ func TestARedraftDraftsTheNamedUnitAlone(t *testing.T) {
 	seen := flatten(p.prompts[0])
 	assert.Contains(t, seen, "Get started today")
 	assert.Contains(t, seen, "Kom i gang", "the prior version reaches the prompt")
-	assert.NotContains(t, seen, "Maybe later")
-	assert.NotContains(t, seen, "Never")
+	assert.Equal(t, []string{"Get started today"}, askedFor(t, p.prompts[0]))
+	assert.Contains(t, seen, `- "Maybe later", translated as "Kanskje senere"`+"\n"+`- "Never"`)
 
 	assert.Equal(t, "oversatt", named.TargetText("nb"), "the named unit is drafted over what it held")
 	assert.Equal(t, "Kanskje senere", held.TargetText("nb"), "another unit keeps its target")

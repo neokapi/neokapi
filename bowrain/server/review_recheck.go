@@ -384,7 +384,7 @@ func (s *Server) recheckProjectTargets(ctx context.Context, proj *platstore.Proj
 	for _, m := range moved {
 		delete(changed, m.Block)
 	}
-	s.shipInputsChanged(ctx, proj.WorkspaceID, proj.ID, "main")
+	s.shipInputsChanged(ctx, proj.ID, "main")
 	for _, sb := range changed {
 		s.publishEditorBlockChange(editorBlockChange(proj.ID, sb.Block.ID, sb.ItemName, "main", "updated", actor, ""))
 	}

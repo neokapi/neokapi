@@ -11,7 +11,7 @@ import type {
   PassageStanding,
 } from "@neokapi/contract-types";
 import type { FeedText } from "@neokapi/bowrain-client";
-import type { QueueKind } from "@neokapi/project-screens";
+import type { FormOffer, QueueKind } from "@neokapi/project-screens";
 import type { Validity } from "./brand-graph";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
 import {
@@ -1350,6 +1350,8 @@ export interface TermInfo {
   gender?: string;
   note?: string;
   forms?: string[];
+  /** The list of forms is complete: no further form is offered. */
+  exact?: boolean;
   /** The term is a competitor's name. */
   competitor_term?: boolean;
   /** Where and when the term applies. */
@@ -1825,7 +1827,10 @@ export interface ConvergenceStream {
 export interface StoppedDrafting {
   project: { id: string; name: string };
   stream: string;
-  /** A stream's hold reason, or needs_person when the drafts of some documents kept failing. */
+  /**
+   * A stream's hold reason, needs_person when the drafts of some documents kept failing, or
+   * reading_needs_credits when `files` wait for AI credits before they are read for names and terms.
+   */
   reason: string;
   /** The first documents whose drafts kept failing in a language, or whose source text is not ready. */
   documents?: { name: string; locale?: string }[];
@@ -1835,7 +1840,10 @@ export interface StoppedDrafting {
   may_try_again?: boolean;
   /** The caller may correct or approve the source text. */
   may_approve?: boolean;
-  /** The files of a first import that wait for their translation into `languages` languages. */
+  /**
+   * The files of a first import that wait for their translation into `languages` languages, or the
+   * ones that wait to be read.
+   */
   files?: number;
   languages?: number;
   /** The caller may start the translation of a first import. */
@@ -2988,6 +2996,10 @@ export interface DecideRuleRequest {
    * carried it. The server refuses another one with 409.
    */
   revision?: string;
+  /** The other forms of the rule's words that the person was shown and accepted. */
+  word_forms?: FormOffer[];
+  /** The person took out a form that was shown, so none is offered again. */
+  exact?: boolean;
 }
 
 /** What an assignment holds now (POST /:ws/:id/rules/:ref/assign). */

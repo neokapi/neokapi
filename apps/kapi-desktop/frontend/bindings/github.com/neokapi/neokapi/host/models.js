@@ -2615,6 +2615,16 @@ export class ContextOperation {
              */
             this["caught"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * AlsoAsked are the other forms of its words that the question about a new
+             * suggestion asks a person about (WithAskedForms). They are no part of the
+             * suggestion.
+             * @member
+             * @type {profile$0.FormOffer[] | undefined}
+             */
+            this["also_asked"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -2640,6 +2650,7 @@ export class ContextOperation {
         const $$createField23_0 = $$createType82;
         const $$createField24_0 = $$createType84;
         const $$createField25_0 = $$createType86;
+        const $$createField29_0 = $$createType88;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("actor" in $$parsedSource) {
             $$parsedSource["actor"] = $$createField3_0($$parsedSource["actor"]);
@@ -2685,6 +2696,9 @@ export class ContextOperation {
         }
         if ("attest" in $$parsedSource) {
             $$parsedSource["attest"] = $$createField25_0($$parsedSource["attest"]);
+        }
+        if ("also_asked" in $$parsedSource) {
+            $$parsedSource["also_asked"] = $$createField29_0($$parsedSource["also_asked"]);
         }
         return new ContextOperation(/** @type {Partial<ContextOperation>} */($$parsedSource));
     }
@@ -3100,9 +3114,9 @@ export class ContextPull {
      * @returns {ContextPull}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType87;
+        const $$createField0_0 = $$createType89;
         const $$createField11_0 = $$createType0;
-        const $$createField14_0 = $$createType89;
+        const $$createField14_0 = $$createType91;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("remote" in $$parsedSource) {
             $$parsedSource["remote"] = $$createField0_0($$parsedSource["remote"]);
@@ -3267,8 +3281,8 @@ export class ContextPush {
      * @returns {ContextPush}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType87;
-        const $$createField12_0 = $$createType91;
+        const $$createField0_0 = $$createType89;
+        const $$createField12_0 = $$createType93;
         const $$createField13_0 = $$createType0;
         const $$createField14_0 = $$createType0;
         const $$createField15_0 = $$createType0;
@@ -3615,7 +3629,7 @@ export class ContextSearchResult {
         const $$createField3_0 = $$createType27;
         const $$createField4_0 = $$createType43;
         const $$createField5_0 = $$createType31;
-        const $$createField6_0 = $$createType93;
+        const $$createField6_0 = $$createType95;
         const $$createField7_0 = $$createType35;
         const $$createField8_0 = $$createType33;
         const $$createField9_0 = $$createType0;
@@ -3701,7 +3715,7 @@ export class ContextSettleResult {
      * @returns {ContextSettleResult}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType95;
+        const $$createField2_0 = $$createType97;
         const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("signals" in $$parsedSource) {
@@ -3970,11 +3984,11 @@ export class ContextSyncResult {
      * @returns {ContextSyncResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType97;
-        const $$createField1_0 = $$createType99;
-        const $$createField2_0 = $$createType101;
+        const $$createField0_0 = $$createType99;
+        const $$createField1_0 = $$createType101;
+        const $$createField2_0 = $$createType103;
         const $$createField3_0 = $$createType57;
-        const $$createField4_0 = $$createType103;
+        const $$createField4_0 = $$createType105;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pull" in $$parsedSource) {
             $$parsedSource["pull"] = $$createField0_0($$parsedSource["pull"]);
@@ -4159,7 +4173,7 @@ export class ContextTermHit {
      * @returns {ContextTermHit}
      */
     static createFrom($$source = {}) {
-        const $$createField13_0 = $$createType105;
+        const $$createField13_0 = $$createType107;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("top_uses" in $$parsedSource) {
             $$parsedSource["top_uses"] = $$createField13_0($$parsedSource["top_uses"]);
@@ -4579,9 +4593,9 @@ export class ConvergeLocaleResult {
      * @returns {ConvergeLocaleResult}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType106;
+        const $$createField3_0 = $$createType108;
         const $$createField11_0 = $$createType0;
-        const $$createField19_0 = $$createType108;
+        const $$createField19_0 = $$createType110;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
@@ -4936,18 +4950,18 @@ export class ConvergeOutput {
      * @returns {ConvergeOutput}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType110;
-        const $$createField8_0 = $$createType112;
-        const $$createField22_0 = $$createType114;
-        const $$createField23_0 = $$createType116;
-        const $$createField24_0 = $$createType118;
-        const $$createField25_0 = $$createType120;
-        const $$createField26_0 = $$createType122;
-        const $$createField27_0 = $$createType124;
-        const $$createField28_0 = $$createType126;
-        const $$createField29_0 = $$createType128;
-        const $$createField30_0 = $$createType130;
-        const $$createField31_0 = $$createType132;
+        const $$createField3_0 = $$createType112;
+        const $$createField8_0 = $$createType114;
+        const $$createField22_0 = $$createType116;
+        const $$createField23_0 = $$createType118;
+        const $$createField24_0 = $$createType120;
+        const $$createField25_0 = $$createType122;
+        const $$createField26_0 = $$createType124;
+        const $$createField27_0 = $$createType126;
+        const $$createField28_0 = $$createType128;
+        const $$createField29_0 = $$createType130;
+        const $$createField30_0 = $$createType132;
+        const $$createField31_0 = $$createType134;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("locales" in $$parsedSource) {
             $$parsedSource["locales"] = $$createField3_0($$parsedSource["locales"]);
@@ -5230,7 +5244,7 @@ export class DigestTheme {
      * @returns {DigestTheme}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType134;
+        const $$createField2_0 = $$createType136;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("groups" in $$parsedSource) {
             $$parsedSource["groups"] = $$createField2_0($$parsedSource["groups"]);
@@ -5332,7 +5346,7 @@ export class ExecTrustRequest {
      * @returns {ExecTrustRequest}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType136;
+        const $$createField1_0 = $$createType138;
         const $$createField2_0 = $$createType0;
         const $$createField3_0 = $$createType0;
         const $$createField4_0 = $$createType0;
@@ -5429,9 +5443,9 @@ export class FindingsReport {
      * @returns {FindingsReport}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType137;
-        const $$createField1_0 = $$createType138;
-        const $$createField2_0 = $$createType140;
+        const $$createField0_0 = $$createType139;
+        const $$createField1_0 = $$createType140;
+        const $$createField2_0 = $$createType142;
         const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target" in $$parsedSource) {
@@ -5788,7 +5802,7 @@ export class RulesFilesResult {
      * @returns {RulesFilesResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType142;
+        const $$createField0_0 = $$createType144;
         const $$createField2_0 = $$createType0;
         const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -6229,11 +6243,11 @@ export class UpPlanOutput {
      * @returns {UpPlanOutput}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType144;
-        const $$createField4_0 = $$createType143;
-        const $$createField7_0 = $$createType146;
-        const $$createField11_0 = $$createType116;
-        const $$createField12_0 = $$createType147;
+        const $$createField3_0 = $$createType146;
+        const $$createField4_0 = $$createType145;
+        const $$createField7_0 = $$createType148;
+        const $$createField11_0 = $$createType118;
+        const $$createField12_0 = $$createType149;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scopes" in $$parsedSource) {
             $$parsedSource["scopes"] = $$createField3_0($$parsedSource["scopes"]);
@@ -6620,64 +6634,66 @@ const $$createType83 = contextop$0.Standing.createFrom;
 const $$createType84 = $Create.Nullable($$createType83);
 const $$createType85 = contextop$0.Attestation.createFrom;
 const $$createType86 = $Create.Nullable($$createType85);
-const $$createType87 = workspace$0.RemoteDescriptor.createFrom;
-const $$createType88 = connector$0.WaitingChange.createFrom;
-const $$createType89 = $Create.Array($$createType88);
-const $$createType90 = ContextReview.createFrom;
-const $$createType91 = $Create.Nullable($$createType90);
-const $$createType92 = ContextPrecedentHit.createFrom;
-const $$createType93 = $Create.Array($$createType92);
-const $$createType94 = ContextOperation.createFrom;
+const $$createType87 = profile$0.FormOffer.createFrom;
+const $$createType88 = $Create.Array($$createType87);
+const $$createType89 = workspace$0.RemoteDescriptor.createFrom;
+const $$createType90 = connector$0.WaitingChange.createFrom;
+const $$createType91 = $Create.Array($$createType90);
+const $$createType92 = ContextReview.createFrom;
+const $$createType93 = $Create.Nullable($$createType92);
+const $$createType94 = ContextPrecedentHit.createFrom;
 const $$createType95 = $Create.Array($$createType94);
-const $$createType96 = ContextPull.createFrom;
-const $$createType97 = $Create.Nullable($$createType96);
-const $$createType98 = ContextSettleResult.createFrom;
+const $$createType96 = ContextOperation.createFrom;
+const $$createType97 = $Create.Array($$createType96);
+const $$createType98 = ContextPull.createFrom;
 const $$createType99 = $Create.Nullable($$createType98);
-const $$createType100 = ContextPush.createFrom;
+const $$createType100 = ContextSettleResult.createFrom;
 const $$createType101 = $Create.Nullable($$createType100);
-const $$createType102 = RulesFilesResult.createFrom;
+const $$createType102 = ContextPush.createFrom;
 const $$createType103 = $Create.Nullable($$createType102);
-const $$createType104 = ContextTermUse.createFrom;
-const $$createType105 = $Create.Array($$createType104);
-const $$createType106 = $Create.Map($Create.Any, $Create.Any);
-const $$createType107 = output$0.UnstampedDrafts.createFrom;
-const $$createType108 = $Create.Array($$createType107);
-const $$createType109 = ConvergeLocaleResult.createFrom;
+const $$createType104 = RulesFilesResult.createFrom;
+const $$createType105 = $Create.Nullable($$createType104);
+const $$createType106 = ContextTermUse.createFrom;
+const $$createType107 = $Create.Array($$createType106);
+const $$createType108 = $Create.Map($Create.Any, $Create.Any);
+const $$createType109 = output$0.UnstampedDrafts.createFrom;
 const $$createType110 = $Create.Array($$createType109);
-const $$createType111 = ParkedScope.createFrom;
+const $$createType111 = ConvergeLocaleResult.createFrom;
 const $$createType112 = $Create.Array($$createType111);
-const $$createType113 = connector$0.ContextExchange.createFrom;
-const $$createType114 = $Create.Nullable($$createType113);
-const $$createType115 = check$0.Warning.createFrom;
-const $$createType116 = $Create.Array($$createType115);
-const $$createType117 = UnreadMedia.createFrom;
+const $$createType113 = ParkedScope.createFrom;
+const $$createType114 = $Create.Array($$createType113);
+const $$createType115 = connector$0.ContextExchange.createFrom;
+const $$createType116 = $Create.Nullable($$createType115);
+const $$createType117 = check$0.Warning.createFrom;
 const $$createType118 = $Create.Array($$createType117);
-const $$createType119 = FindingsReport.createFrom;
-const $$createType120 = $Create.Nullable($$createType119);
-const $$createType121 = PreReviewResult.createFrom;
+const $$createType119 = UnreadMedia.createFrom;
+const $$createType120 = $Create.Array($$createType119);
+const $$createType121 = FindingsReport.createFrom;
 const $$createType122 = $Create.Nullable($$createType121);
-const $$createType123 = OlderPromptOutcome.createFrom;
+const $$createType123 = PreReviewResult.createFrom;
 const $$createType124 = $Create.Nullable($$createType123);
-const $$createType125 = ServerRun.createFrom;
+const $$createType125 = OlderPromptOutcome.createFrom;
 const $$createType126 = $Create.Nullable($$createType125);
-const $$createType127 = ServerStream.createFrom;
+const $$createType127 = ServerRun.createFrom;
 const $$createType128 = $Create.Nullable($$createType127);
-const $$createType129 = RunWatch.createFrom;
+const $$createType129 = ServerStream.createFrom;
 const $$createType130 = $Create.Nullable($$createType129);
-const $$createType131 = connector$0.UnwrittenEdition.createFrom;
-const $$createType132 = $Create.Array($$createType131);
-const $$createType133 = DigestGroup.createFrom;
+const $$createType131 = RunWatch.createFrom;
+const $$createType132 = $Create.Nullable($$createType131);
+const $$createType133 = connector$0.UnwrittenEdition.createFrom;
 const $$createType134 = $Create.Array($$createType133);
-const $$createType135 = output$0.TrustSite.createFrom;
+const $$createType135 = DigestGroup.createFrom;
 const $$createType136 = $Create.Array($$createType135);
-const $$createType137 = check$0.Target.createFrom;
-const $$createType138 = check$0.Summary.createFrom;
-const $$createType139 = check$0.Diagnostic.createFrom;
-const $$createType140 = $Create.Array($$createType139);
-const $$createType141 = RulesFile.createFrom;
+const $$createType137 = output$0.TrustSite.createFrom;
+const $$createType138 = $Create.Array($$createType137);
+const $$createType139 = check$0.Target.createFrom;
+const $$createType140 = check$0.Summary.createFrom;
+const $$createType141 = check$0.Diagnostic.createFrom;
 const $$createType142 = $Create.Array($$createType141);
-const $$createType143 = UpPlanScope.createFrom;
+const $$createType143 = RulesFile.createFrom;
 const $$createType144 = $Create.Array($$createType143);
-const $$createType145 = UpPlanProviderGroup.createFrom;
+const $$createType145 = UpPlanScope.createFrom;
 const $$createType146 = $Create.Array($$createType145);
-const $$createType147 = project$0.StoreDrift.createFrom;
+const $$createType147 = UpPlanProviderGroup.createFrom;
+const $$createType148 = $Create.Array($$createType147);
+const $$createType149 = project$0.StoreDrift.createFrom;

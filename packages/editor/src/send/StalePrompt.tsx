@@ -106,7 +106,7 @@ function OriginalChangedPrompt({ onDiscard, busy }: StalePromptProps) {
   return (
     <Alert variant="warning" data-slot="original-changed-prompt">
       <TriangleAlert aria-hidden />
-      <AlertTitle>{t("The original changed since you opened this text")}</AlertTitle>
+      <AlertTitle>{t("The original changed since you opened this block")}</AlertTitle>
       <AlertDescription>
         <p>
           {t(

@@ -1,7 +1,7 @@
 ---
 sidebar_position: 18.5
 title: Redaction reference
-description: What redaction rules cover, how a rule finds a value, which texts kapi leaves out, and where the originals are kept.
+description: What redaction rules cover, how a rule finds a value, which blocks kapi leaves out, and where the originals are kept.
 keywords: [redaction, rules file, placeholders, vault, kpz, entity detection, reference]
 ---
 
@@ -44,7 +44,8 @@ that model reads the current text of the blocks and nothing else.
 | Part of the request | When names are found by a model |
 | --- | --- |
 | The text, with every plural form, also when it is marked not translatable | Searched for names |
-| The text before and after it | Searched for names |
+| The blocks before and after it | Searched for names |
+| The translations of those blocks | Left out |
 | The translation beside the text | The flow stops, see below |
 | The key of the text. A Markdown key is made of headings, so kapi sends its position, such as `h#2/p` | Left out |
 | The earlier version and its approved translation | Left out |
@@ -53,7 +54,8 @@ that model reads the current text of the blocks and nothing else.
 | An instruction from `--instruction` | kapi stops. Write it in `kapi.yaml` |
 
 The same value has the same placeholder in the whole request. A tool that reads plain
-text, such as a review, receives `[REDACTED:Person]` in place of the value.
+text, such as a review, receives `[REDACTED:Person]` in place of the value. In the blocks
+before and after the one to translate, the model receives `[…]`.
 
 `external-command` counts as a request, because the program can send what it reads
 anywhere. If the program drops, changes, repeats or adds a placeholder, kapi keeps the
@@ -83,18 +85,18 @@ A `term` is found as a reader sees it:
 Another spelling, an inflected form and a translation of a name each need a rule. So
 does a name with letters from another alphabet that look the same.
 
-## Texts kapi leaves out {#texts-kapi-leaves-out}
+## Blocks kapi leaves out {#texts-kapi-leaves-out}
 
 kapi searches each finished request once more before it sends it. If a value is still in
-it, kapi sends nothing for that text, continues with the others, and prints a warning:
+it, kapi sends nothing for that block, continues with the others, and prints a warning:
 
 ```text
-warning: no draft for docs/launch.md, text 4: the request still contains a value a redaction rule withholds, so kapi did not send it
+warning: no draft for docs/launch.md, block 4: the request still contains a value a redaction rule withholds, so kapi did not send it
 ```
 
 - A step that checks, such as `kapi voice check --ai` or a review, stops instead.
   Otherwise the text would count as checked.
-- `kapi extract` leaves such a text out of the file. `--json` lists it under `left_out`,
+- `kapi extract` leaves such a block out of the file. `--json` lists it under `left_out`,
   and `kapi merge` leaves it as it is.
 - `kapi extract` writes no file for a source whose path contains a value.
 
@@ -111,7 +113,7 @@ loaded in the browser, as in the
 [Flow workspace lab](/framework/explorers/flow-workspace?c=redaction), and stop with an
 error on the command line.
 
-- If the model gives no answer for a text, or finds a name that is not written that way
+- If the model gives no answer for a block, or finds a name that is not written that way
   in the text, kapi withholds the whole text and prints a warning.
 - The model reads the originals and not the translations. A flow that also sends
   translations therefore stops: one with a `review` step, a `qa` step with `mode: ai`,
@@ -132,7 +134,7 @@ kapi run redact-pii -i docs/launch.md -o launch.redacted.md --provider ollama --
 
 - Finished translations stay as they are.
 - kapi uses no stored draft while redaction is on. A run that drafts anything also sends,
-  once more, each text whose translation is a draft that nobody has approved.
+  once more, each block whose translation is a draft that nobody has approved.
 - The next `kapi extract` writes every file the rule covers again. An extract that a
   translator has changed in place stays, with the translations in it. If somebody typed a
   withheld value into it, kapi reports the file and does not touch it.

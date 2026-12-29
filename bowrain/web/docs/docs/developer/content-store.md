@@ -144,13 +144,13 @@ A stream is stored in one of two forms:
   the stream in one transaction, and the reconciler drafts it like main.
   `MergeStream` copies it back under the write lock of both streams.
   It fails when anything it would replace on the parent was written or
-  removed after the copy: a text, its access, a note or a decision. For that
+  removed after the copy: a block, its access, a note or a decision. For that
   comparison, the stream's `branched_at` property contains the database cluster and
   snapshot the copy read, and the number of rows in each table. It replaces only the
   rows it copies back (`branchStreamCopies`). The parent's edit history, source
   proposals and conflicts stay, and the branch's are added to them. A conflict
-  on a text where the parent has an open one stays on the branch, because
-  `block_conflicts` has one open row for each text.
+  on a block where the parent has an open one stays on the branch, because
+  `block_conflicts` has one open row for each block.
 - **Overlay** (`kind = "overlay"`, `bowrain/core/store/overlay.go`). The stream
   starts empty and contains only the items that differ from its parent. Before
   an item is first written, `CopyItemsFromParent` copies the parent's version

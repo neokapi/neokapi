@@ -77,11 +77,15 @@ type AITranslateTool struct {
 	// (the rendered voice guidance and the terminology), so a target can be told
 	// stale against a context that has since moved. Narrower than configFP on
 	// purpose: see tool.ContextFingerprint.
-	contextFP     string
+	contextFP string
+	// ownFP is contextFP under the rules of the two languages themselves
+	// (coreprofile.Stamp.OwnFP).
+	ownFP         string
 	skipMatched   bool
 	batchSize     int
 	contextPolicy string
 	contextWindow int
+	document      *nearTexts // the blocks of AITranslateConfig.Document
 	concurrency   int
 	onProgress    func(aiprovider.ProgressEvent)
 	// run is the progress and outcome a run counts. A tool and the tools it
@@ -112,16 +116,13 @@ type AITranslateTool struct {
 	// it so a re-run with a changed model/prompt/voice re-translates instead of
 	// serving the stale cached target. See tool.OverlayConfigFingerprint.
 	configFP string
-	// renderedFP is configFP as it is computed over the rendered prompt text
-	// instead of the prompt contract (prompt.Translate.RenderedFingerprint).
-	// A stored target keyed by it was made under prompt contract 1 with this
-	// configuration, and is served and stamped with configFP (restampConfig).
-	renderedFP string
 	// contract is the prompt contract this tool translates under
-	// (prompt.TranslateContract), and olderFP[i] is configFP under contract
-	// i+1, for each contract before it (madeUnder).
+	// (prompt.TranslateContract).
 	contract int
-	olderFP  []string
+	// earlier are the other keys that a stored target made with this
+	// configuration can have (configKeys). One that matches is served and
+	// stamped with configFP (restampConfig).
+	earlier []earlierKey
 	// olderPrompt is what the tool does with a stored target made under an
 	// older contract (tool.OlderPrompt). Empty keeps it.
 	olderPrompt tool.OlderPrompt
@@ -224,8 +225,9 @@ func (t *AITranslateTool) forView(v tool.BlockReader) *AITranslateTool {
 // configuration this tool would send now (provider, model, prompt, and the
 // block's own reference material), and under the governing context in force. A
 // changed model, prompt, voice profile or term rule moves the fingerprint, and an
-// edited sentence moves the source stamp; either re-translates rather than
-// serving an answer to a question nobody asked any more.
+// edited sentence moves the source stamp; either re-translates. A target made
+// before the words of a language beneath applied is reused
+// (coreprofile.Stamp.OwnFP).
 //
 // Every store lookup this tool makes goes through here, and so does the plan's,
 // so the reuse question has one answer per block.
@@ -243,11 +245,11 @@ func (t *AITranslateTool) OlderPromptContract(ctx context.Context, b *model.Bloc
 	if p := t.forBlock(constraint.BlockOf(b)); p != t {
 		return p.OlderPromptContract(ctx, b, stored)
 	}
-	contract, _, ok := t.madeUnder(stored.Config)
-	if !ok || contract >= t.contract {
+	key, _, ok := t.madeUnder(stored.Config)
+	if !ok || key.contract >= t.contract {
 		return 0, false
 	}
-	return contract, t.reuses(ctx, b, stored, true)
+	return key.contract, t.reuses(ctx, b, stored, true)
 }
 
 // reuses is ReusesStoredTarget for this tool. keepOlder serves a target made
@@ -257,7 +259,8 @@ func (t *AITranslateTool) reuses(ctx context.Context, b *model.Block, stored blo
 		return false
 	}
 	// A unit a person asked to have drafted again is answered afresh.
-	if t.grant.Redrafts(ctx, b.UnitKey()) {
+	// So is one whose stored target is a copy of the translation it replaces.
+	if t.grant.Redrafts(ctx, b.UnitKey()) || t.grant.CopiedFromFile(ctx, b.UnitKey(), stored) {
 		return false
 	}
 	fb := t.feedback.ForBlock(ctx, b.UnitKey())
@@ -267,56 +270,84 @@ func (t *AITranslateTool) reuses(ctx context.Context, b *model.Block, stored blo
 		return stored.ReusableFor(b, t.targetLocale, stored.Config, stored.ContextFingerprint())
 	}
 	want := t.cacheFingerprint(ctx, b)
-	if contract, rest, ok := t.madeUnder(stored.Config); ok && (keepOlder || contract == t.contract) {
+	if key, rest, ok := t.madeUnder(stored.Config); ok && (keepOlder || key.contract == t.contract) {
 		stored.Config = t.configFP + rest
+		if have, was := withoutDigest(rest); was && key.nearby {
+			// The digest includes the blocks that were beside the block, so it
+			// cannot be compared.
+			if now, _ := withoutDigest(strings.TrimPrefix(want, t.configFP)); now == have {
+				stored.Config = want
+			}
+		}
 	}
-	return stored.ReusableFor(b, t.targetLocale, want, tool.FeedbackFingerprint(t.contextFP, fb))
+	return stored.ReusableFor(b, t.targetLocale, want, tool.FeedbackFingerprint(t.contextFP, fb)) ||
+		stored.ReusableFor(b, t.targetLocale, want, tool.FeedbackFingerprint(t.ownFP, fb))
+}
+
+// earlierKey is a key that this tool's configuration had in another version of
+// kapi, or with another setting that asks for the same translation.
+type earlierKey struct {
+	key string
+	// contract is the prompt contract of a target with this key. The key over
+	// the rendered prompt (prompt.Translate.RenderedFingerprint) is one of
+	// contract 1.
+	contract int
+	// nearby marks the key of `context: neighbours`. It can be followed by a
+	// digest that includes the blocks beside the block.
+	nearby bool
 }
 
 // madeUnder reads a stored target's configuration as this tool's own under an
-// earlier key: the rendered-prompt fingerprint (renderedFP), which a target
-// made under prompt contract 1 carries, or the key of an older contract
-// (olderFP). It returns that contract and what follows the key (the
-// neighbourhood digest, the stamp of a rewritten source). ok is false for the
-// current key and for any other configuration.
-func (t *AITranslateTool) madeUnder(config string) (contract int, rest string, ok bool) {
-	cut := func(key string) (string, bool) {
-		if key == "" || key == t.configFP {
-			return "", false
-		}
-		rest, found := strings.CutPrefix(config, key)
-		return rest, found && (rest == "" || rest[0] == ':')
-	}
-	if rest, ok := cut(t.renderedFP); ok {
-		return 1, rest, true
-	}
-	for c, key := range t.olderFP {
-		if rest, ok := cut(key); ok {
-			return c + 1, rest, true
+// earlier key. It returns that key and what follows it (the digest of the
+// block's context, the stamp of a rewritten source). ok is false for the current
+// key and for any other configuration.
+func (t *AITranslateTool) madeUnder(config string) (key earlierKey, rest string, ok bool) {
+	for _, k := range t.earlier {
+		if rest, found := strings.CutPrefix(config, k.key); found && (rest == "" || rest[0] == ':') {
+			return k, rest, true
 		}
 	}
-	return 0, "", false
+	return earlierKey{}, "", false
+}
+
+// withoutDigest returns what follows a key in a stored configuration without the
+// digest of the block's context, and whether it had one.
+func withoutDigest(rest string) (string, bool) {
+	if rest == "" || strings.HasPrefix(rest, blockstore.SentPrefix) {
+		return rest, false
+	}
+	if i := strings.Index(rest[1:], ":"); i >= 0 {
+		return rest[1+i:], true
+	}
+	return "", true
 }
 
 // restampConfig returns the current key for a stored target this tool keyed
-// under an earlier one (madeUnder). That is a target made under the current
-// contract before it had a key of its own, or one made under an older contract
-// that this tool keeps. ok is false for any other configuration, the current
-// key included, so stamping twice changes nothing.
+// under an earlier one (madeUnder) and keeps. That is a target made under the
+// current contract before it had a key of its own, one made without the term rules
+// of a language beneath, or one made under an older contract. A later change of
+// the configuration then supersedes that target as it does any other. The
+// governing context in the target's provenance stays the one it was made under. ok
+// is false for any other configuration, the current key included, so stamping twice
+// changes nothing. It is false too for a digest that includes the blocks beside
+// the block: only the block shows the current one (serveStored).
 func (t *AITranslateTool) restampConfig(config string) (string, bool) {
-	contract, rest, ok := t.madeUnder(config)
-	if !ok || (contract < t.contract && t.olderPrompt == tool.OlderPromptRedraft) {
+	key, rest, ok := t.madeUnder(config)
+	if !ok || (key.contract < t.contract && t.olderPrompt == tool.OlderPromptRedraft) {
+		return "", false
+	}
+	if _, digest := withoutDigest(rest); digest && key.nearby {
 		return "", false
 	}
 	return t.configFP + rest, true
 }
 
 // restampStored stamps every stored target of the session's target language
-// that this tool, or a tool it drafts a single placement with, keyed by its
-// rendered-prompt fingerprint, with the prompt-contract key. It runs once
-// when the tool opens a session, so a stored target the run never reaches is
-// stamped as well. A block placed at several points at once is stamped when
-// the run serves it (serveStored). It returns how many it stamped.
+// that this tool, or a tool it drafts a single placement with, keyed under an
+// earlier key, with the current one. It runs once when the tool opens a session,
+// so a stored target the run never reaches is stamped as well. A block placed at
+// several points at once is stamped when the run serves it (serveStored). It
+// returns how many it stamped.
 func (t *AITranslateTool) restampStored(ctx context.Context, sess blockstore.Session) (int, error) {
 	if !sess.Capabilities().RandomAccess {
 		return 0, nil
@@ -356,15 +387,15 @@ func (t *AITranslateTool) restampStored(ctx context.Context, sess blockstore.Ses
 		}
 	}
 	if n := len(restamped); n > 0 {
-		slog.DebugContext(ctx, "stamped stored AI translations with the prompt contract",
+		slog.DebugContext(ctx, "stamped stored AI translations with the current key",
 			"count", n, "contract", prompt.TranslateContract, "locale", string(t.targetLocale))
 	}
 	return len(restamped), nil
 }
 
 // serveStored puts a stored target on the block when this tool reuses it, and
-// stamps it with the prompt-contract key when it carried the rendered-prompt
-// key. It reports whether the block was served.
+// stamps it with the current key when it had an earlier one. It reports whether
+// the block was served.
 func (t *AITranslateTool) serveStored(ctx context.Context, sess blockstore.Session, o blockstore.Overlay, b *model.Block) bool {
 	var cached blockstore.TargetOverlay
 	if err := json.Unmarshal(o.Payload, &cached); err != nil || !t.ReusesStoredTarget(ctx, b, cached) {
@@ -374,11 +405,15 @@ func (t *AITranslateTool) serveStored(ctx context.Context, sess blockstore.Sessi
 		return false
 	}
 	p := t.forBlock(constraint.BlockOf(b))
-	if config, ok := p.restampConfig(cached.Config); ok {
+	config, ok := p.restampConfig(cached.Config)
+	if key, _, earlier := p.madeUnder(cached.Config); earlier && key.nearby && !ok {
+		config, ok = p.cacheFingerprint(ctx, b), true
+	}
+	if ok {
 		cached.Config = config
 		if payload, err := json.Marshal(cached); err == nil {
 			if err := sess.PutOverlay(blockstore.Overlay{Kind: o.Kind, BlockHash: o.BlockHash, Payload: payload}); err != nil && !errors.Is(err, blockstore.ErrReadOnly) {
-				slog.WarnContext(ctx, "stamp a stored AI translation with the prompt contract", "error", err)
+				slog.WarnContext(ctx, "stamp a stored AI translation with the current key", "error", err)
 			}
 		}
 	}
@@ -400,7 +435,12 @@ func (t *AITranslateTool) applyStored(ctx context.Context, block *model.Block, s
 			v.SetTargetText(t.targetLocale, stored.TargetText())
 		}
 		t.carrySpanFacts(v)
-		v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.aiOrigin(ctx, block.UnitKey()))
+		origin := t.aiOrigin(ctx, block.UnitKey())
+		if own := tool.FeedbackFingerprint(t.ownFP, t.feedback.ForBlock(ctx, block.UnitKey())); stored.ContextFingerprint() == own {
+			// It was made without the words of a language beneath.
+			origin.ContextFingerprint = own
+		}
+		v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, origin)
 		return nil
 	})
 	if err != nil {
@@ -437,6 +477,7 @@ func (t *AITranslateTool) storedTarget(ctx context.Context, block *model.Block, 
 		Source:      blockstore.BlockSourceStamp(block),
 		SourceCodes: blockstore.BlockSourceCodes(block),
 		Origin:      blockstore.OverlayOrigin(t.aiOrigin(ctx, block.UnitKey())),
+		InPlaceOf:   t.grant.InPlaceOf(ctx, block.UnitKey()),
 	}
 }
 
@@ -450,15 +491,14 @@ const (
 	BatchingSingle          = "single"
 	DefaultBatchConcurrency = 1
 
-	// ContextNone sends the block and nothing else, what kapi did before, and
-	// what leaves a bare "Save" ambiguous between a verb and a noun.
+	// ContextNone sends the block and nothing else, which leaves a bare "Save"
+	// ambiguous between a verb and a noun.
 	ContextNone = "none"
-	// ContextKey sends the block's key or path. The default: cheap, stable, and
-	// (because a key travels with its block) it cannot make a cached
-	// translation wrong.
+	// ContextKey sends the block's key or path.
 	ContextKey = "key"
-	// ContextNeighbours also sends the surrounding blocks as reference material.
-	// The model reads them; it must not translate them.
+	// ContextNeighbours, the default, also sends the blocks beside the block as
+	// reference material, with the translations they have. The model reads them
+	// and does not translate them.
 	ContextNeighbours = "neighbours"
 
 	// DefaultContextWindow is how many blocks either side ContextNeighbours sends.
@@ -596,16 +636,22 @@ type AITranslateConfig struct {
 	// cheapest disambiguation there is, a bare "Save" is a coin flip between a
 	// verb and a noun, and in German between two different words.
 	//
-	// `neighbours` adds the surrounding source blocks as reference material the
-	// model must read but not translate. It costs tokens, and it makes a block's
-	// translation depend on text that is not the block, so an edit to one string
-	// re-translates its neighbours. That is correct, and it is not free, which is
-	// why it is opt-in.
-	Context string `json:"context,omitempty" schema:"title=Context,description=What the model receives about a block besides the block itself,enum=none|key|neighbours,default=key,group=prompt"`
+	// `neighbours`, the default, adds the blocks beside the block, with the
+	// translations they have, as reference material the model must read and not
+	// translate. An edit of one block does not cause new drafts of the blocks beside
+	// it, so the setting is no part of the key of a stored translation.
+	Context string `json:"context,omitempty" schema:"title=Context,description=What the model receives about a block besides its text. neighbours sends its key and the blocks before and after it with their translations. key sends the key alone,enum=none|key|neighbours,default=neighbours,group=prompt"`
 
-	// ContextWindow is how many blocks either side to send when Context is
+	// ContextWindow is how many blocks on each side to send when Context is
 	// `neighbours`.
-	ContextWindow int `json:"context_window,omitempty" schema:"title=Context Window,description=Blocks either side to send as reference (with context: neighbours),default=2,min=1,max=10,group=prompt,showIf=context=neighbours"`
+	ContextWindow int `json:"context_window,omitempty" schema:"title=Context Window,description=How many blocks before and after a block the model receives as reference (with context: neighbours),default=2,min=1,max=10,group=prompt,showIf=context=neighbours"`
+
+	// Document is the blocks of the document, in its order, for a caller that
+	// gives the tool only some of them. A request with `context: neighbours` then
+	// shows the blocks beside each of its own from here. Without it, a request
+	// shows the blocks that the tool is given. A tool with a document runs one
+	// Process at a time, and shows the translations of each to the next.
+	Document []DocumentBlock `json:"-" schema:"-"`
 
 	// BatchSize pins an exact block count, bypassing the packer. Not a form
 	// field: it exists for a recipe that must reproduce a historical run, and for
@@ -687,6 +733,7 @@ func NewAITranslateFromConfig(config map[string]any, targetLang string) (tool.To
 	}
 	olderPrompt, _ := config[tool.OlderPromptKey].(tool.OlderPrompt)
 	delete(config, tool.OlderPromptKey)
+	termRules := coreprofile.TypedTermRules(config)
 
 	var cfg AITranslateConfig
 	if err := schema.ApplyConfig(config, &cfg); err != nil {
@@ -698,6 +745,9 @@ func NewAITranslateFromConfig(config map[string]any, targetLang string) (tool.To
 	cfg.Profile = profile
 	cfg.Memory = corpus
 	cfg.Placements = placements
+	if termRules != nil {
+		cfg.TermRules = termRules
+	}
 
 	if targetLang != "" {
 		cfg.TargetLocale = model.LocaleID(targetLang)
@@ -746,18 +796,23 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		placements: cfg.Placements,
 		base:       cfg,
 	}
-	t.profileID, t.profileVersion, t.contextFP = coreprofile.Governance{Profile: cfg.Profile, TermRules: cfg.TermRules,
-		Constraints: cfg.Constraints, KeepSpansFrom: cfg.KeepSpansFrom}.Context(string(cfg.TargetLocale))
+	t.base.Document = nil // the tool keeps the blocks alone (givenTexts)
+	stamp := coreprofile.StampOf(coreprofile.Governance{Profile: cfg.Profile, TermRules: cfg.TermRules,
+		Constraints: cfg.Constraints, KeepSpansFrom: cfg.KeepSpansFrom}, string(cfg.TargetLocale))
+	t.profileID, t.profileVersion, t.contextFP, t.ownFP = stamp.ProfileID, stamp.ProfileVersion, stamp.ContextFP, stamp.OwnFP
 	if sp, ok := p.(aiprovider.StreamingLLMProvider); ok {
 		t.streaming = sp
 	}
 	t.contextPolicy = cfg.Context
 	if t.contextPolicy == "" {
-		t.contextPolicy = ContextKey
+		t.contextPolicy = ContextNeighbours
 	}
 	t.contextWindow = cfg.ContextWindow
 	if t.contextWindow < 1 {
 		t.contextWindow = DefaultContextWindow
+	}
+	if t.contextPolicy == ContextNeighbours {
+		t.document = t.givenTexts(cfg.Document)
 	}
 	if cfg.Reuse == ReuseNone {
 		// Dropped here rather than checked at each call site: a reference that
@@ -791,16 +846,10 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	// that must survive one generation intact, so a tool with DNT terms
 	// translates one block per call: a batch packs many sources into one
 	// structured-JSON generation where a per-span sentinel cannot be tracked.
-	// Neighbour context routes through the batched path (Process), which never
-	// applies the mask, so DNT downgrades context to `key`. A keep_span rule
-	// masks words per block the same way, so it takes the single-block path
-	// too.
+	// A keep_span rule masks words per block the same way.
 	if len(t.dnt) > 0 || len(t.keepSpans) > 0 {
 		t.batchSize = 1
 		t.concurrency = 1
-		if t.contextPolicy == ContextNeighbours {
-			t.contextPolicy = ContextKey
-		}
 	}
 	if t.concurrency < 1 {
 		t.concurrency = DefaultBatchConcurrency
@@ -809,28 +858,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	t.ToolDescription = "Translates Blocks using AI/LLM"
 	t.contract = promptcontract.Current()
 	t.olderPrompt = cfg.OlderPrompt
-	at := func(contract int) func(prompt.Translate) string {
-		return func(p prompt.Translate) string { return p.FingerprintAt(contract) }
-	}
-	// The keys read the voice through VoiceKey, not the prompt's wording of it
-	// (t.voiceGuide), so a rewording of the voice section keeps every key.
-	voiceKey := coreprofile.VoiceKey(cfg.Profile)
-	t.configFP = aiConfigFingerprint(cfg, voiceKey, at(t.contract))
-	t.renderedFP = aiConfigFingerprint(cfg, voiceKey, prompt.Translate.RenderedFingerprint)
-	for c := 1; c < t.contract; c++ {
-		t.olderFP = append(t.olderFP, aiConfigFingerprint(cfg, voiceKey, at(c)))
-	}
-	if len(cfg.KeepSpansFrom) > 0 {
-		// Another voice's keep_span rules shape the draft as well, so a cached
-		// draft made without them must not be served.
-		if spans, err := json.Marshal(t.keepSpans); err == nil {
-			t.configFP = tool.OverlayConfigFingerprint(t.configFP, string(spans))
-			t.renderedFP = tool.OverlayConfigFingerprint(t.renderedFP, string(spans))
-			for i := range t.olderFP {
-				t.olderFP[i] = tool.OverlayConfigFingerprint(t.olderFP[i], string(spans))
-			}
-		}
-	}
+	t.configFP, t.earlier = configKeys(cfg, t.contract, t.keepSpans, t.ownFP != t.contextFP)
 	// Translate: writes the target locale; source stays read-only. The batched
 	// and session paths (Process overrides) reuse translate() via NewVariantView.
 	t.Produce = t.translate
@@ -840,6 +868,62 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 // renderVoiceGuide is the voice section of the translate prompt. A test
 // rewords it to show that the reuse key does not read it.
 var renderVoiceGuide = coreprofile.RenderVoiceGuideCompact
+
+// configKeys returns the key that a tool with this configuration stores its
+// translations under, and the other keys that a stored translation of the same
+// configuration can have:
+//
+//   - the key over the rendered prompt text
+//     (prompt.Translate.RenderedFingerprint), which a target made under prompt
+//     contract 1 can have, and the key of each contract before the current one;
+//   - the same keys with `context: neighbours` in them, from kapi 1.5 or an
+//     earlier version. The blocks beside a block are not part of a key now, so
+//     `neighbours` has the key of `context: key`;
+//   - all of these over the term rules of the two languages themselves
+//     (coreprofile.OwnTermRules), when a language beneath adds rules (beneath).
+//     Such a target was made without the words of that language, and they do not
+//     supersede it.
+func configKeys(cfg AITranslateConfig, contract int, keepSpans []coreprofile.Constraint, beneath bool) (current string, earlier []earlierKey) {
+	// The keys read the voice through VoiceKey, not the prompt's wording of it
+	// (renderVoiceGuide), so a rewording of the voice section keeps every key.
+	voiceKey := coreprofile.VoiceKey(cfg.Profile)
+	key := func(contextKey string, promptFP func(prompt.Translate) string) string {
+		fp := aiConfigFingerprint(cfg, voiceKey, contextKey, promptFP)
+		if len(cfg.KeepSpansFrom) > 0 {
+			// Another voice's keep_span rules shape the draft as well, so a cached
+			// draft made without them must not be served.
+			if spans, err := json.Marshal(keepSpans); err == nil {
+				return tool.OverlayConfigFingerprint(fp, string(spans))
+			}
+		}
+		return fp
+	}
+	at := func(contract int) func(prompt.Translate) string {
+		return func(p prompt.Translate) string { return p.FingerprintAt(contract) }
+	}
+	policies := []string{ContextKey, ContextNeighbours}
+	if cfg.Context == ContextNone {
+		policies = []string{ContextNone}
+	}
+	current = key(policies[0], at(contract))
+	add := func() {
+		for _, policy := range policies {
+			nearby := policy == ContextNeighbours
+			earlier = append(earlier, earlierKey{key: key(policy, prompt.Translate.RenderedFingerprint), contract: 1, nearby: nearby})
+			for c := 1; c <= contract; c++ {
+				if k := key(policy, at(c)); k != current {
+					earlier = append(earlier, earlierKey{key: k, contract: c, nearby: nearby})
+				}
+			}
+		}
+	}
+	add()
+	if beneath {
+		cfg.TermRules = coreprofile.OwnTermRules(cfg.TermRules)
+		add()
+	}
+	return current, earlier
+}
 
 // aiConfigFingerprint hashes the AI translate settings that change a block's
 // output, so the session overlay cache reuses a cached target only when they are
@@ -851,8 +935,9 @@ var renderVoiceGuide = coreprofile.RenderVoiceGuideCompact
 // enters through promptFP, which
 // is the prompt builder's Fingerprint (the contract key) or its
 // RenderedFingerprint (the key a stored target made under prompt contract 1
-// carries).
-func aiConfigFingerprint(cfg AITranslateConfig, voiceKey string, promptFP func(prompt.Translate) string) string {
+// carries). contextKey is what stands for the context policy (configKeys). What
+// one block has besides is accounted for by the digest on the cache entry.
+func aiConfigFingerprint(cfg AITranslateConfig, voiceKey, contextKey string, promptFP func(prompt.Translate) string) string {
 	p := prompt.Translate{
 		SourceLocale:   cfg.SourceLocale,
 		TargetLocale:   cfg.TargetLocale,
@@ -860,14 +945,6 @@ func aiConfigFingerprint(cfg AITranslateConfig, voiceKey string, promptFP func(p
 		VoiceGuide:     voiceKey,
 		PreferredTerms: coreprofile.TermRuleMap(cfg.TermRules),
 		DoNotTranslate: coreprofile.DoNotTranslateTerms(cfg.TermRules),
-	}
-	// The context *policy* is part of the fingerprint: turning context on changes
-	// every prompt, so cached targets produced without it must not be served. The
-	// per-block context is not, it varies per block, and is accounted for by the
-	// neighbourhood digest on the cache entry itself.
-	contextPolicy := cfg.Context
-	if contextPolicy == "" {
-		contextPolicy = ContextKey
 	}
 	// The reuse setting changes every prompt that had a reference to carry, so a
 	// target cached under one setting must not be served under the other. The
@@ -882,7 +959,7 @@ func aiConfigFingerprint(cfg AITranslateConfig, voiceKey string, promptFP func(p
 		cfg.Provider,
 		cfg.Model,
 		promptFP(p),
-		contextPolicy,
+		contextKey,
 		reuse,
 	)
 }
@@ -898,9 +975,8 @@ func (t *AITranslateTool) Process(ctx context.Context, in <-chan *model.Part, ou
 }
 
 // oneByOne reports whether Process sends each text in a request of its own as
-// it arrives. Neighbour context needs the document in order, so
-// `batching: single` with `context: neighbours` reads the document first and
-// then sends one text to a request, each with its neighbours.
+// it arrives. With neighbour context a block waits for the blocks after it, so
+// processGroups sends it, in a request of its own too.
 func (t *AITranslateTool) oneByOne() bool {
 	return t.batchSize == 1 && t.concurrency <= 1 && t.contextPolicy != ContextNeighbours
 }
@@ -909,9 +985,6 @@ func (t *AITranslateTool) oneByOne() bool {
 // session. A block with a stored translation that still answers is served from
 // there and makes no request, so a re-run costs only what changed. Each new
 // translation is stored as soon as it is made.
-//
-// A run without a pinned batch or a concurrency sends no neighbours here: each
-// text goes out as it arrives, with its key alone.
 func (t *AITranslateTool) SessionProcess(
 	ctx context.Context,
 	sess blockstore.Session,
@@ -922,7 +995,7 @@ func (t *AITranslateTool) SessionProcess(
 		return err
 	}
 	stored := storedTargetsOf(sess, t.targetLocale)
-	if !t.oneByOne() && (t.contextPolicy != ContextNeighbours || t.batchSize > 1 || t.concurrency > 1) {
+	if !t.oneByOne() {
 		return t.processGroups(ctx, stored, in, out)
 	}
 	for {
@@ -1069,7 +1142,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 		DoNotTranslate: t.keptVerbatimFor(maskedSource),
 		VoiceGuide:     t.voiceGuide,
 		Instruction:    t.instruction,
-		BlockContext:   t.contextFor(ctx, v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
+		BlockContext:   t.contextFor(ctx, viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
 	}
 	valid := func(resp *aiprovider.TranslateResponse) error {
 		return validateDraft(t.targetLocale, original, restore(resp.Translation), nil, nil, model.ModelCodes{})
@@ -1081,7 +1154,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(ctx, v.UnitKey(), []model.Run{model.TextR(restore(resp.Translation))}) {
-		req.BlockContext = t.contextFor(ctx, v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
+		req.BlockContext = t.contextFor(ctx, viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
 		again, rerr := t.draft(ctx, req, valid)
 		if rerr != nil {
 			return "", nil, rerr
@@ -1103,7 +1176,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
 	runs, err := tool.TranslateStructures(sourceRuns, func(seq []model.Run) ([]model.Run, error) {
 		if needsCodedRoute(seq) {
-			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 			return out, err
 		}
 		text, _, err := t.translatePlain(v, model.RunsText(seq), keep)
@@ -1131,6 +1204,12 @@ func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []m
 // there is no smaller request left to make, the run stops and says so.
 func (t *AITranslateTool) translateBlock(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
 	resp, err := t.translateBlockRaw(ctx, req)
+	if _, held := errors.AsType[*redaction.HeldError](err); held && len(req.BlockContext.Before)+len(req.BlockContext.After) > 0 {
+		// Nothing was sent. The value can be in the blocks beside the block, and
+		// they are no reason to leave the block without a translation.
+		req.BlockContext.Before, req.BlockContext.After = nil, nil
+		resp, err = t.translateBlockRaw(ctx, req)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1229,14 +1308,14 @@ func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.
 // translateWithInlineCodes translates a block that contains inline codes
 // (translateCoded) and writes the target.
 func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
-	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 	if err != nil {
 		return err
 	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(v.Context(), v.UnitKey(), targetRuns) {
-		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 		if rerr != nil {
 			return rerr
 		}
@@ -1629,46 +1708,12 @@ func (b *batchTranslations) UnmarshalJSON(data []byte) error {
 	}
 }
 
-// blockContext builds the reference material for one block: its key and, when
-// asked, the source text of the blocks around it.
-//
-// neighbours is the full document-ordered entry list, and i the block's position
-// in it. A nil list means the caller has no document order to offer (the
-// streaming path), in which case only the key is available.
-func (t *AITranslateTool) blockContext(ctx context.Context, b *model.Block, neighbours []blockEntry, i int) prompt.Context {
-	// A reviewer's rejections reach the model whatever the context policy:
-	// they are why this draft is being made.
-	if t.contextPolicy == ContextNone {
-		return prompt.Context{Rejections: t.rejectionsFor(ctx, b.UnitKey())}
-	}
-
-	// The key travels with the block, so it is available on every path.
-	pc := prompt.Context{Key: blockKey(b), Rejections: t.rejectionsFor(ctx, b.UnitKey())}
-	t.attachPrior(ctx, b.UnitKey(), b.ChainKey(), &pc)
-
-	if t.contextPolicy != ContextNeighbours || neighbours == nil {
-		return pc
-	}
-	for j := max(i-t.contextWindow, 0); j < i; j++ {
-		if txt := neighbours[j].sourceText; txt != "" {
-			pc.Before = append(pc.Before, txt)
-		}
-	}
-	for j := i + 1; j <= i+t.contextWindow && j < len(neighbours); j++ {
-		if txt := neighbours[j].sourceText; txt != "" {
-			pc.After = append(pc.After, txt)
-		}
-	}
-	return pc
-}
-
 // cacheFingerprint is the config a cached target was produced under: the tool
 // fingerprint, plus the digest of anything else the prompt carried.
 //
-// Two things can vary independently of the block: the neighbourhood, and the
-// block's own previously approved translation. Both change what the model was
-// asked, so both belong in the key; otherwise a cached translation would stay
-// steered by an answer the chain has left behind.
+// The block's own previously approved translation, its limit and its rejected
+// drafts can change while the block stays the same, so they belong in the key.
+// The blocks beside the block are left out (prompt.Context.Digest).
 //
 // The block's *key* is deliberately not in here. A key travels with its block,
 // so a cache already keyed by the block accounts for it.
@@ -1687,7 +1732,7 @@ func (t *AITranslateTool) cacheFingerprint(ctx context.Context, b *model.Block) 
 		return t.configFP
 	}
 	ctx = redaction.BindBlocks(ctx, b) // as the request is made, so priorFor answers the same
-	if d := t.contextFor(ctx, b.ID, blockKey(b), b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
+	if d := t.contextFor(ctx, blockKey(b), b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
 		return blockstore.ReuseConfig(t.configFP+":"+d, b)
 	}
 	return blockstore.ReuseConfig(t.configFP, b)
@@ -1732,16 +1777,21 @@ func (t *AITranslateTool) priorFor(ctx context.Context, unitKey, unit string) *p
 		return pv
 	}
 
+	// An answer approved without the words of a language beneath is current, as a
+	// draft made without them is.
 	var pv *prompt.PriorVersion
-	if v, ok := t.corpus.PriorVersion(ctx, corememory.VersionRequest{
-		Unit:       unit,
-		UnitKey:    unitKey,
-		Point:      t.point,
-		Source:     t.sourceLocale,
-		Target:     t.targetLocale,
-		GovernedBy: t.contextFP,
-	}); ok && v.Target != "" {
-		pv = &prompt.PriorVersion{Source: v.Source, Target: v.Target}
+	for _, governedBy := range slices.Compact([]string{t.contextFP, t.ownFP}) {
+		if v, ok := t.corpus.PriorVersion(ctx, corememory.VersionRequest{
+			Unit:       unit,
+			UnitKey:    unitKey,
+			Point:      t.point,
+			Source:     t.sourceLocale,
+			Target:     t.targetLocale,
+			GovernedBy: governedBy,
+		}); ok && v.Target != "" {
+			pv = &prompt.PriorVersion{Source: v.Source, Target: v.Target}
+			break
+		}
 	}
 	if t.priorCache == nil {
 		t.priorCache = make(map[string]*prompt.PriorVersion)
@@ -1782,31 +1832,22 @@ func (t *AITranslateTool) keptVerbatimFor(texts ...string) []string {
 	return coreprofile.ScopedDoNotTranslateTerms(t.termRules, texts...)
 }
 
-// contextFor is the reference material for one block: its key always, and its
-// neighbours when the tool holds the document in order. The reviewers'
-// rejections are read by unitKey (model.Block.UnitKey), the key review feedback
-// is filed under, and the block's history by both: unit is its chain key
+// contextFor is the reference material for one block: its key, its prior version
+// and the blocks beside it (withNearby), as the context policy allows. The
+// reviewers' rejections are read by unitKey (model.Block.UnitKey), the key review
+// feedback is filed under, and the block's history by both: unit is its chain key
 // (model.Block.ChainKey).
 //
 // limit is the constraint on the block's slot (limitOf). It reaches the model
 // whatever the context policy: it is a rule the draft must meet, not reference
-// material.
-func (t *AITranslateTool) contextFor(ctx context.Context, id, name, unitKey, unit string, limit constraint.Limit) prompt.Context {
+// material. So do the rejections: they are why the draft is made.
+func (t *AITranslateTool) contextFor(ctx context.Context, name, unitKey, unit string, limit constraint.Limit) prompt.Context {
+	pc := prompt.Context{Rejections: t.rejectionsFor(ctx, unitKey), Limit: limit}
 	if t.contextPolicy == ContextNone {
-		return prompt.Context{Rejections: t.rejectionsFor(ctx, unitKey), Limit: limit}
+		return pc
 	}
-	pc := prompt.Context{Key: strings.TrimSpace(name), Rejections: t.rejectionsFor(ctx, unitKey), Limit: limit}
-	doc := documentOf(ctx)
-	for i := range doc {
-		if doc[i].block != nil && doc[i].block.ID == id {
-			bc := t.blockContext(ctx, doc[i].block, doc, i)
-			bc.Limit = limit
-			return bc
-		}
-	}
-	// No document in hand, so neighbours are unavailable. The prior version does
-	// not need them: it is the block's own history, keyed on the unit the caller
-	// passed, and the single-block path never buffers a document.
+	pc.Key = strings.TrimSpace(name)
+	pc.Before, pc.After = nearbyOf(ctx)
 	t.attachPrior(ctx, unitKey, unit, &pc)
 	return pc
 }
@@ -1829,41 +1870,6 @@ func (t *AITranslateTool) limitOfView(v tool.BlockReader) constraint.Limit {
 	props := v.Properties()
 	facts := constraint.FromFacts(v.DisplayHint(), props)
 	return constraint.Resolve(t.constraints, facts, constraint.BlockRef{Key: v.Name(), Props: props}).For(string(t.targetLocale))
-}
-
-// batchContext is the neighbourhood *around a batch*: the blocks before the
-// first and after the last. The blocks inside the batch are what is being
-// translated; only the blocks around it are context.
-func (t *AITranslateTool) batchContext(batch []blockEntry, all []blockEntry) prompt.Context {
-	if t.contextPolicy != ContextNeighbours || len(batch) == 0 || all == nil {
-		return prompt.Context{}
-	}
-	first, last := indexOfEntry(all, batch[0]), indexOfEntry(all, batch[len(batch)-1])
-	if first < 0 || last < 0 {
-		return prompt.Context{}
-	}
-
-	var ctx prompt.Context
-	for j := max(first-t.contextWindow, 0); j < first; j++ {
-		if txt := all[j].sourceText; txt != "" {
-			ctx.Before = append(ctx.Before, txt)
-		}
-	}
-	for j := last + 1; j <= last+t.contextWindow && j < len(all); j++ {
-		if txt := all[j].sourceText; txt != "" {
-			ctx.After = append(ctx.After, txt)
-		}
-	}
-	return ctx
-}
-
-func indexOfEntry(all []blockEntry, e blockEntry) int {
-	for i := range all {
-		if all[i].index == e.index {
-			return i
-		}
-	}
-	return -1
 }
 
 // blockKey is where the block lives in the document, `app.settings.title`, the
@@ -1928,7 +1934,9 @@ func (t *AITranslateTool) batchFill() batchFill {
 // keep is called for each text as soon as it is finished, so a request that
 // fails later in the batch loses none of them.
 func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEntry, keep keepFunc) error {
+	around := ctx
 	alone := func(entry blockEntry) error {
+		ctx := withNearby(ctx, t.nearby(around, []blockEntry{entry})[0])
 		if err := tool.WriteAs(ctx, entry.block, t.ToolName, t.translate); err != nil {
 			return err
 		}
@@ -1969,7 +1977,9 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		segments[i].RejectedDrafts = t.rejectionsFor(ctx, entry.block.UnitKey())
 		segments[i].Limit = prompt.SegmentLimitOf(t.limitOf(entry.block))
 	}
-	batchCtx := t.batchContext(entries, documentOf(ctx))
+	for i, beside := range t.nearby(around, entries) {
+		segments[i].Before, segments[i].After = beside.Before, beside.After
+	}
 	p := prompt.Translate{
 		SourceLocale:   t.sourceLocale,
 		TargetLocale:   t.targetLocale,
@@ -1978,7 +1988,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		VoiceGuide:     t.voiceGuide,
 		Instruction:    t.instruction,
 	}
-	turns := p.BatchWithContext(segments, batchCtx)
+	turns := p.Batch(segments)
 	ctx = prompt.WithMeta(ctx, p.Meta(prompt.IDTranslateBatch))
 
 	messages := aiprovider.MessagesFromTurns(turns)
@@ -2040,7 +2050,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 	var result batchResult
 	if err := decodeFirstJSON(resp.Content, &result); err != nil {
 		if t.run.unreadable.CompareAndSwap(false, true) {
-			slog.WarnContext(ctx, "a reply for several texts was not JSON, so each of them is translated on its own; `batching: single` avoids such requests", "error", err)
+			slog.WarnContext(ctx, "a reply for several blocks was not JSON, so each of them is translated on its own; `batching: single` avoids such requests", "error", err)
 		}
 		result = batchResult{}
 	}

@@ -159,7 +159,7 @@ func formatRecordLine(r RecordAbsorbResult) string {
 		line += fmt.Sprintf("; %d pair(s) whose source was rewritten since the translation was written", r.Superseded)
 	}
 	if r.Guessed > 0 {
-		line += fmt.Sprintf("; %d translation(s) not added, because their files contain more or fewer texts than the sources "+
+		line += fmt.Sprintf("; %d translation(s) not added, because their files contain more or fewer blocks than the sources "+
 			"and no record shows which belong together", r.Guessed)
 	}
 	return line + formatContestedSources(r.ContestedSources)

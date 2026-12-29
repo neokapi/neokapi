@@ -157,7 +157,7 @@ describe("Decide", () => {
       reported: { blocks: 3, places: [{ doc: "docs/a.md", block: "b1", words: "Sign In" }] },
     };
     const fetchMock = mockFetch(answer);
-    const out = await api().getDecideConsequence("acme", "p1", "s-1", "Sign-in");
+    const out = await api().getDecideConsequence("acme", "p1", { id: "s-1", form: "Sign-in" });
     expect(call(fetchMock)).toEqual({
       path: "/api/v1/acme/p1/rules/main/decide/consequence",
       query: {},
@@ -211,6 +211,19 @@ describe("Decide", () => {
       body: { id: "s-1", answer: "keep", form: "Sign-in" },
     });
     expect(out.kept).toBe(1);
+  });
+
+  it("records the other forms of a rule's words that were left in", async () => {
+    const guests = { word: "client", form: "clients", replacement: "guests" };
+    const fetchMock = mockFetch({ consequence: "Two blocks." });
+    await api().getDecideConsequence("acme", "p1", { id: "s-1", form: "", word_forms: [guests] });
+    expect(call(fetchMock).body).toEqual({ id: "s-1", form: "", word_forms: [guests] });
+
+    vi.unstubAllGlobals();
+    const kept = mockFetch({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+    const answer = { word_forms: [guests], exact: true };
+    await api().decideRule("acme", "p1", { id: "s-1", answer: "keep", ...answer });
+    expect(call(kept).body).toEqual({ id: "s-1", answer: "keep", ...answer });
   });
 
   it("assigns a question, and assigns it to no one with null", async () => {

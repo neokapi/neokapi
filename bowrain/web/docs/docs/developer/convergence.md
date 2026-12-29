@@ -19,13 +19,13 @@ Runs are driven by marks. The needs-work set
 language that needs machine work:
 
 - A change marks rows (`MarkWork`). A push marks each item it changed in every
-  language, and an upload or a fetch marks each item whose texts it changed
+  language, and an upload or a fetch marks each item whose blocks it changed
   (`contentArrived`, on what `ReplaceItem` reports); an added language marks
   every item of every stream in it; a terms, voice or decision change marks the
   items it reaches.
-- A terms change reaches the items that contain a text using a changed term.
-  The context graph lists those texts by content key, one key for every copy
-  of a text (`graph.ConceptUses`), and the store returns the items that
+- A terms change reaches the items that contain a block using a changed term.
+  The context graph lists those blocks by content key, one key for every copy
+  of a block (`graph.ConceptUses`), and the store returns the items that
   contain them (`ItemsWithTexts`). A server waits until the terms have not
   changed for five seconds, a minute at most, rebuilds the graph and then
   marks the items (`contextgraph_terms.go`).
@@ -239,7 +239,7 @@ stores each page of verdicts as it goes, and gives the next stream a turn after 
 seconds. An advisory lock keeps one server on a stream at a time. When that server
 stops, the next read or push starts the pass again, and it continues with what is left.
 Each turn is one transaction named `ship judge` in the traces, with the translations of
-the stream, how many it judged, and why they were due: new, a changed text, changed
+the stream, how many it judged, and why they were due: new, a changed block, changed
 terms or voice, or a new revision of the checks. It has no project id and no text.
 
 **The numbers of the voice.** A row keeps the voice score, and what the findings took
@@ -257,6 +257,36 @@ language is `withheld`, and the server logs one error. A language is `translated
 the only reason to withhold it is translations that are their source's text
 (`same_text` in `ship_verdicts`). `main` and the project's default stream always
 exist, and any other stream the project doesn't have returns `404`.
+
+### The counts a server keeps in memory {#kept-counts}
+
+To count a dashboard, the server reads every text and translation of the stream. It
+keeps the counts in memory (`bowrain/server/kept_dashboards.go`), and the dashboard, the
+public list, the voice summary and the gate events use the same ones.
+
+- Each request compares what the counts were made from with the database, like the read
+  of a [stored estimate](#stored-estimates): the texts, translations, files and decisions
+  of the stream, the settings of the project, the stream and its collections, the
+  revision of the terms, and the voices. After any change to these, the server counts
+  again. A change that another server writes is found at the next request too.
+- Notes, the content memory and the project's context log are not compared, because no
+  count comes from them. The same is true of a retired file and the decisions on it.
+  When the file returns, the server counts again.
+- The state of the rows is a digest per table of how many rows each transaction wrote
+  last (`RowsState` in `bowrain/storage/rowsstate.go`). The server takes it before the
+  count and again at each request, and reads no text for it. It has the start time of the
+  database too, so the server counts again after a restart of the database.
+- While translations wait for the pass, the server keeps the counts for five seconds.
+  When a turn of the pass ends on the same server, the counts are dropped at once. When
+  no translation waits, the stored verdicts change only with the content or the rules.
+- A server keeps 64 MB in all and 32 MB for one stream. For a stream with more, each
+  request counts. The server drops counts that no request has used for an hour, and those
+  of a stream or project that is deleted.
+- In a trace, the span `ship stats: compare kept counts` has `kept` 1 when nothing was
+  counted.
+
+A new read in the counts needs an entry here:
+`TestKeptDashboard_ComparesEveryTableItReads` fails without one.
 
 ## Stored estimates {#stored-estimates}
 
@@ -281,6 +311,12 @@ lookups:
 All of it is read before the texts, so a change during the count makes the new counts
 stale. A new read in the estimate needs an entry here:
 `TestStoredEstimate_BasisCoversEveryTableItReads` fails without one.
+
+**The blocks beside a request.** A request also bills the blocks it shows beside those it
+translates. `EachOriginal` reads every original once, and the estimate keeps the place
+in the file and the number of tokens of each block of the files with open work
+(`readyFiles` in `bowrain/jobs/estimate_requests.go`). A chunk of a job reserves these
+tokens too (`quotaReserveTokens`).
 
 **A count.** `StartStreamEstimate` writes the start time and the state into the row, and
 `FinishStreamEstimate` writes the counts of that start. The start time is the lock across

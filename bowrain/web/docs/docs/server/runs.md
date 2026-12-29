@@ -16,17 +16,17 @@ waits for something you can change, it is under **Needs you**.
 | Under **Languages** you see | It means |
 | --- | --- |
 | **Drafting now** | A run is at work. Select the words to follow it |
-| **15 texts to draft** | These texts have no draft yet, or the draft is of an earlier original |
+| **15 blocks to draft** | These blocks have no draft yet, or the draft is of an earlier original |
 | **Everything is drafted** | Nothing is left to draft. Translations may still wait for your approval |
 
 ### Start a run yourself {#run-now}
 
-Click **Run now**. You first see how many texts come from content memory, how many need AI
+Click **Run now**. You first see how many blocks come from content memory, how many need AI
 and about how many [credits](/server/billing-and-credits) that costs. With
 [your own AI key](/server/billing-and-credits#bring-your-own-ai-key) it costs none.
-**Left for a person** counts the texts in
+**Left for a person** counts the blocks in
 [documents AI could not draft](#needs-a-person). Click **Run now** once more to start.
-Without credits, you can start a run only when content memory has some of the texts.
+Without credits, you can start a run only when content memory has some of the blocks.
 
 On a large project the numbers can be from an earlier count. A line below them then shows
 when they were counted, and they change when the new count is ready.
@@ -42,6 +42,7 @@ reason ends.
 | Reason | What to do |
 | --- | --- |
 | **No AI credits left** | The owner selects **Buy credits**, or an owner or admin adds your workspace's own key under **AI settings**. See [Billing and credits](/server/billing-and-credits) |
+| **Files wait for AI credits** | The same. Bowrain reads the files for names and terms when there are credits again |
 | **The monthly AI limit is reached** | Wait for the first of the month. Whoever runs the Bowrain server can raise the limit |
 | **The AI provider rejects the key** | An owner or admin corrects your workspace's key under **AI settings** |
 | **The AI provider's quota is used up** | An owner or admin raises it at your AI provider |
@@ -50,20 +51,20 @@ reason ends.
 | **First import not translated** | Press **Translate now**. You see the number of files and the credits first. [Why](/server/connectors/github#first-import) |
 | **Drafting is off for this stream** | The stream belongs to a [pull request](/server/pull-request-previews) without drafts. Turn drafting on there, or wait until it is merged |
 
-If **Languages** still shows texts to draft after you added credits, click **Run now**.
+If **Languages** still shows blocks to draft after you added credits, click **Run now**.
 
 ## Follow or stop a run {#a-runs-state}
 
-**Drafting now** opens the page of the run. Each language shows how many texts are
+**Drafting now** opens the page of the run. Each language shows how many blocks are
 drafted, how many of those with AI and how many recycled, and how many fail a check.
 **Stop** ends it, and what it drafted is saved. **Drafting failed** gives the reason.
 
 ## Documents AI could not draft {#needs-a-person}
 
-After three drafts that leave texts open, Bowrain stops drafting that document in that
+After three drafts that leave blocks open, Bowrain stops drafting that document in that
 language. It is listed under **Needs you**.
 
-- Translate the open texts yourself, or change the original. Bowrain then drafts it again.
+- Translate the open blocks yourself, or change the original. Bowrain then drafts it again.
 - If the cause was a fault that has been fixed, a member who manages the project selects
   **Try again**. What a person has translated since then stays.
 
@@ -71,7 +72,8 @@ language. It is listed under **Needs you**.
 
 This button is on the page of a run that has ended, for a member who manages the project.
 It checks every translation without AI. An AI translation that fails is drafted again, and
-what a person wrote stays. See
+what a person wrote stays. An approved translation also stays if it lacks only a word that
+[a region takes from its language](/server/terminology#regions). See
 [Drafts fail the checks after a fix](/server/troubleshooting#recheck).
 
 ## Translations made with an older prompt {#older-prompt}
@@ -104,7 +106,7 @@ stream main held (needs_credits) · 120 held · 2 need a person · 14 owed
 | `source_not_ready` | Drafting waits for the source text |
 | `first_import` | First import not translated |
 
-*Held* texts wait for the reason to end. *Owed* texts have not been drafted yet.
+*Held* blocks wait for the reason to end. *Owed* blocks have not been drafted yet.
 
 For older prompts, use `kapi up --redraft=redraft` or `kapi up --redraft=keep`. The
 command records the choice before the run starts and prints how many translations it

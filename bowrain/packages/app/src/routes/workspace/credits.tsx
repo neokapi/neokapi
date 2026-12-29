@@ -109,7 +109,7 @@ export function CreditsShort({
     <>
       <span className="text-warning-ink">
         {credits.balance > 0
-          ? t("{count, plural, one {Enough for about # text} other {Enough for about # texts}}", {
+          ? t("{count, plural, one {Enough for about # block} other {Enough for about # blocks}}", {
               count: credits.covers_ai_units,
             })
           : t(

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/passage"
 )
@@ -69,13 +70,18 @@ func holdsAll(set, these []string) bool {
 	return !slices.ContainsFunc(these, func(s string) bool { return !in[s] })
 }
 
-// WantedBy says what the questions read.
+// WantedBy is what the questions read. The regular forms of each word are among
+// the wordings: some are offered only when the project uses them (Counter.Fill),
+// and an accepted one is counted.
 func WantedBy(decisions []Decision) Wanted {
 	files, words := map[string]bool{}, map[string]bool{}
 	add := func(subject optypes.Subject) {
 		if rule, ok := subject.Rule(); ok {
 			for _, w := range append([]string{rule.Term, rule.Replacement}, rule.Forms...) {
 				words[w] = true
+				for _, f := range check.RegularForms(w) {
+					words[f.Form] = true
+				}
 			}
 		}
 	}

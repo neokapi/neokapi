@@ -1,0 +1,88 @@
+id: 05-ai-checks-guardrail
+title: F̣ịṇḍ ṭḥẹ ṃịṣṭạḳẹṣ ịṇ ạ ṭṛạṇṣḷạṭịọṇ
+subtitle: ""
+kind: use-case
+publishAs: kapi-check-translation
+# The checks need no model, so the commands run for real. app.de.json has two
+# planted mistakes: a missing {count} and a translated product name. A copy of
+# app.de.fixed.json, made off camera, stands for the person who corrects them.
+#
+# The first check exits with 3, as it would stop a build. `expectExit: 3` makes
+# a take in which it passes fail the capture.
+terminal: shell
+brand: kapi
+cwd: ~/shop
+needsAi: false
+oneshot: true
+columns: 86
+captureTimeoutSec: 120
+aspects:
+  - Missing placeholders
+  - Names that stay as they are
+
+script:
+  - command: cat app.json
+  - command: cat app.de.json
+  - command: kapi check app.json --target app.de.json --target-lang de --dnt "Acme Cloud"
+    clear: true
+    expectExit: 3
+  - command: cat app.de.json
+    before: cp -f app.de.fixed.json app.de.json
+    clear: true
+  - command: kapi check app.json --target app.de.json --target-lang de --dnt "Acme Cloud"
+  # The Makefile runs the same check before it builds the app.
+  - command: make app
+
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ṣọṃẹḅọḍỵ ṣẹṇṭ ỵọụ ạ Ģẹṛṃạṇ ṭṛạṇṣḷạṭịọṇ, ạṇḍ ỵọụ ḍọṇ'ṭ ṛẹạḍ Ģẹṛṃạṇ. Ỵọụ ṣṭịḷḷ ẉạṇṭ ṭọ çạṭçḥ ṭḥẹ ọḅṿịọụṣ ṃịṣṭạḳẹṣ.
+  - id: english
+    kind: terminal
+    through: 1
+    enter: English
+    hold: 3.6
+    text: >-
+      Ṭḥịṣ ịṣ ṭḥẹ Ẹṇg̣ḷịṣḥ,
+  - id: german
+    kind: terminal
+    through: 2
+    enter: German
+    text: >-
+      ạṇḍ ṭḥịṣ ịṣ ṭḥẹ Ģẹṛṃạṇ. Ṇọṭḥịṇg̣ ḷọọḳṣ ẉṛọṇg̣ ạṭ f̣ịṛṣṭ.
+  - id: check
+    kind: terminal
+    through: 3
+    enter: check
+    highlight: { text: ["Placeholder {count}", "Keep {count}"] }
+    text: >-
+      Ṭỵp̣ẹ kapi çḥẹçḳ. Ịṇ ọṇẹ ḷịṇẹ, ṭḥẹ ṇụṃḅẹṛ ọf̣ ịṭẹṃṣ ịṇ ṭḥẹ çạṛṭ ịṣ ṃịṣṣịṇg̣.
+  - id: check-name
+    kind: terminal
+    through: 3
+    highlight: { text: ["Do-not-translate term", "Keep \"Acme Cloud\""] }
+    text: >-
+      Ạṇḍ ṣọṃẹḅọḍỵ ḥạṣ ṭṛạṇṣḷạṭẹḍ ṭḥẹ p̣ṛọḍụçṭ ṇạṃẹ, Ạçṃẹ Çḷọụḍ.
+  - id: corrected
+    kind: terminal
+    through: 4
+    enter: corrected
+    highlight: { text: ["{count}", "Willkommen"] }
+    hold: 5
+    text: >-
+      Ḅọṭḥ ạṛẹ çọṛṛẹçṭẹḍ ḥẹṛẹ.
+  - id: again
+    kind: terminal
+    through: 5
+    enter: again
+    highlight: { text: ["PASS"] }
+    text: >-
+      Çḥẹçḳ ạg̣ạịṇ, ạṇḍ ịṭ p̣ạṣṣẹṣ.
+  - id: end
+    kind: terminal
+    through: 6
+    enter: check
+    highlight: { text: ["PASS", "Built app"] }
+    text: >-
+      Ỵọụṛ ḍẹṿẹḷọp̣ẹṛṣ çạṇ ṛụṇ ṭḥẹ ṣạṃẹ çḥẹçḳ ẹạçḥ ṭịṃẹ ṭḥẹỵ ḅụịḷḍ ṭḥẹ ạp̣p̣.
