@@ -485,6 +485,8 @@ type Server struct {
 	// StripeClient manages Stripe API interactions (Bowrain AD-018).
 	// Nil when STRIPE_SECRET_KEY is not set.
 	StripeClient *billing.StripeClient
+	// sandboxAccount is where the workspaces pay that test payment, or nil.
+	sandboxAccount *stripeAccount
 
 	// PostHogClient captures product analytics events (Bowrain AD-018).
 	// Nil when POSTHOG_API_KEY is not set.
@@ -1114,22 +1116,13 @@ func NewServer(cfg Config) *Server {
 	// Wire Stripe's webhooks (Bowrain AD-018).
 	if s.StripeClient != nil {
 		if s.BillingStore != nil {
-			// The Billing page applies its changes through it too, so it is there
-			// without a webhook secret, and then rejects every event.
-			s.WebhookHandler = billing.NewWebhookHandler(s.BillingStore, cfg.StripeWebhookSecret)
-			s.WebhookHandler.SetSubscriptionReader(s.StripeClient)
-			s.WebhookHandler.SetCardSetter(s.StripeClient)
-			// Wire plan syncer so webhooks update workspace.plan.
-			if s.AuthStore != nil {
-				s.WebhookHandler.SetPlanSyncer(s.planSyncer())
-				// The end of a deleted workspace's subscription is an event too.
-				s.WebhookHandler.SetDeletedWorkspaces(s.AuthStore.WorkspaceDeleted)
-			}
-			// A credit pack releases the work held for want of credits.
-			s.WebhookHandler.SetCreditsAdded(s.releaseWorkspaceBudgetHolds)
+			s.WebhookHandler = s.newWebhookHandler(s.StripeClient, cfg.StripeWebhookSecret)
 			// PostHog wiring deferred to after PostHog init below.
 		}
 		slog.Info("Stripe billing enabled")
+	}
+	if s.sandboxAccount = s.openSandboxAccount(cfg.StripeSandbox); s.sandboxAccount != nil {
+		slog.Info("the Stripe sandbox is available for the workspaces that test payment")
 	}
 	// It needs the settings of the platform and the Stripe client.
 	if err := s.applyWorkspacePlan(); err != nil {
@@ -1195,12 +1188,19 @@ func NewServer(cfg Config) *Server {
 		if s.WebhookHandler != nil && notifier != nil {
 			s.WebhookHandler.SetNotifier(notifier)
 		}
+		if s.sandboxAccount != nil && notifier != nil {
+			s.sandboxAccount.webhooks.SetNotifier(notifier)
+		}
 
 		billingHooks := &billing.UsageHooks{
 			Store:    s.BillingStore,
 			Stripe:   s.StripeClient, // may be nil; hooks handle that
 			Notifier: notifier,
 			Gate:     s.writeGate(),
+		}
+
+		if s.sandboxAccount != nil {
+			billingHooks.SandboxStripe = s.sandboxAccount.client
 		}
 
 		s.BillingHooks = billingHooks
@@ -1645,6 +1645,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 
 	// Stripe webhook (no auth, signature-verified) (Bowrain AD-018).
 	e.POST("/api/webhooks/stripe", s.HandleStripeWebhook)
+	e.POST("/api/webhooks/stripe/sandbox", s.HandleStripeSandboxWebhook)
 	// Forge push webhooks (GitHub/GitLab). Unauthenticated like the Stripe
 	// hook: verified by the connector's webhook secret, not a session.
 	e.POST("/api/webhooks/forge/:configID", s.HandleForgeWebhook)
@@ -1706,6 +1707,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		adminGroup.GET("/workspaces", s.HandleAdminListWorkspaces)
 		adminGroup.GET("/workspaces/:id", s.HandleAdminGetWorkspace)
 		adminGroup.PUT("/workspaces/:id/plan", s.HandleAdminUpdatePlan)
+		adminGroup.PUT("/workspaces/:id/stripe-sandbox", s.HandleAdminSetStripeSandbox)
 		adminGroup.POST("/workspaces/:id/credits", s.HandleAdminGrantCredits)
 		adminGroup.GET("/workspaces/:id/feature-overrides", s.HandleAdminGetFeatureOverrides)
 		adminGroup.PUT("/workspaces/:id/feature-overrides", s.HandleAdminSetFeatureOverrides)
@@ -1922,7 +1924,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// endpoint burns platform credits (QuotaGuard + the handler's 402
 	// pre-check); the draft tester is deterministic (aiLimit only).
 	g.POST("/context-scans/uploads", s.HandleContextScanUploads)
-	g.POST("/context-scans", s.HandleCreateContextScan, aiLimit, billing.QuotaGuard(s.BillingStore, s.sellsCredits))
+	g.POST("/context-scans", s.HandleCreateContextScan, aiLimit, billing.QuotaGuard(s.BillingStore, s.sellsCreditsHere))
 	g.GET("/context-scans/:id", s.HandleGetContextScan)
 	g.POST("/context-scans/:id/approve", s.refuseTool(s.HandleApproveContextScan))
 	g.POST("/context-scans/check-draft", s.HandleCheckVoiceDraft, aiLimit)

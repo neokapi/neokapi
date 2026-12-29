@@ -223,6 +223,8 @@ type Config struct {
 	// StripeOptions change the client of StripeSecretKey. A test sends the requests
 	// to a server of its own with them.
 	StripeOptions []billing.StripeOption
+	// StripeSandbox is the account of the workspaces that test payment.
+	StripeSandbox StripeSandboxConfig
 	// WorkspacePlan is the plan of every workspace on a server that sells none
 	// (billing.ParseWorkspacePlan). Empty gives a new account its trial.
 	WorkspacePlan billing.Plan

@@ -23,8 +23,11 @@ type Subscription struct {
 	// subscription write clears it — once a real subscription exists, the trial
 	// is over regardless of how much of it was left.
 	TrialEndsAt *time.Time `json:"trial_ends_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	// Sandbox is true for a workspace that pays in the server's Stripe sandbox
+	// (SetSandbox). Its customer and its subscription are in that account.
+	Sandbox   bool      `json:"sandbox,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // CreditAllocation tracks credit usage for a workspace within one allocation

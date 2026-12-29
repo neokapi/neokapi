@@ -30,8 +30,9 @@ import (
 // purchased packs). QuotaGuard enforces that number, and the client shows a trial its
 // remaining credits from it.
 //
-// payment_open reports whether the server sells its plans. While it is false, a trial
-// has no end, and subscription.trial_ends_at is left out. read_only is there for a
+// payment_open reports whether the workspace can subscribe. While it is false, a trial
+// has no end, and subscription.trial_ends_at is left out. subscription.sandbox is true
+// for a workspace that pays with test cards. read_only is there for a
 // workspace that is read-only, with the reason and the sentence for the person.
 // GET /api/v1/:ws/billing
 func (s *Server) HandleGetBilling(c *echo.Context) error {
@@ -84,7 +85,7 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 		"spendable_credits": spendable,
 		"credits_from":      dates.From,
 		"subscription":      s.shownSubscription(sub),
-		"payment_open":      s.paymentOpen(),
+		"payment_open":      s.paymentOpenFor(sub),
 		"read_only":         s.readOnlyState(ctx, wsID),
 	}
 	// Desktop apps up to 1.6.0 read only month_resets_at, and always show it as a date.
@@ -282,30 +283,34 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 
 	current := billing.PlanNone
-	if s.BillingStore != nil {
-		if sub, err := s.BillingStore.GetSubscription(c.Request().Context(), wsID); err == nil && sub != nil {
-			current = sub.Plan
-		}
+	sub, err := s.billingRecord(c.Request().Context(), wsID)
+	if err != nil {
+		return serverErr(c, err)
 	}
+	if sub != nil {
+		current = sub.Plan
+	}
+	account := s.accountFor(sub)
+	open := account != nil && s.paymentOpenFor(sub)
 
 	ctx, cancel := context.WithTimeout(c.Request().Context(), planPriceTimeout)
 	defer cancel()
 	plans := make([]billing.PlanInfo, 0, len(billing.Plans))
 	for _, p := range billing.Plans {
-		purchasable := s.paymentOpen() && s.priceForPlan(p) != ""
+		purchasable := open && account.priceFor(p) != ""
 		info := billing.DescribePlan(p, purchasable, p == current)
 		if purchasable {
-			info.Price = s.stripePrice(ctx, s.priceForPlan(p))
+			info.Price = account.price(ctx, account.priceFor(p))
 		}
 		plans = append(plans, info)
 	}
 	pack := map[string]any{"credits": billing.CreditPackCredits, "purchasable": false, "price": nil}
-	if s.sellsCredits() {
-		pack["purchasable"], pack["price"] = true, s.stripePrice(ctx, s.Config.StripeCreditPriceID)
+	if open && account.creditPriceID != "" {
+		pack["purchasable"], pack["price"] = true, account.price(ctx, account.creditPriceID)
 	}
 	publishableKey := ""
-	if s.StripeClient != nil && s.WebhookHandler != nil {
-		publishableKey = s.Config.StripePublishableKey
+	if account != nil && account.webhooks != nil {
+		publishableKey = account.publishableKey
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{
@@ -319,25 +324,14 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 // plans can be bought without them.
 const planPriceTimeout = 3 * time.Second
 
-// stripePrice returns the amount of a price, or nil when it cannot be read.
-func (s *Server) stripePrice(ctx context.Context, id string) *billing.Price {
-	price, err := s.StripeClient.Price(ctx, id)
+// price returns the amount of a price, or nil when it cannot be read.
+func (a *stripeAccount) price(ctx context.Context, id string) *billing.Price {
+	price, err := a.client.Price(ctx, id)
 	if err != nil {
 		slog.WarnContext(ctx, "cannot read a price from Stripe", "price", id, "error", err)
 		return nil
 	}
 	return &price
-}
-
-// priceForPlan resolves a plan to its configured Stripe price ID. Only the
-// self-serve plans have one: Enterprise is sold by hand. An unconfigured price
-// yields "", which the caller turns into "not purchasable", never into a call to
-// Stripe.
-func (s *Server) priceForPlan(plan billing.Plan) string {
-	if plan == billing.PlanTeam {
-		return s.Config.StripeTeamPriceID
-	}
-	return ""
 }
 
 // requireBillingOwner refuses anyone but the owner, who manages billing. An
@@ -359,8 +353,9 @@ func (s *Server) requireBillingOwner(c *echo.Context) error {
 // including a $0 one.)
 // POST /api/v1/:ws/billing/checkout
 func (s *Server) HandleCreateCheckout(c *echo.Context) error {
-	if s.StripeClient == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
+	account, sub, err := s.accountOf(c)
+	if err != nil {
+		return err
 	}
 
 	if err := s.requireBillingOwner(c); err != nil {
@@ -386,11 +381,11 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 	if !slices.Contains(billing.SelfServePlans, plan) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: errUnknownPlan})
 	}
-	priceID := s.priceForPlan(plan)
+	priceID := account.priceFor(plan)
 	if priceID == "" {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "plan " + req.Plan + " is not purchasable on this deployment"})
 	}
-	if err := s.purchaseReady(c, wsID, billing.PayPlan); err != nil {
+	if err := s.purchaseReady(c, wsID, sub, billing.PayPlan); err != nil {
 		return err
 	}
 
@@ -403,13 +398,13 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 
 	// Two requests at the same time could each find no subscription and open a
 	// page for a new one, so they run one after the other.
-	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
+	sub, unlock, err := s.lockAccount(ctx, wsID, account)
 	if err != nil {
-		return serverErr(c, err)
+		return refusedOr(c, http.StatusConflict, err)
 	}
 	defer unlock()
 
-	page, err := s.openPlanPage(c, billing.PlanRequest{
+	page, err := s.openPlanPage(c, account, sub, billing.PlanRequest{
 		WorkspaceID: wsID,
 		Plan:        plan,
 		PriceID:     priceID,
@@ -422,7 +417,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 	}
 
 	// Track checkout started event.
-	if s.PostHogClient != nil {
+	if s.PostHogClient != nil && !account.sandbox {
 		userID, _ := c.Get("user_id").(string)
 		s.PostHogClient.CapturePersonEvent(c.Request().Context(), userID, analytics.EventCheckoutStarted, map[string]any{
 			"workspace_id": wsID,
@@ -441,18 +436,13 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 
 // openPlanPage opens the page for a plan request of the workspace's customer in
 // Stripe. The caller has the billing lock of the workspace.
-func (s *Server) openPlanPage(c *echo.Context, req billing.PlanRequest) (billing.PlanPage, error) {
-	ctx := c.Request().Context()
-	sub, err := s.BillingStore.GetSubscription(ctx, req.WorkspaceID)
-	if err != nil && !noSuch(err) {
-		return billing.PlanPage{}, err
-	}
+func (s *Server) openPlanPage(c *echo.Context, account *stripeAccount, sub *billing.Subscription, req billing.PlanRequest) (billing.PlanPage, error) {
 	if sub != nil {
 		req.CustomerID, req.CurrentSubscriptionID = sub.StripeCustomerID, sub.StripeSubscriptionID
 	}
-	return withStripeCustomer(s, c, req.WorkspaceID, req.CustomerID, func(customerID string) (billing.PlanPage, error) {
+	return withStripeCustomer(s, c, account, req.WorkspaceID, req.CustomerID, func(customerID string) (billing.PlanPage, error) {
 		req.CustomerID = customerID
-		return s.StripeClient.OpenPlanPage(ctx, req)
+		return account.client.OpenPlanPage(c.Request().Context(), req)
 	})
 }
 
@@ -460,7 +450,7 @@ func (s *Server) openPlanPage(c *echo.Context, req billing.PlanRequest) (billing
 // the customer when the workspace has none, or when Stripe does not have the
 // stored one, and stores it before do runs. So a later request finds what the
 // customer already bought. The caller has the billing lock of the workspace.
-func withStripeCustomer[T any](s *Server, c *echo.Context, wsID, customerID string, do func(customerID string) (T, error)) (T, error) {
+func withStripeCustomer[T any](s *Server, c *echo.Context, account *stripeAccount, wsID, customerID string, do func(customerID string) (T, error)) (T, error) {
 	var none T
 	if customerID != "" {
 		got, err := do(customerID)
@@ -470,7 +460,7 @@ func withStripeCustomer[T any](s *Server, c *echo.Context, wsID, customerID stri
 	}
 	ctx := c.Request().Context()
 	email, _ := c.Get("email").(string)
-	customerID, err := s.StripeClient.CreateCustomer(ctx, wsID, email, c.Param("ws"))
+	customerID, err := account.client.CreateCustomer(ctx, wsID, email, c.Param("ws"))
 	if err != nil {
 		return none, fmt.Errorf("failed to create stripe customer: %w", err)
 	}
@@ -504,8 +494,8 @@ const errPaymentClosed = "payment is not open yet"
 // caller returns its error. While payment is closed the server sells nothing. The
 // owner of an existing subscription still manages it. Credits are for a workspace
 // that can use them, so a read-only one has to subscribe first.
-func (s *Server) purchaseReady(c *echo.Context, wsID string, kind billing.PaymentKind) error {
-	if !s.paymentOpen() {
+func (s *Server) purchaseReady(c *echo.Context, wsID string, sub *billing.Subscription, kind billing.PaymentKind) error {
+	if !s.paymentOpenFor(sub) {
 		return answered(c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errPaymentClosed}))
 	}
 	if kind == billing.PayCredits {
@@ -519,7 +509,7 @@ func (s *Server) purchaseReady(c *echo.Context, wsID string, kind billing.Paymen
 // shownSubscription is a billing record as the API returns it. While payment is
 // closed a trial has no end, so the stored date is left out.
 func (s *Server) shownSubscription(sub *billing.Subscription) *billing.Subscription {
-	if sub == nil || sub.TrialEndsAt == nil || s.paymentOpen() {
+	if sub == nil || sub.TrialEndsAt == nil || s.paymentOpenFor(sub) {
 		return sub
 	}
 	shown := *sub
@@ -546,22 +536,16 @@ func (s *Server) readOnlyState(ctx context.Context, wsID string) *readOnlyState 
 // HandleCreatePortal creates a Stripe Customer Portal session and returns the URL.
 // POST /api/v1/:ws/billing/portal
 func (s *Server) HandleCreatePortal(c *echo.Context) error {
-	if s.StripeClient == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
+	account, sub, err := s.accountOf(c)
+	if err != nil {
+		return err
 	}
 
 	if err := s.requireBillingOwner(c); err != nil {
 		return err
 	}
 
-	wsID, _ := c.Get("workspace_id").(string)
-
-	ctx := c.Request().Context()
-	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
-	if err != nil && !noSuch(err) {
-		return serverErr(c, err)
-	}
-	if err != nil || sub == nil || sub.StripeCustomerID == "" {
+	if sub == nil || sub.StripeCustomerID == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "no active subscription"})
 	}
 
@@ -572,7 +556,7 @@ func (s *Server) HandleCreatePortal(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
 	}
 
-	url, err := s.StripeClient.CreatePortalSession(ctx, sub.StripeCustomerID, req.ReturnURL)
+	url, err := account.client.CreatePortalSession(c.Request().Context(), sub.StripeCustomerID, req.ReturnURL)
 	if errors.Is(err, billing.ErrNoStripeCustomer) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "no active subscription"})
 	}
@@ -592,19 +576,15 @@ func (s *Server) HandleGetInvoices(c *echo.Context) error {
 	if err := s.requireBillingOwner(c); err != nil {
 		return err
 	}
-	if s.StripeClient == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
+	account, sub, err := s.accountOf(c)
+	if err != nil {
+		return err
 	}
-
-	wsID, _ := c.Get("workspace_id").(string)
-
-	ctx := c.Request().Context()
-	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
-	if err != nil || sub == nil || sub.StripeCustomerID == "" {
+	if sub == nil || sub.StripeCustomerID == "" {
 		return c.JSON(http.StatusOK, map[string]any{"invoices": []any{}})
 	}
 
-	invoices, err := s.StripeClient.GetInvoices(ctx, sub.StripeCustomerID, 25)
+	invoices, err := account.client.GetInvoices(c.Request().Context(), sub.StripeCustomerID, 25)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -617,10 +597,11 @@ func (s *Server) HandleGetInvoices(c *echo.Context) error {
 // HandleBuyCredits creates a one-time Stripe Checkout session for purchasing credit packs.
 // POST /api/v1/:ws/billing/buy-credits
 func (s *Server) HandleBuyCredits(c *echo.Context) error {
-	if s.StripeClient == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
+	account, sub, err := s.accountOf(c)
+	if err != nil {
+		return err
 	}
-	if s.Config.StripeCreditPriceID == "" {
+	if account.creditPriceID == "" {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "credit pack purchases not configured"})
 	}
 
@@ -630,7 +611,7 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()
-	if err := s.purchaseReady(c, wsID, billing.PayCredits); err != nil {
+	if err := s.purchaseReady(c, wsID, sub, billing.PayCredits); err != nil {
 		return err
 	}
 
@@ -645,21 +626,17 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "success_url is required"})
 	}
 
-	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
+	sub, unlock, err := s.lockAccount(ctx, wsID, account)
 	if err != nil {
-		return serverErr(c, err)
+		return refusedOr(c, http.StatusConflict, err)
 	}
 	defer unlock()
-	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
-	if err != nil && !noSuch(err) {
-		return serverErr(c, err)
-	}
 	var customerID string
 	if sub != nil {
 		customerID = sub.StripeCustomerID
 	}
-	url, err := withStripeCustomer(s, c, wsID, customerID, func(customerID string) (string, error) {
-		return s.StripeClient.CreatePaymentCheckout(ctx, customerID, s.Config.StripeCreditPriceID, req.SuccessURL, req.CancelURL, map[string]string{
+	url, err := withStripeCustomer(s, c, account, wsID, customerID, func(customerID string) (string, error) {
+		return account.client.CreatePaymentCheckout(ctx, customerID, account.creditPriceID, req.SuccessURL, req.CancelURL, map[string]string{
 			"workspace_id": wsID,
 			"type":         "credit_pack",
 		})
@@ -673,10 +650,23 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 	})
 }
 
-// HandleStripeWebhook processes incoming Stripe webhook events.
+// HandleStripeWebhook processes the events of the Stripe account that sells.
 // POST /api/webhooks/stripe
 func (s *Server) HandleStripeWebhook(c *echo.Context) error {
-	if s.WebhookHandler == nil || !s.WebhookHandler.Verifies() {
+	return handleStripeEvent(c, s.WebhookHandler)
+}
+
+// HandleStripeSandboxWebhook processes the events of the Stripe sandbox.
+// POST /api/webhooks/stripe/sandbox
+func (s *Server) HandleStripeSandboxWebhook(c *echo.Context) error {
+	if s.sandboxAccount == nil {
+		return handleStripeEvent(c, nil)
+	}
+	return handleStripeEvent(c, s.sandboxAccount.webhooks)
+}
+
+func handleStripeEvent(c *echo.Context, handler *billing.WebhookHandler) error {
+	if handler == nil || !handler.Verifies() {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe webhooks not configured"})
 	}
 
@@ -693,7 +683,7 @@ func (s *Server) HandleStripeWebhook(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "missing stripe signature"})
 	}
 
-	if err := s.WebhookHandler.HandleWebhook(body, sig); err != nil {
+	if err := handler.HandleWebhook(body, sig); err != nil {
 		return refusedOr(c, http.StatusBadRequest, err)
 	}
 

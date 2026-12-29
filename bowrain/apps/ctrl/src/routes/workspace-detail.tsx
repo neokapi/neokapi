@@ -34,6 +34,7 @@ import {
   impersonateWorkspace,
 } from "../api";
 import { ChangePlanDialog } from "../components/ChangePlanDialog";
+import { StripeSandboxDialog } from "../components/StripeSandboxDialog";
 import { GrantCreditsDialog } from "../components/GrantCreditsDialog";
 import { FeatureOverrideDialog } from "../components/FeatureOverrideDialog";
 import { AddNoteDialog } from "../components/AddNoteDialog";
@@ -83,6 +84,7 @@ function toLedgerEntries(
 export function WorkspaceDetailRoute() {
   const { workspaceId } = useParams({ strict: false });
   const [showChangePlan, setShowChangePlan] = useState(false);
+  const [showSandbox, setShowSandbox] = useState(false);
   const [showGrantCredits, setShowGrantCredits] = useState(false);
   const [showFeatureOverride, setShowFeatureOverride] = useState(false);
   const [showAddNote, setShowAddNote] = useState(false);
@@ -148,20 +150,28 @@ export function WorkspaceDetailRoute() {
   }
 
   const stripeUrl = workspace.stripe_customer_id
-    ? `https://dashboard.stripe.com/customers/${workspace.stripe_customer_id}`
+    ? `https://dashboard.stripe.com/${workspace.stripe_sandbox ? "test/" : ""}customers/${workspace.stripe_customer_id}`
     : null;
 
   return (
     <PageContainer width="wide" className="space-y-6">
       <div className="flex items-center justify-between">
         <div className="space-y-1">
-          <h2 className="text-xl font-semibold">{workspace.name}</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl font-semibold">{workspace.name}</h2>
+            {workspace.stripe_sandbox && <Badge variant="outline">Stripe sandbox</Badge>}
+          </div>
           <p className="text-sm text-muted-foreground">{workspace.owner_email}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setShowChangePlan(true)}>
             Change Plan
           </Button>
+          {(workspace.stripe_sandbox || workspace.stripe_sandbox_available) && (
+            <Button variant="outline" size="sm" onClick={() => setShowSandbox(true)}>
+              {workspace.stripe_sandbox ? t("End payment test") : t("Test payment")}
+            </Button>
+          )}
           {stripeUrl && (
             <Button variant="outline" size="sm" asChild>
               <a href={stripeUrl} target="_blank" rel="noopener noreferrer">
@@ -399,6 +409,12 @@ export function WorkspaceDetailRoute() {
         onOpenChange={setShowChangePlan}
         workspaceId={workspace.id}
         currentPlan={workspace.plan}
+      />
+      <StripeSandboxDialog
+        open={showSandbox}
+        onOpenChange={setShowSandbox}
+        workspaceId={workspace.id}
+        sandbox={Boolean(workspace.stripe_sandbox)}
       />
       <GrantCreditsDialog
         open={showGrantCredits}

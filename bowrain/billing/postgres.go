@@ -374,6 +374,11 @@ var Migrations = []storage.Migration{
 				'Allocation period end, exclusive (UTC). plan: next month start; payment: end of the paid period, and the credits last until the next payment; trial/purchased: non-expiring sentinel 9999-01-01. Column name is historical.';
 		`,
 	},
+	{
+		Version:     17,
+		Description: "a workspace can pay in the Stripe sandbox",
+		SQL:         `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS stripe_sandbox BOOLEAN NOT NULL DEFAULT FALSE;`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -415,11 +420,11 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
 		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, created_at, updated_at
+		        cancel_at, trial_ends_at, stripe_sandbox, created_at, updated_at
 		 FROM subscriptions WHERE workspace_id = $1`, workspaceID).
 		Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
 			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.CreatedAt, &sub.UpdatedAt)
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.CreatedAt, &sub.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("get subscription: %w", err)
 	}
@@ -428,6 +433,8 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 	return &sub, nil
 }
 
+// UpsertSubscription implements BillingStore. It leaves the account of Stripe that
+// the workspace pays in as it is, which only SetSandbox changes.
 func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscription) error {
 	if sub.ID == "" {
 		sub.ID = id.New()
@@ -551,7 +558,8 @@ func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Sub
 // ExpireTrials takes the plan from the trials that are over and from the cached
 // workspaces.plan values, and returns the affected workspaces. The write check and
 // the credit grants read that cache, so both writes must succeed or roll back
-// together. While payment is closed no trial is over, whatever its date.
+// together. While payment is closed no trial is over, whatever its date, except that of
+// a workspace in the Stripe sandbox.
 //
 // The record keeps trial_ends_at. It is what tells a trial that has ended from a
 // workspace that never had one (ReadOnlyReason).
@@ -572,7 +580,7 @@ func (s *PgBillingStore) ExpireTrials(ctx context.Context, now time.Time, limit 
 			 WHERE status = 'trialing'
 			   AND trial_ends_at IS NOT NULL
 			   AND trial_ends_at <= $1
-			   AND EXISTS (SELECT 1 FROM platform_config WHERE key = $4 AND value = 'true'::jsonb)
+			   AND (stripe_sandbox OR EXISTS (SELECT 1 FROM platform_config WHERE key = $4 AND value = 'true'::jsonb))
 			 ORDER BY trial_ends_at
 			 LIMIT $2
 			 FOR UPDATE SKIP LOCKED
@@ -617,7 +625,7 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
 		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, created_at, updated_at
+		        cancel_at, trial_ends_at, stripe_sandbox, created_at, updated_at
 		 FROM subscriptions ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list subscriptions: %w", err)
@@ -630,7 +638,7 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 		var plan, status string
 		if err := rows.Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
 			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan subscription: %w", err)
 		}
 		sub.Plan = Plan(plan)
@@ -1463,10 +1471,10 @@ func (s *PgBillingStore) GetPlatformMetrics(ctx context.Context) (*PlatformMetri
 	}
 
 	// The revenue is the price of the paid seats. A plan without a subscription in
-	// Stripe is not paid: an administrator gave it.
+	// Stripe is not paid: an administrator gave it. A test card pays nothing either.
 	err = s.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(seat_count), 0) * $2::numeric / 100 FROM subscriptions
-		  WHERE plan = $1 AND status = 'active' AND COALESCE(stripe_subscription_id, '') <> ''`,
+		  WHERE plan = $1 AND status = 'active' AND COALESCE(stripe_subscription_id, '') <> '' AND NOT stripe_sandbox`,
 		string(PlanTeam), PriceCents[PlanTeam]).Scan(&m.MRR)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, fmt.Errorf("mrr: %w", err)

@@ -105,6 +105,14 @@ describe("the plan of a workspace", () => {
     expect(screen.queryByText(/Payment is not open yet/)).toBeNull();
   });
 
+  it("shows a workspace that pays with test cards", () => {
+    const { unmount } = show({ overview: { ...inTrial, testMode: true } });
+    expect(screen.getByTestId("billing-test-mode")).toHaveTextContent("4242 4242 4242 4242");
+    unmount();
+    show({ overview: inTrial });
+    expect(screen.queryByTestId("billing-test-mode")).toBeNull();
+  });
+
   it("shows a trial without an end while payment is closed", () => {
     show({
       overview: { ...overview("team", { status: "trialing" }), paymentOpen: false },

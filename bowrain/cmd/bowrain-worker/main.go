@@ -870,8 +870,8 @@ func runWorker(dbURL string) error {
 	// ends its subscription.
 	if authStore != nil {
 		remover := &removal.Remover{DB: pgdb, Deletions: authStore, Accounts: authStore, Files: blobStore, TakeDown: takeDown}
-		if hooks := translationDeps.BillingHooks; hooks != nil && hooks.Stripe != nil {
-			remover.Payments = hooks.Stripe
+		if customers := translationDeps.BillingHooks.Customers(); len(customers) > 0 {
+			remover.Payments = customers
 		}
 		g.Go(func() error {
 			slog.Info("starting the removal of deleted workspaces")
@@ -913,6 +913,9 @@ func buildWorkerBillingHooks(pgdb *storage.PgDB, usage *jobs.QuotaStoreDB) *bill
 		slog.Info("worker billing: credit deduction and Stripe meter reporting enabled")
 	} else {
 		slog.Info("worker billing: credit deduction enabled; Stripe meter reporting off (no usable STRIPE_SECRET_KEY)")
+	}
+	if sandboxKey := os.Getenv("STRIPE_SANDBOX_SECRET_KEY"); billing.IsStripeTestKey(sandboxKey) {
+		hooks.SandboxStripe = billing.NewStripeClient(sandboxKey)
 	}
 	return hooks
 }

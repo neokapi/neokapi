@@ -132,6 +132,11 @@ export const Trial: Story = {
   },
 };
 
+/** A workspace that an administrator put into the sandbox of Stripe. */
+export const TestMode: Story = {
+  args: { overview: { ...overview("team", { status: "trialing" }), testMode: true } },
+};
+
 export const Team: Story = { args: paying(paid({ seats: 4 }), 3) };
 
 /** One seat more: the amount to pay is on the button that confirms. */

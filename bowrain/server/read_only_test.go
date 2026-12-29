@@ -225,6 +225,7 @@ var withoutWorkspace = map[string]string{
 	"POST /api/v1/projects/claim":                   "HandleClaimProject has the check (TestReadOnly_Claim)",
 	"POST /api/v1/projects/anonymous":               "a project of no workspace",
 	"POST /api/webhooks/stripe":                     "a subscription ends the read-only state",
+	"POST /api/webhooks/stripe/sandbox":             "a subscription ends the read-only state",
 	"POST /api/webhooks/forge/:configID":            "does nothing for a read-only workspace (TestReadOnly_ForgeWebhook)",
 	"POST /api/webhooks/github-app":                 "does nothing for a read-only workspace (TestReadOnly_ForgeWebhook)",
 	"/mcp/*":                                        "each call has the check (TestReadOnly_AgentTools)",

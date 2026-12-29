@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -137,10 +138,14 @@ func (o *convergenceOrchestrator) creditsEstimate(ctx context.Context, proj *pla
 		return nil
 	}
 	credits := billing.TokensToCredits(est.Totals.TokenEstimate)
+	sub, err := s.billingRecord(ctx, proj.WorkspaceID)
+	if err != nil {
+		slog.WarnContext(ctx, "cannot read how a workspace pays", "workspace", proj.WorkspaceID, "error", err)
+	}
 	view := &convergenceCreditsView{
 		EstimatedCredits: credits,
 		EstimatedUSD:     billing.CreditPackDollars(credits),
-		Purchasable:      s.sellsCredits(),
+		Purchasable:      err == nil && s.sellsCredits(sub),
 	}
 	balance, err := s.BillingStore.CheckCredits(ctx, proj.WorkspaceID)
 	if err != nil {

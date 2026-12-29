@@ -293,11 +293,11 @@ func TestQuotaGuard_NextCredits(t *testing.T) {
 // The response offers to buy credits only on a server that sells them.
 func TestCreditsExhausted_OffersOnlyWhatIsSold(t *testing.T) {
 	const buy = "The owner can get more on the Billing page."
-	guards := map[string]func(c *echo.Context, sells func() bool) error{
-		"QuotaGuard": func(c *echo.Context, sells func() bool) error {
+	guards := map[string]func(c *echo.Context, sells func(*echo.Context) bool) error{
+		"QuotaGuard": func(c *echo.Context, sells func(*echo.Context) bool) error {
 			return QuotaGuard(&mockBillingStore{}, sells)(func(*echo.Context) error { return nil })(c)
 		},
-		"GuardSyncCredits": func(c *echo.Context, sells func() bool) error {
+		"GuardSyncCredits": func(c *echo.Context, sells func(*echo.Context) bool) error {
 			_, err := GuardSyncCredits(c, &mockBillingStore{}, sells, false)
 			return err
 		},
@@ -308,7 +308,7 @@ func TestCreditsExhausted_OffersOnlyWhatIsSold(t *testing.T) {
 			c := echo.New().NewContext(httptest.NewRequest(http.MethodPost, "/", nil), rec)
 			c.Set(contextKeyWorkspacePlan, string(PlanTeam))
 			c.Set("workspace_id", "ws-123")
-			require.NoError(t, guard(c, func() bool { return sells }))
+			require.NoError(t, guard(c, func(*echo.Context) bool { return sells }))
 			require.Equal(t, http.StatusTooManyRequests, rec.Code)
 			assert.Equal(t, sells, strings.Contains(rec.Body.String(), buy), "%s: %s", name, rec.Body)
 			assert.Equal(t, sells, strings.Contains(rec.Body.String(), `"can_buy":true`), "%s: %s", name, rec.Body)

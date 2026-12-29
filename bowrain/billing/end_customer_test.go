@@ -159,3 +159,23 @@ func TestWebhook_DeletedWorkspacesUnknown(t *testing.T) {
 
 	assert.ErrorContains(t, err, "no connection")
 }
+
+// A customer is in one account of a server with a sandbox, and ends there.
+func TestCustomers_OfTwoAccounts(t *testing.T) {
+	live, liveClient := planPageAccount(t)
+	sandbox, sandboxClient := planPageAccount(t)
+	sandbox.Create("customers", stripetest.Object{"id": "cus_test", "email": "old@fernwell.example"})
+	sub := sandbox.Create("subscriptions", stripetest.Subscription("cus_test", "ws-1", "price_team", "team", 1, "active"))
+	other := live.Create("subscriptions", stripetest.Subscription("cus_1", "ws-2", "price_team", "team", 1, "active"))
+	hooks := &UsageHooks{Stripe: liveClient, SandboxStripe: sandboxClient}
+
+	require.NoError(t, hooks.Customers().ReplaceEmail(t.Context(), "cus_test", "old@fernwell.example", "new@fernwell.example"))
+	assert.Equal(t, "new@fernwell.example", sandbox.Get("cus_test")["email"])
+
+	require.NoError(t, hooks.Customers().EndCustomer(t.Context(), "cus_test"))
+	assert.Equal(t, "canceled", sandbox.Get(sub)["status"])
+	assert.Equal(t, "active", live.Get(other)["status"])
+
+	assert.Len(t, (&UsageHooks{Stripe: liveClient}).Customers(), 1)
+	assert.Empty(t, (&UsageHooks{}).Customers())
+}
