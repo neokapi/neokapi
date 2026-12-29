@@ -29,6 +29,10 @@ const (
 // which finds the subject without a parser.
 const CategoryThingSubject = "thing-as-person"
 
+// CategoryUnlistedForm is a form of a word to avoid that its rule does not list,
+// reported as `grammar.unlisted-form` (profile.UnlistedForms).
+const CategoryUnlistedForm = "unlisted-form"
+
 // GrammarWord is one word of a parse: a word, a number or a punctuation mark.
 // The tags and the relations are those of Universal Dependencies.
 type GrammarWord struct {

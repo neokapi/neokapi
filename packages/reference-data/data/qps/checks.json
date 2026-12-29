@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T21:25:59Z",
+  "generatedAt": "2026-12-29T17:45:04Z",
   "kind": "check",
   "entries": [
     {
@@ -268,7 +268,7 @@
       "source": "built-in",
       "kind": "check",
       "displayName": "Ĝŕàḿḿàŕ Ŕüĺé",
-      "description": "Ŕéṕöŕť à ťĥîñĝ àš ťĥé šüḃĵéćť öḟ à ṽéŕḃ ťĥàť ḟîťš öñĺý à ṕéŕšöñ, ḟöüñḋ ŵîťĥ à ṕàŕšéŕ îñ Éñĝĺîšĥ ťéẋť.",
+      "description": "Ŕéṕöŕť à ťĥîñĝ àš ťĥé šüḃĵéćť öḟ à ṽéŕḃ ťĥàť ḟîťš öñĺý à ṕéŕšöñ, àñḋ üñĺîšťéḋ ḟöŕḿš öḟ ťĥé ŵöŕḋš ťö àṽöîḋ, ḟöüñḋ ŵîťĥ à ṕàŕšéŕ îñ Éñĝĺîšĥ ťéẋť.",
       "ruleFamily": "grammar",
       "rules": [
         {
@@ -276,10 +276,16 @@
           "severity": "minor",
           "reports": "A thing as the subject of a verb that fits only a person, or after \"by\" in the passive voice, such as \"the change was decided by the schedule\". The verbs are those of the Plain Wording check and those in `defaults.wording.verbs`.",
           "fix": "Use the verb for what happens, or make the person the subject."
+        },
+        {
+          "id": "grammar.unlisted-form",
+          "severity": "minor",
+          "reports": "A form of a word to avoid that its rule does not list, such as \"clients\" for a rule on \"client\".",
+          "fix": "Write the form of the replacement, and add the form to the rule so that every check finds it."
         }
       ],
       "doc": {
-        "overview": "Ťĥé **ĝŕàḿḿàŕ ŕüĺé** ḟîñḋš ŵĥàť ťĥé [Ṕĺàîñ Ŵöŕḋîñĝ](/ŕéḟéŕéñćé/ćĥéćḱš/ṕĺàîñ-ŵöŕḋîñĝ)\nćĥéćḱ ĺööḱš ḟöŕ, ŵîťĥ à ṕàŕšéŕ ťĥàť ḿàŕḱš ťĥé šüḃĵéćť öḟ éàćĥ ṽéŕḃ. Îť àĺšö ḟîñḋš à\nťĥîñĝ ťĥàť îš ñöť öñ ťĥé ĺîšť öḟ ťĥàť ćĥéćḱ, àñḋ à šüḃĵéćť ťĥàť îš ḟàŕ ḟŕöḿ îťš ṽéŕḃ.\n\nŤĥé ŕüĺé îš öḟḟ üñťîĺ ýöü ťüŕñ îť öñ ŵîťĥ `--grammar` öŕ ŵîťĥ\n`defaults.wording.grammar`. Îť ñééḋš ťĥé `kapi-check` ṕĺüĝîñ àñḋ öñé ḿöḋéĺ. Šéé\n[Ťĥé ĝŕàḿḿàŕ ŕüĺé](/ḟŕàḿéŵöŕḱ/ćĥéćḱš/ĝŕàḿḿàŕ-ŕüĺé).\n",
+        "overview": "Ťĥé **ĝŕàḿḿàŕ ŕüĺé** ḟîñḋš ŵĥàť ťĥé [Ṕĺàîñ Ŵöŕḋîñĝ](/ŕéḟéŕéñćé/ćĥéćḱš/ṕĺàîñ-ŵöŕḋîñĝ)\nćĥéćḱ ĺööḱš ḟöŕ, ŵîťĥ à ṕàŕšéŕ ťĥàť ḿàŕḱš ťĥé šüḃĵéćť öḟ éàćĥ ṽéŕḃ. Îť àĺšö ḟîñḋš à\nťĥîñĝ ťĥàť îš ñöť öñ ťĥé ĺîšť öḟ ťĥàť ćĥéćḱ, àñḋ à šüḃĵéćť ťĥàť îš ḟàŕ ḟŕöḿ îťš ṽéŕḃ.\nḞŕöḿ ťĥé ḃàšé ḟöŕḿ öḟ éàćĥ ŵöŕḋ, îť ḟîñḋš ťĥé ḟöŕḿš öḟ à ŵöŕḋ ťö àṽöîḋ ťĥàť îťš ŕüĺé\nḋöéš ñöť ĺîšť.\n\nŤĥé ŕüĺé îš öḟḟ üñťîĺ ýöü ťüŕñ îť öñ ŵîťĥ `--grammar` öŕ ŵîťĥ\n`defaults.wording.grammar`. Îť ñééḋš ťĥé `kapi-check` ṕĺüĝîñ àñḋ öñé ḿöḋéĺ. Šéé\n[Ťĥé ĝŕàḿḿàŕ ŕüĺé](/ḟŕàḿéŵöŕḱ/ćĥéćḱš/ĝŕàḿḿàŕ-ŕüĺé).\n",
         "parameters": {
           "--grammar": {
             "description": "Ŕüñ ťĥé ŕüĺé îñ ťĥîš ćĥéćḱ. Ťĥé ćĥéćḱ šťöṕš ŵĥéñ ťĥé ṕĺüĝîñ öŕ ťĥé ḿöḋéĺ îš ḿîššîñĝ."
@@ -291,6 +297,7 @@
         "limitations": [
           "Ŕéàḋš Éñĝĺîšĥ öñĺý.",
           "Îťš ḟîñḋîñĝš öñĺý ŕéṕöŕť. Ñö šéťťîñĝ ḿàḱéš ťĥéḿ ḟàîĺ à ćĥéćḱ.",
+          "Ḟîñḋš àñ üñĺîšťéḋ ḟöŕḿ öñĺý ŵĥéñ îť ḃéĝîñš àš ťĥé ŵöŕḋ ḋöéš, šö \"ḃöüĝĥť\" ĥàš ťö ḃé ĺîšťéḋ ḟöŕ \"ḃüý\".",
           "Ĺéàṽéš öüť šéñťéñćéš öḟ ḿöŕé ťĥàñ 100 ŵöŕḋš öŕ 1,000 ḃýťéš, ťéẋťš öḟ ḿöŕé ťĥàñ 128 ḰḂ, ťŕàñšĺàťîöñš, àñḋ ťĥé ćöḿḿéñťš îñ šöüŕćé ćöḋé."
         ],
         "processingNotes": [

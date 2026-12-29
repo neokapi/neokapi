@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T21:25:59Z",
+  "generatedAt": "2026-12-29T17:45:04Z",
   "kind": "check",
   "entries": [
     {
@@ -268,7 +268,7 @@
       "source": "built-in",
       "kind": "check",
       "displayName": "Grammar Rule",
-      "description": "Report a thing as the subject of a verb that fits only a person, found with a parser in English text.",
+      "description": "Report a thing as the subject of a verb that fits only a person, and unlisted forms of the words to avoid, found with a parser in English text.",
       "ruleFamily": "grammar",
       "rules": [
         {
@@ -276,10 +276,16 @@
           "severity": "minor",
           "reports": "A thing as the subject of a verb that fits only a person, or after \"by\" in the passive voice, such as \"the change was decided by the schedule\". The verbs are those of the Plain Wording check and those in `defaults.wording.verbs`.",
           "fix": "Use the verb for what happens, or make the person the subject."
+        },
+        {
+          "id": "grammar.unlisted-form",
+          "severity": "minor",
+          "reports": "A form of a word to avoid that its rule does not list, such as \"clients\" for a rule on \"client\".",
+          "fix": "Write the form of the replacement, and add the form to the rule so that every check finds it."
         }
       ],
       "doc": {
-        "overview": "The **grammar rule** finds what the [Plain Wording](/reference/checks/plain-wording)\ncheck looks for, with a parser that marks the subject of each verb. It also finds a\nthing that is not on the list of that check, and a subject that is far from its verb.\n\nThe rule is off until you turn it on with `--grammar` or with\n`defaults.wording.grammar`. It needs the `kapi-check` plugin and one model. See\n[The grammar rule](/framework/checks/grammar-rule).\n",
+        "overview": "The **grammar rule** finds what the [Plain Wording](/reference/checks/plain-wording)\ncheck looks for, with a parser that marks the subject of each verb. It also finds a\nthing that is not on the list of that check, and a subject that is far from its verb.\nFrom the base form of each word, it finds the forms of a word to avoid that its rule\ndoes not list.\n\nThe rule is off until you turn it on with `--grammar` or with\n`defaults.wording.grammar`. It needs the `kapi-check` plugin and one model. See\n[The grammar rule](/framework/checks/grammar-rule).\n",
         "parameters": {
           "--grammar": {
             "description": "Run the rule in this check. The check stops when the plugin or the model is missing."
@@ -291,6 +297,7 @@
         "limitations": [
           "Reads English only.",
           "Its findings only report. No setting makes them fail a check.",
+          "Finds an unlisted form only when it begins as the word does, so \"bought\" has to be listed for \"buy\".",
           "Leaves out sentences of more than 100 words or 1,000 bytes, texts of more than 128 KB, translations, and the comments in source code."
         ],
         "processingNotes": [

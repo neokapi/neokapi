@@ -75,6 +75,8 @@ You decide when the job runs. The server returns a list of jobs, and a check rep
 
 A plugin that reads the file knows the language of each block.
 `), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "words.yaml"), []byte("name: Words\nterms:\n  - {term: sign up, replacement: register}\n  - {term: company}\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "signup.md"), []byte("Nobody signs up twice, and he founded two companies.\n"), 0o600))
 	check := []string{"check", "--grammar", "--json", "schedules.md"}
 
 	_, stderr, exit = run(filepath.Join(dir, "no-models"), check...)
@@ -84,9 +86,7 @@ A plugin that reads the file knows the language of each block.
 	_, stderr, exit = run(models, "models", "pull", "check/kniv-v8-small-en")
 	require.Zero(t, exit, stderr)
 
-	stdout, stderr, exit := run(models, check...)
-	require.Zero(t, exit, stderr)
-	var report struct {
+	type report struct {
 		Findings []struct {
 			Rule     string
 			Location struct {
@@ -96,15 +96,25 @@ A plugin that reads the file knows the language of each block.
 			}
 		}
 	}
-	require.NoError(t, json.Unmarshal([]byte(stdout), &report), stdout)
-	var got []string
-	for _, f := range report.Findings {
-		at := f.Location.Anchor
-		got = append(got, fmt.Sprintf("%s %s %d:%d-%d:%d %s", f.Rule, f.Location.Block,
-			at.Start.Run, at.Start.Offset, at.End.Run, at.End.Offset, f.Location.Snippet))
+	findings := func(args ...string) (got []string) {
+		t.Helper()
+		stdout, stderr, exit := run(models, args...)
+		require.Zero(t, exit, stderr)
+		var r report
+		require.NoError(t, json.Unmarshal([]byte(stdout), &r), stdout)
+		for _, f := range r.Findings {
+			at := f.Location.Anchor
+			got = append(got, fmt.Sprintf("%s %s %d:%d-%d:%d %s", f.Rule, f.Location.Block,
+				at.Start.Run, at.Start.Offset, at.End.Run, at.End.Offset, f.Location.Snippet))
+		}
+		return got
 	}
 	assert.Equal(t, []string{
 		"grammar.thing-as-person schedules/p 0:13-0:20 decided",
 		"grammar.thing-as-person schedules/p#3 0:29-0:34 knows",
-	}, got, stdout)
+	}, findings(check...))
+	assert.Equal(t, []string{
+		"grammar.unlisted-form p 0:7-0:15 signs up",
+		"grammar.unlisted-form p 0:42-0:51 companies",
+	}, findings("check", "--grammar", "--json", "--profile-file", "words.yaml", "signup.md"))
 }

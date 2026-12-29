@@ -13,7 +13,8 @@ keywords: [neokapi, architecture decision, checks, parser, Universal Dependencie
 The grammar rule reports a thing as the subject of a verb for people, such as "the
 schedule decided". It works on a **parse** of an English text: the part of speech of
 each word, and the word it depends on. The optional `kapi-check` plugin makes the parse
-with a model. The rule itself is plain code in the framework.
+with a model. The rule itself is plain code in the framework. The base forms in the same
+parse give the forms of a word to avoid that its rule does not list.
 
 ## Context {#context}
 
@@ -35,8 +36,13 @@ neither, and the `kapi` binary links no code of a plugin.
   `defaults.wording`.
 - **A finding only reports.** A parser makes mistakes, so no setting makes a finding of
   this rule fail a check.
-- **One finding for one place.** A finding on words that the plain-wording check reports
-  too is left out.
+- **Only a listed word fails a check.** A word rule applies to the words and the forms
+  that it lists. Another form with the same base form is reported as
+  `grammar.unlisted-form`, with the form to write and the form to add. The verdict is
+  then the same on a computer without the plugin. A person adds the form to the rule. A
+  rule marked `exact`, a name, and a suggested rule have no such finding.
+- **One finding for one place.** A finding on words that the plain-wording check, or a
+  word rule, reports too is left out.
 - **The manifest describes the model.** Its `purpose` connects it to the rule, so the
   host has no model id. Its `credits` list the model, the base model and the training
   data, each with the license its publisher states, and `kapi models` shows them.
@@ -56,8 +62,9 @@ project that has the key is checked on computers without the plugin.
 
 A parse depends on the text, the plugin and the version of the model, so it is kept in the
 check cache of the project under these. The rule reads a kept parse again, so a new build
-of kapi does not need the plugin for a text that it has parsed. Only a text with a form
-of a listed verb is parsed.
+of kapi does not need the plugin for a text that it has parsed. A change of the terms
+reads the kept parses too. Only a text with a form of a listed verb, or with a word that
+begins as a word to avoid does, is parsed.
 
 ## Implementation notes {#implementation-notes}
 

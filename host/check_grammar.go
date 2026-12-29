@@ -3,6 +3,7 @@ package host
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -16,16 +17,19 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/plugin/manifest"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/pluginhost"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // The grammar check sends English texts to the kapi-check plugin, which returns
-// the grammar of each sentence, and applies the rule in core/check/grammar.go to
-// it. It is off by default: `kapi check --grammar` turns it on for one run, and
-// `defaults.wording.grammar` in kapi.yaml for every check of the project. Its
-// findings only report. A parse is kept in the check cache, so the plugin starts
-// only for a text that it has not parsed before.
+// the grammar of each sentence. The rule in core/check/grammar.go reads the parse,
+// and so does the search for the forms that no word rule lists
+// (profile.UnlistedForms). It is off by default: `kapi check --grammar` turns it
+// on for one run, and `defaults.wording.grammar` in kapi.yaml for every check of
+// the project. Its findings only report. A parse is kept in the check cache, so
+// the plugin starts only for a text that it has not parsed before.
 
 // grammarModelPurpose is the purpose of the model in the plugin's manifest.
 const grammarModelPurpose = "grammar"
@@ -109,6 +113,7 @@ type grammarCheck struct {
 	parses *grammarParses
 
 	mu        sync.Mutex
+	forms     map[string]*profile.UnlistedForms
 	transport grammarTransport
 	stop      func()
 	canary    *check.CanaryOutcome
@@ -244,9 +249,85 @@ func (g *grammarCheck) notRun() string {
 	return g.parser.missing
 }
 
+// grammarPoint is a point of a file, for the forms that its word rules do not
+// list.
+type grammarPoint struct {
+	forms  *profile.UnlistedForms
+	blocks map[*model.Block]bool
+	// point is set when the blocks of the file are at several points.
+	point *check.Point
+	// source is the language of the blocks.
+	source model.LocaleID
+}
+
+// grammarFinding is a finding with the point whose word rule it is about, or nil.
+type grammarFinding struct {
+	check.Finding
+	point *check.Point
+}
+
+// pointsOf returns the points of a file whose word rules can have unlisted forms,
+// or none when the check does not run.
+func (g *grammarCheck) pointsOf(ctx context.Context, groups []pointGroup, source model.LocaleID) ([]grammarPoint, error) {
+	if g.notRun() != "" {
+		return nil, nil
+	}
+	var out []grammarPoint
+	for _, group := range groups {
+		forms, err := g.unlistedForms(ctx, group.at, source)
+		if err != nil {
+			return nil, err
+		}
+		if forms == nil {
+			continue
+		}
+		p := grammarPoint{forms: forms, blocks: map[*model.Block]bool{}, source: source}
+		for _, b := range group.blocks {
+			p.blocks[b] = true
+		}
+		if group.apart {
+			p.point = group.at.point
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// unlistedForms returns the search for the forms that the word rules at a point
+// do not list. The files at one point share it.
+func (g *grammarCheck) unlistedForms(ctx context.Context, at atPoint, source model.LocaleID) (*profile.UnlistedForms, error) {
+	sets := at.wordRules()
+	state, err := json.Marshal(sets)
+	if err != nil {
+		return nil, err
+	}
+	key := partjoin.NUL(fmt.Sprintf("%p", at.terms), string(source), string(state))
+	g.mu.Lock()
+	forms, known := g.forms[key]
+	g.mu.Unlock()
+	if known {
+		return forms, nil
+	}
+	if at.terms != nil {
+		concepts, err := at.terms.Concepts(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("read the terms: %w", err)
+		}
+		sets = append(sets, profile.TermRuleSet{Rules: terms.SourceWordRules(concepts, source)})
+	}
+	forms = profile.NewUnlistedForms(sets)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.forms == nil {
+		g.forms = map[string]*profile.UnlistedForms{}
+	}
+	g.forms[key] = forms
+	return forms, nil
+}
+
 // check returns the findings in each block, with the outcome of the canary.
 // When the check does not run, reason is why.
-func (g *grammarCheck) check(blocks []*model.Block, o check.WordingOptions) (found [][]check.Finding, canary check.CanaryOutcome, reason string, err error) {
+func (g *grammarCheck) check(blocks []*model.Block, o check.WordingOptions, points []grammarPoint) (found [][]grammarFinding, canary check.CanaryOutcome, reason string, err error) {
 	if reason := g.notRun(); reason != "" {
 		return nil, canary, reason, nil
 	}
@@ -255,7 +336,7 @@ func (g *grammarCheck) check(blocks []*model.Block, o check.WordingOptions) (fou
 		err = fmt.Errorf("it returned no finding for %q", canary.Input)
 	}
 	if err == nil {
-		found, err = g.findings(blocks, o)
+		found, err = g.findings(blocks, o, points)
 	}
 	if err == nil || g.asked || g.ctx.Err() != nil {
 		return found, canary, "", err
@@ -297,11 +378,15 @@ func (g *grammarCheck) probe(o check.WordingOptions) (check.CanaryOutcome, error
 		return *known, nil
 	}
 	outcome, err := check.Probe(check.GrammarCanaries(), "", func(b *model.Block) ([]check.Finding, error) {
-		found, err := g.findings([]*model.Block{b}, o)
+		found, err := g.findings([]*model.Block{b}, o, nil)
 		if err != nil {
 			return nil, err
 		}
-		return found[0], nil
+		var out []check.Finding
+		for _, f := range found[0] {
+			out = append(out, f.Finding)
+		}
+		return out, nil
 	})
 	if err != nil {
 		return outcome, err
@@ -313,9 +398,28 @@ func (g *grammarCheck) probe(o check.WordingOptions) (check.CanaryOutcome, error
 }
 
 // findings returns the findings in each block.
-func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions) ([][]check.Finding, error) {
+func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions, points []grammarPoint) ([][]grammarFinding, error) {
 	rule := check.NewGrammarRule(o)
-	out := make([][]check.Finding, len(blocks))
+	out := make([][]grammarFinding, len(blocks))
+	needsParse := func(b *model.Block, text *check.GrammarText) bool {
+		return rule.Applies(text) || slices.ContainsFunc(points, func(p grammarPoint) bool { return p.blocks[b] && p.forms.CanOccur(text) })
+	}
+	read := func(i int, text *check.GrammarText, words []check.GrammarWord) {
+		b := blocks[i]
+		for _, f := range rule.Findings(text, words) {
+			out[i] = append(out[i], grammarFinding{Finding: f})
+		}
+		for _, p := range points {
+			if !p.blocks[b] {
+				continue
+			}
+			for _, f := range p.forms.Findings(text, b.SourceRuns(), words) {
+				if _, other := profile.InOtherLanguage(b, f.Position, p.source); !other {
+					out[i] = append(out[i], grammarFinding{Finding: f, point: p.point})
+				}
+			}
+		}
+	}
 	var at []int
 	var texts []*check.GrammarText
 	size := 0
@@ -335,7 +439,7 @@ func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions) (
 			if err := texts[i].Check(words); err != nil {
 				return fmt.Errorf("the parse does not fit the text: %w", err)
 			}
-			out[at[i]] = rule.Findings(texts[i], words)
+			read(at[i], texts[i], words)
 		}
 		g.parses.put(request, parses)
 		at, texts, size = nil, nil, 0
@@ -346,11 +450,11 @@ func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions) (
 			continue
 		}
 		text := check.NewGrammarText(b.SourceRuns())
-		if len(text.Text) > maxGrammarText || !rule.Applies(text) {
+		if len(text.Text) > maxGrammarText || !needsParse(b, text) {
 			continue
 		}
 		if words, ok := g.parses.get(text.Text); ok && text.Check(words) == nil {
-			out[i] = rule.Findings(text, words)
+			read(i, text, words)
 			continue
 		}
 		at, texts, size = append(at, i), append(texts, text), size+len(text.Text)
@@ -364,15 +468,21 @@ func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions) (
 }
 
 // grammarDiagnostics are the findings of the grammar check in one file, without
-// those on words that the wording check reports already. The finding of the
-// wording check stays, because it can fail a check.
-func grammarDiagnostics(found [][]check.Finding, blocks []*model.Block, file string, reported []check.Diagnostic) []check.Diagnostic {
+// those on words that the wording check or a word rule reports already. The other
+// finding stays, because it can fail a check.
+func grammarDiagnostics(found [][]grammarFinding, blocks []*model.Block, file string, reported []check.Diagnostic) []check.Diagnostic {
 	var out []check.Diagnostic
 	for i, findings := range found {
 		for _, f := range findings {
-			d := check.DiagnosticFrom(f, check.FamilyGrammar, check.Location{File: DisplayName(file), Block: blockKey(blocks[i])})
+			d := check.DiagnosticFrom(f.Finding, check.FamilyGrammar, check.Location{File: DisplayName(file), Block: blockKey(blocks[i])})
+			d.Point = clonePoint(f.point)
+			other := check.FamilyWording
+			if f.Category == check.CategoryUnlistedForm {
+				other = "terms"
+			}
 			if !slices.ContainsFunc(reported, func(r check.Diagnostic) bool {
-				return r.Check == check.FamilyWording && r.Location.Block == d.Location.Block && sameWords(r.Location.Anchor, d.Location.Anchor)
+				return r.Check == other && r.Location.Block == d.Location.Block && sameWords(r.Location.Anchor, d.Location.Anchor) &&
+					(d.Point == nil || r.Point == nil || samePoint(r.Point, d.Point))
 			}) {
 				out = append(out, d)
 			}

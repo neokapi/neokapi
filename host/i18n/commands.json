@@ -102,7 +102,7 @@
               "usage": "with --ship: run only the named project gates (voice, terminology, qa); repeatable"
             },
             "grammar": {
-              "usage": "also find things described as people with a parser, in English text (needs the kapi-check plugin and its model); the findings only report"
+              "usage": "also find things described as people and unlisted forms of the words to avoid with a parser, in English text (needs the kapi-check plugin and its model); the findings only report"
             },
             "locale": {
               "usage": "with --ship: scope the target-side gates to a single target locale (e.g. fr)"
