@@ -99,6 +99,15 @@ describe("a proposed change to the source", () => {
     ]);
   });
 
+  it("shows the numbers and dates that the proposal changes", async () => {
+    open({
+      original_source: "Ready in 40 seconds",
+      proposed_source: "Done in 30 seconds",
+      changed_values: [{ kind: "number", was: "40 seconds", now: "30 seconds" }],
+    });
+    expect((await screen.findByRole("listitem")).textContent).toBe("40 seconds30 seconds");
+  });
+
   it("names the wording it read when it approves a text that a push sent", async () => {
     const { adapter } = open({
       kind: "approve",

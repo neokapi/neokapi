@@ -21,6 +21,7 @@ import { BackHandler, Modal, Pressable, ScrollView, Text, TextInput, View } from
 import { t } from "@neokapi/i18n-react/runtime";
 import { SafeAreaView } from "./SafeArea";
 
+import { ChangedValues } from "./ChangedValues";
 import { RunDiff, ServerDiff } from "./DiffView";
 import { RetryButton } from "./RetryButton";
 import { editable, fromSegments, RunEditor, toSegments, type Segment } from "./RunEditor";
@@ -416,6 +417,7 @@ function Candidate({
       ) : (
         <RunDiff before={card.target} after={candidate.runs} />
       )}
+      <ChangedValues values={candidate.changed_values} />
       <Pressable
         testID={`use-${candidate.id}`}
         accessibilityRole="button"

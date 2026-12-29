@@ -18,6 +18,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/notified"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
@@ -191,6 +192,47 @@ func TestSourceProposal_ProposeApproveDemotesEveryLocale(t *testing.T) {
 }
 
 // TestSourceProposal_Reject leaves the source and every target untouched.
+// The reviewer of a proposal gets the numbers and dates that its wording changes.
+// The codes of the block are no values.
+func TestSourceProposal_ShowsTheChangedValues(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	timed := &model.Block{ID: "b1", Translatable: true}
+	timed.SetSourceRuns([]model.Run{
+		model.TextR("Ready in 40 "),
+		{PcOpen: &model.PcOpenRun{ID: "7", Type: "fmt:bold", Data: "<b>"}},
+		model.TextR("seconds"),
+		{PcClose: &model.PcCloseRun{ID: "7", Type: "fmt:bold", Data: "</b>"}},
+	})
+	plain := &model.Block{ID: "b2", Translatable: true}
+	plain.SetSourceText("Three rooms")
+	projID, ids := seedMultiLocaleProject(t, s, wsID, []*model.Block{timed, plain})
+	for block, proposed := range map[string]string{
+		"Ready in 40 seconds": `Done in 30 <x id="7"/>seconds<x id="/7"/>`,
+		"Three rooms":         "3 rooms",
+	} {
+		body, err := json.Marshal(CreateSourceProposalRequest{BlockID: ids[block], ItemName: "ui.json", ProposedSource: proposed})
+		require.NoError(t, err)
+		c, rec := spCtx(wsID, projID, "", platauth.PermReview, "reviewer-1", string(body))
+		require.NoError(t, s.HandleCreateSourceProposal(c))
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	}
+
+	c, rec := spCtx(wsID, projID, "", platauth.PermViewContent, "reviewer-1", "")
+	require.NoError(t, s.HandleListSourceProposals(c))
+	var open struct {
+		Proposals []OpenSourceProposal `json:"proposals"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &open))
+	changed := map[string][]check.ValueChange{}
+	for _, p := range open.Proposals {
+		changed[p.OriginalSource] = p.ChangedValues
+	}
+	assert.Equal(t, map[string][]check.ValueChange{
+		"Ready in 40 seconds": {{Kind: check.FactNumber, Was: "40 seconds", Now: "30 seconds"}},
+		"Three rooms":         {},
+	}, changed)
+}
+
 func TestSourceProposal_Reject(t *testing.T) {
 	s, wsID, ownerID := newRecheckHarness(t)
 	ctx := context.Background()

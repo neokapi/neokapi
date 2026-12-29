@@ -190,6 +190,11 @@ longer match, so it is refused `stale` with each block's current text, which
 already reads as you wrote it. An operation reports `unchanged` when its
 `if_match` still matches and the block already says what it sends.
 
+An edit that leaves out bold, a link or another `<x id="…"/>` token that may be
+deleted is written, and its operation lists each one under `findings` with the rule
+`formatting.removed`. If you did not mean to remove it, send the text again with the
+tokens of your first read.
+
 An agent's change is refused as `not_permitted` when it writes a term, a
 content-memory pair or the recipe, records a review decision other than a
 pre-review, or sends `if_match: "*"` in place of the revision it read. The

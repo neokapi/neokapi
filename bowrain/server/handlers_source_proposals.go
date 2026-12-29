@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -52,6 +53,14 @@ type DecideSourceProposalRequest struct {
 	SourceRevision string `json:"source_revision,omitempty"`
 }
 
+// OpenSourceProposal is an open proposal as its reviewer reads it.
+type OpenSourceProposal struct {
+	bstore.ProposedSourceChange
+	// ChangedValues are the numbers and dates that the proposed wording changes,
+	// for a proposal of kind text-fix (check.ChangedValues).
+	ChangedValues []check.ValueChange `json:"changed_values,omitzero"`
+}
+
 // HandleListSourceProposals returns the open source-change proposals for a
 // project: the source owner's review surface.
 //
@@ -61,17 +70,30 @@ func (s *Server) HandleListSourceProposals(c *echo.Context) error {
 		return err
 	}
 	if s.SourceProposalStore == nil {
-		return c.JSON(http.StatusOK, map[string]any{"proposals": []bstore.ProposedSourceChange{}})
+		return c.JSON(http.StatusOK, map[string]any{"proposals": []OpenSourceProposal{}})
 	}
-	pid := projectParam(c)
-	proposals, err := s.SourceProposalStore.ListOpen(c.Request().Context(), pid)
+	ctx, pid := c.Request().Context(), projectParam(c)
+	proposals, err := s.SourceProposalStore.ListOpen(ctx, pid)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if proposals == nil {
-		proposals = []bstore.ProposedSourceChange{}
+	open := make([]OpenSourceProposal, len(proposals))
+	for i, p := range proposals {
+		open[i].ProposedSourceChange = p
 	}
-	return c.JSON(http.StatusOK, map[string]any{"proposals": proposals})
+	if slices.ContainsFunc(proposals, func(p bstore.ProposedSourceChange) bool { return p.Kind == bstore.SourceProposalTextFix }) {
+		proj, err := s.ContentStore.GetProject(ctx, pid)
+		if err != nil {
+			return notFoundOr(c, err, "project")
+		}
+		for i, p := range proposals {
+			if p.Kind == bstore.SourceProposalTextFix {
+				open[i].ChangedValues = check.ChangedValues([]model.Run{model.TextR(p.OriginalSource)},
+					model.ParseRunsPlaceholderText(p.ProposedSource, nil), proj.DefaultSourceLanguage)
+			}
+		}
+	}
+	return c.JSON(http.StatusOK, map[string]any{"proposals": open})
 }
 
 // HandleCreateSourceProposal records a reviewer's proposed source change and

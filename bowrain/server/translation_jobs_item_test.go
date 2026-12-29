@@ -20,7 +20,7 @@ func TestCreateTranslationJobs_SkipsAnEmptyItemName(t *testing.T) {
 	require.NoError(t, err)
 	s := h.server(jobs.NewChannelQueue(16), nil)
 
-	ids, err := s.createTranslationJobs(ctx, proj, "main", []string{"", "a.json"}, []string{"fr"}, "push-1", "_anon", "")
+	ids, err := s.createTranslationJobs(ctx, proj, "main", []string{"", "a.json"}, []string{"fr"}, "push-1", "_anon")
 	require.NoError(t, err)
 	require.Len(t, ids, 1)
 	job, err := h.jobs.GetJob(ctx, ids[0])

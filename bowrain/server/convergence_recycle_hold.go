@@ -32,7 +32,7 @@ func recyclesBeforeHold(reason convergence.StallReason) bool {
 func (o *convergenceOrchestrator) recycleBeforeHold(ctx context.Context, proj *platstore.Project, stream, locale string, items []string, pushID string, pass int, emit *convergence.Emitter) (convergence.PassProduction, []string, error) {
 	s := o.server
 	providerConfigID, model := s.translationJobProvider(ctx, proj)
-	ids, err := s.queueTranslationJobs(ctx, proj, runStream(stream), items, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "", providerConfigID, model, true)
+	ids, err := s.queueTranslationJobs(ctx, proj, runStream(stream), items, []string{locale}, pushID, o.workspaceSlug(ctx, proj), providerConfigID, model, true)
 	if err != nil {
 		return convergence.PassProduction{}, items, err
 	}

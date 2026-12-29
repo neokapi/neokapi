@@ -103,6 +103,19 @@ their own beside the groups. A redacted block is one of them only when the batch
 size is not set: with a `batch_size`, the request is redacted under the policies
 of all its blocks ([Token sharing](../context/redaction.md#token-sharing)).
 
+## Prompt caching {#prompt-caching}
+
+`aiprovider.WithoutPromptCache` marks the context of a call whose request is not
+sent again. `AITranslateTool` sets it for its requests. The OpenAI provider then
+sends `prompt_cache_options` with the mode `explicit` and marks no part of the
+request, so OpenAI neither stores the prompt nor reads it from the cache. Without
+the option, OpenAI stores each prompt of 1,024 tokens or more and bills those
+tokens at 1.25 times the price of plain input (GPT-5.6 and later).
+
+The option goes only to OpenAI's own endpoint. When the endpoint rejects it for a
+model, the provider sends the request again without it, and the process never
+sends it for that model again. The requests of other tools have no mark.
+
 ## Blocks beside a request {#nearby}
 
 `nearTexts` (`core/ai/tools/translate_nearby.go`) gives each block of a document a

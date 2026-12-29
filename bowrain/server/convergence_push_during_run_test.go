@@ -210,9 +210,9 @@ func TestTranslationJobs_OneQueuedJobPerItemAndLanguage(t *testing.T) {
 
 	// A server whose queue no worker reads, so the jobs stay queued.
 	s := h.server(jobs.NewChannelQueue(16), nil)
-	first, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "_anon", "")
+	first, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "_anon")
 	require.NoError(t, err)
-	second, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "_anon", "")
+	second, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "_anon")
 	require.NoError(t, err)
 	require.Len(t, first, 1)
 	require.Len(t, second, 1)
@@ -269,10 +269,10 @@ func TestTranslationJobs_NoTwoJobsTranslateTheSameItemAtOnce(t *testing.T) {
 		}
 	})
 
-	firstIDs, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "_anon", "")
+	firstIDs, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "_anon")
 	require.NoError(t, err)
 	<-started
-	secondIDs, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "_anon", "")
+	secondIDs, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "_anon")
 	require.NoError(t, err)
 	require.Len(t, secondIDs, 1)
 	assert.NotEqual(t, firstIDs[0], secondIDs[0], "a job being translated is not joined")
