@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -31,13 +32,19 @@ type Principals func(ctx context.Context, by platstore.Pusher) (func(projectID s
 // Outcome is what admission decided about the terms writes a context
 // carries (WithOutcome).
 type Outcome struct {
+	waits   map[string]bool
+	outside []string
+
 	suggested bool
-	outside   []string
 }
 
 // Suggested reports that a write stands as a suggestion and left the rows
 // as they were. A nil Outcome reports false.
 func (o *Outcome) Suggested() bool { return o != nil && o.suggested }
+
+// Waits reports that a write of the concept stands as a suggestion. The other
+// concepts written with it are in force. A nil Outcome reports false.
+func (o *Outcome) Waits(conceptID string) bool { return o != nil && o.waits[conceptID] }
 
 // Outside names what the writes put outside the region their writer manages
 // terms in (contextop.Judgement.Outside), each once. A nil Outcome names
@@ -104,6 +111,7 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 	writes = slices.DeleteFunc(slices.Clone(writes), func(w sqlterms.Write) bool { return w.Empty() })
 	suggested := false
 	var outside []string
+	waits := map[string]bool{}
 	run := func(ctx context.Context, ctxTx platstore.ContextTx) error {
 		listed, err := bstore.LedgerReadsAt(l.runner(tx)).WorkspaceProjects(ctx, l.WorkspaceID)
 		if err != nil {
@@ -146,6 +154,7 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 			}
 		}
 		var unreached []sqlterms.Write
+		writeOf := map[string]int{}
 		for i, w := range writes {
 			// A write has one id in every log it reaches, so that it is one
 			// suggestion where it waits (admission.Reading.Copies).
@@ -159,6 +168,7 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 				reached = reached || reaches
 				batch.Ops = append(batch.Ops, ops...)
 				for _, op := range ops {
+					writeOf[op.ID] = i
 					if len(writes) > 1 {
 						batch.Answers[op.ID] = strconv.Itoa(i)
 					}
@@ -184,8 +194,11 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 			return err
 		}
 		for _, j := range judged {
-			if len(j.IDs(contextop.Suggested)) > 0 {
+			for _, op := range j.IDs(contextop.Suggested) {
 				suggested = true
+				for _, c := range writes[writeOf[op]].PutConcepts {
+					waits[c.ID] = true
+				}
 			}
 			outside = append(outside, j.Outside()...)
 		}
@@ -201,6 +214,10 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 	}
 	if o := outcomeOf(ctx); o != nil && suggested {
 		o.suggested = true
+		if o.waits == nil {
+			o.waits = map[string]bool{}
+		}
+		maps.Copy(o.waits, waits)
 		o.outside = slices.Compact(slices.Sorted(slices.Values(slices.Concat(o.outside, outside))))
 	}
 	return nil

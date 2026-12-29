@@ -135,10 +135,53 @@ func (tb *PostgresStore) writeImport(ctx context.Context, src ImportSource, deci
 	if err != nil {
 		return false, err
 	}
+	if err := tb.writeAll(ctx, tx, bound, concepts); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+// CreateConcepts implements ConceptWriter. The concepts are one transaction. A
+// store with a recorder hands it all of them at once, one write each, so the logs
+// are read once for all of them.
+func (tb *PostgresStore) CreateConcepts(ctx context.Context, concepts []termtypes.Concept) error {
+	if len(concepts) == 0 {
+		return nil
+	}
+	tx, err := tb.begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := tb.lockWorkspace(ctx, tx); err != nil {
+		return err
+	}
+	bound := tb.Bind(tx)
+	ids, writes := make([]string, len(concepts)), make([]ImportedConcept, len(concepts))
+	for i, c := range concepts {
+		ids[i], writes[i].Concept = c.ID, c
+	}
+	stored, err := bound.ConceptRevisions(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if slices.Sort(ids); len(stored) > 0 || len(slices.Compact(ids)) < len(concepts) {
+		return ErrConceptExists
+	}
+	if err := tb.writeAll(ctx, tx, bound, writes); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// writeAll writes concepts on tx, which has the workspace's lock: through the
+// recorder, or into the rows of bound for a store without one.
+func (tb *PostgresStore) writeAll(ctx context.Context, tx storage.Runner, bound *PostgresStore, concepts []ImportedConcept) error {
 	writes := make([]Write, len(concepts))
 	for i, c := range concepts {
+		var err error
 		if c.Concept, err = preparedConcept(c.Concept); err != nil {
-			return false, fmt.Errorf("concept %s: %w", concepts[i].Concept.ID, err)
+			return fmt.Errorf("concept %s: %w", concepts[i].Concept.ID, err)
 		}
 		if tb.recorder == nil {
 			mode := conceptCreate
@@ -146,7 +189,7 @@ func (tb *PostgresStore) writeImport(ctx context.Context, src ImportSource, deci
 				mode = conceptUpdate
 			}
 			if _, err := bound.writeConcept(ctx, c.Concept, "", mode, c.Revision); err != nil {
-				return false, err
+				return err
 			}
 			continue
 		}
@@ -157,10 +200,10 @@ func (tb *PostgresStore) writeImport(ctx context.Context, src ImportSource, deci
 	}
 	if tb.recorder != nil && len(writes) > 0 {
 		if err := tb.recorder.RecordTerms(ctx, tx, bound, writes...); err != nil {
-			return false, fmt.Errorf("record the terms write: %w", err)
+			return fmt.Errorf("record the terms write: %w", err)
 		}
 	}
-	return true, tx.Commit()
+	return nil
 }
 
 // createImport records a new import.

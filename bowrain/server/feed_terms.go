@@ -8,6 +8,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -39,22 +40,52 @@ func conceptEdited(t knowledge.EventType, workspaceID, actor string, op platev.C
 	return ev
 }
 
+// conceptChanges adds up what one person did to several concepts in one go, for
+// one entry of the feed.
+type conceptChanges struct {
+	n       int
+	change  platev.ContextChange
+	project string
+}
+
+// add takes the change of one concept, and the project it is filed under
+// (conceptChange). Whoever may view an entry's project reads the entry. Changes in
+// one project are filed there. Others are filed under none, and then only the
+// terms of the whole workspace are shown.
+func (a *conceptChanges) add(change platev.ContextChange, project string) {
+	a.n++
+	if a.n == 1 {
+		a.change, a.project = change, project
+		return
+	}
+	if project != a.project {
+		if a.project != "" {
+			a.change.Samples = nil
+		}
+		if project != "" {
+			change.Samples = nil
+		}
+		a.project = ""
+	}
+	a.change.Merge(change)
+}
+
 // termsKept publishes the events of terms kept in one go as one decision. An event
-// goes out when the next one comes, and the last carries what all of them changed,
-// so the feed tells of it in one entry.
+// goes out when the next one comes, and the last has what all of them changed, so
+// the feed has one entry for them.
 type termsKept struct {
 	decision string
 	publish  func(knowledge.MergeEvent)
 	last     *knowledge.MergeEvent
+	all      conceptChanges
 }
 
 func (k *termsKept) add(ev knowledge.MergeEvent) {
-	ev.DecisionID = k.decision
 	if k.last != nil {
-		k.last.Change.Merge(*ev.Change)
-		ev.Change, k.last.Change = k.last.Change, nil
 		k.publish(*k.last)
 	}
+	k.all.add(*ev.Change, ev.ProjectID)
+	ev.DecisionID, ev.Change = k.decision, nil
 	k.last = &ev
 }
 
@@ -62,28 +93,38 @@ func (k *termsKept) add(ev knowledge.MergeEvent) {
 // stopped part-way.
 func (k *termsKept) done() {
 	if k.last != nil {
+		k.last.ProjectID, k.last.Change = k.all.project, &k.all.change
 		k.publish(*k.last)
 	}
 }
 
-// conceptsImported publishes the concepts an import wrote: wrote takes each one
-// once the import is stored, and done is called after the last. There is one
-// event for each concept, as for any other write of one, so what follows a change
-// of the terms also follows an import: approved translations are checked again.
-// The feed has one entry for the import.
-func (s *Server) conceptsImported(c *echo.Context) (wrote func(concept termtypes.Concept, created bool), done func()) {
+// conceptsWritten publishes the concepts of one write, such as an import: wrote
+// takes each one once the write is stored, and done is called after the last.
+// There is one event for each concept in force, as for a concept written alone, so
+// what follows a change of the terms also follows this one: approved translations
+// are checked again. The feed has one entry for all of them, and one for the
+// concepts that wait for a person, which change nothing a check reads.
+func (s *Server) conceptsWritten(c *echo.Context) (wrote func(sqlterms.ImportedRow), done func()) {
 	wsID, _ := c.Get("workspace_id").(string)
 	actor, _ := c.Get("user_id").(string)
 	kept := termsKept{decision: id.New(), publish: func(ev knowledge.MergeEvent) {
 		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{ev})
 	}}
-	return func(concept termtypes.Concept, created bool) {
-		t, op := knowledge.EventConceptUpdated, platev.ContextOpEdit
-		if created {
-			t, op = knowledge.EventConceptCreated, platev.ContextOpAdd
+	var waiting conceptChanges
+	wrote = func(row sqlterms.ImportedRow) {
+		switch {
+		case row.Suggested:
+			waiting.add(conceptChange(platev.ContextOpPropose, row.Concept, ""))
+		case row.Created:
+			kept.add(conceptEdited(knowledge.EventConceptCreated, wsID, actor, platev.ContextOpAdd, row.Concept, ""))
+		default:
+			kept.add(conceptEdited(knowledge.EventConceptUpdated, wsID, actor, platev.ContextOpEdit, row.Concept, ""))
 		}
-		kept.add(conceptEdited(t, wsID, actor, op, concept, ""))
-	}, kept.done
+	}
+	return wrote, func() {
+		kept.done()
+		s.emitContextChange(c, platev.EventContextRecorded, waiting.project, waiting.change.ItemID, waiting.change)
+	}
 }
 
 // conceptChange is what op did to concept, as the feed shows it, and the project

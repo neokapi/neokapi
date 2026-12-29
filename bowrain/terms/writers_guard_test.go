@@ -112,7 +112,7 @@ var deleteCalls = map[string]bool{"DeleteConcept": true, "DeleteConceptAt": true
 
 // writeCalls are the calls that write a concept.
 var writeCalls = map[string]bool{
-	"AddConcept": true, "AddConceptWithStream": true, "UpdateConcept": true, "CreateConcept": true,
+	"AddConcept": true, "AddConceptWithStream": true, "UpdateConcept": true, "CreateConcept": true, "CreateConcepts": true,
 	"Rederive": true, "Rewrite": true, "ImportRows": true,
 	"PromoteRule": true, "DemoteRule": true, "ImportCSV": true, "ImportJSON": true, "ImportTBX": true,
 }

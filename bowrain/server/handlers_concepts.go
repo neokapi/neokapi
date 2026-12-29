@@ -1233,8 +1233,8 @@ func (s *Server) HandleImportConceptsCSV(c *echo.Context) error {
 }
 
 // importConceptsResponse is what an import did: Imported counts the concepts
-// it wrote, and each conflict is a row it left unapplied, with the reason
-// and the remedy.
+// it changed in the workspace's terms, Suggested those that wait for a person, and
+// each conflict is a row it left unapplied, with the reason and the remedy.
 type importConceptsResponse struct {
 	Imported int `json:"imported"`
 	sqlterms.ImportReport
@@ -1263,8 +1263,9 @@ func (s *Server) importConcepts(c *echo.Context, tb sqlterms.Store, rows []terms
 	if !src.Update {
 		src.ID = "import-" + id.New()
 	}
-	wrote, done := s.conceptsImported(c)
-	src.Wrote = wrote
+	ctx, out := termslog.WithOutcome(ctx)
+	wrote, done := s.conceptsWritten(c)
+	src.Waits, src.Wrote = out.Waits, wrote
 	report, err := sqlterms.ImportRows(ctx, tb, rows, src)
 	if err != nil {
 		return importFailed(c, err)
