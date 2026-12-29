@@ -207,15 +207,20 @@ persona the profile governs. Each one has an `id`, a positive `version`, a
 A `keep_span` constraint picks spans by the facts the format records about
 words inside a block:
 
-- In HTML, and in inline HTML in Markdown, an element with `lang=` marks its
-  words as written in that language, and `<q>`, `<cite>` and `<code>`,
-  `<kbd>` or `<samp>` mark a quotation, a citation and code.
-- In Markdown, an inline code span is code.
+- In HTML and EPUB, in inline HTML in Markdown, and in the elements of a React
+  component, `lang=` marks the words of an element as written in that
+  language, and `<q>`, `<cite>` and `<code>`, `<kbd>` or `<samp>` mark a
+  quotation, a citation and code.
+- In Markdown and AsciiDoc, text in monospace is code.
+- In XML, `xml:lang` on an inline element marks its words as written in that
+  language. The elements of DocBook, DITA and HTML for quotations, citations
+  and code mark their words as in HTML.
 - In XLIFF 2, a marker with `xml:lang` or `its:lang` marks its words as written
   in that language.
-- In Word and PowerPoint files, a run whose language setting differs
-  from the document's marks its words as written in that language.
-- In DocLang, a `<code>` block is code.
+- In WebVTT, a `<lang>` tag marks its words as written in that language.
+- In Word, PowerPoint and OpenDocument files, words whose language setting
+  differs from the document's are marked as written in that language.
+- In DocLang and Docling files, a code block is code.
 
 `span` takes exactly one of:
 
