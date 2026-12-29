@@ -112,6 +112,37 @@ two requests at the same time. Larger requests cost less, because each one repea
 the instructions, the voice and the terms, and take longer, because the model
 writes the translations of a request one after another.
 
+## Requests with blocks of several files {#shared-requests}
+
+`SharedRequests` (`core/ai/tools/shared_request.go`) puts blocks of several files in
+one request ([Files that share a
+call](../../architecture/multilingual/prompts-and-batching.md#files-that-share-a-call)).
+Each file has a tool of its own. The caller calls `Join` before it prepares a file,
+with the name of a place, and `Leave` at the end. Only files at the same place share
+a request. In the server's worker, the place is the workspace, project, stream,
+language, provider configuration and model of a job (`shareRequests`), and the files
+are those of the jobs that the worker runs at the same time.
+
+- **Which blocks.** `AITranslateTool.shares` offers a request that is at most half
+  full. Requests with a redacted block, a measured limit or a plural are not offered,
+  and neither are those of a job that sets `batch_size`.
+- **Same instructions.** The key of an open request is the configuration fingerprint of
+  the tool with the rendered voice, the instruction and the context setting. The
+  terms of a request are those that its blocks use, from the same rules.
+- **When it is sent.** The request is sent when it is full, when each file at the place
+  has sent or offered its first blocks, or two seconds after the first offer
+  (`sharedRequestWait`). A request with the blocks of one file only is not shared:
+  the tool then sends its own.
+- **Payload.** The segments get new ids and a `file` number. The task has a rule about
+  the number only when a segment has one.
+- **Tokens.** `splitUsage` divides the tokens of the reply among the files by the size of
+  their blocks, their translations and the blocks beside them.
+- **Failure.** After an error, a reply that is cut off or one that is not JSON, each file
+  sends its own request. The tokens of the unused reply are still divided. A translation
+  that is missing in the reply is requested on its own, as in any batch.
+- **Stopping.** A file that is stopped leaves a request that has not begun. A request that
+  runs ends only when all its files are stopped.
+
 ## Prompt caching {#prompt-caching}
 
 `aiprovider.WithoutPromptCache` marks the context of a call whose request is not
@@ -208,7 +239,9 @@ The server uses the counter for the estimate of a run and for the price of
 translating again what an older prompt produced.
 
 The counter leaves out the terms a block uses, an earlier version of a block, a
-draft made a second time, and reasoning tokens.
+draft made a second time, and reasoning tokens. It gives each file requests of its
+own, so it counts more than a run of small files bills
+([Requests with blocks of several files](#shared-requests)).
 
 `TestRequestTokens_MatchTheRequests` runs the tool on recorded translations and
 requires the count to be within 25% of the tokens the requests bill. The recorded

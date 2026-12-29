@@ -150,6 +150,15 @@ func (f *batchFill) opens(text string) bool {
 	return first
 }
 
+// fits reports whether the current request has room for all of these segments.
+func (f *batchFill) fits(segments []prompt.BatchSegment) bool {
+	cost := f.cost
+	for _, s := range segments {
+		cost += estimateTokens(s.Text)
+	}
+	return f.blocks+len(segments) <= f.maxBlocks && cost <= f.budget
+}
+
 // batchOutputBudget is the cap to request for a batch's reply: room for a target
 // that runs longer than its source, plus the scaffolding of each reply item, plus
 // a floor so a batch of very short strings still has somewhere to land.

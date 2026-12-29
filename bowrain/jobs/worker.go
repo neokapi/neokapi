@@ -166,6 +166,9 @@ type WorkerDeps struct {
 	// HeartbeatInterval is how often a running push renews its hold on its job.
 	// Zero uses jobHeartbeatInterval.
 	HeartbeatInterval time.Duration
+	// requests is where jobs that run at the same time put the blocks of small files
+	// in one request (shareRequests). RunWorkerWithDeps sets it; nil shares none.
+	requests *tools.SharedRequests
 	// ShareHoldDelay is how long a job its workspace's share held waits before
 	// its next delivery. Zero uses fairShareHoldDelay.
 	ShareHoldDelay time.Duration
@@ -306,6 +309,11 @@ const translationRequestBlocks = 50
 // longer than with small requests.
 const translationProgressChunk = 2 * translationRequestBlocks
 
+// sharedRequestWait is the longest time that a small file waits for the blocks of
+// other files before its request is sent. The jobs of a run start together, so
+// most requests are sent as soon as each job has prepared its file.
+const sharedRequestWait = 2 * time.Second
+
 // defaultDrainGrace is how long a job in flight when SIGTERM arrives may keep
 // running. It sits just under the orchestrator's stop timeout, so the job
 // either finishes or is parked deliberately, rather than being killed with
@@ -364,6 +372,7 @@ func RunWorkerWithDeps(ctx context.Context, deps *WorkerDeps) error {
 	// loop stops taking jobs and drains the one it holds.
 	n := deps.concurrency()
 	slog.InfoContext(ctx, "translation worker running jobs at once", "concurrency", n)
+	deps.requests = tools.NewSharedRequests(sharedRequestWait)
 	var wg sync.WaitGroup
 	for range n {
 		wg.Go(func() { runWorkerLoop(ctx, deps) })
@@ -865,6 +874,11 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	stopHeartbeat := startLeaseHeartbeat(ctx, deps.JobStore, job.ID, epoch)
 	defer stopHeartbeat()
 
+	// The other jobs wait for this one's blocks from here until it sends them or
+	// ends.
+	shared := shareRequests(deps, job)
+	defer shared.Leave()
+
 	proj, err := deps.ContentStore.GetProject(ctx, job.ProjectID)
 	if err != nil {
 		return fmt.Errorf("get project: %w", err)
@@ -1185,6 +1199,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 	cfg := jobTranslateConfig(ctx, job, binding, governs, storedBlocks)
 	cfg.Document = documentOf(file, toDraft, recycled, ledger, tgtLocale)
+	cfg.Shared = shared
 	repeats := watchRepeats(&cfg.ReviewFeedback)
 	checkRedraft.feedback(&cfg.ReviewFeedback, unitByBlockID)
 	if n := len(cfg.ReviewFeedback.Units); n > 0 {
@@ -1647,6 +1662,25 @@ func jobTranslateConfig(ctx context.Context, job *TranslationJob, b TranslateBin
 	// unless the job sets how many.
 	cfg.MaxBlocks = translationRequestBlocks
 	return cfg
+}
+
+// shareRequests adds the job to those that can put their blocks in one request:
+// the jobs of a stream and language that run at the same time on the same
+// provider. The translate tool compares the voice, the terms and the limits
+// (tools.SharedRequests).
+//
+// A re-draft shares none, because a person waits for it. Neither does a job whose
+// provider is not known yet (settleProvider).
+func shareRequests(deps *WorkerDeps, job *TranslationJob) *tools.SharedFile {
+	if job.RedraftBlock != "" || job.ProviderConfigID == WorkspaceProviderConfig {
+		return nil
+	}
+	provider := job.ProviderConfigID
+	if job.IsPlatformProvider() {
+		provider = "platform"
+	}
+	return deps.requests.Join(strings.Join([]string{
+		job.WorkspaceID, job.ProjectID, jobStreamName(job), job.TargetLocale, provider, job.Model}, "\x00"))
 }
 
 // jobGoverningContext is what a job's translation is bound to, and what governs

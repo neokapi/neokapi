@@ -87,6 +87,7 @@ type AITranslateTool struct {
 	skipMatched   bool
 	batchSize     int
 	maxBlocks     int
+	shared        *SharedFile
 	contextPolicy string
 	contextWindow int
 	document      *nearTexts // the blocks of AITranslateConfig.Document
@@ -671,6 +672,10 @@ type AITranslateConfig struct {
 	// MaxBlocksPerCall.
 	MaxBlocks int `json:"-" schema:"-"`
 
+	// Shared lets the tool put its blocks in one request with those of other files
+	// that are translated at the same time (SharedRequests).
+	Shared *SharedFile `json:"-" schema:"-"`
+
 	BatchConcurrency int `json:"batch_concurrency,omitempty" schema:"title=Batch Concurrency,description=Number of concurrent batch calls (0 or 1 = sequential),default=1,min=1"`
 
 	// OnProgress is called for each block during translation. It receives
@@ -799,6 +804,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		skipMatched:  cfg.SkipMatched,
 		batchSize:    cfg.BatchSize,
 		maxBlocks:    cfg.MaxBlocks,
+		shared:       cfg.Shared,
 		concurrency:  cfg.BatchConcurrency,
 		onProgress:   cfg.OnProgress,
 
@@ -2026,6 +2032,21 @@ func (t *AITranslateTool) batchFill() batchFill {
 	return newBatchFill(outputBudget(t.provider), cmp.Or(t.maxBlocks, MaxBlocksPerCall))
 }
 
+// shares reports whether the tool offers these blocks for a request with blocks
+// of other files (SharedRequests). A request that is more than half full is sent
+// at once, because waiting saves little of it.
+//
+// Two kinds of blocks stay with their own file. A request under a redaction policy
+// is checked under that policy alone, so it has no blocks of a file with another
+// one. And a model keeps a length limit most often in a request with few blocks.
+func (t *AITranslateTool) shares(ctx context.Context, entries []blockEntry) bool {
+	return t.shared != nil && t.batchSize < 1 && 2*len(entries) <= t.batchFill().maxBlocks &&
+		redaction.EgressFrom(ctx) == nil &&
+		!slices.ContainsFunc(entries, func(e blockEntry) bool {
+			return model.HasStructuredRuns(e.sourceRuns) || redaction.EntryOf(e.block) != nil || t.limitOf(e.block).Measures()
+		})
+}
+
 // packsRedacted reports whether redacted blocks share a request with others. By
 // default each of them is a request of its own. A caller that sets how many blocks
 // a request has gets that many.
@@ -2047,7 +2068,11 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		}
 		return keep(ctx, entry)
 	}
-	if len(entries) == 1 {
+	shares := t.shares(ctx, entries)
+	if !shares {
+		t.shared.sendsAlone()
+	}
+	if len(entries) == 1 && !shares {
 		return alone(entries[0])
 	}
 
@@ -2093,6 +2118,21 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		DoNotTranslate: t.keptVerbatimFor(texts...),
 		VoiceGuide:     t.voiceGuide,
 		Instruction:    t.instruction,
+	}
+	if shares {
+		part := &sharedPart{provider: t.provider, prompt: p, segments: segments}
+		key := tool.OverlayConfigFingerprint(t.configFP, t.voiceGuide, t.instruction, t.contextPolicy)
+		usage, err := t.shared.offer(ctx, key, t.batchFill(), part)
+		t.addUsage(usage)
+		if err != nil {
+			return err
+		}
+		if part.replied {
+			return t.applyBatch(ctx, entries, part.translations, part.model, alone, keep)
+		}
+		if len(entries) == 1 {
+			return alone(entries[0])
+		}
 	}
 	turns := p.Batch(segments)
 	ctx = prompt.WithMeta(ctx, p.Meta(prompt.IDTranslateBatch))
@@ -2151,17 +2191,25 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		return t.splitAndRetry(ctx, entries, keep)
 	}
 
-	// Parse structured JSON response. Local models often wrap their output in a
-	// markdown code fence or pad it with prose before/after the JSON, so decode
-	// the first JSON value tolerantly rather than requiring the whole response to
-	// be exactly one JSON document. A reply without one has no translation to
-	// use, so each text is drafted on its own below.
+	// A reply without JSON has no translation to use, so each text is drafted on
+	// its own (applyBatch).
+	translations, err := readBatchReply(resp.Content, segments)
+	if err != nil && t.run.unreadable.CompareAndSwap(false, true) {
+		slog.WarnContext(ctx, "a reply for several blocks was not JSON, so each of them is translated on its own; `batching: single` avoids such requests", "error", err)
+	}
+	return t.applyBatch(ctx, entries, translations, resp.Model, alone, keep)
+}
+
+// readBatchReply returns the translations of a reply by the index of their
+// segment.
+//
+// Local models often wrap their output in a markdown code fence or pad it with
+// prose before/after the JSON, so it decodes the first JSON value tolerantly
+// rather than requiring the whole response to be exactly one JSON document.
+func readBatchReply(content string, segments []prompt.BatchSegment) (map[int]string, error) {
 	var result batchResult
-	if err := decodeFirstJSON(resp.Content, &result); err != nil {
-		if t.run.unreadable.CompareAndSwap(false, true) {
-			slog.WarnContext(ctx, "a reply for several blocks was not JSON, so each of them is translated on its own; `batching: single` avoids such requests", "error", err)
-		}
-		result = batchResult{}
+	if err := decodeFirstJSON(content, &result); err != nil {
+		return nil, err
 	}
 
 	// Map the reply back by the id we asked for, accepting only ids we sent.
@@ -2183,9 +2231,16 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		}
 		translations[i] = tr.Text
 	}
+	return translations, nil
+}
 
-	// Apply the usable translations first, then make the individual calls for the
-	// other texts. A call that fails then loses no translation of this reply.
+// applyBatch writes the translations of a request, by the index of their entry.
+//
+// It applies the usable translations first, then makes the individual calls for
+// the other texts (alone). A call that fails then loses no translation of this
+// reply.
+func (t *AITranslateTool) applyBatch(ctx context.Context, entries []blockEntry, translations map[int]string, by string,
+	alone func(blockEntry) error, keep keepFunc) error {
 	var rest []blockEntry
 	for i, entry := range entries {
 		text, ok := translations[i]
@@ -2221,7 +2276,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 			t.annotateTranslation(ctx, ev, &aiprovider.TranslateResponse{
 				Translation: text,
 				Confidence:  0.85,
-				Model:       resp.Model,
+				Model:       by,
 			})
 			return nil
 		})
