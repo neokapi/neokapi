@@ -622,7 +622,7 @@ func (r *applyRun) refusedIn(p *docPlan) bool {
 func (r *applyRun) reachesFile(p *docPlan, st Staged) {
 	files := st.Files()
 	for ci, ch := range p.changes {
-		f := fileOf(files, p.sess.Place(ch.Ref.Edition))
+		f := stagedPlace(p, st, files, ch.Ref)
 		if f != nil && f.After != f.Before {
 			continue
 		}
@@ -662,6 +662,17 @@ func (r *applyRun) reachesFile(p *docPlan, st Staged) {
 					file, p.info.Format, editionText(ch.Ref), ch.Ref.Block, holds)})
 		}
 	}
+}
+
+// stagedPlace is the entry of files, those of st, that has the edition ref
+// addresses.
+func stagedPlace(p *docPlan, st Staged, files []StagedFile, ref Ref) *StagedFile {
+	if ps, ok := st.(PlacingStaged); ok {
+		if i := ps.FileOf(ref.Block, ref.Edition); i >= 0 {
+			return &files[i]
+		}
+	}
+	return fileOf(files, p.sess.Place(ref.Edition))
 }
 
 // fileOf is the staged file that holds an edition living at place: the
@@ -967,7 +978,7 @@ func (r *applyRun) commit(ctx context.Context) (bool, error) {
 				return false, fmt.Errorf("commit %s: %w", p.info.Doc, cerr)
 			}
 			all = false
-			r.unland(p, st.Files())
+			r.unland(p, st)
 		}
 		wroteAny = wroteAny || wrote
 		r.res.Docs = append(r.res.Docs, r.withFindings(p, docs)...)
@@ -978,13 +989,18 @@ func (r *applyRun) commit(ctx context.Context) (bool, error) {
 
 // unland marks not_applied the operations of p whose edition lives in a file
 // the interrupted commit did not write.
-func (r *applyRun) unland(p *docPlan, files []StagedFile) {
+func (r *applyRun) unland(p *docPlan, st Staged) {
+	files := st.Files()
 	for _, i := range p.ops {
 		res := &r.res.Ops[i]
 		if res.Status != OpApplied || r.set.Ops[i].Kind == KindDecide {
 			continue
 		}
-		if f := fileOf(files, p.sess.Place(r.set.Ops[i].At.Edition)); f != nil && f.Written {
+		at := r.set.Ops[i].At
+		if res.At != nil {
+			at = *res.At
+		}
+		if f := stagedPlace(p, st, files, at); f != nil && f.Written {
 			continue
 		}
 		*res = OpResult{I: i, Op: res.Op, At: res.At, Status: OpNotApplied}
@@ -1145,7 +1161,7 @@ func (r *applyRun) record(ctx context.Context) {
 		files := st.Files()
 		landed := false
 		for ci, c := range p.changes {
-			f := fileOf(files, p.sess.Place(c.Ref.Edition))
+			f := stagedPlace(p, st, files, c.Ref)
 			if f == nil || !f.Written || f.Recorded {
 				// Not written, or recorded by the commit that wrote it.
 				continue

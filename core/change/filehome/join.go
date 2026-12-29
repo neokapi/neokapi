@@ -46,6 +46,9 @@ type joinedEdition struct {
 	// kept is what the keeper holds of an edition with no file yet
 	// (EditionFile.Kept); its blocks pair with the document's by key alone.
 	kept *Kept
+	// away marks the document blocks whose edition is in the other place, for an
+	// edition joined from its file and from its keeper (EditionFile.Apart).
+	away map[int]bool
 }
 
 // blockIndex is what a join needs of each block of the document.
@@ -73,7 +76,7 @@ func (s *session) indexDocument(ctx context.Context, keys []model.EditionKey) (*
 	ix := &blockIndex{}
 	whole := slices.ContainsFunc(keys, func(k model.EditionKey) bool {
 		f, ok := s.editionFile(k)
-		return ok && f.Pairs != nil && f.Kept == nil && s.fileSource(source{path: f.Path}).exists()
+		return ok && (f.Apart != nil || f.Pairs != nil && f.Kept == nil && s.fileSource(source{path: f.Path}).exists())
 	})
 	err := s.ownPass(func(b *model.Block) error {
 		ix.add(b)
@@ -111,40 +114,99 @@ func (s *session) joinIndexed(ctx context.Context, keys []model.EditionKey, ix *
 		if !ok {
 			continue
 		}
-		je := &joinedEdition{key: k.Canonical(), file: f, src: s.fileSource(source{path: f.Path}), match: map[int]int{}}
+		var file, kept *joinedEdition
+		var err error
+		if f.inFile() {
+			if file, err = s.joinFile(ctx, k.Canonical(), f, ix); err != nil {
+				return nil, err
+			}
+			out = append(out, file)
+		}
 		if f.Kept != nil {
-			kept, err := f.Kept.Edition(ctx, s.doc.Ref, je.key)
-			if err != nil {
+			if kept, err = s.joinKept(ctx, k.Canonical(), f, ix); err != nil {
 				return nil, err
 			}
-			je.kept = &kept
-			if s.kept == nil {
-				s.kept = map[model.EditionKey]*Kept{}
-			}
-			s.kept[je.key] = &kept
-			je.blocks = keptBlocks(kept)
-			je.exists = len(je.blocks) > 0
-			je.pair(ctx, ix, s.doc.SourceLocale)
-			out = append(out, je)
-			continue
+			out = append(out, kept)
 		}
-		je.exists = je.src.exists()
-		if je.exists {
-			p := s.readPass(je.src, f.Format, func(b *model.Block) error {
-				je.blocks = append(je.blocks, b)
-				return nil
-			})
-			if f.Bilingual {
-				p.target = je.key.Locale
-			}
-			if err := p.run(ctx); err != nil {
-				return nil, err
-			}
-			je.pair(ctx, ix, s.doc.SourceLocale)
+		if f.Apart != nil {
+			s.setApart(ctx, file, kept, ix)
 		}
-		out = append(out, je)
 	}
 	return out, nil
+}
+
+// joinFile joins edition k from its file f.
+func (s *session) joinFile(ctx context.Context, k model.EditionKey, f EditionFile, ix *blockIndex) (*joinedEdition, error) {
+	je := &joinedEdition{key: k, file: f, src: s.fileSource(source{path: f.Path}), match: map[int]int{}}
+	if je.exists = je.src.exists(); !je.exists {
+		return je, nil
+	}
+	p := s.readPass(je.src, f.Format, func(b *model.Block) error {
+		je.blocks = append(je.blocks, b)
+		return nil
+	})
+	if f.Bilingual {
+		p.target = k.Locale
+	}
+	if err := p.run(ctx); err != nil {
+		return nil, err
+	}
+	je.pair(ctx, ix, s.doc.SourceLocale)
+	return je, nil
+}
+
+// joinKept joins edition k from the keeper of f.
+func (s *session) joinKept(ctx context.Context, k model.EditionKey, f EditionFile, ix *blockIndex) (*joinedEdition, error) {
+	kept, err := f.Kept.Edition(ctx, s.doc.Ref, k)
+	if err != nil {
+		return nil, err
+	}
+	if s.kept == nil {
+		s.kept = map[model.EditionKey]*Kept{}
+	}
+	s.kept[k] = &kept
+	je := &joinedEdition{key: k, file: f, src: s.fileSource(source{path: f.Path}), match: map[int]int{}, kept: &kept, blocks: keptBlocks(kept)}
+	je.exists = len(je.blocks) > 0
+	je.pair(ctx, ix, s.doc.SourceLocale)
+	return je, nil
+}
+
+// setApart sets the place of each block's edition (EditionFile.Apart).
+func (s *session) setApart(ctx context.Context, file, kept *joinedEdition, ix *blockIndex) {
+	blocks := make([]TwoPlaces, len(ix.blocks))
+	for si, b := range ix.blocks {
+		blocks[si] = TwoPlaces{Block: b, File: file.edition(si), Kept: kept.edition(si)}
+	}
+	file.away, kept.away = map[int]bool{}, map[int]bool{}
+	atKeeper := map[string]bool{}
+	at := file.file.Apart(ctx, blocks)
+	for si, key := range ix.keys {
+		away := si < len(at) && at[si]
+		file.away[si], kept.away[si] = away, !away
+		atKeeper[key] = away
+	}
+	if s.apart == nil {
+		s.apart = map[model.EditionKey]map[string]bool{}
+	}
+	s.apart[file.key] = atKeeper
+}
+
+// edition is what je has of the edition of the document's block at index si, or
+// nil.
+func (je *joinedEdition) edition(si int) *model.Edition {
+	ti, ok := je.match[si]
+	if !ok {
+		return nil
+	}
+	if je.kept != nil {
+		ed, _ := je.blocks[ti].Edition(model.EditionKey{})
+		return &ed
+	}
+	runs, held := je.held(ti)
+	if !held {
+		return nil
+	}
+	return &model.Edition{Runs: runs}
 }
 
 // pair matches the document's blocks, read in language source, to the edition
@@ -211,7 +273,7 @@ func (h *Home) Languages(ctx context.Context, doc string, k model.EditionKey) (m
 		return nil, err
 	}
 	s := &session{h: h, doc: d}
-	if f, ok := s.editionFile(k); !ok || !f.Multilingual || f.Kept != nil {
+	if f, ok := s.editionFile(k); !ok || !f.Multilingual || !f.inFile() {
 		return nil, nil
 	}
 	editions, ix, err := s.joinEditions(ctx, []model.EditionKey{k})
@@ -220,6 +282,9 @@ func (h *Home) Languages(ctx context.Context, doc string, k model.EditionKey) (m
 	}
 	out := map[string]*model.Block{}
 	for _, je := range editions {
+		if je.kept != nil {
+			continue
+		}
 		for si, ti := range je.match {
 			out[ix.keys[si]] = je.blocks[ti]
 		}
@@ -267,19 +332,12 @@ func (je *joinedEdition) drifted(ix *blockIndex) bool {
 // joined edition that holds it.
 func join(editions []*joinedEdition, si int, b *model.Block) {
 	for _, je := range editions {
-		ti, ok := je.match[si]
-		if !ok {
+		if je.away[si] {
 			continue
 		}
-		if je.kept != nil {
-			// The keeper holds the edition whole: its status and origin
-			// travel with its runs.
-			ed, _ := je.blocks[ti].Edition(model.EditionKey{})
-			b.SetEdition(je.key, ed)
-			continue
-		}
-		if runs, held := je.held(ti); held {
-			b.SetEdition(je.key, model.Edition{Runs: runs})
+		// What a keeper has includes the status and the origin.
+		if ed := je.edition(si); ed != nil {
+			b.SetEdition(je.key, *ed)
 		}
 	}
 }
