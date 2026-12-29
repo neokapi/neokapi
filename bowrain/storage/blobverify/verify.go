@@ -32,6 +32,13 @@ type ChecksumUploader interface {
 	GenerateChecksumUploadURL(ctx context.Context, key string, opts storage.SignOptions) (url string, headers map[string]string, err error)
 }
 
+// StreamUploader stores what r holds under key, or returns ErrContentMismatch
+// and stores nothing when the SHA-256 of it is not the digest the key names. A
+// store that signs no upload URLs has it, so that uploads go through the server.
+type StreamUploader interface {
+	UploadStream(ctx context.Context, key string, r io.Reader) error
+}
+
 // TaggedStore reads a blob together with a tag naming that exact object, and
 // deletes the blob only while it is still that object.
 type TaggedStore interface {

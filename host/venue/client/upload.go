@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"sync"
+	"time"
 
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"google.golang.org/protobuf/proto"
@@ -239,6 +241,46 @@ func (c *Client) putDirect(ctx context.Context, url string, headers map[string]s
 	return nil
 }
 
+// UploadBlob sends the bytes of an asset to uploadURL, the address and the
+// headers that GetAssetUploadURL returned. An address of the server itself gets
+// this client's credential, and any other address gets none: a presigned URL is
+// the grant (UploadBlob).
+func (c *Client) UploadBlob(ctx context.Context, uploadURL string, headers map[string]string, data []byte, contentType string) error {
+	path, ours := c.ownAPIPath(uploadURL)
+	if !ours {
+		return UploadBlob(ctx, uploadURL, headers, data, contentType)
+	}
+	tries := newOutage(Repeats{}).tries()
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.BaseURL()+path, bytes.NewReader(data))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", contentType)
+		// The server stores the bytes under their hash.
+		resp, err := c.Do(sameEffect(req))
+		if err != nil {
+			return err
+		}
+		refusal, _ := io.ReadAll(io.LimitReader(resp.Body, maxPeek))
+		resp.Body.Close()
+		if resp.StatusCode < 300 {
+			return nil
+		}
+		refused := NewStatusError("upload", resp.StatusCode, refusal)
+		if resp.StatusCode != http.StatusTooManyRequests {
+			return refused
+		}
+		// The server takes a number of files a minute. The next one waits.
+		seconds, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		if ok, err := tries.wait(ctx, time.Duration(seconds)*time.Second); err != nil {
+			return err
+		} else if !ok {
+			return refused
+		}
+	}
+}
+
 // UploadBlob writes an asset to object storage through its presigned URL, with
 // the headers the URL was signed with. The key is the hash of the content.
 func UploadBlob(ctx context.Context, url string, headers map[string]string, data []byte, contentType string) error {
@@ -257,7 +299,7 @@ func UploadBlob(ctx context.Context, url string, headers map[string]string, data
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("SAS upload failed: HTTP %d", resp.StatusCode)
+		return fmt.Errorf("upload failed: HTTP %d", resp.StatusCode)
 	}
 	return nil
 }

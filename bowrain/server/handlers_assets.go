@@ -166,13 +166,13 @@ func (s *Server) downloadURLFor(c *echo.Context, blobKey string) string {
 	if url := s.generateDownloadURL(c.Request().Context(), blobKey); url != "" {
 		return url
 	}
-	return blobDownloadPath(c, blobKey)
+	return blobPath(c, blobKey)
 }
 
-// blobDownloadPath is this server's streaming route for one blob, on the same
-// project and stream the request arrived on — so the route the caller follows
-// is authorized exactly as the one that handed it over.
-func blobDownloadPath(c *echo.Context, blobKey string) string {
+// blobPath is this server's streaming route for one blob, to download it or to
+// upload it, on the same project and stream the request arrived on — so the
+// route the caller follows is authorized exactly as the one that handed it over.
+func blobPath(c *echo.Context, blobKey string) string {
 	projectID := c.Param("id")
 	if projectID == "" || blobKey == "" {
 		return ""
@@ -218,8 +218,8 @@ func (s *Server) HandleAssetUploadURL(c *echo.Context) error {
 // key names, and answers 426 to a client that does not send the checksum
 // headers. A store that presigns without checksums grants an unsigned URL for
 // a blob that is not stored, and no URL for one that is, so no other bytes
-// can replace a stored blob. A store with no presigned URLs tells the client
-// to go through the server.
+// can replace a stored blob. A store that signs no URLs grants the server's own
+// route (HandleBlobUpload), which stores only the bytes the key names.
 func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
 	if !isContentHash(key) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "blob_key is not a sha256 digest"})
@@ -248,6 +248,9 @@ func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
 		}
 		return c.JSON(http.StatusOK, UploadURLResponse{UploadURL: url, UploadHeaders: headers})
 	}
+	if _, ok := s.BlobStore.(blobverify.StreamUploader); ok {
+		return c.JSON(http.StatusOK, UploadURLResponse{UploadURL: blobPath(c, key)})
+	}
 	if stored {
 		// A stored blob gets no URL that is not bound to its digest, so no
 		// other bytes can replace it. The client registers the asset on the
@@ -257,7 +260,7 @@ func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
 	url, err := s.BlobStore.GenerateUploadURL(ctx, key, corestorage.SignOptions{})
 	if err != nil {
 		if errors.Is(err, corestorage.ErrNotSupported) {
-			// Local backend: the client uploads through the server.
+			// A store that takes no uploads of single blobs.
 			return c.JSON(http.StatusOK, UploadURLResponse{Exists: false})
 		}
 		return serverErr(c, err)

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -18,6 +17,11 @@ import (
 
 // defaultClientTimeout is the read/connect timeout applied to all sync operations.
 const defaultClientTimeout = 120 * time.Second
+
+// slowestUpload is the bytes per second (1 Mbit/s) at which a request's body
+// still arrives in time. The time limit of a request with a body is longer by
+// the time the body takes at this speed.
+const slowestUpload = 125_000
 
 // Transport is the HTTP plumbing shared by every client of the Bowrain REST
 // API: the server base URL, the credentials, and a request path that refreshes
@@ -158,27 +162,26 @@ func (t *Transport) applyAuth(req *http.Request) string {
 }
 
 // Do executes an HTTP request and automatically retries once with a refreshed
-// access token when the server returns 401 Unauthorized. For requests with a
-// body (POST/PUT), the body is buffered so it can be replayed on retry after a
-// token refresh. A refused claim token is a *ClaimRefusedError, and an address
-// that the workspace has given up is a *WorkspaceMovedError, and a change in a
-// workspace that is read-only is a *WorkspaceReadOnlyError. With WithRepeats
-// in its context, the request is also repeated while the server is away.
+// access token when the server returns 401 Unauthorized. The body of the retry
+// comes from req.GetBody, and a body without one is buffered first. A refused
+// claim token is a *ClaimRefusedError, an address that the workspace has given
+// up is a *WorkspaceMovedError, and a change in a workspace that is read-only is
+// a *WorkspaceReadOnlyError. With WithRepeats in its context, the request is
+// also repeated while the server is away.
 func (t *Transport) Do(req *http.Request) (*http.Response, error) {
-	// Buffer the request body so we can replay it after a token refresh.
-	var bodyBytes []byte
-	if req.Body != nil && req.Body != http.NoBody {
-		var err error
-		bodyBytes, err = io.ReadAll(req.Body)
+	if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+		body, err := io.ReadAll(req.Body)
 		if err != nil {
 			return nil, fmt.Errorf("buffer request body: %w", err)
 		}
-		req.Body = io.NopCloser(bytes.NewReader(bodyBytes))
-		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(bodyBytes)), nil }
+		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+		req.Body, _ = req.GetBody()
+		req.ContentLength = int64(len(body))
 	}
 
+	hc := t.clientFor(req)
 	sent := t.applyAuth(req)
-	resp, err := send(t.httpClient, req)
+	resp, err := send(hc, req)
 	if err != nil {
 		return nil, err
 	}
@@ -197,17 +200,12 @@ func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 		}
 
 		// Retry the original request with the new token and replayed body.
-		var body io.Reader
-		if bodyBytes != nil {
-			body = bytes.NewReader(bodyBytes)
+		retryReq, ok := again(req)
+		if !ok {
+			return nil, fmt.Errorf("%s %s: read the request body again", req.Method, req.URL.Path)
 		}
-		retryReq, err := http.NewRequestWithContext(req.Context(), req.Method, req.URL.String(), body)
-		if err != nil {
-			return nil, err
-		}
-		maps.Copy(retryReq.Header, req.Header)
 		t.ApplyAuth(retryReq)
-		if resp, err = send(t.httpClient, retryReq); err != nil {
+		if resp, err = send(hc, retryReq); err != nil {
 			return nil, err
 		}
 	}
@@ -217,6 +215,18 @@ func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	return readOnlyAnswer(resp, op)
+}
+
+// clientFor returns the HTTP client for req, with a longer time limit for a
+// large body (slowestUpload).
+func (t *Transport) clientFor(req *http.Request) *http.Client {
+	more := time.Duration(max(req.ContentLength, 0)) * time.Second / slowestUpload
+	if t.httpClient.Timeout == 0 || more < time.Second {
+		return t.httpClient
+	}
+	hc := *t.httpClient
+	hc.Timeout += more
+	return &hc
 }
 
 // DoJSON issues a request against an absolute path under the server base URL,

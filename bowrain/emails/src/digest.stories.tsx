@@ -80,8 +80,8 @@ export const DailyDigest: Story = {
         label: "Automation",
         items: [
           {
-            title: "Flow failed: Auto-translate (ja-JP)",
-            body: "The auto-translate flow failed for ja-JP in the Website project.",
+            title: "Flow failed: Draft translations (ja-JP)",
+            body: "The drafts for ja-JP in the Website project failed.",
             priority: "high",
           },
         ],
@@ -177,7 +177,7 @@ export const WeeklySummary: Story = {
         items: [
           {
             title: "6 automation runs completed",
-            body: "Auto-translate and quality check flows ran successfully.",
+            body: "The drafts and the quality checks are done.",
           },
           {
             title: "Flow failed: Quality check (ko-KR)",

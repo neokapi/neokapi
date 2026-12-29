@@ -1316,7 +1316,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 	e.Use(recoverPanics())
 	// Inside the log, the metrics and the trace, which record its status.
 	e.Use(endLeftRequests())
-	e.Use(middleware.BodyLimit(requestBodyLimit))
+	e.Use(limitBodies())
 	e.Use(s.cors())
 	// Baseline response headers (nosniff, frame policy, referrer policy, HSTS
 	// over TLS, and a content policy for this server's own responses). Runs
@@ -2097,8 +2097,10 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 
 	syncRateLimit := RateLimitSyncPush(10, 3) // 10 pushes/min, burst of 3
 	// Chunk uploads stream many 2 MiB blobs per push, so they draw on their own
-	// more generous per-project bucket (see the flat sync group above).
+	// more generous per-project bucket (see the flat sync group above). So do
+	// pictures, video and sound sent through the server.
 	chunkRateLimit := RateLimitSyncPush(600, 120)
+	blobRateLimit := RateLimitSyncPush(600, 120)
 
 	// Items, Bowrain AD-011: /:ws/:id/items/:ref
 	g.GET("/:id/items/:ref", s.HandleGetFileBlocks) // list items
@@ -2184,6 +2186,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/:id/sync/:ref/tree", s.HandleSyncTree)
 	g.POST("/:id/sync/:ref/wordings", s.HandleSyncWordings)
 	g.GET("/:id/sync/:ref/blobs/:key", s.HandleBlobDownload)
+	g.PUT("/:id/sync/:ref/blobs/:key", s.HandleBlobUpload, blobRateLimit)
 	g.POST("/:id/sync/:ref/push/init", s.HandleSyncPushInit)
 	g.POST("/:id/sync/:ref/push/uploads", s.HandleSyncPushUploads)
 	g.POST("/:id/sync/:ref/push/commit", s.HandleSyncPushCommit, syncRateLimit)

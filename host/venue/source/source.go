@@ -1354,14 +1354,11 @@ func (c *Connector) pushAssets(
 				continue // best-effort, per asset
 			}
 
-			// If blob doesn't exist yet and we have a SAS URL, upload directly.
-			// For local backend (no SAS URL), the server proxies the upload
-			// via the PushAsset metadata call. The blob was already uploaded
-			// inline if the server supports it, or the upload-url response
-			// indicates the blob exists (dedup).
+			// The address is one of the object storage, or of the server itself
+			// when it keeps files in a folder. None comes for bytes that are
+			// stored already.
 			if !urlResp.Exists && urlResp.UploadURL != "" {
-				// Direct upload to blob storage via SAS URL.
-				if err := apiclient.UploadBlob(ctx, urlResp.UploadURL, urlResp.UploadHeaders, m.Data, m.MimeType); err != nil {
+				if err := c.client.UploadBlob(ctx, urlResp.UploadURL, urlResp.UploadHeaders, m.Data, m.MimeType); err != nil {
 					note(itemName, m.ID, fmt.Errorf("upload blob: %w", err))
 					continue // best-effort, per asset
 				}

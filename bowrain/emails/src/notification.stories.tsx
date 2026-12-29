@@ -34,8 +34,8 @@ export const QualityGateFailed: Story = {
 export const FlowFailed: Story = {
   args: {
     settingsURL: "https://bowrain.example/acme/user-settings?show=emails",
-    title: "Flow failed: Auto-translate (ja-JP)",
-    body: "The auto-translate flow for Japanese in the Mobile App project failed after processing 42 of 128 blocks. The MT provider returned a rate-limit error. You can retry the flow or switch to a different provider.",
+    title: "Flow failed: Draft translations (ja-JP)",
+    body: "The drafts for Japanese in the Mobile App project failed after processing 42 of 128 blocks. The MT provider returned a rate-limit error. You can retry the flow or switch to a different provider.",
     category: "Automation",
     priority: "high",
     actionURL: "https://app.bowrain.com/ws/acme/projects/mobile/flows",
