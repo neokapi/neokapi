@@ -113,6 +113,9 @@ func (s *Server) workspaceToDelete(c *echo.Context) (*platauth.Workspace, error)
 	if s.AuthStore == nil {
 		return nil, answered(apiErr(c, http.StatusServiceUnavailable, "auth not configured"))
 	}
+	if err := s.requireWorkspacePermission(c, platauth.PermManageProject); err != nil {
+		return nil, err
+	}
 	if !actsAsOwner(c) || !requestActorOf(c).signedIn() {
 		return nil, s.refuseOwnerOnly(c, deleteOwnerOnlyMessage)
 	}

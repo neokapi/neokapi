@@ -48,10 +48,15 @@ func (e *addressEnv) slugs(t *testing.T, token string) []string {
 func TestDeleteWorkspace(t *testing.T) {
 	e := newAddressEnv(t)
 	ctx := t.Context()
-	nils, wen := e.person(t, "nils"), e.person(t, "wen")
+	nils, wen, mia := e.person(t, "nils"), e.person(t, "wen"), e.person(t, "mia")
 	id := e.workspace(t, e.ada, "fernwell")
 	e.workspace(t, e.ada, "harbour")
 	require.NoError(t, e.one.AuthStore.AddMember(ctx, id, "nils", platauth.RoleAdmin))
+	require.NoError(t, e.one.AuthStore.AddMember(ctx, id, "mia", platauth.RoleMember))
+	_, readOnly, err := e.one.Services.Auth.CreateAPIToken(ctx, service.APITokenSpec{
+		UserID: "ada", WorkspaceID: id, Name: "read", ScopesJSON: `["read"]`,
+	})
+	require.NoError(t, err)
 	_, apiToken, err := e.one.Services.Auth.CreateAPIToken(ctx, service.APITokenSpec{
 		UserID: "ada", WorkspaceID: id, Name: "full", ScopesJSON: `["*"]`,
 	})
@@ -66,6 +71,8 @@ func TestDeleteWorkspace(t *testing.T) {
 	}{
 		"an admin":                         {nils, `{"name":"Fernwell"}`, http.StatusForbidden, codeOwnerOnly},
 		"somebody else":                    {wen, `{"name":"Fernwell"}`, http.StatusForbidden, ""},
+		"a member":                         {mia, `{"name":"Fernwell"}`, http.StatusForbidden, "insufficient workspace permissions"},
+		"a token that only reads":          {readOnly, `{"name":"Fernwell"}`, http.StatusForbidden, "insufficient workspace permissions"},
 		"a token of the owner":             {apiToken, `{"name":"Fernwell"}`, http.StatusForbidden, codeOwnerOnly},
 		"the owner without the name":       {e.ada, ``, http.StatusUnprocessableEntity, codeNameDiffers},
 		"the owner with another name":      {e.ada, `{"name":"fernwell"}`, http.StatusUnprocessableEntity, codeNameDiffers},
@@ -77,6 +84,11 @@ func TestDeleteWorkspace(t *testing.T) {
 		assert.Equal(t, c.code, code, "%s: %s", name, body)
 		if c.reason != "" {
 			assert.Contains(t, body, c.reason, name)
+		}
+		if c.code == http.StatusForbidden {
+			code, page := e.call(t, e.two, c.token, http.MethodGet, "fernwell/deletion", "")
+			assert.Equal(t, c.code, code, "%s: %s", name, page)
+			assert.JSONEq(t, body, page, "%s gets the same response from the page", name)
 		}
 	}
 	require.Contains(t, e.slugs(t, e.ada), "fernwell")
