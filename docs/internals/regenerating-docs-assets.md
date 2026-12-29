@@ -47,7 +47,7 @@ in env.
 | Asset family | Embedded on | Produced by | Lands in |
 |---|---|---|---|
 | kapi walkthrough scenes (`web/walkthroughs/<id>.scene.yaml`) | `web/docs/walkthroughs/<id>.mdx` | `scripts/walkthrough-gen/gen.ts` emits the VHS tape and the playground embed from the scene spec; `vhs` records the tape in `web/scenes/<id>/` | `web/static/video/kapi/` |
-| kapi shell recordings (`kapi-first-project`, `kapi-send-to-translator`, `kapi-rename-product`, `kapi-check-translation`, `kapi-pseudo-translate`) | `kapi/get-started/first-project.mdx`, `kapi/bilingual-workflow.mdx`, `toolbox/overview.mdx`, `framework/checks/rule-checks.md`, `kapi/recipes/pseudo-translate.mdx` | harness demos `kapi-cli-first-project`, `kapi-bilingual-workflow`, `09-toolbox-find-replace`, `05-ai-checks-guardrail`, `kapi-pseudo-translate` (scripted shell) | `web/static/video/kapi/` |
+| kapi shell recordings (`kapi-first-project`, `kapi-send-to-translator`, `kapi-rename-product`, `kapi-check-translation`, `kapi-pseudo-translate`, `kapi-ai-wrote-it`) | `kapi/get-started/first-project.mdx`, `kapi/bilingual-workflow.mdx`, `toolbox/overview.mdx`, `framework/checks/rule-checks.md`, `kapi/recipes/pseudo-translate.mdx`, `kapi/recipes/verify-content.mdx` | harness demos `kapi-cli-first-project`, `kapi-bilingual-workflow`, `09-toolbox-find-replace`, `05-ai-checks-guardrail`, `kapi-pseudo-translate`, `kapi-ai-wrote-it` (scripted shell; the last one draws a Word page with `soffice`) | `web/static/video/kapi/` |
 | Kapi Desktop clips (`kapi-{connect-ai,translate-folder,keep-rules,review-translation}`) | `kapi/recipes/choose-a-translation-provider.mdx`, `kapi/get-started/add-languages.mdx`, `kapi/suggestions.mdx`, `kapi/recipes/review-and-approve.mdx` | harness desktop demos `kapi-desktop-{context,projects,config,review}` | `web/static/video/kapi/` |
 | bowrain CLI videos (`/video/bowrain-cli/bowrain-cli-*`) | `connect/index.mdx` | harness demo `bowrain-cli-getting-started` (needs a server) | `bowrain/web/docs/static/video/bowrain-cli/` |
 | bowrain web framed videos (`/video/bowrain-web/bowrain-web-*`) | `server/context-voice.mdx` | harness demos `bowrain-web-{editor,governance,review,correction-loop}` (need a server) | `bowrain/web/docs/static/video/bowrain-web/` |
@@ -71,7 +71,7 @@ for id in context projects config review; do
 done
 
 # shell recordings (scripted, no AI and no stack)
-for id in kapi-cli-first-project kapi-bilingual-workflow 09-toolbox-find-replace 05-ai-checks-guardrail kapi-pseudo-translate; do
+for id in kapi-cli-first-project kapi-bilingual-workflow 09-toolbox-find-replace 05-ai-checks-guardrail kapi-pseudo-translate kapi-ai-wrote-it; do
   vpx tsx src/cli/run.ts $id --force --theme=both
 done
 cd ..

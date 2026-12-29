@@ -31,7 +31,7 @@ Remove a demo when its last page goes. **shell** marks a scripted shell demo and
 | `05-ai-checks-guardrail`          | **shell.** `kapi check` finds a missing placeholder and a translated product name in a German file |
 | `09-toolbox-find-replace`         | **shell.** `kgrep` finds a product name in Word, Excel and Markdown files, and `ksed` changes it |
 | `kapi-bilingual-workflow`        | **shell.** Texts sent to a translator as XLIFF, with older translations filled in, and merged when they come back |
-| `kapi-ai-wrote-it`               | **shell.** A Word file that an AI wrote: `kapi check` finds seven places that go against the project's word rules, and `kapi fix` corrects them. No page shows it yet |
+| `kapi-ai-wrote-it`               | **shell.** A Word file that an AI wrote: `kapi check` finds seven places that go against the project's word rules, and `kapi fix` corrects them |
 | `kapi-cli-first-project`         | **shell.** A project set up in the terminal, two suggested rules kept, and one page corrected |
 | `kapi-desktop-projects`          | **desktop.** A folder of help pages opened as a project and translated into French. Runs one real translation with the Claude Code of the Mac it is recorded on |
 | `kapi-desktop-review`            | **desktop.** The French texts of a store read in their place: one corrected, one approved, and the rest approved together |
