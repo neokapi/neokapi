@@ -32,6 +32,12 @@ export {
 import * as $models from "./models.js";
 
 /**
+ * PatternList is a list of patterns that is not set (nil) or set, and a set one
+ * can be empty. Both serializations keep the difference.
+ * @typedef {$models.PatternList} PatternList
+ */
+
+/**
  * WordLimit is a number of words. It reads from YAML as a plain number, and a
  * mapping of graded limits is refused with the form to write instead.
  * @typedef {$models.WordLimit} WordLimit

@@ -559,7 +559,7 @@ func copiedProducer(recorded *model.Origin, made model.Origin) *model.Origin {
 	out := model.Origin{Kind: made.Kind, Engine: made.Engine, Tool: made.Tool}
 	if recorded != nil {
 		out.Tool = cmp.Or(out.Tool, recorded.Tool)
-		out.ContextFingerprint = recorded.ContextFingerprint
+		out.ContextFingerprint, out.VoiceLocale = recorded.ContextFingerprint, recorded.VoiceLocale
 	}
 	return &out
 }
@@ -616,8 +616,8 @@ func editTransition(t change.Transition, keep keptRuns) projector.EditTransition
 	// and the read that found an edit made outside kapi says what governed the
 	// text then (observedRead.govern).
 	o := producerOf(t)
-	if o.ContextFingerprint == "" && writesTranslation(t) {
-		o.ContextFingerprint = t.Governing
+	if o.ContextFingerprint == "" && t.Governing != "" && writesTranslation(t) {
+		o.ContextFingerprint, o.VoiceLocale = t.Governing, t.Ref.Edition.Locale
 	}
 	if o != (model.Origin{}) {
 		out.Producer = &o

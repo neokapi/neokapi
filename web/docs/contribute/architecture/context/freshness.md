@@ -224,6 +224,22 @@ Servers add their published refs to the framework's shared comparison. With
 the comparison in one place, results stay consistent when a component is
 added.
 
+### The part of a voice for one language {#the-voice-of-a-language}
+
+A voice profile can have an override for the language of a translation
+([Voice profiles](voice-profiles.md#patterns-of-a-language)). The context of a
+target includes the override of its own locale and no other, so a change to the
+German part of a voice changes the fingerprint of the German translations only.
+
+A target's origin contains the locale that its voice was resolved for
+(`Origin.VoiceLocale`). A target without this field was made by a version that
+did not apply the override. Its stamp is compared with the context as that
+version computed it, so the target stays current, and a run reuses it with the
+stamp it has. A target with the field is compared with the full context. When
+the override is added or changed later, such a target becomes stale like any
+other. An approval and a version in the content memory have no such field, so
+the gate accepts both contexts for them.
+
 ### Words that a region takes from its language {#words-of-the-language}
 
 A term of `fr` applies in `fr-CA` while the concept has no term for `fr-CA`

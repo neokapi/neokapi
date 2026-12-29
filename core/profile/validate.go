@@ -2,12 +2,14 @@ package profile
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // ProfileProblem is one structural problem found while validating a voice profile
@@ -151,6 +153,19 @@ func ValidateProfile(p *VoiceProfile) []ProfileProblem {
 	validatePatterns(add, "style.prohibited_patterns", p.Style.ProhibitedPatterns)
 	validatePatterns(add, "style.required_patterns", p.Style.RequiredPatterns)
 
+	// What the profile sets for a language has the values of the fields it
+	// replaces there.
+	for _, loc := range slices.Sorted(maps.Keys(p.Locales)) {
+		o, base := p.Locales[loc], "locales."+string(loc)
+		noteEnum(warn, base+".formality", o.Formality, validFormality)
+		noteEnum(warn, base+".humor", o.Humor, validHumor)
+		noteEnum(warn, base+".person_pov", o.PersonPOV, validPersonPOV)
+		checkEnum(add, base+".sentence_length", o.SentenceLength, validSentenceLength)
+		checkEnum(add, base+".contractions", o.Contractions, validContractions)
+		validatePatterns(add, base+".prohibited_patterns", o.ProhibitedPatterns)
+		validatePatterns(add, base+".required_patterns", o.RequiredPatterns)
+	}
+
 	// The word rules a voice file carries: each names a term, a preferred
 	// form, or both.
 	validateTerms(add, "terms", p.CarriedTerms().Rules)
@@ -287,7 +302,8 @@ func FieldValues() map[string]FieldValueSet {
 }
 
 // validatePresentationOverrides warns where a channel or persona supplies its
-// own style and drops one of the base profile's patterns with it.
+// own style and drops one of the base profile's patterns, or the patterns of a
+// language, with it.
 //
 // The replacement itself is deliberate. Tone and style are presentation, and an
 // audience is entitled to set its own, which is why ResolveProfile assigns the
@@ -311,7 +327,14 @@ func validatePresentationOverrides(p *VoiceProfile) []ProfileProblem {
 	for _, pat := range p.Style.RequiredPatterns {
 		base[pat.Regex] = pat
 	}
-	if len(base) == 0 {
+	// A language's patterns stop applying with the base ones.
+	var languages []model.LocaleID
+	for _, loc := range slices.Sorted(maps.Keys(p.Locales)) {
+		if o := p.Locales[loc]; len(o.ProhibitedPatterns)+len(o.RequiredPatterns) > 0 {
+			languages = append(languages, loc)
+		}
+	}
+	if len(base) == 0 && len(languages) == 0 {
 		return nil
 	}
 
@@ -346,6 +369,19 @@ func validatePresentationOverrides(p *VoiceProfile) []ProfileProblem {
 						"(a constraint's pattern always fails a check), or restate it in the style of each %s "+
 						"that sets one, where it reports unless it is marked `fails: true`.",
 					kind, name, regex, kind,
+				),
+				Warning: true,
+				Code:    CodeOverrideDropsPattern,
+			})
+		}
+		for _, loc := range languages {
+			probs = append(probs, ProfileProblem{
+				Field: field,
+				Message: fmt.Sprintf(
+					"%s %q supplies its own style, so the patterns of locales.%s do not apply there. "+
+						"State one under constraints:, with the language in its scope, if it must apply to every audience "+
+						"(a constraint's pattern always fails a check).",
+					kind, name, loc,
 				),
 				Warning: true,
 				Code:    CodeOverrideDropsPattern,

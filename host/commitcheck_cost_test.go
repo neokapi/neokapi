@@ -219,7 +219,7 @@ func BenchmarkCommitCheck(b *testing.B) {
 	governing, err := current.at(b.Context(), probe.GovernancePointFor("", largest), p.source)
 	current.close()
 	require.NoError(b, err)
-	require.NotEmpty(b, governing.profileID, "a voice profile governs the documentation")
+	require.NotEmpty(b, governing.ProfileID, "a voice profile governs the documentation")
 	byRule := map[string]int{}
 	fails := 0
 	for _, o := range outcomes {
@@ -231,7 +231,7 @@ func BenchmarkCommitCheck(b *testing.B) {
 		}
 	}
 	b.Logf("%d documents, %d blocks, largest %s with %d blocks; voice %s; after the sweep, findings by rule %v, %d failing",
-		len(p.order), len(sweep), largest, len(p.docs[largest]), governing.profileID, byRule, fails)
+		len(p.order), len(sweep), largest, len(p.docs[largest]), governing.ProfileID, byRule, fails)
 
 	shapes := []struct {
 		name    string

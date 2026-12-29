@@ -137,3 +137,19 @@ func TestRecordHash_FoldsTranslatable(t *testing.T) {
 	assert.False(t, back.Translatable)
 	assert.Equal(t, venue.RecordHash(code, "en"), venue.RecordHash(back, "en"))
 }
+
+// How a translation was made is in no revision and no transfer hash, so a field
+// that a later version of kapi records there sends no block again.
+func TestRecordHash_TheOriginOfATranslationIsNotInIt(t *testing.T) {
+	b, french := venuetest.KitchenSinkBlock(), model.EditionKey{Locale: model.LocaleFrench}
+	hash, content, revision := venue.RecordHash(b, "en"), model.ComputeIdentity(b), model.EditionRevision(b, french)
+	require.NotEmpty(t, hash)
+	e, ok := b.Edition(french)
+	require.True(t, ok)
+	require.NotEmpty(t, e.Origin.VoiceLocale)
+	e.Origin.VoiceLocale = ""
+	b.SetTargetEdition(french, e)
+	assert.Equal(t, hash, venue.RecordHash(b, "en"))
+	assert.Equal(t, content, model.ComputeIdentity(b))
+	assert.Equal(t, revision, model.EditionRevision(b, french))
+}

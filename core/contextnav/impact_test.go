@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/core/blockstore/sqlitestore"
 	"github.com/neokapi/neokapi/core/kbf"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/profile"
 )
 
 func TestParseChanges(t *testing.T) {
@@ -102,8 +103,8 @@ func TestImpactCountsAnApprovalWithoutTheWordsOfTheLanguageAsCurrent(t *testing.
 		change FingerprintPair
 		stale  int
 	}{
-		"a word of the language": {FingerprintPair{Before: "F", After: "G", OwnBefore: "own", OwnAfter: "own"}, 1},
-		"a word of the region":   {FingerprintPair{Before: "F", After: "G", OwnBefore: "own", OwnAfter: "own-2"}, 3},
+		"a word of the language": {PairOf(profile.Stamp{ContextFP: "F", OwnFP: "own"}, profile.Stamp{ContextFP: "G", OwnFP: "own"}), 1},
+		"a word of the region":   {PairOf(profile.Stamp{ContextFP: "F", OwnFP: "own"}, profile.Stamp{ContextFP: "G", OwnFP: "own-2"}), 3},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ans, err := Impact(t.Context(), Sources{

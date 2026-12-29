@@ -142,7 +142,7 @@ describe("VoiceProfileEditor", () => {
   it("edits an override with the same controls as the profile", async () => {
     const { save } = renderEditor();
     const locales = screen.getByTestId("locale-overrides");
-    const notes = within(locales).getByLabelText("What a reader here expects");
+    const [notes] = within(locales).getAllByLabelText("What a reader here expects");
     await userEvent.clear(notes);
     await userEvent.type(notes, "Direct address, no hedging.");
     await userEvent.click(screen.getByRole("button", { name: /Save/ }));
@@ -150,5 +150,22 @@ describe("VoiceProfileEditor", () => {
     expect(save.mock.calls[0][0].locales?.["nb-NO"].cultural_notes).toBe(
       "Direct address, no hedging.",
     );
+  });
+
+  it("gives a language a pattern list of its own, and the voice's back", async () => {
+    const { save } = renderEditor();
+    const required = screen.getByTestId("locale-nb-NO-required");
+    expect(required).toHaveTextContent("The voice's list applies in this language.");
+    const own = within(required).getByRole("switch");
+    await userEvent.click(own);
+    expect(required).toHaveTextContent("No pattern applies in this language.");
+    await userEvent.click(
+      within(screen.getByTestId("locale-nb-NO-prohibited")).getByRole("switch"),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Save/ }));
+
+    const nb = save.mock.calls[0][0].locales?.["nb-NO"];
+    expect(nb?.required_patterns).toEqual([]);
+    expect(nb?.prohibited_patterns).toBeUndefined();
   });
 });

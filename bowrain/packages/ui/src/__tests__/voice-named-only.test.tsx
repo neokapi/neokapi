@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ApiAdapter } from "../api/adapter";
+import { ApiProvider } from "../context/ApiContext";
 import { BreadcrumbProvider } from "../context/BreadcrumbContext";
 import type { VoiceProfile } from "../voice/types";
 import { VoicePreview } from "../voice/VoicePreview";
@@ -43,12 +46,19 @@ describe("a voice with nothing but a name", () => {
   it("opens, takes a first trait, and is saved with it", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();
-    render(<VoiceProfileWizard profile={named} onSave={onSave} onCancel={vi.fn()} />);
+    const api = { getKnownLocales: vi.fn().mockResolvedValue([]) } as unknown as ApiAdapter;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ApiProvider adapter={api}>
+          <VoiceProfileWizard profile={named} onSave={onSave} onCancel={vi.fn()} />
+        </ApiProvider>
+      </QueryClientProvider>,
+    );
 
     expect(screen.getByLabelText("Name")).toHaveValue("Named only");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "professional" }));
-    for (let step = 0; step < 3; step++) {
+    for (let step = 0; step < 4; step++) {
       await user.click(screen.getByRole("button", { name: "Next" }));
     }
     await user.click(screen.getByRole("button", { name: /Save/ }));
@@ -58,6 +68,7 @@ describe("a voice with nothing but a name", () => {
       name: "Named only",
       tone: { personality: ["professional"] },
       examples: [],
+      locales: {},
     });
   });
 

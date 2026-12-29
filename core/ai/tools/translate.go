@@ -81,9 +81,10 @@ type AITranslateTool struct {
 	// stale against a context that has since moved. Narrower than configFP on
 	// purpose: see tool.ContextFingerprint.
 	contextFP string
-	// ownFP is contextFP under the rules of the two languages themselves
-	// (coreprofile.Stamp.OwnFP).
-	ownFP         string
+	// stamp is the governing context with the fingerprints that a stored target
+	// of an earlier version of kapi can have (coreprofile.Stamp.Governs).
+	// contextFP is its ContextFP.
+	stamp         coreprofile.Stamp
 	skipMatched   bool
 	batchSize     int
 	maxBlocks     int
@@ -232,8 +233,8 @@ func (t *AITranslateTool) forView(v tool.BlockReader) *AITranslateTool {
 // block's own reference material), and under the governing context in force. A
 // changed model, prompt, voice profile or term rule moves the fingerprint, and an
 // edited sentence moves the source stamp; either re-translates. A target made
-// before the words of a language beneath applied is reused
-// (coreprofile.Stamp.OwnFP).
+// before the words of a language beneath, or what the voice sets for a language,
+// applied is reused (coreprofile.Stamp.Governs).
 //
 // Every store lookup this tool makes goes through here, and so does the plan's,
 // so the reuse question has one answer per block.
@@ -286,8 +287,8 @@ func (t *AITranslateTool) reuses(ctx context.Context, b *model.Block, stored blo
 			}
 		}
 	}
-	return stored.ReusableFor(b, t.targetLocale, want, tool.FeedbackFingerprint(t.contextFP, fb)) ||
-		stored.ReusableFor(b, t.targetLocale, want, tool.FeedbackFingerprint(t.ownFP, fb))
+	return t.stamp.Governs(stored.ContextFingerprint(), stored.VoiceLocale(), fb) &&
+		stored.ReusableFor(b, t.targetLocale, want, stored.ContextFingerprint())
 }
 
 // earlierKey is a key that this tool's configuration had in another version of
@@ -301,6 +302,12 @@ type earlierKey struct {
 	// nearby marks the key of `context: neighbours`. It can be followed by a
 	// digest that includes the blocks beside the block.
 	nearby bool
+	// now is the key that a target with this one is stamped with
+	// (restampConfig): the current key, and for a target made under an earlier
+	// reading of the voice, the key of that reading under the current contract.
+	// What the voice sets for the language then never supersedes the target, as
+	// the staleness gate judges it (coreprofile.Stamp.Governs).
+	now string
 }
 
 // madeUnder reads a stored target's configuration as this tool's own under an
@@ -345,7 +352,10 @@ func (t *AITranslateTool) restampConfig(config string) (string, bool) {
 	if _, digest := withoutDigest(rest); digest && key.nearby {
 		return "", false
 	}
-	return t.configFP + rest, true
+	if config == key.now+rest {
+		return "", false
+	}
+	return key.now + rest, true
 }
 
 // restampStored stamps every stored target of the session's target language
@@ -441,11 +451,7 @@ func (t *AITranslateTool) applyStored(ctx context.Context, block *model.Block, s
 			v.SetTargetText(t.targetLocale, stored.TargetText())
 		}
 		t.carrySpanFacts(v)
-		origin := t.aiOrigin(ctx, block.UnitKey())
-		if own := tool.FeedbackFingerprint(t.ownFP, t.feedback.ForBlock(ctx, block.UnitKey())); stored.ContextFingerprint() == own {
-			// It was made without the words of a language beneath.
-			origin.ContextFingerprint = own
-		}
+		origin := t.stamp.Served(t.aiOrigin(ctx, block.UnitKey()), stored, t.feedback.ForBlock(ctx, block.UnitKey()))
 		v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, origin)
 		return nil
 	})
@@ -817,9 +823,9 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		base:       cfg,
 	}
 	t.base.Document = nil // the tool keeps the blocks alone (givenTexts)
-	stamp := coreprofile.StampOf(coreprofile.Governance{Profile: cfg.Profile, TermRules: cfg.TermRules,
+	t.stamp = coreprofile.StampOf(coreprofile.Governance{Profile: cfg.Profile, TermRules: cfg.TermRules,
 		Constraints: cfg.Constraints, KeepSpansFrom: cfg.KeepSpansFrom}, string(cfg.TargetLocale))
-	t.profileID, t.profileVersion, t.contextFP, t.ownFP = stamp.ProfileID, stamp.ProfileVersion, stamp.ContextFP, stamp.OwnFP
+	t.profileID, t.profileVersion, t.contextFP = t.stamp.ProfileID, t.stamp.ProfileVersion, t.stamp.ContextFP
 	if sp, ok := p.(aiprovider.StreamingLLMProvider); ok {
 		t.streaming = sp
 	}
@@ -878,7 +884,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	t.ToolDescription = "Translates Blocks using AI/LLM"
 	t.contract = promptcontract.Current()
 	t.olderPrompt = cfg.OlderPrompt
-	t.configFP, t.earlier = configKeys(cfg, t.contract, t.keepSpans, t.ownFP != t.contextFP)
+	t.configFP, t.earlier = configKeys(cfg, t.contract, t.keepSpans, t.stamp.OwnFP != t.stamp.ContextFP)
 	// Translate: writes the target locale; source stays read-only. The batched
 	// and session paths (Process overrides) reuse translate() via NewVariantView.
 	t.Produce = t.translate
@@ -902,11 +908,15 @@ var renderVoiceGuide = coreprofile.RenderVoiceGuideCompact
 //   - all of these over the term rules of the two languages themselves
 //     (coreprofile.OwnTermRules), when a language beneath adds rules (beneath).
 //     Such a target was made without the words of that language, and they do not
-//     supersede it.
+//     supersede it;
+//   - all of these over the voice as earlier versions of kapi resolved it for the
+//     target language (coreprofile.VoiceProfile.EarlierReadings), where that
+//     differs.
 func configKeys(cfg AITranslateConfig, contract int, keepSpans []coreprofile.Constraint, beneath bool) (current string, earlier []earlierKey) {
 	// The keys read the voice through VoiceKey, not the prompt's wording of it
 	// (renderVoiceGuide), so a rewording of the voice section keeps every key.
 	voiceKey := coreprofile.VoiceKey(cfg.Profile)
+	termRules := cfg.TermRules
 	key := func(contextKey string, promptFP func(prompt.Translate) string) string {
 		fp := aiConfigFingerprint(cfg, voiceKey, contextKey, promptFP)
 		if len(cfg.KeepSpansFrom) > 0 {
@@ -926,21 +936,31 @@ func configKeys(cfg AITranslateConfig, contract int, keepSpans []coreprofile.Con
 		policies = []string{ContextNone}
 	}
 	current = key(policies[0], at(contract))
-	add := func() {
+	add := func(now string) {
 		for _, policy := range policies {
 			nearby := policy == ContextNeighbours
-			earlier = append(earlier, earlierKey{key: key(policy, prompt.Translate.RenderedFingerprint), contract: 1, nearby: nearby})
+			earlier = append(earlier, earlierKey{key: key(policy, prompt.Translate.RenderedFingerprint), contract: 1, nearby: nearby, now: now})
 			for c := 1; c <= contract; c++ {
 				if k := key(policy, at(c)); k != current {
-					earlier = append(earlier, earlierKey{key: k, contract: c, nearby: nearby})
+					earlier = append(earlier, earlierKey{key: k, contract: c, nearby: nearby, now: now})
 				}
 			}
 		}
 	}
-	add()
-	if beneath {
-		cfg.TermRules = coreprofile.OwnTermRules(cfg.TermRules)
-		add()
+	addAll := func(now string) {
+		add(now)
+		if beneath {
+			cfg.TermRules = coreprofile.OwnTermRules(termRules)
+			add(now)
+			cfg.TermRules = termRules
+		}
+	}
+	addAll(current)
+	for _, voice := range cfg.Profile.EarlierReadings() {
+		if k := coreprofile.VoiceKey(voice); k != coreprofile.VoiceKey(cfg.Profile) {
+			voiceKey = k
+			addAll(key(policies[0], at(contract)))
+		}
 	}
 	return current, earlier
 }
@@ -1565,6 +1585,7 @@ func (t *AITranslateTool) aiOrigin(ctx context.Context, key string) model.Origin
 		ProfileVersion:     t.profileVersion,
 		ContextFingerprint: tool.FeedbackFingerprint(t.contextFP, t.feedback.ForBlock(ctx, key)),
 		PromptContract:     t.contract,
+		VoiceLocale:        t.stamp.VoiceLocale,
 	}
 }
 
@@ -1850,10 +1871,11 @@ func (t *AITranslateTool) priorFor(ctx context.Context, unitKey, unit string) *p
 		return pv
 	}
 
-	// An answer approved without the words of a language beneath is current, as a
-	// draft made without them is.
+	// An answer approved without the words of a language beneath, or without what
+	// the voice sets for the language, is current as a draft made without them is.
+	// The content memory has no record of the language a voice was resolved for.
 	var pv *prompt.PriorVersion
-	for _, governedBy := range slices.Compact([]string{t.contextFP, t.ownFP}) {
+	for _, governedBy := range t.stamp.Fingerprints("") {
 		if v, ok := t.corpus.PriorVersion(ctx, corememory.VersionRequest{
 			Unit:       unit,
 			UnitKey:    unitKey,

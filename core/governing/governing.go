@@ -131,6 +131,16 @@ func ComposeVoice(ctx context.Context, p *coreprofile.VoiceProfile, rc *project.
 	}, nil)
 }
 
+// VoiceLanguage is the language to compose a voice for (ComposeVoice) where it
+// governs content in locale: locale for a translation, and none for text in the
+// source language, which is held to the voice's own values.
+func VoiceLanguage(source, locale string) string {
+	if model.NormalizeLocale(model.LocaleID(source)) == model.NormalizeLocale(model.LocaleID(locale)) {
+		return ""
+	}
+	return locale
+}
+
 // Holding keeps the concepts that hold at a point: scoped to the profile
 // governing it and to its coordinates, read through the project's axes, and in
 // force at the point's instant. The zero point, which names no location,

@@ -1399,7 +1399,8 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			opts.execution.notApplicable("voice.rules", file,
 				"The voice profile declares no pattern rule, and the comment analyzers check its comment limits.")
 			recordGuidance(opts.execution, voice, file)
-		case !profile.HasDeterministicRules(voice) && (g.at.terms != nil || len(words) > 0):
+		case !profile.HasDeterministicRules(voice) && !hasSpanPatterns(voice, g.blocks, model.LocaleID(opts.source(a))) &&
+			(g.at.terms != nil || len(words) > 0):
 			// A voice holding only tone and guidance beside terms has no rule of
 			// its own to check; the terms analyzer above checks the word rules.
 			opts.execution.notApplicable("voice.rules", file,
@@ -1408,7 +1409,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		default:
 			start = time.Now()
 			before := len(diags)
-			patternCheck := coretools.NewVoiceVocabCheckTool(voice, nil)
+			patternCheck := coretools.NewVoiceVocabCheckTool(voice, nil).InSourceLocale(model.LocaleID(opts.source(a)))
 			var foreign otherLanguageSkips
 			for _, b := range g.blocks {
 				found, err := runVoiceVocabOnBlock(ctx, patternCheck, b)
@@ -1698,6 +1699,25 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 		}
 	} else {
 		execution.skipped("spans", file, "No keep_span constraint governs this file in its target language.")
+	}
+
+	// The patterns the voice sets for the target language. Its own list is
+	// written for the language of the source and is not applied to a translation.
+	if len(opts.profile.LocalePatterns(loc)) > 0 {
+		start = time.Now()
+		before := len(diags)
+		for _, b := range blocks {
+			for _, f := range translationPatternFindings(opts.profile, b, loc) {
+				diags = append(diags, check.DiagnosticFrom(f, "voice", check.Location{File: DisplayName(file), Block: blockKey(b)}))
+			}
+		}
+		if err := execution.probed("voice.target", file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
+			return probeTranslationPatterns(opts.profile, loc)
+		}); err != nil {
+			return nil, fmt.Errorf("voice check %s (%s): %w", DisplayName(file), loc, err)
+		}
+	} else {
+		execution.skipped("voice.target", file, "The voice sets no pattern for this file's target language.")
 	}
 
 	if len(dntTerms) > 0 {

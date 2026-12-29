@@ -201,7 +201,7 @@ func (p ProjectContext) Impact(at time.Time) contextnav.GovernanceResolver {
 			if err != nil {
 				return coreprofile.Stamp{}, false, err
 			}
-			return coreprofile.Stamp{ContextFP: gc.Fingerprint, OwnFP: gc.OwnFingerprint}, gc.Shadowed, nil
+			return gc.Stamp, gc.Shadowed, nil
 		},
 		VoiceNotHeld: func(err error) bool { return errors.Is(err, governing.ErrVoiceProfileNotFound) },
 	}

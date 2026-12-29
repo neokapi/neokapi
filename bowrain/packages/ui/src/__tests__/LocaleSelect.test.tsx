@@ -141,6 +141,15 @@ describe("LocaleSelect", () => {
     });
   });
 
+  it("shows the placeholder while no language is chosen", async () => {
+    render(
+      <Wrapper>
+        <LocaleSelect value="" onChange={vi.fn()} placeholder="Add a language" />
+      </Wrapper>,
+    );
+    expect(await screen.findByPlaceholderText("Add a language")).toHaveValue("");
+  });
+
   it("opens dropdown on trigger click", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

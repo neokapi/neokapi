@@ -222,6 +222,13 @@ type Origin struct {
 	// for an AI target recorded before contracts were stamped, which was made
 	// under contract 1.
 	PromptContract int `json:"prompt_contract,omitempty"`
+	// VoiceLocale is the language that the governing context was resolved for
+	// when the target was made, so what the voice profile sets for the language
+	// is in it. It is empty for a target that an engine made without a profile,
+	// and for one recorded by a kapi that left out what a profile sets for a
+	// language. Such a target is judged by the voice without it
+	// (profile.Stamp.Governs).
+	VoiceLocale LocaleID `json:"voice_locale,omitempty"`
 }
 
 // Origin Kind values. The translation kinds (human, tm, mt, ai) describe how a

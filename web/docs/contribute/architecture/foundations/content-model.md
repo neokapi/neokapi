@@ -417,18 +417,14 @@ analyzer queries the store in the span's language. It reports a forbidden,
 retired or competitor term inside the span, and includes the language in the
 finding (`coretools.StoreFindingsIn`). Its canaries include the store's terms in
 each span language, so a store with terms only in that language still counts as
-checked. Text that ships on its own is its own block, so a span never needs a
-point of its own.
+checked. The voice analyzer applies the prohibited patterns that the voice sets
+for the span's language, and none of the voice's own
+([Patterns of a language](../context/voice-profiles.md#patterns-of-a-language)).
+Text that ships on its own is its own block, so a span never needs a point of its
+own.
 
 A preview shows span facts separately from judgements
 ([how](../../implementation/foundations/content-model-in-go.md#span-facts-in-a-preview)).
-
-:::note[Not built yet]
-A voice profile adjusts its tone and examples per language, but not its patterns
-and style limits. So the words of a span in another language are checked against
-that language's terms, and no rule of the voice applies to them
-([#5324](https://github.com/neokapi/neokapi/issues/5324)).
-:::
 
 Overlay span values and annotation values are both typed payloads. They are
 registered with one payload registry (`RegisterPayload` / `NewPayload`). The wire

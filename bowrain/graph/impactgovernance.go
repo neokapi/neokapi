@@ -82,10 +82,9 @@ func (g ImpactGovernance) ResolveChange(ctx context.Context, change contextnav.C
 				return nil, fmt.Errorf("impact: %w", err)
 			}
 			before := governs.Stamp()
-			fp := contextnav.FingerprintPair{Before: before.ContextFP, After: before.ContextFP, OwnBefore: before.OwnFP, OwnAfter: before.OwnFP}
+			fp := contextnav.PairOf(before, before)
 			if change.AddsTermRuleAt(product, loc) {
-				after := governs.Stamp(change.TermRule())
-				fp.After, fp.OwnAfter = after.ContextFP, after.OwnFP
+				fp = contextnav.PairOf(before, governs.Stamp(change.TermRule()))
 				shadowed = shadowed || !fp.Changed()
 			}
 			cd.Fingerprints[loc] = fp

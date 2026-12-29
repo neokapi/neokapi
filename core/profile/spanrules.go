@@ -243,9 +243,8 @@ func InOtherLanguage(b *model.Block, pos model.Anchor, source model.LocaleID) (s
 	if end <= start {
 		return "", false
 	}
-	want := primaryLanguage(string(source))
 	for _, f := range b.SpanFacts() {
-		if f.Language == "" || len(f.Range.Path) > 0 || primaryLanguage(f.Language) == want {
+		if !otherLanguage(f, source) {
 			continue
 		}
 		if s, e := f.Range.TextSpan(runs); s <= start && end <= e {

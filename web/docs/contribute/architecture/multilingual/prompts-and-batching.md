@@ -129,6 +129,10 @@ the context stamp it was made under, and gets the current key. The check reports
 the term if the translation lacks it. A later change of the term changes the key,
 and the text is then drafted again.
 
+The part of a voice for the target language is part of the key as well. A stored
+translation that was made without it is reused in the same way
+([Freshness](../context/freshness.md#the-voice-of-a-language)).
+
 When a translation was made under an older contract, a person decides what to
 do. kapi never drafts it again automatically:
 

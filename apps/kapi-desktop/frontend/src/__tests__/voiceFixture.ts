@@ -81,7 +81,10 @@ export const voiceFixture: ProjectVoiceResult = {
           "nb-NO": {
             formality: "informal",
             cultural_notes: "Norwegian readers expect direct address.",
+            contractions: "never",
+            prohibited_patterns: [{ regex: "\\bbare å\\b", description: "Plays the task down." }],
           },
+          "de-DE": { formality: "formal", active_voice: false, prohibited_patterns: [] },
         },
         channels: { docs: { tone: { formality: "formal" } } },
         personas: { "support-agent": { tone: { emotion: "warm" } } },

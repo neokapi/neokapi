@@ -3,7 +3,9 @@ package tools
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/check"
@@ -72,9 +74,10 @@ func (t *VoiceVocabCheckTool) Holding(sets ...coreprofile.TermRuleSet) *VoiceVoc
 	return t
 }
 
-// InSourceLocale sets the language the vocabulary lookup asks in for blocks that
-// carry no locale, and returns the tool so a caller can chain it onto the
-// constructor. A block that does carry one always wins.
+// InSourceLocale sets the language of blocks that carry no locale, and returns
+// the tool so a caller can chain it onto the constructor. The vocabulary lookup
+// asks in it, and words in another one have the patterns the profile sets for
+// their language. A block that does carry a locale always wins.
 func (t *VoiceVocabCheckTool) InSourceLocale(loc model.LocaleID) *VoiceVocabCheckTool {
 	t.sourceLocale = loc
 	return t
@@ -135,14 +138,20 @@ func (t *VoiceVocabCheckTool) annotateBlock(v tool.BlockView) error {
 	// nothing else declares.
 	findings := coreprofile.PatternFindings(t.profile, sourceText, sourceRuns)
 
-	// Every declared term, from the terms store and from the rule sets held
-	// beside it, located in one pass. They are the same kind of statement about
-	// the same words, and a gate that asked them separately would be two gates
-	// that can disagree.
 	lookupIn := v.SourceLocale()
 	if lookupIn == "" {
 		lookupIn = t.sourceLocale
 	}
+	// The words a reader marked as another language have the patterns the
+	// profile sets for that language.
+	if marked := v.OverlaySpans(model.OverlayLanguage); len(marked) > 0 && lookupIn != "" {
+		findings = append(findings, coreprofile.SpanPatternFindings(t.profile, sourceRuns, model.SpanFactsFrom(sourceRuns, marked, nil), lookupIn)...)
+	}
+
+	// Every declared term, from the terms store and from the rule sets held
+	// beside it, located in one pass. They are the same kind of statement about
+	// the same words, and a gate that asked them separately would be two gates
+	// that can disagree.
 	occurrences, err := terms.Locate(v.Context(), terms.LocateRequest{
 		Text:     sourceText,
 		Runs:     sourceRuns,
@@ -220,6 +229,9 @@ func (t *VoiceVocabCheckTool) Canaries(ctx context.Context) (canaries []check.Ca
 				break
 			}
 		}
+		if canary, ok := t.localePatternCanary(p); ok {
+			canaries = append(canaries, canary)
+		}
 		for _, r := range coreprofile.ConstraintResolutions(p) {
 			if r.Status != "applicable" || r.Constraint.Kind != coreprofile.ConstraintProhibitedPattern {
 				continue
@@ -268,6 +280,46 @@ func (t *VoiceVocabCheckTool) Canaries(ctx context.Context) (canaries []check.Ca
 		return nil, "no forbidden, competitor or retired term and no prohibited pattern is declared for this content", nil
 	}
 	return canaries, "", nil
+}
+
+// localePatternCanary is text the first checkable pattern matches that the
+// profile sets for another language than the source's, marked as that language.
+func (t *VoiceVocabCheckTool) localePatternCanary(p *coreprofile.VoiceProfile) (check.Canary, bool) {
+	if t.sourceLocale == "" {
+		return check.Canary{}, false
+	}
+	for _, loc := range slices.Sorted(maps.Keys(p.Locales)) {
+		for _, pat := range p.LocalePatterns(loc) {
+			text, ok := matchingText(pat.Regex)
+			if !ok {
+				continue
+			}
+			block := check.CanaryBlock(text)
+			runs := block.SourceRuns()
+			block.MarkSpanLanguage(model.RangeAnchorForBytes(runs, 0, len(text)), string(loc))
+			if len(coreprofile.SpanPatternFindings(p, runs, block.SpanFacts(), t.sourceLocale)) > 0 {
+				return check.Canary{Name: fmt.Sprintf("prohibited pattern %q in %s", pat.Regex, loc), Block: block}, true
+			}
+		}
+	}
+	return check.Canary{}, false
+}
+
+// TranslationPatternCanaries is the known-bad translation for the patterns p
+// sets for lang: text the first checkable one matches, as the source text of a
+// block. uncheckable is why there is none.
+func TranslationPatternCanaries(p *coreprofile.VoiceProfile, lang model.LocaleID) (canaries []check.Canary, uncheckable string) {
+	for _, pat := range p.LocalePatterns(lang) {
+		text, ok := matchingText(pat.Regex)
+		if !ok {
+			continue
+		}
+		block := check.CanaryBlock(text)
+		if len(coreprofile.TranslationPatternFindings(p, block.SourceRuns(), lang)) > 0 {
+			return []check.Canary{{Name: fmt.Sprintf("prohibited pattern %q in %s", pat.Regex, lang), Block: block}}, ""
+		}
+	}
+	return nil, "the voice sets no checkable pattern for the language of the translation"
 }
 
 // RequiredPatternCanaries is the known-bad document text for a profile's

@@ -177,6 +177,7 @@ function canonicalOrigin(o: Origin | undefined): unknown {
     profile_version: o.profile_version || undefined,
     context_fingerprint: o.context_fingerprint || undefined,
     prompt_contract: o.prompt_contract ? o.prompt_contract : undefined,
+    voice_locale: o.voice_locale || undefined,
   });
   return Object.keys(out).length > 0 ? out : undefined;
 }

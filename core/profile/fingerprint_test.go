@@ -32,7 +32,7 @@ func TestFingerprintMovesWithEveryRuleInput(t *testing.T) {
 // a new one must be added there, or the cache that keys on it serves findings
 // computed under a different profile.
 func TestFingerprintCoversEveryField(t *testing.T) {
-	folded := map[string]bool{"carried": true, "constraintScope": true}
+	folded := map[string]bool{"carried": true, "constraintScope": true, "plain": true, "unnoted": true}
 	typ := reflect.TypeFor[VoiceProfile]()
 	for f := range typ.Fields() {
 		if f.IsExported() {

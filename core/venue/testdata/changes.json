@@ -853,6 +853,154 @@
           "before": "Click here"
         }
       ]
+    },
+    {
+      "name": "a list turned off for a language",
+      "was": {
+        "name": "Docs",
+        "tone": {
+          "personality": [
+            "clear"
+          ],
+          "formality": "formal",
+          "emotion": "neutral",
+          "humor": "none"
+        },
+        "style": {
+          "active_voice": false,
+          "sentence_length": "short",
+          "person_pov": "second",
+          "contractions": "never",
+          "prohibited_patterns": [
+            {
+              "regex": "\\beasily\\b",
+              "description": "No promises",
+              "fails": true
+            }
+          ]
+        },
+        "examples": [
+          {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        ],
+        "personas": {
+          "ada": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          },
+          "grace": {}
+        },
+        "locales": {
+          "de": {
+            "formality": "casual"
+          },
+          "fr": {
+            "formality": "casual"
+          },
+          "nb": {
+            "formality": "casual",
+            "prohibited_patterns": []
+          }
+        }
+      },
+      "now": {
+        "name": "Docs",
+        "tone": {
+          "personality": [
+            "clear"
+          ],
+          "formality": "formal",
+          "emotion": "neutral",
+          "humor": "none"
+        },
+        "style": {
+          "active_voice": false,
+          "sentence_length": "short",
+          "person_pov": "second",
+          "contractions": "never",
+          "prohibited_patterns": [
+            {
+              "regex": "\\beasily\\b",
+              "description": "No promises",
+              "fails": true
+            }
+          ]
+        },
+        "examples": [
+          {
+            "before": "Utilize it",
+            "after": "Use it"
+          },
+          {
+            "before": "Click here",
+            "after": "Open the guide"
+          }
+        ],
+        "personas": {
+          "ada": {
+            "tone": {
+              "personality": [
+                "clear"
+              ],
+              "formality": "formal",
+              "emotion": "neutral",
+              "humor": "none"
+            }
+          },
+          "grace": {}
+        },
+        "locales": {
+          "de": {
+            "formality": "casual",
+            "prohibited_patterns": []
+          },
+          "fr": {
+            "formality": "casual",
+            "active_voice": false
+          },
+          "nb": {
+            "formality": "casual",
+            "prohibited_patterns": [],
+            "example_overrides": []
+          }
+        }
+      },
+      "changes": [
+        {
+          "field": "locales",
+          "key": "de",
+          "was": {
+            "formality": "casual"
+          },
+          "now": {
+            "formality": "casual",
+            "prohibited_patterns": []
+          }
+        },
+        {
+          "field": "locales",
+          "key": "fr",
+          "was": {
+            "formality": "casual"
+          },
+          "now": {
+            "formality": "casual",
+            "active_voice": false
+          }
+        }
+      ]
     }
   ]
 }

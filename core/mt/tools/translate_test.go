@@ -381,3 +381,46 @@ func TestMTTranslateToolReusesATranslationWithoutAWordOfTheLanguage(t *testing.T
 	run(cfg(own, basket))
 	assert.Equal(t, 2, calls)
 }
+
+// A translation that was stored without what the voice sets for its language is
+// served when that part applies, and a new one records the language of the voice.
+func TestMTTranslateToolReusesATranslationWithoutTheVoicePartOfTheLanguage(t *testing.T) {
+	voice := &profile.VoiceProfile{ID: "house", Name: "House", Version: 1, Tone: profile.ToneProfile{Guidelines: "Write plainly."},
+		Locales: map[model.LocaleID]profile.LocaleOverride{"fr": {Formality: "casual"}}}
+	store, err := sqlitestore.New(filepath.Join(t.TempDir(), "blocks.db"))
+	require.NoError(t, err)
+	defer store.Close()
+	calls := 0
+	mock := newMock("test-mt")
+	mock.translateFn = func(context.Context, mtprovider.TranslateRequest) (*mtprovider.TranslateResponse, error) {
+		calls++
+		return &mtprovider.TranslateResponse{Translation: "Ouvrez votre panier"}, nil
+	}
+	run := func(text string, locale model.LocaleID) model.Origin {
+		t.Helper()
+		sess, err := store.Begin(t.Context())
+		require.NoError(t, err)
+		in, out := make(chan *model.Part, 1), make(chan *model.Part, 1)
+		b := model.NewBlock("tu1", text)
+		in <- &model.Part{Type: model.PartBlock, Resource: b}
+		close(in)
+		cfg := tools.MTTranslateConfig{SourceLocale: model.LocaleEnglish, TargetLocale: "fr", Profile: profile.ResolveProfile(voice, locale, "", "")}
+		require.NoError(t, tools.NewMTTranslateTool(mock, cfg).SessionProcess(t.Context(), sess, in, out))
+		require.NoError(t, sess.Commit())
+		target, _ := b.TargetEdition("fr")
+		return target.Origin
+	}
+
+	before := run("Open your basket", "")
+	require.Equal(t, 1, calls)
+	for range 2 {
+		after := run("Open your basket", "fr")
+		assert.Equal(t, 1, calls)
+		assert.Equal(t, before.ContextFingerprint, after.ContextFingerprint)
+		assert.Empty(t, after.VoiceLocale)
+	}
+	added := run("Close it", "fr")
+	assert.Equal(t, 2, calls)
+	assert.Equal(t, model.LocaleID("fr"), added.VoiceLocale)
+	assert.NotEqual(t, before.ContextFingerprint, added.ContextFingerprint)
+}

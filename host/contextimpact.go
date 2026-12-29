@@ -54,7 +54,7 @@ func (r impactResolver) ResolveChange(ctx context.Context, change contextnav.Cha
 		At:     a.GovernanceInstant(),
 		Resolve: func(ctx context.Context, proj *project.KapiProject, point project.GovernancePoint, rc *project.ResolvedGovernance, locale string, extra []coreprofile.TermRule) (coreprofile.Stamp, bool, error) {
 			g, res, err := a.governingContextAt(ctx, r.cmd, proj, r.root, store, source, point, rc, locale, extra)
-			return coreprofile.Stamp{ContextFP: g.fingerprint, OwnFP: g.own}, res.extraShadowed, err
+			return g.Stamp, res.extraShadowed, err
 		},
 		VoiceNotHeld: func(err error) bool { return errors.Is(err, ErrVoiceProfileNotFound) },
 	}.ResolveChange(ctx, change, documents)
@@ -75,7 +75,7 @@ type governingResolution struct {
 // change. extra rules follow the ones in force, as a newly added rule would.
 func (a *App) governingContextAt(ctx context.Context, cmd Command, proj *project.KapiProject, root string, store coreprofile.Store, source string, point project.GovernancePoint, rc *project.ResolvedGovernance, locale string, extra []coreprofile.TermRule) (governingContext, governingResolution, error) {
 	var res governingResolution
-	p, _, found, err := a.resolveVoiceForGovernance(ctx, root, store, rc, VoiceResolveOptions{Store: store, Point: point})
+	p, _, found, err := a.resolveVoiceForGovernance(ctx, root, store, rc, VoiceResolveOptions{Store: store, Point: point, Locale: governing.VoiceLanguage(source, locale)})
 	if err != nil {
 		return governingContext{}, res, err
 	}
@@ -98,7 +98,7 @@ func (a *App) governingContextAt(ctx context.Context, cmd Command, proj *project
 	// rules as every venue folds them (governing.Fingerprint).
 	stamp, shadowed := governing.Fingerprint(p, rules, extra, rc, locale)
 	res.extraShadowed = shadowed
-	return governingContext{fingerprint: stamp.ContextFP, own: stamp.OwnFP, profileID: stamp.ProfileID, profileVersion: stamp.ProfileVersion}, res, nil
+	return governingContext{stamp}, res, nil
 }
 
 // ledgerTallies tallies the local ledger by governing basis for impact

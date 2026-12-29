@@ -125,4 +125,15 @@ describe("VoicePage", () => {
     expect(screen.getByTestId("voice-detail")).toBeInTheDocument();
     expect(screen.queryByText(/did not load/)).not.toBeInTheDocument();
   });
+
+  it("marks each pattern list of a language as its own or the voice's", () => {
+    render(<VoicePage tabID="t1" result={voiceFixture} />);
+    const nb = screen.getByTestId("voice-locale-nb-NO");
+    expect(nb).toHaveTextContent("Never writeOwn list");
+    expect(nb).toHaveTextContent("Plays the task down.");
+    expect(nb).toHaveTextContent("Always writeThe voice's list");
+    const de = screen.getByTestId("voice-locale-de-DE");
+    expect(de).toHaveTextContent("Never writeOwn listNo pattern applies in this language.");
+    expect(de).toHaveTextContent("Voiceany");
+  });
 });

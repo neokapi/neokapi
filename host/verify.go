@@ -1062,7 +1062,9 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 	}
 	defer grammar.close()
 
-	governed := false
+	// byLanguage is set when a voice sets patterns for a language, which the
+	// translations are held to after the sources.
+	governed, byLanguage := false, false
 	// The governed files this machine has no reader for. A voice profile can
 	// govern a collection whose format comes from a plugin, so a gate over the
 	// project scores what it can read and names the rest. A gate over named
@@ -1134,6 +1136,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 			// judges a translated file's target, so the source's own wording is
 			// held to its word rules here.
 			voice := group.at.profile
+			byLanguage = byLanguage || hasLocalePatterns(voice)
 			vocab := coretools.NewVoiceVocabCheckTool(voice, group.at.terms).InSourceLocale(model.LocaleID(a.SourceLocale())).
 				ByPartOfSpeech(grammar.comparesPartOfSpeech())
 			gate.Coverage.Blocks += contentBlockCount(group.blocks)
@@ -1144,7 +1147,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 			}
 			execution.partOfSpeechAt(grammar, atPoint{terms: group.at.terms, profile: voice})
 			for i, b := range group.blocks {
-				findings := found[i]
+				findings, _ := coreprofile.ForSource(found[i], b, model.LocaleID(a.SourceLocale()))
 				for _, fd := range findings {
 					finding := voiceFindingToVerify(display, blockKey(b), fd)
 					finding.Point = clonePoint(group.at.point)
@@ -1173,6 +1176,14 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 				execution.pointAnalyzers(mark, group.at.point)
 			}
 		}
+	}
+	if byLanguage {
+		found, terr := a.verifyTranslationVoice(cmd, proj, root, args, voice, execution, unread)
+		if terr != nil {
+			return nil, terr
+		}
+		gate.Findings = append(gate.Findings, found...)
+		gate.Pass = !slices.ContainsFunc(found, func(f verifyFinding) bool { return f.Fails })
 	}
 	gate.addExecution(execution)
 

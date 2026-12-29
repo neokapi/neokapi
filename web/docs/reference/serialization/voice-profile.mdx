@@ -333,13 +333,36 @@ document per variant.
 Resolution applies the requested locale, channel, and persona to produce one
 effective profile; the stored profile stays the single authored source.
 
-A **locale override** (`locales.<locale>`) contains:
+A **locale override** (`locales.<locale>`) changes the voice in translations
+into one language. A field you leave out keeps the value of the profile:
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `formality`, `humor`, `person_pov` | string | Replace the base tone or style value for this language. |
-| `cultural_notes` | string | Guidance that applies to this language only. |
+| `formality`, `humor` | string | Replace the tone value in this language. |
+| `person_pov`, `sentence_length`, `contractions`, `active_voice` | as in [`style`](#style-and-patterns) | Replace the style value in this language. |
+| `prohibited_patterns`, `required_patterns` | [Pattern](#patterns)[] | Replace the whole list of the profile in this language. An empty list (`[]`) turns the profile's list off there. |
+| `cultural_notes` | string | Guidance for this language, after the profile's own guidelines. |
 | `example_overrides` | VoiceExample[] | Examples in this language. |
+
+```yaml
+locales:
+  de:
+    formality: formal
+    contractions: never
+    prohibited_patterns:
+      - regex: '\beinfach\b'
+        description: Do not call a task easy.
+  ja:
+    prohibited_patterns: []
+```
+
+The entry has to match the language of the translation exactly: `de` does not
+apply to `de-CH`. The original is held to the profile's own values, also when
+`locales` has an entry for its language.
+
+`kapi check` applies the `prohibited_patterns` of a language to translations into
+it, and to [words marked as that language](/framework/checks#the-check-families) in any
+block. The other fields are part of the prompt when kapi translates.
 
 A **channel override** (`channels.<channel>`) adjusts the voice on one channel.
 A collection's [channel](/kapi/context#the-context-space) selects the matching

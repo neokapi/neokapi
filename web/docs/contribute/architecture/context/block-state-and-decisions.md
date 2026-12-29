@@ -384,7 +384,10 @@ that apply at the block's governance point for its locale
 ([Freshness and the composite ref](freshness.md)). Every translation producer
 stamps the same value on a target's origin. One function (`GovernanceContext`)
 computes it, so decisions and produced targets are compared against one
-definition of the context.
+definition of the context. An origin also contains the locale that the voice was
+resolved for, because the voice can have a part for the target's language
+([Freshness](freshness.md#the-voice-of-a-language)). The locale describes the
+stamp. It is in no revision and in no content or transfer hash.
 
 When a person records a decision, kapi resolves the context at that location
 and stores it beside the verdict. The same verdict on the same pairing under a

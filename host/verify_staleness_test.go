@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
 )
@@ -85,8 +86,14 @@ type stalenessFixture struct {
 
 func newStalenessFixture(t *testing.T) *stalenessFixture {
 	t.Helper()
+	return newStalenessFixtureWith(t, stalenessVoiceYAML)
+}
+
+// newStalenessFixtureWith is newStalenessFixture with the voice profile given.
+func newStalenessFixtureWith(t *testing.T, voice string) *stalenessFixture {
+	t.Helper()
 	devenvtest.DataRoot(t)
-	root := writeStalenessProject(t)
+	root := writeStalenessProjectWith(t, voice)
 	t.Chdir(root)
 
 	a := &App{SourceLang: "en"}
@@ -107,7 +114,7 @@ func newStalenessFixture(t *testing.T) *stalenessFixture {
 	require.NoError(t, err)
 	governing, err := fps.at(t.Context(), a.unitGovernancePoint(root, units[0]), units[0].Locale)
 	require.NoError(t, err)
-	require.NotEmpty(t, governing.fingerprint, "a governed project must stamp a fingerprint")
+	require.NotEmpty(t, governing.ContextFP, "a governed project must stamp a fingerprint")
 
 	blocks, err := a.readBlocks(context.Background(), units[0].SourcePath, "en")
 	require.NoError(t, err)
@@ -119,7 +126,7 @@ func newStalenessFixture(t *testing.T) *stalenessFixture {
 	}
 	require.NotEmpty(t, keys)
 
-	require.Equal(t, "1", governing.profileVersion, "the fixture's profile declares revision 1")
+	require.Equal(t, "1", governing.ProfileVersion, "the fixture's profile declares revision 1")
 
 	return &stalenessFixture{
 		app: a, cmd: cmd, proj: proj, root: root, units: units,
@@ -133,14 +140,21 @@ func newStalenessFixture(t *testing.T) *stalenessFixture {
 // leaves it.
 func (f *stalenessFixture) record(t *testing.T, fingerprint string) {
 	t.Helper()
+	f.recordFor(t, fingerprint, "")
+}
+
+// recordFor is record for a producer that resolved the voice for a language.
+func (f *stalenessFixture) recordFor(t *testing.T, fingerprint string, voice model.LocaleID) {
+	t.Helper()
 	doc, err := filepath.Rel(f.root, f.units[0].SourcePath)
 	require.NoError(t, err)
 	recordFlowWrite(t, f.app, filepath.Join(f.root, project.RecipeFileName), filepath.ToSlash(doc),
 		model.LocaleID(f.units[0].Locale), model.Origin{
 			Kind:               model.OriginAI,
-			Profile:            f.governing.profileID,
-			ProfileVersion:     f.governing.profileVersion,
+			Profile:            f.governing.ProfileID,
+			ProfileVersion:     f.governing.ProfileVersion,
 			ContextFingerprint: fingerprint,
+			VoiceLocale:        voice,
 		})
 }
 
@@ -158,7 +172,7 @@ func (f *stalenessFixture) run(t *testing.T) (verifyGateResult, bool) {
 func TestStalenessGate_ThreeOutcomes(t *testing.T) {
 	t.Run("a target stamped with the context in force passes", func(t *testing.T) {
 		f := newStalenessFixture(t)
-		f.record(t, f.governing.fingerprint)
+		f.record(t, f.governing.ContextFP)
 
 		gate, judged := f.run(t)
 		require.True(t, judged, "a project with produced targets is judged")
@@ -230,13 +244,46 @@ func TestStalenessGate_ThreeOutcomes(t *testing.T) {
 			Scope:  f.app.DocumentScope(ctx, f.root, f.units[0].SourcePath),
 			Status: model.TargetStatusEstablished, TargetHash: "h-gone",
 			Decision: state.Decision{ReviewState: "approved"},
-			Origin:   model.Origin{Kind: model.OriginAI, ContextFingerprint: f.governing.fingerprint},
+			Origin:   model.Origin{Kind: model.OriginAI, ContextFingerprint: f.governing.ContextFP},
 		}))
 
 		gate, judged := f.run(t)
 		assert.True(t, judged, "the store records produced targets, so the gate ran and reports")
 		assert.True(t, gate.Pass)
 	})
+}
+
+// What a voice sets for a language is part of the context of its translations. A
+// target that was made before a version of kapi applied it stays current, and one
+// made since is not once the part changes.
+func TestStalenessGate_VoicePartOfTheLanguage(t *testing.T) {
+	without := ""
+	t.Run("a voice without the part", func(t *testing.T) { without = newStalenessFixture(t).governing.ContextFP })
+	voice := stalenessVoiceYAML + "locales:\n  fr:\n    formality: casual\n"
+	for _, tt := range []struct {
+		name, fingerprint string // empty is the context in force
+		voice             model.LocaleID
+		current           bool
+	}{
+		{"made without the part, by an earlier version", without, "", true},
+		{"made with the part", "", "fr", true},
+		{"made before the voice had the part", without, "fr", false},
+		{"made under another context, by an earlier version", "another-context", "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newStalenessFixtureWith(t, voice)
+			require.NotEqual(t, without, f.governing.ContextFP)
+			require.Equal(t, model.LocaleID("fr"), f.governing.VoiceLocale)
+			fp := tt.fingerprint
+			if fp == "" {
+				fp = f.governing.ContextFP
+			}
+			f.recordFor(t, fp, tt.voice)
+			gate, judged := f.run(t)
+			require.True(t, judged)
+			assert.Equal(t, tt.current, gate.Pass, "%+v", gate.Findings)
+		})
+	}
 }
 
 // TestStalenessGate_UngovernedProducerStampMatches: with no voice profile and
@@ -267,7 +314,7 @@ func TestStalenessGate_UngovernedProducerStampMatches(t *testing.T) {
 	governing, err := fps.at(t.Context(), a.unitGovernancePoint(root, units[0]), units[0].Locale)
 	fps.close()
 	require.NoError(t, err)
-	require.Empty(t, governing.fingerprint, "nothing governs the fixture")
+	require.Empty(t, governing.ContextFP, "nothing governs the fixture")
 
 	doc, err := filepath.Rel(root, units[0].SourcePath)
 	require.NoError(t, err)
@@ -286,7 +333,7 @@ func TestStalenessGate_UngovernedProducerStampMatches(t *testing.T) {
 // failing while naming the component that moved.
 func TestStalenessGate_MovingTheVoiceMovesTheContext(t *testing.T) {
 	f := newStalenessFixture(t)
-	f.record(t, f.governing.fingerprint)
+	f.record(t, f.governing.ContextFP)
 
 	gate, _ := f.run(t)
 	require.True(t, gate.Pass, "the fixture starts current")
@@ -381,21 +428,21 @@ func TestMovedComponent_AttributesTheDivergence(t *testing.T) {
 		{
 			name:    "a different profile is the context component",
 			stamped: model.Origin{Profile: "old", ProfileVersion: "1"},
-			want:    governingContext{profileID: "new", profileVersion: "1"},
+			want:    governingContext{coreprofile.Stamp{ProfileID: "new", ProfileVersion: "1"}},
 			moved:   "context",
 			detail:  "the governing voice profile is now new, was old",
 		},
 		{
 			name:    "a new revision of one profile is the context component",
 			stamped: model.Origin{Profile: "brand", ProfileVersion: "1"},
-			want:    governingContext{profileID: "brand", profileVersion: "4"},
+			want:    governingContext{coreprofile.Stamp{ProfileID: "brand", ProfileVersion: "4"}},
 			moved:   "context",
 			detail:  "voice profile brand is now revision 4, was 1",
 		},
 		{
 			name:    "an unchanged profile stamp leaves terminology as what moved",
 			stamped: model.Origin{Profile: "brand", ProfileVersion: "2"},
-			want:    governingContext{profileID: "brand", profileVersion: "2"},
+			want:    governingContext{coreprofile.Stamp{ProfileID: "brand", ProfileVersion: "2"}},
 			moved:   "terms",
 			detail:  "the terminology in force has changed since they were written",
 		},

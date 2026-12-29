@@ -45,8 +45,8 @@ func TestCommitCheck_FingerprintsAPlacedBlockWhereItSits(t *testing.T) {
 	for _, key := range []string{"tabs.home", "body"} {
 		g, err := current.forBlock(t.Context(), point, "en", byKey[key])
 		require.NoError(t, err)
-		require.NotEmpty(t, g.fingerprint)
-		want[key] = g.fingerprint
+		require.NotEmpty(t, g.ContextFP)
+		want[key] = g.ContextFP
 	}
 	require.NotEqual(t, want["tabs.home"], want["body"], "the tab sits at the mobile point, the body at the document's")
 

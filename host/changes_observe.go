@@ -234,7 +234,7 @@ func (r *observedRead) govern(ctx context.Context, edits []change.Transition) {
 			unresolved(err)
 			return
 		}
-		edits[i].Governing = governing.fingerprint
+		edits[i].Governing = governing.ContextFP
 	}
 }
 

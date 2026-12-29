@@ -69,6 +69,9 @@ Put the old name back there. The voice's pattern rules are
 `terms.target` analyzer: `terms.terminology` for a required rendering that is
 missing, and `terms.vocabulary` for a word to avoid in the translation's
 language, which the message gives (`Forbidden term "x" found (fr)`).
+A pattern the voice sets for a language is checked on translations into it (the
+`voice.target` analyzer) and on words a file marks as that language, with the
+language in the message as well.
 
 A finding whose rule names a replacement has `fix`: a `replace_text`
 operation that puts the replacement in place of the flagged words, naming the

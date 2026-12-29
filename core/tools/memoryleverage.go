@@ -96,6 +96,7 @@ type MemoryLeverageConfig struct {
 	profileID      string
 	profileVersion string
 	contextFP      string
+	voiceLocale    model.LocaleID
 	// fillRules are the rules a fill must keep (coreprofile.OwnTermRules).
 	fillRules []coreprofile.TermRule
 	// placed holds the configs built for placed blocks (at), one per
@@ -134,6 +135,7 @@ func (c *MemoryLeverageConfig) at(b constraint.BlockRef) *MemoryLeverageConfig {
 	p.Profile, p.TermRules, p.Constraints, p.Point = g.Profile, g.TermRules, g.Constraints, g.Point
 	p.Placements, p.placed = nil, nil
 	p.profileID, p.profileVersion, p.contextFP = g.Context(string(p.TargetLocale))
+	p.voiceLocale = g.Profile.ResolvedLocale()
 	p.fillRules = coreprofile.OwnTermRules(p.TermRules)
 	c.placed.by[key] = p
 	return p
@@ -158,6 +160,7 @@ func (c *MemoryLeverageConfig) recycleOrigin() model.Origin {
 		Profile:            c.profileID,
 		ProfileVersion:     c.profileVersion,
 		ContextFingerprint: c.contextFP,
+		VoiceLocale:        c.voiceLocale,
 	}
 }
 
@@ -188,6 +191,7 @@ func (c *MemoryLeverageConfig) Reset() {
 	c.profileID = ""
 	c.profileVersion = ""
 	c.contextFP = ""
+	c.voiceLocale = ""
 	c.fillRules = nil
 	c.placed = nil
 }
@@ -262,6 +266,7 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 // matches without filling.
 func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 	cfg.profileID, cfg.profileVersion, cfg.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
+	cfg.voiceLocale = cfg.Profile.ResolvedLocale()
 	cfg.fillRules = coreprofile.OwnTermRules(cfg.TermRules)
 	cfg.placed = &placedConfigs{by: map[string]*MemoryLeverageConfig{}}
 	cfg.indexes = &TermRuleIndexes{}

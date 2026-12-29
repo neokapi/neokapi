@@ -266,6 +266,7 @@ const (
 	propOriginProfV  = "__origin_profile_version"
 	propOriginCtxFP  = "__origin_context_fingerprint"
 	propOriginPrompt = "__origin_prompt_contract"
+	propOriginVoiceL = "__origin_voice_locale"
 )
 
 // DerivationToProto encodes the basis a derived edition records, nil for none.
@@ -334,6 +335,9 @@ func targetToSegment(t model.Edition) *contentv1.SegmentMessage {
 	if t.Origin.PromptContract != 0 {
 		props[propOriginPrompt] = strconv.Itoa(t.Origin.PromptContract)
 	}
+	if t.Origin.VoiceLocale != "" {
+		props[propOriginVoiceL] = string(t.Origin.VoiceLocale)
+	}
 	if len(props) == 0 {
 		props = nil
 	}
@@ -393,6 +397,7 @@ func segmentToEdition(runs []model.Run, first *contentv1.SegmentMessage) model.E
 		Profile:            props[propOriginProf],
 		ProfileVersion:     props[propOriginProfV],
 		ContextFingerprint: props[propOriginCtxFP],
+		VoiceLocale:        model.LocaleID(props[propOriginVoiceL]),
 	}
 	if s := props[propOriginConf]; s != "" {
 		if v, err := strconv.ParseFloat(s, 64); err == nil {

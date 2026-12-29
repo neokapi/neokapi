@@ -299,6 +299,7 @@ export function VoiceProfileEditor({
           locales={draft.locales ?? EMPTY_MAP}
           onChange={setLocales}
           sets={values}
+          style={draft.style ?? EMPTY_STYLE}
         />
         <ChannelOverridesEditor
           channels={draft.channels ?? EMPTY_MAP}

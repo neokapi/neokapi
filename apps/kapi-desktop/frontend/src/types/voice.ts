@@ -76,6 +76,13 @@ export interface LocaleOverride {
   formality?: string;
   humor?: string;
   person_pov?: string;
+  sentence_length?: string;
+  contractions?: string;
+  active_voice?: boolean;
+  /** Takes the place of the profile's own list. An empty list turns it off. */
+  prohibited_patterns?: Pattern[];
+  /** Takes the place of the profile's own list. An empty list turns it off. */
+  required_patterns?: Pattern[];
   cultural_notes?: string;
   example_overrides?: VoiceExample[];
 }
@@ -262,6 +269,15 @@ export interface ProjectVoiceResult {
   at: string;
   points: VoicePoint[];
   notes?: string[];
+}
+
+/** The two values of the active voice, where it is set. */
+export const ACTIVE_VOICE: FieldValueSet = { values: ["active", "any"], open: false };
+
+/** The value of the active voice as a person sees it, empty where it is not set. */
+export function activeVoiceValue(active?: boolean): string {
+  if (active === undefined) return "";
+  return active ? "active" : "any";
 }
 
 /** The two outcomes a rule can have, as the editor offers them. */
