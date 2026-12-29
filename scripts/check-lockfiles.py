@@ -78,6 +78,15 @@ def check(root, lockfiles):
     return problems
 
 
+def has_overrides(folder):
+    """Whether a folder has a pnpm-workspace.yaml with overrides."""
+    try:
+        with open(os.path.join(folder, "pnpm-workspace.yaml"), encoding="utf-8") as f:
+            return any(line.startswith("overrides:") for line in f)
+    except FileNotFoundError:
+        return False
+
+
 def regenerate_command(lockfile):
     """The command that rewrites one lockfile with the user's own npm
     configuration left out. pnpm resolves the package manager's own document
@@ -90,7 +99,10 @@ def regenerate_command(lockfile):
     d = os.path.dirname(lockfile)
     run = "NPM_CONFIG_USERCONFIG=/dev/null vp install --lockfile-only"
     if d:
-        run += " -- --ignore-workspace --config.strict-dep-builds=false"
+        # --ignore-workspace leaves out the overrides in the folder's own
+        # pnpm-workspace.yaml, and pnpm rejects the lockfile without them.
+        flag = "" if has_overrides(d) else " --ignore-workspace"
+        run += f" --{flag} --config.strict-dep-builds=false"
     loop = f"for i in 1 2; do {run}; done"
     return f"(cd {d} && {loop})" if d else loop
 

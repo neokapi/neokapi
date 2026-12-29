@@ -184,7 +184,7 @@ jobs:
       # workspace by design (PR #425); install it on its own.
       - name: Install bowrain docs site dependencies
         working-directory: bowrain/web/docs
-        run: corepack pnpm install --ignore-workspace --config.strict-dep-builds=false
+        run: corepack pnpm install --config.strict-dep-builds=false
 
       # Every locale in docusaurus.config.ts's i18n.locales, in one build: en at
       # the channel root and qps and qpa one level under it. A single-locale build
