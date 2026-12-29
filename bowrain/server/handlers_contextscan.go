@@ -19,7 +19,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
-	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/resilience"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -484,7 +483,9 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 			resp.ConceptsCreated++
 			resp.ConceptIDs = append(resp.ConceptIDs, concept.ID)
 		}
-		wrote(sqlterms.ImportedRow{Concept: concept, Created: true, Suggested: waits})
+		if !out.Repeats(concept.ID) {
+			wrote(sqlterms.ImportedRow{Concept: concept, Created: true, Suggested: waits})
+		}
 	}
 	done()
 	for _, conceptID := range repeated {
@@ -497,16 +498,12 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 	}
 
 	for _, concept := range proposed {
-		op, err := conceptCreateOp(concept)
-		if err != nil {
-			return s.partialApproval(c, resp, err)
-		}
-		cs, err := s.proposeGovernedChange(ctx, c.Param("ws"), wsID, actor, fmt.Sprintf("Adopt %q as do-not-translate", concept.Terms[0].Text), []knowledge.ChangeSetOp{op})
+		changeSet, _, err := s.proposeConcept(ctx, c.Param("ws"), wsID, actor, fmt.Sprintf("Adopt %q as do-not-translate", concept.Terms[0].Text), concept)
 		if err != nil {
 			return s.partialApproval(c, resp, err)
 		}
 		resp.ConceptsProposed++
-		resp.ChangeSetIDs = append(resp.ChangeSetIDs, cs.ID)
+		resp.ChangeSetIDs = append(resp.ChangeSetIDs, changeSet)
 	}
 	return c.JSON(http.StatusOK, resp)
 }

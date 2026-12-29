@@ -163,12 +163,8 @@ func (s *Server) promoteEntityToConcept(ctx context.Context, wsSlug, wsID, actor
 	// until the change-set merges, which publishes concept.created then.
 	if entity.DNT {
 		concept.DoNotTranslate = true
-		op, err := conceptCreateOp(concept)
-		if err != nil {
-			return concept, err
-		}
-		_, err = s.proposeGovernedChange(ctx, wsSlug, wsID, actor, fmt.Sprintf("Promote %q as do-not-translate", entity.Text), []knowledge.ChangeSetOp{op})
-		return concept, err
+		_, proposed, err := s.proposeConcept(ctx, wsSlug, wsID, actor, fmt.Sprintf("Promote %q as do-not-translate", entity.Text), concept)
+		return proposed, err
 	}
 
 	tb, err := s.wsStores.getTerms(ctx, wsSlug)

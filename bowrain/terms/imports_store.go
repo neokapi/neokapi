@@ -193,7 +193,7 @@ func (tb *PostgresStore) writeAll(ctx context.Context, tx storage.Runner, bound 
 			}
 			continue
 		}
-		writes[i].PutConcepts = []termtypes.Concept{c.Concept}
+		writes[i].PutConcepts, writes[i].Once = []termtypes.Concept{c.Concept}, true
 		if c.Prior != nil {
 			writes[i].Prior = []termtypes.Concept{*c.Prior}
 		}

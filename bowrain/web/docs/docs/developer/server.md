@@ -581,7 +581,7 @@ the same permission as its REST route:
 | `connector_status` | `view_content` |
 | `tm_search`, `term_search` | `view_content`. The response leaves out the entries of projects you may not view |
 | `tm_import` | `manage_memory` |
-| `term_add`, `promote_rule` | Any permission that writes. A change you may not make is kept as a suggestion |
+| `term_add`, `promote_rule` | Any permission that writes. A change you may not make is kept as a suggestion. A term that waits already gets no second one |
 | `list_profiles`, `get_voice_guide`, `check_vocabulary`, `get_suggested_rules` | `view_content` |
 | `score_voice_compliance`, `suggest_corrections`, `rewrite_in_voice` | `view_content` on the project whose terms the text is checked against |
 | `evaluate_rule` | `manage_voice` in the workspace |

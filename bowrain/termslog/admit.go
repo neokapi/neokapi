@@ -33,6 +33,7 @@ type Principals func(ctx context.Context, by platstore.Pusher) (func(projectID s
 // carries (WithOutcome).
 type Outcome struct {
 	waits   map[string]bool
+	repeats map[string]bool
 	outside []string
 
 	suggested bool
@@ -45,6 +46,10 @@ func (o *Outcome) Suggested() bool { return o != nil && o.suggested }
 // Waits reports that a write of the concept stands as a suggestion. The other
 // concepts written with it are in force. A nil Outcome reports false.
 func (o *Outcome) Waits(conceptID string) bool { return o != nil && o.waits[conceptID] }
+
+// Repeats reports that a write of the concept was left out, because a suggestion
+// with the same content waits already (sqlterms.Write.Once). A nil Outcome reports false.
+func (o *Outcome) Repeats(conceptID string) bool { return o != nil && o.repeats[conceptID] }
 
 // Outside names what the writes put outside the region their writer manages
 // terms in (contextop.Judgement.Outside), each once. A nil Outcome names
@@ -101,8 +106,9 @@ func (l *Log) LockFirst(ctx context.Context, tx storage.Runner) error {
 // admitWrites records terms writes in the log of each bound project of the
 // workspace they reach, through admission (admission.AdmitAnswer), in one append.
 // Each write is one answer: when any part of it stands as a suggestion, all of it
-// does, and the other writes stay as they were judged. An error of one write
-// records none of them.
+// does, and the other writes stay as they were judged. A write that is recorded
+// once (sqlterms.Write.Once) and would repeat a suggestion that waits is left out.
+// An error of one write records none of them.
 func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlterms.Write) error {
 	p, by, err := l.principalFor(ctx, writes)
 	if err != nil {
@@ -111,7 +117,7 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 	writes = slices.DeleteFunc(slices.Clone(writes), func(w sqlterms.Write) bool { return w.Empty() })
 	suggested := false
 	var outside []string
-	waits := map[string]bool{}
+	waits, repeats := map[string]bool{}, map[string]bool{}
 	run := func(ctx context.Context, ctxTx platstore.ContextTx) error {
 		listed, err := bstore.LedgerReadsAt(l.runner(tx)).WorkspaceProjects(ctx, l.WorkspaceID)
 		if err != nil {
@@ -155,6 +161,7 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 		}
 		var unreached []sqlterms.Write
 		writeOf := map[string]int{}
+		open := waitingTerms{logs: logs, in: map[string]*waitingIn{}}
 		for i, w := range writes {
 			// A write has one id in every log it reaches, so that it is one
 			// suggestion where it waits (admission.Reading.Copies).
@@ -167,6 +174,17 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 				}
 				reached = reached || reaches
 				batch.Ops = append(batch.Ops, ops...)
+				if w.Once {
+					again, err := open.contain(ctx, ctxTx, project.ID, w.PutConcepts[0].ID, ops)
+					if err != nil {
+						return err
+					}
+					if again {
+						for _, op := range ops {
+							batch.Repeats = append(batch.Repeats, op.ID)
+						}
+					}
+				}
 				for _, op := range ops {
 					writeOf[op.ID] = i
 					if len(writes) > 1 {
@@ -200,6 +218,12 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 					waits[c.ID] = true
 				}
 			}
+			for _, op := range j.Held {
+				suggested = true
+				for _, c := range writes[writeOf[op]].PutConcepts {
+					waits[c.ID], repeats[c.ID] = true, true
+				}
+			}
 			outside = append(outside, j.Outside()...)
 		}
 		return nil
@@ -215,9 +239,10 @@ func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlte
 	if o := outcomeOf(ctx); o != nil && suggested {
 		o.suggested = true
 		if o.waits == nil {
-			o.waits = map[string]bool{}
+			o.waits, o.repeats = map[string]bool{}, map[string]bool{}
 		}
 		maps.Copy(o.waits, waits)
+		maps.Copy(o.repeats, repeats)
 		o.outside = slices.Compact(slices.Sorted(slices.Values(slices.Concat(o.outside, outside))))
 	}
 	return nil

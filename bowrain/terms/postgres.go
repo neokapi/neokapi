@@ -60,6 +60,9 @@ type Write struct {
 	projector.TermsChange
 	Prior     []termtypes.Concept
 	Endpoints []termtypes.Concept
+	// Once is for a write that puts one concept. It is left out where it would wait
+	// for a person as a suggestion and the logs have one with the same content.
+	Once bool
 }
 
 // WithRecorder returns this store with its writes recorded through r: it then

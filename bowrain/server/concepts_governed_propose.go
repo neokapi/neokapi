@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/bowrain/knowledge"
@@ -57,6 +58,50 @@ func (s *Server) proposeGovernedChange(ctx context.Context, wsSlug, wsID, actor,
 	})
 	s.summonChangeSetReviewersIn(context.WithoutCancel(ctx), wsSlug, s.ownOrigin(), cs, len(ops), governed)
 	return cs, nil
+}
+
+// proposeConcept proposes a new concept in a change-set of its own with the name,
+// and returns the change-set's id with the concept as it is proposed there. Where a
+// change-set with that name is in review and adds the same concept, it is that one,
+// and no second one is opened.
+func (s *Server) proposeConcept(ctx context.Context, wsSlug, wsID, actor, name string, concept termtypes.Concept) (string, termtypes.Concept, error) {
+	if s.KnowledgeStore == nil {
+		return "", concept, errKnowledgeUnavailable
+	}
+	open, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, knowledge.ChangeSetInReview)
+	if err != nil {
+		return "", concept, err
+	}
+	for _, cs := range open {
+		if cs.Name != name {
+			continue
+		}
+		ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+		if err != nil {
+			return "", concept, err
+		}
+		if len(ops) != 1 || ops[0].Op != knowledge.OpConceptCreate {
+			continue
+		}
+		var there knowledge.ConceptCreatePayload
+		if json.Unmarshal(ops[0].Payload, &there) != nil {
+			continue
+		}
+		same := concept
+		same.ID = there.Concept.ID
+		if terms.SameConcept(same, there.Concept) {
+			return cs.ID, there.Concept, nil
+		}
+	}
+	op, err := conceptCreateOp(concept)
+	if err != nil {
+		return "", concept, err
+	}
+	cs, err := s.proposeGovernedChange(ctx, wsSlug, wsID, actor, name, []knowledge.ChangeSetOp{op})
+	if err != nil {
+		return "", concept, err
+	}
+	return cs.ID, concept, nil
 }
 
 // pinDeleteRevision records on a concept.delete op the revision of the

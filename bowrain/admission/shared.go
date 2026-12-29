@@ -111,8 +111,10 @@ type sharedIn struct {
 	project  Project
 	entries  map[string]Entry
 	concepts map[string]termtypes.Concept
-	terms    *projector.TermsFold
-	voices   *projector.VoiceFold
+	// suggestions are the open suggestions of the log.
+	suggestions []workspace.Op
+	terms       *projector.TermsFold
+	voices      *projector.VoiceFold
 }
 
 // beforeWrites is what the logs hold before the writes of terms and voices of a
@@ -148,7 +150,7 @@ func ReadShared(ctx context.Context, tx platstore.ContextTx, projectID string) (
 		}
 		l := read.admitted(tx)
 		reader := GatedReader(tx, l.Project.ID, l.Entries)
-		in := sharedIn{project: l.Project, entries: make(map[string]Entry, len(l.Entries)), concepts: map[string]termtypes.Concept{}}
+		in := sharedIn{project: l.Project, entries: make(map[string]Entry, len(l.Entries)), concepts: map[string]termtypes.Concept{}, suggestions: l.Suggestions}
 		if in.terms, err = projector.FoldTerms(ctx, reader, l.Project.Key, time.Time{}, nil); err != nil {
 			return nil, err
 		}
@@ -182,6 +184,14 @@ func (s *Shared) Concepts(projectID string) map[string]termtypes.Concept {
 		return in.concepts
 	}
 	return map[string]termtypes.Concept{}
+}
+
+// Suggestions are the open suggestions of a project's log.
+func (s *Shared) Suggestions(projectID string) []workspace.Op {
+	if in := s.in(projectID); in != nil {
+		return in.suggestions
+	}
+	return nil
 }
 
 // Voices are the voice profiles a project's log has in force, by id.

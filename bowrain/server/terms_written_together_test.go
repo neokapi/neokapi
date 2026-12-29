@@ -98,6 +98,37 @@ func TestConceptImport_CountsWhatWaitsForAPerson(t *testing.T) {
 	assert.Equal(t, platev.ContextCounts{platev.ContextItemTerm: {platev.ContextOpAdd: 1}}, platev.ParseContextChange(created[0].Data).Counts)
 }
 
+// A member imports a file again while its terms wait for a person. The response
+// counts them as waiting, no second suggestion is added, and the feed gets no
+// second entry. The owner's import of the same file puts them in force.
+func TestConceptImport_TheSameFileAgainWhileItsTermsWait(t *testing.T) {
+	p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
+	p.limitedTo(t, acmeRegion)
+	heard := hearTerms(t, p.s)
+	file := jsonFile(t, termAt("mxberth", globexRegion), termAt("mxpier", globexRegion))
+	var first, again map[string]any
+	p.ask(t, pAdmin, p.f, http.MethodPost, "/concepts/import/json", file, &first)
+	require.EqualValues(t, 2, first["suggested"])
+	waiting, appended := suggestedIn(t, p.matrixEnv, p.f, pOwner, ""), p.segmentsOf(t, p.f)
+	heard.ofType(t, platev.EventContextRecorded, 1)
+
+	for range 2 {
+		p.ask(t, pAdmin, p.f, http.MethodPost, "/concepts/import/json", file, &again)
+		assert.EqualValues(t, 2, again["suggested"])
+		assert.EqualValues(t, 0, again["imported"])
+		assert.NotEqual(t, first["import"], again["import"])
+	}
+	assert.Len(t, suggestedIn(t, p.matrixEnv, p.f, pOwner, ""), len(waiting))
+	assert.Equal(t, appended, p.segmentsOf(t, p.f))
+
+	p.ask(t, pOwner, p.f, http.MethodPost, "/concepts/import/json", file, &again)
+	assert.EqualValues(t, 2, again["created"])
+	assert.EqualValues(t, 0, again["suggested"])
+	// The events of the owner's import come after those of the others.
+	heard.ofType(t, "concept.created", 2)
+	heard.ofType(t, platev.EventContextRecorded, 1)
+}
+
 // completedScan is a context scan whose draft a person can approve.
 func completedScan(t *testing.T, s *Server) string {
 	t.Helper()
@@ -206,6 +237,37 @@ func TestContextScanApprove_TermsThatWaitForAPerson(t *testing.T) {
 	told := heard.ofType(t, platev.EventContextRecorded, 1)
 	assert.Equal(t, platev.ContextCounts{platev.ContextItemTerm: {platev.ContextOpPropose: 2}}, platev.ParseContextChange(told[0].Data).Counts)
 	heard.ofType(t, "concept.created", 0)
+}
+
+// A member approves the terms of a scan twice. Each of them waits once, the ones that
+// stay the same in every language too.
+func TestContextScanApprove_TwiceSuggestsOnce(t *testing.T) {
+	p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
+	p.limitedTo(t, acmeRegion)
+	heard := hearTerms(t, p.s)
+	approval := scanApproval("mxquay", "mxberth")
+	approval.Terms = append(approval.Terms, ContextScanApprovedTerm{Term: "Mxkapi", DoNotTranslate: true})
+
+	var first, again ContextScanApproveResponse
+	p.ask(t, pAdmin, p.f, http.MethodPost, "/context-scans/"+completedScan(t, p.s)+"/approve", approval, &first)
+	require.Equal(t, 2, first.ConceptsSuggested)
+	require.Len(t, first.ChangeSetIDs, 1)
+	waiting := suggestedIn(t, p.matrixEnv, p.f, pOwner, "")
+	heard.ofType(t, platev.EventContextRecorded, 1)
+
+	p.ask(t, pAdmin, p.f, http.MethodPost, "/context-scans/"+completedScan(t, p.s)+"/approve", approval, &again)
+	assert.Equal(t, 2, again.ConceptsSuggested)
+	assert.Zero(t, again.ConceptsCreated)
+	assert.Equal(t, 1, again.ConceptsProposed)
+	assert.Equal(t, first.ChangeSetIDs, again.ChangeSetIDs)
+	assert.Len(t, suggestedIn(t, p.matrixEnv, p.f, pOwner, ""), len(waiting))
+
+	// Another definition is another proposal.
+	approval.Terms[2].Definition = "a tool for content"
+	p.ask(t, pAdmin, p.f, http.MethodPost, "/context-scans/"+completedScan(t, p.s)+"/approve", approval, &again)
+	assert.Len(t, again.ChangeSetIDs, 1)
+	assert.NotEqual(t, first.ChangeSetIDs, again.ChangeSetIDs)
+	heard.ofType(t, platev.EventContextRecorded, 1)
 }
 
 // One entry of the feed for several concepts is filed where everybody who reads it

@@ -64,6 +64,11 @@ type Batch struct {
 	// another don't follow them. Without it the batch is one answer. A batch that
 	// decides about rules (carriesOut) is always one answer.
 	Answers map[string]string
+	// Repeats lists the operations of an Answer batch for which the log has an open
+	// suggestion with the same content. An answer that stands as a suggestion and
+	// consists of such operations, in every part of the append, is left out, and
+	// Judged.Held lists its operations.
+	Repeats []string
 	// brings reports that the operations make what a push or an answer put in
 	// force hold in another log (bring). That was judged with the first. byPush
 	// says that it was a push: what an answer or an approval changes of the rules
@@ -139,7 +144,8 @@ type Part struct {
 // every part does (contextop.AsSuggestions). An append with several answers
 // (Batch.Answers), such as an import of terms, does so for each answer. It
 // returns what was decided for each part, in order. A refused part refuses the
-// whole append, and nothing is written.
+// whole append, and nothing is written. An answer that would add a suggestion which
+// is open already is left out (Batch.Repeats).
 //
 // An answer about a term rule carries the write of the terms that puts the rule
 // in force, or takes it out (carryOut), and stands or falls with it.
@@ -256,8 +262,12 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 	}
 	judged := make([]contextop.Judged, len(parts))
 	var before *Shared
+	again := repeatedAnswers(parts, suggested)
 	for i := range out {
 		jp := &out[i]
+		if len(again) > 0 {
+			jp.j, jp.adm = jp.lt.leaveOut(jp.j, jp.adm, again)
+		}
 		if answer && len(suggested) > 0 {
 			jp.j, jp.adm = contextop.AsSuggestionsOf(jp.j, jp.adm, func(id string) bool { return suggested[jp.lt.batch.Answers[id]] })
 		}
