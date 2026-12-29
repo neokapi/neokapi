@@ -57,7 +57,8 @@ time, and a change during a check is checked before the job ends. After a check
 that failed, the server waits an hour before it starts the next one.
 
 While a check is queued or runs, the plan has `checking: true`.
-`POST /map/:ref/check` starts a check of every document, on any stream. When a
+`POST /map/:ref/check` starts a check of every document, on any stream. One query
+reads the texts of up to a hundred documents. When a
 change to the checks makes them find something else in the same text, raise
 `sourceCheckRevision`, and every document is checked again.
 
