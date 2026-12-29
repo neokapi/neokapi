@@ -208,8 +208,10 @@ shows the earlier source beside the present one, and `kapi check --ship` reports
 without failing. The content memory gets no pair for it.
 
 - A first run marks nothing, however many translations the project has.
-- A run that recycles a translation is on record for it, and the first record counts
-  no more.
+- A run that recycles the same words leaves a translation the work of whoever made
+  it. Only a run that wrote other words is the author of a translation. In a
+  checkout without the record of that run, its draft has the status of any other
+  translation without a record, and waits for a person too.
 - A pair that only the place in the file shows gets no first record.
 - A first record is no operation of the log, so another checkout does not have it.
 

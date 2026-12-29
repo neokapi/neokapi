@@ -674,9 +674,14 @@ before that read. These cases have no grade either:
 A translation with nothing on record has a grade only where its first record
 (`core/firstseen`) has another source than the block (`reviewedDocument.madeByHand`).
 The entry is stale and has `byHand`: the coverage counts the unit at its rung, in
-`OriginalChanged` and not in `Stale`. A write on record for the translation takes the
-place of the first record (`reviewedDocument.besideFirst`). The first records also pair
-the blocks of a translated file with those of its document (`madeTranslations`).
+`OriginalChanged` and not in `Stale`. A flow that recycles the translation that a file
+has already leaves a row whose two revisions are equal (`foundByFlow`). Such a row
+does not make the flow the author. When a model came to the same words, the source of
+the row takes the place of the one in the first record. A recycled translation leaves the
+first record as it is, because the content memory can have the pair from the same file.
+Without a first record, the source of the row is used
+(`reviewedDocument.besideFirst`). The first records also pair the blocks of a translated
+file with those of its document (`madeTranslations`).
 
 **A rejected block is work, whatever the basis shows.** A comparison of the two
 halves of the pairing shows whether a translation matches the current source.

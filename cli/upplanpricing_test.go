@@ -73,14 +73,14 @@ func TestUpPlan_PricesWhatTheRunDrafts(t *testing.T) {
 		"the header says so before the tokens burn: %s", out)
 	assert.NotContains(t, out, "not priced")
 
-	// One locale's translation is approved, and then the source sentence it was
-	// written against is rewritten. The key survives, so every locale's old
-	// translation sits beside a sentence it never translated. Each locale holds
-	// the basis the loop recorded when it wrote that translation, so the rewrite
-	// reads as drift in all three rather than as an unanswered pairing in two.
-	approveUnit(t, root, "de", "Apple")
+	// One locale's draft is approved, and then the source it was made from is
+	// rewritten. The key survives, so every locale's old draft sits beside a source
+	// it never translated. Each locale holds the basis that the run recorded with its
+	// draft, so the rewrite reads as drift in all three rather than as an unanswered
+	// pairing in two.
+	approveUnit(t, root, "de", "Compass")
 	require.NoError(t, os.WriteFile(filepath.Join(root, "en.json"),
-		[]byte(`{"a":"Apricot","b":"Compass"}`), 0o644))
+		[]byte(`{"a":"Apple","b":"Sextant"}`), 0o644))
 
 	second := demoProviderApp(t)
 	out2, err := runUp(t, second, proj)
@@ -89,7 +89,7 @@ func TestUpPlan_PricesWhatTheRunDrafts(t *testing.T) {
 	assert.Equal(t, 3, ai2, "the rewritten unit is drafted in every locale: %s", out2)
 	assert.Contains(t, out2, "3 AI", "and the header says so before the tokens burn: %s", out2)
 	assert.Contains(t, out2, "re-drafting 3 stale block(s)",
-		"every locale recorded what it translated, so the rewrite is drift in all three")
+		"the run recorded what it translated in every locale, so the rewrite is drift in all three")
 	assert.NotContains(t, out2, "no match",
 		"drift is named as drift, not as a pairing the corpus happens not to hold")
 }

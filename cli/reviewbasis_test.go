@@ -37,12 +37,19 @@ func rewriteSource(t *testing.T, root, body string) {
 // wording of somebody, and a run leaves them once the source changes.
 func draftedByARun(t *testing.T, root string) string {
 	t.Helper()
-	ctx, nb, words := context.Background(), model.Variant("nb"), nbTargets(t, root)
-	require.NoError(t, os.Remove(filepath.Join(root, "nb.json")))
+	draftByARun(t, root, "nb")
+	return root
+}
+
+// draftByARun is draftedByARun for the file of one language.
+func draftByARun(t *testing.T, root, locale string) {
+	t.Helper()
+	ctx, edition, words := context.Background(), model.Variant(model.LocaleID(locale)), localeTargets(t, root, locale)
+	require.NoError(t, os.Remove(filepath.Join(root, locale+".json")))
 	a := &App{}
 	defer a.Shutdown()
 	svc, err := a.ChangeService(ctx, host.ChangeServiceOptions{
-		Project: filepath.Join(root, "kapi.yaml"), Origin: "flow:up", TargetLocale: nb.Locale, Materialize: true,
+		Project: filepath.Join(root, "kapi.yaml"), Origin: "flow:up", TargetLocale: edition.Locale, Materialize: true,
 	})
 	require.NoError(t, err)
 	page, err := svc.Read(ctx, change.ReadRequest{Doc: "en.json"})
@@ -50,14 +57,13 @@ func draftedByARun(t *testing.T, root string) string {
 	var ops []change.Op
 	for _, b := range page.Blocks {
 		at := b.Ref
-		at.Edition = nb
+		at.Edition = edition
 		words := words[at.Block]
 		ops = append(ops, change.Op{Kind: change.KindSetContent, At: at, IfMatch: model.AbsentRevision, Body: &change.SetContent{Text: &words}})
 	}
 	res, err := svc.Apply(ctx, change.Set{Ops: ops}, change.Actor{Kind: change.ActorTool, Name: "translate"})
 	require.NoError(t, err)
 	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
-	return root
 }
 
 const (
