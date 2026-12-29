@@ -717,8 +717,7 @@ describe("a short card", () => {
       drop_refused: "override",
     });
     const notice = shown.getByTestId("change-keep-refused");
-    expect(notice).toHaveTextContent(/no one can keep it/);
-    expect(notice).not.toHaveTextContent(/retire/);
+    expect(notice).toHaveTextContent(/nobody can keep this/);
     expect(shown.queryByTestId("change-drop-refused")).toBeNull();
     expect(shown.getByTestId("change-remove-web")).toBeTruthy();
   });

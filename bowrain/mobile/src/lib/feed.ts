@@ -686,8 +686,8 @@ export function actorName(e: FeedEntry): string {
     return t("Bowrain");
   }
   if (e.actor.kind === "tool" && e.actor.name) {
-    // A tool token names its tool as a slug ("dogfood-sync"): show it as words.
-    const words = e.actor.name.replace(/[-_]+/g, " ");
+    // The tool of a token is a slug ("neokapi-ci"): show it as words.
+    const words = e.actor.name.replace(/[-_]+/g, " ").replace(/\bci\b/g, "CI");
     return words.charAt(0).toUpperCase() + words.slice(1);
   }
   return e.actor.name || e.on_behalf_of?.name || t("Someone");
