@@ -70,10 +70,14 @@ export function useQuestions(tabID: string, passages: PassageRead, listed: boole
           queryFn: () => required(api.rulesDecideView(tabID)),
           staleTime: Infinity,
         }),
-      decideConsequence: (id, form) => required(api.rulesDecideConsequence(tabID, id, form)),
-      decide: async (id, answer, form = "", revision = "") => {
+      decideConsequence: (asked) => required(api.rulesDecideConsequence(tabID, asked)),
+      decide: async (id, answer, form = "", revision = "", forms) => {
         try {
-          const result = await required(api.decideRule(tabID, id, answer, form, revision));
+          const result = await required(
+            forms
+              ? api.decideRule(tabID, id, answer, form, revision, forms)
+              : api.decideRule(tabID, id, answer, form, revision),
+          );
           qc.setQueryData<RulesDecideView>(
             queryKey,
             (view) => view && { ...view, decisions: view.decisions.filter((d) => !settles(d, id)) },

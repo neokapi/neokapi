@@ -71,7 +71,8 @@ type Execution struct {
 // How the terminology checks found a source term and recognised a rendering.
 const (
 	// TermSourceEnglishInflection finds an English source term with its
-	// regular inflections, or with its declared forms when it has any.
+	// regular inflections and its declared forms, or by its declared forms
+	// alone when its list is marked complete.
 	TermSourceEnglishInflection = "english-inflection"
 	// TermSourceWholeWord finds a source term as a whole word, by its text and
 	// declared forms only.

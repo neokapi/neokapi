@@ -178,6 +178,7 @@ func (p languagePair) ruleFor(c termtypes.Concept, src *termtypes.Term, from int
 	rule := profile.TermRule{
 		Term:         src.Text,
 		Forms:        NormalizeForms(src.Text, src.Forms),
+		Exact:        src.Exact,
 		ConceptID:    c.ID,
 		FromLanguage: from > 0,
 	}

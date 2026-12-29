@@ -288,8 +288,9 @@ kapi terms lookup "checkout" -s en -t fr --json
 kapi exec term-check ./locales/en.json --target ./locales/fr.json --target-lang fr --json   # flag wrong/missing terms (reports; kapi check gates)
 kapi exec term-check ./locales/en.json --target ./locales/fr.json --target-lang fr --term-rules rules.yaml   # ad-hoc rules from a file (a `term_rules:` list) instead of the project's terms store
 kapi terms occurrences "checkout"                                        # where the term (or a concept id) is used in the extracted content
-kapi terms validate                                                      # structural errors; target terms with no forms
+kapi terms validate                                                      # structural errors; terms with no forms
 kapi terms expand --dry-run                                              # propose each target term's forms (plural, definite...)
+kapi terms expand --locale en --dry-run                                  # the regular forms of English terms, without a model
 ```
 
 `occurrences` reads the project's block cache, so the project must have been
@@ -302,7 +303,9 @@ recognised as the term only when the term lists that form, and
 `kapi terms validate` warns about each target term in an inflecting language
 that lists none. `kapi terms expand` asks a model for the forms, drops any that
 do not open with the term's first three characters or that spell another term,
-and writes the rest into the project's terms store. Run it with `--dry-run`
+and writes the rest into the project's terms store. An English term gets its
+regular forms from the spelling and needs no model; `--provider` also gets the
+irregular ones ("children"). Run it with `--dry-run`
 first, then review the diff before committing: a wrong form makes a check accept
 a word it should not.
 
@@ -313,7 +316,7 @@ uses a correct inflection that the term does not list, add the form to the term
 rather than rewording the translation. A source term matches as a whole word, so
 `flow` matches in "the flow runs" and is skipped inside `workflow`. In an English
 source a term also matches with -s, -es, -ed or -ing added (-d after a final e),
-unless it lists forms, which then replace those endings. A source term in another
+unless it is marked `"exact": true`. A source term in another
 language matches as written or in its listed forms, which
 `kapi terms expand --locale <source language>` proposes. A term inside the
 source's inline code, a quoted `kapi` command, an example command line or a flag

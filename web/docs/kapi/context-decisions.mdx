@@ -80,6 +80,31 @@ kapi rules --later 0wytqnv437
 
 The same suggestion from several sessions is one question.
 
+## The plural and other forms {#other-forms}
+
+A check that looks for *client* does not find *clients*. So a question about an
+English word also lists its other forms, each with what to write instead:
+
+```text
+$ kapi rules
+[1/1] Keep this as a rule?  #0x31nm2hkv
+  Write guest, not client.
+  Also: clients → guests
+  If you keep it: "client" or "clients" becomes a finding in 2 blocks. Applies to the whole project.
+  Seen in docs/a.md
+k keep, o keep only this word, n not a rule, l later, q quit:
+```
+
+- **Keep** adds the forms you see. `kapi rules --keep` adds them too, and prints them.
+- To leave one out, click × beside it. On the command line, `o` or `--only-word` keeps
+  the rule without them. kapi then lists no more forms for this rule.
+- You see the plural of a noun. You see *utilized* and *utilizing* when your files have
+  one of them, or when the word ends in *-ize* or *-ify*.
+- There are none for a name, or for a word with an irregular plural such as *child*.
+
+For a list of terms you import, and for other languages, see [Another form of a
+word](/kapi/recipes/terminology-checks#other-forms).
+
 ## Two that disagree {#when-two-suggestions-disagree}
 
 When one agent suggests *log in* and another *sign in*, you see both in one

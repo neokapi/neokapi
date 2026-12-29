@@ -156,3 +156,11 @@ func TestSessionReportIsWhatAnAgentSays(t *testing.T) {
 	assert.Contains(t, quiet.Report, "Recorded nothing",
 		"a session that recorded nothing says so, which is a fact a person can act on")
 }
+
+// The answer to an agent has the other forms that the person is asked about.
+func TestSuggestionNext_AskedForms(t *testing.T) {
+	app, _ := contextOpsApp(t)
+	root, op := clientProject(t, app, "nextforms")
+	next := suggestionNext(app.WithAskedForms(t.Context(), recipeOf(root), op))
+	assert.Contains(t, next, "`). The person is also asked about: clients → guests.")
+}

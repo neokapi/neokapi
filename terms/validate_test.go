@@ -63,6 +63,66 @@ func TestValidateConcepts(t *testing.T) {
 	assert.Contains(t, messages[finding{"berth", "", false}], "used more than once")
 }
 
+// An English term gets a warning with the forms that its spelling gives, that it
+// does not list and that a check does not find, in the source language too.
+func TestValidateConcepts_EnglishForms(t *testing.T) {
+	term := func(text string, change func(*termtypes.Term)) termtypes.Concept {
+		tm := termtypes.Term{Text: text, Locale: "en-US", Status: model.TermPreferred}
+		if change != nil {
+			change(&tm)
+		}
+		return termtypes.Concept{ID: text, Terms: []termtypes.Term{tm}}
+	}
+	concepts := []termtypes.Concept{
+		term("guest", func(tm *termtypes.Term) { tm.Forms = []string{"guests"} }),
+		term("client", func(tm *termtypes.Term) { tm.Status = model.TermForbidden }),
+		term("client portal", nil),
+		term("company", nil),
+		term("sync", nil),
+		{ID: "visitor", Terms: []termtypes.Term{
+			{Text: "visitor", Locale: "en-US", Status: model.TermPreferred},
+			{Text: "patron", Locale: "en-US", Status: model.TermForbidden, Forms: []string{"patrons"}},
+		}},
+		term("utilize", func(tm *termtypes.Term) { tm.Status = model.TermDeprecated }),
+		term("folder", func(tm *termtypes.Term) { tm.Exact = true }),
+		term("order", nil),
+		term("orders", nil),
+		term("child", nil),
+		term("simple", nil),
+		term("Quickcast", nil),
+		term("rival", func(tm *termtypes.Term) { tm.CompetitorTerm = true }),
+		term("draft", func(tm *termtypes.Term) { tm.Status = model.TermProposed }),
+		{ID: "kapi", DoNotTranslate: true, Terms: []termtypes.Term{{Text: "kapi", Locale: "en"}}},
+		{ID: "kunde", Terms: []termtypes.Term{{Text: "kunde", Locale: "nb"}}},
+	}
+	got := map[string][]string{}
+	for _, p := range terms.ValidateConcepts(concepts, "en") {
+		if len(p.Forms) > 0 {
+			assert.True(t, p.Warning)
+			got[p.Term] = p.Forms
+		}
+	}
+	assert.Equal(t, map[string][]string{
+		"client":  {"clients"},
+		"company": {"companies"},
+		"utilize": {"utilizes", "utilized", "utilizing"},
+	}, got, "a term to translate is found with its regular endings")
+
+	var irregular []string
+	for _, u := range terms.UnlistedEnglishForms(concepts) {
+		if u.Term == "visitor" {
+			assert.Equal(t, []string{"visitors"}, u.Forms, "a fix writes it for patrons")
+			assert.Empty(t, u.Missed)
+		}
+		if u.Irregular {
+			irregular = append(irregular, u.Term)
+		}
+	}
+	assert.Equal(t, []string{"child"}, irregular)
+	assert.Empty(t, terms.ValidateConcepts([]termtypes.Concept{term("folder", func(tm *termtypes.Term) { tm.Exact = true })}, "nb"),
+		"a complete list needs no forms")
+}
+
 func TestValidateConcepts_SourceTermsNeedNoForms(t *testing.T) {
 	concepts := []termtypes.Concept{{ID: "varsel", Terms: []termtypes.Term{{Text: "varsel", Locale: "nb"}}}}
 	assert.Empty(t, terms.ValidateConcepts(concepts, "nb"), "a term in the source language is not a target rendering")

@@ -613,6 +613,7 @@ func fillConcept(c, held termtypes.Concept) termtypes.Concept {
 		if len(t.Forms) == 0 {
 			t.Forms = h.Forms
 		}
+		t.Exact = t.Exact || h.Exact
 		if t.Validity == nil {
 			t.Validity = h.Validity
 		}

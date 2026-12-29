@@ -32,7 +32,9 @@ import (
 //
 // moved says that the rule held at another point before, so the concept it is
 // in moves with it. The change is empty when the terms say all of it already,
-// and for a record that states no term rule. A form that differs from the word
+// and for a record that states no term rule. The forms of a word that a person
+// accepted with the rule (TermRule.WordForms) go to that word's term, with the
+// matching forms of the word to write on its own. A form that differs from the word
 // to write only in case is no part of it: the terms fold case, and a check
 // enforces that form from the ledger (contextop.SplitForms).
 func WithRule(concepts []termtypes.Concept, r contextop.Record, language model.LocaleID, moved bool) TermsChange {
@@ -46,13 +48,20 @@ func WithRule(concepts []termtypes.Concept, r contextop.Record, language model.L
 		replacement = ""
 	}
 	profile, coordinates := rulePoint(r)
+	locale := cmp.Or(r.Subject.Language(), language)
 	written := map[int]bool{}
 	var order []int
+	write := func(i int) {
+		if !written[i] {
+			written[i] = true
+			order = append(order, i)
+		}
+	}
 	for _, form := range ruleForms(rule) {
 		var changed []int
 		concepts, changed = terms.Place(concepts, terms.Placement{
 			Text:        form,
-			Locale:      cmp.Or(r.Subject.Language(), language),
+			Locale:      locale,
 			Status:      status,
 			Replacement: replacement,
 			Advisory:    rule.Advisory && status != model.TermDeprecated,
@@ -65,9 +74,17 @@ func WithRule(concepts []termtypes.Concept, r contextop.Record, language model.L
 			Validity:    ruleValidity(r.Scope),
 		})
 		for _, i := range changed {
-			if !written[i] {
-				written[i] = true
-				order = append(order, i)
+			write(i)
+		}
+	}
+	if len(rule.AllForms()) > 0 {
+		for _, word := range ruleForms(rule) {
+			forms, counterparts := acceptedForms(rule, word)
+			if at, changed := terms.AddForms(concepts, word, locale, forms, rule.Exact); changed {
+				write(at)
+			}
+			if at, changed := terms.AddForms(concepts, replacement, locale, counterparts, false); changed {
+				write(at)
 			}
 		}
 	}
@@ -226,6 +243,21 @@ func opposes(t termtypes.Term, rule coreprofile.TermRule) bool {
 		return avoided
 	}
 	return !avoided && (rule.Replacement != "" || len(rule.AllForms()) > 1)
+}
+
+// acceptedForms are the forms of word that a person accepted with the rule, and
+// what to write in their place.
+func acceptedForms(rule coreprofile.TermRule, word string) (forms, counterparts []string) {
+	for _, f := range rule.WordForms {
+		if !strings.EqualFold(f.Word, word) {
+			continue
+		}
+		forms = append(forms, f.Form)
+		if f.Replacement != "" {
+			counterparts = append(counterparts, f.Replacement)
+		}
+	}
+	return forms, counterparts
 }
 
 // ruleForms lists the words a term rule has in the terms: the forms it avoids

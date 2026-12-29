@@ -35,6 +35,8 @@ export type {
   ReaderRefusal,
   ReaderRule,
   RuleAnswer,
+  FormAnswer,
+  KeepAsked,
   RuleConsequence,
   RuleDecideResult,
   RuleDecision,

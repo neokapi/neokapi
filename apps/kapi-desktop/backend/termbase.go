@@ -40,6 +40,7 @@ type TermDTO struct {
 	Gender         string   `json:"gender,omitempty"`
 	Note           string   `json:"note,omitempty"`
 	Forms          []string `json:"forms,omitempty"`
+	Exact          bool     `json:"exact,omitempty"`
 	CompetitorTerm bool     `json:"competitor_term,omitempty"`
 	// Validity carries the term's temporal/tag scoping (the constraints +
 	// derived-geography axis the concept dashboard renders). nil = always valid.
@@ -90,6 +91,7 @@ func conceptToDTO(c termtypes.Concept) ConceptDTO {
 			Gender:         t.Gender,
 			Note:           t.Note,
 			Forms:          t.Forms,
+			Exact:          t.Exact,
 			CompetitorTerm: t.CompetitorTerm,
 			Validity:       validityToDTO(t.Validity),
 		})
@@ -123,6 +125,7 @@ func dtoToTerms(dtos []TermDTO) ([]termtypes.Term, error) {
 			Gender:         d.Gender,
 			Note:           d.Note,
 			Forms:          d.Forms,
+			Exact:          d.Exact,
 			CompetitorTerm: d.CompetitorTerm,
 			Validity:       validityFromDTO(d.Validity),
 		})

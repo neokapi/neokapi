@@ -227,7 +227,7 @@ func TestDecideRule_TakesTheRevisionShown(t *testing.T) {
 	for _, revision := range []string{"", shown.Voice.Revision, stale.Voice.Revision} {
 		require.ErrorIs(t, p.answerTo(t, id, RuleAnswerKeep, revision), rulesview.ErrChanged)
 	}
-	walked := stale.KeepRequest(-1, "")
+	walked := stale.KeepRequest(-1, "", rulesview.FormAnswer{})
 	walked.Actor, walked.Project = optypes.Actor{Kind: optypes.ActorPerson}, p.recipe
 	_, err := p.app.DecideContextReview(t.Context(), walked)
 	require.ErrorIs(t, err, rulesview.ErrChanged)

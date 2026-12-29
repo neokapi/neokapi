@@ -174,6 +174,11 @@ source text of the stream to count them. With `?counts=false` it returns at once
 and marks each question `uncounted` where a count is to come. Read the counts with
 a second request.
 
+A question about an English word lists other forms of it in `also.forms`, such as
+"clients" with "guests". To keep the rule with forms, send the ones that you showed to
+the person as `word_forms`. If the person left one out, send `"exact": true` too. A keep
+without `word_forms` keeps the word alone.
+
 `POST …/:id/context/uses` returns where the project uses a wording. Send
 `{"forms": ["quick cast"]}`. `blocks` is the number of source blocks with one of
 the wordings as whole words, and `places` the first of them by document. A large

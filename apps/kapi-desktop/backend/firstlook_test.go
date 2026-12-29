@@ -158,7 +158,7 @@ func TestFirstStepsAreDoneByThePerson(t *testing.T) {
 			answer = host.RuleAnswerKeep
 		}
 		assert.False(t, stepsOf(t, app, tab.ID)[screentypes.StepDecide].Done, "something still waits")
-		_, err = app.DecideRule(tab.ID, d.ID, answer, "", "")
+		_, err = app.DecideRule(tab.ID, d.ID, answer, "", "", nil, false)
 		require.NoError(t, err)
 	}
 	steps := stepsOf(t, app, tab.ID)

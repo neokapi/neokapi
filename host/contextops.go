@@ -69,6 +69,10 @@ type ContextOperation struct {
 	// previous run reported that this run no longer finds on the same file
 	// (host/hookoutcomes.go). It is read from the log, never stored.
 	Caught int `json:"caught,omitempty"`
+	// AlsoAsked are the other forms of its words that the question about a new
+	// suggestion asks a person about (WithAskedForms). They are no part of the
+	// suggestion.
+	AlsoAsked []profile.FormOffer `json:"also_asked,omitempty"`
 }
 
 // ContextOperationList is what `kapi context log` prints.
@@ -209,6 +213,12 @@ type ContextKeepRequest struct {
 	// Replacement, when set, replaces what the rule says to write instead. It
 	// edits one rule, so it takes one id.
 	Replacement string
+	// Forms are the answers about the other forms of the rules' words, by the id
+	// of the suggestion. A rule with none is kept for its words alone.
+	Forms map[string]rulesview.FormAnswer
+	// OnlyWord keeps each rule for its words alone, and none of their other
+	// forms is offered again.
+	OnlyWord bool
 	// Advisory, when set, replaces whether the rule only reports (true) or
 	// fails a check (false).
 	Advisory *bool
@@ -1094,6 +1104,17 @@ func (s *contextOpsSession) keep(ctx context.Context, actor optypes.Actor, note 
 	if edited, changed := rulesview.EditSubject(target.Subject, req.Replacement, req.Advisory); changed {
 		keep.Subject = edited
 		target.Subject = edited
+	}
+	forms := req.Forms[target.ID]
+	if req.OnlyWord {
+		if target.Established {
+			return ContextOperation{}, fmt.Errorf("--only-word decides about a suggestion, and #%s is a rule already", contextop.ShortID(target.ID))
+		}
+		forms = rulesview.FormAnswer{Exact: true}
+	}
+	if answered, changed := rulesview.WithForms(target.Subject, model.LocaleID(s.sourceLocale()), forms); changed {
+		keep.Subject = answered
+		target.Subject = answered
 	}
 	if req.WidenTo != "" {
 		widened, werr := widenScope(target, req.WidenTo)

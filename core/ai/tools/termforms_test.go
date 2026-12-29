@@ -16,7 +16,7 @@ func TestFilterKeepsRealInflections(t *testing.T) {
 		[]TermExpansion{
 			{Term: "utilize", Forms: []string{"utilizes", "utilized", "utilizing"}},
 			{Term: "løsning", Forms: []string{"løsningen", "løsninger", "løsningene"}},
-		})
+		}, "en")
 	assert.Len(t, got, 2)
 	assert.Equal(t, []string{"utilizes", "utilized", "utilizing"}, got[0].Forms)
 	assert.Equal(t, []string{"løsningen", "løsninger", "løsningene"}, got[1].Forms)
@@ -27,7 +27,7 @@ func TestFilterKeepsRealInflections(t *testing.T) {
 // with other meanings. Matching them would flag prose the profile permits.
 func TestFilterDropsSynonyms(t *testing.T) {
 	got := filterExpansions([]string{"leverage"},
-		[]TermExpansion{{Term: "leverage", Forms: []string{"leverages", "leveraged", "harness", "exploit", "utilise"}}})
+		[]TermExpansion{{Term: "leverage", Forms: []string{"leverages", "leveraged", "harness", "exploit", "utilise"}}}, "en")
 	assert.Equal(t, []string{"leverages", "leveraged"}, got[0].Forms)
 
 	reasons := map[string]string{}
@@ -41,9 +41,21 @@ func TestFilterDropsSynonyms(t *testing.T) {
 
 // TestFilterDropsTheTermAndDuplicates: the term is matched already, and a
 // duplicate form would report one occurrence twice.
+// An English noun with an irregular plural shares one letter with it. A word of
+// another language that is spelled the same has no such exception.
+func TestFilterKeepsIrregularPlurals(t *testing.T) {
+	got := []TermExpansion{{Term: "mouse", Forms: []string{"mice", "rodent"}}, {Term: "child", Forms: []string{"children"}}, {Term: "run", Forms: []string{"runs", "ran"}}}
+	forms := map[string][]string{}
+	for _, e := range filterExpansions([]string{"mouse", "child", "run"}, got, "en-GB") {
+		forms[e.Term] = e.Forms
+	}
+	assert.Equal(t, map[string][]string{"mouse": {"mice"}, "child": {"children"}, "run": {"runs"}}, forms)
+	assert.Empty(t, filterExpansions([]string{"mouse"}, got, "nb")[0].Forms)
+}
+
 func TestFilterDropsTheTermAndDuplicates(t *testing.T) {
 	got := filterExpansions([]string{"utilize"},
-		[]TermExpansion{{Term: "utilize", Forms: []string{"utilize", "utilizes", "utilizes", "Utilizes"}}})
+		[]TermExpansion{{Term: "utilize", Forms: []string{"utilize", "utilizes", "utilizes", "Utilizes"}}}, "en")
 	assert.Equal(t, []string{"utilizes"}, got[0].Forms)
 }
 
@@ -54,7 +66,7 @@ func TestFilterDropsUnaskedTerms(t *testing.T) {
 		[]TermExpansion{
 			{Term: "utilize", Forms: []string{"utilizes"}},
 			{Term: "synergy", Forms: []string{"synergies"}},
-		})
+		}, "en")
 	assert.Len(t, got, 1)
 	assert.Equal(t, "utilize", got[0].Term)
 }
@@ -72,7 +84,7 @@ func TestFilterDropsUnaskedTerms(t *testing.T) {
 // who does mean the verb can write the forms in one line.
 func TestFilterDeclinesShortTerms(t *testing.T) {
 	got := filterExpansions([]string{"Go"},
-		[]TermExpansion{{Term: "Go", Forms: []string{"gone", "went", "Golang"}}})
+		[]TermExpansion{{Term: "Go", Forms: []string{"gone", "went", "Golang"}}}, "en")
 	assert.Empty(t, got[0].Forms)
 	assert.Len(t, got[0].Rejected, 3, "and says so, rather than returning a quietly empty list")
 }
@@ -81,7 +93,7 @@ func TestFilterDeclinesShortTerms(t *testing.T) {
 // time for violations nobody writes.
 func TestFilterHonoursTheCap(t *testing.T) {
 	many := []string{"runs", "running", "runner", "runners", "runny", "runnable", "runtime", "runway", "rundown"}
-	got := filterExpansions([]string{"run"}, []TermExpansion{{Term: "run", Forms: many}})
+	got := filterExpansions([]string{"run"}, []TermExpansion{{Term: "run", Forms: many}}, "en")
 	assert.Len(t, got[0].Forms, MaxFormsPerTerm)
 }
 
@@ -89,6 +101,6 @@ func TestFilterHonoursTheCap(t *testing.T) {
 // in the profile doing nothing, and a reader would think it was covered.
 func TestFilterDropsUnmatchableForms(t *testing.T) {
 	got := filterExpansions([]string{"utilize"},
-		[]TermExpansion{{Term: "utilize", Forms: []string{"utilizes", "   ", "utili\nzes"}}})
+		[]TermExpansion{{Term: "utilize", Forms: []string{"utilizes", "   ", "utili\nzes"}}}, "en")
 	assert.Equal(t, []string{"utilizes"}, got[0].Forms)
 }

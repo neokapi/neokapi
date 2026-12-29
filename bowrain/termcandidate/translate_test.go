@@ -191,6 +191,7 @@ func TestTranslationRevision(t *testing.T) {
 		{"PartOfSpeech", func(x *termtypes.Term) { x.PartOfSpeech = "noun" }},
 		{"Gender", func(x *termtypes.Term) { x.Gender = "neuter" }},
 		{"Note", func(x *termtypes.Term) { x.Note = "in dialogs" }},
+		{"Exact", func(x *termtypes.Term) { x.Exact = true }},
 		{"CompetitorTerm", func(x *termtypes.Term) { x.CompetitorTerm = true }},
 		{"Validity", func(x *termtypes.Term) { x.Validity = &graph.Validity{Tags: map[string]string{"market": "eu"}} }},
 		{"Forms", func(x *termtypes.Term) { x.Forms = []string{"varsler"} }},

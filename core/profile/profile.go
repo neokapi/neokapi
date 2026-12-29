@@ -3,6 +3,7 @@ package profile
 import (
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -179,6 +180,30 @@ func (r TermRule) AllForms() []string {
 	return out
 }
 
+// Preferred lists what the rule says to write: its replacement, and the forms of
+// it that go with the accepted forms (WordForms).
+func (r TermRule) Preferred() []string {
+	out := []string{r.Replacement}
+	for _, f := range r.WordForms {
+		if f.Replacement != "" && !slices.Contains(out, f.Replacement) {
+			out = append(out, f.Replacement)
+		}
+	}
+	return out
+}
+
+// Wordings is every wording a check reports for the rule: AllForms and then the
+// forms in WordForms.
+func (r TermRule) Wordings() []string {
+	out := r.AllForms()
+	for _, f := range r.WordForms {
+		if form := strings.TrimSpace(f.Form); form != "" && !slices.Contains(out, form) {
+			out = append(out, form)
+		}
+	}
+	return out
+}
+
 // cloneRules copies a rule list and each rule's Forms, so a candidate profile
 // built for evaluation cannot write through to the baseline's slices.
 func cloneRules(in []TermRule) []TermRule {
@@ -190,6 +215,7 @@ func cloneRules(in []TermRule) []TermRule {
 	for i := range out {
 		out[i].Forms = append([]string(nil), in[i].Forms...)
 		out[i].ReplacementForms = append([]string(nil), in[i].ReplacementForms...)
+		out[i].WordForms = append([]FormOffer(nil), in[i].WordForms...)
 		if in[i].Accepted != nil {
 			out[i].Accepted = make([]Rendering, len(in[i].Accepted))
 			for j, a := range in[i].Accepted {
@@ -381,6 +407,19 @@ type TermRule struct {
 	// own language and writing the result for review. The knowledge is the
 	// model's; the matching stays exact and language-neutral.
 	Forms []string `json:"forms,omitempty" yaml:"forms,omitempty"`
+
+	// Exact marks a rule whose word list is complete: a person has seen the
+	// other forms of the word that kapi offers (OfferForms) and left out the
+	// ones the rule does not list. A check that rejects the word finds the listed
+	// ones either way. One that requires its translation also finds the regular
+	// forms of an English word, unless the rule is marked so.
+	Exact bool `json:"exact,omitempty" yaml:"exact,omitempty"`
+
+	// WordForms are the forms that a person accepted for the words of a rule in
+	// the context log, where Forms are other words to avoid
+	// (TermRuleSet.OtherWords). A voice file and the terms store list the forms
+	// of a word under the word itself, so only the log has these.
+	WordForms []FormOffer `json:"word_forms,omitempty" yaml:"-"`
 
 	// CaseSensitive, when set, says whether the term and its forms match in
 	// their own casing. Unset, MatchesCase decides from the rule itself.

@@ -311,7 +311,7 @@ export interface ContextCard {
    */
   approval?: ContextApproval;
   status?: "suggested" | "established" | "contested";
-  term?: { term: string; replacement?: string; forms?: string[] };
+  term?: { term: string; replacement?: string; forms?: string[]; word_forms?: FormOffer[] };
   terms?: ContextTerm[];
   /**
    * What a term that somebody suggested would leave of each concept it
@@ -652,6 +652,28 @@ export interface ContextDecision {
    * has none.
    */
   forms?: string[];
+  /**
+   * The forms offered with a suggested term rule (`RuleConsequence.also`) that
+   * the reviewer was shown and accepted. Left out, the rule is kept for its
+   * words alone and the forms are offered again.
+   */
+  word_forms?: FormOffer[];
+  /** The reviewer took out a form that was shown, so none is offered again. */
+  exact?: boolean;
+}
+
+/** One form of a word a rule avoids, with what to write in its place. */
+export interface FormOffer {
+  word: string;
+  form: string;
+  /** Absent where the rule writes nothing in place of the form. */
+  replacement?: string;
+}
+
+/** What keeping a suggested rule does, and the other forms of its words to ask about. */
+export interface RuleConsequence {
+  consequence: string;
+  also?: { forms: FormOffer[]; consequence: string };
 }
 
 /** What a context decision did. */

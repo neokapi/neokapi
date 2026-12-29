@@ -145,6 +145,48 @@ func TestProposeTermForms_NarrowsToConcepts(t *testing.T) {
 	assert.Equal(t, []string{"varsler"}, proposals[0].Forms, "the spelling of another concept's term is still dropped")
 }
 
+// The English terms get their regular forms with no model. The spelling gives no
+// irregular form, so those terms are left for a model.
+func TestBySpelling(t *testing.T) {
+	concepts := []termtypes.Concept{
+		{ID: "guest", Terms: []termtypes.Term{
+			{Text: "guest", Locale: "en-GB", Status: model.TermPreferred},
+			{Text: "client", Locale: "en-GB", Status: model.TermForbidden},
+			{Text: "gjest", Locale: "nb"},
+		}},
+		{ID: "folder", Terms: []termtypes.Term{{Text: "folder", Locale: "en", Forms: []string{"foldr"}}}},
+		{ID: "child", Terms: []termtypes.Term{{Text: "child", Locale: "en"}, {Text: "child", Locale: "en-GB"}}},
+		{ID: "company", Terms: []termtypes.Term{{Text: "company", Locale: "en"}}},
+		{ID: "berth", Terms: []termtypes.Term{{Text: "berth", Locale: "en"}}},
+	}
+	opts := Options{SourceLocale: "en", Locales: []model.LocaleID{"en", "nb"}, EnglishBySpelling: true}
+	proposals, irregular := BySpelling(concepts, opts)
+	assert.Equal(t, []Proposal{
+		{ConceptID: "guest", Locale: "en-GB", Term: "guest", Forms: []string{"guests"}},
+		{ConceptID: "guest", Locale: "en-GB", Term: "client", Forms: []string{"clients"}},
+		{ConceptID: "company", Locale: "en", Term: "company", Forms: []string{"companies"}},
+	}, proposals, "a check finds berths")
+	assert.Equal(t, []string{"child"}, irregular)
+	assert.Equal(t, 1, Count(concepts, opts), "a model is asked about the Norwegian term alone")
+
+	mock, asked := formsModel(t, map[string]map[string][]string{"nb": {"gjest": {"gjester"}}})
+	_, err := Propose(context.Background(), mock, concepts, opts)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"nb:gjest"}, *asked)
+
+	proposals, _ = BySpelling(concepts, Options{SourceLocale: "en"})
+	assert.Empty(t, proposals, "the source language is no target")
+	proposals, _ = BySpelling(concepts, Options{Locales: []model.LocaleID{"en-GB"}, Concepts: []string{"guest"}})
+	assert.Len(t, proposals, 2)
+}
+
+// A person who marked a list of forms complete is not given more of them.
+func TestProposeTermForms_LeavesACompleteList(t *testing.T) {
+	concepts := []termtypes.Concept{{ID: "guest", Terms: []termtypes.Term{{Text: "gjest", Locale: "nb", Exact: true}}}}
+	assert.Equal(t, 0, Count(concepts, Options{SourceLocale: "en"}))
+	assert.Equal(t, 1, Count(concepts, Options{SourceLocale: "en", Overwrite: true}))
+}
+
 func TestProposeTermForms_BatchesALargeLanguage(t *testing.T) {
 	var concepts []termtypes.Concept
 	answers := map[string][]string{}

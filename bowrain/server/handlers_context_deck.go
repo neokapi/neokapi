@@ -108,6 +108,9 @@ type contextDeckDecideRequest struct {
 	// proposed or the reviewer's own. Left out, the keep takes the proposed
 	// forms with the proposed term, and none with the reviewer's own wording.
 	Forms *[]string `json:"forms,omitempty"`
+	// The answer about the other forms of a suggested term rule's words, which
+	// the app reads from POST /:ws/:id/rules/:ref/decide/consequence.
+	wordFormsAnswer
 }
 
 // contextDeckDecideResponse is what a decision did.
@@ -1016,6 +1019,14 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 			edited, changed := rulesview.EditSubject(target.Subject, req.Text, nil)
 			if changed {
 				keep.Subject = edited
+			}
+			// The other forms of its words are kapi's offer and none of the
+			// reviewer's wording: the policy below does not apply to them.
+			formed, withForms := rulesview.WithForms(edited, st.language(), req.answer())
+			if withForms {
+				keep.Subject = formed
+			}
+			if changed {
 				// The wording is the reviewer's own, so the workspace's
 				// separation-of-duties policy decides who may keep it. Under
 				// block another person does: the keep is judged as from a
@@ -1033,7 +1044,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 					s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, mode, 1)
 				}
 			}
-			if changed || !card.decides || st.member.Tool != "" || st.member.Claim != "" {
+			if changed || withForms || !card.decides || st.member.Tool != "" || st.member.Claim != "" {
 				// A reader who may not decide the card, a tool among them,
 				// keeps it as a suggestion (admission); an attestation is a
 				// person's who decides, so none is recorded.

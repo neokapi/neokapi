@@ -86,7 +86,7 @@ func ExpandTermForms(ctx context.Context, p aiprovider.LLMProvider, terms []stri
 	if err := json.Unmarshal([]byte(resp.Content), &out); err != nil {
 		return nil, fmt.Errorf("term-forms: %w", err)
 	}
-	return filterExpansions(want, out.Terms), nil
+	return filterExpansions(want, out.Terms, language), nil
 }
 
 // filterExpansions keeps only forms this profile can safely match on.
@@ -94,7 +94,8 @@ func ExpandTermForms(ctx context.Context, p aiprovider.LLMProvider, terms []stri
 // Every check here exists because a wrong form is worse than a missing one: it
 // accuses text that broke no rule, in a gate, and the author never wrote it
 // down themselves.
-func filterExpansions(want []string, got []TermExpansion) []TermExpansion {
+func filterExpansions(want []string, got []TermExpansion, language string) []TermExpansion {
+	base, _, _ := strings.Cut(strings.ToLower(language), "-")
 	asked := make(map[string]bool, len(want))
 	for _, t := range want {
 		asked[strings.ToLower(t)] = true
@@ -107,11 +108,15 @@ func filterExpansions(want []string, got []TermExpansion) []TermExpansion {
 			// to a profile from a model's own initiative.
 			continue
 		}
+		opening := minSharedPrefix
+		if base == "en" && check.IrregularPlural(e.Term) {
+			opening = 1
+		}
 		kept := TermExpansion{Term: e.Term}
 		seen := map[string]bool{strings.ToLower(e.Term): true}
 		for _, f := range e.Forms {
 			f = strings.TrimSpace(f)
-			reason := rejectForm(e.Term, f, seen)
+			reason := rejectForm(e.Term, f, seen, opening)
 			if reason != "" {
 				if f != "" {
 					kept.Rejected = append(kept.Rejected, RejectedForm{Form: f, Reason: reason})
@@ -130,7 +135,8 @@ func filterExpansions(want []string, got []TermExpansion) []TermExpansion {
 }
 
 // rejectForm returns why a proposed form cannot be used, or "" to keep it.
-func rejectForm(term, form string, seen map[string]bool) string {
+// opening is how many letters the form shares with the start of the term.
+func rejectForm(term, form string, seen map[string]bool, opening int) string {
 	switch {
 	case form == "":
 		return "empty"
@@ -141,7 +147,7 @@ func rejectForm(term, form string, seen map[string]bool) string {
 		return "no matchable text"
 	case strings.ContainsAny(form, "\n\t"):
 		return "spans lines"
-	case !sharesAPrefix(term, form):
+	case !sharesAPrefix(term, form, opening):
 		// A form of the same word starts like it. Anything else is a synonym,
 		// a translation, or an invention, and the prompt asked for none of
 		// those. This is the check that catches a model answering "harness"
@@ -156,10 +162,12 @@ func rejectForm(term, form string, seen map[string]bool) string {
 // Three characters is enough to separate an inflection from a synonym while
 // leaving room for a stem change: løsning/løsningene share seven, utilize/
 // utilizing share six, run/ran share two and are the kind of irregular this
-// deliberately does not try to keep.
+// deliberately does not try to keep. An English noun with an irregular plural
+// shares one letter with it ("mouse", "mice"), and kapi has a list of those
+// nouns (check.IrregularPlural).
 const minSharedPrefix = 3
 
-func sharesAPrefix(term, form string) bool {
+func sharesAPrefix(term, form string, opening int) bool {
 	t := []rune(strings.ToLower(term))
 	f := []rune(strings.ToLower(form))
 	if len(t) < minSharedPrefix {
@@ -175,8 +183,7 @@ func sharesAPrefix(term, form string) bool {
 		// and unambiguous.
 		return false
 	}
-	n := min(len(f), minSharedPrefix)
-	return n == minSharedPrefix && string(t[:n]) == string(f[:n])
+	return len(f) >= minSharedPrefix && string(t[:opening]) == string(f[:opening])
 }
 
 func dedupeTerms(in []string) []string {

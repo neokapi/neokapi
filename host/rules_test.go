@@ -171,12 +171,12 @@ func TestDecideRulesAsksWhichFormTheFilesUse(t *testing.T) {
 	assert.Equal(t, 2, d.Options[0].Reported.Blocks)
 	assert.Contains(t, d.Options[0].Reported.Places, *d.SeenAt)
 
-	consequence, _ := view.Consequence(d, "Sign-In")
+	consequence := view.Consequence(d, -1, "Sign-In", nil).Consequence
 	assert.Contains(t, consequence, "If you keep \"Sign-In\": the other")
 
 	// Keeping the second form records the keep `context review --keep --use`
 	// records, with the forms traded so the rule never avoids what it prefers.
-	req := d.KeepRequest(1, "")
+	req := d.KeepRequest(1, "", rulesview.FormAnswer{})
 	assert.Equal(t, []string{name.ID}, req.Keep)
 	assert.Equal(t, "Sign In", req.Replacement)
 	req.Project, req.Actor = recipeOf(root), person
@@ -232,7 +232,7 @@ func TestDecideRulesRecordsKeepNotARuleAndLater(t *testing.T) {
 
 	// Keep, with the form the suggestion names.
 	n := decisionFor(t, view, name.ID)
-	keep := n.KeepRequest(n.Chosen, "")
+	keep := n.KeepRequest(n.Chosen, "", rulesview.FormAnswer{})
 	assert.Empty(t, keep.Replacement, "keeping the form the suggestion names changes nothing about it")
 	keep.Project, keep.Actor = recipeOf(root), person
 	_, err = app.DecideContextReview(t.Context(), keep)
@@ -497,7 +497,7 @@ func TestDecideRulesAsksWhichSideOfADisagreementHolds(t *testing.T) {
 	assert.NotContains(t, text.String(), "\n  \n", "a disagreement states no sentence of its own")
 
 	// Keeping the marked side is a choice, which sets the other side aside.
-	req := d.KeepRequest(d.Chosen, "")
+	req := d.KeepRequest(d.Chosen, "", rulesview.FormAnswer{})
 	assert.Equal(t, d.Options[d.Chosen].ID, req.Choose)
 	assert.Empty(t, req.Keep)
 }

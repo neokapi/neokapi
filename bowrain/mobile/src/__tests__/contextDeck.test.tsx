@@ -147,6 +147,13 @@ describe("a context decision", () => {
     expect(contextDecision(concept, "keep").approval).toBeUndefined();
   });
 
+  it("sends the forms the card showed with a keep alone", () => {
+    const forms = { word_forms: [{ word: "client", form: "clients" }], exact: true };
+    expect(contextDecision(rule, "keep", undefined, forms)).toMatchObject(forms);
+    expect(contextDecision(rule, "keep")).not.toHaveProperty("word_forms");
+    expect(contextDecision(rule, "reject", undefined, forms)).not.toHaveProperty("word_forms");
+  });
+
   it("sends the reviewer's wording only when it differs from the proposal", () => {
     const tr: Card = {
       ...concept,

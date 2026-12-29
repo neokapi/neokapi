@@ -5,10 +5,11 @@ import (
 	"unicode/utf8"
 )
 
-// An English source term is found with its regular inflections unless it
-// declares forms of its own. A rule about "alert" is a rule about "Two alerts",
-// and a check that read only the bare spelling would never ask for the rule's
-// rendering there.
+// An English source term is found with its regular inflections, beside the forms
+// it lists. A rule about "alert" is a rule about "Two alerts", and a check that
+// read only the bare spelling would never ask for the rule's rendering there. A
+// term whose list is marked complete (termtypes.Term.Exact) is found by its list
+// alone.
 //
 // The default stops at inflection. It accepts the endings -s, -es, -ed and -ing
 // appended to the term, and -d after a final e. A stemmer or a substring match
@@ -46,10 +47,17 @@ func EnglishInflections(term string) []string {
 // regular English inflections occurs in p as a word of its own, outside any
 // hyphenated compound. cased matches in the term's own casing.
 func FindEnglishInflectionsIn(p *PreparedText, term string, cased bool) [][2]int {
+	return FindEnglishFormsIn(p, EnglishInflections(term), cased)
+}
+
+// FindEnglishFormsIn returns the byte ranges where one of the forms of an English
+// term occurs in p as a word of its own, outside any hyphenated compound. cased
+// matches in the forms' own casing.
+func FindEnglishFormsIn(p *PreparedText, forms []string, cased bool) [][2]int {
 	if p == nil {
 		return nil
 	}
-	hits := FindTermFormsIn(p, EnglishInflections(term), cased)
+	hits := FindTermFormsIn(p, forms, cased)
 	kept := hits[:0]
 	for _, h := range hits {
 		if !inHyphenCompound(p.text, h[0], h[1]) {

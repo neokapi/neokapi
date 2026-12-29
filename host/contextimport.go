@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host/output"
 )
 
 // Reading a `.kapi/` layout into a project's store.
@@ -61,6 +62,9 @@ type ContextImport struct {
 	// DecisionsLeftOut counts the rows of that record the import left out: the
 	// project decided on those texts again, or withdrew the decision.
 	DecisionsLeftOut int `json:"decisions_left_out,omitempty"`
+	// UnlistedForms counts the English terms of the project with regular forms
+	// that they do not list, after an import that read terms.
+	UnlistedForms int `json:"unlisted_forms,omitempty"`
 	// Unchanged counts the sources already in the store at their current
 	// bytes, which is what a second run of the same import reports.
 	Unchanged int `json:"unchanged,omitempty"`
@@ -191,7 +195,15 @@ func (r ContextImport) FormatText(w io.Writer) error {
 	if err := r.Voice.formatText(w); err != nil {
 		return err
 	}
-	return r.formatProfileVoices(w)
+	if err := r.formatProfileVoices(w); err != nil {
+		return err
+	}
+	if line := output.UnlistedFormsLine(r.UnlistedForms); line != "" {
+		if _, err := fmt.Fprintln(w, line); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // formatCorrectedNames renders the names the import corrected.
@@ -400,6 +412,14 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 	if res.Entries > 0 {
 		if tm := writer.Memory(); tm != nil {
 			a.RebuildMemorySearchIndexes(ctx, tm)
+		}
+	}
+
+	if res.Concepts+res.VoiceTerms > 0 {
+		if store := writer.Terms(); store != nil {
+			if res.UnlistedForms, err = CountUnlistedForms(ctx, store); err != nil {
+				return res, err
+			}
 		}
 	}
 

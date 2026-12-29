@@ -32,13 +32,20 @@ keeping it does: how many blocks a check then reports, and where the rule
 applies.
 
   k  keep             n  not a rule         l  later
+  o  keep only this word
   a number picks another form, or types one of your own (Other…)
+
+A check finds only the forms of a word that a rule lists: a rule on "client"
+does not find "clients". For an English word, the line "Also:" shows the regular
+forms that the rule does not list, each with the form to write. When you keep
+the rule, they are added to it. o keeps the rule without them.
 
 A kept name or word fails a check from then on. A kept note is stated to
 writers and assistants, and no check reads it. Outside a terminal, kapi rules
 lists the questions with the id each decision takes:
 
-  --keep <id>        keep a suggestion (repeatable); --use picks the form
+  --keep <id>        keep a suggestion (repeatable) with the forms after "Also:";
+                     --use picks the form, --only-word leaves the others out
   --drop <id>        not a rule: set a suggestion or a kept rule aside
   --later <id>       leave it waiting; checks keep reporting it
   --choose <id>      keep one side where two suggestions disagree
@@ -63,20 +70,23 @@ kapi context review records the same decisions for an assistant.`,
 			choose, _ := cmd.Flags().GetString("choose")
 			use, _ := cmd.Flags().GetString("use")
 			note, _ := cmd.Flags().GetString("note")
+			onlyWord, _ := cmd.Flags().GetBool("only-word")
 			decide := host.ContextReviewRequest{
 				Project:     projectPath,
 				Keep:        keep,
 				Drop:        drop,
 				Choose:      choose,
 				Replacement: use,
+				WithForms:   !onlyWord,
+				OnlyWord:    onlyWord,
 				Advisory:    confirmAdvisory(cmd),
 				Note:        note,
 			}
 			if !decide.Empty() || len(later) > 0 {
 				return decideRulesByFlag(cmd, a, decide, later)
 			}
-			if use != "" || cmd.Flags().Changed("advisory") {
-				return errors.New("--use and --advisory change a kept rule: give it with --keep or --choose")
+			if use != "" || onlyWord || cmd.Flags().Changed("advisory") {
+				return errors.New("--use, --only-word and --advisory change a kept rule: give it with --keep or --choose")
 			}
 			view, err := a.DecideRules(cmd.Context(), host.RulesRequest{Project: projectPath})
 			if err != nil {
@@ -107,9 +117,13 @@ kapi context review records the same decisions for an assistant.`,
 	return cmd
 }
 
+// onlyWordUsage is the help of --only-word, wherever a suggestion is kept.
+const onlyWordUsage = "with a keep: keep the rule without the other forms of its words"
+
 // addRulesDecideFlags adds the flags a keep takes.
 func addRulesDecideFlags(cmd *cobra.Command) {
 	cmd.Flags().String("use", "", "with one --keep or --choose: the form writers should use")
+	cmd.Flags().Bool("only-word", false, onlyWordUsage)
 	cmd.Flags().Bool("advisory", false, "with a keep: the rule reports without failing a check (--advisory=false makes it fail)")
 	cmd.Flags().String("note", "", "why")
 }
@@ -186,7 +200,9 @@ func newRulesKeepCmd(a *App) *cobra.Command {
 		Use:   "keep <id>",
 		Short: "Keep a suggestion as a rule",
 		Long: `Keep the suggestion with this id as a rule, the same as pressing k in
-kapi rules. --use picks the form a name is kept as.`,
+kapi rules. --use picks the form a name is kept as. The other forms that
+kapi rules shows after "Also:" are added to the rule, and printed.
+--only-word leaves them out.`,
 		Example: "  kapi rules keep 0n794e2gk7\n  kapi rules keep 0n794e2gk7 --use \"Sign in\"",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -196,8 +212,10 @@ kapi rules. --use picks the form a name is kept as.`,
 			}
 			use, _ := cmd.Flags().GetString("use")
 			note, _ := cmd.Flags().GetString("note")
+			onlyWord, _ := cmd.Flags().GetBool("only-word")
 			return decideRulesByFlag(cmd, a, host.ContextReviewRequest{
-				Project: projectPath, Keep: args, Replacement: use, Advisory: confirmAdvisory(cmd), Note: note,
+				Project: projectPath, Keep: args, Replacement: use, WithForms: !onlyWord, OnlyWord: onlyWord,
+				Advisory: confirmAdvisory(cmd), Note: note,
 			}, nil)
 		},
 	}

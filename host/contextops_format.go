@@ -9,6 +9,8 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -17,12 +19,34 @@ func (o ContextOperation) FormatText(w io.Writer) error {
 	if _, err := fmt.Fprintln(w, o.line()); err != nil {
 		return err
 	}
+	if rule, ok := o.Subject.Rule(); ok && len(rule.WordForms) > 0 {
+		if _, err := fmt.Fprintf(w, "  Also: %s\n", termtext.Shown(rulesview.FormList(rule.WordForms))); err != nil {
+			return err
+		}
+	}
+	if line := o.askedLine(); line != "" {
+		if _, err := fmt.Fprintf(w, "  %s\n", line); err != nil {
+			return err
+		}
+	}
 	if o.Landed != "" {
 		if _, err := fmt.Fprintf(w, "  written to %s\n", o.Landed); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// askedLine states the other forms that the person who decides is asked about.
+func (o ContextOperation) askedLine() string {
+	if len(o.AlsoAsked) == 0 {
+		return ""
+	}
+	who := "The person is"
+	if o.Actor.Kind == optypes.ActorPerson {
+		who = "You are"
+	}
+	return who + " also asked about: " + termtext.Shown(rulesview.FormList(o.AlsoAsked)) + "."
 }
 
 // line is one operation on one line: its id, when it happened, who did it, what

@@ -278,5 +278,6 @@ func joinTerm(was, t termtypes.Term, assumed bool) termtypes.Term {
 	if len(t.Forms) > 0 {
 		now.Forms = NormalizeForms(now.Text, slices.Concat(was.Forms, t.Forms))
 	}
+	now.Exact = was.Exact || t.Exact
 	return now
 }

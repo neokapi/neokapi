@@ -21,6 +21,7 @@ func TestFrozenMigrationsMatchTheDescriptors(t *testing.T) {
 		"v7":       {termsPostgresV7, termsschema.RenderTermsPostgresV7()},
 		"v8":       {termsPostgresV8, termsschema.RenderTermsPostgresV8()},
 		"v10":      {termsPostgresV10, termsschema.RenderTermsPostgresV10()},
+		"v19":      {termsPostgresV19, termsschema.RenderTermsPostgresV19()},
 	} {
 		assert.Equal(t, tc[1], tc[0], name)
 	}

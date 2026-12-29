@@ -910,11 +910,17 @@ type TermsImportOutput struct {
 	TermsAdded   int `json:"terms_added"`
 	TermsChanged int `json:"terms_changed"`
 	TermsLeft    int `json:"terms_left"`
+	// UnlistedForms counts the English terms of the store with regular forms that
+	// they do not list, after an import that changed it.
+	UnlistedForms int `json:"unlisted_forms,omitempty"`
 }
 
 func (o TermsImportOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "Imported %d concepts into %s (total: %d)\n", o.Imported, o.DBPath, o.Total)
 	fmt.Fprintf(w, "Terms: %d added, %d changed, %d already there\n", o.TermsAdded, o.TermsChanged, o.TermsLeft)
+	if line := UnlistedFormsLine(o.UnlistedForms); line != "" {
+		fmt.Fprintln(w, line)
+	}
 	return nil
 }
 

@@ -169,7 +169,7 @@ func (tb *PostgresStore) putConceptRows(ctx context.Context, tx storage.Runner, 
 		return fmt.Errorf("delete old terms: %w", err)
 	}
 	if err := insertRows(ctx, tx, `
-		INSERT INTO tb_terms (workspace_id, concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms)`,
+		INSERT INTO tb_terms (workspace_id, concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms, exact)`,
 		terms, ""); err != nil {
 		return fmt.Errorf("insert terms: %w", err)
 	}
@@ -185,7 +185,7 @@ func (tb *PostgresStore) termRows(concept termtypes.Concept) [][]any {
 		rows = append(rows, []any{tb.workspaceID, concept.ID, term.Text, strings.ToLower(term.Text), fw.NormalizeTerm(term.Text),
 			string(term.Locale), string(term.Status),
 			term.PartOfSpeech, term.Gender, term.Note, term.CompetitorTerm,
-			validFrom, validTo, tags, fw.FormsColumn(term.Forms)})
+			validFrom, validTo, tags, fw.FormsColumn(term.Forms), term.Exact})
 	}
 	return rows
 }

@@ -373,3 +373,17 @@ func TestTermTools_Regions(t *testing.T) {
 	require.NotNil(t, overlay)
 	assert.Equal(t, "panier", overlay.Spans[0].Props["target"])
 }
+
+// A region that takes the source term of its language takes the term's forms and
+// its exact marking with it.
+func TestRuleForConcept_RegionKeepsTheExactMarking(t *testing.T) {
+	word := preferred("en", "flow")
+	word.Forms, word.Exact = []string{"flows"}, true
+	concept := termtypes.Concept{ID: "flow", Terms: []termtypes.Term{word, preferred("fr", "flux")}}
+	for _, source := range []model.LocaleID{"en", "en-US"} {
+		rule, ok := terms.RuleForConcept(concept, source, "fr-CA")
+		require.True(t, ok, source)
+		assert.Equal(t, []string{"flows"}, rule.Forms, source)
+		assert.True(t, rule.Exact, source)
+	}
+}

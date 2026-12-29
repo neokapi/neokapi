@@ -12,6 +12,7 @@ export const DECIDE_IDS = {
   store: "0njy7pfhjp00000000000003",
   tone: "0njy7pfhjp00000000000004",
   voice: "0njy7pfhjp00000000000005",
+  plan: "0njy7pfhjp00000000000006",
 } as const;
 
 const claude = { kind: "agent", name: "claude-code", session: "sess-1" };
@@ -75,6 +76,39 @@ export const WORD_DECISION: RuleDecision = {
   reported: reportedIn("business"),
   seen: { path: "site/about.html", quote: "Our business plan." },
   seen_at: { doc: "site/about.html", block: "p2", words: "business" },
+  applies: "the whole project",
+  recorded_by: claude,
+};
+
+const WITH_PLANS = reportedIn("plans", "plan");
+const PLAN_ALONE = WITH_PLANS.places.filter((p) => p.words === "plan");
+
+/** A word whose other forms the rule leaves out: a keep adds the ones that are shown. */
+export const FORMS_DECISION: RuleDecision = {
+  id: DECIDE_IDS.plan,
+  short: "0njy7pfhjv",
+  kind: "word",
+  question: "Keep this as a rule?",
+  sentence: 'Write "package", not "plan" or "tier"',
+  label: "plan",
+  avoided: 2,
+  options: [],
+  chosen: 0,
+  other: false,
+  consequence:
+    'If you keep it: "plan" or "tier" becomes a finding in 4 blocks. Applies to the whole project.',
+  reported: { blocks: PLAN_ALONE.length, places: PLAN_ALONE },
+  also: {
+    forms: [
+      { word: "plan", form: "plans", replacement: "packages" },
+      { word: "tier", form: "tiers", replacement: "packages" },
+    ],
+    consequence:
+      'If you keep it: "plan", "tier", "plans" or "tiers" becomes a finding in 5 blocks. Applies to the whole project.',
+    reported: WITH_PLANS,
+  },
+  seen: { path: "site/products/plans.html", quote: "Choose a plan" },
+  seen_at: { doc: "site/products/plans.html", block: "p1", words: "plan" },
   applies: "the whole project",
   recorded_by: claude,
 };
@@ -222,6 +256,13 @@ export const WORD_VIEW: RulesDecideView = {
   suggested: 1,
 };
 
+/** One question: a word with other forms. */
+export const FORMS_VIEW: RulesDecideView = {
+  ...DECIDE_VIEW,
+  decisions: [FORMS_DECISION],
+  suggested: 1,
+};
+
 /** A suggestion whose sentence its document says more than once. */
 export const SEVERAL_VIEW: RulesDecideView = {
   ...DECIDE_VIEW,
@@ -263,7 +304,15 @@ export function uncounted(d: RuleDecision): RuleDecision {
     chosen: d.kind === "disagreement" ? 0 : d.chosen,
     ...(d.consequence ? { consequence: "" } : {}),
     ...(d.reported ? { reported: none } : {}),
-    options: d.options.map((o) => ({ ...o, blocks: 0, files: 0, consequence: "", reported: none })),
+    also: undefined,
+    options: d.options.map((o) => ({
+      ...o,
+      blocks: 0,
+      files: 0,
+      consequence: "",
+      reported: none,
+      also: undefined,
+    })),
   };
 }
 

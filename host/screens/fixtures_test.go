@@ -242,7 +242,7 @@ func rulesDecideView() screentypes.RulesDecideViewDTO {
 				Label:    "Quickcast",
 				Options: []screentypes.RuleOptionDTO{
 					{ID: "01JBQ8X4K2M7Z9", Short: "q7z9", Sentence: "Write Quickcast, not Quick cast or QuickCast.", Blocks: 14, Files: 5,
-						Consequence: `If you keep it: "Quick cast" or "QuickCast" become findings in 3 blocks. Applies to the whole project.`, RecordedBy: &agentDTO,
+						Consequence: `If you keep it: "Quick cast" or "QuickCast" becomes a finding in 3 blocks. Applies to the whole project.`, RecordedBy: &agentDTO,
 						Reported: screentypes.ReportedDTO{Blocks: 3, Places: []screentypes.PlaceDTO{
 							{Doc: "docs/billing.md", Block: "b1", Words: "Quick cast"},
 							{Doc: "docs/start.md", Block: "s2", Words: "Quick cast"},
@@ -261,6 +261,29 @@ func rulesDecideView() screentypes.RulesDecideViewDTO {
 				Reported: screentypes.ReportedDTO{Places: []screentypes.PlaceDTO{}},
 			},
 			{
+				ID: "01JBQC9T5V7W1X", Short: "w1x8", Kind: "word",
+				Question:    "Keep this as a rule?",
+				Sentence:    "Write guest, not client.",
+				Label:       "client",
+				Avoided:     1,
+				Options:     []screentypes.RuleOptionDTO{},
+				Consequence: `If you keep it: "client" becomes a finding in 1 block. Applies to the whole project.`,
+				Reported: screentypes.ReportedDTO{Blocks: 1, Places: []screentypes.PlaceDTO{
+					{Doc: "docs/start.md", Block: "s5", Words: "client"},
+				}},
+				Also: &screentypes.OfferDTO{
+					Forms:       []screentypes.FormOfferDTO{{Word: "client", Form: "clients", Replacement: "guests"}},
+					Consequence: `If you keep it: "client" or "clients" becomes a finding in 2 blocks. Applies to the whole project.`,
+					Reported: screentypes.ReportedDTO{Blocks: 2, Places: []screentypes.PlaceDTO{
+						{Doc: "docs/start.md", Block: "s5", Words: "client"},
+						{Doc: "docs/start.md", Block: "s6", Words: "clients"},
+					}},
+				},
+				Seen:    &screentypes.ContextEvidenceDTO{Path: "docs/start.md", Unit: "s5", Quote: "Ask the client."},
+				SeenAt:  &screentypes.PlaceDTO{Doc: "docs/start.md", Block: "s5", Words: "client"},
+				Applies: "the whole project", RecordedBy: agentDTO,
+			},
+			{
 				ID: "01JBQB7F2G4H6J", Short: "h6j1", Kind: "note",
 				Question:    "Keep this as a rule?",
 				Sentence:    "Keep sentences in release notes under 25 words.",
@@ -275,7 +298,7 @@ func rulesDecideView() screentypes.RulesDecideViewDTO {
 			},
 		},
 		Rules:     7,
-		Suggested: 3,
+		Suggested: 4,
 		Narrowed:  1,
 	}
 }

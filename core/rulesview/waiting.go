@@ -191,12 +191,14 @@ func foundKey(edit *contextop.VoiceEdit) string {
 
 // subjectKey is equal for subjects that state the same thing. What the
 // observer said beside a term rule is not part of the rule, and the wordings
-// it avoids have no order.
+// it avoids have no order. The forms a person accepted with a rule are left
+// out: a suggestion of the rule without them says nothing new.
 func subjectKey(s optypes.Subject) string {
 	if rule, ok := s.Rule(); ok {
 		avoided := append([]string{rule.Term}, rule.Forms...)
 		slices.Sort(avoided)
 		rule.Term, rule.Note, rule.Forms = "", "", slices.Compact(avoided)
+		rule.WordForms, rule.Exact = nil, false
 		s.Term, s.Text = &rule, ""
 	}
 	s.Text = strings.TrimSpace(s.Text)

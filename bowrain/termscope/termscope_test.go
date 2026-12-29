@@ -107,6 +107,16 @@ func TestStoreView(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, 3, n)
 
+			// A store that looks words up gives the concepts with one of them, and
+			// one that has no such read gives all of the project's.
+			spelled, err := termscope.ConceptsSpelled(ctx, v, []string{"flowgraph", "workbench"})
+			require.NoError(t, err)
+			assert.Contains(t, ids(spelled), "c-a")
+			assert.NotContains(t, ids(spelled), "c-b", "another project's concept is not found by its words")
+			if backend.name == "postgres" {
+				assert.Equal(t, []string{"c-a"}, ids(spelled))
+			}
+
 			_, ok, err = v.GetConcept(ctx, "c-b")
 			require.NoError(t, err)
 			assert.False(t, ok, "another project's concept is not found")

@@ -49,6 +49,9 @@ type RuleDecisionDTO struct {
 	// and Reported where a check then reports it.
 	Consequence string      `json:"consequence,omitempty"`
 	Reported    ReportedDTO `json:"reported"`
+	// Also is the other forms of the words the rule avoids, for a person to
+	// accept with it.
+	Also *OfferDTO `json:"also,omitempty"`
 	// Seen is the sentence the suggestion was seen in, and its file. SeenAt
 	// is its place in the project's source as it is now, and SeenLost why
 	// there is none: "document" for a file the project does not hold, "text"
@@ -93,6 +96,8 @@ type RuleOptionDTO struct {
 	// check then reports it.
 	Consequence string      `json:"consequence"`
 	Reported    ReportedDTO `json:"reported"`
+	// Also is the other forms of the words this option avoids.
+	Also *OfferDTO `json:"also,omitempty"`
 	// RecordedBy is who suggested the side, for a disagreement.
 	RecordedBy *ContextActorDTO `json:"recorded_by,omitempty"`
 	// ProposedBy are the members whose keep of the side waits for approval.
@@ -116,10 +121,32 @@ type PlaceDTO struct {
 	Occurrence int    `json:"occurrence,omitempty"`
 }
 
-// RuleConsequenceDTO is what keeping a name with a form the person typed does.
+// RuleConsequenceDTO is what a keep does that its question does not state: one
+// with a form the person typed, or with some of the forms that were offered.
 type RuleConsequenceDTO struct {
 	Consequence string      `json:"consequence"`
 	Reported    ReportedDTO `json:"reported"`
+	// Also is the forms offered with the typed form.
+	Also *OfferDTO `json:"also,omitempty"`
+}
+
+// OfferDTO is the regular forms of a rule's words that the rule leaves out.
+// The question's own consequence is for the words alone, and this one is for
+// the words with all the forms. An answer sends back the forms the person
+// accepted: a rule gets no form that nobody was shown.
+type OfferDTO struct {
+	Forms       []FormOfferDTO `json:"forms"`
+	Consequence string         `json:"consequence"`
+	Reported    ReportedDTO    `json:"reported"`
+}
+
+// FormOfferDTO is one form: "clients" of the word "client", with "guests" to
+// write in its place. Replacement is empty when the rule has no word to write,
+// or when the spelling does not give the form of that word.
+type FormOfferDTO struct {
+	Word        string `json:"word"`
+	Form        string `json:"form"`
+	Replacement string `json:"replacement,omitempty"`
 }
 
 // RuleDecideResultDTO is what one answer recorded.

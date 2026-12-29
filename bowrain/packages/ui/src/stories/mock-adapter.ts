@@ -2041,7 +2041,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     // stories draw. A fix files a proposal and leaves the item as it is.
     getReaderFile: async () => READER_WITH_FIXES,
     getDecideView: async () => DECIDE_VIEW,
-    getDecideConsequence: async (_ws, _projectId, _id, form) => ({
+    getDecideConsequence: async (_ws, _projectId, { form }) => ({
       consequence: `${form} becomes the name in 3 blocks.`,
     }),
     readPassage: async (_ws, _projectId, request) => readKapiMart(request),

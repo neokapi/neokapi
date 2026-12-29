@@ -46,11 +46,13 @@ A `profile.TermRule` has these fields:
 - `scope`, the values that a pattern takes;
 - `do_not_translate`, which makes a bare term with no replacement a name to
   keep (`TermRule.KeepsName`);
+- `exact`, for a list of `forms` that is complete;
 - `concept_id`.
 
 A rule with a `replacement` and no `term` sets a preferred form and rejects
 nothing. The rule stores its `forms` explicitly. `kapi terms expand` fills
-them in with one model request in the term's own language.
+them in: from the spelling for an English term, and with one model request in the
+term's own language for any other.
 
 **A name to keep.** The matcher (`matchTermRules`) skips a rule that
 `TermRule.KeepsName` accepts, and `ProtectedTerms` lists it for the checks of a

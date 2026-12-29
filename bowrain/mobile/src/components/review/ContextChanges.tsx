@@ -48,6 +48,7 @@ import { useReadState } from "../../lib/readState";
 import { ownErrorText } from "../../lib/serverError";
 import { useSuggestionChoice } from "../../lib/suggestionChoice";
 import { useLargeText } from "../../lib/textScale";
+import type { FormAnswer } from "../../lib/wordForms";
 import { QueryState } from "../List";
 import { useColumnWidth } from "../Pane";
 
@@ -117,7 +118,12 @@ export const ProjectChanges = memo(function ProjectChanges({
   }, [marked, choose, read, scope, onView]);
 
   const decide = useCallback(
-    async (card: ContextCard, action: "keep" | "reject", edit?: WordingEdit) => {
+    async (
+      card: ContextCard,
+      action: "keep" | "reject",
+      edit?: WordingEdit,
+      forms?: FormAnswer,
+    ) => {
       const id = contextCardId(card);
       setBusy(id);
       setNotice(null);
@@ -127,7 +133,7 @@ export const ProjectChanges = memo(function ProjectChanges({
           client,
           entry.workspace,
           entry.project,
-          contextDecision(card, action, edit),
+          contextDecision(card, action, edit, forms),
         );
         setDecided((s) => new Set([...s, id]));
         if (result.outcome === "proposed") setNotice(t("Sent for review as a change set."));
@@ -264,7 +270,7 @@ export const ProjectChanges = memo(function ProjectChanges({
                   : { marked: marked && item === onView, onMark: touch }
               }
               onOpen={() => openContext(entry, item.item)}
-              onKeep={(edit) => void decide(item, "keep", edit)}
+              onKeep={(edit, forms) => void decide(item, "keep", edit, forms)}
               onDrop={() => {
                 const copy = contextCopy(contextCopyKind(item));
                 Alert.alert(copy.retireTitle, copy.retireText, [

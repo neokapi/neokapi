@@ -423,6 +423,13 @@
       "names": [
         "normalized text for terms written before the column"
       ]
+    },
+    "9": {
+      "description": "exact flag on terms",
+      "identity": "13d28d5f0b8367f4652d9538893d2b0f",
+      "names": [
+        "exact flag on terms"
+      ]
     }
   },
   "workhome": {

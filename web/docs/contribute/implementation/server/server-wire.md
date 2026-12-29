@@ -784,7 +784,14 @@ passage:
 
 The web application also counts what a form a person types would turn into a
 finding: `POST <P>/rules/<ref>/decide/consequence` with `{"id", "form"}` in the
-body.
+body. With `{"id"}` alone it returns the count for a keep of that suggestion, and
+in `also` the [other forms of its words](../context/context-operations.md#forms-of-a-word)
+with the count when they are kept too. The phone app reads its offer there.
+
+A decision about a word rule (`<P>/rules/<ref>/decide`, `/context/deck/decide`)
+takes `word_forms`, the forms that the client showed and the person left in, and
+`exact`, `true` when the person left one out. Without `word_forms` the rule is kept
+without forms.
 
 #### Count over a stream {#decide-counts}
 

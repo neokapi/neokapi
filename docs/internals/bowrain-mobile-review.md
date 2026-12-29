@@ -244,6 +244,9 @@ title). It has, from top to bottom:
 - **The rule, the term or the note itself**: a rule or a note in at most four
   lines, a term in two. With a notice above the buttons, every card has two.
 - **Its words**, on one line: the forms, or the words of a voice rule.
+- **Also:**, the other forms that a keep adds to an English word ("clients →
+  guests"). This line is never cut, because the person accepts what it shows. The
+  whole card has the same line with × beside each form, to leave it out.
 - **Where it applies and what a keep changes**, on one line: the level (this
   project or every project), the coordinates and any validity window, then the
   approvals that a suggested term rule sends back for review, which the server

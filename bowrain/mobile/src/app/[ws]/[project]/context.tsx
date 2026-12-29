@@ -75,8 +75,9 @@ import { inboxKey } from "../../../lib/home";
 import { useOnline } from "../../../lib/online";
 import { useReadOnly, type ReadOnly } from "../../../lib/readOnly";
 import { ownErrorText, readOnlyOf } from "../../../lib/serverError";
-import { useUses, wordsOf } from "../../../lib/uses";
+import { useUses } from "../../../lib/uses";
 import { deckColumn, isWide, READABLE } from "../../../lib/wide";
+import { useWordForms, type FormAnswer } from "../../../lib/wordForms";
 
 const STACK = 2;
 
@@ -364,10 +365,10 @@ export default function ContextSessionScreen() {
   );
 
   const record = useCallback(
-    (card: Card, action: "keep" | "reject", edit?: WordingEdit) => {
+    (card: Card, action: "keep" | "reject", edit?: WordingEdit, forms?: FormAnswer) => {
       if (isAsked(card)) asked.current = undefined;
       setDecided((ids) => [...ids, contextCardId(card)]);
-      send(contextDecision(card, action, edit));
+      send(contextDecision(card, action, edit, forms));
       if (action === "keep")
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -406,10 +407,13 @@ export default function ContextSessionScreen() {
     [topId],
   );
 
+  const wordForms = useWordForms(top, ws, project);
+  const formsLeft = wordForms?.answer;
+
   const onAction = useCallback(
     (action: SwipeAction) => {
       if (!top) return;
-      if (action === "approve") record(top, "keep");
+      if (action === "approve") record(top, "keep", undefined, formsLeft);
       else if (action === "later") {
         const id = contextCardId(top);
         if (isAsked(top)) asked.current = undefined;
@@ -427,7 +431,7 @@ export default function ContextSessionScreen() {
         ]);
       }
     },
-    [top, record, copy, isAsked, onlyCard],
+    [top, record, copy, isAsked, formsLeft, onlyCard],
   );
 
   const canKeep = top?.actions.includes("keep") ?? false;
@@ -450,7 +454,7 @@ export default function ContextSessionScreen() {
   const split = isWide(width) && (starting || (top !== undefined && !sinceCard));
   const scope = useMemo(() => ({ workspace: ws, project }), [ws, project]);
   // The texts of the next card are looked up ahead.
-  useUses(scope, behind[0] ? wordsOf(behind[0]) : [], split);
+  useUses(scope, behind[0], { on: split });
   const sessionCard = (c: (typeof cards)[number]) => ({
     widest,
     channels: c.channels,
@@ -474,7 +478,12 @@ export default function ContextSessionScreen() {
           <View key="texts" testID="context-texts" className="border-border flex-1 border-r">
             <Pane width={width - column}>
               {top ? (
-                <CardTexts key={contextCardId(top)} scope={scope} card={top} />
+                <CardTexts
+                  key={contextCardId(top)}
+                  scope={scope}
+                  card={top}
+                  left={wordForms?.left}
+                />
               ) : (
                 <ReadNotice state="loading" shape="document" size="screen" />
               )}
@@ -593,6 +602,7 @@ export default function ContextSessionScreen() {
                       card={top}
                       scope={{ ws, project }}
                       textsBeside={split}
+                      wordForms={wordForms && { ...wordForms, fixed: readOnly !== undefined }}
                       session={sessionCard(top)}
                       onOpenOrigin={() => {
                         void Haptics.selectionAsync();

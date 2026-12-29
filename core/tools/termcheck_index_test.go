@@ -61,6 +61,8 @@ func TestTermCheckIndex_FindsWhatTheCheckFindsWithoutIt(t *testing.T) {
 			text("Two vessels wait"), text("To båter venter"), []int{0}, []int{0}},
 		{"a declared form", "nb", "en", []profile.TermRule{rule("varsel", "alert", "varsler")},
 			text("Lese varsler"), text("Read notices"), []int{0}, []int{0}},
+		{"an English inflection beside the declared forms", "en", "nb", []profile.TermRule{rule("berth", "kai", "berthes"), {Term: "vessel", Replacement: "fartøy", Forms: []string{"vesseles"}, Exact: true}},
+			text("Two vessels in two berths"), text("To båter"), []int{0}, []int{0}},
 		{"a form the rule does not declare", "nb", "en", []profile.TermRule{rule("varsel", "alert")},
 			text("Lese varsler"), text("Read notices"), nil, nil},
 		{"another letter case", "en", "nb", []profile.TermRule{rule("Content Memory", "innholdsminne"), {Term: "Go", Replacement: "Go-språket", CaseSensitive: &yes}},

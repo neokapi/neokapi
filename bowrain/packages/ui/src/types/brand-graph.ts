@@ -77,6 +77,8 @@ export interface Term {
   status: TermStatus;
   /** The other shapes the term takes in its language, such as its plural. */
   forms?: string[];
+  /** The list of forms is complete: no further form is offered. */
+  exact?: boolean;
   part_of_speech?: string;
   gender?: string;
   note?: string;

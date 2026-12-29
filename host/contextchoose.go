@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/rulesview"
 )
 
 // ContextChooseRequest settles a conflict by choosing one side of it.
@@ -21,7 +22,11 @@ type ContextChooseRequest struct {
 	ID string
 	// Replacement changes the chosen rule as it is kept, as a keep's does.
 	Replacement string
-	Note        string
+	// Forms and OnlyWord are the answer about the other forms of the rule's
+	// words, as a keep takes them.
+	Forms    map[string]rulesview.FormAnswer
+	OnlyWord bool
+	Note     string
 }
 
 // ContextChooseResult is what choosing did: the rules set aside, then the keep.
@@ -70,7 +75,8 @@ func (a *App) ChooseContextSide(ctx context.Context, req ContextChooseRequest) (
 		out.SetAside = append(out.SetAside, op)
 	}
 	kept, err := a.KeepContextOperation(ctx, ContextKeepRequest{
-		Actor: req.Actor, Project: req.Project, ID: chosen.ID, Replacement: req.Replacement, Note: req.Note,
+		Actor: req.Actor, Project: req.Project, ID: chosen.ID, Replacement: req.Replacement,
+		Forms: req.Forms, OnlyWord: req.OnlyWord, Note: req.Note,
 	})
 	if err != nil {
 		return out, err

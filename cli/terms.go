@@ -179,13 +179,20 @@ kapi imports that row as a term.`,
 			if err != nil {
 				return fmt.Errorf("count terms: %w", err)
 			}
+			unlisted := 0
+			if result.Added+result.Changed > 0 {
+				if unlisted, err = host.CountUnlistedForms(host.CmdContext(cmd), tb); err != nil {
+					return err
+				}
+			}
 			return output.Print(cmd, output.TermsImportOutput{
-				Imported:     result.Concepts,
-				DBPath:       dbPath,
-				Total:        total,
-				TermsAdded:   result.Added,
-				TermsChanged: result.Changed,
-				TermsLeft:    result.Left,
+				Imported:      result.Concepts,
+				DBPath:        dbPath,
+				Total:         total,
+				TermsAdded:    result.Added,
+				TermsChanged:  result.Changed,
+				TermsLeft:     result.Left,
+				UnlistedForms: unlisted,
 			})
 		},
 	}

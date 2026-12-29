@@ -39,6 +39,8 @@ var reviewTypes = []emitType{
 		"One governance profile's validity window, read against now.\nMirrors core/review.ProfileValidity."},
 	{"Rendering", reflect.TypeFor[profile.Rendering](),
 		"One wording that satisfies a term rule, with the forms it takes. Mirrors\ncore/profile.Rendering."},
+	{"FormOffer", reflect.TypeFor[profile.FormOffer](),
+		"A form of a word to avoid that a person accepted for its rule, with the\nmatching form of the word to use. Mirrors core/profile.FormOffer."},
 	{"TermRule", reflect.TypeFor[profile.TermRule](),
 		"One constraint on wording: a term, what to say instead, and how hard it\nbites. Mirrors core/profile.TermRule."},
 	{"ReviewNeighbourhood", reflect.TypeFor[review.Neighbourhood](),

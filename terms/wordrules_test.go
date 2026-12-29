@@ -32,6 +32,14 @@ func TestRuleDecision(t *testing.T) {
 			rule: profile.TermRule{Term: " kapi ", Forms: []string{"kapi's"}, DoNotTranslate: true},
 			want: terms.Decision{Text: "kapi", Forms: []string{"kapi's"}, Status: model.TermPreferred, DoNotTranslate: &keep},
 		},
+		"a word to avoid without its other forms": {
+			rule: profile.TermRule{Term: "client", Replacement: "guest", Exact: true},
+			want: terms.Decision{Text: "client", Status: model.TermForbidden, Replacement: "guest", Exact: true},
+		},
+		"a name to keep without its other forms": {
+			rule: profile.TermRule{Term: "kapi", DoNotTranslate: true, Exact: true},
+			want: terms.Decision{Text: "kapi", Status: model.TermPreferred, DoNotTranslate: &keep, Exact: true},
+		},
 		"do-not-translate with another word to write": {
 			rule: profile.TermRule{Term: "Acmecloud", Replacement: "Acme Cloud", DoNotTranslate: true},
 			want: terms.Decision{Text: "Acmecloud", Status: model.TermForbidden, Replacement: "Acme Cloud"},

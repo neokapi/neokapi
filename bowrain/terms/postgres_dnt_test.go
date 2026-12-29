@@ -183,3 +183,36 @@ func TestPostgresTerms_ConceptsWith(t *testing.T) {
 	assert.Equal(t, []string{"proposed", "translated"}, found("translated", "gone"))
 	assert.Equal(t, []string{"proposed"}, found())
 }
+
+// ConceptsSpelled finds the concepts with a word as a term or a listed form, in any
+// case, and returns each of them whole.
+func TestPostgresTerms_ConceptsSpelled(t *testing.T) {
+	tb := openTestPostgresTerms(t)
+	ctx := context.Background()
+	for id, terms := range map[string][]termtypes.Term{
+		"c-term":   {{Text: "Clients", Locale: "en"}, {Text: "gjester", Locale: "nb"}},
+		"c-form":   {{Text: "guest", Locale: "en", Forms: []string{"Guests", "guest's"}}},
+		"c-other":  {{Text: "clients portal", Locale: "en", Forms: []string{"clients portals"}}},
+		"c-french": {{Text: "clients", Locale: "fr"}},
+		"c-quote":  {{Text: "note", Locale: "en", Forms: []string{`say "notes"`}}},
+	} {
+		require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: id, Terms: terms}))
+	}
+	found := func(words ...string) []string {
+		t.Helper()
+		concepts, err := tb.ConceptsSpelled(ctx, words)
+		require.NoError(t, err)
+		ids := []string{}
+		for _, c := range concepts {
+			ids = append(ids, c.ID)
+			if c.ID == "c-term" {
+				assert.Len(t, c.Terms, 2)
+			}
+		}
+		return ids
+	}
+	assert.Equal(t, []string{"c-form", "c-french", "c-term"}, found("clients", "guests"))
+	assert.Equal(t, []string{"c-quote"}, found(`say "notes"`))
+	assert.Empty(t, found("notes", "client"), "a part of a word or of a form is no match")
+	assert.Empty(t, found())
+}

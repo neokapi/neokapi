@@ -131,7 +131,7 @@ func (s statedTerm) states(after string) bool {
 		return true
 	}
 	rule, _ := s.about.Rule()
-	named := rule.AllForms()
+	named := rule.Wordings()
 	if len(named) == 0 {
 		return false
 	}
@@ -145,6 +145,11 @@ func (s statedTerm) states(after string) bool {
 		}
 		if (t.Status.Discouraged() || t.Competitor) && !slices.ContainsFunc(t.Forms, unnamed) {
 			puts[i].Forms = nil
+		}
+	}
+	for i, t := range says {
+		if t.Status.Discouraged() || t.Competitor {
+			says[i].Forms = nil
 		}
 	}
 	return sameJSON(puts, says)

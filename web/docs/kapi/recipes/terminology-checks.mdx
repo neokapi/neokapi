@@ -86,14 +86,41 @@ FAILS  terms.vocabulary  messages.json:cart  Forbidden term "panier d'achat" fou
 
 If the finding is wrong, look at the meaning first:
 
-- **Another form of the word**, such as the plural *tableaux de bord*: add the
-  form to the term. `kapi terms expand --locale fr` gets the forms from
-  your AI model. Use `--dry-run` to see them first.
+- **Another form of the word**, such as the plural *tableaux de bord*: [add the
+  form to the term](#other-forms).
 - **Another word is fine too**: add it as a term with the status `admitted`.
 - **A region uses another word**: add the word for that region, such as `fr-CA`, to the
   same term. Until then, the word for `fr` [applies there too](/framework/terminology#regions).
 - **The word has another meaning here**: do not forbid it for the whole project. A
   required translation is often enough. *Panneau* can be right in another text.
+
+## Add the other forms of a word {#other-forms}
+
+A check finds a word to avoid as the term lists it. When you import a list of English
+words, the last line shows how many of them have a plural or another form that is
+missing. Look at the forms, then add them:
+
+```bash
+kapi terms expand --locale en --dry-run
+kapi terms expand --locale en
+```
+
+```text
+  en       team space                   + team spaces
+```
+
+The regular English forms come from the spelling, so no AI model runs. For an irregular
+word such as *child*, and for any other language, your model gives the forms:
+
+```bash
+kapi terms expand --locale en --provider anthropic
+kapi terms expand --locale fr
+```
+
+Check the result: a wrong form is a wrong finding. `kapi terms validate --all` lists the
+terms that still have no forms. For a word whose forms you do not want, put
+`"exact": true` on the term in a [terms bundle](/reference/serialization/terms) and
+import it.
 
 ## Before you change a term {#keep-a-project-consistent}
 

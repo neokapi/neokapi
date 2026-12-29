@@ -99,7 +99,7 @@
           "sentence": "Write Quickcast, not Quick cast or QuickCast.",
           "blocks": 14,
           "files": 5,
-          "consequence": "If you keep it: \"Quick cast\" or \"QuickCast\" become findings in 3 blocks. Applies to the whole project.",
+          "consequence": "If you keep it: \"Quick cast\" or \"QuickCast\" becomes a finding in 3 blocks. Applies to the whole project.",
           "reported": {
             "blocks": 3,
             "places": [
@@ -174,6 +174,71 @@
       }
     },
     {
+      "id": "01JBQC9T5V7W1X",
+      "short": "w1x8",
+      "kind": "word",
+      "question": "Keep this as a rule?",
+      "sentence": "Write guest, not client.",
+      "label": "client",
+      "avoided": 1,
+      "options": [],
+      "chosen": 0,
+      "other": false,
+      "consequence": "If you keep it: \"client\" becomes a finding in 1 block. Applies to the whole project.",
+      "reported": {
+        "blocks": 1,
+        "places": [
+          {
+            "doc": "docs/start.md",
+            "block": "s5",
+            "words": "client"
+          }
+        ]
+      },
+      "also": {
+        "forms": [
+          {
+            "word": "client",
+            "form": "clients",
+            "replacement": "guests"
+          }
+        ],
+        "consequence": "If you keep it: \"client\" or \"clients\" becomes a finding in 2 blocks. Applies to the whole project.",
+        "reported": {
+          "blocks": 2,
+          "places": [
+            {
+              "doc": "docs/start.md",
+              "block": "s5",
+              "words": "client"
+            },
+            {
+              "doc": "docs/start.md",
+              "block": "s6",
+              "words": "clients"
+            }
+          ]
+        }
+      },
+      "seen": {
+        "path": "docs/start.md",
+        "unit": "s5",
+        "quote": "Ask the client."
+      },
+      "seen_at": {
+        "doc": "docs/start.md",
+        "block": "s5",
+        "words": "client"
+      },
+      "applies": "the whole project",
+      "recorded_by": {
+        "kind": "agent",
+        "name": "claude-code",
+        "session": "s-7f3a",
+        "host": "build-01"
+      }
+    },
+    {
       "id": "01JBQB7F2G4H6J",
       "short": "h6j1",
       "kind": "note",
@@ -206,6 +271,6 @@
     }
   ],
   "rules": 7,
-  "suggested": 3,
+  "suggested": 4,
   "narrowed": 1
 }

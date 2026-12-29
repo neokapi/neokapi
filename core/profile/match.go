@@ -94,7 +94,8 @@ type TermRuleSet struct {
 	Suggested bool
 	// OtherWords marks a set whose rules list other words to avoid under
 	// Forms, each with the one replacement, rather than the forms of one word.
-	// The rules of the context log are stated so (contextop.ObservedRule).
+	// The rules of the context log are stated so (contextop.ObservedRule), and
+	// list the forms of their words in TermRule.WordForms.
 	OtherWords bool
 }
 
@@ -144,7 +145,8 @@ func matchTermRules(sets []TermRuleSet, text string, applies func(scope string, 
 			if rule.MatchesCase() {
 				find = check.FindTermFormsCased
 			}
-			matches := find(text, rule.AllForms())
+			wordings := rule.Wordings()
+			matches := find(text, wordings)
 			// A rule whose preferred replacement contains the term itself, such as
 			// "cart" with the replacement "shopping cart", must not fire on the term
 			// inside its own replacement phrase. Only such a rule pays for the
@@ -152,7 +154,7 @@ func matchTermRules(sets []TermRuleSet, text string, applies func(scope string, 
 			// replacement, and the scan for replacement occurrences happens only
 			// when it holds.
 			var replacementSpans [][2]int
-			if rule.Replacement != "" && len(find(rule.Replacement, rule.AllForms())) > 0 {
+			if rule.Replacement != "" && len(find(rule.Replacement, wordings)) > 0 {
 				replacementSpans = find(text, []string{rule.Replacement})
 			}
 			for _, h := range matches {
@@ -163,8 +165,10 @@ func matchTermRules(sets []TermRuleSet, text string, applies func(scope string, 
 					continue
 				}
 				write := rule.Replacement
-				if !set.OtherWords {
-					write = rule.ReplacementFor(text[h[0]:h[1]])
+				if matched := text[h[0]:h[1]]; !set.OtherWords {
+					write = rule.ReplacementFor(matched)
+				} else if form, ok := rule.wordForm(matched); ok {
+					write = form.Replacement
 				}
 				words := text[h[0]:h[1]]
 				hits = append(hits, VocabHit{
