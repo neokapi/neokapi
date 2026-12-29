@@ -393,9 +393,12 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 			COALESCE(SUM(CASE WHEN d.basis = '' THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN `+basisStale+`
 				AND NOT `+draftCurrent+`
-				AND EXISTS (SELECT 1 FROM translations t
+				AND (d.review_state = '`+venue.ReviewStateRejected+`' AND EXISTS (SELECT 1 FROM translations t
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
+				OR EXISTS (SELECT 1 FROM translations t
+					WHERE t.project_id = b.project_id AND t.stream = b.stream
+					AND t.block_id = b.id AND t.locale = d.variant AND NOT `+storeutil.SQLiteWrittenByHand+`))
 				THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN `+owesDraft+`
 				AND NOT `+basisStale+`
@@ -428,7 +431,7 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	derived, err := s.db.QueryContext(ctx, `SELECT i.name, t.locale, COUNT(*)
+	derived, err := s.db.QueryContext(ctx, `SELECT i.name, t.locale, COUNT(*), SUM(CASE WHEN `+storeutil.SQLiteWrittenByHand+` THEN 0 ELSE 1 END)
 		 FROM translations t
 		 JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
 		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.id = b.item_id
@@ -444,11 +447,11 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 	defer derived.Close()
 	for derived.Next() {
 		var item, variant string
-		var n int
-		if err := derived.Scan(&item, &variant, &n); err != nil {
+		var stale, owed int
+		if err := derived.Scan(&item, &variant, &stale, &owed); err != nil {
 			return nil, fmt.Errorf("scan derived basis tally: %w", err)
 		}
-		out = platstore.AddDerivedStale(out, item, variant, n)
+		out = platstore.AddDerivedStale(out, item, variant, stale, owed)
 	}
 	if err := derived.Err(); err != nil {
 		return nil, err

@@ -863,9 +863,11 @@ func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 			if key == auth {
 				continue
 			}
-			g.held[targetRef{blockID: row.ID, variant: variantText(key)}] = heldTranslation{
-				status: model.TargetStatus(target.Status), revision: model.RunsRevision(key, target.Runs),
+			held := heldTranslation{status: model.TargetStatus(target.Status), revision: model.RunsRevision(key, target.Runs)}
+			if platstore.WrittenByHand(target) {
+				held.byHand = &writtenRecord{origin: target.Origin, derived: target.Derived}
 			}
+			g.held[targetRef{blockID: row.ID, variant: variantText(key)}] = held
 		}
 	}
 }
@@ -879,6 +881,45 @@ type targetRef struct{ blockID, variant string }
 type heldTranslation struct {
 	status   model.TargetStatus
 	revision string
+	// byHand is set for a translation that a person or an agent wrote.
+	byHand *writtenRecord
+}
+
+// writtenRecord is what a translation written by hand records of how it came to
+// be: its writer, and the source it was made from.
+type writtenRecord struct {
+	origin  model.Origin
+	derived *model.Derivation
+}
+
+// keepWriters keeps the record of each translation that a person or an agent
+// wrote on the stream, where the push brings the same words back without one.
+// A project's files hold the words alone, so a translation that was pulled and
+// is pushed again has no writer and no source of its own.
+func (g *pushGovernor) keepWriters(staged []stagedGroup) {
+	for _, group := range staged {
+		for _, b := range group.Blocks {
+			if b == nil {
+				continue
+			}
+			blockID := g.rowFor(group.ItemName, b)
+			for _, key := range b.EditionKeys() {
+				held := g.held[targetRef{blockID: blockID, variant: variantText(key)}]
+				if held.byHand == nil {
+					continue
+				}
+				e, _ := b.Edition(key)
+				if e.Origin.Kind != "" || model.RunsRevision(key, e.Runs) != held.revision {
+					continue
+				}
+				e.Origin = held.byHand.origin
+				if e.Derived == nil {
+					e.Derived = held.byHand.derived
+				}
+				b.SetEdition(key, e)
+			}
+		}
+	}
 }
 
 // withdrawsEstablished reports whether a pushed target takes back an established unit the
