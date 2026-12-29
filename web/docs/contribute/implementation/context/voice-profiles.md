@@ -78,7 +78,8 @@ The regular English endings compare equal however they are spelled (*-s*, *-es*
 and *-ies*; *-ed*, *-d* and *-ied*; *-ing* after a dropped *e*; a doubled
 consonant), so *commenced* takes *started*. With no such entry, or with two, the
 result is empty. A rule from the context log lists other words to avoid as its
-forms (`TermRuleSet.OtherWords`), and each takes `replacement`.
+forms (`TermRuleSet.OtherWords`), and each takes `replacement`. An accepted form of
+one of these words takes the replacement recorded with it (`WordForms`).
 
 The translation tools skip a rule with an empty replacement, unless the rule
 is marked do-not-translate. A rule of the form "say this instead" needs a

@@ -43,8 +43,8 @@ func (a *App) offeredForms(ctx context.Context, req ContextReviewRequest) (map[s
 
 // WithAskedForms is a new suggestion with the other forms of its words that the
 // question about it asks a person about, so whoever recorded it can say so. It
-// reads no text of the project, and leaves out a form that is offered only where a
-// text writes it. The suggestion is recorded already, so a project that cannot be
+// reads no text of the project, and leaves out a form that the suggestion lists
+// itself, and one that is offered only where a text writes it. The suggestion is recorded already, so a project that cannot be
 // read for the forms gives none.
 func (a *App) WithAskedForms(ctx context.Context, recipe string, op ContextOperation) ContextOperation {
 	if _, reports := op.CheckedRule(); !reports || op.Status != optypes.StatusSuggested || len(rulesview.OfferedForms(op.Subject, model.LocaleEnglish, nil, rulesview.KnownWords{})) == 0 {
@@ -54,7 +54,10 @@ func (a *App) WithAskedForms(ctx context.Context, recipe string, op ContextOpera
 	if err != nil {
 		return op
 	}
-	op.AlsoAsked = rulesview.OfferedForms(op.Subject, st.language, nil, v.known)
+	rule, _ := op.Subject.Rule()
+	op.AlsoAsked = slices.DeleteFunc(rulesview.OfferedForms(op.Subject, st.language, nil, v.known), func(f profile.FormOffer) bool {
+		return slices.Contains(rule.WordForms, f)
+	})
 	return op
 }
 

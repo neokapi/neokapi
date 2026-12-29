@@ -4,10 +4,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 func TestRuleDecision(t *testing.T) {
@@ -76,4 +78,45 @@ func TestPartOfSpeechOfARule(t *testing.T) {
 	concepts, _, _, changed = terms.UpsertDecision(concepts, d)
 	assert.True(t, changed)
 	assert.Equal(t, "noun", terms.SourceWordRules(concepts, "en")[0].PartOfSpeech)
+}
+
+// The terms can have a word and its plural as two words to avoid, from a rule that
+// listed both. The plural takes the plural of the word to use, or nothing while no
+// term lists it.
+func TestSourceWordRules_AWordAndItsPlural(t *testing.T) {
+	concept := func(use string, forms ...string) termtypes.Concept {
+		return termtypes.Concept{ID: "c", Terms: []termtypes.Term{
+			{Text: use, Locale: "en", Status: model.TermPreferred, Forms: forms},
+			{Text: "client", Locale: "en", Status: model.TermForbidden},
+			{Text: "clients", Locale: "en", Status: model.TermForbidden},
+			{Text: "customers", Locale: "en", Status: model.TermForbidden},
+		}}
+	}
+	for name, tc := range map[string]struct {
+		concept termtypes.Concept
+		want    []string
+	}{
+		"the plural is listed":          {concept("guest", "guests"), []string{"guest", "guests", "guest"}},
+		"the plural is not listed":      {concept("guest"), []string{"guest", "", "guest"}},
+		"the word to use is the plural": {concept("guests"), []string{"guests", "guests", "guests"}},
+		"the word to use is a name":     {concept("Quickcast"), []string{"Quickcast", "", "Quickcast"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			for _, r := range terms.SourceWordRules([]termtypes.Concept{tc.concept}, "en") {
+				got = append(got, r.ReplacementFor(r.Term))
+			}
+			assert.Equal(t, tc.want, got)
+
+			store := terms.NewInMemoryStore()
+			require.NoError(t, store.AddConcept(t.Context(), tc.concept))
+			found, err := terms.Locate(t.Context(), terms.LocateRequest{Store: store, Text: "A client, two clients and customers.", Locale: "en"})
+			require.NoError(t, err)
+			var written []string
+			for _, o := range found {
+				written = append(written, o.Write)
+			}
+			assert.ElementsMatch(t, tc.want, written)
+		})
+	}
 }

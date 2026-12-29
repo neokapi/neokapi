@@ -8,6 +8,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 )
@@ -47,10 +48,32 @@ func SourceWordRules(concepts []termtypes.Concept, loc model.LocaleID) []profile
 			}
 			rule.Replacement = Replacement(c, t)
 			rule.ReplacementForms = formsOf(c, rule.Replacement, loc)
+			rule.WordForms = asFormOfAnother(c, t, rule)
 			out = append(out, rule)
 		}
 	}
 	return out
+}
+
+// asFormOfAnother is the term t of rule as a form of another English word that its
+// concept avoids: "clients" beside "client", which a rule with both words leaves in
+// the terms. A check then writes "guests" for it, or nothing while the concept lists
+// no such form of "guest". It is nil for any other term, and where the word to use
+// is a plural itself.
+func asFormOfAnother(c termtypes.Concept, t termtypes.Term, rule profile.TermRule) []profile.FormOffer {
+	if BaseLanguage(t.Locale) != "en" || t.CompetitorTerm || rule.Replacement == "" || check.Singular(rule.Replacement) != "" {
+		return nil
+	}
+	for _, other := range c.Terms {
+		if !rejected(other) || other.CompetitorTerm || !sameLocale(other.Locale, t.Locale) {
+			continue
+		}
+		if _, ok := check.RegularEnding(other.Text, t.Text); ok {
+			word := profile.TermRule{Term: other.Text, Replacement: rule.Replacement, ReplacementForms: rule.ReplacementForms}
+			return []profile.FormOffer{{Word: other.Text, Form: t.Text, Replacement: word.ReplacementFor(t.Text)}}
+		}
+	}
+	return nil
 }
 
 // RuleDecision is the decision that a word rule of a voice file makes on the

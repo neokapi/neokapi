@@ -19,6 +19,7 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host/screens/screentypes"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -117,6 +118,38 @@ func TestKeptRule_IsInForceOnTheServer(t *testing.T) {
 			assert.False(t, held, "the rule is of one project")
 			assert.False(t, env.asksAbout(t, f, pManager, "widgetron"), "nobody is asked about the term the keep wrote")
 			assert.False(t, env.asksAbout(t, f, pManager, "utilise"))
+		})
+	}
+}
+
+// A form that the author listed leaves the rule only when the answer leaves it out.
+// The server's checks and drafts write the matching form of the word for it.
+func TestKeptRule_WithoutADeclinedForm(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer wordFormsAnswer
+		use    string
+	}{
+		"not mentioned": {wordFormsAnswer{}, "used"},
+		"declined":      {wordFormsAnswer{WordForms: []screentypes.FormOfferDTO{}, Exact: true}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, f := writerEnv(t)
+			id := env.suggestedByAgent(t, f,
+				coreprofile.TermRule{Term: "widgetron"},
+				coreprofile.TermRule{Term: "utilise", Forms: []string{"utilised"}, Replacement: "use"})[1]
+			env.ask(t, pAdmin, f, http.MethodPost, "/"+f.A+"/rules/main/decide", ruleDecideRequest{ID: id, Answer: "keep", wordFormsAnswer: tc.answer}, nil)
+			rules, err := env.s.workspaceWordRules(t.Context(), "test", f.A, "en")
+			require.NoError(t, err)
+			use := map[string]string{}
+			for _, r := range rules {
+				for _, word := range r.Wordings() {
+					use[word] = r.ReplacementFor(word)
+				}
+			}
+			assert.Equal(t, "use", use["utilise"])
+			assert.Equal(t, tc.use, use["utilised"])
+			_, held := use["utilised"]
+			assert.Equal(t, tc.use != "", held)
 		})
 	}
 }

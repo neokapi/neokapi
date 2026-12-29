@@ -207,6 +207,7 @@ func (a *App) digestModel(ctx context.Context, req ContextDigestRequest) (rulesv
 	if err != nil {
 		return rulesview.Digest{}, err
 	}
+	records = rulesview.AllAsAsked(records, a.writtenIn(proj))
 	out := rulesview.BuildDigest(records, key, since, a.GovernanceInstant(), collectionFor, waiting)
 	if reg, ok, lerr := ws.Lookup(ctx, key); lerr == nil && ok {
 		out.ProjectName = workspaceRegistrationName(reg)

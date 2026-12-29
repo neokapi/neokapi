@@ -262,10 +262,7 @@ func (s *contextOpsSession) retractFromProject(ctx context.Context, r contextop.
 // sourceLocale is the language an established term is recorded in: the project's
 // own, which is the language its source content is written in.
 func (s *contextOpsSession) sourceLocale() string {
-	if s.proj != nil {
-		return ResolveSourceLocale(s.app.SourceLang, s.proj.Defaults.SourceLanguage)
-	}
-	return s.app.SourceLocale()
+	return string(s.app.writtenIn(s.proj))
 }
 
 // retractTerms takes a term rule's words out of the project's terms store. A

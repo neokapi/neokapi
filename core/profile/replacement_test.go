@@ -56,6 +56,8 @@ func TestReplacementFor(t *testing.T) {
 		{"an irregular form", mouse, "mice", ""},
 		{"two listed forms with the ending", twoPlurals, "cactuses", ""},
 		{"no replacement", TermRule{Term: "client"}, "client", ""},
+		{"a term that is a form of another word", TermRule{Term: "clients", Replacement: "guest", WordForms: []FormOffer{{"client", "clients", "guests"}}}, "Clients", "guests"},
+		{"the same with no listed form to write", TermRule{Term: "clients", Replacement: "guest", WordForms: []FormOffer{{"client", "clients", ""}}}, "clients", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -17,10 +17,15 @@ import (
 // only one that ReplacementForms lists: a form nobody has listed is a guess,
 // and the replacement itself in its place is a wrong word ("Guest book online"
 // for "Clients book online"). A person edits such a place.
+//
+// Words in WordForms take the replacement beside them.
 func (r TermRule) ReplacementFor(matched string) string {
 	replacement := strings.TrimSpace(r.Replacement)
 	if replacement == "" {
 		return ""
+	}
+	if form, ok := r.wordForm(matched); ok {
+		return form.Replacement
 	}
 	// The matcher that found the words also tells the term from its forms, so
 	// a term matched across a line break or in another case is the term. A form

@@ -251,3 +251,67 @@ func TestWaitingIn_ARuleWithForms(t *testing.T) {
 	assert.Zero(t, waiting.Count())
 	assert.True(t, waiting.Hides("s"))
 }
+
+// A suggestion that lists a word and its plural as two words to avoid is asked
+// about as one word, and the plural is offered.
+func TestAsAsked(t *testing.T) {
+	both := term("guest", "clients")
+	both.Term.Forms = []string{"client"}
+	r := suggested("s", both, claude, -1)
+	asked, changed := AsAsked(r, "en-GB")
+	require.True(t, changed)
+	assert.Equal(t, "Write guest, not client.", Sentence(asked.Subject))
+	assert.Equal(t, []string{"clients → guests"}, offers(OfferedForms(asked.Subject, "en-GB", nil, KnownWords{})))
+	assert.Equal(t, []string{"clients", "client"}, r.Subject.Term.AllForms(), "the record stays as it is")
+
+	clients, clientele := profile.FormOffer{Word: "client", Form: "clients", Replacement: "guests"}, profile.FormOffer{Word: "client", Form: "clientele", Replacement: "guests"}
+	for name, tc := range map[string]struct {
+		answer FormAnswer
+		forms  []profile.FormOffer
+	}{
+		"an answer without the forms":  {FormAnswer{}, []profile.FormOffer{clients}},
+		"with the form that was shown": {FormAnswer{Forms: []profile.FormOffer{clients}}, []profile.FormOffer{clients}},
+		"with another form alone":      {FormAnswer{Forms: []profile.FormOffer{clientele}}, []profile.FormOffer{clients}},
+		"with the form declined":       {FormAnswer{Exact: true}, nil},
+	} {
+		kept, _ := WithForms(asked.Subject, "en-GB", tc.answer)
+		assert.Equal(t, tc.forms, kept.Term.WordForms, name)
+		assert.Equal(t, tc.answer.Exact, kept.Term.Exact, name)
+	}
+
+	// The same rule was suggested for the word alone first, and the keep of that one
+	// settles both.
+	first := suggested("f", term("guest", "client"), claude, -3)
+	kept, changed := AsKept(first, []contextop.Record{r}, "en-GB")
+	require.True(t, changed)
+	assert.Equal(t, []profile.FormOffer{clients}, kept.Subject.Term.WordForms)
+	assert.Empty(t, first.Subject.Term.WordForms)
+	_, changed = AsKept(first, nil, "en-GB")
+	assert.False(t, changed)
+
+	// A rule in force with both words answers the suggestion of the word with its plural.
+	rule, repeat := r, asked
+	rule.ID, rule.Established, rule.Status = "rule", true, optypes.StatusEstablished
+	repeat.ID = "repeat"
+	assert.Zero(t, WaitingIn([]contextop.Record{repeat, rule}, key, Voices{}).Count())
+
+	records := []contextop.Record{r, suggested("t", term("visitor", "customer"), claude, -2)}
+	got := AllAsAsked(records, "en")
+	assert.Equal(t, []string{"client"}, got[0].Subject.Term.AllForms())
+	assert.Equal(t, records[1], got[1])
+
+	established, correction, inFrench := r, r, r
+	established.Established = true
+	correction.Kind = contextop.KindCorrect
+	inFrench.Subject.Entry = &optypes.TermEntry{Locale: "fr"}
+	for name, other := range map[string]contextop.Record{
+		"a rule that somebody kept": established, "a correction": correction, "a rule in French": inFrench,
+		"a note": suggested("n", optypes.Subject{Kind: optypes.SubjectNote, Text: "clients"}, claude, -1),
+	} {
+		got, changed := AsAsked(other, "en")
+		assert.False(t, changed, name)
+		assert.Equal(t, other, got, name)
+	}
+	_, changed = AsAsked(r, "de")
+	assert.False(t, changed, "a project in German")
+}

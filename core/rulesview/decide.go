@@ -429,12 +429,16 @@ func sideOf(d Decision, option int) answer {
 // keep works out what an answer does. See Consequence for forms.
 func (c Counter) keep(a answer, forms []profile.FormOffer) (out Kept) {
 	if forms != nil {
-		a.subject, _ = WithForms(a.subject, c.Language, FormAnswer{Forms: forms})
+		a.subject, _ = WithForms(wordsAlone(a.subject), c.Language, FormAnswer{Forms: forms})
 		out.Consequence, out.Reported = c.keepConsequence(a)
 		return out
 	}
+	offered := c.offered(a)
+	if len(offered) > 0 {
+		a.subject = wordsAlone(a.subject)
+	}
 	out.Consequence, out.Reported = c.keepConsequence(a)
-	if offered := c.offered(a); len(offered) > 0 {
+	if len(offered) > 0 {
 		a.subject, _ = WithForms(a.subject, c.Language, FormAnswer{Forms: offered})
 		out.Also = &Offer{Forms: offered}
 		out.Also.Consequence, out.Also.Reported = c.keepConsequence(a)

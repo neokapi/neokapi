@@ -279,6 +279,7 @@ func storeOccurrences(ctx context.Context, req LocateRequest) ([]Occurrence, err
 				return nil, err
 			}
 			rule := profile.TermRule{Term: m.Term.Text, Forms: m.Term.Forms, Replacement: replacement, ReplacementForms: formsOf(concept, replacement, req.Locale)}
+			rule.WordForms = asFormOfAnother(concept, m.Term, rule)
 			write := rule.ReplacementFor(surface)
 			asWritten := false
 			if write != "" && check.AllCapitals(surface) {

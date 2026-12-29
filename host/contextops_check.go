@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -89,7 +90,7 @@ func (a *App) newContextRules(cmd Command, recipePath string) (*contextRules, er
 	r := &contextRules{
 		proj:    proj,
 		key:     key,
-		records: records,
+		records: rulesview.AllAsAsked(records, a.writtenIn(proj)),
 		widened: widened,
 		cache:   map[resolvedAt]contextop.Resolution{},
 	}

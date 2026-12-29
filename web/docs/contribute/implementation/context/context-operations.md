@@ -177,20 +177,36 @@ A rule that avoids a name to keep or writes one gets no offer
 (`rulesview.OfferedForms`). A name to keep is a term of a do-not-translate concept
 that a text may use (`terms.EnglishNames`).
 
+A suggestion can list a regular form as a word of its own: `--instead-of client
+--instead-of clients`. `TermRule.WithListedForms` moves the form to
+`TermRule.WordForms`, with a replacement of its own ("guests"), and the offer has it.
+A plural that is listed alone becomes a form of its singular (`check.Singular`). The
+list stays as it is when the replacement is a plural too, and
+when the spelling does not show the singular ("buses" beside "houses").
+
+A new observation is recorded in this form. `rulesview.AsAsked` applies the same to a
+suggestion that an earlier version recorded or a pull brought, wherever a question,
+a card or a keep reads it, and the record stays as it is. It changes no rule that
+somebody has decided about, and no correction. A rule that was kept with both words
+has two terms in the terms store. There, `terms.SourceWordRules` and `terms.Locate`
+read *clients* as a form of *client*: a fix writes "guests" when the terms list that
+form of "guest", and otherwise nothing.
+
 `core/check/englishforms.txt` contains the words that the spelling rules get
 wrong: words without a plural, irregular plurals and verbs, common adjectives, and
-exceptions of spelling such as a doubled last letter. It was written for
+exceptions of spelling such as a doubled last letter or a plural whose singular ends
+in *-e* ("caches"). It was written for
 kapi from general knowledge of English. The spellings that `RegularForms` gives
 were compared with the en_US dictionary of LibreOffice. No entry was copied from
 that dictionary or from any other list. `core/check/regularforms_test.go` reads
 the file.
 
 `rulesview` adds the offer to the question (`Decision.Also`), and each surface
-returns a `rulesview.FormAnswer{Forms, Exact}`. The zero value keeps the word
-alone. `profile.AcceptForms` drops a form that `OfferForms` would not give, so a
+returns a `rulesview.FormAnswer{Forms, Exact}`. The zero value adds no form, and the
+forms that the author listed stay. `profile.AcceptForms` drops a form that `OfferForms` would not give, so a
 client cannot add a word of its own. On the wire, `word_forms` contains the forms
 that were shown and left in, and `exact` is `true` when one was left out. Without
-`word_forms` there is no answer.
+`word_forms` there is no answer. Only `exact` takes a form out that the author listed.
 
 A keep writes each form onto the term it belongs to (`terms.AddForms`), and a drop
 of the rule takes them out again.
