@@ -1,6 +1,7 @@
 package project
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -160,4 +161,102 @@ collections:
 		"defaults.shipgate is not a known field. Did you mean ship_gate at the top level of kapi.yaml?",
 		"defaults.sources is not a known field. Did you mean source_language?",
 	}, p.KeyWarnings())
+}
+
+// TestKeyWarningsForAKeyInTheWrongPlace: a field of another place, a tool and a
+// setting of a tool load as unknown keys and have no effect. The warning has the
+// place where each one belongs.
+func TestKeyWarningsForAKeyInTheWrongPlace(t *testing.T) {
+	saved := ToolPlaces
+	t.Cleanup(func() { ToolPlaces = saved })
+	ToolPlaces = func(key string) (string, []string) {
+		switch key {
+		case "translate", "segmentation":
+			return key, nil
+		case "batching", "context", "source_locale", "target_locale":
+			return "", []string{"translate." + key}
+		case "rules":
+			return "", []string{"redact.rules", "segmentation.rules"}
+		}
+		return "", nil
+	}
+	at := map[string]string{
+		"top": `%s
+defaults: { source_language: en }
+collections: [{ name: app, content: [{ path: a.json }] }]
+`,
+		"defaults": `defaults:
+  source_language: en
+  %s
+collections: [{ name: app, content: [{ path: a.json }] }]
+`,
+		"collection": `defaults: { source_language: en }
+collections:
+  - name: app
+    %s
+    content: [{ path: a.json }]
+`,
+		"content": `defaults: { source_language: en }
+collections:
+  - name: app
+    content:
+      - path: a.json
+        %s
+      - path: b.json
+        %[1]s
+`,
+	}
+	for _, tt := range []struct{ place, line, want string }{
+		// A field of another place.
+		{"top", "target_languages: [nb]", "target_languages is not a known field. Did you mean defaults.target_languages?"},
+		{"top", "source_only: true", "source_only is not a known field. Did you mean collections[].source_only?"},
+		{"top", "flow: ship", "flow is not a known field. Did you mean defaults.flow?"},
+		{"defaults", "flows: {}", "defaults.flows is not a known field. Did you mean flows at the top level of kapi.yaml?"},
+		{"defaults", "blocks: []", "defaults.blocks is not a known field. Did you mean collections[].content[].blocks?"},
+		{"collection", "encoding: utf-8", "collections[app].encoding is not a known field. Did you mean defaults.encoding?"},
+		{"content", "source_only: true", "collections[app].content.source_only is not a known field. Did you mean collections[].source_only?"},
+		// A language key by another name, here and elsewhere.
+		{"defaults", "target_langs: [nb]", "defaults.target_langs is not a known field. Did you mean target_languages?"},
+		{"defaults", "target_locale: nb", "defaults.target_locale is not a known field. Did you mean target_languages?"},
+		{"top", "source_locale: en", "source_locale is not a known field. Did you mean defaults.source_language?"},
+		// A tool, and a setting of a tool.
+		{"defaults", "translate: { batching: single }", "defaults.translate is not a known field. Did you mean defaults.tools.translate?"},
+		{"top", "batching: single", "batching is not a known field. Did you mean defaults.tools.translate.batching?"},
+		{"collection", "context: none", "collections[app].context is not a known field. Did you mean defaults.tools.translate.context?"},
+		{"defaults", "rules: []", "defaults.rules is not a known field. Did you mean defaults.tools.redact.rules or defaults.tools.segmentation.rules?"},
+		// A field with the name of a tool, and one that starts a field of the same place.
+		{"top", "segmentation: {}", "segmentation is not a known field. Did you mean defaults.segmentation?"},
+		{"defaults", "target: nb", "defaults.target is not a known field. Did you mean target_languages?"},
+		// The id of a project has no meaning on a collection.
+		{"collection", "id: app", ""},
+	} {
+		t.Run(tt.place+" "+tt.line, func(t *testing.T) {
+			var want []string
+			if tt.want != "" {
+				want = []string{tt.want}
+			}
+			got := loadWarningRecipe(t, "version: v1\nname: northwind\n"+fmt.Sprintf(at[tt.place], tt.line)).KeyWarnings()
+			assert.ElementsMatch(t, want, got)
+		})
+	}
+}
+
+// TestKeyWarningsLeaveARegisteredKeyAlone: a key that an extension registered has
+// an effect, though a tool has a setting with this name.
+func TestKeyWarningsLeaveARegisteredKeyAlone(t *testing.T) {
+	saved := ToolPlaces
+	t.Cleanup(func() { ToolPlaces = saved })
+	ToolPlaces = func(string) (string, []string) { return "", []string{"redact.rules"} }
+	projecttest.ResetExtensions()
+	t.Cleanup(projecttest.ResetExtensions)
+	for _, scope := range []Scope{ScopeProject, ScopeDefaults, ScopeCollection} {
+		RegisterExtension(Extension{Name: "rules", Scope: scope, Group: "boards"})
+	}
+	p := loadWarningRecipe(t, `version: v1
+name: northwind
+rules: []
+defaults: { source_language: en, rules: [] }
+collections: [{ name: app, rules: [], content: [{ path: a.json }] }]
+`)
+	assert.Empty(t, p.KeyWarnings())
 }

@@ -63,6 +63,30 @@ func (a *App) presetWarningsAt(at string, presets map[string]map[string]any) []s
 	return warnings
 }
 
+// toolPlaces returns the tool with this name, and each setting of a tool with this
+// name (project.ToolPlaces). When translate has the setting, it is the only one: a
+// person who writes a setting of several tools beside the languages means it.
+func (a *App) toolPlaces(key string) (tool string, settings []string) {
+	if a.ToolReg.Has(registry.ToolID(key)) || a.pluginHasTool(key) {
+		tool = key
+	}
+	names := a.ToolReg.Names()
+	slices.Sort(names)
+	for _, name := range names {
+		s := a.ToolReg.Schema(name)
+		if s == nil {
+			continue
+		}
+		if known, _ := s.SettingNames(); slices.Contains(known, key) || name == "translate" && slices.Contains(hostSettings, key) {
+			if name == "translate" {
+				return tool, []string{"translate." + key}
+			}
+			settings = append(settings, string(name)+"."+key)
+		}
+	}
+	return tool, settings
+}
+
 // toolHint is the second sentence of a warning about a tool that kapi does not
 // have: the tool that was meant, else the command that lists them.
 func (a *App) toolHint(name string) string {

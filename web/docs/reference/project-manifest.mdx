@@ -70,6 +70,13 @@ defaults:
 
 ## Fields {#fields}
 
+A key that kapi does not have has no effect, and the project still loads. When the key
+is misspelled or in the wrong place, kapi prints a warning with the right one:
+
+```text
+warning: kapi.yaml: batching is not a known field. Did you mean defaults.tools.translate.batching?
+```
+
 ### Required {#required}
 
 | Field     | Type   | Description                    |

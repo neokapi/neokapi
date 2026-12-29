@@ -471,6 +471,7 @@ func (a *App) Init() error {
 	// warning repeated three times reads as a fault in the warning.
 	var warned sync.Map
 	project.PresetWarnings = a.presetWarnings
+	project.ToolPlaces = a.toolPlaces
 	project.OnKeyWarnings = func(recipePath string, warnings []string) {
 		for _, w := range warnings {
 			if _, seen := warned.LoadOrStore([3]string{recipePath, "key", w}, true); seen {

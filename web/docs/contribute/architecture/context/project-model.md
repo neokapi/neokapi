@@ -225,7 +225,8 @@ happens when the tool is constructed, so the data-flow and placement gates
 ([the tool system](../engine/tool-system.md)) validate the same merged config
 that the runtime uses. `defaults.locales` adds per-target-language presets on
 top. A preset for a tool that kapi does not have, and a setting that the tool
-does not have, each give a warning and no error. So an earlier kapi can load a
+does not have, each give a warning and no error. A tool, a setting of a tool or a
+field in the wrong place gives a warning with the right place. So an earlier kapi can load a
 `kapi.yaml` that has a tool or a setting of a later one.
 
 The other `kapi.yaml` key families are described in other ADs:
