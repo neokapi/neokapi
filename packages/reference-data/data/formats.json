@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T12:04:52Z",
+  "generatedAt": "2026-12-29T16:22:17Z",
   "kind": "format",
   "entries": [
     {
@@ -2247,7 +2247,8 @@
               "translate_image_alt",
               "translate_urls",
               "translate_block_quotes",
-              "translate_html_blocks"
+              "translate_html_blocks",
+              "heading_ids"
             ]
           },
           {
@@ -2298,6 +2299,12 @@
               "field": "translate_front_matter",
               "eq": true
             }
+          },
+          "heading_ids": {
+            "type": "boolean",
+            "title": "Read Heading Ids",
+            "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text.",
+            "default": true
           },
           "subfilter": {
             "type": "string",
@@ -2367,6 +2374,11 @@
                 "condition": "must be enabled for these patterns to apply"
               }
             ]
+          },
+          "heading_ids": {
+            "description": "Read an explicit id at the end of a heading as its anchor.",
+            "help": "A heading can end with an explicit id, as in `## Install {#install}`.\nWhen enabled (the default), the id is no part of the heading's text:\nit is not shown to translate, and every translation keeps it, so a\nlink to the heading works in every language. Disable it when `{#...}`\nat the end of a heading is text in your files.\n",
+            "values": "`true` / `false` (default `true`)"
           },
           "subfilter": {
             "description": "Subfilter format for HTML content within Markdown.",
@@ -2480,7 +2492,8 @@
               "translate_image_alt",
               "translate_urls",
               "translate_block_quotes",
-              "translate_html_blocks"
+              "translate_html_blocks",
+              "heading_ids"
             ]
           },
           {
@@ -2517,6 +2530,12 @@
               "field": "translate_front_matter",
               "eq": true
             }
+          },
+          "heading_ids": {
+            "type": "boolean",
+            "title": "Read Heading Ids",
+            "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text.",
+            "default": true
           },
           "translate_block_quotes": {
             "type": "boolean",

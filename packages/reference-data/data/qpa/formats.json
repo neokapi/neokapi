@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T12:04:52Z",
+  "generatedAt": "2026-12-29T16:22:17Z",
   "kind": "format",
   "entries": [
     {
@@ -2247,7 +2247,8 @@
               "translate_image_alt",
               "translate_urls",
               "translate_block_quotes",
-              "translate_html_blocks"
+              "translate_html_blocks",
+              "heading_ids"
             ]
           },
           {
@@ -2298,6 +2299,12 @@
               "field": "translate_front_matter",
               "eq": true
             }
+          },
+          "heading_ids": {
+            "type": "boolean",
+            "title": "Read Heading Ids",
+            "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text.",
+            "default": true
           },
           "subfilter": {
             "type": "string",
@@ -2480,7 +2487,8 @@
               "translate_image_alt",
               "translate_urls",
               "translate_block_quotes",
-              "translate_html_blocks"
+              "translate_html_blocks",
+              "heading_ids"
             ]
           },
           {
@@ -2517,6 +2525,12 @@
               "field": "translate_front_matter",
               "eq": true
             }
+          },
+          "heading_ids": {
+            "type": "boolean",
+            "title": "Read Heading Ids",
+            "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text.",
+            "default": true
           },
           "translate_block_quotes": {
             "type": "boolean",

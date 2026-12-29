@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T12:04:52Z",
+  "generatedAt": "2026-12-29T16:22:17Z",
   "kind": "format",
   "entries": [
     {
@@ -2247,7 +2247,8 @@
               "translate_image_alt",
               "translate_urls",
               "translate_block_quotes",
-              "translate_html_blocks"
+              "translate_html_blocks",
+              "heading_ids"
             ]
           },
           {
@@ -2298,6 +2299,12 @@
               "field": "translate_front_matter",
               "eq": true
             }
+          },
+          "heading_ids": {
+            "type": "boolean",
+            "title": "▒ Ŕéàḋ Ĥéàḋîñĝ Îḋš ▒",
+            "description": "▒ Îḟ ťŕüé, àñ éẋṕĺîćîť îḋ àť ťĥé éñḋ öḟ à ĥéàḋîñĝ, šüćĥ àš {#install}, îš ťĥé ĥéàḋîñĝ'š àñćĥöŕ: îť îš ñö ṕàŕť öḟ ťĥé ťéẋť, àñḋ éṽéŕý ťŕàñšĺàťîöñ ḱééṕš îť. Îḟ ḟàĺšé, îť îš ťéẋť. ▒",
+            "default": true
           },
           "subfilter": {
             "type": "string",
@@ -2367,6 +2374,11 @@
                 "condition": "ḿüšť ḃé éñàḃĺéḋ ḟöŕ ťĥéšé ṕàťťéŕñš ťö àṕṕĺý"
               }
             ]
+          },
+          "heading_ids": {
+            "description": "Ŕéàḋ àñ éẋṕĺîćîť îḋ àť ťĥé éñḋ öḟ à ĥéàḋîñĝ àš îťš àñćĥöŕ.",
+            "help": "À ĥéàḋîñĝ ćàñ éñḋ ŵîťĥ àñ éẋṕĺîćîť îḋ, àš îñ `## Install {#install}`.\nŴĥéñ éñàḃĺéḋ (ťĥé ḋéḟàüĺť), ťĥé îḋ îš ñö ṕàŕť öḟ ťĥé ĥéàḋîñĝ'š ťéẋť:\nîť îš ñöť šĥöŵñ ťö ťŕàñšĺàťé, àñḋ éṽéŕý ťŕàñšĺàťîöñ ḱééṕš îť, šö à\nĺîñḱ ťö ťĥé ĥéàḋîñĝ ŵöŕḱš îñ éṽéŕý ĺàñĝüàĝé. Ḋîšàḃĺé îť ŵĥéñ `{#...}`\nàť ťĥé éñḋ öḟ à ĥéàḋîñĝ îš ťéẋť îñ ýöüŕ ḟîĺéš.\n",
+            "values": "`true` / `false` (ḋéḟàüĺť `true`)"
           },
           "subfilter": {
             "description": "Šüḃḟîĺťéŕ ḟöŕḿàť ḟöŕ ĤŤḾĹ ćöñťéñť ŵîťĥîñ Ḿàŕḱḋöŵñ.",
@@ -2480,7 +2492,8 @@
               "translate_image_alt",
               "translate_urls",
               "translate_block_quotes",
-              "translate_html_blocks"
+              "translate_html_blocks",
+              "heading_ids"
             ]
           },
           {
@@ -2517,6 +2530,12 @@
               "field": "translate_front_matter",
               "eq": true
             }
+          },
+          "heading_ids": {
+            "type": "boolean",
+            "title": "▒ Ŕéàḋ Ĥéàḋîñĝ Îḋš ▒",
+            "description": "▒ Îḟ ťŕüé, àñ éẋṕĺîćîť îḋ àť ťĥé éñḋ öḟ à ĥéàḋîñĝ, šüćĥ àš {#install}, îš ťĥé ĥéàḋîñĝ'š àñćĥöŕ: îť îš ñö ṕàŕť öḟ ťĥé ťéẋť, àñḋ éṽéŕý ťŕàñšĺàťîöñ ḱééṕš îť. Îḟ ḟàĺšé, îť îš ťéẋť. ▒",
+            "default": true
           },
           "translate_block_quotes": {
             "type": "boolean",
