@@ -368,6 +368,55 @@ func TestAITranslate_WithholdsAValueInTheTextsBesideARequest(t *testing.T) {
 	}
 }
 
+// A caller that gives the tool some blocks of a document gives the document too.
+// The requests then show the blocks beside theirs in the document, in whatever
+// order and in however many parts the caller gives them.
+func TestAITranslate_ShowsTheTextsOfAGivenDocument(t *testing.T) {
+	document := func(doc []*model.Block, translated string) []tools.DocumentBlock {
+		out := make([]tools.DocumentBlock, len(doc))
+		for i, b := range doc {
+			out[i] = tools.DocumentBlock{Block: b, Translated: strings.Contains(translated, b.Name)}
+		}
+		return out
+	}
+	doc := letters(9, "ABDEGHI")
+	doc[1].Translatable = false
+	cfg := autoConfig()
+	cfg.Document = document(doc, "ADGHI") // E has a translation of an earlier source
+	mock := groupMock(t, nil)
+	tl := tools.NewAITranslateTool(mock, cfg)
+	stranger := model.NewBlock("Z", "Z")
+	translateBlocks(t, tl, []*model.Block{doc[5], stranger, doc[2]})
+	assert.Equal(t, [][]string{{" | F | G=g, H=h", " | Z | ", "A=a | C | D=d, E"}}, shown(t, mock))
+	assert.Equal(t, "a", doc[0].TargetText(model.LocaleFrench), "the texts beside a request stay as they are")
+
+	translateBlocks(t, tl, []*model.Block{doc[4]})
+	assert.Equal(t, []string{"C=[fr] C, D=d | E | F=[fr] F, G=g"}, shown(t, mock)[1], "a later request shows the translations of an earlier one")
+
+	ids, tokens := tl.BlocksAround([]*model.Block{doc[4], doc[5]})
+	assert.Equal(t, []string{"C", "D", "G", "H"}, ids)
+	assert.Positive(t, tokens)
+	tl.LeaveOut([]string{"C", "G", "Z"})
+	ids, fewer := tl.BlocksAround([]*model.Block{doc[4], doc[5]})
+	assert.Equal(t, []string{"D", "H"}, ids)
+	assert.Less(t, fewer, tokens)
+	translateBlocks(t, tl, []*model.Block{doc[4]})
+	assert.Equal(t, []string{"D=d | E | F=[fr] F"}, shown(t, mock)[2], "a block that was left out is in no later request")
+
+	mock = groupMock(t, nil)
+	tl = tools.NewAITranslateTool(mock, cfg)
+	assert.Equal(t, []string{"D", "E", "G", "H"}, tl.KeepAround([]*model.Block{doc[5]}))
+	translateBlocks(t, tl, []*model.Block{doc[5], doc[2]})
+	assert.Equal(t, [][]string{{"D=d, E | F | G=g, H=h", " | C | "}}, shown(t, mock), "the other blocks of the document are dropped")
+
+	cfg.Context = tools.ContextKey
+	mock = groupMock(t, nil)
+	tl = tools.NewAITranslateTool(mock, cfg)
+	assert.Empty(t, tl.KeepAround([]*model.Block{doc[5]}))
+	translateBlocks(t, tl, []*model.Block{doc[5]})
+	assert.Equal(t, [][]string{{" | F | "}}, shown(t, mock))
+}
+
 // The blocks beside a block are never the reason that it stays without a
 // translation. When a request with them is held back, kapi sends it without them.
 // Here the asked text alone withholds a name, and with the token for the name a

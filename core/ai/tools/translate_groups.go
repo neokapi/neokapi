@@ -82,7 +82,7 @@ func (t *AITranslateTool) processGroups(ctx context.Context, stored *storedTarge
 		running   int
 		failed    error
 	)
-	if t.contextPolicy == ContextNeighbours {
+	if g.near = t.document; g.near == nil && t.contextPolicy == ContextNeighbours {
 		g.near = &nearTexts{window: t.contextWindow}
 	}
 	stop := func(err error) {

@@ -72,14 +72,14 @@ func TestQuotaRefusal_KeepsTheBatchsContentMemoryReuse(t *testing.T) {
 	assert.Zero(t, h.failures.Load(), "nobody is told about the refusal")
 
 	// The service answers again. The released pass drafts what content
-	// memory did not cover, and sends no recycled block.
+	// memory did not cover, and no recycled block.
 	theOutageFake.refuse("")
 	h.s.convergence.outageTick(ctx)
 	assert.Equal(t, bstore.ConvergenceRunConverged, h.awaitRelease(p, run.ID).State)
 	assert.Equal(t, 3, h.frenchTargets(p, "Alpha"))
 	assert.Equal(t, 3, h.frenchTargets(p, "Bravo"))
 	assert.Empty(t, h.held(p, StallAIUnavailable))
-	assert.Zero(t, theOutageFake.callsWith("Bravo sentence number 0"))
-	assert.Zero(t, theOutageFake.callsWith("Bravo sentence number 1"))
-	assert.Equal(t, 1, theOutageFake.callsWith("Bravo sentence number 2"), "the remainder is drafted once")
+	assert.Zero(t, theOutageFake.draftsOf("Bravo sentence number 0"))
+	assert.Zero(t, theOutageFake.draftsOf("Bravo sentence number 1"))
+	assert.Equal(t, 1, theOutageFake.draftsOf("Bravo sentence number 2"), "the remainder is drafted once")
 }

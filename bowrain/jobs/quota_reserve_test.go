@@ -125,7 +125,7 @@ func (q *heldThenFree) ReleaseQuota(_ context.Context, id int64) error {
 func TestReserveChunkQuota_WaitsWhileOtherJobsHoldTheRemainder(t *testing.T) {
 	q := &heldThenFree{held: 1}
 	deps := &WorkerDeps{QuotaStore: q}
-	r, err := reserveChunkQuota(t.Context(), deps, &TranslationJob{ID: "j", WorkspaceSlug: "ws"}, nil)
+	r, err := reserveChunkQuota(t.Context(), deps, &TranslationJob{ID: "j", WorkspaceSlug: "ws"}, 100)
 	require.NoError(t, err)
 	require.NotNil(t, r)
 	assert.Equal(t, 2, q.asked)
@@ -138,7 +138,7 @@ func TestReserveChunkQuota_WaitEndsWithTheContext(t *testing.T) {
 	q := &heldThenFree{held: 1000}
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
-	_, err := reserveChunkQuota(ctx, &WorkerDeps{QuotaStore: q}, &TranslationJob{ID: "j", WorkspaceSlug: "ws"}, nil)
+	_, err := reserveChunkQuota(ctx, &WorkerDeps{QuotaStore: q}, &TranslationJob{ID: "j", WorkspaceSlug: "ws"}, 100)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 

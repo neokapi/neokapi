@@ -24,7 +24,8 @@ const translationPercent = 135
 // its translation. So RequestTokens groups the texts of a document into requests
 // as the tool does (batchFill), and takes the size of the instructions from the
 // prompt that the tool renders. It adds the blocks that a request shows beside
-// its own (nearTexts). Add gives it the blocks to draft, and Pass the others.
+// its own (nearTexts). Add gives it the blocks to draft, and Pass or PassTokens the
+// others.
 //
 // It leaves out what only the finished request shows: the terms its texts use,
 // an earlier version of a block, and a draft made a second time. The four
@@ -79,7 +80,8 @@ type countedText struct {
 	text        int  // tokens
 	translation int  // tokens of its translation, which it can get in this run
 	translated  bool // it has the translation before the run
-	drafted     bool // a request before gives it the translation
+	own         bool // the tool drafts it
+	drafted     bool // and a request before gives it the translation
 }
 
 type countedRequest struct {
@@ -94,8 +96,9 @@ type countedRequest struct {
 }
 
 // CountRequests returns a counter for the requests of the tool. handout is how
-// many texts of a document the caller gives the tool at a time. 0 gives it the
-// whole document.
+// many of the blocks to draft the caller gives the tool at a time, together with
+// the document they are from (AITranslateConfig.Document). 0 gives it the whole
+// document.
 func (t *AITranslateTool) CountRequests(handout int) *RequestTokens {
 	p := prompt.Translate{SourceLocale: t.sourceLocale, TargetLocale: t.targetLocale,
 		VoiceGuide: t.voiceGuide, Instruction: t.instruction}
@@ -165,9 +168,13 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 		doc.closed = append(doc.closed, q)
 	} else {
 		if r.handout > 0 && doc.given == r.handout {
-			// The tool does not have the blocks of another handout.
-			r.done += r.sizeOf(doc)
-			*doc = countedDocument{fill: r.t.batchFill()}
+			// A request translates blocks of one handout. The next handout begins
+			// with the translations of this one.
+			doc.closed, doc.open = append(doc.closed, doc.open), nil
+			doc.fill, doc.given = r.t.batchFill(), 0
+			for i := range doc.recent {
+				doc.recent[i].drafted = doc.recent[i].own
+			}
 		}
 		doc.given++
 		if doc.fill.opens(text.text) {
@@ -180,8 +187,8 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 		doc.open.size += size(text)
 		r.join(doc, doc.open)
 	}
-	next := countBeside(b)
-	next.drafted = r.t.concurrency <= 1
+	next := countBeside(tool.EstimateTokens(model.RunsDisplayText(b.SourceRuns())))
+	next.own, next.drafted = true, r.t.concurrency <= 1
 	r.passed(doc, next)
 }
 
@@ -189,17 +196,33 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 // draft. A request for a block beside it shows it. translated reports whether it
 // has a translation of its source, which the request then shows too.
 func (r *RequestTokens) Pass(document string, b *model.Block, translated bool) {
-	if b == nil || !b.Translatable || b.SourceHeld() || NothingToDraft(b.SourceRuns()) || r.t.limitOf(b).Untranslated {
+	if r.t.limitOf(b).Untranslated {
 		return
 	}
-	next := countBeside(b)
+	r.PassTokens(document, TokensBeside(b), translated)
+}
+
+// PassTokens is Pass for a block whose tokens the caller has kept (TokensBeside).
+func (r *RequestTokens) PassTokens(document string, tokens int, translated bool) {
+	if tokens == 0 {
+		return
+	}
+	next := countBeside(tokens)
 	next.translated = translated
 	r.passed(r.document(document), next)
 }
 
-func countBeside(b *model.Block) countedText {
-	text := tool.EstimateTokens(model.RunsDisplayText(b.SourceRuns()))
-	return countedText{text: text, translation: text * translationPercent / 100}
+// TokensBeside is the tokens of a block's text in a request that shows it beside
+// its own blocks, or 0 for a block that no request shows.
+func TokensBeside(b *model.Block) int {
+	if b == nil || !b.Translatable || b.SourceHeld() || NothingToDraft(b.SourceRuns()) {
+		return 0
+	}
+	return tool.EstimateTokens(model.RunsDisplayText(b.SourceRuns()))
+}
+
+func countBeside(tokens int) countedText {
+	return countedText{text: tokens, translation: tokens * translationPercent / 100}
 }
 
 func (r *RequestTokens) document(name string) *countedDocument {

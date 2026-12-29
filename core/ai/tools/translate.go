@@ -85,6 +85,7 @@ type AITranslateTool struct {
 	batchSize     int
 	contextPolicy string
 	contextWindow int
+	document      *nearTexts // the blocks of AITranslateConfig.Document
 	concurrency   int
 	onProgress    func(aiprovider.ProgressEvent)
 	// run is the progress and outcome a run counts. A tool and the tools it
@@ -645,6 +646,13 @@ type AITranslateConfig struct {
 	// `neighbours`.
 	ContextWindow int `json:"context_window,omitempty" schema:"title=Context Window,description=How many blocks before and after a block the model receives as reference (with context: neighbours),default=2,min=1,max=10,group=prompt,showIf=context=neighbours"`
 
+	// Document is the blocks of the document, in its order, for a caller that
+	// gives the tool only some of them. A request with `context: neighbours` then
+	// shows the blocks beside each of its own from here. Without it, a request
+	// shows the blocks that the tool is given. A tool with a document runs one
+	// Process at a time, and shows the translations of each to the next.
+	Document []DocumentBlock `json:"-" schema:"-"`
+
 	// BatchSize pins an exact block count, bypassing the packer. Not a form
 	// field: it exists for a recipe that must reproduce a historical run, and for
 	// the eval harness sweeping N to measure the quality curve we currently have
@@ -788,6 +796,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		placements: cfg.Placements,
 		base:       cfg,
 	}
+	t.base.Document = nil // the tool keeps the blocks alone (givenTexts)
 	stamp := coreprofile.StampOf(coreprofile.Governance{Profile: cfg.Profile, TermRules: cfg.TermRules,
 		Constraints: cfg.Constraints, KeepSpansFrom: cfg.KeepSpansFrom}, string(cfg.TargetLocale))
 	t.profileID, t.profileVersion, t.contextFP, t.ownFP = stamp.ProfileID, stamp.ProfileVersion, stamp.ContextFP, stamp.OwnFP
@@ -801,6 +810,9 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	t.contextWindow = cfg.ContextWindow
 	if t.contextWindow < 1 {
 		t.contextWindow = DefaultContextWindow
+	}
+	if t.contextPolicy == ContextNeighbours {
+		t.document = t.givenTexts(cfg.Document)
 	}
 	if cfg.Reuse == ReuseNone {
 		// Dropped here rather than checked at each call site: a reference that

@@ -3,6 +3,7 @@ package tools
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/ai/prompt"
@@ -22,6 +23,16 @@ type nearText struct {
 	// target is the translation of source, empty while there is none.
 	target []model.Run
 	entry  *redaction.SecretAnnotation
+	block  string // its id
+}
+
+// DocumentBlock is a block of a document that a caller gives the tool as reference
+// (AITranslateConfig.Document).
+type DocumentBlock struct {
+	Block *model.Block
+	// Translated reports that the block's translation belongs to its present
+	// source and nobody rejected it. A request shows no other translation.
+	Translated bool
 }
 
 // nearTexts is the blocks of a document around the requests that are open. Blocks
@@ -32,6 +43,31 @@ type nearTexts struct {
 	window int
 	first  int // the number of texts[0]
 	texts  []nearText
+	// given has the number of each block by its id, when the caller gave the
+	// document (AITranslateConfig.Document). texts is then complete.
+	given map[string]int
+}
+
+// givenTexts returns the blocks of a document that the caller gave, or nil for an
+// empty one.
+func (t *AITranslateTool) givenTexts(document []DocumentBlock) *nearTexts {
+	if len(document) == 0 {
+		return nil
+	}
+	d := &nearTexts{window: t.contextWindow}
+	given := map[string]int{}
+	for _, text := range document {
+		b := text.Block
+		if b == nil || !b.Translatable || b.SourceHeld() || NothingToDraft(b.SourceRuns()) || t.limitOf(b).Untranslated {
+			continue
+		}
+		given[b.ID] = d.read(b)
+		if text.Translated {
+			d.translated(given[b.ID], b.TargetRuns(t.targetLocale))
+		}
+	}
+	d.given = given
+	return d
 }
 
 // noNumber is the number of a block that no request shows beside another.
@@ -40,12 +76,19 @@ const noNumber = -1
 // next is the number that the next text gets.
 func (d *nearTexts) next() int { return d.first + len(d.texts) }
 
-// read adds a block and returns its number.
+// read adds a block and returns its number. A block of a given document has its
+// number already, and one that is not in it has none.
 func (d *nearTexts) read(b *model.Block) int {
 	if d == nil {
 		return noNumber
 	}
-	d.texts = append(d.texts, nearText{source: b.SourceRuns(), entry: redaction.EntryOf(b)})
+	if d.given != nil {
+		if n, ok := d.given[b.ID]; ok {
+			return n
+		}
+		return noNumber
+	}
+	d.texts = append(d.texts, nearText{source: b.SourceRuns(), entry: redaction.EntryOf(b), block: b.ID})
 	return d.next() - 1
 }
 
@@ -63,7 +106,7 @@ func (d *nearTexts) surrounds(n int) bool { return d == nil || d.next() > n+d.wi
 // keepFrom drops the blocks that no request can show any more. n is the first
 // text of the earliest open request.
 func (d *nearTexts) keepFrom(n int) {
-	if d == nil {
+	if d == nil || d.given != nil {
 		return
 	}
 	drop := min(n, d.next()) - d.window - d.first
@@ -83,6 +126,9 @@ func (d *nearTexts) around(entries []blockEntry) map[int]nearText {
 	}
 	out := map[int]nearText{}
 	for _, e := range entries {
+		if e.number == noNumber {
+			continue
+		}
 		for n := max(e.number-d.window, d.first); n <= e.number+d.window && n < d.next(); n++ {
 			out[n] = d.texts[n-d.first]
 		}
@@ -147,9 +193,17 @@ func (t *AITranslateTool) nearby(ctx context.Context, entries []blockEntry) []pr
 	if len(texts) == 0 {
 		return out
 	}
-	numbers := make([]int, len(entries))
+	// A caller can give the blocks in another order than that of the document.
+	var numbered []int // the entries with a number, in the order of the document
 	for i, e := range entries {
-		numbers[i] = e.number
+		if e.number != noNumber {
+			numbered = append(numbered, i)
+		}
+	}
+	slices.SortStableFunc(numbered, func(a, b int) int { return entries[a].number - entries[b].number })
+	numbers := make([]int, len(numbered))
+	for k, i := range numbered {
+		numbers[k] = entries[i].number
 	}
 	all := besideEach(numbers, t.contextWindow)
 	left := nearbyBudget(t.provider)
@@ -167,7 +221,8 @@ func (t *AITranslateTool) nearby(ctx context.Context, entries []blockEntry) []pr
 		return shown, true
 	}
 	for distance := range t.contextWindow {
-		for i, side := range all {
+		for j, side := range all {
+			i := numbered[j]
 			if k := len(side.before) - 1 - distance; k >= 0 {
 				if shown, ok := take(side.before[k]); ok {
 					out[i].Before = append([]prompt.Nearby{shown}, out[i].Before...)
@@ -210,6 +265,78 @@ func nearbyBudget(p aiprovider.LLMProvider) int {
 	return aiprovider.ConservativeMaxOutputTokens / 2
 }
 
+// BlocksAround returns the ids of the document's blocks that the requests for
+// these blocks show beside them, with an estimate of their tokens
+// (AITranslateConfig.Document). The blocks themselves are not among them, though a
+// request can show those of another request.
+func (t *AITranslateTool) BlocksAround(blocks []*model.Block) (ids []string, tokens int) {
+	d := t.document
+	if d == nil {
+		return nil, 0
+	}
+	counted := map[int]bool{}
+	var numbers []int
+	for _, b := range blocks {
+		if n := d.read(b); n != noNumber {
+			numbers, counted[n] = append(numbers, n), true
+		}
+	}
+	for _, number := range numbers {
+		for n := max(number-d.window, 0); n <= number+d.window && n < len(d.texts); n++ {
+			if text := d.texts[n]; !counted[n] && len(text.source) > 0 {
+				counted[n] = true
+				ids = append(ids, text.block)
+				tokens += nearbyTokens(prompt.Nearby{
+					Text: model.RunsDisplayText(text.source), Translation: model.RunsDisplayText(text.target)})
+			}
+		}
+	}
+	return ids, tokens
+}
+
+// KeepAround drops the blocks of the document that no request for these blocks
+// shows (AITranslateConfig.Document), and returns the ids of those that one shows
+// beside them. A caller with a few blocks of a long document then keeps little of
+// it in memory.
+func (t *AITranslateTool) KeepAround(blocks []*model.Block) []string {
+	d := t.document
+	if d == nil {
+		return nil
+	}
+	beside, _ := t.BlocksAround(blocks)
+	given := make(map[string]int, len(blocks)+len(beside))
+	keep := func(id string) {
+		if n, ok := d.given[id]; ok {
+			given[id] = n
+		}
+	}
+	for _, b := range blocks {
+		keep(b.ID)
+	}
+	for _, id := range beside {
+		keep(id)
+	}
+	texts := make([]nearText, len(d.texts))
+	for _, n := range given {
+		texts[n] = d.texts[n]
+	}
+	d.given, d.texts = given, texts
+	return beside
+}
+
+// LeaveOut removes blocks from the document of the tool
+// (AITranslateConfig.Document). No later request shows them.
+func (t *AITranslateTool) LeaveOut(ids []string) {
+	if t.document == nil {
+		return
+	}
+	for _, id := range ids {
+		if n, ok := t.document.given[id]; ok {
+			t.document.texts[n].source = nil
+		}
+	}
+}
+
 // nearbyTokens estimates what a block beside a request adds to it.
 func nearbyTokens(n prompt.Nearby) int {
 	tokens := NearbyOverheadTokens + estimateTokens(n.Text)
@@ -227,6 +354,9 @@ func (g *textGroups) leftAlone(ctx context.Context, n int, b *model.Block, serve
 	target := b.TargetRuns(g.t.targetLocale)
 	if g.near == nil || n == noNumber || len(target) == 0 {
 		return
+	}
+	if g.near.given != nil && !served {
+		return // the caller has marked the translations to show
 	}
 	feedback := g.t.feedback.ForBlock(ctx, b.UnitKey())
 	if feedback.Held || !served && (len(feedback.Rejections) > 0 || g.stored.outdated(ctx, b, target)) {

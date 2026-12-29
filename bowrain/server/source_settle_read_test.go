@@ -37,13 +37,13 @@ func (s *settleReadStore) GetBlocks(ctx context.Context, q platstore.BlockQuery)
 	return blocks, err
 }
 
-func (s *settleReadStore) EachOriginal(ctx context.Context, q platstore.OriginalsQuery, fn func(*venue.StoredBlock, bool) error) error {
+func (s *settleReadStore) EachOriginal(ctx context.Context, q platstore.OriginalsQuery, fn func(*venue.StoredBlock, platstore.OriginalState) error) error {
 	if s.before != nil {
 		s.before()
 	}
-	err := s.PostgresStore.EachOriginal(ctx, q, func(sb *venue.StoredBlock, open bool) error {
+	err := s.PostgresStore.EachOriginal(ctx, q, func(sb *venue.StoredBlock, at platstore.OriginalState) error {
 		s.originals = append(s.originals, sb.ItemName)
-		return fn(sb, open)
+		return fn(sb, at)
 	})
 	if s.after != nil {
 		s.after()

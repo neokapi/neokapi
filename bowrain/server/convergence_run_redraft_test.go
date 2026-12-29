@@ -60,10 +60,10 @@ func TestRunStart_RedraftTranslatesOlderPromptAgain(t *testing.T) {
 	require.Eventually(t, func() bool { return h.leaseOf(p, "main") == "" }, 30*time.Second, 50*time.Millisecond)
 	require.Eventually(t, func() bool { return olderPromptOf(t, h.s, p).Count == 0 }, 30*time.Second, 50*time.Millisecond,
 		"every one is drafted again under the current contract")
-	sent := theOutageFake.snapshot()[callsBefore:]
+	sent := theOutageFake.asked()[callsBefore:]
 	require.NotEmpty(t, sent)
 	for _, call := range sent {
-		assert.NotContains(t, call, "Traduction de Grace", "a person's translation is never sent")
+		assert.NotContains(t, call, "Traduction de Grace", "a person's translation is never sent to be drafted again")
 	}
 	assert.Equal(t, "Traduction de Grace", frenchTargetOf(t, h, p, person))
 }

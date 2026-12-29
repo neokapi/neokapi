@@ -153,7 +153,11 @@ func seedMixedProject(t *testing.T, cs store.ContentStore, languages ...model.Lo
 			}
 		}
 		require.NoError(t, cs.StoreItem(ctx, proj.ID, stream, &store.Item{Name: item, Format: "json", CollectionID: items[item]}))
+		order := store.DocumentOrderKeys(blocks)
 		require.NoError(t, cs.StoreBlocksForItem(ctx, proj.ID, stream, item, blocks))
+		if item == "app.json" { // the other files are stored without an order
+			require.NoError(t, cs.SetBlockOrder(ctx, proj.ID, stream, item, order))
+		}
 		_, err := ds.UpsertUnitDecisions(ctx, proj.ID, stream, decisions)
 		require.NoError(t, err)
 		require.NoError(t, ds.RecordDraftBases(ctx, proj.ID, stream, drafts))
@@ -238,10 +242,11 @@ func TestEachOriginal(t *testing.T) {
 		proj, _ := seedMixedProject(t, cs, languages...)
 		for _, stream := range []string{"main", "spring"} {
 			t.Run(stream, func(t *testing.T) {
-				open := map[string]bool{}
+				open, position := map[string]bool{}, map[string]int{}
 				var got []*venue.StoredBlock
-				require.NoError(t, cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID, Stream: stream, Languages: languages}, func(sb *venue.StoredBlock, o bool) error {
-					got, open[sb.Block.ID] = append(got, sb), o
+				require.NoError(t, cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID, Stream: stream, Languages: languages}, func(sb *venue.StoredBlock, at store.OriginalState) error {
+					got, open[sb.Block.ID] = append(got, sb), at.Open
+					position[sb.Block.ID] = at.Position
 					return nil
 				}))
 				blocks, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: stream})
@@ -276,10 +281,17 @@ func TestEachOriginal(t *testing.T) {
 					require.Equal(t, want[i], got[i])
 				}
 
+				translatable := true
+				ordered, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: stream, Translatable: &translatable, Order: store.BlockOrderDocument})
+				require.NoError(t, err)
+				assert.True(t, slices.IsSortedFunc(ordered, func(a, b *venue.StoredBlock) int {
+					return cmp.Or(cmp.Compare(a.ItemName, b.ItemName), cmp.Compare(position[a.Block.ID], position[b.Block.ID]), cmp.Compare(a.Block.ID, b.Block.ID))
+				}), "the order of the file, by position and id")
+
 				alone := 0
-				require.NoError(t, cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID, Stream: stream}, func(sb *venue.StoredBlock, o bool) error {
+				require.NoError(t, cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID, Stream: stream}, func(sb *venue.StoredBlock, at store.OriginalState) error {
 					alone++
-					assert.False(t, o, "no language is asked for, so none has a draft due: %s", sb.Block.Name)
+					assert.False(t, at.Open, "no language is asked for, so none has a draft due: %s", sb.Block.Name)
 					return nil
 				}))
 				assert.Equal(t, len(want), alone)
@@ -287,9 +299,9 @@ func TestEachOriginal(t *testing.T) {
 				require.Greater(t, len(want), 1)
 				for _, items := range [][]string{{want[0].ItemName}, {want[0].ItemName, want[len(want)-1].ItemName, "no such item"}, {}} {
 					var some, wantSome []string
-					require.NoError(t, cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID, Stream: stream, Items: items, Languages: languages}, func(sb *venue.StoredBlock, o bool) error {
+					require.NoError(t, cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID, Stream: stream, Items: items, Languages: languages}, func(sb *venue.StoredBlock, at store.OriginalState) error {
 						some = append(some, sb.Block.ID)
-						assert.Equal(t, open[sb.Block.ID], o, "open as in the read of every item: %s", sb.Block.Name)
+						assert.Equal(t, open[sb.Block.ID], at.Open, "open as in the read of every item: %s", sb.Block.Name)
 						return nil
 					}))
 					for _, sb := range want {
@@ -304,7 +316,7 @@ func TestEachOriginal(t *testing.T) {
 
 		stop := errors.New("enough")
 		calls := 0
-		err := cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID}, func(*venue.StoredBlock, bool) error { calls++; return stop })
+		err := cs.EachOriginal(ctx, store.OriginalsQuery{ProjectID: proj.ID}, func(*venue.StoredBlock, store.OriginalState) error { calls++; return stop })
 		require.ErrorIs(t, err, stop)
 		assert.Equal(t, 1, calls)
 	})

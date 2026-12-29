@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -44,6 +45,9 @@ type outageFake struct {
 	// takes in an error a parse or the model's reply produced.
 	echo  bool
 	calls []string
+	// asks is what each call asks to translate: the call without the blocks it
+	// shows beside those.
+	asks []string
 	// before, when set, runs at the start of every call with the call's
 	// text, outside the lock, so a test can act while a job is translating.
 	before func(text string)
@@ -63,7 +67,7 @@ var (
 func (f *outageFake) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.refusing, f.echo, f.calls, f.before, f.blanking, f.rewriting = "", false, nil, nil, "", nil
+	f.refusing, f.echo, f.calls, f.asks, f.before, f.blanking, f.rewriting = "", false, nil, nil, nil, "", nil
 }
 
 // drop makes every reply leave out word, as a model that keeps losing a
@@ -125,8 +129,9 @@ func (f *outageFake) refuse(text string) {
 	f.refusing, f.echo = text, false
 }
 
-// call records one call and reports the refusal it meets, if any.
-func (f *outageFake) call(text string) error {
+// call records one call and what it asks to translate, and reports the refusal it
+// meets, if any.
+func (f *outageFake) call(text, asks string) error {
 	f.mu.Lock()
 	before := f.before
 	f.mu.Unlock()
@@ -135,7 +140,7 @@ func (f *outageFake) call(text string) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, text)
+	f.calls, f.asks = append(f.calls, text), append(f.asks, asks)
 	if f.refusing != "" && (f.refusing == "*" || strings.Contains(text, f.refusing)) {
 		if f.echo {
 			return fmt.Errorf("parse the model's reply to %q: You exceeded your current quota; rate limit reached", text)
@@ -145,17 +150,45 @@ func (f *outageFake) call(text string) error {
 	return nil
 }
 
-// callsWith counts the recorded calls whose text contains s.
-func (f *outageFake) callsWith(s string) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+// callsWith counts the recorded calls whose text contains s, also as a block beside
+// those to translate.
+func (f *outageFake) callsWith(s string) int { return countWith(f.snapshot(), s) }
+
+// draftsOf counts the recorded calls that ask for a translation of a block that
+// contains s.
+func (f *outageFake) draftsOf(s string) int { return countWith(f.asked(), s) }
+
+func countWith(calls []string, s string) int {
 	n := 0
-	for _, c := range f.calls {
+	for _, c := range calls {
 		if strings.Contains(c, s) {
 			n++
 		}
 	}
 	return n
+}
+
+// asked returns what each recorded call asks to translate, in order.
+func (f *outageFake) asked() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.asks)
+}
+
+// asksOf is the messages of a request for several blocks without the blocks it shows
+// beside them.
+func asksOf(messages []aiprovider.Message) string {
+	var payload struct {
+		Segments []struct {
+			Text  string `json:"text"`
+			Key   string `json:"key"`
+			Prior any    `json:"prior"`
+		} `json:"segments"`
+	}
+	if len(messages) == 0 || json.Unmarshal([]byte(messages[len(messages)-1].Text()), &payload) != nil || len(payload.Segments) == 0 {
+		return fmt.Sprintf("%v", messages)
+	}
+	return fmt.Sprintf("%v %v", messages[:len(messages)-1], payload.Segments)
 }
 
 // snapshot returns the recorded calls' texts, in order.
@@ -181,7 +214,9 @@ func (p *fakeLLM) Name() aiprovider.ProviderID { return outageFakeProvider }
 
 func (p *fakeLLM) Translate(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
 	text := fmt.Sprintf("%v", req)
-	if err := p.fake.call(text); err != nil {
+	alone := req
+	alone.BlockContext.Before, alone.BlockContext.After = nil, nil
+	if err := p.fake.call(text, fmt.Sprintf("%v", alone)); err != nil {
 		return nil, err
 	}
 	if p.fake.blanks(text) {
@@ -195,7 +230,7 @@ func (p *fakeLLM) Translate(ctx context.Context, req aiprovider.TranslateRequest
 }
 
 func (p *fakeLLM) Chat(ctx context.Context, messages []aiprovider.Message) (*aiprovider.ChatResponse, error) {
-	if err := p.fake.call(fmt.Sprintf("%v", messages)); err != nil {
+	if err := p.fake.call(fmt.Sprintf("%v", messages), asksOf(messages)); err != nil {
 		return nil, err
 	}
 	return p.LLMProvider.Chat(ctx, messages)
@@ -203,7 +238,7 @@ func (p *fakeLLM) Chat(ctx context.Context, messages []aiprovider.Message) (*aip
 
 func (p *fakeLLM) ChatStructured(ctx context.Context, messages []aiprovider.Message, schema aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
 	text := fmt.Sprintf("%v", messages)
-	if err := p.fake.call(text); err != nil {
+	if err := p.fake.call(text, asksOf(messages)); err != nil {
 		return nil, err
 	}
 	if p.fake.blanks(text) {
@@ -372,7 +407,7 @@ func (h *outageHarness) server(queue jobs.Queue, bus platev.EventBus) *Server {
 	s.convergence.outage.alertAfter = 0
 	s.convergence.outage.probeBase = 0
 	s.convergence.outage.releaseEvery = time.Hour // one slot per test
-	s.convergence.outage.probe = func(context.Context) error { return theOutageFake.call("probe") }
+	s.convergence.outage.probe = func(context.Context) error { return theOutageFake.call("probe", "") }
 	s.convergence.outage.alert = func(o jobs.AIOutage) {
 		h.alerts.Add(1)
 		h.alerted.Store(int32(o.Holds))

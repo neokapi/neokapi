@@ -73,19 +73,22 @@ func TestRequestTokens_MatchTheRequests(t *testing.T) {
 			t.Run(config+"/"+name, func(t *testing.T) {
 				cfg.SourceLocale, cfg.TargetLocale = "en", "nb"
 				provider := toolstest.NewBilledProvider()
-				translate := NewAITranslateTool(provider, cfg)
 				const handout = 50
 				count := NewAITranslateTool(nil, cfg).CountRequests(handout)
+				billed := 0
 				for i, texts := range documents {
 					blocks := blocksOf(fmt.Sprintf("d%d", i), texts)
+					job := cfg
 					for _, b := range blocks {
 						count.Add(fmt.Sprintf("d%d", i), b)
+						job.Document = append(job.Document, DocumentBlock{Block: b})
 					}
+					translate := NewAITranslateTool(provider, job)
 					for start := 0; start < len(blocks); start += handout {
 						translateAll(t, translate, blocks[start:min(start+handout, len(blocks))])
 					}
+					billed += translate.TotalUsage().TotalTokens()
 				}
-				billed := translate.TotalUsage().TotalTokens()
 				require.Positive(t, billed)
 				ratio := float64(count.Total()) / float64(billed)
 				t.Logf("%d requests, billed %d, counted %d: %+.0f%%", provider.Requests(), billed, count.Total(), 100*(ratio-1))
@@ -149,6 +152,23 @@ func TestRequestTokens_CountTheTextsBesideARequest(t *testing.T) {
 			assert.InDelta(t, 1, ratio, 0.25)
 		})
 	}
+}
+
+// The tool runs one handout after another, so a request shows the translations of
+// the handouts before it, however many requests of one handout run at a time.
+func TestRequestTokens_ShowTheTranslationsOfTheHandoutBefore(t *testing.T) {
+	document, _ := toolstest.Translations()
+	total := func(handout, atOnce int) int {
+		cfg := AITranslateConfig{SourceLocale: "en", TargetLocale: "nb", BatchSize: 1, BatchConcurrency: atOnce}
+		count := NewAITranslateTool(nil, cfg).CountRequests(handout)
+		for _, b := range blocksOf("d", document[:10]) {
+			count.Add("d", b)
+		}
+		return count.Total()
+	}
+	assert.Equal(t, total(1, 1), total(1, 3))
+	assert.Less(t, total(10, 3), total(5, 3))
+	assert.Less(t, total(5, 3), total(1, 3))
 }
 
 // The order of the blocks of several documents does not change the count, and a

@@ -1,12 +1,14 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"slices"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -138,7 +140,7 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	source := proj.DefaultSourceLanguage
 	locales := make([]*estimateLocale, len(proj.TargetLanguages))
 	for i, loc := range proj.TargetLanguages {
-		locales[i] = &estimateLocale{work: EstimateLocaleWork{Locale: string(loc)}, target: loc, requests: requestCounts{}}
+		locales[i] = &estimateLocale{work: EstimateLocaleWork{Locale: string(loc)}, target: loc}
 	}
 
 	var rules *StreamChecks
@@ -160,9 +162,9 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	// Partition source blocks by the gate. A disabled gate (none) admits every
 	// block, so Ready == Total and nothing is held. The estimate then covers
 	// the whole corpus, matching the run's raw-MT behavior.
-	var open []string
+	files := readyFiles{}
 	query := store.OriginalsQuery{ProjectID: proj.ID, Stream: stream, Languages: proj.TargetLanguages}
-	err = cs.EachOriginal(ctx, query, func(sb *venue.StoredBlock, asks bool) error {
+	err = cs.EachOriginal(ctx, query, func(sb *venue.StoredBlock, at store.OriginalState) error {
 		if sb.ItemName == "" || sourceOnly[sb.ItemName] {
 			return nil
 		}
@@ -183,8 +185,10 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		est.Source.Ready++
 		// An empty original asks for no translation. The gate holds nothing
 		// where it is none, so one can be ready.
-		if asks && sb.Block.AsksForTranslation() {
-			open = append(open, sb.Block.ID)
+		if sb.Block.AsksForTranslation() {
+			files[sb.ItemName] = append(files[sb.ItemName], readyText{
+				id: sb.Block.ID, position: at.Position, tokens: tools.TokensBeside(sb.Block), open: at.Open,
+			})
 		}
 		return nil
 	})
@@ -205,18 +209,20 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	// The recorded bases are read once for every locale. The pending predicate
 	// is the run's own (decisionLedger.needsDraft), so a stale unit is priced
 	// here exactly because the run will re-draft it.
-	// The tokens of a request depend on the blocks beside its own, so the blocks
-	// are counted in the order of a job, which is the order of their ids.
-	slices.Sort(open)
-	if len(open) > 0 {
+	if open := files.open(); len(open) > 0 {
 		ledger, err := readDecisionLedger(ctx, cs, proj.ID, stream)
 		est.goOnWithout(ctx, proj, stream, err)
-		requests := newEstimateRequests(binding, cs, proj, stream)
+		requests := newEstimateRequests(binding, cs, proj, stream, files)
 		for ids := range slices.Chunk(open, store.DefaultBlockBatch) {
 			ready, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: stream, IDs: ids})
 			if err != nil {
 				return est, fmt.Errorf("read the texts with open work: %w", err)
 			}
+			place := make(map[string]int, len(ids))
+			for i, id := range ids {
+				place[id] = i
+			}
+			slices.SortFunc(ready, func(a, b *venue.StoredBlock) int { return cmp.Compare(place[a.Block.ID], place[b.Block.ID]) })
 			for _, loc := range locales {
 				work := make([]*venue.StoredBlock, 0, len(ready))
 				for _, sb := range ready {

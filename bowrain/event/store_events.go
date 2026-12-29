@@ -593,7 +593,7 @@ func (s *EventEmittingStore) SourceTextMark(ctx context.Context, query store.Sou
 	return s.inner.SourceTextMark(ctx, query)
 }
 
-func (s *EventEmittingStore) EachOriginal(ctx context.Context, query store.OriginalsQuery, fn func(sb *venue.StoredBlock, open bool) error) error {
+func (s *EventEmittingStore) EachOriginal(ctx context.Context, query store.OriginalsQuery, fn func(sb *venue.StoredBlock, at store.OriginalState) error) error {
 	return s.inner.EachOriginal(ctx, query, fn)
 }
 

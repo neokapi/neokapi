@@ -282,6 +282,12 @@ All of it is read before the texts, so a change during the count makes the new c
 stale. A new read in the estimate needs an entry here:
 `TestStoredEstimate_BasisCoversEveryTableItReads` fails without one.
 
+**The blocks beside a request.** A request also bills the blocks it shows beside those it
+translates. `EachOriginal` reads every original once, and the estimate keeps the place
+in the file and the number of tokens of each block of the files with open work
+(`readyFiles` in `bowrain/jobs/estimate_requests.go`). A chunk of a job reserves these
+tokens too (`quotaReserveTokens`).
+
 **A count.** `StartStreamEstimate` writes the start time and the state into the row, and
 `FinishStreamEstimate` writes the counts of that start. The start time is the lock across
 servers: a second start returns nothing until the first count has ended, or for five

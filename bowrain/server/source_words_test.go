@@ -86,7 +86,7 @@ func TestForbiddenWord_HoldsTheOriginalUntilItIsAllowed(t *testing.T) {
 	h.awaitSettled(p)
 	assert.Equal(t, 3, h.frenchTargets(p, "Alpha"))
 	assert.Equal(t, 3, h.frenchTargets(p, "Bravo"))
-	assert.Zero(t, theOutageFake.callsWith("Bravo sentence number 0"), "the text that had a translation is not drafted")
+	assert.Zero(t, theOutageFake.draftsOf("Bravo sentence number 0"), "the text that had a translation is not drafted")
 }
 
 // A project that was settled before the store recorded which wording a text was

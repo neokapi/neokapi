@@ -53,6 +53,7 @@ func beginBulkAction(ctx context.Context, cs store.ContentStore, projectID, stre
 		ProjectID: projectID,
 		Stream:    stream,
 		ItemName:  itemName,
+		Order:     store.BlockOrderDocument,
 	})
 	if err != nil {
 		return nil, err

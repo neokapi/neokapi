@@ -118,6 +118,11 @@ so its size depends on the number of parts that wait and not on the document.
   out when the stored target belongs to another source. A block that an earlier
   request of the run translated shows that translation. With `batch_concurrency`
   above 1, a request that starts beside another one shows the source alone.
+- **A part of a document.** A caller that gives the tool only the blocks to translate
+  sets `AITranslateConfig.Document` to all blocks of the document, and marks the
+  translations that a request may show. The tool then takes the blocks from there. It
+  keeps them for its lifetime, runs one `Process` at a time, and shows the
+  translations of each to the next.
 - **Size.** The blocks can take a quarter of the model's context window
   (`nearbyShare`), or 2,048 tokens when the window is unknown. The nearest blocks are
   taken first.
@@ -142,7 +147,7 @@ shown beside a request. `Total` returns the tokens. No request is made.
 
 - **Grouping.** `batchFill` groups the blocks into requests for the tool and for
   the counter. The argument `handout` is the number of blocks the caller gives the
-  tool at a time, because a request never contains blocks of two handouts.
+  tool at a time, because a request never translates blocks of two handouts.
 - **Instructions.** Their size comes from the rendered prompt, with the voice and
   the reply schema. A request for one block has the shorter instructions of the
   single prompt.
@@ -151,7 +156,8 @@ shown beside a request. `Total` returns the tokens. No request is made.
   its source (`translationPercent`).
 - **Blocks beside a request.** They count as the tool shows them, with the size
   limit of the tool. The translation of such a block counts by the length of its
-  source, so the caller loads no translations.
+  source, so the caller loads no translations. `PassTokens` counts a block by its
+  tokens alone, for a caller that does not keep the blocks.
 - **Redaction.** `Redacted` is set when the flow has a redact step before the
   translation. Each block then counts as a request of its own.
 
