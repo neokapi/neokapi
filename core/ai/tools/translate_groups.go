@@ -268,7 +268,7 @@ func (t *AITranslateTool) needsDraft(ctx context.Context, b *model.Block) bool {
 // other texts, so its reply has no tokens of theirs, unless the caller set how
 // many texts a request has.
 func (t *AITranslateTool) draftsAlone(b *model.Block) bool {
-	return model.HasStructuredRuns(b.SourceRuns()) || t.batchSize < 1 && redaction.EntryOf(b) != nil
+	return model.HasStructuredRuns(b.SourceRuns()) || !t.packsRedacted() && redaction.EntryOf(b) != nil
 }
 
 func translatableOf(part *model.Part) *model.Block {
