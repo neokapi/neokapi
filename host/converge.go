@@ -90,6 +90,10 @@ type ConvergeLocaleResult struct {
 	// StaleRedrafted counts the units among StaleAwaitingReview that have a
 	// translation of the current source (LocaleCoverage.StaleRedrafted).
 	StaleRedrafted int `json:"stale_redrafted,omitempty"`
+	// OriginalChanged counts the units with a translation that somebody wrote
+	// outside kapi, whose original has changed since. They wait for a person and
+	// withhold nothing (LocaleCoverage.OriginalChanged).
+	OriginalChanged int `json:"original_changed,omitempty"`
 	// OutdatedFiles counts the translated files that still have the shape of an
 	// earlier source after the run (LocaleCoverage.OutdatedFiles).
 	OutdatedFiles int `json:"outdated_files,omitempty"`
@@ -329,6 +333,28 @@ func writeRedrafted(w io.Writer, n int) {
 		"They do not ship until a person approves them: `kapi status --review` lists them.\n", n)
 }
 
+// OriginalChangedUnits totals the units with a translation made by hand whose
+// original has changed since, across every locale.
+func (o ConvergeOutput) OriginalChangedUnits() int {
+	n := 0
+	for _, lc := range o.Locales {
+		n += lc.OriginalChanged
+	}
+	return n
+}
+
+// originalChangedText states that n translations made by hand have another
+// original now.
+func originalChangedText(n int) string {
+	return fmt.Sprintf("%d block(s) have a translation that was made by hand, and their source changed after kapi first read it", n)
+}
+
+// writeOriginalChanged reports the units of LocaleCoverage.OriginalChanged.
+func writeOriginalChanged(w io.Writer, n int) {
+	fmt.Fprintf(w, "%s. A run leaves them as they are, and no ship gate fails for them. "+
+		"`kapi status --review` lists them.\n", originalChangedText(n))
+}
+
 // writeStaleSplit says which of two things stale units wait on, so the reader
 // is sent to the command that moves them. It is silent for a producer that
 // reports only their total.
@@ -471,6 +497,9 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 	}
 	if withNew > 0 {
 		writeRedrafted(w, withNew)
+	}
+	if n := o.OriginalChangedUnits(); n > 0 {
+		writeOriginalChanged(w, n)
 	}
 	// A refusal the run could not answer. The wording a reviewer turned down is
 	// still in the file, so the locale is held whatever the percentages say, and
@@ -1837,6 +1866,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 			res.StaleAwaitingDraft += c.StaleAwaitingDraft
 			res.StaleAwaitingReview += c.StaleAwaitingReview
 			res.StaleRedrafted += c.StaleRedrafted
+			res.OriginalChanged += c.OriginalChanged
 			res.Rejected += c.RejectedAwaitingDraft
 			res.LeftForPerson += c.RejectedLeftForPerson
 			res.FailingChecks += c.FailingChecks

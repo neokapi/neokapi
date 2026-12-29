@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
 	coreedit "github.com/neokapi/neokapi/core/edit"
+	"github.com/neokapi/neokapi/core/firstseen"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/project"
@@ -488,6 +489,11 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			return read.result, fmt.Errorf("record the edits of %s: %w", edits.doc.Doc, err)
 		}
 	}
+	if store := read.first.store; store != nil {
+		if err := store.Put(ctx, read.first.files); err != nil {
+			return read.result, err
+		}
+	}
 	if len(read.entries) > 0 {
 		if err := tm.BulkAddWithStream(ctx, read.entries, ""); err != nil {
 			return read.result, fmt.Errorf("record %d content-memory entr%s from the committed translations: %w",
@@ -524,6 +530,9 @@ type recordReading struct {
 	relearn recordRelearn
 	// edits are what the reading found changed outside kapi in each file.
 	edits []*observedRead
+	// first has the first records of the translations that nothing else is on record
+	// for.
+	first *firstReader
 }
 
 // after is the content memory tm as writing the reading leaves it. tm is nil
@@ -574,6 +583,9 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 		earlier = a.projectBlocksAutocommit(db)
 	}
 	prior := newPriorSourceIndex(ctx, earlier, sourceLocale)
+	if read.first, err = newFirstReader(ctx, db); err != nil {
+		return read, err
+	}
 	if read.relearn, err = beginRecordRelearn(ctx, db, tm); err != nil {
 		return read, err
 	}
@@ -605,9 +617,12 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 			continue // no committed target for this locale yet
 		}
 		next[u.targetRel] = digest
-		if stamps[u.targetRel] == digest {
+		absorbed := stamps[u.targetRel] == digest
+		if absorbed {
 			res.Skipped++
-			continue
+			if !read.first.owes(u, digest) {
+				continue
+			}
 		}
 		blocks, over, uerr := a.pairedRecordBlocks(ctx, u, sourceLocale)
 		if uerr != nil && !errors.Is(uerr, errTargetUnreadable) && errors.Is(uerr, registry.ErrUnknownFormat) {
@@ -622,10 +637,22 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 				// A target that cannot be parsed back (a compiled catalog)
 				// carries no pairs. Stamp it anyway: re-reading it every run
 				// would re-fail every run.
-				res.Unreadable++
+				if !absorbed {
+					res.Unreadable++
+				}
 				continue
 			}
 			return read, uerr
+		}
+		recorded := reviewed.document(u.scope, blocks, string(u.locale))
+		recorded.guessed = over.Guessed
+		if err := read.first.read(u, digest, recorded, prior, corpus); err != nil {
+			return read, err
+		}
+		if absorbed {
+			// The content memory has what the file says. Only its first records were
+			// missing.
+			continue
 		}
 		res.Documents++
 		if observer != nil {
@@ -633,7 +660,6 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 				read.edits = append(read.edits, edits)
 			}
 		}
-		recorded := reviewed.document(u.scope, blocks, string(u.locale))
 		for _, b := range blocks {
 			if over.Guessed[b] {
 				// Learned, the pair would answer for its source wherever that text
@@ -776,7 +802,7 @@ func (a *App) stampCommittedRecord(ctx context.Context, proj *project.KapiProjec
 	if err != nil {
 		return
 	}
-	stamps := loadRecordDigests(ctx, db)
+	stamps, wrote := loadRecordDigests(ctx, db), map[firstseen.Key]string{}
 	for _, u := range units {
 		// A collection the run set aside wrote nothing, and its committed
 		// translations are still to be absorbed where a reader for them exists.
@@ -788,8 +814,10 @@ func (a *App) stampCommittedRecord(ctx context.Context, proj *project.KapiProjec
 			continue
 		}
 		stamps[u.targetRel] = digest
+		wrote[u.key()] = digest
 	}
 	_ = saveRecordDigests(ctx, db, stamps)
+	_ = db.FirstSeen().Stamp(ctx, wrote)
 }
 
 // resolveRecordPairs resolves each source's winning target against the entries

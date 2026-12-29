@@ -181,6 +181,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// Absent/unreadable styles.xml leaves the map nil; roleForParaStyle's
 	// built-in styleId heuristic still resolves headings.
 	var roleStyles styleRoleMap
+	var lists *wordLists
 	var looks *wmlLooks
 	var deck *deckLooks
 	openPart := func(part string) []byte {
@@ -200,8 +201,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	case docTypeDOCX:
 		related := func(relType string) []byte { return openPart(info.related(info.mainDocumentPart, relType)) }
 		styles := related(relTypeStyles)
-		if styles != nil {
-			roleStyles = buildStyleRoleMap(styles)
+		rawStyles := readRawStyles(styles)
+		roleStyles = buildStyleRoleMap(rawStyles)
+		if numbering := related(relTypeNumbering); numbering != nil {
+			lists = readWordLists(numbering, rawStyles)
 		}
 		looks = readWMLLooks(styles, parseTheme(related(relTypeTheme)))
 	}
@@ -339,6 +342,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				rels:          relsMap,
 				codeFinder:    cf,
 				roleStyles:    roleStyles,
+				lists:         newListCounter(lists),
 				looks:         looks,
 				// Detect Strict OOXML conformance by searching the
 				// part bytes for the strict WPML namespace URI.

@@ -183,7 +183,9 @@ the file or with `kapi apply`, `kapi up` leaves the translation and marks the bl
 never writes over it. Update the wording yourself with `kapi apply`, against the present
 source, or run `kapi context redraft` for a new draft. `left_for_person` in
 `kapi up --plan --json` counts these blocks, and `kapi status --review --json` marks each
-with `left_for_person: true`.
+with `left_for_person: true`. The same applies to a translation that was made outside
+kapi, before the first run or beside it. `original_changed` in `kapi status --json` counts
+those: they still ship, and `kapi check --ship` reports them without failing.
 
 In `kapi up --plan --json`, `to_translate` is the number of blocks the next run works
 on. `held` counts translations that are ready in a language that waits for a person;

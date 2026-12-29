@@ -671,7 +671,12 @@ before that read. These cases have no grade either:
   translation, or another block has the source that was beside it. The edit can
   belong to that other block.
 
-A translation with nothing on record has no grade.
+A translation with nothing on record has a grade only where its first record
+(`core/firstseen`) has another source than the block (`reviewedDocument.madeByHand`).
+The entry is stale and has `byHand`: the coverage counts the unit at its rung, in
+`OriginalChanged` and not in `Stale`. A write on record for the translation takes the
+place of the first record (`reviewedDocument.besideFirst`). The first records also pair
+the blocks of a translated file with those of its document (`madeTranslations`).
 
 **A rejected block is work, whatever the basis shows.** A comparison of the two
 halves of the pairing shows whether a translation matches the current source.
@@ -926,6 +931,23 @@ project has removed. Once the target has also changed, the record describes
 neither half of the content on disk. The absorber then absorbs the pair as it
 is. So a person who rewrites a sentence and its translation together keeps the
 pairing they wrote.
+
+The absorber also makes the first records (`firstReader`, `host/firstseen.go`). It
+reads a file when its digest differs from the one that `first_seen_file` has, also
+where the content memory has the pairs already. That is the first run after an update
+from a kapi without first records. A block then gets the source it had at the last run
+where the block store has another one and the content memory has its pair. This is the
+only case in which a first reading marks a block. The pairs of a file replace the
+earlier ones, except that a block with the same translation keeps the source it had.
+A name that comes from the position (`takesNames`) can belong to another block after an
+edit. `matchFirsts` first gives a record to the block with the same translation and
+source, and then only where one record and one block with that translation are left or
+where the names agree. No record goes to a block when another block of the document has
+its source.
+
+The first records are stored before the content memory and the digests. A run that
+stops in between reads the file again. A reader skips a file whose digest is the
+stored one and that has no block with another source (`loopWrites.originalsChanged`).
 
 A run also records the edits made outside kapi in each file that it absorbs
 (`observedEdits`). An edit then has the source that is beside it before the run

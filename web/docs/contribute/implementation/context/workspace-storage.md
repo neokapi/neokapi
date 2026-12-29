@@ -52,6 +52,7 @@ other checkouts.
 | --- | --- | --- |
 | block cache, overlays | `core/blockstore` | projection |
 | `store_meta` | `core/projectdb` | projection |
+| `first_seen_file` (document, edition, digest of the two files, number of blocks with another source), `first_seen` (block, translation, source) | `core/firstseen` | projection |
 | `tb_*` | `terms/` | context |
 | `tm_*` | `memory/` | context |
 | `voice_*` | `voice/` | context |
@@ -73,8 +74,8 @@ it uses. The rules and sessions schemas migrate lazily on first use. So a
 workspace whose projects widened no rule never creates the table.
 
 `core/projectdb` opens both project pools and gives each subsystem its handle.
-Callers request a capability, not a file. `Blocks()` and `BlocksAutocommit()`
-come from the projection. `Memory()`, `Terms()`, `Voice()`, `Work()`,
+Callers request a capability, not a file. `Blocks()`, `BlocksAutocommit()` and
+`FirstSeen()` come from the projection. `Memory()`, `Terms()`, `Voice()`, `Work()`,
 `History()`, `Heads()` and `Raw()` come from the context store.
 
 ## Backend {#the-backend}

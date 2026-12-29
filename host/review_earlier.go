@@ -92,10 +92,11 @@ func (a *App) earlierApprovals(ctx context.Context, proj *project.KapiProject, p
 	}
 	docs := a.documentIndexOrEmpty(ctx, root)
 	versions := a.newTextVersions(projectPath, a.ReviewMemory(ctx, root))
-	err = a.eachTranslation(ctx, root, wanted, unread, func(u VerifyUnit, blocks []*model.Block) error {
+	err = a.eachTranslation(ctx, root, wanted, unread, func(u VerifyUnit, blocks []*model.Block, over Overlaid) error {
 		loc := model.LocaleID(u.Locale)
 		scope := docs.Scope(root, u.SourcePath)
 		recorded := reviewed.document(scope, blocks, u.Locale)
+		recorded.guessed = over.Guessed
 		ledger := documentApprovals{ctx: ctx, st: st, scopes: []string{scope, blockstore.SourceNamespace(root, u.SourcePath)}, locale: loc}
 		var versioned *versionedDocument
 		for _, b := range blocks {

@@ -1707,6 +1707,9 @@ export interface LocaleCoverage {
   stale_awaiting_review?: number;
   /** Of these, the ones that have a translation of the current source. */
   stale_redrafted?: number;
+  /** Translations made outside kapi whose source changed since a run first read
+   *  them. A person checks them, and they withhold nothing. */
+  original_changed?: number;
   /** Decisions that no longer count, by source file: the source reads differently
    *  now than when they were made. */
   stale_decisions?: { file: string; approved?: number; rejected?: number }[];

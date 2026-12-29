@@ -595,7 +595,7 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 			basis.passing, basis.waiting = passing, map[string]int{}
 			for _, c := range cov {
 				if !passing[c.Locale] {
-					basis.waiting[c.Locale] += c.StaleAwaitingReview
+					basis.waiting[c.Locale] += c.StaleAwaitingReview + c.OriginalChanged
 				}
 			}
 			if deliveryIsGated(proj, ConvergeOptions{materialize: run.materialize}) {
@@ -1063,8 +1063,8 @@ type upPlanBasis struct {
 	// (planPassingLocales), nil where the run passes over every language and
 	// where the plan cannot tell.
 	passing map[string]bool
-	// waiting counts, for each language the pass leaves alone, the stale units
-	// that wait for a person.
+	// waiting counts, for each language the pass leaves alone, the units with a
+	// changed source that wait for a person.
 	waiting map[string]int
 	// ships are the languages that are at their gate, and of which the workspace
 	// home keeps translations: the run writes them to the files, and no pass works
@@ -1150,6 +1150,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			return UpPlanOutput{}, perr
 		}
 		recorded := basis.reviewed.document(basis.docs.Scope(basis.root, u.SourcePath), blocks, u.Locale)
+		recorded.guessed = over.Guessed
 		if idle {
 			left := 0
 			for _, b := range blocks {

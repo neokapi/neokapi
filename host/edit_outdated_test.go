@@ -658,8 +658,10 @@ func TestUp_APulledPairIsNeverOutdated(t *testing.T) {
 	}
 }
 
-// Without a record of the text, nothing shows which original a translation is
-// for. The run leaves it, and no reader marks it.
+// Without a write on record, nothing shows which original a translation is for.
+// The run leaves it, and it withholds nothing. The original was another one when a
+// run first read the two, so the block is marked for a person
+// (TestByHand_AChangedOriginalWaitsForAPerson).
 func TestUp_ATranslationWithoutARecordIsNotOutdated(t *testing.T) {
 	p := newUntranslatedLoop(t)
 	p.puts(`{"fleet":"Hele flåten","save":"Lagre"}`)
@@ -669,7 +671,7 @@ func TestUp_ATranslationWithoutARecordIsNotOutdated(t *testing.T) {
 	p.up()
 	assert.Equal(t, "Hele flåten", p.file()["fleet"])
 	assert.False(t, p.a.newLoopWrites(t.Context(), p.dir).recorded(), "the run records no first version")
-	assert.Empty(t, p.marks())
+	assert.Equal(t, []string{"fleet"}, p.marks())
 }
 
 // The original can change back, and somebody can put a correction back beside
