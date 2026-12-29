@@ -1213,6 +1213,21 @@ the loop translates it. The coverage bar measures *is the
 source shippable?*; the `translate_after` level controls *may this source be translated
 yet?*.
 
+## Keys without an effect {#unknown-keys}
+
+kapi prints a warning about a key that has no effect, and the command goes on. The
+warning gives the right key or place when there is one. A key that starts with `x-`
+never gives a warning, so you can keep notes of your own in `kapi.yaml`:
+
+```yaml
+version: v1
+name: northwind
+x-owner: documentation team
+```
+
+When a plugin under `plugins:` is not installed, kapi prints no warning about a key
+that can belong to it.
+
 ## Key Properties {#key-properties}
 
 - **No credentials**: API keys are never stored in `kapi.yaml`. They come from the OS keychain (`kapi credentials add`, shared with Kapi Desktop) or from environment variables.

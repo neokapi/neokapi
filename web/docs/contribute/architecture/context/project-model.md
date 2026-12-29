@@ -345,8 +345,10 @@ unknown keys in an inline map. A layer built on the framework registers a
 typed schema per scope at start-up (`RegisterExtensionGroup`). Validation
 decodes each key that has a registered decoder. Keys with no decoder
 round-trip verbatim, so binaries with different plugin sets stay compatible.
-If an unknown key is one edit away from a known field, kapi reports it as a
-likely typo.
+A key that neither kapi nor an installed plugin uses has no effect, and kapi prints
+a warning about it. The warning gives the known key when the two are similar, or the
+right place for a key in the wrong one. A key that starts with `x-` is for the notes
+of a person and gives no warning. A warning never stops a command.
 
 `requires:` maps a plugin name to a version constraint. If a `kapi.yaml` requires a
 plugin whose extensions are not registered, it fails to load with an install
