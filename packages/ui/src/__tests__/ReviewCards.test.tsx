@@ -9,6 +9,7 @@ import {
   JudgementCard,
   LayerCard,
   NeighbourhoodCard,
+  NoteCard,
   PointCard,
   ProvenanceCard,
   checkFindingViews,
@@ -181,6 +182,15 @@ describe("PointCard", () => {
     );
     expect(slot("review-point-notes")?.textContent).toContain("could not be read");
     expect(slot("review-point-summary")).toBeNull();
+  });
+});
+
+describe("NoteCard", () => {
+  it("shows the developer's note, and nothing without one", () => {
+    const { rerender } = render(<NoteCard note={"Verb\nIn the menu"} />);
+    expect(slot("review-note")?.textContent).toContain("Verb\nIn the menu");
+    rerender(<NoteCard note="" />);
+    expect(slot("review-note")).toBeNull();
   });
 });
 

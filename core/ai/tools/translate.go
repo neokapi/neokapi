@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/constraint"
 
@@ -496,7 +497,7 @@ const (
 	// ContextNone sends the block and nothing else, which leaves a bare "Save"
 	// ambiguous between a verb and a noun.
 	ContextNone = "none"
-	// ContextKey sends the block's key or path.
+	// ContextKey sends the block's key or path and the developer's note.
 	ContextKey = "key"
 	// ContextNeighbours, the default, also sends the blocks beside the block as
 	// reference material, with the translations they have. The model reads them
@@ -636,13 +637,14 @@ type AITranslateConfig struct {
 	//
 	// `key` sends the block's key or path (`app.settings.title`), which is the
 	// cheapest disambiguation there is, a bare "Save" is a coin flip between a
-	// verb and a noun, and in German between two different words.
+	// verb and a noun, and in German between two different words. The developer's
+	// note (model.DeveloperNotes) goes with it.
 	//
 	// `neighbours`, the default, adds the blocks beside the block, with the
 	// translations they have, as reference material the model must read and not
 	// translate. An edit of one block does not cause new drafts of the blocks beside
 	// it, so the setting is no part of the key of a stored translation.
-	Context string `json:"context,omitempty" schema:"title=Context,description=What the model receives about a block besides its text. neighbours sends its key and the blocks before and after it with their translations. key sends the key alone,enum=none|key|neighbours,default=neighbours,group=prompt"`
+	Context string `json:"context,omitempty" schema:"title=Context,description=What the model receives about a block besides its text. neighbours sends its key and the developer's note and the blocks before and after it with their translations. key sends the key and the note alone,enum=none|key|neighbours,default=neighbours,group=prompt"`
 
 	// ContextWindow is how many blocks on each side to send when Context is
 	// `neighbours`.
@@ -1188,7 +1190,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 		DoNotTranslate: t.keptVerbatimFor(maskedSource),
 		VoiceGuide:     t.voiceGuide,
 		Instruction:    t.instruction,
-		BlockContext:   t.contextFor(ctx, viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
+		BlockContext:   t.contextFor(ctx, viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
 	}
 	valid := func(resp *aiprovider.TranslateResponse) error {
 		return validateDraft(t.targetLocale, original, restore(resp.Translation), nil, nil, model.ModelCodes{})
@@ -1200,7 +1202,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(ctx, v.UnitKey(), []model.Run{model.TextR(restore(resp.Translation))}) {
-		req.BlockContext = t.contextFor(ctx, viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
+		req.BlockContext = t.contextFor(ctx, viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
 		again, rerr := t.draft(ctx, req, valid)
 		if rerr != nil {
 			return "", nil, rerr
@@ -1222,7 +1224,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
 	runs, err := tool.TranslateStructures(sourceRuns, func(seq []model.Run) ([]model.Run, error) {
 		if needsCodedRoute(seq) {
-			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 			return out, err
 		}
 		text, _, err := t.translatePlain(v, model.RunsText(seq), keep)
@@ -1253,10 +1255,11 @@ func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []m
 // there is no smaller request left to make, the run stops and says so.
 func (t *AITranslateTool) translateBlock(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
 	resp, err := t.translateBlockRaw(ctx, req)
-	if _, held := errors.AsType[*redaction.HeldError](err); held && len(req.BlockContext.Before)+len(req.BlockContext.After) > 0 {
-		// Nothing was sent. The value can be in the blocks beside the block, and
-		// they are no reason to leave the block without a translation.
-		req.BlockContext.Before, req.BlockContext.After = nil, nil
+	if _, held := errors.AsType[*redaction.HeldError](err); held && (req.BlockContext.Note != "" || len(req.BlockContext.Before)+len(req.BlockContext.After) > 0) {
+		// Nothing was sent. The value can be in the note or in the blocks beside
+		// the block, and they are no reason to leave the block without a
+		// translation.
+		req.BlockContext.Note, req.BlockContext.Before, req.BlockContext.After = "", nil, nil
 		resp, err = t.translateBlockRaw(ctx, req)
 	}
 	if err != nil {
@@ -1357,14 +1360,14 @@ func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.
 // translateWithInlineCodes translates a block that contains inline codes
 // (translateCoded) and writes the target.
 func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
-	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 	if err != nil {
 		return err
 	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(v.Context(), v.UnitKey(), targetRuns) {
-		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 		if rerr != nil {
 			return rerr
 		}
@@ -1785,7 +1788,7 @@ func (t *AITranslateTool) cacheFingerprint(ctx context.Context, b *model.Block) 
 		return t.configFP
 	}
 	ctx = redaction.BindBlocks(ctx, b) // as the request is made, so priorFor answers the same
-	if d := t.contextFor(ctx, blockKey(b), b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
+	if d := t.contextFor(ctx, blockKey(b), blockNote(b), b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
 		return blockstore.ReuseConfig(t.configFP+":"+d, b)
 	}
 	return blockstore.ReuseConfig(t.configFP, b)
@@ -1894,12 +1897,12 @@ func (t *AITranslateTool) keptVerbatimFor(texts ...string) []string {
 // limit is the constraint on the block's slot (limitOf). It reaches the model
 // whatever the context policy: it is a rule the draft must meet, not reference
 // material. So do the rejections: they are why the draft is made.
-func (t *AITranslateTool) contextFor(ctx context.Context, name, unitKey, unit string, limit constraint.Limit) prompt.Context {
+func (t *AITranslateTool) contextFor(ctx context.Context, name, note, unitKey, unit string, limit constraint.Limit) prompt.Context {
 	pc := prompt.Context{Rejections: t.rejectionsFor(ctx, unitKey), Limit: limit}
 	if t.contextPolicy == ContextNone {
 		return pc
 	}
-	pc.Key = strings.TrimSpace(name)
+	pc.Key, pc.Note = strings.TrimSpace(name), note
 	pc.Before, pc.After = nearbyOf(ctx)
 	t.attachPrior(ctx, unitKey, unit, &pc)
 	return pc
@@ -1964,6 +1967,39 @@ func keyUnder(entry *redaction.SecretAnnotation, address, name string) string {
 	return strings.TrimSpace(name)
 }
 
+// blockNote is what the developer wrote about the block, as a request sends it.
+func blockNote(b *model.Block) string {
+	if b == nil {
+		return ""
+	}
+	return noteUnder(redaction.EntryOf(b), model.DeveloperNotes(b.Notes(), b.Properties))
+}
+
+// viewNote is blockNote for a block a tool reads through its view.
+func viewNote(v tool.BlockView) string {
+	ann := v.Annotations()
+	entry, _ := ann[redaction.SecretAnnotationKey].(*redaction.SecretAnnotation)
+	var held []*model.NoteAnnotation
+	if notes, ok := ann[model.AnnoNote].(*model.Notes); ok {
+		held = notes.Items
+	}
+	return noteUnder(entry, model.DeveloperNotes(held, v.Properties()))
+}
+
+// noteUnder is the note a request gives a block with this redaction entry. A
+// block redacted by the names in its text sends none, since nothing looked for
+// names in the note. Under a policy with rules, a note that the prompt would cut
+// (prompt.MaxNoteRunes) is not sent either: a rule does not find a part of a
+// value.
+func noteUnder(entry *redaction.SecretAnnotation, notes []*model.NoteAnnotation) string {
+	note := model.NoteText(notes)
+	if entry != nil && entry.Policy != nil &&
+		(entry.Policy.Entities || utf8.RuneCountInString(note) > prompt.MaxNoteRunes) {
+		return ""
+	}
+	return note
+}
+
 // batchFill is the rule by which Process groups the texts of a document. A
 // batchSize the caller set (a recipe pin, or the eval harness sweeping N) is
 // taken as it is; otherwise kapi sizes a request from what the model can emit.
@@ -2012,11 +2048,12 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		texts[i] = entry.sourceText
 	}
 	segments := prompt.BatchSegments(texts)
-	// Each segment carries the key it lives under; the keys differ per segment,
-	// so they ride in the payload rather than in a shared preamble.
+	// Each segment carries the key it lives under and its developer's note; they
+	// differ per segment, so they ride in the payload rather than in a shared
+	// preamble.
 	if t.contextPolicy != ContextNone {
 		for i, entry := range entries {
-			segments[i].Key = blockKey(entry.block)
+			segments[i].Key, segments[i].Note = blockKey(entry.block), blockNote(entry.block)
 		}
 	}
 	// Each segment carries its own previously approved answer. Per-segment

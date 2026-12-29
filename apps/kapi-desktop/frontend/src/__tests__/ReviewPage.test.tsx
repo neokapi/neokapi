@@ -1065,6 +1065,7 @@ const CONTEXT: ReviewContext = {
   },
   neighbourhood: {
     key: "greeting",
+    note: "Shown when the app starts",
     before: [{ key: "intro", source: [{ text: "Welcome back." }] }],
     after: [
       {
@@ -1183,6 +1184,15 @@ describe("ReviewPage review model", () => {
     // The unit sits between its neighbours, keyed in full.
     expect(document.querySelector("[data-slot='review-neighbour-unit']")?.textContent).toContain(
       "greeting",
+    );
+  });
+
+  it("shows what the developer wrote about the block", async () => {
+    renderWithContext();
+    await waitFor(() =>
+      expect(document.querySelector("[data-slot='review-note']")?.textContent).toContain(
+        "Shown when the app starts",
+      ),
     );
   });
 

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T14:41:13Z",
+  "generatedAt": "2026-12-29T16:25:14Z",
   "commands": [
     {
       "id": "add",
@@ -1164,7 +1164,7 @@
         },
         {
           "name": "context",
-          "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it",
+          "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it",
           "type": "string"
         },
         {
@@ -5446,7 +5446,7 @@
         },
         {
           "name": "context",
-          "usage": "What the model receives about a block besides its text. neighbours sends its key and the blocks before and after it with their translations. key sends the key alone (none, key, neighbours)",
+          "usage": "What the model receives about a block besides its text. neighbours sends its key and the developer's note and the blocks before and after it with their translations. key sends the key and the note alone (none, key, neighbours)",
           "default": "neighbours",
           "type": "string"
         },
@@ -8391,7 +8391,7 @@
         },
         {
           "name": "context",
-          "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it",
+          "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it",
           "type": "string"
         },
         {
@@ -8884,7 +8884,7 @@
         },
         {
           "name": "context",
-          "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it",
+          "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it",
           "type": "string"
         },
         {
@@ -10068,7 +10068,7 @@
         },
         {
           "name": "context",
-          "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it",
+          "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it",
           "type": "string"
         },
         {
@@ -10396,7 +10396,7 @@
         },
         {
           "name": "context",
-          "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it",
+          "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it",
           "type": "string"
         },
         {

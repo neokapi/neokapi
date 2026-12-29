@@ -267,6 +267,7 @@ function DetailsBody({
         {place ? (
           <Row label={place.key ? t("Key") : t("Place")} value={place.text} mono={place.key} />
         ) : null}
+        {hood?.note ? <Row label="Developer's note" value={hood.note} /> : null}
       </Section>
 
       {card.copies && card.copies.length > 0 ? (

@@ -9,6 +9,7 @@ import {
   Button,
   ErrorNotice,
   HistoryCard,
+  NoteCard,
   Input,
   PointCard,
   ProvenanceCard,
@@ -102,6 +103,7 @@ export function TextContext({
       {(context.isLoading || history.isLoading) && <Skeleton className="h-20" />}
       {!context.isLoading && !history.isLoading && (
         <>
+          <NoteCard note={data?.neighbourhood.note} />
           <HistoryCard
             history={plain ? data?.history : { match }}
             sourceLocale={at.document.language}

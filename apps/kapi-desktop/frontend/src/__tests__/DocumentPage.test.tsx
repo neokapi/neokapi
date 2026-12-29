@@ -442,6 +442,7 @@ describe("beside the document", () => {
     vi.mocked(api.getReviewUnit).mockResolvedValue({
       context: {
         point: { path: DOC },
+        neighbourhood: { note: "Credits are given every month", window: 2 },
         history: {
           match: { score: 1, source: "Your credits reset today.", target: "Crédits remis à zéro." },
         },
@@ -451,6 +452,7 @@ describe("beside the document", () => {
     open(documentView({ doc: DOC, block: "p3", edition: "fr" }));
     await about();
     await waitFor(() => expect(slot("about-text")).toHaveTextContent("Crédits remis à zéro."));
+    expect(slot("about-text")).toHaveTextContent("Credits are given every month");
     expect(api.getReviewUnit).toHaveBeenCalledWith("t1", "fr", DOC, "p3");
     await press(/Use/, slot("about-text")!);
     await waitFor(() => expect(api.applyChanges).toHaveBeenCalled());

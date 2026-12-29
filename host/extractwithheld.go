@@ -91,7 +91,8 @@ func newExtractCheck(policy *redaction.Policy, vaultPath, doc, format string, so
 
 // keep returns the blocks whose unit holds no withheld value, and the others.
 // render writes blocks as the extracted file. A translation the content memory
-// filled in is taken out of a unit first, since the unit can go without it.
+// filled in is taken out of a unit first, and then its notes, since the unit can
+// go without them.
 func (c *extractCheck) keep(ctx context.Context, blocks []*model.Block, render func([]*model.Block) ([]byte, error), withoutPrefill func(*model.Block) bool) (kept, left []*model.Block, err error) {
 	holds := func(b ...*model.Block) (bool, error) {
 		raw, err := render(b)
@@ -121,6 +122,11 @@ func (c *extractCheck) keep(ctx context.Context, blocks []*model.Block, render f
 				return nil, nil, err
 			}
 		}
+		if held && withoutNotes(b) {
+			if held, err = holds(b); err != nil {
+				return nil, nil, err
+			}
+		}
 		if held {
 			left = append(left, b)
 			continue
@@ -128,6 +134,15 @@ func (c *extractCheck) keep(ctx context.Context, blocks []*model.Block, render f
 		kept = append(kept, b)
 	}
 	return kept, left, nil
+}
+
+// withoutNotes takes the notes out of a block of an extract and reports whether
+// it had one.
+func withoutNotes(b *model.Block) bool {
+	had := len(b.TranslatorNotes()) > 0
+	b.DelAnno(model.AnnoNote)
+	delete(b.Properties, model.PropLocNote)
+	return had
 }
 
 // holds reports whether raw, a file as it would be written, holds a value.

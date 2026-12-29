@@ -13,6 +13,7 @@ export {
   type PointCardProps,
 } from "./PointCard";
 export { NeighbourhoodCard, type NeighbourhoodCardProps } from "./NeighbourhoodCard";
+export { NoteCard, type NoteCardProps } from "./NoteCard";
 export { HistoryCard, type HistoryCardProps } from "./HistoryCard";
 export { ChangedValues, type ChangedValuesProps } from "./ChangedValues";
 export { JudgementCard, type JudgementCardProps } from "./JudgementCard";

@@ -6,6 +6,7 @@ import {
   ChangeButton,
   ErrorNotice as InlineError,
   HistoryCard,
+  NoteCard,
   JudgementCard,
   ListDetailPane,
   PointCard,
@@ -727,6 +728,7 @@ function Waiting({
       )}
       {/* Each card is left out when it has nothing to say. */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] items-start gap-4 empty:hidden">
+        <NoteCard note={context.data?.neighbourhood.note} />
         <PointCard
           point={context.data?.point}
           termHits={context.data ? termHitViews(context.data.terms) : undefined}

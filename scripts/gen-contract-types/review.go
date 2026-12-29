@@ -44,7 +44,7 @@ var reviewTypes = []emitType{
 	{"TermRule", reflect.TypeFor[profile.TermRule](),
 		"One constraint on wording: a term, what to say instead, and how hard it\nbites. Mirrors core/profile.TermRule."},
 	{"ReviewNeighbourhood", reflect.TypeFor[review.Neighbourhood](),
-		"The unit in its document: its key, and the blocks either side of it in\ndocument order. The neighbours travel as run sequences; render them\nthrough the declared run projection, never a text-only loop.\nMirrors core/review.Neighbourhood."},
+		"The unit in its document: its key, the developer's note, and the blocks\neither side of it in document order. The neighbours travel as run\nsequences; render them through the declared run projection, never a\ntext-only loop.\nMirrors core/review.Neighbourhood."},
 	{"ReviewNeighbour", reflect.TypeFor[review.Neighbour](),
 		"One neighbouring block. Mirrors core/review.Neighbour."},
 	{"ReviewHistory", reflect.TypeFor[review.History](),
