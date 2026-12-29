@@ -24,7 +24,9 @@ import (
 // comparesPartOfSpeech reports whether the part of speech of the word rules is
 // compared. This does not depend on the plugin, so that a check has the same verdict
 // with and without it.
-func (g *grammarCheck) comparesPartOfSpeech() bool { return g != nil && writtenInEnglish(string(g.source)) }
+func (g *grammarCheck) comparesPartOfSpeech() bool {
+	return g != nil && writtenInEnglish(string(g.source))
+}
 
 // comparePartOfSpeech compares the findings of the word rules in each block with the
 // parse, and leaves out a finding on a word with another part of speech. When the

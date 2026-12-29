@@ -81,7 +81,7 @@ unlisted form is compared with the same tags.
 
 `host/check_partofspeech.go` does this for `kapi check` and for the gates of
 `kapi check --ship`. Two places parse nothing, so they report
-each use: the findings on the source in Review, and the check that holds a block back from
+each use: the findings on the source in Review, and the check of a block before its
 translation. Neither of them fails because of such a rule.
 
 `execution.part_of_speech` in the report has the number of rules (`report_only`), counted
