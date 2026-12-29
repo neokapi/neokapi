@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"os"
+	"io"
 	"slices"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -92,18 +92,23 @@ func (f *FileTranslations) Languages(doc string) []model.LocaleID {
 }
 
 // Digest returns the digest of the translated file of doc in locale, and its path
-// relative to the project's root. It is empty for a file that can't be read.
+// relative to the project's root. The digest is empty for a file that can't be
+// read, and for a link that leads out of the project.
 func (f *FileTranslations) Digest(doc string, locale model.LocaleID) (path, digest string) {
 	for _, u := range f.units[doc] {
 		if u.locale != locale {
 			continue
 		}
-		data, err := os.ReadFile(u.targetPath)
+		file, err := rootpath.OpenRegular(u.root, u.targetPath)
 		if err != nil {
 			return u.targetRel, ""
 		}
-		sum := sha256.Sum256(data)
-		return u.targetRel, hex.EncodeToString(sum[:])
+		defer file.Close()
+		sum := sha256.New()
+		if _, err := io.Copy(sum, file); err != nil {
+			return u.targetRel, ""
+		}
+		return u.targetRel, hex.EncodeToString(sum.Sum(nil))
 	}
 	return "", ""
 }
