@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -1110,66 +1111,71 @@ func TargetRevisionFromJSON(variant, targetJSON string) string {
 }
 
 // settleDecisionProjectionsPg re-derives the projected statuses of every target
-// of a block whose SOURCE just changed, against the decision ledger. Runs
+// of the blocks whose SOURCE just changed, against the decision ledger. Runs
 // inside the storeBlocks transaction, scoped to the stream whose source moved,
 // and only when the source revision actually moved. A branch holding the same
 // block id at its own content is judged by its own ledger.
-func settleDecisionProjectionsPg(ctx context.Context, tx Runner, projectID, stream, blockID, sourceRevision string) error {
-	// The ledger keys on the unit identity (item + source_id), not the block id.
-	var itemID, unit string
-	if err := tx.QueryRowContext(ctx,
-		`SELECT item_id, source_id FROM blocks WHERE project_id=$1 AND stream=$2 AND id=$3`,
-		projectID, stream, blockID).Scan(&itemID, &unit); err != nil {
-		return fmt.Errorf("look up the key of block %s: %w", blockID, err)
-	}
-
-	rows, err := tx.QueryContext(ctx,
-		`SELECT t.stream, t.locale, COALESCE(t.target_json->>'status',''), t.target_json,
-			COALESCE(d.status,''), COALESCE(d.basis,''), COALESCE(d.revision,'')
-		 FROM translations t
-		 LEFT JOIN unit_decisions d
-			ON d.project_id=t.project_id AND d.stream=t.stream
-			AND d.item_id=$4 AND d.unit=$5 AND d.variant=t.locale
-		 WHERE t.project_id=$1 AND t.stream=$2 AND t.block_id=$3`,
-		projectID, stream, blockID, itemID, unit)
-	if err != nil {
-		return fmt.Errorf("read projections for block %s: %w", blockID, err)
-	}
-	var settled []DecisionProjection
-	for rows.Next() {
-		var p DecisionProjection
-		var targetJSON string
-		if err := rows.Scan(&p.Stream, &p.Locale, &p.Status, &targetJSON,
-			&p.DecisionStatus, &p.DecisionBasis, &p.DecisionRevision); err != nil {
-			rows.Close()
-			return fmt.Errorf("scan projection for block %s: %w", blockID, err)
-		}
-		p.TargetRevision = TargetRevisionFromJSON(p.Locale, targetJSON)
-		settled = append(settled, p)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
+func settleDecisionProjectionsPg(ctx context.Context, tx Runner, projectID, stream string, moved []movedSource) error {
 	now := time.Now().UTC()
-	for _, p := range settled {
-		status, event, changed := SettleDecisionProjection(p, sourceRevision)
-		if !changed {
+	for part := range slices.Chunk(moved, writeChunk) {
+		// The ledger keys on the unit identity (item + source_id), not the block id.
+		rows, err := tx.QueryContext(ctx,
+			`SELECT m.id, m.revision, t.locale, COALESCE(t.target_json->>'status',''), t.target_json,
+				COALESCE(d.status,''), COALESCE(d.basis,''), COALESCE(d.revision,'')
+			 FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS m(id, revision, n)
+			 JOIN blocks b ON b.project_id=$1 AND b.stream=$2 AND b.id=m.id
+			 JOIN translations t ON t.project_id=$1 AND t.stream=$2 AND t.block_id=m.id
+			 LEFT JOIN unit_decisions d
+				ON d.project_id=$1 AND d.stream=$2
+				AND d.item_id=b.item_id AND d.unit=b.source_id AND d.variant=t.locale
+			 ORDER BY m.n, t.locale`,
+			projectID, stream,
+			column(part, func(m movedSource) string { return m.blockID }),
+			column(part, func(m movedSource) string { return m.revision }))
+		if err != nil {
+			return fmt.Errorf("read the projections of %d blocks: %w", len(part), err)
+		}
+		type settled struct{ blockID, locale, status, event string }
+		var changed []settled
+		for rows.Next() {
+			var p DecisionProjection
+			var blockID, revision, targetJSON string
+			if err := rows.Scan(&blockID, &revision, &p.Locale, &p.Status, &targetJSON,
+				&p.DecisionStatus, &p.DecisionBasis, &p.DecisionRevision); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan a projection: %w", err)
+			}
+			p.Stream, p.TargetRevision = stream, TargetRevisionFromJSON(p.Locale, targetJSON)
+			if status, event, moves := SettleDecisionProjection(p, revision); moves {
+				changed = append(changed, settled{blockID, p.Locale, status, event})
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(changed) == 0 {
 			continue
 		}
+		blockIDs := column(changed, func(c settled) string { return c.blockID })
+		locales := column(changed, func(c settled) string { return c.locale })
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE translations SET target_json = jsonb_set(target_json, '{status}', to_jsonb($5::text)), updated_at=$6
-			 WHERE project_id=$1 AND stream=$2 AND block_id=$3 AND locale=$4`,
-			projectID, p.Stream, blockID, p.Locale, status, now); err != nil {
-			return fmt.Errorf("settle projection for block %s: %w", blockID, err)
+			`UPDATE translations t SET target_json = jsonb_set(t.target_json, '{status}', to_jsonb(c.status)), updated_at=$3
+			 FROM unnest($4::text[], $5::text[], $6::text[]) AS c(block_id, locale, status)
+			 WHERE t.project_id=$1 AND t.stream=$2 AND t.block_id=c.block_id AND t.locale=c.locale`,
+			projectID, stream, now, blockIDs, locales, column(changed, func(c settled) string { return c.status })); err != nil {
+			return fmt.Errorf("settle %d projections: %w", len(changed), err)
 		}
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO block_history
-				(project_id, block_id, locale, change_type, origin, author, actor_role, edit_reason, stream, created_at)
-			 VALUES ($1,$2,$3,$4,'','system','system',$5,$6,$7)`,
-			projectID, blockID, p.Locale, event, DecisionEventReason(event), p.Stream, now); err != nil {
-			return fmt.Errorf("log settled projection for block %s: %w", blockID, err)
+				(project_id, stream, block_id, locale, change_type, origin, author, actor_role, edit_reason, created_at)
+			 SELECT $1, $2, c.block_id, c.locale, c.event, '', 'system', 'system', c.reason, $3
+			 FROM unnest($4::text[], $5::text[], $6::text[], $7::text[]) WITH ORDINALITY AS c(block_id, locale, event, reason, n)
+			 ORDER BY c.n`,
+			projectID, stream, now, blockIDs, locales,
+			column(changed, func(c settled) string { return c.event }),
+			column(changed, func(c settled) string { return DecisionEventReason(c.event) })); err != nil {
+			return fmt.Errorf("log %d settled projections: %w", len(changed), err)
 		}
 	}
 	return nil

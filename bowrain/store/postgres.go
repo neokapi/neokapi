@@ -1174,8 +1174,7 @@ func (s *PostgresStore) SetBlockOrder(ctx context.Context, projectID, stream, it
 // transaction, or the one a whole push is landing in.
 //
 // Rows are diffed in Go and only the ones whose position moved are written, so
-// a push that changed one paragraph writes one row rather than the file. The
-// per-row update matches how storeBlocksTx writes the blocks themselves.
+// a push that changed one paragraph writes one row rather than the file.
 func setBlockOrderTx(ctx context.Context, tx Runner, projectID, stream, itemName string, keys []string) error {
 	if itemName == "" || len(keys) == 0 {
 		return nil
@@ -1230,15 +1229,15 @@ func setBlockOrderTx(ctx context.Context, tx Runner, projectID, stream, itemName
 		return nil
 	}
 
-	stmt, err := tx.PrepareContext(ctx,
-		`UPDATE blocks SET position=$1 WHERE project_id=$2 AND stream=$3 AND id=$4`)
-	if err != nil {
-		return fmt.Errorf("prepare block ordering: %w", err)
-	}
-	defer stmt.Close()
-	for _, m := range moves {
-		if _, err := stmt.ExecContext(ctx, m.pos, projectID, stream, m.id); err != nil {
-			return fmt.Errorf("set position of block %s: %w", m.id, err)
+	for part := range slices.Chunk(moves, writeChunk) {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE blocks b SET position=m.position
+			 FROM unnest($3::text[], $4::int[]) AS m(id, position)
+			 WHERE b.project_id=$1 AND b.stream=$2 AND b.id=m.id`,
+			projectID, stream,
+			column(part, func(m move) string { return m.id }),
+			column(part, func(m move) int64 { return int64(m.pos) })); err != nil {
+			return fmt.Errorf("set the positions of the blocks of %s: %w", itemName, err)
 		}
 	}
 	return nil
@@ -1344,11 +1343,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		// of minting a duplicate internal ID. The row, its targets and its
 		// history heal in place, and the hash query below picks up the adopted
 		// row like any other item-scoped block.
-		adopt, err := tx.PrepareContext(ctx,
-			`UPDATE blocks SET item_name=$1, source_id=$2 WHERE project_id=$3 AND stream=$4 AND id=$5 AND item_name=''`)
-		if err != nil {
-			return fmt.Errorf("prepare legacy adoption: %w", err)
-		}
+		var brought []itemlessBlock
 		for _, b := range blocks {
 			srcKey := convergence.BlockKey(b)
 			if _, mapped := existingSourceIDs[srcKey]; mapped {
@@ -1359,38 +1354,12 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 			}
 			// The row is found by its internal id; the source_id it adopts is
 			// the caller's durable key, not that id.
-			res, err := adopt.ExecContext(ctx, itemName, srcKey, projectID, stream, b.ID)
-			if err != nil {
-				adopt.Close()
-				return fmt.Errorf("adopt legacy block %s: %w", b.ID, err)
-			}
-			if n, _ := res.RowsAffected(); n > 0 {
-				existingSourceIDs[srcKey] = b.ID
-			}
+			brought = append(brought, itemlessBlock{id: b.ID, sourceID: srcKey})
 		}
-		adopt.Close()
+		if err := adoptItemlessPg(ctx, tx, projectID, stream, itemName, brought, existingSourceIDs); err != nil {
+			return err
+		}
 	}
-
-	stmt, err := tx.PrepareContext(ctx,
-		`INSERT INTO blocks (id, project_id, stream, item_name, item_id, source_id, name, type, mime_type, translatable,
-			content_hash, context_hash, source_revision, source_json, properties, overlays, word_count, stored_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-		 ON CONFLICT(project_id, stream, id) DO UPDATE SET
-			-- An item-less write (StoreBlocks, the editor saving one target)
-			-- carries no item, and must not be read as the block having lost the
-			-- one it has. Blank means unsaid, exactly as it does one level up in
-			-- keepUndeclaredProperties.
-			item_name=CASE WHEN EXCLUDED.item_name <> '' THEN EXCLUDED.item_name ELSE blocks.item_name END,
-			item_id=CASE WHEN EXCLUDED.item_id <> '' THEN EXCLUDED.item_id ELSE blocks.item_id END,
-			name=EXCLUDED.name, type=EXCLUDED.type, mime_type=EXCLUDED.mime_type,
-			translatable=EXCLUDED.translatable, content_hash=EXCLUDED.content_hash,
-			context_hash=EXCLUDED.context_hash, source_revision=EXCLUDED.source_revision,
-			source_json=EXCLUDED.source_json, word_count=EXCLUDED.word_count,
-			properties=EXCLUDED.properties, overlays=EXCLUDED.overlays, updated_at=EXCLUDED.updated_at`)
-	if err != nil {
-		return fmt.Errorf("prepare stmt: %w", err)
-	}
-	defer stmt.Close()
 
 	var guarded *sql.Stmt
 	if wb != nil {
@@ -1510,7 +1479,8 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		}
 	}
 
-	now := time.Now().UTC()
+	w := &blockWrites{projectID: projectID, stream: stream, itemName: itemName, itemID: itemID, now: time.Now().UTC()}
+	var moved lastRows[string, movedSource]
 	for _, b := range blocks {
 		sourceID := ""
 		internalID := b.ID
@@ -1583,7 +1553,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				b.Name, b.Type, b.MimeType, b.Translatable,
 				identity.ContentHash, sourceRevision,
 				string(sourceJSON), string(propsJSON), string(overlaysJSON),
-				model.CountWordsInRunsJSON(string(sourceJSON)), now,
+				model.CountWordsInRunsJSON(string(sourceJSON)), w.now,
 				projectID, stream, internalID, wb.Base(internalID))
 			if err != nil {
 				return fmt.Errorf("write back block %s: %w", internalID, err)
@@ -1595,101 +1565,93 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				continue
 			}
 		} else {
-			_, err = stmt.ExecContext(ctx,
-				internalID, projectID, stream, itemName, itemID, sourceID, b.Name, b.Type, b.MimeType, b.Translatable,
-				identity.ContentHash, identity.ContextHash, sourceRevision,
-				string(sourceJSON), string(propsJSON), string(overlaysJSON),
-				model.CountWordsInRunsJSON(string(sourceJSON)), now, now)
-			if err != nil {
-				return fmt.Errorf("store block %s: %w", internalID, err)
-			}
+			w.blocks.add(internalID, blockRow{
+				id: internalID, sourceID: sourceID, name: b.Name, kind: b.Type, mimeType: b.MimeType, translatable: b.Translatable,
+				contentHash: identity.ContentHash, contextHash: identity.ContextHash, sourceRevision: sourceRevision,
+				source: string(sourceJSON), properties: string(propsJSON), overlays: string(overlaysJSON),
+				words: model.CountWordsInRunsJSON(string(sourceJSON)),
+			})
 		}
 
-		// Write targets + annotations into the kind-specific tables.
-		if err := SyncBlockOverlays(ctx, tx, "pg", projectID, stream, internalID, b, now); err != nil {
+		// Targets and annotations go into the kind-specific tables.
+		if err := w.overlaysOf(internalID, b); err != nil {
 			return err
 		}
 
 		// Record content history for changed targets so prior content can be
 		// restored (per-edit rollback). Uses the pre-upsert text captured above.
-		if err := recordTargetHistoryPg(ctx, tx, projectID, stream, internalID, oldTargetText[internalID], b, now); err != nil {
+		if err := w.targetHistory(ctx, internalID, oldTargetText[internalID], b); err != nil {
 			return err
 		}
 		changed = append(changed, changedTranslations(internalID, b, oldTargetText[internalID], owed)...)
 
 		if isNew {
-			if err := logChange(ctx, tx, projectID, stream, internalID, "source_added", "", identity.ContentHash); err != nil {
-				return fmt.Errorf("log change for block %s: %w", internalID, err)
-			}
+			w.change(internalID, "source_added", "", identity.ContentHash)
 			srcKey := b.EditionKeyOf(model.EditionKey{})
 			for key := range b.EachEdition {
-				if key == srcKey {
-					continue
-				}
-				variant := VariantKeyText(key)
-				if err := logChange(ctx, tx, projectID, stream, internalID, "target_added", variant, ""); err != nil {
-					return fmt.Errorf("log target change for block %s variant %s: %w", internalID, variant, err)
+				if key != srcKey {
+					w.change(internalID, "target_added", VariantKeyText(key), "")
 				}
 			}
-		} else {
-			if existing.sourceRevision != sourceRevision {
-				if err := logChange(ctx, tx, projectID, stream, internalID, "source_modified", "", identity.ContentHash); err != nil {
-					return fmt.Errorf("log change for block %s: %w", internalID, err)
-				}
-				if existing.replaced != "" {
-					replaced = append(replaced, replacedSource{internalID, existing.replaced})
-				}
-				// The source half of every pairing this unit's decisions blessed
-				// has moved, its wording or an inline code, so the projections
-				// are re-derived against the stream's ledger. An approval made
-				// for the old source drops to the presence baseline; a decision
-				// that blessed exactly the source the block now carries applies
-				// again. The decisions themselves stay: they are facts about a
-				// source, and that history is what lets a restored source find
-				// its approval without a re-review.
-				if err := settleDecisionProjectionsPg(ctx, tx, projectID, stream, internalID, sourceRevision); err != nil {
-					return err
-				}
-				// A proposed approval blesses one revision of the source, so
-				// the open ones for any other revision lapse with the write.
-				if err := lapseSourceApprovalsPg(ctx, tx, projectID, stream, internalID, sourceRevision); err != nil {
-					return err
-				}
-				// A proposal of the wording the write brings has what it asked for.
-				if err := settleTextFixesPg(ctx, tx, textFixes[internalID], b.SourceRuns(), sourceRevision); err != nil {
-					return err
-				}
+			continue
+		}
+		if existing.sourceRevision != sourceRevision {
+			w.change(internalID, "source_modified", "", identity.ContentHash)
+			if existing.replaced != "" {
+				replaced = append(replaced, replacedSource{internalID, existing.replaced})
 			}
-			// A target is logged when its text moved, not merely because the
-			// caller carried it. Every write-back caller hands over the whole
-			// block with every locale hydrated. Logging on presence alone would
-			// stamp one locale's draft, or a settlement stamp, as a change in
-			// every other locale, and a locale-scoped pull would re-serve blocks
-			// nobody touched. recordTargetHistoryPg already asks this question
-			// of the same snapshot, a few lines above.
-			prevText := oldTargetText[internalID]
-			srcKey := b.EditionKeyOf(model.EditionKey{})
-			for key, nt := range b.EachEdition {
-				if key == srcKey {
-					continue
-				}
-				variant := VariantKeyText(key)
-				_, had := existing.locales[variant]
-				if had && model.RunsText(nt.Runs) == prevText[variant] {
-					continue
-				}
-				changeType := "target_added"
-				if had {
-					changeType = "target_modified"
-				}
-				if err := logChange(ctx, tx, projectID, stream, internalID, changeType, variant, ""); err != nil {
-					return fmt.Errorf("log target change for block %s variant %s: %w", internalID, variant, err)
-				}
+			moved.add(internalID, movedSource{internalID, sourceRevision, b.SourceRuns()})
+		}
+		// A target is logged when its text moved, not merely because the
+		// caller carried it. Every write-back caller hands over the whole
+		// block with every locale hydrated. Logging on presence alone would
+		// stamp one locale's draft, or a settlement stamp, as a change in
+		// every other locale, and a locale-scoped pull would re-serve blocks
+		// nobody touched. targetHistory makes the same comparison with the same
+		// snapshot, a few lines above.
+		prevText := oldTargetText[internalID]
+		srcKey := b.EditionKeyOf(model.EditionKey{})
+		for key, nt := range b.EachEdition {
+			if key == srcKey {
+				continue
 			}
+			variant := VariantKeyText(key)
+			_, had := existing.locales[variant]
+			if had && model.RunsText(nt.Runs) == prevText[variant] {
+				continue
+			}
+			changeType := "target_added"
+			if had {
+				changeType = "target_modified"
+			}
+			w.change(internalID, changeType, variant, "")
 		}
 	}
+	if err := w.flush(ctx, tx); err != nil {
+		return err
+	}
 
-	if err := recordReplacedSources(ctx, tx, projectID, stream, replaced, now); err != nil {
+	// A decision holds for one pair of a source and a translation. Where the
+	// source moved, its wording or an inline code, the projections are re-derived
+	// against the stream's ledger. An approval made for the old source drops to
+	// the presence baseline, and a decision made for exactly the source the block
+	// now carries applies again. The decisions themselves stay, so a source that
+	// comes back has its approval without another review.
+	if err := settleDecisionProjectionsPg(ctx, tx, projectID, stream, moved.rows); err != nil {
+		return err
+	}
+	// A proposed approval holds for one revision of the source, so the open ones
+	// for any other revision lapse with the write.
+	if err := lapseSourceApprovalsPg(ctx, tx, projectID, stream, moved.rows); err != nil {
+		return err
+	}
+	// A proposal of the wording that the write brings is done.
+	for _, m := range moved.rows {
+		if err := settleTextFixesPg(ctx, tx, textFixes[m.blockID], m.source, m.revision); err != nil {
+			return err
+		}
+	}
+	if err := recordReplacedSources(ctx, tx, projectID, stream, replaced, w.now); err != nil {
 		return err
 	}
 	return markWritten(ctx, tx, projectID, stream, changed, owed)

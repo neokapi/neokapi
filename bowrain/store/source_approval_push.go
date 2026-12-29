@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -154,45 +155,46 @@ func (s *PostgresStore) reportLapses(ctx context.Context, l *platstore.SourceApp
 	}
 }
 
-// lapseSourceApprovalsPg lapses the open proposed approvals of a block's unit
-// that bless another revision than the one the write stored. Runs inside the
-// block write's transaction, beside the decision projections the same change
-// re-derives. Each lapsed proposal is added to the collector ctx carries.
-func lapseSourceApprovalsPg(ctx context.Context, tx Runner, projectID, stream, blockID, sourceRevision string) error {
-	var itemName, unit string
-	if err := tx.QueryRowContext(ctx,
-		`SELECT item_name, source_id FROM blocks WHERE project_id=$1 AND stream=$2 AND id=$3`,
-		projectID, stream, blockID).Scan(&itemName, &unit); err != nil {
-		return fmt.Errorf("look up the unit of block %s: %w", blockID, err)
-	}
-	if unit == "" {
-		return nil
-	}
-	now := time.Now().UTC()
-	rows, err := tx.QueryContext(ctx,
-		`UPDATE proposed_source_changes
-		 SET status = 'lapsed', decided_by = 'system', decision_reason = 'source content changed',
-			decided_at = $6, updated_at = $6
-		 WHERE project_id = $1 AND stream = $2 AND item_name = $3 AND unit = $4
-		   AND kind = 'approve' AND status = 'open' AND source_revision <> $5
-		 RETURNING id, source_revision, finder_user`,
-		projectID, stream, itemName, unit, sourceRevision, now)
-	if err != nil {
-		return fmt.Errorf("lapse the proposed approvals of block %s: %w", blockID, err)
-	}
-	defer rows.Close()
+// lapseSourceApprovalsPg lapses the open proposed approvals of the units of moved
+// blocks that are for another revision than the one the write stored. Runs inside
+// the block write's transaction, beside the decision projections the same change
+// re-derives. Each lapsed proposal is added to the collector ctx carries, in the
+// order of the blocks.
+func lapseSourceApprovalsPg(ctx context.Context, tx Runner, projectID, stream string, moved []movedSource) error {
 	lapses := platstore.SourceApprovalLapsesFrom(ctx)
-	for rows.Next() {
-		l := platstore.LapsedSourceApproval{
-			ProjectID: projectID, Stream: stream, ItemName: itemName, Unit: unit,
-			BlockID: blockID, Current: sourceRevision,
+	for part := range slices.Chunk(moved, writeChunk) {
+		rows, err := tx.QueryContext(ctx,
+			`WITH lapsed AS (
+				UPDATE proposed_source_changes p
+				SET status = 'lapsed', decided_by = 'system', decision_reason = 'source content changed',
+					decided_at = $3, updated_at = $3
+				FROM unnest($4::text[], $5::text[]) WITH ORDINALITY AS m(id, revision, n)
+				JOIN blocks b ON b.project_id = $1 AND b.stream = $2 AND b.id = m.id AND b.source_id <> ''
+				WHERE p.project_id = $1 AND p.stream = $2 AND p.item_name = b.item_name AND p.unit = b.source_id
+				  AND p.kind = 'approve' AND p.status = 'open' AND p.source_revision <> m.revision
+				RETURNING m.n, p.id, p.item_name, p.unit, m.id AS block_id, m.revision, p.source_revision, p.finder_user
+			 )
+			 SELECT id, item_name, unit, block_id, revision, source_revision, finder_user FROM lapsed ORDER BY n, id`,
+			projectID, stream, time.Now().UTC(),
+			column(part, func(m movedSource) string { return m.blockID }),
+			column(part, func(m movedSource) string { return m.revision }))
+		if err != nil {
+			return fmt.Errorf("lapse the proposed approvals of %d blocks: %w", len(part), err)
 		}
-		if err := rows.Scan(&l.ID, &l.Revision, &l.Proposer); err != nil {
+		for rows.Next() {
+			l := platstore.LapsedSourceApproval{ProjectID: projectID, Stream: stream}
+			if err := rows.Scan(&l.ID, &l.ItemName, &l.Unit, &l.BlockID, &l.Current, &l.Revision, &l.Proposer); err != nil {
+				rows.Close()
+				return err
+			}
+			lapses.Add(l)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
 			return err
 		}
-		lapses.Add(l)
 	}
-	return rows.Err()
+	return nil
 }
 
 // openTextFix is an open proposal of a new wording for a block.
