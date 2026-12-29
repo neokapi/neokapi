@@ -133,40 +133,6 @@ func (s *Server) HandlePublicShipManifest(c *echo.Context) error {
 	return c.JSONBlob(http.StatusOK, body)
 }
 
-// shipDashboardStats returns the project's ship-state-enriched dashboard stats,
-// sharing the authenticated dashboard's cache so an anonymous feed hit does not
-// re-run the bounded check pass the dashboard already paid for.
-func (s *Server) shipDashboardStats(ctx context.Context, proj *store.Project, stream, wsID string) (*store.TranslationDashboardStats, error) {
-	key := dashboardCacheKey(wsID, proj.ID, stream)
-	if cached, ok := s.dashboardCache.Load(key); ok {
-		entry := cached.(*dashboardCacheEntry)
-		if time.Now().Before(entry.expiresAt) {
-			return entry.stats, nil
-		}
-		s.dashboardCache.Delete(key)
-	}
-	stats, err := s.shipStats(ctx, proj, stream, wsID)
-	if err != nil {
-		return nil, err
-	}
-	// A name the project has no stream for is answered as an empty stream and
-	// kept nowhere, so asking for names does not fill the cache.
-	if known, err := s.projectHasStream(ctx, proj, stream); err != nil || !known {
-		return stats, nil //nolint:nilerr // the stats are whole, and only go uncached
-	}
-	ttl := dashboardCacheTTL
-	if slices.ContainsFunc(stats.LocaleStats, func(ls store.LocaleTranslationStats) bool { return ls.CheckPendingBlocks > 0 }) {
-		ttl = dashboardPendingTTL
-	}
-	now := time.Now()
-	s.dashboardCache.Store(key, &dashboardCacheEntry{stats: stats, expiresAt: now.Add(ttl)})
-	// Nothing reads an entry past its time, and its stream may be gone.
-	s.dropDashboards(func(_ dashboardKey, e *dashboardCacheEntry) bool {
-		return now.After(e.expiresAt)
-	})
-	return stats, nil
-}
-
 // projectHasStream reports whether a project has a stream of this name. Every
 // project has main and its default stream, also where no row says so.
 func (s *Server) projectHasStream(ctx context.Context, proj *store.Project, stream string) (bool, error) {

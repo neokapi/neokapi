@@ -84,7 +84,7 @@ const (
 func (s *Server) contentArrived(ctx context.Context, trigger, workspaceID, projectID, stream string, changed []string) {
 	// The content is stored, so what follows from it outlives the request.
 	ctx = context.WithoutCancel(ctx)
-	s.shipInputsChanged(ctx, workspaceID, projectID, stream)
+	s.shipInputsChanged(ctx, projectID, stream)
 	if s.convergence == nil || len(changed) == 0 {
 		return
 	}

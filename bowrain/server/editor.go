@@ -1930,44 +1930,6 @@ func editorConceptToInfo(c termtypes.Concept) ConceptInfoResponse {
 // Translation Dashboard Stats
 // ---------------------------------------------------------------------------
 
-const (
-	dashboardCacheTTL = 30 * time.Second
-	// dashboardPendingTTL is how long a result is kept while a pass still
-	// judges the project's translations.
-	dashboardPendingTTL = 5 * time.Second
-)
-
-// dashboardCacheEntry holds a cached dashboard stats result.
-type dashboardCacheEntry struct {
-	stats     *store.TranslationDashboardStats
-	expiresAt time.Time
-}
-
-// dashboardKey names one stream's dashboard in the cache.
-type dashboardKey struct{ workspace, project, stream string }
-
-// dashboardCacheKey returns the cache key for a project/stream combination.
-func dashboardCacheKey(workspaceID, projectID, stream string) dashboardKey {
-	return dashboardKey{workspaceID, projectID, stream}
-}
-
-// invalidateDashboardCache clears the dashboard cache for a project.
-func (s *Server) invalidateDashboardCache(workspaceID, projectID string) {
-	s.dropDashboards(func(k dashboardKey, _ *dashboardCacheEntry) bool {
-		return k.workspace == workspaceID && k.project == projectID
-	})
-}
-
-// dropDashboards removes the cached dashboards drop answers true for.
-func (s *Server) dropDashboards(drop func(dashboardKey, *dashboardCacheEntry) bool) {
-	s.dashboardCache.Range(func(key, value any) bool {
-		if drop(key.(dashboardKey), value.(*dashboardCacheEntry)) {
-			s.dashboardCache.Delete(key)
-		}
-		return true
-	})
-}
-
 // editorGetDashboardStats computes aggregated translation stats for a project.
 // Uses GetBlockStats for a lightweight single-query approach that avoids full
 // block deserialization (no Span objects, Properties, or Annotations).

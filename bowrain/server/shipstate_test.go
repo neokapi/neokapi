@@ -439,7 +439,6 @@ func TestPublicShipManifestWithholdsStaleLocale(t *testing.T) {
 			b.SetEditionStatus(model.Variant("nb"), model.Status(model.TargetStatusTranslated))
 		}
 		require.NoError(t, srv.ContentStore.StoreBlocksForItem(ctx, proj.ID, "main", "en.json", []*model.Block{b}))
-		srv.invalidateDashboardCache(proj.WorkspaceID, proj.ID)
 	}
 	storeSource("Hello", true)
 
@@ -454,7 +453,6 @@ func TestPublicShipManifestWithholdsStaleLocale(t *testing.T) {
 		Updated:     "2026-08-04T10:00:00Z",
 	}})
 	require.NoError(t, err)
-	srv.invalidateDashboardCache(proj.WorkspaceID, proj.ID)
 
 	feed := func() map[string]shipManifestEntry {
 		t.Helper()

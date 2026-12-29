@@ -112,7 +112,7 @@ func TestSettleTasks(t *testing.T) {
 			waits: func(t *testing.T, srv *Server, projID string) { textWaiting(t, srv, projID, "main", "de-DE") },
 			ends: func(t *testing.T, srv *Server, projID string) {
 				textWaiting(t, srv, projID, "main", "fr-FR", "de-DE")
-				srv.shipInputsChanged(t.Context(), "ws-1", projID, "main")
+				srv.shipInputsChanged(t.Context(), projID, "main")
 			},
 		},
 		"a source text drafting waited for": {

@@ -32,6 +32,7 @@ func shipFeedServer(t *testing.T) (*Server, *bstore.PostgresStore, *platstore.Pr
 	t.Helper()
 	srv, _ := newTestServerWithWorkspace(t, platauth.WorkspaceTypeTeam)
 	cs := srv.ContentStore.(*bstore.PostgresStore)
+	srv.wsStores.pgDB = cs.DB() // the terms have a revision there, so the counts are kept
 	proj := &platstore.Project{
 		Name: "Feed", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb", "de"},
 		WorkspaceID: "test-ws", Properties: map[string]string{ShipFeedProperty: "true"},
@@ -72,7 +73,9 @@ func askFeed(t *testing.T, srv *Server, projectID, stream string) (int, map[stri
 // project the manifest keeps an entry of.
 func keptOf(t *testing.T, srv *Server, cs *bstore.PostgresStore, projectID string) (dashboards, entries int) {
 	t.Helper()
-	srv.dashboardCache.Range(func(any, any) bool { dashboards++; return true })
+	srv.keptDashboards.mu.Lock()
+	dashboards = len(srv.keptDashboards.sets)
+	srv.keptDashboards.mu.Unlock()
 	require.NoError(t, cs.DB().QueryRowContext(t.Context(),
 		`SELECT count(*) FROM ship_feed WHERE project_id=$1`, projectID).Scan(&entries))
 	return dashboards, entries
@@ -302,7 +305,6 @@ func TestShipFeed_ATranslationThatIsItsSourcesTextWithholdsNothing(t *testing.T)
 			blocks = append(blocks, b)
 		}
 		require.NoError(t, cs.StoreBlocksForItem(t.Context(), proj.ID, "main", "en.json", blocks))
-		srv.invalidateDashboardCache(proj.WorkspaceID, proj.ID)
 	}
 
 	store("Ha det, {name}")

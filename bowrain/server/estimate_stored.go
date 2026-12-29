@@ -12,10 +12,8 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/observe"
-	"github.com/neokapi/neokapi/core/version"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -42,17 +40,7 @@ const (
 
 // estimateRules is the part of a basis that is compared value by value.
 type estimateRules struct {
-	// Release is the build that counted. Another one may count differently.
-	Release string `json:"release"`
-	// Day is the day of the count: a term, and a rule of the governance
-	// document, can hold from one date to another.
-	Day string `json:"day"`
-	// Terms is the revision of the workspace's terms.
-	Terms string `json:"terms"`
-	// Voices is a digest of the workspace's voice profiles, and Voice the one
-	// the workspace is written in by default.
-	Voices string `json:"voices"`
-	Voice  string `json:"voice"`
+	rulesInForce
 	// LeftToAPerson are the files that a run leaves to a person, by language.
 	LeftToAPerson string `json:"left_to_a_person"`
 }
@@ -147,23 +135,8 @@ func (e *streamEstimates) close(ctx context.Context) {
 // store is the store of the counts, for a project whose stores all find out
 // whether they changed. ok is false otherwise, and each request then counts.
 func (e *streamEstimates) store(proj *platstore.Project) (platstore.StreamEstimateStore, bool) {
-	s := e.o.server
-	held, ok := platstore.StreamEstimates(s.ContentStore)
-	if !ok || (s.wsStores != nil && s.wsStores.pgDB == nil) {
-		return nil, false
-	}
-	if s.VoiceStore != nil && proj.WorkspaceID != "" {
-		if _, ok := voicescope.InWorkspace(s.VoiceStore, proj.WorkspaceID).(digestedVoices); !ok {
-			return nil, false
-		}
-	}
-	return held, true
-}
-
-// digestedVoices is a voice store that finds out whether a profile changed
-// (the PostgreSQL store).
-type digestedVoices interface {
-	ProfilesDigest(ctx context.Context) (string, error)
+	held, ok := platstore.StreamEstimates(e.o.server.ContentStore)
+	return held, ok && e.o.server.rulesHaveMarks(proj.WorkspaceID)
 }
 
 // current returns the counts of the stream as they are now. Where the stored
@@ -351,40 +324,12 @@ func (e *streamEstimates) holds(ctx context.Context, proj *platstore.Project, st
 
 // rules reads the part of the basis that is compared value by value.
 func (e *streamEstimates) rules(ctx context.Context, proj *platstore.Project, stream string) (estimateRules, error) {
-	s := e.o.server
-	r := estimateRules{
-		Release: version.Version + " " + version.Commit,
-		Day:     time.Now().UTC().Format(time.DateOnly),
+	person, err := e.o.leftToAPersonDigest(ctx, proj.ID, stream)
+	if err != nil {
+		return estimateRules{}, err
 	}
-	var err error
-	if r.LeftToAPerson, err = e.o.leftToAPersonDigest(ctx, proj.ID, stream); err != nil {
-		return r, err
-	}
-	if s.wsStores != nil {
-		tb, err := s.workspaceTermsByID(ctx, proj.WorkspaceID)
-		if err != nil {
-			return r, err
-		}
-		if revised, ok := tb.(revisionedTerms); ok {
-			if r.Terms, err = revised.Revision(ctx); err != nil {
-				return r, err
-			}
-		}
-	}
-	if s.VoiceStore != nil {
-		// A project nobody has claimed yet holds no profile.
-		if voices, ok := voicescope.InWorkspace(s.VoiceStore, proj.WorkspaceID).(digestedVoices); ok {
-			if r.Voices, err = voices.ProfilesDigest(ctx); err != nil {
-				return r, err
-			}
-		}
-	}
-	if wd := s.editorVoiceContext().WorkspaceDefault; wd != nil {
-		if r.Voice, err = wd.WorkspaceVoiceProfileID(ctx, proj.WorkspaceID); err != nil {
-			return r, fmt.Errorf("read the voice bound at the workspace: %w", err)
-		}
-	}
-	return r, nil
+	rules, err := e.o.server.rulesInForce(ctx, proj.WorkspaceID)
+	return estimateRules{rulesInForce: rules, LeftToAPerson: person}, err
 }
 
 // estimateStores are the content memory and the terms an estimate reads. unread

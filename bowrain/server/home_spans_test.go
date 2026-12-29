@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	coreobserve "github.com/neokapi/neokapi/core/observe"
 )
 
@@ -25,7 +26,7 @@ var homeSteps = map[string][]string{
 		"review queue: read source", "review queue: read translation",
 	},
 	"ship.stats": {
-		"ship stats: count texts", "ship stats: read rules", "ship stats: derive states",
+		"ship stats: compare kept counts", "ship stats: count texts", "ship stats: read rules", "ship stats: derive states",
 		"ship stats: grade decisions", "ship stats: tally verdicts", "ship stats: judge",
 	},
 }
@@ -94,7 +95,9 @@ func TestReviewQueue_IsTracedByStep(t *testing.T) {
 }
 
 func TestDashboard_IsTracedByStep(t *testing.T) {
-	w := newReviewQueueWorkspace(t)
+	db := pgtest.NewTestDB(t)
+	w := newReviewQueueWorkspaceOn(t, db)
+	w.srv.wsStores.pgDB = db // the terms have a revision there, so the counts are kept
 	read := func() {
 		rec := w.do(t, http.MethodGet, "/api/v1/policy/"+w.alpha+"/dashboard/main?limit=1", w.owner(), "")
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -102,11 +105,13 @@ func TestDashboard_IsTracedByStep(t *testing.T) {
 	rec := recordSpans(t)
 	read()
 	assert.ElementsMatch(t, homeSteps["ship.stats"], rec.stepsOf(t, "ship.stats"))
+	assert.Equal(t, "0", rec.byName("ship stats: compare kept counts")[0].attrs["kept"])
 	assert.NotEqual(t, "0", rec.byName("ship stats: count texts")[0].attrs["texts"])
 	assert.NotEqual(t, "0", rec.byName("ship stats: judge")[0].attrs["judged"])
 	assert.Equal(t, "ship stats: derive states", rec.byName("ship stats: grade decisions")[0].parent)
 
 	kept := recordSpans(t)
 	read()
-	assert.Empty(t, kept.stepsOf(t, "ship.stats"), "a kept answer takes none of the steps")
+	assert.Equal(t, []string{"ship stats: compare kept counts"}, kept.stepsOf(t, "ship.stats"), "kept counts take none of the other steps")
+	assert.Equal(t, "1", kept.byName("ship stats: compare kept counts")[0].attrs["kept"])
 }

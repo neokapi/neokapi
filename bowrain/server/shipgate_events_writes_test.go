@@ -61,7 +61,6 @@ func TestShipGateEvents_ReadsAnnounceNothingAndRecordNothing(t *testing.T) {
 	require.NoError(t, srv.ContentStore.UpdateProject(t.Context(), proj))
 
 	getDashboard(t, srv, token, pid, "")
-	srv.invalidateDashboardCache("test-ws", pid)
 	rec := httptest.NewRecorder()
 	srv.GetEcho().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+pid+"/ship.json", nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

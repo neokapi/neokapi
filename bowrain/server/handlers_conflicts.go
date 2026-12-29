@@ -312,7 +312,7 @@ func (s *Server) conflictRemovedBlock(c *echo.Context, proj *platstore.Project, 
 		},
 	})
 	s.emitEditorBlockChange(c, proj.ID, conflict.BlockID, conflict.ItemName, conflict.Stream, "deleted")
-	s.shipInputsChanged(c.Request().Context(), proj.WorkspaceID, proj.ID, conflict.Stream)
+	s.shipInputsChanged(c.Request().Context(), proj.ID, conflict.Stream)
 }
 
 // codesFrom gives each code of runs the native form it has in the first of the

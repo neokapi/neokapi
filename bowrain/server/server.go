@@ -437,8 +437,9 @@ type Server struct {
 
 	// treesAsked counts the requests for a tree that nothing changed.
 	treesAsked treesAsked
-	// dashboardCache caches translation dashboard stats per project/stream.
-	dashboardCache sync.Map // map[dashboardKey]*dashboardCacheEntry
+	// keptDashboards is the counts of each stream's dashboard until something
+	// they were counted from changes.
+	keptDashboards kept[dashboardKey, keptDashboard]
 
 	// settling holds the projects a settle pass runs for on this instance.
 	settling sync.Map // map[string]struct{}
