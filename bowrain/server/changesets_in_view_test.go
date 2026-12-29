@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,9 @@ func TestChangeSets_HoldWhatIsInView(t *testing.T) {
 	env.propose(t, "Of the feed's log", "someone", knowledge.ChangeSetOp{Op: knowledge.OpLogRelease, Payload: release})
 	require.NoError(t, ks.SetChangeSetStatus(ctx, env.wsID, open, knowledge.ChangeSetInReview))
 	require.NoError(t, ks.SetChangeSetStatus(ctx, env.wsID, env.changeset, knowledge.ChangeSetInReview))
-	require.NoError(t, ks.SetChangeSetImpact(ctx, env.wsID, open, &knowledge.ImpactSummary{TotalBlocks: 4321}))
+	// Ten digits, which no time in a response holds in a row.
+	const impact = 9876543210
+	require.NoError(t, ks.SetChangeSetImpact(ctx, env.wsID, open, &knowledge.ImpactSummary{TotalBlocks: impact}))
 
 	inView, all := []string{"Of the guide"}, []string{"Of both", "Of the feed's log", "Of the guide", "Rename the feed term"}
 	for who, want := range map[string][]string{"member": inView, "owner": all} {
@@ -84,8 +87,8 @@ func TestChangeSets_HoldWhatIsInView(t *testing.T) {
 	// The stored impact counts every project's content.
 	assert.NotNil(t, readAs[knowledge.ChangeSet](t, env, "owner", "/changesets/"+open).Impact)
 	for _, path := range []string{"/changesets", "/changesets/" + open, "/changesets/" + open + "/blast-radius", "/concepts/c-open/story"} {
-		assert.Contains(t, env.ask(t, "owner", http.MethodGet, path, "").Body.String(), "4321", path)
-		assert.NotContains(t, env.ask(t, "member", http.MethodGet, path, "").Body.String(), "4321", path)
+		assert.Contains(t, env.ask(t, "owner", http.MethodGet, path, "").Body.String(), strconv.Itoa(impact), path)
+		assert.NotContains(t, env.ask(t, "member", http.MethodGet, path, "").Body.String(), strconv.Itoa(impact), path)
 	}
 
 	// A guest of the guide may not view the workspace's change-sets.
