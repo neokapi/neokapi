@@ -138,3 +138,30 @@ func TestMigratePostgresNSReleasesTheLockAfterALongWait(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(t.Context(), "SHOW lock_timeout").Scan(&value))
 	assert.Equal(t, "0", value, "the pooled session is reset after the pass")
 }
+
+// A pass whose context ends while a statement is on its way leaves nothing on
+// the session that goes back to the pool. The server may have set a timeout or
+// granted the lock although the client got an error, so the passes here end at
+// many moments of the first statements.
+func TestMigratePostgresNSLeavesNothingOnASessionItIsCutOffOn(t *testing.T) {
+	db := pgtest.NewTestDBWithMaxConns(t, 1)
+	require.NoError(t, storage.MigratePostgresNS(db, "migrate_cut_schema_migrations", deadlineMigrations))
+
+	for i := range 100 {
+		budget := time.Duration(i) * 200 * time.Microsecond
+		ctx, cancel := context.WithTimeout(t.Context(), budget)
+		_ = storage.MigratePostgresNSContext(ctx, db, "migrate_cut_schema_migrations", deadlineMigrations)
+		cancel()
+
+		var lockTimeout, statementTimeout string
+		var held int
+		require.NoError(t, db.QueryRowContext(t.Context(), `
+			SELECT current_setting('lock_timeout'), current_setting('statement_timeout'),
+			       (SELECT count(*) FROM pg_locks
+			        WHERE pid = pg_backend_pid() AND locktype = 'advisory' AND granted)`,
+		).Scan(&lockTimeout, &statementTimeout, &held), "after a pass of %s", budget)
+		require.Equal(t, "0", lockTimeout, "lock_timeout after a pass of %s", budget)
+		require.Equal(t, "0", statementTimeout, "statement_timeout after a pass of %s", budget)
+		require.Zero(t, held, "the migration lock after a pass of %s", budget)
+	}
+}
