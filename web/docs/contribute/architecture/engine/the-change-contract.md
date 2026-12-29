@@ -1011,7 +1011,20 @@ Each document includes the findings the edit introduced, failing or not
 locates one, and for a term rule, the required wording. The list is empty
 when the check ran and found nothing, and absent where no check applies. A
 `gate_failed` rejection counts the failing findings and leaves them on the
-document. A `find` that matches nothing is rejected as `not_found`, with the
+document.
+
+An operation has findings of its own for the formatting it removes. When an
+edit leaves out a code that may be deleted, such as bold, a link or an image,
+the operation applies and its result has one finding with the rule
+`formatting.removed` for each such code. The message states the type of the code, the words it was on
+and its token. These findings never fail, since a person can remove
+formatting on purpose. They are about the edition after the last operation of
+the change set, so formatting that a later operation puts back is not
+reported. A translation set whole with `set_content` has none: it is made from
+the source, and the placeholder check compares its codes with the source. A
+tool in a flow has none either.
+
+A `find` that matches nothing is rejected as `not_found`, with the
 path and the text it searched for and up to three candidates.
 
 In a `partial` result, the operations on the files that were not written are

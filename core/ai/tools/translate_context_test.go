@@ -21,14 +21,14 @@ func TestContextDefaultsToNeighbours(t *testing.T) {
 	assert.Equal(t, DefaultContextWindow, tool.contextWindow)
 
 	beside := prompt.Context{Before: []prompt.Nearby{{Text: "Unsaved changes"}}, After: []prompt.Nearby{{Text: "Discard"}}}
-	got := tool.contextFor(withNearby(t.Context(), beside), "app.settings.save", "", "", constraint.Limit{})
+	got := tool.contextFor(withNearby(t.Context(), beside), "app.settings.save", "", "", "", constraint.Limit{})
 	assert.Equal(t, prompt.Context{Key: "app.settings.save", Before: beside.Before, After: beside.After}, got)
 }
 
 func TestContextNoneSendsNothing(t *testing.T) {
 	tool := NewAITranslateTool(nil, AITranslateConfig{Provider: "anthropic", Context: ContextNone})
 
-	assert.True(t, tool.contextFor(t.Context(), "app.settings.save", "", "", constraint.Limit{}).Empty(),
+	assert.True(t, tool.contextFor(t.Context(), "app.settings.save", "Verb.", "", "", constraint.Limit{}).Empty(),
 		"context: none must send nothing about the block but the block")
 }
 

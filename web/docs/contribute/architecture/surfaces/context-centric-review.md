@@ -41,7 +41,8 @@ The design must satisfy this invariant:
 The reference is the tool configuration that the translate call received for
 that block. `prompt.Context` (`core/ai/prompt/context_sections.go`) lists what
 a translate prompt includes about a block besides the block itself: its key,
-the blocks before it, the blocks after it, and the prior approved version. Each
+the developer's note, the blocks before it, the blocks after it, and the prior
+approved version. Each
 of these is a field of the review model. A reflection test in `host`
 (`TestReviewContextAnswersPromptContext`) checks the model against the struct.
 A field added to `prompt.Context` fails the test until the review model
@@ -76,7 +77,7 @@ that already exist, and serves it unchanged to every client.
 | Layer | What it contains | Source |
 | --- | --- | --- |
 | Point | profile, channel, collection, coordinates, the voice that applies with its rendered guidance, the terms that apply, profile validity | `host.ContextAnswer`, resolved per file |
-| Neighbourhood | the block's key, and the blocks before and after it in document order, each with its source and the text in the locale under review | the file's blocks as the reader returns them |
+| Neighbourhood | the block's key, the developer's note, and the blocks before and after it in document order, each with its source and the text in the locale under review | the file's blocks as the reader returns them |
 | History | the prior approved version (source and target, and whether the context it was approved under still applies); what is approved for the same words elsewhere, by the rule that [automatic reuse](../context/content-memory.md#automatic-reuse-exact-or-cosmetic-then-the-prior-version) follows, and the runs of its result when that result has a code or a plural, which a surface that uses the match saves | the project's record of the file, or on a server the version chain; `memory.ReuseOptions` |
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
 | Provenance | origin of the current target; the current decision, with identity, time and note; whether that decision was recorded against source wording that has changed since | `core/state` |

@@ -82,6 +82,7 @@ describe("what is known about a text", () => {
   it("says of a formal translation nothing that is about the plain one", async () => {
     const about: ReviewContext = {
       ...emptyReviewContext("b1", ref.doc, "fr"),
+      neighbourhood: { key: "b1", window: 2, note: "Adjective: not closed" },
       history: {
         match: { score: 100, source: "Open", target: "Ouvrir", kind: "exact" },
         prior: { source: "Open", target: "Ouvert !", governed: true },
@@ -96,6 +97,7 @@ describe("what is known about a text", () => {
     const getBlockHistory = vi.fn(async () => []);
     const ask = show(formal, {}, Promise.resolve(about), { getBlockHistory });
     expect(await screen.findByText("Ouvrir")).toBeTruthy();
+    expect(screen.getByText("Adjective: not closed")).toBeTruthy();
     expect(screen.queryByText("Ouvert !")).toBeNull();
     expect(screen.queryByRole("button", { name: "Where this translation came from" })).toBeNull();
     expect(ask).toHaveBeenCalledWith("demo", "p1", ref.doc, "b1", "fr", "main");

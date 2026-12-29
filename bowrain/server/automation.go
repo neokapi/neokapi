@@ -35,13 +35,9 @@ func (s *Server) registerDefaultAutomations() {
 // so they fire for every project's events.
 func builtInAutomationRules() []event.AutomationRule {
 	return []event.AutomationRule{
-		// Auto-extract entities and terms on push. This stays an automation:
-		// entity and term extraction is not convergence. Translation on push is
-		// the server convergence engine's (an on-push project starts a
-		// convergence run; see subscribeConvergeOnPush), whose produce and park
-		// steps cover what the former auto-translate-on-push,
-		// auto-translate-new-locale and create-review-tasks-on-automation-complete
-		// rules did.
+		// Auto-extract entities and terms on push. No rule drafts: drafting is the
+		// convergence engine's, by the project's setting for new content
+		// (subscribeConvergeOnPush).
 		{
 			ID:        event.BuiltInRuleID("auto-extract-on-push"),
 			Name:      "auto-extract-on-push",
@@ -117,7 +113,6 @@ func (s *Server) newRunManager() *event.AutomationRunManager {
 	if s.runHub != nil {
 		rm.SetRunNotifier(s.runHub)
 	}
-	rm.SetJobCanceller(s.JobStore)
 	rm.SetExtractionJobCanceller(s.ExtractionJobStore)
 	return rm
 }
@@ -210,31 +205,6 @@ func (s *Server) doExecuteAction(ctx context.Context, action event.AutomationAct
 	actionCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 
 	switch action.Type {
-	case "auto_translate":
-		// The event of a sync of a repository. The project's setting for new
-		// content (subscribeConvergeOnPush) drafts after it, and a rule beside
-		// it could have one text drafted, and paid, twice.
-		if ev.Data["connector_id"] != "" {
-			cancel()
-			s.appendAutomationLog(ctx, stepID, "info",
-				"Nothing is drafted: this rule does not apply to a sync of a repository. The project's setting for new content does.", nil)
-			if s.runManager != nil {
-				s.runManager.CompleteStep(ctx, stepID, nil)
-			}
-			return nil
-		}
-		items := ev.Data["items"]
-		pushID := ev.Data["push_id"]
-		wsSlug := ev.Data["workspace_slug"]
-		if items == "" || pushID == "" {
-			cancel()
-			return nil
-		}
-		itemNames := strings.Split(items, ",")
-		s.runAction(actionCtx, action.Type, cancel, func() {
-			s.triggerAutoTranslate(actionCtx, ev.ProjectID, itemNames, nil, pushID, wsSlug, stepID)
-		})
-
 	case "auto_extract":
 		// The jobs it starts end the step. With no job, it ends here. The event
 		// of a sync that left its files out (jobs.LeavesOut) has no items.
@@ -392,65 +362,9 @@ func (s *Server) appendAutomationLog(ctx context.Context, stepID, level, message
 	}})
 }
 
-// triggerAutoTranslate creates translation jobs for each (item, locale) pair.
-func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, itemNames, locales []string, pushID, wsSlug, stepID string) {
-	if s.JobStore == nil || s.JobQueue == nil || s.ContentStore == nil {
-		return
-	}
-
-	proj, err := s.ContentStore.GetProject(ctx, projectID)
-	if err != nil {
-		slog.Info("auto-translate: failed to load project", "id", projectID, "error", err)
-		return
-	}
-
-	// Check opt-out.
-	if proj.Properties != nil && proj.Properties["auto_translate"] == "false" {
-		return
-	}
-
-	if len(locales) == 0 {
-		for _, l := range proj.TargetLanguages {
-			locales = append(locales, string(l))
-		}
-	}
-	if len(locales) == 0 {
-		return
-	}
-
-	if wsSlug == "" {
-		wsSlug = "_anon"
-	}
-
-	// The automation path treats a credit refusal as a silent no-op (it has no
-	// run row to label); the convergence orchestrator inspects the returned
-	// error instead. See createTranslationJobs.
-	// The automation trigger predates stream scoping and fires for main-line
-	// pushes; jobs it spawns keep writing to main.
-	jobIDs, _ := s.createTranslationJobs(ctx, proj, "main", itemNames, locales, pushID, wsSlug, stepID)
-
-	// Register spawned jobs on the automation step for visibility tracking.
-	//
-	// Tracking a step whose registration failed is worse than not tracking it:
-	// the tracker reads TotalJobs == 0 as "not registered yet", waits thirty
-	// minutes, then marks the step failed and bills the wait as container time,
-	// for jobs that ran perfectly well. So a failed registration means no
-	// tracking, and the step stays untracked rather than becoming a false
-	// failure with an invoice attached.
-	if stepID != "" && s.AutomationRunStore != nil && len(jobIDs) > 0 {
-		if err := s.AutomationRunStore.RegisterStepJobs(ctx, stepID, jobIDs); err != nil {
-			slog.ErrorContext(ctx, "automation: failed to register step jobs; leaving the step untracked",
-				"step", stepID, "jobs", len(jobIDs), "error", err)
-		} else if s.stepCompletionTracker != nil {
-			s.stepCompletionTracker.TrackStep(stepID, "", false)
-		}
-	}
-}
-
 // createTranslationJobs creates and enqueues one translation job per
-// (item, locale), returning the enqueued job IDs. The automation path and the
-// convergence orchestrator's Produce step both produce through it, with the
-// same model resolution and provider binding.
+// (item, locale), returning the enqueued job IDs. The convergence
+// orchestrator's Produce step drafts through it.
 //
 // A workspace that has saved its own AI provider key runs these jobs on that
 // key: the job names the workspace's most recently updated provider config (see
@@ -462,9 +376,8 @@ func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, ite
 // errStallNeedsCredits, so the convergence orchestrator can label the run's
 // stall_reason (strategy 2026-07-dogfood doc 06, theme C). A workspace over
 // its monthly AI usage limit is refused the same way, with
-// errStallQuotaExceeded. The automation caller discards the error: a refusal
-// there is a legitimate no-op.
-func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug, stepID string) ([]string, error) {
+// errStallQuotaExceeded.
+func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug string) ([]string, error) {
 	if s.JobStore == nil || s.JobQueue == nil {
 		return nil, nil
 	}
@@ -477,8 +390,8 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 		return nil, fmt.Errorf("read the stream: %w", err)
 	}
 	// Credit pre-check (Epic 004): refuse to spawn platform-key jobs for a
-	// zero-credit workspace so automation (and the convergence orchestrator)
-	// can't drive the ledger deeply negative. BYO jobs and self-hosted/unbilled
+	// zero-credit workspace so the convergence orchestrator can't drive the
+	// ledger deeply negative. BYO jobs and self-hosted/unbilled
 	// deployments are never blocked.
 	if !overlay && s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID) {
 		slog.Warn("translation jobs: skipped, workspace out of credits",
@@ -506,7 +419,7 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 			"workspace", wsSlug, "project", proj.ID)
 		return nil, errStallQuotaExceeded
 	}
-	return s.queueTranslationJobs(ctx, proj, stream, itemNames, locales, pushID, wsSlug, stepID, providerConfigID, model, false)
+	return s.queueTranslationJobs(ctx, proj, stream, itemNames, locales, pushID, wsSlug, providerConfigID, model, false)
 }
 
 // queueTranslationJobs queues one translation job per (item, locale) past the
@@ -514,7 +427,7 @@ func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project,
 // recycleOnly job recycles what content memory holds and calls no provider
 // (jobs.TranslationJob.RecycleOnly): the orchestrator queues those when a
 // budget gate refused drafting (recycleBeforeHold), so they pass no gate.
-func (s *Server) queueTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug, stepID, providerConfigID, model string, recycleOnly bool) ([]string, error) {
+func (s *Server) queueTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug, providerConfigID, model string, recycleOnly bool) ([]string, error) {
 	if wsSlug == "" {
 		wsSlug = "_anon"
 	}
@@ -546,7 +459,6 @@ func (s *Server) queueTranslationJobs(ctx context.Context, proj *store.Project, 
 				ProviderConfigID: providerConfigID,
 				Model:            model,
 				PushID:           pushID,
-				StepID:           stepID,
 				Status:           jobs.StatusQueued,
 				RecycleOnly:      recycleOnly,
 			}
@@ -733,13 +645,15 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 	}
 
 	if stepID != "" && s.AutomationRunStore != nil && len(jobIDs) > 0 {
-		// See triggerAutoTranslate: tracking an unregistered step turns into a
-		// billed thirty-minute false failure.
+		// Register the jobs on the step for visibility tracking. A step whose
+		// registration failed is left untracked: the tracker takes TotalJobs == 0
+		// for "not registered yet", waits thirty minutes, then marks the step
+		// failed and bills the wait as container time, for jobs that ran well.
 		if err := s.AutomationRunStore.RegisterStepJobs(ctx, stepID, jobIDs); err != nil {
 			slog.ErrorContext(ctx, "auto-extract: failed to register step jobs; leaving the step untracked",
 				"step", stepID, "jobs", len(jobIDs), "error", err)
 		} else if s.stepCompletionTracker != nil {
-			s.stepCompletionTracker.TrackStep(stepID, "", true)
+			s.stepCompletionTracker.TrackStep(stepID, "")
 		}
 	}
 	return len(jobIDs)

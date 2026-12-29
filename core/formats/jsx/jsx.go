@@ -331,7 +331,7 @@ func toModelBlock(project kbf.ProjectInfo, doc *kbf.Document, b *kbf.Block) *mod
 		mb.Properties["jsxPath"] = b.Properties.JSXPath
 	}
 	if b.Properties.LocNote != "" {
-		mb.Properties["locNote"] = b.Properties.LocNote
+		mb.Properties[model.PropLocNote] = b.Properties.LocNote
 	}
 	// The element's own slot facts (data-i18n-kind, data-i18n-max-chars) are
 	// the format's facts, read where every format's are: the display hint.

@@ -155,6 +155,7 @@ describe("ContextSheetBody", () => {
         voice: { name: "neokapi documentation" },
       },
       neighbourhood: {
+        note: "The first line of the About window",
         window: 2,
         before: [{ key: "b0", source: [{ text: "Kapi, the content workbench" }] }],
         after: [{ key: "b2", source: [{ text: "© neokapi" }] }],
@@ -180,6 +181,7 @@ describe("ContextSheetBody", () => {
     expect(screen.getByText("Neokapi desktop build")).toBeTruthy();
     expect(screen.getByText("neokapi documentation")).toBeTruthy();
     expect(screen.getByText("info.comments")).toBeTruthy();
+    expect(screen.getByText("The first line of the About window")).toBeTruthy();
     expect(screen.queryByTestId("details-copy")).toBeNull();
   });
 

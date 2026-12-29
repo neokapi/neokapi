@@ -535,7 +535,7 @@
                 "usage": "how many blocks share one LLM call: auto (default), single"
               },
               "context": {
-                "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it"
+                "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it"
               },
               "credential": {
                 "usage": "saved credential name to use (see 'kapi credentials list')"
@@ -2617,7 +2617,7 @@
                 "usage": "max parallel files (0 = auto)"
               },
               "context": {
-                "usage": "What the model receives about a block besides its text. neighbours sends its key and the blocks before and after it with their translations. key sends the key alone (none, key, neighbours)"
+                "usage": "What the model receives about a block besides its text. neighbours sends its key and the developer's note and the blocks before and after it with their translations. key sends the key and the note alone (none, key, neighbours)"
               },
               "context-window": {
                 "usage": "How many blocks before and after a block the model receives as reference (with context: neighbours)"
@@ -3967,7 +3967,7 @@
               "usage": "number of files to process at once (0 = auto)"
             },
             "context": {
-              "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it"
+              "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it"
             },
             "credential": {
               "usage": "saved credential name to use (see 'kapi credentials list')"
@@ -4200,7 +4200,7 @@
               "usage": "number of files to process at once (0 = auto)"
             },
             "context": {
-              "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it"
+              "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it"
             },
             "credential": {
               "usage": "saved credential name to use (see 'kapi credentials list')"
@@ -4732,7 +4732,7 @@
               "usage": "number of files to process at once (0 = auto)"
             },
             "context": {
-              "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it"
+              "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it"
             },
             "credential": {
               "usage": "saved credential name to use (see 'kapi credentials list')"
@@ -4883,7 +4883,7 @@
               "usage": "number of files to process at once (0 = auto)"
             },
             "context": {
-              "usage": "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it"
+              "usage": "what the model receives about a block besides its text: none, key (its key and the developer's note), or neighbours (default), which also sends the blocks before and after it"
             },
             "credential": {
               "usage": "saved credential name to use (see 'kapi credentials list')"

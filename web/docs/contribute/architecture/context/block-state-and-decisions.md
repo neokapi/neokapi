@@ -313,7 +313,10 @@ kept, and the next run drafts the block.
 A block that waits for a person is no reason for a run to work on a language. In a
 scope with no gate, the run then drafts nothing and the scope stays withheld.
 
-This rule applies to a run on a checkout. A server drafts every stale block again.
+A server follows the same rule. It reads the author from the record on the
+translation. When a checkout sends the same wording back without a record, the
+server keeps its own. A stale translation without a recorded author is drafted
+again, because an imported file gives no author.
 
 A loop writes drafts and never records a decision. After a re-draft, the block
 stays in the review worklist and its scope stays withheld until a person reviews

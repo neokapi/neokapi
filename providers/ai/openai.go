@@ -11,6 +11,9 @@ import (
 // DefaultOpenAIModel is the model a fresh provider uses when the caller names none.
 const DefaultOpenAIModel = "gpt-6.1-terra"
 
+// openaiBaseURL is OpenAI's own endpoint.
+const openaiBaseURL = "https://api.openai.com"
+
 // OpenAIProvider implements LLMProvider for OpenAI-compatible APIs.
 type OpenAIProvider struct {
 	openaiChat
@@ -19,7 +22,7 @@ type OpenAIProvider struct {
 // NewOpenAIProvider creates a new OpenAI provider.
 func NewOpenAIProvider(cfg Config) *OpenAIProvider {
 	if cfg.BaseURL == "" {
-		cfg.BaseURL = "https://api.openai.com"
+		cfg.BaseURL = openaiBaseURL
 	}
 	if cfg.Model == "" {
 		cfg.Model = DefaultOpenAIModel
@@ -103,9 +106,10 @@ type openaiRequest struct {
 	// MaxCompletionTokens replaces MaxTokens on OpenAI's current models.
 	MaxCompletionTokens *int `json:"max_completion_tokens,omitempty"`
 	// Shared with the Azure provider, which builds the same body.
-	Temperature     *float64              `json:"temperature,omitempty"`
-	ReasoningEffort string                `json:"reasoning_effort,omitempty"`
-	ResponseFormat  *openaiResponseFormat `json:"response_format,omitempty"`
+	Temperature        *float64                  `json:"temperature,omitempty"`
+	ReasoningEffort    string                    `json:"reasoning_effort,omitempty"`
+	ResponseFormat     *openaiResponseFormat     `json:"response_format,omitempty"`
+	PromptCacheOptions *openaiPromptCacheOptions `json:"prompt_cache_options,omitempty"`
 }
 
 type openaiResponseFormat struct {

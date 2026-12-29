@@ -5,12 +5,13 @@
 
 import { useState, type ReactNode } from "react";
 import { Check, Loader2, Sparkles, X } from "lucide-react";
-import type { BlockRead, CodeRead } from "@neokapi/contract-types";
+import type { BlockRead, CodeRead, ValueChange } from "@neokapi/contract-types";
 import { PlaceholderText, editionContent, setContentOps, type ChangeSender } from "@neokapi/editor";
 import {
   Button,
   Card,
   CardContent,
+  ChangedValues,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -54,7 +55,7 @@ export interface AIHelpProps {
 
 /** What the last action answered, with the calls it made. */
 interface Answer {
-  proposal?: { text: string; edit?: string };
+  proposal?: { text: string; edit?: string; changed?: ValueChange[] };
   explanation?: string;
   exchanges: AIActivityEntry[];
 }
@@ -83,7 +84,11 @@ export function AIHelp({ tabID, item, read, unit, codes, sender, onAsking, run }
         ...(action === "explain"
           ? { explanation: res.explanation ?? "" }
           : res.proposed_target && {
-              proposal: { text: res.proposed_target, edit: res.proposed_edit },
+              proposal: {
+                text: res.proposed_target,
+                edit: res.proposed_edit,
+                changed: res.changed_values,
+              },
             }),
       });
     } catch (err) {
@@ -167,6 +172,7 @@ export function AIHelp({ tabID, item, read, unit, codes, sender, onAsking, run }
                 )}
               </Wording>
             </div>
+            <ChangedValues values={answer.proposal.changed} />
             <div className="flex items-center justify-end gap-2">
               <Button
                 variant="outline"

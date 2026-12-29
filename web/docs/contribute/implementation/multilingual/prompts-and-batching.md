@@ -103,6 +103,19 @@ their own beside the groups. A redacted block is one of them only when the batch
 size is not set: with a `batch_size`, the request is redacted under the policies
 of all its blocks ([Token sharing](../context/redaction.md#token-sharing)).
 
+## Prompt caching {#prompt-caching}
+
+`aiprovider.WithoutPromptCache` marks the context of a call whose request is not
+sent again. `AITranslateTool` sets it for its requests. The OpenAI provider then
+sends `prompt_cache_options` with the mode `explicit` and marks no part of the
+request, so OpenAI neither stores the prompt nor reads it from the cache. Without
+the option, OpenAI stores each prompt of 1,024 tokens or more and bills those
+tokens at 1.25 times the price of plain input (GPT-5.6 and later).
+
+The option goes only to OpenAI's own endpoint. When the endpoint rejects it for a
+model, the provider sends the request again without it, and the process never
+sends it for that model again. The requests of other tools have no mark.
+
 ## Blocks beside a request {#nearby}
 
 `nearTexts` (`core/ai/tools/translate_nearby.go`) gives each block of a document a
@@ -138,6 +151,22 @@ so its size depends on the number of parts that wait and not on the document.
 A withheld value in one of these blocks is drawn as `[…]`
 ([Neighbouring blocks](../context/redaction.md#neighbouring-blocks)).
 
+## The developer's note {#developer-note}
+
+`model.DeveloperNotes` returns the notes of a block that a request sends: those a
+reader marked `From: developer` (`model.NoteFromDeveloper`), and the note on a JSX or
+an XML element (`model.PropLocNote`). `model.Block.TranslatorNotes` returns every note,
+and the writers of XLIFF and PO use it.
+
+- **Prompt.** A single prompt has the note in a section of its own
+  (`prompt.Context.Note`). In a batch it is the `note` field of the segment, and the
+  task has a rule about it only when a segment has one. `prompt.MaxNoteRunes` limits
+  its length.
+- **Setting.** `context: none` leaves it out.
+- **Reuse key.** `prompt.Context.Digest` leaves it out, so a stored draft stays valid
+  when the note changes.
+- **Redaction.** See [Request contents](../context/redaction.md#what-a-request-carries).
+
 ## Token count before a request {#token-count}
 
 `AITranslateTool.CountRequests` returns a counter (`tools.RequestTokens`) for the
@@ -151,7 +180,7 @@ shown beside a request. `Total` returns the tokens. No request is made.
 - **Instructions.** Their size comes from the rendered prompt, with the voice and
   the reply schema. A request for one block has the shorter instructions of the
   single prompt.
-- **Blocks.** A block counts with its inline codes and its key. Four characters
+- **Blocks.** A block counts with its inline codes, its key and its note. Four characters
   count as one token (`tool.EstimateTokens`), and a translation counts 1.35 times
   its source (`translationPercent`).
 - **Blocks beside a request.** They count as the tool shows them, with the size

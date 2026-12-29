@@ -2,7 +2,7 @@
 
 // IOPort (and the schema-language cluster, re-exported below) is defined once in
 // the shared @neokapi/contract-types package (issue #817).
-import type { Anchor, IOPort, ReviewContext, Run } from "@neokapi/contract-types";
+import type { Anchor, IOPort, ReviewContext, Run, ValueChange } from "@neokapi/contract-types";
 
 // The shapes the Overview, a document and Decide render are defined in
 // @neokapi/project-screens, which Bowrain shares; this module re-exports them.
@@ -1911,6 +1911,8 @@ export interface ReviewAIActionResult {
   /** The proposal in the placeholder form a read shows, which Accept sends as
    *  a set_content so every code the proposal kept is kept. */
   proposed_edit?: string;
+  /** The numbers and dates that the proposal changes, empty when it changes none. */
+  changed_values?: ValueChange[];
   explanation?: string;
   /** The LLM calls this action made, so the reviewer can read what was sent
    *  before accepting what came back. */

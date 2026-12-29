@@ -12,12 +12,14 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/constraint"
 
 	"github.com/neokapi/neokapi/core/ai/internal/promptcontract"
 	"github.com/neokapi/neokapi/core/ai/prompt"
 	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/change"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -162,8 +164,9 @@ type translateRun struct {
 func (t *AITranslateTool) LeftOut() []*redaction.HeldError { return t.run.leftOut.All() }
 
 // FailedDrafts is the units whose reply failed draft validation after the
-// corrective retry, with the reason. None of them was given a target by this
-// run: a host reports them and leaves each unit owed.
+// corrective retry, and those whose block can't take the translation, with the
+// reason. None of them was given a target by this run: a host reports them and
+// leaves each unit owed.
 func (t *AITranslateTool) FailedDrafts() []FailedDraft {
 	t.run.failedMu.Lock()
 	defer t.run.failedMu.Unlock()
@@ -494,7 +497,7 @@ const (
 	// ContextNone sends the block and nothing else, which leaves a bare "Save"
 	// ambiguous between a verb and a noun.
 	ContextNone = "none"
-	// ContextKey sends the block's key or path.
+	// ContextKey sends the block's key or path and the developer's note.
 	ContextKey = "key"
 	// ContextNeighbours, the default, also sends the blocks beside the block as
 	// reference material, with the translations they have. The model reads them
@@ -634,13 +637,14 @@ type AITranslateConfig struct {
 	//
 	// `key` sends the block's key or path (`app.settings.title`), which is the
 	// cheapest disambiguation there is, a bare "Save" is a coin flip between a
-	// verb and a noun, and in German between two different words.
+	// verb and a noun, and in German between two different words. The developer's
+	// note (model.DeveloperNotes) goes with it.
 	//
 	// `neighbours`, the default, adds the blocks beside the block, with the
 	// translations they have, as reference material the model must read and not
 	// translate. An edit of one block does not cause new drafts of the blocks beside
 	// it, so the setting is no part of the key of a stored translation.
-	Context string `json:"context,omitempty" schema:"title=Context,description=What the model receives about a block besides its text. neighbours sends its key and the blocks before and after it with their translations. key sends the key alone,enum=none|key|neighbours,default=neighbours,group=prompt"`
+	Context string `json:"context,omitempty" schema:"title=Context,description=What the model receives about a block besides its text. neighbours sends its key and the developer's note and the blocks before and after it with their translations. key sends the key and the note alone,enum=none|key|neighbours,default=neighbours,group=prompt"`
 
 	// ContextWindow is how many blocks on each side to send when Context is
 	// `neighbours`.
@@ -1029,7 +1033,7 @@ func (t *AITranslateTool) sessionHandleBlock(ctx context.Context, stored *stored
 		return nil
 	}
 	cacheFP := stored.fingerprint(ctx, t, block)
-	if err := tool.WriteAs(ctx, block, t.ToolName, t.translate); err != nil {
+	if left, err := t.translateAs(ctx, block); err != nil || left {
 		return err
 	}
 	return stored.keep(ctx, t, block, cacheFP)
@@ -1050,14 +1054,41 @@ func cachesTarget(block *model.Block) bool {
 
 // translate writes the AI target for one block. Source is read-only (the
 // VariantView exposes no source setter). Dispatched directly for the
-// block-by-block path; the batched and session paths call it via NewVariantView.
+// block-by-block path; the batched and session paths call translateAs.
 func (t *AITranslateTool) translate(v tool.VariantView) error {
+	_, err := t.draftFor(v)
+	return err
+}
+
+// translateAs is translate for a block that no dispatcher hands over. It
+// reports whether the block is left without the draft it needs (leave): its
+// target is then the earlier one, which must not be stored as the new draft.
+func (t *AITranslateTool) translateAs(ctx context.Context, b *model.Block) (left bool, err error) {
+	d := drafting{t: t}
+	err = tool.WriteAs(ctx, b, t.ToolName, d.draft)
+	return d.left, err
+}
+
+// drafting is one call of draftFor, and what it reported.
+type drafting struct {
+	t    *AITranslateTool
+	left bool
+}
+
+func (d *drafting) draft(v tool.VariantView) (err error) {
+	d.left, err = d.t.draftFor(v)
+	return err
+}
+
+// draftFor writes the target of a block that needs one, and reports whether it
+// left the block without it.
+func (t *AITranslateTool) draftFor(v tool.VariantView) (left bool, err error) {
 	if p := t.forView(v); p != t {
-		return p.translate(v)
+		return p.draftFor(v)
 	}
 	// A context file's `translate: false` keeps the text as written.
 	if !v.Translatable() || t.limitOfView(v).Untranslated {
-		return nil
+		return false, nil
 	}
 
 	// Translate-after hold: a block whose source is below the active
@@ -1067,31 +1098,31 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 	// the gate is lowered. The gate is off (or the source cleared) when the
 	// marker is absent, so this is a no-op for the ungated path.
 	if v.Property(model.PropSourceHeld) == "1" {
-		return nil
+		return false, nil
 	}
 
 	// While a person's re-draft of one unit is in force, every other unit
 	// keeps what it holds and costs no provider call.
 	if t.grant.LeavesUndrafted(v.Context(), v.UnitKey()) {
-		return nil
+		return false, nil
 	}
 	redraft := t.grant.Redrafts(v.Context(), v.UnitKey())
 
 	// A unit a reviewer rejected tool.MaxRejections times is not drafted
 	// again: a person writes it, or asks for it to be drafted again.
 	if !redraft && t.feedback.ForBlock(v.Context(), v.UnitKey()).Held {
-		return nil
+		return false, nil
 	}
 
 	if !redraft && t.skipMatched && v.HasTarget(t.targetLocale) {
-		return nil
+		return false, nil
 	}
 
 	sourceText := v.SourceText()
 	// A block that holds nothing but a withheld value is still translated: its
 	// placeholder goes to the model and comes back in place.
 	if NothingToDraft(v.SourceRuns()) {
-		return nil
+		return false, nil
 	}
 
 	t.run.blockIndex.Add(1)
@@ -1107,22 +1138,39 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 		sourceText = model.RunsText(sourceRuns)
 	}
 	if model.HasStructuredRuns(sourceRuns) {
-		return t.leaveRepeated(v, t.carried(v, t.translateStructured(v, sourceRuns, keep)))
+		return t.leave(v.Context(), v, t.carried(v, t.translateStructured(v, sourceRuns, keep)))
 	}
 	if needsCodedRoute(sourceRuns) {
-		return t.leaveRepeated(v, t.carried(v, t.translateWithInlineCodes(v, sourceRuns, keep)))
+		return t.leave(v.Context(), v, t.carried(v, t.translateWithInlineCodes(v, sourceRuns, keep)))
 	}
 
 	text, resp, err := t.translatePlain(v, sourceText, keep)
 	if err != nil {
-		return t.leaveRepeated(v, err)
+		return t.leave(v.Context(), v, err)
 	}
 	v.SetTargetText(t.targetLocale, text)
+	if err := written(v); err != nil {
+		return t.leave(v.Context(), v, err)
+	}
 	t.carrySpanFacts(v)
 	t.annotateTranslation(v.Context(), v, resp)
 
 	t.emitProgress(true, "")
-	return nil
+	return false, nil
+}
+
+// written returns the rejection of the translation just set, as a failed draft.
+// The block can't take the translation, for example because one of its codes is
+// not the one the block has. Another request would get the same result, and the
+// other blocks of the run don't depend on it. An error that is not about the
+// content stays on the view, and the run fails with it.
+func written(v tool.VariantView) error {
+	refused, ok := errors.AsType[*change.Error](tool.Refusal(v))
+	if !ok {
+		return nil
+	}
+	_ = tool.TakeRefusal(v)
+	return fmt.Errorf("%w: %w", errDraftInvalid, &draftRejection{reason: "the block can't take the translation: " + refused.Message})
 }
 
 // translatePlain translates text with no inline codes for the block v.
@@ -1142,7 +1190,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 		DoNotTranslate: t.keptVerbatimFor(maskedSource),
 		VoiceGuide:     t.voiceGuide,
 		Instruction:    t.instruction,
-		BlockContext:   t.contextFor(ctx, viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
+		BlockContext:   t.contextFor(ctx, viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
 	}
 	valid := func(resp *aiprovider.TranslateResponse) error {
 		return validateDraft(t.targetLocale, original, restore(resp.Translation), nil, nil, model.ModelCodes{})
@@ -1154,7 +1202,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(ctx, v.UnitKey(), []model.Run{model.TextR(restore(resp.Translation))}) {
-		req.BlockContext = t.contextFor(ctx, viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
+		req.BlockContext = t.contextFor(ctx, viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
 		again, rerr := t.draft(ctx, req, valid)
 		if rerr != nil {
 			return "", nil, rerr
@@ -1176,7 +1224,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, 
 func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
 	runs, err := tool.TranslateStructures(sourceRuns, func(seq []model.Run) ([]model.Run, error) {
 		if needsCodedRoute(seq) {
-			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 			return out, err
 		}
 		text, _, err := t.translatePlain(v, model.RunsText(seq), keep)
@@ -1189,6 +1237,9 @@ func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []m
 		return err
 	}
 	v.SetTargetRuns(t.targetLocale, keep.restoreRuns(runs))
+	if err := written(v); err != nil {
+		return err
+	}
 	v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.aiOrigin(v.Context(), v.UnitKey()))
 	t.emitProgress(true, "")
 	return nil
@@ -1204,10 +1255,11 @@ func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []m
 // there is no smaller request left to make, the run stops and says so.
 func (t *AITranslateTool) translateBlock(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
 	resp, err := t.translateBlockRaw(ctx, req)
-	if _, held := errors.AsType[*redaction.HeldError](err); held && len(req.BlockContext.Before)+len(req.BlockContext.After) > 0 {
-		// Nothing was sent. The value can be in the blocks beside the block, and
-		// they are no reason to leave the block without a translation.
-		req.BlockContext.Before, req.BlockContext.After = nil, nil
+	if _, held := errors.AsType[*redaction.HeldError](err); held && (req.BlockContext.Note != "" || len(req.BlockContext.Before)+len(req.BlockContext.After) > 0) {
+		// Nothing was sent. The value can be in the note or in the blocks beside
+		// the block, and they are no reason to leave the block without a
+		// translation.
+		req.BlockContext.Note, req.BlockContext.Before, req.BlockContext.After = "", nil, nil
 		resp, err = t.translateBlockRaw(ctx, req)
 	}
 	if err != nil {
@@ -1224,7 +1276,7 @@ func (t *AITranslateTool) translateBlock(ctx context.Context, req aiprovider.Tra
 // reply that fails, or that does not hold the structured object a structured
 // provider was asked for, is asked for once more with the rejected reply and
 // the reason shown to the model. A second failure is errDraftInvalid, which
-// the caller turns into a failed draft (leaveRepeated): the reply is never
+// the caller turns into a failed draft (leave): the reply is never
 // written as a translation.
 func (t *AITranslateTool) draft(ctx context.Context, req aiprovider.TranslateRequest, valid func(*aiprovider.TranslateResponse) error) (*aiprovider.TranslateResponse, error) {
 	var rejection *draftRejection
@@ -1258,6 +1310,7 @@ func (t *AITranslateTool) draft(ctx context.Context, req aiprovider.TranslateReq
 // translateBlockRaw performs the call, over the streaming API when one is
 // available (for live thinking progress) and the plain Translate otherwise.
 func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
+	ctx = aiprovider.WithoutPromptCache(ctx)
 	if t.streaming == nil || t.onProgress == nil {
 		return t.provider.Translate(ctx, req)
 	}
@@ -1308,14 +1361,14 @@ func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.
 // translateWithInlineCodes translates a block that contains inline codes
 // (translateCoded) and writes the target.
 func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
-	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 	if err != nil {
 		return err
 	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(v.Context(), v.UnitKey(), targetRuns) {
-		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
+		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), viewKey(v), viewNote(v), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 		if rerr != nil {
 			return rerr
 		}
@@ -1325,6 +1378,9 @@ func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRun
 		}
 	}
 	v.SetTargetRuns(t.targetLocale, targetRuns)
+	if err := written(v); err != nil {
+		return err
+	}
 	t.annotateTranslation(v.Context(), v, resp)
 
 	t.emitProgress(true, "")
@@ -1497,23 +1553,24 @@ func (t *AITranslateTool) aiOrigin(ctx context.Context, key string) model.Origin
 }
 
 // errRepeatsRejected says a unit's draft still repeated a rejected one after
-// the retry. The draft is not kept (leaveRepeated).
+// the retry. The draft is not kept (leave).
 var errRepeatsRejected = errors.New("the draft repeats one a reviewer rejected")
 
-// leaveRepeated leaves a unit whose draft repeated a rejected one without a
-// new draft, so the unit stays owed, and reports it to the host, which counts
-// it towards the unit's stop. Any other error is returned as it is.
+// leave leaves a unit whose draft repeated a rejected one without a new draft,
+// so the unit stays owed, and reports it to the host, which counts it towards
+// the unit's stop. It reports whether it left the unit, and any other error is
+// returned as it is.
 //
-// A unit whose reply failed draft validation after the corrective retry is
-// left the same way, without a new draft, and recorded with the reason
-// (FailedDrafts).
+// A unit whose reply failed draft validation after the corrective retry, or
+// whose block can't take the translation (written), is left the same way,
+// without a new draft, and recorded with the reason (FailedDrafts).
 //
 // So is a unit whose request still held a value a redaction rule withholds:
 // nothing was sent for it (LeftOut).
-func (t *AITranslateTool) leaveRepeated(v tool.VariantView, err error) error {
+func (t *AITranslateTool) leave(ctx context.Context, v tool.VariantView, err error) (left bool, _ error) {
 	if t.run.leftOut.Take(err) {
 		t.emitProgress(true, "")
-		return nil
+		return true, nil
 	}
 	if errors.Is(err, errDraftInvalid) {
 		reason := err.Error()
@@ -1528,14 +1585,14 @@ func (t *AITranslateTool) leaveRepeated(v tool.VariantView, err error) error {
 		t.run.failed = append(t.run.failed, failed)
 		t.run.failedMu.Unlock()
 		t.emitProgress(true, "")
-		return nil
+		return true, nil
 	}
 	if !errors.Is(err, errRepeatsRejected) {
-		return err
+		return false, err
 	}
-	t.grant.ReportRepeated(t.feedback.ForBlock(v.Context(), v.UnitKey()))
+	t.grant.ReportRepeated(t.feedback.ForBlock(ctx, v.UnitKey()))
 	t.emitProgress(true, "")
-	return nil
+	return true, nil
 }
 
 // repeatsRejected reports whether draft is one a reviewer already rejected for
@@ -1732,7 +1789,7 @@ func (t *AITranslateTool) cacheFingerprint(ctx context.Context, b *model.Block) 
 		return t.configFP
 	}
 	ctx = redaction.BindBlocks(ctx, b) // as the request is made, so priorFor answers the same
-	if d := t.contextFor(ctx, blockKey(b), b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
+	if d := t.contextFor(ctx, blockKey(b), blockNote(b), b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
 		return blockstore.ReuseConfig(t.configFP+":"+d, b)
 	}
 	return blockstore.ReuseConfig(t.configFP, b)
@@ -1841,12 +1898,12 @@ func (t *AITranslateTool) keptVerbatimFor(texts ...string) []string {
 // limit is the constraint on the block's slot (limitOf). It reaches the model
 // whatever the context policy: it is a rule the draft must meet, not reference
 // material. So do the rejections: they are why the draft is made.
-func (t *AITranslateTool) contextFor(ctx context.Context, name, unitKey, unit string, limit constraint.Limit) prompt.Context {
+func (t *AITranslateTool) contextFor(ctx context.Context, name, note, unitKey, unit string, limit constraint.Limit) prompt.Context {
 	pc := prompt.Context{Rejections: t.rejectionsFor(ctx, unitKey), Limit: limit}
 	if t.contextPolicy == ContextNone {
 		return pc
 	}
-	pc.Key = strings.TrimSpace(name)
+	pc.Key, pc.Note = strings.TrimSpace(name), note
 	pc.Before, pc.After = nearbyOf(ctx)
 	t.attachPrior(ctx, unitKey, unit, &pc)
 	return pc
@@ -1911,6 +1968,39 @@ func keyUnder(entry *redaction.SecretAnnotation, address, name string) string {
 	return strings.TrimSpace(name)
 }
 
+// blockNote is what the developer wrote about the block, as a request sends it.
+func blockNote(b *model.Block) string {
+	if b == nil {
+		return ""
+	}
+	return noteUnder(redaction.EntryOf(b), model.DeveloperNotes(b.Notes(), b.Properties))
+}
+
+// viewNote is blockNote for a block a tool reads through its view.
+func viewNote(v tool.BlockView) string {
+	ann := v.Annotations()
+	entry, _ := ann[redaction.SecretAnnotationKey].(*redaction.SecretAnnotation)
+	var held []*model.NoteAnnotation
+	if notes, ok := ann[model.AnnoNote].(*model.Notes); ok {
+		held = notes.Items
+	}
+	return noteUnder(entry, model.DeveloperNotes(held, v.Properties()))
+}
+
+// noteUnder is the note a request gives a block with this redaction entry. A
+// block redacted by the names in its text sends none, since nothing looked for
+// names in the note. Under a policy with rules, a note that the prompt would cut
+// (prompt.MaxNoteRunes) is not sent either: a rule does not find a part of a
+// value.
+func noteUnder(entry *redaction.SecretAnnotation, notes []*model.NoteAnnotation) string {
+	note := model.NoteText(notes)
+	if entry != nil && entry.Policy != nil &&
+		(entry.Policy.Entities || utf8.RuneCountInString(note) > prompt.MaxNoteRunes) {
+		return ""
+	}
+	return note
+}
+
 // batchFill is the rule by which Process groups the texts of a document. A
 // batchSize the caller set (a recipe pin, or the eval harness sweeping N) is
 // taken as it is; otherwise kapi sizes a request from what the model can emit.
@@ -1937,7 +2027,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 	around := ctx
 	alone := func(entry blockEntry) error {
 		ctx := withNearby(ctx, t.nearby(around, []blockEntry{entry})[0])
-		if err := tool.WriteAs(ctx, entry.block, t.ToolName, t.translate); err != nil {
+		if left, err := t.translateAs(ctx, entry.block); err != nil || left {
 			return err
 		}
 		return keep(ctx, entry)
@@ -1959,11 +2049,12 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		texts[i] = entry.sourceText
 	}
 	segments := prompt.BatchSegments(texts)
-	// Each segment carries the key it lives under; the keys differ per segment,
-	// so they ride in the payload rather than in a shared preamble.
+	// Each segment carries the key it lives under and its developer's note; they
+	// differ per segment, so they ride in the payload rather than in a shared
+	// preamble.
 	if t.contextPolicy != ContextNone {
 		for i, entry := range entries {
-			segments[i].Key = blockKey(entry.block)
+			segments[i].Key, segments[i].Note = blockKey(entry.block), blockNote(entry.block)
 		}
 	}
 	// Each segment carries its own previously approved answer. Per-segment
@@ -1990,6 +2081,9 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 	}
 	turns := p.Batch(segments)
 	ctx = prompt.WithMeta(ctx, p.Meta(prompt.IDTranslateBatch))
+	// Requests have only their instructions and voice in common, and the terms and
+	// blocks after them are different each time.
+	ctx = aiprovider.WithoutPromptCache(ctx)
 
 	messages := aiprovider.MessagesFromTurns(turns)
 	schema := batchTranslationSchema()
@@ -2096,11 +2190,17 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 			continue
 		}
 
+		var left bool
 		err := tool.WriteAs(ctx, entry.block, t.ToolName, func(ev tool.VariantView) error {
 			if entry.hasInlineCodes {
 				ev.SetTargetRuns(t.targetLocale, model.UnbracketNoTranslate(targetRuns))
 			} else {
 				ev.SetTargetText(t.targetLocale, text)
+			}
+			if err := written(ev); err != nil {
+				t.run.blockIndex.Add(1)
+				left, err = t.leave(ctx, ev, err)
+				return err
 			}
 			t.carrySpanFacts(ev)
 			t.annotateTranslation(ctx, ev, &aiprovider.TranslateResponse{
@@ -2112,6 +2212,9 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		})
 		if err != nil {
 			return err
+		}
+		if left {
+			continue
 		}
 		if err := keep(ctx, entry); err != nil {
 			return err

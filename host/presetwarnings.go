@@ -18,6 +18,27 @@ var hostSettings = []string{"credential", "term_rules"}
 // maxKeyShown is how many characters of a key a warning shows.
 const maxKeyShown = 60
 
+// projectWarnings are the warnings about a kapi.yaml that need the tools and the
+// installed plugins (project.HostWarnings).
+func (a *App) projectWarnings(p *project.KapiProject) []string {
+	return append(a.presetWarnings(p), a.unusedKeyWarnings(p)...)
+}
+
+// unusedKeyWarnings reports each key of kapi.yaml that neither kapi nor an
+// installed plugin has. While a plugin that the project lists is not installed in
+// the version it needs, it reports none, because such a key can be a key of that
+// plugin.
+func (a *App) unusedKeyWarnings(p *project.KapiProject) []string {
+	if a.PluginHost == nil || len(p.MissingRequires()) > 0 || !project.CheckPlugins(p, a.InstalledPluginList()).Satisfied {
+		return nil
+	}
+	var warnings []string
+	for _, path := range p.UnusedKeys() {
+		warnings = append(warnings, termtext.Plain(path, maxKeyShown)+" has no effect. kapi has no setting with this name here, and no installed plugin uses it.")
+	}
+	return warnings
+}
+
 // presetWarnings reports the mistakes in the tool presets of a project: an entry
 // for a tool that kapi does not have, and a setting that the tool does not have.
 // They are warnings, so an earlier kapi can load a kapi.yaml that has a tool or

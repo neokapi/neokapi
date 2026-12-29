@@ -41,6 +41,10 @@ const (
 	// them as the if_match and basis of the entry's set_content.
 	poIfMatchCommentPrefix = "kapi-if-match: "
 	poBasisCommentPrefix   = "kapi-basis: "
+
+	// poNoteCommentPrefix comes before a note for the translator
+	// (model.Block.TranslatorNotes). Merge does not read it.
+	poNoteCommentPrefix = "Note: "
 )
 
 // WritePOExtract emits a minimal but spec-correct PO file carrying the
@@ -93,6 +97,14 @@ func WritePOExtract(out io.Writer, target model.LocaleID, batchID, sourceRel, so
 			}
 			if rev.Basis != "" {
 				fmt.Fprintf(bw, "#. %s%s\n", poBasisCommentPrefix, rev.Basis)
+			}
+		}
+
+		// A note is written on one line behind a word of its own, so no line of
+		// it reads as one of kapi's comments.
+		for _, note := range b.TranslatorNotes() {
+			if text := strings.Join(strings.Fields(note.Text), " "); text != "" {
+				fmt.Fprintf(bw, "#. %s%s\n", poNoteCommentPrefix, text)
 			}
 		}
 

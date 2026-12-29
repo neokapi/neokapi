@@ -873,7 +873,10 @@ describe("ReviewPage", () => {
   });
 
   it("retranslate prompts for an instruction, shows the diff, and Accept saves", async () => {
-    const onAIAction = vi.fn(async () => ({ proposed_target: "Hallo {name}!" }));
+    const onAIAction = vi.fn(async () => ({
+      proposed_target: "Hallo {name}!",
+      changed_values: [{ kind: "number", was: "40", now: "30" }],
+    }));
     const { changes } = renderPage({ onAIAction });
     const retranslate = await screen.findByRole("button", { name: /Retranslate/ });
     await userEvent.click(retranslate);
@@ -889,6 +892,7 @@ describe("ReviewPage", () => {
     });
     expect(proposal.textContent).toContain("Hallo");
     expect(proposal.textContent).toContain("Hallo {name}!");
+    expect(proposal.textContent).toContain("Changed numbers and dates4030");
     await act("approve");
     await userEvent.click(screen.getByRole("button", { name: /^Accept$/ }));
     await waitFor(() => expect(changes.sets).toHaveLength(1));
@@ -1061,6 +1065,7 @@ const CONTEXT: ReviewContext = {
   },
   neighbourhood: {
     key: "greeting",
+    note: "Shown when the app starts",
     before: [{ key: "intro", source: [{ text: "Welcome back." }] }],
     after: [
       {
@@ -1179,6 +1184,15 @@ describe("ReviewPage review model", () => {
     // The unit sits between its neighbours, keyed in full.
     expect(document.querySelector("[data-slot='review-neighbour-unit']")?.textContent).toContain(
       "greeting",
+    );
+  });
+
+  it("shows what the developer wrote about the block", async () => {
+    renderWithContext();
+    await waitFor(() =>
+      expect(document.querySelector("[data-slot='review-note']")?.textContent).toContain(
+        "Shown when the app starts",
+      ),
     );
   });
 

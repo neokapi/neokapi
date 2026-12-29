@@ -251,7 +251,7 @@ func rulesWithTerm(rules []coreprofile.TermRule) []coreprofile.TermRule {
 // The keys are the platform's block ids, which is how its surfaces address a
 // block: the same role the stable unit key plays on the host.
 func (s *Server) reviewNeighbourhood(ctx context.Context, pid, stream string, sb *venue.StoredBlock, loc model.LocaleID) review.Neighbourhood {
-	n := review.Neighbourhood{Key: sb.Block.ID, Window: review.DefaultWindow}
+	n := review.Neighbourhood{Key: sb.Block.ID, Note: sb.Block.DeveloperNote(), Window: review.DefaultWindow}
 	if unit, ok := neighbourOf(sb.Block, loc); ok {
 		n.Unit = &unit
 	}

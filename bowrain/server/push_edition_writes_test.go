@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +17,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
@@ -85,6 +87,7 @@ func nbTallyOf(t *testing.T, srv *Server, pid string) platstore.DecisionBasisTal
 		if tl.Variant == "nb" {
 			out.Stale += tl.Stale
 			out.BasisUnknown += tl.BasisUnknown
+			out.Owed += tl.Owed
 		}
 	}
 	return out
@@ -266,6 +269,96 @@ func readBilingual(t *testing.T) []*model.Block {
 	}
 	require.Len(t, blocks, 2)
 	return blocks
+}
+
+// A person corrects a translation in Bowrain, and may approve it. Then its
+// original changes, in Bowrain or in the project's file, which can have the same
+// words in the translation without a writer. The correction stays the person's: it is
+// stale, it waits in Review, and no run owes it a new draft. A translation that
+// the file brings in other words has no known writer.
+func TestSyncPush_KeepsWhoCorrectedATranslationInBowrain(t *testing.T) {
+	nb := model.EditionKey{Locale: "nb"}
+	tests := []struct {
+		name string
+		// inBowrain is the new original that somebody writes in Bowrain.
+		inBowrain string
+		// pushes are the originals and translations of the greeting that the
+		// project's file has, one push each.
+		pushes [][2]string
+		// text and kind are the translation at the end and its writer.
+		text, kind string
+		stale      int
+	}{
+		{name: "the same words", pushes: [][2]string{{"Hello", "Hallo"}}, text: "Hallo", kind: model.OriginHuman},
+		{name: "the original changed in Bowrain", inBowrain: "Hello there", text: "Hallo", kind: model.OriginHuman, stale: 1},
+		{name: "the original changed", pushes: [][2]string{{"Hello there", ""}}, text: "Hallo", kind: model.OriginHuman, stale: 1},
+		{name: "the original changed beside the same words", pushes: [][2]string{{"Hello there", "Hallo"}}, text: "Hallo", kind: model.OriginHuman, stale: 1},
+		{name: "the original changed later", pushes: [][2]string{{"Hello", "Hallo"}, {"Hello there", "Hallo"}}, text: "Hallo", kind: model.OriginHuman, stale: 1},
+		{name: "other words", pushes: [][2]string{{"Hello", "Heisann"}}, text: "Heisann"},
+	}
+	for _, tc := range tests {
+		for _, approved := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, approved %t", tc.name, approved), func(t *testing.T) {
+				srv, token := newTestServer(t)
+				pid := createProject(t, srv, token)
+				ts := httptest.NewServer(srv.GetEcho())
+				defer ts.Close()
+				client := apiclient.NewProjectBearerClient(ts.URL, pid, token)
+				push := func(source, nbText string) {
+					t.Helper()
+					blocks := catalog(map[string]string{"greeting": source})
+					if nbText != "" {
+						blocks["locales/en.json"][0].SetTargetText("nb", nbText)
+					}
+					_, err := client.Push(t.Context(), blocks, catalogItems, nil, nil)
+					require.NoError(t, err)
+					drainWithAuthority(t, srv)
+				}
+				held := func() *venue.StoredBlock {
+					t.Helper()
+					rows, err := srv.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: "locales/en.json"})
+					require.NoError(t, err)
+					require.Len(t, rows, 1)
+					return rows[0]
+				}
+				send := func(op change.Op) {
+					t.Helper()
+					status, res := postChanges(t, srv, token, pid, op)
+					require.Equal(t, http.StatusOK, status, "%+v", res.Ops)
+				}
+
+				push("Hello", "Hei")
+				translation := at("locales/en.json", held().ID, "nb")
+				send(setText(translation, model.EditionRevision(held().Block, nb), "Hallo"))
+				if approved {
+					send(decide(translation, model.EditionRevision(held().Block, nb), change.OutcomeEstablish))
+				}
+				e, _ := held().Block.Edition(nb)
+				require.Equal(t, model.OriginHuman, e.Origin.Kind)
+
+				if tc.inBowrain != "" {
+					send(setText(at("locales/en.json", held().ID, ""), held().SourceRevision, tc.inBowrain))
+				}
+				for _, p := range tc.pushes {
+					push(p[0], p[1])
+				}
+
+				e, _ = held().Block.Edition(nb)
+				assert.Equal(t, tc.text, held().Block.TargetText("nb"))
+				assert.Equal(t, tc.kind, e.Origin.Kind)
+				tally := nbTallyOf(t, srv, pid)
+				assert.Equal(t, tc.stale, tally.Stale, "stale")
+				assert.Zero(t, tally.Owed, "owed a draft")
+				if tc.stale > 0 {
+					deck, ok := srv.ContentStore.(platstore.ReviewDeckStore)
+					require.True(t, ok)
+					waiting, err := deck.UnclassifiedReview(t.Context(), platstore.ReviewDeckQuery{ProjectID: pid, Stream: "main", Locale: "nb"}, 10)
+					require.NoError(t, err)
+					assert.Len(t, waiting, 1, "the translation waits in Review")
+				}
+			})
+		}
+	}
 }
 
 // A bilingual document carries its translations in the push, and the venue

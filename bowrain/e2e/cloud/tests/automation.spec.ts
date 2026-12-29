@@ -19,15 +19,15 @@ test.describe("Automations", () => {
 
   test("create an automation rule", async ({ api }) => {
     const rule = await api.createAutomationRule(wsSlug, projectId, {
-      name: "Auto-translate on upload",
-      trigger: "file.uploaded",
+      name: "Review after a push",
+      trigger: "connector.push.completed",
       conditions: [],
-      actions: [{ type: "auto_translate" }],
+      actions: [{ type: "create_review_tasks" }],
       enabled: true,
     });
 
     expect(rule.id).toBeTruthy();
-    expect(rule.name).toBe("Auto-translate on upload");
+    expect(rule.name).toBe("Review after a push");
     expect(rule.enabled).toBe(true);
   });
 

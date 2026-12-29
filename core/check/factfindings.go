@@ -121,11 +121,51 @@ func missingPlaced(facts []placedFact, other []Fact) []placedFact {
 	return out
 }
 
-// factFindings pairs each value that is gone with a new one: first the values
+// ValueChange is a value that another wording of a block changed: Was is the
+// value of the old wording, empty for one that is new, and Now the value of the
+// new wording, empty for one that is gone. Each is as its text has it.
+type ValueChange struct {
+	Kind FactKind `json:"kind"`
+	Was  string   `json:"was,omitempty"`
+	Now  string   `json:"now,omitempty"`
+}
+
+// ChangedValues compares the values of two wordings of a block in one language,
+// for a person who decides between them. The result is empty and not nil when the
+// two have the same values, and nil when there is nothing to report: neither has a
+// value, or a number can be a word in the other wording.
+func ChangedValues(before, after []model.Run, language model.LocaleID) []ValueChange {
+	was, now := placedFacts(before, language), placedFacts(after, language)
+	if len(was)+len(now) == 0 {
+		return nil
+	}
+	gone, added := missingPlaced(was, bareFacts(now)), missingPlaced(now, bareFacts(was))
+	out := []ValueChange{}
+	for _, c := range pairFacts(gone, added, factWordsOf(language) != nil) {
+		v := ValueChange{}
+		if c.was != nil {
+			v.Kind, v.Was = c.was.Kind, c.was.Text
+		}
+		if c.now != nil {
+			v.Kind, v.Now = c.now.Kind, c.now.Text
+		}
+		out = append(out, v)
+	}
+	if len(out) == 0 && len(gone)+len(added) > 0 {
+		return nil
+	}
+	return out
+}
+
+// factChange is a value that is gone, one that is new, or one with the other in its
+// place.
+type factChange struct{ was, now *placedFact }
+
+// pairFacts pairs each value that is gone with a new one: first the values
 // that count the same unit, then the one value of a kind that is left on both
 // sides. In a language without number words, a small number without a pair can
 // be a word in the other version, so it is left out.
-func factFindings(gone, added []placedFact, words bool) []change.Finding {
+func pairFacts(gone, added []placedFact, words bool) []factChange {
 	replacedBy := make([]int, len(gone))
 	for i := range replacedBy {
 		replacedBy[i] = -1
@@ -161,21 +201,37 @@ func factFindings(gone, added []placedFact, words bool) []change.Finding {
 			pair(i, left[0])
 		}
 	}
-	var out []change.Finding
-	report := func(f Fact, at *change.Resolved, message string) {
-		out = append(out, change.Finding{Rule: FamilyFacts + "." + string(f.Kind), Message: message, Range: at})
-	}
-	for i, g := range gone {
+	var out []factChange
+	for i := range gone {
 		switch j := replacedBy[i]; {
 		case j >= 0:
-			report(g.Fact, added[j].at, fmt.Sprintf("%s is now %s", quoteFact(g.Fact), quoteFact(added[j].Fact)))
-		case words || !g.canBeWord():
-			report(g.Fact, nil, quoteFact(g.Fact)+" is gone")
+			out = append(out, factChange{was: &gone[i], now: &added[j]})
+		case words || !gone[i].canBeWord():
+			out = append(out, factChange{was: &gone[i]})
 		}
 	}
-	for j, a := range added {
-		if !taken[j] && (words || !a.canBeWord()) {
-			report(a.Fact, a.at, quoteFact(a.Fact)+" is new")
+	for j := range added {
+		if !taken[j] && (words || !added[j].canBeWord()) {
+			out = append(out, factChange{now: &added[j]})
+		}
+	}
+	return out
+}
+
+// factFindings are the findings about the values that are gone and new.
+func factFindings(gone, added []placedFact, words bool) []change.Finding {
+	var out []change.Finding
+	report := func(kind FactKind, at *change.Resolved, message string) {
+		out = append(out, change.Finding{Rule: FamilyFacts + "." + string(kind), Message: message, Range: at})
+	}
+	for _, c := range pairFacts(gone, added, words) {
+		switch {
+		case c.was == nil:
+			report(c.now.Kind, c.now.at, quoteFact(c.now.Fact)+" is new")
+		case c.now == nil:
+			report(c.was.Kind, nil, quoteFact(c.was.Fact)+" is gone")
+		default:
+			report(c.was.Kind, c.now.at, fmt.Sprintf("%s is now %s", quoteFact(c.was.Fact), quoteFact(c.now.Fact)))
 		}
 	}
 	return out

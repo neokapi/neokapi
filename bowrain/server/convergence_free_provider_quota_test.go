@@ -71,19 +71,19 @@ func TestCreateTranslationJobs_QuotaGateSkipsAProviderThatCostsNothing(t *testin
 	proj, err := h.cs.GetProject(ctx, p)
 	require.NoError(t, err)
 
-	_, err = h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "", "")
+	_, err = h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-1", "")
 	require.ErrorIs(t, err, errStallQuotaExceeded, "the platform provider is billed")
 
 	h.saved.Store(&bstore.ProviderConfig{ID: "cfg-metered", Type: string(aiprovider.OpenAI)})
-	_, err = h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "", "")
+	_, err = h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-2", "")
 	require.ErrorIs(t, err, errStallQuotaExceeded, "a workspace's own billed key is still capped")
 
 	h.saved.Store(&bstore.ProviderConfig{ID: "cfg-ollama", Type: string(aiprovider.Ollama), BaseURL: "https://ollama.example.com"})
-	_, err = h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-ollama", "", "")
+	_, err = h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-ollama", "")
 	require.ErrorIs(t, err, errStallQuotaExceeded, "Ollama takes any base URL, so it is capped like a billed provider")
 
 	h.saved.Store(&bstore.ProviderConfig{ID: "cfg-pseudo", Type: string(aiprovider.PseudoAI)})
-	ids, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-3", "", "")
+	ids, err := h.s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-3", "")
 	require.NoError(t, err, "pseudo-ai costs nothing, so the spent quota does not refuse it")
 	assert.Len(t, ids, 1)
 }

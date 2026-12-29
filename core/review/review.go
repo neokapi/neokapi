@@ -227,8 +227,8 @@ type ProfileValidity struct {
 	State string `json:"state"`
 }
 
-// Neighbourhood is the unit in its document: its key, and the blocks either
-// side of it in the order the file holds them.
+// Neighbourhood is the unit in its document: its key, the developer's note, and
+// the blocks either side of it in the order the file holds them.
 //
 // The blocks travel as Run sequences rather than as text. Flattening a run
 // sequence into a string reads as "concatenate the text" and behaves as
@@ -239,6 +239,9 @@ type Neighbourhood struct {
 	// The cheapest disambiguation signal there is, and the one the prompt
 	// always carries.
 	Key string `json:"key,omitempty"`
+	// Note is what the developer wrote about the block in the document
+	// (model.DeveloperNotes), which a translate request also has.
+	Note string `json:"note,omitempty"`
 	// Before and After are the neighbouring blocks, nearest last in Before and
 	// nearest first in After, so reading the three lists in order reads the
 	// document in order.

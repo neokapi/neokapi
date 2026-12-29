@@ -274,6 +274,16 @@ func Refusal(v BlockView) error {
 	return nil
 }
 
+// TakeRefusal is Refusal, and clears it: the handler reports the write itself,
+// and the block stays as it was before it.
+func TakeRefusal(v BlockView) error {
+	err := Refusal(v)
+	if err != nil {
+		v.(*blockView).err = nil
+	}
+	return err
+}
+
 // WriteAs runs fn over a view of b that writes as the named tool, and returns
 // fn's error or else the first write the view's applier refused. A tool that
 // overrides Process writes a block through it, so its writes take the path a

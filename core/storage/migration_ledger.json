@@ -170,6 +170,15 @@
       ]
     }
   },
+  "kept_tree_migrations": {
+    "1": {
+      "description": "the last answer to each request for a tree, the last used one with the highest number",
+      "identity": "2d1f48c2cd65578101896836a46c0ea2",
+      "names": [
+        "the last answer to each request for a tree, the last used one with the highest number"
+      ]
+    }
+  },
   "project_setting_migrations": {
     "1": {
       "description": "project settings",

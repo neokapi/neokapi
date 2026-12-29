@@ -903,11 +903,12 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 // a target and none fails the checks.
 //
 // A target counts only while it translates the block's current source and
-// nobody has turned it down. A stale unit the platform has not drafted against the current
-// source is withheld, as AddStale does locally (host/coverage.go), so a source
-// change gives the run work. A stale unit already drafted counts as produced:
-// its re-review is a person's work, and it keeps the ship state pending
-// without keeping the run producing.
+// nobody has turned it down. A stale unit that is owed a draft
+// (DecisionBasisTally.Owed) is withheld, as AddStale does locally
+// (host/coverage.go), so a source change gives the run work. A stale unit
+// already drafted, or written by hand, counts as produced: its re-review is a
+// person's work, and it keeps the ship state pending without keeping the run
+// producing.
 //
 // A rejection is withheld from the same mark and counted apart
 // (DecisionBasisTally.RejectedOwed). It clears the draft mark, which buys the
@@ -1564,7 +1565,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// parks the run with the reason as its stall_reason (theme C). When
 		// memory finished every item there is nothing to hold, and the loop
 		// derives again. Work so far is untouched.
-		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "")
+		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj))
 		var hold *stallError
 		if errors.As(err, &hold) && hold.hold {
 			var recycled convergence.PassProduction
@@ -1713,7 +1714,7 @@ func (o *convergenceOrchestrator) localeTranslatedBlocks(ctx context.Context, pr
 }
 
 // workspaceSlug best-effort resolves a project's workspace slug for job quota
-// attribution ("_anon" when unknown, matching the auto-translate path).
+// attribution ("_anon" when unknown).
 func (o *convergenceOrchestrator) workspaceSlug(ctx context.Context, proj *platstore.Project) string {
 	if proj.WorkspaceID != "" && o.server.AuthStore != nil {
 		if ws, err := o.server.AuthStore.GetWorkspace(ctx, proj.WorkspaceID); err == nil && ws.Slug != "" {

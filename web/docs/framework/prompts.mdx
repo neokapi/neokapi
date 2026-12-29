@@ -126,7 +126,7 @@ A kapi prompt is a document assembled from sections with **different owners**:
       sub: "data, never instruction",
       role: "annotate",
       steps: [
-        "context: the block's key, the blocks beside it, its prior translation",
+        "context: the block's key, the developer's note, the blocks beside it, its prior translation",
         "content: the source block itself",
       ],
     },
@@ -145,9 +145,9 @@ the [voice profile](/framework/checks/voice) and the
 [terms store](/framework/terminology), and never type them into a prompt.
 
 **Your document supplies the content and the context.** The source text is the
-entire user turn: data, never instruction. Its *key*, the *blocks beside it* and its
-*prior translation* are sent as reference that the model reads but must not
-translate.
+entire user turn: data, never instruction. Its *key*, the *developer's note*, the
+*blocks beside it* and its *prior translation* are sent as reference that the model
+reads but must not translate.
 
 ## Steering the model {#steering-the-model}
 
@@ -243,12 +243,18 @@ work. More segments in a batch lower quality; more reference material does not.
 | `context`    | What the prompt includes                        |
 | ------------ | ----------------------------------------------- |
 | `none`       | Only the block.                                 |
-| `key`        | The block and its key (`settings.save`).        |
-| `neighbours` | **Default.** The block, its key, and the blocks before and after it with their translations. |
+| `key`        | The block, its key (`settings.save`) and the developer's note. |
+| `neighbours` | **Default.** The same, and the blocks before and after the block with their translations. |
 
 The **key** provides context already present in the document at a small token
 cost. A key such as `settings.save` distinguishes a button label from other uses
 of “Save”. The key stays with its block.
+
+The **developer's note** is what the file has for the translator: a comment above a
+string in an Android, iOS or PO file, or `data-i18n-note` in a
+[React app](/react/translating-with-kapi#context-is-passed-through). A comment that a
+translator or a reviewer wrote is not sent. A new or changed note does not translate the
+block again. `kapi extract` writes the notes into the XLIFF or PO file for the translator.
 
 **Neighbours** are the two blocks before and the two blocks after those that a
 request translates. Each has its translation when it has one, so a changed block
@@ -261,7 +267,7 @@ to four more blocks. Their number is `context_window`. Blocks with
 `translate: false` are never sent, and [redaction](/framework/redaction) applies
 to the neighbours too.
 
-To send the key alone:
+To leave out the blocks beside it:
 
 ```bash
 kapi translate messages.json --target-lang fr --context key

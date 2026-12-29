@@ -107,9 +107,9 @@ func WriteHeld(w io.Writer, held []UnwrittenEdition, all bool) {
 		fmt.Fprintf(w, "%s: each is unsound against its source, so its block keeps the text already in the file (its source, in a file no pull wrote before):\n", HeldCount(len(unsound)))
 		writeHeldLines(w, unsound)
 	}
-	const waits = "The file keeps its text until a pull brings a new translation."
-	writeWaiting(w, stale, "the server made %s from an earlier source. "+waits, all)
-	writeWaiting(w, rejected, "a reviewer rejected %s. "+waits, all)
+	const waits = "The file keeps its text until a pull brings a new translation"
+	writeWaiting(w, stale, "the server made %s from an earlier source. "+waits+" or somebody approves the one there is.", all)
+	writeWaiting(w, rejected, "a reviewer rejected %s. "+waits+".", all)
 	writeWaiting(w, approved, "the file has approved wording in place of %s. It stays until somebody approves another or the source changes.", all)
 	writeWaiting(w, unsent, "the file has wording the server never had in place of %s. It stays until somebody enters it on the server or removes it from the file.", all)
 }

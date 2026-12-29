@@ -967,7 +967,7 @@ func (s *xmlParseState) flushBlock(frame *elementFrame, path, namePath string, e
 	// (locNote text, term flag, …). The frame carries the resolved
 	// values so flushBlock doesn't need to re-evaluate.
 	if frame.itsLocNote != "" {
-		block.Properties["locNote"] = frame.itsLocNote
+		block.Properties[model.PropLocNote] = frame.itsLocNote
 		if frame.itsLocNoteType != "" {
 			block.Properties["locNoteType"] = frame.itsLocNoteType
 		}

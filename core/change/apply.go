@@ -165,6 +165,7 @@ func ApplyBlock(b *model.Block, ops []Op, env BlockEnv) []OpResult {
 		}
 		return results
 	}
+	w.formattingFindings(results)
 	if env.Preview {
 		for i := range results {
 			if results[i].Status == OpApplied {
@@ -417,6 +418,8 @@ type edState struct {
 	// lies now through changes, the text each operation changed, in order.
 	rebuilt bool
 	changes []seqChange
+	// dropped are the codes the operations left out, in order.
+	dropped []droppedCode
 	// startIndex indexes the sequences of the edition as it stood at the
 	// start, by path, for the positions that name them.
 	startIndex map[string]*seqIndex
@@ -717,6 +720,10 @@ func (w *workset) setContent(op Op, body *SetContent, res *OpResult) *Error {
 		// The edition records what it was made from, so a reader of the block
 		// grades its standing from the content (model.Block.DerivationStanding).
 		st.ed.Derived = &model.Derivation{From: w.auth, Rev: res.Basis}
+	} else {
+		// A derived edition set whole is made from the authoritative edition,
+		// and the checks of a translation compare its codes with that one.
+		w.noteDropped(st, cur, newRuns)
 	}
 	w.noteChange(st, path, cur, true, nil)
 	return nil
@@ -875,6 +882,7 @@ func (w *workset) replaceText(op Op, body *ReplaceText, res *OpResult) *Error {
 	if err := w.rewrite(st, next, OverlayRebase{Edits: flatEdits}, res); err != nil {
 		return err
 	}
+	w.noteDropped(st, cur, next)
 	for _, key := range keys {
 		w.noteChange(st, paths[key], cur, false, changed[key])
 	}

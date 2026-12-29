@@ -9,6 +9,7 @@ import type {
   Run,
   PassageCounts,
   PassageStanding,
+  ValueChange,
 } from "@neokapi/contract-types";
 import type { FeedText } from "@neokapi/bowrain-client";
 import type { FormOffer, QueueKind } from "@neokapi/project-screens";
@@ -927,6 +928,8 @@ export interface SourceProposal {
   kind: SourceProposalKind;
   original_source: string;
   proposed_source: string;
+  /** The numbers and dates that a text-fix changes, empty when it changes none. */
+  changed_values?: ValueChange[];
   rationale?: string;
   /** The target locale the finder was reviewing when they caught the problem. */
   found_in_locale?: string;
@@ -1079,7 +1082,7 @@ export interface LocaleTranslationStats {
   stale_blocks?: number;
   /** The stale pairs the loop still owes a draft against the current source. */
   stale_awaiting_draft_blocks?: number;
-  /** The stale pairs already re-drafted and waiting on a reviewer. */
+  /** The stale pairs waiting on a reviewer: drafted again already, or written by hand. */
   stale_awaiting_review_blocks?: number;
   /**
    * Pairs a reviewer turned down that the loop has not drafted again since.
