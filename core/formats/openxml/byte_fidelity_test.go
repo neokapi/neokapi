@@ -182,7 +182,7 @@ func TestByteFidelity_TranslatedWorksheetKeepsItsSkeleton(t *testing.T) {
 func TestByteFidelity_TableColumnKeepsItsElementForm(t *testing.T) {
 	const tablePart = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\r\n" +
 		`<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Table1" ref="A1:A2">` +
-		`<tableColumns count="1"><tableColumn id='1' name="Header"/></tableColumns>` +
+		`<tableColumns count="2"><tableColumn id='1' name="Header"/><tableColumn id="2" name="Nights > 3 &#8217;s"/></tableColumns>` +
 		`</table>`
 	contentTypes := strings.Replace(fidelityContentTypes,
 		`</Types>`,
@@ -213,6 +213,34 @@ func TestByteFidelity_TableColumnKeepsItsElementForm(t *testing.T) {
 	got := string(zipPartBytes(t, translated, "xl/tables/table1.xml"))
 	assert.Contains(t, got, `<tableColumn id='1' name="[Header]"/>`,
 		"only the name value changes: the quote characters and the self-closing slash stay")
+	assert.Contains(t, got, `name="[Nights &gt; 3 ’s]"`, "a changed name is written in the writer's spelling")
+}
+
+// TestByteFidelity_PropertyTextKeepsItsSpelling covers text that goes back into
+// markup as plain text and that the writer would spell differently: a document
+// property and a shape's alternative text. The table column above is the third.
+func TestByteFidelity_PropertyTextKeepsItsSpelling(t *testing.T) {
+	part := coreProps(`<dc:title>Nights > 3 &#8217;s</dc:title><dc:subject><![CDATA[Bed & breakfast]]></dc:subject><dc:creator>Editor</dc:creator>`)
+	slide := `<p:sld ` + nsPML + `><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Picture" descr="A ferry > a boat, &#8217;26" title='Q "1"'/></p:nvSpPr>` +
+		`<p:txBody><a:bodyPr/><a:p><a:r><a:t>Harbour</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`
+	pkg := rebuild(t, corePropsDeck(t, part), func(name string, data []byte) (string, []byte) {
+		if name == "ppt/slides/slide1.xml" {
+			return name, []byte(slide)
+		}
+		return name, data
+	})
+
+	out := skeletonRoundtripBytes(t, pkg, "spelling.pptx")
+	assert.Equal(t, slide, string(zipPart(t, out, "ppt/slides/slide1.xml")))
+	assert.Equal(t, part, string(zipPart(t, out, "docProps/core.xml")))
+
+	edited := editSourceInPlace(t, pkg, "spelling.pptx", func(b *model.Block) {
+		if at := strings.Index(b.SourceText(), "Nights"); at >= 0 {
+			b.EditSourceRuns(model.ApplyTextEdits(b.SourceRuns(), []model.TextEdit{{Start: at, End: at + 6, Replacement: "Days"}}))
+		}
+	})
+	assert.Contains(t, string(zipPart(t, edited, "docProps/core.xml")), `<dc:title>Days &gt; 3 ’s</dc:title><dc:subject><![CDATA[Bed & breakfast]]></dc:subject>`)
+	assert.Equal(t, slide, string(zipPart(t, edited, "ppt/slides/slide1.xml")))
 }
 
 // TestByteFidelity_CorePropertiesSourceForm covers docProps/core.xml, whose

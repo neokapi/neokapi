@@ -1032,7 +1032,7 @@ func (p *dmlParser) skelWriteDrawingPropElement(d *rawDecoder, t xml.StartElemen
 	prev := 0
 	for _, sp := range spans {
 		p.skelWriteString(string(raw[prev:sp.start]))
-		p.skelRef(p.emitDrawingProp(sp.attr, partPath, emitBlock))
+		p.skelRef(p.emitDrawingProp(sp.attr, string(raw[sp.start:sp.end]), partPath, emitBlock))
 		prev = sp.end
 	}
 	p.skelWriteString(string(raw[prev:]))
@@ -1040,8 +1040,9 @@ func (p *dmlParser) skelWriteDrawingPropElement(d *rawDecoder, t xml.StartElemen
 
 // emitDrawingProp allocates the next block id, emits a Translatable:false
 // RoleCaption "property" block carrying the drawing-property attribute value as
-// a single verbatim run, and returns the block id (for the skeleton ref).
-func (p *dmlParser) emitDrawingProp(a xml.Attr, partPath string, emitBlock func(*model.Block)) string {
+// a single verbatim run, and returns the block id (for the skeleton ref). src is
+// the value as the source spells it.
+func (p *dmlParser) emitDrawingProp(a xml.Attr, src, partPath string, emitBlock func(*model.Block)) string {
 	*p.blockCounter++
 	id := fmt.Sprintf("tu%d", *p.blockCounter)
 	element := propElementDrawingDescr
@@ -1055,6 +1056,7 @@ func (p *dmlParser) emitDrawingProp(a xml.Attr, partPath string, emitBlock func(
 	block.Translatable = false
 	block.Properties["partPath"] = partPath
 	block.Properties["element"] = element
+	keepPropertySource(block, src)
 	// Alt text / object title is descriptive prose for an image or shape;
 	// RoleCaption lets semantic export and the editor identify it without
 	// treating it as MT input.

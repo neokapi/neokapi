@@ -25,6 +25,11 @@ overview: |
   text, links and icons, and can lose a color, a highlight or a font size
   that only some of its words have.
 
+  An edit of a workbook or a presentation changes the edited text and
+  nothing else in the file. Comments, the replies to them and the change
+  history of a shared workbook stay as they are. A Word file that contains
+  tracked changes takes no edit, because the edit would accept all of them.
+
   In a heading that its style makes bold, a translation keeps the words that
   are set to not bold when the whole heading is set so. When only some of its
   words are, the heading is read as one text, and all of the translation looks

@@ -26,6 +26,13 @@ import (
 // stage read. The commit lock is the lock of the file the edition will be
 // delivered to, so a delivery and a write to it take turns.
 
+// An edition can also be in both places (EditionFile.Apart): a ship gate withholds
+// the new translation of a block while the file has the others. The home then
+// joins the edition twice, from the file and from the keeper, and each block has
+// its edition in one of the two (joinedEdition.away). A change set that changes
+// blocks in both is staged in both, and lands only while both are as the stage
+// read them.
+
 // Keeper keeps the editions of documents that have no file yet.
 type Keeper interface {
 	// Name is the home as a result reports it.
