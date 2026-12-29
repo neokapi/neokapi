@@ -39,6 +39,10 @@ block IDs) align by ID, so added / removed / changed / reordered keys are
 reported directly; prose formats align by the block text. Force either with
 --by id or --by content.
 
+Inside a kapi project (the one found from the working directory, or the one
+set in KAPI_PROJECT), a file of the project is read with the format and the
+format settings that kapi.yaml has for its collection, as a run reads it.
+
 Exit status is 0 when the inputs are equivalent, 1 when they differ, 2 on error.`,
 		Example: `  kdiff old.json new.JSON
   kdiff report.docx report-v2.docx
@@ -58,7 +62,11 @@ Exit status is 0 when the inputs are equivalent, 1 when they differ, 2 on error.
 			}
 			colorMode, _ := cmd.Flags().GetString("color")
 			jsonOut, _ := cmd.Flags().GetBool("json")
-			return a.RunDiff(cmd.Context(), args, DiffOptions{
+			ctx, err := a.ReadInProject(cmd.Context(), cmd)
+			if err != nil {
+				return err
+			}
+			return a.RunDiff(ctx, args, DiffOptions{
 				By:           by,
 				TargetLocale: model.LocaleID(targetLoc),
 				Brief:        brief,
@@ -74,7 +82,7 @@ Exit status is 0 when the inputs are equivalent, 1 when they differ, 2 on error.
 	f.StringVar(&targetLoc, "target", "", "compare the target translation for LOCALE (one file: a coverage report)")
 	f.BoolVarP(&brief, "brief", "q", false, "report only whether the inputs differ, not the changes")
 	f.BoolVar(&stat, "stat", false, "print a one-line summary of the changes before the diff")
-	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: auto-detect by extension/content)")
+	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: what kapi.yaml binds, else auto-detect by extension/content)")
 	a.AddEngineFlag(f)
 	a.AddSourceLangFlag(f)
 	a.AddEncodingFlag(f, "", "charset the input is read in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)")

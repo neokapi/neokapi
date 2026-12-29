@@ -33,6 +33,21 @@ standalone form, the busybox root does not inherit those flags, so a utility can
 define the same letters. The proxies are hidden from `kapi --help`, so users see
 the dedicated names instead.
 
+## The settings of a project {#project-settings}
+
+`App.ReadInProject` resolves the project of the command and puts it into the
+context of the run. `App.openText` builds the reader for a document from it, for
+`kcat`, `kgrep`, `kdiff`, `kconv` and `kapi inspect --stats`. The project is loaded
+for the first file under its root, so the text of a file elsewhere needs no valid
+`kapi.yaml`.
+
+`textProjectOf` finds what `kapi.yaml` sets for a file. It uses the functions of
+the change service's project layout (`projectChangeLayout`), which `ksed` edits
+through: `sourceFile` for a file of a collection, `translationFile` for the file of
+a translation, and `formatConfig` for the configuration. A file of a collection is
+matched on its own. The collections are expanded only for a path that a `target:`
+can spell (`mayNameTranslation`), and once for each run.
+
 ## Batch output and standard input {#batch-output-and-standard-input}
 
 `kconv` runs a **batch** when `-o` is a directory: a path with a trailing
