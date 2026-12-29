@@ -160,6 +160,8 @@ type wmlParser struct {
 	// unaffected. nil when styles.xml is absent; the built-in styleId
 	// heuristic in roleForParaStyle still applies.
 	roleStyles styleRoleMap
+	// lists counts the paragraphs of the numbered lists of this part.
+	lists *listCounter
 	// looks is what the styles and the theme say about how the text looks, and
 	// stretches the text of the block built last, for markAppearance.
 	looks     *wmlLooks
@@ -374,6 +376,7 @@ type pendingFieldBlock struct {
 	runs        []textRun // post-mergeRuns
 	paraProps   string
 	paraStyleID string
+	number      string // of the list item
 	partPath    string
 	// The paragraph's own start tag, source offsets and bytes, and whether
 	// it can be replayed, for the markers written when it is emitted.
@@ -685,7 +688,7 @@ func (p *wmlParser) flushPendingMergeable(partPath string, emitBlock func(*model
 	p.skelRef(blockID)
 	p.skelWriteString("</w:p>")
 	block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
-	p.applyParagraphRole(block, pm.paraStyleID, pm.paraProps, allHidden(merged))
+	p.applyParagraphRole(block, pm.paraStyleID, pm.paraProps, "", allHidden(merged))
 	emitBlock(block)
 	return nil
 }
@@ -794,7 +797,7 @@ func (p *wmlParser) flushPendingFieldBlock(extraTailRuns []textRun, partPath str
 		block.Properties = map[string]string{}
 	}
 	block.Properties["openxml:field-straddle"] = "true"
-	p.applyParagraphRole(block, pf.paraStyleID, pf.paraProps, allHidden(merged))
+	p.applyParagraphRole(block, pf.paraStyleID, pf.paraProps, pf.number, allHidden(merged))
 	emitBlock(block)
 	return nil
 }

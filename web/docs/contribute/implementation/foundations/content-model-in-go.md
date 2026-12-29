@@ -161,6 +161,10 @@ themselves, the reader counts, and `model.ListNumbering` turns the count into th
 characters: decimal, or letters or Roman numerals in either case. A reader that does
 not know a kind of number leaves the marker empty and does not guess.
 
+In Word, each paragraph of a list counts, also an empty one and a heading, and the
+lists of one definition count together. The numbering can come from the style of the
+paragraph. A heading with a number is a heading and has no marker.
+
 The number belongs to the layout of the document. It is no part of the text, so it
 changes neither the content hash of a block nor its translation. A surface draws it in
 place of the bullet. A passage leaves out a marker of more than 40 characters.
@@ -172,6 +176,7 @@ place of the bullet. A passage leaves out a marker of more than 40 characters.
 | DocLang | The `<marker>` of the item, or its position in an ordered list |
 | HTML | The position in `<ol>`, with `start`, `reversed` and `type`, and `value` on `<li>` |
 | Markdown | The first number of the list, and the position of the item |
+| Word | The definition of the list in `numbering.xml`, and the paragraphs of the part that have it |
 
 ## Tables {#tables}
 

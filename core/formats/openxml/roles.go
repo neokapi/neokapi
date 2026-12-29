@@ -37,7 +37,7 @@ type rawStyle struct {
 	name       string // <w:name w:val> (localized, e.g. "heading 1")
 	basedOn    string // <w:basedOn w:val>
 	outlineLvl int    // <w:pPr><w:outlineLvl w:val>; -1 when absent
-	numbered   bool   // <w:pPr><w:numPr><w:numId> names a list: the style's paragraphs are list items
+	num        numRef // <w:pPr><w:numPr>: with a list, the style's paragraphs are list items
 }
 
 // headingNumRE matches both the language-independent built-in heading styleId
@@ -46,12 +46,9 @@ type rawStyle struct {
 // whitespace covers the name form; the captured digit is the level.
 var headingNumRE = regexp.MustCompile(`(?i)^heading\s*([1-9])$`)
 
-// buildStyleRoleMap parses a styles.xml part and returns the styleId → role
-// map. It streams the XML, collecting each <w:style>'s id/type/name/basedOn/
-// outlineLvl, then resolves every paragraph style to a role (built-in styleId
-// convention → localized name → explicit outlineLvl → basedOn inheritance).
-// Returns nil when the input is empty or no style resolves to a role.
-func buildStyleRoleMap(stylesXML []byte) styleRoleMap {
+// readRawStyles streams a styles.xml part and collects each <w:style>'s id, type,
+// name, basedOn, outlineLvl and numbering.
+func readRawStyles(stylesXML []byte) map[string]*rawStyle {
 	if len(stylesXML) == 0 {
 		return nil
 	}
@@ -68,7 +65,7 @@ func buildStyleRoleMap(stylesXML []byte) styleRoleMap {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "style":
-				cur = &rawStyle{outlineLvl: -1}
+				cur = &rawStyle{outlineLvl: -1, num: numRef{level: -1}}
 				for _, a := range t.Attr {
 					switch a.Name.Local {
 					case "type":
@@ -94,13 +91,12 @@ func buildStyleRoleMap(stylesXML []byte) styleRoleMap {
 			case "numPr":
 				inNumPr = cur != nil
 			case "numId":
-				// A list style names a numbering definition. Word's Subtitle
-				// style carries a numPr with an outline level and no numId,
-				// and numId 0 switches numbering off, so neither is a list.
 				if inNumPr {
-					if v := attrLocalVal(t, "val"); v != "" && v != "0" {
-						cur.numbered = true
-					}
+					cur.num.numID = attrLocalVal(t, "val")
+				}
+			case "ilvl":
+				if inNumPr {
+					cur.num.level = levelIndex(attrLocalVal(t, "val"))
 				}
 			}
 		case xml.EndElement:
@@ -117,9 +113,13 @@ func buildStyleRoleMap(stylesXML []byte) styleRoleMap {
 			}
 		}
 	}
-	if len(raws) == 0 {
-		return nil
-	}
+	return raws
+}
+
+// buildStyleRoleMap resolves every paragraph style to a role (built-in styleId
+// convention → localized name → explicit outlineLvl → basedOn inheritance).
+// Returns nil when no style resolves to a role.
+func buildStyleRoleMap(raws map[string]*rawStyle) styleRoleMap {
 	out := make(styleRoleMap)
 	for id := range raws {
 		if r := resolveStyleRole(id, raws); r.role != "" {
@@ -163,8 +163,13 @@ func resolveStyleRole(id string, raws map[string]*rawStyle) paraRole {
 		// A list style (Word's "List Bullet", "List Number" and what is based on
 		// them) carries the numbering in its own pPr, so its paragraphs declare
 		// no numPr of their own. The style marks them as list items the way a
-		// paragraph-level numPr does.
-		if r.numbered {
+		// paragraph-level numPr does. Word's Subtitle style has a numPr with an
+		// outline level and no numId, and numId 0 switches numbering off, so
+		// neither is a list.
+		if r.num.off() {
+			break
+		}
+		if r.num.numID != "" {
 			return paraRole{role: model.RoleListItem}
 		}
 		id = r.basedOn
@@ -217,10 +222,8 @@ func roleForParaStyle(styleID string, m styleRoleMap) paraRole {
 	return builtinStyleRole(styleID)
 }
 
-// paraHasNumbering reports whether a captured <w:pPr> raw string declares a
-// <w:numPr> (the signal that a paragraph is a list item). The numbering
-// definition itself (numbering.xml) is not consulted: presence of numPr is a
-// sufficient list-item signal for semantic export.
+// paraHasNumbering reports whether a captured <w:pPr> raw string has a <w:numPr>
+// anywhere in it. paragraphNumbering reads the paragraph's own.
 func paraHasNumbering(rawParaProps string) bool {
 	return strings.Contains(rawParaProps, "<w:numPr") || strings.Contains(rawParaProps, "<numPr")
 }
@@ -246,18 +249,24 @@ func attrLocalVal(start xml.StartElement, local string) string {
 // part's plane (header/footer → furniture, comments → metadata) and
 // per-paragraph visibility (a fully hidden paragraph → hidden), the §8
 // structure facets, and how the paragraph looks (markAppearance). All additive stand-off metadata; never serialized back,
-// so byte-faithful round-trip is unaffected.
-func (p *wmlParser) applyParagraphRole(block *model.Block, paraStyleID, rawParaProps string, hidden bool) {
+// so byte-faithful round-trip is unaffected. number is what the list counter
+// returned for the paragraph.
+func (p *wmlParser) applyParagraphRole(block *model.Block, paraStyleID, rawParaProps, number string, hidden bool) {
 	if block == nil {
 		return
 	}
 	p.markAppearance(block, paraStyleID, rawParaProps)
+	styled := roleForParaStyle(paraStyleID, p.roleStyles)
+	own := paragraphNumbering(rawParaProps)
+	if own.off() && styled.role == model.RoleListItem {
+		styled = paraRole{}
+	}
 	runningPart := p.partRole == model.RolePageHeader || p.partRole == model.RolePageFooter
 	if runningPart && p.cellDepth == 0 {
 		block.SetSemanticRole(p.partRole, 0)
-	} else if r := roleForParaStyle(paraStyleID, p.roleStyles); r.role != "" {
-		block.SetSemanticRole(r.role, r.level)
-	} else if paraHasNumbering(rawParaProps) {
+	} else if styled.role != "" {
+		block.SetSemanticRole(styled.role, styled.level)
+	} else if own.set && !own.off() {
 		block.SetSemanticRole(model.RoleListItem, 0)
 	} else if p.cellDepth > 0 {
 		// A plain paragraph inside a w:tc is the table cell's content; tag it
@@ -272,6 +281,9 @@ func (p *wmlParser) applyParagraphRole(block *model.Block, paraStyleID, rawParaP
 		block.SetSemanticRole(role, 0)
 	} else if p.partRole != "" && !runningPart {
 		block.SetSemanticRole(p.partRole, 0)
+	}
+	if block.SemanticRole() == model.RoleListItem {
+		block.SetListMarker(number)
 	}
 	if p.partPlane != "" {
 		block.SetLayoutLayer(p.partPlane)
