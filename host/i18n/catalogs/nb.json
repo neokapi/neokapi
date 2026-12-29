@@ -605,6 +605,9 @@
               "of": {
                 "usage": "with --choose: only this term or voice, by id, where the version changed several"
               },
+              "only-word": {
+                "usage": "with a keep: keep the rule without the other forms of its words"
+              },
               "peek": {
                 "usage": "la «siden du sist så»-markøren stå der den er"
               },
@@ -4120,6 +4123,9 @@
             "note": {
               "usage": "begrunnelse"
             },
+            "only-word": {
+              "usage": "with a keep: keep the rule without the other forms of its words"
+            },
             "project": {
               "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den ikke er angitt)"
             },
@@ -4135,6 +4141,9 @@
               },
               "note": {
                 "usage": "hvorfor"
+              },
+              "only-word": {
+                "usage": "with a keep: keep the rule without the other forms of its words"
               },
               "project": {
                 "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk etter fra gjeldende arbeidskatalog hvis den utelates)"
@@ -4316,6 +4325,9 @@
             "all": {
               "usage": "skriv ut alle rader i tekstutdataene; som standard er tekstutdataene et sammendrag, mens --json alltid er fullstendig"
             },
+            "earlier-original": {
+              "usage": "with --review, list the approved translations that were made for an earlier version of the original, each beside both originals, instead of the blocks awaiting review"
+            },
             "emit": {
               "usage": "med --ship, skriv manifestet til denne banen (f.eks. ship.json) i stedet for stdout"
             },
@@ -4414,7 +4426,7 @@
         "terms": {
           "example": "  kapi terms stats\n  kapi terms lookup \"dashboard\" -s en -t fr\n  kapi terms import terms.csv -s en -t fr",
           "expand": {
-            "example": "  kapi terms expand --dry-run\n  kapi terms expand --locale nb --locale de\n  kapi terms expand .kapi/terms.json --overwrite",
+            "example": "  kapi terms expand --dry-run\n  kapi terms expand --locale nb --locale de\n  kapi terms expand .kapi\/terms.json --overwrite",
             "flags": {
               "api-key": {
                 "usage": "API-nøkkel for AI-leverandøren"
@@ -4655,8 +4667,11 @@
             "short": "Vis termstatistikk"
           },
           "validate": {
-            "example": "  kapi terms validate\n  kapi terms validate .kapi/terms.json --json",
+            "example": "  kapi terms validate\n  kapi terms validate .kapi\/terms.json --json",
             "flags": {
+              "all": {
+                "usage": "print every row in text output; by default text output is a summary, and --json is always complete"
+              },
               "color": {
                 "usage": "fargelegg utdata: auto, always, never"
               },

@@ -1,0 +1,64 @@
+id: kapi-desktop-review
+title: Çḥẹçḳ ạ ṭṛạṇṣḷạṭịọṇ ḅẹf̣ọṛẹ ỵọụ ụṣẹ ịṭ
+subtitle: ""
+kind: use-case
+publishAs: kapi-review-translation
+terminal: desktop
+brand: desktop
+needsAi: false
+# One continuous narration read: uniform voice speed and tone across scenes.
+oneshot: true
+windowWidth: 1024
+aspects:
+  - The review list
+  - The translation in its place
+  - Correct
+  - Approve
+
+# The store in fixtures/store has one page in English, French and German, and
+# one mistake in the French. The recorder copies it, reads its terms into the
+# app's workspace and opens it, all off camera.
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Ỵọụ ḥạṿẹ ṇẹẉ F̣ṛẹṇçḥ ṭẹx̣ṭṣ f̣ọṛ ỵọụṛ ṣṭọṛẹ. Ṛẹạḍ ṭḥẹṃ ṭḥṛọụg̣ḥ ḅẹf̣ọṛẹ ỵọụ ụṣẹ ṭḥẹṃ.
+  - id: queue
+    kind: desktop
+    beat: queue
+    hold: 7.6
+    text: >-
+      Ịṇ Kapi Ḍẹṣḳṭọp̣, ọp̣ẹṇ Ṛẹṿịẹẉ, ạṇḍ çḷịçḳ Ṭṛạṇṣḷạṭịọṇṣ. Ṭḥẹṇ çḥọọṣẹ F̣ṛẹṇçḥ.
+  - id: page
+    kind: desktop
+    beat: page
+    text: >-
+      Çḷịçḳ ṭḥẹ f̣ịṛṣṭ ọṇẹ. Ịṭ ọp̣ẹṇṣ ọṇ ịṭṣ p̣ạg̣ẹ, ẉịṭḥ ṭḥẹ ṭẹx̣ṭ ạṛọụṇḍ ịṭ. Çḷịçḳ Ḅọṭḥ ṭọ g̣ẹṭ ṭḥẹ Ẹṇg̣ḷịṣḥ ṇẹx̣ṭ ṭọ ịṭ.
+  - id: note
+    kind: desktop
+    beat: note
+    text: >-
+      Çḷịçḳ ạ ṭṛạṇṣḷạṭịọṇ. Ỵọụ ṣẹẹ ịṭ ịṇ ịṭṣ p̣ḷạçẹ, ẉịṭḥ ṭḥẹ ṭẹx̣ṭ ạṛọụṇḍ ịṭ. Çḷịçḳ Ḅọṭḥ ṭọ ṣẹẹ ṭḥẹ Ẹṇg̣ḷịṣḥ ḅẹṣịḍẹ ịṭ.
+  - id: edit
+    kind: desktop
+    beat: edit
+    hold: 6.5
+    text: >-
+      P̣ṛọḅḷẹṃṣ f̣ọụṇḍ ḅỵ ṭḥẹ çḥẹçḳṣ ạp̣p̣ẹạṛ ḅẹḷọẉ ṭḥẹ ṭẹx̣ṭ.
+  - id: next
+    kind: desktop
+    beat: next
+    hold: 4.5
+    text: >-
+      F̣ụṛṭḥẹṛ ḍọẉṇ, ỵọụ ṣẹẹ ẉḥọ çḥạṇg̣ẹḍ ṭḥịṣ ṭṛạṇṣḷạṭịọṇ, ạṇḍ ẉḥẹṇ.
+  - id: rest
+    kind: desktop
+    beat: rest
+    text: >-
+      P̣ṛẹṣṣ Ạ ṭọ ạp̣p̣ṛọṿẹ ịṭ, ạṇḍ ṭḥẹ ṇẹx̣ṭ ṭṛạṇṣḷạṭịọṇ ọp̣ẹṇṣ. Ṭọ ạp̣p̣ṛọṿẹ ạḷḷ ṭṛạṇṣḷạṭịọṇṣ ẉịṭḥọụṭ p̣ṛọḅḷẹṃṣ, çḷịçḳ Ạp̣p̣ṛọṿẹ ạḷḷ ṭḥạṭ p̣ạṣṣ.
+  - id: approved
+    kind: desktop
+    beat: approved
+    hold: 4.5
+    text: >-
+      Ṭḥạṭ ạp̣p̣ṛọṿẹṣ ṭḥẹ ọṇẹṣ ẉḥẹṛẹ ṇọ p̣ṛọḅḷẹṃ ẉạṣ f̣ọụṇḍ.
