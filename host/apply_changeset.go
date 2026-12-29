@@ -432,7 +432,13 @@ func printChangeResult(w io.Writer, res *change.Result) {
 			fmt.Fprintf(w, "wrote %s\n", label)
 		}
 		for _, f := range d.Findings {
-			fmt.Fprintf(w, "%s: %s %s: %s\n", label, findingOutcome(f), f.Rule, f.Message)
+			where := label
+			if f.At != nil {
+				at := *f.At
+				at.Doc = label
+				where = refLabel(at)
+			}
+			fmt.Fprintf(w, "%s: %s %s: %s\n", where, findingOutcome(f), f.Rule, f.Message)
 		}
 	}
 	parts := []string{}
