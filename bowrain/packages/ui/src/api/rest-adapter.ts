@@ -180,6 +180,7 @@ import type {
   ApprovePassingRequest,
   ApprovePassingResult,
   SourceProposal,
+  SourceProposalDecision,
   CreateSourceProposalRequest,
   ConflictAnswer,
   DecideConflictResult,
@@ -1999,7 +2000,7 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     proposalId: string,
-    decision: "approve" | "reject",
+    decision: SourceProposalDecision,
     reason?: string,
     sourceRevision?: string,
   ): Promise<DecideSourceProposalResult> {

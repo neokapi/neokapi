@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -44,12 +45,75 @@ type CreateSourceProposalRequest struct {
 // wording is gated on PermEditSource, the source-authoring permission; a
 // proposed approval on the review permission for the source language.
 type DecideSourceProposalRequest struct {
-	Decision string `json:"decision"` // "approve" | "reject"
+	// Decision is approve or reject. A change whose wording the text already has
+	// can also be closed (close), which tells its proposer that the text has it.
+	Decision string `json:"decision"`
 	Reason   string `json:"reason,omitempty"`
 	// SourceRevision is the revision of the source the reviewer read, for a
 	// proposed approval. When it is given and is not the one the proposal
 	// approves, the decision is refused as stale.
 	SourceRevision string `json:"source_revision,omitempty"`
+}
+
+// Why a proposed change to the source can't be approved any more (outdated).
+const (
+	proposalTextChanged = "changed" // the text is another one than the change was proposed for
+	proposalTextWritten = "written" // the text already has the proposed wording
+	proposalTextGone    = "gone"    // the project no longer has the block
+)
+
+// outdated is why p can't be approved for its block b as it is now, and empty
+// when it can. A proposed approval lapses when its source changes, so it is
+// never out of date.
+func outdated(p *bstore.ProposedSourceChange, b *model.Block) string {
+	switch {
+	case p.Kind == bstore.SourceProposalApprove:
+		return ""
+	case b == nil:
+		return proposalTextGone
+	case p.Kind == bstore.SourceProposalTextFix && model.RunsEditText(b.SourceRuns()) == p.ProposedSource:
+		return proposalTextWritten
+	case p.OriginalSource != "" && b.SourceText() != p.OriginalSource:
+		return proposalTextChanged
+	}
+	return ""
+}
+
+// outdatedProposals is outdated by the id of each of a project's open proposals
+// that it applies to, with one read of blocks for each stream.
+func (s *Server) outdatedProposals(ctx context.Context, projectID string, open []bstore.ProposedSourceChange) (map[string]string, error) {
+	blocks := map[string][]string{}
+	for _, p := range open {
+		if p.Kind != bstore.SourceProposalApprove {
+			stream := cmp.Or(p.Stream, "main")
+			blocks[stream] = append(blocks[stream], p.BlockID)
+		}
+	}
+	now := map[[2]string]*model.Block{}
+	for stream, ids := range blocks {
+		stored, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: projectID, Stream: stream, IDs: ids})
+		if err != nil {
+			return nil, fmt.Errorf("read the blocks of the proposals: %w", err)
+		}
+		for _, sb := range stored {
+			now[[2]string{stream, sb.Block.ID}] = sb.Block
+		}
+	}
+	out := map[string]string{}
+	for _, p := range open {
+		if why := outdated(&p, now[[2]string{cmp.Or(p.Stream, "main"), p.BlockID}]); why != "" {
+			out[p.ID] = why
+		}
+	}
+	return out, nil
+}
+
+// listedSourceProposal is an open proposal as the list has it.
+type listedSourceProposal struct {
+	bstore.ProposedSourceChange
+	// Outdated is set when the proposal can't be approved: the text has changed
+	// since (changed), already has the wording (written), or is gone (gone).
+	Outdated string `json:"outdated,omitempty"`
 }
 
 // HandleListSourceProposals returns the open source-change proposals for a
@@ -61,15 +125,20 @@ func (s *Server) HandleListSourceProposals(c *echo.Context) error {
 		return err
 	}
 	if s.SourceProposalStore == nil {
-		return c.JSON(http.StatusOK, map[string]any{"proposals": []bstore.ProposedSourceChange{}})
+		return c.JSON(http.StatusOK, map[string]any{"proposals": []listedSourceProposal{}})
 	}
-	pid := projectParam(c)
-	proposals, err := s.SourceProposalStore.ListOpen(c.Request().Context(), pid)
+	ctx, pid := c.Request().Context(), projectParam(c)
+	open, err := s.SourceProposalStore.ListOpen(ctx, pid)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if proposals == nil {
-		proposals = []bstore.ProposedSourceChange{}
+	why, err := s.outdatedProposals(ctx, pid, open)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	proposals := make([]listedSourceProposal, len(open))
+	for i, p := range open {
+		proposals[i] = listedSourceProposal{ProposedSourceChange: p, Outdated: why[p.ID]}
 	}
 	return c.JSON(http.StatusOK, map[string]any{"proposals": proposals})
 }
@@ -367,8 +436,8 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
-	if req.Decision != "approve" && req.Decision != "reject" {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "decision must be 'approve' or 'reject'"})
+	if req.Decision != "approve" && req.Decision != "reject" && req.Decision != "close" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "decision must be 'approve', 'reject' or 'close'"})
 	}
 
 	ctx := c.Request().Context()
@@ -380,6 +449,9 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "proposal not found"})
 	}
 	if proposal.Kind == bstore.SourceProposalApprove {
+		if req.Decision == "close" {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "a proposed approval is approved or rejected"})
+		}
 		return s.decideSourceApproval(c, proposal, req)
 	}
 	if err := s.requirePermission(c, platauth.PermEditSource); err != nil {
@@ -391,6 +463,9 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 
 	decider, _ := c.Get("user_id").(string)
 
+	if req.Decision == "close" {
+		return s.closeSourceProposal(c, proposal)
+	}
 	if req.Decision == "reject" {
 		rejected, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalRejected, decider, req.Reason)
 		if err != nil {
@@ -416,7 +491,11 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 			return s.answerProposalDecided(c, now)
 		}
 		if written, ok := errors.AsType[*wordingWrittenError](err); ok {
-			return s.settleWrittenProposal(c, proposal, written.current)
+			now, err := s.settleWrittenProposal(ctx, proposal, written.current)
+			if err != nil {
+				return serverErr(c, err)
+			}
+			return s.answerProposalDecided(c, now)
 		}
 		if changed, ok := asBlockChanged(err); ok {
 			return s.answerBlockChanged(c, pid, changed, proposal.FoundInLocale)
@@ -447,20 +526,37 @@ type wordingWrittenError struct{ current *venue.StoredBlock }
 
 func (e *wordingWrittenError) Error() string { return "the text already has this wording" }
 
-// settleWrittenProposal closes a proposal whose wording the text has, and
-// answers as for one a write settled. The write of a wording closes its open
-// proposals (settleTextFixesPg), so few reach this: those from before the server
-// did that. No record says who wrote the wording, and the approver did not.
-func (s *Server) settleWrittenProposal(c *echo.Context, p *bstore.ProposedSourceChange, current *venue.StoredBlock) error {
+// closeSourceProposal closes a proposal because the text has its wording. When
+// the text has another one, the proposal stays open.
+func (s *Server) closeSourceProposal(c *echo.Context, p *bstore.ProposedSourceChange) error {
 	ctx := c.Request().Context()
-	const writer = "system"
-	settled, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalSettled, writer, "the text already had this wording")
+	sb, err := s.ContentStore.GetBlock(ctx, p.ProjectID, cmp.Or(p.Stream, "main"), p.BlockID)
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
+	if sb == nil || outdated(p, sb.Block) != proposalTextWritten {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: "the text does not have this wording"})
+	}
+	now, err := s.settleWrittenProposal(ctx, p, sb)
 	if err != nil {
 		return serverErr(c, err)
 	}
+	return c.JSON(http.StatusOK, map[string]any{"ok": true, "status": string(now.Status)})
+}
+
+// settleWrittenProposal closes a proposal whose wording the text has, and
+// returns it as it is then. The write of a wording closes its open proposals
+// (settleTextFixesPg), so few reach this: those from before the server did
+// that. No record says who wrote the wording, and the approver did not.
+func (s *Server) settleWrittenProposal(ctx context.Context, p *bstore.ProposedSourceChange, current *venue.StoredBlock) (*bstore.ProposedSourceChange, error) {
+	const writer = "system"
+	settled, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalSettled, writer, "the text already had this wording")
+	if err != nil {
+		return nil, err
+	}
 	now, err := s.SourceProposalStore.Get(ctx, p.ID)
 	if err != nil {
-		return serverErr(c, err)
+		return nil, err
 	}
 	if settled {
 		// The event closes the task and tells who proposed it, as it does
@@ -470,7 +566,7 @@ func (s *Server) settleWrittenProposal(c *echo.Context, p *bstore.ProposedSource
 			Current: model.EditionRevision(current.Block, model.EditionKey{}), Proposer: p.FinderUser, Settled: true,
 		}})
 	}
-	return s.answerProposalDecided(c, now)
+	return now, nil
 }
 
 // answerProposalDecided answers a decision on a proposal that holds one, and
@@ -511,12 +607,12 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	}
 	// No row keeps the language its source is in, and a revision names it.
 	sb.Block.SourceLocale = proj.DefaultSourceLanguage
-	if p.Kind == bstore.SourceProposalTextFix && model.RunsEditText(sb.Block.SourceRuns()) == p.ProposedSource {
-		return false, &wordingWrittenError{current: sb}
-	}
 	// A proposal made against source that has since been rewritten is refused
 	// with the current block, and nothing is applied over the newer wording.
-	if p.OriginalSource != "" && sb.Block.SourceText() != p.OriginalSource {
+	switch outdated(p, sb.Block) {
+	case proposalTextWritten:
+		return false, &wordingWrittenError{current: sb}
+	case proposalTextChanged:
 		return false, &blockChangedError{current: sb}
 	}
 	text := p.ProposedSource

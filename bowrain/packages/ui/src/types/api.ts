@@ -912,6 +912,15 @@ export type SourceProposalKind = "text-fix" | "mark-dnt" | "approve";
 export type SourceProposalStatus = "open" | "approved" | "rejected" | "lapsed" | "settled";
 
 /**
+ * Why an open proposal can't be approved: its text has changed since, already
+ * has the wording, or is gone.
+ */
+export type OutdatedProposal = "changed" | "written" | "gone";
+
+/** close is for a proposal whose wording the text already has. */
+export type SourceProposalDecision = "approve" | "reject" | "close";
+
+/**
  * A reviewer's proposed change to a block's SOURCE text (back-to-source review,
  * RV-F). Any reviewer may create one while reviewing a target; a source owner
  * (PermEditSource) approves it — applying the change and re-drafting every locale
@@ -939,6 +948,8 @@ export interface SourceProposal {
   push_job_id?: string;
   /** For a proposed approval: the push also wrote the wording. */
   wrote_source?: boolean;
+  /** Set in the list, on a proposal that can't be approved any more. */
+  outdated?: OutdatedProposal;
   status: SourceProposalStatus;
   decided_by?: string;
   decision_reason?: string;

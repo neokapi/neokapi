@@ -59,6 +59,8 @@ const read = { read: readKapiMart, onOpenDocument: fn() };
  */
 const meta: Meta = {
   title: "Review/Queue panes",
+  // A centered pane is as wide as its smallest content.
+  parameters: { layout: "padded" },
   decorators: [
     (Story) => (
       <div className="h-[760px] overflow-auto rounded-lg border border-border bg-background">
@@ -143,6 +145,29 @@ const source = (entry = sourceEntry) => (
 export const SourceText: StoryObj = story(source({ ...sourceEntry, place: shopPlace }), {
   sourceProposals: [sampleProposal],
 });
+
+const wrote = (source: string) => [waitingBlock({ source, source_runs: [{ text: source }] })];
+
+/** The text is another one now, so the proposal can only be rejected. */
+export const SourceTextChanged: StoryObj = story(
+  source({ ...sourceEntry, outdated: "changed", place: shopPlace }),
+  { sourceProposals: [{ ...sampleProposal, outdated: "changed" }] },
+  wrote("Pick a colour"),
+);
+
+/** Somebody wrote the wording already, so there is nothing to approve. */
+export const SourceTextWritten: StoryObj = story(
+  source({ ...sourceEntry, outdated: "written", place: shopPlace }),
+  { sourceProposals: [{ ...sampleProposal, outdated: "written" }] },
+  wrote("Color picker"),
+);
+
+/** The document no longer has the text. */
+export const SourceTextGone: StoryObj = story(
+  source({ ...sourceEntry, outdated: "gone", place: shopPlace }),
+  { sourceProposals: [{ ...sampleProposal, outdated: "gone" }] },
+  [],
+);
 
 /** A text that a push sent and that waits before it is translated. */
 export const SourceApproval: StoryObj = story(source(), {

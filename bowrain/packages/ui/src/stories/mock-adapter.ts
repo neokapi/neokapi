@@ -1264,7 +1264,8 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     decideSourceProposal: async (_ws, _projectId, proposalId, decision, reason, sourceRevision) => {
       decideSourceProposalCalls.push({ proposalId, decision, reason, sourceRevision });
       const p = adapter.sourceProposals.find((x) => x.id === proposalId);
-      if (p) p.status = decision === "approve" ? "approved" : "rejected";
+      const status = { approve: "approved", reject: "rejected", close: "settled" } as const;
+      if (p) p.status = status[decision];
       return {
         ok: true,
         status: p?.status ?? decision,
