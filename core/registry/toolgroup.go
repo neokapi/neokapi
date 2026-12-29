@@ -1,8 +1,6 @@
 package registry
 
 import (
-	"fmt"
-
 	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/tool"
 )
@@ -26,15 +24,6 @@ type ToolGroupMember struct {
 	// across several discriminator values (e.g. entity-extract's LLM params apply
 	// to both "llm" and "hybrid"). Defaults to discriminator == Name.
 	When *schema.ConditionExpr
-
-	// Factory, when set, builds this member's tool directly instead of going
-	// through the group's ConfigFactory. This is the seam for pluggable members:
-	// a member contributed at runtime (e.g. by a plugin via AddGroupMember)
-	// carries its own factory, while the built-in members leave it nil and are
-	// served by the group's ConfigFactory. The group's stored factory dispatches
-	// on the discriminator: a member with a Factory wins; otherwise the group
-	// ConfigFactory handles it.
-	Factory ToolConfigFactory
 }
 
 // ToolGroupDef defines a tool group for registration. A group is a tool whose
@@ -74,80 +63,20 @@ func ComposeGroupSchema(def ToolGroupDef) *schema.ComponentSchema {
 // RegisterGroup registers a tool group. It composes the flat projection
 // (see ComposeGroupSchema) for CLI/docs/MCP and the registry's Schema(id),
 // stores each member's own schema for MemberSchema, and records the group
-// metadata on ToolInfo.Group. The registered ConfigFactory dispatches on the
-// discriminator so members with their own Factory are served directly and the
-// rest fall through to def.ConfigFactory.
+// metadata on ToolInfo.Group. def.ConfigFactory builds the tool for the member
+// that the discriminator selects.
 func (r *ToolRegistry) RegisterGroup(def ToolGroupDef) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.storeGroup(def)
-}
-
-// AddGroupMember appends (or replaces, by name) a member of an already-registered
-// group and recomposes everything derived from the member set — the flat schema,
-// MemberSchema, the Group metadata, and the dispatching ConfigFactory. This is
-// how a runtime source (e.g. a plugin) contributes a member to a built-in group
-// without the group's own package knowing about it. The member should carry a
-// Factory (a member with no Factory relies on the group's ConfigFactory
-// recognizing its discriminator value). Returns an error if the tool is not a
-// registered group.
-func (r *ToolRegistry) AddGroupMember(group ToolID, m ToolGroupMember) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	reg, ok := r.tools[group]
-	if !ok || reg.GroupDef == nil {
-		return fmt.Errorf("tool %q is not a registered group", group)
-	}
-	def := *reg.GroupDef
-	members := append([]ToolGroupMember(nil), def.Members...)
-	replaced := false
-	for i := range members {
-		if members[i].Name == m.Name {
-			members[i] = m
-			replaced = true
-			break
-		}
-	}
-	if !replaced {
-		members = append(members, m)
-	}
-	def.Members = members
-	r.storeGroup(def)
-	return nil
-}
-
-// storeGroup composes a group definition and stores it as a ToolRegistration.
-// Shared by RegisterGroup and AddGroupMember. The caller must hold r.mu.
-func (r *ToolRegistry) storeGroup(def ToolGroupDef) {
 	memberSchemas := make(map[string]*schema.ComponentSchema, len(def.Members))
-	memberFactories := make(map[string]ToolConfigFactory)
 	members := make([]ToolGroupMemberInfo, 0, len(def.Members))
 	for _, m := range def.Members {
 		memberSchemas[m.Name] = m.Schema
-		if m.Factory != nil {
-			memberFactories[m.Name] = m.Factory
-		}
 		members = append(members, ToolGroupMemberInfo{
 			Name: m.Name, Label: m.Label, Description: m.Description, HasSchema: m.Schema != nil,
 		})
 	}
 	composed := ComposeGroupSchema(def)
-
-	// Dispatching factory: a member's own Factory wins; otherwise the group's
-	// ConfigFactory handles the discriminator value.
-	groupFactory := def.ConfigFactory
-	discriminator := def.Discriminator
-	groupName := def.Name
-	dispatch := func(config map[string]any, targetLang string) (tool.Tool, error) {
-		value, _ := config[discriminator].(string)
-		if f, ok := memberFactories[value]; ok {
-			return f(config, targetLang)
-		}
-		if groupFactory != nil {
-			return groupFactory(config, targetLang)
-		}
-		return nil, fmt.Errorf("tool group %q: no factory for %s=%q", groupName, discriminator, value)
-	}
 
 	info := ToolInfo{
 		Name:      def.Name,
@@ -165,15 +94,16 @@ func (r *ToolRegistry) storeGroup(def ToolGroupDef) {
 		copyToolMeta(&info, composed.ToolMeta)
 	}
 
-	defCopy := def
 	// Zero-arg Factory builds the group's Default member, so flat consumers that
 	// call NewTool(groupName) keep working — a group is a tool whose default
 	// behaviour is its Default member (the CLI flow runner, the bowrain gRPC flow
 	// builder, and the desktop/server tool listings all instantiate by name).
 	// Group-aware callers still use ConfigFactory to select a specific member.
-	defaultMember := def.Default
 	zeroArg := func() tool.Tool {
-		t, err := dispatch(map[string]any{discriminator: defaultMember}, "")
+		if def.ConfigFactory == nil {
+			return nil
+		}
+		t, err := def.ConfigFactory(map[string]any{def.Discriminator: def.Default}, "")
 		if err != nil {
 			return nil
 		}
@@ -182,11 +112,10 @@ func (r *ToolRegistry) storeGroup(def ToolGroupDef) {
 	r.tools[def.Name] = &ToolRegistration{
 		Factory:          zeroArg,
 		Schema:           composed,
-		ConfigFactory:    dispatch,
+		ConfigFactory:    def.ConfigFactory,
 		ContractResolver: def.Resolver,
 		MemberSchemas:    memberSchemas,
 		Info:             info,
-		GroupDef:         &defCopy,
 	}
 }
 

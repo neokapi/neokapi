@@ -407,6 +407,7 @@ func (a *App) pluginsChanged(rescan bool) {
 		a.rescanPlugins()
 	}
 	refreshMediaEngines()
+	a.reloadPluginTexts()
 	a.emitEvent("plugins-changed", nil)
 	a.emitEvent("registries-changed", nil)
 }

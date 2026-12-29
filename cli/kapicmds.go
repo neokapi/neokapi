@@ -114,11 +114,15 @@ func KapiCommandSet(a *App) []*cobra.Command {
 // file's `language` key, and the POSIX env chain, while --lang still
 // localizes metadata in command output (tools/formats listings). The config
 // load is best-effort: a missing or unreadable config file leaves the env
-// chain in charge.
-func HelpTranslator() i18n.Translator {
+// chain in charge. The commands of the plugins app discovered are translated
+// from the plugins' own catalogs; App.Init reports a catalog it cannot read.
+func HelpTranslator(app *App) i18n.Translator {
 	cfg := config.NewAppConfig()
 	_ = cfg.Load()
-	return clii18n.Resolve(i18n.ResolveOptions{ConfigLanguage: cfg.Language()})
+	return clii18n.Resolve(i18n.ResolveOptions{
+		ConfigLanguage: cfg.Language(),
+		PluginDirs:     app.PluginDirs(),
+	})
 }
 
 // LocalizeCommandHelp rewrites Short/Long/Example and every flag's usage on
@@ -127,8 +131,8 @@ func HelpTranslator() i18n.Translator {
 // example} and cli.commands.<full.command.path>.flags.<flag>.usage. The first
 // path segment is always "kapi" regardless of the root command's name, so
 // catalogs stay valid across binaries built on the shared CLI base. Misses
-// fall back to the English source (gettext semantics), so commands the
-// catalog doesn't know (plugin commands, new built-ins) stay English.
+// fall back to the English source (gettext semantics), so commands no
+// catalog holds (new built-ins, a plugin without translations) stay English.
 func LocalizeCommandHelp(root *cobra.Command, t i18n.Translator) {
 	if root == nil || t == nil || t.Locale() == "en" {
 		return

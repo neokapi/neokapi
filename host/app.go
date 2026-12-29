@@ -538,18 +538,32 @@ func (a *App) Init() error {
 	}
 
 	// Build the metadata Translator from --lang / KAPI_LANG / config /
-	// POSIX env vars, merging the CLI module's own embedded catalogs
-	// (cli/i18n: command help + output chrome) with the framework's
-	// builtin catalogs. Manifest-driven plugin catalogs (when we add
-	// them) can be merged in by InitPluginHost later.
+	// POSIX env vars, merging the framework's builtin catalogs, the CLI
+	// module's own embedded catalogs (cli/i18n: command help + output chrome)
+	// and the catalogs of the installed plugins.
 	a.translator = clii18n.Resolve(i18n.ResolveOptions{
 		Flag:           a.Lang,
 		ConfigLanguage: a.Config.Language(),
+		PluginDirs:     a.PluginDirs(),
+		Warn: func(err error) {
+			if !a.Quiet {
+				fmt.Fprintf(os.Stderr, "warning: a plugin's texts stay in English: %s\n", termtext.Error(err))
+			}
+		},
 	})
 	// Output chrome (table headers, list-status lines) renders through
 	// the same Translator.
 	output.SetTranslator(a.translator)
 	return nil
+}
+
+// PluginDirs returns the directory of each plugin kapi uses, or nil before
+// plugins are discovered.
+func (a *App) PluginDirs() []string {
+	if a.PluginHost == nil {
+		return nil
+	}
+	return pluginhost.Dirs(a.PluginHost.Plugins())
 }
 
 // InstalledPluginList returns the currently loaded manifest-driven plugins
