@@ -203,6 +203,45 @@ func TestWithheld_AFileWithSomeOfTheTranslations(t *testing.T) {
 	assert.Empty(t, keptDrafts(t, a, dir, "nl"))
 }
 
+// TestWithheld_TheFileHasTheTextOfTheOriginal: a file can have the text of the
+// original for a block, copied, or typed because the word is the same in both
+// languages. Without a record of it the block counts as untranslated and a run
+// drafts it, so the review list has the block once, with the draft. A person who
+// puts the word of the original back keeps it: no run drafts the block again, and
+// the word is delivered after an approval.
+func TestWithheld_TheFileHasTheTextOfTheOriginal(t *testing.T) {
+	a, cmd, recipe, dir := withheldFileProject(t, 100)
+	original := map[string]string{}
+	require.NoError(t, json.Unmarshal([]byte(parkedReviewSource), &original))
+	byHand := map[string]string{"title": original["title"], "subtitle": "Wanneer de verwachting dit toelaat", "cta": "Plan een overtocht", "footer": "Elke zes minuten"}
+	body, err := json.Marshal(byHand)
+	require.NoError(t, err)
+	writeRel(t, dir, withheldFile, string(body))
+
+	_, events := parkedReviewPass(t, a, cmd, recipe)
+	assert.Equal(t, 1, parkedProviderCalls(events, "nl"))
+	kept := keptTexts(t, a, dir, "nl")
+	require.Len(t, kept, 1)
+	require.NotEqual(t, original["title"], kept["title"])
+	assert.Equal(t, []string{"cta", "footer", "subtitle", "title"}, parkedQueueKeys(t, a, recipe, "nl"), "each block is listed once")
+	assert.Equal(t, kept["title"], dutchTexts(t, a, recipe)["title"])
+
+	setDutch(t, a, recipe, map[string]string{"title": original["title"]})
+	assert.Equal(t, original["title"], dutchTexts(t, a, recipe)["title"])
+	assert.Contains(t, parkedQueueKeys(t, a, recipe, "nl"), "title", "it waits for an approval")
+	_, events = parkedReviewPass(t, a, cmd, recipe)
+	assert.Zero(t, parkedProviderCalls(events, "nl"), "somebody chose the word")
+	assert.Equal(t, original["title"], dutchTexts(t, a, recipe)["title"])
+
+	approveDutch(t, a, cmd, recipe, parkedQueueKeys(t, a, recipe, "nl")...)
+	out, _ := parkedReviewPass(t, a, cmd, recipe)
+	assert.True(t, parkedLocaleResult(t, out, "nl").Shippable)
+	delivered := map[string]string{}
+	require.NoError(t, json.Unmarshal([]byte(dutchFile(t, dir)), &delivered))
+	assert.Equal(t, byHand, delivered)
+	assert.Empty(t, keptDrafts(t, a, dir, "nl"))
+}
+
 // setDutch writes Dutch translations as a person, in one change set.
 func setDutch(t *testing.T, a *App, recipe string, texts map[string]string) {
 	t.Helper()
