@@ -1679,8 +1679,14 @@ func shareRequests(deps *WorkerDeps, job *TranslationJob) *tools.SharedFile {
 	if job.IsPlatformProvider() {
 		provider = "platform"
 	}
-	return deps.requests.Join(strings.Join([]string{
-		job.WorkspaceID, job.ProjectID, jobStreamName(job), job.TargetLocale, provider, job.Model}, "\x00"))
+	return deps.requests.Join(tools.SharedPlace{
+		Workspace: job.WorkspaceID,
+		Project:   job.ProjectID,
+		Stream:    jobStreamName(job),
+		Language:  job.TargetLocale,
+		Provider:  provider,
+		Model:     job.Model,
+	})
 }
 
 // jobGoverningContext is what a job's translation is bound to, and what governs

@@ -118,10 +118,10 @@ writes the translations of a request one after another.
 one request ([Files that share a
 call](../../architecture/multilingual/prompts-and-batching.md#files-that-share-a-call)).
 Each file has a tool of its own. The caller calls `Join` before it prepares a file,
-with the name of a place, and `Leave` at the end. Only files at the same place share
-a request. In the server's worker, the place is the workspace, project, stream,
-language, provider configuration and model of a job (`shareRequests`), and the files
-are those of the jobs that the worker runs at the same time.
+with its `SharedPlace`, and `Leave` at the end. Only files at the same place share a
+request: the workspace, project, stream, language, provider configuration and model
+are equal. In the server's worker, the files are those of the jobs that it runs at
+the same time (`shareRequests`).
 
 - **Which blocks.** `AITranslateTool.shares` offers a request that is at most half
   full. Requests with a redacted block, a measured limit or a plural are not offered,

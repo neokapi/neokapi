@@ -25,9 +25,9 @@ import (
 // the reply and checks, stores and reports them as for a request of its own.
 //
 // Files share a request only when the tool would give the model the same
-// instructions, voice and terms for them, and only at one place: the caller names
-// the project, the stream and the account that pays. The blocks shown beside a
-// block are from its own file. A redacted block is never in a shared request.
+// instructions, voice and terms for them, and only at one place (SharedPlace). The
+// blocks shown beside a block are from its own file. A redacted block is never in a
+// shared request.
 //
 // A shared request that fails, or whose reply cannot be read, gives no file a
 // translation, and each tool then sends a request of its own. So a block that the
@@ -36,17 +36,27 @@ type SharedRequests struct {
 	wait time.Duration
 
 	mu     sync.Mutex
-	places map[string]*sharedPlace
+	places map[SharedPlace]*filesAtPlace
 }
 
 // NewSharedRequests returns an empty set. wait is the longest time that a file
 // waits for the blocks of others.
 func NewSharedRequests(wait time.Duration) *SharedRequests {
-	return &SharedRequests{wait: wait, places: map[string]*sharedPlace{}}
+	return &SharedRequests{wait: wait, places: map[SharedPlace]*filesAtPlace{}}
 }
 
-// sharedPlace is the files that can share requests with each other.
-type sharedPlace struct {
+// SharedPlace is where a file is. Files share a request only at the same place.
+type SharedPlace struct {
+	Workspace string
+	Project   string
+	Stream    string
+	Language  string // the target language
+	Provider  string // the configuration of the provider, and so the account that pays
+	Model     string
+}
+
+// filesAtPlace is the files that can share requests with each other.
+type filesAtPlace struct {
 	files    int                       // the files that are being translated
 	expected int                       // those of them that have sent and offered nothing yet
 	open     map[string]*sharedRequest // the requests that wait for more blocks, by their instructions
@@ -56,14 +66,14 @@ type sharedPlace struct {
 // none.
 type SharedFile struct {
 	of       *SharedRequests
-	place    string
+	place    SharedPlace
 	expected bool
 	left     bool
 }
 
 // Join adds a file to those at the place. The caller calls it before it prepares
 // the file, so that the other files wait for it, and calls Leave at the end.
-func (s *SharedRequests) Join(place string) *SharedFile {
+func (s *SharedRequests) Join(place SharedPlace) *SharedFile {
 	if s == nil {
 		return nil
 	}
@@ -71,7 +81,7 @@ func (s *SharedRequests) Join(place string) *SharedFile {
 	defer s.mu.Unlock()
 	p := s.places[place]
 	if p == nil {
-		p = &sharedPlace{open: map[string]*sharedRequest{}}
+		p = &filesAtPlace{open: map[string]*sharedRequest{}}
 		s.places[place] = p
 	}
 	p.files++
@@ -154,7 +164,7 @@ type sharedPart struct {
 
 // send takes the request from the open ones and gives the turn to its first
 // file. The caller holds the lock.
-func (p *sharedPlace) send(key string) {
+func (p *filesAtPlace) send(key string) {
 	r := p.open[key]
 	delete(p.open, key)
 	r.sent = true
@@ -214,7 +224,7 @@ func (f *SharedFile) offer(ctx context.Context, key string, fill batchFill, part
 
 // withdraw takes the part of a file that stopped out of a request that has not
 // begun, and passes its turn on.
-func (s *SharedRequests) withdraw(place *sharedPlace, key string, r *sharedRequest, part *sharedPart) {
+func (s *SharedRequests) withdraw(place *filesAtPlace, key string, r *sharedRequest, part *sharedPart) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r.asked {

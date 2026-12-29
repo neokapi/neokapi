@@ -92,7 +92,7 @@ type sharedFile struct {
 	name   string
 	blocks []*model.Block
 	cfg    tools.AITranslateConfig
-	place  string
+	place  tools.SharedPlace
 	ctx    context.Context // that of the test when nil
 
 	tool *tools.AITranslateTool
@@ -102,7 +102,7 @@ type sharedFile struct {
 func fileOf(name string, n int) *sharedFile {
 	cfg := singleBlockConfig()
 	cfg.BatchSize, cfg.MaxBlocks, cfg.BatchConcurrency = 0, 50, 5
-	f := &sharedFile{name: name, cfg: cfg, place: "project"}
+	f := &sharedFile{name: name, cfg: cfg, place: tools.SharedPlace{Project: "project"}}
 	for i := range n {
 		f.blocks = append(f.blocks, model.NewBlock(fmt.Sprintf("%s.%d", name, i), fmt.Sprintf("%s text %d", name, i)))
 	}
@@ -211,7 +211,7 @@ func TestSharedRequests_OnlyTheSameInstructions(t *testing.T) {
 		"another voice":    func(f *sharedFile) { f.cfg.Profile = voice("somebody") },
 		"another term":     func(f *sharedFile) { f.cfg.TermRules = []coreprofile.TermRule{{Term: "text", Replacement: "texte"}} },
 		"another language": func(f *sharedFile) { f.cfg.TargetLocale = "de" },
-		"another place":    func(f *sharedFile) { f.place = "another project" },
+		"another place":    func(f *sharedFile) { f.place.Project = "another project" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -248,7 +248,7 @@ func TestSharedRequests_AFileWithManyBlocksWaitsForNobody(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newSharedMock(t)
 		shared := tools.NewSharedRequests(sharedWait)
-		shared.Join("project") // a file that is never ready
+		shared.Join(tools.SharedPlace{Project: "project"}) // a file that is never ready
 		large := fileOf("large", 30)
 		start := time.Now()
 		translateShared(t, shared, m, large)
@@ -261,7 +261,7 @@ func TestSharedRequests_WaitsForALateFileAndNoLonger(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newSharedMock(t)
 		shared := tools.NewSharedRequests(sharedWait)
-		late := shared.Join("project")
+		late := shared.Join(tools.SharedPlace{Project: "project"})
 		defer late.Leave()
 		files := []*sharedFile{fileOf("a", 2), fileOf("b", 2)}
 		start := time.Now()
@@ -379,7 +379,7 @@ func TestSharedRequests_AStoppedFileLeavesTheOthers(t *testing.T) {
 						return nil, ctx.Err()
 					}
 				} else {
-					late := shared.Join("project")
+					late := shared.Join(tools.SharedPlace{Project: "project"})
 					defer late.Leave()
 					go func() {
 						time.Sleep(sharedWait / 2)
