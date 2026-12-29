@@ -517,8 +517,14 @@ its principal's permissions, every governed operation of the answer becomes a
 suggestion (`contextop.AsSuggestions`). A push contains many answers, and
 admission evaluates its operations one by one.
 
+An import of terms is one append with one answer for each concept
+(`admission.Batch.Answers`). A concept that its author may not decide about
+becomes a suggestion alone, in every log it reaches, and the others take
+effect. The append is stored whole or not at all: after an error, no log
+contains any part of the import.
+
 A server runs admission in one transaction with the data it evaluates: the
-segment, a verdict for each suggestion, and a judgement for each admitted
+segments, a verdict for each suggestion, and a judgement for each admitted
 governed operation. Every append takes the workspace's lock before any
 narrower lock, so two appends never wait on each other in opposite orders
 ([the log transaction](../../implementation/context/context-operations.md#the-log-transaction)).

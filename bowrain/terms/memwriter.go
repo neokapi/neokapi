@@ -3,8 +3,10 @@ package terms
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -119,6 +121,47 @@ func (r *revisioned) UpdateConcept(ctx context.Context, concept termtypes.Concep
 	rev := storage.NewRevision()
 	r.revs[concept.ID] = rev
 	return rev, nil
+}
+
+// WriteImport implements ImportLedger. What the import writes is checked before
+// the first of it is stored, under the lock every write takes.
+func (r *revisioned) WriteImport(ctx context.Context, src ImportSource, decide DecideImport) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	nothing := func(err error) error { return fmt.Errorf("%w: %w", ErrNothingImported, err) }
+	record, err := r.next(src)
+	if errors.Is(err, ErrImportNotFound) {
+		return err
+	}
+	if err != nil {
+		return nothing(err)
+	}
+	all, err := r.Store.Concepts(ctx)
+	if err != nil {
+		return nothing(err)
+	}
+	slices.SortFunc(all, func(a, b termtypes.Concept) int { return strings.Compare(a.ID, b.ID) })
+	held := HeldTerms{Import: r.GetImport}
+	for _, c := range all {
+		held.Concepts = append(held.Concepts, HeldConcept{Concept: cloneConcept(c), Revision: r.revLocked(c.ID)})
+	}
+	writes, err := decide(held)
+	if err != nil {
+		return nothing(err)
+	}
+	for i := range writes {
+		if writes[i].Concept, err = preparedConcept(writes[i].Concept); err != nil {
+			return nothing(err)
+		}
+	}
+	for _, w := range writes {
+		if err := r.Store.AddConceptWithStream(ctx, w.Concept, ""); err != nil {
+			return err
+		}
+		r.revs[w.Concept.ID] = storage.NewRevision()
+	}
+	r.put(record)
+	return nil
 }
 
 func (r *revisioned) AddConcept(ctx context.Context, concept termtypes.Concept) error {

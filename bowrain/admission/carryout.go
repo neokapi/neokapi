@@ -523,18 +523,36 @@ func (l *logTx) carriesOut(ctx context.Context, by principal.Principal, p contex
 	return carried, holds, err
 }
 
-// reviewsWhereItLands reports whether p holds the review permission in every
-// project where an answer changes the rules in force. A term that several
-// projects hold is in the log of each, so an answer in one of them changes what
-// holds in all. In the projects within, whose logs the answer is recorded in,
-// reviewedAnswer asks for it.
-func (l *logTx) reviewsWhereItLands(ctx context.Context, p principal.Principal, adm contextop.Admission, within []string) (bool, error) {
-	ops := l.steering(adm)
-	if holds, err := l.reviewsElsewhere(ctx, p, ops, within); err != nil || holds {
-		return holds, err
+// waitsWhereItLands returns the answers of the batch (Batch.Answers) that change
+// the rules in force in a project where p does not hold the review permission. A
+// term that several projects hold is in the log of each, so an answer in one of
+// them changes what holds in all. In the projects within, whose logs the answer
+// is recorded in, reviewedAnswer asks for it.
+func (l *logTx) waitsWhereItLands(ctx context.Context, p principal.Principal, adm contextop.Admission, within map[string][]string) ([]string, error) {
+	var names, waits []string
+	ops := map[string][]workspace.Op{}
+	for _, op := range l.steering(adm) {
+		name := l.batch.Answers[op.ID]
+		if _, ok := ops[name]; !ok {
+			names = append(names, name)
+		}
+		ops[name] = append(ops[name], op)
 	}
-	d, err := l.changesRules(ctx, ops)
-	return len(d) == 0, err
+	for _, name := range names {
+		if holds, err := l.reviewsElsewhere(ctx, p, ops[name], within[name]); err != nil {
+			return nil, err
+		} else if holds {
+			continue
+		}
+		d, err := l.changesRules(ctx, ops[name])
+		if err != nil {
+			return nil, err
+		}
+		if len(d) > 0 {
+			waits = append(waits, name)
+		}
+	}
+	return waits, nil
 }
 
 // reviewsElsewhere reports whether p holds the review permission in every

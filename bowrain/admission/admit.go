@@ -58,6 +58,12 @@ type Batch struct {
 	// write the server records. A push carries many answers and leaves it
 	// false.
 	Answer bool
+	// Answers divides an Answer batch into several answers: it gives, by
+	// operation id, the answer each operation belongs to. The operations of one
+	// answer stand or fall together, in every part of the append, and those of
+	// another don't follow them. Without it the batch is one answer. A batch that
+	// decides about rules (carriesOut) is always one answer.
+	Answers map[string]string
 	// brings reports that the operations make what a push or an answer put in
 	// force hold in another log (bring). That was judged with the first. byPush
 	// says that it was a push: what an answer or an approval changes of the rules
@@ -130,9 +136,10 @@ type Part struct {
 // a terms or voice write the server records in each bound project. Every part
 // is judged first. When any part's batch is an answer (Batch.Answer) and any
 // operation of any part stands as a suggestion, every governed operation of
-// every part does (contextop.AsSuggestions). It returns what was decided for
-// each part, in order. A refused part refuses the whole append, and nothing
-// is written.
+// every part does (contextop.AsSuggestions). An append with several answers
+// (Batch.Answers), such as an import of terms, does so for each answer. It
+// returns what was decided for each part, in order. A refused part refuses the
+// whole append, and nothing is written.
 //
 // An answer about a term rule carries the write of the terms that puts the rule
 // in force, or takes it out (carryOut), and stands or falls with it.
@@ -162,11 +169,11 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 	}
 	out := make([]judgedPart, len(parts))
 	logs := &sharedReading{tx: tx}
-	answer, suggested := false, false
-	within := make([]string, len(parts))
-	for i, part := range parts {
-		within[i] = part.Project.ID
-	}
+	answer := false
+	// suggested are the answers that stand as suggestions, by Batch.Answers. An
+	// append that is one answer has it under the empty name.
+	suggested := map[string]bool{}
+	within := landsWithin(parts)
 	for i, part := range parts {
 		project, batch := part.Project, part.Batch
 		if batch.Bind && project.Key != "" {
@@ -223,30 +230,43 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			return nil, err
 		}
 		if batch.Answer && p.Kind != principal.System {
-			reviews, err := lt.reviewsWhereItLands(ctx, p, adm, within)
+			waits, err := lt.waitsWhereItLands(ctx, p, adm, within)
 			if err != nil {
 				return nil, err
 			}
-			suggested = suggested || !reviews
+			for _, name := range waits {
+				suggested[name] = true
+			}
 		}
 		carried, holds, err := lt.carriesOut(ctx, p, judgedAs, in, adm)
 		if err != nil {
 			return nil, err
 		}
+		if len(batch.Answers) > 0 && (!holds || len(carried.Ops) > 0) {
+			return nil, errors.New("admission: an append with several answers decides about no rule")
+		}
 		answer = answer || batch.Answer
-		suggested = suggested || !holds || len(j.IDs(contextop.Suggested)) > 0
+		if !holds {
+			suggested[""] = true
+		}
+		for _, id := range j.IDs(contextop.Suggested) {
+			suggested[batch.Answers[id]] = true
+		}
 		out[i] = judgedPart{lt: lt, j: j, adm: adm, carried: carried}
 	}
 	judged := make([]contextop.Judged, len(parts))
 	var before *Shared
 	for i := range out {
 		jp := &out[i]
-		if answer && suggested {
-			// The writes that carry the answer out would wait as suggestions
-			// that nobody made, so they are left out.
-			jp.j, jp.adm = contextop.AsSuggestions(jp.j, jp.adm)
-		} else if err := jp.lt.carry(&jp.adm, jp.carried); err != nil {
-			return nil, err
+		if answer && len(suggested) > 0 {
+			jp.j, jp.adm = contextop.AsSuggestionsOf(jp.j, jp.adm, func(id string) bool { return suggested[jp.lt.batch.Answers[id]] })
+		}
+		// The writes that carry an answer out would wait as suggestions that nobody
+		// made where the answer does, so they are left out.
+		if !answer || !suggested[""] {
+			if err := jp.lt.carry(&jp.adm, jp.carried); err != nil {
+				return nil, err
+			}
 		}
 		if err := jp.lt.reviewedAnswer(ctx, p, jp.adm); err != nil {
 			return nil, err
@@ -282,6 +302,22 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		}
 	}
 	return judged, nil
+}
+
+// landsWithin are the projects whose logs each answer of an append is recorded
+// in, by Batch.Answers.
+func landsWithin(parts []Part) map[string][]string {
+	out := map[string][]string{}
+	for _, part := range parts {
+		if len(part.Batch.Answers) == 0 {
+			out[""] = appendNew(out[""], part.Project.ID)
+			continue
+		}
+		for _, name := range part.Batch.Answers {
+			out[name] = appendNew(out[name], part.Project.ID)
+		}
+	}
+	return out
 }
 
 // checkSystemBatch refuses what the system principal appends unless every
@@ -517,12 +553,16 @@ func (l *logTx) Select(ctx context.Context) ([]workspace.Op, error) {
 // Put implements contextop.LogTx.
 func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
 	objects := l.batch.Objects
-	if len(objects) == 0 && len(a.Ops) > 0 {
-		data, err := workspace.EncodeSegment(a.Ops)
-		if err != nil {
-			return err
+	if len(objects) == 0 {
+		// A checkout reads no segment over workspace.MaxBlobSize, and an import of
+		// terms can append very many operations.
+		for ops := range slices.Chunk(a.Ops, workspace.SegmentOps) {
+			data, err := workspace.EncodeSegment(ops)
+			if err != nil {
+				return err
+			}
+			objects = append(objects, platstore.ContextObject{Name: workspace.SegmentName(Writer, ops[0].ID), Data: data})
 		}
-		objects = []platstore.ContextObject{{Name: workspace.SegmentName(Writer, a.Ops[0].ID), Data: data}}
 	}
 	if len(objects) > 0 {
 		if err := l.tx.PutContextObjects(ctx, l.project.ID, l.pusher, objects); err != nil {

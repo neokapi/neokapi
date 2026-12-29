@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,18 +88,18 @@ func (tb *PostgresStore) Replace(ctx context.Context, p Projection) error {
 		return err
 	}
 
-	changed := false
+	var write []ProjectedConcept
 	want := map[string]bool{}
 	for _, pc := range p.Concepts {
 		want[pc.Concept.ID] = true
-		if rev, ok := held[pc.Concept.ID]; ok && rev == pc.Revision {
-			continue
+		if rev, ok := held[pc.Concept.ID]; !ok || rev != pc.Revision {
+			write = append(write, pc)
 		}
-		if err := tb.putConceptRow(ctx, tx, pc); err != nil {
-			return err
-		}
-		changed = true
 	}
+	if err := tb.putConceptRows(ctx, tx, write); err != nil {
+		return err
+	}
+	changed := len(write) > 0
 	var gone, unrecorded []string
 	for id := range held {
 		if !want[id] {
@@ -131,48 +132,91 @@ func (tb *PostgresStore) Replace(ctx context.Context, p Projection) error {
 	return tx.Commit()
 }
 
-// putConceptRow writes one projected concept's row and its terms.
-func (tb *PostgresStore) putConceptRow(ctx context.Context, tx storage.Runner, pc ProjectedConcept) error {
-	concept := fw.NormalizedConcept(pc.Concept)
-	var propsJSON []byte
-	if len(concept.Properties) > 0 {
-		propsJSON, _ = json.Marshal(concept.Properties)
+// putConceptRows writes the rows of projected concepts, and replaces their terms.
+func (tb *PostgresStore) putConceptRows(ctx context.Context, tx storage.Runner, concepts []ProjectedConcept) error {
+	if len(concepts) == 0 {
+		return nil
 	}
-	source := concept.Source
-	if source == "" {
-		source = termtypes.TermSourceTerminology
+	var ids []string
+	var rows, terms [][]any
+	for _, pc := range concepts {
+		concept := fw.NormalizedConcept(pc.Concept)
+		var propsJSON []byte
+		if len(concept.Properties) > 0 {
+			propsJSON, _ = json.Marshal(concept.Properties)
+		}
+		source := concept.Source
+		if source == "" {
+			source = termtypes.TermSourceTerminology
+		}
+		ids = append(ids, concept.ID)
+		rows = append(rows, []any{concept.ID, tb.workspaceID, pc.Stream, concept.Domain, concept.Definition,
+			nullableString(propsJSON), string(source), concept.DoNotTranslate, concept.Advisory,
+			concept.CreatedAt, concept.UpdatedAt, pc.Revision})
+		terms = append(terms, tb.termRows(concept)...)
 	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO tb_concepts (id, workspace_id, stream, domain, definition, properties, source, do_not_translate, advisory, created_at, updated_at, revision)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+	if err := insertRows(ctx, tx, `
+		INSERT INTO tb_concepts (id, workspace_id, stream, domain, definition, properties, source, do_not_translate, advisory, created_at, updated_at, revision)`,
+		rows, `
 		ON CONFLICT (workspace_id, id) DO UPDATE SET
 			stream = EXCLUDED.stream, domain = EXCLUDED.domain, definition = EXCLUDED.definition,
 			properties = EXCLUDED.properties, source = EXCLUDED.source, do_not_translate = EXCLUDED.do_not_translate,
 			advisory = EXCLUDED.advisory, created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at,
-			revision = EXCLUDED.revision`,
-		concept.ID, tb.workspaceID, pc.Stream, concept.Domain, concept.Definition,
-		nullableString(propsJSON), string(source), concept.DoNotTranslate, concept.Advisory,
-		concept.CreatedAt, concept.UpdatedAt, pc.Revision); err != nil {
-		return fmt.Errorf("write concept %s: %w", concept.ID, err)
+			revision = EXCLUDED.revision`); err != nil {
+		return fmt.Errorf("write concepts: %w", err)
 	}
-	return tb.writeTerms(ctx, tx, concept)
-}
-
-// writeTerms replaces a concept's terms rows.
-func (tb *PostgresStore) writeTerms(ctx context.Context, tx storage.Runner, concept termtypes.Concept) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM tb_terms WHERE workspace_id = $1 AND concept_id = $2", tb.workspaceID, concept.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM tb_terms WHERE workspace_id = $1 AND concept_id = ANY($2)", tb.workspaceID, ids); err != nil {
 		return fmt.Errorf("delete old terms: %w", err)
 	}
+	if err := insertRows(ctx, tx, `
+		INSERT INTO tb_terms (workspace_id, concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms)`,
+		terms, ""); err != nil {
+		return fmt.Errorf("insert terms: %w", err)
+	}
+	return nil
+}
+
+// termRows are the values of a concept's terms rows, in the order of the columns
+// that putConceptRows lists.
+func (tb *PostgresStore) termRows(concept termtypes.Concept) [][]any {
+	var rows [][]any
 	for _, term := range concept.Terms {
 		validFrom, validTo, tags := pgValidityColumns(term.Validity)
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO tb_terms (workspace_id, concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-		`, tb.workspaceID, concept.ID, term.Text, strings.ToLower(term.Text), fw.NormalizeTerm(term.Text),
+		rows = append(rows, []any{tb.workspaceID, concept.ID, term.Text, strings.ToLower(term.Text), fw.NormalizeTerm(term.Text),
 			string(term.Locale), string(term.Status),
 			term.PartOfSpeech, term.Gender, term.Note, term.CompetitorTerm,
-			validFrom, validTo, tags, fw.FormsColumn(term.Forms)); err != nil {
-			return fmt.Errorf("insert term: %w", err)
+			validFrom, validTo, tags, fw.FormsColumn(term.Forms)})
+	}
+	return rows
+}
+
+// rowsPerInsert is how many rows insertRows writes with one statement. A
+// statement of PostgreSQL has at most 65,535 parameters.
+const rowsPerInsert = 500
+
+// insertRows inserts rows, several in one statement, so that a write of many
+// concepts doesn't wait for the database at each of them. insert is the statement
+// up to its values, and after what follows them.
+func insertRows(ctx context.Context, tx storage.Runner, insert string, rows [][]any, after string) error {
+	for some := range slices.Chunk(rows, rowsPerInsert) {
+		var q strings.Builder
+		q.WriteString(insert)
+		q.WriteString(" VALUES ")
+		var args []any
+		for i, row := range some {
+			if i > 0 {
+				q.WriteString(", ")
+			}
+			for j, v := range row {
+				args = append(args, v)
+				q.WriteString([]string{"(", ", "}[min(j, 1)])
+				q.WriteString("$" + strconv.Itoa(len(args)))
+			}
+			q.WriteString(")")
+		}
+		q.WriteString(after)
+		if _, err := tx.ExecContext(ctx, q.String(), args...); err != nil {
+			return err
 		}
 	}
 	return nil
