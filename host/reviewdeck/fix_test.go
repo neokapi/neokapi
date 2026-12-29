@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/review"
@@ -222,6 +223,27 @@ func TestFixCandidates_ThisTextBeforeItChanged(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, res.Candidates, "the text has no placeholder now")
 	assert.Equal(t, []DroppedFix{{Kind: FixMemory, Label: "Approved before the source changed", Why: "its links, formatting or placeholders are not those of this block"}}, res.Dropped)
+}
+
+// The translation of an earlier text can have an earlier number, so the reviewer
+// gets it beside the candidate. A term fix writes only the words of its rule.
+func TestFixCandidates_ShowTheChangedValues(t *testing.T) {
+	tm := memory.NewInMemoryStore()
+	require.NoError(t, tm.Add(t.Context(), memory.Entry{ID: "1", Unit: "workspace.wait", HintSrcLang: "en",
+		Variants: map[model.LocaleID][]model.Run{"en": {model.TextR("The workspace opens in 40 seconds")}, "nb": {model.TextR("Rommet åpnes om 40 sekunder")}}}))
+	b := &model.Block{ID: "b1", Key: "workspace.wait", Translatable: true}
+	b.SetSourceRuns([]model.Run{model.TextR("The workspace opens in 30 seconds")})
+	b.SetTargetRuns("nb", []model.Run{model.TextR("Arbeidsrommet åpnes om 30 sekunder")})
+	res, err := FixCandidates(t.Context(), FixCandidatesRequest{Block: b, Source: "en", Target: "nb", Memory: tm, TermRules: nbRules()})
+	require.NoError(t, err)
+	changed := map[FixKind][]check.ValueChange{}
+	for _, c := range res.Candidates {
+		changed[c.Kind] = c.ChangedValues
+	}
+	assert.Equal(t, map[FixKind][]check.ValueChange{
+		FixTerm:   nil,
+		FixMemory: {{Kind: check.FactNumber, Was: "30", Now: "40"}},
+	}, changed)
 }
 
 // A variable a file writes in its text is held to the same rule as a code.

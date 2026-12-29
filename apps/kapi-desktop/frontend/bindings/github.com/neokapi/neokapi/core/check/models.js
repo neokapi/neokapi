@@ -291,6 +291,43 @@ export class Diagnostic {
 }
 
 /**
+ * FactKind is the kind of a value in a block.
+ * @readonly
+ * @enum {string}
+ */
+export const FactKind = {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero: "",
+
+    /**
+     * FactNumber is a number, with its unit or its currency when it has one.
+     */
+    FactNumber: "number",
+
+    /**
+     * FactDate is a date, or a month with its year.
+     */
+    FactDate: "date",
+
+    /**
+     * FactTime is a time of day.
+     */
+    FactTime: "time",
+
+    /**
+     * FactVersion is a version, such as v1.6.0.
+     */
+    FactVersion: "version",
+
+    /**
+     * FactLink is a web address or an e-mail address.
+     */
+    FactLink: "link",
+};
+
+/**
  * Finding is a single content-verification result. It is producer-agnostic: a
  * deterministic rule, a small ML model, and an LLM judge all emit this struct
  * into the same scoring and annotation pipeline.
@@ -722,6 +759,53 @@ export class Target {
             $$parsedSource["no_content"] = $$createField4_0($$parsedSource["no_content"]);
         }
         return new Target(/** @type {Partial<Target>} */($$parsedSource));
+    }
+}
+
+/**
+ * ValueChange is a value that another wording of a block changed: Was is the
+ * value of the old wording, empty for one that is new, and Now the value of the
+ * new wording, empty for one that is gone. Each is as its text has it.
+ */
+export class ValueChange {
+    /**
+     * Creates a new ValueChange instance.
+     * @param {Partial<ValueChange>} [$$source = {}] - The source object to create the ValueChange.
+     */
+    constructor($$source = {}) {
+        if (!("kind" in $$source)) {
+            /**
+             * @member
+             * @type {FactKind}
+             */
+            this["kind"] = FactKind.$zero;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["was"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["now"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ValueChange instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ValueChange}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ValueChange(/** @type {Partial<ValueChange>} */($$parsedSource));
     }
 }
 

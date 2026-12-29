@@ -14,6 +14,7 @@ export {
 } from "./PointCard";
 export { NeighbourhoodCard, type NeighbourhoodCardProps } from "./NeighbourhoodCard";
 export { HistoryCard, type HistoryCardProps } from "./HistoryCard";
+export { ChangedValues, type ChangedValuesProps } from "./ChangedValues";
 export { JudgementCard, type JudgementCardProps } from "./JudgementCard";
 export { AIPreReview, type AIPreReviewProps } from "./AIPreReview";
 export {

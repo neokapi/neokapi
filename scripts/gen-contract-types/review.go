@@ -59,6 +59,8 @@ var reviewTypes = []emitType{
 		"What the checks and the AI pre-review found.\nMirrors core/review.Judgement."},
 	{"CheckFinding", reflect.TypeFor[check.Finding](),
 		"One finding a checker raised over a unit, anchored to the run range it\napplies to. Mirrors core/check.Finding."},
+	{"ValueChange", reflect.TypeFor[check.ValueChange](),
+		"A number, a date, a version or an address that a proposed wording changes.\n`was` is absent for a new value, and `now` for one that is gone.\nMirrors core/check.ValueChange."},
 	{"AIReviewFinding", reflect.TypeFor[state.AIReviewFinding](),
 		"One remark from the AI pre-review. Mirrors core/state.AIReviewFinding."},
 	{"ReviewProvenance", reflect.TypeFor[review.Provenance](),

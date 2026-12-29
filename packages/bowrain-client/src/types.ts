@@ -11,6 +11,7 @@ import {
   type PassageAddress,
   type PersonReason,
   type ReviewContext,
+  type ValueChange,
 } from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
 
@@ -1002,6 +1003,8 @@ export interface FixCandidate {
   text?: string;
   /** The server's word diff of the draft against this fix. */
   diff?: FixDiff;
+  /** The numbers and dates that this fix changes, empty when it changes none. */
+  changed_values?: ValueChange[];
   /** The reasons this fix addresses. */
   reasons?: string[];
   /**
