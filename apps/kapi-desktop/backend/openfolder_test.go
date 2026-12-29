@@ -51,7 +51,7 @@ func proposedPaths(t *testing.T, dir string) []string {
 	t.Helper()
 	e := &host.App{}
 	e.InitRegistries()
-	proposals, err := host.ProposeCollections(dir, host.ProposeOptions{Formats: e.FormatReg, SourceLocale: "en"})
+	proposals, err := host.ProposeCollections(t.Context(), dir, host.ProposeOptions{Formats: e.FormatReg, SourceLocale: "en"})
 	require.NoError(t, err)
 	out := []string{}
 	for _, p := range proposals {

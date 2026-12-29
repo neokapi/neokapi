@@ -51,7 +51,7 @@ func pathsUnder(t *testing.T, root string) []string {
 func firstLookRecipe(t *testing.T, a *App, root, id string) []byte {
 	t.Helper()
 	a.InitRegistries()
-	proposals, err := ProposeCollections(root, ProposeOptions{Formats: a.FormatReg, SourceLocale: "en"})
+	proposals, err := ProposeCollections(t.Context(), root, ProposeOptions{Formats: a.FormatReg, SourceLocale: "en"})
 	require.NoError(t, err)
 	return ScaffoldRecipe("acme-docs", id, "en", nil, proposals)
 }
