@@ -765,11 +765,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       role: "owner",
     }),
     checkSlug: async () => ({ available: true }),
-    requestEmailChange: async () => ({
-      status: "verification sent",
-      new_email: "new@example.com",
-      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
-    }),
+    getEmailChange: async () => ({ available: true }),
+    requestEmailChange: notImpl,
+    confirmEmailCode: async () => ({ status: "email updated", new_email: "new@example.com" }),
+    cancelEmailChange: async () => {},
     confirmEmailChange: async () => ({
       status: "email updated",
       new_email: "new@example.com",

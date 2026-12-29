@@ -472,4 +472,13 @@ var Migrations = []storage.Migration{
 				ON account_deletions (next_attempt_at) WHERE finished_at IS NULL;
 		`,
 	},
+	{
+		Version:     20,
+		Description: "the identity provider of a user's sign-in",
+		SQL: `
+			-- The provider that oidc_sub is an id at. It is empty until the
+			-- person signs in the next time.
+			ALTER TABLE users ADD COLUMN IF NOT EXISTS oidc_issuer TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }

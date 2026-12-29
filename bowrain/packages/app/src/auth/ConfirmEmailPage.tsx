@@ -6,7 +6,6 @@ import {
   CardHeader,
   CardTitle,
   Button,
-  ApiError,
   ErrorNotice,
   Loader2,
   CircleCheck,
@@ -27,9 +26,8 @@ type Status =
 /**
  * ConfirmEmailPage — handles `/account/confirm-email?token=…` links.
  *
- * Calls the server confirm endpoint, which writes the new email through to
- * Keycloak and revokes refresh tokens. The user is then signed out and
- * prompted to log back in with their new email.
+ * The server changes the address at the identity provider and in Bowrain, and ends
+ * every session of the person. They sign in again with the new address.
  */
 export function ConfirmEmailPage({ token }: ConfirmEmailPageProps) {
   const api = useApi();
@@ -90,16 +88,9 @@ export function ConfirmEmailPage({ token }: ConfirmEmailPageProps) {
             </>
           )}
 
-          {status.kind === "error" &&
-            (status.error instanceof ApiError && status.error.code === "email_not_changed" ? (
-              <ErrorNotice
-                title={t("Your email address has not changed")}
-                hint={t("Go on signing in with your old address.")}
-                error={status.error}
-              />
-            ) : (
-              <ErrorNotice title={t("Couldn't confirm your new address")} error={status.error} />
-            ))}
+          {status.kind === "error" && (
+            <ErrorNotice title={t("Couldn't confirm your new address")} error={status.error} />
+          )}
         </CardContent>
       </Card>
     </PageContainer>

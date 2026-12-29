@@ -123,7 +123,9 @@ Bowrain there as a confidential client:
 - kapi: `https://bowrain.example.com/api/v1/auth/device/callback`
 
 The provider must confirm email addresses. Bowrain finds an account by its email
-address, so nobody can sign in with an address that is not verified.
+address, so nobody can sign in with an address that is not verified. When the address
+changes at the provider, the person keeps their account, because Bowrain also stores the
+id that they have there.
 
 ### Keycloak {#keycloak-recommended}
 

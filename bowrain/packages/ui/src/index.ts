@@ -741,7 +741,7 @@ export type {
   RunnerUsage,
   OnboardingStatus,
   SlugCheckResponse,
-  EmailChangeRequestResponse,
+  EmailChange,
   GitHubAccount,
   UsageData,
   EmailChangeConfirmResponse,

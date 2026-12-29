@@ -94,6 +94,10 @@ export const DeleteAccountFailed: Story = {
 
 export const AccountDeleted: Story = { args: { path: "/account/deleted" } };
 
+export const SessionEnded: Story = {
+  args: { path: "/account/session-ended?return=%2Facme%2Fuser-settings" },
+};
+
 export const Pricing: Story = { args: { path: "/pricing" } };
 
 export const NoWorkspace: Story = { args: { path: "/", api: { listWorkspaces: async () => [] } } };

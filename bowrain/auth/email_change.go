@@ -61,6 +61,19 @@ func (s *PostgresAuthStore) GetEmailChangeRequestByToken(ctx context.Context, to
 	return &req, nil
 }
 
+// PendingEmailChange returns the latest request of a user that is still valid.
+func (s *PostgresAuthStore) PendingEmailChange(ctx context.Context, userID string) (*platauth.EmailChangeRequest, error) {
+	var req platauth.EmailChangeRequest
+	err := s.db.QueryRowContext(ctx,
+		`SELECT id, user_id, new_email, expires_at, created_at FROM email_change_requests
+		 WHERE user_id = $1 AND expires_at > $2 ORDER BY created_at DESC, id LIMIT 1`, userID, time.Now()).
+		Scan(&req.ID, &req.UserID, &req.NewEmail, &req.ExpiresAt, &req.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("get the pending email change: %w", err)
+	}
+	return &req, nil
+}
+
 // DeleteEmailChangeRequestsForUser removes all pending requests for a user,
 // used after a successful confirmation or when the user cancels.
 func (s *PostgresAuthStore) DeleteEmailChangeRequestsForUser(ctx context.Context, userID string) error {

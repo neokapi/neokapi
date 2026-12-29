@@ -94,6 +94,9 @@ type AuthStore interface {
 	GetUser(ctx context.Context, id string) (*platauth.User, error)
 	GetUserByEmail(ctx context.Context, email string) (*platauth.User, error)
 	GetUserByOIDCSub(ctx context.Context, sub string) (*platauth.User, error)
+	// GetUserBySignIn returns the account that the sign-in sub of the provider
+	// issuer belonged to last. The error wraps sql.ErrNoRows when there is none.
+	GetUserBySignIn(ctx context.Context, issuer, sub string) (*platauth.User, error)
 	UpdateUser(ctx context.Context, u *platauth.User) error
 	// MarkUserOnboarded stamps onboarded_at and reports whether this call is
 	// the one that set it. The write is conditional on the column still being
@@ -300,6 +303,9 @@ type AuthStore interface {
 	// Email change requests.
 	CreateEmailChangeRequest(ctx context.Context, req *platauth.EmailChangeRequest, tokenHash string) error
 	GetEmailChangeRequestByToken(ctx context.Context, tokenHash string) (*platauth.EmailChangeRequest, error)
+	// PendingEmailChange returns the latest request of a user that is still valid.
+	// The error wraps sql.ErrNoRows when there is none.
+	PendingEmailChange(ctx context.Context, userID string) (*platauth.EmailChangeRequest, error)
 	DeleteEmailChangeRequestsForUser(ctx context.Context, userID string) error
 	PurgeExpiredEmailChangeRequests(ctx context.Context) (int, error)
 

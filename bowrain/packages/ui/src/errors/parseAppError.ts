@@ -140,6 +140,31 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
     title: t("This action needs a recent security check"),
     hint: t("Verify with your passkey or password to continue."),
   }),
+  wrong_email_code: () => ({
+    title: t("That is not the code from the email"),
+    hint: t("Enter it again."),
+    complete: true,
+  }),
+  email_change_ended: () => ({
+    title: t("The code is no longer valid"),
+    hint: t("Start again to get a new one."),
+    complete: true,
+  }),
+  email_link_ended: () => ({
+    title: t("The link is no longer valid"),
+    hint: t("Change your address again to get a new one."),
+    complete: true,
+  }),
+  too_many_email_codes: () => ({
+    title: t("There were too many tries"),
+    hint: t("Try again later."),
+    complete: true,
+  }),
+  email_not_changed: () => ({
+    title: t("The sign-in service did not take the new address"),
+    hint: t("Go on signing in with your old address."),
+    complete: true,
+  }),
   account_console_required: () => ({
     title: t("Passkeys for this account are managed by your identity provider"),
     hint: t("Open the account console to manage them."),
@@ -381,6 +406,7 @@ const MESSAGE_PHRASES: Array<{ match: (msg: string) => boolean; phrase: () => Ph
     phrase: () => ({
       title: t("That email address is already in use"),
       hint: t("Sign in with that address, or use a different one."),
+      complete: true,
     }),
   },
 ];

@@ -152,13 +152,15 @@ function samePlace(a: string, b: string): boolean {
 }
 
 /**
- * Leaves for sign-in, which comes back to the page that is open now. The server
- * reads the way back from a cookie, for ten minutes.
+ * Leaves for sign-in, which comes back to `to`, or to the page that is open now. The
+ * server reads the way back from a cookie, for ten minutes.
  */
-export function signIn(): void {
-  const here = window.location.pathname + window.location.search;
+export function signIn(to?: string): void {
+  const here = to ?? window.location.pathname + window.location.search;
   if (here !== "/") {
-    keepWords(here, (window.history.state as { exactWords?: ExactWords } | null)?.exactWords);
+    if (!to) {
+      keepWords(here, (window.history.state as { exactWords?: ExactWords } | null)?.exactWords);
+    }
     // The server turns down a way back with an `@` in it, which a document's
     // name can have.
     const back = encodeURIComponent(here.replace(/@/gu, "%40"));

@@ -1,5 +1,5 @@
 import { t } from "@neokapi/i18n-react/runtime";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
@@ -21,6 +21,7 @@ import {
   isElevationRequired,
   beginElevation,
 } from "./webauthn";
+import { useOutcome } from "./fresh-sign-in";
 import { usePlatform } from "../platform";
 
 /**
@@ -41,19 +42,7 @@ export function PasskeysRow() {
   const queryClient = useQueryClient();
   const platform = usePlatform();
 
-  // Surface the outcome of a step-up round-trip (?elevated=1|0), then strip the
-  // param so a refresh doesn't re-show it.
-  const [elevateFailed, setElevateFailed] = useState(false);
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const outcome = params.get("elevated");
-    if (outcome === "1" || outcome === "0") {
-      setElevateFailed(outcome === "0");
-      params.delete("elevated");
-      const qs = params.toString();
-      window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
-    }
-  }, []);
+  const elevateFailed = useOutcome("elevated") === "0";
 
   const { data: security, isLoading: securityLoading } = useQuery({
     queryKey: ["account-security"],

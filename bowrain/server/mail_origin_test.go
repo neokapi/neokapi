@@ -73,6 +73,8 @@ func (mailStore) CreateEmailChangeRequest(context.Context, *platauth.EmailChange
 	return nil
 }
 
+func (mailStore) DeleteEmailChangeRequestsForUser(context.Context, string) error { return nil }
+
 type identityAdminStub struct{ auth.IdentityAdmin }
 
 // Every email that is sent from a request links the server's own address, and
@@ -108,7 +110,9 @@ func TestEmailsLinkTheServersOwnAddress(t *testing.T) {
 			link: "/fernwell/review?item=change%3Acs-1",
 		},
 		"address confirmation": {
-			send: func(s *Server, c *echo.Context) { _ = s.HandleRequestEmailChange(c) },
+			send: func(s *Server, c *echo.Context) {
+				_ = s.sendEmailLink(c, &platauth.User{ID: "ada"}, "ada@new.test")
+			},
 			link: "/account/confirm-email?token=ec_",
 		},
 	}
@@ -151,7 +155,7 @@ func TestEmailsLinkTheServersOwnAddress(t *testing.T) {
 	}
 }
 
-// An address change cannot go on without its email, so the person is told.
+// An address change cannot go on without its email, so it does not start.
 func TestAddressChangeWithNoAddressSetIsRefused(t *testing.T) {
 	sends := &recordingSender{}
 	m, err := mailer.New(sends)
@@ -166,7 +170,7 @@ func TestAddressChangeWithNoAddressSetIsRefused(t *testing.T) {
 	require.NoError(t, s.HandleRequestEmailChange(c))
 
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	assert.Contains(t, rec.Body.String(), "BOWRAIN_APP_PUBLIC_URL")
+	assert.Contains(t, rec.Body.String(), emailChangeOffMessage)
 }
 
 // answersFromTheRequest are the functions that build an address from the

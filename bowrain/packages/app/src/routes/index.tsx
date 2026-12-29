@@ -329,6 +329,16 @@ const deleteAccountRoute = createRoute({
   component: lazyRoute(() => import("./auth/delete-account"), "DeleteAccountRoute"),
 });
 
+// The server sends a browser here that comes back from a fresh sign-in without a session.
+const sessionEndedRoute = createRoute({
+  getParentRoute: () => authLayout,
+  path: "account/session-ended",
+  validateSearch: (search: Record<string, unknown>): { return?: string } => ({
+    return: typeof search.return === "string" ? search.return : undefined,
+  }),
+  component: lazyRoute(() => import("./auth/session-ended"), "SessionEndedRoute"),
+});
+
 const accountDeletedRoute = createRoute({
   getParentRoute: () => authLayout,
   path: "account/deleted",
@@ -1171,6 +1181,7 @@ const routeTree = rootRoute.addChildren([
     confirmEmailRoute,
     deleteAccountRoute,
     accountDeletedRoute,
+    sessionEndedRoute,
     pricingRoute,
   ]),
   workspaceRoute.addChildren([
