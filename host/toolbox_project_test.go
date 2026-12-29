@@ -46,6 +46,15 @@ func textProjectDir(t *testing.T, recipe string) string {
 	return root
 }
 
+// presetFile writes a preset with config and returns its path, for --format
+// name:path.
+func presetFile(t *testing.T, config string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "preset.yaml")
+	require.NoError(t, os.WriteFile(p, []byte(config), 0o644))
+	return p
+}
+
 // textsRead are the texts to translate that a text command reads in path, in the project at recipe.
 func textsRead(t *testing.T, app *App, recipe, path string) []string {
 	t.Helper()
@@ -87,6 +96,13 @@ func TestStreamBlocks_ProjectFormatSettings(t *testing.T) {
 		})
 	}
 
+	t.Run("a preset of --format takes priority over the project", func(t *testing.T) {
+		app := newToolboxApp(t)
+		app.FormatFlag = "markdown:" + presetFile(t, "front_matter_keys: [description]\n")
+		for _, file := range []string{"docs/tides.md", "notes/tides.md"} {
+			assert.Equal(t, with("How to read them"), textsRead(t, app, recipe, filepath.Join(root, file)), file)
+		}
+	})
 	t.Run("a file outside the project", func(t *testing.T) {
 		out := writeToolboxFile(t, t.TempDir(), "tides.md", formatConfigDoc)
 		assert.Equal(t, body, textsRead(t, newToolboxApp(t), recipe, out))
