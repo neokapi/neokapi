@@ -304,35 +304,32 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			continue
 		}
 
+		// A chart, a SmartArt graphic and the shapes on a sheet are DrawingML
+		// in all three formats.
+		if relType := info.partTypes[partPath]; isDrawnText(relType) {
+			parser := &dmlParser{
+				sourceLocale:        locale,
+				ns:                  ns,
+				cfg:                 r.cfg,
+				blockCounter:        &blockCounter,
+				skeletonStore:       r.skeletonStore,
+				rels:                relsMap,
+				hidden:              info.hiddenParts[partPath],
+				stripEmptyParaProps: info.docType == docTypeDOCX,
+			}
+			if err := parser.parseDrawnPart(partData, partPath, relType, emitBlock); err != nil {
+				ch <- model.PartResult{Error: err}
+				return
+			}
+			parser.skelFlush()
+			r.skelPartEnd(partPath)
+			r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: childLayer})
+			continue
+		}
+
 		// Parse the part based on document type
 		switch info.docType {
 		case docTypeDOCX:
-			// Chart and SmartArt diagram parts are DrawingML, not
-			// WordprocessingML. Their text-bearing leaves are <a:p>
-			// paragraphs (chart titles inside <c:tx><c:rich>; diagram
-			// node text inside <dgm:t>), the same paragraph shape
-			// PPTX slides use, just without the <txBody> wrapper. We
-			// route them through the dml parser's chart/diagram
-			// dispatch. Mirrors okapi WordDocument.java line 202-203
-			// (DIAGRAM_DATA_TYPE / CHART_TYPE → StyledTextPart).
-			if isChartPartPath(partPath) || isDiagramDataPartPath(partPath) {
-				parser := &dmlParser{
-					sourceLocale:        locale,
-					ns:                  ns,
-					cfg:                 r.cfg,
-					blockCounter:        &blockCounter,
-					skeletonStore:       r.skeletonStore,
-					rels:                relsMap,
-					stripEmptyParaProps: true,
-				}
-				err = parser.parseChartOrDiagramPart(partData, partPath, emitBlock)
-				if err != nil {
-					ch <- model.PartResult{Error: err}
-					return
-				}
-				parser.skelFlush()
-				break
-			}
 			parser := &wmlParser{
 				sourceLocale:  locale,
 				ns:            ns,
@@ -380,7 +377,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				rels:          relsMap,
 				slideNum:      pptxSlideNum(partPath),
 				placeholders:  info.placeholders,
-				hiddenSlide:   info.hiddenParts[partPath],
+				hidden:        info.hiddenParts[partPath],
 				look:          deck.slide(partPath, partData),
 				sizes:         r.tables,
 				// Surface slide-table topology (a:tbl/a:tr → Groups, cells →

@@ -13,12 +13,19 @@ overview: |
   Extraction is selective: by default the reader pulls the main body text
   plus the parts that are normally user-visible (document properties,
   headers and footers, footnotes, comments, and hyperlink text in Word;
-  shared strings in Excel; and speaker notes in PowerPoint) while leaving
-  hidden, structural, or rarely translated content out unless you opt in.
+  shared strings in Excel; speaker notes in PowerPoint; and charts, SmartArt
+  and the shapes on a sheet) while leaving hidden, structural, or rarely translated content out unless you opt in.
   A set of style and colour filters lets you include or exclude runs by
   paragraph/character style or highlight colour. This mirrors Okapi's
   OpenXML filter, including its default of accepting tracked changes
   before extraction.
+
+  In a chart, the reader takes the title, the axis titles and any other text
+  written in the chart itself. The names of its series and categories repeat
+  cells of the workbook behind the chart. They are not read, and a translation
+  keeps them, so translate them in the data of the chart in PowerPoint, Word or
+  Excel. A formula in PowerPoint and Excel is not read either. In Word, the
+  words in a formula are.
 
   An edit of the text in a Word file keeps the formatting of every
   character it leaves in place. A translated paragraph keeps bold and italic
@@ -96,6 +103,13 @@ parameters:
       When enabled, worksheet names are extracted for translation. When
       disabled (the default), sheet names are left as-is.
     values: "`true` / `false` (default `false`)"
+  translate_shapes:
+    description: Extract the text of shapes and text boxes on a sheet.
+    help: |
+      When enabled (the default), the text of shapes and text boxes on an
+      Excel sheet is extracted. A shape that shows the value of a cell has
+      no text of its own. Disable it to leave shapes as they are.
+    values: "`true` / `false` (default `true`)"
   excluded_sheets:
     description: Worksheet names to exclude from extraction.
     help: |
@@ -131,19 +145,6 @@ parameters:
       When enabled, the content of slides marked hidden is extracted. When
       disabled (the default), hidden slides are skipped.
     values: "`true` / `false` (default `false`)"
-  translate_charts:
-    description: Extract text from embedded charts.
-    help: |
-      When enabled, strings inside embedded charts (titles, axis labels,
-      data labels) are extracted. When disabled (the default), chart text
-      is skipped.
-    values: "`true` / `false` (default `false`)"
-  translate_diagrams:
-    description: Extract text from SmartArt diagrams.
-    help: |
-      When enabled, the text in SmartArt diagram data is extracted.
-      When disabled (the default), diagram text is skipped.
-    values: "`true` / `false` (default `false`)"
   included_slides:
     description: Restrict extraction to specific slide numbers.
     help: |
@@ -154,6 +155,23 @@ parameters:
     examples:
       - "`[1, 2, 5]`"
   # ── General ───────────────────────────────────────────────────────
+  translate_charts:
+    description: Extract the text written in a chart.
+    help: |
+      When enabled (the default), the title, the axis titles, the labels
+      and the text boxes of charts are extracted from Word, Excel and
+      PowerPoint files. The names of series and categories are never
+      extracted, because they repeat cells of the workbook behind the
+      chart. Disable it to leave charts as they are.
+    values: "`true` / `false` (default `true`)"
+  translate_diagrams:
+    description: Extract the text of SmartArt graphics.
+    help: |
+      When enabled (the default), the text of SmartArt graphics is
+      extracted from Word, Excel and PowerPoint files. A changed text keeps
+      its font size. Office fits the size to the new text when you next edit
+      the graphic. Disable it to leave SmartArt as it is.
+    values: "`true` / `false` (default `true`)"
   aggressive_cleanup:
     description: Strip revision ids and proofing noise before merging runs.
     help: |

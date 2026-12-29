@@ -61,8 +61,9 @@ type containerInfo struct {
 	// of the order the deck plays in. Nil when it could not be read.
 	slideOrder []string
 	// hiddenParts holds the parts of every slide marked <p:sld show="0">:
-	// the slide itself, its speaker notes and its comments. PowerPoint skips
-	// such a slide in a show. Nil when the deck has none.
+	// the slide itself, its speaker notes, its comments and what it draws
+	// (drawnParts). PowerPoint skips such a slide in a show. In a workbook it
+	// holds what the hidden sheets draw. Nil when nothing is hidden.
 	hiddenParts map[string]bool
 	// hiddenSheets holds the worksheet parts xl/workbook.xml marks
 	// state="hidden" or state="veryHidden". Nil when no sheet is hidden.
@@ -186,6 +187,7 @@ func parseContainer(zr *zip.Reader, cfg *Config) (*containerInfo, error) {
 	}
 	if info.docType == docTypeXLSX {
 		info.sheetNames, info.hiddenSheets, info.sheetOrder = parseSheets(zr, info)
+		info.hiddenParts = hiddenSheetDrawings(info)
 	}
 	if info.docType == docTypePPTX {
 		info.slideOrder = parseSlideOrder(zr, info)
@@ -404,7 +406,7 @@ func buildDOCXParts(info *containerInfo, cfg *Config) []string {
 	// from header/footer parts (a header containing a chart is rare but
 	// allowed by ECMA-376). We scan every .rels file for the relevant
 	// relationship types and de-duplicate.
-	parts = appendChartAndDiagramParts(parts, info)
+	parts = appendChartAndDiagramParts(parts, info, cfg)
 
 	// Document properties (core.xml)
 	if cfg.TranslateDocProperties {
@@ -516,7 +518,7 @@ func isCommentPartPath(name string) bool {
 	return false
 }
 
-func appendChartAndDiagramParts(parts []string, info *containerInfo) []string {
+func appendChartAndDiagramParts(parts []string, info *containerInfo, cfg *Config) []string {
 	seen := make(map[string]struct{}, len(parts))
 	for _, p := range parts {
 		seen[p] = struct{}{}
@@ -529,12 +531,16 @@ func appendChartAndDiagramParts(parts []string, info *containerInfo) []string {
 				continue
 			}
 			switch rel.Type {
-			case relTypeChart:
-				charts = append(charts, target)
-				seen[target] = struct{}{}
+			case relTypeChart, relTypeChartEx, relTypeChartShapes:
+				if cfg.TranslateCharts {
+					charts = append(charts, target)
+					seen[target] = struct{}{}
+				}
 			case relTypeDiagramData:
-				diagrams = append(diagrams, target)
-				seen[target] = struct{}{}
+				if cfg.TranslateDiagrams {
+					diagrams = append(diagrams, target)
+					seen[target] = struct{}{}
+				}
 			}
 		}
 	}
@@ -555,9 +561,9 @@ const (
 )
 
 // buildPPTXParts returns the ordered translatable parts for a PPTX document:
-// the slides in show order, each followed by its speaker notes, then (with the
-// masters option on) the masters and layouts, the comments, and the document
-// properties.
+// the slides in show order, each followed by the charts and diagrams on it and
+// by its speaker notes, then (with the masters option on) the masters and
+// layouts with theirs, the comments, and the document properties.
 //
 // Every relationship list in the package is scanned, so a part reachable from
 // two places is seen twice: a slide is the target of presentation.xml and of
@@ -619,13 +625,23 @@ func buildPPTXParts(info *containerInfo, cfg *Config) []string {
 	// the slide they are about in any export; a notes part no slide claims
 	// follows the deck.
 	var parts []string
+	withDrawn := func(part string) {
+		parts = append(parts, part)
+		for _, drawn := range info.drawnParts(part, cfg) {
+			if !seen[drawn] {
+				seen[drawn] = true
+				parts = append(parts, drawn)
+			}
+		}
+	}
 	for _, slide := range slides {
-		parts = append(parts, slide)
+		withDrawn(slide)
 		parts = append(parts, notesOf(slide, notes, info.relationships)...)
 	}
 	parts = append(parts, orderNotes(notes, slides, info.relationships)...)
-	parts = append(parts, masters...)
-	parts = append(parts, layouts...)
+	for _, part := range slices.Concat(masters, layouts) {
+		withDrawn(part)
+	}
 	parts = append(parts, comments...)
 
 	// Document properties
@@ -792,6 +808,9 @@ func parseHiddenSlideParts(zr *zip.Reader, info *containerInfo) map[string]bool 
 					out[r.Part] = true
 				}
 			}
+			for _, part := range info.drawnParts(slide, nil) {
+				out[part] = true
+			}
 		}
 	}
 	return out
@@ -947,8 +966,9 @@ func attrFromTag(tag, name string) string {
 }
 
 // buildXLSXParts returns the ordered translatable parts for an XLSX document.
+// What the sheets draw follows their tables, in the order of the tabs.
 func buildXLSXParts(info *containerInfo, cfg *Config) []string {
-	var strs, sheets, tables, comments []string
+	var strs, sheets, chartSheets, tables, comments []string
 	for _, rels := range info.relationships {
 		for _, rel := range rels {
 			switch rel.Type {
@@ -956,6 +976,8 @@ func buildXLSXParts(info *containerInfo, cfg *Config) []string {
 				strs = append(strs, rel.Part)
 			case relTypeWorksheet:
 				sheets = append(sheets, rel.Part)
+			case relTypeChartSheet:
+				chartSheets = append(chartSheets, rel.Part)
 			case relTypeTable:
 				tables = append(tables, rel.Part)
 			case relTypeComments:
@@ -975,6 +997,15 @@ func buildXLSXParts(info *containerInfo, cfg *Config) []string {
 	parts := slices.Concat(strs, sheets, tables)
 	if cfg.ExtractNonTranslatableContent() {
 		parts = slices.Concat(sheets, strs, tables)
+	}
+	seen := make(map[string]bool)
+	for _, sheet := range inOrder(slices.Concat(sheets, chartSheets), info.sheetOrder) {
+		for _, part := range info.drawnParts(sheet, cfg) {
+			if !seen[part] {
+				seen[part] = true
+				parts = append(parts, part)
+			}
+		}
 	}
 	if cfg.TranslateComments {
 		parts = append(parts, comments...)

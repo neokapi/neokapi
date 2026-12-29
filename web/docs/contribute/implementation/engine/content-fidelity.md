@@ -264,6 +264,33 @@ are not merged.
 A cell that contains its text itself (`t="inlineStr"`) is a text of its own, at
 its own address.
 
+### Text in charts, SmartArt and shapes {#drawn-text}
+
+An Office file keeps the text of a chart, of a SmartArt graphic and of the
+shapes on a sheet in parts of their own. `drawnParts` in
+`core/formats/openxml/chart.go` lists them for a slide, a layout, a master or a
+sheet, and the type of the relationship determines how a part is read, whatever
+its name is. Their blocks follow the slide, or the sheets and tables, and are
+marked as hidden when the slide or the sheet is hidden. `translate_charts`,
+`translate_diagrams` and `translate_shapes` turn each kind off, and the parts
+are then copied unread.
+
+Two things stay unread:
+
+- The names of series and categories (`<c:strCache>`) repeat cells of the
+  workbook inside the chart. A name changed in the chart alone is replaced when
+  someone opens the chart's data.
+- `<mc:Fallback>` in the drawing of a sheet. It holds a note for older programs,
+  or a formula as plain characters.
+
+A package stores the text of a SmartArt graphic twice: in the data part, and in
+a finished drawing that Office shows until someone edits the graphic. The reader
+takes the text from the data. When a paragraph of it changes,
+`updateDiagramDrawing` in `diagram_drawing.go` puts the new words into the
+drawing too. A `presOf` connection in the data leads from each point to the shape
+that shows it. The words come from the data, and the size and font of each run
+from the drawing. A drawing whose shapes do not match the data stays as it is.
+
 ## Channel 2: comments and metadata as Data or a note {#channel-2-comments-and-metadata-as-data-or-a-note}
 
 Some context is *about* the content and is not rendered with it: authoring

@@ -1000,6 +1000,9 @@ type Writer struct {
 	sourcePath string
 	// root is the project directory, when the run has one (SetProjectRoot).
 	root string
+	// partTypes is the relationship type of each part of the package being
+	// written, which determines how the text of a drawing is rendered.
+	partTypes map[string]string
 
 	// sourceLocale records the input/source locale supplied to the writer
 	// (defaults to "en", okapi's LocaleId.EMPTY default for OpenXMLFilter).
@@ -1263,6 +1266,8 @@ func (w *Writer) Write(ctx context.Context, parts <-chan *model.Part) error {
 // reconstructed bytes, then writes the output ZIP with replacements.
 func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 	info *containerInfo, blocks map[string]*model.Block) error {
+
+	w.partTypes = info.partTypes
 
 	// Load the docDefaults toggles before the render loop below reads them.
 	w.docDefaults = docDefaultsToggles{}
@@ -1589,6 +1594,16 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 		return postNonWSOForName(name, data)
 	}
 
+	if err := updateDiagramDrawings(info, partContents, translated, func(part string) ([]byte, error) {
+		f := zipFileByName(origZR, part)
+		if f == nil {
+			return nil, nil
+		}
+		return readZipFileCached(f)
+	}); err != nil {
+		return err
+	}
+
 	for _, f := range origZR.File {
 		if content, ok := partContents[f.Name]; ok && len(content) > 0 {
 			// Replace with skeleton-reconstructed content. The
@@ -1773,19 +1788,11 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 		return xmlesc.Text(model.FlattenRuns(runs))
 	}
 
-	// Chart and diagram parts inside a DOCX are DrawingML, not WML:
-	// they declare the drawingml/2006/main namespace under the `a:`
-	// prefix and use <a:r>/<a:t>. Routing them through renderWMLBlock
-	// would emit <w:r>/<w:t>, but the `w:` prefix is undeclared in the
-	// chart/diagram XML and the round-trip output would mis-bind it
-	// (see TranchartAmpersand.docx / Transmart_art.docx golds, which
-	// produce <a:r>/<a:t> inside chart and diagram parts). Keying on
-	// partPath keeps the wml writer for body/header/footer parts and
-	// switches to the dml writer for chart and diagram parts.
-	if dt == docTypeDOCX {
-		if pp := block.Properties["partPath"]; isChartPartPath(pp) || isDiagramDataPartPath(pp) {
-			return w.renderDMLBlock(runs, block)
-		}
+	// A chart, a SmartArt graphic and the shapes on a sheet are DrawingML in
+	// all three formats: <a:r>/<a:t>, where the main parts of a Word file or a
+	// workbook take <w:r> and cell text.
+	if isDrawnText(w.partTypes[block.Properties["partPath"]]) {
+		return w.renderDMLBlock(runs, block)
 	}
 
 	// Per-source-run rPr preservation (#592). The reader stashes the

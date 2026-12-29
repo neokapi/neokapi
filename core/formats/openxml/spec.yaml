@@ -109,6 +109,26 @@ config:
     applies_to: [pptx]
     okapi_param: bTranslatePowerpointHidden
 
+  # ── Charts, SmartArt and shapes ───────────────────────────────────
+  - key: translate_charts
+    type: boolean
+    default: true
+    description: Extract the title, the axis titles and other text written in a chart.
+    okapi_param: translatePowerpointCharts
+
+  - key: translate_diagrams
+    type: boolean
+    default: true
+    description: Extract the text of SmartArt graphics.
+    okapi_param: translatePowerpointDiagramData
+
+  - key: translate_shapes
+    type: boolean
+    default: true
+    description: Extract the text of shapes and text boxes on a sheet.
+    applies_to: [xlsx]
+    okapi_param: bPreferenceTranslateExcelDrawings
+
   # ── XLSX-specific ─────────────────────────────────────────────────
   - key: translate_sheet_names
     type: boolean
@@ -277,6 +297,57 @@ features:
         block_count_min: 1
     okapi_refs:
       - OpenXmlPptxTest#extractsHiddenSlides
+
+  # ── Charts, SmartArt and shapes ───────────────────────────────────
+  - id: pptx_smartart_text
+    name: Text of SmartArt graphics (PPTX)
+    description: |
+      The text of a SmartArt graphic is extracted from its data part. A
+      changed text is also written into the finished drawing of the
+      graphic, which PowerPoint shows until a person edits it.
+    applies_to: [pptx]
+    spec_refs:
+      - "ECMA-376 Part 1 §21.4 DrawingML — Diagrams"
+      - "[MS-ODRAWXML] Diagram Drawing part"
+    examples:
+      - name: smartart_only_slide
+        origin: "okapi-fixture: okapi:filters/openxml/.../diagrams.pptx"
+        variant: pptx
+        input_file: okapi:okapi/filters/openxml/src/test/resources/diagrams.pptx
+        block_count_min: 2
+
+  - id: pptx_chart_text
+    name: Text written in a chart (PPTX)
+    description: |
+      The title and the axis titles of a chart are extracted. The names of
+      its series and categories repeat cells of the embedded workbook and
+      are left alone.
+    applies_to: [pptx]
+    spec_refs:
+      - "ECMA-376 Part 1 §21.2 DrawingML — Charts"
+    examples:
+      - name: chart_title
+        origin: "okapi-fixture: okapi:filters/openxml/.../include-slides-w-chart.pptx"
+        variant: pptx
+        input_file: okapi:okapi/filters/openxml/src/test/resources/include-slides-w-chart.pptx
+        block_count_min: 1
+
+  - id: xlsx_shape_text
+    name: Text of shapes on a sheet (XLSX)
+    description: |
+      The text of shapes and text boxes on a sheet is extracted. Okapi has
+      a setting for it that is off by default.
+    applies_to: [xlsx]
+    spec_refs:
+      - "ECMA-376 Part 1 §20.5 DrawingML — SpreadsheetML Drawing"
+    config:
+      translate_shapes: true
+    examples:
+      - name: text_box
+        origin: "okapi-fixture: okapi:filters/openxml/.../textfield.xlsx"
+        variant: xlsx
+        input_file: okapi:okapi/filters/openxml/src/test/resources/textfield.xlsx
+        block_count_min: 1
 
   # ── Common: doc-properties opt-out ────────────────────────────────
   - id: doc_properties_opt_out

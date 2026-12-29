@@ -302,6 +302,15 @@ func officeFiles(t *testing.T, dir string, fn func(t *testing.T, path string, da
 // allows only text. An edit of such a paragraph is refused.
 var runsInText = []string{"Outsample.docx", "Peeksample.docx", "Tagsample.docx"}
 
+// drawnApart names the public files with a SmartArt graphic that another program
+// translated in its data alone, and the finished drawing that still has the old
+// words or their runs. An edit puts the words of the data into it.
+var drawnApart = map[string]string{
+	"Out1174.pptx":       "ppt/diagrams/drawing5.xml",
+	"Trandiagrams.pptx":  "ppt/diagrams/drawing1.xml",
+	"Transmart_art.docx": "word/diagrams/drawing1.xml",
+}
+
 // TestEditKeepsFormatting edits a word in every paragraph of the public Office
 // files at once.
 func TestEditKeepsFormatting(t *testing.T) {
@@ -315,6 +324,14 @@ func TestEditKeepsFormatting(t *testing.T) {
 			return
 		}
 		require.NoError(t, got.refused)
+		if drawing, ok := drawnApart[filepath.Base(path)]; ok {
+			differences := slices.Concat(got.otherText, got.changed)
+			assert.NotEmpty(t, differences, "the drawing now matches its data: remove the file from drawnApart")
+			for _, d := range differences {
+				assert.True(t, strings.HasPrefix(d, drawing+": "), d)
+			}
+			return
+		}
 		assert.Empty(t, got.otherText)
 		assert.Zero(t, got.differing, "characters whose run properties changed: %v", got.changed)
 	}
