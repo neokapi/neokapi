@@ -112,7 +112,8 @@ The **Runs** tab lists each time a rule ran, with its steps and their logs. A ru
 progress updates as you watch. Look here first when a rule didn't do what you expected.
 
 A step that failed shows the reason: the flow was deleted, this server lacks one of its
-tools, or a tool stopped part of the way.
+tools, a tool stopped part of the way, or the workspace has
+[too few AI credits](/server/billing-and-credits#when-credits-run-out) for the next file.
 
 ## When a language stops meeting a requirement {#quality-gate-events}
 

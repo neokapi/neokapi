@@ -103,6 +103,8 @@ type Server struct {
 	// keptSuggested is the terms that members suggested, as the logs of a
 	// workspace were last replayed for them.
 	keptSuggested keptSuggested
+	// suggestedReads runs those replays (replaySuggested).
+	suggestedReads sharedReads[suggestedRead]
 	// projectWordings finds a wording in all translations of a project.
 	projectWordings projectWordings
 	// contextLogs keeps each project's context ledger log as last read,

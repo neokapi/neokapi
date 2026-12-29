@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -144,9 +145,135 @@ func TestFlowRunWithNoAIStepMetersNothing(t *testing.T) {
 	assert.Empty(t, acct.settlements)
 }
 
-// A flow whose steps span two items and two locales checks the balance once:
-// the run is admitted, not each of its passes.
-func TestFlowRunChecksTheBalanceOncePerRun(t *testing.T) {
+// reservingAccountant is a recordingAccountant that reserves credits. A part gets
+// mayUse tokens, and the part after the first parts ones is refused.
+type reservingAccountant struct {
+	recordingAccountant
+	parts    int
+	mayUse   int
+	reserved []int
+	// open is how many reservations count.
+	open int
+	// settledLate is set when a part was recorded after its release.
+	settledLate bool
+}
+
+func (a *reservingAccountant) Reserve(_ context.Context, workspaceID, holder string, tokens int) (AIReservation, error) {
+	if workspaceID != "ws-1" || holder == "" {
+		return AIReservation{}, errors.New("the reservation has no owner")
+	}
+	if len(a.reserved) == a.parts {
+		return AIReservation{}, ErrOutOfCredits
+	}
+	a.reserved = append(a.reserved, tokens)
+	a.open++
+	return AIReservation{MayUse: a.mayUse, Release: func(context.Context) { a.open-- }}, nil
+}
+
+func (a *reservingAccountant) Record(ctx context.Context, spend AISpend) {
+	a.settledLate = a.settledLate || a.open == 0
+	a.recordingAccountant.Record(ctx, spend)
+}
+
+func newReservingFlow(t *testing.T, acct *reservingAccountant, provider aiprovider.LLMProvider) (*FlowService, store.ContentStore) {
+	t.Helper()
+	fs, cs := newAIFlowFixture(t)
+	proj, err := cs.GetProject(t.Context(), "p1")
+	require.NoError(t, err)
+	proj.TargetLanguages = []model.LocaleID{"fr", "de"}
+	require.NoError(t, cs.UpdateProject(t.Context(), proj))
+	require.NoError(t, cs.StoreBlocksForItem(t.Context(), "p1", "main", "b.json", []*model.Block{
+		translatableBlock("b1", "Another string."),
+	}))
+	fs.SetAIAccountant(acct)
+	fs.SetAIProviderResolver(func(context.Context, string, string) (aiprovider.LLMProvider, error) { return provider, nil })
+	return fs, cs
+}
+
+// A flow reserves the credits of each file and language before it, and charges them
+// after it. When they are used up, the flow stops, and keeps what is finished.
+func TestFlowRunReservesEachFileAndLanguage(t *testing.T) {
+	acct := &reservingAccountant{parts: 3}
+	fs, cs := newReservingFlow(t, acct, aiprovider.NewMockProvider())
+	res, err := fs.RunFlow(t.Context(), FlowRun{
+		Definition: translateFlow(), ProjectID: "p1", TargetLocales: []string{"fr", "de"}, RunID: "run-7", Source: "test",
+	})
+	require.ErrorIs(t, err, ErrOutOfCredits)
+	assert.Equal(t, 1, res.Items, "one file is finished in both languages")
+	assert.Equal(t, 2, res.Blocks, "the blocks of the file that stopped after French count too")
+
+	require.Len(t, acct.reserved, 3)
+	for _, tokens := range acct.reserved {
+		assert.Positive(t, tokens)
+	}
+	require.Len(t, acct.settlements, 3)
+	references := map[string]bool{}
+	for _, s := range acct.settlements {
+		references[s.ReferenceID] = true
+	}
+	assert.Len(t, references, 3, "a part with the reference of another is not charged")
+	assert.Zero(t, acct.open, "credits stay reserved")
+	assert.False(t, acct.settledLate, "the credits were released before the charge")
+
+	drafted := func(item, locale string) bool {
+		blocks, err := cs.GetBlocks(t.Context(), store.BlockQuery{ProjectID: "p1", Stream: "main", ItemName: item})
+		require.NoError(t, err)
+		require.Len(t, blocks, 1)
+		return blocks[0].Block.TargetText(model.LocaleID(locale)) != ""
+	}
+	assert.True(t, drafted("a.json", "fr"))
+	assert.True(t, drafted("a.json", "de"))
+	assert.True(t, drafted("b.json", "fr"))
+	assert.False(t, drafted("b.json", "de"))
+}
+
+// A step that leaves out the translated blocks reserves nothing for them.
+func TestFlowRunReservesForTheOpenTexts(t *testing.T) {
+	reserved := func(skip bool) int {
+		acct := &reservingAccountant{parts: 1}
+		fs, cs := newReservingFlow(t, acct, aiprovider.NewMockProvider())
+		blocks := make([]*model.Block, 0, 50)
+		for i := range 50 {
+			b := translatableBlock(fmt.Sprintf("c%d", i), fmt.Sprintf("Sentence number %d.", i))
+			if i > 0 {
+				b.SetTargetText("fr", "Une phrase.")
+			}
+			blocks = append(blocks, b)
+		}
+		require.NoError(t, cs.StoreBlocksForItem(t.Context(), "p1", "main", "c.json", blocks))
+		def := translateFlow()
+		def.Nodes[0].Config = map[string]any{"skip_matched": skip}
+		_, err := fs.RunFlow(t.Context(), FlowRun{
+			Definition: def, ProjectID: "p1", Items: []string{"c.json"}, TargetLocales: []string{"fr"}, Source: "test",
+		})
+		require.NoError(t, err)
+		require.Len(t, acct.reserved, 1)
+		return acct.reserved[0]
+	}
+	assert.Less(t, reserved(true), 2_000)
+	assert.Greater(t, reserved(false), 6_000)
+}
+
+// A part that uses more than it may makes no further call.
+func TestFlowRunStopsAtWhatItMayUse(t *testing.T) {
+	acct := &reservingAccountant{parts: 1, mayUse: 1}
+	provider := aiprovider.NewMockProvider()
+	fs, _ := newReservingFlow(t, acct, provider)
+	twice := translateFlow()
+	twice.Nodes = append(twice.Nodes, flow.FlowNode{ID: "r", Type: flow.NodeTool, Name: "review"})
+	twice.Edges = []flow.FlowEdge{{Source: "t", Target: "r"}}
+	_, err := fs.RunFlow(t.Context(), FlowRun{
+		Definition: twice, ProjectID: "p1", Items: []string{"a.json"}, TargetLocales: []string{"fr"}, Source: "test",
+	})
+	require.ErrorIs(t, err, ErrOutOfCredits)
+	assert.Equal(t, 1, providerCalls(provider), "the review is not asked")
+	require.Len(t, acct.settlements, 1, "the first call is charged")
+	assert.Zero(t, acct.open)
+}
+
+// A flow whose steps span two items and two locales asks once whether the workspace
+// may spend, and settles each pass.
+func TestFlowRunIsAdmittedOnceAndSettlesEachPass(t *testing.T) {
 	fs, cs := newAIFlowFixture(t)
 	require.NoError(t, cs.StoreBlocksForItem(context.Background(), "p1", "main", "b.json", []*model.Block{
 		translatableBlock("b1", "Another string."),
@@ -166,7 +293,7 @@ func TestFlowRunChecksTheBalanceOncePerRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, res.Items)
 	assert.Len(t, acct.admitCalls, 1, "the balance was checked more than once")
-	assert.Len(t, acct.settlements, 1, "the run settled more than once")
+	assert.Len(t, acct.settlements, 4)
 }
 
 // A run that fails partway still settles the tokens it burned before it

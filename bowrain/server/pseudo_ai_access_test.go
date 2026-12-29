@@ -69,12 +69,12 @@ func TestEditorAITranslate_PseudoAIIsGatedByWorkspace(t *testing.T) {
 	req := TranslateRequest{TargetLocale: "fr", Provider: "pseudo-ai", APIKey: "unused"}
 
 	_, err := editorAITranslate(ctx, cs, commitFor(t, cs, "p1"), nil, nil, "p1", "main", "hello.txt",
-		req, nil, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
+		req, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
 	require.ErrorContains(t, err, "not enabled for this workspace")
 
 	t.Setenv("KAPI_PSEUDO_AI", "latency=none")
 	stats, err := editorAITranslate(ctx, cs, commitFor(t, cs, "p1"), nil, nil, "p1", "main", "hello.txt",
-		req, nil, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.ParsePseudoAIAccess("ws-1"))
+		req, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.ParsePseudoAIAccess("ws-1"))
 	require.NoError(t, err)
 	assert.Equal(t, 1, stats.TranslatedBlocks)
 	stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: "p1", Stream: "main", ItemName: "hello.txt"})

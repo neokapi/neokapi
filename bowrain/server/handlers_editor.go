@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/resilience"
+	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -799,8 +800,9 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 	if err := s.streamTakesWrites(c.Request().Context(), pid, streamParam(c)); err != nil {
 		return serverErr(c, err)
 	}
-	stats, err := editorAITranslate(c.Request().Context(), s.ContentStore, commit, s.ProviderStore, s.QuotaStore,
-		pid, streamParam(c), fname, req, s.BillingHooks, wsID, c.Param("ws"),
+	aiRun := service.NewAIRun(directTranslationAccountant(s), wsID, pid, "")
+	stats, err := editorAITranslate(c.Request().Context(), s.ContentStore, commit, s.ProviderStore, aiRun,
+		pid, streamParam(c), fname, req, wsID, c.Param("ws"),
 		s.platformProviderConfigForWorkspace(c.Request().Context(), wsID), voiceCtx, s.Config.PseudoAI)
 	if err != nil {
 		// The provider is circuit-broken: nothing was sent, no credits were
@@ -811,6 +813,9 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		}
 		if errors.Is(err, credentials.ErrUnknownProvider) {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		}
+		if lacksCredits(err) {
+			return refusedOr(c, http.StatusTooManyRequests, err)
 		}
 		return serverErr(c, err)
 	}

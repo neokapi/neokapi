@@ -3,13 +3,16 @@ package service
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/id"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
@@ -33,9 +36,26 @@ type AIAccountant interface {
 	// spends that way is built, and an error ends the run with that reason.
 	Admit(ctx context.Context, workspaceID string, source SpendSource) error
 
-	// Record accounts for what a run spent: a usage row per operation and
-	// model, and one credit deduction for the platform-keyed part of it.
+	// Record accounts for what a part of a run spent: a usage row per operation
+	// and model, and one credit deduction for the platform-keyed part of it.
 	Record(ctx context.Context, spend AISpend)
+}
+
+// AIReserver is the optional capability of an AIAccountant that reserves credits
+// before a part of a run spends them.
+type AIReserver interface {
+	// Reserve reserves the credits for tokens on the platform's key. holder is the
+	// run. The error is a refusal that says why the part cannot start.
+	Reserve(ctx context.Context, workspaceID, holder string, tokens int) (AIReservation, error)
+}
+
+// AIReservation is the credits that one part of a run has reserved.
+type AIReservation struct {
+	// MayUse is how many tokens the part may use before its next call is refused.
+	// Zero is no limit.
+	MayUse int
+	// Release ends the reservation, after the part is recorded. It can be nil.
+	Release func(ctx context.Context)
 }
 
 // SpendSource says whose key paid for a model call.
@@ -92,13 +112,13 @@ type operationModel struct {
 }
 
 // AIRun is the metering scope of one run over a project's content: every
-// model-backed tool built inside it reports what it spends here, and Settle
-// records and deducts it once.
+// model-backed tool built inside it reports what it spends here. A run works in
+// parts, such as one file in one language. StartPart reserves the credits of a part,
+// and Settle records and deducts what it spent, once.
 //
-// Accumulating over the run and settling at the end keeps a run to one credit
-// deduction and one Stripe meter event. Deducting per model call would emit
-// one event per call, which is what the meter charges for and what makes a
-// run's cost unreadable.
+// Accumulating over a part keeps it to one credit deduction and one Stripe meter
+// event. Deducting per model call would emit one event per call, which is what
+// the meter charges for and what makes a run's cost unreadable.
 type AIRun struct {
 	accountant  AIAccountant
 	workspaceID string
@@ -111,6 +131,15 @@ type AIRun struct {
 	spend    map[operationModel]aiprovider.TokenUsage
 	// tokens is all that the run has spent, settled or not.
 	tokens int
+	// paidSteps are the steps on the platform's key that were built for the part that
+	// comes next: for each, the language whose finished translations it leaves out, or
+	// none when it reads every block. part is what the running one has reserved, and
+	// partTokens is what it has spent on that key.
+	paidSteps  []model.LocaleID
+	part       AIReservation
+	partTokens int
+	// settled is how many parts were recorded.
+	settled int
 }
 
 // BeginAIRun opens the metering scope of one run over a project's content.
@@ -145,12 +174,68 @@ func (r *AIRun) workspace() string {
 	return r.workspaceID
 }
 
+// StartPart reserves the credits of the next part of the run, in which each step on
+// the platform's key that was built since the last part reads blocks. The error says
+// why the part cannot start. End the part with Settle.
+func (r *AIRun) StartPart(ctx context.Context, blocks []*model.Block) error {
+	if r == nil || r.workspaceID == "" {
+		return nil
+	}
+	reserver, ok := r.accountant.(AIReserver)
+	if !ok {
+		return nil
+	}
+	r.mu.Lock()
+	tokens := 0
+	for _, translated := range r.paidSteps {
+		tokens += stepTokens(blocks, translated)
+	}
+	r.mu.Unlock()
+	if tokens == 0 {
+		return nil
+	}
+	part, err := reserver.Reserve(ctx, r.workspaceID, r.referenceID, tokens)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.part, r.partTokens = part, 0
+	return nil
+}
+
+// stepTokens estimates the tokens that a model-backed step uses for blocks, without
+// those that have a translation in the language translated, when it is set. The text
+// is read and written, at four characters for a token, and counts twice, because a
+// language can need more tokens than the source. A request has instructions of about
+// 1,500 tokens, which a batch of blocks shares.
+func stepTokens(blocks []*model.Block, translated model.LocaleID) int {
+	tokens := 1_500
+	for _, b := range blocks {
+		if b != nil && (translated == "" || !b.HasTarget(translated)) {
+			tokens += 100 + utf8.RuneCountInString(b.SourceText())
+		}
+	}
+	return tokens
+}
+
+// mayCall returns ErrOutOfCredits when the running part has used all that it may on
+// the platform's key.
+func (r *AIRun) mayCall(source SpendSource) error {
+	if r == nil || source != SpendPlatformKey {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.part.MayUse > 0 && r.partTokens >= r.part.MayUse {
+		return ErrOutOfCredits
+	}
+	return nil
+}
+
 // Admit asks the accountant once per run and source whether the workspace may
-// spend that way.
-//
-// The answer is memoized: a flow with twenty model-backed steps checks the
-// balance once, and a workspace that runs dry mid-run finishes the run it
-// started rather than failing a step halfway through a pass.
+// spend that way. A flow with twenty model-backed steps checks it once, and
+// StartPart checks the balance again for each part.
 func (r *AIRun) Admit(ctx context.Context, source SpendSource) error {
 	if r == nil || r.accountant == nil || r.workspaceID == "" {
 		return nil
@@ -173,8 +258,19 @@ func (r *AIRun) Admit(ctx context.Context, source SpendSource) error {
 // provider that costs nothing (aiprovider.IsMetered) is returned as it is: its
 // calls are neither recorded against the quota nor deducted.
 func (r *AIRun) Meter(inner aiprovider.LLMProvider, operation string, source SpendSource) aiprovider.LLMProvider {
+	return r.meterStep(inner, operation, source, "")
+}
+
+// meterStep is Meter for a step that leaves out the blocks with a translation in the
+// language translated, when it is set.
+func (r *AIRun) meterStep(inner aiprovider.LLMProvider, operation string, source SpendSource, translated model.LocaleID) aiprovider.LLMProvider {
 	if r == nil || r.accountant == nil || inner == nil || !aiprovider.IsMetered(inner.Name()) {
 		return inner
+	}
+	if source == SpendPlatformKey {
+		r.mu.Lock()
+		r.paidSteps = append(r.paidSteps, translated)
+		r.mu.Unlock()
 	}
 	return meteredProvider(inner, r, operation, source)
 }
@@ -204,6 +300,9 @@ func (r *AIRun) add(operation, model string, source SpendSource, usage aiprovide
 	k := operationModel{operation: operation, model: model, source: source}
 	r.spend[k] = r.spend[k].Add(usage)
 	r.tokens += usage.TotalTokens()
+	if source == SpendPlatformKey {
+		r.partTokens += usage.TotalTokens()
+	}
 }
 
 // SpentTokens is the number of tokens the run has spent. A run that meters
@@ -217,7 +316,8 @@ func (r *AIRun) SpentTokens() int {
 	return r.tokens
 }
 
-// Settle records what the run spent and deducts it once.
+// Settle ends a part of the run. It records what the run spent since it was last
+// settled, deducts it once, and releases what StartPart reserved.
 //
 // Safe on a run that spent nothing and on a run that failed: the tokens a
 // failed run burned before it stopped are spent either way, so a step that
@@ -225,19 +325,23 @@ func (r *AIRun) SpentTokens() int {
 // run's own cancellation.
 func (r *AIRun) Settle(ctx context.Context) { r.SettleAs(ctx, "") }
 
-// SettleAs settles what the run has spent since it was last settled, for a run
-// that is charged in parts. referenceID names the part: a part that runs twice
-// under the same reference is charged once. An empty one is the run's own.
+// SettleAs is Settle with a reference of the caller's: a part that runs twice under
+// the same reference is charged once. Without one, each part gets its own.
 func (r *AIRun) SettleAs(ctx context.Context, referenceID string) {
 	if r == nil || r.accountant == nil {
 		return
 	}
-	spend, ok := r.settlement()
-	if !ok {
-		return
+	if spend, ok := r.settlement(); ok {
+		spend.ReferenceID = cmp.Or(referenceID, spend.ReferenceID)
+		r.accountant.Record(ctx, spend)
 	}
-	spend.ReferenceID = cmp.Or(referenceID, spend.ReferenceID)
-	r.accountant.Record(ctx, spend)
+	r.mu.Lock()
+	release := r.part.Release
+	r.part, r.paidSteps = AIReservation{}, nil
+	r.mu.Unlock()
+	if release != nil {
+		release(ctx)
+	}
 }
 
 // settlement folds the accumulator into an AISpend and clears it, so a scope
@@ -267,6 +371,9 @@ func (r *AIRun) settlement() (AISpend, bool) {
 		if k.source == SpendPlatformKey {
 			spend.Billable = spend.Billable.Add(usage)
 		}
+	}
+	if r.settled++; r.settled > 1 {
+		spend.ReferenceID = fmt.Sprintf("%s:%d", r.referenceID, r.settled)
 	}
 	// A map iterates in random order and these rows are asserted on and read
 	// by a human, so they are ordered before they leave.
