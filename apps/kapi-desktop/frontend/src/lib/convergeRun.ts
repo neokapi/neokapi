@@ -26,3 +26,17 @@ export function reduceConvergeRun(events: RunEvent[]): ConvergeRunModel {
       .map((e) => e.converge_event!),
   );
 }
+
+/**
+ * The language a run translated texts into. Undefined for a run that translated
+ * none, and for a run that translated into several languages.
+ */
+export function languageTranslated(events: RunEvent[]): string | undefined {
+  const translated = new Set(
+    reduceConvergeRun(events)
+      .passes.flatMap((pass) => pass.rows)
+      .filter((row) => row.viaMemory + row.viaAI > 0)
+      .map((row) => row.locale),
+  );
+  return translated.size === 1 ? [...translated][0] : undefined;
+}

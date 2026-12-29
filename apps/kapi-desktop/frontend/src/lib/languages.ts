@@ -51,3 +51,16 @@ export function resolvedTargetLanguages(project: KapiProject | null | undefined)
   }
   return [...seen];
 }
+
+/**
+ * The languages a collection is translated into: those of its items that declare
+ * a target template, and `defaults.target_languages` for an item without
+ * languages of its own.
+ */
+export function collectionLanguages(project: KapiProject, collection: string): string[] {
+  const defaults = (project.defaults?.target_languages ?? []).map(String);
+  const named = (project.collections ?? []).filter((c) => (c.name ?? "") === collection);
+  return effectiveTargets({ ...project, collections: named })
+    .filter((item) => !!item.target)
+    .flatMap((item) => (item.languages.length > 0 ? item.languages.map(String) : defaults));
+}
