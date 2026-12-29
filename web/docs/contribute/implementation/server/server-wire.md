@@ -216,11 +216,12 @@ the request has `languages`. The tree of an overlay has the state of `main` too.
 
 The server reads the state and the tree in one `REPEATABLE READ` transaction.
 
-A checkout keeps the last few responses in `work/cache/trees` in its state
-directory (`Client.KeepTrees`). A file has the tag and a digest of the body in
-its first line, then the body as the server sent it. kapi writes it for the
-owner only, through a temporary file that it renames. A file that is missing or
-fails its digest is no kept tree.
+A checkout keeps the last few responses in the database `work/cache/trees.db`
+in its state directory (`Client.KeepTrees`). A row has the request, the tag and
+the body as the server sent it. When the response is `unchanged` with a new tag,
+kapi stores the tag only if the row still has the tag it sent, because another
+push can have stored another tree in between. If the database is missing or
+cannot be read, kapi requests the whole tree.
 
 ## Push {#push}
 

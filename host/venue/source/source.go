@@ -268,7 +268,7 @@ func NewSourceConnectorOnStream(ctx context.Context, app *host.App, project *Pro
 	}
 	stream = schema.NormalizeStreamName(stream)
 	client.SetStream(stream)
-	client.KeepTrees(filepath.Join(project.Layout.CacheDir(), "trees"))
+	client.KeepTrees(keptTreesOf(project.Layout))
 
 	return &Connector{
 		app:       app,

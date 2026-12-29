@@ -1,6 +1,8 @@
-package client
+package source
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,9 +11,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/core/venue"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,7 +56,8 @@ func (v *treeVenue) serve(w http.ResponseWriter, r *http.Request) {
 	if !v.older {
 		request, err := json.Marshal([]any{r.URL.String(), append([]string{}, asked.Scope...), append([]string{}, asked.Languages...)})
 		assert.NoError(v.t, err)
-		answer := bodyDigest(append(request, v.text...))
+		sum := sha256.Sum256(append(request, v.text...))
+		answer := hex.EncodeToString(sum[:])
 		present = "1." + v.state + "." + answer
 		if strings.HasSuffix(asked.Have, "."+answer) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"unchanged": true, "tag": present, "ref": v.ref()})
@@ -74,16 +78,34 @@ func (v *treeVenue) ref() map[string]any {
 
 func (v *treeVenue) last() treeAsked { return v.asked[len(v.asked)-1] }
 
-func (v *treeVenue) client(dir string) *Client {
-	c := NewWorkspaceClient(v.URL, "ws", "p1", "tok")
-	c.KeepTrees(dir)
+func (v *treeVenue) client(dir string) *apiclient.Client {
+	c := apiclient.NewWorkspaceClient(v.URL, "ws", "p1", "tok")
+	c.KeepTrees(treesIn(dir))
 	return c
 }
 
-func path(tree *TreeResponse) string { return tree.Items[0].Path }
+func treesIn(dir string) keptTrees {
+	return keptTrees{open: func() (*storage.DB, error) { return storage.Open(filepath.Join(dir, treesFileName)) }}
+}
+
+// inTrees runs a statement on the trees kept in dir and returns the number of
+// rows it changed.
+func inTrees(t *testing.T, dir, statement string, args ...any) int64 {
+	t.Helper()
+	db, err := treesIn(dir).open()
+	require.NoError(t, err)
+	defer db.Close()
+	res, err := db.ExecContext(t.Context(), statement, args...)
+	require.NoError(t, err)
+	n, err := res.RowsAffected()
+	require.NoError(t, err)
+	return n
+}
+
+func onlyPath(tree *apiclient.TreeResponse) string { return tree.Items[0].Path }
 
 func TestKeptTrees_AreAskedForByTag(t *testing.T) {
-	v, dir := newTreeVenue(t), filepath.Join(t.TempDir(), "trees")
+	v, dir := newTreeVenue(t), t.TempDir()
 	scope, languages := venue.Scope{"*.json"}, []string{"nb"}
 	first, err := v.client(dir).TreeLacking(t.Context(), scope, languages)
 	require.NoError(t, err)
@@ -100,17 +122,17 @@ func TestKeptTrees_AreAskedForByTag(t *testing.T) {
 	v.state = "s2"
 	kept, err = v.client(dir).TreeLacking(t.Context(), scope, languages)
 	require.NoError(t, err)
-	assert.Equal(t, "one.json", path(kept))
+	assert.Equal(t, "one.json", onlyPath(kept))
 	assert.NotEqual(t, first.Tag, kept.Tag)
 	again, err := v.client(dir).TreeLacking(t.Context(), scope, languages)
 	require.NoError(t, err)
 	assert.Equal(t, kept.Tag, v.last().Have)
-	assert.Equal(t, "one.json", path(again))
+	assert.Equal(t, "one.json", onlyPath(again))
 
 	v.text = "two"
 	changed, err := v.client(dir).TreeLacking(t.Context(), scope, languages)
 	require.NoError(t, err)
-	assert.Equal(t, "two.json", path(changed))
+	assert.Equal(t, "two.json", onlyPath(changed))
 	_, err = v.client(dir).TreeLacking(t.Context(), scope, languages)
 	require.NoError(t, err)
 	assert.Equal(t, changed.Tag, v.last().Have)
@@ -122,20 +144,20 @@ func TestKeptTrees_AreOfOneRequest(t *testing.T) {
 	first, err := v.client(dir).Tree(t.Context(), nil)
 	require.NoError(t, err)
 	assert.Equal(t, http.MethodGet, v.last().Method)
-	for name, ask := range map[string]func(c *Client) error{
-		"another scope": func(c *Client) error { _, err := c.Tree(t.Context(), venue.Scope{"a/*"}); return err },
-		"languages":     func(c *Client) error { _, err := c.TreeLacking(t.Context(), nil, []string{"nb"}); return err },
-		"the overlay":   func(c *Client) error { _, err := c.OverlayTree(t.Context(), nil); return err },
+	for name, ask := range map[string]func(c *apiclient.Client) error{
+		"another scope": func(c *apiclient.Client) error { _, err := c.Tree(t.Context(), venue.Scope{"a/*"}); return err },
+		"languages":     func(c *apiclient.Client) error { _, err := c.TreeLacking(t.Context(), nil, []string{"nb"}); return err },
+		"the overlay":   func(c *apiclient.Client) error { _, err := c.OverlayTree(t.Context(), nil); return err },
 	} {
 		require.NoError(t, ask(v.client(dir)), name)
 		assert.Empty(t, v.last().Have, name)
 	}
-	for name, c := range map[string]*Client{
+	for name, c := range map[string]*apiclient.Client{
 		"another stream":    v.client(dir),
-		"another project":   NewWorkspaceClient(v.URL, "ws", "p2", "tok"),
-		"another workspace": NewWorkspaceClient(v.URL, "other", "p1", "tok"),
+		"another project":   apiclient.NewWorkspaceClient(v.URL, "ws", "p2", "tok"),
+		"another workspace": apiclient.NewWorkspaceClient(v.URL, "other", "p1", "tok"),
 	} {
-		c.KeepTrees(dir)
+		c.KeepTrees(treesIn(dir))
 		if name == "another stream" {
 			c.SetStream("feature")
 		}
@@ -145,9 +167,7 @@ func TestKeptTrees_AreOfOneRequest(t *testing.T) {
 	}
 
 	// Only the last few are kept, and the first request was not among them.
-	files, err := os.ReadDir(dir)
-	require.NoError(t, err)
-	assert.Len(t, files, keptTreeLimit)
+	assert.EqualValues(t, keptTreeLimit, inTrees(t, dir, `UPDATE trees SET used = used`))
 	_, err = v.client(dir).Tree(t.Context(), nil)
 	require.NoError(t, err)
 	assert.Empty(t, v.last().Have)
@@ -157,76 +177,81 @@ func TestKeptTrees_AreOfOneRequest(t *testing.T) {
 // A tree in use stays, though others were fetched after it.
 func TestKeptTrees_LeaveOutTheOldest(t *testing.T) {
 	v, dir := newTreeVenue(t), t.TempDir()
-	ask := func(scope string) {
+	kept := func(scope string) bool {
 		_, err := v.client(dir).Tree(t.Context(), venue.Scope{scope})
 		require.NoError(t, err)
+		return v.last().Have != ""
 	}
-	ask("in use")
-	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
-	require.NoError(t, err)
-	require.Len(t, files, 1)
-	old := time.Now().Add(-time.Hour)
-	require.NoError(t, os.Chtimes(files[0], old, old))
-	ask("in use")
-	used, err := os.Stat(files[0])
-	require.NoError(t, err)
-	assert.WithinDuration(t, time.Now(), used.ModTime(), time.Minute)
-
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "note.txt"), nil, 0o600))
+	assert.False(t, kept("in use"))
+	for i := range keptTreeLimit * 2 {
+		assert.False(t, kept(strconv.Itoa(i)))
+		assert.True(t, kept("in use"), i)
+	}
 	for i := range keptTreeLimit {
-		ask(strconv.Itoa(i))
+		assert.False(t, kept("other "+strconv.Itoa(i)))
 	}
-	assert.NoFileExists(t, files[0])
-	assert.FileExists(t, filepath.Join(dir, "note.txt"))
+	assert.False(t, kept("in use"))
 }
 
-func TestKeptTrees_DamagedFileIsNoTree(t *testing.T) {
+func TestKeptTrees_DamagedDatabaseIsNoTree(t *testing.T) {
 	v, dir := newTreeVenue(t), t.TempDir()
 	first, err := v.client(dir).Tree(t.Context(), nil)
 	require.NoError(t, err)
-	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
-	require.NoError(t, err)
-	require.Len(t, files, 1)
-	info, err := os.Stat(files[0])
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	whole, err := os.ReadFile(files[0])
-	require.NoError(t, err)
 
-	for name, data := range map[string]string{
-		"empty": "", "cut short": string(whole[:len(whole)-9]), "a tag alone": first.Tag, "no tag": strings.SplitN(string(whole), "\n", 2)[1],
-		"another tree": strings.Replace(string(whole), "one.json", "two.json", 1),
-	} {
-		require.NoError(t, os.WriteFile(files[0], []byte(data), 0o600))
+	// A body this kapi cannot read, from a kapi that could: the client asks
+	// again for the whole tree and keeps it.
+	for _, body := range []string{`{"items": "in another form"}`, ""} {
+		require.EqualValues(t, 1, inTrees(t, dir, `UPDATE trees SET body = ?`, []byte(body)))
 		got, err := v.client(dir).Tree(t.Context(), nil)
-		require.NoError(t, err, name)
-		assert.Empty(t, v.last().Have, name)
-		assert.Equal(t, "one.json", path(got), name)
+		require.NoError(t, err)
+		assert.Equal(t, "one.json", onlyPath(got))
+		assert.Empty(t, v.last().Have)
 		_, err = v.client(dir).Tree(t.Context(), nil)
 		require.NoError(t, err)
-		assert.Equal(t, first.Tag, v.last().Have, "%s: the tree is kept again", name)
+		assert.Equal(t, first.Tag, v.last().Have)
 	}
 
-	// A body this kapi cannot read, from a kapi that could.
-	body := `{"items": "in another form"}`
-	require.NoError(t, os.WriteFile(files[0], []byte(first.Tag+" "+bodyDigest([]byte(body))+"\n"+body), 0o600))
+	damaged := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(damaged, treesFileName), []byte(strings.Repeat("no database ", 1000)), 0o600))
+	for name, dir := range map[string]string{"damaged": damaged, "no such folder": filepath.Join(damaged, "none")} {
+		for range 2 {
+			got, err := v.client(dir).Tree(t.Context(), nil)
+			require.NoError(t, err, name)
+			assert.Empty(t, v.last().Have, name)
+			assert.Equal(t, "one.json", onlyPath(got), name)
+		}
+	}
+}
+
+// Another push of the checkout keeps another tree while this one waits for its
+// answer. The new tag of the older tree is not stored for that one.
+func TestKeptTrees_AnotherPushInBetween(t *testing.T) {
+	v, dir := newTreeVenue(t), t.TempDir()
+	_, err := v.client(dir).Tree(t.Context(), nil)
+	require.NoError(t, err)
+	v.state = "s2"
+	serve := v.Config.Handler
+	v.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inTrees(t, dir, `UPDATE trees SET tag = '1.s3.other', body = replace(CAST(body AS TEXT), 'one.json', 'two.json')`)
+		serve.ServeHTTP(w, r)
+	})
 	got, err := v.client(dir).Tree(t.Context(), nil)
 	require.NoError(t, err)
-	assert.Equal(t, "one.json", path(got))
-	assert.Empty(t, v.last().Have, "the client asks again for the whole tree")
+	assert.Equal(t, "one.json", onlyPath(got))
+	assert.EqualValues(t, 1, inTrees(t, dir, `UPDATE trees SET used = used WHERE tag = '1.s3.other'`))
 }
 
 // A server without tags sends the whole tree each time, and nothing is kept.
 func TestKeptTrees_AnOlderServer(t *testing.T) {
-	v, dir := newTreeVenue(t), filepath.Join(t.TempDir(), "trees")
+	v, dir := newTreeVenue(t), t.TempDir()
 	v.older = true
 	for range 2 {
 		got, err := v.client(dir).Tree(t.Context(), venue.Scope{"*.json"})
 		require.NoError(t, err)
-		assert.Equal(t, "one.json", path(got))
+		assert.Equal(t, "one.json", onlyPath(got))
 		assert.Empty(t, v.last().Have)
 	}
-	assert.NoDirExists(t, dir)
+	assert.Zero(t, inTrees(t, dir, `UPDATE trees SET used = used`))
 
 	// A server that is set back to an older release does not know the tag.
 	v.older = false
@@ -236,7 +261,7 @@ func TestKeptTrees_AnOlderServer(t *testing.T) {
 	got, err := v.client(dir).Tree(t.Context(), venue.Scope{"*.json"})
 	require.NoError(t, err)
 	assert.NotEmpty(t, v.last().Have)
-	assert.Equal(t, "two.json", path(got))
+	assert.Equal(t, "two.json", onlyPath(got))
 }
 
 func TestKeptTrees_RefreshFetchesTheWholeTree(t *testing.T) {
@@ -254,12 +279,11 @@ func TestKeptTrees_RefreshFetchesTheWholeTree(t *testing.T) {
 	assert.Equal(t, whole.Tag, v.last().Have, "the tree is kept")
 
 	// A client that keeps nothing.
-	c = NewWorkspaceClient(v.URL, "ws", "p1", "tok")
-	c.KeepTrees("trees")
+	c = apiclient.NewWorkspaceClient(v.URL, "ws", "p1", "tok")
 	c.RefreshTrees()
 	_, err = c.Tree(t.Context(), nil)
 	require.NoError(t, err)
-	assert.NoDirExists(t, "trees")
+	assert.Empty(t, v.last().Have)
 }
 
 // A failed request leaves the kept tree, and an answer without a tree to a client
@@ -278,7 +302,7 @@ func TestKeptTrees_AfterAFailure(t *testing.T) {
 	}
 	_, err = v.client(t.TempDir()).Tree(t.Context(), nil)
 	require.ErrorContains(t, err, "sent no tree")
-	_, err = NewWorkspaceClient(v.URL, "ws", "p1", "tok").Tree(t.Context(), nil)
+	_, err = apiclient.NewWorkspaceClient(v.URL, "ws", "p1", "tok").Tree(t.Context(), nil)
 	require.ErrorContains(t, err, "sent no tree")
 
 	v.Config.Handler = serve

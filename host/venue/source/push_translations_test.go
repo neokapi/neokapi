@@ -284,7 +284,7 @@ func TestPush_KeepsTheTree(t *testing.T) {
 	assert.True(t, unchanged)
 	assert.Zero(t, got.BlocksPushed)
 	assert.Equal(t, 1, v.commits)
-	assert.DirExists(t, filepath.Join(c.project.Layout.CacheDir(), "trees"))
+	assert.FileExists(t, filepath.Join(c.project.Layout.CacheDir(), treesFileName))
 
 	write(t, c, "locales/en.json", `{"greeting": "Hello again", "farewell": "Goodbye now", "ok": "OK"}`+"\n")
 	got, unchanged = push(venueconn.PushOptions{})

@@ -99,26 +99,18 @@ func (c *Client) tree(ctx context.Context, scope venue.Scope, languages []string
 	if query != "" {
 		endpoint += "?" + query
 	}
-	var path string
-	var kept keptTree
-	if c.trees != nil {
-		path = c.trees.path(endpoint, patterns, languages)
-		kept = c.trees.load(path)
-	}
-	tree, body, err := c.askTree(ctx, endpoint, query, patterns, languages, kept.tag)
+	request := treeRequest(endpoint, patterns, languages)
+	kept := c.trees.load(ctx, request)
+	tree, body, err := c.askTree(ctx, endpoint, query, patterns, languages, kept.Tag)
 	if err != nil {
 		return nil, err
 	}
 	if tree.Unchanged {
-		if held, err := decodeTree(kept.body); err == nil {
+		if held, err := decodeTree(kept.Body); err == nil {
 			// The ref is the present one. The tag can be another one for the
 			// same tree.
 			held.Ref, held.Tag = tree.Ref, tree.Tag
-			if tree.Tag == kept.tag {
-				c.trees.used(path)
-			} else {
-				c.trees.save(path, keptTree{tag: tree.Tag, body: kept.body})
-			}
+			c.trees.retag(ctx, request, kept.Tag, tree.Tag)
 			return held, nil
 		}
 		if tree, body, err = c.askTree(ctx, endpoint, query, patterns, languages, ""); err != nil {
@@ -128,7 +120,7 @@ func (c *Client) tree(ctx context.Context, scope venue.Scope, languages []string
 			return nil, errors.New("fetch tree: the server sent no tree for a request without a tag")
 		}
 	}
-	c.trees.save(path, keptTree{tag: tree.Tag, body: body})
+	c.trees.save(ctx, request, KeptTree{Tag: tree.Tag, Body: body})
 	return tree, nil
 }
 

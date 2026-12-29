@@ -1,49 +1,43 @@
 package client
 
 import (
-	"bytes"
-	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
-	"time"
-
-	"github.com/neokapi/neokapi/core/atomicfile"
 )
 
-// keptTreeLimit is how many answers a checkout keeps: a push, a preview and a
-// pull each ask for a tree of their own.
-const keptTreeLimit = 4
+// KeptTree is the answer to a request for a tree: its tag, and the body as the
+// server sent it, so a kapi that knows more fields finds them there.
+type KeptTree struct {
+	Tag  string
+	Body []byte
+}
 
-// keptTrees is a directory with the last answer to each request for a tree. A
-// file has the tag of the answer and a digest of the body in its first line, and
-// then the body as the server sent it, so a kapi that knows more fields finds
-// them there. Nothing in it is needed: a request without a kept answer gets the
-// whole tree.
+// TreeKeeper keeps the last answer to each request for a tree. Nothing in it is
+// needed: a request without a kept answer gets the whole tree.
+type TreeKeeper interface {
+	// Load returns the answer kept for a request.
+	Load(ctx context.Context, request string) (KeptTree, error)
+	// Save keeps an answer in place of the one kept for the request.
+	Save(ctx context.Context, request string, t KeptTree) error
+	// Retag marks the answer that was kept with the tag had as the one used
+	// last, and gives it the tag the server sent for it now. Another push can
+	// have kept another answer in between. That one has a tag of its own and
+	// stays as it is.
+	Retag(ctx context.Context, request, had, tag string) error
+}
+
+// keptTrees is the keeper of a client, or none.
 type keptTrees struct {
-	dir string
+	keeper TreeKeeper
 	// refresh is set when each request asks for the whole tree.
 	refresh bool
 }
 
-// keptTree is one answer.
-type keptTree struct {
-	tag  string
-	body []byte
-}
-
-// KeepTrees has the client keep the trees it fetches in dir and ask for a tree
-// again only if it changed (TreeResponse.Tag).
-func (c *Client) KeepTrees(dir string) {
-	if filepath.IsAbs(dir) {
-		c.trees = &keptTrees{dir: dir}
-	}
+// KeepTrees has the client keep the trees it fetches and ask for a tree again
+// only if it changed (TreeResponse.Tag).
+func (c *Client) KeepTrees(keeper TreeKeeper) {
+	c.trees = &keptTrees{keeper: keeper}
 }
 
 // RefreshTrees has the client fetch each tree whole from now on, whatever it
@@ -54,88 +48,37 @@ func (c *Client) RefreshTrees() {
 	}
 }
 
-// path is the file of a request: of the server, workspace, project, stream and
-// reading that endpoint has, and of the scope and languages asked for.
-func (k *keptTrees) path(endpoint string, scope, languages []string) string {
+// treeRequest is what a tree is kept under: the server, workspace, project,
+// stream and reading that endpoint has, and the scope and languages asked for.
+func treeRequest(endpoint string, scope, languages []string) string {
 	request, _ := json.Marshal([]any{endpoint, append([]string{}, scope...), append([]string{}, languages...)})
-	sum := sha256.Sum256(request)
-	return filepath.Join(k.dir, hex.EncodeToString(sum[:16])+".json")
+	return string(request)
 }
 
-// load returns the answer kept at path. A file that is missing or damaged is no
-// answer.
-func (k *keptTrees) load(path string) keptTree {
+func (k *keptTrees) load(ctx context.Context, request string) KeptTree {
 	if k == nil || k.refresh {
-		return keptTree{}
+		return KeptTree{}
 	}
-	data, err := os.ReadFile(path)
+	t, err := k.keeper.Load(ctx, request)
 	if err != nil {
-		return keptTree{}
+		return KeptTree{}
 	}
-	first, body, _ := bytes.Cut(data, []byte("\n"))
-	tag, digest, ok := strings.Cut(string(first), " ")
-	if !ok || digest != bodyDigest(body) {
-		return keptTree{}
-	}
-	return keptTree{tag: tag, body: body}
+	return t
 }
 
-// save keeps an answer at path and removes the oldest ones over keptTreeLimit.
-// An answer without a tag, from a server that sends none, is not kept.
-func (k *keptTrees) save(path string, t keptTree) {
-	if k == nil || t.tag == "" || strings.ContainsAny(t.tag, " \r\n") {
+// save keeps an answer. One without a tag, from a server that sends none, is not
+// kept.
+func (k *keptTrees) save(ctx context.Context, request string, t KeptTree) {
+	if k == nil || t.Tag == "" {
 		return
 	}
-	if err := k.write(path, t); err != nil {
+	if err := k.keeper.Save(ctx, request, t); err != nil {
 		slog.Debug("the tree is not kept, so the next push fetches all of it", "error", err)
-		return
-	}
-	entries, err := os.ReadDir(k.dir)
-	if err != nil {
-		return
-	}
-	type file struct {
-		path string
-		used time.Time
-	}
-	var files []file
-	for _, e := range entries {
-		if info, err := e.Info(); err == nil && filepath.Ext(e.Name()) == ".json" {
-			files = append(files, file{filepath.Join(k.dir, e.Name()), info.ModTime()})
-		}
-	}
-	slices.SortFunc(files, func(a, b file) int {
-		return cmp.Or(b.used.Compare(a.used), strings.Compare(a.path, b.path))
-	})
-	for _, f := range files[min(keptTreeLimit, len(files)):] {
-		_ = os.Remove(f.path)
 	}
 }
 
-func (k *keptTrees) write(path string, t keptTree) error {
-	if err := os.MkdirAll(k.dir, 0o700); err != nil {
-		return err
+func (k *keptTrees) retag(ctx context.Context, request, had, tag string) {
+	if err := k.keeper.Retag(ctx, request, had, tag); err != nil {
+		slog.Debug("the tag of the kept tree stays as it was", "error", err)
 	}
-	staged, err := atomicfile.StageWithinMode(k.dir, path, 0o600, func(w io.Writer) error {
-		if _, err := io.WriteString(w, t.tag+" "+bodyDigest(t.body)+"\n"); err != nil {
-			return err
-		}
-		_, err := w.Write(t.body)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	return staged.Commit()
-}
-
-// used marks the answer at path as used now, so it is not the oldest one.
-func (k *keptTrees) used(path string) {
-	now := time.Now()
-	_ = os.Chtimes(path, now, now)
-}
-
-func bodyDigest(body []byte) string {
-	sum := sha256.Sum256(body)
-	return hex.EncodeToString(sum[:])
 }

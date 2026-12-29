@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -211,6 +212,26 @@ func TestReadContextObjects_IsNotCompressed(t *testing.T) {
 	assert.Contains(t, string(got.body), string(data), "the frame has the object as it is stored")
 }
 
+// heldTrees is a client.TreeKeeper in memory.
+type heldTrees map[string]client.KeptTree
+
+func (h heldTrees) Load(_ context.Context, request string) (client.KeptTree, error) {
+	return h[request], nil
+}
+
+func (h heldTrees) Save(_ context.Context, request string, t client.KeptTree) error {
+	h[request] = t
+	return nil
+}
+
+func (h heldTrees) Retag(_ context.Context, request, had, tag string) error {
+	if t := h[request]; t.Tag == had {
+		t.Tag = tag
+		h[request] = t
+	}
+	return nil
+}
+
 // The client of kapi keeps a tree and asks the server for it by its tag. It
 // returns the tree a client without a kept one gets, before and after a change.
 func TestSyncTree_TheClientKeepsATree(t *testing.T) {
@@ -222,29 +243,29 @@ func TestSyncTree_TheClientKeepsATree(t *testing.T) {
 	proxy.ModifyResponse = func(resp *http.Response) error { length = resp.ContentLength; return nil }
 	ts := httptest.NewServer(proxy)
 	t.Cleanup(ts.Close)
-	dir := t.TempDir()
-	fetch := func(dir string) (*client.TreeResponse, int64) {
+	held := heldTrees{}
+	fetch := func(held heldTrees) (*client.TreeResponse, int64) {
 		t.Helper()
 		c := client.NewWorkspaceClient(ts.URL, "test", pid, token)
-		c.KeepTrees(dir)
+		c.KeepTrees(held)
 		tree, err := c.TreeLacking(t.Context(), nil, []string{"fr"})
 		require.NoError(t, err)
 		require.Len(t, tree.Items, 1)
 		return tree, length
 	}
 
-	first, whole := fetch(dir)
-	kept, short := fetch(dir)
+	first, whole := fetch(held)
+	kept, short := fetch(held)
 	assert.Equal(t, first, kept)
 	assert.Less(t, short, whole/4, "the answer has no items")
 
 	require.NoError(t, srv.ContentStore.StoreBlocksForItem(t.Context(), pid, "main", "a.json", []*model.Block{model.NewBlock("b7", "Another text")}))
-	changed, length := fetch(dir)
+	changed, length := fetch(held)
 	assert.Greater(t, length, whole/2)
 	assert.NotEqual(t, first.Items, changed.Items)
-	anew, _ := fetch(t.TempDir())
+	anew, _ := fetch(heldTrees{})
 	assert.Equal(t, anew, changed)
-	kept, short = fetch(dir)
+	kept, short = fetch(held)
 	assert.Equal(t, anew, kept)
 	assert.Less(t, short, whole/4)
 }
