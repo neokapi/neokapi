@@ -229,6 +229,9 @@ func (s *PostgresStore) deleteProject(ctx context.Context, id, del string) (bool
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := automationLogs.empty(ctx, tx, id); err != nil {
+		return false, err
+	}
 	res, err := tx.ExecContext(ctx, del, id)
 	if err != nil {
 		return false, fmt.Errorf("delete project: %w", err)
@@ -237,16 +240,8 @@ func (s *PostgresStore) deleteProject(ctx context.Context, id, del string) (bool
 		return false, nil
 	}
 
-	// Most of the project's content goes with it on the projects foreign key.
-	// These tables carry a bare project_id, so no cascade reaches them and the
-	// verb clears them itself. Otherwise a deleted project's history, notes,
-	// decisions and proposals would outlive every block they describe.
-	tables := append(storeutil.ProjectScopedTablesWithoutCascade(), "change_log_archive")
-	for _, table := range tables {
-		//nolint:gosec // table is a fixed literal from storeutil, never user input
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE project_id=$1`, id); err != nil {
-			return false, fmt.Errorf("delete %s for project %s: %w", table, id, err)
-		}
+	if err := deleteProjectRows(ctx, tx, id); err != nil {
+		return false, err
 	}
 
 	if err := tx.Commit(); err != nil {

@@ -72,7 +72,7 @@ export function ArchivedProjectsRoute() {
           if (!v) setDeleteProjectId(null);
         }}
         title="Permanently delete project"
-        description="This project and all its data will be permanently deleted. This action cannot be undone."
+        description="This deletes the project with its content, translations and decisions. The terms and the content memory of the workspace stay. You cannot undo it."
         confirmLabel="Delete permanently"
         variant="destructive"
         onConfirm={confirmPermanentlyDelete}
