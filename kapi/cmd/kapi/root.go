@@ -154,7 +154,7 @@ func init() {
 	// time: cobra renders --help before any PreRun hook, so the --lang
 	// flag cannot apply; help honors KAPI_LANG / config / POSIX env (see
 	// cli.HelpTranslator). Misses keep the English source.
-	cli.LocalizeCommandHelp(rootCmd, cli.HelpTranslator())
+	cli.LocalizeCommandHelp(rootCmd, cli.HelpTranslator(app))
 
 	// A verb kapi does not have may belong to a plugin this project needs but
 	// does not have installed (`kapi push` in a project whose recipe binds a

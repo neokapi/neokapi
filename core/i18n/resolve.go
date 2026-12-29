@@ -1,6 +1,8 @@
 package i18n
 
 import (
+	"encoding/binary"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,18 +24,25 @@ type ResolveOptions struct {
 	// ConfigLanguage is the `language` key from the user's kapi config.
 	ConfigLanguage string
 
-	// PluginCatalogs is the set of MO catalogs contributed by installed
-	// plugins for the resolved locale. With the legacy plugin loader
-	// gone (#438 phase 9), nothing currently populates this — kept on
-	// the type so a future manifest-aware catalog merge can drop into
-	// place without a Resolve API change.
-	PluginCatalogs []*gotext.Mo
+	// Catalog returns the catalog of the program built on the framework for
+	// the resolved locale, or nil when it has none. It is merged after the
+	// framework's own.
+	Catalog func(model.LocaleID) *gotext.Mo
+
+	// PluginDirs holds the directory of each installed plugin. A plugin's
+	// translations of its own texts lie in i18n/<locale>.mo there. They are
+	// merged last, so a plugin never replaces a translation kapi ships.
+	PluginDirs []string
+
+	// Warn takes the reason why a plugin's catalog was left out. Nil drops it.
+	// A plugin without a catalog for the locale is not a reason.
+	Warn func(error)
 }
 
 // Resolve picks the active locale using the precedence chain defined in
 // the i18n AD — flag > KAPI_LANG > config > LC_ALL > LANG > "en" — and
-// returns a Translator merging the embedded builtin catalog and any
-// plugin catalogs supplied via opts. When the resolved locale has no
+// returns a Translator merging the embedded builtin catalog, the program's own
+// catalog and the catalogs of the installed plugins. When the resolved locale has no
 // matching MO catalog (because no one has translated the app into it yet),
 // the Translator degrades to NoopTranslator and every lookup returns the
 // English source.
@@ -54,10 +63,18 @@ func Resolve(opts ResolveOptions) Translator {
 	if mo := loadEmbeddedCatalog(locale); mo != nil {
 		catalogs = append(catalogs, mo)
 	}
-	for _, pc := range opts.PluginCatalogs {
-		if pc != nil {
-			catalogs = append(catalogs, pc)
+	if opts.Catalog != nil {
+		catalogs = append(catalogs, opts.Catalog(locale))
+	}
+	for _, dir := range opts.PluginDirs {
+		mo, err := LoadPluginCatalog(PluginCatalogPath(dir, locale))
+		if err != nil {
+			if opts.Warn != nil {
+				opts.Warn(err)
+			}
+			continue
 		}
+		catalogs = append(catalogs, mo)
 	}
 
 	return NewTranslator(locale, catalogs...)
@@ -135,40 +152,54 @@ func loadEmbeddedCatalog(locale model.LocaleID) *gotext.Mo {
 	return nil
 }
 
-// LoadPluginCatalog loads a plugin-provided MO catalog from disk. Returns
-// nil (no error) if the file doesn't exist — absence of a translation is
-// normal. Returns a non-nil error only on a real filesystem or parse
-// failure. Callers aggregate successful returns into ResolveOptions.
+// pluginCatalogDir is the directory of a plugin that holds its catalogs.
+const pluginCatalogDir = "i18n"
+
+// LoadPluginCatalog loads a plugin's MO catalog from disk. It returns nil and no
+// error when the file does not exist, because a plugin without a translation is
+// normal. A file that cannot be read, or that is no compiled catalog, is an
+// error: gotext reads such a file as an empty catalog, and the author of the
+// plugin would find English texts and no reason for them.
 func LoadPluginCatalog(path string) (*gotext.Mo, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
-		return nil, err
+		return nil, fmt.Errorf("read the translations of a plugin: %w", err)
+	}
+	if !isCompiledCatalog(data) {
+		return nil, fmt.Errorf("%s is not a compiled gettext catalog", path)
 	}
 	mo := gotext.NewMo()
 	mo.Parse(data)
 	return mo, nil
 }
 
-// PluginCatalogPath returns the conventional path for a plugin's MO catalog
-// given the plugin's version directory and the target locale. It returns the
-// first path in the locale's fallback chain that exists on disk, falling back
-// to the exact-tag path when none does (so the caller's "not found" handling
-// reports the tag the user asked for).
-func PluginCatalogPath(pluginVersionDir string, locale model.LocaleID, i18nDir string) string {
-	if i18nDir == "" {
-		i18nDir = "i18n"
+// isCompiledCatalog reports whether data starts like an MO file: its magic
+// number, in either byte order, and room for the header.
+func isCompiledCatalog(data []byte) bool {
+	const headerSize = 28
+	if len(data) < headerSize {
+		return false
 	}
-	exact := filepath.Join(pluginVersionDir, i18nDir, string(locale)+".mo")
+	magic := binary.LittleEndian.Uint32(data)
+	return magic == gotext.MoMagicLittleEndian || magic == gotext.MoMagicBigEndian
+}
+
+// PluginCatalogPath returns the path of a plugin's MO catalog for a locale,
+// given the plugin's directory. It returns the first path in the locale's
+// fallback chain that exists on disk, and the path of the exact tag when none
+// does.
+func PluginCatalogPath(pluginDir string, locale model.LocaleID) string {
+	dir := filepath.Join(pluginDir, pluginCatalogDir)
 	for _, cand := range loc.Fallbacks(locale) {
-		p := filepath.Join(pluginVersionDir, i18nDir, string(cand)+".mo")
+		p := filepath.Join(dir, string(cand)+".mo")
 		if _, err := os.Stat(p); err == nil {
 			return p
 		}
 	}
-	return exact
+	return filepath.Join(dir, string(locale)+".mo")
 }
 
 // Ensure fs.FS interface compatibility — keeps the go:embed declaration honest.

@@ -33,11 +33,6 @@ func Catalog(locale model.LocaleID) *gotext.Mo {
 // (tools.*, formats.*), so merge order is immaterial; misses still fall
 // back to the English source.
 func Resolve(opts corei18n.ResolveOptions) corei18n.Translator {
-	base := corei18n.Resolve(opts)
-	mo := Catalog(base.Locale())
-	if mo == nil {
-		return base
-	}
-	opts.PluginCatalogs = append([]*gotext.Mo{mo}, opts.PluginCatalogs...)
+	opts.Catalog = Catalog
 	return corei18n.Resolve(opts)
 }

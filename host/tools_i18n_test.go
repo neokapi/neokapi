@@ -67,14 +67,14 @@ func TestListTools_LocalizesDisplayName(t *testing.T) {
 
 	// Swap in a French translator with a single-tool catalog.
 	cat := makeMoCatalog(t, "fr-FR",
-		[3]string{"tools.translate.DisplayName", "Translate", "Traduction IA"},
+		[3]string{"tools.translate.displayName", "Translate", "Traduction IA"},
 		[3]string{"tools.translate.description", "Translate content with an LLM or machine-translation provider (select an engine, then a provider)", "Traduire avec un LLM"},
 	)
 	app.translator = i18n.NewTranslator("fr-FR", cat)
 
 	// Assert the translator resolves what we'll assert below.
 	require.Equal(t, "Traduction IA",
-		app.T().T("tools.translate.DisplayName", "Translate"),
+		app.T().T("tools.translate.displayName", "Translate"),
 		"sanity check on the fixture translator — must hit the stub catalog")
 
 	// Find translate via the same CLITools() path ListTools uses.
@@ -85,7 +85,7 @@ func TestListTools_LocalizesDisplayName(t *testing.T) {
 		}
 		found = true
 		scope := "tools.translate"
-		DisplayName := app.T().T(i18n.Scope(scope+".DisplayName"), entry.Info.DisplayName)
+		DisplayName := app.T().T(i18n.Scope(scope+".displayName"), entry.Info.DisplayName)
 		desc := app.T().T(i18n.Scope(scope+".description"), entry.Info.Description)
 		assert.Equal(t, "Traduction IA", DisplayName)
 		assert.Equal(t, "Traduire avec un LLM", desc)
@@ -97,7 +97,7 @@ func TestListTools_LocalizesDisplayName(t *testing.T) {
 // T() before Init runs still get a safe passthrough Translator.
 func TestApp_TBeforeInit_ReturnsNoop(t *testing.T) {
 	app := &App{}
-	got := app.T().T("tools.translate.DisplayName", "AI Translate")
+	got := app.T().T("tools.translate.displayName", "AI Translate")
 	assert.Equal(t, "AI Translate", got, "pre-Init T() must pass source through")
 }
 
@@ -116,7 +116,7 @@ func TestListTools_JSONOutputMatchesLocalized(t *testing.T) {
 	app.InitRegistries()
 
 	cat := makeMoCatalog(t, "fr-FR",
-		[3]string{"tools.search-replace.DisplayName", "Search and Replace", "Recherche et remplacement"},
+		[3]string{"tools.search-replace.displayName", "Search and Replace", "Recherche et remplacement"},
 	)
 	app.translator = i18n.NewTranslator("fr-FR", cat)
 
@@ -128,7 +128,7 @@ func TestListTools_JSONOutputMatchesLocalized(t *testing.T) {
 			continue
 		}
 		scope := "tools.search-replace"
-		DisplayName := app.T().T(i18n.Scope(scope+".DisplayName"), entry.Info.DisplayName)
+		DisplayName := app.T().T(i18n.Scope(scope+".displayName"), entry.Info.DisplayName)
 		desc := app.T().T(i18n.Scope(scope+".description"), entry.Info.Description)
 		if desc == "" {
 			desc = DisplayName
