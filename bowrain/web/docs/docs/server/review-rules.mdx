@@ -68,9 +68,10 @@ word to use nor a word to avoid.
 
 ## Approving your own work {#machine-authorship}
 
-With [separation of duties](/server/members-and-roles#governance-controls) on, nobody
-approves a translation they wrote by hand, or one that their push brought in for the
-first time.
+Where [separation of duties](/server/members-and-roles#governance-controls) is set to
+**Block**, nobody approves a translation they wrote by hand, or one that their push
+brought in for the first time. With **Warn** the approval counts, and a warning is
+recorded.
 
 A draft from a run belongs to the person who started the run. When that person approves
 it:
@@ -82,7 +83,8 @@ it:
 
 The rule is the same for one approval, for **Approve all that pass** and for an approval
 that `kapi push` brings in. A translation without a known author, such as one a connector
-brought in, can be approved by anyone who may review it.
+brought in, can be approved by anyone who may review it. For terms and voice rules, see
+[Who can keep a term](/server/terminology#who-can-keep-a-term).
 [Which decisions count](/connect/troubleshooting#which-decisions-count) covers decisions
 made in a repository.
 

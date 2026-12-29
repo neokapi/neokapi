@@ -178,6 +178,23 @@ func TestApproved_IsThePersons(t *testing.T) {
 	}}, approved.Samples)
 }
 
+// An answer states that no other person is shown to have reviewed what it keeps.
+func TestDecided_StatesAKeepWithoutAPeer(t *testing.T) {
+	for basis, want := range map[contextop.ReviewBasis]string{
+		contextop.BasisSelfWarned:    "self_warned",
+		contextop.BasisUnknownAuthor: "unknown_author",
+		contextop.BasisPeer:          "",
+		contextop.BasisAgentAuthored: "",
+	} {
+		body := on("o1")
+		body["attest"] = contextop.Attestation{Verdict: contextop.VerdictKeep, Basis: basis}
+		attest := ledgerOp(t, "o2", contextop.KindAttest, body)
+		decided := Decided(as(contextop.Admitted, attest), []workspace.Op{attest}, SubjectsIn(nil))
+		assert.Equal(t, want, decided.ReviewBasis, basis)
+		assert.Equal(t, want, platev.ParseContextChange(decided.Data()).ReviewBasis, "the event carries it")
+	}
+}
+
 // A context change names the term rules and notes it touched, the subject of
 // a keep read from the operation it keeps, and no more than the bound.
 func TestPushed_NamesTheFirstItems(t *testing.T) {

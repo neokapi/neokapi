@@ -182,10 +182,11 @@ func TestContextDeck_ImportedAgentWorkIsDirectedByItsPusher(t *testing.T) {
 }
 
 // With no history, the member who pushed the import wrote the term: their
-// own work, which another member keeps.
+// own work, which another member keeps under block.
 func TestContextDeck_ImportedTermWithoutHistoryIsThePushers(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 	importedTerm(t, env, f, pManager, "mxmanager", "c-collection", "collection", "samling", nil, nil)
 
 	own := conceptCard(t, mineAs(t, env, f, pManager), "collection")
@@ -204,6 +205,7 @@ func TestContextDeck_ImportedTermWithoutHistoryIsThePushers(t *testing.T) {
 func TestContextDeck_ImportedTermByAPersonStaysThePushers(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 	importedTerm(t, env, f, pManager, "mxmanager", "c-branch", "branch", "grein",
 		&contextop.Authorship{Commit: "c3", Name: matrixAdmin, Email: matrixAdmin + "@example.com"}, nil)
 
@@ -219,6 +221,7 @@ func TestContextDeck_ImportedTermByAPersonStaysThePushers(t *testing.T) {
 func TestContextDeck_LaterImportDoesNotRewriteTheAuthor(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 	importedTerm(t, env, f, pManager, "mxmanager", "c-harbour", "harbour", "havn", nil, nil)
 	importedTerm(t, env, f, pAdmin, "mxadmin", "c-harbour", "harbour", "havn", claude,
 		map[string]contextop.Authorship{"harbour": *claude})
@@ -310,6 +313,7 @@ func pushAttribution(t *testing.T, env *matrixEnv, f *matrixFixture, p principal
 func TestContextDeck_ImportWriteWithoutACauseIsTheStampedMembers(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 	legacy := func(id, source, target string) workspace.Op {
 		return termsWriteOp(t, f, id, source, target, projector.Origin{By: "import", Source: legacySource})
 	}
@@ -345,6 +349,7 @@ func TestContextDeck_ImportWriteWithoutACauseIsTheStampedMembers(t *testing.T) {
 func TestContextDeck_AnImportNothingProvesIsThePushers(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 
 	// An import op rides in the same push as a concept the push's terms part
 	// creates. The server's write names no import, so nothing links them.
@@ -558,7 +563,7 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
 		{"the reader's own hand-written concept, under block", contextDeckAuthor{Kind: "person", userID: "u1"}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedOwnWork},
-		{"the reader's own hand-written concept, under warn", contextDeckAuthor{Kind: "person", userID: "u1"}, "",
+		{"the reader's own hand-written concept, read with an API token under warn", contextDeckAuthor{Kind: "person", userID: "u1"}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDWarn}, true, keepRefusedOwnWork},
 		{"an agent the reader directed, policy off", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u1"}}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDOff}, true, ""},
@@ -654,6 +659,7 @@ func TestContextDeck_DirectorsKeepIsAudited(t *testing.T) {
 func TestContextDeck_CoAuthoredFilter(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 	rule := env.pushAgentRuleSuggestion(t, f, f.A, f.KeyA)
 	importedTerm(t, env, f, pManager, "mxmanager", "c-island", "island", "øy", claude, nil)
 	importedTerm(t, env, f, pManager, "mxmanager", "c-anchor", "anchor", "anker", nil, nil)
@@ -694,7 +700,7 @@ func TestContextDeck_CoAuthoredFilter(t *testing.T) {
 	assert.Equal(t, keepRefusedOwnWork, conceptCard(t, managers, "anchor").KeepRefused, "their own term shows read-only")
 	assert.Equal(t, 2, managers.Counts.Mine)
 
-	// A card the reader wrote and may not keep is out of their working deck,
+	// Under block, a card the reader wrote and may not keep is out of their working deck,
 	// and out of its counts.
 	status, raw = env.send(t, pManager, f, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck", nil)
 	require.Equal(t, http.StatusOK, status, string(raw))

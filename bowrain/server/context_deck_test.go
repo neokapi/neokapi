@@ -155,12 +155,11 @@ func TestContextDeck_ListsPendingItems_SQLite(t *testing.T) {
 	deck := readContextDeck(t, e, pid, "")
 	assert.True(t, deck.Bound)
 	assert.Equal(t, "pending", deck.Mode)
-	// The note the reader wrote waits for another person, so it shows under
-	// Mine and not in their working deck or its counts.
-	assert.Equal(t, 5, deck.Counts.Total)
-	assert.Equal(t, map[string]int{"voice_rule": 0, "concept": 1, "term_rule": 4, "note": 0}, deck.Counts.ByKind)
+	// The workspace sets no policy, so the reader keeps the note they wrote.
+	assert.Equal(t, 6, deck.Counts.Total)
+	assert.Equal(t, map[string]int{"voice_rule": 0, "concept": 1, "term_rule": 4, "note": 1}, deck.Counts.ByKind)
 	assert.Equal(t, 4, deck.Counts.Agent)
-	assert.Equal(t, 1, deck.Counts.Person)
+	assert.Equal(t, 2, deck.Counts.Person)
 	assert.Equal(t, 5, deck.Counts.Mine, "the agent rules the reader directed, and their note")
 	assert.Equal(t, "concept", deck.Cards[0].Kind, "terms come before the ledger's rules")
 
@@ -180,26 +179,25 @@ func TestContextDeck_ListsPendingItems_SQLite(t *testing.T) {
 	contested := deckCardWhere(t, deck, termCard("utilise", "use"))
 	assert.NotContains(t, contested.Actions, "keep", "a contested rule is settled in Decide first")
 
-	for _, c := range deck.Cards {
-		assert.NotEqual(t, "note", c.Kind, "the reader's own note is out of their working deck")
-	}
 	mine := readContextDeck(t, e, pid, "?coauthored=mine")
-	note := deckCardWhere(t, mine, func(c contextDeckCard) bool { return c.Kind == "note" })
-	assert.Equal(t, keepRefusedOwnWork, note.KeepRefused, "it shows with the refusal")
-	assert.True(t, note.OwnWork, "the reader wrote the note by hand")
-	assert.NotContains(t, note.Actions, "keep", "a person's own item waits for another person")
-	assert.Contains(t, note.Actions, "reject")
+	for _, d := range []contextDeckResponse{deck, mine} {
+		note := deckCardWhere(t, d, func(c contextDeckCard) bool { return c.Kind == "note" })
+		assert.True(t, note.OwnWork, "the reader wrote the note by hand")
+		assert.Equal(t, contextop.BasisSelfWarned, note.Basis)
+		assert.Contains(t, note.Actions, "keep")
+		assert.Contains(t, note.Actions, "reject")
+	}
 
 	page := readContextDeck(t, e, pid, "?limit=2")
 	assert.Len(t, page.Cards, 2)
 	assert.Equal(t, "2", page.NextCursor)
 	rest := readContextDeck(t, e, pid, "?limit=10&cursor=2")
-	assert.Len(t, rest.Cards, 3)
+	assert.Len(t, rest.Cards, 4)
 	assert.Empty(t, rest.NextCursor)
 
 	notes := readContextDeck(t, e, pid, "?kind=term_rule")
 	assert.Len(t, notes.Cards, 4)
-	assert.Equal(t, 5, notes.Counts.Total, "the counts are the whole deck's")
+	assert.Equal(t, 6, notes.Counts.Total, "the counts are the whole deck's")
 
 	var refused ErrorResponse
 	assert.Equal(t, http.StatusBadRequest, decideRoute(t, e, http.MethodGet, pid, "/context/deck?mode=replay", nil, &refused))
@@ -212,8 +210,6 @@ func TestContextDeck_Decide_SQLite(t *testing.T) {
 	// The seed push opened the change-set its waiting rules travel in.
 	seeded := len(ks.changesets)
 	deck := readContextDeck(t, e, pid, "")
-	// The reader's own note shows under Mine.
-	deck.Cards = append(deck.Cards, readContextDeck(t, e, pid, "?coauthored=mine").Cards...)
 
 	decide := func(card contextDeckCard, action, revision string, out any) int {
 		t.Helper()
@@ -247,12 +243,8 @@ func TestContextDeck_Decide_SQLite(t *testing.T) {
 			status: http.StatusOK, outcome: deckOutcomeKept,
 		},
 		{
-			name: "a person's own note cannot be kept by them", card: func(c contextDeckCard) bool { return c.Kind == "note" }, action: "keep",
-			status: http.StatusForbidden, code: deckCodeNotOffered,
-		},
-		{
-			name: "rejecting the note drops it", card: func(c contextDeckCard) bool { return c.Kind == "note" }, action: "reject",
-			status: http.StatusOK, outcome: deckOutcomeDropped,
+			name: "a person keeps a note of their own", card: func(c contextDeckCard) bool { return c.Kind == "note" }, action: "keep",
+			status: http.StatusOK, outcome: deckOutcomeKept,
 		},
 		{
 			name: "keeping a concept attests its revision", card: func(c contextDeckCard) bool { return c.Kind == "concept" }, action: "keep",
@@ -291,7 +283,7 @@ func TestContextDeck_Decide_SQLite(t *testing.T) {
 	require.NoError(t, err)
 	records, err := ledger.Records(t.Context(), contextop.Filter{Kinds: []contextop.Kind{contextop.KindAttest}})
 	require.NoError(t, err)
-	require.Len(t, records, 3)
+	require.Len(t, records, 4)
 	for _, r := range records {
 		assert.Equal(t, optypes.ActorPerson, r.Actor.Kind)
 		assert.Equal(t, contextop.VerdictKeep, r.Attest.Verdict)
@@ -457,13 +449,13 @@ func TestContextDeckCardJudge(t *testing.T) {
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, contextop.BasisAgentAuthored, false, []string{"keep", "reject", "later"}},
 		{"another person's rule", contextDeckAuthor{Kind: "person", Name: "Bea"}, deckKindTermRule, "established",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, contextop.BasisPeer, false, []string{"keep", "reject", "later"}},
-		{"the reader's own rule", contextDeckAuthor{Kind: "person", Name: "Ada"}, deckKindTermRule, "established",
+		{"the reader's own rule, read with an API token", contextDeckAuthor{Kind: "person", Name: "Ada"}, deckKindTermRule, "established",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, "", true, []string{"reject", "later"}},
 		{"the sole owner's own concept", contextDeckAuthor{Kind: "person", userID: "u1"}, deckKindConcept, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, solo: true}, true, contextop.BasisSoloOwner, true, []string{"keep", "reject", "later"}},
 		{"a voice rule, whose drop judgeDrop offers", contextDeckAuthor{Kind: "person", userID: "u2"}, deckKindVoiceRule, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, contextop.BasisPeer, false, []string{"keep", "later"}},
-		{"an item no record names an author for", contextDeckAuthor{Kind: "person"}, deckKindVoiceRule, "",
+		{"an item with no recorded author, read with an API token", contextDeckAuthor{Kind: "person"}, deckKindVoiceRule, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, "", false, []string{"later"}},
 		{"the sole member keeps an item with no author", contextDeckAuthor{Kind: "person"}, deckKindVoiceRule, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, solo: true}, true, contextop.BasisSoloOwner, false, []string{"keep", "later"}},

@@ -167,8 +167,11 @@ type ContextChange struct {
 	// approved, the actor left out. It holds ids alone, never names: a
 	// reader resolves them.
 	ProposedBy []string
-	// ReviewBasis is the ground of an approval the actor gave their own work
-	// ("solo_owner"), and empty for any other change.
+	// ReviewBasis is the ground of an approval that no peer is shown to give:
+	// the actor approved their own work, alone in the workspace ("solo_owner")
+	// or under a policy that lets them ("self_warned"), or an item that no
+	// record names an author for ("unknown_author"). It is empty for any other
+	// change.
 	ReviewBasis string
 	// ItemKind and Operation describe the change when every item shares
 	// them. Data fills them from Counts when they are empty.

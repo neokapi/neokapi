@@ -104,6 +104,11 @@ type FeedEntry struct {
 	// ApprovedAlone reports that the actor owns the workspace and approved work
 	// of their own, which no other member could approve.
 	ApprovedAlone bool `json:"approved_alone,omitempty"`
+	// ReviewBasis says what the actor of a context change kept where no other
+	// person is shown to have reviewed it and the workspace lets them:
+	// self_warned for an item of their own, and unknown_author for one that no
+	// record names an author for.
+	ReviewBasis string `json:"review_basis,omitempty"`
 	// Note is the reason that the actor of a context change wrote.
 	Note string `json:"note,omitempty"`
 	// Standing is a run's result per language, one entry per target
@@ -506,7 +511,12 @@ func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer stri
 		if name := a.Data["name"]; change.ItemKind == platev.ContextItemVoiceProfile && len(change.Samples) == 0 && name != "" {
 			e.Samples = []platev.ContextSample{{Kind: change.ItemKind, Operation: change.Operation, Term: name}}
 		}
-		e.ApprovedAlone = change.ReviewBasis == string(contextop.BasisSoloOwner)
+		switch contextop.ReviewBasis(change.ReviewBasis) {
+		case contextop.BasisSoloOwner:
+			e.ApprovedAlone = true
+		case contextop.BasisSelfWarned, contextop.BasisUnknownAuthor:
+			e.ReviewBasis = change.ReviewBasis
+		}
 		for _, id := range change.ProposedBy {
 			if name := memberName(id); name != "" {
 				e.ProposedBy = append(e.ProposedBy, FeedMember{ID: id, Name: name, Viewer: viewer != "" && id == viewer})

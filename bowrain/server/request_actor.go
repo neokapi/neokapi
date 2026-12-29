@@ -58,6 +58,12 @@ func requestActorOf(c *echo.Context) requestActor {
 // isTool reports whether the actor is a tool.
 func (a requestActor) isTool() bool { return a.Kind == actorKindTool }
 
+// signedIn reports a person who signed in themselves: no API token authenticated
+// the request, one of their own included.
+func (a requestActor) signedIn() bool {
+	return !a.isTool() && a.Claim == "" && a.TokenID == ""
+}
+
 // pusher is the stamp a context object the actor pushes carries: the member,
 // the tool and its token, or the claim token. A member's own API token is on
 // it too, so the review gate judges the write by the token's scopes, as the
