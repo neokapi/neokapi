@@ -162,6 +162,10 @@ access under a key of its own (`emailacc:`), encrypted, for 15 minutes at most. 
 once the code was right or has expired. The access for passkeys (`elevtok:`) cannot be used
 here, and this one cannot be used for passkeys.
 
+After Cognito has accepted the code, the server reads the address there and stores that
+one, when it is verified and no other account has it. Otherwise it stores nothing, and the
+person signs in again, which stores the address.
+
 An API token gets a 403 for each of these requests.
 
 A browser that has no session at the callback goes to `/account/session-ended`, which signs

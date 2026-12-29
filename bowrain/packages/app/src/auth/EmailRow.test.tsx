@@ -101,6 +101,22 @@ describe("the email address on the account page", () => {
     expect(await change()).toBeVisible();
   });
 
+  it("shows no address that the server has not stored", async () => {
+    const { api, waits, end } = server();
+    waits();
+    row({
+      ...api,
+      confirmEmailCode: async () => {
+        end();
+        return { status: "email updated", new_email: "" };
+      },
+    });
+    await userEvent.type(await screen.findByLabelText(`Code we sent to ${next}`), "123456");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(await change()).toBeVisible();
+    expect(screen.queryByText(/from now on/)).toBeNull();
+  });
+
   it("starts again when the code is no longer valid", async () => {
     const { api, waits, end } = server();
     waits();

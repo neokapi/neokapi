@@ -25,6 +25,10 @@ type EmailChanger interface {
 	SendEmailCode(ctx context.Context, accessToken, newEmail string) error
 	// ConfirmEmailCode changes the address, with the code from that email.
 	ConfirmEmailCode(ctx context.Context, accessToken, code string) error
+	// VerifiedEmail returns the address that the person signs in with now. A code
+	// belongs to the address that was asked for last, so only the provider has the one
+	// that a code changed it to. An address that is not verified is an error.
+	VerifiedEmail(ctx context.Context, accessToken string) (string, error)
 }
 
 // What an EmailChanger's error means for the person.

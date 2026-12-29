@@ -39,6 +39,8 @@ import (
 const (
 	// emailAccessWindow is how long a person has to enter the code.
 	emailAccessWindow = 15 * time.Minute
+	// emailReadTimeout is the limit for reading the address that a code changed to.
+	emailReadTimeout = 10 * time.Second
 
 	codeEmailTaken       = "that email is already in use"
 	codeWrongEmailCode   = "wrong_email_code"
@@ -409,9 +411,10 @@ func (s *Server) HandleConfirmEmailCode(c *echo.Context) error {
 		slog.ErrorContext(ctx, "the identity provider did not change an email address", "user_id", user.ID, "error", err)
 		return apiErr(c, http.StatusBadGateway, codeEmailNotChanged)
 	}
-	if !s.takeNewEmail(ctx, user, waits.NewEmail) {
+	newEmail := s.emailAfterCode(ctx, user, access)
+	if !s.takeNewEmail(ctx, user, newEmail) {
 		s.clearSessionCookies(c)
-		return c.JSON(http.StatusOK, emailChanged(waits.NewEmail))
+		return c.JSON(http.StatusOK, emailChanged(newEmail))
 	}
 	// This person signed in a moment ago and has shown that the address is theirs.
 	token, refresh, err := s.startSession(ctx, user)
@@ -421,7 +424,33 @@ func (s *Server) HandleConfirmEmailCode(c *echo.Context) error {
 	} else {
 		s.setSessionCookies(c, token, refresh)
 	}
-	return c.JSON(http.StatusOK, emailChanged(waits.NewEmail))
+	return c.JSON(http.StatusOK, emailChanged(newEmail))
+}
+
+// emailAfterCode returns the address that the provider has after it took a code, or ""
+// when Bowrain cannot store it now. The code belongs to the address that the provider
+// was asked for last. That can be another one than waits has, because two changes of a
+// person can run at the same time. Only the provider's answer is a verified address.
+func (s *Server) emailAfterCode(ctx context.Context, user *platauth.User, access string) string {
+	// The person may close the page now. What has started is finished.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), emailReadTimeout)
+	defer cancel()
+	verified, err := s.EmailChanger.VerifiedEmail(ctx, access)
+	verified = strings.ToLower(strings.TrimSpace(verified))
+	if err == nil && strings.EqualFold(verified, strings.TrimSpace(user.Email)) {
+		err = errors.New("the identity provider still returns the old address")
+	}
+	if err == nil {
+		var taken bool
+		if taken, err = s.emailTakenFor(ctx, verified, user.ID); err == nil && taken {
+			err = auth.ErrEmailTaken
+		}
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "a changed email address is not known yet", "user_id", user.ID, "error", err)
+		return ""
+	}
+	return verified
 }
 
 // emailConfirmRequest is the body of POST /api/v1/auth/email/confirm.
@@ -494,22 +523,26 @@ func (s *Server) HandleConfirmEmailChange(c *echo.Context) error {
 	return c.JSON(http.StatusOK, emailChanged(pending.NewEmail))
 }
 
+// emailChanged is the answer to a change that was made. newEmail is "" when only the
+// identity provider has the new address.
 func emailChanged(newEmail string) map[string]string {
 	return map[string]string{"status": "email updated", "new_email": newEmail}
 }
 
 // takeNewEmail stores the address that the identity provider has changed to, and ends
-// what the old one was used for. It returns false when the address was not stored. The
-// person's next sign-in then stores it: their account is found by the id they have at
-// the provider (service.GetOrCreateUser).
+// what the old one was used for. It returns false when the address was not stored, as
+// for "". The person's next sign-in then stores it: their account is found by the id
+// they have at the provider (service.GetOrCreateUser).
 func (s *Server) takeNewEmail(ctx context.Context, user *platauth.User, newEmail string) (stored bool) {
 	// The person may close the page now. What has started is finished.
 	ctx = context.WithoutCancel(ctx)
-	user.Email = newEmail
-	if err := s.AuthStore.UpdateUser(ctx, user); err != nil {
-		slog.ErrorContext(ctx, "a changed email address waits for the next sign-in", "user_id", user.ID, "error", err)
-	} else {
-		stored = true
+	if newEmail != "" {
+		user.Email = newEmail
+		if err := s.AuthStore.UpdateUser(ctx, user); err != nil {
+			slog.ErrorContext(ctx, "a changed email address waits for the next sign-in", "user_id", user.ID, "error", err)
+		} else {
+			stored = true
+		}
 	}
 	if err := s.AuthStore.DeleteEmailChangeRequestsForUser(ctx, user.ID); err != nil {
 		slog.WarnContext(ctx, "delete the requests of a changed email address", "user_id", user.ID, "error", err)

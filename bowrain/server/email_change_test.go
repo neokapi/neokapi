@@ -32,6 +32,19 @@ type mailedCodes struct {
 	address string
 	changed []string
 	err     error
+	// answer replaces what the provider returns as the address after a code.
+	answer func(address string) (string, error)
+}
+
+func (m *mailedCodes) VerifiedEmail(_ context.Context, access string) (string, error) {
+	if access != m.access || len(m.changed) == 0 {
+		return "", errors.New("no address was changed with this access")
+	}
+	address := m.changed[len(m.changed)-1]
+	if m.answer != nil {
+		return m.answer(address)
+	}
+	return address, nil
 }
 
 func (m *mailedCodes) SendEmailCode(_ context.Context, access, newEmail string) error {
@@ -218,6 +231,58 @@ func TestChangeEmail_TheCodeIsNotTaken(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, code)
 	assert.Contains(t, body, codeEmailTaken)
 	assert.Empty(t, codes.changed)
+}
+
+// The address that Bowrain stores is the provider's. The change that waits can have
+// another one, when a second one was started at the same time.
+func TestChangeEmail_TheAddressOfTheProvider(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer func(string) (string, error)
+		want   string
+	}{
+		"of the last email":    {nil, "ada@second.test"},
+		"in capitals":          {func(string) (string, error) { return " Ada@Second.test ", nil }, "ada@second.test"},
+		"cannot be read":       {func(a string) (string, error) { return a, errors.New("not verified") }, ""},
+		"is missing":           {func(string) (string, error) { return "", nil }, ""},
+		"is still the old one": {func(string) (string, error) { return "ada@fernwell.test", nil }, ""},
+		"has another account":  {func(string) (string, error) { return "nils@fernwell.test", nil }, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, codes := withCodes(t)
+			e.person(t, "nils")
+			codes.answer = c.answer
+			ctx := t.Context()
+			to, _ := e.back(t, e.ada, e.newEmail(t, e.ada, "ada@second.test"), isAda())
+			require.Equal(t, accountPage, to)
+			// What the first of two changes stored last.
+			waits, err := e.one.emailAccessOf(ctx, "ada")
+			require.NoError(t, err)
+			waits.NewEmail = "somebody@else.test"
+			require.NoError(t, sessionSet(ctx, e.one.SessionStore, prefixEmailAccess, "ada", waits, time.Minute))
+			_, before, err := e.one.startSession(ctx, &platauth.User{ID: "ada", Email: "ada@fernwell.test"})
+			require.NoError(t, err)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/me/email/code", strings.NewReader(`{"code":"123456"}`))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+e.ada)
+			rec := httptest.NewRecorder()
+			e.one.GetEcho().ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.JSONEq(t, `{"status":"email updated","new_email":"`+c.want+`"}`, rec.Body.String())
+			cookies := strings.Join(rec.Header().Values("Set-Cookie"), "\n")
+			if c.want == "" {
+				assert.Equal(t, "ada@fernwell.test", e.emailOf(t, "ada"), "nothing is stored")
+				assert.Contains(t, cookies, sessionCookieName+"=;", "the person signs in again")
+			} else {
+				assert.Equal(t, c.want, e.emailOf(t, "ada"))
+				assert.NotContains(t, cookies, sessionCookieName+"=;")
+			}
+			assert.Equal(t, "nils@fernwell.test", e.emailOf(t, "nils"))
+			assert.Nil(t, e.emailView(t, e.ada).Pending)
+			code, _ := e.call(t, e.one, "", http.MethodPost, "auth/refresh", `{"refresh_token":"`+before+`"}`)
+			assert.Equal(t, http.StatusUnauthorized, code, "every earlier session has ended")
+		})
+	}
 }
 
 // The access that a person gave for their passkeys changes no address, and the access

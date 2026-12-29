@@ -27,6 +27,7 @@ type cognitoCredentialAPI interface {
 	DeleteUser(ctx context.Context, in *cognitoidentityprovider.DeleteUserInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.DeleteUserOutput, error)
 	UpdateUserAttributes(ctx context.Context, in *cognitoidentityprovider.UpdateUserAttributesInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.UpdateUserAttributesOutput, error)
 	VerifyUserAttribute(ctx context.Context, in *cognitoidentityprovider.VerifyUserAttributeInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.VerifyUserAttributeOutput, error)
+	GetUser(ctx context.Context, in *cognitoidentityprovider.GetUserInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.GetUserOutput, error)
 }
 
 // CognitoCredentialManager implements CredentialManager against an AWS Cognito
@@ -165,8 +166,12 @@ func (m *CognitoCredentialManager) DeleteSignIn(ctx context.Context, _, accessTo
 	return nil
 }
 
-// emailAttribute is the Cognito attribute with the address a person signs in with.
-const emailAttribute = "email"
+const (
+	// emailAttribute is the Cognito attribute with the address a person signs in with.
+	emailAttribute = "email"
+	// emailVerifiedAttribute is "true" for an address that the person has verified.
+	emailVerifiedAttribute = "email_verified"
+)
 
 // SendEmailCode asks Cognito to send a code to newEmail. The pool has to keep the old
 // address active until the code is entered (user_attribute_update_settings). Without
@@ -208,6 +213,25 @@ func (m *CognitoCredentialManager) ConfirmEmailCode(ctx context.Context, accessT
 		return fmt.Errorf("cognito verify the email address: %w", emailChangeError(err))
 	}
 	return nil
+}
+
+// VerifiedEmail reads the address that the person signs in with now.
+func (m *CognitoCredentialManager) VerifiedEmail(ctx context.Context, accessToken string) (string, error) {
+	if accessToken == "" {
+		return "", errors.New("access token is required")
+	}
+	out, err := m.api.GetUser(ctx, &cognitoidentityprovider.GetUserInput{AccessToken: aws.String(accessToken)})
+	if err != nil {
+		return "", fmt.Errorf("cognito get user: %w", err)
+	}
+	attributes := make(map[string]string, len(out.UserAttributes))
+	for _, a := range out.UserAttributes {
+		attributes[aws.ToString(a.Name)] = aws.ToString(a.Value)
+	}
+	if attributes[emailAttribute] == "" || attributes[emailVerifiedAttribute] != "true" {
+		return "", errors.New("the user has no verified email address in cognito")
+	}
+	return attributes[emailAttribute], nil
 }
 
 // emailChangeError adds what an error of Cognito means for the person.

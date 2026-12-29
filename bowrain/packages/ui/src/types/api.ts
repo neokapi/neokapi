@@ -109,6 +109,7 @@ export interface EmailChange {
 /** The address after a change, with the code or with the mailed link. */
 export interface EmailChangeConfirmResponse {
   status: string;
+  /** Empty when Bowrain stores the new address only at the next sign-in. */
   new_email: string;
 }
 

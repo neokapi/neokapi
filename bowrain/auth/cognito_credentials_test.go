@@ -35,6 +35,14 @@ type fakeCognitoCredentialAPI struct {
 	attrErr  error
 	codeIn   *cognitoidentityprovider.VerifyUserAttributeInput
 	codeErr  error
+	readIn   *cognitoidentityprovider.GetUserInput
+	readOut  []ciptypes.AttributeType
+	readErr  error
+}
+
+func (f *fakeCognitoCredentialAPI) GetUser(_ context.Context, in *cognitoidentityprovider.GetUserInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.GetUserOutput, error) {
+	f.readIn = in
+	return &cognitoidentityprovider.GetUserOutput{UserAttributes: f.readOut}, f.readErr
 }
 
 func (f *fakeCognitoCredentialAPI) UpdateUserAttributes(_ context.Context, in *cognitoidentityprovider.UpdateUserAttributesInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.UpdateUserAttributesOutput, error) {
@@ -275,6 +283,42 @@ func TestCognitoCredentialManager_ChangeEmail(t *testing.T) {
 	require.ErrorIs(t, m.ConfirmEmailCode(t.Context(), "AT-fresh", ""), ErrWrongEmailCode)
 	assert.Nil(t, fake.attrIn)
 	assert.Nil(t, fake.codeIn)
+}
+
+func TestCognitoCredentialManager_VerifiedEmail(t *testing.T) {
+	has := func(pairs ...string) (list []ciptypes.AttributeType) {
+		for i := 0; i < len(pairs); i += 2 {
+			list = append(list, ciptypes.AttributeType{Name: aws.String(pairs[i]), Value: aws.String(pairs[i+1])})
+		}
+		return list
+	}
+	fake := &fakeCognitoCredentialAPI{readOut: has("sub", "s1", "email", "ada@new.test", "email_verified", "true")}
+	m := &CognitoCredentialManager{api: fake}
+	email, err := m.VerifiedEmail(t.Context(), "AT-fresh")
+	require.NoError(t, err)
+	assert.Equal(t, "ada@new.test", email)
+	assert.Equal(t, "AT-fresh", aws.ToString(fake.readIn.AccessToken))
+
+	for name, out := range map[string][]ciptypes.AttributeType{
+		"not verified":     has("email", "ada@new.test", "email_verified", "false"),
+		"nothing about it": has("email", "ada@new.test"),
+		"no address":       has("sub", "s1", "email_verified", "true"),
+		"no attributes":    nil,
+	} {
+		fake.readOut = out
+		email, err = m.VerifiedEmail(t.Context(), "AT-fresh")
+		require.Error(t, err, name)
+		assert.Empty(t, email, name)
+	}
+
+	fake.readOut, fake.readErr = has("email", "ada@new.test", "email_verified", "true"), errors.New("no connection")
+	email, err = m.VerifiedEmail(t.Context(), "AT-fresh")
+	require.ErrorIs(t, err, fake.readErr)
+	assert.Empty(t, email)
+	fake.readIn = nil
+	_, err = m.VerifiedEmail(t.Context(), "")
+	require.Error(t, err)
+	assert.Nil(t, fake.readIn)
 }
 
 func TestCognitoCredentialManager_WhatAnErrorMeans(t *testing.T) {

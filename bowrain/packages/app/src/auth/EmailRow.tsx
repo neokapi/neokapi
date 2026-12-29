@@ -174,7 +174,8 @@ function Waiting({
   const confirm = useMutation({
     mutationFn: () => api.confirmEmailCode(code.trim()),
     onSuccess: async (changed) => {
-      onChanged(changed.new_email);
+      // Empty when Bowrain gets the new address at the next sign-in, which comes now.
+      if (changed.new_email) onChanged(changed.new_email);
       await queryClient.invalidateQueries({ queryKey: ["currentUser"] });
       await read();
     },
