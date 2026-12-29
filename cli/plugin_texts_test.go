@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/cli/pluginattach"
 	"github.com/neokapi/neokapi/core/formats/mo"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/host/output"
 )
 
 const demoPluginManifest = `{
@@ -77,6 +78,8 @@ func installDemoPlugin(t *testing.T) (a *App, catalog string) {
 	a.InitRegistries()
 	a.InitPluginHost()
 	t.Cleanup(a.Shutdown)
+	// App.Init sets the language of the output for the whole process.
+	t.Cleanup(func() { output.SetTranslator(nil) })
 	require.NotNil(t, a.PluginHost.Plugin("demo"), "the plugin is discovered")
 	return a, catalog
 }
