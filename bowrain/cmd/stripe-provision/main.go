@@ -73,6 +73,7 @@ var webhookEvents = []string{
 	"customer.subscription.deleted",
 	"invoice.paid",
 	"invoice.payment_failed",
+	"invoice.payment_action_required",
 }
 
 func main() {
@@ -175,9 +176,11 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 	}
 
 	fmt.Println("\nSteps to do in the Stripe Dashboard:")
-	fmt.Println("  - Billing > Automatic collection: turn on smart retries, and cancel the")
-	fmt.Println("    subscription after the last retry. A workspace with a failed payment")
-	fmt.Println("    keeps its plan until Stripe cancels the subscription.")
+	fmt.Println("  - Billing > Automatic collection: turn on smart retries for two weeks, and")
+	fmt.Println("    cancel the subscription after the last retry. A workspace with a failed")
+	fmt.Println("    payment keeps its plan until Stripe cancels the subscription. The same")
+	fmt.Println("    setting ends a subscription whose payment nobody confirms. The docs state")
+	fmt.Println("    these two weeks.")
 	fmt.Println("  - Settings > Managed Payments: turn it on. Stripe is then the seller, and adds")
 	fmt.Println("    the VAT. Without it, Stripe rejects each payment form.")
 	if portalErr != nil {

@@ -137,7 +137,7 @@ func TestSendCreditsLow(t *testing.T) {
 	assert.Regexp(t, `82(<!-- -->)?%`, msg.Body)
 }
 
-func TestSendCreditsUsedUpAndPaymentDue(t *testing.T) {
+func TestSendPlanEmails(t *testing.T) {
 	sender := &recordingSender{}
 	m, err := mailer.New(sender)
 	require.NoError(t, err)
@@ -152,6 +152,9 @@ func TestSendCreditsUsedUpAndPaymentDue(t *testing.T) {
 		},
 		"Your last payment did not go through": func() error {
 			return m.SendPaymentDue(t.Context(), "dana@example.com", "en", data)
+		},
+		"Confirm your payment": func() error {
+			return m.SendPaymentConfirm(t.Context(), "dana@example.com", "en", data)
 		},
 	} {
 		require.NoError(t, send())
@@ -324,6 +327,11 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 		},
 		"credits-used-up": func(l string) error {
 			return m.SendCreditsUsedUp(t.Context(), "to@example.com", l, mailer.PlanEmailData{
+				WorkspaceName: "Acme", BillingURL: "https://example.com/acme/settings/billing",
+			})
+		},
+		"payment-confirm": func(l string) error {
+			return m.SendPaymentConfirm(t.Context(), "to@example.com", l, mailer.PlanEmailData{
 				WorkspaceName: "Acme", BillingURL: "https://example.com/acme/settings/billing",
 			})
 		},

@@ -72,10 +72,10 @@ describe("the paid plan of a workspace", () => {
         amount: 2000,
         currency: "usd",
         waiting: { plan: "team", seats: 2, amount: 4000, expires_at: "2027-01-17T09:00:00Z" },
-        open_invoice: { amount: 2000 },
+        open_invoice: { amount: 2000, confirm: true },
       },
     });
-    expect(account.subscription?.openInvoice).toEqual({ amount: 2000 });
+    expect(account.subscription?.openInvoice).toEqual({ amount: 2000, confirm: true });
     expect(account.subscription?.waiting).toEqual({
       plan: "team",
       seats: 2,

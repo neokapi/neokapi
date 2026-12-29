@@ -53,14 +53,17 @@ func TestCreditAndPaymentEmails(t *testing.T) {
 	require.NoError(t, mails.SendCreditsLow(t.Context(), "ws", 2_460_000, 3_000_000, reset))
 	require.NoError(t, mails.SendCreditsUsedUp(t.Context(), "ws"))
 	require.NoError(t, mails.SendPaymentDue(t.Context(), "ws", "books@example.test"))
+	require.NoError(t, mails.SendPaymentConfirm(t.Context(), "ws", "books@example.test"))
 
 	sent := h.sends.messages()
-	require.Len(t, sent, 3)
+	require.Len(t, sent, 4)
 	assert.Equal(t, "dana@example.test", sent[0].to, "the owner gets it")
 	assert.Regexp(t, `82(<!-- -->)?%`, sent[0].body)
 	assert.Contains(t, sent[0].body, "2027-02-01")
 	assert.Equal(t, "dana@example.test", sent[1].to, "the owner gets it")
 	assert.Equal(t, "books@example.test", sent[2].to, "the buyer gets it")
+	assert.Equal(t, "books@example.test", sent[3].to, "the buyer gets it")
+	assert.Contains(t, sent[3].subject, "Confirm your payment")
 	for _, mail := range sent {
 		assert.Contains(t, mail.subject, "Acme & Co")
 		assert.Contains(t, mail.body, `href="https://app.example.test/acme/settings/billing"`)
@@ -71,11 +74,11 @@ func TestCreditAndPaymentEmails(t *testing.T) {
 	h.store.users["u-new"].Email = ""
 	require.NoError(t, mails.SendCreditsUsedUp(t.Context(), "ws"))
 	require.NoError(t, mails.SendPaymentDue(t.Context(), "ws", "books@example.test"))
-	assert.Len(t, h.sends.messages(), 4)
+	assert.Len(t, h.sends.messages(), 5)
 
 	store.workspace = nil
 	require.NoError(t, mails.SendPaymentDue(t.Context(), "ws", "books@example.test"))
-	assert.Len(t, h.sends.messages(), 4)
+	assert.Len(t, h.sends.messages(), 5)
 }
 
 func TestTrialEndingEmail(t *testing.T) {
