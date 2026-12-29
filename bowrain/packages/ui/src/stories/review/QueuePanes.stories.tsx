@@ -145,6 +145,29 @@ export const SourceText: StoryObj = story(source({ ...sourceEntry, place: shopPl
   sourceProposals: [sampleProposal],
 });
 
+const wrote = (source: string) => [waitingBlock({ source, source_runs: [{ text: source }] })];
+
+/** The text is another one now, so the proposal can only be rejected. */
+export const SourceTextChanged: StoryObj = story(
+  source({ ...sourceEntry, outdated: "changed", place: shopPlace }),
+  { sourceProposals: [{ ...sampleProposal, outdated: "changed" }] },
+  wrote("Pick a colour"),
+);
+
+/** Somebody wrote the wording already, so there is nothing to approve. */
+export const SourceTextWritten: StoryObj = story(
+  source({ ...sourceEntry, outdated: "written", place: shopPlace }),
+  { sourceProposals: [{ ...sampleProposal, outdated: "written" }] },
+  wrote("Color picker"),
+);
+
+/** The document no longer has the text. */
+export const SourceTextGone: StoryObj = story(
+  source({ ...sourceEntry, outdated: "gone", place: shopPlace }),
+  { sourceProposals: [{ ...sampleProposal, outdated: "gone" }] },
+  [],
+);
+
 /** A proposed wording that changes a number and leaves out a date. */
 export const SourceTextWithNumbers: StoryObj = story(source({ ...sourceEntry, place: shopPlace }), {
   sourceProposals: [

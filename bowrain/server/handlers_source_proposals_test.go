@@ -473,6 +473,81 @@ func TestSourceProposal_ApprovingAWordingTheTextHasSettlesIt(t *testing.T) {
 	}
 }
 
+// Both lists tell which proposals can't be approved any more, and why. A
+// proposal whose wording the text already has is closed: its proposer is told
+// that the text has it, and no text changes.
+func TestSourceProposal_OutdatedInTheLists(t *testing.T) {
+	h := newApprovalHarness(t)
+	h.s.recordSourceApprovalLapses()
+	editAsPerson(t, h.s, h.projID, h.blockID, "", textContent("Hi there"))
+	filed := func(kind bstore.SourceProposalKind, block, was, text string) *bstore.ProposedSourceChange {
+		p := &bstore.ProposedSourceChange{
+			WorkspaceID: h.wsID, ProjectID: h.projID, Stream: "main", ItemName: "ui.json", BlockID: block,
+			Kind: kind, OriginalSource: was, ProposedSource: text, FinderUser: h.finder,
+		}
+		require.NoError(t, h.s.SourceProposalStore.Create(t.Context(), p))
+		return p
+	}
+	fix, dnt := bstore.SourceProposalTextFix, bstore.SourceProposalMarkDNT
+	written := filed(fix, h.blockID, "Hello", "Hi there")
+	want := map[string]string{
+		filed(fix, h.blockID, "Hi there", "Hi you").ID: "",
+		filed(dnt, h.blockID, "Hi there", "").ID:       "",
+		filed(fix, h.blockID, "Hello", "Hey").ID:       proposalTextChanged,
+		filed(dnt, h.blockID, "Hello", "").ID:          proposalTextChanged,
+		written.ID:                                     proposalTextWritten,
+		filed(fix, "removed", "Hello", "Hey").ID:       proposalTextGone,
+		// A proposed approval lapses when its text changes.
+		filed(bstore.SourceProposalApprove, "removed", "Hello", "").ID: "",
+	}
+
+	perms := platauth.PermEditSource | platauth.PermViewContent
+	c, rec := spCtx(h.wsID, h.projID, "", perms, h.ownerID, "")
+	require.NoError(t, h.s.HandleListSourceProposals(c))
+	var list struct {
+		Proposals []OpenSourceProposal `json:"proposals"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	got := map[string]string{}
+	for _, p := range list.Proposals {
+		assert.NotEmpty(t, p.Kind, "the fields of the proposal stay beside it")
+		got[p.ID] = p.Outdated
+	}
+	assert.Equal(t, want, got)
+
+	kinds := []bstore.SourceProposalKind{fix, dnt, bstore.SourceProposalApprove}
+	proj, err := h.s.ContentStore.GetProject(t.Context(), h.projID)
+	require.NoError(t, err)
+	rows, err := h.s.sourceSection(&queueProject{Project: proj, stream: "main"}, kinds, h.ownerID).read(t.Context(), nil, 100)
+	require.NoError(t, err)
+	got = map[string]string{}
+	for _, row := range rows {
+		got[row.entry.ID] = row.entry.Outdated
+	}
+	assert.Equal(t, want, got)
+
+	notes, revision := h.notifies(t), h.revision(t)
+	decide := func(id, decision string) *httptest.ResponseRecorder {
+		c, rec := spCtx(h.wsID, h.projID, id, perms, h.ownerID, `{"decision":"`+decision+`"}`)
+		require.NoError(t, h.s.HandleDecideSourceProposal(c))
+		return rec
+	}
+	for id, why := range want {
+		if why != proposalTextWritten {
+			assert.Contains(t, []int{http.StatusConflict, http.StatusBadRequest}, decide(id, "close").Code)
+			assert.Equal(t, bstore.SourceProposalOpen, h.status(t, &bstore.ProposedSourceChange{ID: id}))
+		}
+	}
+	assert.Empty(t, notes.Recipients())
+	closed := decide(written.ID, "close")
+	assert.Equal(t, http.StatusOK, closed.Code, closed.Body.String())
+	assert.Equal(t, bstore.SourceProposalSettled, h.status(t, written))
+	assert.Equal(t, revision, h.revision(t), "the text stays as it is")
+	require.Eventually(t, func() bool { return len(notes.Recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
+	assert.Equal(t, "Somebody wrote the wording you suggested", notes.All()[0].Title)
+	assert.Equal(t, http.StatusConflict, decide(written.ID, "close").Code, "it is closed once")
+}
+
 // The member who proposed a change is told of an approval and of a rejection,
 // with the reason somebody gave. Nobody is told of their own answer, and a tool
 // or a member who may no longer open the text is not told either.

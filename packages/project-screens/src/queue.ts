@@ -92,6 +92,11 @@ export interface QueueEntry {
   assignee?: { id: string; name: string; me?: boolean };
   /** Where a change stands. */
   state?: "draft" | "in_review" | "approved";
+  /**
+   * A proposed change to the source that can't be approved any more: its text
+   * has changed since, already has the wording, or is gone.
+   */
+  outdated?: "changed" | "written" | "gone";
   block_id?: string;
   /** The language of a translation, or of a proposed term. */
   locale?: string;

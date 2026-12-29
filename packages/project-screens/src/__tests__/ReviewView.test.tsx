@@ -152,6 +152,17 @@ describe("the review queue", () => {
     expect(third).toMatch(/Maria Schmidt$/);
   });
 
+  it("marks a proposal that can't be approved any more", () => {
+    renderReview({
+      entries: [
+        { ...QUEUE_SOURCE, id: "s-changed", outdated: "changed" },
+        { ...QUEUE_SOURCE, id: "s-open" },
+      ],
+    });
+    const marked = screen.getAllByRole("option").map((r) => r.textContent?.includes("Out of date"));
+    expect(marked).toEqual([true, false]);
+  });
+
   it("moves with j and k from anywhere but a field", () => {
     const onSelect = vi.fn();
     renderReview({ selected: queueKey(QUEUE_ENTRIES[1]), onSelect });
