@@ -15,17 +15,18 @@ const (
 	// NoticeTrialEnds is the email before a trial ends. Its occasion is the end, so
 	// a trial that got more days has a new one.
 	NoticeTrialEnds Notice = "trial_ends"
-	// NoticeCreditsLow is the email about creditsLowShare. Its occasion is the month.
+	// NoticeCreditsLow is the email about creditsLowShare. Its occasion is the period
+	// of the credits (creditOccasion).
 	NoticeCreditsLow Notice = "credits_low"
 	// NoticeCreditsUsedUp is the email about a balance of zero. Its occasion is the
-	// month.
+	// period of the credits.
 	NoticeCreditsUsedUp Notice = "credits_used_up"
 	// NoticePaymentDue is the email about a failed payment. Its occasion is the
 	// invoice, whose payment Stripe tries more than once.
 	NoticePaymentDue Notice = "payment_due"
 )
 
-// creditsLowShare is the used part of the monthly credits at which the owner gets an
+// creditsLowShare is the used part of the credits of the plan at which the owner gets an
 // email.
 const creditsLowShare = 0.8
 
@@ -41,7 +42,8 @@ type NoticeStore interface {
 // BillingMailer sends the emails about credits and payments. The server implements
 // it, which has the mail settings, the owner and the address of the app.
 type BillingMailer interface {
-	SendCreditsLow(ctx context.Context, workspaceID string, used, total int64, resetAt time.Time) error
+	// SendCreditsLow has the day of the next credits in its text.
+	SendCreditsLow(ctx context.Context, workspaceID string, used, total int64, next time.Time) error
 	SendCreditsUsedUp(ctx context.Context, workspaceID string) error
 	// SendPaymentDue writes to the address of the buyer.
 	SendPaymentDue(ctx context.Context, workspaceID, email string) error
@@ -54,18 +56,20 @@ type BillingNotifier struct {
 	Mailer BillingMailer
 }
 
-// NotifyCreditsLow sends the email about monthly credits that are nearly used up.
-func (n *BillingNotifier) NotifyCreditsLow(ctx context.Context, workspaceID string, used, total int64) {
+// NotifyCreditsLow sends the email about the credits of a plan that are nearly used
+// up. next is the time of the next ones.
+func (n *BillingNotifier) NotifyCreditsLow(ctx context.Context, workspaceID string, alloc *CreditAllocation, next time.Time) {
 	now := time.Now()
-	n.once(ctx, workspaceID, NoticeCreditsLow, monthOf(now), now, func() error {
-		return n.Mailer.SendCreditsLow(ctx, workspaceID, used, total, MonthEnd(now.UTC()))
+	n.once(ctx, workspaceID, NoticeCreditsLow, creditOccasion(alloc, now), now, func() error {
+		return n.Mailer.SendCreditsLow(ctx, workspaceID, alloc.CreditsUsed, alloc.CreditsTotal, next)
 	})
 }
 
-// NotifyCreditsUsedUp sends the email about a workspace without credits.
-func (n *BillingNotifier) NotifyCreditsUsedUp(ctx context.Context, workspaceID string) {
+// NotifyCreditsUsedUp sends the email about a workspace without credits. alloc is the
+// credits of its plan, and nil when it has none.
+func (n *BillingNotifier) NotifyCreditsUsedUp(ctx context.Context, workspaceID string, alloc *CreditAllocation) {
 	now := time.Now()
-	n.once(ctx, workspaceID, NoticeCreditsUsedUp, monthOf(now), now, func() error {
+	n.once(ctx, workspaceID, NoticeCreditsUsedUp, creditOccasion(alloc, now), now, func() error {
 		return n.Mailer.SendCreditsUsedUp(ctx, workspaceID)
 	})
 }
@@ -77,8 +81,15 @@ func (n *BillingNotifier) NotifyPaymentDue(ctx context.Context, email, workspace
 	})
 }
 
-// monthOf is the occasion of an email that is sent once a month.
-func monthOf(now time.Time) string { return MonthStart(now.UTC()).Format("2006-01") }
+// creditOccasion is the occasion of an email about credits. It is sent once for the
+// period of a payment, and once in a calendar month to a workspace whose credits do not
+// come with a payment. creditEmailsDueQuery has the same rule in SQL.
+func creditOccasion(alloc *CreditAllocation, now time.Time) string {
+	if alloc != nil && alloc.Source == SourcePayment {
+		return alloc.PeriodStart.UTC().Format(time.DateOnly)
+	}
+	return MonthStart(now).Format("2006-01")
+}
 
 // once sends an email that the workspace has not had for this occasion. After an
 // error the next call sends it.

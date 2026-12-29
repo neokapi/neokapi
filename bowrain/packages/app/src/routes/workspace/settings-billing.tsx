@@ -14,6 +14,7 @@ import {
   ModelUsageTable,
   editorSeatsKey,
   formatCredits,
+  formatDay,
   parseAppError,
   useSeatPrice,
   type BillingActions,
@@ -326,7 +327,9 @@ export function SettingsBillingRoute() {
         actions={actions}
       >
         <section className="space-y-3">
-          <SectionHeading>{t("Usage this month")}</SectionHeading>
+          <SectionHeading>
+            {t("Usage since {day}", { day: formatDay(overview.credits.from) })}
+          </SectionHeading>
           {usageRows.length > 0 && (
             <Card>
               <CardContent>

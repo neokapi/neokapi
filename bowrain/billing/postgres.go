@@ -43,8 +43,9 @@ import (
 //
 // Baseline is version 8 — above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Version 9 adds the credits of an added seat once for its invoice.
-// Retired numbers are never reused; the next migration is version 10.
+// repaired. Version 9 adds the credits of an added seat once for its invoice, and
+// version 16 keeps the credits of each payment for the period that it pays.
+// Retired numbers are never reused; the next migration is version 17.
 var Migrations = []storage.Migration{
 	{
 		Version:     8,
@@ -329,6 +330,50 @@ var Migrations = []storage.Migration{
 				ON credit_reservations(workspace_id);
 		`,
 	},
+	{
+		Version:     16,
+		Description: "the credits of a plan come with each payment",
+		SQL: `
+			-- An allocation with source='payment' has the credits of one paid period of a
+			-- subscription in Stripe. It is found by the end of the period, which every
+			-- invoice of the period has. An invoice for added seats starts in the middle.
+			ALTER TABLE credit_allocations ADD COLUMN IF NOT EXISTS stripe_subscription_id TEXT NOT NULL DEFAULT '';
+			CREATE UNIQUE INDEX IF NOT EXISTS credit_allocations_paid_period
+				ON credit_allocations (workspace_id, stripe_subscription_id, week_end)
+				WHERE source = 'payment';
+			CREATE UNIQUE INDEX IF NOT EXISTS credit_ledger_payment_ref
+				ON credit_ledger (workspace_id, reference_id)
+				WHERE operation = 'payment' AND reference_id <> '';
+
+			-- A workspace that pays has the credits of this calendar month from its last
+			-- payment. They become the credits of that paid period, with what is used, and
+			-- the invoice of the period adds nothing again (periodGrantedQuery). While a
+			-- payment is due, Stripe has the unpaid period already, and the credits are of
+			-- the one before it. A plan that was given has no subscription in Stripe, and
+			-- its credits stay as they are.
+			UPDATE credit_allocations a
+			   SET source = 'payment',
+			       stripe_subscription_id = s.stripe_subscription_id,
+			       week_start = CASE WHEN s.status = 'past_due'
+			                         THEN s.current_period_start - INTERVAL '1 month' ELSE s.current_period_start END,
+			       week_end = CASE WHEN s.status = 'past_due'
+			                       THEN s.current_period_start ELSE s.current_period_end END
+			  FROM subscriptions s
+			 WHERE s.workspace_id = a.workspace_id
+			   AND a.source = 'plan'
+			   AND a.week_start = date_trunc('month', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+			   AND s.plan = 'team'
+			   AND s.status IN ('active', 'past_due')
+			   AND COALESCE(s.stripe_subscription_id, '') <> ''
+			   AND s.current_period_end > s.current_period_start
+			   AND s.current_period_start > '2000-01-01 00:00:00+00';
+
+			COMMENT ON COLUMN credit_allocations.week_start IS
+				'Allocation period start (UTC). plan: calendar-month start; payment: start of the paid period; trial/purchased: non-expiring sentinel 1970-01-01. Column name is historical.';
+			COMMENT ON COLUMN credit_allocations.week_end IS
+				'Allocation period end, exclusive (UTC). plan: next month start; payment: end of the paid period, and the credits last until the next payment; trial/purchased: non-expiring sentinel 9999-01-01. Column name is historical.';
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -599,23 +644,32 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 // Credits
 // ---------------------------------------------------------------------------
 
-// GetCurrentAllocation returns the current month's PLAN allocation only. It is
-// the monthly-allowance bucket that drives EnsureMonthlyAllocation (has this
-// month been granted yet?) and the low-credit threshold notifications. It
-// deliberately excludes the non-expiring buckets — spendable balance
-// (plan + trial + purchased) is CheckCredits, and spending cascades across all
-// three in DeductCredits (Epic 004).
+// currentPlanCredits is the query for the credits of each workspace's plan that apply
+// now, in the month from $1 to $2: those of the latest payment of the present
+// subscription, or those of the month for a plan that was given without a payment
+// (Subscription.paysByInvoice).
+//
+// The credits of a payment have no condition on the time. They apply until the
+// allocation of the next payment is there, which is about an hour after the end of the
+// period, and later when the payment fails. They end with their subscription, because
+// they are for it and for no other one.
+const currentPlanCredits = `SELECT DISTINCT ON (a.workspace_id)
+		a.id, a.workspace_id, a.credits_total, a.credits_used, a.week_start, a.week_end, a.source, a.created_at
+	 FROM credit_allocations a
+	 LEFT JOIN subscriptions s ON s.workspace_id = a.workspace_id
+	 WHERE CASE WHEN s.plan = 'team' AND COALESCE(s.stripe_subscription_id, '') <> ''
+	            THEN a.source = 'payment' AND a.stripe_subscription_id = s.stripe_subscription_id
+	            ELSE a.source = 'plan' AND a.week_start = $1 AND a.week_end = $2 END`
+
+// GetCurrentAllocation implements BillingStore. It excludes the credits that do not
+// expire: the balance of all of them (plan, trial and purchased) is CheckCredits, and
+// DeductCredits spends all three (Epic 004).
 func (s *PgBillingStore) GetCurrentAllocation(ctx context.Context, workspaceID string) (*CreditAllocation, error) {
 	now := time.Now().UTC()
-	ms := MonthStart(now)
-	me := MonthEnd(now)
-
 	var alloc CreditAllocation
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, workspace_id, credits_total, credits_used, week_start, week_end, source, created_at
-		 FROM credit_allocations
-		 WHERE workspace_id = $1 AND week_start = $2 AND week_end = $3 AND source = 'plan'`,
-		workspaceID, ms, me).
+		currentPlanCredits+` AND a.workspace_id = $3 ORDER BY a.workspace_id, a.week_end DESC`,
+		MonthStart(now), MonthEnd(now), workspaceID).
 		Scan(&alloc.ID, &alloc.WorkspaceID, &alloc.CreditsTotal, &alloc.CreditsUsed,
 			&alloc.PeriodStart, &alloc.PeriodEnd, &alloc.Source, &alloc.CreatedAt)
 	if err != nil {
@@ -624,13 +678,13 @@ func (s *PgBillingStore) GetCurrentAllocation(ctx context.Context, workspaceID s
 	return &alloc, nil
 }
 
-// monthCredits returns this month's plan allocation, and creates it first for the plan
-// and the seats of the workspace's subscription (EnsureMonthlyAllocation). It returns
-// nil for a workspace without monthly credits.
+// planCredits returns the credits of the workspace's plan that apply now, and creates
+// those of a new month first for a plan that was given (EnsureMonthlyAllocation). It
+// returns nil for a workspace that has none.
 //
 // CheckCredits and DeductCredits call it, so the first use of a new month creates its
 // credits, in the server or in the worker.
-func (s *PgBillingStore) monthCredits(ctx context.Context, workspaceID string) (*CreditAllocation, error) {
+func (s *PgBillingStore) planCredits(ctx context.Context, workspaceID string) (*CreditAllocation, error) {
 	alloc, err := s.GetCurrentAllocation(ctx, workspaceID)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return alloc, err
@@ -643,6 +697,14 @@ func (s *PgBillingStore) monthCredits(ctx context.Context, workspaceID string) (
 		return nil, err
 	}
 	return EnsureMonthlyAllocation(ctx, s, workspaceID, sub.Plan)
+}
+
+// rowID is the id of an allocation, and empty without one.
+func (a *CreditAllocation) rowID() string {
+	if a == nil {
+		return ""
+	}
+	return a.ID
 }
 
 // allocationRow is a locked credit_allocations row being drawn from in DeductCredits.
@@ -660,10 +722,10 @@ func (a allocationRow) avail() int64 {
 }
 
 // DeductCredits charges amount against a workspace's credits, cascading across
-// sources: draw from the monthly plan allowance first, then the one-time trial
+// sources: draw from the credits of the plan first, then the one-time trial
 // grant, then non-expiring purchased packs (Epic 004). The order is deliberate:
-// the expiring bucket goes first (unspent plan credits evaporate at month
-// rollover anyway), the promotional trial grant next, and credits the customer
+// the expiring bucket goes first (unspent plan credits end with their period
+// anyway), the promotional trial grant next, and credits the customer
 // paid real money for are preserved the longest. Any overage once every bucket
 // is exhausted is recorded against the plan bucket (or the first non-expiring
 // bucket that exists) so the debt is never lost. One immutable ledger entry is
@@ -680,13 +742,10 @@ func (s *PgBillingStore) DeductCredits(ctx context.Context, workspaceID string, 
 	if amount <= 0 {
 		return nil
 	}
-	if _, err := s.monthCredits(ctx, workspaceID); err != nil {
+	current, err := s.planCredits(ctx, workspaceID)
+	if err != nil {
 		return fmt.Errorf("deduct credits: %w", err)
 	}
-
-	now := time.Now().UTC()
-	ms := MonthStart(now)
-	me := MonthEnd(now)
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -698,8 +757,8 @@ func (s *PgBillingStore) DeductCredits(ctx context.Context, workspaceID string, 
 	// concurrent deductions on the same workspace serialize deterministically.
 	plan, err := lockAllocation(ctx, tx,
 		`SELECT id, credits_total, credits_used FROM credit_allocations
-		 WHERE workspace_id = $1 AND week_start = $2 AND week_end = $3 AND source = 'plan' FOR UPDATE`,
-		workspaceID, ms, me)
+		 WHERE workspace_id = $1 AND id = $2 FOR UPDATE`,
+		workspaceID, current.rowID())
 	if err != nil {
 		return fmt.Errorf("lock plan allocation: %w", err)
 	}
@@ -742,7 +801,7 @@ func (s *PgBillingStore) DeductCredits(ctx context.Context, workspaceID string, 
 
 	// Cascade the charge across the buckets in spend order, then record any
 	// overage on the first bucket that exists so the debt is never lost (plan
-	// preferred — it refills monthly, so the debt nets against the refill).
+	// preferred, because its period ends).
 	buckets := []*allocationRow{&plan, &trial, &purchased}
 	deltas := make([]int64, len(buckets))
 	remaining := amount
@@ -822,10 +881,10 @@ func (s *PgBillingStore) applyDeduction(ctx context.Context, tx *sql.Tx, workspa
 	return nil
 }
 
-// CheckCredits returns the workspace's total spendable balance: this month's
-// remaining plan allowance plus all non-expiring credits (the one-time trial
-// grant and purchased packs, Epic 004). The first check of a month creates the
-// allowance (monthCredits).
+// CheckCredits returns the workspace's total spendable balance: what is left of the
+// credits of its plan plus all non-expiring credits (the one-time trial grant and
+// purchased packs, Epic 004). For a plan that was given, the first check of a month
+// creates its credits (planCredits).
 //
 // Only a workspace with NO credit rows at all yields the "no allocation" error
 // (callers — the enqueue pre-check, QuotaGuard — degrade to allowing the
@@ -836,7 +895,7 @@ func (s *PgBillingStore) applyDeduction(ctx context.Context, tx *sql.Tx, workspa
 //
 // For a trial, the result is at most what its monthly limit leaves (LimitTrials).
 func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (int64, error) {
-	month, err := s.monthCredits(ctx, workspaceID)
+	plan, err := s.planCredits(ctx, workspaceID)
 	if err != nil {
 		return 0, fmt.Errorf("check credits: %w", err)
 	}
@@ -851,15 +910,15 @@ func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (
 	}
 
 	left, limited := s.trialLeft(ctx, workspaceID)
-	if month == nil && nonExpiringRows == 0 {
+	if plan == nil && nonExpiringRows == 0 {
 		if limited {
 			return left, nil
 		}
 		return 0, errNoAllocation
 	}
 	balance := nonExpiringRemaining
-	if month != nil {
-		balance += month.CreditsTotal - month.CreditsUsed
+	if plan != nil {
+		balance += plan.CreditsTotal - plan.CreditsUsed
 	}
 	if limited {
 		balance = min(balance, left)
@@ -869,9 +928,13 @@ func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (
 
 // chargedQuery, grantedQuery and seatsGrantedQuery look a reference up in its
 // partial unique index (credit_ledger_usage_ref, credit_ledger_purchase_ref,
-// credit_ledger_seats_ref), which covers only rows with a reference. A cached statement runs as a generic plan, where
-// the reference parameter has no known value, so each query states that the
-// reference is not empty; without that the planner cannot take the index.
+// credit_ledger_seats_ref), which covers only rows with a reference. A cached
+// statement runs as a generic plan, where the reference parameter has no known value,
+// so each query states that the reference is not empty; without that the planner
+// cannot take the index.
+//
+// periodGrantedQuery is whether the allocation of a paid period has the credits of the
+// period. Billing migration 16 moved allocations here whose entry is a "grant".
 const (
 	chargedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
 		WHERE workspace_id = $1 AND operation = $2 AND reference_id = $3 AND reference_id <> '')`
@@ -879,6 +942,8 @@ const (
 		WHERE workspace_id = $1 AND reference_id = $2 AND reference_id <> '' AND operation = 'purchase')`
 	seatsGrantedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
 		WHERE workspace_id = $1 AND reference_id = $2 AND reference_id <> '' AND operation = 'seats')`
+	periodGrantedQuery = `SELECT EXISTS(SELECT 1 FROM credit_ledger
+		WHERE allocation_id = $1 AND operation IN ('payment', 'grant'))`
 )
 
 // GrantPurchasedCredits grants one purchased credit pack, exactly once per Stripe
@@ -951,60 +1016,10 @@ func (s *PgBillingStore) GrantPurchasedCredits(ctx context.Context, workspaceID 
 	return true, nil
 }
 
-// GrantSeatCredits implements BillingStore. The added credits, their ledger entry
-// and their billing event are one transaction. The workspace's allowance of this
-// month is locked first, so the second of two deliveries at the same time finds
-// the entry of the first.
-func (s *PgBillingStore) GrantSeatCredits(ctx context.Context, workspaceID string, amount int64, invoiceID string) (bool, error) {
-	if invoiceID == "" {
-		return false, errors.New("grant the credits of seats: an invoice id is required")
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
-
-	var allocID string
-	var total, used int64
-	if err := tx.QueryRowContext(ctx,
-		`SELECT id, credits_total, credits_used FROM credit_allocations
-		 WHERE workspace_id = $1 AND week_start = $2 AND source = $3 FOR UPDATE`,
-		workspaceID, MonthStart(time.Now()), SourcePlan).Scan(&allocID, &total, &used); err != nil {
-		return false, fmt.Errorf("read the allowance of this month: %w", err)
-	}
-	var already bool
-	if err := tx.QueryRowContext(ctx, seatsGrantedQuery, workspaceID, invoiceID).Scan(&already); err != nil {
-		return false, fmt.Errorf("check existing grant: %w", err)
-	}
-	if already {
-		return false, tx.Commit()
-	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE credit_allocations SET credits_total = credits_total + $1 WHERE id = $2`, amount, allocID); err != nil {
-		return false, fmt.Errorf("grant the credits of seats: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO credit_ledger (workspace_id, allocation_id, amount, balance_after, operation, reference_id)
-		 VALUES ($1, $2, $3, $4, 'seats', $5)`,
-		workspaceID, allocID, amount, total+amount-used, invoiceID); err != nil {
-		return false, fmt.Errorf("record the ledger entry of seats: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO billing_events (workspace_id, event_type, detail) VALUES ($1, 'seats_added', $2)`,
-		workspaceID, fmt.Sprintf("Seats added, +%d credits", amount)); err != nil {
-		return false, fmt.Errorf("record the event of seats: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("commit the credits of seats: %w", err)
-	}
-	return true, nil
-}
-
 func (s *PgBillingStore) GrantCredits(ctx context.Context, workspaceID string, amount int64, source string) error {
 	// Plan grants land in the current calendar month; trial grants and
-	// purchased packs land in the non-expiring sentinel period so they survive
-	// monthly rollovers (Epic 004).
+	// purchased packs land in the non-expiring sentinel period so they do not
+	// expire (Epic 004). The credits of a payment are GrantPaidCredits.
 	ps, pe := allocationPeriod(source, time.Now().UTC())
 	allocID := id.New()
 
@@ -1457,17 +1472,14 @@ func (s *PgBillingStore) GetPlatformMetrics(ctx context.Context) (*PlatformMetri
 		return nil, fmt.Errorf("mrr: %w", err)
 	}
 
-	// Credit utilization across this month's plan allocations, which only paid
-	// plans have.
+	// Credit utilization across the present credits of every plan.
 	now := time.Now().UTC()
-	ms := MonthStart(now)
-	me := MonthEnd(now)
 	err = s.db.QueryRowContext(ctx,
 		`SELECT COALESCE(
 			AVG(CASE WHEN credits_total > 0 THEN (credits_used::float / credits_total) * 100 ELSE 0 END),
 			0)
-		 FROM credit_allocations
-		 WHERE week_start = $1 AND week_end = $2 AND source = 'plan'`, ms, me).Scan(&m.CreditUtilizationPct)
+		 FROM (`+currentPlanCredits+` ORDER BY a.workspace_id, a.week_end DESC) p`,
+		MonthStart(now), MonthEnd(now)).Scan(&m.CreditUtilizationPct)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, fmt.Errorf("credit utilization: %w", err)
 	}

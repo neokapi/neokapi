@@ -91,7 +91,7 @@ func (m *mockBillingStore) ListSubscriptions(_ context.Context, _, _ int) ([]*bi
 }
 func (m *mockBillingStore) GetCurrentAllocation(_ context.Context, _ string) (*billing.CreditAllocation, error) {
 	if m.alloc == nil {
-		return nil, assert.AnError
+		return nil, fmt.Errorf("get current allocation: %w", sql.ErrNoRows)
 	}
 	return m.alloc, nil
 }
@@ -116,7 +116,7 @@ func (m *mockBillingStore) GrantCredits(_ context.Context, _ string, amount int6
 	}
 	return nil
 }
-func (m *mockBillingStore) GrantSeatCredits(context.Context, string, int64, string) (bool, error) {
+func (m *mockBillingStore) GrantPaidCredits(context.Context, billing.PaidCredits) (bool, error) {
 	return false, nil
 }
 
@@ -242,7 +242,7 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		assert.Empty(t, store.grantedSource)
 	})
 
-	t.Run("active paid plan gets the monthly plan allocation", func(t *testing.T) {
+	t.Run("a plan without a payment gets the credits of each month", func(t *testing.T) {
 		store := &mockBillingStore{
 			sub:            &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: "active"},
 			grantSetsAlloc: true,
@@ -262,12 +262,14 @@ func TestMonthlyAllocationMiddleware_Dispatch(t *testing.T) {
 		assert.Empty(t, store.grantedSource, "a trialing subscription must not mint the paid monthly allocation")
 	})
 
-	t.Run("a payment that is due adds no new month", func(t *testing.T) {
-		store := &mockBillingStore{
-			sub: &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: "past_due", StripeSubscriptionID: "sub_1"},
+	t.Run("a subscription in Stripe gets no credits from a request", func(t *testing.T) {
+		for _, status := range []string{"active", "past_due"} {
+			store := &mockBillingStore{
+				sub: &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: status, StripeSubscriptionID: "sub_1"},
+			}
+			run(store, "team")
+			assert.Empty(t, store.grantedSource, status)
 		}
-		run(store, "team")
-		assert.Empty(t, store.grantedSource)
 	})
 
 	t.Run("existing allocation grants nothing", func(t *testing.T) {
@@ -372,12 +374,55 @@ func TestHandleGetBilling_WithSubscription(t *testing.T) {
 	assert.Equal(t, float64(500000), resp["credits_total"])
 	assert.Equal(t, float64(123000), resp["credits_used"])
 	assert.Equal(t, float64(377000), resp["credits_remaining"])
-	// The payload names the monthly reset, not the weekly one.
-	require.Contains(t, resp, "month_resets_at")
-	assert.NotContains(t, resp, "week_resets_at")
-	resetsAt, err := time.Parse(time.RFC3339, resp["month_resets_at"].(string))
+	assertDate(t, billing.MonthStart(now), resp["credits_from"])
+	assertDate(t, billing.MonthEnd(now), resp["next_credits_at"])
+	assert.NotContains(t, resp, "credits_until")
+}
+
+func assertDate(t *testing.T, want time.Time, got any) {
+	t.Helper()
+	text, _ := got.(string)
+	at, err := time.Parse(time.RFC3339, text)
 	require.NoError(t, err)
-	assert.Equal(t, billing.MonthEnd(now), resetsAt.UTC())
+	assert.True(t, want.Equal(at), "%s, and not %s", at, want)
+}
+
+// The credits of a subscription are for the period that is paid. The response has the
+// date of the next ones only when it is known.
+func TestHandleGetBilling_DatesOfAPaidPeriod(t *testing.T) {
+	from := time.Now().UTC().Truncate(time.Second).AddDate(0, 0, -10)
+	to := from.AddDate(0, 1, 0)
+	for name, tc := range map[string]struct {
+		status      string
+		cancelAt    *time.Time
+		next, until *time.Time
+	}{
+		"paid":             {status: "active", next: &to},
+		"cancelled":        {status: "active", cancelAt: &to, until: &to},
+		"a payment is due": {status: "past_due"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newBillingTestServer(&mockBillingStore{
+				sub:   &billing.Subscription{WorkspaceID: "ws-1", Plan: billing.PlanTeam, Status: tc.status, StripeSubscriptionID: "sub_1", CancelAt: tc.cancelAt},
+				alloc: &billing.CreditAllocation{CreditsTotal: 3_000_000, PeriodStart: from, PeriodEnd: to, Source: billing.SourcePayment},
+			})
+			rec := httptest.NewRecorder()
+			c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/billing", nil), rec)
+			c.Set("workspace_id", "ws-1")
+			setCallerPermissions(c, platauth.PermViewContent)
+			require.NoError(t, s.HandleGetBilling(c))
+			var resp map[string]any
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+			assertDate(t, from, resp["credits_from"])
+			for key, want := range map[string]*time.Time{"next_credits_at": tc.next, "credits_until": tc.until} {
+				if want == nil {
+					assert.NotContains(t, resp, key)
+				} else {
+					assertDate(t, *want, resp[key])
+				}
+			}
+		})
+	}
 }
 
 // A workspace in a trial has no monthly credits. The response has the balance that it

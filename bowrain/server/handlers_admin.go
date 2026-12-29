@@ -280,7 +280,7 @@ func (s *Server) HandleAdminGetModelUsage(c *echo.Context) error {
 	ctx := c.Request().Context()
 
 	now := time.Now().UTC()
-	from := billing.MonthStart(now)
+	from := s.usageStart(ctx, wsID, now)
 	to := now
 
 	if v := c.QueryParam("from"); v != "" {

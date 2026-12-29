@@ -245,8 +245,7 @@ type CreditsLowData struct {
 	// UsedPercent is the used part of the monthly credits in percent, without the
 	// sign (e.g. "82").
 	UsedPercent string
-	// ResetDate is the day of the next monthly credits, in the form of the reader's
-	// language.
+	// ResetDate is the day of the next credits, in the form of the reader's language.
 	ResetDate string
 	// BillingURL is the full URL of the workspace's Billing page.
 	BillingURL string

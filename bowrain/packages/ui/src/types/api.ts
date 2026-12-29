@@ -2246,16 +2246,20 @@ export interface BillingSubscription {
 }
 
 /**
- * Monthly plan-credit allocation and tracking. Totals describe the monthly
- * PLAN bucket only, and zero in a trial, whose credits are the one-time grant in
- * BillingOverview.spendableCredits.
+ * The credits of the plan and what is used of them. They come with each payment and
+ * last until the next one. The totals are zero in a trial, whose credits are the
+ * one-time grant in BillingOverview.spendableCredits.
  */
 export interface CreditAllocation {
   creditsTotal: number;
   creditsUsed: number;
   creditsRemaining: number;
-  /** When the monthly plan allowance resets (first of next month, UTC). */
-  resetsAt: string;
+  /** The start of the period of these credits. The usage is counted from it. */
+  from: string;
+  /** When the next credits come. Absent when that is not known. */
+  nextAt?: string;
+  /** When these credits end, after a cancellation. */
+  until?: string;
 }
 
 /** Combined billing overview for a workspace */
@@ -2263,7 +2267,7 @@ export interface BillingOverview {
   subscription: BillingSubscription;
   credits: CreditAllocation;
   /**
-   * Full spendable balance across every bucket: monthly plan allowance +
+   * Full spendable balance across every bucket: the credits of the plan + the
    * one-time trial grant + purchased packs. This is what the server's quota
    * guard actually enforces.
    */

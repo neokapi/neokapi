@@ -310,6 +310,7 @@ export function BillingView({
 
   const credits = overview.credits;
   const hasAllowance = credits.creditsTotal > 0;
+  const note = creditsNote(overview);
   const trial = overview.subscription.status === "trialing";
   const trialWithoutEnd = trial && !overview.paymentOpen;
   const readOnly = overview.readOnly !== undefined;
@@ -513,7 +514,7 @@ export function BillingView({
           <CardContent>
             <dl className="divide-y divide-border">
               {hasAllowance && (
-                <Fact label={t("This month")}>
+                <Fact label={t("Monthly credits")}>
                   {isUnlimited(credits.creditsTotal) ? (
                     <span className="tabular-nums">
                       {t("{credits} credits used", { credits: formatCredits(credits.creditsUsed) })}
@@ -522,12 +523,12 @@ export function BillingView({
                     <UsageBar
                       creditsUsed={credits.creditsUsed}
                       creditsTotal={credits.creditsTotal}
-                      resetsAt={new Date(credits.resetsAt)}
+                      note={note}
                     />
                   )}
                 </Fact>
               )}
-              <Fact label={t("Credits left")}>
+              <Fact label={t("Credits left")} help={hasAllowance ? undefined : note}>
                 <span className="tabular-nums">
                   {overview.subscription.plan === "enterprise"
                     ? t("Unlimited")
@@ -602,6 +603,13 @@ function isRefusal(error: unknown, reason: keyof typeof BILLING_REFUSALS): boole
 /** Whether the workspace has, or had, a subscription that Stripe's page shows. */
 function hadSubscription(overview: BillingOverview): boolean {
   return overview.stripeSubscriptionId !== undefined || overview.subscription.status === "canceled";
+}
+
+/** When the next credits of the plan come, or when the present ones end. */
+function creditsNote({ credits, subscription }: BillingOverview): string | undefined {
+  if (credits.until) return t("Credits until {day}", { day: formatDay(credits.until) });
+  if (credits.nextAt) return t("Next credits on {day}", { day: formatDay(credits.nextAt) });
+  return subscription.status === "past_due" ? t("Next credits after the payment") : undefined;
 }
 
 /** What a workspace that accepts no changes needs, below the name of its plan. */

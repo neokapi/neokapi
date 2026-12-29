@@ -183,7 +183,7 @@ func (c *StripeClient) PreviewChange(ctx context.Context, req ChangeRequest) (Ch
 	if inv.Total > 0 {
 		p.CreditUsed = inv.Total - inv.AmountDue
 	}
-	p.CreditsNow = seatCredits(inv, ch.state.PeriodStart, ch.state.PeriodEnd)
+	p.CreditsNow = creditsOfLines(inv.Lines, ch.state).Seats
 	return p, nil
 }
 

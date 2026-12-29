@@ -10,13 +10,13 @@ const meta: Meta<typeof UsageBar> = {
 export default meta;
 type Story = StoryObj<typeof UsageBar>;
 
-const futureDate = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+const note = "Next credits on February 1, 2027";
 
 export const LowUsage: Story = {
   args: {
     creditsUsed: 490_000,
     creditsTotal: 2_000_000,
-    resetsAt: futureDate(12),
+    note,
   },
 };
 
@@ -24,7 +24,7 @@ export const MediumUsage: Story = {
   args: {
     creditsUsed: 1_400_000,
     creditsTotal: 2_000_000,
-    resetsAt: futureDate(8),
+    note,
   },
 };
 
@@ -32,7 +32,7 @@ export const HighUsage: Story = {
   args: {
     creditsUsed: 1_800_000,
     creditsTotal: 2_000_000,
-    resetsAt: futureDate(3),
+    note,
   },
 };
 
@@ -40,7 +40,7 @@ export const Exhausted: Story = {
   args: {
     creditsUsed: 2_000_000,
     creditsTotal: 2_000_000,
-    resetsAt: futureDate(14),
+    note,
   },
 };
 
@@ -49,19 +49,19 @@ export const AllLevels: Story = {
     <div style={{ display: "flex", flexDirection: "column", gap: 24, maxWidth: 400 }}>
       <div>
         <div style={{ fontSize: 12, marginBottom: 4, color: "#888" }}>Low (24%)</div>
-        <UsageBar creditsUsed={490_000} creditsTotal={2_000_000} resetsAt={futureDate(12)} />
+        <UsageBar creditsUsed={490_000} creditsTotal={2_000_000} note={note} />
       </div>
       <div>
         <div style={{ fontSize: 12, marginBottom: 4, color: "#888" }}>Medium (70%)</div>
-        <UsageBar creditsUsed={1_400_000} creditsTotal={2_000_000} resetsAt={futureDate(8)} />
+        <UsageBar creditsUsed={1_400_000} creditsTotal={2_000_000} note={note} />
       </div>
       <div>
         <div style={{ fontSize: 12, marginBottom: 4, color: "#888" }}>High (90%)</div>
-        <UsageBar creditsUsed={1_800_000} creditsTotal={2_000_000} resetsAt={futureDate(3)} />
+        <UsageBar creditsUsed={1_800_000} creditsTotal={2_000_000} note={note} />
       </div>
       <div>
         <div style={{ fontSize: 12, marginBottom: 4, color: "#888" }}>Exhausted (100%)</div>
-        <UsageBar creditsUsed={2_000_000} creditsTotal={2_000_000} resetsAt={futureDate(14)} />
+        <UsageBar creditsUsed={2_000_000} creditsTotal={2_000_000} note={note} />
       </div>
     </div>
   ),

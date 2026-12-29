@@ -369,6 +369,11 @@ func TestStartTrial_KeepsASubscription(t *testing.T) {
 	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
 		WorkspaceID: "paid", Plan: PlanTeam, Status: "active", SeatCount: 3, StripeSubscriptionID: "sub_1",
 	}))
+	_, err := store.GrantPaidCredits(ctx, PaidCredits{
+		InvoiceID: "in_1", WorkspaceID: "paid", SubscriptionID: "sub_1",
+		From: time.Now(), Until: time.Now().AddDate(0, 1, 0), Period: MonthlyAllowance(PlanTeam, 3),
+	})
+	require.NoError(t, err)
 
 	assert.False(t, startsTrial(ctx, store, "kari", "paid", NewTrial("", 0), nil))
 

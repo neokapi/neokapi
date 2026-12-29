@@ -20,14 +20,15 @@ import (
 )
 
 // HandleGetBilling returns the current plan, subscription status, credit balance,
-// and monthly reset countdown for a workspace.
+// and the dates of the credits for a workspace.
 //
-// credits_total/used/remaining describe the MONTHLY PLAN bucket (what resets
-// and what an upgrade changes); they are zero for workspaces without a plan
-// allocation (Free, or a still-trialing subscription). spendable_credits is the
-// full balance across every bucket (plan, trial grant and purchased packs).
-// QuotaGuard enforces that number, and the client shows a Free workspace its
-// remaining trial credits from it.
+// credits_total/used/remaining describe the credits of the plan, and are zero for a
+// workspace that has none (a trial, or no plan). credits_from is the start of their
+// period. next_credits_at is there when the time of the next ones is known, and
+// credits_until when they end after a cancellation (billing.CreditDates).
+// spendable_credits is the full balance across every bucket (plan, trial grant and
+// purchased packs). QuotaGuard enforces that number, and the client shows a trial its
+// remaining credits from it.
 //
 // payment_open reports whether the server sells its plans. While it is false, a trial
 // has no end, and subscription.trial_ends_at is left out. read_only is there for a
@@ -57,17 +58,15 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 		}
 	}
 
-	// Ensure this month's plan allocation exists (paid plans only; nil for a
-	// workspace in its trial or without a plan).
+	// The credits of the plan, or nil for a workspace that has none.
 	alloc, _ := billing.EnsureMonthlyAllocation(ctx, s.BillingStore, wsID, sub.Plan)
 	var creditsTotal, creditsUsed, creditsRemaining int64
-	monthEnd := billing.MonthEnd(time.Now().UTC())
 	if alloc != nil {
 		creditsTotal = alloc.CreditsTotal
 		creditsUsed = alloc.CreditsUsed
 		creditsRemaining = max(creditsTotal-creditsUsed, 0)
-		monthEnd = alloc.PeriodEnd
 	}
+	dates := billing.CreditDatesOf(sub, alloc, time.Now())
 
 	// Full spendable balance across all buckets. Degrades to the plan remainder
 	// when unreadable (e.g. a workspace with no credit rows yet).
@@ -76,18 +75,38 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 		spendable = max(bal, 0)
 	}
 
-	return c.JSON(http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"plan":              sub.Plan,
 		"status":            sub.Status,
 		"credits_total":     creditsTotal,
 		"credits_used":      creditsUsed,
 		"credits_remaining": creditsRemaining,
 		"spendable_credits": spendable,
-		"month_resets_at":   monthEnd,
+		"credits_from":      dates.From,
 		"subscription":      s.shownSubscription(sub),
 		"payment_open":      s.paymentOpen(),
 		"read_only":         s.readOnlyState(ctx, wsID),
-	})
+	}
+	if dates.Next != nil {
+		resp["next_credits_at"] = *dates.Next
+	}
+	if dates.Until != nil {
+		resp["credits_until"] = *dates.Until
+	}
+	return c.JSON(http.StatusOK, resp)
+}
+
+// usageStart is the start of the period that the usage of a workspace is shown for
+// (billing.CreditDates). When it cannot be read, it is the start of the month.
+func (s *Server) usageStart(ctx context.Context, wsID string, now time.Time) time.Time {
+	if s.BillingStore == nil {
+		return billing.MonthStart(now)
+	}
+	dates, err := billing.ReadCreditDates(ctx, s.BillingStore, wsID, billing.PlanNone, now)
+	if err != nil {
+		slog.WarnContext(ctx, "cannot read the period of the credits", "workspace", wsID, "error", err)
+	}
+	return dates.From
 }
 
 // BillingUsageResponse is the credit-usage answer: the per-operation spend
@@ -133,9 +152,8 @@ func (s *Server) HandleGetBillingUsage(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 
-	// Default to the current month (the allocation period).
 	now := time.Now().UTC()
-	from := billing.MonthStart(now)
+	from := s.usageStart(c.Request().Context(), wsID, now)
 	to := now
 
 	if v := c.QueryParam("from"); v != "" {
@@ -197,8 +215,11 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 	}
 
 	ws := c.Param("ws")
+	// The usage is matched by the workspace's id, which the route resolved
+	// from its slug.
+	wsID, _ := c.Get("workspace_id").(string)
 	now := time.Now().UTC()
-	from := billing.MonthStart(now)
+	from := s.usageStart(c.Request().Context(), wsID, now)
 	to := now
 
 	if v := c.QueryParam("from"); v != "" {
@@ -218,9 +239,6 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	// The usage is matched by the workspace's id, which the route resolved
-	// from its slug.
-	wsID, _ := c.Get("workspace_id").(string)
 	usage, err := pgStore.GetUsageByModel(ctx, wsID, from, to)
 	if err != nil {
 		return serverErr(c, err)
