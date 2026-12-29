@@ -343,6 +343,46 @@ func TestKeptDashboard_AChangeDuringTheCount(t *testing.T) {
 	}
 }
 
+// A decision on a retired file is in no number of the dashboard, so the counts
+// stay after a change of it. The counts with it are new when the file returns.
+func TestKeptDashboard_ADecisionOnARetiredFile(t *testing.T) {
+	h := newDashboardHarness(t)
+	decided := h.block("a.json", "Alpha sentence number 1")
+	push := func(change func(tx platstore.PushApplier) error) {
+		t.Helper()
+		require.NoError(t, h.cs.ApplyPush(t.Context(), change))
+	}
+	push(func(tx platstore.PushApplier) error {
+		_, err := tx.RetireItems(t.Context(), h.p, []string{"a.json"})
+		return err
+	})
+	first := h.dashboard(h.s)
+	require.Equal(t, h.counted(), first)
+
+	for _, verdict := range []string{venue.ReviewStateRejected, venue.ReviewStateApproved, venue.ReviewStateRejected} {
+		h.exec(`UPDATE unit_decisions SET review_state = $2 WHERE project_id = $1 AND item_name = 'a.json'`, h.p, verdict)
+		assert.Equal(t, first, h.counted(), verdict)
+		assert.Same(t, first, h.dashboard(h.s), verdict)
+	}
+	h.exec(`DELETE FROM unit_decisions WHERE project_id = $1 AND item_name = 'a.json'`, h.p)
+	assert.Equal(t, first, h.counted(), "without the decision")
+	assert.Same(t, first, h.dashboard(h.s), "without the decision")
+
+	push(func(tx platstore.PushApplier) error {
+		if err := tx.StoreItem(t.Context(), h.p, "main", &platstore.Item{Name: "a.json", Format: "json", ItemType: "file"}); err != nil {
+			return err
+		}
+		blocks := []*model.Block{decided}
+		if _, err := tx.ReturnItem(t.Context(), h.p, "a.json", blocks); err != nil {
+			return err
+		}
+		return tx.StoreBlocksForItem(t.Context(), h.p, "main", "a.json", blocks)
+	})
+	second := h.dashboard(h.s)
+	assert.Equal(t, h.counted(), second)
+	assert.NotEqual(t, first, second, "the file is back")
+}
+
 // The languages come from the project as it is when the count begins, and not
 // from an older one that the request has read.
 func TestKeptDashboard_ReadsTheProjectAfterTheState(t *testing.T) {

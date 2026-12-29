@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -34,7 +35,7 @@ func (s *PostgresStore) StreamEstimate(ctx context.Context, projectID, stream st
 		return &out, nil
 	}
 	out.CountedAt = counted.Time.UTC()
-	holds, err := s.streamContentHolds(ctx, streamContentRows, projectID, stream, mark)
+	holds, err := s.streamContentHolds(ctx, projectID, stream, mark)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +46,7 @@ func (s *PostgresStore) StreamEstimate(ctx context.Context, projectID, stream st
 // StartStreamEstimate implements platstore.StreamEstimateStore. The row is the
 // lock: of two servers that start a count of the stream, one writes it.
 func (s *PostgresStore) StartStreamEstimate(ctx context.Context, projectID, stream string, basis []byte, limit time.Duration) (time.Time, error) {
-	mark, err := s.markStreamContent(ctx, streamContentRows, projectID, stream)
+	mark, err := s.markStreamContent(ctx, projectID, stream)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -81,8 +82,8 @@ func (s *PostgresStore) FinishStreamEstimate(ctx context.Context, projectID, str
 	return nil
 }
 
-// streamContentMark is the state of what counts over a stream read in the store:
-// the rows with a written_xid, and a digest of the few rows without one.
+// streamContentMark is the state of what an estimate of a stream reads in the
+// store: the rows with a written_xid, and a digest of the few rows without one.
 type streamContentMark struct {
 	Rows     storage.RowsMark `json:"rows"`
 	Settings string           `json:"settings"`
@@ -99,23 +100,35 @@ var streamContentRows = []storage.MarkedRows{
 	{Table: "context_objects", Where: "project_id = $1"},
 }
 
-// streamCoverageRows are the ones that count for its coverage. It reads no note
-// and no context of the project, so neither changes it.
+// streamCoverageRows are the ones that count for its coverage. No count of it
+// comes from a note, from the project's context, or from a retired file and the
+// decisions on it, so these are left out.
 var streamCoverageRows = []storage.MarkedRows{
 	{Table: "blocks", Where: "project_id = $1 AND stream = $2"},
 	{Table: "translations", Where: "project_id = $1 AND stream = $2"},
-	{Table: "unit_decisions", Where: "project_id = $1 AND stream = $2"},
-	{Table: "items", Where: "project_id = $1 AND stream = $2"},
+	{Table: "unit_decisions", Where: "project_id = $1 AND stream = $2 AND " + decisionOnLiveItem},
+	{Table: "items", Where: "project_id = $1 AND stream = $2 AND " + itemIsLive},
 }
 
-// MarkStreamCoverage implements platstore.StreamCoverageMarker.
+// MarkStreamCoverage implements platstore.StreamCoverageMarker. The mark is a
+// digest of the settings and the name of the state of the rows
+// (storage.RowsState), so equal marks are marks of the same content.
 func (s *PostgresStore) MarkStreamCoverage(ctx context.Context, projectID, stream string) ([]byte, error) {
-	return s.markStreamContent(ctx, streamCoverageRows, projectID, stream)
+	settings, err := s.streamContentSettings(ctx, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
+	state, err := storage.RowsState(ctx, s.db, streamCoverageRows, projectID, storeutil.DefaultStream(stream))
+	if err != nil {
+		return nil, fmt.Errorf("content of %s: %w", projectID, err)
+	}
+	return json.Marshal([]string{settings, state})
 }
 
 // StreamCoverageHolds implements platstore.StreamCoverageMarker.
 func (s *PostgresStore) StreamCoverageHolds(ctx context.Context, projectID, stream string, mark []byte) (bool, error) {
-	return s.streamContentHolds(ctx, streamCoverageRows, projectID, stream, mark)
+	now, err := s.MarkStreamCoverage(ctx, projectID, stream)
+	return err == nil && bytes.Equal(now, mark), err
 }
 
 // streamContentSettings is a digest of the rows of project $1 with the settings
@@ -141,15 +154,15 @@ func (s *PostgresStore) streamContentSettings(ctx context.Context, projectID, st
 	return digest, nil
 }
 
-// markStreamContent takes the mark of the settings of the stream and of rows. A
+// markStreamContent takes the mark of what an estimate of the stream reads. A
 // reader takes it before it reads.
-func (s *PostgresStore) markStreamContent(ctx context.Context, rows []storage.MarkedRows, projectID, stream string) ([]byte, error) {
+func (s *PostgresStore) markStreamContent(ctx context.Context, projectID, stream string) ([]byte, error) {
 	var m streamContentMark
 	var err error
 	if m.Settings, err = s.streamContentSettings(ctx, projectID, stream); err != nil {
 		return nil, err
 	}
-	if m.Rows, err = storage.MarkRows(ctx, s.db, rows, projectID, storeutil.DefaultStream(stream)); err != nil {
+	if m.Rows, err = storage.MarkRows(ctx, s.db, streamContentRows, projectID, storeutil.DefaultStream(stream)); err != nil {
 		return nil, fmt.Errorf("content of %s: %w", projectID, err)
 	}
 	return json.Marshal(m)
@@ -157,7 +170,7 @@ func (s *PostgresStore) markStreamContent(ctx context.Context, rows []storage.Ma
 
 // streamContentHolds reports whether all of it is as it was when mark was
 // taken. A mark it cannot read is one of another release, and does not hold.
-func (s *PostgresStore) streamContentHolds(ctx context.Context, rows []storage.MarkedRows, projectID, stream string, mark []byte) (bool, error) {
+func (s *PostgresStore) streamContentHolds(ctx context.Context, projectID, stream string, mark []byte) (bool, error) {
 	var m streamContentMark
 	if json.Unmarshal(mark, &m) != nil {
 		return false, nil
@@ -166,7 +179,7 @@ func (s *PostgresStore) streamContentHolds(ctx context.Context, rows []storage.M
 	if err != nil || settings != m.Settings {
 		return false, err
 	}
-	holds, err := m.Rows.Holds(ctx, s.db, rows, projectID, storeutil.DefaultStream(stream))
+	holds, err := m.Rows.Holds(ctx, s.db, streamContentRows, projectID, storeutil.DefaultStream(stream))
 	if err != nil {
 		return false, fmt.Errorf("content of %s: %w", projectID, err)
 	}

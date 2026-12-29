@@ -127,9 +127,58 @@ func TestStreamEstimate_ARetiredFileMakesItStale(t *testing.T) {
 	assert.True(t, estimateOf(t, s, p.ID, "main").Stale)
 }
 
+// The mark of a stream with a retired file is the one the stream has without the
+// file. No change of the file or of a decision on it makes another mark, and its
+// return does.
+func TestStreamCoverage_LeavesARetiredFileOut(t *testing.T) {
+	s := newTestStore(t)
+	p := createTestProject(t, s)
+	mark := func() string {
+		t.Helper()
+		m, err := s.MarkStreamCoverage(t.Context(), p.ID, "main")
+		require.NoError(t, err)
+		return string(m)
+	}
+	change := func(statement string) {
+		t.Helper()
+		done, err := s.db.ExecContext(t.Context(), statement, p.ID)
+		require.NoError(t, err)
+		n, err := done.RowsAffected()
+		require.NoError(t, err)
+		require.Positive(t, n, "the statement changed no row")
+	}
+	file := func(unit string) []*model.Block {
+		return []*model.Block{blockWithTarget(unit, "Words of "+unit, "Ord fra "+unit, model.TargetStatusTranslated)}
+	}
+	storeFile(t, s, p.ID, "keep.json", file("k1"))
+	approveNB(t, s, p.ID, "keep.json", "k1", "Words of k1")
+	without := mark()
+
+	storeFile(t, s, p.ID, "gone.json", file("g1"))
+	approveNB(t, s, p.ID, "gone.json", "g1", "Words of g1")
+	with := mark()
+	require.NotEqual(t, without, with)
+
+	retire(t, s, p.ID, "gone.json")
+	assert.Equal(t, without, mark(), "the file is retired")
+	change(`UPDATE unit_decisions SET review_state = 'rejected' WHERE project_id = $1 AND item_name = 'gone.json'`)
+	assert.Equal(t, without, mark(), "a decision on the retired file changed")
+	change(`UPDATE items SET format = 'yaml' WHERE project_id = $1 AND name = 'gone.json'`)
+	assert.Equal(t, without, mark(), "the retired file changed")
+
+	storeFile(t, s, p.ID, "gone.json", file("g1"))
+	back := mark()
+	assert.NotEqual(t, without, back, "the file is back")
+	change(`UPDATE unit_decisions SET review_state = 'approved' WHERE project_id = $1 AND item_name = 'gone.json'`)
+	decided := mark()
+	assert.NotEqual(t, back, decided, "a decision on the file that is back changed")
+	change(`UPDATE items SET format = 'json' WHERE project_id = $1 AND name = 'gone.json'`)
+	assert.NotEqual(t, decided, mark(), "the file that is back changed")
+}
+
 // An estimate is stale after a change of each row it reads, by whatever
 // statement it was written, and after no change of a row it does not read. The
-// coverage of a stream reads the same rows without its notes and the project's
+// coverage of a stream reads the same tables without its notes and the project's
 // context.
 func TestStreamEstimate_StaleAfterAChangeOfEveryRow(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -239,10 +288,15 @@ func TestStreamEstimate_UnknownContentIsStale(t *testing.T) {
 // The tables a mark covers have the stamp, its trigger and an index that finds
 // what was written since without a read of the table.
 func TestStreamEstimate_EveryMarkedTableIsStampedAndIndexed(t *testing.T) {
+	estimated := map[string]bool{}
+	for _, rows := range streamContentRows {
+		estimated[rows.Table] = true
+	}
 	for _, rows := range streamCoverageRows {
-		require.Contains(t, streamContentRows, rows)
+		require.True(t, estimated[rows.Table], "an estimate counts the coverage too, and its mark is without %s", rows.Table)
 	}
 	requireStampedAndIndexed(t, newTestStore(t), streamContentRows)
+	requireStampedAndIndexed(t, newTestStore(t), streamCoverageRows)
 }
 
 func requireStampedAndIndexed(t *testing.T, s *PostgresStore, tables []storage.MarkedRows) {

@@ -270,7 +270,12 @@ public list, the voice summary and the gate events use the same ones.
   revision of the terms, and the voices. After any change to these, the server counts
   again. A change that another server writes is found at the next request too.
 - Notes, the content memory and the project's context log are not compared, because no
-  count comes from them.
+  count comes from them. The same is true of a retired file and the decisions on it.
+  When the file returns, the server counts again.
+- The state of the rows is a digest per table of how many rows each transaction wrote
+  last (`RowsState` in `bowrain/storage/rowsstate.go`). The server takes it before the
+  count and again at each request, and reads no text for it. It has the start time of the
+  database too, so the server counts again after a restart of the database.
 - While translations wait for the pass, the server keeps the counts for five seconds.
   When a turn of the pass ends on the same server, the counts are dropped at once. When
   no translation waits, the stored verdicts change only with the content or the rules.
