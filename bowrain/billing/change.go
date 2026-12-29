@@ -440,13 +440,37 @@ func (c *StripeClient) payLatest(ctx context.Context, sub *stripe.Subscription) 
 	return PaymentOutcome{Status: PaymentDone}, nil
 }
 
-// invoiceOutcome returns what is left to do for the payment of an invoice.
-func (c *StripeClient) invoiceOutcome(ctx context.Context, invoiceID string) (PaymentOutcome, error) {
+// invoiceWithPayment reads an invoice with its payment intent.
+func (c *StripeClient) invoiceWithPayment(ctx context.Context, id string) (*stripe.Invoice, error) {
 	params := &stripe.InvoiceRetrieveParams{}
 	params.AddExpand("payments.data.payment.payment_intent")
-	inv, err := c.sc.V1Invoices.Retrieve(ctx, invoiceID, params)
+	inv, err := c.sc.V1Invoices.Retrieve(ctx, id, params)
 	if err != nil {
-		return PaymentOutcome{}, fmt.Errorf("read the invoice of the change: %w", err)
+		return nil, fmt.Errorf("read the payment of an invoice: %w", err)
+	}
+	return inv, nil
+}
+
+// NeedsConfirmation reports whether the payment of an open invoice waits until the buyer
+// confirms it at the bank.
+func (c *StripeClient) NeedsConfirmation(ctx context.Context, invoiceID string) (bool, error) {
+	inv, err := c.invoiceWithPayment(ctx, invoiceID)
+	if err != nil {
+		return false, err
+	}
+	intent := intentOf(inv)
+	return inv.Status == stripe.InvoiceStatusOpen && intent != nil && needsConfirmation(intent), nil
+}
+
+func needsConfirmation(intent *stripe.PaymentIntent) bool {
+	return intent.Status == stripe.PaymentIntentStatusRequiresAction || intent.Status == stripe.PaymentIntentStatusRequiresConfirmation
+}
+
+// invoiceOutcome returns what is left to do for the payment of an invoice.
+func (c *StripeClient) invoiceOutcome(ctx context.Context, invoiceID string) (PaymentOutcome, error) {
+	inv, err := c.invoiceWithPayment(ctx, invoiceID)
+	if err != nil {
+		return PaymentOutcome{}, err
 	}
 	if inv.Status == stripe.InvoiceStatusPaid {
 		return PaymentOutcome{Status: PaymentDone}, nil
@@ -455,9 +479,10 @@ func (c *StripeClient) invoiceOutcome(ctx context.Context, invoiceID string) (Pa
 	if intent == nil {
 		return PaymentOutcome{Status: PaymentProcessing}, nil
 	}
-	switch intent.Status {
-	case stripe.PaymentIntentStatusRequiresAction, stripe.PaymentIntentStatusRequiresConfirmation:
+	if needsConfirmation(intent) {
 		return PaymentOutcome{Status: PaymentConfirm, ClientSecret: intent.ClientSecret}, nil
+	}
+	switch intent.Status {
 	case stripe.PaymentIntentStatusRequiresPaymentMethod, stripe.PaymentIntentStatusCanceled:
 		message := "Your card was declined."
 		if intent.LastPaymentError != nil && intent.LastPaymentError.Msg != "" {

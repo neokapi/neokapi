@@ -36,7 +36,7 @@ switches.
 Emails about the plan go to the owner of the workspace and have no switch. The owner gets
 one when most of the monthly credits are used, and one when none are left, each at most once
 until the next credits come. On a server that takes payment, the owner also gets one a few days before a trial
-ends. When a payment fails, the address on the invoice gets one.
+ends. When a payment fails or needs a confirmation, the address on the invoice gets one.
 
 ## Get a summary instead {#digest}
 

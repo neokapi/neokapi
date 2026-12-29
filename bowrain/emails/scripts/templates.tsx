@@ -18,6 +18,7 @@ import { render } from "@react-email/render";
 import InviteEmail from "../src/invite.js";
 import CreditsLowEmail from "../src/credits-low.js";
 import CreditsUsedUpEmail from "../src/credits-used-up.js";
+import PaymentConfirmEmail from "../src/payment-confirm.js";
 import PaymentDueEmail from "../src/payment-due.js";
 import TrialEndingEmail from "../src/trial-ending.js";
 import NotificationEmail from "../src/notification.js";
@@ -55,6 +56,14 @@ export async function renderTemplates(): Promise<Record<string, string>> {
 
   out["credits-used-up"] = await render(
     CreditsUsedUpEmail({
+      workspaceName: "{{.WorkspaceName}}",
+      billingURL: "{{.BillingURL}}",
+    }),
+    { pretty: false },
+  );
+
+  out["payment-confirm"] = await render(
+    PaymentConfirmEmail({
       workspaceName: "{{.WorkspaceName}}",
       billingURL: "{{.BillingURL}}",
     }),

@@ -288,6 +288,12 @@ func (m *Mailer) SendPaymentDue(ctx context.Context, to, locale string, data Pla
 	return m.sendAboutPlan(ctx, to, locale, "payment-due", data, data.escaped())
 }
 
+// SendPaymentConfirm renders and sends the email about a payment that waits for a
+// confirmation at the bank to the given address.
+func (m *Mailer) SendPaymentConfirm(ctx context.Context, to, locale string, data PlanEmailData) error {
+	return m.sendAboutPlan(ctx, to, locale, "payment-confirm", data, data.escaped())
+}
+
 // sendAboutPlan sends the named template. data is for the subject, which is plain
 // text, and escaped is the same for the HTML body.
 func (m *Mailer) sendAboutPlan(ctx context.Context, to, locale, name string, data any, escaped map[string]string) error {
