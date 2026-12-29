@@ -63,7 +63,10 @@ jobs:
         # strict-dep-builds=false: core-js' build is intentionally ignored
         # (allowBuilds in pnpm-workspace.yaml); without it pnpm exits non-zero
         # with ERR_PNPM_IGNORED_BUILDS and fails the docs build.
-        run: corepack pnpm install --ignore-workspace --config.strict-dep-builds=false
+        # The folder has a pnpm-workspace.yaml of its own, so the install stays out
+        # of the repository's workspace. --ignore-workspace would leave out the
+        # overrides in that file.
+        run: corepack pnpm install --config.strict-dep-builds=false
         working-directory: bowrain/web/docs
 
       - name: Determine base URL (production vs PR preview)
