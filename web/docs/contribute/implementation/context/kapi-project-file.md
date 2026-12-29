@@ -608,6 +608,7 @@ that starts with `x-`.
 The host adds the warnings that need its tools and plugins (`project.HostWarnings`).
 It compares each tool preset with the schema of the tool and with
 `ComponentSchema.Unlisted`, the settings that a tool reads and its schema leaves out.
+It reports each setting that a format no longer has (`format.RemovedParameterLister`).
 It also reports the other unknown keys (`KapiProject.UnusedKeys`), but only while
 each plugin under `plugins:` is installed in the version that the project needs.
 

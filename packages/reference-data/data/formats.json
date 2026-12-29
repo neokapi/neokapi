@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T17:25:52Z",
+  "generatedAt": "2026-12-29T18:33:21Z",
   "kind": "format",
   "entries": [
     {
@@ -2784,7 +2784,6 @@
               "translate_headers_footers",
               "translate_footnotes",
               "translate_comments",
-              "translate_hyperlinks",
               "automatically_accept_revisions"
             ]
           },
@@ -2792,11 +2791,8 @@
             "id": "excel",
             "label": "Excel Options",
             "fields": [
-              "translate_sheet_names",
               "translate_shared_strings",
-              "translate_shapes",
-              "excluded_sheets",
-              "excluded_columns"
+              "translate_shapes"
             ]
           },
           {
@@ -2823,18 +2819,6 @@
             ]
           },
           {
-            "id": "styles",
-            "label": "Style \u0026 Color Filtering",
-            "collapsed": true,
-            "fields": [
-              "exclude_colors",
-              "exclude_highlight_colors",
-              "include_highlight_colors",
-              "exclude_styles",
-              "include_styles"
-            ]
-          },
-          {
             "id": "inlineCodes",
             "label": "Inline Codes",
             "collapsed": true,
@@ -2850,9 +2834,7 @@
             "fields": [
               "complex_field_definitions_to_extract",
               "font_mappings",
-              "extract_run_fonts_info",
-              "replace_line_separator",
-              "line_separator_replacement"
+              "extract_run_fonts_info"
             ]
           }
         ],
@@ -2884,31 +2866,6 @@
             "title": "Complex field definitions to extract",
             "description": "Field instruction prefixes to extract (e.g., \"HYPERLINK\", \"REF\")."
           },
-          "exclude_colors": {
-            "type": "array",
-            "title": "Exclude specific font colors",
-            "description": "Font colors to exclude (hex RGB, e.g., \"FF0000\" for red)."
-          },
-          "exclude_highlight_colors": {
-            "type": "array",
-            "title": "Exclude highlight colors",
-            "description": "Highlight colors to exclude (e.g., \"yellow\", \"red\")."
-          },
-          "exclude_styles": {
-            "type": "array",
-            "title": "Exclude styles",
-            "description": "Paragraph/character style names to exclude."
-          },
-          "excluded_columns": {
-            "type": "array",
-            "title": "Excluded columns",
-            "description": "Column letters to exclude (e.g., \"A\", \"C\", \"AA\")."
-          },
-          "excluded_sheets": {
-            "type": "array",
-            "title": "Excluded sheets",
-            "description": "Sheet names to exclude from extraction."
-          },
           "extract_non_translatable_content": {
             "type": "boolean",
             "title": "Extract non-translatable content",
@@ -2932,36 +2889,10 @@
             "description": "Ignore soft hyphen tags in the document.",
             "default": false
           },
-          "include_highlight_colors": {
-            "type": "array",
-            "title": "Include highlight colors",
-            "description": "If non-empty, only extract text with these highlight colors."
-          },
-          "include_styles": {
-            "type": "array",
-            "title": "Include styles",
-            "description": "If non-empty, only extract text with these styles."
-          },
           "included_slides": {
             "type": "array",
             "title": "Included slide numbers",
-            "description": "If non-empty, only extract these slide numbers (1-based)."
-          },
-          "line_separator_replacement": {
-            "type": "string",
-            "title": "Line separator replacement string",
-            "description": "Replacement string for line separator characters.",
-            "default": "\n",
-            "ui:visible": {
-              "field": "replace_line_separator",
-              "eq": true
-            }
-          },
-          "replace_line_separator": {
-            "type": "boolean",
-            "title": "Add line separator as character",
-            "description": "Replace Unicode line separator (U+2028) in output.",
-            "default": false
+            "description": "Extract only the slides with these numbers. The first slide is 1."
           },
           "replace_no_break_hyphen_tag": {
             "type": "boolean",
@@ -2985,7 +2916,7 @@
             "type": "boolean",
             "title": "Translate comments",
             "description": "Extract comment text from Word documents.",
-            "default": false
+            "default": true
           },
           "translate_diagrams": {
             "type": "boolean",
@@ -3023,12 +2954,6 @@
             "description": "Extract text with the vanish (hidden) property in Word documents.",
             "default": false
           },
-          "translate_hyperlinks": {
-            "type": "boolean",
-            "title": "Extract external hyperlinks",
-            "description": "Extract hyperlink text for translation.",
-            "default": true
-          },
           "translate_shapes": {
             "type": "boolean",
             "title": "Translate shapes on a sheet",
@@ -3040,12 +2965,6 @@
             "title": "Translate shared strings",
             "description": "Extract shared strings from Excel workbooks.",
             "default": true
-          },
-          "translate_sheet_names": {
-            "type": "boolean",
-            "title": "Translate sheet names",
-            "description": "Extract sheet names in Excel workbooks.",
-            "default": false
           },
           "translate_slide_masters": {
             "type": "boolean",
@@ -3102,46 +3021,6 @@
               "`[\"HYPERLINK\", \"REF\"]`"
             ]
           },
-          "exclude_colors": {
-            "description": "Font colours to exclude from extraction.",
-            "help": "A list of font colours (hex RGB) whose runs are skipped. Use it to\nleave text in a particular colour (for example, internal annotations)\nuntranslated.\n",
-            "values": "Array of hex-RGB strings (e.g. `FF0000` for red)",
-            "examples": [
-              "`[\"FF0000\"]`"
-            ]
-          },
-          "exclude_highlight_colors": {
-            "description": "Highlight colours to exclude from extraction.",
-            "help": "A list of highlight colour names whose runs are skipped. Use it to\nleave highlighted text untranslated.\n",
-            "values": "Array of highlight-colour names (e.g. `yellow`, `red`)",
-            "examples": [
-              "`[\"yellow\"]`"
-            ]
-          },
-          "exclude_styles": {
-            "description": "Paragraph or character styles to exclude from extraction.",
-            "help": "A list of paragraph or character style names whose text is skipped.\nUse it to leave code, caption, or reference styles untranslated.\n",
-            "values": "Array of style-name strings",
-            "examples": [
-              "`[\"Code\", \"Caption\"]`"
-            ]
-          },
-          "excluded_columns": {
-            "description": "Column letters to exclude from extraction.",
-            "help": "A list of column letters whose cells are skipped. Use it to leave\nidentifier or numeric columns untranslated.\n",
-            "values": "Array of column-letter strings (e.g. `A`, `C`, `AA`)",
-            "examples": [
-              "`[\"A\", \"C\"]`"
-            ]
-          },
-          "excluded_sheets": {
-            "description": "Worksheet names to exclude from extraction.",
-            "help": "A list of worksheet names whose content is skipped entirely. Use it\nto leave reference or data sheets untranslated.\n",
-            "values": "Array of sheet-name strings",
-            "examples": [
-              "`[\"Data\", \"Lookups\"]`"
-            ]
-          },
           "extract_run_fonts_info": {
             "description": "Emit font metadata as annotations on blocks.",
             "help": "When enabled, font information for each run is attached to the\nextracted block as annotations. When disabled (the default), no font\nmetadata is emitted.\n",
@@ -3160,45 +3039,13 @@
             "help": "When enabled, soft-hyphen tags are ignored during extraction. When\ndisabled (the default), they are retained.\n",
             "values": "`true` / `false` (default `false`)"
           },
-          "include_highlight_colors": {
-            "description": "Restrict extraction to text with these highlight colours.",
-            "help": "When non-empty, only runs with one of the listed highlight colours\nare extracted; all other text is skipped. Leave it empty (the\ndefault) to apply no highlight-based restriction.\n",
-            "values": "Array of highlight-colour names (default: no restriction)",
-            "examples": [
-              "`[\"green\"]`"
-            ]
-          },
-          "include_styles": {
-            "description": "Restrict extraction to text in these styles.",
-            "help": "When non-empty, only text in one of the listed styles is extracted;\nall other text is skipped. Leave it empty (the default) to apply no\nstyle-based restriction.\n",
-            "values": "Array of style-name strings (default: no restriction)",
-            "examples": [
-              "`[\"Heading 1\", \"Normal\"]`"
-            ]
-          },
           "included_slides": {
             "description": "Restrict extraction to specific slide numbers.",
-            "help": "When non-empty, only the listed slide numbers (1-based) are\nextracted; all other slides are skipped. Leave it empty (the default)\nto extract every slide.\n",
+            "help": "A list of slide numbers. Only these slides are extracted, with their\nnotes, comments, charts and SmartArt. All other slides stay as they\nare. The first slide is 1, and a hidden slide counts too. A hidden\nslide in the list is extracted only when `translate_hidden_slides` is\nenabled. Leave the list empty (the default) to extract every slide.\n",
             "values": "Array of 1-based slide numbers (default: all slides)",
             "examples": [
               "`[1, 2, 5]`"
             ]
-          },
-          "line_separator_replacement": {
-            "description": "The replacement string for line-separator characters.",
-            "help": "The string substituted for the Unicode line separator when\n`replace_line_separator` is enabled. The default is a newline (`\\n`).\n",
-            "values": "String (default `\\n`)",
-            "dependsOn": [
-              {
-                "property": "replace_line_separator",
-                "condition": "applied only when line-separator replacement is enabled"
-              }
-            ]
-          },
-          "replace_line_separator": {
-            "description": "Replace the Unicode line separator (U+2028) in output.",
-            "help": "When enabled, the Unicode line-separator character (U+2028) is\nreplaced in the output by `line_separator_replacement`. When disabled\n(the default), it is left as-is.\n",
-            "values": "`true` / `false` (default `false`)"
           },
           "replace_no_break_hyphen_tag": {
             "description": "Replace no-break hyphen tags with the non-breaking hyphen character.",
@@ -3250,11 +3097,6 @@
             "help": "When enabled, runs with the `w:vanish` (hidden) property are\nextracted. When disabled (the default), hidden text is skipped.\n",
             "values": "`true` / `false` (default `false`)"
           },
-          "translate_hyperlinks": {
-            "description": "Extract the display text of hyperlinks.",
-            "help": "When enabled (the default), the visible anchor text of hyperlinks is\nextracted for translation. Disable it to leave hyperlink text\nuntouched. (The HYPERLINK field's cached display text is governed\nseparately by `complex_field_definitions_to_extract`.)\n",
-            "values": "`true` / `false` (default `true`)"
-          },
           "translate_shapes": {
             "description": "Extract the text of shapes and text boxes on a sheet.",
             "help": "When enabled (the default), the text of shapes and text boxes on an\nExcel sheet is extracted. A shape that shows the value of a cell has\nno text of its own. Disable it to leave shapes as they are.\n",
@@ -3264,11 +3106,6 @@
             "description": "Extract shared strings from Excel workbooks.",
             "help": "When enabled (the default), the cell text in the workbook's\nshared-strings table is extracted, which is where most Excel text\nlives. Disable it to skip cell content.\n",
             "values": "`true` / `false` (default `true`)"
-          },
-          "translate_sheet_names": {
-            "description": "Extract worksheet (tab) names.",
-            "help": "When enabled, worksheet names are extracted for translation. When\ndisabled (the default), sheet names are left as-is.\n",
-            "values": "`true` / `false` (default `false`)"
           },
           "translate_slide_masters": {
             "description": "Extract text from slide masters.",
@@ -3296,13 +3133,8 @@
         "examples": [
           {
             "title": "Translate everything in a Word document",
-            "description": "Include comments, hidden text, and slide masters that are off by default.",
-            "config": "translate_hidden_text: true\ntranslate_comments: true\n"
-          },
-          {
-            "title": "Limit an Excel workbook to selected sheets",
-            "description": "Skip data and lookup sheets during extraction.",
-            "config": "excluded_sheets:\n  - Data\n  - Lookups\n"
+            "description": "Include hidden text, which is left out by default.",
+            "config": "translate_hidden_text: true\n"
           },
           {
             "title": "Extract only specific PowerPoint slides",

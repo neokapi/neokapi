@@ -68,7 +68,7 @@ config:
 
   - key: translate_comments
     type: boolean
-    default: false
+    default: true
     description: Extract review comments.
     applies_to: [docx, xlsx]
     okapi_param: bExtractComments
@@ -128,21 +128,6 @@ config:
     description: Extract the text of shapes and text boxes on a sheet.
     applies_to: [xlsx]
     okapi_param: bPreferenceTranslateExcelDrawings
-
-  # ── XLSX-specific ─────────────────────────────────────────────────
-  - key: translate_sheet_names
-    type: boolean
-    default: false
-    description: Extract worksheet tab names as translatable strings.
-    applies_to: [xlsx]
-    okapi_param: bTranslateExcelSheetNames
-
-  - key: excluded_sheets
-    type: string_list
-    default: []
-    description: Worksheet names to exclude from extraction.
-    applies_to: [xlsx]
-    okapi_param: tsExcludedWorksheetConfigurations
 
 features:
   # ── DOCX features ─────────────────────────────────────────────────

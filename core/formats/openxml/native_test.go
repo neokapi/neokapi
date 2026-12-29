@@ -1,6 +1,7 @@
 package openxml
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -363,9 +364,6 @@ import (
 // okapi-unmapped: OpenXmlPptxTest#notesTranslatedAndReordered - notes reordering not implemented
 // okapi-unmapped: OpenXmlPptxTest#relationshipsReordered - relationships reordering not implemented
 // okapi-unmapped: OpenXmlPptxTest#testExternalRelationships - external relationships not implemented
-// okapi-unmapped: OpenXmlPptxTest#testIncludeSlidesCharts - included slides with charts not implemented
-// okapi-unmapped: OpenXmlPptxTest#testIncludeSlidesSmartArt - included slides with smart art not implemented
-// okapi-unmapped: OpenXmlPptxTest#testIncludeSlidesYes - included slides filtering not implemented
 // okapi-unmapped: OpenXmlPptxTest#testMaster - master slide extraction not implemented
 // okapi-unmapped: OpenXmlPptxTest#testRunMergingWithBaselineAttribute - run merging baseline not implemented
 // okapi-unmapped: OpenXmlPptxTest#testRunMergingWithBaselineAttributeFromMaster - run merging from master not implemented
@@ -1450,6 +1448,42 @@ func TestNative_KnownLimitationPptx(t *testing.T) {
 
 // --- PPTX visible/hidden slides ---
 
+// okapi: OpenXmlPptxTest#testIncludeSlidesYes
+// okapi: OpenXmlPptxTest#testIncludeSlidesCharts
+// okapi: OpenXmlPptxTest#testIncludeSlidesSmartArt
+func TestNative_IncludedSlides(t *testing.T) {
+	dir := testdataDir(t)
+	// Upstream translates the comments of a slide. The native reader emits them as
+	// data for the reader of the document, so they are compared separately.
+	tests := []struct {
+		file     string
+		slides   []int
+		want     []string
+		comments []string
+	}{
+		{"include-slides.pptx", []int{1, 3}, []string{"Slide 1", "Slide 3", "Note 3", "Note 1"}, []string{"comment 1", "comment 3"}},
+		{"include-slides-w-chart.pptx", []int{1}, []string{"Title 1"}, nil},
+		{"include-slides-w-chart.pptx", []int{1, 2}, []string{"Title 1", "Title 2", "Chart title"}, nil},
+		{"include-slides-w-smartart.pptx", []int{1}, []string{"Title 1"}, nil},
+		{"include-slides-w-smartart.pptx", []int{1, 2}, []string{"Title 1", "Title 2", "Smart", "Art", "Foo", "Bar", "Baz"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s %v", tt.file, tt.slides), func(t *testing.T) {
+			path := filepath.Join(dir, tt.file)
+			only := func(cfg *Config) {
+				cfg.TranslateDocProperties = false
+				cfg.IncludedSlides = tt.slides
+			}
+			parts := readFileWithConfig(t, path, only)
+			assert.ElementsMatch(t, tt.want, blockTexts(translatableBlocks(parts)))
+			assert.ElementsMatch(t, tt.comments, commentTexts(parts))
+			original, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assertSkeletonRoundtripConfig(t, original, tt.file, only)
+		})
+	}
+}
+
 // okapi: OpenXmlPptxTest#testIncludeSlidesNo
 func TestNative_PptxVisibleHiddenSlides(t *testing.T) {
 	dir := testdataDir(t)
@@ -1913,42 +1947,30 @@ func TestNative_DocxRunFontsHintRespect(t *testing.T) {
 	}, texts)
 }
 
-// okapi: OpenXmlRoundtripPageBreakTest#testPageBreakWithLineSeparatorOption
-func TestNative_PageBreakRoundtripLineSeparator(t *testing.T) {
-	dir := testdataDir(t)
-	// Upstream roundtrips PageBreak.docx with addTabAsCharacter(true) and
-	// addLineSeparatorCharacter(true), diffing the rewritten package against a gold
-	// copy. The native equivalent verifies the skeleton roundtrip preserves the
-	// extracted block texts with tab-as-character enabled.
-	original, err := os.ReadFile(filepath.Join(dir, "PageBreak.docx"))
-	require.NoError(t, err)
-	assertSkeletonRoundtripConfig(t, original, "PageBreak.docx", func(cfg *Config) {
-		cfg.TabAsCharacter = true
-		cfg.ReplaceLineSeparator = true
-	})
-}
+// okapi-skip: OpenXmlRoundtripPageBreakTest#testPageBreakWithLineSeparatorOption - the
+// native reader has no setting for the line separator (Okapi's
+// addLineSeparatorCharacter), so the page break always stays a tag.
 
 // okapi: OpenXmlRoundtripPageBreakTest#testPageBreakWithoutLineSeparatorOption
 func TestNative_PageBreakRoundtripNoLineSeparator(t *testing.T) {
 	dir := testdataDir(t)
-	// Same fixture, addLineSeparatorCharacter(false): the page break stays a tag and
-	// the roundtrip must still preserve the extracted block texts.
+	// Upstream round-trips PageBreak.docx with addTabAsCharacter(true) and
+	// addLineSeparatorCharacter(false): the page break stays a tag and the
+	// extracted block texts are preserved.
 	original, err := os.ReadFile(filepath.Join(dir, "PageBreak.docx"))
 	require.NoError(t, err)
 	assertSkeletonRoundtripConfig(t, original, "PageBreak.docx", func(cfg *Config) {
 		cfg.TabAsCharacter = true
-		cfg.ReplaceLineSeparator = false
 	})
 }
 
 // okapi: OpenXmlRoundtripSoftLineBreaksDoNotTranslateTest#test
 func TestNative_SoftLineBreaksDoNotTranslateRoundtrip(t *testing.T) {
 	dir := testdataDir(t)
-	// Upstream roundtrips two fixtures (paragraph-style and character-style variants)
-	// with addLineSeparatorCharacter(true) and the "tw4winExternal" style excluded
-	// from translation, asserting the rewritten package matches the gold copy. The
-	// native equivalent uses ExcludeStyles (= tsExcludeWordStyles) and verifies the
-	// skeleton roundtrip preserves the translatable block texts.
+	// Upstream round-trips two fixtures (paragraph style and character style) with
+	// the "tw4winExternal" style excluded and with addLineSeparatorCharacter(true).
+	// The native reader has no setting for either, so this checks the round trip of
+	// the two files with the texts of that style in it.
 	for _, f := range []string{
 		"OpenXmlRoundtripSoftLineBreaksDoNotTranslateTestParagraphStyle.docx",
 		"OpenXmlRoundtripSoftLineBreaksDoNotTranslateTestCharacterStyle.docx",
@@ -1956,10 +1978,7 @@ func TestNative_SoftLineBreaksDoNotTranslateRoundtrip(t *testing.T) {
 		t.Run(f, func(t *testing.T) {
 			original, err := os.ReadFile(filepath.Join(dir, f))
 			require.NoError(t, err)
-			assertSkeletonRoundtripConfig(t, original, f, func(cfg *Config) {
-				cfg.ReplaceLineSeparator = true
-				cfg.ExcludeStyles = []string{"tw4winExternal"}
-			})
+			assertSkeletonRoundtrip(t, original, f)
 		})
 	}
 }

@@ -14,18 +14,8 @@ import (
 //	extractNotes               → translateSlideNotes
 //	extractMasterPages         → translateSlideMasters
 //	extractHiddenSlides        → translateHiddenSlides
-//	translateExcelSheetNames   → translateSheetNames
 //	translateExcelDrawings     → (dropped — not supported)
-//	excludeColors              → excludeColors
-//	excludeHighlightColors     → excludeHighlightColors
-//	includeHighlightColors     → includeHighlightColors
-//	tsExcludedStyles           → excludeStyles
-//	tsIncludedStyles           → includeStyles
-//	tsExcludedColumns          → excludedColumns
-//	tsExcludedSheets           → excludedSheets
 //	tsIncludedSlides           → includedSlides
-//	tsLineSeparatorReplacement → lineSeparatorReplacement
-//	tsReplaceLineSeparator     → replaceLineSeparator
 //	tsAggressiveCleanup        → aggressiveCleanup
 //	tsTabAsCharacter           → tabAsCharacter
 //	tsExtractChartStrings      → translateCharts
@@ -45,7 +35,6 @@ func (okapiOpenXMLTransformer) Transform(spec map[string]any) (map[string]any, e
 			"translateHeadersFooters",
 			"translateFootnotes",
 			"translateComments",
-			"translateHyperlinks",
 			"aggressiveCleanup",
 			"tabAsCharacter",
 			"translateSlideNotes",
@@ -53,18 +42,8 @@ func (okapiOpenXMLTransformer) Transform(spec map[string]any) (map[string]any, e
 			"translateHiddenSlides",
 			"translateCharts",
 			"translateDiagrams",
-			"translateSheetNames",
 			"translateSharedStrings",
 			"extractRunFontsInfo",
-			"replaceLineSeparator",
-			"lineSeparatorReplacement",
-			"excludeColors",
-			"excludeHighlightColors",
-			"includeHighlightColors",
-			"excludeStyles",
-			"includeStyles",
-			"excludedSheets",
-			"excludedColumns",
 			"includedSlides",
 			"useCodeFinder",
 			"codeFinderRules",
@@ -81,24 +60,10 @@ func (okapiOpenXMLTransformer) Transform(spec map[string]any) (map[string]any, e
 			result["translate_slide_masters"] = val
 		case "extractHiddenSlides":
 			result["translate_hidden_slides"] = val
-		case "translateExcelSheetNames":
-			result["translate_sheet_names"] = val
 
 		// Okapi "ts" prefixed params → native names
-		case "tsExcludedStyles":
-			result["exclude_styles"] = val
-		case "tsIncludedStyles":
-			result["include_styles"] = val
-		case "tsExcludedColumns":
-			result["excluded_columns"] = val
-		case "tsExcludedSheets":
-			result["excluded_sheets"] = val
 		case "tsIncludedSlides":
 			result["included_slides"] = val
-		case "tsLineSeparatorReplacement":
-			result["line_separator_replacement"] = val
-		case "tsReplaceLineSeparator":
-			result["replace_line_separator"] = val
 		case "tsAggressiveCleanup":
 			result["aggressive_cleanup"] = val
 		case "tsTabAsCharacter":
@@ -120,7 +85,10 @@ func (okapiOpenXMLTransformer) Transform(spec map[string]any) (map[string]any, e
 			}
 
 		// Okapi-only params — drop silently
-		case "translateExcelDrawings":
+		case "translateExcelDrawings", "translateExcelSheetNames",
+			"tsExcludedStyles", "tsIncludedStyles",
+			"tsExcludedColumns", "tsExcludedSheets",
+			"tsLineSeparatorReplacement", "tsReplaceLineSeparator":
 			continue
 		// Word Style Optimisation was removed (native is faithful by
 		// design — see config.go / the faithful-writer design note). Okapi
