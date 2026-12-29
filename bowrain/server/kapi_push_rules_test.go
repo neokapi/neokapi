@@ -317,6 +317,79 @@ func TestKapiPush_ARuleAnotherMemberApproves(t *testing.T) {
 	}
 }
 
+// kapi records a word that a person decides as a rule and as a term. A reviewer
+// who drops the rule takes the term out of review with it, wherever they drop it,
+// so the approval of the rest does not put the word in force. What another member
+// proposed about the same word stays in review.
+func TestKapiPush_ADroppedRuleTakesItsTermAlong(t *testing.T) {
+	const dropped, rest = "mxutilise", "mxcommence"
+	drops := map[string]func(*testing.T, *matrixEnv, *matrixFixture, string){
+		"on Decide": func(t *testing.T, env *matrixEnv, f *matrixFixture, id string) {
+			answerRule(t, env, f, pOwner, id, ruleAnswerDrop)
+		},
+		"on the deck": func(t *testing.T, env *matrixEnv, f *matrixFixture, id string) { rejectCard(t, env, f, pOwner, id) },
+		"in a checkout": func(t *testing.T, env *matrixEnv, f *matrixFixture, id string) {
+			pushAnswer(t, env, f, pOwner, contextop.KindDrop, id)
+		},
+	}
+	decide := func(t *testing.T, env *matrixEnv, f *matrixFixture, who principalKind, uses ...string) checkout {
+		k := openKapi(t, checkout{f.A, f.KeyA, who})
+		for i, word := range []string{dropped, rest}[:len(uses)] {
+			k.apply(t, map[string]any{"term": word, "status": "forbidden", "replacement": uses[i]})
+		}
+		k.push(t, env, f)
+		return k.at
+	}
+	for name, drop := range drops {
+		for _, tt := range []struct {
+			name string
+			// before is what the workspace says about the dropped word.
+			before model.TermStatus
+			// use is what to write for the other word.
+			use string
+		}{
+			{"a new word", "", "mxbegin"},
+			{"a word the workspace has", model.TermApproved, "mxbegin"},
+			{"a word with the replacement of another", "", "mxuse"},
+		} {
+			t.Run(name+", "+tt.name, func(t *testing.T) {
+				env, f := writerEnv(t)
+				if tt.before != "" {
+					require.Less(t, env.commit(t, pOwner, f, f.B, map[string]any{"terms": apiclient.TermsEdits{Creates: []apiclient.CreateConceptParams{{
+						ID: "term:en:" + dropped, Terms: []apiclient.TermInfo{{Text: dropped, Locale: "en", Status: string(tt.before)}},
+					}}}}), 300)
+				}
+				at := decide(t, env, f, pManager, "mxuse", tt.use)
+				drop(t, env, f, env.ruleAbout(t, f.A, dropped).ID)
+
+				cs := env.waitingChange(t, at)
+				ops, err := env.s.KnowledgeStore.ListOps(t.Context(), "test-ws", cs.ID)
+				require.NoError(t, err)
+				for _, op := range ops {
+					assert.NotContains(t, string(op.Payload), dropped)
+				}
+				status, res := env.approveAndMerge(t, pOwner, f, cs)
+				require.Equal(t, http.StatusOK, status, "%+v", res)
+				assert.Equal(t, tt.before, env.word(t, dropped))
+				assert.Equal(t, optypes.StatusDropped, env.ruleAbout(t, f.A, dropped).Status)
+				assert.Equal(t, model.TermForbidden, env.word(t, rest))
+				assert.Nil(t, env.openChange(t, at))
+			})
+		}
+	}
+	t.Run("another member's change", func(t *testing.T) {
+		env, f := writerEnv(t)
+		answered := decide(t, env, f, pManager, "mxuse")
+		rule := env.ruleAbout(t, f.A, dropped).ID
+		stays := decide(t, env, f, pAdmin, "mxuse")
+		drops["in a checkout"](t, env, f, rule)
+		assert.Nil(t, env.openChange(t, answered))
+		status, res := env.approveAndMerge(t, pOwner, f, env.waitingChange(t, stays))
+		require.Equal(t, http.StatusOK, status, "%+v", res)
+		assert.Equal(t, model.TermForbidden, env.word(t, dropped))
+	})
+}
+
 // A push that changes a voice and a word: the voice is the member's own to
 // change, and the word is in force once another member approves it. A check
 // follows both.

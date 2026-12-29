@@ -195,7 +195,10 @@ Follow them in `server/handlers_context_deck.go`.
    from what the client sent, it returns 409 and changes nothing. Only a
    person approves; the sender approves only as the workspace's sole
    reviewer. Follow it in `server/review_release.go`.
-8. A drop of the rule itself settles what waited on it. A keep settles the
+8. A drop of the rule itself settles what waited on it, and the terms that the
+   same member wrote to say the same, since the approval of the rest would put the
+   word in force again. A write that also changes another term stays in review,
+   unless another rule of theirs that still waits says the same. A keep settles the
    waiting operations that say the same as the rule in force. One that gives the
    rule another wording goes on waiting, for a reviewer to decide
    (`admission.Settle`). The settled operations are withdrawn, and the open
