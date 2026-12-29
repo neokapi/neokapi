@@ -14,6 +14,7 @@ import {
 import { t } from "@neokapi/i18n-react/runtime";
 import type { WorkspaceDeletion } from "../types/api";
 import { ErrorNotice } from "../errors";
+import { Goes, GoesList, paidMonth } from "./Goes";
 
 export interface DeleteWorkspaceDialogProps {
   /** What goes with the workspace. It is undefined while it is read. */
@@ -59,7 +60,7 @@ export function DeleteWorkspaceDialog({
           {!deletion && !error && <RowsShape rows={2} />}
           {deletion && (
             <>
-              <ul className="divide-y divide-border/50 rounded-md border border-border/50 text-sm">
+              <GoesList>
                 <Goes
                   what={t("{count, plural, =0 {Content} one {# project} other {# projects}}", {
                     count: deletion.projects,
@@ -75,7 +76,7 @@ export function DeleteWorkspaceDialog({
                   />
                 )}
                 {deletion.subscribed && <Goes what={t("Subscription")} means={paidMonth()} />}
-              </ul>
+              </GoesList>
               <div className="grid gap-2">
                 <Label htmlFor={id}>{t("Type {name} to confirm", { name: deletion.name })}</Label>
                 <Input
@@ -103,17 +104,5 @@ export function DeleteWorkspaceDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** What happens to the month that is paid already. */
-const paidMonth = () => t("Ends today. The rest of the month is not paid back.");
-
-function Goes({ what, means }: { what: string; means: string }) {
-  return (
-    <li className="px-3 py-2">
-      <span className="font-medium">{what}</span>
-      <span className="block text-xs text-muted-foreground">{means}</span>
-    </li>
   );
 }

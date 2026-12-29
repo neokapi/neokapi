@@ -219,6 +219,7 @@ var withoutWorkspace = map[string]string{
 	"POST /api/v1/account/passkeys/register/start":  "the account",
 	"POST /api/v1/account/passkeys/register/finish": "the account",
 	"DELETE /api/v1/account/passkeys/:id":           "the account",
+	"POST /api/v1/account/deletion":                 "the account, also with a read-only workspace (TestReadOnly_DeleteAccount)",
 	"POST /api/v1/workspaces":                       "a new workspace",
 	"POST /api/v1/join/:code":                       "HandleAcceptInvite has the check (TestReadOnly_Join)",
 	"POST /api/v1/projects/claim":                   "HandleClaimProject has the check (TestReadOnly_Claim)",

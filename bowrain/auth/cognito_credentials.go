@@ -11,11 +11,12 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider"
 	cipdocument "github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider/document"
+	ciptypes "github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider/types"
 )
 
 // cognitoCredentialAPI is the slice of the Cognito Identity Provider client the
 // credential manager uses. Narrowing it to an interface keeps the adapter
-// unit-testable with a fake that never reaches AWS. All four operations are
+// unit-testable with a fake that never reaches AWS. All of the operations are
 // ACCESS-TOKEN authorized (they act as the signed-in user), so — unlike the
 // admin client's AdminUpdateUserAttributes — they need no IAM permission and no
 // task-role policy.
@@ -24,6 +25,7 @@ type cognitoCredentialAPI interface {
 	StartWebAuthnRegistration(ctx context.Context, in *cognitoidentityprovider.StartWebAuthnRegistrationInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.StartWebAuthnRegistrationOutput, error)
 	CompleteWebAuthnRegistration(ctx context.Context, in *cognitoidentityprovider.CompleteWebAuthnRegistrationInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.CompleteWebAuthnRegistrationOutput, error)
 	DeleteWebAuthnCredential(ctx context.Context, in *cognitoidentityprovider.DeleteWebAuthnCredentialInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.DeleteWebAuthnCredentialOutput, error)
+	DeleteUser(ctx context.Context, in *cognitoidentityprovider.DeleteUserInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.DeleteUserOutput, error)
 }
 
 // CognitoCredentialManager implements CredentialManager against an AWS Cognito
@@ -144,6 +146,22 @@ func (m *CognitoCredentialManager) DeletePasskey(ctx context.Context, accessToke
 	})
 	if err != nil {
 		return fmt.Errorf("cognito delete webauthn credential: %w", err)
+	}
+	return nil
+}
+
+// DeleteSignIn deletes the user that the access token belongs to. The caller has
+// checked that the token is the one of subject.
+func (m *CognitoCredentialManager) DeleteSignIn(ctx context.Context, _, accessToken string) error {
+	if accessToken == "" {
+		return errors.New("access token is required")
+	}
+	_, err := m.api.DeleteUser(ctx, &cognitoidentityprovider.DeleteUserInput{AccessToken: aws.String(accessToken)})
+	if _, gone := errors.AsType[*ciptypes.UserNotFoundException](err); gone {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("cognito delete user: %w", err)
 	}
 	return nil
 }

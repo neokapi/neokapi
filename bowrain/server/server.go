@@ -192,6 +192,10 @@ type Server struct {
 	// account-security endpoints return 503.
 	CredentialManager auth.CredentialManager
 
+	// SignInDeleter deletes the sign-in of a person who deletes their account. Nil
+	// when the provider has no client for that, and then the sign-in stays.
+	SignInDeleter auth.SignInDeleter
+
 	// secretsCipher seals secret values at rest (connector credentials, provider
 	// keys, and the short-lived elevated Cognito access token stashed in the
 	// session store for passkey management). Nil when no secrets key is
@@ -634,6 +638,7 @@ func NewServer(cfg Config) *Server {
 	// Bowrain-managed email change.
 	switch cfg.AuthProvider {
 	case AuthProviderCognito:
+		s.initCognitoSignInDeleter(cfg)
 		// Cognito uses the ambient task role (no secrets) and derives the pool
 		// ID + region from the OIDC issuer URL the server is already wired to.
 		adminCfg, err := auth.CognitoConfigFromIssuer(cfg.OIDCIssuerURL)
@@ -661,6 +666,7 @@ func NewServer(cfg Config) *Server {
 				slog.Warn("keycloak admin client disabled", "error", err)
 			} else {
 				s.IdentityAdmin = client
+				s.SignInDeleter = client
 			}
 		}
 	}
@@ -1476,6 +1482,8 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		accountGroup.POST("/passkeys/register/start", s.HandleRegisterStart)
 		accountGroup.POST("/passkeys/register/finish", s.HandleRegisterFinish)
 		accountGroup.DELETE("/passkeys/:id", s.HandleDeletePasskey)
+		accountGroup.GET("/deletion", s.HandleGetAccountDeletion)
+		accountGroup.POST("/deletion", s.HandleDeleteAccount)
 
 		// Per-IP throttles for invite and AI-consuming routes (env-overridable).
 		// Shared instances so all invite routes / all AI routes each draw from a

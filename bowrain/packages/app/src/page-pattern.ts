@@ -18,7 +18,7 @@ const OUTSIDE = new Set([
 const WORDS = new Set(
   (
     "activity applies archived assistant at audit-log authorized automations billing changes " +
-    "compliance confirm-email connections content context dashboard explorer governance " +
+    "compliance confirm-email connections content context dashboard delete deleted explorer governance " +
     "languages led-to memory p people pinned pre-process pricing read review roles rules runs s " +
     "scan settings setup tasks terms translate user-settings verify voice"
   ).split(" "),

@@ -85,6 +85,28 @@ func TestEndCustomer_FailureIsReported(t *testing.T) {
 	assert.ErrorContains(t, client.EndCustomer(t.Context(), "cus_1"), sub)
 }
 
+// The invoices of a workspace go to an owner who is still there.
+func TestReplaceEmail(t *testing.T) {
+	srv, client := planPageAccount(t)
+	for id, email := range map[string]any{"cus_ada": "Ada@fernwell.test", "cus_office": "office@fernwell.test", "cus_none": nil} {
+		srv.Create("customers", stripetest.Object{"id": id, "email": email})
+	}
+	emailOf := func(id string) any { return srv.Get(id)["email"] }
+
+	for _, id := range []string{"cus_ada", "cus_office", "cus_none", "cus_unknown"} {
+		require.NoError(t, client.ReplaceEmail(t.Context(), id, "ada@fernwell.test", "nils@fernwell.test"), id)
+	}
+	assert.Equal(t, "nils@fernwell.test", emailOf("cus_ada"))
+	assert.Equal(t, "office@fernwell.test", emailOf("cus_office"), "an address that somebody typed stays")
+	assert.Nil(t, emailOf("cus_none"))
+
+	require.NoError(t, client.ReplaceEmail(t.Context(), "cus_ada", "nils@fernwell.test", ""))
+	assert.Empty(t, emailOf("cus_ada"), "nobody is left with an address")
+
+	srv.Fail("POST /v1/customers/cus_office", stripetest.Failure{Status: http.StatusInternalServerError, Type: "api_error"})
+	assert.ErrorContains(t, client.ReplaceEmail(t.Context(), "cus_office", "office@fernwell.test", "nils@fernwell.test"), "email address")
+}
+
 // The end of a subscription arrives as an event after its workspace was deleted.
 // It must not bring a row of the workspace back.
 func TestWebhook_DeletedWorkspaceChangesNothing(t *testing.T) {

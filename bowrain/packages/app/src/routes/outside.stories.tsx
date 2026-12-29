@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { AccountDeletion } from "@neokapi/ui";
 import { AppPage, drawPage } from "../stories/AppPage";
 
 const meta: Meta<typeof AppPage> = {
@@ -40,6 +41,58 @@ export const GithubSetup: Story = {
 export const Welcome: Story = { args: { path: "/welcome" } };
 
 export const ConfirmEmail: Story = { args: { path: "/account/confirm-email?token=a-token" } };
+
+const workspaces = {
+  own: {
+    id: "w-1",
+    slug: "dana",
+    name: "Dana",
+    fate: "deleted",
+    other_members: 0,
+    subscribed: true,
+    api_token: false,
+  },
+  shared: {
+    id: "w-2",
+    slug: "acme",
+    name: "Acme",
+    fate: "left",
+    other_members: 4,
+    subscribed: false,
+    api_token: true,
+  },
+  owned: {
+    id: "w-3",
+    slug: "fernwell",
+    name: "Fernwell",
+    fate: "blocks",
+    other_members: 2,
+    subscribed: false,
+    api_token: false,
+  },
+} as const;
+
+const deletionOf = (...list: AccountDeletion["workspaces"]) => ({
+  getAccountDeletion: async () => ({
+    email: "dana@example.com",
+    workspaces: list,
+    sign_in_stays: false,
+  }),
+});
+
+export const DeleteAccount: Story = {
+  args: { path: "/account/delete", api: deletionOf(workspaces.own, workspaces.shared) },
+};
+
+export const DeleteAccountBlocked: Story = {
+  args: { path: "/account/delete", api: deletionOf(workspaces.owned, workspaces.shared) },
+};
+
+export const DeleteAccountFailed: Story = {
+  args: { path: "/account/delete?problem=failed", api: deletionOf() },
+};
+
+export const AccountDeleted: Story = { args: { path: "/account/deleted" } };
 
 export const Pricing: Story = { args: { path: "/pricing" } };
 

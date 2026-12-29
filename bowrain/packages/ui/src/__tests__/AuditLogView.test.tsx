@@ -65,6 +65,31 @@ describe("AuditLogView", () => {
     expect(document.body).not.toHaveTextContent("Not a member");
   });
 
+  it("shows a deleted account as a former member", () => {
+    const former = {
+      ...entry,
+      event_type: "member.owner_changed",
+      resource_type: "workspace_member",
+      data: JSON.stringify({ from_user: "u-kim", to_user: "u-sam", to_name: "Sam" }),
+      actor: "u-kim",
+      former: ["u-kim"],
+    };
+    const left = { ...entry, id: 2, event_type: "member.removed", resource_id: "u-kim" };
+    render(
+      <AuditLogView
+        title="Audit log"
+        entries={[former, { ...left, former: ["u-kim"] }]}
+        nameOf={nameOf}
+        link={link}
+      />,
+    );
+    expect(
+      screen.getByText("Handed over the workspace from Former member to Sam"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Former member", { exact: false })).toHaveLength(3);
+    expect(document.body).not.toHaveTextContent("Not a member");
+  });
+
   it("says that the owner approved their own work alone", () => {
     const alone = (event_type: string, data: Record<string, string>) => ({
       ...entry,

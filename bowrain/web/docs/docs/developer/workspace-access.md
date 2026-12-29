@@ -138,3 +138,50 @@ A new table needs an entry in `removal/tables.go`: in `tables` with the conditio
 rows of a workspace, or in `kept` with the reason why they stay. A table whose rows a
 foreign key deletes needs none. `TestEveryTableIsAccountedFor` fails without it, and
 `TestTablesOutsideTheMigrations` does so for a table that a store creates itself.
+
+## Deleting an account {#deleting-an-account}
+
+`GET /api/v1/account/deletion` in `server/account_deletion.go` returns what goes.
+`Fate` in `auth/account_deletion.go` is the one place that decides about a workspace:
+
+| The person is | Fate |
+| --- | --- |
+| The only member | `deleted`, together with the account |
+| The only owner, with other members | `blocks`, until it is handed over or deleted |
+| A member, or one of several owners | `left` |
+
+`POST /api/v1/account/deletion` takes the email address and the workspaces that the person
+saw as deleted. It returns the address of a fresh sign-in, which is the
+confirmation that passkeys use too. A list that has changed since gives a 409, and an API
+token gives a 403.
+
+The callback of the sign-in compares the person and the time of the sign-in, and deletes in
+this order:
+
+1. `EmptyAccount` closes the workspaces of fate `deleted`, deletes the memberships,
+   invitations and API tokens, and writes a row to `account_deletions`, in one transaction.
+   The session stays.
+2. `SignInDeleter` deletes the sign-in at the identity provider.
+3. `CloseAccount` deletes the row of the person, and with it their sessions. The row in
+   `account_deletions` stays, so that no request creates the account again.
+
+A step that fails leaves the person signed in, and they can try again. The access that the
+fresh sign-in gives is used in step 2 and is not stored.
+
+| Identity provider | How the sign-in is deleted |
+| --- | --- |
+| Cognito | With the access of the person (`aws.cognito.signin.user.admin`) |
+| Keycloak with an admin client | With the admin client (`BOWRAIN_KEYCLOAK_ADMIN_*`) |
+| Any other | It stays, and the page shows that (`sign_in_stays`) |
+
+The worker then takes the name out of the rows that stay (`removal/people.go`). It looks
+again every hour for a day, as it does for a workspace. A new column with a person in it
+needs an entry there: `TestEveryColumnWithAPersonIsAccountedFor` fails without it.
+
+The rows of the audit log stay as they are, because each one contains the hash of the one
+before. `server/audit_places.go` leaves out the name, the email address, the IP address and
+the browser of a former member when it returns them. A new row has no name of a person and
+no email address in its data (`event.WithoutNames`).
+
+A request with a token of a deleted account gets a 401 with the code `account_deleted`. The
+phone app then removes what it has stored about the person.

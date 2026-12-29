@@ -321,7 +321,7 @@ func TestALateWorkerDeletesNothing(t *testing.T) {
 	w.everything(t, stays)
 	before := w.contents(t)
 
-	w.remover.attempt(t.Context(), late)
+	w.remover.attempt(t.Context(), w.remover.workspaceWork(late))
 	assert.Equal(t, before, w.contents(t), "from the start")
 	require.ErrorIs(t, w.remover.deleteRows(t.Context(), late), auth.ErrDeletionFinished)
 	_, err = w.remover.deleteBatch(t.Context(), late, `DELETE FROM tb_concepts WHERE workspace_id = $1`, []any{goneKey}, false)

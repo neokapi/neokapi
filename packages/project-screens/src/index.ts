@@ -53,7 +53,15 @@ export {
 } from "./shapes";
 
 export { ConflictLine, ConflictQuestion, RuleLine, RuleSentence, themeLabel } from "./DigestRule";
-export { RecordedBy, RecordedMark, memberName, toolName, unnamedMember } from "./RecordedBy";
+export {
+  RecordedBy,
+  RecordedMark,
+  formerMember,
+  memberName,
+  personName,
+  toolName,
+  unnamedMember,
+} from "./RecordedBy";
 
 export { OverviewView, ReadLine, decideRowKey, type OverviewViewProps } from "./OverviewView";
 export { OverviewSteps, type OverviewStepsProps } from "./OverviewSteps";

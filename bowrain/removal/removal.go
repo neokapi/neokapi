@@ -1,4 +1,5 @@
-// Package removal deletes what a deleted workspace leaves behind.
+// Package removal deletes what a deleted workspace and a deleted account leave
+// behind.
 //
 // auth.DeleteWorkspace closes a workspace in one transaction and writes a
 // WorkspaceDeletion. From then on nobody has access. The Remover of the worker
@@ -10,6 +11,9 @@
 // An attempt that leaves nothing behind is repeated for a day (settleFor). A
 // request, a job or an event from Stripe that was on its way when the workspace
 // closed can still write a row, and a later attempt deletes it.
+//
+// auth.EmptyAccount writes an AccountDeletion, and the Remover deletes the rows of
+// the person in the same way (people.go).
 package removal
 
 import (
@@ -66,13 +70,16 @@ type Deletions interface {
 // Payments ends what a customer pays for. billing.StripeClient implements it.
 type Payments interface {
 	EndCustomer(ctx context.Context, customerID string) error
+	// ReplaceEmail gives a customer another email address, if it has the former one.
+	ReplaceEmail(ctx context.Context, customerID, former, email string) error
 }
 
-// Remover deletes what deleted workspaces leave behind.
+// Remover deletes what deleted workspaces and deleted accounts leave behind.
 type Remover struct {
 	// DB holds the tables of every store.
 	DB        *storage.PgDB
 	Deletions Deletions
+	Accounts  Accounts
 	// Files is nil on a worker without a file store. A workspace with files
 	// then stays unfinished.
 	Files corestorage.BlobStore
@@ -105,53 +112,94 @@ func (r *Remover) Run(ctx context.Context) error {
 
 // Sweep makes one attempt at every deletion that is due.
 func (r *Remover) Sweep(ctx context.Context) {
-	for ctx.Err() == nil {
-		d, err := r.Deletions.NextWorkspaceDeletion(ctx, hold)
-		if err != nil {
-			slog.WarnContext(ctx, "cannot read the deleted workspaces", "error", err)
-			return
+	for _, next := range []func(context.Context) (*work, error){r.nextWorkspace, r.nextAccount} {
+		for ctx.Err() == nil {
+			w, err := next(ctx)
+			if err != nil {
+				slog.WarnContext(ctx, "cannot read what was deleted", "error", err)
+				break
+			}
+			if w == nil {
+				break
+			}
+			r.attempt(ctx, w)
 		}
-		if d == nil {
-			return
-		}
-		r.attempt(ctx, d)
 	}
 }
 
-// attempt runs every step for one workspace and records the result.
-func (r *Remover) attempt(ctx context.Context, d *auth.WorkspaceDeletion) {
-	err := observe.Contain(ctx, "workspace removal", func() error { return r.remove(ctx, d) })
+// work is one deletion that is due, with its steps and its bookkeeping.
+type work struct {
+	// what is workspace or account.
+	what, id    string
+	requestedAt time.Time
+	emptiedAt   *time.Time
+	attempts    int
+	steps       func(ctx context.Context) error
+	hold        func(ctx context.Context, id string, hold time.Duration) error
+	retry       func(ctx context.Context, id string, cause error, wait time.Duration) error
+	repeat      func(ctx context.Context, id string, wait time.Duration) error
+	finish      func(ctx context.Context, id string) error
+}
+
+func (r *Remover) nextWorkspace(ctx context.Context) (*work, error) {
+	d, err := r.Deletions.NextWorkspaceDeletion(ctx, hold)
+	if d == nil || err != nil {
+		return nil, err
+	}
+	return r.workspaceWork(d), nil
+}
+
+func (r *Remover) workspaceWork(d *auth.WorkspaceDeletion) *work {
+	return &work{
+		what: "workspace", id: d.WorkspaceID, requestedAt: d.RequestedAt, emptiedAt: d.EmptiedAt, attempts: d.Attempts,
+		steps: func(ctx context.Context) error { return r.remove(ctx, d) },
+		hold:  r.Deletions.HoldWorkspaceDeletion, retry: r.Deletions.RetryWorkspaceDeletion,
+		repeat: r.Deletions.RepeatWorkspaceDeletion, finish: r.Deletions.FinishWorkspaceDeletion,
+	}
+}
+
+// attempt runs the steps of one deletion and records the result.
+func (r *Remover) attempt(ctx context.Context, w *work) {
+	err := observe.Contain(ctx, w.what+" removal", func() error { return w.steps(ctx) })
 	// The worker is stopping. The next one continues at once.
 	if ctx.Err() != nil {
 		stopped, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if err := r.Deletions.HoldWorkspaceDeletion(stopped, d.WorkspaceID, 0); err != nil {
-			slog.WarnContext(stopped, "cannot release a deleted workspace", "workspace", d.WorkspaceID, "error", err)
+		if err := w.hold(stopped, w.id, 0); err != nil {
+			slog.WarnContext(stopped, "cannot release a deletion", "what", w.what, "id", w.id, "error", err)
 		}
 		return
 	}
 	switch {
 	case errors.Is(err, auth.ErrDeletionFinished):
 		// This attempt took longer than hold, and another worker finished it.
-		slog.InfoContext(ctx, "a deleted workspace was finished by another worker", "workspace", d.WorkspaceID)
+		slog.InfoContext(ctx, "a deletion was finished by another worker", "what", w.what, "id", w.id)
 		return
+	case errors.Is(err, auth.ErrAccountInUse):
+		slog.InfoContext(ctx, "the person kept the account", "id", w.id)
+		return
+	case errors.Is(err, errAbandoned):
+		// It is due again at once.
+		return
+	case errors.Is(err, errOpen):
+		err = w.hold(ctx, w.id, repeatEvery)
 	case err != nil:
 		report := slog.WarnContext
-		if d.Attempts+1 >= tellAfter {
+		if w.attempts+1 >= tellAfter {
 			report = slog.ErrorContext
 		}
-		report(ctx, "a deleted workspace is not empty yet", "workspace", d.WorkspaceID, "attempts", d.Attempts+1, "error", err)
-		err = r.Deletions.RetryWorkspaceDeletion(ctx, d.WorkspaceID, err, waitAfter(d.Attempts))
-	case r.clock().Sub(d.RequestedAt) < settleFor:
-		if d.EmptiedAt == nil {
-			slog.InfoContext(ctx, "a deleted workspace is empty", "workspace", d.WorkspaceID)
+		report(ctx, "a deletion is not finished yet", "what", w.what, "id", w.id, "attempts", w.attempts+1, "error", err)
+		err = w.retry(ctx, w.id, err, waitAfter(w.attempts))
+	case r.clock().Sub(w.requestedAt) < settleFor:
+		if w.emptiedAt == nil {
+			slog.InfoContext(ctx, "nothing is left of what was deleted", "what", w.what, "id", w.id)
 		}
-		err = r.Deletions.RepeatWorkspaceDeletion(ctx, d.WorkspaceID, repeatEvery)
+		err = w.repeat(ctx, w.id, repeatEvery)
 	default:
-		err = r.Deletions.FinishWorkspaceDeletion(ctx, d.WorkspaceID)
+		err = w.finish(ctx, w.id)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "cannot record an attempt to empty a deleted workspace", "workspace", d.WorkspaceID, "error", err)
+		slog.WarnContext(ctx, "cannot record an attempt at a deletion", "what", w.what, "id", w.id, "error", err)
 	}
 }
 

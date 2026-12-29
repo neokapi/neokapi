@@ -36,6 +36,7 @@ import type {
   User,
   Workspace,
   HandOverResponse,
+  AccountDeletion,
   WorkspaceDeletion,
   Membership,
   ProjectInfo,
@@ -310,6 +311,14 @@ export interface ApiAdapter {
   passkeyRegisterStart(): Promise<PasskeyRegisterStartResponse>;
   passkeyRegisterFinish(req: PasskeyRegisterFinishRequest): Promise<void>;
   deletePasskey(id: string): Promise<void>;
+  /** What a deletion of the reader's account deletes, and what blocks it. */
+  getAccountDeletion(): Promise<AccountDeletion>;
+  /**
+   * Confirms the deletion of the account and returns the address of the fresh sign-in
+   * that deletes it. workspaceIds are the workspaces that the person saw as deleted
+   * with it.
+   */
+  deleteAccount(email: string, workspaceIds: string[]): Promise<{ sign_in_url: string }>;
 
   // Admin: workspace slug-rename reservations.
   adminListSlugReservations(): Promise<SlugReservation[]>;

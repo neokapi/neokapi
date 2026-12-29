@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/stripe/stripe-go/v87"
 )
@@ -61,6 +62,25 @@ func (c *StripeClient) detachCards(ctx context.Context, customerID string) error
 		if _, err := c.sc.V1PaymentMethods.Detach(ctx, id, nil); err != nil {
 			return fmt.Errorf("remove a payment method: %w", err)
 		}
+	}
+	return nil
+}
+
+// ReplaceEmail gives a customer in Stripe another email address when it has the
+// former one. Invoices go to that address.
+func (c *StripeClient) ReplaceEmail(ctx context.Context, customerID, former, email string) error {
+	customer, err := c.sc.V1Customers.Retrieve(ctx, customerID, nil)
+	if missingInStripe(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the customer: %w", err)
+	}
+	if customer.Deleted || !strings.EqualFold(customer.Email, former) {
+		return nil
+	}
+	if _, err := c.sc.V1Customers.Update(ctx, customerID, &stripe.CustomerUpdateParams{Email: stripe.String(email)}); err != nil {
+		return fmt.Errorf("change the email address of the customer: %w", err)
 	}
 	return nil
 }

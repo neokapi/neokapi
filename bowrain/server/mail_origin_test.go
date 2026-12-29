@@ -178,12 +178,12 @@ var answersFromTheRequest = map[string]string{
 	"HandleAuthLogin":               "sign-in callback",
 	"HandleDesktopLogin":            "sign-in callback",
 	"HandleDeviceAuthStart":         "the page where the client's user enters its code",
-	"HandleSecurityElevate":         "sign-in callback",
 	"HandleSecurityElevateCallback": "sign-in callback",
 	"buildEndSessionURL":            "the page after signing out",
 	"confirmSignIn":                 "sign-in callback",
 	"handleDeviceVerificationOIDC":  "sign-in callback",
 	"mailOrigin":                    "development only",
+	"startElevation":                "sign-in callback, in the address that the person's own browser opens",
 }
 
 func TestOnlyAnswersUseTheRequestsAddress(t *testing.T) {

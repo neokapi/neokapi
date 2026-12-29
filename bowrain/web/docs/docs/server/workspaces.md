@@ -88,7 +88,7 @@ Nobody can undo this, and it takes effect at once:
 | Projects, files, terms, voice, content memory and history | Deleted, with the audit log |
 | Members, invitations, API tokens and connections | They have no access from now on |
 | [Published translations](/server/content-delivery#when-bowrain-publishes) | Taken down |
-| The subscription | Ends today, and the card is removed. Stripe keeps the invoices |
+| The subscription | Ends today, and the card is removed. The rest of the month is not paid back. Stripe keeps the invoices |
 | The address | Free for another workspace, which starts empty |
 | Your account, and your other workspaces | They stay |
 

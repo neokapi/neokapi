@@ -80,11 +80,22 @@ func (s *PostgresAuthStore) DeleteWorkspace(ctx context.Context, id, by string) 
 		return fmt.Errorf("delete workspace: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := closeWorkspace(ctx, tx, id, by); err != nil {
+		return err
+	}
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
+		return fmt.Errorf("delete workspace: %w", err)
+	}
+	return nil
+}
 
+// closeWorkspace deletes the row of a workspace, with everything a foreign key ties
+// to it, and writes its deletion.
+func closeWorkspace(ctx context.Context, tx *sql.Tx, id, by string) error {
 	// The lock comes first, so an address that changes at this moment is in the
 	// deletion as well.
 	var found string
-	err = tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, id).Scan(&found)
+	err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE id = $1 FOR UPDATE`, id).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("workspace %s not found: %w", id, err)
 	}
@@ -106,9 +117,6 @@ func (s *PostgresAuthStore) DeleteWorkspace(ctx context.Context, id, by string) 
 		return fmt.Errorf("delete workspace: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM workspaces WHERE id = $1`, id); err != nil {
-		return fmt.Errorf("delete workspace: %w", err)
-	}
-	if err := auditoutbox.Commit(ctx, tx); err != nil {
 		return fmt.Errorf("delete workspace: %w", err)
 	}
 	return nil
@@ -147,8 +155,7 @@ func (s *PostgresAuthStore) NextWorkspaceDeletion(ctx context.Context, hold time
 
 // HoldWorkspaceDeletion holds a deletion for a further time.
 func (s *PostgresAuthStore) HoldWorkspaceDeletion(ctx context.Context, id string, hold time.Duration) error {
-	return s.changeDeletion(ctx, "hold", id,
-		`UPDATE workspace_deletions SET next_attempt_at = $2 WHERE workspace_id = $1 AND finished_at IS NULL`, time.Now().UTC().Add(hold))
+	return s.holdDeletion(ctx, workspaceDeletions, id, hold)
 }
 
 // AddToDeletion adds projects and customers of the workspace to its deletion and
@@ -179,32 +186,67 @@ func orEmpty(list []string) []string {
 
 // RetryWorkspaceDeletion records a failed attempt and when the next one is.
 func (s *PostgresAuthStore) RetryWorkspaceDeletion(ctx context.Context, id string, cause error, wait time.Duration) error {
-	return s.changeDeletion(ctx, "retry", id,
-		`UPDATE workspace_deletions SET attempts = attempts + 1, last_error = $2, next_attempt_at = $3
-		 WHERE workspace_id = $1 AND finished_at IS NULL`, cause.Error(), time.Now().UTC().Add(wait))
+	return s.retryDeletion(ctx, workspaceDeletions, id, cause, wait)
 }
 
 // RepeatWorkspaceDeletion records an attempt that left nothing behind, and when
 // to look again.
 func (s *PostgresAuthStore) RepeatWorkspaceDeletion(ctx context.Context, id string, wait time.Duration) error {
-	now := time.Now().UTC()
-	return s.changeDeletion(ctx, "repeat", id,
-		`UPDATE workspace_deletions SET attempts = 0, last_error = '', emptied_at = COALESCE(emptied_at, $2),
-		   next_attempt_at = $3
-		 WHERE workspace_id = $1 AND finished_at IS NULL`, now, now.Add(wait))
+	return s.repeatDeletion(ctx, workspaceDeletions, id, wait)
 }
 
 // FinishWorkspaceDeletion records that nothing is left. The ids of the workspace
 // and of the person, and the dates, stay.
 func (s *PostgresAuthStore) FinishWorkspaceDeletion(ctx context.Context, id string) error {
-	return s.changeDeletion(ctx, "finish", id,
-		`UPDATE workspace_deletions SET finished_at = $2, emptied_at = COALESCE(emptied_at, $2), attempts = 0, last_error = '',
-		   store_key = '', addresses = '[]', project_ids = '{}', customer_ids = '{}'
-		 WHERE workspace_id = $1 AND finished_at IS NULL`, time.Now().UTC())
+	return s.finishDeletion(ctx, workspaceDeletions, id)
 }
 
-func (s *PostgresAuthStore) changeDeletion(ctx context.Context, what, id, query string, args ...any) error {
-	res, err := s.db.ExecContext(ctx, query, append([]any{id}, args...)...)
+// A deletionTable has the deletions of one kind. Both kinds have the same columns
+// for when the next attempt is and how the last one went.
+type deletionTable struct {
+	name string
+	// key is the column with the id of what is deleted, and noun is its name in an
+	// error.
+	key, noun string
+	// erase empties the columns that a finished deletion does not need.
+	erase string
+}
+
+var (
+	workspaceDeletions = deletionTable{
+		name: "workspace_deletions", key: "workspace_id", noun: "workspace",
+		erase: `store_key = '', addresses = '[]', project_ids = '{}', customer_ids = '{}'`,
+	}
+	accountDeletions = deletionTable{
+		name: "account_deletions", key: "user_id", noun: "account",
+		erase: `name = '', email = '', workspace_ids = '{}'`,
+	}
+)
+
+func (s *PostgresAuthStore) holdDeletion(ctx context.Context, t deletionTable, id string, hold time.Duration) error {
+	return s.changeDeletion(ctx, t, "hold", id, `next_attempt_at = $2`, time.Now().UTC().Add(hold))
+}
+
+func (s *PostgresAuthStore) retryDeletion(ctx context.Context, t deletionTable, id string, cause error, wait time.Duration) error {
+	return s.changeDeletion(ctx, t, "retry", id,
+		`attempts = attempts + 1, last_error = $2, next_attempt_at = $3`, cause.Error(), time.Now().UTC().Add(wait))
+}
+
+func (s *PostgresAuthStore) repeatDeletion(ctx context.Context, t deletionTable, id string, wait time.Duration) error {
+	now := time.Now().UTC()
+	return s.changeDeletion(ctx, t, "repeat", id,
+		`attempts = 0, last_error = '', emptied_at = COALESCE(emptied_at, $2), next_attempt_at = $3`, now, now.Add(wait))
+}
+
+func (s *PostgresAuthStore) finishDeletion(ctx context.Context, t deletionTable, id string) error {
+	return s.changeDeletion(ctx, t, "finish", id,
+		`finished_at = $2, emptied_at = COALESCE(emptied_at, $2), attempts = 0, last_error = '', `+t.erase, time.Now().UTC())
+}
+
+// changeDeletion changes an open deletion. id is $1 in set.
+func (s *PostgresAuthStore) changeDeletion(ctx context.Context, t deletionTable, what, id, set string, args ...any) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE `+t.name+` SET `+set+` WHERE `+t.key+` = $1 AND finished_at IS NULL`, append([]any{id}, args...)...)
 	if err == nil {
 		var n int64
 		if n, err = res.RowsAffected(); err == nil && n == 0 {
@@ -212,7 +254,7 @@ func (s *PostgresAuthStore) changeDeletion(ctx context.Context, what, id, query 
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("%s the deletion of workspace %s: %w", what, id, err)
+		return fmt.Errorf("%s the deletion of %s %s: %w", what, t.noun, id, err)
 	}
 	return nil
 }

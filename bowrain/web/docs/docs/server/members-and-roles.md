@@ -59,6 +59,9 @@ You can make another member the owner in your place. Only an owner can do this.
 
 After that, only the new owner can make you an owner again.
 
+To leave Bowrain altogether, [delete your account](/server/security-and-privacy#delete-your-account).
+Hand over the workspaces that other people use first.
+
 ## Give somebody a role in one project {#project-level-members}
 
 A role in a project is more exact than the one in the workspace. Pick the project, open

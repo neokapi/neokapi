@@ -382,6 +382,7 @@ export { ConfirmDialog } from "./components/ConfirmDialog";
 export type { ConfirmDialogProps } from "./components/ConfirmDialog";
 export { DeleteWorkspaceDialog } from "./components/DeleteWorkspaceDialog";
 export type { DeleteWorkspaceDialogProps } from "./components/DeleteWorkspaceDialog";
+export { Goes, GoesList, paidMonth } from "./components/Goes";
 export { ConnectorsPanel } from "./components/ConnectorsPanel";
 export type { ConnectorsPanelProps } from "./components/ConnectorsPanel";
 export { ProjectFormDialog } from "./components/ProjectFormDialog";
@@ -583,6 +584,8 @@ export type {
   User,
   Workspace,
   HandOverResponse,
+  AccountDeletion,
+  AccountWorkspace,
   WorkspaceDeletion,
   Membership,
   ConvergePolicy,

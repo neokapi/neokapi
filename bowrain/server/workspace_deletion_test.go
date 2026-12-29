@@ -19,12 +19,15 @@ import (
 	"github.com/neokapi/neokapi/bowrain/service"
 )
 
-// remover is what the worker empties deleted workspaces with.
+// remover is what the worker empties deleted workspaces and accounts with.
 func (e *addressEnv) remover(t *testing.T) *removal.Remover {
 	t.Helper()
-	deletions, ok := e.one.AuthStore.(removal.Deletions)
+	deletions, ok := e.one.AuthStore.(interface {
+		removal.Deletions
+		removal.Accounts
+	})
 	require.True(t, ok)
-	return &removal.Remover{DB: e.db, Deletions: deletions, Files: e.one.BlobStore}
+	return &removal.Remover{DB: e.db, Deletions: deletions, Accounts: deletions, Files: e.one.BlobStore}
 }
 
 // slugs are the addresses of the workspaces of a person.

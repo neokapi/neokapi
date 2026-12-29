@@ -18,7 +18,8 @@ import (
 
 // KeycloakAdminConfig holds the parameters needed to talk to the Keycloak
 // Admin API on behalf of a service-account client. The admin client must be
-// granted the realm-management `manage-users` role in the target realm.
+// granted the realm-management `manage-users` role in the target realm, and from
+// Keycloak 26.8.2 it needs the client scope `kc-admin-api`.
 type KeycloakAdminConfig struct {
 	// BaseURL is the Keycloak base URL, e.g. "https://auth.bowrain.cloud".
 	BaseURL string
@@ -106,6 +107,29 @@ func (c *KeycloakAdminClient) UpdateUserEmail(ctx context.Context, oidcSub, newE
 	}
 	msg, _ := io.ReadAll(resp.Body)
 	return fmt.Errorf("keycloak update user: status %d: %s", resp.StatusCode, string(msg))
+}
+
+// DeleteSignIn deletes the Keycloak user whose id is subject. Keycloak has no
+// deletion that the access of the person allows, so the admin client does it.
+func (c *KeycloakAdminClient) DeleteSignIn(ctx context.Context, subject, _ string) error {
+	if subject == "" {
+		return errors.New("oidc subject is required")
+	}
+	path := fmt.Sprintf("/admin/realms/%s/users/%s", url.PathEscape(c.cfg.Realm), url.PathEscape(subject))
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, strings.TrimRight(c.cfg.BaseURL, "/")+path, nil)
+	if err != nil {
+		return fmt.Errorf("build request: %w", err)
+	}
+	resp, err := c.do(ctx, req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return nil
+	}
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
+	return fmt.Errorf("keycloak delete user: status %d: %s", resp.StatusCode, string(msg))
 }
 
 // do dispatches a request, attaching a fresh admin token. On 401 it

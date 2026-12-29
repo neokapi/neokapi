@@ -866,10 +866,10 @@ func runWorker(dbURL string) error {
 		})
 	}
 
-	// Deleted workspaces: the server closes one at once, and this empties it and
+	// Deleted workspaces and accounts: the server closes one at once. This empties it and
 	// ends its subscription.
 	if authStore != nil {
-		remover := &removal.Remover{DB: pgdb, Deletions: authStore, Files: blobStore, TakeDown: takeDown}
+		remover := &removal.Remover{DB: pgdb, Deletions: authStore, Accounts: authStore, Files: blobStore, TakeDown: takeDown}
 		if hooks := translationDeps.BillingHooks; hooks != nil && hooks.Stripe != nil {
 			remover.Payments = hooks.Stripe
 		}

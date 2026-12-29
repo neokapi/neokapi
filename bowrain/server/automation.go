@@ -916,7 +916,7 @@ func (s *Server) createSourceReviewTask(ctx context.Context, ev platev.Event, st
 		Title:       "Review source content before translation",
 		AssigneeID:  reviewer,
 		CreatedBy:   "system",
-		Data:        ev.Data, // carries push_id, items, workspace_slug
+		Data:        platev.WithoutNames(ev.Data), // carries push_id, items, workspace_slug
 	}
 
 	if err := s.TaskStore.Create(ctx, task); err != nil {

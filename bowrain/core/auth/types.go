@@ -15,6 +15,11 @@ import (
 // MaxPersonName bounds the name a person sets, in characters.
 const MaxPersonName = 80
 
+// FormerMember is what a person is called whose account was deleted. What they did
+// has the id of the account, which points to nobody. The apps show it in the language
+// of the reader.
+const FormerMember = "Former member"
+
 // CleanPersonName trims a name a person typed and checks it, returning the
 // name or why it is refused. Control and format characters (bidi overrides,
 // zero-width joiners) are refused, so a name cannot reorder or hide text

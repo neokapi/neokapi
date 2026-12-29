@@ -1,4 +1,15 @@
 # columns: table.column type nullability default
+account_deletions.attempts integer NOT NULL DEFAULT 0
+account_deletions.closed_at timestamp with time zone NULL
+account_deletions.email text NOT NULL DEFAULT ''::text
+account_deletions.emptied_at timestamp with time zone NULL
+account_deletions.finished_at timestamp with time zone NULL
+account_deletions.last_error text NOT NULL DEFAULT ''::text
+account_deletions.name text NOT NULL DEFAULT ''::text
+account_deletions.next_attempt_at timestamp with time zone NOT NULL
+account_deletions.requested_at timestamp with time zone NOT NULL
+account_deletions.user_id text NOT NULL
+account_deletions.workspace_ids ARRAY NOT NULL DEFAULT '{}'::text[]
 account_trials.created_at timestamp with time zone NOT NULL DEFAULT now()
 account_trials.user_id text NOT NULL
 activities.actor_id text NOT NULL
@@ -1847,6 +1858,7 @@ workspaces.updated_at timestamp with time zone NOT NULL DEFAULT now()
 workspaces.voice_profile_id text NOT NULL DEFAULT ''::text
 
 # constraints: table constraint definition
+account_deletions account_deletions_pkey PRIMARY KEY (user_id)
 account_trials account_trials_pkey PRIMARY KEY (user_id)
 activities activities_pkey PRIMARY KEY (id)
 activity_rollup_events activity_rollup_events_pkey PRIMARY KEY (event_id)
@@ -2209,6 +2221,7 @@ CREATE INDEX annotations_p7_project_id_stream_written_xid_idx ON public.annotati
 CREATE INDEX context_assignments_assignee ON public.context_assignments USING btree (assignee)
 CREATE INDEX context_session_holds_session ON public.context_session_holds USING btree (session_id)
 CREATE INDEX context_sessions_project ON public.context_sessions USING btree (project_id, started_at)
+CREATE INDEX idx_account_deletions_due ON public.account_deletions USING btree (next_attempt_at) WHERE (finished_at IS NULL)
 CREATE INDEX idx_activities_actor ON public.activities USING btree (workspace_id, actor_id, created_at DESC)
 CREATE INDEX idx_activities_feed ON public.activities USING btree (workspace_id, project_id, created_at DESC, id DESC) WHERE (kind <> ''::text)
 CREATE INDEX idx_activities_project ON public.activities USING btree (workspace_id, project_id, created_at DESC)
@@ -2454,6 +2467,7 @@ CREATE INDEX translations_p7_project_id_stream_block_id_idx ON public.translatio
 CREATE INDEX translations_p7_project_id_stream_locale_block_id_idx ON public.translations_p7 USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX translations_p7_project_id_stream_locale_updated_at_idx ON public.translations_p7 USING btree (project_id, stream, locale, updated_at DESC)
 CREATE INDEX translations_p7_project_id_stream_written_xid_idx ON public.translations_p7 USING btree (project_id, stream, written_xid)
+CREATE UNIQUE INDEX account_deletions_pkey ON public.account_deletions USING btree (user_id)
 CREATE UNIQUE INDEX account_trials_pkey ON public.account_trials USING btree (user_id)
 CREATE UNIQUE INDEX activities_event_id ON public.activities USING btree (event_id) WHERE (event_id <> ''::text)
 CREATE UNIQUE INDEX activities_pkey ON public.activities USING btree (id)

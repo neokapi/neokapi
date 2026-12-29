@@ -166,6 +166,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether a request failed because the account of the session was deleted. */
+export function isAccountDeleted(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 401) return false;
+  return (error.body as { code?: string } | undefined)?.code === "account_deleted";
+}
+
 /**
  * Why the server refused a read of the change contract or of a passage, or
  * nothing for any other error.

@@ -15,6 +15,7 @@ import {
   type ProposedWording,
   type WordingEdit,
 } from "@neokapi/bowrain-client";
+import { personName } from "./labels";
 
 /**
  * What became of a context decision. `landed`: an earlier attempt whose
@@ -55,7 +56,7 @@ export function feedDecision(
         : undefined;
     if (!action) continue;
     const mine = e.actor?.viewer === true || e.on_behalf_of?.viewer === true;
-    return { mine, name: e.on_behalf_of?.name ?? e.actor?.name ?? "", action };
+    return { mine, name: e.on_behalf_of?.name ?? personName(e.actor?.name) ?? "", action };
   }
   return undefined;
 }

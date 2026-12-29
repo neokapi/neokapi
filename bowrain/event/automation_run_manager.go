@@ -200,7 +200,7 @@ func (m *AutomationRunManager) getOrCreateRun(ctx context.Context, ev platev.Eve
 		ProjectID:   ev.ProjectID,
 		TriggerType: string(ev.Type),
 		TriggerID:   ev.ID,
-		TriggerData: ev.Data,
+		TriggerData: platev.WithoutNames(ev.Data),
 		Status:      bstore.RunStatusRunning,
 	}
 	if err := m.store.CreateRun(ctx, run); err != nil {

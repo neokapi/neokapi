@@ -707,9 +707,11 @@ app.
   the languages a person may approve, and the server checks again on every
   decision.
 - Apple requires apps with account creation to offer account deletion in the
-  app (guideline 5.1.1(v)). The app only signs in to accounts created on the
-  web, so a link to the account page may satisfy it (*unverified*; confirm
-  with App Review before submission).
+  app (guideline 5.1.1(v)). **Delete account** in the settings opens
+  `/account/delete` on the server in a browser session (`deleteAccount` in
+  `src/lib/auth.tsx`). When the page closes, the app asks the server for the
+  account once. If it was deleted, the session ends and nothing of the person
+  stays on the device.
 
 ## The text of a server error
 

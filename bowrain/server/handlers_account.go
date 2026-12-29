@@ -239,6 +239,10 @@ func (s *Server) HandleRequestEmailChange(c *echo.Context) error {
 	})
 }
 
+// codeEmailNotChanged is the error of a change that the identity provider did not take.
+// The address stays the old one, and the page shows that.
+const codeEmailNotChanged = "email_not_changed"
+
 // emailConfirmRequest is the body for POST /auth/email/confirm.
 type emailConfirmRequest struct {
 	Token string `json:"token"`
@@ -303,7 +307,7 @@ func (s *Server) HandleConfirmEmailChange(c *echo.Context) error {
 	}
 	if err := s.IdentityAdmin.UpdateUserEmail(ctx, user.OIDCSub, pending.NewEmail); err != nil {
 		slog.ErrorContext(ctx, "upstream identity email update failed", "user_id", user.ID, "error", err)
-		return serverErrStatus(c, http.StatusBadGateway, fmt.Errorf("update upstream identity: %w", err))
+		return apiErr(c, http.StatusBadGateway, codeEmailNotChanged)
 	}
 
 	user.Email = pending.NewEmail

@@ -108,7 +108,7 @@ function LanguageSection() {
 }
 
 export default function Settings() {
-  const { session, signOut } = useAuth();
+  const { session, signOut, deleteAccount } = useAuth();
   const qc = useQueryClient();
   const appearance = useAppearance();
   const profile = useProfile();
@@ -139,10 +139,18 @@ export default function Settings() {
     );
   };
 
-  // The last row on a phone; in a wide window it is under the account.
-  const signOutRow = (
+  // The last rows on a phone; in a wide window they are under the account.
+  const leaveRows = (
     <Section>
       <Cell testID="sign-out" title="Sign out" destructive onPress={confirmSignOut} />
+      <Cell
+        testID="delete-account"
+        title="Delete account"
+        destructive
+        external
+        accessibilityHint="Opens the page that deletes your account in the browser"
+        onPress={() => void deleteAccount()}
+      />
     </Section>
   );
 
@@ -195,7 +203,7 @@ export default function Settings() {
             onPress={() => router.push("/server")}
           />
         </Section>
-        {wide ? signOutRow : null}
+        {wide ? leaveRows : null}
       </View>
 
       <View testID="settings-app" className={column}>
@@ -225,7 +233,7 @@ export default function Settings() {
           {info.channel ? <Cell title="Channel" value={info.channel} /> : null}
         </Section>
 
-        {wide ? null : signOutRow}
+        {wide ? null : leaveRows}
       </View>
     </ScrollView>
   );

@@ -4,6 +4,7 @@
 import { t, tx, type TxParamValue } from "@neokapi/i18n-react/runtime";
 import type { ReactNode } from "react";
 import { formatList } from "@neokapi/ui-primitives";
+import { personName } from "@neokapi/project-screens";
 import type { FeedActor, FeedActorKind, FeedCount, FeedEntry } from "@neokapi/bowrain-client";
 import {
   CONTEXT_OPERATIONS,
@@ -221,7 +222,7 @@ export function actorName(e: FeedEntry): string {
     const words = e.actor.name.replace(/[-_]+/g, " ").replace(/\bci\b/g, "CI");
     return words.charAt(0).toUpperCase() + words.slice(1);
   }
-  return e.actor.name || e.on_behalf_of?.name || t("Someone");
+  return personName(e.actor.name) || e.on_behalf_of?.name || t("Someone");
 }
 
 /** Items joined the way the UI language lists them: "A, B and C". */

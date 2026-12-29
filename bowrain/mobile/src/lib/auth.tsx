@@ -15,6 +15,7 @@
 import {
   ApiError,
   createBowrainClient,
+  isAccountDeleted,
   type BowrainClient,
   type User,
 } from "@neokapi/bowrain-client";
@@ -82,6 +83,11 @@ interface AuthState {
   client: BowrainClient;
   signIn: (serverUrl: string) => Promise<SignInResult>;
   signOut: () => Promise<void>;
+  /**
+   * Opens the page that deletes the account, in a browser session. Once the account is
+   * deleted there, the session ends and nothing of the person stays on the device.
+   */
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -125,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const saving = useRef<Promise<void>>(Promise.resolve());
   const refreshing = useRef<Promise<string | null> | null>(null);
   const signingOut = useRef<Promise<void> | null>(null);
+  const deleting = useRef(false);
   const serverUrl = session?.serverUrl;
 
   const update = useCallback(async (s: Session) => {
@@ -307,9 +314,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return run;
   }, [client, end]);
 
+  const deleteAccount = useCallback(async () => {
+    const before = sessionRef.current;
+    // One page at a time, also after a second tap.
+    if (!before || deleting.current) return;
+    deleting.current = true;
+    await WebBrowser.openAuthSessionAsync(
+      `${before.serverUrl}/account/delete`,
+      null,
+      authSessionOptions(Platform.OS),
+    ).finally(() => {
+      deleting.current = false;
+    });
+    // The person closes the page, so its result does not tell what happened there. A
+    // request in the meantime may have ended the session, so its last token is used.
+    const { serverUrl, accessToken } = sessionRef.current ?? endedRef.current ?? before;
+    const former = createBowrainClient({
+      baseUrl: serverUrl,
+      fetch: serverReach.fetch,
+      getAccessToken: () => accessToken,
+    });
+    try {
+      await former.me();
+    } catch (err) {
+      if (isAccountDeleted(err)) await end("signed_out");
+    }
+  }, [end]);
+
   const value = useMemo(
-    () => ({ ready, session, run, ended, client, signIn, signOut }),
-    [ready, session, run, ended, client, signIn, signOut],
+    () => ({ ready, session, run, ended, client, signIn, signOut, deleteAccount }),
+    [ready, session, run, ended, client, signIn, signOut, deleteAccount],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -135,6 +135,33 @@ func contextActivity(t *testing.T, srv *Server, entityID string) bstore.Activity
 	return found
 }
 
+// assertNamedByID checks that the audit log stores the member of an entry by the id
+// only, and that the feed shows the name for the activity of the same change.
+func assertNamedByID(t *testing.T, srv *Server, base, token string, entry bevent.AuditEntry, data map[string]string, a bstore.Activity) {
+	t.Helper()
+	assert.Equal(t, "test-user", entry.Actor)
+	assert.NotContains(t, data, "actor_name")
+	assert.NotContains(t, entry.Data, "Test", "the stored entry has no name")
+	assert.Equal(t, "test-user", a.ActorID)
+
+	status, body := rawRequest(t, http.MethodGet, base+"/api/v1/test/feed?limit=100", token, nil)
+	require.Equal(t, http.StatusOK, status, string(body))
+	var feed FeedResponse
+	require.NoError(t, json.Unmarshal(body, &feed))
+	i := slices.IndexFunc(feed.Entries, func(e FeedEntry) bool { return e.ID == a.ID })
+	require.GreaterOrEqual(t, i, 0, "the feed has no entry %s: %s", a.ID, body)
+	assert.Equal(t, FeedActor{ID: "test-user", Kind: "person", Name: "Test", Viewer: true}, feed.Entries[i].Actor)
+
+	status, body = rawRequest(t, http.MethodGet, base+"/api/v1/test/audit-log?type="+entry.EventType, token, nil)
+	require.Equal(t, http.StatusOK, status, string(body))
+	var rows []auditRow
+	require.NoError(t, json.Unmarshal(body, &rows))
+	i = slices.IndexFunc(rows, func(r auditRow) bool { return r.ID == entry.ID })
+	require.GreaterOrEqual(t, i, 0, "the audit log has no entry %d: %s", entry.ID, body)
+	assert.Equal(t, "test-user", rows[i].Actor, "the page gets the name of a member by the id")
+	assert.Empty(t, rows[i].Former)
+}
+
 // verifyAuditChain asks the server to verify the workspace's audit chain.
 func verifyAuditChain(t *testing.T, base, token string) {
 	t.Helper()
@@ -233,10 +260,9 @@ func TestContextEvents_DecideIsRecorded_Postgres(t *testing.T) {
 	}
 
 	decide(name.ID, "keep", "Sign In")
-	_, data := contextAudit(t, srv, platev.EventContextRecorded, name.ID)
+	entry, data := contextAudit(t, srv, platev.EventContextRecorded, name.ID)
 	assert.Equal(t, "decide", data["source"])
 	assert.Equal(t, "person", data["actor_kind"])
-	assert.Equal(t, "Test", data["actor_name"])
 	assert.Equal(t, "term_rule", data["item_kind"])
 	assert.Equal(t, "keep", data["operation"])
 	assert.Equal(t, name.ID, data["item_id"])
@@ -245,6 +271,7 @@ func TestContextEvents_DecideIsRecorded_Postgres(t *testing.T) {
 	assert.Equal(t, pid, a.ProjectID)
 	assert.Equal(t, "term_rule", a.EntityType)
 	assert.Equal(t, "kept 1 term rule", a.Summary)
+	assertNamedByID(t, srv, base, token, entry, data, a)
 
 	employ := side.Options[len(side.Options)-1]
 	decide(employ.ID, "keep", "")
@@ -303,10 +330,8 @@ func TestContextEvents_VoiceDecisionsAreRecorded_Postgres(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(string(tc.evType), func(t *testing.T) {
 			entry, data := contextAudit(t, srv, tc.evType, profile.ID)
-			assert.Equal(t, "test-user", entry.Actor)
 			assert.Equal(t, "voice", data["source"])
 			assert.Equal(t, "person", data["actor_kind"])
-			assert.Equal(t, "Test", data["actor_name"])
 			assert.Equal(t, tc.kind, data["item_kind"])
 			assert.Equal(t, tc.op, data["operation"])
 			assert.Equal(t, tc.item, data["item_id"])
@@ -325,6 +350,7 @@ func TestContextEvents_VoiceDecisionsAreRecorded_Postgres(t *testing.T) {
 			assert.Empty(t, found.ProjectID, "a voice profile belongs to the workspace")
 			assert.Equal(t, tc.kind, found.EntityType)
 			assert.Equal(t, bstore.FeedKindContextChange, found.Kind)
+			assertNamedByID(t, srv, base, token, entry, data, *found)
 		})
 	}
 	verifyAuditChain(t, base, token)

@@ -209,6 +209,34 @@ export interface WorkspaceDeletion {
   subscribed: boolean;
 }
 
+/** What a deletion of the reader's account deletes, and what blocks it. */
+export interface AccountDeletion {
+  /** What the person types to confirm. */
+  email: string;
+  workspaces: AccountWorkspace[];
+  /** Whether the sign-in stays at the identity provider, which the server cannot change. */
+  sign_in_stays: boolean;
+  /** The page of the identity provider where the person can delete the sign-in. */
+  account_url?: string;
+}
+
+/** What happens to a workspace when the account of a member is deleted. */
+export interface AccountWorkspace {
+  id: string;
+  slug: string;
+  name: string;
+  /**
+   * `left`: the others keep it. `deleted`: it goes with the account. `blocks`: the
+   * person hands it over or deletes it first.
+   */
+  fate: "left" | "deleted" | "blocks";
+  other_members: number;
+  /** Whether a subscription ends with it. */
+  subscribed: boolean;
+  /** Whether the reader has an API token there, which stops working. */
+  api_token: boolean;
+}
+
 /** The owner of a workspace after a hand-over, and the role of the former one. */
 export interface HandOverResponse {
   owner: string;
@@ -634,6 +662,8 @@ export interface AuditEntry {
    * for an entry about several, and for one that is gone.
    */
   at?: AuditPlace;
+  /** The people of the entry whose accounts were deleted, by id. */
+  former?: string[];
 }
 
 /** Where the text of an audit entry stands. */

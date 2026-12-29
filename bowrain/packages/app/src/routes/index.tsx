@@ -306,6 +306,41 @@ const confirmEmailRoute = createRoute({
   component: ConfirmEmailRoute,
 });
 
+// The phone app and the desktop app open this page in the browser, where the person may
+// have no session yet.
+const deleteAccountRoute = createRoute({
+  getParentRoute: () => authLayout,
+  path: "account/delete",
+  validateSearch: (search: Record<string, unknown>): { problem?: string } => ({
+    problem: typeof search.problem === "string" ? search.problem : undefined,
+  }),
+  beforeLoad: async ({ context: { queryClient, api, analytics } }) => {
+    const config = await queryClient.ensureQueryData(configQueryOptions(api));
+    if (config.mode === "standalone") {
+      throw redirect({ to: "/", search: { plan: undefined }, replace: true });
+    }
+    const user = await queryClient.ensureQueryData(currentUserQueryOptions(api));
+    followUsageAnswer(analytics, user);
+    if (!user) {
+      signIn();
+      await new Promise(() => {});
+    }
+  },
+  component: lazyRoute(() => import("./auth/delete-account"), "DeleteAccountRoute"),
+});
+
+const accountDeletedRoute = createRoute({
+  getParentRoute: () => authLayout,
+  path: "account/deleted",
+  beforeLoad: ({ context: { queryClient, analytics } }) => {
+    // Nothing of the person stays in this browser.
+    followUsageAnswer(analytics, null);
+    useUIStore.getState().setLastWorkspaceSlug(null);
+    queryClient.clear();
+  },
+  component: lazyRoute(() => import("./auth/delete-account"), "AccountDeletedPage"),
+});
+
 // The account page without a workspace in its address, as the phone app links to
 // it. A person with no session is sent through the workspace route, which signs
 // them in and returns here.
@@ -1134,6 +1169,8 @@ const routeTree = rootRoute.addChildren([
     deviceAuthorizedRoute,
     welcomeRoute,
     confirmEmailRoute,
+    deleteAccountRoute,
+    accountDeletedRoute,
     pricingRoute,
   ]),
   workspaceRoute.addChildren([
