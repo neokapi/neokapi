@@ -1,0 +1,8 @@
+version: v1
+name: stayfjell
+defaults:
+  source_language: en
+collections:
+  - name: announcements
+    content:
+      - path: "*.docx"

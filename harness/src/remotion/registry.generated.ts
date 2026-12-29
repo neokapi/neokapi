@@ -34,6 +34,10 @@ export const DEMOS: RegistryEntry[] = [
     "title": "Nobody approves their own translation"
   },
   {
+    "id": "kapi-ai-wrote-it",
+    "title": "AI wrote it"
+  },
+  {
     "id": "kapi-bilingual-workflow",
     "title": "Send your texts to a translator"
   },
