@@ -155,6 +155,7 @@ func (s *Server) ensureStartPlan(ctx context.Context, wsID, plan string) string 
 		plan, err = s.startMissingPlan(ctx, wsID)
 	}
 	if err == nil && plan == string(billing.PlanNone) && s.Config.WorkspacePlan == "" && !s.paymentOpen() {
+		// It leaves a workspace that can subscribe in the Stripe sandbox as it is.
 		plan, err = s.openTrial(ctx, wsID)
 	}
 	if err != nil {

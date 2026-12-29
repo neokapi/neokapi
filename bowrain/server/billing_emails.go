@@ -46,7 +46,7 @@ func (s *Server) billingEmailLoop() *billing.EmailLoop {
 		loop.Credits = &billing.CreditReminder{Store: store, Hooks: s.BillingHooks}
 	}
 	// Without Stripe, no trial ends.
-	if store, ok := s.BillingStore.(billing.TrialReminderStore); ok && s.StripeClient != nil {
+	if store, ok := s.BillingStore.(billing.TrialReminderStore); ok && (s.StripeClient != nil || s.sandboxAccount != nil) {
 		loop.Trials = &billing.TrialReminder{Store: store, Send: s.sendTrialEnding}
 	}
 	return loop

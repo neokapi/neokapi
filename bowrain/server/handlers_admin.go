@@ -123,6 +123,8 @@ func (s *Server) HandleAdminGetWorkspace(c *echo.Context) error {
 		"id":     wsID,
 		"plan":   "",
 		"status": "",
+		// Whether the server has a Stripe sandbox that a workspace can use.
+		"stripe_sandbox_available": s.sandboxAccount != nil,
 	}
 
 	if sub != nil {
@@ -131,6 +133,7 @@ func (s *Server) HandleAdminGetWorkspace(c *echo.Context) error {
 		result["stripe_customer_id"] = nilIfEmpty(sub.StripeCustomerID)
 		result["stripe_subscription_id"] = nilIfEmpty(sub.StripeSubscriptionID)
 		result["seat_count"] = sub.SeatCount
+		result["stripe_sandbox"] = sub.Sandbox
 		result["created_at"] = sub.CreatedAt.Format(time.RFC3339)
 		if !sub.CurrentPeriodStart.IsZero() {
 			result["current_period_start"] = sub.CurrentPeriodStart.Format(time.RFC3339)

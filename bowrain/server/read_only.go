@@ -103,15 +103,31 @@ func opensInReadOnly(route string, query func(name string) string) bool {
 // noQuery is the query of a call that is no HTTP request.
 func noQuery(string) string { return "" }
 
-// paymentOpen reports whether the server sells its plans: it has a Stripe key, and
-// a person opened payment in the settings of the platform.
+// paymentOpen reports whether the server sells its plans to everybody: it has a Stripe
+// key, and a person opened payment in the settings of the platform. For one workspace,
+// the answer is paymentOpenFor.
 func (s *Server) paymentOpen() bool {
 	return s.StripeClient != nil && s.PlatformConfig != nil && s.PlatformConfig.Payment().Open
 }
 
-// sellsCredits reports whether an owner can buy a credit pack.
-func (s *Server) sellsCredits() bool {
-	return s.paymentOpen() && s.Config.StripeCreditPriceID != ""
+// sellsCredits reports whether the owner of the workspace with this billing record can
+// buy a credit pack.
+func (s *Server) sellsCredits(sub *billing.Subscription) bool {
+	account := s.accountFor(sub)
+	return s.paymentOpenFor(sub) && account != nil && account.creditPriceID != ""
+}
+
+// sellsCreditsHere is sellsCredits for the workspace of a request. A record that cannot
+// be read is logged, and the response then offers no credits.
+func (s *Server) sellsCreditsHere(c *echo.Context) bool {
+	ctx := c.Request().Context()
+	wsID, _ := c.Get("workspace_id").(string)
+	sub, err := s.billingRecord(ctx, wsID)
+	if err != nil {
+		slog.WarnContext(ctx, "cannot read how a workspace pays", "workspace", wsID, "error", err)
+		return false
+	}
+	return s.sellsCredits(sub)
 }
 
 // writeGate is the check whether a workspace may be changed, and nil on a server

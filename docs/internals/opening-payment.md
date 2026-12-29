@@ -67,10 +67,43 @@ anybody opens them.
 - [ ] **Enter the terms of service and the privacy policy in Stripe.** The payment form links
       to both. Their addresses belong in the public details of the account,
       <https://dashboard.stripe.com/settings/public>.
-- [ ] **Practise it once.** Do steps 2 and 3 on a test server whose Stripe key is in test
-      mode, with a test card.
+- [ ] **Practise it once.** Do step 3 on `app.bowrain.cloud` with a test card, as in
+      [Test payment with the sandbox](#test-payment-with-the-sandbox). The switch itself
+      (step 2) needs a test server whose Stripe key is in test mode.
 - [ ] **Choose the time.** A trial ends 14 days after the switch, so take a day whose
       14th day after it is a working day.
+
+## Test payment with the sandbox
+
+The production server can have the keys of a Stripe sandbox beside the live ones. Single
+workspaces then pay with test cards, before and after payment opens, and all others stay in
+the live account.
+
+Set it up once:
+
+- [ ] In the sandbox of the Stripe account, create the objects:
+
+      ```bash
+      read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY   # paste the key of the sandbox
+      go run ./bowrain/cmd/stripe-provision \
+        -webhook-url https://app.bowrain.cloud/api/webhooks/stripe/sandbox -env prod
+      ```
+
+      An address that ends in `/sandbox` accepts only a test key. The command prints the
+      settings with the names `STRIPE_SANDBOX_…`.
+- [ ] Store them, and deploy the server and the worker again.
+
+For each test:
+
+- [ ] Create a new workspace. One that already pays in the live account cannot be used.
+- [ ] In ctrl, open **Workspaces**, then the workspace, and press **Test payment**. The
+      workspace has the mark **Stripe sandbox**, and its **Billing** page shows **Test mode**.
+- [ ] Pay with the card `4242 4242 4242 4242`, any later date and any three digits.
+- [ ] At the end, press **End payment test**, or delete the workspace. The test subscription
+      ends in the sandbox.
+
+Credits that are bought with a test card are real: the workspace can use them, and we pay the
+AI provider. So only an administrator can start a test.
 
 ## 1. Give the server the live keys
 

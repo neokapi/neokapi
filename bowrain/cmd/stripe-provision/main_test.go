@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -175,4 +177,77 @@ func TestProvision_AddsMissingWebhookEvents(t *testing.T) {
 		events = append(events, e.(string))
 	}
 	assert.Equal(t, strings.Join(webhookEvents, " "), strings.Join(events, " "))
+}
+
+// The settings and the parameters of the sandbox have names of their own, so a run for
+// the sandbox never prints a command that replaces a live value.
+func TestProvision_PrintsTheNamesOfTheAccount(t *testing.T) {
+	for _, tt := range []struct {
+		url           string
+		live          bool
+		names, others []string
+	}{
+		{testWebhook, true,
+			[]string{"\nSTRIPE_TEAM_PRICE_ID=", "/bowrain/prod/stripe-secret-key ", "/bowrain/prod/stripe-webhook-secret "},
+			[]string{"SANDBOX", "sandbox"}},
+		{testWebhook + "/sandbox", false,
+			[]string{"\nSTRIPE_SANDBOX_TEAM_PRICE_ID=", "/bowrain/prod/stripe-sandbox-secret-key ", "/bowrain/prod/stripe-sandbox-webhook-secret "},
+			[]string{"\nSTRIPE_TEAM_PRICE_ID=", "/bowrain/prod/stripe-secret-key ", "/bowrain/prod/stripe-webhook-secret ", "price-id"}},
+	} {
+		srv, sc := testAccount(t)
+		savedPortal(srv)
+		printed := output(t, func() { require.NoError(t, provision(t.Context(), sc, tt.url, "prod", tt.live)) })
+		for _, name := range tt.names {
+			assert.Contains(t, printed, name)
+		}
+		for _, name := range tt.others {
+			assert.NotContains(t, strings.ReplaceAll(printed, tt.url, ""), name)
+		}
+	}
+}
+
+// output returns what f prints.
+func output(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	stdout := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = stdout }()
+	printed := make(chan string)
+	go func() {
+		all, _ := io.ReadAll(r)
+		printed <- string(all)
+	}()
+	f()
+	_ = w.Close()
+	return <-printed
+}
+
+func TestCheckTarget(t *testing.T) {
+	sandbox := testWebhook + "/sandbox"
+	for name, tc := range map[string]struct {
+		url, env string
+		live     bool
+		want     string
+	}{
+		"live":                              {testWebhook, "prod", true, ""},
+		"live without an address":           {"", "prod", true, ""},
+		"live at the address of the other":  {sandbox, "prod", true, "the key is live"},
+		"the sandbox of prod":               {sandbox, "prod", false, ""},
+		"a test key as the live key":        {testWebhook, "prod", false, "test key"},
+		"a test key without an address":     {"", "prod", false, "test key"},
+		"a slash after the sandbox":         {sandbox + "/", "prod", false, "slash"},
+		"a test key on a server of its own": {testWebhook, "dev", false, ""},
+		"a test key, nothing to store":      {testWebhook, "", false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := checkTarget(tc.url, tc.env, tc.live)
+			if tc.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
 }

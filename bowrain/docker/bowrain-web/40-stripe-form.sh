@@ -1,13 +1,13 @@
 #!/bin/sh
-# Lets the web app load Stripe's payment form when STRIPE_PUBLISHABLE_KEY has a
-# publishable key. bowrain-server has a setting of the same name, and the app
-# loads the form only when that one is set. nginx's entrypoint runs this script
-# before nginx starts.
+# Lets the web app load Stripe's payment form when STRIPE_PUBLISHABLE_KEY or
+# STRIPE_SANDBOX_PUBLISHABLE_KEY has a publishable key. bowrain-server has settings of
+# the same names, and the app loads the form only when one of them is set. nginx's
+# entrypoint runs this script before nginx starts.
 set -eu
 
 conf=/etc/nginx/conf.d/stripe.conf
-case "${STRIPE_PUBLISHABLE_KEY:-}" in
-pk_*) form=1 ;;
+case " ${STRIPE_PUBLISHABLE_KEY:-} ${STRIPE_SANDBOX_PUBLISHABLE_KEY:-}" in
+*" pk_"*) form=1 ;;
 *) form=0 ;;
 esac
 

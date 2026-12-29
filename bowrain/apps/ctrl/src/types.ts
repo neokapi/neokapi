@@ -19,6 +19,10 @@ export interface AdminWorkspace {
 export interface AdminWorkspaceDetail extends AdminWorkspace {
   stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
+  /** Whether the workspace pays in the Stripe sandbox. */
+  stripe_sandbox?: boolean;
+  /** Whether the server has a Stripe sandbox. */
+  stripe_sandbox_available?: boolean;
   current_period_start: string | null;
   current_period_end: string | null;
   cancel_at: string | null;

@@ -314,6 +314,7 @@ interface BillingSubscriptionDTO {
   current_period_end?: string;
   cancel_at?: string;
   trial_ends_at?: string;
+  sandbox?: boolean;
 }
 
 interface CreditLedgerEntryDTO {
@@ -3395,6 +3396,7 @@ export class RestApiAdapter implements ApiAdapter {
       stripeCustomerId: raw.subscription?.stripe_customer_id || undefined,
       stripeSubscriptionId: raw.subscription?.stripe_subscription_id || undefined,
       paymentOpen: raw.payment_open ?? false,
+      testMode: raw.subscription?.sandbox || undefined,
       readOnly: raw.read_only ?? undefined,
     };
   }

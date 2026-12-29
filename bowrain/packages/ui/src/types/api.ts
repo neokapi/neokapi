@@ -2338,8 +2338,10 @@ export interface BillingOverview {
   stripeCustomerId?: string;
   /** The subscription the workspace pays for. A plan that was given has none. */
   stripeSubscriptionId?: string;
-  /** Whether the server takes payments. */
+  /** Whether the workspace can subscribe. */
   paymentOpen: boolean;
+  /** Set for a workspace that pays with test cards, in the sandbox of Stripe. */
+  testMode?: boolean;
   /** Set while the workspace accepts no changes. */
   readOnly?: WorkspaceReadOnly;
 }

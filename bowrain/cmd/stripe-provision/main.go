@@ -9,13 +9,17 @@
 // each time would fill the account with prices that look the same.
 //
 // It is an operator tool, not part of any shipped image: run it once per Stripe
-// account (test mode first, then live).
+// account (the sandbox first, then live). The two accounts of a server have different
+// webhook addresses and settings:
 //
 //	export STRIPE_SECRET_KEY=sk_test_...
+//	go run ./bowrain/cmd/stripe-provision -webhook-url https://app.bowrain.cloud/api/webhooks/stripe/sandbox -env prod
+//
+//	export STRIPE_SECRET_KEY=sk_live_...
 //	go run ./bowrain/cmd/stripe-provision -webhook-url https://app.bowrain.cloud/api/webhooks/stripe -env prod
 //
-// It prints the resulting IDs, and — with -env — the exact `aws ssm put-parameter`
-// commands that fill the placeholder parameters epic 002 created. It never writes
+// It prints the resulting IDs, and with -env the exact `aws ssm put-parameter`
+// commands that fill the placeholder parameters of the environment. It never writes
 // to AWS itself: putting a live secret into an account is a step an operator
 // should take deliberately, with the command in front of them.
 //
@@ -97,10 +101,40 @@ func run() error {
 	if live {
 		mode = "LIVE"
 	}
+	if err := checkTarget(*webhookURL, *env, live); err != nil {
+		return err
+	}
 	fmt.Printf("Provisioning Bowrain billing in %s mode\n\n", mode)
 
 	return provision(context.Background(), stripe.NewClient(key), *webhookURL, *env, live)
 }
+
+// sandboxPath is the end of the webhook address that the server has for its sandbox.
+const sandboxPath = "/sandbox"
+
+// liveEnv is the environment that sells. Its parameters without "sandbox" in the name are
+// for a live key.
+const liveEnv = "prod"
+
+// checkTarget rejects the webhook address and the parameters of the other account. The
+// server checks an event against the signing secret of the address, so each event would
+// be rejected. With the key of a sandbox in the parameters of the live account, every
+// customer would pay with it.
+func checkTarget(webhookURL, env string, live bool) error {
+	switch {
+	case strings.HasSuffix(webhookURL, "/"):
+		return errors.New("the webhook address must not end with a slash")
+	case live && isSandboxOf(webhookURL):
+		return errors.New("the key is live, and the webhook address is the one of the sandbox")
+	case !live && env == liveEnv && !isSandboxOf(webhookURL):
+		return fmt.Errorf("the key is a test key, and %s takes one only for its sandbox: use the webhook address that ends with %s", liveEnv, sandboxPath)
+	}
+	return nil
+}
+
+// isSandboxOf reports whether the run is for the sandbox of a server that has a live
+// account too, which the webhook address tells.
+func isSandboxOf(webhookURL string) bool { return strings.HasSuffix(webhookURL, sandboxPath) }
 
 // provision creates what is missing in the account and prints the configuration
 // of the server. Without a default portal configuration it does the rest first
@@ -159,20 +193,28 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 		return portalErr
 	}
 
-	fmt.Println("\n--- Configuration ---")
-	fmt.Printf("STRIPE_TEAM_PRICE_ID=%s\n", teamPrice)
-	fmt.Printf("STRIPE_CREDIT_PRICE_ID=%s\n", packPrice)
-	if webhookSecret != "" {
-		fmt.Printf("STRIPE_WEBHOOK_SECRET=%s\n", webhookSecret)
-	} else if webhookURL == "" {
-		fmt.Println("STRIPE_WEBHOOK_SECRET=  (no -webhook-url given; for local testing use `stripe listen`, which prints its own secret)")
-	} else {
-		fmt.Println("STRIPE_WEBHOOK_SECRET=  (endpoint already existed: Stripe only reveals the signing secret at creation; read it from the dashboard, or delete and re-create the endpoint)")
+	prefix := "STRIPE_"
+	if isSandboxOf(webhookURL) {
+		prefix = "STRIPE_SANDBOX_"
 	}
-	fmt.Println("STRIPE_PUBLISHABLE_KEY=  (the publishable key, pk_…: in the dashboard under Developers > API keys)")
+	fmt.Println("\n--- Configuration ---")
+	fmt.Printf("%sTEAM_PRICE_ID=%s\n", prefix, teamPrice)
+	fmt.Printf("%sCREDIT_PRICE_ID=%s\n", prefix, packPrice)
+	if webhookSecret != "" {
+		fmt.Printf("%sWEBHOOK_SECRET=%s\n", prefix, webhookSecret)
+	} else if webhookURL == "" {
+		fmt.Println(prefix + "WEBHOOK_SECRET=  (no -webhook-url given; for local testing use `stripe listen`, which prints its own secret)")
+	} else {
+		fmt.Println(prefix + "WEBHOOK_SECRET=  (endpoint already existed: Stripe only reveals the signing secret at creation; read it from the dashboard, or delete and re-create the endpoint)")
+	}
+	fmt.Println(prefix + "PUBLISHABLE_KEY=  (the publishable key, pk_…: in the dashboard under Developers > API keys)")
 
 	if env != "" {
-		printSSM(env, teamPrice, packPrice, webhookSecret)
+		if isSandboxOf(webhookURL) {
+			printSandboxSSM(env, webhookSecret)
+		} else {
+			printSSM(env, teamPrice, packPrice, webhookSecret)
+		}
 	}
 
 	fmt.Println("\nSteps to do in the Stripe Dashboard:")
@@ -440,18 +482,33 @@ func missingEvents(enabled []string) []string {
 // "not configured", so billing stays off until these are run).
 func printSSM(env, teamPrice, packPrice, webhookSecret string) {
 	fmt.Printf("\n--- Fill the SSM parameters for %s ---\n", env)
-	put := func(name, value string) {
-		fmt.Printf("aws ssm put-parameter --overwrite --type SecureString --name /bowrain/%s/%s --value %s\n", env, name, value)
+	putSSM(env, "stripe-secret-key", "$STRIPE_SECRET_KEY")
+	putSSM(env, "stripe-team-price-id", teamPrice)
+	putSSM(env, "stripe-credit-price-id", packPrice)
+	putSSM(env, "stripe-webhook-secret", signingSecret(webhookSecret))
+	fmt.Println(redeploy)
+}
+
+// printSandboxSSM is printSSM for the sandbox. Only its two secrets are parameters. Its
+// prices and its publishable key are no secrets, and are variables in Terraform.
+func printSandboxSSM(env, webhookSecret string) {
+	fmt.Printf("\n--- Fill the SSM parameters of the sandbox for %s ---\n", env)
+	putSSM(env, "stripe-sandbox-secret-key", "$STRIPE_SECRET_KEY")
+	putSSM(env, "stripe-sandbox-webhook-secret", signingSecret(webhookSecret))
+	fmt.Println(redeploy)
+}
+
+const redeploy = "\nThen redeploy the server and worker so the tasks pick up the new values."
+
+func putSSM(env, name, value string) {
+	fmt.Printf("aws ssm put-parameter --overwrite --type SecureString --name /bowrain/%s/%s --value %s\n", env, name, value)
+}
+
+func signingSecret(revealed string) string {
+	if revealed == "" {
+		return "<signing secret from the Stripe dashboard>"
 	}
-	put("stripe-secret-key", "$STRIPE_SECRET_KEY")
-	put("stripe-team-price-id", teamPrice)
-	put("stripe-credit-price-id", packPrice)
-	if webhookSecret != "" {
-		put("stripe-webhook-secret", webhookSecret)
-	} else {
-		put("stripe-webhook-secret", "<signing secret from the Stripe dashboard>")
-	}
-	fmt.Println("\nThen redeploy the server and worker so the tasks pick up the new values.")
+	return revealed
 }
 
 func formatAmount(cents int64) string {

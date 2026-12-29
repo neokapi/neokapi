@@ -589,7 +589,7 @@ func TestHandleCreateCheckout_NilStripe(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	err := s.HandleCreateCheckout(c)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, errAnswered)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
 
@@ -601,7 +601,7 @@ func TestHandleCreatePortal_NilStripe(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	err := s.HandleCreatePortal(c)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, errAnswered)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
 
@@ -615,7 +615,7 @@ func TestHandleGetInvoices_NilStripe(t *testing.T) {
 	setCallerPermissions(c, platauth.PermAll)
 
 	err := s.HandleGetInvoices(c)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, errAnswered)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
 

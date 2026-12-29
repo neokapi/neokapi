@@ -94,6 +94,11 @@
       "identity": "1fddbad3838705150f76216bca66f17f",
       "names": ["the credits of a plan come with each payment"]
     },
+    "17": {
+      "description": "a workspace can pay in the Stripe sandbox",
+      "identity": "8ac6bdb16b6b7f18550686a0554d9bb2",
+      "names": ["a workspace can pay in the Stripe sandbox"]
+    },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",

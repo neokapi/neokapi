@@ -68,9 +68,10 @@ func ReadOnlyReasonOf(sub *Subscription) ReadOnlyReason {
 // A workspace is read-only when payment is open and the workspace has no plan. Its
 // plan is `free` then: after the end of a trial or of a subscription, and from the
 // start for a workspace whose account had its trial before. Everybody who could read
-// it still can, and nothing in it is deleted.
+// it still can, and nothing in it is deleted. A workspace in the Stripe sandbox can
+// subscribe while payment is closed, so it is read-only without a plan then too.
 type WriteGate struct {
-	// PaymentOpen reports whether the server sells its plans.
+	// PaymentOpen reports whether the server sells its plans to everybody.
 	PaymentOpen func() bool
 	// Store reads the plan of a workspace and the reason.
 	Store WriteGateStore
@@ -85,7 +86,7 @@ type WriteGateStore interface {
 // CheckPlan returns the ReadOnlyError of a workspace with this plan, or nil when the
 // workspace may be changed. An empty plan is a server without billing.
 func (g *WriteGate) CheckPlan(ctx context.Context, workspaceID string, plan Plan) *ReadOnlyError {
-	if g == nil || plan != PlanNone || g.PaymentOpen == nil || !g.PaymentOpen() {
+	if g == nil || plan != PlanNone || g.PaymentOpen == nil {
 		return nil
 	}
 	sub, err := g.Store.GetSubscription(ctx, workspaceID)
@@ -94,13 +95,16 @@ func (g *WriteGate) CheckPlan(ctx context.Context, workspaceID string, plan Plan
 		// the first sentence of the answer is less exact.
 		sub = nil
 	}
+	if !g.PaymentOpen() && (sub == nil || !sub.Sandbox) {
+		return nil
+	}
 	return &ReadOnlyError{Reason: ReadOnlyReasonOf(sub)}
 }
 
 // Check is CheckPlan for a caller that has not read the plan, such as a worker. An
 // error is a read that failed. A workspace that does not exist is not read-only.
 func (g *WriteGate) Check(ctx context.Context, workspaceID string) (*ReadOnlyError, error) {
-	if g == nil || workspaceID == "" || g.PaymentOpen == nil || !g.PaymentOpen() {
+	if g == nil || workspaceID == "" || g.PaymentOpen == nil {
 		return nil, nil
 	}
 	plan, err := g.Store.WorkspacePlan(ctx, workspaceID)

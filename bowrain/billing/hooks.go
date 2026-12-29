@@ -13,9 +13,11 @@ import (
 // UsageHooks provides billing integration points for AI operations.
 // All methods are safe to call on a nil receiver (no-op).
 type UsageHooks struct {
-	Store    BillingStore
-	Stripe   *StripeClient
-	Notifier *BillingNotifier
+	Store  BillingStore
+	Stripe *StripeClient
+	// SandboxStripe is for the workspaces that pay in the Stripe sandbox. Optional.
+	SandboxStripe *StripeClient
+	Notifier      *BillingNotifier
 	// Gate is the check whether a workspace may be changed. Optional; nil lets
 	// all work go on.
 	Gate *WriteGate
@@ -120,7 +122,7 @@ func (h *UsageHooks) checkCreditThresholds(ctx context.Context, workspaceID stri
 // reportMeter fires a Stripe meter event asynchronously. refID is the
 // correlation id used to derive the deterministic idempotency key (Epic 004).
 func (h *UsageHooks) reportMeter(ctx context.Context, workspaceID, eventName string, value int64, op, refID string) {
-	if h.Stripe == nil {
+	if h.Stripe == nil && h.SandboxStripe == nil {
 		return
 	}
 
@@ -131,13 +133,20 @@ func (h *UsageHooks) reportMeter(ctx context.Context, workspaceID, eventName str
 	if err != nil || sub == nil || sub.StripeCustomerID == "" {
 		return
 	}
+	account := h.Stripe
+	if sub.Sandbox {
+		account = h.SandboxStripe
+	}
+	if account == nil {
+		return
+	}
 
 	// Fire-and-forget: detach from the caller's cancellation (the meter event
 	// outlives this call) but keep its trace/values.
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		_ = observe.Contain(ctx, "billing meter report", func() error {
-			h.Stripe.ReportMeterEvent(ctx, sub.StripeCustomerID, eventName, value, map[string]string{
+			account.ReportMeterEvent(ctx, sub.StripeCustomerID, eventName, value, map[string]string{
 				"workspace_id":   workspaceID,
 				"operation_type": op,
 				"reference_id":   refID,

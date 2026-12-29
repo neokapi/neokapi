@@ -119,6 +119,9 @@ const planNames: Record<BillingPlan, string> = {
   enterprise: "Enterprise",
 };
 
+/** The test card of Stripe that every payment accepts. */
+const TEST_CARD = "4242 4242 4242 4242";
+
 interface Failure {
   title: string;
   error: unknown;
@@ -318,6 +321,17 @@ export function BillingView({
 
   return (
     <>
+      {overview.testMode && (
+        <Alert data-testid="billing-test-mode">
+          <AlertTitle>{t("Test mode")}</AlertTitle>
+          <AlertDescription>
+            {t(
+              "This workspace pays with test cards, and no money is taken. Use the card number {card} with any later date and any three digits.",
+              { card: TEST_CARD },
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
       <div
         ref={status}
         tabIndex={-1}

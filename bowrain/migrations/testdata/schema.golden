@@ -1322,6 +1322,7 @@ subscriptions.planned_seats integer NOT NULL DEFAULT 0
 subscriptions.seat_count integer NOT NULL DEFAULT 1
 subscriptions.status text NOT NULL DEFAULT 'active'::text
 subscriptions.stripe_customer_id text NULL DEFAULT ''::text
+subscriptions.stripe_sandbox boolean NOT NULL DEFAULT false
 subscriptions.stripe_subscription_id text NULL
 subscriptions.trial_ends_at timestamp with time zone NULL
 subscriptions.updated_at timestamp with time zone NOT NULL DEFAULT now()

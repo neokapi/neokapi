@@ -98,6 +98,14 @@ export function updatePlan(id: string, plan: string): Promise<void> {
   });
 }
 
+/** Puts a workspace into the Stripe sandbox, or takes it out. */
+export function setStripeSandbox(id: string, sandbox: boolean): Promise<{ sandbox: boolean }> {
+  return request(`/workspaces/${encodeURIComponent(id)}/stripe-sandbox`, {
+    method: "PUT",
+    body: JSON.stringify({ sandbox }),
+  });
+}
+
 export function grantCredits(id: string, amount: number, reason: string): Promise<void> {
   return request(`/workspaces/${encodeURIComponent(id)}/credits`, {
     method: "POST",

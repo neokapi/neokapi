@@ -79,6 +79,14 @@ func (s *Server) SetClock(now func() time.Time) {
 	s.now = now
 }
 
+// CountFrom sets the number of the next id. Two accounts in one test count from different
+// numbers, because no two accounts of Stripe have an object with the same id.
+func (s *Server) CountFrom(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next = n
+}
+
 // prefixes has the start of an id for each kind of object.
 var prefixes = map[string]string{
 	"customers":                     "cus_",

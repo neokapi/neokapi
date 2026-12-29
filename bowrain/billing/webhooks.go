@@ -57,6 +57,9 @@ type CardSetter interface {
 // becomes the current one when the workspace has none or when the current one has
 // ended.
 //
+// A handler is for one account of Stripe. A workspace of the other account
+// (Subscription.Sandbox) is not changed by its events.
+//
 // Stripe delivers events late, twice and in any order. So with a
 // SubscriptionReader an event only gives the id of the subscription to look at,
 // and the state comes from Stripe.
@@ -70,6 +73,7 @@ type WebhookHandler struct {
 	creditsAdded  func(ctx context.Context, workspaceID string)
 	deleted       func(ctx context.Context, workspaceID string) (bool, error)
 	webhookSecret string
+	sandbox       bool
 }
 
 // NewWebhookHandler creates a WebhookHandler. Without a webhook secret it
@@ -116,19 +120,41 @@ func (h *WebhookHandler) SetDeletedWorkspaces(deleted func(ctx context.Context, 
 	h.deleted = deleted
 }
 
-// isDeleted reports whether an event is about a deleted workspace.
-func (h *WebhookHandler) isDeleted(ctx context.Context, workspaceID string) (bool, error) {
-	if h.deleted == nil {
-		return false, nil
+// SetSandbox makes the handler one for the events of the Stripe sandbox.
+func (h *WebhookHandler) SetSandbox() {
+	h.sandbox = true
+}
+
+// ignores reports whether an event changes nothing: its workspace was deleted, or pays
+// in the other account of Stripe.
+func (h *WebhookHandler) ignores(ctx context.Context, workspaceID string) (bool, error) {
+	if h.deleted != nil {
+		deleted, err := h.deleted(ctx, workspaceID)
+		if err != nil {
+			return false, fmt.Errorf("look for a deleted workspace: %w", err)
+		}
+		if deleted {
+			slog.InfoContext(ctx, "an event from Stripe is about a deleted workspace", "workspace", workspaceID)
+			return true, nil
+		}
 	}
-	deleted, err := h.deleted(ctx, workspaceID)
+	sub, err := h.recordIn(ctx, workspaceID)
 	if err != nil {
-		return false, fmt.Errorf("look for a deleted workspace: %w", err)
+		return false, err
 	}
-	if deleted {
-		slog.InfoContext(ctx, "an event from Stripe is about a deleted workspace", "workspace", workspaceID)
+	return !h.isFor(ctx, workspaceID, sub), nil
+}
+
+// isFor reports whether a workspace with this billing record pays in the account of
+// the handler. sub is nil for a workspace without a record, which pays in the account
+// that sells.
+func (h *WebhookHandler) isFor(ctx context.Context, workspaceID string, sub *Subscription) bool {
+	if (sub != nil && sub.Sandbox) == h.sandbox {
+		return true
 	}
-	return deleted, nil
+	slog.WarnContext(ctx, "an event from Stripe is about a workspace that pays in another account",
+		"workspace", workspaceID, "sandbox_event", h.sandbox)
+	return false
 }
 
 // SetEventTracker configures the event tracker for conversion tracking.
@@ -243,11 +269,11 @@ func (h *WebhookHandler) useCardLocked(ctx context.Context, workspaceID, formID 
 		return PaymentOutcome{}, "", err
 	}
 	defer unlock()
-	stored, err := h.store.GetSubscription(ctx, workspaceID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return PaymentOutcome{}, "", fmt.Errorf("read the workspace's subscription: %w", err)
+	stored, err := h.recordIn(ctx, workspaceID)
+	if err != nil {
+		return PaymentOutcome{}, "", err
 	}
-	if err != nil || stored == nil || stored.StripeSubscriptionID == "" {
+	if stored == nil || stored.StripeSubscriptionID == "" || !h.isFor(ctx, workspaceID, stored) {
 		// The plan has ended, and no payment follows.
 		return PaymentOutcome{Status: PaymentDone}, "", nil
 	}
@@ -257,13 +283,41 @@ func (h *WebhookHandler) useCardLocked(ctx context.Context, workspaceID, formID 
 
 // addCreditPack adds the credits of a paid Checkout session, once for a session.
 func (h *WebhookHandler) addCreditPack(ctx context.Context, workspaceID, sessionID string) error {
-	if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sessionID); err != nil {
-		return fmt.Errorf("grant credits: %w", err)
-	}
-	if h.creditsAdded != nil {
+	added, err := h.addCreditPackLocked(ctx, workspaceID, sessionID)
+	if added && h.creditsAdded != nil {
 		h.creditsAdded(ctx, workspaceID)
 	}
-	return nil
+	return err
+}
+
+// addCreditPackLocked reports whether the workspace has the credits of the session. It
+// has none from an account that it no longer pays in.
+func (h *WebhookHandler) addCreditPackLocked(ctx context.Context, workspaceID, sessionID string) (bool, error) {
+	unlock, err := h.store.LockBilling(ctx, workspaceID)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	stored, err := h.recordIn(ctx, workspaceID)
+	if err != nil || !h.isFor(ctx, workspaceID, stored) {
+		return false, err
+	}
+	if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sessionID); err != nil {
+		return false, fmt.Errorf("grant credits: %w", err)
+	}
+	return true, nil
+}
+
+// recordIn returns the billing record of a workspace, or nil when it has none.
+func (h *WebhookHandler) recordIn(ctx context.Context, workspaceID string) (*Subscription, error) {
+	sub, err := h.store.GetSubscription(ctx, workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the workspace's subscription: %w", err)
+	}
+	return sub, nil
 }
 
 // addPaidCredits adds the credits of an invoice, once for an invoice, and reports
@@ -318,8 +372,9 @@ func (h *WebhookHandler) HandleWebhook(payload []byte, signature string) error {
 
 	// Idempotency: claim the event ID before applying any side effects. If it was
 	// already processed, this is a duplicate delivery — short-circuit with 200.
+	marker := h.markerOf(event.ID)
 	if event.ID != "" {
-		alreadyProcessed, err := h.store.MarkStripeEventProcessed(ctx, event.ID, string(event.Type))
+		alreadyProcessed, err := h.store.MarkStripeEventProcessed(ctx, marker, string(event.Type))
 		if err != nil {
 			return fmt.Errorf("record stripe event: %w", err)
 		}
@@ -333,13 +388,23 @@ func (h *WebhookHandler) HandleWebhook(payload []byte, signature string) error {
 		// Processing failed: release the idempotency claim so Stripe's retry is
 		// reprocessed instead of being silently skipped as a duplicate.
 		if event.ID != "" {
-			if uerr := h.store.UnmarkStripeEvent(ctx, event.ID); uerr != nil {
+			if uerr := h.store.UnmarkStripeEvent(ctx, marker); uerr != nil {
 				slog.Info("failed to roll back stripe event marker", "id", event.ID, "error", uerr)
 			}
 		}
 		return err
 	}
 	return nil
+}
+
+// markerOf returns what marks an event as processed. Each handler has its own marks: when
+// both webhook addresses are in one account of Stripe, each gets every event, and the one
+// that ignores it must not hide it from the other.
+func (h *WebhookHandler) markerOf(eventID string) string {
+	if h.sandbox {
+		return "sandbox:" + eventID
+	}
+	return eventID
 }
 
 // dispatch routes a verified event to its type-specific handler. Returning nil
@@ -380,7 +445,7 @@ func (h *WebhookHandler) handleCheckoutCompleted(ctx context.Context, event stri
 		slog.Info("checkout.session.completed: no workspace_id in metadata")
 		return nil
 	}
-	if gone, err := h.isDeleted(ctx, workspaceID); err != nil || gone {
+	if ignored, err := h.ignores(ctx, workspaceID); err != nil || ignored {
 		return err
 	}
 
@@ -504,6 +569,10 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 	stored := Subscription{WorkspaceID: workspaceID, Plan: PlanNone, Status: "active"}
 	if err == nil && before != nil {
 		stored = *before
+	}
+	if !h.isFor(ctx, workspaceID, before) {
+		// An administrator changed the account after the event was checked.
+		return recordChange{before: before}, nil
 	}
 
 	var next StripeSubscription
@@ -687,7 +756,7 @@ func (h *WebhookHandler) handleSubscriptionUpdated(ctx context.Context, event st
 		slog.InfoContext(ctx, "a subscription event without workspace_id in the metadata", "type", event.Type, "subscription", state.ID)
 		return nil
 	}
-	if gone, err := h.isDeleted(ctx, state.WorkspaceID); err != nil || gone {
+	if ignored, err := h.ignores(ctx, state.WorkspaceID); err != nil || ignored {
 		return err
 	}
 	change, err := h.applySubscription(ctx, state.WorkspaceID, state, fromUpdate)
@@ -717,7 +786,7 @@ func (h *WebhookHandler) handleSubscriptionDeleted(ctx context.Context, event st
 		slog.InfoContext(ctx, "a subscription event without workspace_id in the metadata", "type", event.Type, "subscription", state.ID)
 		return nil
 	}
-	if gone, err := h.isDeleted(ctx, state.WorkspaceID); err != nil || gone {
+	if ignored, err := h.ignores(ctx, state.WorkspaceID); err != nil || ignored {
 		return err
 	}
 	state.Status = stripe.SubscriptionStatusCanceled
@@ -786,7 +855,7 @@ func (h *WebhookHandler) handleInvoicePaid(ctx context.Context, event stripe.Eve
 		slog.Info("invoice.paid: no workspace_id for invoice", "value", inv.ID)
 		return nil
 	}
-	if gone, err := h.isDeleted(ctx, workspaceID); err != nil || gone {
+	if ignored, err := h.ignores(ctx, workspaceID); err != nil || ignored {
 		return err
 	}
 
@@ -861,7 +930,7 @@ func (h *WebhookHandler) applyUnpaidInvoice(ctx context.Context, event stripe.Ev
 		slog.Info("no workspace_id for an unpaid invoice", "event", event.Type, "invoice", inv.ID)
 		return inv, "", nil
 	}
-	if gone, err := h.isDeleted(ctx, workspaceID); err != nil || gone {
+	if ignored, err := h.ignores(ctx, workspaceID); err != nil || ignored {
 		return inv, "", err
 	}
 	pastDue, err := h.applyPaymentFailure(ctx, workspaceID, state)
