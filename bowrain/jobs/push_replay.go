@@ -49,9 +49,8 @@ type pushApplyRecord struct {
 	// ContextEvent is the data of the context change the push made
 	// (contextEventData), empty when it made none.
 	ContextEvent map[string]string `json:"context_event,omitempty"`
-	// Settled reports that the push's answers took changes out of review
-	// (storedLedger.Settled).
-	Settled bool `json:"settled,omitempty"`
+	// Answered is storedLedger.Answered of the push.
+	Answered bool `json:"answered,omitempty"`
 }
 
 func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *contextReconcileResult, terms *termspush.Result) pushApplyRecord {

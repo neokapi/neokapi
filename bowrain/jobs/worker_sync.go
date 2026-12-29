@@ -487,9 +487,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// correlation is the id the push's change log rows carry.
 	var correlation string
 	// contextEvent is the data of the context change the ledger part made, and
-	// settled reports that its answers took changes out of review.
+	// answered is storedLedger.Answered.
 	var contextEvent map[string]string
-	var settled bool
+	var answered bool
 	apply := func(st PushStores) error {
 		tx := st.Content
 		claimed, cerr := tx.ClaimPushApply(ctx, job.ID)
@@ -531,7 +531,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			return fmt.Errorf("context ledger: %w", aerr)
 		}
 		parts.Ledger = stored.Outcome
-		contextEvent, settled = contextEventData(ctx, stored.Change, manifest.WorkspaceSlug, manifest.ActorName), stored.Settled
+		contextEvent, answered = contextEventData(ctx, stored.Change, manifest.WorkspaceSlug, manifest.ActorName), stored.Answered
 		// The project's governance document and recipe settings follow the
 		// head of its governance writes, on the same transaction.
 		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
@@ -575,7 +575,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			correlation = pc.CorrelationID()
 		}
 		applied := newPushApplyRecord(parts, outcome, contextResult, termsResult)
-		applied.Correlation, applied.ContextEvent, applied.Settled = correlation, contextEvent, settled
+		applied.Correlation, applied.ContextEvent, applied.Answered = correlation, contextEvent, answered
 		gov.retired = retiredEvents(projectID, manifest.ActorID, pushID, manifest.WorkspaceSlug, correlation,
 			outcome.Retired, !applied.changedBlocks() && applied.Collections == 0)
 		if err := gov.stageAudit(ctx, tx, deps, projectID, stream, lapses); err != nil {
@@ -769,7 +769,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 
 	completed := newPushApplyRecord(parts, outcome, contextResult, termsResult)
-	completed.Correlation, completed.ContextEvent, completed.Settled = correlation, contextEvent, settled
+	completed.Correlation, completed.ContextEvent, completed.Answered = correlation, contextEvent, answered
 	publishPushCompleted(deps, projectID, stream, pushID, &manifest, completed)
 
 	// What the terminology and ledger parts changed, now that the push has

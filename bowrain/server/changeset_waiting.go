@@ -124,10 +124,10 @@ func (s *Server) proposeChangeSet(ctx context.Context, projectID, actor, onBehal
 	return res.Outcome, nil
 }
 
-// settleAnswered withdraws the operations ops of a project from review, after
-// p gave an answer that settles what those operations would settle, and
-// brings the open change-sets up to what still waits. A change-set left as it
-// was would hold a change that its merge refuses as out of date.
+// settleAnswered withdraws from review those of the operations ops of a project
+// that an answer of p settled (admission.Settle), and brings the open change-sets
+// up to what still waits. A change-set left as it was would hold a change that its
+// merge refuses as out of date.
 //
 // Every withdrawal follows one rule, all of ops or none: p may approve each of
 // them, or sent it (admission.Withdraw). Admission applied it to the answer
@@ -146,7 +146,7 @@ func (s *Server) settleAnswered(ctx context.Context, wsID string, project admiss
 		}
 		ids := slices.Compact(slices.Sorted(slices.Values(ops)))
 		if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-			return admission.Withdraw(ctx, tx, p, project, ids)
+			return admission.Settle(ctx, tx, p, project, ids)
 		}); err != nil {
 			return err
 		}

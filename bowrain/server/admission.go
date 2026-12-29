@@ -34,16 +34,16 @@ func (s *Server) admitContext(ctx context.Context, projectID string, key workspa
 }
 
 // admitPush is admitContext for what a checkout pushed (admission.AdmitPush).
-func (s *Server) admitPush(ctx context.Context, projectID string, key workspace.ProjectKey, p principal.Principal, batch admission.Batch) (judged contextop.Judged, settled []string, err error) {
+func (s *Server) admitPush(ctx context.Context, projectID string, key workspace.ProjectKey, p principal.Principal, batch admission.Batch) (judged contextop.Judged, answered []string, err error) {
 	txs, ok := platstore.ContextTxs(s.ContentStore)
 	if !ok {
 		return contextop.Judged{}, nil, errNoContextTx
 	}
 	err = txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
-		judged, settled, err = admission.AdmitPush(ctx, tx, p, admission.Project{ID: projectID, Key: key}, batch)
+		judged, answered, err = admission.AdmitPush(ctx, tx, p, admission.Project{ID: projectID, Key: key}, batch)
 		return err
 	})
-	return judged, settled, err
+	return judged, answered, err
 }
 
 // errNoContextTx refuses a write to a log whose store offers no transaction

@@ -59,9 +59,9 @@ type storedLedger struct {
 	Outcome *venue.PushLedgerOutcome
 	Carried termspush.Carried
 	Change  platev.ContextChange
-	// Settled reports that its answers took changes out of review
+	// Answered reports that its answers are about changes that waited for review
 	// (admission.AdmitPush).
-	Settled bool
+	Answered bool
 }
 
 // applyPushLedger stores the ledger objects and binds the project's context
@@ -126,7 +126,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	// Admission judges each operation by the principal the server resolved
 	// for the request that committed the push, and records the judgement on
 	// the push's transaction.
-	judged, settled, err := admission.AdmitPush(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
+	judged, answered, err := admission.AdmitPush(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
 		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people, Others: others})
 	if err != nil {
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
@@ -161,10 +161,10 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 		return none, fmt.Errorf("read the context ledger's terms: %w", err)
 	}
 	return storedLedger{
-		Outcome: out,
-		Carried: carried,
-		Change:  contextchange.Pushed(judged, ops, subjects, out.Bound),
-		Settled: len(settled) > 0,
+		Outcome:  out,
+		Carried:  carried,
+		Change:   contextchange.Pushed(judged, ops, subjects, out.Bound),
+		Answered: len(answered) > 0,
 	}, nil
 }
 
@@ -402,7 +402,7 @@ func recordPushParts(ctx context.Context, deps *WorkerDeps, jobID string, parts 
 // publishPushParts publishes the events the terms and ledger parts produced,
 // once the transition has committed: the knowledge events of each concept
 // and change-set the push touched, the context change the ledger made, and
-// that its answers took changes out of review.
+// that its answers are about changes that waited for review.
 func publishPushParts(deps *WorkerDeps, projectID, workspaceID, slug, actor string, rec pushApplyRecord) {
 	if deps.EventBus == nil {
 		return
@@ -437,7 +437,7 @@ func publishPushParts(deps *WorkerDeps, projectID, workspaceID, slug, actor stri
 			Timestamp:    now,
 		})
 	}
-	if rec.Settled {
+	if rec.Answered {
 		deps.EventBus.Publish(platev.Event{
 			Type:         platev.EventContextAnswered,
 			Source:       "sync-worker",
