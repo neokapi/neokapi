@@ -222,8 +222,9 @@ type UpPlanOutput struct {
 	upToDate bool
 	// inFilesOf is the languages with units in InFiles.
 	inFilesOf []string
-	// waiting counts the stale units of those languages. Each of them waits for a
-	// person (LocaleCoverage.StaleAwaitingReview).
+	// waiting counts the stale units of those languages that have a new translation
+	// in place of a decided one (LocaleCoverage.StaleAwaitingReview without the
+	// units in LeftForPerson). Each of them waits for a person.
 	waiting int
 }
 
@@ -263,21 +264,14 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		if n := o.Totals.InFiles; n > 0 {
 			fmt.Fprintf(w, "Nothing to translate: %d translation(s) are in the language files, and %s. "+
 				"`kapi status --review` lists them.\n", n, waitForPerson(o.inFilesOf))
-			if n := o.Totals.LeftForPerson; n > 0 {
-				fmt.Fprintf(w, "\n  %s\n", leftForPersonNote(n))
-			}
-			if o.waiting > 0 {
-				fmt.Fprintf(w, "\n  %s\n", newTranslationNote(o.waiting))
+			for _, note := range o.personNotes() {
+				fmt.Fprintf(w, "\n  %s\n", note)
 			}
 			o.writeOlderPrompt(w)
 			return nil
 		}
-		if n := o.Totals.LeftForPerson; n > 0 {
-			fmt.Fprintf(w, "Nothing to translate. %s\n", leftForPersonNote(n))
-			return nil
-		}
-		if o.waiting > 0 {
-			fmt.Fprintf(w, "Nothing to translate. %s\n", newTranslationNote(o.waiting))
+		if notes := o.personNotes(); len(notes) > 0 {
+			fmt.Fprintf(w, "Nothing to translate. %s\n", strings.Join(notes, "\n\n  "))
 			return nil
 		}
 		if o.upToDate {
@@ -424,6 +418,18 @@ func (o UpPlanOutput) writeOlderPrompt(w io.Writer) {
 func leftForPersonNote(n int) string {
 	return fmt.Sprintf("%d block(s) wait for a person: their source changed after somebody wrote the translation, "+
 		"and a run leaves them as they are. `kapi status --review` lists them.", n)
+}
+
+// personNotes states what waits for a person in the languages that need no pass.
+func (o UpPlanOutput) personNotes() []string {
+	var notes []string
+	if n := o.Totals.LeftForPerson; n > 0 {
+		notes = append(notes, leftForPersonNote(n))
+	}
+	if o.waiting > 0 {
+		notes = append(notes, newTranslationNote(o.waiting))
+	}
+	return notes
 }
 
 // newTranslationNote states what the units of UpPlanOutput.waiting wait for.
@@ -1120,11 +1126,16 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		}
 		recorded := basis.reviewed.document(basis.docs.Scope(basis.root, u.SourcePath), blocks, u.Locale)
 		if idle {
+			left := 0
 			for _, b := range blocks {
 				if !missing && b.AsksForTranslation() && recorded.leftForPerson(b) {
-					s.LeftForPerson++
+					left++
 				}
 			}
+			// The coverage counts these among the units that wait too. The plan has
+			// a note of its own for them, so each unit is in one note.
+			s.LeftForPerson += left
+			basis.waiting[u.Locale] = max(0, basis.waiting[u.Locale]-left)
 			continue
 		}
 		// A unit a reviewer rejected is owed a new draft: recycling leaves it
