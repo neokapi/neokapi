@@ -240,7 +240,7 @@ func TestEditorTranslate_WhatCouldNotBeReadStopsIt(t *testing.T) {
 
 			_, err := editorAITranslate(ctx, cs, commitFor(t, cs, "p1"), nil, nil, "p1", "main", "hello.txt",
 				TranslateRequest{TargetLocale: "fr", Provider: "demo"},
-				nil, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
+				"ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
 			unread := jobs.ContextUnread(err)
 			require.NotNil(t, unread, "%v", err)
 			assert.Equal(t, tc.part, unread.Part)
@@ -275,7 +275,7 @@ func TestEditorAITranslateWithVoiceContext(t *testing.T) {
 
 	stats, err := editorAITranslate(ctx, cs, commitFor(t, cs, "p1"), nil, nil, "p1", "main", "hello.txt",
 		TranslateRequest{TargetLocale: "fr", Provider: "demo"},
-		nil, "ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
+		"ws-1", "acme", jobs.PlatformProviderConfig{}, voiceCtx, jobs.PseudoAIAccess{})
 	require.NoError(t, err)
 	require.NotNil(t, stats)
 	assert.Equal(t, 1, stats.TotalBlocks)
