@@ -84,7 +84,7 @@ A single-file run reports the flow and the paths involved; a batch run reports t
 
 ### `kapi extract` {#kapi-extract}
 
-One document per batch: identity (`batch_id`, `manifest`), the extraction inputs (`format`, `targets`, `sources`), one entry per target-locale pass under `pairs` (file/block counts and content-memory leverage), the aggregate `leverage`, incremental `reused` count, and `failures` when source/target pairs failed (details stream to stderr as they happen).
+One document per batch: identity (`batch_id`, `manifest`), the folder with the files (`out_dir`), the extraction inputs (`format`, `targets`, `sources`), one entry per target-locale pass under `pairs` (file/block counts and content-memory leverage), the aggregate `leverage`, incremental `reused` count, and `failures` when source/target pairs failed (details stream to stderr as they happen).
 
 ```json
 {
@@ -93,6 +93,7 @@ One document per batch: identity (`batch_id`, `manifest`), the extraction inputs
   "targets": ["fr", "de"],
   "sources": 2,
   "manifest": "<state>/work/cache/extractions/0b6be731/manifest.yaml",
+  "out_dir": "/home/me/site/out",
   "pairs": [
     {
       "target_locale": "fr",

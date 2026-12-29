@@ -188,6 +188,7 @@ kapi imports that row as a term.`,
 			return output.Print(cmd, output.TermsImportOutput{
 				Imported:      result.Concepts,
 				DBPath:        dbPath,
+				Store:         a.StoreWords(cmd, "terms"),
 				Total:         total,
 				TermsAdded:    result.Added,
 				TermsChanged:  result.Changed,

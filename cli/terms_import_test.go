@@ -130,7 +130,7 @@ func TestTermsImport_AdvisoryIntoTheProjectIsLogged(t *testing.T) {
 	ctx := t.Context()
 	db, err := a.ProjectDB(ctx, root)
 	require.NoError(t, err)
-	assert.Contains(t, out.String(), db.ContextPath(), "the import names the file the concepts went to")
+	assert.Contains(t, out.String(), "into the project's terms (total: 1)", "the import states the store the concepts went to")
 	concepts, err := db.Terms().Concepts(ctx)
 	require.NoError(t, err)
 	require.Len(t, concepts, 1)
