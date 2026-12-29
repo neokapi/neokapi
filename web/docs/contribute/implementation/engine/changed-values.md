@@ -2,7 +2,7 @@
 id: changed-values
 sidebar_position: 24
 title: Comparing the values of a block
-description: Which numbers, dates and addresses kapi finds in a block, when two of them are equal, and what the comparison does not find.
+description: Which numbers, dates and addresses kapi finds in a block, when two of them are equal, where a reviewer gets the result, and what the comparison does not find.
 keywords: [implementation note, numbers, dates, facts.number, facts.date, commit check, core/check]
 architecture: ../../architecture/engine/the-change-contract.md
 ---
@@ -41,6 +41,26 @@ Bold inside a value does not divide it, and a code span or a placeholder has no 
 
 A value that is gone and a new one of the same kind and unit make one finding, with
 both values.
+
+## Two wordings in review {#review}
+
+`check.ChangedValues(before, after, language)` gives the same comparison as data, for a
+person who decides between two wordings of a block in one language. A review surface
+sends it as `changed_values`, beside the two wordings: each entry has the kind, the old
+value in `was` and the new one in `now`.
+
+| `changed_values` | Shown |
+| --- | --- |
+| Entries | Each old value with its new one, and "Gone" or "New" on a value without a pair |
+| An empty list | "Same numbers and dates" |
+| Absent | Nothing. Neither wording has a value, or a small number can be a word in the other one |
+
+`reviewdeck.FixCandidates` adds it to a recycled and to an AI fix, and Kapi Desktop to an
+AI proposal. It compares with the draft, so a value that the draft has wrong and the fix
+has right is in the list too. The comparison never approves or rejects anything.
+
+The edits that kapi records have a hash of the text and not the text, so there is no
+such list beside a change that is already in the file.
 
 ## Languages {#languages}
 

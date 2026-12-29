@@ -689,7 +689,9 @@ records what it produced itself with its stamp. A target write in the block's
 source language updates the block's existing target in that language. If the
 block has no such target, the applier rejects the write, so the write never
 replaces the source. If the applier rejects a write, the handler returns the
-error. The contract for the operations is in
+error, or it takes the rejection from the view (`tool.TakeRefusal`) and reports
+the block itself. A handler for a batch of blocks does the second, so that one
+block doesn't stop the others. The contract for the operations is in
 [the change applier note](../../implementation/engine/change-applier.md).
 
 After a run, the content that the tools left in each block is written to a file

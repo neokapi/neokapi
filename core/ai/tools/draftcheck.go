@@ -14,12 +14,14 @@ import (
 )
 
 // errDraftInvalid says a model's reply failed draft validation twice, once as
-// asked and once after being told what was wrong. The reply is not kept: the
+// asked and once after being told what was wrong, or that the block can't take
+// the translation. The reply is not kept: the
 // unit stays without a new draft, and the reason is reported (FailedDrafts).
 var errDraftInvalid = errors.New("the draft failed validation")
 
 // FailedDraft is a unit whose reply failed draft validation after the
-// corrective retry. Nothing was written to its target.
+// corrective retry, or whose block can't take the translation. Nothing was
+// written to its target.
 type FailedDraft struct {
 	BlockID string
 	UnitKey string

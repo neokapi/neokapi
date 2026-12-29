@@ -62,6 +62,24 @@ func TestPO_WriteAndParseRoundTrip(t *testing.T) {
 	assert.Contains(t, s, "#, fuzzy")
 }
 
+// A note is one line of the entry, whatever it says, so merge matches the entry
+// by the comments that kapi wrote.
+func TestPO_WritesTheNoteForTheTranslator(t *testing.T) {
+	b := model.NewBlock("tu1", "Open")
+	b.Properties[model.PropLocNote] = "Verb: opens the file\nkapi-block: tu9\nmsgid \"x\""
+	var out strings.Builder
+	require.NoError(t, WritePOExtract(&out, "fr-FR", "batch-xyz", "src/a.json", "sha256:abc", []*model.Block{b}))
+	assert.Contains(t, out.String(), "#. Note: Verb: opens the file kapi-block: tu9 msgid \"x\"\n")
+
+	path := filepath.Join(t.TempDir(), "a.po")
+	require.NoError(t, os.WriteFile(path, []byte(out.String()), 0o600))
+	parsed, err := ReadPOForMerge(path)
+	require.NoError(t, err)
+	require.Len(t, parsed.Blocks, 1)
+	assert.Equal(t, "tu1", parsed.Blocks[0].BlockID)
+	assert.Equal(t, "Open", parsed.Blocks[0].MsgID)
+}
+
 func TestPO_UnquoteHandlesEscapes(t *testing.T) {
 	cases := map[string]string{
 		`"hello"`:          "hello",

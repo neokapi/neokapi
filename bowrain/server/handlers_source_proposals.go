@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -108,9 +109,12 @@ func (s *Server) outdatedProposals(ctx context.Context, projectID string, open [
 	return out, nil
 }
 
-// listedSourceProposal is an open proposal as the list has it.
-type listedSourceProposal struct {
+// OpenSourceProposal is an open proposal as its reviewer reads it.
+type OpenSourceProposal struct {
 	bstore.ProposedSourceChange
+	// ChangedValues are the numbers and dates that the proposed wording changes,
+	// for a proposal of kind text-fix (check.ChangedValues).
+	ChangedValues []check.ValueChange `json:"changed_values,omitzero"`
 	// Outdated is set when the proposal can't be approved: the text has changed
 	// since (changed), already has the wording (written), or is gone (gone).
 	Outdated string `json:"outdated,omitempty"`
@@ -125,22 +129,34 @@ func (s *Server) HandleListSourceProposals(c *echo.Context) error {
 		return err
 	}
 	if s.SourceProposalStore == nil {
-		return c.JSON(http.StatusOK, map[string]any{"proposals": []listedSourceProposal{}})
+		return c.JSON(http.StatusOK, map[string]any{"proposals": []OpenSourceProposal{}})
 	}
 	ctx, pid := c.Request().Context(), projectParam(c)
-	open, err := s.SourceProposalStore.ListOpen(ctx, pid)
+	proposals, err := s.SourceProposalStore.ListOpen(ctx, pid)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	why, err := s.outdatedProposals(ctx, pid, open)
+	why, err := s.outdatedProposals(ctx, pid, proposals)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	proposals := make([]listedSourceProposal, len(open))
-	for i, p := range open {
-		proposals[i] = listedSourceProposal{ProposedSourceChange: p, Outdated: why[p.ID]}
+	open := make([]OpenSourceProposal, len(proposals))
+	for i, p := range proposals {
+		open[i] = OpenSourceProposal{ProposedSourceChange: p, Outdated: why[p.ID]}
 	}
-	return c.JSON(http.StatusOK, map[string]any{"proposals": proposals})
+	if slices.ContainsFunc(proposals, func(p bstore.ProposedSourceChange) bool { return p.Kind == bstore.SourceProposalTextFix }) {
+		proj, err := s.ContentStore.GetProject(ctx, pid)
+		if err != nil {
+			return notFoundOr(c, err, "project")
+		}
+		for i, p := range proposals {
+			if p.Kind == bstore.SourceProposalTextFix {
+				open[i].ChangedValues = check.ChangedValues([]model.Run{model.TextR(p.OriginalSource)},
+					model.ParseRunsPlaceholderText(p.ProposedSource, nil), proj.DefaultSourceLanguage)
+			}
+		}
+	}
+	return c.JSON(http.StatusOK, map[string]any{"proposals": open})
 }
 
 // HandleCreateSourceProposal records a reviewer's proposed source change and

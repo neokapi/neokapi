@@ -66,6 +66,17 @@ func TestNeighbourhoodOfKeepsDocumentOrder(t *testing.T) {
 	}
 }
 
+// The reviewer gets the note that the translate request had, and not the comment
+// of another reviewer in the file.
+func TestNeighbourhoodOfHasTheDevelopersNote(t *testing.T) {
+	blocks := fiveBlockDoc()
+	blocks[1].AddNote(&model.NoteAnnotation{Text: "Verb", From: model.NoteFromDeveloper})
+	blocks[1].AddNote(&model.NoteAnnotation{Text: "Sounds odd", From: "reviewer"})
+	blocks[1].Properties = map[string]string{model.PropLocNote: "In the menu"}
+	assert.Equal(t, "Verb\nIn the menu", NeighbourhoodOf(blocks, 1, 0, "nb").Note)
+	assert.Empty(t, NeighbourhoodOf(blocks, 0, 0, "nb").Note)
+}
+
 func TestNeighbourOfCarriesRunsAndTheRung(t *testing.T) {
 	block := &model.Block{ID: "credits", Name: "billing.credits", Translatable: true}
 	block.SetSourceRuns([]model.Run{

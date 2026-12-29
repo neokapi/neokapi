@@ -59,8 +59,7 @@ const read = { read: readKapiMart, onOpenDocument: fn() };
  */
 const meta: Meta = {
   title: "Review/Queue panes",
-  // A centered pane is as wide as its smallest content.
-  parameters: { layout: "padded" },
+  parameters: { layout: "fullscreen" },
   decorators: [
     (Story) => (
       <div className="h-[760px] overflow-auto rounded-lg border border-border bg-background">
@@ -168,6 +167,21 @@ export const SourceTextGone: StoryObj = story(
   { sourceProposals: [{ ...sampleProposal, outdated: "gone" }] },
   [],
 );
+
+/** A proposed wording that changes a number and leaves out a date. */
+export const SourceTextWithNumbers: StoryObj = story(source({ ...sourceEntry, place: shopPlace }), {
+  sourceProposals: [
+    {
+      ...sampleProposal,
+      original_source: "Ready in 40 seconds, from 12 January 2027.",
+      proposed_source: "Done in 30 seconds.",
+      changed_values: [
+        { kind: "number", was: "40 seconds", now: "30 seconds" },
+        { kind: "date", was: "12 January 2027" },
+      ],
+    },
+  ],
+});
 
 /** A text that a push sent and that waits before it is translated. */
 export const SourceApproval: StoryObj = story(source(), {

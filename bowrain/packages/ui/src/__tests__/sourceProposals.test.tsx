@@ -99,6 +99,15 @@ describe("a proposed change to the source", () => {
     ]);
   });
 
+  it("shows the numbers and dates that the proposal changes", async () => {
+    open({
+      original_source: "Ready in 40 seconds",
+      proposed_source: "Done in 30 seconds",
+      changed_values: [{ kind: "number", was: "40 seconds", now: "30 seconds" }],
+    });
+    expect((await screen.findByRole("listitem")).textContent).toBe("40 seconds30 seconds");
+  });
+
   it("names the wording it read when it approves a text that a push sent", async () => {
     const { adapter } = open({
       kind: "approve",
@@ -188,7 +197,8 @@ describe("a proposed change to the source", () => {
   });
 
   it("offers no approval once the text has changed, and shows all three wordings", async () => {
-    const { adapter, onAnswered } = open({ outdated: "changed" }, "sp-1", [
+    const changed_values = [{ kind: "number" as const, was: "40 seconds", now: "30 seconds" }];
+    const { adapter, onAnswered } = open({ outdated: "changed", changed_values }, "sp-1", [
       waitingBlock({ source: "Pick a colour", source_runs: [{ text: "Pick a colour" }] }),
     ]);
     expect(
@@ -199,6 +209,8 @@ describe("a proposed change to the source", () => {
     }
     expect(document.querySelector("[data-slot='review-approve']")).toBeNull();
     expect(screen.queryByText(/drafts the translation again/)).toBeNull();
+    // The values are compared with the text before.
+    expect(screen.queryByText(/40 seconds/)).toBeNull();
     await userEvent.click(act("reject"));
     await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome: "decided" }));
     expect(adapter.decideSourceProposalCalls).toMatchObject([{ decision: "reject" }]);

@@ -182,8 +182,8 @@ func redactParts(ctx context.Context, e *redaction.Egress, messages []Message) (
 // redactTranslate returns req with every field the prompt renders redacted
 // under the Egress ctx carries: the source, the term renderings, the
 // do-not-translate terms, the voice guide, the instruction and the block's
-// context (its key, its neighbours, its prior version and its rejected
-// drafts).
+// context (its key, the developer's note, its neighbours, its prior version and
+// its rejected drafts).
 func redactTranslate(ctx context.Context, req TranslateRequest) (context.Context, TranslateRequest, error) {
 	e := redaction.EgressFrom(ctx)
 	if e == nil {
@@ -191,7 +191,7 @@ func redactTranslate(ctx context.Context, req TranslateRequest) (context.Context
 	}
 	terms := slices.Sorted(maps.Keys(req.PreferredTerms))
 	bc := req.BlockContext
-	texts := []string{req.Source, req.VoiceGuide, req.Instruction, bc.Key}
+	texts := []string{req.Source, req.VoiceGuide, req.Instruction, bc.Key, bc.Note}
 	for _, k := range terms {
 		texts = append(texts, k, req.PreferredTerms[k])
 	}
@@ -213,7 +213,8 @@ func redactTranslate(ctx context.Context, req TranslateRequest) (context.Context
 		return ctx, req, err
 	}
 	next := func() string { s := red[0]; red = red[1:]; return s }
-	req.Source, req.VoiceGuide, req.Instruction, bc.Key = next(), next(), next(), next()
+	req.Source, req.VoiceGuide, req.Instruction = next(), next(), next()
+	bc.Key, bc.Note = next(), next()
 	if len(terms) > 0 {
 		pt := make(map[string]string, len(terms))
 		for range terms {

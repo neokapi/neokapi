@@ -112,7 +112,7 @@ function Pane({ entry }: { entry: QueueEntry }) {
  */
 const meta: Meta<typeof ReviewView> = {
   title: "Project screens/Review",
-  parameters: { layout: "padded" },
+  parameters: { layout: "fullscreen" },
   component: ReviewView,
   tags: ["autodocs"],
   args: {

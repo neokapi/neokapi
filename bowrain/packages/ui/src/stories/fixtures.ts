@@ -753,15 +753,10 @@ export const sampleAutomationRules: AutomationRule[] = [
   {
     id: "rule-1",
     project_id: "proj-demo-1",
-    name: "Auto-translate on upload",
-    trigger: "file.uploaded",
-    conditions: [{ Field: "file.format", Operator: "equals", Value: "json" }],
-    actions: [
-      {
-        Type: "auto_translate",
-        Config: { provider: "claude", target_locale: "fr" },
-      },
-    ],
+    name: "Review after a push",
+    trigger: "connector.push.completed",
+    conditions: [{ Field: "items", Operator: "contains", Value: "docs/" }],
+    actions: [{ Type: "create_review_tasks", Config: { mode: "review" } }],
     enabled: true,
     builtin: false,
     created_at: "2026-02-15T10:00:00Z",

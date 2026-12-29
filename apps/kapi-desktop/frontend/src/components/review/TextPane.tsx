@@ -38,6 +38,7 @@ import {
   ListDetailPane,
   LocaleLabel,
   NeighbourhoodCard,
+  NoteCard,
   ProvenanceCard,
   RunText,
   checkFindingViews,
@@ -478,6 +479,7 @@ export function TextPane({
       )}
       {!editing && <Answers sender={edits} codes={codes} locale={item.locale} />}
 
+      <NoteCard note={model?.neighbourhood?.note} />
       <ReviewPointSummary point={model?.point} />
       {judged && (
         <JudgementCard

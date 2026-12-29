@@ -24,12 +24,16 @@ import (
 // Rejecting every unknown key would break the mechanism. What separates a typo
 // from an extension is that a typo is nearly a field that exists: `source` is
 // one edit from `source_language`'s prefix, `bowrain` is not one edit from
-// anything. So a key close to a known sibling is reported, and everything else
-// is left alone.
+// anything. So a key close to a known sibling is reported with that sibling, and
+// the host reports any other that no installed plugin has (UnusedKeys).
 
 // A key in the wrong place is silent for the same reason: `target_languages:` at
 // the top level, or `batching:` under `defaults:`. So a key that is a field of
 // another place, a tool, or a setting of a tool is reported with its place.
+
+// ownKeyPrefix starts the keys that a person keeps for notes of their own. They
+// give no warning.
+const ownKeyPrefix = "x-"
 
 // KeyWarning is one unknown key with what it most likely meant.
 type KeyWarning struct {
@@ -60,34 +64,67 @@ func (p *KapiProject) KeyWarnings() []string {
 	if p == nil {
 		return nil
 	}
-	var out []KeyWarning
-	report := func(at keyPlace, path string, extras map[string]yaml.Node) {
+	found, _ := p.unknownKeys()
+	sort.Slice(found, func(i, j int) bool { return found[i].Path < found[j].Path })
+
+	msgs := make([]string, 0, len(found))
+	for _, w := range found {
+		msgs = append(msgs, w.String())
+	}
+	return slices.Compact(msgs)
+}
+
+// UnusedKeys returns the path of each unknown key that KeyWarnings has no
+// suggestion for, sorted and without repeats. Nothing in this binary reads such a
+// key, but a plugin that is not installed can have it, so the host determines
+// which of them it reports.
+func (p *KapiProject) UnusedKeys() []string {
+	if p == nil {
+		return nil
+	}
+	_, unused := p.unknownKeys()
+	slices.Sort(unused)
+	return slices.Compact(unused)
+}
+
+// unknownKeys returns the keys of the whole recipe that are no field and that no
+// extension has registered: those with a suggestion, and the paths of the others.
+func (p *KapiProject) unknownKeys() (meant []KeyWarning, unused []string) {
+	look := func(at keyPlace, path string, extras map[string]yaml.Node, scopes ...Scope) {
 		for key := range extras {
-			if at.registered(key) {
+			if strings.HasPrefix(key, ownKeyPrefix) || registeredAt(key, scopes...) {
 				continue
 			}
 			if w, ok := at.meant(key); ok {
 				w.Path = path + key
-				out = append(out, w)
+				meant = append(meant, w)
+			} else {
+				unused = append(unused, path+key)
 			}
 		}
 	}
-	report(atTop, "", p.Extras)
-	report(atDefaults, "defaults.", p.Defaults.Extras)
+	look(atTop, "", p.Extras, ScopeProject)
+	look(atDefaults, "defaults.", p.Defaults.Extras, ScopeDefaults)
 	for _, c := range p.Collections {
 		path := "collections[" + c.Name + "]."
-		report(atCollection, path, c.Extras)
+		scopes := []Scope{ScopeCollection}
+		if c.IsBareEntry() { // the entry is its own content item (EffectiveItems)
+			scopes = append(scopes, ScopeItem)
+		}
+		look(atCollection, path, c.Extras, scopes...)
 		for _, item := range c.Content {
-			report(atContent, path+"content.", item.Extras)
+			look(atContent, path+"content.", item.Extras, ScopeItem)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return meant, unused
+}
 
-	msgs := make([]string, 0, len(out))
-	for _, w := range out {
-		msgs = append(msgs, w.String())
-	}
-	return slices.Compact(msgs)
+// registeredAt reports whether an extension has the key in one of the scopes.
+func registeredAt(key string, scopes ...Scope) bool {
+	return slices.ContainsFunc(scopes, func(s Scope) bool {
+		_, ok := ExtensionRegistered(s, key)
+		return ok
+	})
 }
 
 // keyPlace is a place of kapi.yaml that has fields of its own.
@@ -116,17 +153,6 @@ var keyPlaces = [...]struct {
 // identityKeys name the thing they are on. The same key elsewhere means something
 // else, and is not a field in the wrong place.
 var identityKeys = []string{"id", "name", "version"}
-
-// registered reports whether an extension has the key here. A path under
-// `content:` has no extensions.
-func (at keyPlace) registered(key string) bool {
-	scope, ok := map[keyPlace]Scope{atTop: ScopeProject, atDefaults: ScopeDefaults, atCollection: ScopeCollection}[at]
-	if !ok {
-		return false
-	}
-	_, ok = ExtensionRegistered(scope, key)
-	return ok
-}
 
 // meant returns what an unknown key here most likely meant, the most certain
 // reading first.
@@ -173,6 +199,9 @@ func (at keyPlace) meant(key string) (KeyWarning, bool) {
 	}
 	if score > 0 {
 		return KeyWarning{DidYouMean: near}, true
+	}
+	if at != atTop && registeredAt(key, ScopeProject) { // `server:` below `defaults:`
+		return KeyWarning{DidYouMean: key, TopLevel: true}, true
 	}
 	if gate, ok := ClosestKey(key, projectGateKeys); ok && at == atDefaults {
 		return KeyWarning{DidYouMean: gate, TopLevel: true}, true
@@ -305,10 +334,10 @@ var OnKeyWarnings func(recipePath string, warnings []string)
 // OnKeyWarnings, because its registry has the tools and their settings.
 var ToolPlaces func(key string) (tool string, settings []string)
 
-// PresetWarnings returns the warnings about the tool presets of a project, which
-// OnKeyWarnings then gets with the others. The host sets it beside that hook,
-// because its registry has the tools and their settings.
-var PresetWarnings func(p *KapiProject) []string
+// HostWarnings returns the warnings about a project that need the tools, their
+// settings or the installed plugins, which OnKeyWarnings then gets with the
+// others. The host sets it beside that hook, because it has all three.
+var HostWarnings func(p *KapiProject) []string
 
 // reportKeyWarnings hands a freshly loaded recipe's near-miss keys to the hook,
 // with the note about flow files left in `.kapi/flows/`, which kapi does not
@@ -318,8 +347,8 @@ func reportKeyWarnings(path string, p *KapiProject) {
 		return
 	}
 	w := p.KeyWarnings()
-	if PresetWarnings != nil {
-		w = append(w, PresetWarnings(p)...)
+	if HostWarnings != nil {
+		w = append(w, HostWarnings(p)...)
 	}
 	if note := flowFilesInCacheWarning(path); note != "" {
 		w = append(w, note)

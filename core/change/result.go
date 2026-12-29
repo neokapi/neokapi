@@ -134,9 +134,10 @@ type OpResult struct {
 	Resolved []Resolved `json:"resolved,omitempty"`
 	// Invalidates lists the derived editions whose basis this operation moved.
 	Invalidates []Invalidation `json:"invalidates,omitempty"`
-	// Findings are guard findings the operation landed with, under a report
-	// disposition, which a tool in a flow applies with. What the commit check
-	// found is the document's (DocResult.Findings).
+	// Findings are what the operation itself did: a code it left out
+	// (RuleFormattingRemoved), and, under the report disposition a tool in a
+	// flow applies with, the guard findings it landed with. What the commit
+	// check found is the document's (DocResult.Findings).
 	Findings []Finding `json:"findings,omitempty"`
 	Error    *Error    `json:"error,omitempty"`
 	// Current is the edition as it stands, on a stale refusal. It is absent

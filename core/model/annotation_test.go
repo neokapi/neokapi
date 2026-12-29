@@ -88,3 +88,22 @@ func TestAltTranslationJSONCamelWinsOverLegacy(t *testing.T) {
 	assert.Equal(t, MatchExact, a.MatchType)
 	assert.Equal(t, "new", a.ToolID)
 }
+
+func TestDeveloperNotes(t *testing.T) {
+	b := NewBlock("tu1", "Open")
+	assert.Empty(t, b.TranslatorNotes())
+
+	b.AddNote(&NoteAnnotation{Text: "Is this a verb?", From: "Maria"})
+	b.AddNote(&NoteAnnotation{Text: "Menu item", From: NoteFromDeveloper})
+	b.Properties[PropLocNote] = "Verb: opens the file"
+
+	texts := func(notes []*NoteAnnotation) (out []string) {
+		for _, n := range notes {
+			out = append(out, n.Text)
+		}
+		return out
+	}
+	assert.Equal(t, []string{"Menu item", "Verb: opens the file"}, texts(DeveloperNotes(b.Notes(), b.Properties)))
+	assert.Equal(t, []string{"Is this a verb?", "Menu item", "Verb: opens the file"}, texts(b.TranslatorNotes()))
+	assert.Len(t, b.Notes(), 2, "the notes of the block stay as they are")
+}

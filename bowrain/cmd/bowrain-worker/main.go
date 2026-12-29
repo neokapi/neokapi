@@ -496,7 +496,7 @@ func runWorker(dbURL string) error {
 	}
 
 	// Configure the platform translation provider, used by jobs that carry no
-	// per-workspace credential (the built-in auto-translate-on-push automation).
+	// per-workspace credential.
 	//
 	// BOWRAIN_PLATFORM_PROVIDER selects it ("gemini", "openai", "anthropic",
 	// "azureopenai", "bedrock", "ollama", "demo"). The key comes from the
@@ -515,7 +515,7 @@ func runWorker(dbURL string) error {
 			"provider", platformProvider, "model", os.Getenv("BOWRAIN_PLATFORM_MODEL"))
 	default:
 		slog.Warn("no platform translation provider configured; " +
-			"auto-translate jobs will fail (set BOWRAIN_PLATFORM_PROVIDER + key)")
+			"translation jobs of a workspace without a key of its own will fail (set BOWRAIN_PLATFORM_PROVIDER + key)")
 	}
 
 	// Instance-wide platform config (ctrl-managed). The worker reads the AI

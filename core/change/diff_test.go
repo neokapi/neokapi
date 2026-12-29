@@ -274,10 +274,23 @@ func TestDiff_ApplyingTheDiffYieldsTheChangedBlock(t *testing.T) {
 	}
 }
 
+// pairedCodes counts the paired codes of a run sequence outside its plurals and
+// selects.
+func pairedCodes(runs []model.Run) int {
+	n := 0
+	for _, r := range runs {
+		if r.PcOpen != nil {
+			n++
+		}
+	}
+	return n
+}
+
 // An editor that saves a whole block is a person, whose change applies under
 // Enforce: a guard violation refuses it. Diff's operations for a change that
 // keeps every protected code apply under Enforce, so Diff drops, repeats and
-// moves no code the change itself kept.
+// moves no code the change itself kept. The findings are the pairs of codes that
+// the change took out of the source, and nothing else.
 func TestDiff_APersonsChangeAppliesUnderEnforce(t *testing.T) {
 	for name, base := range diffFixtures(t) {
 		for _, v := range variants {
@@ -289,11 +302,14 @@ func TestDiff_APersonsChangeAppliesUnderEnforce(t *testing.T) {
 				after := copyBlock(t, base)
 				v.change(t, after)
 
+				removed := pairedCodes(before.SourceRuns()) - pairedCodes(after.SourceRuns())
 				res := change.ApplyBlock(before, change.Diff(before, after), person)
+				var found []string
 				for _, r := range res {
 					require.Contains(t, []change.OpStatus{change.OpApplied, change.OpUnchanged}, r.Status, "%s: %+v", r.Op, r.Error)
-					assert.Empty(t, r.Findings)
+					found = append(found, messages(t, r)...)
 				}
+				assert.Len(t, found, removed, "%v", found)
 				assert.Equal(t, editions(after), editions(before))
 			})
 		}

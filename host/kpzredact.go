@@ -173,7 +173,7 @@ func blockTexts(b *model.Block) []string {
 			}
 		}
 	}
-	for _, n := range b.Notes() {
+	for _, n := range b.TranslatorNotes() {
 		out = append(out, n.Text)
 	}
 	return out

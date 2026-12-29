@@ -6,11 +6,13 @@ export {
     ContextProvenance,
     ContextSync,
     Diagnostic,
+    FactKind,
     Finding,
     Location,
     NoContentFile,
     Point,
     Summary,
     Target,
+    ValueChange,
     Warning
 } from "./models.js";

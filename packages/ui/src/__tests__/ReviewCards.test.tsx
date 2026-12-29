@@ -4,10 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { DECISION_REASONS, type ReviewPoint } from "@neokapi/contract-types";
 import {
+  ChangedValues,
   HistoryCard,
   JudgementCard,
   LayerCard,
   NeighbourhoodCard,
+  NoteCard,
   PointCard,
   ProvenanceCard,
   checkFindingViews,
@@ -183,6 +185,15 @@ describe("PointCard", () => {
   });
 });
 
+describe("NoteCard", () => {
+  it("shows the developer's note, and nothing without one", () => {
+    const { rerender } = render(<NoteCard note={"Verb\nIn the menu"} />);
+    expect(slot("review-note")?.textContent).toContain("Verb\nIn the menu");
+    rerender(<NoteCard note="" />);
+    expect(slot("review-note")).toBeNull();
+  });
+});
+
 describe("NeighbourhoodCard", () => {
   it("counts the blocks either side and draws them through the run projection", () => {
     render(
@@ -289,6 +300,33 @@ describe("NeighbourhoodCard", () => {
     unmount();
     render(<NeighbourhoodCard testId="hood" />);
     expect(screen.getByTestId("hood-summary").textContent).toContain("could not be read");
+  });
+});
+
+describe("ChangedValues", () => {
+  it("shows each old value with its new one, and marks what is gone or new", () => {
+    render(
+      <ChangedValues
+        values={[
+          { kind: "number", was: "40 seconds", now: "30 seconds" },
+          { kind: "date", was: "12 January 2027" },
+          { kind: "number", now: "€12" },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Changed numbers and dates")).toBeTruthy();
+    const [changed, gone, added] = screen.getAllByRole("listitem");
+    expect(changed.textContent).toBe("40 seconds30 seconds");
+    expect(within(changed).getByRole("img", { name: "becomes" })).toBeTruthy();
+    expect(gone.textContent).toBe("12 January 2027Gone");
+    expect(added.textContent).toBe("€12New");
+  });
+
+  it("says that the values are the same, and nothing when there are none to compare", () => {
+    const { rerender, container } = render(<ChangedValues values={[]} />);
+    expect(container.textContent).toBe("Same numbers and dates");
+    rerender(<ChangedValues />);
+    expect(container.textContent).toBe("");
   });
 });
 

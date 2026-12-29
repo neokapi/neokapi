@@ -30,8 +30,8 @@ func TestPushGovernor_IndexesEachVariantOfALanguage(t *testing.T) {
 
 	own := targetRef{blockID: "row-1", variant: "fr"}
 	tone := targetRef{blockID: "row-1", variant: variantText(formal)}
-	assert.Equal(t, heldTranslation{model.TargetStatusEstablished, model.RunsRevision(fr, text("Enregistrer"))}, g.held[own])
-	assert.Equal(t, heldTranslation{model.TargetStatusTranslated, model.RunsRevision(formal, text("Veuillez enregistrer"))}, g.held[tone])
+	assert.Equal(t, heldTranslation{status: model.TargetStatusEstablished, revision: model.RunsRevision(fr, text("Enregistrer"))}, g.held[own])
+	assert.Equal(t, heldTranslation{status: model.TargetStatusTranslated, revision: model.RunsRevision(formal, text("Veuillez enregistrer"))}, g.held[tone])
 	assert.False(t, g.bringsNewRevision(own))
 	assert.True(t, g.bringsNewRevision(tone))
 	current, ok := g.currentTargetRevision(tone)

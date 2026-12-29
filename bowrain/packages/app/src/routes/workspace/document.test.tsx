@@ -143,6 +143,7 @@ const queue = {
   counts: { kinds: [], languages: [{ locale: "nb", waiting: 2 }] },
 };
 const context = {
+  neighbourhood: { key: "p2", window: 2 },
   point: { default: true, terms_total: 0 },
   terms: [
     {

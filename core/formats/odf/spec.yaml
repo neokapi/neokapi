@@ -206,6 +206,34 @@ features:
       - odf.TestWriteSpacesBesideInlineMarkup
       - odf.TestReadWhiteSpaceCharacters
 
+  - id: tracked_changes
+    name: The record of tracked changes
+    description: |
+      `<text:tracked-changes>` in a text document or a page header, and
+      `<table:tracked-changes>` in a spreadsheet, have the text that a
+      tracked deletion removed and the earlier content of changed cells.
+      It is not part of the document, so it is not extracted, and the
+      record is written back byte for byte. Text that a tracked
+      insertion added is part of its paragraph and is extracted.
+      Okapi's filter keeps the record only inside a paragraph
+      (ODFFilter.java:632), so it extracts the paragraphs of one.
+    applies_to: [odt, ods]
+    spec_refs:
+      - "OpenDocument-v1.3 Part 3 §5.5.1 text:tracked-changes"
+      - "OpenDocument-v1.3 Part 3 §9.9.2 table:tracked-changes"
+    examples:
+      - name: libreoffice_tracked_changes
+        origin: "Written and edited with recorded changes in LibreOffice Writer"
+        variant: odt
+        input_file: testdata/libreoffice-tracked-changes.odt
+        has_block_with_text:
+          - "The harbour office opens at nine."
+          - "Bring your ticket to the desk."
+          - "Harbour notes"
+    native_refs:
+      - odf.TestTrackedChanges_AreNotContent
+      - odf.TestTrackedChanges_OfASpreadsheetAreNotContent
+
   - id: odt_headings_and_lists
     name: Headings and bullet/numbered list items (ODT)
     description: |

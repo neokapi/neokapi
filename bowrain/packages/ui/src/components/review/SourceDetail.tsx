@@ -1,7 +1,7 @@
 import { t } from "@neokapi/i18n-react/runtime";
 import { FormattedSourceDisplay, placeholderText, sourceRuns } from "@neokapi/editor";
 import type { Run } from "@neokapi/kapi-format";
-import { ListDetailPane, Skeleton, directionAttrs } from "@neokapi/ui-primitives";
+import { ChangedValues, ListDetailPane, Skeleton, directionAttrs } from "@neokapi/ui-primitives";
 import { PassageAt } from "@neokapi/ui-primitives/passage";
 import { DecisionBar, RecordedBy, shown, type DecisionAction } from "@neokapi/project-screens";
 import { useUserDisplayNames } from "../../hooks/useMembersApi";
@@ -214,6 +214,7 @@ export function SourceDetail({
           ))}
         </div>
       )}
+      {!p.outdated && <ChangedValues values={p.changed_values} />}
       {approval && !entry.place && wording(before)}
       {!approval && !p.outdated && languages > 0 && (
         <p id="review-source-reach" className="text-sm font-medium">

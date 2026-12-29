@@ -56,6 +56,8 @@ type RequestTokens struct {
 	budget       int // the most tokens of a request for the blocks beside its own
 	batchNearby  int // the rule about them in a request for several blocks
 	singleNearby int // the same in a request for one block
+	batchNote    int // the rule about a developer's note in a request for several blocks
+	singleNote   int // the same in a request for one block
 
 	done      hundredths // the requests that are complete
 	documents map[string]*countedDocument
@@ -93,6 +95,8 @@ type countedRequest struct {
 	shown  int // the last number that is in the request or shown beside it
 	beside int // the tokens of the blocks beside its own
 	forms  int // how many requests show them: one for each form of a plural
+	note   int // the tokens of the developer's notes about its texts
+	noted  int // how many of the texts of a grouped request have one
 }
 
 // CountRequests returns a counter for the requests of the tool. handout is how
@@ -120,6 +124,8 @@ func (t *AITranslateTool) CountRequests(handout int) *RequestTokens {
 	beside := prompt.Context{Key: key, Before: []prompt.Nearby{{}}}
 	withNearby := segment
 	withNearby.Before = beside.Before
+	withNote := segment
+	withNote.Note = "n"
 	window := 0
 	if t.contextPolicy == ContextNeighbours {
 		window = t.contextWindow
@@ -132,6 +138,8 @@ func (t *AITranslateTool) CountRequests(handout int) *RequestTokens {
 		single:       tokensOf(chars(p.SingleWithContext("", false, prompt.Context{Key: key}))),
 		singleCoded:  tokensOf(chars(p.SingleWithContext("", true, prompt.Context{Key: key}))),
 		item:         tokensOf(item),
+		batchNote:    tokensOf(chars(p.Batch([]prompt.BatchSegment{withNote})) - one),
+		singleNote:   tokensOf(chars(p.SingleWithContext("", false, prompt.Context{Key: key, Note: withNote.Note})) - chars(p.SingleWithContext("", false, prompt.Context{Key: key}))),
 	}
 }
 
@@ -144,16 +152,17 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 	if b == nil || NothingToDraft(b.SourceRuns()) {
 		return
 	}
-	key := 0
+	key, note := 0, 0
 	if r.t.contextPolicy != ContextNone {
 		key = tool.EstimateTokens(blockKey(b))
+		note = tool.EstimateTokens(prompt.BoundNote(blockNote(b)))
 	}
 	doc := r.document(document)
 	size := func(text modelText) hundredths { return 100*hundredths(key) + translated(text) }
 	text := modelTextOf(b.SourceRuns())
 	if model.HasStructuredRuns(b.SourceRuns()) {
 		// Each form of a plural or select is a request of its own.
-		q := &countedRequest{}
+		q := &countedRequest{note: note}
 		_, _ = tool.TranslateStructures(b.SourceRuns(), func(seq []model.Run) ([]model.Run, error) {
 			text := modelTextOf(seq)
 			r.done += 100*hundredths(r.instructions(text)) + size(text)
@@ -163,7 +172,7 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 		r.join(doc, q)
 		doc.closed = append(doc.closed, q)
 	} else if r.t.draftsAlone(b) || r.Redacted && r.t.batchSize < 1 {
-		q := &countedRequest{texts: 1, size: size(text), single: r.instructions(text), forms: 1}
+		q := &countedRequest{texts: 1, size: size(text), single: r.instructions(text), forms: 1, note: note}
 		r.join(doc, q)
 		doc.closed = append(doc.closed, q)
 	} else {
@@ -185,6 +194,10 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 		}
 		doc.open.texts++
 		doc.open.size += size(text)
+		doc.open.note += note
+		if note > 0 {
+			doc.open.noted++
+		}
 		r.join(doc, doc.open)
 	}
 	next := countBeside(tool.EstimateTokens(model.RunsDisplayText(b.SourceRuns())))
@@ -328,6 +341,13 @@ func (r *RequestTokens) sizeOfRequest(q *countedRequest) (size hundredths) {
 			rule = r.batchNearby
 		}
 		size += 100 * hundredths(q.forms*(rule+q.beside))
+	}
+	if q.note > 0 {
+		rule := r.singleNote
+		if q.texts > 1 {
+			rule = r.batchNote + q.noted*NearbyOverheadTokens
+		}
+		size += 100 * hundredths(q.forms*(rule+q.note))
 	}
 	return size
 }

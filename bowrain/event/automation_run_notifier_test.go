@@ -146,7 +146,7 @@ func TestRunManager_AsyncDispatchFailureSettlesRun(t *testing.T) {
 	})
 	rm.SetRunNotifier(n)
 
-	err := rm.Execute(AutomationAction{Type: "auto_translate", Name: "draft"},
+	err := rm.Execute(AutomationAction{Type: "auto_extract", Name: "extract"},
 		platev.Event{ID: "evt-async-fail", ProjectID: "proj-1"})
 	require.Error(t, err)
 	require.Equal(t, []AutomationRunChangeKind{
@@ -165,7 +165,7 @@ func TestRunManager_CancelRun(t *testing.T) {
 	rm := NewAutomationRunManager(store, func(context.Context, AutomationAction, platev.Event, string) error { return nil })
 	rm.SetRunNotifier(n)
 
-	require.NoError(t, rm.Execute(AutomationAction{Type: "auto_translate", Name: "draft"},
+	require.NoError(t, rm.Execute(AutomationAction{Type: "auto_extract", Name: "extract"},
 		platev.Event{ID: "evt-cancel", ProjectID: "proj-1"}))
 	runID := n.last().Run.ID
 	n.reset()
@@ -185,74 +185,42 @@ func TestRunManager_CancelRun(t *testing.T) {
 	require.NoError(t, NewAutomationRunManager(nil, nil).CancelRun(ctx, runID, "x"))
 }
 
-// statusJobStore answers GetJob with the status recorded per id, and with
-// leftOut as what each job's drafts leave out.
-type statusJobStore struct {
-	stubJobStore
-	statuses map[string]jobs.JobStatus
-	leftOut  []string
+// statusExtractionStore answers GetExtractionJob with the status recorded per id.
+type statusExtractionStore struct {
+	stubExtractionStore
+	statuses map[string]jobs.ExtractionJobStatus
 }
 
-func (s *statusJobStore) GetJob(_ context.Context, id string) (*jobs.TranslationJob, error) {
+func (s *statusExtractionStore) GetExtractionJob(_ context.Context, id string) (*jobs.ExtractionJob, error) {
 	st, ok := s.statuses[id]
 	if !ok {
 		return nil, errors.New("no such job")
 	}
-	return &jobs.TranslationJob{ID: id, Status: st, LeftOut: s.leftOut}, nil
+	return &jobs.ExtractionJob{ID: id, Status: st}, nil
 }
 
-// seedTrackedStep creates a running run with one running auto_translate step
+// seedTrackedStep creates a running run with one running auto_extract step
 // that spawned the given jobs, and returns the run and step ids.
 func seedTrackedStep(t *testing.T, store *bstore.AutomationRunStore, jobIDs []string) (runID, stepID string) {
 	t.Helper()
 	ctx := t.Context()
 	run := &bstore.AutomationRun{ProjectID: "proj-1", TriggerType: "connector.push.completed", Status: bstore.RunStatusRunning}
 	require.NoError(t, store.CreateRun(ctx, run))
-	step := &bstore.AutomationStep{RunID: run.ID, RuleName: "draft", ActionType: "auto_translate", Status: bstore.StepStatusRunning}
+	step := &bstore.AutomationStep{RunID: run.ID, RuleName: "extract", ActionType: "auto_extract", Status: bstore.StepStatusRunning}
 	require.NoError(t, store.CreateStep(ctx, step))
 	require.NoError(t, store.RegisterStepJobs(ctx, step.ID, jobIDs))
 	return run.ID, step.ID
 }
 
-func newCheckingTracker(store *bstore.AutomationRunStore, js jobs.JobStore, n AutomationRunNotifier) *StepCompletionTracker {
+func newCheckingTracker(store *bstore.AutomationRunStore, es jobs.ExtractionJobStore, n AutomationRunNotifier) *StepCompletionTracker {
 	tr := &StepCompletionTracker{
-		runStore: store,
-		jobStore: js,
-		pending:  make(map[string]*pendingStep),
-		done:     make(chan struct{}),
+		runStore:     store,
+		extractStore: es,
+		pending:      make(map[string]*pendingStep),
+		done:         make(chan struct{}),
 	}
 	tr.SetRunNotifier(n)
 	return tr
-}
-
-// A step whose jobs all drafted without the same voice says so once, when it
-// ends.
-func TestStepTracker_SaysOnceWhatTheDraftsLeaveOut(t *testing.T) {
-	store := newTestRunStore(t)
-	runID, stepID := seedTrackedStep(t, store, []string{"job-1", "job-2"})
-	js := &statusJobStore{leftOut: []string{"the voice is gone"}, statuses: map[string]jobs.JobStatus{
-		"job-1": jobs.StatusCompleted, "job-2": jobs.StatusProcessing,
-	}}
-	tr := newCheckingTracker(store, js, &recordingNotifier{})
-	warnings := func() (out []string) {
-		logs, err := store.ListLogs(t.Context(), runID, stepID, 10)
-		require.NoError(t, err)
-		for _, l := range logs {
-			if l.Level == "warn" {
-				out = append(out, l.Message)
-			}
-		}
-		return out
-	}
-
-	tr.TrackStep(stepID, "", false)
-	tr.checkPending()
-	assert.Empty(t, warnings())
-
-	js.statuses["job-2"] = jobs.StatusCompleted
-	tr.checkPending()
-	tr.checkPending()
-	assert.Equal(t, []string{jobs.LeftOutLine("the voice is gone")}, warnings())
 }
 
 // TestStepTracker_ClosesStepAndSettlesRunFromStepRecord proves a step
@@ -264,11 +232,11 @@ func TestStepTracker_ClosesStepAndSettlesRunFromStepRecord(t *testing.T) {
 	ctx := t.Context()
 	runID, stepID := seedTrackedStep(t, store, []string{"job-1", "job-2"})
 	n := &recordingNotifier{}
-	tr := newCheckingTracker(store, &statusJobStore{statuses: map[string]jobs.JobStatus{
-		"job-1": jobs.StatusCompleted, "job-2": jobs.StatusCompleted,
+	tr := newCheckingTracker(store, &statusExtractionStore{statuses: map[string]jobs.ExtractionJobStatus{
+		"job-1": jobs.ExtractionStatusCompleted, "job-2": jobs.ExtractionStatusCompleted,
 	}}, n)
 
-	tr.TrackStep(stepID, "", false)
+	tr.TrackStep(stepID, "")
 	tr.checkPending()
 
 	require.Equal(t, []AutomationRunChangeKind{AutomationStepFinished, AutomationRunFinished}, n.kinds())
@@ -300,11 +268,11 @@ func TestStepTracker_ReportsJobProgress(t *testing.T) {
 	store := newTestRunStore(t)
 	_, stepID := seedTrackedStep(t, store, []string{"job-1", "job-2"})
 	n := &recordingNotifier{}
-	tr := newCheckingTracker(store, &statusJobStore{statuses: map[string]jobs.JobStatus{
-		"job-1": jobs.StatusCompleted, "job-2": jobs.StatusQueued,
+	tr := newCheckingTracker(store, &statusExtractionStore{statuses: map[string]jobs.ExtractionJobStatus{
+		"job-1": jobs.ExtractionStatusCompleted, "job-2": jobs.ExtractionStatusQueued,
 	}}, n)
 
-	tr.TrackStep(stepID, "", false)
+	tr.TrackStep(stepID, "")
 	tr.checkPending()
 
 	require.Equal(t, []AutomationRunChangeKind{AutomationStepProgress}, n.kinds())

@@ -20,14 +20,14 @@ func loadedWarnings(t *testing.T, a *App, defaults string) []string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "kapi.yaml")
 	require.NoError(t, os.WriteFile(path, []byte("version: v1\nname: presets\ndefaults:\n  source_language: en\n"+defaults), 0o600))
-	savedHook, savedPresets, savedPlaces := project.OnKeyWarnings, project.PresetWarnings, project.ToolPlaces
+	savedHook, savedWarnings, savedPlaces := project.OnKeyWarnings, project.HostWarnings, project.ToolPlaces
 	t.Cleanup(func() {
-		project.OnKeyWarnings, project.PresetWarnings, project.ToolPlaces = savedHook, savedPresets, savedPlaces
+		project.OnKeyWarnings, project.HostWarnings, project.ToolPlaces = savedHook, savedWarnings, savedPlaces
 	})
 	var got []string
-	project.PresetWarnings, project.ToolPlaces = a.presetWarnings, a.toolPlaces
+	project.HostWarnings, project.ToolPlaces = a.projectWarnings, a.toolPlaces
 	project.OnKeyWarnings = func(_ string, warnings []string) { got = append(got, warnings...) }
-	_, err := project.Load(path)
+	_, err := project.LoadWithOptions(path, project.LoadOptions{SkipRequiresCheck: true})
 	require.NoError(t, err, "a warning is no error")
 	return got
 }
@@ -144,5 +144,37 @@ func TestWarningsForASettingOutsideThePresets(t *testing.T) {
 		assert.Equal(t, []string{"defaults." + key + " is not a known field. Did you mean " + want + "?"},
 			loadedWarnings(t, a, "  "+line+"\n"))
 	}
-	assert.Empty(t, loadedWarnings(t, a, "  telemetry_endpoint: https://example.invalid\n"))
+}
+
+// A key that neither kapi nor an installed plugin has gets a warning. It can be a
+// key of a plugin that the project lists, so there is none until that plugin is
+// installed.
+func TestWarningsForAKeyThatNothingUses(t *testing.T) {
+	plugin := &pluginhost.Plugin{Manifest: &manifest.Manifest{Plugin: "boards", Version: "1.2.0"}}
+	const (
+		key   = "  colour: red\n  x-colour: red\n"
+		lists = "plugins: { boards: \"^1.0.0\" }\n"
+	)
+	warning := []string{"defaults.colour has no effect. kapi has no setting with this name here, and no installed plugin uses it."}
+	for _, tt := range []struct {
+		name      string
+		installed []*pluginhost.Plugin
+		recipe    string
+		want      []string
+	}{
+		{"no plugin", nil, key, warning},
+		{"a listed plugin that is installed", []*pluginhost.Plugin{plugin}, key + lists, warning},
+		{"a listed plugin that is not installed", nil, key + lists, nil},
+		{"a listed plugin in another version", []*pluginhost.Plugin{plugin}, key + "plugins: { boards: \"^2.0.0\" }\n", nil},
+		{"a required plugin that is not installed", nil, key + "requires: { boards: \"^1.0.0\" }\n", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			a := &App{PluginHost: pluginhost.NewHost(tt.installed, nil)}
+			a.InitRegistries()
+			assert.Equal(t, tt.want, loadedWarnings(t, a, tt.recipe))
+		})
+	}
+	a := &App{}
+	a.InitRegistries()
+	assert.Empty(t, loadedWarnings(t, a, key), "the installed plugins are not known")
 }

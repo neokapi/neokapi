@@ -3,6 +3,8 @@ package model
 import (
 	"iter"
 	"maps"
+	"slices"
+	"strings"
 )
 
 // Annotations are block-scoped typed metadata: a keyed payload attached to the
@@ -138,6 +140,55 @@ func (b *Block) Notes() []*NoteAnnotation {
 		return v.Items
 	}
 	return nil
+}
+
+// PropLocNote is the block property that holds a note for the translator which
+// the content carries itself: the ITS localization note of an XML element, and
+// the data-i18n-note of a JSX element.
+const PropLocNote = "locNote"
+
+// NoteFromDeveloper is the From of a note that whoever wrote the content left
+// for the translator: a comment above an Android string, the description of an
+// ARB message, an extracted comment of a PO entry.
+const NoteFromDeveloper = "developer"
+
+// DeveloperNotes returns what the content says about a block for its
+// translator: the notes from its developer among notes, and the localization
+// note among the properties. A comment that somebody else left on the block is
+// not one of them.
+func DeveloperNotes(notes []*NoteAnnotation, props map[string]string) []*NoteAnnotation {
+	var out []*NoteAnnotation
+	add := func(n *NoteAnnotation) {
+		if n != nil && n.From == NoteFromDeveloper && strings.TrimSpace(n.Text) != "" {
+			out = append(out, n)
+		}
+	}
+	for _, n := range notes {
+		add(n)
+	}
+	add(&NoteAnnotation{Text: props[PropLocNote], From: NoteFromDeveloper, Annotates: "source"})
+	return out
+}
+
+// DeveloperNote is the text of the block's DeveloperNotes, one note a line, and
+// empty when it has none.
+func (b *Block) DeveloperNote() string {
+	return NoteText(DeveloperNotes(b.Notes(), b.Properties))
+}
+
+// NoteText is the text of notes, one note a line.
+func NoteText(notes []*NoteAnnotation) string {
+	texts := make([]string, len(notes))
+	for i, n := range notes {
+		texts[i] = strings.TrimSpace(n.Text)
+	}
+	return strings.Join(texts, "\n")
+}
+
+// TranslatorNotes returns the notes that a file for a translator carries: every
+// note of the block, and its localization note.
+func (b *Block) TranslatorNotes() []*NoteAnnotation {
+	return append(slices.Clone(b.Notes()), DeveloperNotes(nil, b.Properties)...)
 }
 
 // AddNote appends a note to the block's AnnoNote collection (creating it if

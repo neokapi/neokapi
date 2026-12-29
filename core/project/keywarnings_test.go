@@ -61,6 +61,44 @@ collections:
       - path: a.json
 `)
 	assert.Empty(t, p.KeyWarnings(), "a key that resembles nothing is an extension, not a typo")
+	assert.Equal(t, []string{"collections[app].review_board", "defaults.telemetry_endpoint"}, p.UnusedKeys())
+}
+
+// TestUnusedKeysLeaveOutWhatHasAUse: a key of an extension, at each place it can
+// be, and a key that a person keeps for notes of their own. A key of an extension
+// in another place gets a warning with the right one.
+func TestUnusedKeysLeaveOutWhatHasAUse(t *testing.T) {
+	projecttest.ResetExtensions()
+	t.Cleanup(projecttest.ResetExtensions)
+	RegisterExtension(Extension{Name: "boards", Scope: ScopeProject, Group: "boards"})
+	RegisterExtension(Extension{Name: "board_size", Scope: ScopeItem, Group: "boards"})
+	p := loadWarningRecipe(t, `version: v1
+name: northwind
+boards: { url: https://example.invalid }
+x-owner: docs team
+x-flow: the old one
+colour: red
+defaults:
+  source_language: en
+  boards: main
+  x-note: kept for later
+collections:
+  - path: a.json
+    board_size: 3
+  - name: app
+    board_size: 3
+    content:
+      - path: b.json
+        board_size: 3
+        x-why: the old folder
+        colour: red
+      - path: c.json
+        colour: red
+`)
+	assert.Equal(t, []string{"collections[app].board_size", "collections[app].content.colour", "colour"}, p.UnusedKeys())
+	assert.Equal(t, []string{
+		"defaults.boards is not a known field. Did you mean boards at the top level of kapi.yaml?",
+	}, p.KeyWarnings())
 }
 
 // TestKeyWarningsFindATypo: a wrong letter in a field that exists.
