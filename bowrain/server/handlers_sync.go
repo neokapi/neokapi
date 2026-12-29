@@ -435,17 +435,25 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, chunk := range manifest.Chunks {
+	keys := make([]string, len(manifest.Chunks))
+	for i, chunk := range manifest.Chunks {
 		if !isContentHash(chunk.Hash) {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d: hash is not a sha256 digest", chunk.Index))
 		}
-		exists, err := s.BlobStore.Exists(c.Request().Context(), chunkKey(chunk.Hash))
+		keys[i] = chunkKey(chunk.Hash)
+	}
+	err = eachStored(c.Request().Context(), s.BlobStore, keys, func(i int, stored bool, err error) error {
+		chunk := manifest.Chunks[i]
 		if err != nil {
-			return serverErr(c, fmt.Errorf("look chunk %d up: %w", chunk.Index, err))
+			return answered(serverErr(c, fmt.Errorf("look chunk %d up: %w", chunk.Index, err)))
 		}
-		if !exists {
-			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d (hash %s) not found in storage", chunk.Index, chunk.Hash))
+		if !stored {
+			return answered(apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d (hash %s) not found in storage", chunk.Index, chunk.Hash)))
 		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 
 	// The terminology and context ledger parts, checked before anything is

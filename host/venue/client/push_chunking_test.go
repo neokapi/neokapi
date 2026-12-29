@@ -218,3 +218,71 @@ func TestPushDropsSkeletonFromWire(t *testing.T) {
 	}
 	require.True(t, sawBlock, "the block must have been uploaded")
 }
+
+// Small files share chunks, so a first push of many files costs a few uploads. A file
+// is only split when it is too large for one chunk, and it then shares none.
+func TestPushSmallFilesShareChunks(t *testing.T) {
+	const kib = 1024
+	names := func(prefix string, files, blocks int) map[string]int {
+		out := map[string]int{}
+		for i := range files {
+			out[fmt.Sprintf("%s%04d.json", prefix, i)] = blocks
+		}
+		return out
+	}
+	tests := []struct {
+		name  string
+		files map[string]int // the number of blocks in each file
+		size  int            // what a block holds beside its text
+		want  []int          // the number of blocks in each chunk
+	}{
+		{name: "a thousand small files", files: names("f", 1000, 2), want: []int{500, 500, 500, 500}},
+		{name: "a file that no longer fits starts a chunk", files: names("f", 3, 300), want: []int{300, 300, 300}},
+		{name: "the size of the blocks counts too", files: names("f", 4, 2), size: 300 * kib, want: []int{4, 4}},
+		{
+			name: "a large file between small ones", want: []int{3, 500, 100, 4},
+			files: map[string]int{"a.json": 1, "b.json": 2, "c.json": 600, "d.json": 4},
+		},
+		{name: "a file without blocks to send", files: map[string]int{"a.json": 1, "b.json": 0, "c.json": 1}, want: []int{2}},
+		{name: "no blocks at all", files: map[string]int{"a.json": 0}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			blocksByItem := map[string][]*model.Block{}
+			for file, n := range tt.files {
+				blocksByItem[file] = nil
+				for i := range n {
+					b := model.NewBlock(fmt.Sprintf("b%04d", i), "Hello")
+					b.Properties = map[string]string{"bulk": strings.Repeat("x", tt.size)}
+					blocksByItem[file] = append(blocksByItem[file], b)
+				}
+			}
+			c := NewClaimTokenClient("placeholder", "proj1", "tok")
+			bodies, chunks := collectUploadedChunks(t, c, blocksByItem, nil)
+
+			var sizes []int
+			sent, chunksOf := map[string]int{}, map[string]int{}
+			for i, chunk := range chunks {
+				sizes = append(sizes, len(chunk.Blocks))
+				assert.Equal(t, int32(len(chunk.Blocks)), chunk.RecordCount)
+				assert.LessOrEqual(t, len(bodies[i]), proxyBodyCap)
+				inChunk := map[string]bool{}
+				for _, b := range chunk.Blocks {
+					assert.Equal(t, fmt.Sprintf("b%04d", sent[b.ItemName]), b.Id, "the blocks of a file keep their order")
+					sent[b.ItemName]++
+					inChunk[b.ItemName] = true
+				}
+				for file := range inChunk {
+					chunksOf[file]++
+				}
+			}
+			assert.Equal(t, tt.want, sizes)
+			for file, n := range tt.files {
+				assert.Equal(t, n, sent[file], file)
+				if n > 0 && n <= maxChunkRecords {
+					assert.Equal(t, 1, chunksOf[file], "%s fits in one chunk", file)
+				}
+			}
+		})
+	}
+}
