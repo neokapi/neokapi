@@ -102,6 +102,34 @@ func (r *revisioned) CreateConcept(ctx context.Context, concept termtypes.Concep
 	return r.createLocked(ctx, concept, stream)
 }
 
+// CreateConcepts implements ConceptWriter. The concepts are checked before the
+// first of them is stored.
+func (r *revisioned) CreateConcepts(ctx context.Context, concepts []termtypes.Concept) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	given := map[string]bool{}
+	prepared := make([]termtypes.Concept, len(concepts))
+	for i, c := range concepts {
+		_, stored, err := r.Store.GetConcept(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		if stored || given[c.ID] {
+			return ErrConceptExists
+		}
+		given[c.ID] = true
+		if prepared[i], err = preparedConcept(c); err != nil {
+			return fmt.Errorf("concept %s: %w", c.ID, err)
+		}
+	}
+	for _, c := range prepared {
+		if _, err := r.createLocked(ctx, c, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (r *revisioned) UpdateConcept(ctx context.Context, concept termtypes.Concept, stream, base string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

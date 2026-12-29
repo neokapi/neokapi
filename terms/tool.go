@@ -126,15 +126,15 @@ func (t *TermLookupTool) annotate(v tool.BlockView) error {
 		// preferred term instead of the matched concept's own translations.
 		var targetRefs []model.TermRef
 		if !t.cfg.TargetLocale.IsEmpty() && occ.Concept != nil {
-			targetRefs = termRefs(*occ.Concept, t.cfg.TargetLocale)
+			targetRefs = termRefs(*occ.Concept, t.cfg.SourceLocale, t.cfg.TargetLocale)
 			if replaceableStatus(occ.Status) {
 				repl, ok, err := resolveReplacement(v.Context(), t.tb, occ.ConceptID, scope)
 				if err != nil {
 					return err
 				}
 				if ok {
-					if pt := repl.PreferredTerm(t.cfg.TargetLocale); pt != nil {
-						targetRefs = []model.TermRef{{Text: pt.Text, Locale: pt.Locale, Status: pt.Status}}
+					if use := Renderings(repl, t.cfg.SourceLocale, t.cfg.TargetLocale); len(use) > 0 {
+						targetRefs = []model.TermRef{termRef(use[0])}
 					}
 				}
 			}
@@ -253,8 +253,9 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 	}
 
 	// Find terms in source.
-	matches, err := t.tb.LookupAll(v.Context(), sourceText, LookupOptions{
+	matches, err := LookupApplying(v.Context(), t.tb, sourceText, LookupOptions{
 		SourceLocale:  t.cfg.SourceLocale,
+		TargetLocale:  t.cfg.TargetLocale,
 		CaseSensitive: t.cfg.CaseSensitive,
 		Domains:       t.cfg.Domains,
 		StatusFilter:  t.cfg.CheckStatuses,
@@ -285,17 +286,18 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 				return err
 			}
 			if ok {
-				if pt := repl.PreferredTerm(t.cfg.TargetLocale); pt != nil {
+				if use := Renderings(repl, t.cfg.SourceLocale, t.cfg.TargetLocale); len(use) > 0 {
 					expected = repl
-					replacement = pt
+					replacement = &use[0]
 				}
 			}
 		}
 
-		// Get expected target terms for this concept.
+		// The concept's own terms in the target language, else those that apply
+		// there from the language beneath it.
 		targetTerms := expected.TargetTerms(t.cfg.TargetLocale)
-		if len(targetTerms) == 0 {
-			continue // no target terms defined, skip
+		if len(expected.UsableTerms(t.cfg.TargetLocale)) == 0 {
+			targetTerms = append(targetTerms, Renderings(expected, t.cfg.SourceLocale, t.cfg.TargetLocale)...)
 		}
 		var acceptable []termtypes.Term
 		for _, tt := range targetTerms {
@@ -304,7 +306,7 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 			}
 		}
 		if replacement == nil && len(acceptable) == 0 {
-			continue // every target term is of a status the check does not accept
+			continue // no target term is of a status the check accepts
 		}
 
 		// Check if an acceptable target term appears in the translation: the
@@ -314,7 +316,7 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 		var targetRefs []model.TermRef
 		if replacement != nil {
 			found = ContainsText(targetText, replacement.Text, t.cfg.CaseSensitive)
-			targetRefs = []model.TermRef{{Text: replacement.Text, Locale: replacement.Locale, Status: replacement.Status}}
+			targetRefs = []model.TermRef{termRef(*replacement)}
 		} else {
 			for _, tt := range acceptable {
 				if ContainsText(targetText, tt.Text, t.cfg.CaseSensitive) {
@@ -322,19 +324,22 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 					break
 				}
 			}
-			targetRefs = termRefs(expected, t.cfg.TargetLocale)
+			targetRefs = termRefs(expected, t.cfg.SourceLocale, t.cfg.TargetLocale)
 		}
 
 		if !found {
 			// Build violation message.
+			missed := targetRefs
 			if replacement != nil {
 				violations = append(violations, fmt.Sprintf(
 					"source term %q (concept %s) is %s; expected replacement %q (concept %s) does not appear in target",
 					match.Term.Text, match.Concept.ID, match.Term.Status, replacement.Text, expected.ID))
 			} else {
 				expectedTexts := make([]string, 0, len(acceptable))
+				missed = nil
 				for _, tt := range acceptable {
 					expectedTexts = append(expectedTexts, tt.Text)
+					missed = append(missed, termRef(tt))
 				}
 				violations = append(violations, fmt.Sprintf(
 					"source term %q (concept %s) found but none of the expected translations [%s] appear in target",
@@ -348,7 +353,7 @@ func (t *TermEnforceTool) annotate(v tool.BlockView) error {
 				Value: &model.TermAnnotation{
 					SourceTerm:  match.Term.Text,
 					ConceptID:   match.Concept.ID,
-					TargetTerms: targetRefs,
+					TargetTerms: missed,
 					Status:      match.Term.Status,
 					Score:       match.Score,
 					MatchType:   match.MatchType,
@@ -494,17 +499,24 @@ func resolveReplacement(ctx context.Context, tb Terminology, conceptID string, s
 	return concept, true, nil
 }
 
-// termRefs converts a concept's terms for a locale into annotation refs.
-func termRefs(c termtypes.Concept, locale model.LocaleID) []model.TermRef {
+// termRefs are a concept's terms in target, of any status, as annotation refs.
+// When none of them is usable, those that apply from the language beneath target
+// follow (Renderings).
+func termRefs(c termtypes.Concept, source, target model.LocaleID) []model.TermRef {
 	var refs []model.TermRef
-	for _, term := range c.TargetTerms(locale) {
-		refs = append(refs, model.TermRef{
-			Text:   term.Text,
-			Locale: term.Locale,
-			Status: term.Status,
-		})
+	for _, term := range c.TargetTerms(target) {
+		refs = append(refs, termRef(term))
+	}
+	if len(c.UsableTerms(target)) == 0 {
+		for _, term := range Renderings(c, source, target) {
+			refs = append(refs, termRef(term))
+		}
 	}
 	return refs
+}
+
+func termRef(t termtypes.Term) model.TermRef {
+	return model.TermRef{Text: t.Text, Locale: t.Locale, Status: t.Status}
 }
 
 // ContainsText reports whether text contains substr, honoring caseSensitive,

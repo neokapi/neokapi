@@ -18,7 +18,6 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
-	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/profile/packs"
@@ -153,7 +152,7 @@ func ZeroPoint(point project.GovernancePoint) bool {
 // stamps: the voice, the term rules, with extra rules after them, and the
 // point's constraint resolved for the locale. shadowed reports an extra rule
 // whose term already had one, which the first rule for a term outranks.
-func Fingerprint(voice *coreprofile.VoiceProfile, rules, extra []coreprofile.TermRule, rc *project.ResolvedGovernance, locale string) (profileID, profileVersion, fingerprint string, shadowed bool) {
+func Fingerprint(voice *coreprofile.VoiceProfile, rules, extra []coreprofile.TermRule, rc *project.ResolvedGovernance, locale string) (stamp coreprofile.Stamp, shadowed bool) {
 	if len(extra) > 0 {
 		inForce := coreprofile.TermRuleMap(rules)
 		for _, e := range extra {
@@ -163,10 +162,9 @@ func Fingerprint(voice *coreprofile.VoiceProfile, rules, extra []coreprofile.Ter
 		}
 		rules = append(slices.Clone(rules), extra...)
 	}
-	var limit constraint.Limit
+	g := coreprofile.Governance{Profile: voice, TermRules: rules}
 	if rc != nil {
-		limit = rc.Constraints.For(locale)
+		g.Constraints = rc.Constraints
 	}
-	profileID, profileVersion, fingerprint = coreprofile.GovernanceContext(voice, rules, limit)
-	return profileID, profileVersion, fingerprint, shadowed
+	return coreprofile.StampOf(g, locale), shadowed
 }

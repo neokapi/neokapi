@@ -33,6 +33,7 @@ var termRuleCases = []struct {
 	{"a do-not-translate term kept verbatim is recycled", []profile.TermRule{{Term: "kapi", DoNotTranslate: true}}, "Run kapi", "Lancer kapi", true},
 	{"a do-not-translate term that is changed goes to drafting", []profile.TermRule{{Term: "kapi", DoNotTranslate: true}}, "Run kapi", "Lancer capi", false},
 	{"a rule that only warns is recycled", []profile.TermRule{{Term: "dashboard", Replacement: "tableau de bord", Advisory: true}}, "Open the dashboard", "Ouvrir le panneau", true},
+	{"a match without a word of the language beneath is recycled", []profile.TermRule{{Term: "dashboard", Replacement: "tableau de bord", FromLanguage: true}}, "Open the dashboard", "Ouvrir le panneau", true},
 	{"a placeholder name is not a use of the term", []profile.TermRule{dashboardRule}, "Open {dashboard}", "Ouvrir {dashboard}", true},
 }
 
@@ -115,4 +116,24 @@ func assertFill(t *testing.T, rb *model.Block, translation string, wantFill bool
 		return
 	}
 	assert.Empty(t, rb.TargetText(model.LocaleFrench), "left for the drafter")
+}
+
+// The tool is built from a config map, which passes through JSON. A rule keeps
+// its mark there: an approved translation of the region without the word of its
+// language stays, and the stamp has every rule in force.
+func TestNewMemoryLeverageFromConfig_KeepsTheMarkOfARule(t *testing.T) {
+	t.Parallel()
+	rules := []profile.TermRule{{Term: "invoice", Replacement: "facture"}, {Term: "dashboard", Replacement: "tableau de bord", FromLanguage: true}}
+	b := model.NewBlock("tu1", "Open the dashboard")
+	tl, err := tools.NewMemoryLeverageFromConfig(map[string]any{
+		corememory.ConfigKey: corememory.Provider(&mockMemoryProvider{exact: map[string]string{"Open the dashboard": "Ouvrir le panneau"}}),
+		"fill_target":        true,
+		"term_rules":         rules,
+	}, "fr-CA")
+	require.NoError(t, err)
+	processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: b})
+	target, ok := b.TargetEdition("fr-CA")
+	require.True(t, ok)
+	assert.Equal(t, "Ouvrir le panneau", model.RunsText(target.Runs))
+	assert.Equal(t, profile.StampOf(profile.Governance{TermRules: rules}, "fr-CA").ContextFP, target.Origin.ContextFingerprint)
 }

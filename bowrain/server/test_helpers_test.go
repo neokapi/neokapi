@@ -408,6 +408,10 @@ func (t *testTermStore) GetConceptAt(ctx context.Context, id string) (termtypes.
 	return t.revisioned().GetConceptAt(ctx, id)
 }
 
+func (t *testTermStore) CreateConcepts(ctx context.Context, concepts []termtypes.Concept) error {
+	return t.revisioned().CreateConcepts(ctx, concepts)
+}
+
 func (t *testTermStore) CreateConcept(ctx context.Context, concept termtypes.Concept, stream string) (string, error) {
 	return t.revisioned().CreateConcept(ctx, concept, stream)
 }

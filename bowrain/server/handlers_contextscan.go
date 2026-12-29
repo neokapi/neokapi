@@ -17,11 +17,11 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/contextscan"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/resilience"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -432,16 +432,23 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 		ConceptIDs:     []string{},
 		ProjectCreated: created,
 	}
-	kept := termsKept{decision: id.New(), publish: func(ev knowledge.MergeEvent) {
-		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{ev})
-	}}
-	defer kept.done()
-	for i, term := range approved {
-		existingID, err := findConceptByTerm(ctx, tb, term)
-		if err != nil {
+	// The concepts the approval adds are one write, so what each term needs is
+	// decided first. written gives, by term, the concept that is added for it.
+	var added, proposed []termtypes.Concept
+	written := map[termIdentity]string{}
+	var repeated []string
+	var stored map[termIdentity]string
+	if len(approved) > 0 {
+		if stored, err = conceptsByTerm(ctx, tb); err != nil {
 			return s.partialApproval(c, resp, err)
 		}
-		if existingID != "" {
+	}
+	for i, term := range approved {
+		if conceptID, ok := written[identityOf(term)]; ok {
+			repeated = append(repeated, conceptID)
+			continue
+		}
+		if existingID, ok := stored[identityOf(term)]; ok {
 			resp.ConceptsExisting++
 			resp.ConceptIDs = append(resp.ConceptIDs, existingID)
 			continue
@@ -457,29 +464,49 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 		}
 		if req.Terms[i].DoNotTranslate {
 			concept.DoNotTranslate = true
-			op, err := conceptCreateOp(concept)
-			if err != nil {
-				return s.partialApproval(c, resp, err)
-			}
-			cs, err := s.proposeGovernedChange(ctx, c.Param("ws"), wsID, actor, fmt.Sprintf("Adopt %q as do-not-translate", term.Text), []knowledge.ChangeSetOp{op})
-			if err != nil {
-				return s.partialApproval(c, resp, err)
-			}
-			resp.ConceptsProposed++
-			resp.ChangeSetIDs = append(resp.ChangeSetIDs, cs.ID)
+			proposed = append(proposed, concept)
 			continue
 		}
-		written, out := termslog.WithOutcome(ctx)
-		if err := tb.AddConcept(written, concept); err != nil {
-			return s.partialApproval(c, resp, err)
+		added = append(added, concept)
+		written[identityOf(term)] = concept.ID
+	}
+
+	judged, out := termslog.WithOutcome(ctx)
+	if err := tb.CreateConcepts(judged, added); err != nil {
+		return s.partialApproval(c, resp, err)
+	}
+	wrote, done := s.conceptsWritten(c)
+	for _, concept := range added {
+		waits := out.Waits(concept.ID)
+		if waits {
+			resp.ConceptsSuggested++
+		} else {
+			resp.ConceptsCreated++
+			resp.ConceptIDs = append(resp.ConceptIDs, concept.ID)
 		}
-		if out.Suggested() {
+		wrote(sqlterms.ImportedRow{Concept: concept, Created: true, Suggested: waits})
+	}
+	done()
+	for _, conceptID := range repeated {
+		if out.Waits(conceptID) {
 			resp.ConceptsSuggested++
 			continue
 		}
-		resp.ConceptsCreated++
-		resp.ConceptIDs = append(resp.ConceptIDs, concept.ID)
-		kept.add(conceptEdited(knowledge.EventConceptCreated, wsID, actor, platev.ContextOpAdd, concept, ""))
+		resp.ConceptsExisting++
+		resp.ConceptIDs = append(resp.ConceptIDs, conceptID)
+	}
+
+	for _, concept := range proposed {
+		op, err := conceptCreateOp(concept)
+		if err != nil {
+			return s.partialApproval(c, resp, err)
+		}
+		cs, err := s.proposeGovernedChange(ctx, c.Param("ws"), wsID, actor, fmt.Sprintf("Adopt %q as do-not-translate", concept.Terms[0].Text), []knowledge.ChangeSetOp{op})
+		if err != nil {
+			return s.partialApproval(c, resp, err)
+		}
+		resp.ConceptsProposed++
+		resp.ChangeSetIDs = append(resp.ChangeSetIDs, cs.ID)
 	}
 	return c.JSON(http.StatusOK, resp)
 }
@@ -541,29 +568,34 @@ func (s *Server) partialApproval(c *echo.Context, resp ContextScanApproveRespons
 	})
 }
 
-// findConceptByTerm returns the id of a concept already carrying term in its
-// locale, or the empty string. Identity is the locale plus the lowered text,
-// matching the change-set ops' term identity.
-func findConceptByTerm(ctx context.Context, tb terms.Store, term termtypes.Term) (string, error) {
-	concepts, _, err := tb.Search(ctx, term.Text, term.Locale, "", 0, conceptTermProbeLimit)
+// termIdentity is what makes two terms the same one: the locale and the lowered
+// text, matching the change-set ops' term identity.
+type termIdentity struct {
+	locale model.LocaleID
+	text   string
+}
+
+func identityOf(t termtypes.Term) termIdentity {
+	return termIdentity{locale: t.Locale, text: strings.ToLower(t.Text)}
+}
+
+// conceptsByTerm gives, for each term of the workspace, the id of the concept that
+// has it. When several do, it is the first by id.
+func conceptsByTerm(ctx context.Context, tb terms.Terminology) (map[termIdentity]string, error) {
+	concepts, err := tb.Concepts(ctx)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	want := strings.ToLower(term.Text)
+	out := map[termIdentity]string{}
 	for _, cp := range concepts {
-		for _, existing := range cp.Terms {
-			if existing.Locale == term.Locale && strings.ToLower(existing.Text) == want {
-				return cp.ID, nil
+		for _, t := range cp.Terms {
+			if held, ok := out[identityOf(t)]; !ok || cp.ID < held {
+				out[identityOf(t)] = cp.ID
 			}
 		}
 	}
-	return "", nil
+	return out, nil
 }
-
-// conceptTermProbeLimit bounds the page findConceptByTerm scans for an exact
-// term. The search ranks by similarity, so an exact match that is not in the
-// first page is not a match anyone would find either.
-const conceptTermProbeLimit = 50
 
 // VoiceDraftCheckRequest is the request body for the stateless draft tester:
 // an (unsaved, possibly user-edited) draft profile plus sample text, and the

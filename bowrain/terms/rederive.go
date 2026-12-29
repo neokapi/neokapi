@@ -22,6 +22,10 @@ type ConceptWriter interface {
 	GetConceptAt(ctx context.Context, id string) (termtypes.Concept, string, bool, error)
 	// CreateConcept stores a new concept. An existing one is ErrConceptExists.
 	CreateConcept(ctx context.Context, concept termtypes.Concept, stream string) (string, error)
+	// CreateConcepts stores several new concepts as one write: all of them, or
+	// none after an error. An existing one, or an id given twice, is
+	// ErrConceptExists.
+	CreateConcepts(ctx context.Context, concepts []termtypes.Concept) error
 	// UpdateConcept replaces the concept when it is still at base. A concept
 	// that moved is storage.ErrStale; one that is gone is ErrConceptNotFound.
 	UpdateConcept(ctx context.Context, concept termtypes.Concept, stream, base string) (string, error)

@@ -13,6 +13,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // The review plan's term scan starts on its own. When a push lands, the
@@ -176,8 +177,9 @@ func (s *Server) aiLimitSpent(ctx context.Context, wsID string) bool {
 	return remaining <= 0
 }
 
-// sourceConcepts counts the concepts that apply in the project with a term
-// in the language, zero when the workspace has no terms store.
+// sourceConcepts counts the concepts that apply in the project with a term for
+// texts in the language (terms.SourceTerm), zero when the workspace has no terms
+// store.
 func (s *Server) sourceConcepts(ctx context.Context, wsID, projectID string, src model.LocaleID) (int, error) {
 	tb, err := s.projectTermsByID(ctx, wsID, projectID)
 	if err != nil || tb == nil {
@@ -189,7 +191,7 @@ func (s *Server) sourceConcepts(ctx context.Context, wsID, projectID string, src
 	}
 	n := 0
 	for i := range concepts {
-		if concepts[i].HeadTerm(src) != nil {
+		if terms.SourceTerm(concepts[i], src) != nil {
 			n++
 		}
 	}

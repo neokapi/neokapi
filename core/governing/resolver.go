@@ -48,6 +48,9 @@ type Context struct {
 	Rules []coreprofile.TermRule
 
 	ProfileID, ProfileVersion, Fingerprint string
+	// OwnFingerprint is Fingerprint without the words of a language beneath
+	// (coreprofile.Stamp.OwnFP).
+	OwnFingerprint string
 	// Shadowed reports an extra rule whose term already had one.
 	Shadowed bool
 	// Limits name what the resolver read differently from a checkout.
@@ -95,7 +98,9 @@ func (r Resolver) At(ctx context.Context, point project.GovernancePoint, locale 
 	} else if held := Holding(r.Concepts, r.Project, point, rc); len(held) > 0 {
 		out.Rules = terms.RulesFromConcepts(held, r.Source, model.LocaleID(locale))
 	}
-	out.ProfileID, out.ProfileVersion, out.Fingerprint, out.Shadowed = Fingerprint(out.Voice, out.Rules, extra, rc, locale)
+	stamp, shadowed := Fingerprint(out.Voice, out.Rules, extra, rc, locale)
+	out.ProfileID, out.ProfileVersion, out.Shadowed = stamp.ProfileID, stamp.ProfileVersion, shadowed
+	out.Fingerprint, out.OwnFingerprint = stamp.ContextFP, stamp.OwnFP
 	return out, nil
 }
 

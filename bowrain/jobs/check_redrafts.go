@@ -29,8 +29,9 @@ type checkRedrafts struct {
 	stream  string
 	variant string
 	// done are the item's translations in the job's language that have had
-	// their redraft, by unit and source revision.
-	done map[[2]string]bool
+	// their redraft, and asked the ones whose redraft is asked for, by unit and
+	// source revision.
+	done, asked map[[2]string]bool
 	// failing are the blocks owed a redraft, by id, with what failed.
 	failing map[string]store.CheckRedraft
 	// failedAgain counts the redrafts that fail the checks again, and
@@ -48,7 +49,7 @@ type checkRedrafts struct {
 // set, which the derive also applies. A re-draft a person asked for, or a
 // store that keeps no redrafts, owes none.
 func newCheckRedrafts(ctx context.Context, deps *WorkerDeps, job *TranslationJob, stream string, locale model.LocaleID) *checkRedrafts {
-	r := &checkRedrafts{failing: map[string]store.CheckRedraft{}, done: map[[2]string]bool{}}
+	r := &checkRedrafts{failing: map[string]store.CheckRedraft{}, done: map[[2]string]bool{}, asked: map[[2]string]bool{}}
 	if job.RedraftBlock != "" || deps.ContentStore == nil {
 		return r
 	}
@@ -65,7 +66,12 @@ func newCheckRedrafts(ctx context.Context, deps *WorkerDeps, job *TranslationJob
 	r.variant = CheckRedraftVariant(locale)
 	for _, row := range rows {
 		if row.ItemName == job.ItemName && row.Variant == r.variant {
-			r.done[[2]string{row.Unit, row.Basis}] = true
+			at := [2]string{row.Unit, row.Basis}
+			if row.State == store.CheckRedraftAsked {
+				r.asked[at] = true
+			} else {
+				r.done[at] = true
+			}
 		}
 	}
 	checks, err := ResolvePointChecks(ctx, workerCheckBinding(deps, job), job.ProjectID, stream, job.ItemName, job.WorkspaceID, locale)
@@ -96,12 +102,23 @@ func CheckRedraftUnit(sb *venue.StoredBlock) string {
 // agent or the content memory wrote is left as it is, failing, for a person to
 // review, and so is one whose check could not run. blocked reports a model's
 // draft that fails only on the voice binding.
-func CheckRedraftOwed(ctx context.Context, b *model.Block, checks PointChecks) (v PointVerdict, owed, blocked bool) {
+//
+// A draft into a region that fails only for words of the language beneath
+// (failsForLanguage) is owed a redraft when asked reports that one is asked for:
+// the words of a language can begin to apply in the region after the draft was
+// made. asked gets the concepts of the words, and a nil asked asks for none. A
+// translation that a person approved without those words stays as it is.
+func CheckRedraftOwed(ctx context.Context, b *model.Block, checks PointChecks, asked func(concepts []string) bool) (v PointVerdict, owed, blocked bool) {
 	if b == nil || !b.Translatable || !hasLocaleTarget(b, checks.TargetLocale) || !modelDrafted(b, checks.TargetLocale) {
 		return PointVerdict{}, false, false
 	}
 	v = CheckAtPoint(ctx, b, redraftable(checks))
 	if v.Failing != "" {
+		if concepts, ok := failsForLanguage(ctx, b, redraftable(checks)); ok {
+			e, _ := b.TargetEdition(checks.TargetLocale)
+			approved := model.TargetStatus(e.Status) == model.TargetStatusEstablished
+			return v, !approved && asked != nil && asked(concepts), false
+		}
 		return v, !v.NotRun, false
 	}
 	return v, false, checks.VoiceUnresolved != "" && FailsChecks(ctx, b, checks)
@@ -114,11 +131,12 @@ func (r *checkRedrafts) owes(ctx context.Context, sb *venue.StoredBlock) bool {
 	if !r.on {
 		return false
 	}
-	v, owed, blocked := CheckRedraftOwed(ctx, sb.Block, r.checks)
+	at := [2]string{CheckRedraftUnit(sb), sb.SourceRevision}
+	v, owed, blocked := CheckRedraftOwed(ctx, sb.Block, r.checks, func([]string) bool { return r.asked[at] })
 	if blocked {
 		r.blocked++
 	}
-	if !owed || r.done[[2]string{CheckRedraftUnit(sb), sb.SourceRevision}] {
+	if !owed || r.done[at] {
 		return false
 	}
 	r.failing[sb.Block.ID] = store.CheckRedraft{

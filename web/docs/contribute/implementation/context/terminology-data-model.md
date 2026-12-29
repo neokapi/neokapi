@@ -114,6 +114,25 @@ concept is marked do-not-translate. For example, a proposed translation of
 *alert* stays visible for review. Once approved, it can supply the replacement
 for *alert* even if the reviewer has selected no preferred term.
 
+`terms/languages.go` has the languages whose terms apply to a locale, the nearest
+first ([Regions of a language](../../architecture/context/terms.md#regions)).
+`LookupLocales` lists the languages for a word that is looked up in a text, such
+as a word to avoid. `renderingLocales` leaves out the ones in another script and
+is used for source terms and required words. `locale.WithScript` returns the
+language with the script that a region implies (CLDR likely subtags).
+
+- `terms.SourceTerm` and `terms.Renderings` are the term of a concept in a source
+  text and the terms that a translation may use. The editor, the review cards and
+  the prompt read them.
+- `RulesFromConcepts` derives the rule of each concept with its `distance`: how
+  far beneath the target and the source its words are. Of the rules for one source
+  term, those with the smallest distance apply.
+- `LookupApplying` is `Terminology.LookupAll` with the same choice, for a surface
+  that lists the terms in a text.
+- `profile.TermRule.FromLanguage` marks a rule with a word from a language beneath
+  the source or the target. `profile.OwnTermRules` returns the list without them,
+  and `profile.Stamp.OwnFP` is the context fingerprint over that list.
+
 ### Declaring and checking forms {#declaring-and-checking-forms}
 
 `terms.UnlistedEnglishForms` lists the English terms that have no forms and have

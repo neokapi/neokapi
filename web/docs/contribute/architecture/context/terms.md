@@ -521,6 +521,32 @@ in a search but cannot supply a rendering. With no usable target term, the
 concept supplies no translation rule for that language. A do-not-translate
 concept requires the source wording even when it has no target terms.
 
+#### Regions of a language {#regions}
+
+A term recorded for a language applies in its regions. For each side of a
+translation, the rule uses the nearest language in which the concept has a
+usable term: the region itself, then the language in its script, then the bare
+language. For `fr-CA` these are `fr-CA` and `fr`. For `zh-TW` they are `zh-TW`,
+`zh-Hant` and `zh`. A term of the region applies alone, so a region takes the
+terms of its language only until it has one of its own.
+
+- **A word to avoid** applies in the regions of its language too. A rendering of
+  the language that is a word to avoid in the region is not required there.
+- **Another script.** A language in another script supplies no term. The terms of
+  `zh` are not required in `zh-TW`, and its words to avoid still apply.
+- **Several concepts for one source term.** The concepts whose terms are in the
+  nearest language apply, the target language first and then the source.
+- **Two varieties of one language.** From `en` into `en-GB`, only a term recorded
+  for `en-GB` is required. The terms of `en` are the original wording.
+
+A term of a region never applies in the language or in another region.
+
+A term that a region takes from its language goes into the prompt and the check.
+It replaces no translation: one that was made without the term stays, and the
+check reports it ([Freshness](freshness.md#words-of-the-language)).
+
+#### Where the rules come from {#rule-sources}
+
 Two sources of term rules apply to a translation. The first is the terms
 bound at the location of its source: the project's store, or the `termstore:`
 of the profile that governs the point, read as rules for the language. The

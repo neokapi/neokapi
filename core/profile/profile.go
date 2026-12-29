@@ -389,6 +389,10 @@ type TermRule struct {
 	// ordinary rules would skip — "say this instead" needs a this — so the flag
 	// is what gives a bare term meaning: leave it exactly as it is.
 	DoNotTranslate bool `json:"do_not_translate,omitempty" yaml:"do_not_translate,omitempty"`
+	// FromLanguage marks a rule with a word from the language beneath the source
+	// or the target of the translation: "panier" from fr in a translation into
+	// fr-CA. The derivation sets it, and nothing stores it (OwnTermRules).
+	FromLanguage bool `json:"-" yaml:"-"`
 	// Forms are the other surface shapes this term takes: inflections,
 	// declensions, whatever the language does to it. Matched alongside Term.
 	//

@@ -131,7 +131,7 @@ func TestImport_AFailureInTheMiddleStoresNothing(t *testing.T) {
 
 	var wrote []string
 	src := termsImport("import-1")
-	src.Wrote = func(c termtypes.Concept, _ bool) { wrote = append(wrote, c.ID) }
+	src.Wrote = func(row sqlterms.ImportedRow) { wrote = append(wrote, row.Concept.ID) }
 	report, err := sqlterms.ImportRows(ctx, tb, csvFile(t, 30), src)
 	require.ErrorIs(t, err, sqlterms.ErrNothingImported)
 	assert.Contains(t, err.Error(), "the disk is full")
@@ -189,8 +189,18 @@ func TestImport_EachConceptIsJudgedAlone(t *testing.T) {
 
 	// pier is for p-a alone, and berth for the whole workspace.
 	ctx, outcome := termslog.WithOutcome(termslog.WithWriter(t.Context(), platstore.Pusher{UserID: "tm"}))
-	_, err = sqlterms.ImportRows(ctx, tb, file, termsImport("import-1"))
+	src := termsImport("import-1")
+	src.Waits = outcome.Waits
+	waits := map[string]bool{}
+	src.Wrote = func(row sqlterms.ImportedRow) {
+		assert.True(t, row.Created, row.Concept.ID)
+		waits[row.Concept.ID] = row.Suggested
+	}
+	report, err := sqlterms.ImportRows(ctx, tb, file, src)
 	require.NoError(t, err)
+	assert.Equal(t, sqlterms.ImportReport{Created: 1, Suggested: 1}, report)
+	assert.Equal(t, 1, report.Imported())
+	assert.Equal(t, map[string]bool{"term:en:pier:pier": false, "term:en:berth:berth": true}, waits)
 	assert.Equal(t, map[string][2]string{"term:en:pier:pier": {"approved", "p-a"}}, rows(t, tb))
 	assert.True(t, outcome.Suggested())
 	fold, err := rec.Fold(t.Context(), cs.DB())
@@ -201,6 +211,26 @@ func TestImport_EachConceptIsJudgedAlone(t *testing.T) {
 		assert.Contains(t, string(fold.Suggestions[p][0].Payload), "berth", p)
 	}
 	assert.Equal(t, fold.Suggestions["p-a"][0].ID, fold.Suggestions["p-b"][0].ID, "one suggestion, that both logs contain")
+}
+
+// New concepts that are written together are one append to the log of each
+// project, and each of them is judged by itself.
+func TestCreateConcepts_IsOneAppend(t *testing.T) {
+	cs, tb := fixture(t)
+	require.NoError(t, tb.CreateConcepts(managerCtx(t), []termtypes.Concept{concept("c-quay", "quay"), concept("c-pier", "pier")}))
+	assert.Equal(t, 2, segments(t, cs), "one segment in the log of each project")
+	assert.Len(t, rows(t, tb), 2)
+	require.ErrorIs(t, tb.CreateConcepts(managerCtx(t), []termtypes.Concept{concept("c-berth", "berth"), concept("c-quay", "quay")}), sqlterms.ErrConceptExists)
+	assert.Len(t, rows(t, tb), 2)
+
+	// "tr" translates in both projects, and manages terms in neither.
+	ctx, outcome := termslog.WithOutcome(termslog.WithWriter(t.Context(), platstore.Pusher{UserID: "tr"}))
+	require.NoError(t, tb.CreateConcepts(ctx, []termtypes.Concept{concept("c-berth", "berth"), concept("c-buoy", "buoy")}))
+	assert.True(t, outcome.Waits("c-berth"))
+	assert.True(t, outcome.Waits("c-buoy"))
+	assert.False(t, outcome.Waits("c-quay"))
+	assert.Equal(t, 2+4, segments(t, cs), "in the log of each project, one segment with the writes and one with the verdict about them")
+	assert.Len(t, rows(t, tb), 2)
 }
 
 // A concept that is limited to a project without a log ends the import, and the

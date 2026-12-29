@@ -5,11 +5,16 @@ import "context"
 // A translation a model drafted that fails the checks at its point is drafted
 // once more, told what failed, for each revision of its source. A redraft
 // that fails again leaves that translation for review: the loop drafts it no
-// more until its source changes. The ledger keeps one row per translation and
-// source revision, beside the rejections a reviewer records.
+// more until its source changes. A translation that lacks only a word its region
+// takes from its language is drafted once more when that is asked for. The
+// ledger keeps one row per translation and source revision, beside the
+// rejections a reviewer records.
 
 // Check redraft states.
 const (
+	// CheckRedraftAsked: the translation is to be drafted again although it
+	// fails only for words of the language beneath its own.
+	CheckRedraftAsked = "asked"
 	// CheckRedraftDrafted: the translation was drafted again against Basis.
 	CheckRedraftDrafted = "drafted"
 	// CheckRedraftHeld: the redraft failed the checks again, and the

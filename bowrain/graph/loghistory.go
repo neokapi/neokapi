@@ -187,11 +187,11 @@ func (p ProjectContext) Impact(at time.Time) contextnav.GovernanceResolver {
 	return contextnav.RecipeImpact{
 		Before: p.Project,
 		At:     at,
-		Resolve: func(ctx context.Context, proj *fwproject.KapiProject, point fwproject.GovernancePoint, _ *fwproject.ResolvedGovernance, locale string, extra []coreprofile.TermRule) (string, bool, error) {
+		Resolve: func(ctx context.Context, proj *fwproject.KapiProject, point fwproject.GovernancePoint, _ *fwproject.ResolvedGovernance, locale string, extra []coreprofile.TermRule) (coreprofile.Stamp, bool, error) {
 			if memo == nil {
 				r, err := p.resolver(ctx, time.Time{})
 				if err != nil {
-					return "", false, err
+					return coreprofile.Stamp{}, false, err
 				}
 				memo = &r
 			}
@@ -199,9 +199,9 @@ func (p ProjectContext) Impact(at time.Time) contextnav.GovernanceResolver {
 			r.Project = proj
 			gc, err := r.At(ctx, point, locale, extra)
 			if err != nil {
-				return "", false, err
+				return coreprofile.Stamp{}, false, err
 			}
-			return gc.Fingerprint, gc.Shadowed, nil
+			return coreprofile.Stamp{ContextFP: gc.Fingerprint, OwnFP: gc.OwnFingerprint}, gc.Shadowed, nil
 		},
 		VoiceNotHeld: func(err error) bool { return errors.Is(err, governing.ErrVoiceProfileNotFound) },
 	}

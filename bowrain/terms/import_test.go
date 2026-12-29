@@ -316,8 +316,10 @@ var importScenarios = []struct {
 
 		written := map[string]bool{}
 		first := newImport("terms.json", "ann")
-		first.Wrote = func(c termtypes.Concept, created bool) {
-			written[c.ID] = created
+		first.Wrote = func(row sqlterms.ImportedRow) {
+			c := row.Concept
+			written[c.ID] = row.Created
+			assert.False(t, row.Suggested, c.ID)
 			assert.Equal(t, concept(t, st, c.ID).Properties, c.Properties, c.ID)
 			assert.Equal(t, concept(t, st, c.ID).Terms, c.Terms, c.ID)
 		}
@@ -348,10 +350,29 @@ var importScenarios = []struct {
 			assert.Equal(t, records, importsOf(t, st), "and the import has no record")
 		}
 	}},
+	{"new concepts are one write, all of them or none", func(t *testing.T, st sqlterms.Store) {
+		handMade(t, st, "c-a", "Save", "Lagre")
+		before := revisionsOf(t, st)
+		term := func(id, text string, status model.TermStatus) termtypes.Concept {
+			return termtypes.Concept{ID: id, Terms: []termtypes.Term{{Text: text, Locale: "en", Status: status}}}
+		}
+		open := term("c-open", "open", model.TermApproved)
+		require.ErrorIs(t, st.CreateConcepts(t.Context(), []termtypes.Concept{open, term("c-a", "stow", model.TermApproved)}), sqlterms.ErrConceptExists)
+		require.ErrorIs(t, st.CreateConcepts(t.Context(), []termtypes.Concept{open, open}), sqlterms.ErrConceptExists, "an id that is given twice")
+		require.ErrorContains(t, st.CreateConcepts(t.Context(), []termtypes.Concept{open, term("c-close", "close", "no-such-status")}), "c-close")
+		require.NoError(t, st.CreateConcepts(t.Context(), nil))
+		assert.Equal(t, before, revisionsOf(t, st), "no concept is written")
+
+		require.NoError(t, st.CreateConcepts(t.Context(), []termtypes.Concept{open, term("c-close", "close", model.TermApproved)}))
+		after := revisionsOf(t, st)
+		assert.Len(t, after, 3)
+		assert.Equal(t, before["c-a"], after["c-a"])
+		assert.False(t, concept(t, st, "c-close").CreatedAt.IsZero())
+	}},
 	{"an update of an import that has no record", func(t *testing.T, st sqlterms.Store) {
 		wrote := false
 		src := updateOf(newImport("terms.csv", "ann"), "terms.csv", "ann")
-		src.Wrote = func(termtypes.Concept, bool) { wrote = true }
+		src.Wrote = func(sqlterms.ImportedRow) { wrote = true }
 		_, err := sqlterms.ImportRows(t.Context(), st, csvRows(t, "Save,Lagre\n"), src)
 		require.ErrorIs(t, err, sqlterms.ErrImportNotFound)
 		assert.False(t, wrote)
