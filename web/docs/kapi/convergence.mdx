@@ -209,8 +209,10 @@ If a text in the file is a copy of its original again, for example after `git ch
 kapi writes the translation again. When the original is the right translation, approve it
 in **Review**, and kapi leaves it in the file.
 
-A translation that `kapi pull` brought stays when somebody approved it on the server.
-Without an approval, a stored draft can replace it.
+A translation that `kapi pull` brought stays when somebody wrote or approved it on the
+server. A stored draft can replace a draft that a run made there. It can also replace a
+translation that kapi 1.6.0 or earlier pulled, because kapi has no record of who made it.
+Approve such a translation to keep it.
 
 When you ask for a new draft of a text you edited or approved, `kapi merge` writes that
 draft over it. It leaves wording that you write or approve after you asked.
