@@ -12,7 +12,7 @@ import type { BillingOverview, BillingPlansResponse, WorkspaceReadOnly } from ".
 // The amounts are examples. The server reads the real ones from Stripe.
 
 export const PERIOD_END = "2027-02-01T09:00:00Z";
-export const MONTH_END = new Date(Date.now() + 12 * 24 * 60 * 60 * 1000).toISOString();
+export const PERIOD_START = "2027-01-01T09:00:00Z";
 
 /** The price and the credits of one editor on Team. */
 const SEAT = { price: 2000, credits: 3_000_000 };
@@ -93,7 +93,8 @@ export function overview(
       creditsTotal: total,
       creditsUsed: total * 0.35,
       creditsRemaining: total * 0.65,
-      resetsAt: MONTH_END,
+      from: PERIOD_START,
+      nextAt: total === 0 ? undefined : PERIOD_END,
     },
     spendableCredits: total === 0 ? 140_000 : total * 0.65,
     stripeSubscriptionId: plan === "free" || trial ? undefined : "sub_1",

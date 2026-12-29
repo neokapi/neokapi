@@ -45,7 +45,8 @@ describe("billingGetOverview", () => {
       credits_used: 123_000,
       credits_remaining: 1_877_000,
       spendable_credits: 2_077_000,
-      month_resets_at: "2026-08-01T00:00:00Z",
+      credits_from: "2026-07-14T09:00:00Z",
+      next_credits_at: "2026-08-14T09:00:00Z",
       subscription: {
         workspace_id: "ws-1",
         plan: "team",
@@ -65,7 +66,9 @@ describe("billingGetOverview", () => {
     // The credit card renders only when this is defined — it never was.
     expect(overview.credits.creditsTotal).toBe(2_000_000);
     expect(overview.credits.creditsUsed).toBe(123_000);
-    expect(overview.credits.resetsAt).toBe("2026-08-01T00:00:00Z");
+    expect(overview.credits.from).toBe("2026-07-14T09:00:00Z");
+    expect(overview.credits.nextAt).toBe("2026-08-14T09:00:00Z");
+    expect(overview.credits.until).toBeUndefined();
     // The full multi-bucket balance (plan + trial grant + purchased packs).
     expect(overview.spendableCredits).toBe(2_077_000);
     expect(overview.stripeCustomerId).toBe("cus_123");
@@ -83,7 +86,8 @@ describe("billingGetOverview", () => {
       credits_used: 0,
       credits_remaining: 0,
       spendable_credits: 200_000,
-      month_resets_at: "2026-08-01T00:00:00Z",
+      credits_from: "2026-07-14T09:00:00Z",
+      next_credits_at: "2026-08-14T09:00:00Z",
       subscription: { workspace_id: "ws-1", plan: "free", status: "active", seat_count: 0 },
     });
 

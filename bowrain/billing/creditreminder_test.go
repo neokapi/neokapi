@@ -66,10 +66,8 @@ func TestCreditReminder_WhichWorkspaces(t *testing.T) {
 	store, worker := creditStore(t)
 	ctx := t.Context()
 	spend := func(ws string, tokens int) { worker.DeductTokens(ctx, ws, tokens, "ai_translation", ws) }
-	paid := func(ws string) {
-		require.NoError(t, store.UpsertSubscription(ctx, &Subscription{
-			WorkspaceID: ws, Plan: PlanTeam, Status: "active", SeatCount: 1, StripeSubscriptionID: "sub_" + ws,
-		}))
+	given := func(ws string) {
+		require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: ws, Plan: PlanTeam, Status: "active", SeatCount: 1}))
 	}
 
 	grant(t, store, "trial used up", 1000, SourceTrial)
@@ -91,15 +89,62 @@ func TestCreditReminder_WhichWorkspaces(t *testing.T) {
 
 	// The worker is the first in a new month: the credits of the month are not there
 	// yet, and the credits of the trial were used up before.
-	paid("paid, in a new month")
-	grant(t, store, "paid, in a new month", 1000, SourceTrial)
-	spend("paid, in a new month", 1500)
+	given("Team, in a new month")
+	grant(t, store, "Team, in a new month", 1000, SourceTrial)
+	spend("Team, in a new month", 1500)
 
 	assert.Equal(t, []string{"low month used up, pack left", "used up trial used up"},
 		remindCredits(store, &sentEmails{}))
-	left, err := store.CheckCredits(ctx, "paid, in a new month")
+	left, err := store.CheckCredits(ctx, "Team, in a new month")
 	require.NoError(t, err)
 	assert.Equal(t, MonthlyAllowance(PlanTeam, 1)-500, left)
+}
+
+// The credits of a payment are for its period, and so are the emails about them: one of
+// each kind for a period, also when it starts or ends in the middle of a month.
+func TestCreditReminder_OnceForAPaidPeriod(t *testing.T) {
+	store, worker := creditStore(t)
+	ctx := t.Context()
+	start := time.Now().UTC().Truncate(time.Second).AddDate(0, 0, -40)
+	sub := &Subscription{WorkspaceID: "a", Plan: PlanTeam, Status: "active", SeatCount: 1, StripeSubscriptionID: "sub_1"}
+	require.NoError(t, store.UpsertSubscription(ctx, sub))
+	pay := func(invoice string, from time.Time) time.Time {
+		until := from.AddDate(0, 0, 30)
+		_, err := store.GrantPaidCredits(ctx, PaidCredits{
+			InvoiceID: invoice, WorkspaceID: "a", SubscriptionID: "sub_1", From: from, Until: until, Period: 1000,
+		})
+		require.NoError(t, err)
+		return until
+	}
+	mails := &sentEmails{}
+
+	next := pay("in_1", start)
+	worker.DeductTokens(ctx, "a", 850, "ai_translation", "job-1")
+	assert.Equal(t, []string{"low a"}, remindCredits(store, mails))
+	assert.True(t, next.Equal(mails.next["a"]), "the email has the day of the next payment: %s", mails.next["a"])
+	assert.Empty(t, remindCredits(store, mails))
+	worker.DeductTokens(ctx, "a", 200, "ai_translation", "job-2")
+	assert.Equal(t, []string{"used up a"}, remindCredits(store, mails))
+	assert.Empty(t, remindCredits(store, mails))
+	_, err := store.db.ExecContext(ctx, `UPDATE credit_ledger SET created_at = $1`, next.Add(-time.Minute))
+	require.NoError(t, err)
+
+	// A payment starts a period. Nothing is spent in it yet.
+	pay("in_2", next)
+	assert.Empty(t, remindCredits(store, mails))
+	worker.DeductTokens(ctx, "a", 900, "ai_translation", "job-3")
+	assert.Equal(t, []string{"low a"}, remindCredits(store, mails))
+	assert.Empty(t, remindCredits(store, mails))
+
+	// While a payment is due, and after a cancellation, no next credits are known. The
+	// owner gets the email about credits that are used up, and not the other one.
+	_, err = store.db.ExecContext(ctx, `DELETE FROM billing_notices`)
+	require.NoError(t, err)
+	sub.Status = "past_due"
+	require.NoError(t, store.UpsertSubscription(ctx, sub))
+	assert.Empty(t, remindCredits(store, mails))
+	worker.DeductTokens(ctx, "a", 100, "ai_translation", "job-4")
+	assert.Equal(t, []string{"used up a"}, remindCredits(store, mails))
 }
 
 func TestCreditReminder_TriesAFailedEmailAgain(t *testing.T) {

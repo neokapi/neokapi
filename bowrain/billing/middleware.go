@@ -1,7 +1,6 @@
 package billing
 
 import (
-	"database/sql"
 	"errors"
 	"net/http"
 	"strings"
@@ -139,9 +138,8 @@ func OutOfCredits(c *echo.Context, store BillingStore, onBlock ...GuardEventFunc
 }
 
 // QuotaGuard returns Echo middleware that rejects a request with 429 when the
-// workspace is OutOfCredits. Retry-After is the start of the next month (00:00 UTC on
-// the 1st), when the monthly allowance starts again. sells reports whether an owner
-// can buy credits on this server.
+// workspace is OutOfCredits. sells reports whether an owner can buy credits on this
+// server.
 func QuotaGuard(store BillingStore, sells func() bool, onBlock ...GuardEventFunc) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -153,33 +151,26 @@ func QuotaGuard(store BillingStore, sells func() bool, onBlock ...GuardEventFunc
 	}
 }
 
-// creditsExhaustedResponse writes the 429 of QuotaGuard and GuardSyncCredits, with a
-// Retry-After of the next monthly reset. The body has the time of the next credits
-// only for a workspace with monthly credits, which a trial has not, and can_buy only
-// on a server that sells credits.
+// creditsExhaustedResponse writes the 429 of QuotaGuard and GuardSyncCredits. The body
+// has the time of the next credits only when it is known (CreditDates), and can_buy only
+// on a server that sells credits. Retry-After is that time, or the start of the next
+// month, when the monthly limit of a trial starts again.
 func creditsExhaustedResponse(c *echo.Context, store BillingStore, sells func() bool) error {
-	retryAfter := MonthEnd(time.Now().UTC())
+	plan, _ := c.Get(contextKeyWorkspacePlan).(string)
+	workspaceID, _ := c.Get("workspace_id").(string)
+	now := time.Now()
+	retryAfter, details := MonthEnd(now), map[string]any{}
+	// After an error the response has no date, because none is certain.
+	if dates, err := ReadCreditDates(c.Request().Context(), store, workspaceID, Plan(plan), now); err == nil && dates.Next != nil {
+		retryAfter = dates.Next.UTC()
+		details["resets_at"] = retryAfter.Format(time.RFC3339)
+	}
 	c.Response().Header().Set("Retry-After", retryAfter.Format(time.RFC1123))
-	details := map[string]any{"retry_after": int(time.Until(retryAfter).Seconds())}
+	details["retry_after"] = max(int(time.Until(retryAfter).Seconds()), 0)
 	if sells != nil && sells() {
 		details["can_buy"] = true
 	}
-	plan, _ := c.Get(contextKeyWorkspacePlan).(string)
-	if MonthlyCredits[Plan(plan)] > 0 && !inTrial(c, store) {
-		details["resets_at"] = retryAfter.Format(time.RFC3339)
-	}
 	return apierror.Write(c, http.StatusTooManyRequests, "credits_exhausted", details)
-}
-
-// inTrial reports whether the workspace of the request is in a trial. A record that
-// cannot be read counts as one, so the answer never has a date that is not certain.
-func inTrial(c *echo.Context, store BillingStore) bool {
-	workspaceID, _ := c.Get("workspace_id").(string)
-	sub, err := store.GetSubscription(c.Request().Context(), workspaceID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false
-	}
-	return err != nil || (sub != nil && sub.Status == "trialing")
 }
 
 // GuardSyncCredits is QuotaGuard for a handler that finds out from the request body

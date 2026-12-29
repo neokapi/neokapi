@@ -9,6 +9,7 @@ import {
 } from "../components/billing/BillingView";
 import type { PaymentFormProps } from "../components/billing/PaymentPanel";
 import { ApiError } from "../errors";
+import type { BillingOverview } from "../types/api";
 import {
   PERIOD_END,
   account,
@@ -55,7 +56,7 @@ const inTrial = overview("team", { status: "trialing", trialEndsAt: "2027-01-24T
 
 function show(props: Partial<BillingViewProps> = {}, actions = actionsWith()) {
   const user = userEvent.setup();
-  render(
+  const { unmount } = render(
     <BillingView
       overview={inTrial}
       plans={plans}
@@ -66,7 +67,7 @@ function show(props: Partial<BillingViewProps> = {}, actions = actionsWith()) {
       {...props}
     />,
   );
-  return { user, actions };
+  return { user, actions, unmount };
 }
 
 /** The props and the actions of a workspace that pays for `subscription`. */
@@ -614,7 +615,38 @@ describe("who can change the plan", () => {
     });
     expect(screen.getByText("1.3M credits used")).toBeInTheDocument();
     expect(screen.getByText("Unlimited")).toBeInTheDocument();
-    expect(screen.queryByText(/Resets in|461168/)).toBeNull();
+    expect(screen.queryByText(/461168/)).toBeNull();
+  });
+
+  it("has the day of the next credits, and of the end after a cancellation", () => {
+    const own = overview("team");
+    const { credits, subscription } = own;
+    const cases: [BillingOverview, string | null][] = [
+      [own, "Next credits on February 1, 2027"],
+      [
+        { ...own, credits: { ...credits, nextAt: undefined, until: PERIOD_END } },
+        "Credits until February 1, 2027",
+      ],
+      [
+        {
+          ...own,
+          credits: { ...credits, nextAt: undefined },
+          subscription: { ...subscription, status: "past_due" },
+        },
+        "Next credits after the payment",
+      ],
+      [
+        { ...own, credits: { ...credits, creditsTotal: 0, creditsUsed: 0 } },
+        "Next credits on February 1, 2027",
+      ],
+      [overview("team", { status: "trialing" }), null],
+    ];
+    for (const [shown, note] of cases) {
+      const { unmount } = show({ ...paying(paid()), overview: shown });
+      const notes = screen.queryAllByText(/^(Next credits|Credits until)/);
+      expect(notes.map((n) => n.textContent)).toEqual(note === null ? [] : [note]);
+      unmount();
+    }
   });
 
   it("does not load Stripe before a payment form opens", () => {

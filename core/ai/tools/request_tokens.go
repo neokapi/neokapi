@@ -171,7 +171,7 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 		})
 		r.join(doc, q)
 		doc.closed = append(doc.closed, q)
-	} else if r.t.draftsAlone(b) || r.Redacted && r.t.batchSize < 1 {
+	} else if r.t.draftsAlone(b) || r.Redacted && !r.t.packsRedacted() {
 		q := &countedRequest{texts: 1, size: size(text), single: r.instructions(text), forms: 1, note: note}
 		r.join(doc, q)
 		doc.closed = append(doc.closed, q)

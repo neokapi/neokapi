@@ -48,6 +48,7 @@ const operationLabels: Record<string, () => string> = {
   trial_grant: () => t("Trial credits"),
   expire: () => t("Expired"),
   plan_reset: () => t("Monthly reset"),
+  payment: () => t("Plan credits"),
   seats: () => t("Seats added"),
 };
 

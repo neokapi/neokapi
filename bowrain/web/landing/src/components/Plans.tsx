@@ -193,8 +193,8 @@ export function Plans() {
           <div>
             <dt className="font-medium">AI credits</dt>
             <dd className="mt-1 text-muted-foreground">
-              Team adds credits each month. If you need more, {packCredits} credits cost {packPrice}{" "}
-              plus VAT and never expire. With your own AI key, you use no credits.
+              Team adds credits with each monthly payment. If you need more, {packCredits} credits
+              cost {packPrice} plus VAT and never expire. With your own AI key, you use no credits.
             </dd>
           </div>
         </dl>

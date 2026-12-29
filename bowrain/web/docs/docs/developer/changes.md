@@ -134,11 +134,15 @@ rules of the changes route, against the source the proposal was made for.
 
 | When | What happens |
 | --- | --- |
-| The source has changed since | The approval is rejected and the proposal stays open |
+| The source has changed since | The approval is rejected and the proposal stays open. Reject it, or edit the source yourself |
 | The write fails | The proposal stays open, because the approval is in the same transaction |
 | A code of the source is missing from the proposed text | The route returns `422`, because an approval would remove the code from the document. Words sent without markers keep their codes |
 | Anybody writes exactly the proposed wording, codes included | The proposal closes as `settled`. `decided_by` is the writer, and the audit log has `source.proposal.settled` |
-| The source already has the wording when somebody approves | The proposal closes as `settled` and the route returns `409`. `decided_by` is `system`, because nobody recorded who wrote it |
+| The source already has the wording when somebody approves | The proposal closes as `settled` and the route returns `409`. `decided_by` is `system`, because nobody recorded who wrote it. The decision `close` does the same and returns `200` |
+
+The list of open proposals and the review queue have `outdated` on a proposal that
+can't be approved any more: `changed` when the source has changed since, `written`
+when it already has the wording, and `gone` when the block was removed.
 
 The member who proposed the change is told when somebody else approves, rejects or
 settles it, as long as they may still read the content.

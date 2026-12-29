@@ -171,7 +171,7 @@ func listFormats(a *App, cmd *cobra.Command, fmtMime, fmtExt string) error {
 		}
 		out.Formats = append(out.Formats, output.FormatInfo{
 			Name:        name,
-			DisplayName: t.T(i18n.Scope("formats."+name+".DisplayName"), info.DisplayName),
+			DisplayName: t.T(i18n.Scope("formats."+name+".displayName"), info.DisplayName),
 			HasReader:   info.HasReader,
 			HasWriter:   info.HasWriter,
 			Generative:  info.Generative,

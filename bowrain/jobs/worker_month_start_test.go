@@ -11,8 +11,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/resilience"
 )
 
-// newMonth gives a workspace a subscription and the credits of last month, all of them
-// used. No request has reached the server in this month.
+// newMonth gives a workspace a plan without a payment and the credits of last month, all
+// of them used. No request has reached the server in this month.
 func newMonth(t *testing.T, f *billingWorkerFixture, sub *billing.Subscription) {
 	t.Helper()
 	ctx, wsID := t.Context(), sub.WorkspaceID
@@ -33,7 +33,7 @@ func newMonth(t *testing.T, f *billingWorkerFixture, sub *billing.Subscription) 
 func TestWorkerCredits_FirstJobOfAMonth(t *testing.T) {
 	t.Run("team with two seats", func(t *testing.T) {
 		f := newBillingWorkerFixture(t)
-		newMonth(t, f, &billing.Subscription{WorkspaceID: "ws", Plan: billing.PlanTeam, Status: "active", SeatCount: 2, StripeSubscriptionID: "sub_1"})
+		newMonth(t, f, &billing.Subscription{WorkspaceID: "ws", Plan: billing.PlanTeam, Status: "active", SeatCount: 2})
 		job, err := runThroughWorker(t, f, creditJob(f, "job", "ws", "platform"))
 		require.NoError(t, err)
 		assert.Equal(t, StatusCompleted, job.Status)
@@ -44,6 +44,7 @@ func TestWorkerCredits_FirstJobOfAMonth(t *testing.T) {
 		assert.Equal(t, billing.TokensToCredits(job.TokensUsed), alloc.CreditsUsed)
 	})
 	for name, sub := range map[string]billing.Subscription{
+		"no payment yet":     {Plan: billing.PlanTeam, Status: "active", SeatCount: 1, StripeSubscriptionID: "sub_1"},
 		"trial":              {Plan: billing.PlanTeam, Status: "trialing", SeatCount: 1},
 		"ended subscription": {Plan: billing.PlanNone, Status: "canceled", SeatCount: 1},
 	} {
@@ -60,7 +61,7 @@ func TestWorkerCredits_FirstJobOfAMonth(t *testing.T) {
 
 func TestWorkerCredits_TwoWorkersStartAMonth(t *testing.T) {
 	f := newBillingWorkerFixture(t)
-	newMonth(t, f, &billing.Subscription{WorkspaceID: "ws", Plan: billing.PlanTeam, Status: "active", SeatCount: 2, StripeSubscriptionID: "sub_1"})
+	newMonth(t, f, &billing.Subscription{WorkspaceID: "ws", Plan: billing.PlanTeam, Status: "active", SeatCount: 2})
 	languages := []string{"fr", "de"}
 	for _, language := range languages {
 		job := creditJob(f, "job-"+language, "ws", "platform")

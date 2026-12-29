@@ -7,34 +7,42 @@ import (
 	"time"
 )
 
-// creditEmailsDueQuery returns the workspaces that spent credits this month, and whose
-// owner has no email yet about a balance of zero or about creditsLowShare.
+// creditEmailsDueQuery returns the workspaces that spent credits in the present period,
+// and whose owner has no email yet about a balance of zero or about creditsLowShare.
 //
-// The month is $1 to $2. A workspace that spent nothing is left out: its credits were
-// used up in an earlier month, or it never had any.
+// The period is the one of the last payment, and the calendar month from $1 to $2 for
+// every other workspace (creditOccasion). A workspace that spent nothing in it is left
+// out: its credits were used up before, or it never had any.
 const creditEmailsDueQuery = `
-	SELECT a.workspace_id
-	  FROM credit_allocations a
-	 WHERE a.source IN ('trial', 'purchased')
-	    OR (a.source = 'plan' AND a.week_start = $1 AND a.week_end = $2)
-	 GROUP BY a.workspace_id
-	HAVING CASE
-	         WHEN SUM(a.credits_total - a.credits_used) <= 0 THEN NOT EXISTS (
-	              SELECT 1 FROM billing_notices n
-	               WHERE n.workspace_id = a.workspace_id AND n.notice = $4 AND n.occasion = $6)
-	         ELSE BOOL_OR(a.source = 'plan' AND a.credits_total > 0
-	                      AND a.credits_used >= a.credits_total * $3::float8) AND NOT EXISTS (
-	              SELECT 1 FROM billing_notices n
-	               WHERE n.workspace_id = a.workspace_id AND n.notice = $5 AND n.occasion = $6)
-	       END
-	   AND EXISTS (SELECT 1 FROM credit_ledger l
-	                WHERE l.workspace_id = a.workspace_id AND l.created_at >= $1 AND l.amount < 0)
-	 ORDER BY a.workspace_id`
+		WITH plan AS (` + currentPlanCredits + ` ORDER BY a.workspace_id, a.week_end DESC),
+		     balance AS (
+			SELECT c.workspace_id, SUM(c.credits_total - c.credits_used) AS credits
+			  FROM credit_allocations c
+			 WHERE c.source IN ('trial', 'purchased') OR c.id IN (SELECT id FROM plan)
+			 GROUP BY c.workspace_id)
+		SELECT b.workspace_id
+		  FROM balance b
+		  LEFT JOIN plan p ON p.workspace_id = b.workspace_id
+		 CROSS JOIN LATERAL (
+			SELECT CASE WHEN p.source = 'payment' THEN p.week_start ELSE $1 END AS since,
+			       CASE WHEN p.source = 'payment' THEN to_char(p.week_start AT TIME ZONE 'UTC', 'YYYY-MM-DD')
+			            ELSE $6 END AS occasion) o
+		 WHERE CASE
+		         WHEN b.credits <= 0 THEN NOT EXISTS (
+		              SELECT 1 FROM billing_notices n
+		               WHERE n.workspace_id = b.workspace_id AND n.notice = $4 AND n.occasion = o.occasion)
+		         ELSE p.credits_total > 0 AND p.credits_used >= p.credits_total * $3::float8 AND NOT EXISTS (
+		              SELECT 1 FROM billing_notices n
+		               WHERE n.workspace_id = b.workspace_id AND n.notice = $5 AND n.occasion = o.occasion)
+		       END
+		   AND EXISTS (SELECT 1 FROM credit_ledger l
+		                WHERE l.workspace_id = b.workspace_id AND l.created_at >= o.since AND l.amount < 0)
+		 ORDER BY b.workspace_id`
 
 // CreditEmailsDue implements CreditReminderStore.
 func (s *PgBillingStore) CreditEmailsDue(ctx context.Context, now time.Time) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, creditEmailsDueQuery, MonthStart(now), MonthEnd(now),
-		creditsLowShare, string(NoticeCreditsUsedUp), string(NoticeCreditsLow), monthOf(now))
+		creditsLowShare, string(NoticeCreditsUsedUp), string(NoticeCreditsLow), creditOccasion(nil, now))
 	if err != nil {
 		return nil, fmt.Errorf("read the workspaces that are low on credits: %w", err)
 	}

@@ -102,7 +102,7 @@ func TestHold_CreditsHoldWorkUntilTheWorkspaceHasCredits(t *testing.T) {
 	assert.Positive(t, h.jobsOf(p))
 }
 
-// A paid workspace used up its credits last month, and nobody opens the app. The
+// A workspace with a plan for each month used up its credits, and nobody opens the app. The
 // slow recheck of the held work finds the credits of the new month, and the worker
 // drafts with them.
 func TestHold_TheCreditsOfANewMonthReleaseWork(t *testing.T) {
@@ -114,7 +114,7 @@ func TestHold_TheCreditsOfANewMonthReleaseWork(t *testing.T) {
 	h.workerBilling.Store = bill
 	const ws = "ws-month"
 	require.NoError(t, bill.UpsertSubscription(ctx, &billing.Subscription{
-		WorkspaceID: ws, Plan: billing.PlanTeam, Status: "active", SeatCount: 2, StripeSubscriptionID: "sub_1",
+		WorkspaceID: ws, Plan: billing.PlanTeam, Status: "active", SeatCount: 2,
 	}))
 	_, err = bill.GrantTrialCredits(ctx, ws, 0)
 	require.NoError(t, err)

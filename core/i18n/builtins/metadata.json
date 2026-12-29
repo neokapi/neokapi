@@ -1853,6 +1853,10 @@
           "title": "Front Matter Keys",
           "description": "Front matter keys to extract when translate_front_matter is on (empty = every scalar value). Set the prose-bearing keys, e.g. title and description."
         },
+        "heading_ids": {
+          "title": "Read Heading Ids",
+          "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text."
+        },
         "subfilter": {
           "title": "HTML Subfilter",
           "description": "Subfilter format to apply to HTML content within Markdown (e.g., 'html')"
@@ -1927,6 +1931,10 @@
         "front_matter_keys": {
           "title": "Front Matter Keys",
           "description": "Front matter keys to extract when translate_front_matter is on (empty = every scalar value). Set the prose-bearing keys, e.g. title and description."
+        },
+        "heading_ids": {
+          "title": "Read Heading Ids",
+          "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text."
         },
         "translate_block_quotes": {
           "title": "Translate Block Quotes",
@@ -2142,15 +2150,15 @@
         },
         "translate_charts": {
           "title": "Translate chart text",
-          "description": "Extract strings from embedded charts."
+          "description": "Read the title, the axis titles and other text written in a chart."
         },
         "translate_comments": {
           "title": "Translate comments",
           "description": "Extract comment text from Word documents."
         },
         "translate_diagrams": {
-          "title": "Translate diagram data",
-          "description": "Extract text from SmartArt diagrams."
+          "title": "Translate SmartArt text",
+          "description": "Read the text of SmartArt graphics."
         },
         "translate_doc_properties": {
           "title": "Translate document properties",
@@ -2175,6 +2183,10 @@
         "translate_hyperlinks": {
           "title": "Extract external hyperlinks",
           "description": "Extract hyperlink text for translation."
+        },
+        "translate_shapes": {
+          "title": "Translate shapes on a sheet",
+          "description": "Read the text of shapes and text boxes on an Excel sheet."
         },
         "translate_shared_strings": {
           "title": "Translate shared strings",

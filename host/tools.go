@@ -23,7 +23,7 @@ func (a *App) ListTools(cmd Command) error {
 		}
 		name := string(entry.Info.Name)
 		scope := "tools." + name
-		DisplayName := t.T(i18n.Scope(scope+".DisplayName"), entry.Info.DisplayName)
+		DisplayName := t.T(i18n.Scope(scope+".displayName"), entry.Info.DisplayName)
 		desc := t.T(i18n.Scope(scope+".description"), entry.Info.Description)
 		if desc == "" {
 			desc = DisplayName
