@@ -43,7 +43,7 @@ reason ends.
 | --- | --- |
 | **No AI credits left** | The owner selects **Buy credits**, or an owner or admin adds your workspace's own key under **AI settings**. See [Billing and credits](/server/billing-and-credits) |
 | **Files wait for AI credits** | The same. Bowrain reads the files for names and terms when there are credits again |
-| **The monthly AI limit is reached** | Wait for the first of the month. Whoever runs the Bowrain server can raise the limit |
+| **The monthly AI limit is reached** | Wait for the first of the month. Whoever runs the Bowrain server can raise the limit. On a trial and on Team, only work on your own AI key counts for the default limit |
 | **The AI provider rejects the key** | An owner or admin corrects your workspace's key under **AI settings** |
 | **The AI provider's quota is used up** | An owner or admin raises it at your AI provider |
 | **The AI service is not available** | Nothing. Bowrain keeps trying |

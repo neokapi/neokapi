@@ -25,8 +25,10 @@ import (
 //     enforces a hard monthly token ceiling (DefaultMonthlyQuota) to bound
 //     runaway or abusive usage. It is never surfaced as the spendable balance.
 //
-// Keep recording usage for BOTH platform and BYO calls, the abuse cap must see
-// all traffic, while credit deduction is gated to platform-key calls only.
+// Every call is recorded, on the platform's key and on a key of the workspace.
+// The default ceiling leaves out the calls that credits pay for, in a workspace
+// whose credits limit them (CreditLimits). A limit in ai_quotas counts every
+// call, and so does the default in a workspace without such credits.
 type QuotaStore interface {
 	// CheckQuota returns the remaining tokens for the workspace with the id
 	// (across all models). A negative remaining means over quota. Projects
@@ -62,7 +64,7 @@ type AIUsageRecord struct {
 	NoCredits bool
 }
 
-// UsageSummary summarizes AI usage for a workspace.
+// UsageSummary has the tokens of a workspace that count for its monthly limit.
 type UsageSummary struct {
 	WorkspaceSlug   string    `json:"workspace_slug"`
 	MonthlyLimit    int64     `json:"monthly_limit"`
@@ -73,10 +75,9 @@ type UsageSummary struct {
 
 // DefaultMonthlyQuota is the default monthly token ceiling per workspace. This
 // is an INTERNAL ABUSE CAP, not the product ledger, credits (bowrain/billing)
-// are the user-facing spend unit (Epic 004). It exists only to bound runaway or
-// abusive token usage (including on bring-your-own keys, which burn no credits);
-// it is deliberately set far above any normal monthly credit allowance so it
-// never fires for legitimate use.
+// are the user-facing spend unit (Epic 004). It bounds the usage that credits do
+// not: the calls on a key of the workspace, and every call of a workspace that
+// has no limited credits.
 const DefaultMonthlyQuota int64 = 10_000_000 // 10M tokens/month (abuse ceiling)
 
 // QuotaMigrations is the AI-usage tracking schema as a single consolidated
@@ -187,12 +188,75 @@ var QuotaMigrations = []storage.Migration{
 	},
 }
 
+// CreditLimits is what the monthly ceiling reads of a workspace's credits.
+// *billing.PgBillingStore implements it.
+type CreditLimits interface {
+	// LimitedByCredits reports whether the platform's AI stops for the workspace
+	// when its credits are used.
+	LimitedByCredits(ctx context.Context, workspaceID string) (bool, error)
+}
+
 // QuotaStoreDB implements QuotaStore using PostgreSQL.
 // Exported because callers use the concrete type for additional methods
 // beyond the QuotaStore interface (e.g., GetUsageByModel, RecordRunnerUsage).
 type QuotaStoreDB struct {
-	db *storage.PgDB
+	db      *storage.PgDB
+	credits CreditLimits
 }
+
+// LeaveOutPaidCalls takes the calls that credits pay for out of the default
+// monthly ceiling. Without it, the ceiling counts every call.
+func (s *QuotaStoreDB) LeaveOutPaidCalls(credits CreditLimits) {
+	s.credits = credits
+}
+
+// ceiling is the monthly token limit of a workspace.
+type ceiling struct {
+	key   string // the name of the workspace's rows
+	limit int64
+	// paidCalls is whether the calls that credits pay for count.
+	paidCalls bool
+}
+
+// ceilingOf reads the limit of a workspace: its row in ai_quotas, or the default.
+func (s *QuotaStoreDB) ceilingOf(ctx context.Context, workspaceID string) (ceiling, error) {
+	key, err := s.key(ctx, workspaceID)
+	if err != nil {
+		return ceiling{}, err
+	}
+	c := ceiling{key: key, paidCalls: true}
+	err = s.db.QueryRowContext(ctx,
+		`SELECT monthly_limit FROM ai_quotas WHERE workspace_slug = $1`, key).Scan(&c.limit)
+	if err == nil {
+		return c, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return ceiling{}, fmt.Errorf("get quota: %w", err)
+	}
+	c.limit = DefaultMonthlyQuota
+	if s.credits != nil && workspaceID != "" {
+		limited, err := s.credits.LimitedByCredits(ctx, workspaceID)
+		if err != nil {
+			return ceiling{}, fmt.Errorf("get quota: %w", err)
+		}
+		c.paidCalls = !limited
+	}
+	return c, nil
+}
+
+// used returns the tokens of this month that count for the limit.
+func (s *QuotaStoreDB) used(ctx context.Context, c ceiling, periodStart time.Time) (int64, error) {
+	var used int64
+	if err := s.db.QueryRowContext(ctx, usedTokensSQL, c.key, periodStart, c.paidCalls).Scan(&used); err != nil {
+		return 0, fmt.Errorf("sum usage: %w", err)
+	}
+	return used, nil
+}
+
+// usedTokensSQL sums the tokens since $2 that count for the limit of the rows $1.
+// $3 is ceiling.paidCalls.
+const usedTokensSQL = `SELECT COALESCE(SUM(total_tokens), 0) FROM ai_usage
+	WHERE workspace_slug = $1 AND created_at >= $2 AND ($3 OR NOT spends_credits)`
 
 // NewQuotaStore creates a PostgreSQL-backed QuotaStore.
 func NewQuotaStore(db *storage.PgDB) (*QuotaStoreDB, error) {
@@ -213,33 +277,15 @@ func (s *QuotaStoreDB) key(ctx context.Context, workspaceID string) (string, err
 }
 
 func (s *QuotaStoreDB) CheckQuota(ctx context.Context, workspaceID string) (int64, error) {
-	key, err := s.key(ctx, workspaceID)
+	c, err := s.ceilingOf(ctx, workspaceID)
 	if err != nil {
 		return 0, err
 	}
-	// Get the quota limit (use default if not set).
-	var limit int64
-	err = s.db.QueryRowContext(ctx,
-		`SELECT monthly_limit FROM ai_quotas WHERE workspace_slug = $1`,
-		key).Scan(&limit)
-	if errors.Is(err, sql.ErrNoRows) {
-		limit = DefaultMonthlyQuota
-	} else if err != nil {
-		return 0, fmt.Errorf("get quota: %w", err)
-	}
-
-	// Sum usage for current month.
-	periodStart := currentPeriodStart()
-	var used int64
-	err = s.db.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(total_tokens), 0) FROM ai_usage
-		 WHERE workspace_slug = $1 AND created_at >= $2`,
-		key, periodStart).Scan(&used)
+	used, err := s.used(ctx, c, currentPeriodStart())
 	if err != nil {
-		return 0, fmt.Errorf("sum usage: %w", err)
+		return 0, err
 	}
-
-	return limit - used, nil
+	return c.limit - used, nil
 }
 
 // CreditTokens returns the tokens of this month's calls that credits pay for, and
@@ -297,10 +343,12 @@ const quotaReservationTTL = 30 * time.Minute
 // one workspace are decided one after the other, and every expiry is read
 // against the database's clock.
 func (s *QuotaStoreDB) ReserveQuota(ctx context.Context, workspaceID, jobID string, tokens int64) (int64, QuotaOutcome, error) {
-	key, err := s.key(ctx, workspaceID)
+	// Read before the transaction, which has a connection of its own.
+	c, err := s.ceilingOf(ctx, workspaceID)
 	if err != nil {
 		return 0, QuotaExhausted, fmt.Errorf("reserve quota: %w", err)
 	}
+	key, limit := c.key, c.limit
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, QuotaExhausted, fmt.Errorf("reserve quota: begin: %w", err)
@@ -315,22 +363,12 @@ func (s *QuotaStoreDB) ReserveQuota(ctx context.Context, workspaceID, jobID stri
 		`DELETE FROM ai_quota_reservations WHERE workspace_slug = $1 AND expires_at <= NOW()`, key); err != nil {
 		return 0, QuotaExhausted, fmt.Errorf("reserve quota: expire: %w", err)
 	}
-	var limit int64
-	err = tx.QueryRowContext(ctx,
-		`SELECT monthly_limit FROM ai_quotas WHERE workspace_slug = $1`, key).Scan(&limit)
-	if errors.Is(err, sql.ErrNoRows) {
-		limit = DefaultMonthlyQuota
-	} else if err != nil {
-		return 0, QuotaExhausted, fmt.Errorf("reserve quota: limit: %w", err)
-	}
 	var used, held int64
 	if err := tx.QueryRowContext(ctx,
-		`SELECT
-		   (SELECT COALESCE(SUM(total_tokens), 0) FROM ai_usage
-		     WHERE workspace_slug = $1 AND created_at >= $2),
+		`SELECT (`+usedTokensSQL+`),
 		   (SELECT COALESCE(SUM(tokens), 0) FROM ai_quota_reservations
 		     WHERE workspace_slug = $1)`,
-		key, currentPeriodStart()).Scan(&used, &held); err != nil {
+		key, currentPeriodStart(), c.paidCalls).Scan(&used, &held); err != nil {
 		return 0, QuotaExhausted, fmt.Errorf("reserve quota: sum: %w", err)
 	}
 	if limit-used < tokens {
@@ -382,34 +420,19 @@ func (s *QuotaStoreDB) RecordUsage(ctx context.Context, usage AIUsageRecord) err
 }
 
 func (s *QuotaStoreDB) GetUsageSummary(ctx context.Context, workspaceID string) (*UsageSummary, error) {
-	key, err := s.key(ctx, workspaceID)
+	c, err := s.ceilingOf(ctx, workspaceID)
 	if err != nil {
 		return nil, err
 	}
-	var limit int64
-	err = s.db.QueryRowContext(ctx,
-		`SELECT monthly_limit FROM ai_quotas WHERE workspace_slug = $1`,
-		key).Scan(&limit)
-	if errors.Is(err, sql.ErrNoRows) {
-		limit = DefaultMonthlyQuota
-	} else if err != nil {
-		return nil, fmt.Errorf("get quota: %w", err)
-	}
-
 	periodStart := currentPeriodStart()
-	var used int64
-	err = s.db.QueryRowContext(ctx,
-		`SELECT COALESCE(SUM(total_tokens), 0) FROM ai_usage
-		 WHERE workspace_slug = $1 AND created_at >= $2`,
-		key, periodStart).Scan(&used)
+	used, err := s.used(ctx, c, periodStart)
 	if err != nil {
-		return nil, fmt.Errorf("sum usage: %w", err)
+		return nil, err
 	}
-
 	return &UsageSummary{
-		MonthlyLimit:    limit,
+		MonthlyLimit:    c.limit,
 		UsedTokens:      used,
-		RemainingTokens: limit - used,
+		RemainingTokens: c.limit - used,
 		PeriodStart:     periodStart,
 	}, nil
 }

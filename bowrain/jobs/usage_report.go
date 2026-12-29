@@ -1,10 +1,13 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storekey"
@@ -87,7 +90,7 @@ type JobUsage struct {
 	UsageTotals
 }
 
-// WorkspaceQuota is a workspace's tokens this month against its monthly
+// WorkspaceQuota is a workspace's tokens this month that count for its monthly
 // limit (ai_quotas, DefaultMonthlyQuota when it has no row).
 type WorkspaceQuota struct {
 	Workspace    string `json:"workspace"`
@@ -185,8 +188,10 @@ func (s *QuotaStoreDB) UsageReport(ctx context.Context, q UsageQuery) (*UsageRep
 
 	monthStart := time.Date(q.Now.Year(), q.Now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	rows, err = s.db.QueryContext(ctx, `
-		SELECT u.workspace_slug, u.used, COALESCE(q.monthly_limit, $3)
-		FROM (SELECT workspace_slug, SUM(total_tokens) AS used FROM ai_usage
+		SELECT u.workspace_slug, u.used, COALESCE(q.monthly_limit, $3), q.monthly_limit IS NULL, u.paid
+		FROM (SELECT workspace_slug, SUM(total_tokens) AS used,
+		             COALESCE(SUM(total_tokens) FILTER (WHERE spends_credits), 0) AS paid
+		      FROM ai_usage
 		      WHERE created_at >= $1 AND ($2 = '' OR workspace_slug = $2)
 		      GROUP BY workspace_slug) u
 		LEFT JOIN ai_quotas q ON q.workspace_slug = u.workspace_slug
@@ -196,17 +201,53 @@ func (s *QuotaStoreDB) UsageReport(ctx context.Context, q UsageQuery) (*UsageRep
 		return nil, fmt.Errorf("usage against quota: %w", err)
 	}
 	defer rows.Close()
+	paid := make(map[string]int64) // the tokens that credits pay for, by stored name, under the default limit
 	for rows.Next() {
 		var w WorkspaceQuota
-		if err := rows.Scan(&w.Workspace, &w.UsedTokens, &w.MonthlyLimit); err != nil {
+		var byDefault bool
+		var paidTokens int64
+		if err := rows.Scan(&w.Workspace, &w.UsedTokens, &w.MonthlyLimit, &byDefault, &paidTokens); err != nil {
 			return nil, fmt.Errorf("usage against quota: %w", err)
+		}
+		if byDefault && paidTokens > 0 {
+			paid[w.Workspace] = paidTokens
 		}
 		out.Quotas = append(out.Quotas, w)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("usage against quota: %w", err)
 	}
+	if err := s.takeOutPaidCalls(ctx, out.Quotas, paid); err != nil {
+		return nil, fmt.Errorf("usage against quota: %w", err)
+	}
 	return out, s.nameWorkspaces(ctx, out)
+}
+
+// takeOutPaidCalls subtracts the tokens in paid from the rows whose ceiling leaves
+// them out (ceilingOf), and sorts the rows again.
+func (s *QuotaStoreDB) takeOutPaidCalls(ctx context.Context, quotas []WorkspaceQuota, paid map[string]int64) error {
+	if s.credits == nil || len(paid) == 0 {
+		return nil
+	}
+	owners, err := storekey.Owners(ctx, s.db, slices.Collect(maps.Keys(paid)))
+	if err != nil {
+		return err
+	}
+	for i, q := range quotas {
+		owner, ok := owners[q.Workspace]
+		if !ok || paid[q.Workspace] == 0 {
+			continue
+		}
+		limited, err := s.credits.LimitedByCredits(ctx, owner.ID)
+		if err != nil {
+			return err
+		}
+		if limited {
+			quotas[i].UsedTokens -= paid[q.Workspace]
+		}
+	}
+	slices.SortStableFunc(quotas, func(a, b WorkspaceQuota) int { return cmp.Compare(b.UsedTokens, a.UsedTokens) })
+	return nil
 }
 
 // storedNameAt is the name that usage rows hold for the workspace at an

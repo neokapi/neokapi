@@ -30,6 +30,28 @@ func (s *PgBillingStore) LimitTrials(usage CreditUsage) {
 	s.usage = usage
 }
 
+// LimitedByCredits reports whether the platform's AI stops for a workspace when its
+// credits are used. It is false for Enterprise, for a workspace without a plan, and
+// for one that has never had credits, because their work goes on without any
+// (CheckCredits, ReserveCredits). It implements jobs.CreditLimits.
+func (s *PgBillingStore) LimitedByCredits(ctx context.Context, workspaceID string) (bool, error) {
+	sub, err := s.GetSubscription(ctx, workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if sub.Plan == PlanEnterprise {
+		return false, nil
+	}
+	_, err = s.CheckCredits(ctx, workspaceID)
+	if errors.Is(err, errNoAllocation) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // trialLeft returns what TrialMonthlyTokens leaves a trial in this month, in credits.
 // limited is false for a workspace that is not in a trial. A limit that cannot be read
 // is logged and does not apply, and the credits of the workspace still do.
