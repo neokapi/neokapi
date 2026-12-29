@@ -98,9 +98,9 @@ func TestHold_ABudgetHoldDeliversWhatContentMemoryHolds(t *testing.T) {
 			assert.Equal(t, bstore.ConvergenceRunConverged, released.State)
 			assert.Equal(t, 3, h.frenchTargets(p, "Bravo"))
 			assert.Empty(t, h.held(p, gate.reason))
-			assert.Zero(t, theOutageFake.callsWith("Alpha"), "no recycled block is drafted")
-			assert.Zero(t, theOutageFake.callsWith("Bravo sentence number 0"))
-			assert.Equal(t, 1, theOutageFake.callsWith("Bravo sentence number 2"), "the remainder is drafted once")
+			assert.Zero(t, theOutageFake.callsWith("Alpha"), "a file with recycled blocks alone makes no request")
+			assert.Zero(t, theOutageFake.draftsOf("Bravo sentence number 0"), "no recycled block is drafted")
+			assert.Equal(t, 1, theOutageFake.draftsOf("Bravo sentence number 2"), "the remainder is drafted once")
 		})
 	}
 }

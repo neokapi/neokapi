@@ -44,7 +44,8 @@ that model reads the current text of the blocks and nothing else.
 | Part of the request | When names are found by a model |
 | --- | --- |
 | The text, with every plural form, also when it is marked not translatable | Searched for names |
-| The text before and after it | Searched for names |
+| The blocks before and after it | Searched for names |
+| The translations of those blocks | Left out |
 | The translation beside the text | The flow stops, see below |
 | The key of the text. A Markdown key is made of headings, so kapi sends its position, such as `h#2/p` | Left out |
 | The earlier version and its approved translation | Left out |
@@ -53,7 +54,8 @@ that model reads the current text of the blocks and nothing else.
 | An instruction from `--instruction` | kapi stops. Write it in `kapi.yaml` |
 
 The same value has the same placeholder in the whole request. A tool that reads plain
-text, such as a review, receives `[REDACTED:Person]` in place of the value.
+text, such as a review, receives `[REDACTED:Person]` in place of the value. In the blocks
+before and after the one to translate, the model receives `[…]`.
 
 `external-command` counts as a request, because the program can send what it reads
 anywhere. If the program drops, changes, repeats or adds a placeholder, kapi keeps the

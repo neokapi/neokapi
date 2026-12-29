@@ -29,7 +29,7 @@ import (
 //
 // Without a language ($4 is 0) no draft can be due, and the first two sets are
 // empty without a read of either table.
-func (s *PostgresStore) EachOriginal(ctx context.Context, query platstore.OriginalsQuery, fn func(sb *venue.StoredBlock, open bool) error) error {
+func (s *PostgresStore) EachOriginal(ctx context.Context, query platstore.OriginalsQuery, fn func(sb *venue.StoredBlock, at platstore.OriginalState) error) error {
 	defer observe.StartSpan(ctx, "db.query", "store.EachOriginal")()
 
 	languages, all := query.LanguageKeys()
@@ -44,7 +44,7 @@ func (s *PostgresStore) EachOriginal(ctx context.Context, query platstore.Origin
 			`SELECT `+storedBlockColumns+`,
 				COALESCE(w.languages, 0) < $4 OR o.id IS NOT NULL
 					OR COALESCE(w.first_rev <> b.source_revision OR w.last_rev <> b.source_revision, FALSE),
-				COALESCE(n.annotations::text, '')
+				b.position, COALESCE(n.annotations::text, '')
 			 FROM blocks b
 			 LEFT JOIN (
 				SELECT t.block_id, count(*) FILTER (WHERE t.written) AS languages, min(t.rev) AS first_rev, max(t.rev) AS last_rev
@@ -75,11 +75,11 @@ func (s *PostgresStore) EachOriginal(ctx context.Context, query platstore.Origin
 
 // ScanOriginals hands fn each row of an EachOriginal query. scan reads the
 // columns of the block. The SQLite store reads its rows through it too.
-func ScanOriginals(rows *sql.Rows, scan func(row storage.Scanner) (*venue.StoredBlock, error), fn func(sb *venue.StoredBlock, open bool) error) error {
+func ScanOriginals(rows *sql.Rows, scan func(row storage.Scanner) (*venue.StoredBlock, error), fn func(sb *venue.StoredBlock, at platstore.OriginalState) error) error {
 	for rows.Next() {
-		var open bool
+		var at platstore.OriginalState
 		var annotations string
-		sb, err := scan(withMore{rows, []any{&open, &annotations}})
+		sb, err := scan(withMore{rows, []any{&at.Open, &at.Position, &annotations}})
 		if err != nil {
 			return err
 		}
@@ -96,7 +96,7 @@ func ScanOriginals(rows *sql.Rows, scan func(row storage.Scanner) (*venue.Stored
 				sb.Block.SetAnno(kind, ann)
 			}
 		}
-		if err := fn(sb, open); err != nil {
+		if err := fn(sb, at); err != nil {
 			return err
 		}
 	}

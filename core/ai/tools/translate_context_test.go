@@ -1,125 +1,112 @@
 package tools
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/ai/prompt"
 	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// The key is sent by default. A bare "Save" is a coin flip between a verb and a
-// noun, and the key is the cheapest signal that settles it, already in the
-// document, a handful of tokens, and what every localization vendor sends.
-func TestContextDefaultsToKey(t *testing.T) {
+// A request shows the key of a block and the blocks beside it unless the recipe
+// asks for less. A bare "Save" is a coin flip between a verb and a noun, and the
+// key and the blocks beside it settle it.
+func TestContextDefaultsToNeighbours(t *testing.T) {
 	tool := NewAITranslateTool(nil, AITranslateConfig{Provider: "anthropic"})
-	assert.Equal(t, ContextKey, tool.contextPolicy)
+	assert.Equal(t, ContextNeighbours, tool.contextPolicy)
+	assert.Equal(t, DefaultContextWindow, tool.contextWindow)
 
-	got := tool.contextFor(t.Context(), "tu1", "app.settings.save", "", "", constraint.Limit{})
-	assert.Equal(t, "app.settings.save", got.Key)
-	assert.Empty(t, got.Before, "neighbours are opt-in: they cost tokens and widen the cache key")
-	assert.Empty(t, got.After)
+	beside := prompt.Context{Before: []prompt.Nearby{{Text: "Unsaved changes"}}, After: []prompt.Nearby{{Text: "Discard"}}}
+	got := tool.contextFor(withNearby(t.Context(), beside), "app.settings.save", "", "", constraint.Limit{})
+	assert.Equal(t, prompt.Context{Key: "app.settings.save", Before: beside.Before, After: beside.After}, got)
 }
 
 func TestContextNoneSendsNothing(t *testing.T) {
 	tool := NewAITranslateTool(nil, AITranslateConfig{Provider: "anthropic", Context: ContextNone})
 
-	assert.True(t, tool.contextFor(t.Context(), "tu1", "app.settings.save", "", "", constraint.Limit{}).Empty(),
+	assert.True(t, tool.contextFor(t.Context(), "app.settings.save", "", "", constraint.Limit{}).Empty(),
 		"context: none must send nothing about the block but the block")
 }
 
-// Neighbours come from the document in order, bounded by the window, and never
-// include the block itself.
-func TestNeighboursComeFromDocumentOrder(t *testing.T) {
-	tool := NewAITranslateTool(nil, AITranslateConfig{
-		Provider:      "anthropic",
-		Context:       ContextNeighbours,
-		ContextWindow: 2,
-	})
-
-	texts := []string{"Unsaved changes", "Discard", "Save", "Cancel", "Settings"}
-	doc := make([]blockEntry, len(texts))
-	for i, txt := range texts {
-		b := model.NewBlock("tu"+string(rune('1'+i)), txt)
-		b.Name = "key." + txt
-		doc[i] = blockEntry{index: i, block: b, sourceText: txt}
-	}
-
-	got := tool.contextFor(withDocument(t.Context(), doc), "tu3", "key.Save", "", "", constraint.Limit{}) // the middle block
-	assert.Equal(t, "key.Save", got.Key)
-	assert.Equal(t, []string{"Unsaved changes", "Discard"}, got.Before)
-	assert.Equal(t, []string{"Cancel", "Settings"}, got.After)
-	assert.NotContains(t, got.Before, "Save", "a block is not its own context")
-	assert.NotContains(t, got.After, "Save")
+// A stored translation answers whatever texts are beside its block now, so an
+// edit of one block drafts that text alone.
+func TestCacheFingerprintLeavesOutTheTextsBesideTheBlock(t *testing.T) {
+	tool := NewAITranslateTool(nil, AITranslateConfig{Provider: "anthropic"})
+	b := model.NewBlock("tu2", "Save")
+	beside := prompt.Context{Before: []prompt.Nearby{{Text: "Unsaved changes"}}}
+	assert.Equal(t, tool.configFP, tool.cacheFingerprint(withNearby(t.Context(), beside), b))
 }
 
-// The correctness trap. Neighbour context makes a block's translation depend on
-// text that is *not the block*, while the target cache is keyed by the block. If
-// the cache key doesn't move with the neighbourhood, editing one string leaves
-// the strings around it holding translations produced under a neighbourhood that
-// no longer exists.
-func TestCacheFingerprintMovesWithTheNeighbourhood(t *testing.T) {
-	newTool := func(policy string) *AITranslateTool {
-		return NewAITranslateTool(nil, AITranslateConfig{
-			Provider:      "anthropic",
-			Context:       policy,
-			ContextWindow: 1,
-		})
-	}
-	fingerprint := func(tool *AITranslateTool, before string) string {
-		target := model.NewBlock("tu2", "Save")
-		target.Name = "dialog.save"
-		prev := model.NewBlock("tu1", before)
-		return tool.cacheFingerprint(withDocument(t.Context(), []blockEntry{
-			{index: 0, block: prev, sourceText: before},
-			{index: 1, block: target, sourceText: "Save"},
-		}), target)
-	}
-
-	// Neighbours on: a changed neighbour must invalidate the cached translation.
-	a, b := newTool(ContextNeighbours), newTool(ContextNeighbours)
-	assert.NotEqual(t,
-		fingerprint(a, "Unsaved changes"),
-		fingerprint(b, "Delete everything?"),
-		"a block whose neighbours changed must re-translate, not serve a stale target")
-
-	// Key-only: the key travels with the block, so a block-keyed cache already
-	// accounts for it. Folding it in would churn the cache for nothing.
-	c := newTool(ContextKey)
-	assert.Equal(t, c.configFP, fingerprint(c, "Unsaved changes"),
-		"key context must not widen the cache key")
-}
-
-// Turning context on changes every prompt, so targets produced without it must
-// not be served. That is the config fingerprint's job.
-func TestContextPolicyChangesTheConfigFingerprint(t *testing.T) {
+// `key` and `neighbours` have one key, so a project that changes between them,
+// or gets the new default, keeps its translations. `none` has its own.
+func TestContextPolicyAndTheConfigFingerprint(t *testing.T) {
 	cfg := func(policy string) AITranslateConfig {
 		return AITranslateConfig{Provider: "anthropic", Model: "m", Context: policy}
 	}
-
 	none := NewAITranslateTool(nil, cfg(ContextNone)).configFP
 	key := NewAITranslateTool(nil, cfg(ContextKey)).configFP
-	neighbours := NewAITranslateTool(nil, cfg(ContextNeighbours)).configFP
 
-	assert.NotEqual(t, none, key, "enabling key context must re-translate, not serve targets produced blind")
-	assert.NotEqual(t, key, neighbours)
+	assert.NotEqual(t, none, key, "a translation made without the key is not served to a run that sends it")
+	assert.Equal(t, key, NewAITranslateTool(nil, cfg(ContextNeighbours)).configFP)
+	assert.Equal(t, key, NewAITranslateTool(nil, cfg("")).configFP)
 }
 
-// Neighbours need the document in order, and only the buffering path has it. So
-// `batching: single` + `context: neighbours` must still route through the batched
-// path, which is exactly the shape the evidence favours: large non-translated
-// context, small translation unit.
-func TestNeighboursForceTheBufferingPath(t *testing.T) {
-	single := NewAITranslateTool(nil, AITranslateConfig{
-		Provider: "anthropic",
-		Batching: BatchingSingle,
-		Context:  ContextNeighbours,
-	})
+// The key of a recipe that sets no context, as kapi 1.5.1 wrote it. A change of
+// it drafts every stored text again.
+func TestConfigFingerprintKeepsItsValue(t *testing.T) {
+	cfg := AITranslateConfig{Provider: "anthropic", Model: "m", SourceLocale: "en", TargetLocale: "nb"}
+	assert.Equal(t, "91491142337a1e5b", NewAITranslateTool(nil, cfg).configFP)
+}
 
-	assert.Equal(t, 1, single.batchSize, "one block per call")
-	assert.Equal(t, ContextNeighbours, single.contextPolicy)
-	assert.False(t, single.oneByOne(), "the document is read first")
+// One block to a request goes through the grouped path when it is sent with the
+// blocks beside it, because it waits for the blocks after it.
+func TestOneTextToARequestWithNeighbours(t *testing.T) {
+	single := func(policy string) *AITranslateTool {
+		return NewAITranslateTool(nil, AITranslateConfig{Provider: "anthropic", Batching: BatchingSingle, Context: policy})
+	}
+	assert.Equal(t, 1, single("").batchSize)
+	assert.False(t, single("").oneByOne())
+	assert.True(t, single(ContextKey).oneByOne())
+}
+
+// The blocks kept for the requests of a document are those around the requests
+// that are open, however long the document is.
+func TestNearTextsAreFewInALongDocument(t *testing.T) {
+	for name, every := range map[string]int{"every text is drafted": 1, "one text in 500 is drafted": 500} {
+		t.Run(name, func(t *testing.T) {
+			tool := NewAITranslateTool(nil, AITranslateConfig{Provider: "anthropic", TargetLocale: "nb", SkipMatched: true, BatchSize: 10})
+			g := &textGroups{t: tool, near: &nearTexts{window: 2}}
+			most, sent := 0, 0
+			for i := range 10_000 {
+				b := model.NewBlock(strconv.Itoa(i), "Save")
+				if i%every != 0 {
+					b.SetTargetText("nb", "Lagre")
+				}
+				require.NoError(t, g.add(t.Context(), &model.Part{Type: model.PartBlock, Resource: b}))
+				g.release()
+				if len(g.held) >= maxHeldParts {
+					g.sendFirst()
+				}
+				most = max(most, len(g.near.texts))
+				sent += len(g.ready)
+				for _, r := range g.ready {
+					for _, p := range r.parts {
+						p.finished = true
+					}
+				}
+				g.ready = nil
+				for len(g.held) > 0 && g.held[0].finished {
+					g.held = g.held[1:]
+				}
+			}
+			assert.Positive(t, sent)
+			assert.LessOrEqual(t, most, maxHeldParts+2*2+1)
+		})
+	}
 }
 
 // A selector can place a block by a signal its reader records. The block's

@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
@@ -137,7 +138,7 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 				req.Findings = append(req.Findings, fmt.Sprintf("[%s] %s", issue.Severity, issue.Message))
 			}
 		}
-		req.AI = s.fixAIChain(ctx, proj, stream, sb.ItemName, wsID, ws, target, &usage)
+		req.AI = s.fixAIChain(ctx, proj, stream, sb, wsID, ws, target, &usage)
 	}
 
 	res, err := reviewdeck.FixCandidates(ctx, req)
@@ -211,9 +212,10 @@ func (s *Server) fixVoiceProfile(ctx context.Context, proj *store.Project, strea
 
 // fixAIChain builds the one-block translate an AI fix candidate is drafted
 // with: the workspace's platform AI provider, and the translate config an
-// editor translation of the block is built with (voice, terms, memory), with
-// the fix instruction on top. Its tokens are added to usage.
-func (s *Server) fixAIChain(ctx context.Context, proj *store.Project, stream, itemName, wsID, ws string, target model.LocaleID, usage *aiprovider.TokenUsage) reviewdeck.FixAIChain {
+// editor translation of the block is built with (voice, terms, memory, the blocks
+// beside the block), with the fix instruction on top. Its tokens are added to
+// usage.
+func (s *Server) fixAIChain(ctx context.Context, proj *store.Project, stream string, sb *venue.StoredBlock, wsID, ws string, target model.LocaleID, usage *aiprovider.TokenUsage) reviewdeck.FixAIChain {
 	return func(ctx2 context.Context, instruction string) ([]tool.Tool, func(), error) {
 		prov, err := s.flowAIProvider(ctx2, wsID, "")
 		if err != nil {
@@ -222,9 +224,12 @@ func (s *Server) fixAIChain(ctx context.Context, proj *store.Project, stream, it
 		if prov == nil {
 			return nil, nil, refusal.New("no AI provider is configured for this workspace")
 		}
-		cfg, err := editorTranslateConfig(ctx, s.ContentStore, s.editorVoiceContext(), proj, proj.ID, stream, itemName, wsID, ws,
+		cfg, err := editorTranslateConfig(ctx, s.ContentStore, s.editorVoiceContext(), proj, proj.ID, stream, sb.ItemName, wsID, ws,
 			TranslateRequest{TargetLocale: string(target), BatchSize: 1}, nil)
 		if err != nil {
+			return nil, nil, err
+		}
+		if cfg.Document, err = jobs.DocumentAround(ctx2, s.checkBinding(ws), proj, stream, sb, target); err != nil {
 			return nil, nil, err
 		}
 		cfg.Instruction = instruction

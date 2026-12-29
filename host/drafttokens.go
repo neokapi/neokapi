@@ -25,6 +25,7 @@ type draftTokens struct {
 	recipe     string
 	projectDir string
 	step       flow.FlowStep
+	redacted   bool // a step before it redacts the blocks
 	bindings   *localeBindings
 	// steps has the step built for each locale at each governance point. A nil
 	// entry is a step that calls no AI, or one that a run cannot build either.
@@ -59,6 +60,7 @@ func (a *App) newDraftTokens(ctx context.Context, proj *project.KapiProject, rec
 	}
 	return &draftTokens{
 		app: a, cmd: cmd, recipe: recipe, projectDir: filepath.Dir(abs), step: fl.Spec.Steps[i],
+		redacted: slices.ContainsFunc(fl.Spec.Steps[:i], func(s flow.FlowStep) bool { return s.Tool == redactTool }),
 		pctx:     project.NewProjectContext(proj, recipe),
 		bindings: a.newLocaleBindings(cmd, proj, recipe),
 		steps:    map[draftPlace]*aitools.AITranslateTool{},
@@ -75,6 +77,18 @@ func (d *draftTokens) translateStep(point project.GovernancePoint, locale string
 		d.steps[at] = step
 	}
 	return step
+}
+
+// count returns a counter for the requests of the step at the point, or nil
+// when it calls no AI.
+func (d *draftTokens) count(point project.GovernancePoint, locale string) *aitools.RequestTokens {
+	step := d.translateStep(point, locale)
+	if step == nil {
+		return nil
+	}
+	requests := step.CountRequests(0)
+	requests.Redacted = d.redacted
+	return requests
 }
 
 func (d *draftTokens) build(point project.GovernancePoint, locale string) *aitools.AITranslateTool {
@@ -125,49 +139,54 @@ func (a *App) navDrafting(proj *project.KapiProject, recipe string) func(context
 		if d == nil {
 			return nil, nil
 		}
-		step := d.translateStep(a.GovernancePointFor(collection, ""), locale)
-		if step == nil {
-			return nil, nil
+		if requests := d.count(a.GovernancePointFor(collection, ""), locale); requests != nil {
+			return requests, nil
 		}
-		return step.CountRequests(0), nil
+		return nil, nil
 	}
 }
 
-// forUnit counts the texts of one file in one language.
-func (d *draftTokens) forUnit(u VerifyUnit) *unitTokens { return &unitTokens{of: d, unit: u} }
+// forUnit counts the blocks of one file in one language. blocks is the file in
+// its order.
+func (d *draftTokens) forUnit(u VerifyUnit, blocks []*model.Block) *unitTokens {
+	return &unitTokens{of: d, unit: u, blocks: blocks, drafts: map[*model.Block]bool{}}
+}
 
 // unitTokens counts the tokens that drafting texts of one unit bills. Where the
 // step calls no AI, as with machine translation, it counts the source alone.
 type unitTokens struct {
-	of   *draftTokens
-	unit VerifyUnit
-
-	started  bool
-	requests *aitools.RequestTokens
-	source   int
+	of     *draftTokens
+	unit   VerifyUnit
+	blocks []*model.Block
+	drafts map[*model.Block]bool
 }
 
-// add counts one text. The step is built for the first one, so a unit with no
-// text to draft costs nothing.
-func (c *unitTokens) add(b *model.Block) {
-	if !c.started {
-		c.started = true
-		if c.of != nil {
-			if step := c.of.translateStep(c.of.app.unitGovernancePoint(c.of.projectDir, c.unit), c.unit.Locale); step != nil {
-				c.requests = step.CountRequests(0)
+// add counts the draft of one block of the file.
+func (c *unitTokens) add(b *model.Block) { c.drafts[b] = true }
+
+// total builds the step only for a unit with a block to draft, so the others cost
+// nothing.
+func (c *unitTokens) total() int {
+	if len(c.drafts) == 0 {
+		return 0
+	}
+	if c.of != nil {
+		if requests := c.of.count(c.of.app.unitGovernancePoint(c.of.projectDir, c.unit), c.unit.Locale); requests != nil {
+			for _, b := range c.blocks {
+				if c.drafts[b] {
+					requests.Add(c.unit.SourcePath, b)
+				} else {
+					// The run has a translation of it: the file's, or one from the
+					// content memory or the block store.
+					requests.Pass(c.unit.SourcePath, b, true)
+				}
 			}
+			return requests.Total()
 		}
 	}
-	if c.requests == nil {
-		c.source += tool.EstimateTokens(b.SourceText())
-		return
+	source := 0
+	for b := range c.drafts {
+		source += tool.EstimateTokens(b.SourceText())
 	}
-	c.requests.Add(c.unit.SourcePath, b)
-}
-
-func (c *unitTokens) total() int {
-	if c.requests == nil {
-		return c.source
-	}
-	return c.requests.Total()
+	return source
 }

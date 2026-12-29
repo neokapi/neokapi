@@ -552,6 +552,12 @@ type CatalogEntry struct {
 // reference: the docs show the shape of the prompt, not a real document.
 const sampleSource = "<your content>"
 
+// sampleBefore and sampleAfter are the blocks beside the sample content.
+var (
+	sampleBefore = []Nearby{{Text: "<the text before>", Translation: "<its translation>"}}
+	sampleAfter  = []Nearby{{Text: "<the text after>"}}
+)
+
 // RefuseToken is what a media-refine prompt tells the model to return when the
 // slice is illegible, so "I cannot read this" is a value the tool can act on
 // rather than a hallucinated guess.
@@ -581,14 +587,17 @@ func Catalog() []CatalogEntry {
 		{
 			ID:      IDTranslateSingle,
 			Tool:    "translate",
-			Summary: "Translate one block. Carries the placeholder rule, plus the inline-tag rule when the block has markup.",
-			Turns:   tr.Single(sampleSource, false),
+			Summary: "Translate one block. Has the placeholder rule, the inline-tag rule when the block has markup, and the blocks beside the block as reference.",
+			Turns:   tr.SingleWithContext(sampleSource, false, Context{Key: "<key>", Before: sampleBefore, After: sampleAfter}),
 		},
 		{
 			ID:      IDTranslateBatch,
 			Tool:    "translate",
-			Summary: "Translate several blocks in one call, numbered so the structured reply maps back by index.",
-			Turns:   tr.Batch(BatchSegments([]string{"<block 1>", "<block 2>"})),
+			Summary: "Translate several blocks in one call, numbered so the structured reply maps back by index. The blocks beside them are reference.",
+			Turns: tr.Batch([]BatchSegment{
+				{ID: "s1", Text: "<block 1>", Key: "<key 1>", Before: sampleBefore},
+				{ID: "s2", Text: "<block 2>", Key: "<key 2>", After: sampleAfter},
+			}),
 		},
 		{
 			ID:      IDVoiceCheck,

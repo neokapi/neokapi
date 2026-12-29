@@ -96,7 +96,7 @@ the wording of the prompt:
 | the voice profile's content (`profile.VoiceKey`) | a provider-neutral change to how turns are laid out |
 | the term rules and the terms kept verbatim | |
 | the provider and the model | |
-| the neighbour context and reuse switches | |
+| whether the prompt includes the block's key, and the reuse switches | the neighbouring blocks and their translations |
 | the prompt contract (`prompt.TranslateContract`) | |
 
 The **prompt contract** is the version of what the translate prompt requires of
@@ -184,16 +184,18 @@ the next one starts.** This gives three guarantees:
   starts. The calls that already run finish, and their translations are stored.
   The next run sends only the rest.
 - **The progress of a long document is visible**, one call at a time.
-- **The memory a run needs does not grow with the document.** Neighbour context is
-  the exception, because a block then needs the blocks after it.
+- **The memory a run needs does not grow with the document.** A full call waits
+  until the blocks that it shows after its last block are read. kapi keeps only
+  the blocks around the calls that are open.
 
 A stored translation is reused whether it was made in a call of its own or with
 other blocks. A change of the batch size therefore drafts nothing again.
 
 A surface that shows the size of a run before it starts counts the tokens of the
-requests the tool would make. That count groups the blocks by the same rule and
-takes the size of the instructions from the prompt the tool renders. A change to
-the prompt or to the batch size therefore changes the count with it.
+requests the tool would make. That count groups the blocks by the same rule,
+includes the blocks beside each request, and takes the size of the instructions
+from the prompt the tool renders. A change to the prompt or to the batch size
+therefore changes the count with it.
 
 ## Truncated replies {#a-truncated-reply-is-carried-as-a-signal}
 
@@ -300,17 +302,35 @@ them up produces a worse translation at a higher cost:
   helps a lot. It resolves ambiguity without adding work.
 
 Context is therefore a separate configuration setting, `none | key |
-neighbours`, with `key` as the default:
+neighbours`, with `neighbours` as the default:
 
 - **`key`** sends the block's key or path. It is the cheapest way to resolve
-  ambiguity. It is already in the document, and it is *stable*: a block's key
-  depends only on the block, so sending it cannot make a cached translation
-  wrong. A bare "Save" could be a verb or a noun, with equal odds.
-- **`neighbours`** adds the surrounding source blocks as reference. It costs
-  tokens. It also makes a block's translation depend on text outside the block.
-  Callers therefore add a digest of the neighbouring blocks to the cache key,
-  and an edit to one string causes its neighbours to be translated again. That
-  is correct, but it has a cost, so it is opt-in.
+  ambiguity, and it is already in the document. A bare "Save" could be a verb or
+  a noun, with equal odds.
+- **`neighbours`** adds the blocks before and after it, each with the
+  translation it has already. The model then translates a block in its place and
+  keeps the wording that is there. This matters most when one block of a finished
+  document changes, because its call contains nothing else to translate.
+
+These rules apply to the neighbouring blocks:
+
+- **They are around the call.** A call shows the blocks before its first block and
+  after its last one, and those in a gap between two of its blocks. It shows no
+  block twice.
+- **They never cause a new translation.** They are not part of the reuse key. An edit to one
+  block drafts that block alone, and a translation made without its neighbours stays
+  in use.
+- **A translation is shown only with its present source.** A translation of an
+  earlier source, or one that a reviewer or a check rejected, is left out. The
+  block itself is shown.
+- **kapi shows no block that it would not send to be translated.** That covers a
+  block with `translate: false`, one that waits for its source, and one that
+  redaction holds back. Each block is redacted under its own policy
+  first ([Redaction](../context/redaction.md#everything-a-request-carries)).
+- **They have a limited size.** The nearest blocks come first, and a block that does
+  not fit is left out whole.
+- **They never prevent a translation.** If redaction holds a call back because of
+  a neighbour, kapi sends the call without the neighbours.
 
 A segment can also include a **`prior`**: the block's earlier text and the
 translation it had at that time, as stored in the project's record or the

@@ -23,6 +23,13 @@ diagnosing a stalled run.
 - `jobs/worker.go` defines the translation worker's attempt and deferral
   budgets. A heartbeat refreshes a live job. A translation chunk is the
   unit of saved progress and resumption.
+- `jobs/surroundings.go` gives the drafting step the blocks of the file, so that a
+  request shows the blocks beside those it translates. The job reads the file in its
+  order, and leaves out a block whose source waits for review. A translation is
+  shown when it belongs to the present source and nobody rejected it. For one block,
+  as with a new draft or an AI rewrite, two reads fetch the blocks before and after it.
+  Before each chunk, the job reads the sources again (`currentChunk`). A block that a
+  push changed or removed is not sent, to translate or beside another.
 - `jobs/sweeper.go` handles stale jobs. Inspect the worker's last update
   before treating a long provider call as abandoned.
 - `jobs/fair_share.go` compares running AI jobs across workspaces. A claim

@@ -1101,9 +1101,7 @@ func editorMemory(ctx context.Context, voiceCtx editorVoiceContext, workspaceSlu
 // The translate config carries the project's standing context via
 // editorTranslateConfig, so an interactive translation gets the guidance an
 // async worker job does: the voice profile, the term rules, the protected
-// terms, the content memory, the surrounding blocks and the point. The tool is
-// handed the item's blocks in document order, which is the neighbourhood the
-// context window is measured over.
+// terms, the content memory, the blocks beside each request and the point.
 func editorAITranslate(
 	ctx context.Context,
 	cs store.ContentStore,
@@ -1191,6 +1189,7 @@ func editorAITranslate(
 	if err != nil {
 		return nil, err
 	}
+	cfg.Document = jobs.DocumentOf(ctx, cs, projectID, stream, action.blocks, action.open, action.locale)
 	translateTool := tools.NewAITranslateTool(prov, cfg)
 
 	parts := action.parts()

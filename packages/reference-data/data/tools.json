@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T11:25:38Z",
+  "generatedAt": "2026-12-29T01:59:15Z",
   "kind": "tool",
   "entries": [
     {
@@ -4333,8 +4333,8 @@
           "context": {
             "type": "string",
             "title": "Context",
-            "description": "What the model receives about a block besides the block itself",
-            "default": "key",
+            "description": "What the model receives about a block besides its text. neighbours sends its key and the blocks before and after it with their translations. key sends the key alone",
+            "default": "neighbours",
             "options": [
               {
                 "value": "none",
@@ -4353,7 +4353,7 @@
           "context_window": {
             "type": "integer",
             "title": "Context Window",
-            "description": "Blocks either side to send as reference (with context: neighbours)",
+            "description": "How many blocks before and after a block the model receives as reference (with context: neighbours)",
             "default": 2,
             "minimum": 1,
             "maximum": 10

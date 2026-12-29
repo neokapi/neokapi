@@ -315,7 +315,8 @@ blocks, so the last column shows what happens under a policy that includes it.
 | --- | --- | --- | --- |
 | The block and its plural forms | the block | every prompt | Read |
 | Its translation | the block | review, quality check, external-command | The flow is rejected (`refuseUnreadTranslations`) |
-| The neighbouring blocks | the document | translate | Read. A block no extractor read is one placeholder |
+| The neighbouring blocks | the document | translate | Read. A text that no extractor read is left out |
+| The translations of those blocks | the document, the run | translate | Left out |
 | The neighbouring lines | the document | media-refine | Read |
 | The block's key | the block's name | translate | Left out |
 | The previous source and approved translation | the content memory (`prompt.Context.Prior`) | translate | Left out |
@@ -336,6 +337,16 @@ in lower case. Under a policy the block's structural address
 (`model.Block.StructuralAddress`, `h#2/p`) is sent as its key. No draft is stored
 under a policy (see [Token sharing](#token-sharing)), so the other key makes no
 stored draft unusable.
+
+### Neighbouring blocks {#neighbouring-blocks}
+
+A translate request shows the blocks before and after the ones it translates.
+`redaction.ReferenceText` redacts each of them, and its translation, under its
+own entry, and the egress wrapper then redacts the whole request.
+A withheld value is drawn as `[…]`. Its token could be the token of another value in
+the request, and `unredact` would then restore the wrong one in the reply. A neighbour
+that is held back itself is left out. When the whole request is held back, the block
+is sent without its neighbours (`AITranslateTool.translateBlock`).
 
 ### The egress wrapper {#the-egress-wrapper}
 

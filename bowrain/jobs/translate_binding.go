@@ -264,7 +264,8 @@ func (b TranslateBinding) rulesAt(ctx context.Context, g *GoverningContext, doc 
 //     governance of the blocks placed at a point of their own;
 //   - do-not-translate terms protected by masking;
 //   - content memory scoped to the block's context;
-//   - surrounding blocks to help disambiguate short text;
+//   - the blocks beside a request, which a caller that has the file gives in its
+//     order (tools.AITranslateConfig.Document);
 //   - the reviewers' feedback on each rejected unit among b.Blocks.
 func BuildTranslateConfig(ctx context.Context, b TranslateBinding, g GoverningContext) tools.AITranslateConfig {
 	cfg := tools.AITranslateConfig{
@@ -281,9 +282,8 @@ func BuildTranslateConfig(ctx context.Context, b TranslateBinding, g GoverningCo
 		// The block's own previously approved translation, when the corpus
 		// holds one and the rules it was approved under still hold.
 		Reuse: tools.ReusePrior,
-		// The blocks either side, as reference the model reads and does not
-		// translate. Both surfaces hand the tool one item's blocks in document
-		// order, which is the neighbourhood a reader of the item sees.
+		// The blocks beside each request, as reference the model reads and does
+		// not translate.
 		Context:        tools.ContextNeighbours,
 		ContextWindow:  tools.DefaultContextWindow,
 		ReviewFeedback: b.reviewFeedback(ctx),

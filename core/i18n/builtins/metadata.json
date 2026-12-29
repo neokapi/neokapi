@@ -966,7 +966,7 @@
         },
         "context": {
           "title": "Context",
-          "description": "What the model receives about a block besides the block itself",
+          "description": "What the model receives about a block besides its text. neighbours sends its key and the blocks before and after it with their translations. key sends the key alone",
           "options": {
             "key": {
               "label": "key"
@@ -981,7 +981,7 @@
         },
         "context_window": {
           "title": "Context Window",
-          "description": "Blocks either side to send as reference (with context: neighbours)"
+          "description": "How many blocks before and after a block the model receives as reference (with context: neighbours)"
         },
         "engine": {
           "title": "Engine",

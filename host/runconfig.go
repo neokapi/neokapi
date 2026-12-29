@@ -37,7 +37,7 @@ func AddRunConfigFlags(cmd Command) {
 	cmd.Flags().String("api-key", "", "API key for the AI provider")
 	cmd.Flags().String("model", "", "AI model name")
 	cmd.Flags().String("instruction", "", "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")")
-	cmd.Flags().String("context", "", "what the model receives about a block besides the block: none, key (default), neighbours")
+	cmd.Flags().String("context", "", "what the model receives about a block besides its text: none, key, or neighbours (default), which also sends the blocks before and after it")
 	cmd.Flags().String("batching", "", "how many blocks share one LLM call: auto (default), single")
 }
 

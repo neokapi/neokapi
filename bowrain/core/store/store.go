@@ -233,15 +233,8 @@ type BlockStore interface {
 	// annotations stored beside it, and none of its translations. It reads one
 	// block at a time in one query, in no order.
 	//
-	// open is false when no translation is due: each language of the query has
-	// one with text, all were made from the present original, and no decision
-	// rejects one or was made about an earlier original. It is true for every
-	// other block, including some with no work, so a caller that counts work
-	// reads those in full (GetBlocks) and applies its own test. A query without
-	// languages asks for the originals alone, and open is false for each.
-	//
 	// fn makes no call on the store: the query is open while it runs.
-	EachOriginal(ctx context.Context, query OriginalsQuery, fn func(sb *venue.StoredBlock, open bool) error) error
+	EachOriginal(ctx context.Context, query OriginalsQuery, fn func(sb *venue.StoredBlock, at OriginalState) error) error
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
 	// CountItemBlocks answers each item's block count and the source words
 	// of its translatable blocks, keyed by item name, in one aggregate. It

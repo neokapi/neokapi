@@ -123,7 +123,7 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID, s
 	type movedBlock struct{ item, id string }
 	var moved []movedBlock
 	err = s.ContentStore.EachOriginal(ctx, platstore.OriginalsQuery{ProjectID: projectID, Stream: stream},
-		func(sb *venue.StoredBlock, _ bool) error {
+		func(sb *venue.StoredBlock, _ platstore.OriginalState) error {
 			counted := res
 			if counted.settle(ctx, rules, sb, sourceOnly[sb.ItemName]) {
 				moved = append(moved, movedBlock{sb.ItemName, sb.Block.ID})
@@ -308,7 +308,7 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 	readyItem := map[string]bool{}
 	seenItem := map[string]bool{}
 	query := platstore.OriginalsQuery{ProjectID: projectID, Stream: runStream(stream), Items: itemNames}
-	err = s.ContentStore.EachOriginal(ctx, query, func(sb *venue.StoredBlock, _ bool) error {
+	err = s.ContentStore.EachOriginal(ctx, query, func(sb *venue.StoredBlock, _ platstore.OriginalState) error {
 		seenItem[sb.ItemName] = true
 		if platstore.SourceReady(gate, sb) {
 			readyItem[sb.ItemName] = true

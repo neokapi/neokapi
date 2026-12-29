@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
+	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -112,7 +113,10 @@ func seedLargeEstimateProject(t *testing.T, cs store.ContentStore, projectID str
 			blocks = append(blocks, b)
 		}
 		item := fmt.Sprintf("strings-%02d.json", start/perItem)
+		order := store.DocumentOrderKeys(blocks)
+		slices.Reverse(order)
 		require.NoError(t, cs.StoreBlocksForItem(ctx, projectID, "main", item, blocks))
+		require.NoError(t, cs.SetBlockOrder(ctx, projectID, "main", item, order))
 	}
 	return tm
 }
@@ -137,8 +141,12 @@ func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory
 	est := ConvergenceEstimate{Note: estimateNote}
 	gate := store.TranslateAfterFor(proj)
 	est.Source.Gate = gate
-	blocks, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: stream})
+	blocks, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: proj.ID, Stream: stream, Order: store.BlockOrderDocument})
 	if err != nil {
+		return est, err
+	}
+	requests := newEstimateRequests(PointCheckBinding{}, cs, proj, stream, nil)
+	if err := requests.readCollections(ctx); err != nil {
 		return est, err
 	}
 	ledger := loadDecisionLedger(ctx, cs, proj.ID, stream)
@@ -183,11 +191,23 @@ func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory
 			}
 		}
 		work.ViaAI = len(remainder)
-		counts := requestCounts{}
-		if err := counts.add(ctx, newEstimateRequests(PointCheckBinding{}, cs, proj, stream), target, remainder); err != nil {
-			return est, err
+		counts := map[*store.Collection]*tools.RequestTokens{}
+		for _, sb := range ready {
+			col := requests.collections[sb.ItemName]
+			if counts[col] == nil {
+				if counts[col], err = requests.binding.CountRequests(ctx, col, target); err != nil {
+					return est, err
+				}
+			}
+			if slices.Contains(remainder, sb) {
+				counts[col].Add(sb.ItemName, sb.Block)
+			} else {
+				counts[col].Pass(sb.ItemName, sb.Block, true)
+			}
 		}
-		work.TokenEstimate = counts.tokens()
+		for _, count := range counts {
+			work.TokenEstimate += count.Total()
+		}
 		est.Locales = append(est.Locales, work)
 		est.Totals.Pending += work.Pending
 		est.Totals.ViaMemory += work.ViaMemory

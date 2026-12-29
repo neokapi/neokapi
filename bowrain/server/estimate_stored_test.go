@@ -436,7 +436,7 @@ type estimateGate struct {
 }
 
 // EachOriginal is the read of a count that takes the time.
-func (g *estimateGate) EachOriginal(ctx context.Context, q platstore.OriginalsQuery, visit func(sb *venue.StoredBlock, open bool) error) error {
+func (g *estimateGate) EachOriginal(ctx context.Context, q platstore.OriginalsQuery, visit func(sb *venue.StoredBlock, at platstore.OriginalState) error) error {
 	g.entered <- struct{}{}
 	select {
 	case <-g.release:
@@ -629,7 +629,7 @@ type failingOriginals struct{ platstore.ContentStore }
 
 func (f failingOriginals) Unwrap() platstore.ContentStore { return f.ContentStore }
 
-func (failingOriginals) EachOriginal(context.Context, platstore.OriginalsQuery, func(*venue.StoredBlock, bool) error) error {
+func (failingOriginals) EachOriginal(context.Context, platstore.OriginalsQuery, func(*venue.StoredBlock, platstore.OriginalState) error) error {
 	return assert.AnError
 }
 

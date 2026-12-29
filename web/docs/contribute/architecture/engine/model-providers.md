@@ -245,9 +245,9 @@ configuration. `translate` (`core/ai/tools/translate.go`) shows how:
   uses `single`. A small on-device model often ignores the "return JSON"
   instruction and emits plain numbered text, and a very large prompt is a slow
   generation with no intermediate feedback. Do-not-translate enforcement and a
-  `keep_span` rule also force `single` and drop neighbour context. Each protected span is masked
-  with a sentinel that must survive one generation intact, and the batch path
-  cannot track that for each span.
+  `keep_span` rule also force `single`. Each protected span is masked with a
+  sentinel that must survive one generation intact, and the batch path cannot
+  track that for each span.
 - **Bounded parallelism.** At most `BatchConcurrency` (default 1) calls for a
   document run at once.
 

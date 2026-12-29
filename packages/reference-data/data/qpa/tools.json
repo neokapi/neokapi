@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T11:25:38Z",
+  "generatedAt": "2026-12-28T23:11:26Z",
   "kind": "tool",
   "entries": [
     {
@@ -4334,7 +4334,7 @@
             "type": "string",
             "title": "Çọṇṭẹx̣ṭ",
             "description": "Ẉḥạṭ ṭḥẹ ṃọḍẹḷ ṛẹçẹịṿẹṣ ạḅọụṭ ạ ḅḷọçḳ ḅẹṣịḍẹṣ ṭḥẹ ḅḷọçḳ ịṭṣẹḷf̣",
-            "default": "key",
+            "default": "neighbours",
             "options": [
               {
                 "value": "none",

@@ -874,6 +874,8 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		ProjectID: job.ProjectID,
 		Stream:    jobStream,
 		ItemName:  job.ItemName,
+		// A request then translates blocks that belong together.
+		Order: store.BlockOrderDocument,
 	}
 	if err := checkRedraftAccess(ctx, deps.ContentStore, job, jobStream); err != nil {
 		return err
@@ -887,10 +889,24 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return fmt.Errorf("get blocks: %w", err)
 	}
 
+	// The requests show the blocks of the file beside those they translate.
+	file := storedBlocks
+	if job.RedraftBlock != "" {
+		if file, err = aroundRedraft(ctx, deps.ContentStore, query, storedBlocks); err != nil {
+			return err
+		}
+	}
+
 	// The orchestrator spawns no job for an item with nothing to translate; this
 	// is the hold of each text in it.
-	if storedBlocks, err = readyToDraft(ctx, deps.CheckBinding(proj.WorkspaceID), proj, jobStream, storedBlocks); err != nil {
+	if file, err = readyToDraft(ctx, deps.CheckBinding(proj.WorkspaceID), proj, jobStream, file); err != nil {
 		return err
+	}
+	storedBlocks = file
+	if job.RedraftBlock != "" {
+		storedBlocks = slices.DeleteFunc(slices.Clone(file), func(sb *venue.StoredBlock) bool {
+			return sb == nil || sb.Block == nil || sb.Block.ID != job.RedraftBlock
+		})
 	}
 
 	srcLocale := proj.DefaultSourceLanguage
@@ -918,7 +934,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// check, an older prompt, a draft that changed protected text. They are
 	// no content-memory candidates, which would hand back what they hold, and
 	// go to the translator as they are.
-	redrafts := map[string]bool{}
+	var redrafts []*model.Block
 	for _, sb := range storedBlocks {
 		// A block with no text to translate never holds a target, so the
 		// ledger would read it as owed on every job, and the translator
@@ -933,7 +949,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 				!ChangedProtectedText(sb.Block, tgtLocale) {
 				continue
 			}
-			redrafts[sb.Block.ID] = true
+			redrafts = append(redrafts, sb.Block)
 		}
 		unitByBlockID[sb.Block.ID] = sb
 		owed = append(owed, sb)
@@ -1005,6 +1021,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		}
 	}
 
+	toDraft := storedBlocks
+	var recycled []*model.Block
+
 	totalBlocks := len(storedBlocks)
 	if err := deps.JobStore.UpdateJobProgress(ctx, job.ID, epoch, 0, totalBlocks); err != nil {
 		return fmt.Errorf("set total blocks: %w", err)
@@ -1025,7 +1044,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// back to translating everything, exactly as before.
 			slog.WarnContext(ctx, "content memory recycle failed; falling back to AI-only", "job_id", job.ID, "error", rerr)
 		} else {
-			memoryFilled = res.memoryCount
+			memoryFilled, recycled = res.memoryCount, res.filled
 			if len(res.filled) > 0 {
 				filled, err := producer.Commit(ctx, "memory-translate", res.filled)
 				if err != nil {
@@ -1042,7 +1061,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// shape (StoredBlock) the chunk loop expects.
 			// The redrafts are no recycle candidates: they go to the
 			// translator as they are.
-			storedBlocks = append(filterStoredByRemainder(storedBlocks, res.remainder), onlyRedrafts(storedBlocks, redrafts)...)
+			storedBlocks = filterStoredByRemainder(storedBlocks, append(res.remainder, redrafts...))
 			totalBlocks = len(storedBlocks)
 		}
 	}
@@ -1129,9 +1148,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// that died partway left finished translations behind and a done_blocks that
 	// says how many, resuming there is what stops a retry from paying to
 	// translate them again. Only a remainder of the same size can be resumed
-	// into: the blocks are ordered by id and the recycle pass reshapes the
-	// slice, so a different total means the offsets no longer name the same
-	// blocks, and the attempt starts over rather than guess.
+	// into: the blocks are in the order of the file and the recycle pass
+	// reshapes the slice, so a different total means the offsets no longer name
+	// the same blocks, and the attempt starts over rather than guess.
 	resumeFrom := 0
 	if job.DoneBlocks > 0 && job.DoneBlocks < totalBlocks && job.TotalBlocks == totalBlocks {
 		resumeFrom = job.DoneBlocks - job.DoneBlocks%translationProgressChunk
@@ -1157,6 +1176,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	prov := resolved.LLM
 
 	cfg := jobTranslateConfig(ctx, job, binding, governs, storedBlocks)
+	cfg.Document = documentOf(file, toDraft, recycled, ledger, tgtLocale)
 	repeats := watchRepeats(&cfg.ReviewFeedback)
 	checkRedraft.feedback(&cfg.ReviewFeedback, unitByBlockID)
 	if n := len(cfg.ReviewFeedback.Units); n > 0 {
@@ -1174,6 +1194,8 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			map[string]string{"voice": profileName, "term_rules": strconv.Itoa(len(cfg.TermRules))})
 	}
 	translateTool := tools.NewAITranslateTool(prov, cfg)
+	cfg.Document = nil // it has every block of the file
+	revisions := shownRevisions(translateTool, file, storedBlocks, srcLocale)
 
 	// Process blocks in progress-reporting chunks. The tool handles
 	// internal batching + concurrency; we chunk for progress updates.
@@ -1197,10 +1219,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		chunk := storedBlocks[i:end]
 
 		// A block whose source a push moved or removed since the job read it
-		// is not sent. Its draft would not land, because the commit requires
-		// the source it was read at, and the block stays owed for the next
-		// pass.
-		chunk, err = currentSourceOnly(ctx, deps.ContentStore, query, chunk, srcLocale)
+		// is not sent, to translate or beside another. Its draft would not land,
+		// because the commit requires the source it was read at, and the block
+		// stays owed for the next pass.
+		chunk, err = currentChunk(ctx, deps.ContentStore, query, translateTool, chunk, revisions, srcLocale)
 		if err != nil {
 			return fmt.Errorf("re-read chunk %d-%d: %w", i, end, err)
 		}
@@ -1213,6 +1235,10 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			continue
 		}
 
+		parts := storedBlocksToParts(chunk)
+		_, beside := translateTool.BlocksAround(partsToBlocks(parts))
+		reserve := quotaReserveTokens(chunk, beside)
+
 		// A trial can end while the job runs.
 		if err := deps.BillingHooks.ReadOnly(ctx, job.WorkspaceID); err != nil {
 			return err
@@ -1222,7 +1248,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// chunks already drafted stay; the job stops here, and the run holds
 		// the rest until credits are added.
 		if resolved.SpendsCredits() {
-			credits, err = deps.BillingHooks.ReserveTokens(ctx, job.WorkspaceID, job.ID, max(lastTokens, int(quotaReserveTokens(chunk))))
+			credits, err = deps.BillingHooks.ReserveTokens(ctx, job.WorkspaceID, job.ID, max(lastTokens, int(reserve)))
 			if err != nil {
 				return err
 			}
@@ -1233,13 +1259,12 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// same remainder. Given back once the chunk's usage is recorded. A
 		// provider that costs nothing spends nothing to set aside.
 		if resolved.Metered() {
-			reservation, err = reserveChunkQuota(ctx, deps, job, chunk)
+			reservation, err = reserveChunkQuota(ctx, deps, job, reserve)
 			if err != nil {
 				return err
 			}
 		}
 
-		parts := storedBlocksToParts(chunk)
 		outParts, err := runToolOnParts(ctx, translateTool, parts)
 		if err != nil {
 			reservation.release(ctx)
@@ -1393,37 +1418,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 
 	attempt.finish(ctx, len(translateTool.FailedDrafts())+repeats.count() > 0)
 	return nil
-}
-
-// currentSourceOnly re-reads the chunk's blocks and keeps those whose source is
-// still the one the job read. One bounded read per chunk.
-func currentSourceOnly(ctx context.Context, cs store.ContentStore, query store.BlockQuery, chunk []*venue.StoredBlock, source model.LocaleID) ([]*venue.StoredBlock, error) {
-	query.IDs = make([]string, 0, len(chunk))
-	for _, sb := range chunk {
-		query.IDs = append(query.IDs, sb.Block.ID)
-	}
-	query.Limit = len(chunk)
-	now, err := cs.GetBlocks(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	current := make(map[string]string, len(now))
-	for _, sb := range now {
-		if sb != nil && sb.Block != nil {
-			current[sb.Block.ID] = sourceRevisionOf(sb, source)
-		}
-	}
-	kept := chunk[:0:0]
-	for _, sb := range chunk {
-		if rev, ok := current[sb.Block.ID]; ok && rev == sourceRevisionOf(sb, source) {
-			kept = append(kept, sb)
-		}
-	}
-	if moved := len(chunk) - len(kept); moved > 0 {
-		slog.InfoContext(ctx, "translation: blocks whose source moved since the job read them were not sent",
-			"project", query.ProjectID, "item", query.ItemName, "blocks", moved)
-	}
-	return kept, nil
 }
 
 // sourceRevisionOf is the revision of the block's source: the one the store

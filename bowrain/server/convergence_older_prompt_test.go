@@ -100,7 +100,7 @@ func TestRetranslateOlderPrompt(t *testing.T) {
 
 	recorded := make(chan platev.Event, 1)
 	h.s.EventBus.Subscribe(platev.EventWorkOlderPromptDecided, func(ev platev.Event) { recorded <- ev })
-	callsBefore := len(theOutageFake.snapshot())
+	callsBefore := len(theOutageFake.asked())
 
 	rec, err := olderPromptCall(t, h.s, http.MethodPost, p, platauth.PermManageProject, h.s.HandleRetranslateOlderPrompt)
 	require.NoError(t, err)
@@ -118,10 +118,10 @@ func TestRetranslateOlderPrompt(t *testing.T) {
 	require.Eventually(t, func() bool { return h.leaseOf(p, "main") == "" }, 30*time.Second, 50*time.Millisecond)
 	assert.Equal(t, bstore.ConvergenceRunConverged, done.State)
 	assert.Empty(t, h.workLeft(p))
-	sent := theOutageFake.snapshot()[callsBefore:]
+	sent := theOutageFake.asked()[callsBefore:]
 	require.NotEmpty(t, sent, "the model's translations are drafted again")
 	for _, call := range sent {
-		assert.NotContains(t, call, "Traduction de Grace", "a person's translation is never sent")
+		assert.NotContains(t, call, "Traduction de Grace", "a person's translation is never sent to be drafted again")
 	}
 
 	after := olderPromptOf(t, h.s, p)

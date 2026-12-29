@@ -315,7 +315,10 @@ value that an entity step found is therefore also redacted where it appears
 outside the block. A withheld value
 is shown as the token that the request already uses for it. A value found only
 outside the block gets a new token, stored in the block's entry, so `unredact`
-can restore it. A text-only prompt shows each placeholder as its visible token.
+can restore it. A text beside the block is redacted under the policy of its own
+block first, and shows a blank (`[…]`) in place of a withheld value, because that
+value does not belong in the reply. A text-only prompt shows each placeholder as its
+visible token.
 The prompt recorder runs inside the wrapper, so `--explain-prompts` shows the
 request as sent.
 
@@ -323,7 +326,8 @@ An entity step reads the current text of a block. Under a policy that detects
 entities, a string beside the block is sent when it is a rule of the project: a
 term, the voice, an instruction in `kapi.yaml`. **What somebody else wrote is
 left out**, because it can contain names that no step searched for: the block's
-prior version, its key, the wording and the note of a rejection. An instruction
+prior version, its key, the translations of the blocks beside it, the wording and the
+note of a rejection. An instruction
 typed for one run is rejected. So is a flow with a step that sends translations,
 because an entity step reads the originals only. What each request contains:
 [Request contents](../../implementation/context/redaction.md#what-a-request-carries).

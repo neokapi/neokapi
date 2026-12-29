@@ -3,6 +3,7 @@ package tools
 import (
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -72,19 +73,22 @@ func TestRequestTokens_MatchTheRequests(t *testing.T) {
 			t.Run(config+"/"+name, func(t *testing.T) {
 				cfg.SourceLocale, cfg.TargetLocale = "en", "nb"
 				provider := toolstest.NewBilledProvider()
-				translate := NewAITranslateTool(provider, cfg)
 				const handout = 50
 				count := NewAITranslateTool(nil, cfg).CountRequests(handout)
+				billed := 0
 				for i, texts := range documents {
 					blocks := blocksOf(fmt.Sprintf("d%d", i), texts)
+					job := cfg
 					for _, b := range blocks {
 						count.Add(fmt.Sprintf("d%d", i), b)
+						job.Document = append(job.Document, DocumentBlock{Block: b})
 					}
+					translate := NewAITranslateTool(provider, job)
 					for start := 0; start < len(blocks); start += handout {
 						translateAll(t, translate, blocks[start:min(start+handout, len(blocks))])
 					}
+					billed += translate.TotalUsage().TotalTokens()
 				}
-				billed := translate.TotalUsage().TotalTokens()
 				require.Positive(t, billed)
 				ratio := float64(count.Total()) / float64(billed)
 				t.Logf("%d requests, billed %d, counted %d: %+.0f%%", provider.Requests(), billed, count.Total(), 100*(ratio-1))
@@ -105,6 +109,66 @@ func translateAll(t *testing.T, translate tool.Tool, blocks []*model.Block) {
 	for _, b := range blocks {
 		require.True(t, b.HasTarget("nb"), b.ID)
 	}
+}
+
+// Most runs translate a few blocks of a document that is translated already. Such
+// a request is small, so the blocks beside it are a large part of its bill.
+func TestRequestTokens_CountTheTextsBesideARequest(t *testing.T) {
+	document, ui := toolstest.Translations()
+	for name, tc := range map[string]struct {
+		texts  []toolstest.Translation
+		drafts []int
+		cfg    AITranslateConfig
+	}{
+		"one text of a long document":              {document[:60], []int{30}, AITranslateConfig{}},
+		"the first and the last text":              {document[:60], []int{0, 59}, AITranslateConfig{}},
+		"three texts far apart":                    {document[:60], []int{10, 30, 50}, AITranslateConfig{}},
+		"texts with small gaps":                    {ui[:40], []int{4, 6, 9, 10, 11, 20}, AITranslateConfig{}},
+		"one text to a request":                    {document[:60], []int{10, 11, 30}, AITranslateConfig{Batching: BatchingSingle}},
+		"a wider window":                           {document[:60], []int{30, 33}, AITranslateConfig{ContextWindow: 5}},
+		"the key alone":                            {document[:60], []int{10, 30}, AITranslateConfig{Context: ContextKey}},
+		"several requests, each with texts beside": {document[:100], []int{5, 6, 7, 40, 41, 42, 90, 91, 92}, AITranslateConfig{BatchSize: 3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := tc.cfg
+			cfg.SourceLocale, cfg.TargetLocale, cfg.SkipMatched = "en", "nb", true
+			provider := toolstest.NewBilledProvider()
+			translate := NewAITranslateTool(provider, cfg)
+			count := NewAITranslateTool(nil, cfg).CountRequests(0)
+			blocks := blocksOf("d", tc.texts)
+			for i, b := range blocks {
+				if slices.Contains(tc.drafts, i) {
+					count.Add("d", b)
+					continue
+				}
+				b.SetTargetText("nb", tc.texts[i].Translation)
+				count.Pass("d", b, true)
+			}
+			translateAll(t, translate, blocks)
+			billed := translate.TotalUsage().TotalTokens()
+			require.Positive(t, billed)
+			ratio := float64(count.Total()) / float64(billed)
+			t.Logf("%d requests, billed %d, counted %d: %+.0f%%", provider.Requests(), billed, count.Total(), 100*(ratio-1))
+			assert.InDelta(t, 1, ratio, 0.25)
+		})
+	}
+}
+
+// The tool runs one handout after another, so a request shows the translations of
+// the handouts before it, however many requests of one handout run at a time.
+func TestRequestTokens_ShowTheTranslationsOfTheHandoutBefore(t *testing.T) {
+	document, _ := toolstest.Translations()
+	total := func(handout, atOnce int) int {
+		cfg := AITranslateConfig{SourceLocale: "en", TargetLocale: "nb", BatchSize: 1, BatchConcurrency: atOnce}
+		count := NewAITranslateTool(nil, cfg).CountRequests(handout)
+		for _, b := range blocksOf("d", document[:10]) {
+			count.Add("d", b)
+		}
+		return count.Total()
+	}
+	assert.Equal(t, total(1, 1), total(1, 3))
+	assert.Less(t, total(10, 3), total(5, 3))
+	assert.Less(t, total(5, 3), total(1, 3))
 }
 
 // The order of the blocks of several documents does not change the count, and a

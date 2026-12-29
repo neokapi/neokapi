@@ -34,9 +34,11 @@ func (r *chunkReservation) release(ctx context.Context) {
 const chunkPromptOverhead = 1_500
 
 // quotaReserveTokens is what a chunk sets aside: above the text it sends and
-// gets back, so the usage it records stays inside the reservation.
-func quotaReserveTokens(chunk []*venue.StoredBlock) int64 {
-	return int64(2*estimateTokens(chunk) + chunkPromptOverhead)
+// gets back, so the usage it records stays inside the reservation. beside is the
+// tokens of the blocks its requests show beside those they translate. With a few
+// changes in a long file, these are most of a request.
+func quotaReserveTokens(chunk []*venue.StoredBlock, beside int) int64 {
+	return int64(2*estimateTokens(chunk) + beside + chunkPromptOverhead)
 }
 
 // quotaHeldPoll is how often a chunk asks again while other jobs hold what is
@@ -54,7 +56,7 @@ const (
 // A quota store that cannot reserve, or a reservation that errs, lets the
 // chunk run: the ceiling is an abuse cap, and CheckQuota fails open the same
 // way.
-func reserveChunkQuota(ctx context.Context, deps *WorkerDeps, job *TranslationJob, chunk []*venue.StoredBlock) (*chunkReservation, error) {
+func reserveChunkQuota(ctx context.Context, deps *WorkerDeps, job *TranslationJob, tokens int64) (*chunkReservation, error) {
 	r, ok := deps.QuotaStore.(QuotaReserver)
 	if !ok || deps.QuotaStore == nil {
 		return nil, nil
@@ -62,7 +64,7 @@ func reserveChunkQuota(ctx context.Context, deps *WorkerDeps, job *TranslationJo
 	exceeded := fmt.Errorf("workspace %s AI quota exceeded", job.WorkspaceSlug)
 	deadline := time.Now().Add(quotaHeldWait)
 	for {
-		id, outcome, err := r.ReserveQuota(ctx, job.WorkspaceID, job.ID, quotaReserveTokens(chunk))
+		id, outcome, err := r.ReserveQuota(ctx, job.WorkspaceID, job.ID, tokens)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

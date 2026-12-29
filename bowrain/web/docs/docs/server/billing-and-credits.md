@@ -118,6 +118,10 @@ seats also counts for new editors. To add another one before the change starts, 
 One credit is one AI token. Both the tokens sent to the model and the tokens it returns
 count.
 
+Bowrain also sends the model your voice, your terms, and the two blocks before and after
+the ones it translates, with their translations. So one changed block uses more credits
+than its own length suggests. The other blocks are not translated again.
+
 ### What uses credits {#what-consumes-credits}
 
 | Uses credits | When it starts |
