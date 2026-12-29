@@ -182,7 +182,7 @@ export function AssistantsPage({
             <SectionHeading className="mb-1">Assistants</SectionHeading>
             {view.needs_checkout ? (
               <p data-slot="assistants-needs-checkout" className="text-sm text-muted-foreground">
-                Connecting an assistant needs a checkout of this project on this Mac.
+                Connecting an assistant needs the project&apos;s files on this computer.
               </p>
             ) : view.hosts_error ? (
               <div data-slot="assistants-hosts-error">

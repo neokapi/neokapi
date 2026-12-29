@@ -5213,7 +5213,7 @@ export class DetectedAIProvider {
         }
         if (!("detail" in $$source)) {
             /**
-             * Detail is the one-line card subtitle (e.g. "signed in on this Mac ·
+             * Detail is the one-line card subtitle (e.g. "signed in on this computer ·
              * uses your Claude subscription").
              * @member
              * @type {string}
