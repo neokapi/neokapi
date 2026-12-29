@@ -65,7 +65,7 @@ With Keycloak, these let people change their email address in Bowrain, and delet
 | --- | --- |
 | `BOWRAIN_KEYCLOAK_ADMIN_URL` | Keycloak's admin address, best on the internal network |
 | `BOWRAIN_KEYCLOAK_REALM` | The realm. The default is `bowrain` |
-| `BOWRAIN_KEYCLOAK_ADMIN_CLIENT_ID`, `BOWRAIN_KEYCLOAK_ADMIN_CLIENT_SECRET` | A service account with `realm-management:manage-users` |
+| `BOWRAIN_KEYCLOAK_ADMIN_CLIENT_ID`, `BOWRAIN_KEYCLOAK_ADMIN_CLIENT_SECRET` | A service account with the role `realm-management:manage-users`. From Keycloak 26.8.2 its client also needs the client scope `kc-admin-api` |
 
 The admin control plane at `/api/admin/` signs people in on its own:
 

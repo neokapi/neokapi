@@ -68,13 +68,14 @@
     {
       "clientId": "bowrain-svc",
       "name": "Bowrain Service Account",
-      "description": "Confidential service-account client used by bowrain-server for Keycloak Admin API write-through (email change). Secret from BOWRAIN_SVC_CLIENT_SECRET.",
+      "description": "Confidential service-account client used by bowrain-server for the Keycloak Admin API (email change, deletion of an account). Secret from BOWRAIN_SVC_CLIENT_SECRET.",
       "enabled": true,
       "publicClient": false,
       "secret": "${BOWRAIN_SVC_CLIENT_SECRET}",
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "basic", "email", "kc-admin-api"],
       "protocol": "openid-connect"
     }
   ],

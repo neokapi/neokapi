@@ -18,7 +18,8 @@ import (
 
 // KeycloakAdminConfig holds the parameters needed to talk to the Keycloak
 // Admin API on behalf of a service-account client. The admin client must be
-// granted the realm-management `manage-users` role in the target realm.
+// granted the realm-management `manage-users` role in the target realm, and from
+// Keycloak 26.8.2 it needs the client scope `kc-admin-api`.
 type KeycloakAdminConfig struct {
 	// BaseURL is the Keycloak base URL, e.g. "https://auth.bowrain.cloud".
 	BaseURL string

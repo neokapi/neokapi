@@ -165,23 +165,25 @@ export function DeleteAccountPage({
                 </div>
               </>
             )}
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <a
-                className="mr-auto text-sm text-muted-foreground underline"
+                className="text-sm text-muted-foreground underline"
                 href={DOCS_URL}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 {t("What stays, and why")}
               </a>
-              <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
-                {t("Cancel")}
-              </Button>
-              {blocks.length === 0 && (
-                <Button type="submit" variant="destructive" disabled={!matches || busy}>
-                  {t("Delete account")}
+              <div className="ml-auto flex gap-2">
+                <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+                  {t("Cancel")}
                 </Button>
-              )}
+                {blocks.length === 0 && (
+                  <Button type="submit" variant="destructive" disabled={!matches || busy}>
+                    {t("Delete account")}
+                  </Button>
+                )}
+              </div>
             </div>
           </form>
         </CardContent>
