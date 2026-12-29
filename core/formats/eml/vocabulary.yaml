@@ -18,3 +18,73 @@ constructs:
     write:
       status: unknown
       notes: The writer updates the source MIME entity.
+
+  # How a document looks (core/model/appearance.go). Only the HTML body of a
+  # message has an appearance. The reader reads the plain-text bodies, and the
+  # writer returns the HTML body as it is in the file.
+
+  - construct: appearance.align
+    expressible: true
+    read:
+      status: dropped
+      kinds: {Email: dropped}
+      evidence: [eml.TestOpaquePartsStayOutOfTheModel]
+      notes: The HTML body is not read.
+    write:
+      status: lossless
+      evidence: [eml.TestEditedMessage]
+
+  - construct: appearance.color
+    expressible: true
+    read:
+      status: dropped
+      kinds: {Email: dropped}
+      evidence: [eml.TestOpaquePartsStayOutOfTheModel]
+      notes: The HTML body is not read.
+    write:
+      status: lossless
+      evidence: [eml.TestEditedMessage]
+
+  - construct: appearance.background
+    expressible: true
+    read:
+      status: dropped
+      kinds: {Email: dropped}
+      evidence: [eml.TestOpaquePartsStayOutOfTheModel]
+      notes: The HTML body is not read.
+    write:
+      status: lossless
+      evidence: [eml.TestEditedMessage]
+
+  - construct: appearance.size
+    expressible: true
+    read:
+      status: dropped
+      kinds: {Email: dropped}
+      evidence: [eml.TestOpaquePartsStayOutOfTheModel]
+      notes: The HTML body is not read.
+    write:
+      status: lossless
+      evidence: [eml.TestEditedMessage]
+
+  - construct: appearance.cell-background
+    expressible: true
+    read:
+      status: dropped
+      kinds: {Email: dropped}
+      evidence: [eml.TestOpaquePartsStayOutOfTheModel]
+      notes: The HTML body is not read.
+    write:
+      status: lossless
+      evidence: [eml.TestEditedMessage]
+
+  - construct: appearance.empty-cell-background
+    expressible: true
+    read:
+      status: dropped
+      kinds: {Email: dropped}
+      evidence: [eml.TestOpaquePartsStayOutOfTheModel]
+      notes: The HTML body is not read.
+    write:
+      status: lossless
+      evidence: [eml.TestEditedMessage]
