@@ -215,7 +215,7 @@ export const compassReview: Lab = {
       id: "queue",
       title: "The review queue",
       narration:
-        "The queue lists each unit's document, block and language, which is what a decision refers to. Dutch has twenty units a person wrote and eighteen the stub drafted.",
+        "The queue lists each unit's document, block and language, which is what a decision refers to. Dutch has nineteen units a person wrote and nineteen the stub drafted. One of the drafts is for Terminal: the Dutch file has the English word there, which counts as untranslated.",
       command: "kapi status --review --lang nl | head -14",
       expect: ["awaiting review", "nl.json:nav.berths"],
     },
@@ -228,10 +228,10 @@ export const compassReview: Lab = {
     },
     {
       id: "count",
-      title: "Twenty decisions",
-      narration: "Twenty approvals, waiting to be applied.",
+      title: "Nineteen decisions",
+      narration: "Nineteen approvals, waiting to be applied.",
       command: "grep -c '\"decide\"' dutch.json",
-      expect: ["20"],
+      expect: ["19"],
       look: { file: "dutch.json", view: "raw" },
     },
     {
@@ -240,7 +240,7 @@ export const compassReview: Lab = {
       narration:
         "Each approval lands in the record as it is made, attributable, and bound to the wording at that moment.",
       command: "kapi apply dutch.json",
-      expect: ["20 applied"],
+      expect: ["19 applied"],
     },
     {
       id: "log",
