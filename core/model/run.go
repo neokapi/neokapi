@@ -673,13 +673,17 @@ func flattenRunsTo(buf *strings.Builder, runs []Run) {
 // visible: "Failed to cordon node name" rather than RunsText's "Failed to
 // cordon node ". It is never parsed back into runs; a writer that needs the
 // native form uses RenderRunsWithData.
-func RunsDisplayText(runs []Run) string {
+func RunsDisplayText(runs []Run) string { return RunsDisplayTextWith(runs, PlaceholderWord) }
+
+// RunsDisplayTextWith is RunsDisplayText with word in place of PlaceholderWord:
+// it returns what a placeholder reads as that a page has no text for.
+func RunsDisplayTextWith(runs []Run, word func(*PlaceholderRun) string) string {
 	var buf strings.Builder
-	runsDisplayTextTo(&buf, runs)
+	runsDisplayTextTo(&buf, runs, word)
 	return buf.String()
 }
 
-func runsDisplayTextTo(buf *strings.Builder, runs []Run) {
+func runsDisplayTextTo(buf *strings.Builder, runs []Run, word func(*PlaceholderRun) string) {
 	texts := PageTexts(runs)
 	for _, r := range runs {
 		switch r.Kind() {
@@ -698,7 +702,7 @@ func runsDisplayTextTo(buf *strings.Builder, runs []Run) {
 			case CodeKindField:
 				buf.WriteString(CodeKindWords[CodeKindField])
 			default:
-				buf.WriteString(PlaceholderWord(r.Ph))
+				buf.WriteString(word(r.Ph))
 			}
 		case RunKindPcOpen, RunKindPcClose:
 		case RunKindSub:
@@ -708,9 +712,9 @@ func runsDisplayTextTo(buf *strings.Builder, runs []Run) {
 				buf.WriteString(CodeKindWords[CodeKindContent])
 			}
 		case RunKindPlural:
-			runsDisplayTextTo(buf, r.Plural.DefaultForm())
+			runsDisplayTextTo(buf, r.Plural.DefaultForm(), word)
 		case RunKindSelect:
-			runsDisplayTextTo(buf, r.Select.DefaultCase())
+			runsDisplayTextTo(buf, r.Select.DefaultCase(), word)
 		}
 	}
 }

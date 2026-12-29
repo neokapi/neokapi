@@ -93,10 +93,9 @@ request is full, the request starts, and the next one is filled while it runs.
   in a request of its own.
 - **Failure.** The first error ends the reading and the open requests. Requests
   that run finish and are stored, and the finished parts are passed on.
-- **Neighbour context.** The document is read whole first, because a block needs
-  the blocks after it. In a run with a block store and without `batch_size` or
-  `batch_concurrency`, each block is sent as it arrives, with its key and without
-  its neighbours.
+- **Blocks beside a request.** With `context: neighbours`, a full request also waits
+  until `context_window` blocks after its last block are read
+  ([Blocks beside a request](#nearby)).
 
 `batching: single`, a local provider, protected terms and a `keep_span` rule set
 the batch size to one. `draftsAlone` returns the blocks that get a request of
@@ -104,11 +103,42 @@ their own beside the groups. A redacted block is one of them only when the batch
 size is not set: with a `batch_size`, the request is redacted under the policies
 of all its blocks ([Token sharing](../context/redaction.md#token-sharing)).
 
+## Blocks beside a request {#nearby}
+
+`nearTexts` (`core/ai/tools/translate_nearby.go`) gives each block of a document a
+number and keeps the blocks around the open requests. `keepFrom` drops the others,
+so its size depends on the number of parts that wait and not on the document.
+
+- **Which blocks.** `besideEach` takes up to `context_window` blocks (2 by default) on
+  each side of each block of the request. It leaves out the blocks of the request
+  and shows every other block once. When a request is split, each half shows blocks
+  of the other half.
+- **Which translations.** A block that the run leaves alone shows the translation it
+  has. `storedTargets.outdated` compares it with the stored target, and leaves it
+  out when the stored target belongs to another source. A block that an earlier
+  request of the run translated shows that translation. With `batch_concurrency`
+  above 1, a request that starts beside another one shows the source alone.
+- **Size.** The blocks can take a quarter of the model's context window
+  (`nearbyShare`), or 2,048 tokens when the window is unknown. The nearest blocks are
+  taken first.
+- **Prompt.** A single prompt lists them in a context section (`prompt.Context`),
+  with a mark at the place of the block. In a batch, they are the `before` and
+  `after` fields of a segment, and the task has a rule about them only when a
+  segment has one.
+- **Reuse key.** `prompt.Context.Digest` leaves them out. `neighbours` and `key`
+  have the same reuse key, and `none` has its own. A target that an earlier version
+  stored under the key of `neighbours` is reused and gets the present key
+  (`madeUnder`).
+
+A withheld value in one of these blocks is drawn as `[…]`
+([Neighbouring blocks](../context/redaction.md#neighbouring-blocks)).
+
 ## Token count before a request {#token-count}
 
 `AITranslateTool.CountRequests` returns a counter (`tools.RequestTokens`) for the
-requests of the tool. You add the blocks of each document in their order, and
-`Total` returns the tokens. No request is made.
+requests of the tool. You add the blocks of each document in their order: `Add`
+for a block to translate, and `Pass` for a block that stays as it is and can be
+shown beside a request. `Total` returns the tokens. No request is made.
 
 - **Grouping.** `batchFill` groups the blocks into requests for the tool and for
   the counter. The argument `handout` is the number of blocks the caller gives the
@@ -116,20 +146,25 @@ requests of the tool. You add the blocks of each document in their order, and
 - **Instructions.** Their size comes from the rendered prompt, with the voice and
   the reply schema. A request for one block has the shorter instructions of the
   single prompt.
-- **Texts.** A text counts with its inline codes and its key. Four characters
+- **Blocks.** A block counts with its inline codes and its key. Four characters
   count as one token (`tool.EstimateTokens`), and a translation counts 1.35 times
   its source (`translationPercent`).
+- **Blocks beside a request.** They count as the tool shows them, with the size
+  limit of the tool. The translation of such a block counts by the length of its
+  source, so the caller loads no translations.
+- **Redaction.** `Redacted` is set when the flow has a redact step before the
+  translation. Each block then counts as a request of its own.
 
 `kapi up --plan` builds the drafting step of the flow as a run builds it, for each
-file and language with a text to draft (`draftTokens` in `host/drafttokens.go`),
-and gives the counter the texts of the file. The step is built without the content
+file and language with a block to draft (`draftTokens` in `host/drafttokens.go`),
+and gives the counter the blocks of the file. The step is built without the content
 memory, so a plan of a checkout without a project store creates none.
 `TestUpPlan_StatesTheTokensOfTheRun` compares the plan with the requests of the run.
 The server uses the counter for the estimate of a run and for the price of
 translating again what an older prompt produced.
 
-The counter leaves out the terms a text uses, the texts around it, an earlier
-version of a text, a draft made a second time, and reasoning tokens.
+The counter leaves out the terms a block uses, an earlier version of a block, a
+draft made a second time, and reasoning tokens.
 
 `TestRequestTokens_MatchTheRequests` runs the tool on recorded translations and
 requires the count to be within 25% of the tokens the requests bill. The recorded

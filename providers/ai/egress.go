@@ -196,8 +196,9 @@ func redactTranslate(ctx context.Context, req TranslateRequest) (context.Context
 		texts = append(texts, k, req.PreferredTerms[k])
 	}
 	texts = append(texts, req.DoNotTranslate...)
-	texts = append(texts, bc.Before...)
-	texts = append(texts, bc.After...)
+	for _, n := range slices.Concat(bc.Before, bc.After) {
+		texts = append(texts, n.Text, n.Translation)
+	}
 	if bc.Prior != nil {
 		texts = append(texts, bc.Prior.Source, bc.Prior.Target)
 	}
@@ -228,19 +229,11 @@ func redactTranslate(ctx context.Context, req TranslateRequest) (context.Context
 		}
 		req.DoNotTranslate = dnt
 	}
-	if n := len(bc.Before); n > 0 {
-		before := make([]string, n)
-		for i := range before {
-			before[i] = next()
+	bc.Before, bc.After = slices.Clone(bc.Before), slices.Clone(bc.After)
+	for _, side := range [][]prompt.Nearby{bc.Before, bc.After} {
+		for i := range side {
+			side[i] = prompt.Nearby{Text: next(), Translation: next()}
 		}
-		bc.Before = before
-	}
-	if n := len(bc.After); n > 0 {
-		after := make([]string, n)
-		for i := range after {
-			after[i] = next()
-		}
-		bc.After = after
 	}
 	if bc.Prior != nil {
 		bc.Prior = &prompt.PriorVersion{Source: next(), Target: next()}

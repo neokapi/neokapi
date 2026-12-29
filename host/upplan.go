@@ -1049,7 +1049,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			return UpPlanOutput{}, ferr
 		}
 		feedbackRel := blockstore.SourceNamespace(basis.root, u.SourcePath)
-		drafted, olderDrafted := tokens.forUnit(u), tokens.forUnit(u)
+		drafted, olderDrafted := tokens.forUnit(u, blocks), tokens.forUnit(u, blocks)
 		for _, b := range blocks {
 			if !b.AsksForTranslation() {
 				continue

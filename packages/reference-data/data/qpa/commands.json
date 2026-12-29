@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T19:28:19Z",
+  "generatedAt": "2026-12-29T01:59:15Z",
   "commands": [
     {
       "id": "add",
@@ -5447,7 +5447,7 @@
         {
           "name": "context",
           "usage": "Ẉḥạṭ ṭḥẹ ṃọḍẹḷ ṛẹçẹịṿẹṣ ạḅọụṭ ạ ḅḷọçḳ ḅẹṣịḍẹṣ ṭḥẹ ḅḷọçḳ ịṭṣẹḷf̣ (ṇọṇẹ, ḳẹỵ, ṇẹịg̣ḥḅọụṛṣ)",
-          "default": "key",
+          "default": "neighbours",
           "type": "string"
         },
         {

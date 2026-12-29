@@ -79,7 +79,8 @@ func TestTranslateDraftsAPlacedBlockUnderItsPointsVoice(t *testing.T) {
 }
 
 // The batched path never packs blocks of two points into one call: each
-// call is sent under one voice.
+// call is sent under one voice. A block of the other point is only shown beside
+// them.
 func TestTranslateBatchesNeverMixPoints(t *testing.T) {
 	t.Parallel()
 	cfg, mobile := placedConfig()
@@ -90,8 +91,10 @@ func TestTranslateBatchesNeverMixPoints(t *testing.T) {
 	require.NotEmpty(t, p.prompts)
 	for _, msgs := range p.prompts {
 		seen := flatten(msgs)
-		hasTab := strings.Contains(seen, "Home") || strings.Contains(seen, "Search")
-		hasBody := strings.Contains(seen, "Open the settings")
+		asked := strings.Join(askedFor(t, msgs), "\n")
+		hasTab := strings.Contains(asked, "Home") || strings.Contains(asked, "Search")
+		hasBody := strings.Contains(asked, "Open the settings")
+		assert.True(t, hasTab || hasBody, asked)
 		assert.False(t, hasTab && hasBody, "one call holds blocks of one point: %s", seen)
 		if hasTab {
 			assert.Contains(t, seen, "playful")

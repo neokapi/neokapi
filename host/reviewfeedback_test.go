@@ -110,7 +110,19 @@ func TestReviewFeedback_TheNextDraftIsToldWhy(t *testing.T) {
 	assert.Contains(t, all, "Too formal for a greeting.", "the note reaches the prompt record")
 	assert.Contains(t, all, tool.RejectionReasonPhrase("tone"), "the reason reaches the prompt record as words")
 	assert.Contains(t, all, first["greeting"], "the rejected draft reaches the prompt record")
-	assert.NotContains(t, all, "Goodbye now", "the unit nobody rejected is not drafted again")
+	for _, call := range calls {
+		var exchange struct {
+			Messages []struct {
+				Role  string
+				Parts []struct{ Text string }
+			}
+		}
+		require.NoError(t, json.Unmarshal([]byte(call), &exchange))
+		asked := exchange.Messages[len(exchange.Messages)-1]
+		require.Equal(t, "user", asked.Role)
+		assert.NotContains(t, asked.Parts[0].Text, "Goodbye now", "the unit nobody rejected is not drafted again")
+	}
+	assert.Contains(t, all, "Goodbye now", "it is shown beside the rejected unit")
 
 	after := frenchTargets(t, root)
 	assert.NotEqual(t, first["greeting"], after["greeting"], "the rejected wording is not returned")

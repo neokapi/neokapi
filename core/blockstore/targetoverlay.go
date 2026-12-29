@@ -293,10 +293,14 @@ func (o TargetOverlay) Unstamped() bool { return o.Source == "" }
 // the same text. A block whose source no step rewrote returns config as it is.
 func ReuseConfig(config string, b *model.Block) string {
 	if sent := b.SourceText(); sent != AsReadSourceText(b) {
-		return config + ":sent=" + SourceStamp(sent)
+		return config + SentPrefix + SourceStamp(sent)
 	}
 	return config
 }
+
+// SentPrefix precedes the stamp of the text sent in a configuration that
+// ReuseConfig extended.
+const SentPrefix = ":sent="
 
 // TargetText renders the overlay's translation: the runs when it has them,
 // otherwise the plain text (or the legacy Target alias).

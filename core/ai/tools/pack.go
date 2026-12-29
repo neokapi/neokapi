@@ -95,6 +95,10 @@ const (
 	// unchanged 100% structural integrity, which is exactly what a self-healing
 	// retry looks like from the outside.
 	ReplyItemOverheadTokens = 10
+
+	// NearbyOverheadTokens is what the JSON around a block beside a request, or
+	// around the translation of one, takes in the request.
+	NearbyOverheadTokens = 8
 )
 
 // packBlocks groups entries into batches that a model can actually answer.

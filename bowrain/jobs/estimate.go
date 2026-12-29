@@ -205,6 +205,9 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	// The recorded bases are read once for every locale. The pending predicate
 	// is the run's own (decisionLedger.needsDraft), so a stale unit is priced
 	// here exactly because the run will re-draft it.
+	// The tokens of a request depend on the blocks beside its own, so the blocks
+	// are counted in the order of a job, which is the order of their ids.
+	slices.Sort(open)
 	if len(open) > 0 {
 		ledger, err := readDecisionLedger(ctx, cs, proj.ID, stream)
 		est.goOnWithout(ctx, proj, stream, err)

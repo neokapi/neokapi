@@ -29,20 +29,24 @@ import (
 // The plan states about as many tokens as the requests of the run take, in a
 // checkout without a project store and in one with a store, and with a voice,
 // which every request contains. A hosted provider gets several texts in a
-// request, and a local one gets each text on its own.
+// request, and a local one gets each block on its own, as every provider does
+// behind a redact step. The last run has one changed block in each language.
 func TestUpPlan_StatesTheTokensOfTheRun(t *testing.T) {
 	const hosted = "test-plan-hosted"
 	aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: hosted, Label: "Test hosted"},
 		func(cfg aiprovider.Config) aiprovider.LLMProvider { return aiprovider.NewDemoProvider(cfg) })
 	const voice = "  voice: {pack: technical-docs}\n"
+	const redact = "  flow: safely\nflows:\n  safely:\n    steps:\n      - tool: redact\n        config: {rules: [{term: Nightfall, category: product}]}\n" +
+		"      - tool: recycle\n      - tool: translate\n        config: {skip_matched: true}\n      - tool: unredact\n"
 	cases := map[string]struct {
-		voice, provider string
-		requests        []int64
+		defaults, provider string
+		requests           []int64
 	}{
-		"local, without a voice":  {"", "demo", []int64{110, 40}},
-		"local, with a voice":     {voice, "demo", []int64{110, 40}},
-		"hosted, without a voice": {"", hosted, []int64{4, 2}},
-		"hosted, with a voice":    {voice, hosted, []int64{4, 2}},
+		"local, without a voice":  {"", "demo", []int64{110, 40, 2}},
+		"local, with a voice":     {voice, "demo", []int64{110, 40, 2}},
+		"hosted, without a voice": {"", hosted, []int64{4, 2, 2}},
+		"hosted, with a voice":    {voice, hosted, []int64{4, 2, 2}},
+		"hosted, with redaction":  {redact, hosted, []int64{110}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -58,7 +62,7 @@ func TestUpPlan_StatesTheTokensOfTheRun(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 				require.NoError(t, os.WriteFile(path, []byte(body), 0o644))
 			}
-			write("kapi.yaml", "version: v1\nname: tokens\ndefaults:\n  source_language: en\n  target_languages: [nb, de]\n"+c.voice+
+			write("kapi.yaml", "version: v1\nname: tokens\ndefaults:\n  source_language: en\n  target_languages: [nb, de]\n"+c.defaults+
 				"collections:\n  - path: \"en/*.json\"\n    target: \"{lang}/*.json\"\nship_gate: { translated: 100 }\n")
 			document, ui := toolstest.Translations()
 			catalog := func(name string, texts []toolstest.Translation) {
@@ -107,8 +111,15 @@ func TestUpPlan_StatesTheTokensOfTheRun(t *testing.T) {
 			catalog("interface.json", ui[:30])
 			catalog("page.json", document[:25])
 			agree(2*55, c.requests[0])
+			if len(c.requests) == 1 {
+				return // the store keeps no draft of a block that a redact step read
+			}
 			catalog("second.json", document[25:45])
 			agree(2*20, c.requests[1])
+			page := slices.Clone(document[:25])
+			page[12] = document[50]
+			catalog("page.json", page)
+			agree(2, c.requests[2])
 		})
 	}
 }

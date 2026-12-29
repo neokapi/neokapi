@@ -2,7 +2,6 @@ package tools_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -89,12 +88,8 @@ func TestAITranslate_APluralIsNotBatched(t *testing.T) {
 	var mu sync.Mutex
 	var batched []string
 	mock.ChatStructuredFunc = func(_ context.Context, messages []aiprovider.Message, _ aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
-		data, err := json.Marshal(messages)
-		if err != nil {
-			return nil, err
-		}
 		mu.Lock()
-		batched = append(batched, string(data))
+		batched = append(batched, askedFor(t, messages)...)
 		mu.Unlock()
 		// No translations: each block falls back to a call of its own.
 		return &aiprovider.ChatResponse{Content: `{"translations": []}`, Model: "test-model"}, nil

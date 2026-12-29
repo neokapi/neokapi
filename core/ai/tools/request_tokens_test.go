@@ -3,6 +3,7 @@ package tools
 import (
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -104,6 +105,49 @@ func translateAll(t *testing.T, translate tool.Tool, blocks []*model.Block) {
 	require.NoError(t, translate.Process(t.Context(), in, out))
 	for _, b := range blocks {
 		require.True(t, b.HasTarget("nb"), b.ID)
+	}
+}
+
+// Most runs translate a few blocks of a document that is translated already. Such
+// a request is small, so the blocks beside it are a large part of its bill.
+func TestRequestTokens_CountTheTextsBesideARequest(t *testing.T) {
+	document, ui := toolstest.Translations()
+	for name, tc := range map[string]struct {
+		texts  []toolstest.Translation
+		drafts []int
+		cfg    AITranslateConfig
+	}{
+		"one text of a long document":              {document[:60], []int{30}, AITranslateConfig{}},
+		"the first and the last text":              {document[:60], []int{0, 59}, AITranslateConfig{}},
+		"three texts far apart":                    {document[:60], []int{10, 30, 50}, AITranslateConfig{}},
+		"texts with small gaps":                    {ui[:40], []int{4, 6, 9, 10, 11, 20}, AITranslateConfig{}},
+		"one text to a request":                    {document[:60], []int{10, 11, 30}, AITranslateConfig{Batching: BatchingSingle}},
+		"a wider window":                           {document[:60], []int{30, 33}, AITranslateConfig{ContextWindow: 5}},
+		"the key alone":                            {document[:60], []int{10, 30}, AITranslateConfig{Context: ContextKey}},
+		"several requests, each with texts beside": {document[:100], []int{5, 6, 7, 40, 41, 42, 90, 91, 92}, AITranslateConfig{BatchSize: 3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := tc.cfg
+			cfg.SourceLocale, cfg.TargetLocale, cfg.SkipMatched = "en", "nb", true
+			provider := toolstest.NewBilledProvider()
+			translate := NewAITranslateTool(provider, cfg)
+			count := NewAITranslateTool(nil, cfg).CountRequests(0)
+			blocks := blocksOf("d", tc.texts)
+			for i, b := range blocks {
+				if slices.Contains(tc.drafts, i) {
+					count.Add("d", b)
+					continue
+				}
+				b.SetTargetText("nb", tc.texts[i].Translation)
+				count.Pass("d", b, true)
+			}
+			translateAll(t, translate, blocks)
+			billed := translate.TotalUsage().TotalTokens()
+			require.Positive(t, billed)
+			ratio := float64(count.Total()) / float64(billed)
+			t.Logf("%d requests, billed %d, counted %d: %+.0f%%", provider.Requests(), billed, count.Total(), 100*(ratio-1))
+			assert.InDelta(t, 1, ratio, 0.25)
+		})
 	}
 }
 
