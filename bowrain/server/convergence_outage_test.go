@@ -371,27 +371,31 @@ func newOutageHarnessWith(t *testing.T, tweak func(*jobs.WorkerDeps)) *outageHar
 	t.Cleanup(func() { cancel(); <-done })
 	// The harness's server reconciles: it takes the streams with work and
 	// drives their views. A test that drives a view by hand holds its
-	// stream (driveByHand).
+	// stream first (holdStream).
 	h.s.convergence.StartReconciler()
 	t.Cleanup(func() { h.s.convergence.Close(context.Background()) })
 	return h
 }
 
-// driveByHand drives the view with funcs on the harness's server, holding the
-// stream's lease so the reconciler leaves the view to the test.
-func (h *outageHarness) driveByHand(run *bstore.ConvergenceRun, funcs convergence.LoopFuncs) {
+// holdStream takes the stream for a test that drives its view by hand on the
+// harness's server, and release gives it back. The test holds the stream before
+// it opens the view: the reconciler takes an open view of a free stream at any
+// time, and both would then drive it.
+func (h *outageHarness) holdStream(projectID, stream string) (release func()) {
 	h.t.Helper()
 	ctx := context.Background()
 	o := h.s.convergence
-	key := streamKey{run.ProjectID, runStream(run.Stream)}
-	o.setWorking(key, true)
-	defer o.setWorking(key, false)
+	key := streamKey{projectID, runStream(stream)}
+	o.setWorking(key, true) // first, since the reconciler's lease has the same owner
 	now := time.Now()
 	took, err := h.runs.TakeStream(ctx, key.projectID, key.stream, o.instanceID, now.Add(time.Hour), now)
 	require.NoError(h.t, err)
 	require.True(h.t, took, "the test holds the stream")
-	defer func() { require.NoError(h.t, h.runs.ReleaseStream(ctx, key.projectID, key.stream, o.instanceID)) }()
-	o.driveWith(ctx, run, funcs)
+	return func() {
+		h.t.Helper()
+		require.NoError(h.t, h.runs.ReleaseStream(ctx, key.projectID, key.stream, o.instanceID))
+		o.setWorking(key, false)
+	}
 }
 
 // server builds a server over the harness's database: the first one, or a

@@ -694,9 +694,11 @@ func TestStoredEstimate_CountsAfterAFirstImportAndARun(t *testing.T) {
 	})
 	t.Run("run", func(t *testing.T) {
 		h := newEstimateHarness(t)
-		h.driveByHand(h.start(h.s, h.p), convergence.LoopFuncs{
+		release := h.holdStream(h.p, "main")
+		h.s.convergence.driveWith(context.Background(), h.start(h.s, h.p), convergence.LoopFuncs{
 			Derive: func(context.Context) (convergence.PassState, error) { return convergence.PassState{}, nil },
 		})
+		release()
 		h.estimates().going.Wait()
 		assert.Equal(t, 6, h.stored().Totals.ViaAI)
 	})
