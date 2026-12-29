@@ -141,7 +141,9 @@ func TestMemoryLeverage_ATranslationFoundInTheFile(t *testing.T) {
 		"somebody approved it for another source": {match: corememory.Match{TargetRuns: other, Exact: true}, inFiles: map[string]bool{tool.FilePairKey(words("Closed"), other): true}, want: own},
 		"the memory has several":                  {match: corememory.Match{TargetRuns: other, Exact: true, Ambiguous: true}, inFiles: approved(other), want: own},
 		"its placeholder is missing":              {match: corememory.Match{TargetRuns: words("Accessible"), Exact: true}, inFiles: approved(words("Accessible")), want: own},
+		"it has a placeholder too many":           {match: corememory.Match{TargetRuns: words("Accessible {until} {day}"), Exact: true}, inFiles: approved(words("Accessible {until} {day}")), want: own},
 		"the file's own lost the placeholder":     {match: corememory.Match{TargetRuns: other, Exact: true}, own: words("Ouvert"), want: other},
+		"the file's own has one too many":         {match: corememory.Match{TargetRuns: other, Exact: true}, own: words("Ouvert {until} {day}"), want: other},
 		"a person asked for another draft of it":  {match: corememory.Match{TargetRuns: other, Exact: true}, redraft: "tu1"},
 		"the memory has it for a cosmetic change": {match: corememory.Match{TargetRuns: other, Edit: edit.Cosmetic}, inFiles: approved(other), want: own},
 	} {

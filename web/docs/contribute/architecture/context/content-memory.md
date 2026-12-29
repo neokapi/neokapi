@@ -210,7 +210,8 @@ The memory never gets it as the translation of the new source.
 
 A translation that somebody made before kapi first read its file has no approval
 and no edit on record. It stays too, also when another block with the same source
-has other words or an import had them. A match of the memory replaces it only when
+has other words or an import had them, as long as it has the placeholders of the
+source and breaks no term rule. A match of the memory replaces it only when
 the files have that match approved for the same source and language. The match must
 be a full one, unambiguous, with all codes and placeholders of the source, and
 without a broken term rule. The run reports each block it replaced in this way,

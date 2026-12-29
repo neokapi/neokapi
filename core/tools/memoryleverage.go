@@ -484,10 +484,12 @@ func fillFromFile(conf *MemoryLeverageConfig, v tool.VariantView, runs []model.R
 // kapi first read its file (tool.ReviewFeedbackGrant.Found), and reports whether
 // it did. Nobody approved that translation, so one that somebody approved for the
 // same source takes its place. Any other answer of the content memory does not,
-// because nobody chose it for this block.
+// because nobody chose it for this block. A translation whose placeholders are not
+// the ones of the source fails the placeholder check, and is left to the steps
+// after it.
 func keepFound(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 	found := conf.Approved.FoundFor(v.Context(), v.UnitKey())
-	if len(found) == 0 || !PlaceholdersCarried(v.SourceText(), model.RunsText(found)) {
+	if len(found) == 0 || !samePlaceholders(conf, v, found) {
 		return false
 	}
 	if m, ok := lookupBlock(conf, v); ok && chosenInstead(conf, v, m, found) {
@@ -505,10 +507,16 @@ func chosenInstead(conf *MemoryLeverageConfig, v tool.VariantView, m corememory.
 		return false
 	}
 	return conf.Approved.InFiles[tool.FilePairKey(v.SourceRuns(), m.TargetRuns)] &&
-		PlaceholdersCarried(v.SourceText(), model.RunsText(m.TargetRuns)) &&
+		samePlaceholders(conf, v, m.TargetRuns) &&
 		model.DiffRunCodes(v.SourceRuns(), m.TargetRuns).Balanced() &&
 		len(model.MissingProtectedText(v.SourceRuns(), m.TargetRuns)) == 0 &&
 		!fillBreaksTermRules(conf, v, m.TargetRuns)
+}
+
+// samePlaceholders reports whether translation has the placeholders of v's source,
+// each as often, as the placeholder check compares them.
+func samePlaceholders(conf *MemoryLeverageConfig, v tool.VariantView, translation []model.Run) bool {
+	return len(PlaceholderParityProblems(conf.TargetLocale, v.SourceText(), model.RunsText(translation))) == 0
 }
 
 // lookupBlock returns the content memory's answer for v, by its source with the
