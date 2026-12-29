@@ -76,16 +76,10 @@ func (s *Server) HandleContextLens(c *echo.Context) error {
 }
 
 // attachLensSources adds what the lenses and a voice's page read beside the
-// navigation sources: the workspace's terms store and voice profiles, and the
-// project's pushes from the feed. Each is the request's own workspace's.
+// navigation sources: the workspace's voice profiles, and the project's pushes
+// from the feed. Each is the request's own workspace's.
 func (s *Server) attachLensSources(c *echo.Context, src *contextnav.Sources) {
-	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	if s.wsStores != nil {
-		if tb, err := s.wsStores.getTerms(ctx, c.Param("ws")); err == nil && tb != nil {
-			src.Concepts = tb
-		}
-	}
 	if s.VoiceStore != nil && wsID != "" {
 		src.Voices = workspaceVoices{store: s.VoiceStore, workspace: wsID}
 	}

@@ -587,11 +587,7 @@ func termsLens(ctx context.Context, src Sources, scope *lensScope, req LensReque
 		c, known := concepts[t.ConceptID]
 		label := t.Term
 		if known {
-			if st := c.SourceTerm(src.SourceLocale); st != nil && st.Text != "" {
-				label = st.Text
-			} else if len(c.Terms) > 0 && c.Terms[0].Text != "" {
-				label = c.Terms[0].Text
-			}
+			label = conceptTitle(c, src.SourceLocale, t.Term)
 		}
 		tile := LensTile{
 			Ref:   Ref{Kind: KindConcept, ID: t.ConceptID, Label: label},

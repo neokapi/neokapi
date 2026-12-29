@@ -226,6 +226,12 @@ its structural key). `neighbours` of `block:<content key>` reads the block
 directly, with its text in each language. The review deck's cards contain the
 same key as `content_key`, so a card opens its block's page and its Why.
 
+The title of a term (`Ref.Label`) is its preferred spelling in the project's source
+language, or its first spelling when it has none in that language. It comes from the
+project's terms store, for the page of the term, for the `used_with` shelf and for the
+terms lens. A term that the store does not have, or that is limited to other projects,
+has the spelling that a block uses.
+
 A term's `decided_by` shelf lists the context operations on its rules, newest
 first. It includes a rule that refers to the concept, and a rule that refers to
 no concept but whose term or replacement is one of the concept's terms. A
