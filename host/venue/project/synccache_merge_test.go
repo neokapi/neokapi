@@ -53,6 +53,8 @@ func TestMergeSyncCache_KeepsWhatAnotherWriterChanged(t *testing.T) {
 			}},
 		{"writes_sent", func(c *SyncCache) { c.WritesSent = map[string]map[string]string{"b.json": {"nb": "w2"}} },
 			func(t *testing.T, c *SyncCache) { assert.Equal(t, "w2", c.WritesSent["b.json"]["nb"]) }},
+		{"translations_read", func(c *SyncCache) { c.TranslationsRead = map[string]map[string]string{"main": {"nb.json": "d2"}} },
+			func(t *testing.T, c *SyncCache) { assert.Equal(t, "d2", c.TranslationsRead["main"]["nb.json"]) }},
 		{"claim_token set", func(c *SyncCache) { c.ClaimToken = "clm_new" },
 			func(t *testing.T, c *SyncCache) { assert.Equal(t, "clm_new", c.ClaimToken) }},
 		{"server_meta", func(c *SyncCache) { c.ServerMeta = meta },

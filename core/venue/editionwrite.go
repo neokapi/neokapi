@@ -29,8 +29,9 @@ type EditionWrite struct {
 	// Basis is the revision of the source the translation was made from,
 	// taken under the project's source language as a venue takes it
 	// (SourceRevision). The block history records it under the key the run's
-	// reader filed the source by, and a push sends it as Basis gives it.
-	// Empty when the write recorded none: an edit made outside kapi, or a
+	// reader filed the source by, and a push sends it as Basis gives it. An edit
+	// in a file has the source that was beside it, which is EarlierSource where
+	// that one has changed since. Empty when nothing is on record, and for a
 	// translation a pull brought down from a venue.
 	Basis string `json:"basis,omitempty"`
 	// Writer is the kind of actor that wrote the translation: person, agent,

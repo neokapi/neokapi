@@ -275,6 +275,13 @@ language) and `content` (the segments of a translation in a `SyncBlock`, with
 status and derivation). A record without one of the first three fails the push.
 A record of a block the server does not have is left out.
 
+A [correction](../../architecture/server/push-and-pull.md#corrections) also has
+`corrects: true` and `replaces`, the revisions of the wordings it replaced in the
+file. A server without these fields reads the record as a translation of a block
+that has one already, and leaves it out. When the checkout has only the hash of the
+original that a translation was made from, the derivation has `text:<hash>`
+(`venue.EarlierSource`) as its revision, which matches no original.
+
 ### Commit {#push-commit}
 
 `POST <P>/sync/<ref>/push/commit` with `client.PushCommitRequest`:
@@ -324,7 +331,7 @@ determine at commit time.
 `reason` for a failure, `governance` (`venue.PushGovernance`: `refusals`,
 `units`, `units_truncated`, `proposed`), and `terms`, `translations` and `ledger`
 (the outcomes of the push's parts) once applied. `translations`
-(`venue.PushTranslations`) is `{taken, refused}`, two counts by language. In `terms`
+(`venue.PushTranslations`) is `{taken, corrected, kept, refused}`, four counts by language. `kept` are the corrections the server did not store. In `terms`
 (`venue.PushTermsOutcome`), `keeps_ids` means that the server stores the direct
 edits under the ids in the push, except those listed in `suggested`. The push id
 `unchanged` identifies a
@@ -563,8 +570,8 @@ the [pull gate](../../architecture/server/push-and-pull.md#the-pull-gate).
 
 | Part | Shape |
 | --- | --- |
-| Request | `{language, wordings: [{item, unit, hash}]}`, at most `venue.MaxAskedWordings` wordings |
-| Response | `{never: [<position>, ...]}`, positions in the request, from zero |
+| Request | `{language, wordings: [{item, unit, hash}], here}`, at most `venue.MaxAskedWordings` wordings |
+| Response | `{never: [<position>, ...], here}`, positions in the request, from zero |
 
 `hash` is `venue.WordingHash`: the SHA-256 of the text with every run of spaces as
 one space. The client takes the text with its character references read as
@@ -579,6 +586,15 @@ language once and keeps the first 8 bytes of each hash in memory for five
 minutes. Requests that need the same read share it. A project with more than a
 million translations into the language is not searched, and only the text's own
 history is used.
+
+With `here: true`, the server uses the history of the block itself on the stream
+of the request, and on those that stream took its content over from. It does not
+search the project. A push sends such requests to find
+[corrections](../../architecture/server/push-and-pull.md#corrections), and sends none
+when the response has no `here: true`, as from an earlier server.
+
+The query for the history is planned for each request
+(`pgx.QueryExecModeExec`), because a request has between one and thousands of wordings.
 
 A request that has waited 40 seconds for the read gets the code
 `wordings_pending`. The read goes on, and the client repeats the request up to

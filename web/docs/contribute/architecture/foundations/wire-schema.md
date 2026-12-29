@@ -126,7 +126,9 @@ per populated edition and uses `protoconvert` for runs and overlays. The
 segmentation overlay is therefore sent explicitly. A target's derivation
 is sent alongside its segments in `SyncSegmentList.derived`. A `SyncTranslation`
 wraps one `SyncSegmentList` for a translation that a push sends without its
-block. The message also has the item name, the block key and the language.
+block. The message also has the item name, the block key and the language. For a
+[correction](../server/push-and-pull.md#corrections), it has `corrects` and the
+revisions of the wordings that the correction replaced.
 
 ### Compatibility policy {#compatibility-policy}
 

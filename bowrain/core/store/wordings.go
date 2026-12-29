@@ -10,11 +10,12 @@ import (
 // capability of a server's store.
 type WordingReader interface {
 	// HadWordings reports, for each of asked, whether the text it belongs to has
-	// or had that wording, as its translation into language or as its source, on
-	// any stream. It is true as well for a text whose translation the store has no
-	// history of, because the store can't say. A text that the project doesn't
-	// have had none.
-	HadWordings(ctx context.Context, projectID, language string, asked []venue.AskedWording) ([]bool, error)
+	// or had that wording, as its translation into language or as its source. It
+	// covers the translations of stream and of those it took its content over from,
+	// or of every stream where stream is empty. It is true as well for a text whose
+	// translation the store has no history of. A text
+	// that the project doesn't have had none.
+	HadWordings(ctx context.Context, projectID, stream, language string, asked []venue.AskedWording) ([]bool, error)
 	// EachWording calls fn with every wording that a text of the project has or
 	// had as its translation into language, on any stream, and some of them twice.
 	// It stops with the error that fn returns. The call reads the history of the

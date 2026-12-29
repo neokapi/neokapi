@@ -75,6 +75,30 @@ func TestFileTranslations_Languages(t *testing.T) {
 	assert.Empty(t, files.Languages("src/other.json"))
 }
 
+// A digest is of a file inside the project. A link that leads out of it has none.
+func TestFileTranslations_Digest(t *testing.T) {
+	a, root, recipe := newRecordProject(t, ".json")
+	writeDoc(t, root, "src/en.json", `{"greeting":"Hello"}`)
+	writeDoc(t, root, "src/nb.json", `{"greeting":"Hei"}`)
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	files, err := a.FileTranslations(t.Context(), proj, recipe, root)
+	require.NoError(t, err)
+
+	path, digest := files.Digest("src/en.json", "nb")
+	assert.Equal(t, "src/nb.json", path)
+	assert.NotEmpty(t, digest)
+
+	inside := filepath.Join(root, "src", "nb.json")
+	outside := filepath.Join(t.TempDir(), "nb.json")
+	require.NoError(t, os.WriteFile(outside, []byte(`{"greeting":"Hei"}`), 0o644))
+	require.NoError(t, os.Remove(inside))
+	require.NoError(t, os.Symlink(outside, inside))
+	path, digest = files.Digest("src/en.json", "nb")
+	assert.Equal(t, "src/nb.json", path)
+	assert.Empty(t, digest)
+}
+
 // A file that holds more texts than its original pairs some by place alone, and
 // one that cannot be read pairs none. Both are named.
 func TestFileTranslations_NamesTheFilesItLeavesOut(t *testing.T) {

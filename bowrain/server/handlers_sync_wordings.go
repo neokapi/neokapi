@@ -21,6 +21,10 @@ import (
 // The answer {"never": [2, 5]} has the positions of those wordings in the
 // request. The hash is venue.WordingHash. The history of a project covers all of
 // its streams, so the stream makes no difference.
+//
+// With "here": true, for the translations that somebody corrected in a file, the
+// response covers what each text itself had, on the stream and those it took its
+// content over from. It then has "here": true as well.
 func (s *Server) HandleSyncWordings(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -31,6 +35,7 @@ func (s *Server) HandleSyncWordings(c *echo.Context) error {
 	}
 	var req struct {
 		Language string               `json:"language"`
+		Here     bool                 `json:"here"`
 		Wordings []venue.AskedWording `json:"wordings"`
 	}
 	if err := c.Bind(&req); err != nil {
@@ -46,6 +51,13 @@ func (s *Server) HandleSyncWordings(c *echo.Context) error {
 		if _, ok := wordingPrefix(w.Hash); !ok {
 			return apiErr(c, http.StatusBadRequest, "a wording is named by its hash")
 		}
+	}
+	if req.Here {
+		had, err := reader.HadWordings(c.Request().Context(), c.Param("id"), streamParam(c), req.Language, req.Wordings)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		return c.JSON(http.StatusOK, map[string]any{"never": newAt(had), "here": true})
 	}
 	never, err := s.projectWordings.neverHad(c.Request().Context(), reader, c.Param("id"), req.Language, req.Wordings)
 	if errors.Is(err, errWordingsPending) {

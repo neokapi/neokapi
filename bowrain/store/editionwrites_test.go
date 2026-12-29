@@ -175,6 +175,33 @@ func TestRecordEditionWrites_ClearsABasisTheWriteDoesNotCarry(t *testing.T) {
 	}
 }
 
+// A basis that names an earlier source by its text alone marks a translation with
+// none on record. One that names its source keeps it.
+func TestRecordEditionWrites_AnEarlierSource(t *testing.T) {
+	for name, recorded := range map[string]*model.Derivation{"nothing on record": nil, "a source on record": {Rev: sourceRevision("Hello")}} {
+		t.Run(name, func(t *testing.T) {
+			s := newTestStore(t)
+			p := createTestProject(t, s)
+			b := blockWithTarget("greeting", "Hello", "Hei", model.TargetStatusTranslated)
+			b.SetDerivation(model.EditionKey{Locale: "nb"}, recorded)
+			pushWrites(t, s, p.ID, "", []*model.Block{b}, nil)
+			earlier := venue.EarlierSource("abc")
+			pushWrites(t, s, p.ID, "u-pusher", nil, []venue.EditionWrite{{
+				ItemName: "en.json", Unit: "greeting", Variant: "nb", Revision: nbRevision(t, s, p.ID, "greeting"),
+				Writer: venue.WriterExternal, Origin: "observed", Basis: earlier,
+			}})
+			got := nbDerived(t, s, p.ID, "greeting")
+			require.NotNil(t, got)
+			if recorded != nil {
+				assert.Equal(t, recorded.Rev, got.Rev)
+				return
+			}
+			assert.Equal(t, earlier, got.Rev)
+			assert.Equal(t, 1, nbTally(t, s, p.ID).Stale)
+		})
+	}
+}
+
 // A push that carries a translation stores the derivation its edition carries,
 // and one that carries none clears the derivation the venue held.
 func TestApplyPush_APushedEditionReplacesItsDerivation(t *testing.T) {

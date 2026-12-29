@@ -81,6 +81,7 @@ func MergeSyncCache(read, held, file *SyncCache) *SyncCache {
 	}
 	out.Files = mergeByKey(read.Files, held.Files, out.Files)
 	out.WritesSent = mergeByKey(read.WritesSent, held.WritesSent, out.WritesSent)
+	out.TranslationsRead = mergeByKey(read.TranslationsRead, held.TranslationsRead, out.TranslationsRead)
 	out.Unwritten = mergeByKey(read.Unwritten, held.Unwritten, out.Unwritten)
 	out.Pulled = mergeByKey(read.Pulled, held.Pulled, out.Pulled)
 	out.ServerContext = mergeByKey(read.ServerContext, held.ServerContext, out.ServerContext)

@@ -172,7 +172,8 @@ type MCPPushOutput struct {
 	PushID string `json:"push_id,omitempty"`
 
 	// Translations is what the push did with the translations the project's
-	// files hold and the server had none of, by language.
+	// files have and the server had none of, and with those that somebody
+	// corrected in the files, by language.
 	Translations *venueconn.PushedTranslations `json:"translations,omitempty"`
 
 	// What became of the files the server holds and the checkout does not

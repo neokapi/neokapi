@@ -123,6 +123,51 @@ WHERE last.correlation_id <> '' AND EXISTS (
 	WHERE a.data ? 'correlation_id' AND a.data->>'correlation_id' = last.correlation_id
 	  AND a.project_id = $1 AND a.event_type = $4)`
 
+// TranslationsEditedOnServer finds the last change of each translation's wording
+// in the block history. A change that a member made in a request has their role
+// there. For any other, the audit log is read, as for EditedOnServer.
+func (a pushApply) TranslationsEditedOnServer(ctx context.Context, projectID, stream string, translations []platstore.TargetRef) (map[platstore.TargetRef]bool, error) {
+	out := map[platstore.TargetRef]bool{}
+	if len(translations) == 0 {
+		return out, nil
+	}
+	from, err := takenOverFrom(ctx, a.tx, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
+	blocks, locales := make([]string, len(translations)), make([]string, len(translations))
+	for i, t := range translations {
+		blocks[i], locales[i] = t.BlockID, t.Locale
+	}
+	rows, err := a.tx.QueryContext(ctx, translationsEditedSQL,
+		projectID, append(historyStreams(stream), from...), blocks, locales, string(platev.EventContentChanged))
+	if err != nil {
+		return nil, fmt.Errorf("look for translations written on the server: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t platstore.TargetRef
+		if err := rows.Scan(&t.BlockID, &t.Locale); err != nil {
+			return nil, fmt.Errorf("scan a translation written on the server: %w", err)
+		}
+		out[t] = true
+	}
+	return out, rows.Err()
+}
+
+const translationsEditedSQL = `WITH last AS (
+	SELECT DISTINCT ON (h.block_id, h.locale) h.block_id, h.locale, h.correlation_id, h.actor_role
+	FROM unnest($3::text[], $4::text[]) AS t(block_id, locale)
+	JOIN block_history h ON h.block_id = t.block_id AND h.locale = t.locale
+	WHERE h.project_id = $1 AND h.stream = ANY($2::text[]) AND h.change_type IN ` + targetContentChangeTypes + `
+	ORDER BY h.block_id, h.locale, array_position($2::text[], h.stream), h.id DESC
+)
+SELECT last.block_id, last.locale FROM last
+WHERE last.actor_role <> '' OR last.correlation_id <> '' AND EXISTS (
+	SELECT 1 FROM audit_log a
+	WHERE a.data ? 'correlation_id' AND a.data->>'correlation_id' = last.correlation_id
+	  AND a.project_id = $1 AND a.event_type = $5)`
+
 // AnsweredConflicts reads the clashes on the blocks a person settled for the
 // server.
 func (a pushApply) AnsweredConflicts(ctx context.Context, projectID, stream string, blockIDs []string) (map[platstore.AnsweredConflict]bool, error) {

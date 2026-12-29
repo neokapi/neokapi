@@ -60,6 +60,11 @@ type SyncCache struct {
 	// push sends the writes whose identity differs, and no other.
 	WritesSent map[string]map[string]string `json:"writes_sent,omitempty"`
 
+	// TranslationsRead holds, per stream, the digest of each translated file when a
+	// push last looked for corrections in it and the server had an answer for all
+	// of them. A push reads a file again once it changed.
+	TranslationsRead map[string]map[string]string `json:"translations_read,omitempty"`
+
 	// Unwritten holds, per stream, the translations a pull received and could
 	// not write into their files (HeldEdition). The position in the ref cache
 	// moves past them, so they are kept here for the next pull to try again.

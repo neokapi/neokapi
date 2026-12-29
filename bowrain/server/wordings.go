@@ -139,16 +139,11 @@ func wordingPrefix(hash string) (uint64, bool) {
 // project ever had as its translation into language. What the text itself had is
 // read now, and what the other texts had from what is kept of the project.
 func (w *projectWordings) neverHad(ctx context.Context, reader store.WordingReader, projectID, language string, asked []venue.AskedWording) ([]int, error) {
-	had, err := reader.HadWordings(ctx, projectID, language, asked)
+	had, err := reader.HadWordings(ctx, projectID, "", language, asked)
 	if err != nil {
 		return nil, err
 	}
-	never := []int{}
-	for i, is := range had {
-		if !is {
-			never = append(never, i)
-		}
-	}
+	never := newAt(had)
 	if len(never) == 0 {
 		return never, nil
 	}
@@ -162,4 +157,15 @@ func (w *projectWordings) neverHad(ctx context.Context, reader store.WordingRead
 		hash, _ := wordingPrefix(asked[i].Hash)
 		return set.had(hash)
 	}), nil
+}
+
+// newAt lists the positions of the wordings that had is false for.
+func newAt(had []bool) []int {
+	never := []int{}
+	for i, is := range had {
+		if !is {
+			never = append(never, i)
+		}
+	}
+	return never
 }

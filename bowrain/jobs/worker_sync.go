@@ -705,7 +705,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 	if t := outcome.Translations; !t.Empty() {
 		emitLog(deps, job.StepID, "info",
-			fmt.Sprintf("Stored %d translation(s) the project's files already had; %d refused", venue.CountTranslations(t.Taken), venue.CountTranslations(t.Refused)), nil)
+			fmt.Sprintf("Stored %d translation(s) the project's files already had and %d correction(s) made in them; %d correction(s) not taken; %d refused",
+				venue.CountTranslations(t.Taken), venue.CountTranslations(t.Corrected), venue.CountTranslations(t.Kept), venue.CountTranslations(t.Refused)), nil)
 	}
 	if summary := mergeSummary(outcome.Merges); summary != "" {
 		emitLog(deps, job.StepID, "info", summary, nil)

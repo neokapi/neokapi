@@ -958,8 +958,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		}
 	}
 
-	// The translations the project's files hold and the venue lacks.
-	carried, err := c.fileTranslations(ctx, translated, serverTree, blockMap, localKeys)
+	// The translations the project's files hold and the venue lacks, and the
+	// ones that somebody corrected in the files.
+	carried, err := c.fileTranslations(ctx, translated, serverTree, blockMap, localKeys, opts.Force)
 	if err != nil {
 		return nil, err
 	}
@@ -1024,6 +1025,7 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		return nil, werr
 	}
 	carried.stampOrigins(made)
+	carried.stampWriters(current)
 	writes := current
 	if !opts.Force {
 		writes = c.unsentWrites(current, sentTranslations)
@@ -1058,6 +1060,11 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 	// cannot make that comparison and does not pretend to: it stays additive.
 	if len(changed) == 0 && len(missing.gone) == 0 && !missing.moved && !venueHoldsMoreBlocks(serverTree, localTree) &&
 		!c.PushContextChanged() && !sendRecord && !sendWrites && len(carried.send) == 0 && !c.pushPartsPending() {
+		if c.noteRead(carried.read) {
+			if err := c.saveSyncState(ctx); err != nil {
+				return nil, err
+			}
+		}
 		if serverTree != nil && !c.preview && len(opts.Paths) == 0 {
 			if err := c.noteAllSent(ctx, hashMap); err != nil {
 				return nil, err
@@ -1209,6 +1216,9 @@ func (c *Connector) Push(ctx context.Context, opts venueconn.PushOptions) (*venu
 		}
 	}
 	c.noteWritesSent(blockMap, current, writes, ingest == venueconn.IngestApplied)
+	if ingest == venueconn.IngestApplied {
+		c.noteRead(carried.read)
+	}
 
 	// What the push sent counts as sent once the venue applied it. A push the
 	// venue answered as unchanged had nothing left to apply.

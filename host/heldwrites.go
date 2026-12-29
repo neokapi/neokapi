@@ -162,7 +162,7 @@ func (w *loopWrites) touching(doc, edition, rev string) []history.Row {
 // name since, so without a change under the name block, those under any
 // name are read. A read that overlaps a run can record the run's draft as wording
 // found outside kapi. The draft was on record before, so that is no edit. A run
-// that only came to the wording it found there did not leave it (foundByFlow).
+// that only came to the wording it found there did not leave it (FoundByFlow).
 func (w *loopWrites) edited(doc, edition, block, rev string) (edited, recorded bool) {
 	left := slices.DeleteFunc(slices.Clone(w.touching(doc, edition, rev)), func(r history.Row) bool { return r.After != rev })
 	if own := slices.DeleteFunc(slices.Clone(left), func(r history.Row) bool { return r.Block != block }); len(own) > 0 {
@@ -173,17 +173,17 @@ func (w *loopWrites) edited(doc, edition, block, rev string) (edited, recorded b
 			return true, true
 		}
 	}
-	made := func(r history.Row) bool { return r.After == rev && !foundByFlow(r) }
+	made := func(r history.Row) bool { return r.After == rev && !FoundByFlow(r) }
 	if !slices.ContainsFunc(left, made) && w.takesNames(doc, block) {
 		left = w.touching(doc, edition, rev)
 	}
 	return false, slices.ContainsFunc(left, made)
 }
 
-// foundByFlow reports whether a run came to a translation that the file had
+// FoundByFlow reports whether a run came to a translation that the file had
 // already, as one does that recycles it from the content memory. Somebody else can
 // have written that translation.
-func foundByFlow(r history.Row) bool {
+func FoundByFlow(r history.Row) bool {
 	return flowWrote(r.Origin) && r.Before == r.After
 }
 

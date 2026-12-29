@@ -230,7 +230,7 @@ that the server is away.
 | Content | The changed blocks, with runs, overlays and skeleton | This AD, [Concurrent edits](#concurrent-edits) |
 | Scope and tree | The paths the push covers, and every item read within them with its block keys | [The scope](#the-scope) |
 | Block property keys | The property keys this checkout's readers emit | [The scope](#the-scope) |
-| Translations | What the project's translated files contain, for blocks the server has no translation of | [Translations in files of their own](#translations-in-files) |
+| Translations | What the project's translated files contain, for blocks the server has no translation of, and the translations somebody corrected in those files | [Translations in files of their own](#translations-in-files) |
 | Declared context | The project manifest's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
 | Decisions | The project's decision record | [Verdicts](#verdicts), [Block state and the decision record](../context/block-state-and-decisions.md) |
 | Edition writes | The origin of each translation: its source basis and its writer | [The review model](../surfaces/context-centric-review.md#a-push-carries-decisions-the-venue-settles-them) |
@@ -280,8 +280,11 @@ in such files.
 - **Only what the server lacks.** The checkout sends a translation of a block
   that the tree lists as untranslated. The server stores it only where it still
   has none in that language when the push is applied. An empty translation
-  counts as one, because somebody emptied it. A push therefore never replaces
-  wording the server has, whatever the file contains.
+  counts as one, because somebody emptied it.
+- **What somebody corrected in the file.** A wording that the server never had for
+  the block is somebody's correction, and the push sends it
+  ([Corrections](#corrections)). For any other difference, the server's wording
+  stays: the file is only behind.
 - **Before anything is drafted.** Translations land in the push's transaction,
   with the blocks they belong to. A run that starts at that moment drafts none of
   them, and a draft from a run already under way is rejected, because its block
@@ -300,13 +303,54 @@ in such files.
   and reports the file. It also leaves out a translation equal to its original,
   because a catalog often contains the original as a placeholder.
 
-The push reports the number of translations for each language, and
+The push reports the number of translations and corrections for each language, and
 `kapi push --dry-run` reports what it would send. Reports, logs and events contain
 counts and file names, never the words.
 
 A format that stores both languages in one file, such as PO or XLIFF, sends its
 translations with the blocks. A preview sends no translations, because it shows
 the stream's own.
+
+#### Corrections {#corrections}
+
+A person can correct a translation in its file, where the server has the earlier
+one. The checkout finds such a correction in two steps:
+
+1. Its history shows which wordings a pull wrote and which ones a run made. The
+   push sends none of these. A run that came to a wording the file had already did not
+   make it.
+2. For the rest, it sends the server a hash of each wording, and the server
+   returns the ones that it never had for that block, on the stream or on those the
+   stream took its content over from. These are the corrections. A file from an older branch
+   contains wordings the server had, so it changes nothing.
+
+A push reads a translated file for corrections when the file changed since the last
+push that read it. `kapi push --force` reads all of them.
+
+A correction is sent with the wordings that it replaced in the file, as far as
+the checkout has them on record. In the push's transaction, the server compares
+them with the translation it has:
+
+| The server's translation | Outcome |
+| --- | --- |
+| has the words of the correction | Nothing changes |
+| is one of the wordings the correction replaced | The correction takes its place, also when the translation was approved: the approval was for the earlier words |
+| is neither, and a push or a run brought it | The correction takes its place |
+| is neither, and somebody wrote, approved or emptied it on the server | It stays. The push reports the correction as not replaced, and the [`unsent` rule](#the-pull-gate) keeps it in the file |
+
+A checkout without records, such as a clone in CI, sends no replaced wordings. Its
+corrections take the place of drafts and of earlier pushes, and never of an approval
+or of an edit on the server.
+
+A correction lands as translated and as written by a person, or by an agent
+where the checkout's record shows one. No run writes over it. When its original
+changes, it is marked for review. When the original had changed before the push, the correction
+is marked as made for the earlier one.
+
+A push does not send a corrected plural or select, a correction in a file that can
+be paired only by a guess, a wording that the server had for the block before, or a
+correction in a file that contains the original too, such as a PO file or a string
+catalog. A server that does not support the request gets no corrections.
 
 ### Scope {#the-scope}
 
@@ -749,9 +793,8 @@ same translations. The pull tries a skipped translation again each time, and
 writes the new one when the server has it.
 
 The `approved` rule reads the checkout's record, after the server's decisions
-are merged into it. A push sends the approved wording only to a server that has
-no translation of the text, so the server may have a draft of its own beside the
-approval. The latest decision counts: when somebody approves the draft later, the pull writes it. An
+are merged into it. The server can have a draft of its own beside the approval, for
+example from a run that started before the push. The latest decision counts: when somebody approves the draft later, the pull writes it. An
 approval for an earlier source ends the rule. What a person wrote on the server,
 or an agent working for one, is newer work on the text, and the pull writes it.
 It also writes a translation whose record does not show who made it. The rule
@@ -763,8 +806,9 @@ somebody made in the repository. The checkout is checked first: its history
 shows which wordings a pull wrote and which ones a run made, and the pull writes
 over both. For the rest it sends a request to the server, which has a record of
 every translation the project has had. The request contains each text's key and
-a hash of the wording, and never the wording itself. The file keeps the wording
-until somebody enters it on the server or removes it from the file. With a
+a hash of the wording, and never the wording itself. The next push sends the wording
+as a [correction](#corrections). When the server keeps its own, the file keeps the
+wording until somebody enters it on the server or removes it from the file. With a
 server that does not support the request, the pull runs without this rule. When
 the request fails, the pull writes nothing to the file and does not move its
 position.

@@ -83,9 +83,10 @@ machine's other one. Pull counts these too (rule "approved"). It writes the
 server's once somebody approves it or edits it there, or the source changes.
 
 So does a translation the server never had, such as one written in the file by
-hand (rule "unsent"). Pull sends the server a hash of the wording to check this. Enter
-the wording on the server to keep it, or remove it from the file and pull again
-to get the server's.
+hand (rule "unsent"). Pull sends the server a hash of the wording to check this.
+The next push sends the wording. When somebody changed or approved the server's in
+the meantime, the push leaves both as they are: enter the wording on the server to
+keep it, or remove it from the file and pull again to get the server's.
 
 When the server cannot be reached, or returns a 5xx error, pull writes
 the translations of the last pull that reached it, through the same checks.

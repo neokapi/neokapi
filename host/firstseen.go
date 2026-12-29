@@ -162,7 +162,7 @@ func (d *reviewedDocument) matchFirsts() {
 		pairs := slices.DeleteFunc(r.pairs, func(p firstseen.Pair) bool { return d.withOriginal(p.Source) > matched[p.Source] })
 		texts := slices.DeleteFunc(r.texts, func(t heldText) bool {
 			row, written := d.writeOf(t.unit, t.read)
-			return written && !foundByFlow(row)
+			return written && !FoundByFlow(row)
 		})
 		if len(texts) != len(pairs) {
 			continue
@@ -191,7 +191,7 @@ func (d *reviewedDocument) besideFirst(b *model.Block) (string, bool) {
 	switch {
 	case !written:
 		return source, first
-	case !foundByFlow(row) || row.After != d.reading(b).Revision:
+	case !FoundByFlow(row) || row.After != d.reading(b).Revision:
 		return "", false
 	case first && row.Producer.Kind == model.OriginMemory:
 		return source, true

@@ -142,7 +142,8 @@ type PushResult struct {
 	Outside  *venue.PushOutside
 
 	// Translations says what became of the translations the project's files
-	// hold and the venue lacked (connector.PushResult.Translations).
+	// have and the venue lacked, and with those that somebody corrected in the
+	// files (connector.PushResult.Translations).
 	Translations *connector.PushedTranslations
 }
 
@@ -304,7 +305,7 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	}
 	if opts.DryRun {
 		pr.DryRun = true
-	} else if result.BlocksPushed == 0 && (result.Translations == nil || venue.CountTranslations(result.Translations.Sent) == 0) && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
+	} else if result.BlocksPushed == 0 && !sentTranslations(result.Translations) && len(result.Gone) == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
 		pr.UpToDate = true
 	}
 	if pushCtx != nil {
@@ -312,6 +313,11 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	}
 	settleParts(ctx, pr, result, opts, ledger)
 	return pr, nil
+}
+
+// sentTranslations reports whether a push changed a translation on the venue.
+func sentTranslations(t *connector.PushedTranslations) bool {
+	return t != nil && venue.CountTranslations(t.Sent)+venue.CountTranslations(t.Corrected) > 0
 }
 
 // pushPreview pushes the project's content alone into the overlay stream
