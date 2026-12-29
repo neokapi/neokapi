@@ -2055,18 +2055,25 @@ func (t *AITranslateTool) batchFill() batchFill {
 }
 
 // shares reports whether the tool offers these blocks for a request with blocks
-// of other files (SharedRequests). A request that is more than half full is sent
-// at once, because waiting saves little of it.
-//
-// Two kinds of blocks stay with their own file. A request under a redaction policy
-// is checked under that policy alone, so it has no blocks of a file with another
-// one. And a model keeps a length limit most often in a request with few blocks.
+// of other files (SharedRequests).
 func (t *AITranslateTool) shares(ctx context.Context, entries []blockEntry) bool {
-	return t.shared != nil && t.batchSize < 1 && 2*len(entries) <= t.batchFill().maxBlocks &&
-		redaction.EgressFrom(ctx) == nil &&
-		!slices.ContainsFunc(entries, func(e blockEntry) bool {
-			return model.HasStructuredRuns(e.sourceRuns) || redaction.EntryOf(e.block) != nil || t.limitOf(e.block).Measures()
-		})
+	return t.shared != nil && t.sharesRequestOf(len(entries)) && redaction.EgressFrom(ctx) == nil &&
+		!slices.ContainsFunc(entries, func(e blockEntry) bool { return t.staysWithItsFile(e.block) })
+}
+
+// sharesRequestOf reports whether a request with this many blocks can take blocks
+// of other files. A request that is more than half full is sent at once, because
+// waiting saves little of it. RequestTokens counts by the same rule.
+func (t *AITranslateTool) sharesRequestOf(blocks int) bool {
+	return t.batchSize < 1 && 2*blocks <= t.batchFill().maxBlocks
+}
+
+// staysWithItsFile reports whether a request with the block has no blocks of other
+// files. A request under a redaction policy is checked under that policy alone, so
+// it has no blocks of a file with another one. A model keeps a length limit most
+// often in a request with few blocks. And a plural is a request for each form.
+func (t *AITranslateTool) staysWithItsFile(b *model.Block) bool {
+	return model.HasStructuredRuns(b.SourceRuns()) || redaction.EntryOf(b) != nil || t.limitOf(b).Measures()
 }
 
 // packsRedacted reports whether redacted blocks share a request with others. By

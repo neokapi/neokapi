@@ -1,10 +1,15 @@
 package tools
 
 import (
+	"context"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"slices"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,7 +18,9 @@ import (
 	"github.com/neokapi/neokapi/core/ai/tools/toolstest"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/tool"
+	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
 func documentationVoice(t *testing.T) *coreprofile.VoiceProfile {
@@ -239,4 +246,128 @@ func TestRequestTokens_ProtectedTerms(t *testing.T) {
 		return count.Total()
 	}
 	assert.Greater(t, total(AITranslateConfig{DNT: []string{"kapi"}}), 2*total(AITranslateConfig{}))
+}
+
+// Small documents that are translated at the same time share requests, so they
+// count less than one after another. The others count the same.
+func TestRequestTokens_DocumentsThatShareRequests(t *testing.T) {
+	document, ui := toolstest.Translations()
+	for name, tc := range map[string]struct {
+		documents [][]toolstest.Translation
+		cfg       AITranslateConfig
+		change    func(*model.Block)
+		less      bool
+	}{
+		"small files":                        {split(ui[:80], 5), AITranslateConfig{}, nil, true},
+		"files of one block":                 {split(ui[:20], 1), AITranslateConfig{}, nil, true},
+		"small files beside a large one":     {append(split(ui[:20], 5), document[:60]), AITranslateConfig{}, nil, true},
+		"files of more than half a request":  {split(document[:90], 30), AITranslateConfig{}, nil, false},
+		"one file":                           {[][]toolstest.Translation{ui[:5]}, AITranslateConfig{}, nil, false},
+		"a job sets the blocks of a request": {split(ui[:40], 5), AITranslateConfig{BatchSize: 20}, nil, false},
+		"blocks with a length limit": {split(ui[:40], 5), AITranslateConfig{}, func(b *model.Block) {
+			b.DisplayHint = &model.DisplayHint{MaxLength: 500}
+		}, false},
+		"redacted blocks": {split(ui[:40], 5), AITranslateConfig{}, func(b *model.Block) {
+			b.SetAnno(redaction.SecretAnnotationKey, &redaction.SecretAnnotation{Policy: &redaction.Policy{}})
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.cfg.SourceLocale, tc.cfg.TargetLocale, tc.cfg.MaxBlocks = "en", "nb", 50
+			total := func(together int) int {
+				count := NewAITranslateTool(nil, tc.cfg).CountRequests(100)
+				count.Together = together
+				for i, texts := range tc.documents {
+					for _, b := range blocksOf(fmt.Sprintf("d%d", i), texts) {
+						if tc.change != nil {
+							tc.change(b)
+						}
+						count.Add(fmt.Sprintf("d%d", i), b)
+					}
+				}
+				return count.Total()
+			}
+			alone, shared := total(1), total(8)
+			t.Logf("%d on their own, %d shared", alone, shared)
+			if tc.less {
+				assert.Less(t, shared, alone)
+			} else {
+				assert.Equal(t, alone, shared)
+			}
+		})
+	}
+}
+
+// The count of small documents is not lower than the bill of a worker that
+// translates that many at a time or more, in a run so long that they no longer
+// start together. The allowance is the one of the count itself, which leaves some
+// tokens out.
+func TestRequestTokens_NotLowerThanARunOfAWorker(t *testing.T) {
+	_, ui := toolstest.Translations()
+	ui = slices.Repeat(ui, 2)
+	for _, sizes := range []struct{ least, most int }{{1, 1}, {5, 5}, {1, 8}, {20, 20}, {1, 40}} {
+		for _, load := range []struct{ together, jobs int }{{8, 8}, {8, 16}, {4, 4}, {4, 8}, {2, 2}} {
+			t.Run(fmt.Sprintf("%d to %d blocks, %d of %d jobs", sizes.least, sizes.most, load.together, load.jobs), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					var mu sync.Mutex
+					random := rand.New(rand.NewPCG(1, 2))
+					between := func(least, most int) int {
+						mu.Lock()
+						defer mu.Unlock()
+						return least + random.IntN(most-least+1)
+					}
+					cfg := AITranslateConfig{SourceLocale: "en", TargetLocale: "nb", MaxBlocks: 50, BatchConcurrency: 5,
+						Context: ContextNeighbours, Profile: documentationVoice(t)}
+					count := NewAITranslateTool(nil, cfg).CountRequests(100)
+					count.Together = load.together
+					files := make(chan []*model.Block, 200)
+					for i := range cap(files) {
+						name, first := fmt.Sprintf("d%03d", i), between(0, 80)
+						blocks := blocksOf(name, ui[first:first+between(sizes.least, sizes.most)])
+						for _, b := range blocks {
+							count.Add(name, b)
+						}
+						files <- blocks
+					}
+					close(files)
+
+					provider := toolstest.NewBilledProvider()
+					one, several := provider.TranslateFunc, provider.ChatStructuredFunc
+					provider.TranslateFunc = func(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
+						time.Sleep(1300 * time.Millisecond)
+						return one(ctx, req)
+					}
+					provider.ChatStructuredFunc = func(ctx context.Context, messages []aiprovider.Message, schema aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
+						resp, err := several(ctx, messages, schema)
+						if err == nil {
+							time.Sleep(time.Second + time.Duration(resp.Usage.OutputTokens)*12*time.Millisecond)
+						}
+						return resp, err
+					}
+					pause := func(least, most int) { time.Sleep(time.Duration(between(least, most)) * time.Millisecond) }
+					requests, billed := NewSharedRequests(2*time.Second), 0
+					var wg sync.WaitGroup
+					for range load.jobs {
+						wg.Go(func() {
+							for blocks := range files {
+								pause(5, 60)
+								file := cfg
+								file.Shared = requests.Join(SharedPlace{})
+								pause(30, 300)
+								translate := NewAITranslateTool(provider, file)
+								translateAll(t, translate, blocks)
+								pause(20, 150)
+								file.Shared.Leave()
+								mu.Lock()
+								billed += translate.TotalUsage().TotalTokens()
+								mu.Unlock()
+							}
+						})
+					}
+					wg.Wait()
+					t.Logf("%d requests, billed %d, counted %d: %+.0f%%", provider.Requests(), billed, count.Total(), 100*(float64(count.Total())/float64(billed)-1))
+					assert.Greater(t, float64(count.Total()), 0.95*float64(billed))
+				})
+			})
+		}
+	}
 }

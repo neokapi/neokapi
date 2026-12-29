@@ -273,6 +273,18 @@ func (d *WorkerDeps) drainGrace() time.Duration {
 // number, bound what reaches them.
 const defaultWorkerConcurrency = 16
 
+// LanguagesTogether is how many languages of a project a run drafts at the same
+// time.
+const LanguagesTogether = 4
+
+// filesTogether is how many files of one language a worker translates at the same
+// time, when a run drafts into this many languages: at the least, as while another
+// workspace has jobs too (defaultWorkspaceShare). The jobs of the languages are in
+// one queue, so each language has an equal part of them.
+func filesTogether(languages int) int {
+	return int(defaultWorkerConcurrency*defaultWorkspaceShare) / min(max(languages, 1), LanguagesTogether)
+}
+
 // concurrency returns the configured number of jobs run at once, or the
 // default.
 func (d *WorkerDeps) concurrency() int {

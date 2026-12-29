@@ -234,8 +234,9 @@ after another, so each of its calls has the blocks of one file.
   requests does not wait.
 
 The count of a run's tokens is made before it is known which files are translated
-at the same time. It has a call for each file, so a run of small files bills less
-than the count.
+at the same time. That depends on how busy the server is. The count is not to be
+lower than the bill, so it puts fewer files in a call than a run usually does, and
+a run of small files often bills less than the count.
 
 ## Truncated replies {#a-truncated-reply-is-carried-as-a-signal}
 

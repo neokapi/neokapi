@@ -123,7 +123,10 @@ token and cost estimate and the workspace's balance.
 The token estimate counts what the run is billed for: the instructions of each
 request with the voice in them, the texts, and their translations. The
 instructions count once for each request, so many small files cost more than one
-large file with the same texts. The estimate leaves out the reasoning tokens that
+large file with the same texts. Small files that are translated at the same time
+[share requests](../multilingual/prompts-and-batching.md#files-that-share-a-call). How
+many do depends on the load of the server, and the estimate takes a busy one. The
+estimate leaves out the reasoning tokens that
 some models bill, and is an approximate number that a client shows with "about".
 
 A run that spends no credits

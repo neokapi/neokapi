@@ -238,8 +238,14 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 				}
 			}
 		}
+		drafting := 0
 		for _, loc := range locales {
-			loc.work.TokenEstimate = loc.requests.tokens()
+			if loc.work.ViaAI > 0 {
+				drafting++
+			}
+		}
+		for _, loc := range locales {
+			loc.work.TokenEstimate = loc.requests.tokens(drafting)
 			est.goOnWithout(ctx, proj, stream, loc.unread)
 		}
 	}

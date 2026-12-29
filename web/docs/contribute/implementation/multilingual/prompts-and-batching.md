@@ -229,6 +229,12 @@ shown beside a request. `Total` returns the tokens. No request is made.
   tokens alone, for a caller that does not keep the blocks.
 - **Redaction.** `Redacted` is set when the flow has a redact step before the
   translation. Each block then counts as a request of its own.
+- **Small files.** `Together` is how many files are translated at the same time, at
+  the least. Below 2, and when it is not set, each file has requests of its own. The
+  blocks that can [share a request](#shared-requests) are found by the tool's own
+  rules (`sharesRequestOf`, `staysWithItsFile`), and only for a file with one
+  request. A shared request counts with the files of at most half of `Together`, and
+  is at most half full.
 
 `kapi up --plan` builds the drafting step of the flow as a run builds it, for each
 file and language with a block to draft (`draftTokens` in `host/drafttokens.go`),
@@ -238,10 +244,16 @@ memory, so a plan of a checkout without a project store creates none.
 The server uses the counter for the estimate of a run and for the price of
 translating again what an older prompt produced.
 
+The server sets `Together` to the part of a worker's jobs that a language of a run
+has while another workspace has jobs too (`filesTogether`): 8 files for one
+language, 4 for two, and 2 for three or more. With three or more languages, small
+files therefore count as if each had a request of its own.
+
 The counter leaves out the terms a block uses, an earlier version of a block, a
-draft made a second time, and reasoning tokens. It gives each file requests of its
-own, so it counts more than a run of small files bills
-([Requests with blocks of several files](#shared-requests)).
+draft made a second time, and reasoning tokens. The halves in the count of shared
+requests are for long runs. There, files that started together end at different
+times, so fewer blocks wait for each other. `TestRequestTokens_NotLowerThanARunOfAWorker`
+simulates such runs and fails when the count is more than 5% below the bill.
 
 `TestRequestTokens_MatchTheRequests` runs the tool on recorded translations and
 requires the count to be within 25% of the tokens the requests bill. The recorded
