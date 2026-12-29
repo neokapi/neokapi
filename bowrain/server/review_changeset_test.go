@@ -220,17 +220,6 @@ func TestReviewChangeSet_AnOvertakenChangeCloses(t *testing.T) {
 	}
 }
 
-// pushedOpOf is the first log operation change-set id releases.
-func pushedOpOf(t *testing.T, ks *fakeKnowledgeStore, id string) (string, knowledge.LogReleasePayload) {
-	t.Helper()
-	_, ops := changeSet(t, ks, id)
-	releases, err := knowledge.LogReleases(ops)
-	require.NoError(t, err)
-	require.NotEmpty(t, releases)
-	require.NotEmpty(t, releases[0].Ops)
-	return releases[0].Ops[0], releases[0]
-}
-
 // Abandoning the change-set stops what it held from waiting: the change
 // stays a suggestion nobody decided, and it is not in force.
 func TestReviewChangeSet_AbandoningItWithdrawsTheChange(t *testing.T) {
