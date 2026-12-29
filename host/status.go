@@ -389,7 +389,7 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 	// A locale is named as ungoverned only when terms govern none of its scopes.
 	var locales []string
 	scopes, ungovernedScopes := map[string]int{}, map[string]int{}
-	awaitingDraft, awaitingReview, redrafted, rejected, leftForPerson := 0, 0, 0, 0, 0
+	awaitingDraft, awaitingReview, redrafted, rejected, leftForPerson, byHand := 0, 0, 0, 0, 0, 0
 	for _, lc := range o.Locales {
 		stale += lc.Stale - lc.StaleRedrafted
 		unknown += lc.BasisUnknown
@@ -397,6 +397,7 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		awaitingDraft += lc.StaleAwaitingDraft
 		awaitingReview += lc.StaleAwaitingReview - lc.StaleRedrafted
 		redrafted += lc.StaleRedrafted
+		byHand += lc.OriginalChanged
 		rejected += lc.RejectedAwaitingDraft
 		leftForPerson += lc.RejectedLeftForPerson
 		termsNotChecked += lc.TermsNotChecked
@@ -428,6 +429,10 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 	}
 	if stale+redrafted > 0 {
 		decisions.write(w, o.limit)
+	}
+	if byHand > 0 {
+		fmt.Fprintln(w)
+		writeOriginalChanged(w, byHand)
 	}
 	if outdated > 0 {
 		fmt.Fprintf(w, "\n%d translated file(s) contain a block the source no longer has, or contain its blocks in another order. "+

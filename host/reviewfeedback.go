@@ -282,7 +282,7 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 				settles = func(u state.UnitState) bool { return establishes(u) || u.Status == model.TargetStatusDraft }
 			}
 			if !slices.ContainsFunc(reviewed.records[reviewDocument{scope, locale}], settles) &&
-				!reviewed.loop.changed(scope, localeEdition(locale)) {
+				!reviewed.loop.changed(scope, localeEdition(locale)) && !reviewed.loop.originalsChanged(u, scope) {
 				continue
 			}
 			blocks, missing, over, berr := x.a.bilingualFile(ctx, u)

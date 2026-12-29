@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/firstseen"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
@@ -282,7 +283,7 @@ func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (chang
 // outdatedEdit reports whether a translation with no basis on record is outdated,
 // as `kapi status` grades it (Outdated). The document is read with its records
 // only where the history has an edit that left the translation beside another
-// source, or the ledger has an entry about such a pair.
+// source, or where the ledger or a first record has such a pair.
 func (d *documentStates) outdatedEdit(b *model.Block, k model.EditionKey, edition, rev string) bool {
 	if ed, _ := b.Edition(k); d.h == nil || !model.RunsHaveContent(ed.Runs) {
 		return false
@@ -298,8 +299,9 @@ func (d *documentStates) outdatedEdit(b *model.Block, k model.EditionKey, editio
 	if loop == nil || loop.open() == nil {
 		return false
 	}
-	edits := loop.editsWithoutSource(doc, edition, rev)
-	if !slices.ContainsFunc(edits, func(r history.Row) bool { return other(r.ContentHash) }) {
+	edits, first := loop.editsWithoutSource(doc, edition, rev), loop.firstPairs(doc, edition)[rev]
+	if !slices.ContainsFunc(edits, func(r history.Row) bool { return other(r.ContentHash) }) &&
+		!slices.ContainsFunc(first, func(p firstseen.Pair) bool { return other(p.Source) }) {
 		d.decidedAs(state.Key{Scope: doc, Variant: model.Variant(k.Locale)}, read)
 		if !slices.ContainsFunc(d.beside[decidedPair{variant: edition, target: read.TargetHash}], other) {
 			return false

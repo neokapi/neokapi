@@ -188,6 +188,31 @@ finds the edit after the source changed, nothing on record shows which of the tw
 came first, so the translation is not stale. The edit stays in the file all the
 same, except where no record shows which block it belongs to.
 
+A translation can also have nothing on record, because somebody made it before
+the project used kapi, or beside it. When a run first reads such a translation, the
+checkout keeps a **first record**: the block, the source beside the translation,
+and the translation, each by its hash
+([the context store and graph](context-store-and-graph.md#edits-are-recorded-as-content-edit)).
+The next reads compare the file with it:
+
+| Compared with the first record | Result |
+| --- | --- |
+| The same source and translation | Nothing |
+| Another translation | The next run makes a new first record from the file |
+| Another source beside the same translation | The block waits for a person |
+
+The third case is a **mark**, and not a stale record. Nothing shows that the
+translation was made from the earlier source, only that it was beside it. The
+block keeps its rung and withholds nothing. `kapi status` counts it, review
+shows the earlier source beside the present one, and `kapi check --ship` reports it
+without failing. The content memory gets no pair for it.
+
+- A first run marks nothing, however many translations the project has.
+- A run that recycles a translation is on record for it, and the first record counts
+  no more.
+- A pair that only the place in the file shows gets no first record.
+- A first record is no operation of the log, so another checkout does not have it.
+
 A record with no basis has no information about its source. It is therefore
 **unknown** and not stale. It keeps its rung, and `kapi status` counts it.
 
@@ -300,6 +325,7 @@ determines whose work it is:
 | --- | --- | --- |
 | A run | The next run | The fan-out handles the block like a missing translation, and `kapi up --plan` includes it in the cost estimate |
 | A person or an agent, through kapi or in the file | A person | The block stays marked. No run and no merge replaces the wording, whatever steps the flow has. The plan counts the block apart from the work of the run |
+| Unknown: the translation has only a first record | A person | The same, and the scope can ship |
 
 An approval does not make a run the author of an edit, or a person the author of
 a draft. So an approved edit stays, and an approved draft is drafted again. An

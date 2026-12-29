@@ -168,6 +168,12 @@ type LocaleCoverage struct {
 	// it keeps its rung and the scope ships: the count is what makes that
 	// assumption visible rather than silent.
 	BasisUnknown int `json:"basis_unknown,omitempty"`
+	// OriginalChanged counts units with a translation that somebody wrote outside
+	// kapi, whose original has changed since kapi first read the two. A person has
+	// to look at them, and the loop leaves the wording as it is. They count at
+	// their rung and withhold nothing: no record shows that the translation was
+	// made for the earlier original, only that it was beside it.
+	OriginalChanged int `json:"original_changed,omitempty"`
 }
 
 // StaleDecisions is how many decisions on the translations of one source document

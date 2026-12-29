@@ -155,7 +155,8 @@ func (v *textVersions) file(ctx context.Context, file string, locale model.Local
 	}
 	u, root := units[i], filepath.Dir(v.recipe)
 	scope := v.docs.Scope(root, u.SourcePath)
-	if len(v.index.records[reviewDocument{scope, u.Locale}]) == 0 && len(v.index.loop.madeIn(scope, u.Locale).rows) == 0 {
+	if len(v.index.records[reviewDocument{scope, u.Locale}]) == 0 && len(v.index.loop.madeIn(scope, u.Locale).rows) == 0 &&
+		!v.index.loop.originalsChanged(u, scope) {
 		return nil, nil
 	}
 	// The version before a withheld draft is the translation in the file. Every

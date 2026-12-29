@@ -38,9 +38,13 @@ type reviewedDocument struct {
 	// guessed holds the texts whose translation was chosen by its place alone
 	// (Overlaid.Guessed), for a caller that acts on edits.
 	guessed map[*model.Block]bool
-	// originals has the hash of each original in the document, once a change was
-	// looked at that another text can have (ofAnotherText).
-	originals map[string]bool
+	// originals counts the blocks by the hash of their original, once a change was
+	// looked at that another text can have (withOriginal).
+	originals map[string]int
+	// firsts holds, by the name of the block, the original that was beside its
+	// translation when a run first read it, once a block was asked about
+	// (firstSource).
+	firsts map[string]string
 
 	// decisions says which decision each block answers to.
 	decisions state.Names
@@ -76,7 +80,12 @@ func (d *reviewedDocument) reading(b *model.Block) state.Reading {
 // write is the recorded change that left the block's translation
 // (loopWrites.wroteIn).
 func (d *reviewedDocument) write(b *model.Block) (history.Row, bool) {
-	return d.index.loop.wroteIn(d.scope, blockKey(b), localeEdition(d.locale), d.reading(b), d.texts)
+	return d.writeOf(blockKey(b), d.reading(b))
+}
+
+// writeOf is write for the block with the name unit, as read finds it.
+func (d *reviewedDocument) writeOf(unit string, read state.Reading) (history.Row, bool) {
+	return d.index.loop.wroteIn(d.scope, unit, localeEdition(d.locale), read, d.texts)
 }
 
 // texts lists the document's texts by the translation each has.
@@ -94,13 +103,19 @@ func (d *reviewedDocument) ofAnotherText(b *model.Block, r history.Row) bool {
 	if r.ContentHash == "" || hadOriginal(r, d.reading(b)) || !d.index.loop.takesNames(d.scope, blockKey(b)) {
 		return false
 	}
+	return d.withOriginal(r.ContentHash) > 0
+}
+
+// withOriginal counts the blocks of the document that have the original with the
+// hash.
+func (d *reviewedDocument) withOriginal(hash string) int {
 	if d.originals == nil {
-		d.originals = make(map[string]bool, len(d.blocks))
-		for _, other := range d.blocks {
-			d.originals[d.reading(other).ContentHash] = true
+		d.originals = make(map[string]int, len(d.blocks))
+		for _, b := range d.blocks {
+			d.originals[d.reading(b).ContentHash]++
 		}
 	}
-	return d.originals[r.ContentHash]
+	return d.originals[hash]
 }
 
 // renamed reports whether the block can have had another name when its

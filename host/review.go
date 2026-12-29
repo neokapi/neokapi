@@ -229,9 +229,10 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 	}
 	docs := a.documentIndexOrEmpty(ctx, root)
 	var items []ReviewQueueItem
-	err = a.eachTranslation(ctx, root, units, unread, func(u VerifyUnit, blocks []*model.Block) error {
+	err = a.eachTranslation(ctx, root, units, unread, func(u VerifyUnit, blocks []*model.Block, over Overlaid) error {
 		loc := model.LocaleID(u.Locale)
 		recorded := reviewed.document(docs.Scope(root, u.SourcePath), blocks, u.Locale)
+		recorded.guessed = over.Guessed
 		var checks *DocumentChecks
 		if marks.wants(u.Locale) {
 			checks = marks.points.DocumentChecks(ctx, u.Collection, u.SourcePath, a.SourceLocale(), u.Locale, blocks)
@@ -309,10 +310,10 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 // has no blocks to review, such as a compiled .mo file. One whose source no
 // installed reader opens is recorded in unread, and fails the pass with unread
 // nil.
-func (a *App) eachTranslation(ctx context.Context, root string, units []VerifyUnit, unread *UnreadSet, take func(u VerifyUnit, blocks []*model.Block) error) error {
+func (a *App) eachTranslation(ctx context.Context, root string, units []VerifyUnit, unread *UnreadSet, take func(u VerifyUnit, blocks []*model.Block, over Overlaid) error) error {
 	read := func(ctx context.Context, i int) unitBlocks {
-		blocks, missing, err := a.bilingualBlocks(ctx, units[i])
-		return unitBlocks{blocks: blocks, missing: missing, err: err}
+		blocks, missing, over, err := a.bilingualFile(ctx, units[i])
+		return unitBlocks{blocks: blocks, over: over, missing: missing, err: err}
 	}
 	return orderedEach(ctx, len(units), checkWorkers(), read, func(i int, r unitBlocks) error {
 		switch {
@@ -323,7 +324,7 @@ func (a *App) eachTranslation(ctx context.Context, root string, units []VerifyUn
 		case r.missing:
 			return nil
 		}
-		return take(units[i], r.blocks)
+		return take(units[i], r.blocks, r.over)
 	})
 }
 
@@ -331,6 +332,7 @@ func (a *App) eachTranslation(ctx context.Context, root string, units []VerifyUn
 // whether the translation is missing, or why it could not be read.
 type unitBlocks struct {
 	blocks  []*model.Block
+	over    Overlaid
 	missing bool
 	err     error
 }

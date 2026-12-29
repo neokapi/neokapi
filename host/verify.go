@@ -673,14 +673,24 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 	}
 	g := verifyGateResult{Gate: gateShip, Pass: true}
 	for _, lc := range cov {
-		if lc.Shippable {
-			continue
-		}
-		g.Pass = false
 		scope := lc.Locale
 		if lc.Collection != "" {
 			scope = lc.Locale + "/" + lc.Collection
 		}
+		// A translation made by hand beside an earlier source can still be right.
+		// The finding is reported and fails nothing.
+		if lc.OriginalChanged > 0 {
+			g.Findings = append(g.Findings, verifyFinding{
+				Gate:       gateShip,
+				Locale:     lc.Locale,
+				Message:    scope + ": " + originalChangedText(lc.OriginalChanged),
+				Suggestion: "check these translations against the new source (kapi status --review)",
+			})
+		}
+		if lc.Shippable {
+			continue
+		}
+		g.Pass = false
 		// A failing guardrail fails the gate whether or not the scope declared
 		// one, for the reason the stale finding below gives: a coverage
 		// threshold is a bar on how much is done, and this says some of what is
