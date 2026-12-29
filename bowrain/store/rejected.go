@@ -10,6 +10,7 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
@@ -134,6 +135,18 @@ func decidedByReviewer(ctx context.Context, tx Runner, projectID, stream string,
 // changes one is a new draft of it even where only an inline code changed,
 // which the text alone does not show.
 func owedRevisions(ctx context.Context, tx Runner, projectID, stream string, blockIDs []string) (map[platstore.TargetRef]string, error) {
+	if len(blockIDs) <= wholeSet {
+		return readOwedRevisions(ctx, tx, projectID, stream, blockIDs)
+	}
+	var owed map[platstore.TargetRef]string
+	err := storage.WholeSetPlan(ctx, tx, func() (err error) {
+		owed, err = readOwedRevisions(ctx, tx, projectID, stream, blockIDs)
+		return err
+	})
+	return owed, err
+}
+
+func readOwedRevisions(ctx context.Context, tx Runner, projectID, stream string, blockIDs []string) (map[platstore.TargetRef]string, error) {
 	rows, err := tx.QueryContext(ctx,
 		`SELECT b.id, d.variant, t.target_json::text FROM unit_decisions d
 		 JOIN blocks b ON b.project_id = d.project_id AND b.stream = d.stream

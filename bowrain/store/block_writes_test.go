@@ -55,6 +55,55 @@ func TestStoreBlocksForItem_SendsTheSameStatementsForAnyNumberOfBlocks(t *testin
 	assert.Equal(t, changed, moreChanged, "a write that changes every text")
 }
 
+// Writing back blocks that were read takes the same statements for any number of
+// them, with one that was removed since and one whose source changed.
+func TestWriteBackBlocks_SendsTheSameStatementsForAnyNumberOfBlocks(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	s, err := NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	statements := func(n int) int {
+		ctx := t.Context()
+		p := createTestProject(t, s)
+		var blocks []*model.Block
+		for i := range n {
+			blocks = append(blocks, blockWithText(fmt.Sprintf("u%04d", i), fmt.Sprintf("Text %d", i)))
+		}
+		require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", blocks))
+		read, err := s.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p.ID, Stream: "main"})
+		require.NoError(t, err)
+		require.Len(t, read, n)
+		gone, moved := read[0], read[n-1]
+		require.NoError(t, s.DeleteBlock(ctx, p.ID, "main", gone.Block.ID))
+		require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{blockWithText(moved.SourceID, "Another text")}))
+
+		for _, b := range read {
+			b.Block.SetTargetText("nb", "Tekst")
+			b.Block.Properties = map[string]string{"translation-origin": "machine"}
+		}
+		var res platstore.WriteBackResult
+		sent := len(pgtest.Queries(t, db, func() {
+			res, err = s.WriteBackBlocks(ctx, p.ID, "main", read)
+			require.NoError(t, err)
+		}))
+		assert.ElementsMatch(t, []string{gone.Block.ID, moved.Block.ID}, res.Skipped)
+
+		after, err := s.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p.ID, Stream: "main"})
+		require.NoError(t, err)
+		require.Len(t, after, n-1)
+		for _, b := range after {
+			if b.Block.ID == moved.Block.ID {
+				assert.Equal(t, "Another text", b.Block.SourceText())
+				assert.Empty(t, b.Block.TargetText("nb"), "a translation of the earlier source")
+				continue
+			}
+			assert.Equal(t, "Tekst", b.Block.TargetText("nb"))
+			assert.Equal(t, "machine", b.Block.Properties["translation-origin"])
+		}
+		return sent
+	}
+	assert.Equal(t, statements(3), statements(200))
+}
+
 // Two blocks of one write that are the same row: the later one stands, as if
 // they had been written one after the other.
 func TestStoreBlocksForItem_TheLaterOfTwoEqualBlocksStands(t *testing.T) {
