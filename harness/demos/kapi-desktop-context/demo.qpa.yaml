@@ -1,0 +1,80 @@
+id: kapi-desktop-context
+title: Ḳẹẹp̣ ṭḥẹ ṛụḷẹṣ ỵọụ ẉạṇṭ
+subtitle: ""
+kind: use-case
+publishAs: kapi-keep-rules
+terminal: desktop
+brand: desktop
+needsAi: false
+# One continuous narration read: uniform voice speed and tone across scenes.
+oneshot: true
+windowWidth: 1024
+aspects:
+  - Suggestions
+  - Review
+  - What an assistant reads
+
+# The sample store has the suggestions of two assistant sessions in it
+# (claude-code, then codex). The recorder opens it off camera.
+narration:
+  - id: title
+    kind: title
+    text: >-
+      Çḷạụḍẹ Çọḍẹ ḥạṣ ḅẹẹṇ ẹḍịṭịṇg̣ ỵọụṛ ṭẹx̣ṭṣ, ạṇḍ ịṭ ḥạṣ ṣụg̣g̣ẹṣṭẹḍ ṣọṃẹ ẉṛịṭịṇg̣ ṛụḷẹṣ. Ģọ ṭḥṛọụg̣ḥ ṭḥẹṃ, ạṇḍ ḳẹẹp̣ ṭḥẹ ọṇẹṣ ỵọụ ạg̣ṛẹẹ ẉịṭḥ.
+  - id: home
+    kind: desktop
+    beat: home
+    text: >-
+      Çḷịçḳ Ṭṛỵ ẉịṭḥ Ḳạp̣ịṂạṛṭ ṭọ ọp̣ẹṇ ṭḥẹ ṣạṃp̣ḷẹ. Ọṇ Ḥọṃẹ, ṭḥẹ Ṣụg̣g̣ẹṣṭịọṇṣ ḷịṣṭ ṣḥọẉṣ ọṇẹ ṛọẉ p̣ẹṛ ṣụg̣g̣ẹṣṭịọṇ. Ṭḥẹ Ḍẹçịḍẹ ḅụṭṭọṇ ṣḥọẉṣ ṭḥẹ çọụṇṭ.
+  - id: open
+    kind: desktop
+    beat: open
+    hold: 3
+    text: >-
+      Çḷịçḳ Ḍẹçịḍẹ. Ṛẹṿịẹẉ ọp̣ẹṇṣ, ẉịṭḥ ọṇẹ q̣ụẹṣṭịọṇ f̣ọṛ ẹạçḥ ṣụg̣g̣ẹṣṭịọṇ. Ṭḥẹ f̣ịṛṣṭ ịṣ ạ çọṇf̣ḷịçṭ: çọḍẹx̣ ṣụg̣g̣ẹṣṭẹḍ ḷọg̣ ịṇ, ạṇḍ çḷạụḍẹ-çọḍẹ ṣụg̣g̣ẹṣṭẹḍ ṣịg̣ṇ ịṇ.
+  - id: name
+    kind: desktop
+    beat: name
+    text: >-
+      Ṣẹḷẹçṭ Ḳạp̣ịṂạṛṭ. Ṭḥẹ f̣ịṛṣṭ ọp̣ṭịọṇ ịṣ ṭḥẹ ṣp̣ẹḷḷịṇg̣ ụṣẹḍ ṃọṣṭ ịṇ ṭḥẹ p̣ṛọj̣ẹçṭ. Ṭḥẹ ḷịṇẹ ḅẹḷọẉ ṭḥẹ ṣp̣ẹḷḷịṇg̣ṣ ṣḥọẉṣ ḥọẉ ṃạṇỵ p̣ḷạçẹṣ ạ çḥẹçḳ ẉọụḷḍ ṛẹp̣ọṛṭ. P̣ṛẹṣṣ Ạ ṭọ ḳẹẹp̣ ịṭ.
+  - id: spelled
+    kind: desktop
+    beat: spelled
+    text: >-
+      Ṇẹx̣ṭ, ṣẹḷẹçṭ ḅạṣḳẹṭ. Çạṛṭ ạp̣p̣ẹạṛṣ ṭḥṛọụg̣ḥọụṭ ṭḥẹ ṣṭọṛẹ'ṣ ṭẹx̣ṭ, ṣọ çḷạụḍẹ-çọḍẹ ṣụg̣g̣ẹṣṭẹḍ ạ ṛụḷẹ ạg̣ạịṇṣṭ ḅạṣḳẹṭ. Ṭḥẹ ḷịṇẹ ṣḥọẉṣ ẉḥạṭ ạ çḥẹçḳ ẉọụḷḍ ṛẹp̣ọṛṭ. P̣ṛẹṣṣ Ạ ṭọ ḳẹẹp̣ ịṭ.
+  - id: cart
+    kind: desktop
+    beat: cart
+    text: >-
+      Ṇọẉ ṭḥẹ çọṇf̣ḷịçṭ. çọḍẹx̣ ṣụg̣g̣ẹṣṭẹḍ ḷọg̣ ịṇ. çḷạụḍẹ-çọḍẹ'ṣ ṣụg̣g̣ẹṣṭịọṇ, ṣịg̣ṇ ịṇ, çọṃẹṣ f̣ṛọṃ ạṇ ẹḍịṭ ạ p̣ẹṛṣọṇ ṃạḍẹ. P̣ịçḳ ṣịg̣ṇ ịṇ, ạṇḍ p̣ṛẹṣṣ Ạ ṭọ ḳẹẹp̣ ịṭ.
+  - id: sign-in
+    kind: desktop
+    beat: sign-in
+    text: >-
+      Ịṇ Ṣẹṭṭịṇg̣ṣ, ọp̣ẹṇ Ạṣṣịṣṭạṇṭṣ ạṇḍ p̣ịçḳ ạ f̣ịḷẹ, f̣ọṛ ẹx̣ạṃp̣ḷẹ ṭḥẹ ṣṭọṛẹ'ṣ ịṇṭẹṛf̣ạçẹ f̣ịḷẹ. Ṭḥịṣ ịṣ ẉḥạṭ ạṇ ạṣṣịṣṭạṇṭ ṛẹạḍṣ ḅẹf̣ọṛẹ ịṭ ẹḍịṭṣ ṭḥạṭ f̣ịḷẹ, ạṇḍ ḅạṣḳẹṭ ịṣ ṇọẉ ḷịṣṭẹḍ ạṣ ạ ẉọṛḍ ṭọ ạṿọịḍ.
+  - id: pick
+    kind: desktop
+    beat: pick
+    text: >-
+      Ọp̣ẹṇ Ṛẹṿịẹẉ ạṇḍ p̣ṛẹṣṣ Ạ ọṇ ẹạçḥ ṣụg̣g̣ẹṣṭịọṇ ỵọụ ẉạṇṭ ạṣ ạ ṛụḷẹ.
+  - id: settings
+    kind: desktop
+    beat: settings
+    text: >-
+      Ṇọẉ ọp̣ẹṇ Ṣẹṭṭịṇg̣ṣ,
+  - id: assistants
+    kind: desktop
+    beat: assistants
+    hold: 3.4
+    text: >-
+      ṭḥẹṇ Ạṣṣịṣṭạṇṭṣ.
+  - id: reads
+    kind: desktop
+    beat: reads
+    text: >-
+      Ṭḥịṣ ịṣ ẉḥạṭ Çḷạụḍẹ Çọḍẹ ṛẹạḍṣ ḅẹf̣ọṛẹ ịṭ ẹḍịṭṣ ạ p̣ạg̣ẹ.
+  - id: basket
+    kind: desktop
+    beat: basket
+    text: >-
+      Ḅạṣḳẹṭ ịṣ ọṇ ṭḥẹ ḷịṣṭ ọf̣ ẉọṛḍṣ ṭọ ạṿọịḍ.
