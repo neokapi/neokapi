@@ -60,9 +60,10 @@ type textFile struct {
 }
 
 // openText returns how the document at path is read, or the member entry of the
-// archive at path. The format is the one --format sets, with the preset in it,
-// else the one the project binds, else the one detection finds in content. An
-// error after the format is known comes with that format.
+// archive at path. The format is the one --format sets, with the preset in it
+// over the project's configuration, else the one the project binds, else the one
+// detection finds in content. An error after the format is known comes with that
+// format.
 func (a *App) openText(ctx context.Context, path, entry string, content io.ReadSeeker) (textFile, error) {
 	in, err := textProjectOf(ctx, path, entry)
 	if err != nil {
@@ -93,7 +94,11 @@ func (a *App) openText(ctx context.Context, path, entry string, content io.ReadS
 		return t, err
 	}
 	if t.config != nil {
-		if err := applyFormatConfig(t.reader, t.config(t.format)); err != nil {
+		cfg := t.config(t.format)
+		if a.FormatFlag != "" {
+			cfg = a.underPreset(cfg, a.FormatFlag)
+		}
+		if err := applyFormatConfig(t.reader, cfg); err != nil {
 			return t, fmt.Errorf("apply the %s configuration: %w", t.format, err)
 		}
 	}

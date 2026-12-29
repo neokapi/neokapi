@@ -890,13 +890,18 @@ func (a *App) declaredLanguages(root, name, path string, source model.LocaleID) 
 // in the project: the project's defaults for the format, and the content
 // item's own configuration when the item binds that format (bound). A format
 // that --format puts in place of the item's takes the defaults alone, because
-// the item's configuration is written for another reader.
+// the item's configuration is written for another reader. A preset that --format
+// sets applies over both.
 func (l *projectChangeLayout) formatConfig(name, bound string, item *project.ContentItem) map[string]any {
 	reg := func(n string) string { return preset.ParseFormatRef(n).RegistryName() }
 	if item != nil && reg(name) != reg(bound) {
 		item = nil
 	}
-	return mergedFormatConfig(l.proj, reg(name), item)
+	cfg := mergedFormatConfig(l.proj, reg(name), item)
+	if name == l.format {
+		return l.app.underPreset(cfg, name)
+	}
+	return cfg
 }
 
 // hooked is b with the layout's writer hook given every writer b opens.
