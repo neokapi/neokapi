@@ -203,7 +203,10 @@ translation stays as it is in the file, with its codes and plural forms, as long
 as the approval or the edit fits the source and the wording there and it breaks
 no term rule. An edit is a change by a person, by an agent, or outside kapi, here
 or on the server that a pull reads. A
-run replaces an edit that lost a placeholder of the source. A text that a
+run replaces an edit that lost a placeholder of the source. An edit whose source
+changed also stays in the file and waits for a person
+([Stale and rejected blocks as work](block-state-and-decisions.md#stale-and-rejected-blocks-are-work)).
+The memory never gets it as the translation of the new source. A text that a
 reviewer rejected, or that a person asked to have drafted again, goes to the
 drafter.
 

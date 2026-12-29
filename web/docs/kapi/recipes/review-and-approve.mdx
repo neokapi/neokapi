@@ -102,7 +102,8 @@ decision as `stale`. When you type the command yourself in the shell of an agent
 `KAPI_ACTOR=person`.
 
 `kapi status --review` marks a translation with `source changed` when its original has
-changed since. To approve it as it is, compare it with the original of now, and add the
+changed since. Below the list, you see how many of these `kapi up` translates again, and how
+many [wait for a person](/kapi/convergence#your-own-translation). To approve one as it is, compare it with the original of now, and add the
 `rev` of that original as `basis`:
 
 ```json title="keep.json"
@@ -168,7 +169,8 @@ kapi context redraft "decision:src/locales/en/app.json|team|fr"
 ```
 
 It uses the rules as they are now and changes no other text. The new draft waits for
-review. It also works after three rejections. In a project with a server, add `--local`.
+review. It also works after three rejections, and for a translation that somebody wrote: the
+draft replaces that wording. In a project with a server, add `--local`.
 
 ## Approve the originals too {#settle-the-source-first}
 

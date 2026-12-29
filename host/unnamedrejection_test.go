@@ -176,16 +176,19 @@ func TestARejectionThatNamesNoTranslation_IsDraftedAgain(t *testing.T) {
 }
 
 // Somebody replaced the rejected translation, and the source moved after that.
-// The text is outdated then, and no longer rejected.
+// The text is outdated then, no longer rejected, and waits for a person.
 func TestARejectionThatNamesNoTranslation_ReplacedAndOutdated(t *testing.T) {
 	p := rejectUnnamed(t, followFormats[0])
 	p.put("test", "Videz les caisses.")
 	p.writeSource(harbor[0], "Unload the heavy crates.", harbor[2])
 	standing := p.standing()
-	assert.Equal(t, 1, standing.StaleAwaitingDraft)
+	assert.Equal(t, 1, standing.StaleAwaitingReview)
+	assert.Zero(t, standing.StaleAwaitingDraft)
 	assert.Zero(t, standing.RejectedAwaitingDraft)
 
-	assert.Equal(t, 1, p.converge(ConvergeOptions{MaxPasses: 1, noChecks: true}).RedraftedUnits())
+	assert.Zero(t, p.converge(ConvergeOptions{MaxPasses: 1, noChecks: true}).RedraftedUnits())
+	assert.Equal(t, "Videz les caisses.", p.texts()[1].target)
+	p.asks("Unload the heavy crates.")
 	assert.NotEqual(t, "Videz les caisses.", p.texts()[1].target)
 	standing = p.standing()
 	assert.Zero(t, standing.StaleAwaitingDraft)

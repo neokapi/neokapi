@@ -461,12 +461,12 @@ export class LocaleCoverage {
         if (/** @type {any} */(false)) {
             /**
              * StaleAwaitingDraft and StaleAwaitingReview split Stale by what the unit is
-             * waiting on, and sum to it. A stale unit whose record still describes the
-             * translation on disk is waiting for the loop to draft one against the
-             * source the project holds now; one whose translation has been replaced
-             * since has had that draft and is waiting for a person to look at it. The
-             * two are the same count to a gate and different work to a reader, and a
-             * single number sent everyone to `kapi up` for units the loop was done with.
+             * waiting on, and sum to it. A stale unit is waiting for the loop to draft a
+             * translation of the source the project holds now, where its record describes
+             * the translation on disk and nobody wrote that one. It is waiting for a
+             * person where the translation has been replaced since the decision on it, and
+             * where somebody wrote the translation: the loop keeps that wording. The two
+             * are the same count to a gate and different work to a reader.
              * @member
              * @type {number | undefined}
              */
@@ -898,6 +898,15 @@ export class ReviewQueueItem {
              * @type {boolean | undefined}
              */
             this["stale"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * LeftForPerson reports a stale translation that somebody wrote. A run leaves
+             * it as it is, where it translates the other stale ones again.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["left_for_person"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**

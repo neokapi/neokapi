@@ -81,9 +81,10 @@ type ConvergeLocaleResult struct {
 	// locale out of Shippable whether or not a gate applies. A new translation
 	// settles an undecided one, and a decided one waits for a person as well.
 	Stale int `json:"stale,omitempty"`
-	// StaleAwaitingDraft counts the units of Stale that still hold the earlier
-	// translation, and StaleAwaitingReview those with a new one that waits for
-	// a person (LocaleCoverage).
+	// StaleAwaitingDraft counts the units of Stale that a run translates again,
+	// and StaleAwaitingReview those that wait for a person: they have a new
+	// translation in place of a decided one, or one that somebody wrote
+	// (LocaleCoverage).
 	StaleAwaitingDraft  int `json:"stale_awaiting_draft,omitempty"`
 	StaleAwaitingReview int `json:"stale_awaiting_review,omitempty"`
 	// OutdatedFiles counts the translated files that still have the shape of an
@@ -324,7 +325,7 @@ func writeStaleSplit(w io.Writer, awaitingDraft, awaitingReview int) {
 		fmt.Fprintf(w, "  %d still have the earlier translation: a `kapi up` that drafts translates them again.\n", awaitingDraft)
 	}
 	if awaitingReview > 0 {
-		fmt.Fprintf(w, "  %d have another translation than the recorded one and await review: `kapi status --review`.\n", awaitingReview)
+		fmt.Fprintf(w, "  %d wait for a person, and a run leaves them as they are: `kapi status --review` lists them.\n", awaitingReview)
 	}
 }
 
@@ -1409,10 +1410,11 @@ func localesNeedingWork(cov []LocaleCoverage, locales []model.LocaleID, owed map
 }
 
 // localesNeedingPass returns the locales (in target order) that still have work.
-// A scope has work when a source changed after its translation was decided, or
-// when a translated file has to be written again because its source lost or moved
-// a text. So does a gated scope that is not shippable, and an ungated one with
-// content that has no committed target yet (below the lowest rung).
+// A scope has work when a source changed after its translation was made, unless
+// each such unit waits for a person, or when a translated file has to be written
+// again because its source lost or moved a text. So does a gated scope that is
+// not shippable, and an ungated one with content that has no committed target
+// yet (below the lowest rung).
 //
 // This is convergence's NEED-based selection. Plain flow runs (the desktop
 // runner, RunFromProject, RunFlowAllLocales) share the applicability-based
@@ -1432,8 +1434,10 @@ func localesNeedingPass(cov []LocaleCoverage, locales []model.LocaleID) []model.
 			// `draft` because it holds a target, so the ungated rung test below
 			// would read the scope as complete. The unit needs a translation of
 			// the source the project has NOW: recycle against the new wording,
-			// AI for the remainder, exactly as an untranslated unit flows.
-			if c.Stale > 0 {
+			// AI for the remainder, exactly as an untranslated unit flows. One
+			// that waits for a person has a new draft already, or the wording of
+			// somebody, and a pass would change neither.
+			if c.Stale > c.StaleAwaitingReview {
 				needs = true
 				break
 			}
@@ -1843,7 +1847,8 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 			// Parked is "the loop left work here": short of a gate, or held by a
 			// fact (stale wording, a failing guardrail) the loop cannot settle on
 			// its own. An ungated locale with neither is not gated.
-			res.Parked = pendingSet[l] && (gatedSomewhere || res.Stale > 0 || res.FailingChecks > 0 || res.OutdatedFiles > 0)
+			res.Parked = res.StaleAwaitingReview > 0 ||
+				pendingSet[l] && (gatedSomewhere || res.Stale > 0 || res.FailingChecks > 0 || res.OutdatedFiles > 0)
 		}
 		out.Locales = append(out.Locales, res)
 	}

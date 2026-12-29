@@ -141,7 +141,7 @@ func (o reviewQueueOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "%d block(s) awaiting review:\n\n", len(o.Pending))
 	t := output.NewTable(w).Accent(1).Headers("locale", "block", "source", "ai")
 	s := t.Styles()
-	sources, held, stale := 0, 0, 0
+	sources, held, stale, left := 0, 0, 0, 0
 	shown := len(o.Pending)
 	if output.Summarized(o.limit, shown) {
 		shown = o.limit
@@ -166,6 +166,9 @@ func (o reviewQueueOutput) FormatText(w io.Writer) error {
 		}
 		if it.Stale {
 			stale++
+			if it.LeftForPerson {
+				left++
+			}
 			lang += " · source changed"
 		}
 		if i >= shown {
@@ -180,7 +183,13 @@ func (o reviewQueueOutput) FormatText(w io.Writer) error {
 		fmt.Fprintln(w, "Blocks marked `source` are the project's own source language. Approve source wording the same way, with no edition.")
 	}
 	if stale > 0 {
-		fmt.Fprintf(w, "%d block(s) marked `source changed` have a translation of an earlier text. `kapi up` translates them again. If a ship gate withholds the new translation, `kapi merge` writes it to the file. To keep the earlier translation, set basis in the approval to the revision of the current text.\n", stale)
+		fmt.Fprintf(w, "%d block(s) marked `source changed` have a translation of an earlier text. To keep the earlier translation, set basis in the approval to the revision of the current text.\n", stale)
+	}
+	if n := stale - left; n > 0 {
+		fmt.Fprintf(w, "  %d of them are translated again by `kapi up`. If a ship gate withholds the new translation, `kapi merge` writes it to the file.\n", n)
+	}
+	if left > 0 {
+		fmt.Fprintf(w, "  %d of them wait for a person, because somebody wrote the translation: `kapi up` leaves them as they are. Change the translation with `kapi apply`, or make a new draft with `kapi context redraft`.\n", left)
 	}
 	if held > 0 {
 		fmt.Fprintf(w, "%d source block(s) are below the project's translate_after level, so the loop does not translate them yet.\n", held)
@@ -255,6 +264,7 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 				Position:     i + 1,
 				Stale:        recorded.outdated(b),
 			}
+			item.LeftForPerson = item.Stale && recorded.leftForPerson(b)
 			// Surface a fresh AI pre-review annotation (score + model) so the
 			// queue can show it. It is read from the state store, never from a
 			// provider call.

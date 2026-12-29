@@ -164,7 +164,8 @@ func (fc *flowChanges) Destination(d flow.Document) string {
 // that writes elsewhere (an export) and a run that writes another format are
 // the same.
 func (fc *flowChanges) Open(ctx context.Context, d flow.Document) (flow.DocumentRun, error) {
-	doc := &flowDoc{fc: fc, d: d, dest: d.OutputPath, inPlace: d.InPlace(), owed: fc.app.flowReviewFeedback.Owed}
+	doc := &flowDoc{fc: fc, d: d, dest: d.OutputPath, inPlace: d.InPlace(),
+		owed: fc.app.flowReviewFeedback.Owed, written: fc.app.flowReviewFeedback.Written}
 	if dest, ok := fc.app.draftDestination(d.TargetLocale, d.OutputPath); ok {
 		// The destination as the run first read it, whichever pass this is:
 		// the drafts are the run's, and the destination keeps what it held.
@@ -353,6 +354,9 @@ type flowDoc struct {
 	// owed are the translations that need a new one, by tool.FeedbackUnitKey.
 	// The run took each of them from its block (App.owedHook).
 	owed map[string]model.Edition
+	// written are the translations that wait for a person
+	// (tool.ReviewFeedbackGrant.Written), by the same key.
+	written map[string]model.Edition
 	// producers are the stamps the run's tools left on each derived edition
 	// it wrote, by block key and edition text, for the record.
 	producers map[[2]string]model.Origin
@@ -611,6 +615,7 @@ func passedThrough(given map[model.EditionKey][]model.Run, b *model.Block, k mod
 // service read before the run.
 func (doc *flowDoc) Leave(b *model.Block) {
 	doc.putBack(b)
+	doc.leaveWritten(b)
 	if !doc.track {
 		return
 	}
@@ -676,7 +681,7 @@ func (doc *flowDoc) putBack(b *model.Block) {
 		return
 	}
 	k := model.EditionKey{Locale: doc.d.TargetLocale}.Canonical()
-	was, ok := doc.owed[tool.FeedbackUnitKey(blockstore.SourceNamespace(doc.fc.root, doc.d.InputPath), blockKey(b))]
+	was, ok := doc.owed[doc.unit(b)]
 	if !ok {
 		return
 	}
@@ -686,6 +691,37 @@ func (doc *flowDoc) putBack(b *model.Block) {
 	was.Runs = model.CloneRuns(was.Runs)
 	b.SetEdition(k, was)
 	b.MarkNative(k)
+}
+
+// unit is the name of b in the review feedback of the run (tool.FeedbackUnitKey).
+func (doc *flowDoc) unit(b *model.Block) string {
+	return tool.FeedbackUnitKey(blockstore.SourceNamespace(doc.fc.root, doc.d.InputPath), blockKey(b))
+}
+
+// leaveWritten takes out what a step wrote in place of a translation that waits
+// for a person, unless somebody asked for a new draft of the block. The steps
+// that are handed the review feedback write nothing there, and any other step
+// can. A file with every language gets its translation back here, and keepHeld
+// gives it to any other.
+func (doc *flowDoc) leaveWritten(b *model.Block) {
+	if len(doc.written) == 0 || b == nil {
+		return
+	}
+	unit, k := doc.unit(b), model.EditionKey{Locale: doc.d.TargetLocale}.Canonical()
+	was, ok := doc.written[unit]
+	if !ok || unit == doc.fc.app.flowRedraft {
+		return
+	}
+	ed, has := b.Edition(k)
+	if !has || !model.RunsHaveContent(ed.Runs) || model.RunsRevision(k, ed.Runs) == model.RunsRevision(k, was.Runs) {
+		return
+	}
+	b.RemoveEdition(k)
+	if doc.inPlace {
+		was.Runs = model.CloneRuns(was.Runs)
+		b.SetEdition(k, was)
+		b.MarkNative(k)
+	}
 }
 
 // keepHeld gives a block the run made no translation of the one its file holds,

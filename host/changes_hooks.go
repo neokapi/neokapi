@@ -228,6 +228,9 @@ type documentStates struct {
 	// decided names the blocks the ledger holds entries for, by the content
 	// of the two halves each entry names, once a block needed it.
 	decided map[decidedPair][]string
+	// beside has the sources that the ledger's entries name, by the language and
+	// the translation (decidedPair with no source). It is filled with decided.
+	beside map[decidedPair][]string
 
 	// reviewed is the document with its records, by edition, once an approval
 	// needed it.
@@ -247,7 +250,8 @@ type decidedPair struct {
 // recent recorded change answers without another read when it left that
 // revision itself and was not an edit made outside kapi. An edition whose
 // revision no recorded change left, or one an edit made outside kapi left,
-// has no basis this history can vouch for. A translation the document held under
+// has no basis this history can vouch for, and is stale where its source changed
+// after the edit (outdatedEdit). A translation the document held under
 // another name has the basis it had there, unless another text of the document
 // has that write (loopWrites.wroteIn).
 func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (change.EditionState, bool) {
@@ -269,9 +273,40 @@ func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (chang
 		}
 	}
 	if !found || row.Basis == "" {
-		return change.EditionState{}, false
+		stale := d.outdatedEdit(b, k, edition, rev)
+		return change.EditionState{Stale: stale}, stale
 	}
 	return change.EditionState{Basis: row.Basis}, true
+}
+
+// outdatedEdit reports whether a translation with no basis on record is outdated,
+// as `kapi status` grades it (Outdated). The document is read with its records
+// only where the history has an edit that left the translation beside another
+// source, or the ledger has an entry about such a pair.
+func (d *documentStates) outdatedEdit(b *model.Block, k model.EditionKey, edition, rev string) bool {
+	if ed, _ := b.Edition(k); d.h == nil || !model.RunsHaveContent(ed.Runs) {
+		return false
+	}
+	read := state.ReadTarget(b, k.Locale, d.source)
+	other := func(hash string) bool { return hash != "" && hash != read.ContentHash }
+	d.mu.Lock()
+	if d.loop == nil && d.hist != nil {
+		d.loop, d.texts = d.h.app.newLoopWrites(d.ctx, d.h.root), map[string]*heldTexts{}
+	}
+	loop, doc := d.loop, d.docKey
+	d.mu.Unlock()
+	if loop == nil || loop.open() == nil {
+		return false
+	}
+	edits := loop.editsWithoutSource(doc, edition, rev)
+	if !slices.ContainsFunc(edits, func(r history.Row) bool { return other(r.ContentHash) }) {
+		d.decidedAs(state.Key{Scope: doc, Variant: model.Variant(k.Locale)}, read)
+		if !slices.ContainsFunc(d.beside[decidedPair{variant: edition, target: read.TargetHash}], other) {
+			return false
+		}
+	}
+	outdated, err := d.Outdated(b, k)
+	return err == nil && outdated
 }
 
 // Approves looks the edition up in the decision ledger, by the content of both
@@ -353,11 +388,13 @@ func (d *documentStates) decidedAs(k state.Key, read state.Reading) []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.decided == nil {
-		d.decided = map[decidedPair][]string{}
+		d.decided, d.beside = map[decidedPair][]string{}, map[decidedPair][]string{}
 		// A ledger that cannot be read answers under no other name.
 		entries, _ := d.h.ledger.EntriesInScope(d.ctx, k.Scope)
 		for _, e := range entries {
 			p := decidedPair{editionText(e.State.Variant), e.State.ContentHash, e.State.TargetHash}
+			of := decidedPair{variant: p.variant, target: p.target}
+			d.beside[of] = append(d.beside[of], p.contentHash)
 			if !slices.Contains(d.decided[p], e.State.Unit) {
 				d.decided[p] = append(d.decided[p], e.State.Unit)
 			}

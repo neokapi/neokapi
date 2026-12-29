@@ -53,9 +53,18 @@ func formatPlanLine(plan UpPlanOutput) string {
 	if left > 0 {
 		aside += fmt.Sprintf(" · %d translated file(s) left as they are, named at the end", left)
 	}
+	if t.LeftForPerson > 0 {
+		aside = fmt.Sprintf(" · %d wait for a person: their source changed after somebody wrote the translation", t.LeftForPerson) + aside
+	}
 	if t.MissingTarget == 0 && t.Stale == 0 && t.Unanswered == 0 && t.OutdatedFiles == 0 {
 		if t.UnreadTargets > 0 {
 			return "plan: " + unpriced(t.UnreadTargets) + aside
+		}
+		if t.LeftForPerson > 0 {
+			return "plan: nothing to translate" + aside
+		}
+		if plan.waiting > 0 {
+			return fmt.Sprintf("plan: nothing to translate · %d have a new translation since their source changed, and wait for a person", plan.waiting) + aside
 		}
 		if plan.upToDate {
 			return "plan: every language is up to date, so this run drafts nothing and verifies gates" + aside

@@ -220,7 +220,9 @@ A translation is `stale` when the revision it was derived from is not the one it
 source has now. An approval of the same wording at the source's present revision
 overrides that, and a translation with no derivation is judged by its decision
 alone. In a checkout the change service reads the same from the block history and
-the decision ledger (`change.DocumentStates`).
+the decision ledger (`change.DocumentStates`). An edit made outside kapi has no
+revision to compare. It is `stale` when the history has it beside another source, as
+in `kapi status` (`documentStates.outdatedEdit`).
 
 One more query reads which of the rows are restricted or published
 (`LimitedBlocks`). `accessPermits` then determines for each edition whether the

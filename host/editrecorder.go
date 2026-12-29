@@ -167,6 +167,9 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 				// the source the checkout holds now, would claim it current.
 				t.Basis = ""
 			}
+			if !keepRuns && rec.Origin != history.OriginObserved {
+				t.Governing = "" // a tool stamps the context it wrote under
+			}
 			recorded := editTransition(t, keep)
 			if made, ok := makers[basisAt{t.Ref.Block, t.Ref.EditionText()}]; ok && writesTranslation(t) {
 				recorded.Producer = copiedProducer(recorded.Producer, made)
@@ -609,9 +612,11 @@ func editTransition(t change.Transition, keep keptRuns) projector.EditTransition
 		out.Ops = append(out.Ops, string(k))
 	}
 	// How a tool produced the edition, as it stamped it, and which agent wrote
-	// it. The commit check says what governed a person's or an agent's wording.
+	// it. The commit check says what governed a person's or an agent's wording,
+	// and the read that found an edit made outside kapi says what governed the
+	// text then (observedRead.govern).
 	o := producerOf(t)
-	if keep.after && o.ContextFingerprint == "" && writesTranslation(t) {
+	if o.ContextFingerprint == "" && writesTranslation(t) {
 		o.ContextFingerprint = t.Governing
 	}
 	if o != (model.Origin{}) {

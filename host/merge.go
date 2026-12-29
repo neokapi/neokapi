@@ -535,7 +535,7 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 			// TM is how the next run recycles this work, and a silent failure to
 			// record it looks like the translation never happened.
 			if absorber != nil {
-				if _, _, aerr := absorbStoreTargets(fileCtx, a.FormatReg, layout.Root, srcFormat, f.Path, pctx.SourceLocale, locale, store, keptBlocksOf(keptEd), done.left, absorber, f.Relative, pctx.FormatConfigFor(srcFormat, f.Item)); aerr != nil {
+				if _, _, aerr := absorbStoreTargets(fileCtx, a.FormatReg, layout.Root, srcFormat, f.Path, pctx.SourceLocale, locale, store, keptBlocksOf(keptEd), done, absorber, f.Relative, pctx.FormatConfigFor(srcFormat, f.Item)); aerr != nil {
 					fmt.Fprintf(os.Stderr, "Warning: merge: record %s → %s in the project content memory: %v (the target file was written)\n",
 						f.Relative, locale, aerr)
 				}
@@ -675,10 +675,10 @@ func localesWithStoredTargets(ctx context.Context, store blockstore.Store, kept 
 // absorbStoreTargets reads the source blocks, applies each block's edition the
 // workspace home kept (kept, by block key) or else the stored
 // `targets/<locale>` overlay, and writes accepted source+target pairs into
-// the project content memory with kapi-merge provenance. It leaves out the
-// stored targets the merge did not write (left, by block key). Returns (new,
-// updated) counts.
-func absorbStoreTargets(ctx context.Context, reg *registry.FormatRegistry, root, srcFormat, sourceAbs string, source, target model.LocaleID, store blockstore.Store, kept map[string]model.Edition, left map[string]bool, absorber *memoryAbsorber, sourceRel string, formatCfg map[string]any) (int, int, error) {
+// the project content memory with kapi-merge provenance. It leaves out what the
+// merge did not write, and what it wrote for an earlier original (done). Returns
+// (new, updated) counts.
+func absorbStoreTargets(ctx context.Context, reg *registry.FormatRegistry, root, srcFormat, sourceAbs string, source, target model.LocaleID, store blockstore.Store, kept map[string]model.Edition, done editionWrite, absorber *memoryAbsorber, sourceRel string, formatCfg map[string]any) (int, int, error) {
 	// The recipe's configuration for this item, not an unconfigured read: the
 	// overlays are addressed by the file-local block id, so a read that splits
 	// the document differently pairs each block's source text with another
@@ -698,6 +698,9 @@ func absorbStoreTargets(ctx context.Context, reg *registry.FormatRegistry, root,
 		if !b.Translatable || b.ID == "" {
 			continue
 		}
+		if done.earlier[change.BlockKey(b)] {
+			continue
+		}
 		if ed, ok := kept[change.BlockKey(b)]; ok && model.RunsHaveContent(ed.Runs) {
 			// The workspace home held this translation until the delivery
 			// that wrote it: what it kept is what was delivered.
@@ -710,7 +713,7 @@ func absorbStoreTargets(ctx context.Context, reg *registry.FormatRegistry, root,
 			updatedCount += u
 			continue
 		}
-		if left[change.BlockKey(b)] {
+		if done.left[change.BlockKey(b)] {
 			continue // the file has edited or approved wording, and not this draft
 		}
 		o, oerr := sess.GetOverlay(kind, blockstore.OverlayKey(ctx, b.ID, b.SourceText()))

@@ -175,6 +175,13 @@ demote a stale record when they read it. A restored source therefore matches
 the recorded decision again, with no new review. A stale block counts as
 `draft` and keeps its scope from shipping, whether or not a ship gate applies.
 
+A translation without a decision is graded by the write that left it. A
+translation that somebody edited outside kapi has no basis. It is stale once its
+block has another source than the one a read found beside the edit. When kapi
+finds the edit after the source changed, nothing on record shows which of the two
+came first, so the translation is not stale. The edit stays in the file all the
+same, except where no record shows which block it belongs to.
+
 A record with no basis has no information about its source. It is therefore
 **unknown** and not stale. It keeps its rung, and `kapi status` counts it.
 
@@ -280,9 +287,29 @@ since: the source in the decision, or, for a translation without a decision, the
 source in the record of its write. It makes no difference whether a run, a
 person or an agent wrote it.
 
-A stale block is pending work on any scope. The fan-out handles it like a
-missing translation, and `kapi up --plan` includes it in the cost estimate. A
-loop writes drafts and never records a decision. After a re-draft, the block
+A stale block is pending work on any scope. The author of the translation
+determines whose work it is:
+
+| Author | Work for | What happens |
+| --- | --- | --- |
+| A run | The next run | The fan-out handles the block like a missing translation, and `kapi up --plan` includes it in the cost estimate |
+| A person or an agent, through kapi or in the file | A person | The block stays marked. No run and no merge replaces the wording, whatever steps the flow has. The plan counts the block apart from the work of the run |
+
+An approval does not make a run the author of an edit, or a person the author of
+a draft. So an approved edit stays, and an approved draft is drafted again. An
+approved translation without a record of its write counts as an edit, because the
+record does not show that a run wrote it. The mark of an edit ends when somebody
+writes another translation or approves this one for the present source, when
+the earlier source is back, or when a person asks for a new draft. The draft that
+a person asks for replaces the edit. An edit that a reviewer rejected is no longer
+kept, and the next run drafts the block.
+
+A block that waits for a person is no reason for a run to work on a language. In a
+scope with no gate, the run then drafts nothing and the scope stays withheld.
+
+This rule applies to a run on a checkout. A server drafts every stale block again.
+
+A loop writes drafts and never records a decision. After a re-draft, the block
 stays in the review worklist and its scope stays withheld until a person reviews
 the new pairing. Each side, local and remote, records what it last drafted
 against. Locally, the content memory absorbs the re-draft. A server stores a
@@ -306,7 +333,8 @@ approval or the producing run recorded. Where neither recorded one, a rejection
 records the source that the reviewer saw.
 
 The counts are grouped by what each block waits for: stale awaiting a draft,
-stale awaiting review, and rejected awaiting a draft. The counters, the plan's
+stale awaiting a person (a new draft to review, or an edit to bring up to date),
+and rejected awaiting a draft. The counters, the plan's
 pricing and the record absorber's rule for a pairing that conflicts with the
 record are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#stale-and-rejected-blocks-as-work).

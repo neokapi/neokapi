@@ -417,7 +417,7 @@ func readBlock(info DocInfo, states DocumentStates, guessing GuessingSession, de
 				}
 				if !derived {
 					er.Basis = st.Basis
-					er.Stale = st.Basis != "" && st.Basis != authRev
+					er.Stale = st.Stale || (st.Basis != "" && st.Basis != authRev)
 				}
 			}
 			er.Stale = er.Stale && !states.Approves(b, k)

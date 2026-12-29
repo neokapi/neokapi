@@ -23,7 +23,8 @@ The draft is made by the project's own flow, in one pass over the block's
 file: the content memory and the drafts kapi keeps are not used for it, and no
 other block of the file is sent to a provider. It lands where kapi up puts a
 draft, waiting for review, and the edit is recorded with the origin
-flow:redraft.
+flow:redraft. It replaces the translation of the block, also one that somebody
+wrote.
 
 Give the block as a decision, as kapi context neighbours lists it, which
 includes the language, or as its content key with --locale. --file picks

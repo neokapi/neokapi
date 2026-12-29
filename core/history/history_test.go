@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/history"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/storage"
 )
@@ -215,6 +216,28 @@ func TestLatestIsTheLastChangeToEachEdition(t *testing.T) {
 // revision, which a checkout of another branch brings back after later changes
 // on the branch it left. A read that observed the same revision never takes it
 // from the writer that recorded it.
+func TestUnsourcedIsWhatWasLeftWithoutASource(t *testing.T) {
+	s := openStore(t)
+	row := func(op, doc, block, edition, after, basis string, sec int) history.Row {
+		return history.Row{Op: op, Address: op, Doc: doc, Block: block, Edition: edition, Before: "r:0", After: after, Basis: basis, ContentHash: "h", ContextHash: "c", Actor: "external", Origin: "observed", At: at(sec)}
+	}
+	require.NoError(t, s.Put(t.Context(), []history.Row{
+		row("op1", "d-1", "p#1", "nb", "r:1", "", 1),
+		row("op2", "d-1", "p#2", "nb", "r:2", "r:src", 2),
+		row("op3", "d-1", "p#3", "nb", model.AbsentRevision, "", 3),
+		row("op4", "d-1", "p#1", "de", "r:4", "", 4),
+		row("op5", "d-2", "p#1", "nb", "r:5", "", 5),
+		row("op6", "d-1", "p#1", "nb", "r:6", "", 6),
+	}))
+	got, err := s.Unsourced(t.Context(), "d-1", "nb")
+	require.NoError(t, err)
+	var ops []string
+	for _, r := range got {
+		ops = append(ops, r.Op)
+	}
+	assert.Equal(t, []string{"op6", "op1"}, ops, "one document and language, no removal, the newest first")
+}
+
 func TestWroteIsTheChangeThatLeftTheRevision(t *testing.T) {
 	ctx := t.Context()
 	s := openStore(t)

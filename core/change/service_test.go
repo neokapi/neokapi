@@ -1108,6 +1108,19 @@ func TestService_ReadsShowEditionsAndStaleness(t *testing.T) {
 	assert.Equal(t, []change.Kind{change.KindSetContent, change.KindReplaceText, change.KindRemoveEdition}, b.Ops)
 }
 
+// An edition without a basis is stale where the host's records show that it was
+// made for an earlier authoritative edition, as for an edit made outside kapi.
+func TestService_ReadsShowAStaleEditionWithoutABasis(t *testing.T) {
+	h := newMemHome(map[string][]memBlock{"a": {textBlock("one", "First", "nb", "Første", "de", "Erste")}})
+	states := editionStates(func(_ *model.Block, k model.EditionKey) (change.EditionState, bool) {
+		return change.EditionState{Stale: true}, k.Locale == "nb"
+	})
+	b := readBlock(t, newMemService(h, change.WithEditionStates(states)), "a", "one")
+	assert.True(t, b.Editions["nb"].Stale)
+	assert.Empty(t, b.Editions["nb"].Basis)
+	assert.False(t, b.Editions["de"].Stale, "the host has no record of it")
+}
+
 // An edition that records what it was made from is read by its own record: its
 // basis and its staleness come from the content, and the host's answer gives
 // only its status. An edition that records nothing is read by the host's.

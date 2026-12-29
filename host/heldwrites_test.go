@@ -47,7 +47,7 @@ const closeFR = "Fermez la porte."
 
 // Somebody writes a translation into the file without kapi, in the words
 // another text of the file was translated in through kapi. The write is of the
-// other text: the one written by hand is not outdated, and no run drafts it.
+// other text: the one written by hand is not outdated.
 func TestAHandWrittenTranslationIsNotAnotherTextsWrite(t *testing.T) {
 	for _, f := range []followFormat{followFormats[0], catalog} {
 		for _, way := range typed {
@@ -74,13 +74,16 @@ func TestAHandWrittenTranslationIsNotAnotherTextsWrite(t *testing.T) {
 					p.run()
 					assert.Equal(t, []string{closeFR, closeFR}, p.held())
 
-					// The other text changes. Its translation is outdated, and it alone
-					// is drafted again.
+					// The other text changes. Its translation alone is outdated, and a
+					// new draft of it leaves the one written by hand.
 					texts := append([]string(nil), order.texts...)
 					texts[order.kapi] = "Close the big gate."
 					p.writeSource(texts...)
 					check(texts[order.kapi])
 					p.run()
+					assert.Equal(t, []string{closeFR, closeFR}, p.held())
+					check(texts[order.kapi])
+					p.asks(texts[order.kapi])
 					held := p.held()
 					assert.Equal(t, closeFR, held[order.other])
 					assert.NotEqual(t, closeFR, held[order.kapi])

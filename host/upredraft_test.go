@@ -42,6 +42,14 @@ func TestLocalesNeedingPass_StaleScopeIsWork(t *testing.T) {
 			want: []model.LocaleID{"de"},
 		},
 		{
+			name: "a stale unit that waits for a person needs none",
+			cov: []LocaleCoverage{
+				{Locale: "de", Stale: 2, StaleAwaitingReview: 2, Shippable: false, Pct: map[string]int{"draft": 100}},
+				{Locale: "nb", Stale: 2, StaleAwaitingDraft: 1, StaleAwaitingReview: 1, Shippable: false, Pct: map[string]int{"draft": 100}},
+			},
+			want: []model.LocaleID{"nb"},
+		},
+		{
 			name: "nothing stale and nothing short of its gate is nothing to do",
 			cov: []LocaleCoverage{
 				{Locale: "de", Gated: true, Shippable: true, Pct: map[string]int{"draft": 100}},
@@ -136,7 +144,7 @@ func TestConvergeOutput_ReportsRedraftsBesideStale(t *testing.T) {
 	assert.Contains(t, text, "the earlier approval is not restored")
 	assert.Contains(t, text, "3 block(s) stale")
 	assert.Contains(t, text, "1 still have the earlier translation")
-	assert.Contains(t, text, "2 have another translation than the recorded one and await review")
+	assert.Contains(t, text, "2 wait for a person, and a run leaves them as they are: `kapi status --review` lists them.")
 	assert.Equal(t, 2, out.RedraftedUnits())
 
 	// The two lines are not interchangeable: the loop's half is done, the

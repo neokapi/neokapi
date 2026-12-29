@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
@@ -29,6 +30,34 @@ import (
 func rewriteSource(t *testing.T, root, body string) {
 	t.Helper()
 	require.NoError(t, os.WriteFile(filepath.Join(root, "en.json"), []byte(body), 0o644))
+}
+
+// draftedByARun writes the translations of nb.json again as the drafts of a run,
+// and returns root. The translations of a file with no change on record are the
+// wording of somebody, and a run leaves them once the source changes.
+func draftedByARun(t *testing.T, root string) string {
+	t.Helper()
+	ctx, nb, words := context.Background(), model.Variant("nb"), nbTargets(t, root)
+	require.NoError(t, os.Remove(filepath.Join(root, "nb.json")))
+	a := &App{}
+	defer a.Shutdown()
+	svc, err := a.ChangeService(ctx, host.ChangeServiceOptions{
+		Project: filepath.Join(root, "kapi.yaml"), Origin: "flow:up", TargetLocale: nb.Locale, Materialize: true,
+	})
+	require.NoError(t, err)
+	page, err := svc.Read(ctx, change.ReadRequest{Doc: "en.json"})
+	require.NoError(t, err)
+	var ops []change.Op
+	for _, b := range page.Blocks {
+		at := b.Ref
+		at.Edition = nb
+		words := words[at.Block]
+		ops = append(ops, change.Op{Kind: change.KindSetContent, At: at, IfMatch: model.AbsentRevision, Body: &change.SetContent{Text: &words}})
+	}
+	res, err := svc.Apply(ctx, change.Set{Ops: ops}, change.Actor{Kind: change.ActorTool, Name: "translate"})
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+	return root
 }
 
 const (
@@ -54,7 +83,7 @@ func TestReviewBasis_RecordedOnEveryDecision(t *testing.T) {
 // surface that reports or gates must say the unit is stale; restore the source
 // and it converges back on the decision already recorded — no second review.
 func TestReviewBasis_SourceEditWithdrawsTheUnit(t *testing.T) {
-	root := writeReviewProject(t)
+	root := draftedByARun(t, writeReviewProject(t))
 	proj := filepath.Join(root, "kapi.yaml")
 	writeReviewedCorrection(t, root, "Apple", "")
 	writeReviewedCorrection(t, root, "Banana", "")
@@ -173,7 +202,7 @@ func nbTargets(t *testing.T, root string) map[string]string {
 // of the new wording — priced, reported, and NOT carrying the old approval —
 // with the unit shippable again only once a person reviews the new draft.
 func TestReviewBasis_StaleUnitIsRedrafted(t *testing.T) {
-	root := writeReviewProject(t)
+	root := draftedByARun(t, writeReviewProject(t))
 	proj := filepath.Join(root, "kapi.yaml")
 	writeReviewedCorrection(t, root, "Apple", "")
 	writeReviewedCorrection(t, root, "Banana", "")
@@ -244,12 +273,45 @@ func TestReviewBasis_StaleUnitIsRedrafted(t *testing.T) {
 	assert.Equal(t, after["a"], nbTargets(t, root)["a"], "the approved draft is what ships")
 }
 
+// TestReviewBasis_AWrittenTranslationWaitsForAPerson is the same rewrite over a
+// translation that somebody typed into the file and a person approved. The plan
+// has no work for it, the run leaves the words, and the language does not ship.
+func TestReviewBasis_AWrittenTranslationWaitsForAPerson(t *testing.T) {
+	root := writeReviewProject(t)
+	proj := filepath.Join(root, "kapi.yaml")
+	writeReviewedCorrection(t, root, "Apple", "")
+	writeReviewedCorrection(t, root, "Banana", "")
+	runReviewUp(t, proj)
+
+	rewriteSource(t, root, sourceEdited)
+
+	a := &App{}
+	defer a.Shutdown()
+	priced, err := a.UpPlan(context.Background(), proj, "en")
+	require.NoError(t, err)
+	assert.Equal(t, 1, priced.Totals.LeftForPerson)
+	assert.Zero(t, priced.Totals.Stale)
+	assert.Zero(t, priced.Totals.AIRemaining, "no draft is made, so none is priced")
+
+	for range 2 {
+		out := runReviewUp(t, proj)
+		assert.Zero(t, out.RedraftedUnits())
+		assert.Equal(t, 1, out.StaleUnits())
+		assert.False(t, out.Converged)
+		require.Len(t, out.Locales, 1)
+		assert.Equal(t, 1, out.Locales[0].StaleAwaitingReview, "it waits for a person")
+		assert.Zero(t, out.Locales[0].StaleAwaitingDraft)
+		assert.False(t, out.Locales[0].Shippable)
+		assert.Equal(t, map[string]string{"a": "Eple", "b": "Banan"}, nbTargets(t, root))
+	}
+}
+
 // TestReviewBasis_RestoredSourceManufacturesNoWork is the other direction, and
 // the control that stops the fix above from becoming "re-translate on any
 // doubt": a source restored to the wording its decision blessed converges on the
 // decision already on record. No pass, no provider call, no re-draft.
 func TestReviewBasis_RestoredSourceManufacturesNoWork(t *testing.T) {
-	root := writeReviewProject(t)
+	root := draftedByARun(t, writeReviewProject(t))
 	proj := filepath.Join(root, "kapi.yaml")
 	writeReviewedCorrection(t, root, "Apple", "")
 	writeReviewedCorrection(t, root, "Banana", "")
@@ -278,7 +340,7 @@ func TestReviewBasis_RestoredSourceManufacturesNoWork(t *testing.T) {
 // one whose only account of the drift is the loop's own, and it must still work
 // on it.
 func TestReviewBasis_UngatedStaleScopeStillRunsAPass(t *testing.T) {
-	root := writeUngatedReviewProject(t)
+	root := draftedByARun(t, writeUngatedReviewProject(t))
 	proj := filepath.Join(root, "kapi.yaml")
 	writeReviewedCorrection(t, root, "Apple", "")
 	runReviewUp(t, proj)
@@ -296,7 +358,7 @@ func TestReviewBasis_UngatedStaleScopeStillRunsAPass(t *testing.T) {
 // catalog is what a reviewer reads in a diff, and a unit that rewrote itself on
 // every run would make that diff unreadable and the review impossible to finish.
 func TestReviewBasis_RedraftIsStableAcrossRuns(t *testing.T) {
-	root := writeReviewProject(t)
+	root := draftedByARun(t, writeReviewProject(t))
 	proj := filepath.Join(root, "kapi.yaml")
 	writeReviewedCorrection(t, root, "Apple", "")
 	writeReviewedCorrection(t, root, "Banana", "")
@@ -304,6 +366,7 @@ func TestReviewBasis_RedraftIsStableAcrossRuns(t *testing.T) {
 	rewriteSource(t, root, sourceEdited)
 	runReviewUp(t, proj)
 	drafted := nbTargets(t, root)
+	require.NotEqual(t, "Eple", drafted["a"])
 
 	for range 2 {
 		out := runReviewUp(t, proj)

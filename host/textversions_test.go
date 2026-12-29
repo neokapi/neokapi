@@ -86,8 +86,9 @@ func told(sent string) []string {
 	return out
 }
 
-// A changed text is drafted, and reviewed, beside what it said before. A text
-// added above it takes its name, and has no previous version of its own.
+// A changed text is reviewed, and drafted when a person asks for it, beside what
+// it said before. A text added above it takes its name, and has no previous
+// version of its own.
 func TestATextHasItsOwnPreviousVersion(t *testing.T) {
 	const changed = "Unload the heavy crates before noon."
 	for _, f := range placeFormats {
@@ -100,6 +101,8 @@ func TestATextHasItsOwnPreviousVersion(t *testing.T) {
 
 			sent := providerSaw(t)
 			p.run()
+			assert.Empty(t, told(sent()), "the run drafts the added text alone")
+			p.asks(changed)
 			assert.Equal(t, []string{own}, told(sent()))
 			assert.Equal(t, map[string]string{changed: own}, p.said(), "beside the new draft")
 
@@ -145,7 +148,7 @@ func TestATextOfAnotherFileIsNoPreviousVersion(t *testing.T) {
 	own := "Moor the boat. / Amarrez le bateau."
 	assert.Equal(t, map[string]string{"Moor the boat at six.": own}, p.said())
 	sent = providerSaw(t)
-	p.run()
+	p.asks("Moor the boat at six.")
 	assert.Equal(t, []string{own}, told(sent()))
 }
 
@@ -162,7 +165,7 @@ func TestAPreviousVersionOfATextWithCodes(t *testing.T) {
 	own := "Read the list first. / Lisez la liste d'abord."
 	assert.Equal(t, map[string]string{"Read the long list first, and sign it.": own}, p.said())
 	sent := providerSaw(t)
-	p.run()
+	p.asks(p.read()[0].Text)
 	assert.Equal(t, []string{own}, told(sent()))
 	assert.Equal(t, map[string]string{"Read the long list first, and sign it.": own}, p.said())
 }
