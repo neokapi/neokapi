@@ -27,21 +27,11 @@ type settledWording struct {
 // approvalWithoutTime is the approval of a record that has no time.
 const approvalWithoutTime = "approved"
 
-// writtenOrApproved finds the texts of a document whose translation into locale
-// a merge leaves as it is (reviewedDocument.writtenOrApproved). recipe is the
-// manifest of the project at root, ref is the document's path in it, and the
-// result has the texts by their key in the change service (change.BlockKey). A
-// project with no store has no record of either.
-func (a *App) writtenOrApproved(ctx context.Context, root, recipe, ref string, locale model.LocaleID) (map[string]settledWording, error) {
-	blocks, over, _, err := a.translatedDocument(ctx, root, recipe, ref, model.EditionKey{Locale: locale})
-	if err != nil {
-		return nil, fmt.Errorf("read the %s translation of %s: %w", locale, ref, err)
-	}
-	return a.settledAmong(ctx, root, ref, locale, blocks, over)
-}
-
-// settledInFile is writtenOrApproved for the translations that the file has, and
-// none of those in the workspace home.
+// settledInFile finds the texts of a document whose translation into locale, as
+// the file has it, a merge leaves as it is (reviewedDocument.writtenOrApproved).
+// recipe is the manifest of the project at root, ref is the document's path in it,
+// and the result has the texts by their key in the change service
+// (change.BlockKey). A project with no store has no record of either.
 func (a *App) settledInFile(ctx context.Context, root, recipe, ref string, locale model.LocaleID) (map[string]settledWording, error) {
 	blocks, _, over, err := a.translationInFile(ctx, root, recipe, ref, model.EditionKey{Locale: locale})
 	if err != nil {

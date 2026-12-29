@@ -818,8 +818,6 @@ export function ConvergePlanDialog({
             )}
           </p>
         )}
-          </p>
-        )}
 
         {(totals?.out_of_reach ?? 0) > 0 && (
           <p className="text-xs" data-slot="plan-out-of-reach">

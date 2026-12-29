@@ -714,6 +714,9 @@ translation it was asked to replace and the time of its approval
 (`TargetOverlay.Replaces`, `ReplacesApproval`). The next delivery writes the draft
 while the file has that translation with that approval. It leaves wording that
 somebody wrote or approved after the request. In both cases it clears the fields.
+The workspace home keeps the same draft with the request in its stamp. A delivery of
+that copy clears the fields too, so a later merge does not replace wording that
+somebody put back.
 A run between the request and the delivery reads the translation of the file
 again. It then leaves the stored draft and its fields (`blockstore.PutTarget`).
 The time of an approval has whole seconds. A second approval of the same wording

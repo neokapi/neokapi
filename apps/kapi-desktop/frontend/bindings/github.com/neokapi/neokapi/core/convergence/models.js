@@ -449,7 +449,8 @@ export class LocaleCoverage {
              * Stale counts units whose translation was decided, or written where nobody
              * decided it, for source wording that has since changed
              * (state.UnitState.SourceStale). They tally at `draft`,
-             * because a target exists that is not a translation of the current source.
+             * because a target exists that is not a translation of the current source;
+             * the ones StaleRedrafted counts have one that is.
              * They hold the scope out of Shippable however the percentages read, since
              * a gate is a bar on quantity and a stale translation is no shortfall of
              * quantity.
@@ -478,6 +479,19 @@ export class LocaleCoverage {
              * @type {number | undefined}
              */
             this["stale_awaiting_review"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * StaleRedrafted counts the units among StaleAwaitingReview that have a
+             * translation of the current source already. Only the decision on them is of
+             * an earlier source, so they tally at `translated`, and a review of the new
+             * translation is all they wait for. They hold the scope out of Shippable like
+             * every stale unit, whatever the gate requires: a person approved or rejected
+             * other wording than the one that would ship.
+             * @member
+             * @type {number | undefined}
+             */
+            this["stale_redrafted"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -600,9 +614,9 @@ export class LocaleCoverage {
         const $$createField3_0 = $$createType1;
         const $$createField4_0 = $$createType1;
         const $$createField7_0 = $$createType3;
-        const $$createField14_0 = $$createType5;
-        const $$createField20_0 = $$createType0;
+        const $$createField15_0 = $$createType5;
         const $$createField21_0 = $$createType0;
+        const $$createField22_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
@@ -614,13 +628,13 @@ export class LocaleCoverage {
             $$parsedSource["pending"] = $$createField7_0($$parsedSource["pending"]);
         }
         if ("stale_decisions" in $$parsedSource) {
-            $$parsedSource["stale_decisions"] = $$createField14_0($$parsedSource["stale_decisions"]);
+            $$parsedSource["stale_decisions"] = $$createField15_0($$parsedSource["stale_decisions"]);
         }
         if ("unpaired_files" in $$parsedSource) {
-            $$parsedSource["unpaired_files"] = $$createField20_0($$parsedSource["unpaired_files"]);
+            $$parsedSource["unpaired_files"] = $$createField21_0($$parsedSource["unpaired_files"]);
         }
         if ("not_governed" in $$parsedSource) {
-            $$parsedSource["not_governed"] = $$createField21_0($$parsedSource["not_governed"]);
+            $$parsedSource["not_governed"] = $$createField22_0($$parsedSource["not_governed"]);
         }
         return new LocaleCoverage(/** @type {Partial<LocaleCoverage>} */($$parsedSource));
     }
