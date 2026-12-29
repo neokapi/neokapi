@@ -137,7 +137,9 @@ Look at both in a private window:
 - [ ] Day 1: Stripe has no failed webhook event, and Sentry has no new error of the billing
       routes.
 - [ ] Day 11: the owners of the trials get an email, three days before the end. Look at the
-      one that comes to your own workspace.
+      one that comes to your own workspace. This is the email for a trial without a card. For
+      a trial with a card, Link sends the owner an email at the start and one before the first
+      payment. Bowrain adds none (decided on 29 December 2026).
 - [ ] Day 14: the first trials end. A workspace without a subscription shows the strip with
       the reason, opens and exports everything, and rejects a change. Its owner can still
       subscribe, and the workspace accepts changes again at once.
