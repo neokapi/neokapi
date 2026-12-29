@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // NeighboursRequest asks for the one-hop links of one node.
@@ -296,6 +297,10 @@ func (n *nav) concept(ctx context.Context, id string, ans *NeighboursAnswer) err
 		}
 		u.weight += edgeCount(e)
 	}
+	label, err := n.conceptLabel(ctx, id, label)
+	if err != nil {
+		return err
+	}
 	ans.Subject = Item{Ref: Ref{Kind: KindConcept, ID: id, Label: label}, Weight: len(byBlock)}
 	uses := make([]*use, 0, len(byBlock))
 	for _, u := range byBlock {
@@ -368,7 +373,13 @@ func (n *nav) concept(ctx context.Context, id string, ans *NeighboursAnswer) err
 			all = append(all, *it)
 		}
 		sortItems(all)
-		shelf := Shelf{Relation: "used_with", Kind: KindConcept, Total: len(all), Offset: off, Items: page(all, off, n.limit)}
+		items := page(all, off, n.limit)
+		for i := range items {
+			if items[i].Ref.Label, err = n.conceptLabel(ctx, items[i].Ref.ID, items[i].Ref.Label); err != nil {
+				return err
+			}
+		}
+		shelf := Shelf{Relation: "used_with", Kind: KindConcept, Total: len(all), Offset: off, Items: items}
 		if len(uses) > coUseSample {
 			shelf.Floor = true
 			shelf.Note = fmt.Sprintf("Read from the %d blocks that use it most, of %d.", coUseSample, len(uses))
@@ -395,6 +406,35 @@ func (n *nav) concept(ctx context.Context, id string, ans *NeighboursAnswer) err
 		ans.Shelves = append(ans.Shelves, shelf)
 	}
 	return nil
+}
+
+// conceptLabel is the title of a concept, as the terms store has it
+// (conceptTitle). used is a spelling that a block uses, in any language, for a
+// concept that the store does not have.
+func (n *nav) conceptLabel(ctx context.Context, id, used string) (string, error) {
+	if n.src.Concepts == nil {
+		return used, nil
+	}
+	c, ok, err := n.src.Concepts.GetConcept(ctx, id)
+	if err != nil {
+		return "", fmt.Errorf("contextnav: read concept %s: %w", id, err)
+	}
+	if !ok {
+		return used, nil
+	}
+	return conceptTitle(c, n.src.SourceLocale, used), nil
+}
+
+// conceptTitle is the term that c is known by in the source language, or else its
+// first term, or used for a concept without terms.
+func conceptTitle(c termtypes.Concept, source model.LocaleID, used string) string {
+	if t := c.HeadTerm(source); t != nil && t.Text != "" {
+		return t.Text
+	}
+	if len(c.Terms) > 0 && c.Terms[0].Text != "" {
+		return c.Terms[0].Text
+	}
+	return used
 }
 
 // blockItems reads the blocks with the given keys and describes them, in the
