@@ -375,14 +375,14 @@ func (d *reviewedDocument) recordedWrite(b *model.Block) (reviewedEntry, bool) {
 // missing. Where the latest change left another translation beside the present
 // source, somebody put the edit back beside that source. A text named by its
 // place can have taken the name of the edit, so the edit is of this block only
-// where no other text has the translation.
+// where no other text has the translation or the source that was beside it.
 func (d *reviewedDocument) besideEarlier(b *model.Block, row history.Row) bool {
 	read := d.reading(b)
 	if !editWithoutSource(row) || row.After != read.Revision || hadOriginal(row, read) ||
 		row.ContentHash == state.SourceHash(b.TargetText(model.LocaleID(d.locale))) {
 		return false
 	}
-	if d.index.loop.takesNames(d.scope, blockKey(b)) && len(d.texts().byRev[read.Revision]) > 1 {
+	if d.index.loop.takesNames(d.scope, blockKey(b)) && len(d.texts().byRev[read.Revision]) > 1 || d.ofAnotherText(b, row) {
 		return false
 	}
 	last, ok := d.index.loop.last(d.scope, blockKey(b), localeEdition(d.locale))
@@ -541,13 +541,29 @@ func (d *reviewedDocument) outdated(b *model.Block) bool {
 	return !wrote || !w.blessesTarget(read) || w.gradeBasis(read) != basisCurrent
 }
 
+// leftForPerson reports whether the block's translation is outdated and somebody
+// wrote it: a person, an agent, or an edit outside kapi (isEdit). A run and a
+// merge keep the wording, and a person brings it up to date or asks for a new
+// draft. An approval of the wording makes no difference. A rejection does: the
+// reviewer asked for another wording. An approved wording that no change on
+// record left was typed into the file, and the next read records it.
+func (d *reviewedDocument) leftForPerson(b *model.Block) bool {
+	if !d.outdated(b) {
+		return false
+	}
+	if e, _, _ := d.grade(b); e.decided && e.status == model.TargetStatusDraft {
+		return false
+	}
+	edited, recorded := d.somebodyWrote(b)
+	return edited || !recorded
+}
+
 // owed reports whether a run makes a new translation for the block in place of
-// the one it has: a reviewer rejected that one, or it is outdated and a run, a
-// merge or a pull wrote it. An outdated translation that somebody edited stays.
+// the one it has: a reviewer rejected that one, or it is outdated and nobody
+// wrote it (leftForPerson).
 func (d *reviewedDocument) owed(b *model.Block) bool {
 	if d.outdated(b) {
-		edited, _ := d.index.loop.edited(d.scope, localeEdition(d.locale), blockKey(b), d.reading(b).Revision)
-		return !edited
+		return !d.leftForPerson(b)
 	}
 	e, _, applies := d.grade(b)
 	return applies && e.status == model.TargetStatusDraft
@@ -590,11 +606,12 @@ type unitReading struct {
 	state string
 	// basis is how the recorded basis grades against the current source.
 	basis basisVerdict
-	// redrafted answers what a stale unit is waiting on: false while the record
-	// still describes the translation on disk, so the loop owes it a draft, and
-	// true once something has replaced that translation, so it is waiting on a
-	// person to look at what replaced it. Meaningful only alongside basisStale.
-	redrafted bool
+	// forPerson answers what a stale unit is waiting on. It is false while the
+	// record still describes the translation on disk, so the loop owes it a
+	// draft. It is true once something has replaced that translation, so a person
+	// has to look at what replaced it, and where somebody wrote the translation
+	// (leftForPerson). Meaningful only alongside basisStale.
+	forPerson bool
 	// decision is the decision recorded on the unit, applicable or not. It is not
 	// set where the record is a write nobody decided on.
 	decision model.TargetStatus
@@ -622,7 +639,7 @@ func (d *reviewedDocument) apply(base string, b *model.Block) unitReading {
 	out := unitReading{
 		state:     base,
 		basis:     basis,
-		redrafted: !e.blessesTarget(d.reading(b)),
+		forPerson: basis == basisStale && (!e.blessesTarget(d.reading(b)) || d.leftForPerson(b)),
 	}
 	if e.decided {
 		out.decision = e.status
@@ -969,7 +986,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			// decision itself is history and is never rewritten.
 			switch read.basis {
 			case basisStale:
-				tally.AddStale(s, read.redrafted)
+				tally.AddStale(s, read.forPerson)
 				if read.decision != "" {
 					tally.NoteStaleDecision(s, displaySource(root, u.SourcePath), read.decision == model.TargetStatusEstablished)
 				}

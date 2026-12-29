@@ -62,7 +62,10 @@ kapi up --plan
 ```
 
 (The output has a few more columns.) `missing` is text without a translation. `stale`
-is text whose original changed. `drafted by flow` is what goes to the model.
+is text whose original changed. `drafted by flow` is what goes to the model. A translation
+that somebody wrote is not in the table once its original changes, because a run
+[leaves it as it is](/kapi/convergence#your-own-translation). The plan shows the number of
+these blocks below the table.
 
 The number of tokens is an estimate. It counts what kapi sends to the model and what
 comes back: the instructions, your voice profile, the blocks and the translations. It

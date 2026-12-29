@@ -98,12 +98,12 @@ type LocaleCoverage struct {
 	// quantity.
 	Stale int `json:"stale,omitempty"`
 	// StaleAwaitingDraft and StaleAwaitingReview split Stale by what the unit is
-	// waiting on, and sum to it. A stale unit whose record still describes the
-	// translation on disk is waiting for the loop to draft one against the
-	// source the project holds now; one whose translation has been replaced
-	// since has had that draft and is waiting for a person to look at it. The
-	// two are the same count to a gate and different work to a reader, and a
-	// single number sent everyone to `kapi up` for units the loop was done with.
+	// waiting on, and sum to it. A stale unit is waiting for the loop to draft a
+	// translation of the source the project holds now, where its record describes
+	// the translation on disk and nobody wrote that one. It is waiting for a
+	// person where the translation has been replaced since the decision on it, and
+	// where somebody wrote the translation: the loop keeps that wording. The two
+	// are the same count to a gate and different work to a reader.
 	StaleAwaitingDraft  int `json:"stale_awaiting_draft,omitempty"`
 	StaleAwaitingReview int `json:"stale_awaiting_review,omitempty"`
 	// StaleDecisions counts the approvals and the rejections among Stale, by source
@@ -220,6 +220,9 @@ type ReviewQueueItem struct {
 	// changed since. A person can keep one after reading it beside the new
 	// source. An approval of many rows at once leaves it out.
 	Stale bool `json:"stale,omitempty"`
+	// LeftForPerson reports a stale translation that somebody wrote. A run leaves
+	// it as it is, where it translates the other stale ones again.
+	LeftForPerson bool `json:"left_for_person,omitempty"`
 	// Collection is the parent content-collection name (empty for a bare
 	// entry), so a review surface can filter the queue to one collection.
 	Collection string `json:"collection,omitempty"`

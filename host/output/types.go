@@ -541,10 +541,10 @@ func (o MergeOutput) FormatText(w io.Writer) error {
 func ReplacedEditsLine(n int) string {
 	if n == 1 {
 		return "Replaced 1 edited translation with a draft. " +
-			"Its original changed, it was rejected, it failed a check, or kapi has no record of it."
+			"It was rejected, it failed a check, or no record shows which original it belongs to."
 	}
 	return fmt.Sprintf("Replaced %d edited translations with drafts. "+
-		"Their originals changed, they were rejected, they failed a check, or kapi has no record of them.", n)
+		"They were rejected, they failed a check, or no record shows which originals they belong to.", n)
 }
 
 // MergeStoreOutput represents the result of `kapi merge` with no -i in a
@@ -559,8 +559,8 @@ type MergeStoreOutput struct {
 	// kapi wrote, which Stale counts too.
 	Unstamped []UnstampedDrafts `json:"unstamped,omitempty"`
 	// LeftAsWritten is how many texts keep the translation their file has,
-	// because it was edited or approved for the present source. There is another
-	// draft of each in the store, and the merge wrote none of them.
+	// because it was edited or approved. There is another draft of each in the
+	// store, and the merge wrote none of them.
 	LeftAsWritten int `json:"left_as_written,omitempty"`
 	// ReplacedEdits is how many stored drafts were written over a translation
 	// that no run made (ReplacedEditsLine).

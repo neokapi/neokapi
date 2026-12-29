@@ -641,20 +641,27 @@ draft in the block store (`materializeEdition`). The draft stays in the block
 store after the file has other wording. So before a draft replaces wording in
 the file, the delivery reads the record of the text
 (`reviewedDocument.writtenOrApproved`). It leaves the wording in place when it
-was approved for the present source, or edited for that source and not rejected
-since, by a person or by an agent.
+was approved for the present source, or when a person or an agent edited it and
+nobody rejected it since. An edit for an earlier source stays as well, and the
+block then
+[waits for a person](decision-ledger.md#stale-and-rejected-blocks-as-work).
 
 An edit made outside kapi has no source on record (`reviewedDocument.edited`).
-It counts where the change before it left the text with the present source. Where
-the source changed as well, nothing on record shows which of the two came first,
-so the draft replaces the edit. The same holds after a decision on that wording
-for another source, and for a text without any record. A copy of the source is no
+Where the source changed since the change before the edit, nothing on record shows
+which of the two came first. The edit stays all the same. It does not stay where it
+can be of another block: its pair is a guess (`Overlaid.Guessed`), or another block of
+the document has the source of that earlier change. The draft then replaces it. The
+same applies to a block without any record. A copy of the source is no
 edit when an earlier change replaced that copy with a translation. `git checkout`,
 or another checkout of the project, then brought the copy back.
 
 A translation that `kapi pull` brought counts as an edit when a person or an agent
 wrote it on the server. When the record of the pull has no maker, it counts as the
 draft of a run. A record from kapi 1.6.0 or earlier has none.
+
+The workspace home can have an edit for a source that has changed since. The
+delivery writes it to the file with its own basis, so the block is stale there too.
+The content memory gets no pair from it (`editionWrite.earlier`).
 
 Somebody can ask for a new draft of an edited text (`App.Redraft`). Where a ship
 gate withholds the language, the stored draft then has the revision of the

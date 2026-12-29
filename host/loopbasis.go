@@ -356,7 +356,8 @@ func lastOf(rows []history.Row, block, hash string) (history.Row, bool) {
 
 // madeFromSource reports whether a row names the source its translation was
 // made from. The translation is outdated when that source moves, whoever wrote
-// it, and a run drafts it again. An edit made outside kapi names no source, and
+// it. A run drafts it again where no edit made it, and leaves an edit for a
+// person (reviewedDocument.leftForPerson). An edit made outside kapi names no source, and
 // neither does a pull of a translation the venue made from another wording
 // (host.WithStatedBases).
 func madeFromSource(r history.Row) bool { return r.Basis != "" }

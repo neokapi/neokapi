@@ -134,7 +134,7 @@ func TestAbsorbStoreTargets_LeavesAStaleSourceStampOut(t *testing.T) {
 	require.NotNil(t, absorber)
 
 	ctx := blockstore.WithSourceRel(context.Background(), filepath.Join("src", "en.json"))
-	n, u, err := absorbStoreTargets(ctx, a.FormatReg, dir, "json", filepath.Join(dir, "src", "en.json"), "en", "fr", store, nil, nil, absorber, filepath.Join("src", "en.json"), nil)
+	n, u, err := absorbStoreTargets(ctx, a.FormatReg, dir, "json", filepath.Join(dir, "src", "en.json"), "en", "fr", store, nil, editionWrite{}, absorber, filepath.Join("src", "en.json"), nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, n+u, "the current translation alone is absorbed")
 	for _, e := range absorber.entries {

@@ -35,6 +35,12 @@ type reviewedDocument struct {
 	// held lists the texts by their translation, once a write was looked for
 	// under another name (write).
 	held *heldTexts
+	// guessed holds the texts whose translation was chosen by its place alone
+	// (Overlaid.Guessed), for a caller that acts on edits.
+	guessed map[*model.Block]bool
+	// originals has the hash of each original in the document, once a change was
+	// looked at that another text can have (ofAnotherText).
+	originals map[string]bool
 
 	// decisions says which decision each block answers to.
 	decisions state.Names
@@ -79,6 +85,42 @@ func (d *reviewedDocument) texts() *heldTexts {
 		d.held = textsIn(d.blocks, d.reading)
 	}
 	return d.held
+}
+
+// ofAnotherText reports whether the change r is about another text of the
+// document than b: a text named by its place can have taken the name that b has
+// now, and another one has the original that was beside the translation at r.
+func (d *reviewedDocument) ofAnotherText(b *model.Block, r history.Row) bool {
+	if r.ContentHash == "" || hadOriginal(r, d.reading(b)) || !d.index.loop.takesNames(d.scope, blockKey(b)) {
+		return false
+	}
+	if d.originals == nil {
+		d.originals = make(map[string]bool, len(d.blocks))
+		for _, other := range d.blocks {
+			d.originals[d.reading(other).ContentHash] = true
+		}
+	}
+	return d.originals[r.ContentHash]
+}
+
+// renamed reports whether the block can have had another name when its
+// translation was written: the format names a text by its place, and no other
+// text of the document has the translation.
+func (d *reviewedDocument) renamed(b *model.Block) bool {
+	return d.index.loop.takesNames(d.scope, blockKey(b)) && len(d.texts().byRev[d.reading(b).Revision]) == 1
+}
+
+// somebodyWrote reports whether an edit left the block's translation, and
+// whether any change on record did (loopWrites.edited). Once a paragraph is added
+// above a text, a run writes the translation of that text under its new name. The
+// edit is then on record under the earlier name.
+func (d *reviewedDocument) somebodyWrote(b *model.Block) (edited, recorded bool) {
+	edition, rev := localeEdition(d.locale), d.reading(b).Revision
+	edited, recorded = d.index.loop.edited(d.scope, edition, blockKey(b), rev)
+	if !edited && recorded && d.renamed(b) {
+		edited, _ = d.index.loop.edited(d.scope, edition, "", rev)
+	}
+	return edited, recorded
 }
 
 // written lists the latest flow write of each translation of a document as the

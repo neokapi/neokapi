@@ -573,12 +573,38 @@ weakest state among them.
 ## Stale and rejected blocks as work {#stale-and-rejected-blocks-as-work}
 
 **A stale block is work, and is also reported.** The fan-out of the update loop
-treats a basis-stale block in the same way as a block with no translation:
+treats a basis-stale block with a draft of a run in the same way as a block with
+no translation:
 
 - It is in the pending set on any scope, gated or not. Without this, the
   `draft` tally would read an ungated scope as complete.
 - `kapi up --plan` prices it with the same recycle-versus-AI split.
 - The pass produces a translation of the current source.
+
+**An edit is left for a person.** `reviewedDocument.leftForPerson` finds the stale
+blocks with a translation that somebody wrote. It reads the block history for the
+revision of the translation on disk (`loopWrites.edited`). An edit is a write by a
+person or an agent, a change outside kapi, or a pulled translation that a person or
+an agent wrote on the server. The record has no more than that: an agent that
+writes into the file is recorded as `external`, as a person in an editor is. So
+one rule covers all of them. These cases need more than the row of the block:
+
+- An `external` row is no edit when an earlier row already left the same wording. A
+  read that overlaps a run records the draft of that run so.
+- A paragraph added above gives a block another name in a format that counts its
+  blocks. A run then writes the edit under the new name. The edit is found under
+  the earlier name when no other block of the document has the same translation
+  (`reviewedDocument.somebodyWrote`).
+- An approved translation without any row counts as an edit.
+
+The run gets each of these blocks as `tool.UnitReviewFeedback.Held` with its
+translation (`tool.ReviewFeedbackGrant.Written`). `recycle` and `translate` write
+nothing for a held block. A step that is not handed the grant, such as
+`pseudo-translate` or the tool of a plugin, can write a translation. The document
+follower then puts the edit back before the writer gets the block
+(`flowDoc.leaveWritten`). `Redraft` overrides `Held` for the one block that a person
+asked for. A delivery leaves the block too (`reviewedDocument.writtenOrApproved`),
+and the plan counts it in `left_for_person` and in no other field.
 
 A file can have its translations beside the source, as an Xcode string catalog
 or an XLIFF file does. Each block then has its translation when a run reads it,
@@ -587,8 +613,8 @@ translation that is stale or rejected (`tool.ReviewFeedbackGrant.Owed`,
 `App.owedHook`), and its steps work on the block as on one with no translation.
 Where no step makes another, the run puts the translation back: the file is
 unchanged and the block stays stale. Two kinds of translation stay in the block:
-a stale one that somebody edited, and one that is left for a person after
-`tool.MaxRejections` rejections. A flow with no step that writes a translation
+one that is left for a person because somebody wrote it, and one that is left for
+a person after `tool.MaxRejections` rejections. A flow with no step that writes a translation
 takes out none.
 
 A draft made in place of such a translation is stored with a stamp of it
@@ -641,8 +667,9 @@ before that read. These cases have no grade either:
 - The translation is a copy of the source that was beside it.
 - The latest change to the block left another translation beside the present
   source. Somebody then put the edit back.
-- The format counts its texts, and several texts of the document have the
-  translation. The record does not show which text the edit belongs to.
+- The format counts its blocks, and several blocks of the document have the
+  translation, or another block has the source that was beside it. The edit can
+  belong to that other block.
 
 A translation with nothing on record has no grade.
 
@@ -754,13 +781,14 @@ mark, and the block needs a draft again.
 **The stale count is split by the next step for the block.** A stale block
 that the loop has not yet drafted against the current source needs a
 pass of the update loop. A stale block that the loop has drafted needs a person's
-review. Both are stale and both withhold the scope, but the work is different.
+review, and one that somebody wrote needs a person to bring it up to date. All are stale and both withhold the scope, but the work is different.
 So the count is published as its two halves and as a total:
 `convergence.LocaleCoverage.StaleAwaitingDraft` and `StaleAwaitingReview`
 locally, and `stale_awaiting_draft_blocks` and `stale_awaiting_review_blocks`
 in the dashboard stats. Each side, local and remote, computes the split from data it already
-stores. Locally, the test is whether the record still describes the
-translation on disk. On the server, the test is whether the row's draft mark
+stores. Locally, the block waits for a person when the decision no longer
+describes the translation on disk, or when somebody wrote that translation
+(`leftForPerson`). On the server, the test is whether the row's draft mark
 refers to the block's current source, which is the `Owed` half of the grouped
 tally. `Owed` stays a subset of `Stale`. So the derive step can subtract it
 from a produced count that already includes the stale blocks.
@@ -789,9 +817,11 @@ The plan prices only the languages that the run's first pass works on. kapi
 selects them from coverage, computed in the same way as the run computes it
 before that pass (`localesNeedingPass`, with the bound checks unless the run
 skips them). A pass drafts every unanswered block of each language it works
-on. A language gets no pass when nothing is missing, stale, rejected, failing
-a check or below its gate. Its unanswered blocks are then no work, and the plan
-skips their exact lookups.
+on, except for the ones that are left for a person. A language gets no pass when
+nothing is missing, rejected, failing a check or below its gate, and each stale
+block waits for a person (`stale_awaiting_review`). Its unanswered blocks are then
+no work, and the plan skips their exact lookups. The plan still counts the edits
+among the waiting blocks (`left_for_person`).
 
 The drafting step determines whether a block costs a provider call. The step
 returns a stored draft when the project block store has a translation of the

@@ -246,10 +246,14 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 // source, counts for nothing here (reviewedDocument.grade,
 // reviewedDocument.edited).
 //
+// A unit whose original changed after somebody wrote its translation is left for
+// a person (reviewedDocument.leftForPerson, tool.UnitReviewFeedback.Held), so no
+// step fills it, and the run puts the wording of the file back
+// (flowDoc.leaveWritten).
+//
 // A file that has its translations beside the original gives the run each of
 // them with its text. Those that need a new one go into Owed
-// (reviewedDocument.owed), except for a unit that is left for a person
-// (tool.UnitReviewFeedback.Held).
+// (reviewedDocument.owed), except for a unit that is left for a person.
 func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inputs []string, grant *tool.ReviewFeedbackGrant) error {
 	if x.proj == nil || x.root == "" || locale == "" || len(inputs) == 0 {
 		return nil
@@ -280,16 +284,23 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 				!reviewed.loop.changed(scope, localeEdition(locale)) {
 				continue
 			}
-			blocks, missing, berr := x.a.bilingualBlocks(ctx, u)
+			blocks, missing, over, berr := x.a.bilingualFile(ctx, u)
 			if berr != nil || missing {
 				continue // no translation to keep; the run itself reports a file it cannot read
 			}
 			recorded, rel := reviewed.document(scope, blocks, locale), blockstore.SourceNamespace(x.root, u.SourcePath)
+			recorded.guessed = over.Guessed
 			for _, b := range blocks {
 				if !b.Translatable {
 					continue
 				}
 				unit := tool.FeedbackUnitKey(rel, blockKey(b))
+				if recorded.leftForPerson(b) {
+					written, _ := b.TargetEdition(model.LocaleID(locale))
+					written.Runs = model.CloneRuns(written.Runs)
+					grant.LeaveForPerson(unit, written)
+					continue
+				}
 				if ed, ok := b.Edition(model.Variant(model.LocaleID(locale))); beside && ok &&
 					model.RunsHaveContent(ed.Runs) && !grant.Units[unit].Held && recorded.owed(b) {
 					ed.Runs = model.CloneRuns(ed.Runs)
@@ -438,10 +449,10 @@ func (a *App) applyReviewFeedback(toolName string, config map[string]any, cmd Co
 		grant.Repeated = a.reviewRepeats.note
 	}
 	out[tool.ReviewFeedbackKey] = grant
-	if toolName == "translate" && len(grant.Units) > 0 && !a.reviewFeedbackMTNoted && aitools.IsMTProvider(stringConfig(config, "provider")) && cmd != nil {
+	if rejected := grant.Units.Rejected(); toolName == "translate" && rejected > 0 && !a.reviewFeedbackMTNoted && aitools.IsMTProvider(stringConfig(config, "provider")) && cmd != nil {
 		a.reviewFeedbackMTNoted = true
 		fmt.Fprintf(cmd.ErrOrStderr(), "Note: machine translation takes no instructions, so the reviewers' reasons and notes for %s are not sent to it; those units are drafted again without them.\n",
-			pluralUnit(len(grant.Units), "rejected unit", "rejected units"))
+			pluralUnit(rejected, "rejected unit", "rejected units"))
 	}
 	return out, nil
 }

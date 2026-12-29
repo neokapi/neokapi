@@ -421,7 +421,8 @@ func TestApply_ATypedTranslationIsOutdatedWhenItsSourceChanges(t *testing.T) {
 		rep, err := app.GetConvergence(tab)
 		require.NoError(t, err)
 		require.Len(t, rep.Locales, 1)
-		return rep.Locales[0].StaleAwaitingDraft
+		assert.Zero(t, rep.Locales[0].StaleAwaitingDraft, "a run leaves what a person wrote")
+		return rep.Locales[0].StaleAwaitingReview
 	}
 	require.Zero(t, outdated())
 

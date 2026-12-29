@@ -300,10 +300,11 @@ func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 	}
 }
 
-// Who made a pulled translation is for the merge and the review. The push sends
-// the same write for it, and the plan and the coverage count it the same,
-// whoever made it.
-func TestPull_TheMakerOfATranslationChangesNoPushAndNoCount(t *testing.T) {
+// Who made a pulled translation is for the merge, the review and the run. The
+// push sends the same write for it, and the plan and the coverage count it the
+// same while its source stays. Once the source changes, a run translates again
+// what a model made, and leaves what a person or an agent wrote.
+func TestPull_TheMakerOfATranslationChangesNoPush(t *testing.T) {
 	type outcome struct {
 		write         venue.EditionWrite
 		how           map[[3]string]model.Origin
@@ -312,6 +313,7 @@ func TestPull_TheMakerOfATranslationChangesNoPushAndNoCount(t *testing.T) {
 	}
 	after := func(t *testing.T, made model.Origin) outcome {
 		t.Helper()
+		devenvtest.AnotherDataRoot(t) // the record of one case is not that of another
 		ctx := t.Context()
 		srv := newRefServer(t, "proj1", ref.Ref{Content: 5})
 		conn := translatedCheckout(t, srv)
@@ -354,12 +356,26 @@ func TestPull_TheMakerOfATranslationChangesNoPushAndNoCount(t *testing.T) {
 	assert.Equal(t, venue.OriginPull, unknown.write.Origin)
 	assert.Empty(t, unknown.write.GoverningFingerprint)
 	assert.Empty(t, unknown.how)
-	for name, made := range map[string]model.Origin{
-		"a person": {Kind: model.OriginHuman},
-		"an agent": {Kind: model.OriginAgent, Engine: "claude"},
-		"a model":  {Kind: model.OriginAI, Engine: "demo", Tool: "translate", ContextFingerprint: "of-the-venue"},
+	assert.Equal(t, 1, unknown.moved.Stale)
+	assert.Zero(t, unknown.moved.LeftForPerson)
+	for name, tc := range map[string]struct {
+		made    model.Origin
+		written bool
+	}{
+		"a person": {made: model.Origin{Kind: model.OriginHuman}, written: true},
+		"an agent": {made: model.Origin{Kind: model.OriginAgent, Engine: "claude"}, written: true},
+		"a model":  {made: model.Origin{Kind: model.OriginAI, Engine: "demo", Tool: "translate", ContextFingerprint: "of-the-venue"}},
 	} {
-		t.Run(name, func(t *testing.T) { assert.Equal(t, unknown, after(t, made)) })
+		t.Run(name, func(t *testing.T) {
+			got := after(t, tc.made)
+			if tc.written {
+				assert.Zero(t, got.moved.Stale)
+				assert.Equal(t, 1, got.moved.LeftForPerson, "a run leaves what somebody wrote")
+				assert.Equal(t, unknown.moved.AIRemaining-1, got.moved.AIRemaining)
+				got.moved = unknown.moved
+			}
+			assert.Equal(t, unknown, got)
+		})
 	}
 }
 

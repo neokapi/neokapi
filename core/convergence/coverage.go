@@ -30,7 +30,7 @@ type Scope struct {
 type scopeTally struct {
 	cov            gate.Coverage
 	stale          int
-	staleRedrafted int
+	staleForPerson int
 	staleDecisions []StaleDecisions
 	rejectedOwed   int
 	rejectedHeld   int
@@ -76,17 +76,18 @@ func (t *CoverageTally) Add(s Scope, state string) {
 // a translation of the current source, and again as stale, which withholds the
 // scope from shipping.
 //
-// redrafted says which half of the stale count the unit belongs to. It is
-// false while the record still describes the translation on disk, so the loop
-// owes the unit a draft against the current source. It is true once something
-// has replaced that translation, so the unit waits on a person instead. The
-// verdict is the same either way; what differs is who the scope is waiting for.
-func (t *CoverageTally) AddStale(s Scope, redrafted bool) {
+// forPerson says which half of the stale count the unit belongs to. It is
+// false while the record still describes a translation the loop made, so the loop
+// owes the unit a draft against the current source. It is true where the unit
+// waits on a person instead: something has replaced the translation the record
+// describes, or somebody wrote it, and the loop keeps that wording. The verdict
+// is the same either way; what differs is who the scope is waiting for.
+func (t *CoverageTally) AddStale(s Scope, forPerson bool) {
 	st := t.tally(s)
 	st.cov.Add(string(model.TargetStatusDraft))
 	st.stale++
-	if redrafted {
-		st.staleRedrafted++
+	if forPerson {
+		st.staleForPerson++
 	}
 }
 
@@ -235,7 +236,7 @@ func (t *CoverageTally) RollupGates(ship, established gate.RuleSet) []LocaleCove
 			Locale: s.Locale, Collection: s.Collection, Total: cov.Total,
 			Pct:   map[string]int{},
 			Stale: st.stale, FailingChecks: st.failingChecks,
-			StaleAwaitingDraft: st.stale - st.staleRedrafted, StaleAwaitingReview: st.staleRedrafted,
+			StaleAwaitingDraft: st.stale - st.staleForPerson, StaleAwaitingReview: st.staleForPerson,
 			StaleDecisions:        st.staleDecisions,
 			RejectedAwaitingDraft: st.rejectedOwed,
 			RejectedLeftForPerson: st.rejectedHeld,

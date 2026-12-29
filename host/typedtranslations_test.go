@@ -67,6 +67,15 @@ func (p *followProject) typeAs(b change.BlockRead, text string, actor change.Act
 	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res)
 }
 
+// asks requests a new draft of the French of a text, as `kapi context redraft`
+// and Review do.
+func (p *followProject) asks(source string) {
+	p.t.Helper()
+	at := blockReading(p.t, p.read(), source).Ref
+	_, err := p.a.Redraft(p.t.Context(), p.recipe, RedraftRequest{Decision: "decision:" + p.source() + "|" + at.Block + "|fr"})
+	require.NoError(p.t, err)
+}
+
 // remembers lists the French the content memory holds for a source text.
 func (p *followProject) remembers(source string) []string {
 	p.t.Helper()
@@ -116,23 +125,63 @@ func TestATypedTranslationIsOutdatedWhenItsSourceChanges(t *testing.T) {
 				p.writeSource("Wear a vest.", texts[0], changed, texts[2])
 				got := p.standing()
 				assert.Equal(t, 1, got.Stale)
-				assert.Equal(t, 1, got.StaleAwaitingDraft)
+				assert.Zero(t, got.StaleAwaitingDraft)
+				assert.Equal(t, 1, got.StaleAwaitingReview)
 				assert.Equal(t, 2, got.AtLeast[string(model.TargetStatusTranslated)])
 
-				out := p.converge(recycleOnce)
-				assert.Zero(t, out.RedraftedUnits(), "the run drafted nothing")
-				assert.Equal(t, 1, out.StaleUnits())
-				assert.Equal(t, fr[1], p.held()[2], "the file keeps the earlier translation")
-				assert.Empty(t, p.remembers(changed))
+				for _, opts := range []ConvergeOptions{recycleOnce, {MaxPasses: 1, noChecks: true}} {
+					out := p.converge(opts)
+					assert.Zero(t, out.RedraftedUnits(), "the run drafted nothing in its place")
+					assert.Equal(t, 1, out.StaleUnits())
+					assert.Equal(t, fr, p.held()[1:], "the file keeps every translation")
+					assert.Empty(t, p.remembers(changed))
+				}
+				assert.NotEmpty(t, p.held()[0], "the run drafted the new text")
 
-				out = p.converge(ConvergeOptions{MaxPasses: 1, noChecks: true})
-				assert.Equal(t, 1, out.RedraftedUnits())
-				assert.Zero(t, out.StaleUnits())
+				p.asks(changed)
+				assert.Zero(t, p.standing().Stale)
 				held := p.held()
 				assert.NotEqual(t, fr[1], held[2])
 				assert.Equal(t, []string{fr[0], fr[2]}, []string{held[1], held[3]})
 			})
 		}
+	}
+}
+
+// A correction typed into a file that names its texts by their place is kept as
+// well, also once another paragraph is added above it.
+func TestACorrectionTypedIntoTheFileIsKeptWhenItsSourceChanges(t *testing.T) {
+	texts := []string{"Moor the boat.", "Unload the crates.", "Sign the list."}
+	const changed, correction = "Unload the heavy crates before noon.", "Videz toutes les caisses."
+	for _, f := range placeFormats {
+		t.Run(f.ext, func(t *testing.T) {
+			p := newTranslatedProject(t, f, texts, french(texts))
+			p.run()
+			writePairingFile(t, p.recipe, p.target(), f.write([]string{french(texts)[0], correction, french(texts)[2]}))
+			p.run()
+			require.Equal(t, history.ActorExternal, p.lastWrite(texts[1]).Actor)
+
+			keeps := func(waits int) {
+				t.Helper()
+				for range 2 {
+					got := p.standing()
+					assert.Equal(t, waits, got.Stale)
+					assert.Equal(t, waits, got.StaleAwaitingReview)
+					p.run()
+					assert.Contains(t, p.held(), correction)
+					assert.Empty(t, p.remembers(changed))
+				}
+			}
+			p.writeSource(append([]string{"Wear a vest."}, texts...)...)
+			keeps(0)
+			p.writeSource("Wear a vest.", texts[0], changed, texts[2])
+			keeps(1)
+			require.Equal(t, correction, blockReading(t, p.read(), changed).Editions["fr"].Text)
+
+			p.asks(changed)
+			assert.Zero(t, p.standing().Stale)
+			assert.NotContains(t, p.held(), correction)
+		})
 	}
 }
 
@@ -152,6 +201,8 @@ func TestADraftIsToldTheTypedTranslationItReplaces(t *testing.T) {
 
 			sent := providerSaw(t)
 			p.run()
+			assert.Empty(t, sent(), "a run leaves the text for a person")
+			p.asks("Unload the heavy crates before noon.")
 			assert.Contains(t, sent(), "previous source: "+texts[1])
 			assert.Contains(t, sent(), "previous translation: "+french(texts)[1])
 		})
@@ -208,7 +259,7 @@ func TestADraftThatRepeatsATypedTranslationIsCurrent(t *testing.T) {
 	p.writeSource(changed)
 	require.Equal(t, 1, p.standing().Stale)
 
-	p.run()
+	p.asks(changed)
 	assert.Equal(t, []string{draft}, p.held())
 	assert.Zero(t, p.standing().Stale)
 	assert.Equal(t, string(change.ActorTool), p.lastWrite(changed).Actor)
@@ -300,7 +351,7 @@ func TestAnEditInsideATranslationKeepsItsSource(t *testing.T) {
 						p.writeSource("Moor the boat.", changed)
 					}
 					assert.Equal(t, basis, p.lastWrite(changed).Basis)
-					assert.Equal(t, 1, p.standing().StaleAwaitingDraft)
+					assert.Equal(t, 1, p.standing().StaleAwaitingReview, "somebody edited it")
 
 					out := p.converge(recycleOnce)
 					assert.Equal(t, 1, out.StaleUnits())
@@ -334,7 +385,7 @@ func TestAnEditNamesNoSourceItDoesNotKnow(t *testing.T) {
 // changes: then it is outdated too, and a run drafts it.
 func TestADraftOfAnApprovedTextIsOutdatedInItsTurn(t *testing.T) {
 	p := newTranslatedProject(t, followFormats[0], []string{"Unload the crates."}, nil)
-	p.typeAs(p.read()[0], "Déchargez les caisses.", change.Actor{Kind: change.ActorPerson, Name: "test"})
+	p.run()
 	p.decide(p.texts()[0].key, ReviewDecisionApproved)
 	p.writeSource("Unload the heavy crates.")
 	p.run()
@@ -354,7 +405,7 @@ func TestAnApprovalThatNamesNoTranslation_LeavesItToTheWrite(t *testing.T) {
 	for name, hash := range map[string]string{"nor its source": "", "but its source": state.SourceHash(source)} {
 		t.Run(name, func(t *testing.T) {
 			p := newTranslatedProject(t, followFormats[0], []string{source}, nil)
-			p.typeAs(p.read()[0], "Déchargez les caisses.", change.Actor{Kind: change.ActorPerson, Name: "test"})
+			p.run()
 			st, scope := p.ledger()
 			at := time.Now().UTC().Format(time.RFC3339)
 			require.NoError(t, st.Put(t.Context(), state.UnitState{

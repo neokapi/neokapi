@@ -120,6 +120,10 @@ type UpPlanScope struct {
 	// HeldUnlisted is how many of Held the review list leaves out: their
 	// language file exists, and the workspace home keeps no draft of it.
 	HeldUnlisted int `json:"held_unlisted,omitempty"`
+	// LeftForPerson is the count of units whose source changed after somebody
+	// wrote their translation. A run leaves them as they are, so they are no work
+	// of it and no other field counts them.
+	LeftForPerson int `json:"left_for_person,omitempty"`
 	// ToTranslate is the count of units the next run works on: the counted
 	// units without Held. Every surface that offers a run states this number.
 	ToTranslate int `json:"to_translate"`
@@ -209,6 +213,9 @@ type UpPlanOutput struct {
 	// is where the run leaves it (localesNeedingPass), so an empty plan is one
 	// over a project with nothing to draft, whatever the content memory holds.
 	upToDate bool
+	// waiting counts the stale units of those languages. Each of them waits for a
+	// person (LocaleCoverage.StaleAwaitingReview).
+	waiting int
 }
 
 // upPlanNote is the estimation-method disclosure carried in the output.
@@ -242,6 +249,15 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 			fmt.Fprintf(w, "%d block(s) not priced: they have no match in the content memory, and this checkout "+
 				"has no project store yet, so whether a run drafts them is not known. "+
 				"`kapi up` creates the store and states its price before it drafts.\n", n)
+			return nil
+		}
+		if n := o.Totals.LeftForPerson; n > 0 {
+			fmt.Fprintf(w, "Nothing to translate. %s\n", leftForPersonNote(n))
+			return nil
+		}
+		if o.waiting > 0 {
+			fmt.Fprintf(w, "Nothing to translate. %d block(s) have a new translation since their source changed, "+
+				"and wait for a person. `kapi status --review` lists them.\n", o.waiting)
 			return nil
 		}
 		if o.upToDate {
@@ -298,6 +314,9 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 			fmt.Fprintln(w, "This run drafts nothing, so they keep the earlier translation unless the content memory "+
 				"has a match for the new source.")
 		}
+	}
+	if n := o.Totals.LeftForPerson; n > 0 {
+		fmt.Fprintf(w, "\n  %s\n", leftForPersonNote(n))
 	}
 	if o.Totals.OutdatedFiles > 0 {
 		fmt.Fprintf(w, "\n  %d translated file(s) contain a block the source no longer has, or contain its blocks in another order. "+
@@ -367,6 +386,13 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 	}
 	fmt.Fprintf(w, "\n%s\n", o.Note)
 	return nil
+}
+
+// leftForPersonNote states what a run does with the units of
+// UpPlanScope.LeftForPerson.
+func leftForPersonNote(n int) string {
+	return fmt.Sprintf("%d block(s) wait for a person: their source changed after somebody wrote the translation, "+
+		"and a run leaves them as they are. `kapi status --review` lists them.", n)
 }
 
 // heldWaits is the languages with units in Held and what they wait for.
@@ -524,7 +550,12 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 			if perr != nil {
 				return UpPlanOutput{}, perr
 			}
-			basis.passing = passing
+			basis.passing, basis.waiting = passing, map[string]int{}
+			for _, c := range cov {
+				if !passing[c.Locale] {
+					basis.waiting[c.Locale] += c.StaleAwaitingReview
+				}
+			}
 			if deliveryIsGated(proj, ConvergeOptions{materialize: run.materialize}) {
 				basis.delivery = cov
 			}
@@ -546,6 +577,7 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 	}
 	plan.Drift = drift
 	plan.upToDate = basis.passing != nil && len(basis.passing) == 0
+	plan.waiting = sumCounts(basis.waiting)
 	plan.Warnings = basis.unread.warnings()
 	// A source with no target a run can write (an unsafe name, or a target
 	// that is a link out of the project) is passed over and named.
@@ -961,6 +993,9 @@ type upPlanBasis struct {
 	// (planPassingLocales), nil where the run passes over every language and
 	// where the plan cannot tell.
 	passing map[string]bool
+	// waiting counts, for each language the pass leaves alone, the stale units
+	// that wait for a person.
+	waiting map[string]int
 	// delivery is the coverage the run starts from, for a run that writes a
 	// language's files only when the language ships (deliveryIsGated). It is nil
 	// for a run that writes them as it goes, and where the plan cannot tell.
@@ -997,7 +1032,8 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 	source := model.LocaleID(a.SourceLocale())
 	points := planPoints{app: a, proj: proj, root: basis.root, held: map[string]string{}}
 	for _, u := range units {
-		if basis.passing != nil && !basis.passing[u.Locale] {
+		idle := basis.passing != nil && !basis.passing[u.Locale]
+		if idle && basis.waiting[u.Locale] == 0 {
 			// The run does not pass over this language, so nothing in it is
 			// drafted, recycled or priced.
 			continue
@@ -1041,6 +1077,14 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			return UpPlanOutput{}, perr
 		}
 		recorded := basis.reviewed.document(basis.docs.Scope(basis.root, u.SourcePath), blocks, u.Locale)
+		if idle {
+			for _, b := range blocks {
+				if !missing && b.AsksForTranslation() && recorded.leftForPerson(b) {
+					s.LeftForPerson++
+				}
+			}
+			continue
+		}
 		// A unit a reviewer rejected is owed a new draft: recycling leaves it
 		// for the drafter, so the corpus answering it changes nothing. One
 		// rejected tool.MaxRejections times is left for a person.
@@ -1069,6 +1113,10 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			answered := planMemoryExactHit(ctx, basis.memory, b, source, target, point)
 			unitFeedback := feedback[tool.FeedbackUnitKey(feedbackRel, blockKey(b))]
 			if unitFeedback.Held {
+				continue
+			}
+			if produced && recorded.leftForPerson(b) {
+				s.LeftForPerson++
 				continue
 			}
 			if len(unitFeedback.Rejections) > 0 {
@@ -1207,6 +1255,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		// with no work to show still owes the reader the reason it has nothing
 		// to say about the units it holds.
 		out.Totals.UnreadTargets += s.UnreadTargets
+		out.Totals.LeftForPerson += s.LeftForPerson
 		if s.MissingTarget == 0 && s.Stale == 0 && s.Unanswered == 0 && s.OutdatedFiles == 0 {
 			continue
 		}

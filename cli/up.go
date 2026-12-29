@@ -56,6 +56,10 @@ terminology violations) still counts as translated, which it is, and its
 locale does not ship until the finding is fixed. 'kapi status' runs the same checks and
 reports the same verdict. --no-checks opts out.
 
+When the source of a block changes, up translates the block again. It does not
+when a person or an agent wrote the translation: the wording stays as it is, and
+the block waits for a person. 'kapi context redraft' makes a new draft of it.
+
 By default ('defaults.materialize: manual'), the run writes each translation to
 its file as soon as it is made, and a ship gate does not stop that. Under
 'defaults.materialize: on-converge' (or the --materialize flag), the ship gate

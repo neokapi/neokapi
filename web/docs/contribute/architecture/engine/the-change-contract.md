@@ -716,7 +716,7 @@ The service calls six hooks that a host supplies. Each is optional.
 | `CommitCheck` | over the changed editions, before anything is written. It returns findings before and after, standing findings, and the governance fingerprint it used | nothing is checked |
 | `Assets` | to prepare `decide`, `term`, `memory` and `recipe` before anything is written, and to apply them after the content landed | those operations are rejected as `unsupported` |
 | `Recorder` | after the homes committed, with the transitions and the fingerprint | nothing is recorded |
-| `EditionStates` | once by each read of a document, with the maximum number of blocks the read shows, for the status and basis of its derived editions, and once by each document of a change set that approves one | a read shows the status in the document and no basis, and an approval of an edition made for an earlier authoritative edition is accepted |
+| `EditionStates` | once by each read of a document, with the maximum number of blocks the read shows, for the status and basis of its derived editions and whether one without a basis is stale, and once by each document of a change set that approves one | a read shows the status in the document and no basis, and an approval of an edition made for an earlier authoritative edition is accepted |
 | `EditionHistories` | by `History`, for the recorded changes to an edition | a history lists nothing |
 
 The service rejects a change only for a failing finding that the change

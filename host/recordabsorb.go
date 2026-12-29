@@ -143,7 +143,7 @@ func (a *App) absorbProjectRecord(ctx context.Context, proj *project.KapiProject
 func formatRecordLine(r RecordAbsorbResult) string {
 	// A pass that wrote nothing but declined a pairing the record contradicts
 	// still has something to say: that decline is why the unit beside it is
-	// about to be re-drafted rather than confirmed.
+	// about to be re-drafted, or waits for a person, rather than confirmed.
 	if !r.Absorbed() && r.Superseded == 0 && r.Guessed == 0 {
 		return ""
 	}
