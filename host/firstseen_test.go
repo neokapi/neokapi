@@ -6,15 +6,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/gate"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/state"
 )
 
 // Translations that somebody made by hand, before kapi or beside it (#5678). kapi
@@ -104,6 +108,105 @@ func TestByHand_AChangedOriginalWaitsForAPerson(t *testing.T) {
 			p.up()
 			assert.Empty(t, p.byHandMarks())
 			assert.Equal(t, []string{"Lagre planen"}, p.memory("Save the plan"))
+		})
+	}
+}
+
+// The content memory has each finished translation, so a run that drafts another
+// block of the file recycles them. They stay the work of whoever made them.
+func TestByHand_ARunThatRecyclesTheTranslation(t *testing.T) {
+	puts := func(p *editedLoop, texts string) {
+		p.t.Helper()
+		require.NoError(p.t, os.WriteFile(filepath.Join(p.dir, "src", "app.json"), []byte(texts), 0o644))
+	}
+	for _, forgotten := range []bool{false, true} {
+		t.Run(fmt.Sprintf("an older kapi ran before %t", forgotten), func(t *testing.T) {
+			p := newHandMade(t)
+			puts(p, `{"fleet":"Fleet","save":"Save","port":"Port"}`)
+			p.up()
+			p.merge()
+			require.Contains(t, p.file()["port"], "Port")
+			require.Empty(t, p.byHandMarks())
+			if forgotten {
+				p.forgetFirst()
+			}
+
+			puts(p, `{"fleet":"Our fleet","save":"Save","port":"Port","crew":"Crew"}`)
+			sent := p.prompts()
+			for range 2 {
+				assert.Equal(t, []string{"fleet"}, p.byHandMarks())
+				p.up()
+				p.merge()
+				assert.Equal(t, "Flåten", p.file()["fleet"])
+				assert.Contains(t, p.file()["crew"], "Crew")
+			}
+			assert.Empty(t, p.memory("Our fleet"))
+			for _, prompt := range sent() {
+				assert.NotContains(t, prompt, "Our fleet")
+			}
+
+			// The draft of the run is not the work of a person.
+			puts(p, `{"fleet":"Fleet","save":"Save","port":"Our port","crew":"Crew"}`)
+			assert.Equal(t, 1, p.stands().plan)
+			p.up()
+			p.merge()
+			assert.Contains(t, p.file()["port"], "Our")
+			assert.Empty(t, p.byHandMarks())
+		})
+	}
+}
+
+// comesTo records a run that came to the translation the file has for a text, as the
+// translation of the original it has now.
+func (p *editedLoop) comesTo(producer model.Origin) {
+	p.t.Helper()
+	ctx, nb := p.t.Context(), model.EditionKey{Locale: "nb"}
+	proj, err := project.Load(p.recipe)
+	require.NoError(p.t, err)
+	units, err := p.a.deliveredUnits(proj, p.dir)
+	require.NoError(p.t, err)
+	require.Len(p.t, units, 1)
+	blocks, _, err := p.a.bilingualBlocks(ctx, units[0])
+	require.NoError(p.t, err)
+	b := blocks[slices.IndexFunc(blocks, func(b *model.Block) bool { return blockKey(b) == "fleet" })]
+	ed, _ := b.Edition(nb)
+	ed.Origin = producer
+	b.SetEdition(nb, ed)
+	at, rev := change.Ref{Doc: "src/app.json", Block: "fleet", Edition: nb}, model.EditionRevision(b, nb)
+	rec, err := p.a.EditRecorder(ctx, p.dir)
+	require.NoError(p.t, err)
+	_, err = rec.Record(ctx, change.Record{
+		Actor: flowActor("translate"), Origin: flowOrigin("translate"),
+		Docs: []change.DocResult{{Doc: at.Doc, Home: "file", Written: true}},
+		Transitions: []change.Transition{{Ref: at, Role: change.RoleDerived, BeforeRev: rev, AfterRev: rev,
+			Basis: model.RunsRevision(model.EditionKey{Locale: "en-GB"}, b.SourceRuns()), ContentHash: state.SourceHash("Our fleet"), Block: b, Ops: []change.Kind{change.KindSetContent}}},
+	})
+	require.NoError(p.t, err)
+}
+
+// An older kapi takes a changed original with its old translation into the content
+// memory and recycles the pair. That shows nothing new. A model that comes to the
+// words by itself made a translation of the present original.
+func TestByHand_ARunThatComesToTheSameWords(t *testing.T) {
+	for _, tc := range []struct {
+		producer model.Origin
+		marked   []string
+	}{
+		{model.Origin{Kind: model.OriginMemory, Tool: "recycle"}, []string{"fleet"}},
+		{model.Origin{Kind: model.OriginAI, Engine: "demo"}, nil},
+	} {
+		t.Run(tc.producer.Kind, func(t *testing.T) {
+			p := newHandMade(t)
+			p.up()
+			p.source("Our fleet", "Save")
+			p.up()
+			p.comesTo(tc.producer)
+			for range 2 {
+				assert.Equal(t, tc.marked, p.byHandMarks())
+				p.up()
+			}
+			p.source("The whole fleet", "Save")
+			assert.Equal(t, []string{"fleet"}, p.byHandMarks(), "it is still not the draft of a run")
 		})
 	}
 }
@@ -424,13 +527,15 @@ func TestByHand_ACatalogWithAllLanguages(t *testing.T) {
 			unit := func(value string) string {
 				return `{"stringUnit":{"state":"translated","value":"` + value + `"}}`
 			}
-			port := ""
-			if pseudo {
-				port = `,"port":{"localizations":{"en-GB":` + unit("Port") + `}}`
+			writes := func(fleet, save string) {
+				t.Helper()
+				require.NoError(t, os.WriteFile(catalog, []byte(`{"sourceLanguage":"en-GB","version":"1.0","strings":{
+  "fleet":{"localizations":{"en-GB":`+unit(fleet)+`,"nb":`+unit("Flåten")+`}},
+  "save":{"localizations":{"en-GB":`+unit(save)+`,"nb":`+unit("Lagre")+`}},
+  "port":{"localizations":{"en-GB":`+unit("Port")+`}}}}`), 0o644))
 			}
-			require.NoError(t, os.WriteFile(catalog, []byte(`{"sourceLanguage":"en-GB","version":"1.0","strings":{
-  "fleet":{"localizations":{"en-GB":`+unit("Fleet")+`,"nb":`+unit("Flåten")+`}},
-  "save":{"localizations":{"en-GB":`+unit("Save")+`,"nb":`+unit("Lagre")+`}}`+port+`}}`), 0o644))
+			writes("Fleet", "Save")
+			// The run writes the block without a translation, and the two others beside it.
 			sent := p.prompts()
 			p.up()
 			if pseudo {

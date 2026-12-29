@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -72,7 +73,7 @@ func committedBasis(t *testing.T, root, unit string) (state.UnitState, bool) {
 // a source sentence nobody had decided, and the next run must price it, report
 // it, and produce a translation of the wording the project has now.
 func TestSourceDrift_UndecidedUnitIsRedrafted(t *testing.T) {
-	root := writeReviewProject(t)
+	root := draftedByARun(t, writeReviewProject(t))
 	proj := filepath.Join(root, "kapi.yaml")
 
 	first := runReviewUp(t, proj)
@@ -118,7 +119,7 @@ func TestSourceDrift_UndecidedUnitIsRedrafted(t *testing.T) {
 // translated, the absorber paired it with the sentence beside it and the loop
 // recycled the drift back over itself, run after run.
 func TestSourceDrift_SurvivesAFreshCheckout(t *testing.T) {
-	root := writeReviewProject(t)
+	root := draftedByARun(t, writeReviewProject(t))
 	proj := filepath.Join(root, "kapi.yaml")
 
 	runReviewUp(t, proj)
@@ -131,6 +132,54 @@ func TestSourceDrift_SurvivesAFreshCheckout(t *testing.T) {
 	assert.Equal(t, 1, out.RedraftedUnits(),
 		"the committed basis is what the loop reads on a machine that has run nothing")
 	assert.NotEqual(t, "Eple", nbTargets(t, root)["a"])
+}
+
+// TestSourceDrift_OnAnotherMachine: the files of a project do not show whether a run
+// or a person wrote a translation. On another machine a run brings the draft of an
+// earlier run up to date when the record of it is there, which one file can bring.
+// Without the record it leaves the translation, also after a run that drafted another
+// block of the file and recycled this one.
+func TestSourceDrift_OnAnotherMachine(t *testing.T) {
+	for name, recorded := range map[string]bool{"with the record": true, "without it": false} {
+		t.Run(name, func(t *testing.T) {
+			root := writeUngatedReviewProject(t)
+			require.NoError(t, os.Remove(filepath.Join(root, "nb.json")))
+			first := runReviewUp(t, filepath.Join(root, "kapi.yaml"))
+			require.NotNil(t, first.Produced)
+			require.Equal(t, 2, *first.Produced, "the run writes both translations")
+			drafted := nbTargets(t, root)
+			record := filepath.Join(t.TempDir(), "record.kpz")
+			runStore(t, &App{}, "export", "-o", record, "--project", filepath.Join(root, "kapi.yaml"))
+
+			clone := t.TempDir()
+			for _, file := range []string{"kapi.yaml", "en.json", "nb.json"} {
+				data, err := os.ReadFile(filepath.Join(root, file))
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(clone, file), data, 0o644))
+			}
+			devenvtest.AnotherDataRoot(t)
+			proj := filepath.Join(clone, "kapi.yaml")
+			if recorded {
+				runStore(t, &App{}, "import", record, "--project", proj)
+			}
+			rewriteSource(t, clone, `{"a":"Apple","b":"Banana","c":"Cherry"}`)
+			runReviewUp(t, proj)
+			require.Equal(t, drafted["a"], nbTargets(t, clone)["a"])
+			require.NotEmpty(t, nbTargets(t, clone)["c"])
+
+			rewriteSource(t, clone, `{"a":"Apricot","b":"Banana","c":"Cherry"}`)
+			out := runReviewUp(t, proj)
+			if recorded {
+				assert.Equal(t, 1, out.RedraftedUnits())
+				assert.Contains(t, nbTargets(t, clone)["a"], "Apricot")
+			} else {
+				assert.Zero(t, out.RedraftedUnits())
+				assert.Equal(t, 1, out.OriginalChangedUnits())
+				assert.Equal(t, drafted["a"], nbTargets(t, clone)["a"])
+			}
+			assert.Equal(t, drafted["b"], nbTargets(t, clone)["b"])
+		})
+	}
 }
 
 // TestSourceDrift_UnknownBasisIsNeverRedrafted is the boundary. A translation

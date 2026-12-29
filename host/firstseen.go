@@ -161,8 +161,8 @@ func (d *reviewedDocument) matchFirsts() {
 	for _, r := range left {
 		pairs := slices.DeleteFunc(r.pairs, func(p firstseen.Pair) bool { return d.withOriginal(p.Source) > matched[p.Source] })
 		texts := slices.DeleteFunc(r.texts, func(t heldText) bool {
-			_, written := d.writeOf(t.unit, t.read)
-			return written
+			row, written := d.writeOf(t.unit, t.read)
+			return written && !foundByFlow(row)
 		})
 		if len(texts) != len(pairs) {
 			continue
@@ -180,13 +180,27 @@ func (d *reviewedDocument) matchFirsts() {
 }
 
 // besideFirst is the hash of the original that was beside a translation that
-// somebody made outside kapi. It is false for a translation that kapi wrote, or that
-// has nothing on record.
+// somebody made outside kapi. It is the one of the first record, or the one that a
+// run had when it came to the same translation. A recycled translation shows
+// nothing new about the pair, because the content memory can have it from this
+// file. It is false for a translation that kapi wrote, or that has nothing on
+// record.
 func (d *reviewedDocument) besideFirst(b *model.Block) (string, bool) {
-	if _, written := d.write(b); written {
+	source, first := d.firstSource(b)
+	row, written := d.write(b)
+	switch {
+	case !written:
+		return source, first
+	case !foundByFlow(row) || row.After != d.reading(b).Revision:
 		return "", false
+	case first && row.Producer.Kind == model.OriginMemory:
+		return source, true
+	case !first:
+		if _, recorded := d.somebodyWrote(b); recorded {
+			return "", false
+		}
 	}
-	return d.firstSource(b)
+	return row.ContentHash, row.ContentHash != ""
 }
 
 // madeByHand is the record that a translation made outside kapi stands for, where
@@ -221,10 +235,10 @@ func (d *reviewedDocument) firstRecords(earlier func(*model.Block) (string, erro
 		if d.guessed[b] || !model.RunsHaveContent(b.TargetRuns(loc)) || copiesOriginal(b, d.locale, read) {
 			continue
 		}
-		if _, written := d.write(b); written {
+		source, known := d.besideFirst(b)
+		if _, written := d.write(b); written && !known {
 			continue
 		}
-		source, known := d.firstSource(b)
 		if !known {
 			if e, decided := d.decision(b); decided && !e.approvesUnknown() && e.blessesTarget(read) {
 				continue

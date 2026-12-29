@@ -98,6 +98,9 @@ func approveUnit(t *testing.T, root, locale, srcText string) {
 // must take the translation of the deleted sentence away from all three.
 func TestAbsorbPairing_RewrittenSourceIsWorkInEveryLocale(t *testing.T) {
 	root := writeThreeLocaleProject(t)
+	for _, loc := range []string{"nb", "de", "nl"} {
+		draftByARun(t, root, loc)
+	}
 	proj := filepath.Join(root, "kapi.yaml")
 
 	// A converged run first: it absorbs the committed catalogs, so the corpus
