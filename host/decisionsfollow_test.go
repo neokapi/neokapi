@@ -104,8 +104,10 @@ func newFollowProject(t *testing.T, f followFormat) *followProject {
 // translated as want says.
 func newTranslatedProject(t *testing.T, f followFormat, texts, want []string) *followProject {
 	t.Helper()
-	t.Setenv("KAPI_NO_PROJECT", "1")
-	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	if !inParallelProjects() {
+		t.Setenv("KAPI_NO_PROJECT", "1")
+		t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	}
 	a, recipe := changeProject(t, project.ContentItem{Path: "docs/*." + f.ext, Target: "i18n/{lang}/*." + f.ext},
 		map[string]string{"docs/harbor." + f.ext: f.write(texts)},
 		func(p *project.KapiProject) {
@@ -253,8 +255,10 @@ func (p *followProject) entries() int {
 // A translation and the decision on it stay with their text when a paragraph
 // is added above it: before a run writes the translated file again, and after.
 func TestDecisionsFollowTheirText(t *testing.T) {
+	parallelProjects(t)
 	for _, f := range followFormats {
 		t.Run(f.ext, func(t *testing.T) {
+			t.Parallel()
 			p := newFollowProject(t, f)
 			before := p.standing()
 			require.Equal(t, 2, before.AtLeast[string(model.TargetStatusEstablished)])
@@ -352,8 +356,10 @@ func TestDecisionsFollow_AChangedTextIsStillOutOfDate(t *testing.T) {
 // The translations a project learns from its files are the ones the texts were
 // given, and a rejected one is never learned.
 func TestDecisionsFollow_TheContentMemoryLearnsWhatWasTranslated(t *testing.T) {
+	parallelProjects(t)
 	for _, f := range followFormats {
 		t.Run(f.ext, func(t *testing.T) {
+			t.Parallel()
 			p := newFollowProject(t, f)
 			p.writeSource(append([]string{"Wear a vest."}, harbor...)...)
 			res, err := p.a.AbsorbProjectRecord(t.Context(), p.recipe)

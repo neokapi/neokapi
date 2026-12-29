@@ -1,6 +1,7 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -72,10 +73,11 @@ func statusCommand(t *testing.T, recipe string, flags map[string]string) (*App, 
 func statusJSONFor(t *testing.T, recipe string) StatusOutput {
 	t.Helper()
 	a, cmd := statusCommand(t, recipe, map[string]string{"json": "true"})
-	out, err := captureStdout(t, func() error { return a.RunStatus(cmd, nil) })
-	require.NoError(t, err)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	require.NoError(t, a.RunStatus(cmd, nil))
 	var parsed StatusOutput
-	require.NoError(t, json.Unmarshal([]byte(out), &parsed), out)
+	require.NoError(t, json.Unmarshal(out.Bytes(), &parsed), out.String())
 	return parsed
 }
 

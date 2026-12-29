@@ -420,6 +420,7 @@ func (p *editedLoop) writes(ctx context.Context, origin string, who change.Actor
 // nothing to do changes no file, and a run for another text of the file leaves
 // the wording too.
 func TestUp_LeavesAnEdit(t *testing.T) {
+	parallelProjects(t)
 	edits := []struct {
 		name string
 		do   func(p *editedLoop, text string)
@@ -435,6 +436,7 @@ func TestUp_LeavesAnEdit(t *testing.T) {
 	for _, edit := range edits {
 		for _, withheld := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, withheld %t", edit.name, withheld), func(t *testing.T) {
+				t.Parallel()
 				p := newEditedLoop(t)
 				if withheld {
 					p.project(func(proj *project.KapiProject) { proj.ShipGate["established"] = gate.Threshold{Pct: 100} })
@@ -499,10 +501,12 @@ func TestUp_ReportsAnEditThatADraftReplaced(t *testing.T) {
 // file can have the new original of the corrected text. Its translation is a
 // draft of that original, and not the correction.
 func TestUp_AnApprovedCorrectionIsForItsOriginalOnly(t *testing.T) {
+	parallelProjects(t)
 	const correction = "Hele flåten"
 	for made, corrects := range corrections {
 		for name, ship := range shipGates {
 			t.Run(made+", "+name, func(t *testing.T) {
+				t.Parallel()
 				p := newEditedLoop(t)
 				p.project(func(proj *project.KapiProject) { proj.ShipGate = ship })
 				corrects(p, correction)
@@ -525,6 +529,7 @@ func TestUp_AnApprovedCorrectionIsForItsOriginalOnly(t *testing.T) {
 // file. A correction that kapi read beside its original is no pair with a later
 // one, whether somebody approved it or not.
 func TestUp_LearnsNoCorrectionOfAnEarlierOriginal(t *testing.T) {
+	parallelProjects(t)
 	const correction = "Hele flåten"
 	for name, ship := range map[string]gate.Gate{
 		"no gate":          nil,
@@ -533,6 +538,7 @@ func TestUp_LearnsNoCorrectionOfAnEarlierOriginal(t *testing.T) {
 	} {
 		for _, approved := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, approved %t", name, approved), func(t *testing.T) {
+				t.Parallel()
 				p := newEditedLoop(t)
 				p.project(func(proj *project.KapiProject) { proj.ShipGate = ship })
 				p.types(correction)
@@ -823,6 +829,7 @@ func (p *editedLoop) stores(name, text string) {
 // ship gate withholds the language and `kapi merge` writes it. Wording that
 // somebody writes or approves after the request stays.
 func TestMerge_ARequestedDraftReplacesWhatItWasAskedFor(t *testing.T) {
+	parallelProjects(t)
 	const edit = "Hele flåten"
 	runs := func(p *editedLoop) {
 		p.up()
@@ -858,6 +865,7 @@ func TestMerge_ARequestedDraftReplacesWhatItWasAskedFor(t *testing.T) {
 		}, want: edit},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := newEditedLoop(t)
 			p.project(func(proj *project.KapiProject) { proj.ShipGate["established"] = gate.Threshold{Pct: 100} })
 			p.types(edit)

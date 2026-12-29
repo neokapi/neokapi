@@ -109,3 +109,31 @@ func TestOpen_LocksArePerPath(t *testing.T) {
 		t.Fatal("opens of an unrelated database did not make progress")
 	}
 }
+
+// The migrations a database lacks are applied together. One that fails leaves
+// the version and the tables of before, and a corrected one then applies.
+func TestMigrate_AFailedMigrationLeavesTheVersionOfBefore(t *testing.T) {
+	db, err := storage.Open(filepath.Join(t.TempDir(), "failed.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	version := func() (v int) {
+		require.NoError(t, db.QueryRow("SELECT COALESCE(MAX(version), 0) FROM schema_together").Scan(&v))
+		return v
+	}
+	migrations := []storage.Migration{{Version: 1, Description: "first", SQL: "CREATE TABLE a (x TEXT)"}}
+	require.NoError(t, storage.Migrate(db, "schema_together", migrations))
+
+	second := storage.Migration{Version: 2, Description: "second", SQL: "CREATE TABLE b (x TEXT)"}
+	broken := storage.Migration{Version: 3, Description: "third", SQL: "INSERT INTO missing VALUES (1)"}
+	err = storage.Migrate(db, "schema_together", append(migrations, second, broken))
+	require.ErrorContains(t, err, "apply migration 3 (third)")
+	assert.Equal(t, 1, version())
+	_, err = db.Exec("SELECT x FROM b")
+	require.Error(t, err, "the second migration is not there without the third")
+
+	broken.SQL = "CREATE TABLE c (x TEXT)"
+	require.NoError(t, storage.Migrate(db, "schema_together", append(migrations, second, broken)))
+	assert.Equal(t, 3, version())
+	_, err = db.Exec("INSERT INTO b VALUES ('x'); INSERT INTO c VALUES ('x')")
+	require.NoError(t, err)
+}

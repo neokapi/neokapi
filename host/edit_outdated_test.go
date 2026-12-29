@@ -120,7 +120,10 @@ func (p *editedLoop) memory(original string) []string {
 func (p *editedLoop) prompts() func() []string {
 	var mu sync.Mutex
 	var sent []string
-	p.t.Cleanup(aiprovider.AddRecorder(func(_ context.Context, ex aiprovider.Exchange) {
+	p.t.Cleanup(aiprovider.AddRecorder(func(ctx context.Context, ex aiprovider.Exchange) {
+		if ofAnotherProject(ctx, p.dir) {
+			return
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		var text strings.Builder
@@ -146,7 +149,7 @@ var shipGates = map[string]gate.Gate{
 func (p *editedLoop) asks() *RedraftResult {
 	p.t.Helper()
 	p.a.SourceLang = "" // the request is a command of its own
-	res, err := p.a.Redraft(p.t.Context(), p.recipe, RedraftRequest{Decision: "decision:src/app.json|fleet|nb"})
+	res, err := p.a.Redraft(projectContext(p.t.Context(), p.dir), p.recipe, RedraftRequest{Decision: "decision:src/app.json|fleet|nb"})
 	require.NoError(p.t, err)
 	return res
 }
@@ -194,11 +197,13 @@ var writesFiles = map[string]string{"after each run": "", "on-converge": project
 // writes over it, whoever wrote it and however. No run sends it to the model,
 // and the content memory gets no pair of it with the new original.
 func TestUp_KeepsACorrectionOnceItsOriginalChanges(t *testing.T) {
+	parallelProjects(t)
 	const correction = "Hele flåten"
 	for gateName, ship := range shipGates {
 		for files, materialize := range writesFiles {
 			for how, corrects := range corrections {
 				t.Run(gateName+", "+files+", "+how, func(t *testing.T) {
+					t.Parallel()
 					p := newEditedLoop(t)
 					p.project(func(proj *project.KapiProject) {
 						proj.ShipGate, proj.Defaults.Materialize = ship, materialize
@@ -258,11 +263,13 @@ func shows(t *testing.T, out ConvergeOutput) string {
 // A person can ask for a new draft of a correction whose original changed. The
 // draft takes its place, with one call to the model, and waits for a review.
 func TestUp_ARequestedDraftReplacesAnOutdatedCorrection(t *testing.T) {
+	parallelProjects(t)
 	const correction = "Hele flåten"
 	for gateName, ship := range shipGates {
 		for files, materialize := range writesFiles {
 			for how, corrects := range corrections {
 				t.Run(gateName+", "+files+", "+how, func(t *testing.T) {
+					t.Parallel()
 					p := newEditedLoop(t)
 					p.project(func(proj *project.KapiProject) {
 						proj.ShipGate, proj.Defaults.Materialize = ship, materialize
@@ -294,6 +301,7 @@ func TestUp_ARequestedDraftReplacesAnOutdatedCorrection(t *testing.T) {
 // A step of a flow can write a translation without the content memory and
 // without the model. The correction stays all the same.
 func TestUp_KeepsACorrectionWhateverTheStepsAre(t *testing.T) {
+	parallelProjects(t)
 	const correction = "Hele flåten"
 	for name, steps := range map[string][]string{
 		"pseudo-translate":                        {"pseudo-translate"},
@@ -303,6 +311,7 @@ func TestUp_KeepsACorrectionWhateverTheStepsAre(t *testing.T) {
 	} {
 		for how, corrects := range corrections {
 			t.Run(name+", "+how, func(t *testing.T) {
+				t.Parallel()
 				p := newEditedLoop(t)
 				corrects(p, correction)
 				p.project(func(proj *project.KapiProject) {
@@ -335,12 +344,14 @@ func TestUp_KeepsACorrectionWhateverTheStepsAre(t *testing.T) {
 // translations in the workspace. A correction there is kept and marked too, and
 // `kapi merge` writes it to the file.
 func TestUp_KeepsACorrectionThatHasNoFileYet(t *testing.T) {
+	parallelProjects(t)
 	const correction = "Hele flåten"
 	for how, who := range map[string]change.Actor{
 		"a person": changePerson, "an agent": {Kind: change.ActorAgent, Name: "helper"},
 	} {
 		for _, approved := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, approved %t", how, approved), func(t *testing.T) {
+				t.Parallel()
 				p := newUntranslatedLoop(t)
 				p.project(func(proj *project.KapiProject) { proj.ShipGate = shipGates["established: 100"] })
 				p.up()
@@ -368,6 +379,7 @@ func TestUp_KeepsACorrectionThatHasNoFileYet(t *testing.T) {
 // Wording that somebody writes for the new original ends the mark. So does the
 // earlier original once it is back.
 func TestUp_TheMarkOfACorrectionEnds(t *testing.T) {
+	parallelProjects(t)
 	const correction = "Hele flåten"
 	for how, ends := range map[string]func(p *editedLoop){
 		"another correction in the file": func(p *editedLoop) { p.types("Flåten vår") },
@@ -376,6 +388,7 @@ func TestUp_TheMarkOfACorrectionEnds(t *testing.T) {
 	} {
 		for made, corrects := range corrections {
 			t.Run(how+", "+made, func(t *testing.T) {
+				t.Parallel()
 				p := newEditedLoop(t)
 				corrects(p, correction)
 				p.source("Our fleet", "Save")
@@ -402,6 +415,7 @@ func TestUp_TheMarkOfACorrectionEnds(t *testing.T) {
 // drafts the text again, also where a person approved the draft or a reviewer
 // rejected the correction in the file.
 func TestUp_DraftsAgainWhatNobodyWroteOrSomebodyRejected(t *testing.T) {
+	parallelProjects(t)
 	for how, before := range map[string]func(p *editedLoop){
 		"a draft":                func(*editedLoop) {},
 		"an approved draft":      (*editedLoop).approves,
@@ -418,6 +432,7 @@ func TestUp_DraftsAgainWhatNobodyWroteOrSomebodyRejected(t *testing.T) {
 	} {
 		for gateName, ship := range shipGates {
 			t.Run(how+", "+gateName, func(t *testing.T) {
+				t.Parallel()
 				p := newEditedLoop(t)
 				p.project(func(proj *project.KapiProject) { proj.ShipGate = ship })
 				before(p)
@@ -519,10 +534,12 @@ func TestUp_WhatWaitsForAPersonStartsNoPass(t *testing.T) {
 // change of the original counts for whoever wrote the wording there is: a run
 // drafts its own again, and leaves what somebody wrote.
 func TestUp_AThirdOriginalCountsForTheWordingOfNow(t *testing.T) {
+	parallelProjects(t)
 	const correction = "Hele flåten"
 	for gateName, ship := range shipGates {
 		for _, written := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, written by somebody %t", gateName, written), func(t *testing.T) {
+				t.Parallel()
 				p := newEditedLoop(t)
 				p.project(func(proj *project.KapiProject) { proj.ShipGate = ship })
 				p.approves()
@@ -613,9 +630,11 @@ func TestUp_TheCorrectionIsThePreviousVersion(t *testing.T) {
 // Texts that arrive with their new originals are no corrections of an earlier
 // one. No reader marks them, on any day.
 func TestUp_APulledPairIsNeverOutdated(t *testing.T) {
+	parallelProjects(t)
 	const texts = 20
 	for name, ship := range shipGates {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := newUntranslatedLoop(t)
 			p.project(func(proj *project.KapiProject) { proj.ShipGate = ship })
 			arrives := func(day int) {
@@ -764,6 +783,7 @@ func TestUp_ABranchSwitchMarksNoCorrection(t *testing.T) {
 // each one below another name. The correction stays with its paragraph, and goes
 // outdated with the original of that paragraph.
 func TestUp_ACorrectionStaysWithItsParagraph(t *testing.T) {
+	parallelProjects(t)
 	const correction, added = "Betal i kassen.", "Bring your papers."
 	guide := func(paragraphs ...string) string { return strings.Join(paragraphs, "\n\n") + "\n" }
 	source := func(p *editedLoop, paragraphs ...string) {
@@ -818,6 +838,7 @@ func TestUp_ACorrectionStaysWithItsParagraph(t *testing.T) {
 			"added with the change of the original": nil,
 		} {
 			t.Run(how+", "+when, func(t *testing.T) {
+				t.Parallel()
 				p := newUntranslatedLoop(t)
 				p.project(func(proj *project.KapiProject) {
 					proj.Collections = append(proj.Collections, project.Collection{Name: "docs", Path: "docs/*.md", Target: "out/{lang}/{path}.md"})

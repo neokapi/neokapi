@@ -125,8 +125,10 @@ func (p *followProject) targetBytes() string {
 // A person and an agent see each translation beside its own text after a
 // paragraph was added above it, and a change to one leaves every other alone.
 func TestAnEditStaysWithItsText(t *testing.T) {
+	parallelProjects(t)
 	for _, f := range placeFormats {
 		t.Run(f.ext, func(t *testing.T) {
+			t.Parallel()
 			p := newTranslatedProject(t, f, harbor, french(harbor))
 			before := blockReading(t, p.read(), "Unload the crates.")
 			p.writeSource(append([]string{"Wear a vest."}, harbor...)...)
@@ -361,9 +363,11 @@ func (p *followProject) converge(opts ConvergeOptions) ConvergeOutput {
 // A run that makes no new translation of a text leaves the one the file holds,
 // and an outdated translation stays outdated and a rejected one rejected.
 func TestARunKeepsWhatItDoesNotTranslate(t *testing.T) {
+	parallelProjects(t)
 	for _, f := range placeFormats {
 		for _, pass := range passes {
 			t.Run(f.ext+"/"+pass.name, func(t *testing.T) {
+				t.Parallel()
 				texts := harbor[:4]
 				fr := french(texts)
 				p := newTranslatedProject(t, f, texts, fr)

@@ -39,7 +39,7 @@ func changeProject(t *testing.T, item project.ContentItem, files map[string]stri
 	recipe := filepath.Join(root, project.RecipeFileName)
 	proj := &project.KapiProject{
 		Version: project.CurrentVersion,
-		Name:    "changes",
+		Name:    projectName("changes"),
 		Defaults: project.Defaults{
 			SourceLanguage:  "en",
 			TargetLanguages: []model.LocaleID{"de", "fr"},

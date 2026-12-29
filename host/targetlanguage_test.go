@@ -427,12 +427,14 @@ var catalogIn = map[string]func(language string, texts ...[2]string) string{
 // its source is none, and is drafted. The text beside the source in a file
 // whose translations have a file of their own is no translation either.
 func TestAFileThatNamesItsSourceLanguage(t *testing.T) {
+	parallelProjects(t)
 	untranslated := [][2]string{{"Save the file"}, {"Close"}, {"Open"}}
 	texts := [][2]string{{"Save the file", "Datei sichern"}, {"Close", "Close"}, {"Open", "Auf"}}
 	for name, catalog := range catalogIn {
 		format := &project.FormatSpec{Name: name}
 		for _, materialize := range []string{"", project.MaterializeOnConverge} {
 			t.Run(name+" its own file "+materialize, func(t *testing.T) {
+				t.Parallel()
 				a, cmd, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{
 					"l/en.txt": catalog("en", untranslated...), "l/de.txt": catalog("en", texts...),
 				}, project.ContentItem{Path: "l/en.txt", Target: "l/{lang}.txt", Format: format})
@@ -441,6 +443,7 @@ func TestAFileThatNamesItsSourceLanguage(t *testing.T) {
 				requireKept(t, fileText(t, filepath.Join(dir, "l", "de.txt")), texts[1][0])
 			})
 			t.Run(name+" in place "+materialize, func(t *testing.T) {
+				t.Parallel()
 				a, cmd, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{
 					"app.txt": catalog("en", texts...),
 				}, project.ContentItem{Path: "app.txt", Target: "app.txt", Format: format})
@@ -449,6 +452,7 @@ func TestAFileThatNamesItsSourceLanguage(t *testing.T) {
 				requireKept(t, fileText(t, filepath.Join(dir, "app.txt")), texts[1][0])
 			})
 			t.Run(name+" keys with their English text "+materialize, func(t *testing.T) {
+				t.Parallel()
 				english := catalog("en", [2]string{"button.save", "Save the file"}, [2]string{"button.close", "Close"})
 				a, cmd, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{
 					"en/a.txt": english, "en/b.txt": english,
@@ -469,6 +473,7 @@ func TestAFileThatNamesItsSourceLanguage(t *testing.T) {
 		english := catalog("en", [2]string{"button.save", "Save the file"}, [2]string{"button.close", "Close"})
 		item := project.ContentItem{Path: "l/en.txt", Target: "l/{lang}.txt", Format: format}
 		t.Run(name+" a run into every language", func(t *testing.T) {
+			t.Parallel()
 			a, _, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{"l/en.txt": english}, item)
 			proj, err := project.Load(recipe)
 			require.NoError(t, err)
@@ -478,6 +483,7 @@ func TestAFileThatNamesItsSourceLanguage(t *testing.T) {
 			assert.NotContains(t, fileText(t, filepath.Join(dir, "l", "de.txt")), "Save the file")
 		})
 		t.Run(name+" a preview", func(t *testing.T) {
+			t.Parallel()
 			a, _, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{"l/en.txt": english}, item)
 			proj, err := project.Load(recipe)
 			require.NoError(t, err)
@@ -487,6 +493,7 @@ func TestAFileThatNamesItsSourceLanguage(t *testing.T) {
 			assert.NotContains(t, out.String(), "Save the file")
 		})
 		t.Run(name+" an extract", func(t *testing.T) {
+			t.Parallel()
 			for _, as := range []string{ExtractFormatXLIFF2, "po"} {
 				a, _, recipe, _ := spelledProject(t, []model.LocaleID{"de"}, map[string]string{"l/en.txt": english}, item)
 				named := t.TempDir()
@@ -508,6 +515,7 @@ func TestAFileThatNamesItsSourceLanguage(t *testing.T) {
 			}
 		})
 		t.Run(name+" a tool run", func(t *testing.T) {
+			t.Parallel()
 			a, _, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{"l/en.txt": english}, item)
 			proj, err := project.Load(recipe)
 			require.NoError(t, err)
@@ -521,6 +529,7 @@ func TestAFileThatNamesItsSourceLanguage(t *testing.T) {
 			assert.NotContains(t, fileText(t, out), "Save the file")
 		})
 		t.Run(name+" a text the translated file lacks", func(t *testing.T) {
+			t.Parallel()
 			a, cmd, recipe, dir := spelledProject(t, []model.LocaleID{"de"}, map[string]string{
 				"l/en.txt": english, "l/de.txt": catalog("de", [2]string{"button.save", "Datei sichern"}),
 			}, item)

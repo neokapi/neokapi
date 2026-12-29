@@ -13,7 +13,8 @@
 #
 # The self-test runs a throwaway package whose test writes one file into
 # HOME, and passes only when the check reports that file; then it runs one
-# that writes nothing, and passes only when the check reports nothing.
+# that writes nothing, and passes only when the check reports nothing; then one
+# that the time limit stops, and passes only when the check prints that reason.
 #
 # The keychain half is check-keychain-door.sh.
 set -euo pipefail
@@ -38,8 +39,11 @@ run() {
 		HOME="$sentinel/home" GOCACHE="$gocache" GOMODCACHE="$gomodcache" GOPATH="$gopath" \
 		go test -trimpath -tags fts5 -count=1 "$@" >"$log" 2>&1) || {
 		echo "check-test-isolation: tests failed in $dir:" >&2
-		grep -E -A12 -- '--- FAIL' "$log" | head -200 >&2
-		grep -E '^(FAIL|ok )' "$log" >&2
+		grep -E -A12 -- '--- FAIL' "$log" | head -200 >&2 || true
+		# A package that the time limit stops has no "--- FAIL" line, but a panic
+		# with the tests that were running.
+		sed -n '/^panic: test timed out/,/^$/p' "$log" >&2
+		grep -E '^(FAIL|ok )' "$log" >&2 || true
 		exit 1
 	}
 	echo "check-test-isolation: $dir passed in $((SECONDS - start))s"
@@ -65,7 +69,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestSlow(t *testing.T) {
+	if os.Getenv("SLOW") != "" {
+		time.Sleep(time.Minute)
+	}
+}
 
 func TestPlant(t *testing.T) {
 	if os.Getenv("PLANT") == "" {
@@ -87,7 +98,12 @@ GO
 		echo "check-test-isolation self-test: a test that writes nothing was reported: $(written)" >&2
 		exit 1
 	fi
-	echo "✓ check-test-isolation self-test: a write into HOME is reported, a clean run is not"
+	if reason=$(SLOW=1 PLANT='' GOWORK=off run "$pkg" -timeout 1s . 2>&1) ||
+		! grep -q 'test timed out' <<<"$reason" || ! grep -q 'TestSlow' <<<"$reason" || ! grep -q '^FAIL.*selftest' <<<"$reason"; then
+		echo "check-test-isolation self-test: a package stopped by the time limit was not reported with its reason (saw: $reason)" >&2
+		exit 1
+	fi
+	echo "✓ check-test-isolation self-test: a write into HOME is reported, a clean run is not, and a time limit is printed with the test that ran"
 	exit 0
 fi
 
