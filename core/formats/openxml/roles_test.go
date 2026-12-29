@@ -43,7 +43,7 @@ func TestBuildStyleRoleMap(t *testing.T) {
   </w:style>
 </w:styles>`)
 
-	m := buildStyleRoleMap(stylesXML)
+	m := buildStyleRoleMap(readRawStyles(stylesXML))
 	require.NotNil(t, m)
 
 	tests := []struct {
@@ -71,14 +71,14 @@ func TestBuildStyleRoleMap(t *testing.T) {
 
 // TestBuildStyleRoleMapEmpty returns nil for empty/role-less input.
 func TestBuildStyleRoleMapEmpty(t *testing.T) {
-	assert.Nil(t, buildStyleRoleMap(nil))
-	assert.Nil(t, buildStyleRoleMap([]byte("")))
+	assert.Nil(t, buildStyleRoleMap(readRawStyles(nil)))
+	assert.Nil(t, buildStyleRoleMap(readRawStyles([]byte(""))))
 	// Well-formed styles.xml with no heading/title styles → nil map.
 	noRoles := []byte(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:style w:type="paragraph" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
   <w:style w:type="paragraph" w:styleId="BodyText"><w:name w:val="Body Text"/></w:style>
 </w:styles>`)
-	assert.Nil(t, buildStyleRoleMap(noRoles))
+	assert.Nil(t, buildStyleRoleMap(readRawStyles(noRoles)))
 }
 
 // TestRoleForParaStyleFallback confirms the built-in styleId heuristic applies
@@ -191,7 +191,7 @@ func TestBuildStyleRoleMap_ListStyles(t *testing.T) {
   </w:style>
 </w:styles>`)
 
-	m := buildStyleRoleMap(stylesXML)
+	m := buildStyleRoleMap(readRawStyles(stylesXML))
 	require.NotNil(t, m)
 
 	assert.Equal(t, paraRole{role: model.RoleListItem}, m["ListBullet"])

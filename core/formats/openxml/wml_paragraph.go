@@ -25,6 +25,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 
 	var paraProps string
 	var paraStyleID string
+	var number string // the one that Word shows before a list item
 	// Use the parser-wide complex-field state so begin/end pairs that
 	// straddle paragraph boundaries carry the correct extractable flag
 	// across `<w:p>` borders. Mirrors upstream Okapi
@@ -75,6 +76,8 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				}
 				paraProps = raw
 				paraStyleID = styleID
+				// Counted here, before the paragraphs of a text box in this one.
+				number = p.lists.next(styleID, raw)
 
 			default:
 				if err := content.child(d, t); err != nil {
@@ -764,6 +767,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 						runs:        merged,
 						paraProps:   paraProps,
 						paraStyleID: paraStyleID,
+						number:      number,
 						partPath:    partPath,
 						openTag:     pOpenTag,
 						start:       pStart,
@@ -817,7 +821,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				}
 
 				block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
-				p.applyParagraphRole(block, paraStyleID, paraProps, allHidden(merged))
+				p.applyParagraphRole(block, paraStyleID, paraProps, number, allHidden(merged))
 				emitBlock(block)
 				return nil
 			}
