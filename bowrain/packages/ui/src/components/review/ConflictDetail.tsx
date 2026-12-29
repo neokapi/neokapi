@@ -182,8 +182,8 @@ export function ConflictDetail({
         <DecisionBar
           title={
             removed
-              ? t("The file no longer has this text")
-              : t("The text was changed in Bowrain and in the file")
+              ? t("The file no longer has this block")
+              : t("The block was changed in Bowrain and in the file")
           }
           meta={entry.place && <DocumentName path={entry.place.doc} />}
           busy={decide.isPending}
@@ -205,7 +205,7 @@ export function ConflictDetail({
         ) : (
           changed && (
             <Note>
-              {t("A text changed after you opened this. You see the texts as they are now.")}
+              {t("A block changed after you opened this. You see the blocks as they are now.")}
             </Note>
           )
         )}

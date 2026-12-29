@@ -211,8 +211,8 @@ annotation's anchor marks that text.
 A `find` is placeholder text, so a sender can send back the text a read shows
 without changes. An inline code has zero width unless a `<x id="…"/>` token
 refers to it, and a token matches only the code it refers to. An edit of text
-alone changes only the words in which the two texts differ. The words that both
-start or end with stay as they are, and so do the codes beside them. The new
+alone changes only the words in which the old and the new text differ. The words
+that both start or end with stay as they are, and so do the codes beside them. The new
 text is placed where the first replaced character was, and a code among the
 replaced words that is kept is placed after it. Words that the edit only adds go
 into a code or a mark when the whole range of the edit lies in it, and beside it

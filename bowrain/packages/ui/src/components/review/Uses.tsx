@@ -56,7 +56,7 @@ export function Uses({ projectId, stream, forms, read, onOpenDocument }: UsesPro
     return (
       <NoPlace>
         {data.complete
-          ? t("No text in the project writes “{wording}”.", { wording: asked[0] })
+          ? t("No block in the project writes “{wording}”.", { wording: asked[0] })
           : t("The part of the project that was searched does not write “{wording}”.", {
               wording: asked[0],
             })}

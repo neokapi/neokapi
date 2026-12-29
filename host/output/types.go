@@ -603,9 +603,9 @@ func (o MergeStoreOutput) FormatText(w io.Writer) error {
 	}
 	switch {
 	case o.LeftAsWritten == 1:
-		fmt.Fprintln(w, "  1 text left as it is: its translation was edited or approved, and the stored draft is different.")
+		fmt.Fprintln(w, "  1 block left as it is: its translation was edited or approved, and the stored draft is different.")
 	case o.LeftAsWritten > 1:
-		fmt.Fprintf(w, "  %d texts left as they are: their translations were edited or approved, and the stored drafts are different.\n", o.LeftAsWritten)
+		fmt.Fprintf(w, "  %d blocks left as they are: their translations were edited or approved, and the stored drafts are different.\n", o.LeftAsWritten)
 	}
 	if o.ReplacedEdits > 0 {
 		fmt.Fprintf(w, "  %s\n", ReplacedEditsLine(o.ReplacedEdits))

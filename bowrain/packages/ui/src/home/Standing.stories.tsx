@@ -47,7 +47,7 @@ export const OneLanguage: Story = { args: { languages: languages.slice(0, 1) } }
 
 /** The line under the languages says how the drafting goes. */
 export const WithDrafting: Story = {
-  args: { children: <span className="text-muted-foreground">640 texts to draft</span> },
+  args: { children: <span className="text-muted-foreground">640 blocks to draft</span> },
 };
 
 /** The projects of a workspace: a name that needs room, and one without languages. */

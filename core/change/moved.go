@@ -60,7 +60,7 @@ func (r *applyRun) followMoved(ctx context.Context) {
 			}
 			res := &r.res.Ops[i]
 			res.Current = nil
-			res.Error.Message = fmt.Sprintf("%s has the text you read as %s at %s now: a text added or removed above a block gives it another key. "+
+			res.Error.Message = fmt.Sprintf("%s has the block you read as %s at %s now: a block added or removed above it gives it another key. "+
 				"Read the document again, and send the change to the block you mean",
 				strings.Join(keys, " or "), res.At.Block, r.set.Ops[i].IfMatch)
 		}

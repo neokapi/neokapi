@@ -223,7 +223,7 @@ profile applies to:
 - `target.no_language`: a PO, XLIFF or Qt Linguist file that contains translations
   without their language, which `kapi.yaml` does not give either. `source` is
   the file, and the message shows what to write in it. The check reads the
-  source texts alone. `kapi check --ship` reports a finding that fails in place
+  source blocks alone. `kapi check --ship` reports a finding that fails in place
   of the warning.
 
 Warnings never change the summary, the score, the verdict or the exit code. Fix the configuration they name. `kapi check` prints them after the
@@ -499,9 +499,9 @@ against its source):
   one page that was used again on another page with the same words can still lead
   to the first page. That is a `links.wrong-address` finding, which includes the
   right address and the file that contains the other text. It reports and never
-  fails. The other texts are those in the files of the run and those in the
+  fails. The other blocks are those in the files of the run and those in the
   [project store](/kapi/project-store), so a check of one file reads no
-  other file. An address that no text with the same words has, such as a page in
+  other file. An address that no block with the same words has, such as a page in
   the translation's language, is not reported.
 
 The full rule-based family (whitespace, inline-code integrity, cross-block

@@ -604,7 +604,7 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 		emit.Emit(convergence.Event{
 			Type:    convergence.EventLog,
 			Stage:   convergence.StageSettleSource,
-			Message: "The source texts could not be checked, so this run translates only the ones that were checked before and have not changed since.",
+			Message: "The source blocks could not be checked, so this run translates only the ones that were checked before and have not changed since.",
 		})
 		return settleResult{Level: model.TranslateAfterNone}
 	}

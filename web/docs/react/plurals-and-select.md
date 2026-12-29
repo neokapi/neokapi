@@ -9,7 +9,7 @@ import { PluralSelectExplorer } from "@site/src/components/react/PluralSelectExp
 
 # Plurals and select
 
-“1 message” and “2 messages” are two forms of one text. `<Plural>` contains both, and shows the one that
+“1 message” and “2 messages” are two forms of one block. `<Plural>` contains both, and shows the one that
 fits the number.
 
 ## A text with a number {#plurals-the-authoring-form}
@@ -80,7 +80,7 @@ import { Case, Other, Select } from "@neokapi/i18n-react/runtime";
 </p>;
 ```
 
-`<Other>` is shown when no case fits. The translator gets all the forms together, as one text.
+`<Other>` is shown when no case fits. The translator gets all the forms together, as one block.
 
 ## What a translator sees {#translator-authored-plurals}
 

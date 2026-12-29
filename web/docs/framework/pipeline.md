@@ -1,7 +1,7 @@
 ---
 sidebar_position: 9
 title: Pipeline
-description: "What happens when a Go program runs a flow: how texts move through the tools, what stops a run, and which entry point to use for a file, a stream or many documents."
+description: "What happens when a Go program runs a flow: how blocks move through the tools, what stops a run, and which entry point to use for a file, a stream or many documents."
 keywords: [pipeline, Go, goroutines, channels, streaming, batch, execution engine]
 ---
 
@@ -99,7 +99,7 @@ Send and receive in separate goroutines. Close the input after the last part, an
 | | What it means | How to set it |
 | --- | --- | --- |
 | Tools | Each tool has its own goroutine and works on a different part. | Always |
-| Texts | One tool works on several texts, and their order stays the same. | `parallel_blocks` in `kapi.yaml`, `--parallel-blocks` |
+| Blocks | One tool works on several blocks, and their order stays the same. | `parallel_blocks` in `kapi.yaml`, `--parallel-blocks` |
 | Documents | Each document has its own set of tools. | `WithFileConcurrency`, `--concurrency` |
 
 ## Memory {#streaming-not-batching}

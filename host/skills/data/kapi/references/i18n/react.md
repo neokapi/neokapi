@@ -84,7 +84,7 @@ running app; add them as config and don't block translation on them.
    ```
    Without `-o`, `kapi translate <dir>` adds each language to the `.kbf.json`
    files in `i18n/`, so `compile` reads `i18n/`. A later `extract` keeps the
-   translations of every text that has not changed.
+   translations of every block that has not changed.
 6. Load at runtime: in Vite,
    `await loadTranslations("fr", "/translations/fr.json")` in `main.tsx`
    before render. Next.js App Router: see below.

@@ -82,7 +82,7 @@ describe("the download of a translation", () => {
   it("says what is translated, takes the original and saves the answer", async () => {
     const adapter = show();
     await open();
-    expect(await screen.findByText("8 of 11 texts translated")).toBeTruthy();
+    expect(await screen.findByText("8 of 11 blocks translated")).toBeTruthy();
     expect(screen.getByText("3 wait for review")).toBeTruthy();
     await give(original);
     expect(await screen.findByText("proposal.nb.docx is in your downloads.")).toBeTruthy();
@@ -103,7 +103,7 @@ describe("the download of a translation", () => {
     show({ getFileTranslation: async () => ({ ...about, translated: 0, waiting: 1 }) });
     await open();
     expect(await screen.findByText("No translation is ready yet.")).toBeTruthy();
-    expect(screen.getByText("1 text waits for review.")).toBeTruthy();
+    expect(screen.getByText("1 block waits for review.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Choose/ })).toBeNull();
   });
 
@@ -119,8 +119,8 @@ describe("the download of a translation", () => {
     const adapter = show({ translateFile });
     await open();
     await give(original);
-    expect(await screen.findByText("10 of 12 texts in this file match the document")).toBeTruthy();
-    expect(screen.getByText("The document has 11 texts")).toBeTruthy();
+    expect(await screen.findByText("10 of 12 blocks in this file match the document")).toBeTruthy();
+    expect(screen.getByText("The document has 11 blocks")).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
 
     adapter.translateFile = vi.fn(async () => ({
@@ -129,7 +129,7 @@ describe("the download of a translation", () => {
       translated: 7,
     }));
     await userEvent.click(screen.getByRole("button", { name: "Download anyway" }));
-    expect(await screen.findByText("7 of 12 texts translated")).toBeTruthy();
+    expect(await screen.findByText("7 of 12 blocks translated")).toBeTruthy();
     expect(vi.mocked(adapter.translateFile).mock.calls[0].slice(3)).toEqual([original, true]);
     expect(save).toHaveBeenCalledOnce();
   });
@@ -138,7 +138,7 @@ describe("the download of a translation", () => {
     show({ translateFile: refuse("file_differs", { matched: 0, in_file: 5, in_document: 11 }) });
     await open();
     await give(original);
-    expect(await screen.findByText("This file has none of the document's texts.")).toBeTruthy();
+    expect(await screen.findByText("This file has none of the document's blocks.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Download anyway" })).toBeNull();
     expect(screen.getByRole("button", { name: "Choose another file" })).toBeTruthy();
   });

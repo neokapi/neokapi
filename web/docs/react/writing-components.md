@@ -25,9 +25,9 @@ To see the answer for one of your own files, run
 | `<p>Press <button>Save</button> to finish.</p>` | yes | one sentence, with the button in it |
 | `<p>Hello, {name}</p>` | yes | Hello, `{name}` |
 | `<Button><Icon /> Save</Button>` | yes | Save, with a mark for the icon |
-| `<input placeholder="Search" aria-label="Search products" />` | yes | two texts |
-| `<PageHeader title="Projects" description="Your work" />` | yes | two texts |
-| `<p>{saving ? "Saving..." : "Save"}</p>` | yes | two texts |
+| `<input placeholder="Search" aria-label="Search products" />` | yes | two blocks |
+| `<PageHeader title="Projects" description="Your work" />` | yes | two blocks |
+| `<p>{saving ? "Saving..." : "Save"}</p>` | yes | two blocks |
 | `<p>Run <code>kapi up</code> first.</p>` | yes | the sentence; `kapi up` stays as it is |
 | `<code>kapi up</code>` alone | no | |
 | `<h1 translate="no">Acme</h1>` | no | |
@@ -52,7 +52,7 @@ it, and your `href` and `onClick` stay in the code:
 <p>Saved {unsaved && <span>with changes pending</span>} just now</p>
 ```
 
-This gives two texts: the sentence with a mark in it, and “with changes pending”. If the parts do
+This gives two blocks: the sentence with a mark in it, and “with changes pending”. If the parts do
 not fit together in another language, write two whole sentences instead:
 
 ```tsx
@@ -170,10 +170,10 @@ Add a rule to the configuration file. A selector is a tag, a class or an attribu
 ```
 
 The translator reads the note when they [review the app](./in-context-review). You can also give
-the [kind and the length](./configuration#slot-facts) of a text.
+the [kind and the length](./configuration#slot-facts) of a block.
 
 ## Related {#related}
 
-- [Text outside JSX](./t-escape-hatch): `t()`, and two texts with the same English word.
+- [Text outside JSX](./t-escape-hatch): `t()`, and two blocks with the same English word.
 - [Lint rules](./linting): find these patterns while you write.
 - [Extract, translate, compile](./pipeline#phase-0-explain-optional): why a text is missing.

@@ -190,7 +190,7 @@ func TestFileRunner_ATextLeftOutBeforeRedactStopsTheRun(t *testing.T) {
 			err := runner.RunFile(t.Context(), "late", steps, in, out, "")
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "2")
-			assert.Contains(t, err.Error(), "leaves out text")
+			assert.Contains(t, err.Error(), "leaves out block")
 			assert.NotContains(t, err.Error(), "Ada")
 			assert.NoFileExists(t, out)
 			assert.Empty(t, reported)
@@ -317,7 +317,7 @@ func TestFileRunner_ATextLeftOutAfterRedact(t *testing.T) {
 	assert.Contains(t, got, "[REDACTED:Person]")
 
 	_, err = run(t, redactingAda(t), dropAll(), unredact())
-	require.ErrorContains(t, err, "leaves out text 2,", "the other two texts hold no withheld value")
+	require.ErrorContains(t, err, "leaves out block 2,", "the other two texts hold no withheld value")
 
 	got, err = run(t, redactingAda(t), dropping("Call us", "Thank you"), unredact())
 	require.NoError(t, err)
@@ -326,10 +326,10 @@ func TestFileRunner_ATextLeftOutAfterRedact(t *testing.T) {
 
 func TestLeftOutTexts_Numbers(t *testing.T) {
 	for want, texts := range map[string][]int{
-		"text 4":                   {4},
-		"texts 4 and 7":            {4, 7},
-		"texts 4, 7 and 9":         {4, 7, 9},
-		"texts 4, 7, 9 and 1 more": {4, 7, 9, 12},
+		"block 4":                   {4},
+		"blocks 4 and 7":            {4, 7},
+		"blocks 4, 7 and 9":         {4, 7, 9},
+		"blocks 4, 7, 9 and 1 more": {4, 7, 9, 12},
 	} {
 		assert.Equal(t, want, flow.LeftOutTexts{Texts: texts}.Numbers(3))
 	}

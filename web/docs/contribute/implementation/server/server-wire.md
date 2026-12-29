@@ -325,7 +325,7 @@ This section implements
 | `content_hash`, `context_hash`, `translatable` | the rest of what the block's record hash covers, so the server can compute the record a file with the base would send. The hash of the place in a table, of the look and of what is not shown is the `@layout` property of the stored block. |
 | `gone` | the file no longer contains the block, and the server keeps it because of a change made there |
 
-Two source texts are the same text when their `source_revision` is. The digest
+Two sources are the same text when their `source_revision` is. The digest
 leaves out the block's name, properties and overlays. A reader that starts to
 report an inline code differently gives a block another digest though nobody
 edited the file. For a corrected block that opens a conflict, and every other
@@ -412,7 +412,7 @@ ends it. `POST /:ws/:id/conflicts/:conflict/decide` takes
 | --- | --- |
 | `server` | no content. The resolved row is the record of the decision. |
 | `pushed` | the file's runs, as the member's edit through the change service, with `gate: report`. For a `removed` conflict, the block is deleted and `block.deleted` is announced. |
-| `text` | `runs`, as the member's edit, with `gate: enforce`. A code is identified by its id in one of the two texts, and its native form is taken from there. A text that is the server's already is stored as the answer `server`. |
+| `text` | `runs`, as the member's edit, with `gate: enforce`. A code is identified by its id in either text, and its native form is taken from there. A text that is the server's already is stored as the answer `server`. |
 
 `shown` is the `revision` the member read. If a text changed since, the answer
 is `409` with the code `stale` and the entry as it reads now. For a settled

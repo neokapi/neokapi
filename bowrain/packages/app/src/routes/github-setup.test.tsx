@@ -943,7 +943,7 @@ describe("GithubSetupRoute first import", () => {
     await waitFor(() =>
       expect(lines(question)).toEqual([
         "FilesAlso read for names and terms512",
-        "Texts to translateIn 3 languages, 1,300 from content memory27,600",
+        "Blocks to translateIn 3 languages, 1,300 from content memory27,600",
         "CreditsYou have 1,000,000About 610,000",
       ]),
     );
@@ -1008,7 +1008,7 @@ describe("GithubSetupRoute first import", () => {
     [
       "credits for a part of the texts",
       { balance: 200000, covers_all_ai: false, covers_ai_units: 8600 },
-      "CreditsYou have 200,000 · Enough for about 8,600 texts AI settingsAbout 610,000",
+      "CreditsYou have 200,000 · Enough for about 8,600 blocks AI settingsAbout 610,000",
       true,
     ],
     [
@@ -1029,7 +1029,7 @@ describe("GithubSetupRoute first import", () => {
       },
     });
     const question = await screen.findByTestId("first-import-question");
-    await within(question).findByText("Texts to translate");
+    await within(question).findByText("Blocks to translate");
     if (line?.includes("AI settings")) await within(question).findByText("AI settings");
     expect(lines(question).slice(2)).toEqual(line ? [line] : []);
     const start = within(question).getByRole("button", { name: "Translate now" });
@@ -1051,7 +1051,7 @@ describe("GithubSetupRoute first import", () => {
       },
     });
     const question = await screen.findByTestId("first-import-question");
-    await within(question).findByText("Texts to translate");
+    await within(question).findByText("Blocks to translate");
     const start = within(question).getByRole("button", { name: "Translate now" });
     if (startable) expect(start).toBeEnabled();
     else expect(start).toBeDisabled();
@@ -1066,7 +1066,7 @@ describe("GithubSetupRoute first import", () => {
       },
     });
     const question = await screen.findByTestId("first-import-question");
-    await within(question).findByText("Texts to translate");
+    await within(question).findByText("Blocks to translate");
     expect(lines(question).slice(2)).toEqual([
       "CreditsRuns on your workspace's own AI, no credits used0",
     ]);

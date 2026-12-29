@@ -140,7 +140,7 @@ func (s *Server) HandleCreateSourceProposal(c *echo.Context) error {
 
 // proposalHoldsOneText refuses a proposal for a plural or a select. A proposal
 // is one text, which its approval could not put in place of several.
-const proposalHoldsOneText = "a proposal cannot change a text that has a form for each number or case"
+const proposalHoldsOneText = "a proposal cannot change a block that has a form for each number or case"
 
 // proposedEditText is the source a member proposes for a block, in edit-text
 // form, or why it cannot be proposed. The words of the source sent without their
@@ -163,7 +163,7 @@ func proposedEditText(block *model.Block, text string) (proposed, refusal string
 		return char
 	})
 	if model.DiffRunCodes(codes, model.ParseRunsEditText(text, source)).Lossy() {
-		return "", "formatting or a variable of this text would be lost; to remove it, change the text in its file"
+		return "", "formatting or a variable of this block would be lost; to remove it, change the block in its file"
 	}
 	return text, ""
 }

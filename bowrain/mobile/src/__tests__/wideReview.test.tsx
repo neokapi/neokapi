@@ -187,7 +187,7 @@ describe("the suggestions in a wide window", () => {
   it("have the texts of the first card beside them, one place after the other", async () => {
     await start("/review");
     expect(await rendered.findByTestId("card-texts-at")).toHaveTextContent("1 of 3");
-    expect(texts().getByText("Used in 3 texts")).toBeTruthy();
+    expect(texts().getByText("Used in 3 blocks")).toBeTruthy();
     expect(await marked("compass")).toBe(true);
     expect(await marked("harbour")).toBe(false);
     expect(rendered.getByTestId("card-texts-before")).toBeDisabled();
@@ -205,7 +205,7 @@ describe("the suggestions in a wide window", () => {
     expect(path()).toBe("/review");
     expect(await marked("harbour")).toBe(true);
     expect(await marked("compass")).toBe(false);
-    expect(await texts().findByText("Used in 1 text")).toBeTruthy();
+    expect(await texts().findByText("Used in 1 block")).toBeTruthy();
     // One place has nothing to step to.
     expect(rendered.queryByTestId("card-texts-next")).toBeNull();
     await fireEvent.press(await card("harbour"));
@@ -294,7 +294,7 @@ describe("the texts of a card", () => {
 
     await show({ ...berth, term: { term: "Anlegeplatz", replacement: "Liegeplatz" } });
     const none = await rendered.findByTestId("card-texts-none");
-    expect(none).toHaveTextContent(/Nothing in the source texts matches/);
+    expect(none).toHaveTextContent(/No source block matches/);
     expect(none).toHaveTextContent(/Translations are not searched\./);
   });
 

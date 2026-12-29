@@ -303,7 +303,7 @@ function DetailsBody({
                 testID="details-this"
                 className="border-primary gap-1 rounded-xl border px-3 py-2"
               >
-                <Text className="text-primary text-xs font-semibold">This text</Text>
+                <Text className="text-primary text-xs font-semibold">This block</Text>
                 <RunText runs={card.source} size="base" />
               </View>
               {after.map((n, i) => (

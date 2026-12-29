@@ -151,7 +151,7 @@ last.
 
 | Work | With your own key |
 | --- | --- |
-| Drafting, also when somebody asks for a new draft of one text | Runs on your key and uses no credits |
+| Drafting, also when somebody asks for a new draft of one block | Runs on your key and uses no credits |
 | Reading new content for terms, and proposing them in your languages | Runs on your key and uses no credits. It also runs when the workspace has no credits left |
 | The scan for terms that starts by itself after a push, or again from **Review plan** | Runs on your key and uses no credits. It also runs when the workspace has no credits left |
 | A context scan that somebody starts, and **Suggest a rewrite** in the phone app | Run on Bowrain's AI and use credits |
@@ -171,7 +171,7 @@ next push.
 AI work pauses, and the owner gets an email within about an hour. Everything else continues: editing, review,
 checks and browsing.
 
-Bowrain finishes the texts it is working on, which can use slightly more credits than you
+Bowrain finishes the blocks it is working on, which can use slightly more credits than you
 have left. It keeps everything that is drafted or read by then. **Home** shows what
 waits: the drafting, and the files that are not yet read for names and terms. Both continue
 by themselves when there are credits again.

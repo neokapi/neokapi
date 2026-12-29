@@ -902,7 +902,7 @@ function heldBackReasons(l: LocaleCoverage): string[] {
   if (n(l.outdated_files) > 0) {
     out.push(
       t(
-        "{count, plural, one {# file to write again: its source lost or moved a text} other {# files to write again: their sources lost or moved a text}}",
+        "{count, plural, one {# file to write again: its source lost or moved a block} other {# files to write again: their sources lost or moved a block}}",
         "why a language is held back: translated files in the shape of an earlier source",
         { count: n(l.outdated_files) },
       ),
@@ -911,8 +911,8 @@ function heldBackReasons(l: LocaleCoverage): string[] {
   for (const file of l.unpaired_files ?? []) {
     out.push(
       t(
-        "{file}: which text each translation belongs to is not known",
-        "why a language is held back: a translated file made without kapi that has more or fewer texts than its source",
+        "{file}: which block each translation belongs to is not known",
+        "why a language is held back: a translated file made without kapi that has more or fewer blocks than its source",
         { file },
       ),
     );

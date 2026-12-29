@@ -50,8 +50,8 @@ export function HistoryCard({
   // then what was approved for the same words.
   const summary = prior
     ? prior.governed
-      ? t("This text, under the current context")
-      : t("This text, under a context that has moved")
+      ? t("This block, under the current context")
+      : t("This block, under a context that has moved")
     : match
       ? t("The same words")
       : t("This project's context files have not been read into its store yet.");

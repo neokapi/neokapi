@@ -26,7 +26,7 @@ caller's followed languages and eligible decisions separately.
 
 A job checks the source of the main stream on the worker
 (`jobs/projectcheck.go`) and stores one count per document. A count has a
-basis: a digest of the document's texts, and a digest of the terms, the voice
+basis: a digest of the document's blocks, and a digest of the terms, the voice
 and the limits that apply to it. The next job checks the documents whose basis
 is another one.
 
@@ -38,7 +38,7 @@ beside them.
 A run applies the same rules when it settles the source (`StreamChecks.SettleSource`),
 and a finding that fails keeps the text from being translated. The status it leaves is
 good for the wording it was given at (`store.SourceReady`). The translation worker and
-a new draft requested in Review check a text themselves when its status is for another
+a new draft requested in Review check a block themselves when its status is for another
 wording, and leave it out when its rules can't be read. A finding on the source is
 no finding on its translations.
 

@@ -95,7 +95,7 @@ kapi status      # where each language stands
   fr      3       100%   100%        0%        ██████████ 100%  translated
 ```
 
-The columns count how far the texts are, and each step includes the one before it:
+The columns count how far the blocks are, and each step includes the one before it:
 
 | Step | Meaning |
 | --- | --- |
@@ -115,7 +115,7 @@ The last column shows whether you can release the language:
 | `blocked: rejected` | A person rejected a translation |
 | `blocked: checks` | A check fails |
 | `blocked: terms not checked` | A [term rule](/kapi/recipes/terminology-checks) applies and kapi could not check it |
-| `blocked: outdated file` | An original lost or moved a text, and the translated file still has the old order |
+| `blocked: outdated file` | An original lost or moved a block, and the translated file still has the old order |
 | `not gated` | You set no gate for this language, and nothing blocks it |
 
 An agent can score a translation, but only a person can approve it.
@@ -124,7 +124,7 @@ An agent can score a translation, but only a person can approve it.
 
 1. `kapi status` shows the language as `blocked: stale`. The text counts as a draft, and
    an earlier approval no longer applies.
-2. The next `kapi up` translates that text again. Your model gets the earlier translation
+2. The next `kapi up` translates that block again. Your model gets the earlier translation
    and its original as a reference.
 3. The new translation waits for review.
 
@@ -135,7 +135,7 @@ original changes, and `kapi status` does not show it as stale.
 
 If the old translation still fits, approve it in **Review** before the run, where you see
 it beside the new original.
-**Approve all that pass** leaves these texts out. If you change the original back before
+**Approve all that pass** leaves these blocks out. If you change the original back before
 the run, the approval applies again.
 
 By default, the run writes the new translation to the file, and you review it there. With
@@ -159,7 +159,7 @@ which brings the records too. For a runner, see
 
 - You pay for a translation once. kapi keeps it, also when it waits for review.
 - A new model, a changed instruction, a changed voice profile or a changed term makes
-  kapi translate the affected texts again.
+  kapi translate the affected blocks again.
 - After some updates of kapi, you choose whether to translate again what an older prompt
   produced, and you see the cost first. In CI it keeps those translations.
 
@@ -205,7 +205,7 @@ the file and run `kapi merge` again.
 Once the original changes, a new draft can replace the edit. `kapi up` also replaces an edit
 that lost a placeholder. The command that writes the file shows how many edits it replaced.
 
-If a text in the file is a copy of its original again, for example after `git checkout`,
+If a block in the file is a copy of its original again, for example after `git checkout`,
 kapi writes the translation again. When the original is the right translation, approve it
 in **Review**, and kapi leaves it in the file.
 
@@ -214,7 +214,7 @@ server. A stored draft can replace a draft that a run made there. It can also re
 translation that kapi 1.6.0 or earlier pulled, because kapi has no record of who made it.
 Approve such a translation to keep it.
 
-When you ask for a new draft of a text you edited or approved, `kapi merge` writes that
+When you ask for a new draft of a block you edited or approved, `kapi merge` writes that
 draft over it. It leaves wording that you write or approve after you asked.
 
 ## Options {#running-the-loop-kapi-up}

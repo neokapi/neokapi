@@ -210,7 +210,7 @@ describe("a document narrowed to some of its texts", () => {
     await screen.findByRole("searchbox");
     expect(screen.queryByRole("group", { name: "Show" })).toBeNull();
     await userEvent.type(field(), "lamp{Enter}");
-    expect(await screen.findByText("2 texts")).toBeTruthy();
+    expect(await screen.findByText("2 blocks")).toBeTruthy();
     expect(shown()).toEqual(["c", "f"]);
   });
 

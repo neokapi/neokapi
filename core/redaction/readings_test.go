@@ -101,7 +101,7 @@ func TestEgress_RefusesATextThatStillHoldsAValue(t *testing.T) {
 	_, err := NewEgress(p, entry).Redact(context.Background(), []string{block})
 	var held *HeldError
 	require.ErrorAs(t, err, &held)
-	assert.Equal(t, "docs/page.json, text 4: the request still contains a value a redaction rule withholds, so kapi did not send it", err.Error())
+	assert.Equal(t, "docs/page.json, block 4: the request still contains a value a redaction rule withholds, so kapi did not send it", err.Error())
 
 	var left LeftOut
 	assert.True(t, left.Take(err))
@@ -115,8 +115,8 @@ func TestHeldError_NamesAFewTexts(t *testing.T) {
 	for i := range 7 {
 		e.Places = append(e.Places, Place{Doc: "a.json", Number: i + 1})
 	}
-	assert.True(t, strings.HasPrefix(e.Error(), "a.json, text 1, a.json, text 2, "), e.Error())
-	assert.Contains(t, e.Error(), "a.json, text 5, and 2 more: ")
+	assert.True(t, strings.HasPrefix(e.Error(), "a.json, block 1, a.json, block 2, "), e.Error())
+	assert.Contains(t, e.Error(), "a.json, block 5, and 2 more: ")
 }
 
 func TestEgress_Check(t *testing.T) {

@@ -52,10 +52,10 @@ shows what the translation takes, on the page where you connected the repository
 | Line | It shows |
 | --- | --- |
 | **Files** | The files that were imported. They are also read for [names and terms](#names-and-terms) |
-| **Texts to translate** | How many texts, in how many languages, and how many of them content memory has |
+| **Blocks to translate** | How many blocks, in how many languages, and how many of them content memory has |
 | **Credits** | About how many [credits](/server/billing-and-credits#what-consumes-credits) AI needs for the rest, and how many you have. A translation on your workspace's own AI uses none |
 
-Without credits, you can start only when content memory has some of the texts. The rest is
+Without credits, you can start only when content memory has some of the blocks. The rest is
 drafted [when there are credits again](/server/runs#held-work).
 
 Press **Translate now** to start, or **Later**. The question stays until somebody starts
@@ -96,9 +96,9 @@ translations in it. Markup, comments, key order and spacing stay as they are.
 
 | In the source file | In the translated file |
 | --- | --- |
-| A text with a translation | The translation |
-| A text with no translation yet, or changed since it was translated | The source text |
-| A text whose translation a reviewer rejected | The source text, until there is a new translation |
+| A block with a translation | The translation |
+| A block with no translation yet, or changed since it was translated | The source text |
+| A block whose translation a reviewer rejected | The source text, until there is a new translation |
 | A link or an image | The address in the source file now. An address you changed for the language stays |
 | A link that changed after the translation was made | The source text, until somebody approves the translation again or there is a new one |
 
@@ -117,7 +117,7 @@ project's **Home**. A file is left out when:
 
 - the repository has neither the source file nor a translation Bowrain can update
 - the source file can't be read, or its format can't be written
-- the source file no longer has any of the translated texts
+- the source file no longer has any of the translated blocks
 - the source file is a PO, XLIFF or other bilingual file with translations into
   another language
 - the translated file, or a folder above it, is a symbolic link

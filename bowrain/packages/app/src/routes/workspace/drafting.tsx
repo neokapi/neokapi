@@ -377,7 +377,7 @@ export function DraftingLine({
   const reason = pauseReason(held);
   const texts =
     count > 0
-      ? t("{count, plural, one {# text to draft} other {# texts to draft}}", { count })
+      ? t("{count, plural, one {# block to draft} other {# blocks to draft}}", { count })
       : t("Everything is drafted");
 
   return (

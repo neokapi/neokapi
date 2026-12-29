@@ -34,7 +34,7 @@ describe("filling a document", () => {
     const result = await within(screen.getByTestId(`preprocess-${card}`)).findByTestId(
       "preprocess-result",
     );
-    expect(result).toHaveTextContent("Filled 3 texts. 2 already had a translation.");
+    expect(result).toHaveTextContent("Filled 3 blocks. 2 already had a translation.");
     expect(adapter[method]).toHaveBeenCalledWith(
       "demo",
       "p1",
@@ -48,7 +48,7 @@ describe("filling a document", () => {
     open({ filled_blocks: 1, kept_blocks: 0 });
     await userEvent.click(screen.getByTestId("preprocess-run-memory"));
     expect((await screen.findByTestId("preprocess-result")).textContent?.trim()).toBe(
-      "Filled 1 text.",
+      "Filled 1 block.",
     );
   });
 

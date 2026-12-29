@@ -64,7 +64,7 @@ describe("a question before its texts are counted", () => {
       "3QuickCast",
     ]);
     expect(slot("decide-count-state")).toHaveAttribute("role", "status");
-    expect(slot("decide-count-state")).toHaveTextContent("Counting the texts this changes…");
+    expect(slot("decide-count-state")).toHaveTextContent("Counting the blocks this changes…");
     expect(slot("decide-consequence")).toBeNull();
     await userEvent.click(keep());
     expect(onAnswer).toHaveBeenCalledWith(expect.anything(), "keep", { option: 0 });
@@ -89,7 +89,7 @@ describe("a question before its texts are counted", () => {
       counts: { view: null, status: "failed", again },
     });
     expect(slot("decide-count-state")).toHaveTextContent(
-      "The count failed. The number of texts is unknown.",
+      "The count failed. The number of blocks is unknown.",
     );
     await userEvent.click(screen.getByRole("button", { name: "Count again" }));
     expect(again).toHaveBeenCalled();

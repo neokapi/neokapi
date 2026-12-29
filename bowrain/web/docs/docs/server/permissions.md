@@ -30,7 +30,7 @@ Reference for people who administer a workspace. To invite somebody and pick a r
 | Manage automation | Automation rules | Developer |
 | Manage assets | Adding and removing images and other media files | |
 | Manage members | Who works on the project | |
-| Manage project | The project's settings, published texts, and turning drafting on in a preview | |
+| Manage project | The project's settings, published blocks, and turning drafting on in a preview | |
 | Read the audit log | The [audit log](/server/security-and-privacy#the-audit-log) | |
 | Roll back changes | Setting content back to an earlier value | |
 
@@ -69,7 +69,7 @@ Reference for people who administer a workspace. To invite somebody and pick a r
 | Edit the original, or fix a finding in it | Edit source |
 | Delete a note somebody else wrote | Manage project |
 
-A text marked **Restricted** can be changed only by its owner and by the reviewers of its
+A block marked **Restricted** can be changed only by its owner and by the reviewers of its
 language. One marked **Published** can be changed only by somebody who manages the
 project.
 

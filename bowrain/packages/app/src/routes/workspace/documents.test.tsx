@@ -171,7 +171,7 @@ describe("the list of documents", () => {
     expect(await href(/^welcome\.html in Norwegian/)).toBe(
       "/acme/p/p1/s/main/at/content/emails/welcome.html?edition=nb",
     );
-    const waits = await link(/^3 texts of welcome\.html waiting for approval in Norwegian/);
+    const waits = await link(/^3 blocks of welcome\.html waiting for approval in Norwegian/);
     expect(waits).toHaveAttribute(
       "href",
       "/acme/p/p1/s/main/at/content/emails/welcome.html?edition=nb&show=waiting",

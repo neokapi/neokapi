@@ -1,7 +1,7 @@
 ---
 sidebar_position: 8
 title: Flows
-description: A flow is a list of steps that kapi runs on your texts, in order. Use a built-in one, or write your own in kapi.yaml.
+description: A flow is a list of steps that kapi runs on your content, in order. Use a built-in one, or write your own in kapi.yaml.
 keywords: [flows, steps, kapi.yaml, kapi run, order of steps, content preparation, translation]
 ---
 
@@ -10,7 +10,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # Flows
 
-A flow is a list of steps that kapi runs on your texts, in order. Each step is a
+A flow is a list of steps that kapi runs on your content, in order. Each step is a
 [tool](/framework/tools) that does one thing, for example translate or check. With a flow
 you do them all with one command, and in the same way each time.
 

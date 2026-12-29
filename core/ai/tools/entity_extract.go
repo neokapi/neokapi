@@ -68,11 +68,11 @@ func (t *AIEntityExtractTool) NotRead() []string {
 	defer t.unread.mu.Unlock()
 	var lines []string
 	for _, c := range t.unread.by {
-		texts, it := "1 text", "it"
+		blocks, it := "1 block", "it"
 		if c.texts > 1 {
-			texts, it = fmt.Sprintf("%d texts", c.texts), "them"
+			blocks, it = fmt.Sprintf("%d blocks", c.texts), "them"
 		}
-		line := fmt.Sprintf("entity-extract did not look for names in %s: %s", texts, c.why)
+		line := fmt.Sprintf("entity-extract did not look for names in %s: %s", blocks, c.why)
 		if c.why == unansweredByModel || c.why == unansweredByFinder {
 			line += " for " + it
 		}

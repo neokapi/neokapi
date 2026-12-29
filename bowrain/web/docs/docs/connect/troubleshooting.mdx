@@ -165,14 +165,14 @@ has the details.
 
 ## Text that was corrected in Bowrain {#text-corrected-in-bowrain}
 
-Somebody may have corrected a text in Bowrain after your last push. The push
+Somebody may have corrected a block in Bowrain after your last push. The push
 keeps that correction:
 
 | Your file | What happens |
 | --- | --- |
 | Still has the old text | Bowrain keeps the correction. Make it in your file too |
-| Changed the same text in another way | Bowrain keeps the correction, and someone who may edit the source [chooses which text to use](/server/review#conflicts) |
-| No longer has the text | Bowrain keeps the text, and someone who may edit the source [chooses whether to remove it](/server/review#conflicts) |
+| Changed the same block in another way | Bowrain keeps the correction, and someone who may edit the source [chooses which text to use](/server/review#conflicts) |
+| No longer has the block | Bowrain keeps the block, and someone who may edit the source [chooses whether to remove it](/server/review#conflicts) |
 | Has the same correction | There is nothing to decide |
 
 The rest of your push is stored. `--force` sends everything again and follows
@@ -200,10 +200,10 @@ It leaves out these:
 
 | Left out | Why |
 | --- | --- |
-| A translated page with more or fewer texts than its original | kapi cannot match the texts one to one. The push lists the file |
+| A translated page with more or fewer blocks than its original | kapi cannot match the blocks one to one. The push lists the file |
 | A language you may not translate into in this project | The push lists the language |
 | A translation Bowrain already has | A push never replaces somebody's edit |
-| A text that reads the same in both languages | It does not count as a translation |
+| A block that reads the same in both languages | It does not count as a translation |
 
 ## Translations that are not written {#translations-that-are-not-written}
 
@@ -217,7 +217,7 @@ The output has the file, the text and the reason.
 | Not written | It was made from an earlier source, or a reviewer rejected it | Your file keeps the text it had until Bowrain has a new translation |
 | Not written | Your file has a translation that somebody approved | Yours stays until somebody approves or edits the one in Bowrain, or the source changes |
 | Not written | Your file has a translation that Bowrain never had | Yours stays. Enter it in Bowrain to keep it, or remove it from the file and pull again to take Bowrain's |
-| Not written | The file has no place for it, or `kapi.yaml` keeps that text out of translation | Every other translation is written |
+| Not written | The file has no place for it, or `kapi.yaml` keeps that block out of translation | Every other translation is written |
 | Skipped | Its source file is not in this checkout | It is left out until the file is here |
 
 The output counts these translations, and `--all` lists them.
@@ -226,12 +226,12 @@ The output counts these translations, and `--all` lists them.
   translation whose link somebody changed for the language, for example to a
   translated page.
 - **Filled in.** A pull also writes translations that your files are missing, for
-  example when git put back an older language file. A text that has the English
+  example when git put back an older language file. A block that has the English
   words counts as missing. To keep the English for a language, enter it as the
   translation in Bowrain.
 - **Another format.** A language file can have another format than its source,
   such as `nb.yaml` for `en.json`. A pull writes such a file whole. When kapi
-  cannot read the file, or cannot match one of these translations to its text,
+  cannot read the file, or cannot match one of these translations to its block,
   the pull leaves the file as it is and lists the translations that wait for it.
 
 In a pipeline that should stop when a translation is not written, add

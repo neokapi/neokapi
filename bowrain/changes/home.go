@@ -166,7 +166,7 @@ func (h *Home) discard(w *streamWrite, cause error) error {
 // ErrAccessMoved refuses the write to a block whose access state is not the one
 // the write was permitted at (Home.Access).
 var ErrAccessMoved = &change.Error{Code: change.CodeStale,
-	Message: "the access to this text changed after the draft was requested, so nothing was written; request the draft again"}
+	Message: "the access to this block changed after the draft was requested, so nothing was written; request the draft again"}
 
 // accessStands compares the access state of each held row that Home.Access
 // names with the one its write was permitted at. A state that cannot be read

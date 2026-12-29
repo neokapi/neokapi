@@ -161,7 +161,7 @@ letters, in a script that has capitals. Its length alone is no criterion.
 and a model can leave a text out of its reply. An entity step marks each text it
 was given and did not look at, and `redact` withholds all of a marked text. In a
 flow that redacts no entities the mark has no effect. The run reports how many
-texts were not looked at in both cases.
+blocks were not looked at in both cases.
 
 Two finds that overlap become one placeholder over both, so no part of either value
 stays in the text.

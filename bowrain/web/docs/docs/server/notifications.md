@@ -14,9 +14,9 @@ the few things that cannot wait, and you choose which.
 
 | What happened | Who gets it |
 | --- | --- |
-| Texts wait for review | The reviewers of that language, once. The next notice comes when new texts wait after everything was decided |
+| Blocks wait for review | The reviewers of that language, once. The next notice comes when new blocks wait after everything was decided |
 | The original has to be corrected first | The people who may edit it, once |
-| A colleague answered your suggested correction | You, with a link to the text |
+| A colleague answered your suggested correction | You, with a link to the block |
 | A change to the terms or rules waits for approval | The people who may approve it, by email too |
 
 ## Choose your emails {#emails}

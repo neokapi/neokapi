@@ -109,7 +109,7 @@ export function DecisionRow({
       <Pressable
         testID={`${testID}-open`}
         accessibilityRole="link"
-        accessibilityHint="Opens the document at this text."
+        accessibilityHint="Opens the document at this block."
         onPress={onOpen}
         className="gap-2 active:opacity-70"
       >

@@ -120,7 +120,7 @@ describe("the text at the place of a document", () => {
     show(passageOf({ edition: undefined }, { owner: { kind: "connector" } }));
     expect(screen.getByText("Edited where a connector reads it")).toBeTruthy();
     show(passageOf({ edition: undefined }, { owner: { kind: "unread" } }));
-    expect(screen.getByText(/^Can't tell right now where this text is edited/)).toBeTruthy();
+    expect(screen.getByText(/^Can't tell right now where this block is edited/)).toBeTruthy();
     // Its translations are written here.
     show(passageOf({}, { owner: { kind: "repository", name: "acme/site" } }, "nb"));
     expect(screen.queryByText(/^Edited/)).toBeNull();
@@ -157,7 +157,7 @@ describe("the text at the place of a document", () => {
     await press("Edit");
     expect(button("Save")).toBeDisabled();
     rewrite("Pay ", "Settle ");
-    expect(await screen.findByText("3 languages are translated from this text")).toBeTruthy();
+    expect(await screen.findByText("3 languages are translated from this block")).toBeTruthy();
     await press("Save");
     expect(apply).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -143,7 +143,7 @@ func (a *App) nameUnreadable(ctx context.Context, proj *project.KapiProject, roo
 // nameLost says which decision on the document at path no longer holds, and why.
 func nameLost(ctx context.Context, path string, l state.LostDecision) {
 	if !l.Missing {
-		warnDropped(ctx, path, l.State, "another checkout has since replaced or withdrawn a decision on the same words and translation, and no record shows which of the equal texts it was about")
+		warnDropped(ctx, path, l.State, "another checkout has since replaced or withdrawn a decision on the same words and translation, and no record shows which of the equal blocks it was about")
 		return
 	}
 	slog.WarnContext(ctx, "a decision was dropped, because the workspace no longer has its record; decide it again with `kapi status --review`",

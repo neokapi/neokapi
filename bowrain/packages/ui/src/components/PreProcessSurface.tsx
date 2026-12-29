@@ -96,7 +96,7 @@ export function PreProcessSurface({
   const resultLine = (stats?: TranslationStats) =>
     stats ? (
       <span className="text-xs text-success" data-testid="preprocess-result">
-        {t("{count, plural, one {Filled # text.} other {Filled # texts.}}", {
+        {t("{count, plural, one {Filled # block.} other {Filled # blocks.}}", {
           count: stats.filled_blocks,
         })}{" "}
         {stats.kept_blocks > 0 &&
@@ -119,7 +119,7 @@ export function PreProcessSurface({
       key: "pseudo",
       title: t("Pseudo-translate"),
       desc: t(
-        "Fills each text that has no translation with accented, longer stand-in text. It shows where a layout breaks before you translate.",
+        "Fills each block that has no translation with accented, longer stand-in text. It shows where a layout breaks before you translate.",
       ),
       icon: <Wand2 className="w-4 h-4" />,
       run: runPseudo,
@@ -129,7 +129,7 @@ export function PreProcessSurface({
       key: "memory",
       title: t("Bulk recycle"),
       desc: t(
-        "Fills each text that has no translation when the content memory has an approved one for the same words. You get drafts to review.",
+        "Fills each block that has no translation when the content memory has an approved one for the same words. You get drafts to review.",
       ),
       icon: <Languages className="w-4 h-4" />,
       run: runMemory,
@@ -138,7 +138,7 @@ export function PreProcessSurface({
     {
       key: "ai",
       title: t("Draft with AI"),
-      desc: t("Select Run now on the project's Home. It drafts the texts of the whole project."),
+      desc: t("Select Run now on the project's Home. It drafts the blocks of the whole project."),
       icon: <Sparkles className="w-4 h-4" />,
     },
   ];
@@ -164,13 +164,13 @@ export function PreProcessSurface({
       </div>
 
       <p className="text-sm text-muted-foreground mb-4 max-w-2xl">
-        These actions fill this document only. A text that has a translation is left alone.
+        These actions fill this document only. A block that has a translation is left alone.
         {blockTotal !== null && (
           <>
             {" "}
             <Plural count={blockTotal}>
-              <One>The document has {blockTotal} text.</One>
-              <Other>The document has {blockTotal} texts.</Other>
+              <One>The document has {blockTotal} block.</One>
+              <Other>The document has {blockTotal} blocks.</Other>
             </Plural>
           </>
         )}

@@ -62,19 +62,19 @@ func TestAITranslate_WithholdsInDoubt(t *testing.T) {
 	}{
 		"the recognizer fails": {
 			blocks: plain("Go on.", "Ask Ada Lovelace."), recognizer: answering(nil, errors.New("no model file")),
-			left: []string{"text 1: " + notRead, "text 2: " + notRead},
-			says: "entity-extract did not look for names in 2 texts: the recognizer failed: no model file",
+			left: []string{"block 1: " + notRead, "block 2: " + notRead},
+			says: "entity-extract did not look for names in 2 blocks: the recognizer failed: no model file",
 		},
 		"the recognizer fails and a step looks for rules first": {
 			blocks: plain("Ask Ada Lovelace."), recognizer: answering(nil, errors.New("no model file")),
 			after: []redaction.Rule{{Term: "Ask", Category: "other"}},
-			left:  []string{"text 1: " + notRead},
-			says:  "entity-extract did not look for names in 1 text: the recognizer failed: no model file",
+			left:  []string{"block 1: " + notRead},
+			says:  "entity-extract did not look for names in 1 block: the recognizer failed: no model file",
 		},
 		"the recognizer reads a part of the text": {
 			blocks: plain("Ask Ada Lovelace."), recognizer: answering([]ner.Response{{Unread: true}}, nil),
-			left: []string{"text 1: " + notRead},
-			says: "entity-extract did not look for names in 1 text: the recognizer did not read the whole text",
+			left: []string{"block 1: " + notRead},
+			says: "entity-extract did not look for names in 1 block: the recognizer did not read the whole text",
 		},
 		"the recognizer fails beside a model": {
 			blocks: plain("Go on.", "Ask Ada Lovelace."), recognizer: answering(nil, errors.New("no model file")),
@@ -84,21 +84,21 @@ func TestAITranslate_WithholdsInDoubt(t *testing.T) {
 				}
 				return asked
 			},
-			left: []string{"text 1: " + notRead, "text 2: " + notRead},
-			says: "entity-extract did not look for names in 2 texts: the recognizer failed: no model file",
+			left: []string{"block 1: " + notRead, "block 2: " + notRead},
+			says: "entity-extract did not look for names in 2 blocks: the recognizer failed: no model file",
 		},
 		"the recognizer answers for one text less": {
 			blocks: plain("Ask Ada Lovelace.", "Go on."), recognizer: answering([]ner.Response{{}}, nil),
-			left: []string{"text 1: " + notRead, "text 2: " + notRead}, batchOnly: true,
-			says: "entity-extract did not look for names in 2 texts: the recognizer returned no result for them",
+			left: []string{"block 1: " + notRead, "block 2: " + notRead}, batchOnly: true,
+			says: "entity-extract did not look for names in 2 blocks: the recognizer returned no result for them",
 		},
 		"the model leaves the text out": {
 			blocks: plain("Go on.", "Ask Ada Lovelace."),
 			model: func(asked []extractionBlock) []extractionBlock {
 				return without(asked, "tu2")
 			},
-			left: []string{"text 2: " + notRead},
-			says: "entity-extract did not look for names in 1 text: the model returned no result for it",
+			left: []string{"block 2: " + notRead},
+			says: "entity-extract did not look for names in 1 block: the model returned no result for it",
 		},
 		"the model leaves the text out once": {
 			blocks: plain("Go on.", "Ask Ada Lovelace."),
@@ -115,8 +115,8 @@ func TestAITranslate_WithholdsInDoubt(t *testing.T) {
 				kept := without(asked, "tu2")
 				return append(kept, extractionBlock{BlockID: "tu9"})
 			},
-			left: []string{"text 2: " + notRead},
-			says: "entity-extract did not look for names in 1 text: the model returned no result for it",
+			left: []string{"block 2: " + notRead},
+			says: "entity-extract did not look for names in 1 block: the model returned no result for it",
 		},
 		"two texts have one id": {
 			blocks: []block{{"tu1", plain("Ask Ada Lovelace.")[0].runs}, {"tu1", plain("Go on.")[0].runs}},

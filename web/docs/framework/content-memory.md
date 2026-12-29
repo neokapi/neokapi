@@ -18,7 +18,7 @@ edit, kapi uses the approved translation again and calls no model for it.
 <span id="pipeline-integration" />
 
 `kapi up` and the `recycle` step search the memory before anything is translated. For
-each text, the first of these that applies is used:
+each block, the first of these that applies is used:
 
 <ReuseLadderDiagram
   rungs={[
@@ -58,9 +58,9 @@ If a paragraph has been [split into sentences](/framework/segmentation), `recycl
 searches for each sentence. It fills in the paragraph only when every sentence has a
 translation. The matches it did find are kept for the reviewer.
 
-## The earlier version of a changed text {#governed-prior-version-reuse}
+## The earlier version of a changed block {#governed-prior-version-reuse}
 
-When you edit a text, kapi sends the model the earlier text and its approved
+When you edit a block, kapi sends the model the earlier text and its approved
 translation. The model can then keep the wording you accepted and change only what is
 new.
 
@@ -103,7 +103,7 @@ In a project, these commands use the project's memory, which is in the
 
 ## Content memory or terms {#content-memory-and-terminology}
 
-The memory contains whole texts and their translations. The
+The memory contains whole blocks and their translations. The
 [terms store](/framework/terminology) contains the words to use today. When a term
 changes, a translation in the memory that breaks the new rule is not filled in.
 

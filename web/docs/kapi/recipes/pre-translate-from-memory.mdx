@@ -54,13 +54,13 @@ kapi memory lookup "Pay now" -s en -t fr
 kapi up --recycle-only
 ```
 
-No text goes to a model. A text without a match gets **the original text** in the
+No block goes to a model. A block without a match gets **the original text** in the
 translated file. It counts as not translated, and the next `kapi up` translates it.
 
 ## Files outside a project {#outside-a-project}
 
 Import into a file, `memory.db`, and name it in the next step. The third step gives
-the texts that are left accents and markers, so you can see what is missing:
+the blocks that are left accents and markers, so you can see what is missing:
 
 ```bash
 kapi memory import translations.tmx -s en -t fr

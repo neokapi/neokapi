@@ -31,7 +31,7 @@ const at: PlaceText = {
  * for it, how it was written, how other languages say it, and the notes on it.
  */
 const meta: Meta<typeof TextContext> = {
-  title: "Document/This text",
+  title: "Document/This block",
   component: TextContext,
   args: {
     projectId: sampleProject.id,

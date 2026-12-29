@@ -320,7 +320,7 @@ func (c *Connector) leaveOutCopies(ctx context.Context, st *state.WorkStore, pul
 			return err
 		}
 		if !onAText {
-			slog.WarnContext(ctx, "a decision was dropped, because the document has more or fewer texts with the same words than before and no record shows which one was decided; decide it again with `kapi status --review`",
+			slog.WarnContext(ctx, "a decision was dropped, because the document has more or fewer blocks with the same words than before and no record shows which one was decided; decide it again with `kapi status --review`",
 				"file", d.ItemName, "block", d.Unit, "variant", d.Variant)
 		}
 	}

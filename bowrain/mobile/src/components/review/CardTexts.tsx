@@ -75,7 +75,7 @@ function WordTexts({ scope, card }: CardTextsProps) {
             <StepButton
               testID="card-texts-before"
               icon="chevron-back"
-              label={t("Text before")}
+              label={t("Previous block")}
               disabled={at === 0}
               onPress={() => setStep(at - 1)}
             />
@@ -88,7 +88,7 @@ function WordTexts({ scope, card }: CardTextsProps) {
             <StepButton
               testID="card-texts-next"
               icon="chevron-forward"
-              label={t("Next text")}
+              label={t("Next block")}
               disabled={at === places.length - 1}
               onPress={() => setStep(at + 1)}
             />

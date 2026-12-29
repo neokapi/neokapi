@@ -319,7 +319,7 @@ describe("HistoryCard", () => {
       />,
     );
     expect(screen.getByTestId("history-summary").textContent).toContain(
-      "This text, under the current context",
+      "This block, under the current context",
     );
     expect(slot("review-history-prior")?.textContent).toContain("context unchanged");
     expect(slot("review-history-prior")?.textContent).not.toContain("governed");

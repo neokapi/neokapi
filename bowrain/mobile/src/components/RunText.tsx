@@ -422,7 +422,7 @@ export function RunText({
       testID={testID}
       {...(onRecorded
         ? {
-            accessibilityActions: [{ name: "recorded", label: t("Recorded about this text") }],
+            accessibilityActions: [{ name: "recorded", label: t("Recorded about this block") }],
             onAccessibilityAction: onRecorded,
           }
         : {})}

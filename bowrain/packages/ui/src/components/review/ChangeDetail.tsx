@@ -448,9 +448,9 @@ function WhatItAffects({
   if (totals && totals.affected_blocks > 0) {
     const all = totals.partial
       ? t("At least {count, number}", { count: totals.affected_blocks })
-      : t("{count, number}", "how many texts", { count: totals.affected_blocks });
+      : t("{count, number}", "how many blocks", { count: totals.affected_blocks });
     // The places say how many they are, where the count is known in full.
-    if (!one || totals.partial) more.push({ name: t("Texts"), count: all });
+    if (!one || totals.partial) more.push({ name: t("Blocks"), count: all });
     if (totals.projects > 1) {
       more.push({
         name: t("Projects"),
@@ -460,13 +460,13 @@ function WhatItAffects({
     if (totals.rewrite > 0) {
       more.push({
         name: t("To write again"),
-        count: t("{count, number}", "how many texts", { count: totals.rewrite }),
+        count: t("{count, number}", "how many blocks", { count: totals.rewrite }),
       });
     }
     if (totals.again > 0) {
       more.push({
         name: t("Translations to review again"),
-        count: t("{count, number}", "how many texts", { count: totals.again }),
+        count: t("{count, number}", "how many blocks", { count: totals.again }),
       });
     }
   }
@@ -483,8 +483,8 @@ function WhatItAffects({
       {totals?.affected_blocks === 0 && (
         <NoPlace>
           {totals.partial
-            ? t("No text it affects is in the part of the workspace that was searched.")
-            : t("It affects no text that is in the workspace now.")}
+            ? t("No block it affects is in the part of the workspace that was searched.")
+            : t("It affects no block that is in the workspace now.")}
         </NoPlace>
       )}
       {groups.map(([key, of]) => (
@@ -494,7 +494,7 @@ function WhatItAffects({
           label={
             one
               ? title
-              : t("In {project}", "the texts of one project", { project: of[0].project_name })
+              : t("In {project}", "the blocks of one project", { project: of[0].project_name })
           }
           total={one && !totals?.partial ? totals?.affected_blocks : undefined}
           readIn={readIn}
@@ -513,7 +513,7 @@ function WhatItAffects({
       {look.error != null && (
         <ErrorNotice
           error={look.error}
-          title={t("The texts could not be looked up")}
+          title={t("The blocks could not be looked up")}
           variant="inline"
         />
       )}
@@ -526,11 +526,11 @@ function WhatItAffects({
           onClick={() => look.mutate()}
         >
           {look.isPending && <LoadingSpinner className="size-3.5" />}
-          {look.isPending ? t("Looking…") : t("Find the texts it affects")}
+          {look.isPending ? t("Looking…") : t("Find the blocks it affects")}
         </Button>
       )}
       {groups.length === 0 && look.data && look.data.affected_blocks > 0 && (
-        <NoPlace>{t("The texts are in projects you can’t open.")}</NoPlace>
+        <NoPlace>{t("The blocks are in projects you can’t open.")}</NoPlace>
       )}
     </section>
   );

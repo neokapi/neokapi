@@ -1,7 +1,7 @@
 ---
 sidebar_position: 7
 title: Tools
-description: "A tool does one thing with your texts, such as translate them, check them or replace a word. Run one on a file, or put several in a flow."
+description: "A tool does one thing with your content, such as translate it, check it or replace a word. Run one on a file, or put several in a flow."
 keywords: [tools, translate, check, search and replace, script, kapi exec, flows]
 ---
 
@@ -10,9 +10,9 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # Tools
 
-A tool does one thing with your texts, such as translate them, check them or replace a
-word. A tool works on the texts of a document, so the same one runs on a JSON file, a web page
-and a Word document. The [format](/framework/formats) reads the texts and puts them back.
+A tool does one thing with your content, such as translate it, check it or replace a
+word. A tool works on the blocks of a document, so the same one runs on a JSON file, a web page
+and a Word document. The [format](/framework/formats) reads the blocks and puts them back.
 
 <PipelineDiagram
   channelLabel=""
@@ -48,13 +48,13 @@ kapi exec pseudo-translate --help       # its settings
 there is a translation. The settings are flags here. In a [flow](/framework/flows), they go
 under `config:`, and several tools run one after another.
 
-Pick a tool, change its settings, and compare each text before and after:
+Pick a tool, change its settings, and compare each block before and after:
 
 <FlowLab scenarioIds={["build-your-own"]} defaultSampleId="messages-json" />
 
 ## Write a small tool in JavaScript {#scripting-write-a-transform-in-javascript}
 
-The `script` tool runs a few lines of your own on each text. Use it for a rule that no other
+The `script` tool runs a few lines of your own on each block. Use it for a rule that no other
 tool has:
 
 ```js title="greeting.js"

@@ -291,7 +291,7 @@ function Impact({ card, scope, near }: { card: ContextCard; scope: ProjectScope;
       },
     );
   } else if (inForce(card)) changes = t("Already in force");
-  else if (!card.reach) changes = t("Changes no text by itself");
+  else if (!card.reach) changes = t("Changes no block by itself");
   if (!changes) return null;
   return (
     <>
@@ -465,7 +465,7 @@ export function ContextChangeCard({
         testID="change-open"
         accessibilityRole="button"
         accessibilityHint={
-          opens ? t("Opens the whole card.") : t("Shows its texts beside the list.")
+          opens ? t("Opens the whole card.") : t("Shows its blocks beside the list.")
         }
         accessibilityState={beside && { selected: beside.marked }}
         disabled={editing !== null}

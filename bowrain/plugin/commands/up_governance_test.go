@@ -37,7 +37,7 @@ func refusedPush() *transfer.PushResult {
 }
 
 const refusedPushLines = "2 source approvals sent for review\n" +
-	"1 rejection in guide.md (nb) also applies to another text with the same words\n" +
+	"1 rejection in guide.md (nb) also applies to another block with the same words\n" +
 	"2 approvals not accepted for fr-FR: no review permission\n" +
 	"1 approval not accepted for de-DE: separation of duties\n" +
 	"1 demotion not accepted for nb: withdrawing an approved translation needs review permission\n" +

@@ -209,7 +209,7 @@ func TestAITranslate_LeavesOutATextWhoseRequestHoldsAValue(t *testing.T) {
 			}
 			left := translate.LeftOut()
 			require.Len(t, left, 1)
-			assert.Equal(t, "docs/guide.md, text 3: the request still contains a value a redaction rule withholds, so kapi did not send it", left[0].Error())
+			assert.Equal(t, "docs/guide.md, block 3: the request still contains a value a redaction rule withholds, so kapi did not send it", left[0].Error())
 			assert.Empty(t, translate.FailedDrafts())
 			var drafted []bool
 			for _, part := range parts {
@@ -231,7 +231,7 @@ func TestAITranslate_NamesARefusedDraftByItsPlaceUnderARule(t *testing.T) {
 		rule bool
 		want string
 	}{
-		"with a rule":    {rule: true, want: "docs/guide.md, text 2"},
+		"with a rule":    {rule: true, want: "docs/guide.md, block 2"},
 		"without a rule": {want: "ada-lovelace/p"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -291,7 +291,7 @@ func TestAITranslate_LeavesOutATextWhoseEntityIsNowhereInIt(t *testing.T) {
 			}
 			left := translate.LeftOut()
 			require.Len(t, left, 1)
-			assert.Equal(t, "docs/guide.md, text 2: entity-extract named a value kapi cannot find in the text, so kapi did not send it", left[0].Error())
+			assert.Equal(t, "docs/guide.md, block 2: entity-extract named a value kapi cannot find in the text, so kapi did not send it", left[0].Error())
 			var sources []string
 			for _, part := range parts {
 				if b, ok := part.Resource.(*model.Block); ok && b.Translatable {

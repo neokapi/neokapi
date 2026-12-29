@@ -88,9 +88,9 @@ Compiled 3 entries → public/translations/fr.json
 
 There is one JSON file for each language, and the app loads it with
 [`loadTranslations`](./modes). A translation that has lost a placeholder, such as `{name}`, is
-left out, and the app shows that text in English.
+left out, and the app shows that block in English.
 
-## Load only the texts of a page {#phase-4-split-optional}
+## Load only the blocks of a page {#phase-4-split-optional}
 
 If your app loads its routes on demand, it can load their translations the same way. Build the
 app first, then split the files:
@@ -103,8 +103,8 @@ npx neokapi-i18n split --manifest dist/translations-manifest.json \
 
 ```text
 dist/translations/fr/
-├── index.json             the texts of the first page
-└── SettingsPage.json      the texts of the settings route
+├── index.json             the blocks of the first page
+└── SettingsPage.json      the blocks of the settings route
 ```
 
 Then load the file together with its route:
@@ -124,11 +124,11 @@ const settings = {
 };
 ```
 
-A text whose file has not arrived yet is in English. With esbuild, set `metafile: true`.
+A block whose file has not arrived yet is in English. With esbuild, set `metafile: true`.
 
 ## Run it in CI {#ci-re-extract-on-every-build-fail-on-drift}
 
-This step fails when a developer changed a text and did not extract it:
+This step fails when a developer changed a block and did not extract it:
 
 ```yaml title=".github/workflows/ci.yml"
 - run: npm run extract

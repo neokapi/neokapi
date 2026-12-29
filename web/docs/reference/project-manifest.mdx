@@ -438,14 +438,14 @@ The numbers live outside `kapi.yaml`:
 
 - A **surface profile** gives the typical length of each slot kind on a
   surface. It lives in the project's context store, where
-  [`kapi context surface`](/reference/commands/context) keeps it. A text over
+  [`kapi context surface`](/reference/commands/context) keeps it. A block over
   its guidance is reported and does not fail, unless the slot is marked
   `fails: true`. No surface profile ships with kapi.
 - The **allowance per language** sets how much longer a translation may run.
   It also lives in the context store (`kapi context surface allowance nb 15%`)
   and widens every character limit for that language, guidance and hard limit
   alike.
-- A **hard limit** comes from the slot, and a text over it fails. The format
+- A **hard limit** comes from the slot, and a block over it fails. The format
   supplies it: an XLIFF 1.2 `maxwidth` counted in characters
   (`size-unit="char"`), a JSON `maxwidth_rules` value, or a design tool's
   maximum length. When several hard limits apply, the strictest wins.

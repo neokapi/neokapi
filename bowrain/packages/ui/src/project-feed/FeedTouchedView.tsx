@@ -109,7 +109,7 @@ function MoreLikeThis({
   if (items.length === 0) {
     return (
       <p className="px-2 py-1 text-[11px] text-muted-foreground">
-        {t("No text like it in the same place.")}
+        {t("No block like it in the same place.")}
       </p>
     );
   }
@@ -291,7 +291,7 @@ export function FeedTouchedView({
     body = (
       <EmptyState
         className="mx-auto w-full max-w-md"
-        title={t("This entry has no texts, terms or collections")}
+        title={t("This entry has no blocks, terms or collections")}
       />
     );
   } else {

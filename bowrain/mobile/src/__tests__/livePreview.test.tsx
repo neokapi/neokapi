@@ -100,7 +100,7 @@ describe("LiveView", () => {
     await render(live());
     const frame = await screen.findByTestId("live-frame", {}, { timeout: 5000 });
     await act(async () => frame.props.onMessage(say(["o1"])));
-    expect(screen.getByText(/Shows 1 of 2 strings/)).toBeTruthy();
+    expect(screen.getByText(/Shows 1 of 2 blocks/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("live-story-next"));
     expect(screen.getByTestId("live-frame").props.accessibilityLabel).toBe(
       frameURL("offline--error"),

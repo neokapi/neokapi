@@ -49,7 +49,7 @@ stays as it is.
 
 A delivery leaves out a translation recorded as made for other words, and one in
 the wording a reviewer rejected. The project keeps such a one until a new draft
-or a person replaces it. A translation with no words in it, and one of a text that
+or a person replaces it. A translation with no words in it, and one of a block that
 isn't for translation, stay behind as well.
 
 A link, an image or another inline code belongs to the document and not to the
@@ -68,8 +68,8 @@ A document that a person uploaded has no repository to go back to, and the serve
 keeps no file of it. A member who wants the translated file gives the original
 again, and the server writes the translations into that one, by the rules of a
 delivery: the same translations leave, and each finds its text in the same way.
-When the file has other texts than the document, the server rejects it and returns
-the counts, and the person decides whether to go on with the texts that match. The
+When the file has other blocks than the document, the server rejects it and returns
+the counts, and the person decides whether to go on with the blocks that match. The
 server stores neither file, and no log line, error report or response contains text
 from one.
 
@@ -81,7 +81,7 @@ that connector stops until the credential is entered again, and the others go on
 
 The content a connector brings in is
 stored like a push, and the same runs bring it up to date. Storing an item
-returns whether one of its texts changed, and a fetch marks work for those items
+returns whether one of its blocks changed, and a fetch marks work for those items
 alone. A fetch that fails partway still reports the items it changed, because the
 next one finds them unchanged.
 
@@ -111,7 +111,7 @@ push, upload or fetch from another system starts a run as before.
 A sync of a repository is announced as a push is, with an id and the items it
 changed. The reading for names and terms, which works item by item, therefore does the
 same after a sync. A project's own rule that drafts after a push does nothing: the run
-the sync starts by itself drafts the same items, and a text must not be paid twice.
+the sync starts by itself drafts the same items, and a block must not be paid twice.
 
 Some items must not start such work by themselves, because it is paid and
 nobody chose its size: the items of a first import, and those of a sync that changes
@@ -122,11 +122,11 @@ many there are, and a person who may start a run starts the reading. A first imp
 before which no import through the connector has completed. A connector pointed at another
 repository or project starts again with none.
 
-Each text is read once. A sync delivered twice finds nothing changed the second time.
+Each block is read once. A sync delivered twice finds nothing changed the second time.
 A connector has no record of moves, so a moved file arrives as a new item. When the
-AI has read all its texts in another item, what it found there is copied. After a sync
+AI has read all its blocks in another item, what it found there is copied. After a sync
 that failed, nothing left out can be started: the project may have declared redaction
-since the texts were stored.
+since the blocks were stored.
 
 Translations in fetched content follow the review rules of a push. A status
 in the content is never a verdict, so a translation marked as reviewed is

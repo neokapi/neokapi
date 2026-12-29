@@ -250,7 +250,7 @@ The pattern rules of a voice read the same characters (`profile.RunsPatternText`
 and so do `term-check` and `dnt-check`, on both sides of a translation. A caller
 that looks terms up in a store passes `profile.SearchTextOf(runs)`.
 
-**Many terms, many texts.** The in-memory store lists the terms that a set of
+**Many terms, many blocks.** The in-memory store lists the terms that a set of
 lookup options makes eligible once, and indexes them with `check.FormIndex`. The
 index contains one word of each form, the one the fewest forms share.
 `LookupAll` runs the matcher only for the terms whose word occurs in the text,

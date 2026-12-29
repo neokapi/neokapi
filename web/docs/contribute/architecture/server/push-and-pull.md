@@ -465,7 +465,7 @@ another text opens a conflict, because the server has no record of whether the
 file changed too. If the last change was a push, the stored text counts as the
 base. The history of edits must therefore outlive the first push after that.
 
-**A conflict.** A block has at most one open conflict. It contains the two
+**A conflict.** A block has at most one open conflict. It contains both
 texts, who pushed the file's, and when. A person who may edit the source text
 answers it by keeping the server's text, taking the file's, or writing a third.
 For a block the file no longer has, the answer keeps the block or removes it,
@@ -483,7 +483,7 @@ its author. Two rules differ, because an answer settles what a push brought:
 - The file's text lands with its findings, as the push would have landed it. A
   text the person writes is subject to the checks.
 
-The edit and the answer are one transaction. An answer applies to the two texts
+The edit and the answer are one transaction. An answer applies to the texts
 the person read: if either changed, it is rejected and nothing is written. The
 server's text reaches the file with a pull, and the file keeps its own until
 then.
@@ -581,7 +581,7 @@ A decision is made once. A checkout that has no record of the document a
 decision was made in, such as a fresh clone, can file it under another text with
 the same words and translation, where equal texts were added or removed. The
 server finds the units that have the decision by the time it was made. It takes
-an approval on no more texts than had it, and no such copy in place of another
+an approval on no more blocks than had it, and no such copy in place of another
 verdict. It rejects the rest with `RefusedRepeatedVerdict` and lists each unit,
 with the verdict it has there. The text itself lands. The checkout then leaves
 its copy out or takes the server's verdict. A rejection that arrives on one more

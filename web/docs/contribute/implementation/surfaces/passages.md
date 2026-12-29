@@ -72,7 +72,7 @@ runs, revisions and languages. A checkout finds the text among the blocks it
 parses (`model.CellTexts`). Where a hidden cell of the response comes before its
 text, the checkout reads on until it has the text. A server looks among the blocks
 of the response first, and reads the rest by name from the same item of the same
-stream (`repeatedTexts`). It reads no more texts than the response has units.
+stream (`repeatedTexts`). It reads no more blocks than the response has units.
 The list of a document's blocks gives such a cell the words of the text in the
 same way. `RoleIn` is `RoleOf` for a format where each block has a key.
 

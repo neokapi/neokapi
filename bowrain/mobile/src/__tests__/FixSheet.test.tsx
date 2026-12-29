@@ -158,7 +158,7 @@ describe("FixSheet", () => {
     const h = setup();
     h.loadFixes.mockResolvedValue({ ...fixes, candidates: [] });
     await render(withTestProviders(<FixSheet card={card} onClose={() => {}} {...h} />));
-    expect(await screen.findByText("No ready-made fix for this text.")).toBeTruthy();
+    expect(await screen.findByText("No ready-made fix for this block.")).toBeTruthy();
     expect(screen.queryByText("Use this fix")).toBeNull();
     expect(screen.getByTestId("fix-start-edit")).toBeTruthy();
     expect(screen.getByTestId("reject-note")).toBeTruthy();

@@ -546,7 +546,7 @@ describe("a short card", () => {
   it("opens the first text that has the words", async () => {
     const shown = await only(rule);
     const line = await shown.findByTestId("change-uses");
-    expect(line).toHaveTextContent(/^Used in 12 texts.*Read it in the text/);
+    expect(line).toHaveTextContent(/^Used in 12 blocks.*Read it in the text/);
     expect(mockUses).toHaveBeenCalledWith("acme", "p1", ["Sign In"]);
     await fireEvent.press(line);
     expect(expoRouter.router.push).toHaveBeenCalledWith({
@@ -566,19 +566,19 @@ describe("a short card", () => {
   it("states that the source was searched for a term rule, whose word can be a translation's", async () => {
     mockUses.mockResolvedValue({ blocks: 0, places: [], complete: true });
     const shown = await only(rule);
-    expect(await shown.findByText("Nothing in the source texts matches")).toBeTruthy();
+    expect(await shown.findByText("No source block matches")).toBeTruthy();
   });
 
   it("gives the least number when the project was searched in part", async () => {
     mockUses.mockResolvedValue({ ...uses, complete: false });
     const shown = await only(rule);
-    expect(await shown.findByText("Used in at least 12 texts")).toBeTruthy();
+    expect(await shown.findByText("Used in at least 12 blocks")).toBeTruthy();
   });
 
   it("shows what the scan counted when the search fails", async () => {
     mockUses.mockRejectedValue(new Error("down"));
     const shown = await only({ ...proposedTerm, reach: { blocks: 40, collections: [] } });
-    expect(await shown.findByText("Used in 40 texts")).toBeTruthy();
+    expect(await shown.findByText("Used in 40 blocks")).toBeTruthy();
   });
 
   it("opens the session at the card on a tap", async () => {

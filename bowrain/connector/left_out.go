@@ -15,7 +15,7 @@ const maxNamedLeftOut = 20
 // who may not know the project.
 var leftOutWhy = map[platconn.LeftOutReason]string{
 	platconn.LeftOutNeedsDocument: "the source file is not in this repository",
-	platconn.LeftOutOtherText:     "the source file no longer contains the translated texts",
+	platconn.LeftOutOtherText:     "the source file no longer contains the translated blocks",
 	platconn.LeftOutOtherLanguage: "the source file or the translated file contains translations into another language",
 	platconn.LeftOutUnreadable:    "the source file could not be read or written back",
 	platconn.LeftOutLink:          "the file is a symbolic link, or a folder above it is one",
@@ -66,9 +66,9 @@ func codeSpan(path string) string {
 
 func textsLeft(n int) string {
 	if n == 1 {
-		return "1 text left as it is. The file has no entry for it, or its translation may be for an earlier text"
+		return "1 block left as it is. The file has no entry for it, or its translation may be for an earlier text"
 	}
-	return fmt.Sprintf("%d texts left as they are. The file has no entry for them, or their translations may be for earlier texts", n)
+	return fmt.Sprintf("%d blocks left as they are. The file has no entry for them, or their translations may be for an earlier text", n)
 }
 
 func files(n int) string {
