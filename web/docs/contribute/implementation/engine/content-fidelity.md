@@ -280,7 +280,7 @@ Two things stay unread:
 - The names of series and categories (`<c:strCache>`) repeat cells of the
   workbook inside the chart. A name changed in the chart alone is replaced when
   someone opens the chart's data.
-- `<mc:Fallback>` in the drawing of a sheet. It holds a note for older programs,
+- `<mc:Fallback>` in the drawing of a sheet. It contains a note for older programs,
   or a formula as plain characters.
 
 A package stores the text of a SmartArt graphic twice: in the data part, and in
