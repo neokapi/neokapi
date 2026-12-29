@@ -70,13 +70,21 @@ const (
 )
 
 // PushedTranslations says what a push did with the translations the project's
-// files hold for texts the venue had no translation of. A file that holds the
-// source beside its translations sends them with the texts, and is not counted.
+// files hold for texts the venue had no translation of, and with those that
+// somebody corrected in the files. A file that holds the source beside its
+// translations sends them with the texts, and is not counted.
 type PushedTranslations struct {
 	// Sent counts the translations the venue took, by language. On a dry run
 	// it counts what a push would send, and while the venue has not said what
 	// it took, what the push carried.
 	Sent map[string]int `json:"sent,omitempty"`
+	// Corrected counts the corrections that took the place of the venue's
+	// translation, by language, under the same conditions as Sent.
+	Corrected map[string]int `json:"corrected,omitempty"`
+	// Kept counts the corrections that the venue did not take, by language,
+	// because somebody had changed or approved its translation. The files keep
+	// them.
+	Kept map[string]int `json:"kept,omitempty"`
 	// Refused counts, by language, the ones the member who pushes may not
 	// write.
 	Refused map[string]int `json:"refused,omitempty"`
@@ -90,6 +98,7 @@ type PushedTranslations struct {
 // Empty reports whether there is nothing to say.
 func (p *PushedTranslations) Empty() bool {
 	return p == nil || venue.CountTranslations(p.Sent) == 0 && venue.CountTranslations(p.Refused) == 0 &&
+		venue.CountTranslations(p.Corrected) == 0 && venue.CountTranslations(p.Kept) == 0 &&
 		len(p.UnpairedFiles) == 0 && len(p.UnreadableFiles) == 0
 }
 

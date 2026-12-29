@@ -20,9 +20,10 @@ import (
 //
 // Most formats keep each language in a file of its own. A push sends the
 // translations of those files apart from the texts, as a list
-// (venue.FileTranslation), and only for texts the venue has no translation of.
-// They land in the push's transaction, with the texts, so a run that starts
-// once the push has landed drafts none of them.
+// (venue.FileTranslation): those of texts the venue has no translation of, and
+// those that somebody corrected in the files. They land in the push's
+// transaction, with the texts, so a run that starts once the push has landed
+// drafts none of them.
 
 // stageTranslationChunk decodes one translations chunk.
 func stageTranslationChunk(chunk *pb.SyncChunk) ([]venue.FileTranslation, error) {
@@ -48,8 +49,9 @@ func pusherHolds(ctx context.Context, projectID, actor string) func(p platauth.P
 }
 
 // addFileTranslations puts each sent translation on the text it translates,
-// when neither the stream nor the push itself holds one in that language. A
-// text the push carries takes it on its staged block. A text the stream holds
+// when neither the stream nor the push itself holds one in that language, or
+// when it corrects the one the stream holds (takesCorrection). A text the push
+// carries takes it on its staged block. A text the stream holds
 // already comes back as one more group, which writes onto the stored row
 // (stagedGroup.rows).
 //
@@ -61,6 +63,9 @@ func pusherHolds(ctx context.Context, projectID, actor string) func(p platauth.P
 // stored holds the rows of the items the push carries blocks of. It runs once
 // the push has settled which source each block keeps, and before the gate
 // judges the push.
+//
+// A correction that the stream does not take is counted in the push's report: the
+// translation that is there was changed or approved after the file was written.
 func addFileTranslations(
 	ctx context.Context,
 	tx store.PushApplier,
@@ -84,7 +89,9 @@ func addFileTranslations(
 		byItem[t.Item] = append(byItem[t.Item], t)
 	}
 	holds := pusherHolds(ctx, projectID, actor)
-	report := &venue.PushTranslations{Taken: map[string]int{}, Refused: map[string]int{}}
+	report := &venue.PushTranslations{
+		Taken: map[string]int{}, Corrected: map[string]int{}, Kept: map[string]int{}, Refused: map[string]int{},
+	}
 
 	for _, item := range slices.Sorted(maps.Keys(byItem)) {
 		rows, read := stored[item]
@@ -108,6 +115,11 @@ func addFileTranslations(
 			}
 		}
 
+		edited, err := correctsServerEdits(ctx, tx, projectID, stream, byItem[item], byUnit)
+		if err != nil {
+			return nil, nil, err
+		}
+
 		group := stagedGroup{ItemName: item}
 		onto := map[string]*model.Block{} // unit → the copy of its row the group writes
 		for _, t := range byItem[item] {
@@ -119,7 +131,7 @@ func addFileTranslations(
 			switch {
 			case model.NormalizeLocale(t.Key.Locale) == model.NormalizeLocale(source), row == nil && block == nil:
 				continue
-			case row != nil && holdsTranslation(row.Block, t.Key), block != nil && holdsTranslation(block, t.Key):
+			case block != nil && holdsTranslation(block, t.Key), row != nil && holdsTranslation(row.Block, t.Key) && !t.Corrects:
 				continue
 			case block != nil && !block.AsksForTranslation(), block == nil && !row.AsksForTranslation():
 				continue
@@ -132,6 +144,18 @@ func addFileTranslations(
 				report.Refused[locale]++
 				continue
 			}
+			count := report.Taken
+			if row != nil && holdsTranslation(row.Block, t.Key) {
+				held, _ := row.Edition(t.Key)
+				switch {
+				case model.RunsRevision(t.Key, held.Runs) == model.RunsRevision(t.Key, t.Edition.Runs):
+					continue
+				case !takesCorrection(t, held, edited[translationOf(row, t.Key)]):
+					report.Kept[locale]++
+					continue
+				}
+				count = report.Corrected
+			}
 			if block == nil {
 				block = copyForTranslation(row)
 				onto[t.Unit] = block
@@ -141,13 +165,43 @@ func addFileTranslations(
 				group.rows = append(group.rows, &held)
 			}
 			block.SetTargetEdition(t.Key, landingEdition(t.Edition, venue.SourceRevision(block, source)))
-			report.Taken[locale]++
+			count[locale]++
 		}
 		if len(group.rows) > 0 {
 			staged = append(staged, group)
 		}
 	}
 	return staged, report, nil
+}
+
+// translationOf names the translation of a stored row as the block history does.
+func translationOf(row *venue.StoredBlock, key model.EditionKey) store.TargetRef {
+	return store.TargetRef{BlockID: row.ID, Locale: variantText(key)}
+}
+
+// correctsServerEdits reports which of the translations that sent corrects were
+// written on the server.
+func correctsServerEdits(ctx context.Context, tx store.PushApplier, projectID, stream string, sent []venue.FileTranslation, rows map[string]*venue.StoredBlock) (map[store.TargetRef]bool, error) {
+	var asked []store.TargetRef
+	for _, t := range sent {
+		if row := rows[t.Unit]; t.Corrects && row != nil && holdsTranslation(row.Block, t.Key) {
+			asked = append(asked, translationOf(row, t.Key))
+		}
+	}
+	return tx.TranslationsEditedOnServer(ctx, projectID, stream, asked)
+}
+
+// takesCorrection reports whether the correction t takes the place of held, the
+// translation the stream has. It does when it was made from that wording. A
+// checkout with no record of what the file had before, such as one in CI, sends no
+// earlier wording with it. The correction then takes the place of a translation that nobody
+// approved, wrote (edited) or took out on the server.
+func takesCorrection(t venue.FileTranslation, held model.Edition, edited bool) bool {
+	if slices.Contains(t.Replaces, model.RunsRevision(t.Key, held.Runs)) {
+		return true
+	}
+	return model.RunsHaveContent(held.Runs) && !(edited && store.WrittenByHand(held)) &&
+		model.TargetStatus(held.Status).Rank() <= model.TargetStatusTranslated.Rank()
 }
 
 // landingEdition is a sent translation as the stream takes it, for a text whose

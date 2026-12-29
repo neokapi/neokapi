@@ -26,6 +26,11 @@ func TestPushOutput_Translations(t *testing.T) {
 			want: "Would send 1 translation your files already have (fr 1)\n" +
 				"Would leave out 1 translation in your files (nb 1), because you may not translate into that language in this project\n",
 		},
+		"corrections": {
+			in: connector.PushedTranslations{Corrected: map[string]int{"fr": 2, "nb": 1}, Kept: map[string]int{"nb": 1}},
+			want: "Sent 3 corrections made in your files (fr 2, nb 1)\n" +
+				"Not replaced on the server: 1 correction made in your files (nb 1), because somebody changed or approved that translation there. `kapi pull --all` lists both wordings\n",
+		},
 		"refused": {
 			in:   connector.PushedTranslations{Refused: map[string]int{"fr": 2, "nb": 1}},
 			want: "Left out 3 translations in your files (fr 2, nb 1), because you may not translate into those languages in this project\n",

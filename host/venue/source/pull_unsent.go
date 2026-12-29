@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/icu"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/termtext"
@@ -147,11 +146,8 @@ func (c *Connector) unaccounted(ctx context.Context, itemName, locale string, wo
 	}
 	hist, doc, edition := db.History(), docs.Key(itemName), variantText(model.EditionKey{Locale: model.LocaleID(locale)})
 	return slices.DeleteFunc(slices.Clone(wordings), func(w fileWording) bool {
-		row, found, err := hist.Wrote(ctx, doc, w.block, edition, w.rev)
-		if err != nil || !found {
-			return false
-		}
-		return row.Origin == history.OriginPull || venue.EditionWrite{Writer: row.Actor, Origin: row.Origin}.ByARun()
+		rows, err := hist.Edition(ctx, doc, w.block, edition, maxChangesRead)
+		return err == nil && accountedFor(rows, w.rev)
 	})
 }
 

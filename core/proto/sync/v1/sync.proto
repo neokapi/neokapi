@@ -315,8 +315,8 @@ message SyncSegmentList {
 // from the block it translates: the venue may hold the block already, and a
 // block carries only the translations its own file holds.
 //
-// A venue takes it only where it holds no translation of the unit in the
-// variant, so it never replaces wording the venue has.
+// A venue takes it where it holds no translation of the unit in the variant. It
+// replaces wording the venue has only as a correction (corrects).
 message SyncTranslation {
   string item_name = 1;
   // The unit of the block, as SyncBlock.unit names it.
@@ -326,6 +326,12 @@ message SyncTranslation {
   // The wording, with the revision of the source text it stands beside in the
   // files as its basis (SyncSegmentList.derived).
   SyncSegmentList content = 4;
+  // True for wording that somebody wrote in place of a translation the venue
+  // has (venue.FileTranslation.Corrects).
+  bool corrects = 5;
+  // The revisions of the translations that the wording took the place of in the
+  // files, as far as the checkout has them on record.
+  repeated string replaces = 6;
 }
 
 // SyncDerivation is model.Derivation on the sync wire. from is the edition

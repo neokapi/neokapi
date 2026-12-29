@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/host"
 )
 
 // The edition writes a push carries beside the decisions.
@@ -121,6 +122,13 @@ func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[strin
 				}
 				r = wrote
 			}
+			if host.FoundByFlow(r) {
+				// A run came to a wording that the file had. Whoever wrote it
+				// did so before.
+				if r, err = c.beforeFlow(ctx, hist, key, r); err != nil {
+					return nil, nil, fmt.Errorf("read the block history of %s: %w", item, err)
+				}
+			}
 			w := venue.EditionWrite{
 				ItemName: item, Unit: convergence.BlockKey(b), Variant: variantText(k),
 				Revision: r.After, Writer: r.Actor, Origin: r.Origin,
@@ -135,6 +143,9 @@ func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[strin
 				// of the source it holds (venue.Basis).
 				w.Basis = venue.Basis(b, c.sourceLanguage(), r.Basis)
 			}
+			if w.KnowsNoBasis() {
+				w.Basis = besideSource(b, c.sourceLanguage(), k, r)
+			}
 			writes = append(writes, w)
 			if o := r.Producer; (o.Kind != "" || o.Tool != "") && (w.ByARun() || w.ByHand()) {
 				made[[3]string{w.ItemName, w.Unit, w.Variant}] = o
@@ -142,6 +153,23 @@ func (c *Connector) projectEditionWrites(ctx context.Context, blockMap map[strin
 		}
 	}
 	return writes, made, nil
+}
+
+// beforeFlow returns the change that left the wording that a run came to at r. A
+// wording that nothing on record left was in the file before kapi read it: somebody
+// wrote it outside kapi, beside the original the run found it with.
+func (c *Connector) beforeFlow(ctx context.Context, hist *history.Store, doc string, r history.Row) (history.Row, error) {
+	rows, err := hist.Edition(ctx, doc, r.Block, r.Edition, maxChangesRead)
+	if err != nil {
+		return r, err
+	}
+	for _, earlier := range rows {
+		if earlier.After == r.After && !host.FoundByFlow(earlier) {
+			return earlier, nil
+		}
+	}
+	r.Actor, r.Origin, r.Producer = venue.WriterExternal, history.OriginObserved, model.Origin{}
+	return r, nil
 }
 
 // unsentWrites returns the writes whose identity differs from what this

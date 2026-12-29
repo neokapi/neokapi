@@ -103,7 +103,7 @@ unchanged.
 | Reads and writes the project's files; the writer is responsible for format fidelity | Stores each stream's blocks, translations and assets |
 | `kapi.yaml` is authoritative for structure and governance | Stores the governance a push contains and resolves it the same way a checkout does ([the context store and graph](../context/context-store-and-graph.md#hosted-venue-governance)) |
 | Scans files and declares the items it read | Assigns each item its identity and keeps it across renames |
-| Sends the translations in its files ([Push, pull and the sync tree](push-and-pull.md#translations-in-files)) | Names the blocks it has no translation of, and takes translations for those only |
+| Sends the translations in its files ([Push, pull and the sync tree](push-and-pull.md#translations-in-files)) | Names the blocks it has no translation of, and takes translations for those, and [corrections](push-and-pull.md#corrections) in place of a translation that nobody changed or approved there |
 | Gates every translation it writes ([Push, pull and the sync tree](push-and-pull.md#the-pull-gate)) | Drafts, recycles and checks on its own keys ([The update loop on the server](server-convergence.md)) |
 | Records decisions in the workspace log | Is authoritative for the verdicts it accepts ([Block state and the decision record](../context/block-state-and-decisions.md#a-venue-is-authoritative-for-what-it-accepts)) |
 | Falls back to the last known translations, then to source | Publishes delivery bundles ([Content delivery](content-delivery.md)) |

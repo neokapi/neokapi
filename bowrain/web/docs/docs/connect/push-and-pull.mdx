@@ -69,9 +69,33 @@ Bowrain drafts only the blocks that are still missing. The translations it got
 from your files are not approved, unless you recorded an approval with kapi and
 it [counts](/connect/troubleshooting#which-decisions-count).
 
-A push never replaces a translation Bowrain already has. If you correct one in a
-translated file later, make the correction in the web app too, so that everybody
-gets it.
+### Corrections in your files {#corrections-in-your-files}
+
+You can also correct a translation in its file. The next push sends the
+correction, and everybody gets it:
+
+```text
+Sent 3 corrections made in your files (fr 2, nb 1)
+```
+
+Bowrain does not draft over a correction. When the original changes later, the
+translation waits in Review.
+
+Somebody may have changed or approved the same translation in Bowrain. Then theirs
+stays there, yours stays in the file, and the push reports it:
+
+```text
+Not replaced on the server: 1 correction made in your files (nb 1), because
+somebody changed or approved that translation there. `kapi pull --all` lists both
+wordings
+```
+
+To use yours, enter it in Bowrain. To use theirs, remove yours from the file and
+pull again.
+
+Make a correction in the web app when it is in a message with plural forms, or in a
+file that contains all languages, such as a PO file or a string catalog. A push does
+not send these.
 
 ## What a pull writes {#what-a-pull-writes}
 

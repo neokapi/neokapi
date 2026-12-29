@@ -202,7 +202,9 @@ It leaves out these:
 | --- | --- |
 | A translated page with more or fewer blocks than its original | kapi cannot match the blocks one to one. The push lists the file |
 | A language you may not translate into in this project | The push lists the language |
-| A translation Bowrain already has | A push never replaces somebody's edit |
+| A correction of a translation that somebody changed or approved in Bowrain | Theirs stays. See [Corrections in your files](/connect/push-and-pull#corrections-in-your-files) |
+| A correction in a message with plural forms, or in a file that contains all languages, such as a PO file | Make the correction in the web app |
+| An earlier translation, for example from an older branch | Bowrain has a newer one |
 | A block that reads the same in both languages | It does not count as a translation |
 
 ## Translations that are not written {#translations-that-are-not-written}
@@ -216,7 +218,7 @@ The output has the file, the text and the reason.
 | Not written | It lost or added a placeholder, a tag, a link or a plural | Your file keeps the text it had. In a new file that is the source. Fix the translation in Bowrain |
 | Not written | It was made from an earlier source, or a reviewer rejected it | Your file keeps the text it had until Bowrain has a new translation |
 | Not written | Your file has a translation that somebody approved | Yours stays until somebody approves or edits the one in Bowrain, or the source changes |
-| Not written | Your file has a translation that Bowrain never had | Yours stays. Enter it in Bowrain to keep it, or remove it from the file and pull again to take Bowrain's |
+| Not written | Your file has a translation that Bowrain never had | Yours stays, and the next push sends it. If somebody changed or approved Bowrain's in the meantime, enter yours in Bowrain to keep it, or remove it from the file and pull again to take theirs |
 | Not written | The file has no place for it, or `kapi.yaml` keeps that block out of translation | Every other translation is written |
 | Skipped | Its source file is not in this checkout | It is left out until the file is here |
 

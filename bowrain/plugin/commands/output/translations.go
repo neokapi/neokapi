@@ -11,9 +11,10 @@ import (
 	"github.com/neokapi/neokapi/core/venue/connector"
 )
 
-// WriteTranslations says what a push did with the translations the project's
-// files hold and the server had none of. It writes nothing when there were
-// none. A dry run says what a push would do.
+// WriteTranslations writes what a push did with the translations the project's
+// files have and the server had none of, and with those that somebody corrected in
+// the files. It writes nothing when there were none. For a dry run it writes what a
+// push would do.
 func WriteTranslations(w io.Writer, t *connector.PushedTranslations, dryRun bool) {
 	if t.Empty() {
 		return
@@ -24,6 +25,17 @@ func WriteTranslations(w io.Writer, t *connector.PushedTranslations, dryRun bool
 	}
 	if n := venue.CountTranslations(t.Sent); n > 0 {
 		fmt.Fprintf(w, "%s %s your files %s (%s)\n", sent, countTranslations(n), had, byLanguage(t.Sent))
+	}
+	if n := venue.CountTranslations(t.Corrected); n > 0 {
+		fmt.Fprintf(w, "%s %s made in your files (%s)\n", sent, countCorrections(n), byLanguage(t.Corrected))
+	}
+	if n := venue.CountTranslations(t.Kept); n > 0 {
+		was := "that translation"
+		if n > 1 {
+			was = "those translations"
+		}
+		fmt.Fprintf(w, "Not replaced on the server: %s made in your files (%s), because somebody changed or approved %s there. `kapi pull --all` lists both wordings\n",
+			countCorrections(n), byLanguage(t.Kept), was)
 	}
 	if n := venue.CountTranslations(t.Refused); n > 0 {
 		fmt.Fprintf(w, "%s %s in your files (%s), because you may not translate into %s in this project\n",
@@ -47,6 +59,13 @@ func countTranslations(n int) string {
 		return "1 translation"
 	}
 	return fmt.Sprintf("%d translations", n)
+}
+
+func countCorrections(n int) string {
+	if n == 1 {
+		return "1 correction"
+	}
+	return fmt.Sprintf("%d corrections", n)
 }
 
 // byLanguage lists counts as "de 402, fr 410".

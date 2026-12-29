@@ -129,16 +129,22 @@ func (c *checkout) pushFiles(files map[string][]*model.Block, extra map[string]a
 	maps.Copy(manifest, extra)
 	job := uploadPush(c.t, c.deps, fmt.Sprintf("%s-%s-%d", c.pid, id.New(), c.pushes), c.pid, send, manifest, more...)
 	require.NoError(c.t, ProcessSyncPushJobForTest(ctx, c.deps, job.ID))
-	raw, err := c.deps.JobStore.PushParts(ctx, job.PushID)
+	c.readParts(job.PushID)
+	if c.parts.Merges == nil {
+		return venue.PushMerges{}
+	}
+	return *c.parts.Merges
+}
+
+// readParts reads what the push reported.
+func (c *checkout) readParts(pushID string) {
+	c.t.Helper()
+	raw, err := c.deps.JobStore.PushParts(c.t.Context(), pushID)
 	require.NoError(c.t, err)
 	c.parts = venue.PushParts{}
 	if raw != "" {
 		require.NoError(c.t, json.Unmarshal([]byte(raw), &c.parts))
 	}
-	if c.parts.Merges == nil {
-		return venue.PushMerges{}
-	}
-	return *c.parts.Merges
 }
 
 // fileTranslations are the chunks of what the translated files hold for

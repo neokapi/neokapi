@@ -39,7 +39,9 @@ Only changed blocks are sent. Runs the pre-push automations in kapi.yaml, if any
 One push is one transaction on the server. Beside the content it includes:
 
   - the translations the project's files already have, for the blocks the server
-    has no translation of. It never replaces one the server has;
+    has no translation of, and those that somebody corrected in the files. A
+    translation that somebody changed or approved on the server stays, and the
+    push report counts it;
   - the declared structure: the collections in kapi.yaml, the point each
     occupies in the project's context space, and the voice governing it;
   - terminology edits, when the project is claimed into a workspace. Ordinary

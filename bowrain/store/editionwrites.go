@@ -276,7 +276,11 @@ func (r *writeRecorder) item(ctx context.Context, item string, writes []venue.Ed
 
 		// The basis lives on the translation, so a write about one the venue
 		// does not hold has nowhere to put it.
-		if want, gives := writtenBasis(w); held != nil && gives {
+		want, gives := writtenBasis(w)
+		if venue.IsEarlierSource(w.Basis) && held != nil && held.Derived != nil {
+			gives = false // it names the source by its text alone, and the translation names it already
+		}
+		if held != nil && gives {
 			if !sameBasis(held.Derived, want) {
 				bases = append(bases, basisMark{blockID: blockID, variant: w.Variant, derived: want})
 			}

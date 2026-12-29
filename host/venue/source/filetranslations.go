@@ -19,8 +19,8 @@ import (
 // file of its own. So a push also sends the translations those files hold, for
 // the texts the venue says it has none of (venue.TreeItem.Lacks). Without them
 // the venue would draft a translation the project already has, and the next pull
-// would write the draft over it. What the venue has is never sent again: it is
-// the venue's to change.
+// would write the draft over it. What the venue has goes again only as somebody's
+// correction in the file (corrections).
 
 // translatedFiles finds the project's translated files, before the push asks
 // the venue what it lacks. A preview has none, since it pushes content alone.
@@ -51,29 +51,37 @@ func languagesHeld(files *host.FileTranslations, blockMap map[string][]*model.Bl
 }
 
 // carriedTranslations is what a push does about the translations the project's
-// files hold and the venue lacks.
+// files hold and the venue lacks, and about those that somebody corrected.
 type carriedTranslations struct {
 	send   []venue.FileTranslation
 	report venueconn.PushedTranslations
+	// read holds the digest of each file that was read for corrections, by path.
+	read map[string]string
 }
 
 // fileTranslations reads the translations the venue lacks out of the project's
-// files. blockMap holds the scanned texts under the keys the venue files them
+// files, and the corrections in the files that changed (force: in all of them).
+// blockMap holds the scanned texts under the keys the venue files them
 // by, and local the key of each in the checkout's records. It sends nothing to
 // a venue that did not say what it lacks in a language, and counts apart the
 // translations into a language the member may not write.
-func (c *Connector) fileTranslations(ctx context.Context, files *host.FileTranslations, tree *apiclient.TreeResponse, blockMap map[string][]*model.Block, local map[*model.Block]string) (carriedTranslations, error) {
-	out := carriedTranslations{report: venueconn.PushedTranslations{Sent: map[string]int{}, Refused: map[string]int{}}}
+func (c *Connector) fileTranslations(ctx context.Context, files *host.FileTranslations, tree *apiclient.TreeResponse, blockMap map[string][]*model.Block, local map[*model.Block]string, force bool) (carriedTranslations, error) {
+	out := carriedTranslations{
+		report: venueconn.PushedTranslations{Sent: map[string]int{}, Refused: map[string]int{}}, read: map[string]string{},
+	}
 	if files == nil || tree == nil || len(tree.Languages) == 0 {
 		return out, nil
 	}
 	lacking := tree.Tree().Lacking()
 	var left host.FileTranslationsLeft
+	corrected := map[model.LocaleID][]correction{}
 	for _, item := range slices.Sorted(maps.Keys(blockMap)) {
 		languages := files.Languages(item)
 		if len(languages) == 0 {
 			continue
 		}
+		languages = slices.DeleteFunc(languages, func(l model.LocaleID) bool { return !slices.Contains(tree.Languages, string(l)) })
+		changed := c.changedFiles(files, item, languages, force, out.read)
 		asked := map[model.LocaleID]map[string]bool{}
 		texts := make(map[string]*model.Block, len(blockMap[item]))
 		for _, b := range blockMap[item] {
@@ -82,13 +90,14 @@ func (c *Connector) fileTranslations(ctx context.Context, files *host.FileTransl
 			}
 			texts[local[b]] = b
 			for _, l := range languages {
-				if !slices.Contains(tree.Languages, string(l)) || !lacking(item, convergence.BlockKey(b), string(l)) {
+				lacks := lacking(item, convergence.BlockKey(b), string(l))
+				if !lacks && !changed[l] {
 					continue
 				}
 				if asked[l] == nil {
 					asked[l] = map[string]bool{}
 				}
-				asked[l][local[b]] = true
+				asked[l][local[b]] = lacks
 			}
 		}
 		if len(asked) == 0 {
@@ -99,17 +108,35 @@ func (c *Connector) fileTranslations(ctx context.Context, files *host.FileTransl
 			return out, fmt.Errorf("read the translations of %s: %w", item, err)
 		}
 		for _, t := range found {
-			language := string(t.Locale)
-			if slices.Contains(tree.RefusedLanguages, language) {
+			language, b := string(t.Locale), texts[t.Unit]
+			switch {
+			case !asked[t.Locale][t.Unit]:
+				corrected[t.Locale] = append(corrected[t.Locale], correction{item: item, text: b, local: t.Unit, found: t})
+			case slices.Contains(tree.RefusedLanguages, language):
 				out.report.Refused[language]++
-				continue
+			default:
+				out.send = append(out.send, c.fileTranslation(item, b, t))
+				out.report.Sent[language]++
 			}
-			b := texts[t.Unit]
-			t.Edition.Derived = &model.Derivation{From: model.Variant(c.sourceLanguage()), Rev: venue.SourceRevision(b, c.sourceLanguage())}
-			out.send = append(out.send, venue.FileTranslation{
-				Item: item, Unit: convergence.BlockKey(b), Key: model.Variant(t.Locale), Edition: t.Edition,
-			})
-			out.report.Sent[language]++
+		}
+	}
+	for _, l := range slices.Sorted(maps.Keys(corrected)) {
+		found, known, err := c.corrections(ctx, l, corrected[l])
+		switch language := string(l); {
+		case err != nil:
+			return out, err
+		case !known:
+			for _, f := range corrected[l] {
+				delete(out.read, f.found.Path) // the next push reads it again
+			}
+		case len(found) > 0 && slices.Contains(tree.RefusedLanguages, language):
+			out.report.Refused[language] += len(found)
+		case len(found) > 0:
+			out.send = append(out.send, found...)
+			if out.report.Corrected == nil {
+				out.report.Corrected = map[string]int{}
+			}
+			out.report.Corrected[language] = len(found)
 		}
 	}
 	slices.Sort(left.Unreadable)
@@ -118,6 +145,22 @@ func (c *Connector) fileTranslations(ctx context.Context, files *host.FileTransl
 		slog.DebugContext(ctx, "the push includes translations the server lacks", "stream", c.stream, "translations", n)
 	}
 	return out, nil
+}
+
+// fileTranslation is t, the translation of b in a file, as a push sends it. b has
+// its original as it is now, and t can be of an earlier one.
+func (c *Connector) fileTranslation(item string, b *model.Block, t host.FileTranslation) venue.FileTranslation {
+	source := c.sourceLanguage()
+	basis := venue.SourceRevision(b, source)
+	if was := t.Outdated; was != nil {
+		if earlier := venue.Basis(b, source, was.Basis); earlier != "" && earlier != basis {
+			basis = earlier
+		} else if was.ContentHash != "" {
+			basis = venue.EarlierSource(was.ContentHash)
+		}
+	}
+	t.Edition.Derived = &model.Derivation{From: model.Variant(source), Rev: basis}
+	return venue.FileTranslation{Item: item, Unit: convergence.BlockKey(b), Key: model.Variant(t.Locale), Edition: t.Edition}
 }
 
 // sent names the translations the push carries, each by its document, its text
@@ -159,6 +202,28 @@ func (t carriedTranslations) stampOrigins(made map[[3]string]model.Origin) {
 	}
 }
 
+// stampWriters marks each correction as written by an agent, where the writes of
+// the checkout show one, else by a person. The venue then keeps it from a
+// run when its original changes.
+func (t carriedTranslations) stampWriters(writes []venue.EditionWrite) {
+	agents := map[[3]string]bool{}
+	for _, w := range writes {
+		if w.Writer == venue.WriterAgent && w.ByHand() {
+			agents[[3]string{w.ItemName, w.Unit, w.Variant}] = true
+		}
+	}
+	for i := range t.send {
+		s := &t.send[i]
+		if !s.Corrects || s.Edition.Origin.Kind == model.OriginHuman || s.Edition.Origin.Kind == model.OriginAgent {
+			continue
+		}
+		s.Edition.Origin = model.Origin{Kind: model.OriginHuman}
+		if agents[[3]string{s.Item, s.Unit, variantText(s.Key)}] {
+			s.Edition.Origin.Kind = model.OriginAgent
+		}
+	}
+}
+
 // decided reports whether the record decides about one of the sent
 // translations. A venue drops a decision about a translation it does not have,
 // so the decision goes along with the translation, also when it went before.
@@ -173,7 +238,7 @@ func decided(sent map[[3]string]bool, decisions []venue.UnitDecision) bool {
 func (t carriedTranslations) settled(answer *venue.PushTranslations) *venueconn.PushedTranslations {
 	r := t.report
 	if answer != nil {
-		r.Sent = answer.Taken
+		r.Sent, r.Corrected, r.Kept = answer.Taken, answer.Corrected, answer.Kept
 		refused := maps.Clone(r.Refused)
 		for language, n := range answer.Refused {
 			refused[language] += n

@@ -2,7 +2,10 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"os"
 	"slices"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -30,7 +33,14 @@ type FileTranslation struct {
 	Edition model.Edition
 	// Path is the file, relative to the project's root.
 	Path string
+	// Outdated is the original that the translation was made from, where the
+	// project's records show that it has changed since.
+	Outdated *EarlierOriginal
 }
+
+// EarlierOriginal names an original that a text had before: by its revision, by
+// the hash of its text, or by both.
+type EarlierOriginal struct{ Basis, ContentHash string }
 
 // FileTranslationsLeft names the files with translations that were left out.
 type FileTranslationsLeft struct {
@@ -81,8 +91,27 @@ func (f *FileTranslations) Languages(doc string) []model.LocaleID {
 	return out
 }
 
+// Digest returns the digest of the translated file of doc in locale, and its path
+// relative to the project's root. It is empty for a file that can't be read.
+func (f *FileTranslations) Digest(doc string, locale model.LocaleID) (path, digest string) {
+	for _, u := range f.units[doc] {
+		if u.locale != locale {
+			continue
+		}
+		data, err := os.ReadFile(u.targetPath)
+		if err != nil {
+			return u.targetRel, ""
+		}
+		sum := sha256.Sum256(data)
+		return u.targetRel, hex.EncodeToString(sum[:])
+	}
+	return "", ""
+}
+
 // Read returns the translations doc's files hold of the units asked for in each
-// language. It leaves out what nobody translated: a text the file holds in the
+// language. A unit that asked has false for is one that the caller has a
+// translation of, so a file that it can't be paired in is not added to left. It
+// leaves out what nobody translated: a text the file holds in the
 // source language, unless a person approved it so. It leaves out a wording a
 // reviewer rejected, which waits for another one. It adds the files it could not
 // use to left.
@@ -105,9 +134,11 @@ func (f *FileTranslations) Read(ctx context.Context, doc string, asked map[model
 			continue
 		}
 		recorded := f.reviewed.document(u.scope, texts, string(u.locale))
+		recorded.guessed = over.Guessed
 		for _, b := range texts {
 			unit := blockKey(b)
-			if !asked[u.locale][unit] {
+			missing, ok := asked[u.locale][unit]
+			if !ok {
 				continue
 			}
 			e, _, applies := recorded.grade(b)
@@ -118,13 +149,17 @@ func (f *FileTranslations) Read(ctx context.Context, doc string, asked map[model
 				continue
 			}
 			if over.Guessed[b] {
-				if !slices.Contains(left.Unpaired, u.targetRel) {
+				if missing && !slices.Contains(left.Unpaired, u.targetRel) {
 					left.Unpaired = append(left.Unpaired, u.targetRel)
 				}
 				continue
 			}
 			edition, _ := b.TargetEdition(u.locale)
-			out = append(out, FileTranslation{Unit: unit, Locale: u.locale, Edition: edition, Path: u.targetRel})
+			t := FileTranslation{Unit: unit, Locale: u.locale, Edition: edition, Path: u.targetRel}
+			if recorded.outdated(b) {
+				t.Outdated = &EarlierOriginal{Basis: e.basis, ContentHash: e.contentHash}
+			}
+			out = append(out, t)
 		}
 	}
 	return out, nil

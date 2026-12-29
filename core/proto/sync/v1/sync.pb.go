@@ -1151,8 +1151,8 @@ func (x *SyncSegmentList) GetDerived() *SyncDerivation {
 // from the block it translates: the venue may hold the block already, and a
 // block carries only the translations its own file holds.
 //
-// A venue takes it only where it holds no translation of the unit in the
-// variant, so it never replaces wording the venue has.
+// A venue takes it where it holds no translation of the unit in the variant. It
+// replaces wording the venue has only as a correction (corrects).
 type SyncTranslation struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	ItemName string                 `protobuf:"bytes,1,opt,name=item_name,json=itemName,proto3" json:"item_name,omitempty"`
@@ -1162,7 +1162,13 @@ type SyncTranslation struct {
 	Variant string `protobuf:"bytes,3,opt,name=variant,proto3" json:"variant,omitempty"`
 	// The wording, with the revision of the source text it stands beside in the
 	// files as its basis (SyncSegmentList.derived).
-	Content       *SyncSegmentList `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
+	Content *SyncSegmentList `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
+	// True for wording that somebody wrote in place of a translation the venue
+	// has (venue.FileTranslation.Corrects).
+	Corrects bool `protobuf:"varint,5,opt,name=corrects,proto3" json:"corrects,omitempty"`
+	// The revisions of the translations that the wording took the place of in the
+	// files, as far as the checkout has them on record.
+	Replaces      []string `protobuf:"bytes,6,rep,name=replaces,proto3" json:"replaces,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1221,6 +1227,20 @@ func (x *SyncTranslation) GetVariant() string {
 func (x *SyncTranslation) GetContent() *SyncSegmentList {
 	if x != nil {
 		return x.Content
+	}
+	return nil
+}
+
+func (x *SyncTranslation) GetCorrects() bool {
+	if x != nil {
+		return x.Corrects
+	}
+	return false
+}
+
+func (x *SyncTranslation) GetReplaces() []string {
+	if x != nil {
+		return x.Replaces
 	}
 	return nil
 }
@@ -2361,12 +2381,14 @@ const file_core_proto_sync_v1_sync_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8c\x01\n" +
 	"\x0fSyncSegmentList\x12>\n" +
 	"\bsegments\x18\x01 \x03(\v2\".neokapi.content.v1.SegmentMessageR\bsegments\x129\n" +
-	"\aderived\x18\x02 \x01(\v2\x1f.neokapi.sync.v1.SyncDerivationR\aderived\"\x98\x01\n" +
+	"\aderived\x18\x02 \x01(\v2\x1f.neokapi.sync.v1.SyncDerivationR\aderived\"\xd0\x01\n" +
 	"\x0fSyncTranslation\x12\x1b\n" +
 	"\titem_name\x18\x01 \x01(\tR\bitemName\x12\x12\n" +
 	"\x04unit\x18\x02 \x01(\tR\x04unit\x12\x18\n" +
 	"\avariant\x18\x03 \x01(\tR\avariant\x12:\n" +
-	"\acontent\x18\x04 \x01(\v2 .neokapi.sync.v1.SyncSegmentListR\acontent\"6\n" +
+	"\acontent\x18\x04 \x01(\v2 .neokapi.sync.v1.SyncSegmentListR\acontent\x12\x1a\n" +
+	"\bcorrects\x18\x05 \x01(\bR\bcorrects\x12\x1a\n" +
+	"\breplaces\x18\x06 \x03(\tR\breplaces\"6\n" +
 	"\x0eSyncDerivation\x12\x12\n" +
 	"\x04from\x18\x01 \x01(\tR\x04from\x12\x10\n" +
 	"\x03rev\x18\x02 \x01(\tR\x03rev\"\xb6\x03\n" +

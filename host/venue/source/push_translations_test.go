@@ -38,6 +38,14 @@ type takingVenue struct {
 	texts map[[2]string]*model.Block
 	// held are the translations by document, key and language.
 	held map[[3]string]string
+	// had are the hashes of the wordings each of held has had, and wordings makes
+	// the venue answer the question about them.
+	had      map[[3]string]map[string]bool
+	wordings bool
+	// asked counts the wordings it was asked about.
+	asked int
+	// theirs are the translations that somebody changed on the venue.
+	theirs map[[3]string]bool
 	// older makes the venue answer as one that knows no such question.
 	older bool
 	// refused are languages the member may not translate into.
@@ -57,7 +65,10 @@ type takingVenue struct {
 
 func newTakingVenue(t *testing.T) *takingVenue {
 	t.Helper()
-	v := &takingVenue{tree: venue.Tree{}, held: map[[3]string]string{}, texts: map[[2]string]*model.Block{}}
+	v := &takingVenue{
+		tree: venue.Tree{}, held: map[[3]string]string{}, texts: map[[2]string]*model.Block{},
+		had: map[[3]string]map[string]bool{}, theirs: map[[3]string]bool{},
+	}
 	mux := http.NewServeMux()
 	base := "/api/v1/projects/proj1"
 	answer := func(route string, body func(r *http.Request) any) {
@@ -140,6 +151,27 @@ func newTakingVenue(t *testing.T) *takingVenue {
 		v.chunks = append(v.chunks, &chunk)
 		return struct{}{}
 	})
+	mux.HandleFunc(base+"/sync/main/wordings", func(w http.ResponseWriter, r *http.Request) {
+		if !v.wordings {
+			http.NotFound(w, r)
+			return
+		}
+		var q struct {
+			Language string
+			Here     bool
+			Wordings []venue.AskedWording
+		}
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&q))
+		assert.True(t, q.Here)
+		never := []int{}
+		for i, a := range q.Wordings {
+			v.asked++
+			if !v.had[[3]string{a.Item, a.Unit, q.Language}][a.Hash] {
+				never = append(never, i)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"never": never, "here": true})
+	})
 	mux.HandleFunc(base+"/sync/main/push/commit", func(w http.ResponseWriter, r *http.Request) {
 		v.commit = apiclient.PushCommitRequest{}
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&v.commit))
@@ -152,16 +184,25 @@ func newTakingVenue(t *testing.T) *takingVenue {
 				v.texts[[2]string{sb.ItemName, b.Key}] = b
 			}
 		}
-		taken := map[string]int{}
+		answer := venue.PushTranslations{Taken: map[string]int{}, Corrected: map[string]int{}, Kept: map[string]int{}}
 		for _, st := range v.sent() {
 			at := [3]string{st.Item, st.Unit, string(st.Key.Locale)}
-			if _, ok := v.held[at]; !ok {
-				v.held[at] = model.RunsText(st.Edition.Runs)
-				taken[at[2]]++
+			count := answer.Taken
+			if _, ok := v.held[at]; ok {
+				if !st.Corrects {
+					continue
+				}
+				count = answer.Corrected
+				if v.theirs[at] {
+					answer.Kept[at[2]]++
+					continue
+				}
 			}
+			count[at[2]]++
+			v.holds(at, model.RunsText(st.Edition.Runs))
 		}
-		if len(taken) > 0 {
-			v.parts.Translations = &venue.PushTranslations{Taken: taken}
+		if !answer.Empty() {
+			v.parts.Translations = &answer
 		}
 		w.WriteHeader(http.StatusAccepted)
 		_ = json.NewEncoder(w).Encode(map[string]any{"push_id": "p1", "status": "queued"})
@@ -169,6 +210,15 @@ func newTakingVenue(t *testing.T) *takingVenue {
 	v.Server = httptest.NewServer(mux)
 	t.Cleanup(v.Close)
 	return v
+}
+
+// holds makes the venue hold words as the translation at.
+func (v *takingVenue) holds(at [3]string, words string) {
+	v.held[at] = words
+	if v.had[at] == nil {
+		v.had[at] = map[string]bool{}
+	}
+	v.had[at][venue.WordingHash(words)] = true
 }
 
 // sent are the translations of the last push.

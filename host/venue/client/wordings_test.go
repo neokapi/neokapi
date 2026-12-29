@@ -45,3 +45,16 @@ func TestNeverHad_AsksAgainWhileTheServerReads(t *testing.T) {
 		})
 	}
 }
+
+// The answer of a server without the request about one text covers the whole
+// project, so the client does not use it.
+func TestNeverHadHere_AnOlderServer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"never": []int{1}})
+	}))
+	t.Cleanup(srv.Close)
+	never, known, err := NewProjectBearerClient(srv.URL, "p", "token").NeverHadHere(t.Context(), "nb", make([]venue.AskedWording, 2))
+	require.NoError(t, err)
+	assert.False(t, known)
+	assert.Empty(t, never)
+}

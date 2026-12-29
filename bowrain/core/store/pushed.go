@@ -235,6 +235,12 @@ type PushMergeStore interface {
 	// for a block with no pushed version, and reads the change log and the
 	// audit log. A change neither log names reads as the file's own.
 	EditedOnServer(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]bool, error)
+	// TranslationsEditedOnServer reports which of the translations hold wording
+	// that was written on the server: the last change of its wording, on the
+	// stream or on the nearest one it took its content over from, is one the
+	// change service recorded. Wording that a push brought is not among them,
+	// whoever wrote it.
+	TranslationsEditedOnServer(ctx context.Context, projectID, stream string, translations []TargetRef) (map[TargetRef]bool, error)
 	// AnsweredConflicts returns the clashes on the blocks that a person
 	// settled for the server, so the same two texts are not asked about
 	// twice.

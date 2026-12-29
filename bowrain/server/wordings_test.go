@@ -23,7 +23,7 @@ type wordingStore struct {
 	during func(context.Context) error
 }
 
-func (s *wordingStore) HadWordings(_ context.Context, _, _ string, asked []venue.AskedWording) ([]bool, error) {
+func (s *wordingStore) HadWordings(_ context.Context, _, _, _ string, asked []venue.AskedWording) ([]bool, error) {
 	had := make([]bool, len(asked))
 	for i, a := range asked {
 		had[i] = s.own[a.Hash]

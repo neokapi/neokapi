@@ -62,6 +62,17 @@ func TestSyncWordings(t *testing.T) {
 		assert.Equal(t, []bool{false, true}, never)
 	})
 
+	t.Run("each text by itself, on its stream", func(t *testing.T) {
+		other := model.NewBlock("other", "Keep")
+		other.Name, other.Translatable = "other", true
+		other.SetTargetText("nb", "Ta vare p\u00e5")
+		require.NoError(t, srv.ContentStore.StoreBlocksForItem(ctx, pid, "main", "b.json", []*model.Block{other}))
+		never, known, err := client.NewWorkspaceClient(ts.URL, "test", pid, token).NeverHadHere(ctx, "nb", asked("Lagre", "Ta vare p\u00e5"))
+		require.NoError(t, err)
+		assert.True(t, known)
+		assert.Equal(t, []bool{false, true}, never, "another text has it")
+	})
+
 	t.Run("more than one request holds", func(t *testing.T) {
 		many := asked(make([]string, venue.MaxAskedWordings)...)
 		never, _, err := client.NewWorkspaceClient(ts.URL, "test", pid, token).NeverHad(ctx, "nb", append(many, asked("Lagre", "Ny")...))

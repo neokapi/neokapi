@@ -374,7 +374,8 @@ type PushOutput struct {
 	UndeclaredCollections []string `json:"undeclared_collections,omitempty"`
 
 	// Translations is what the push did with the translations the project's
-	// files hold and the server had none of. Nil when there were none.
+	// files have and the server had none of, and with those that somebody
+	// corrected in the files. Nil when there were none.
 	Translations *connector.PushedTranslations `json:"translations,omitempty"`
 
 	PushItems

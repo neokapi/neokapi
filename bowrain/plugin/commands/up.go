@@ -671,8 +671,9 @@ func reportRecipeGovernance(cmd *cobra.Command, stream *output.NDJSONStream, pr 
 	return nil
 }
 
-// reportPushTranslations says what the push did with the translations the
-// project's files hold and the server had none of (output.WriteTranslations).
+// reportPushTranslations writes what the push did with the translations the
+// project's files have and the server had none of, and with those that somebody
+// corrected in the files (output.WriteTranslations).
 // Silent when there were none. Under --json it is one NDJSON record of type
 // "translations".
 func reportPushTranslations(cmd *cobra.Command, stream *output.NDJSONStream, pr *transfer.PushResult, jsonOut bool) error {
