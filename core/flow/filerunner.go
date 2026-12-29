@@ -1097,7 +1097,9 @@ func (r *FileRunner) RunFileWithReaderWriter(ctx context.Context, flowName strin
 			}
 			return err
 		}
-		return r.runPipelineToWriter(ctx, flowName, tools, r.readerFeeder(ctx, reader, skeletonStore), outputPath, targetLang, writer, skeletonStore, srcPath, preReadContent, doc)
+		feed := r.readerFeeder(ctx, reader, skeletonStore)
+		feed.source = inputPath
+		return r.runPipelineToWriter(ctx, flowName, tools, feed, outputPath, targetLang, writer, skeletonStore, srcPath, preReadContent, doc)
 	}
 
 	// Buffered path (non-streaming readers): read every Part up front, exactly as
@@ -1135,7 +1137,7 @@ func (r *FileRunner) RunFileWithReaderWriter(ctx context.Context, flowName strin
 		parts = structure.SpreadsheetGridToTables(parts, &counter)
 	}
 	feed := sliceFeeder(parts)
-	feed.cells = tables
+	feed.source, feed.cells = inputPath, tables
 	return r.runPipelineToWriter(ctx, flowName, tools, feed, outputPath, targetLang, writer, skeletonStore, srcPath, preReadContent, doc)
 }
 
@@ -1150,8 +1152,9 @@ type partFeed struct {
 	feed    func(feedCtx context.Context, inCh chan<- *model.Part, errOut *error)
 	release func()
 	once    sync.Once
-	// source is the file the parts were read from, for SeedBlockState when
-	// the write path hands the writer no source path (a cached replay).
+	// source is the file the parts were read from, for SeedBlockState. It is
+	// empty for parts that have no file of their own: an entry of a container, a
+	// skeleton.
 	source string
 	// cells is set where the writer draws the cells of a worksheet, so each cell
 	// needs the text it shows (model.CellTexts).
@@ -1388,10 +1391,6 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 	// The same relay shows each block to the caller following the document
 	// (DocumentRun.Enter) as it leaves the reader, before any tool sees it.
 	feedCh := inCh
-	seedPath := sourcePath
-	if seedPath == "" {
-		seedPath = feed.source
-	}
 	seedDone := make(chan struct{})
 	if r.cfg.SeedBlockState != nil || doc.following() {
 		seeded := make(chan *model.Part, cap(inCh))
@@ -1403,7 +1402,7 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 				if p != nil && p.Type == model.PartBlock {
 					if b, ok := p.Resource.(*model.Block); ok && b != nil {
 						if r.cfg.SeedBlockState != nil {
-							r.cfg.SeedBlockState(seedPath, b)
+							r.cfg.SeedBlockState(feed.source, b)
 						}
 						doc.enter(b)
 					}
