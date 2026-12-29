@@ -205,6 +205,7 @@ func TestATranslationRejectedWithoutANameIsNoPreviousVersion(t *testing.T) {
 // a text by its place the record does not say which of the two sources is whose,
 // so neither text shows one. A key says it.
 func TestTextsThatHadOneTranslation(t *testing.T) {
+	parallelProjects(t)
 	const first, one, two = "Moor the boat.", "Close the gate.", "Shut the gate."
 	keyed := followFormat{"json", func(p []string) string {
 		keys := map[string]string{first: "moor", one: "close", two: "shut", "Wear a vest.": "vest"}
@@ -217,6 +218,7 @@ func TestTextsThatHadOneTranslation(t *testing.T) {
 	for _, f := range []followFormat{followFormats[0], keyed} {
 		for _, above := range [][]string{nil, {"Wear a vest."}} {
 			t.Run(f.ext+strings.Join(above, ""), func(t *testing.T) {
+				t.Parallel()
 				p := versionProject(t, f, []string{first, one, two}, []string{"Amarrez le bateau.", "Fermez la porte.", "Fermez la porte."})
 				want := map[string]string{}
 				if f.ext == keyed.ext {

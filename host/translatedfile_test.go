@@ -40,6 +40,7 @@ func unkeyed(f followFormat) followFormat {
 // still not that of the document. The next run writes it as the document is now,
 // with the approved words.
 func TestAFileInTheShapeOfAnEarlierSourceIsWrittenAgain(t *testing.T) {
+	parallelProjects(t)
 	const (
 		boat, boatFR   = "boat=Moor the boat.", "boat=Amarrez le bateau."
 		crate, crateFR = "crate=Unload the crates.", "crate=Déchargez les caisses."
@@ -68,6 +69,7 @@ func TestAFileInTheShapeOfAnEarlierSourceIsWrittenAgain(t *testing.T) {
 				continue
 			}
 			t.Run(f.ext+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 				p := newTranslatedProject(t, f, []string{boat, crate, list}, []string{"Amarrez le bateau.", "Déchargez les caisses.", "Signez la liste."})
 				for _, x := range p.texts() {
 					p.decide(x.key, ReviewDecisionApproved)

@@ -60,10 +60,12 @@ func shipFindings(t *testing.T, dir string, files ...string) (messages []string,
 // A finished file passes the ship check whatever its header says: the
 // project's language, the source language, or none.
 func TestAFinishedFileShips(t *testing.T) {
+	parallelProjects(t)
 	for name, catalog := range catalogIn {
 		for _, language := range []string{"de", "en", ""} {
 			for _, inPlace := range []bool{false, true} {
 				t.Run(name+" names "+language+" in place "+map[bool]string{true: "yes", false: "no"}[inPlace], func(t *testing.T) {
+					t.Parallel()
 					body := written.Replace(catalog(language, [2]string{"Save the file", "Datei sichern"}, [2]string{"Close", "Zu"}))
 					_, _, recipe, dir := countedProject(t, name, body, inPlace)
 					locales := statusJSONFor(t, recipe).Locales
@@ -85,6 +87,7 @@ func TestAFinishedFileShips(t *testing.T) {
 // an entry that repeats its source in a file that names its source language. An
 // entry whose source is empty too needs no translation.
 func TestAnEmptyTranslationIsOpen(t *testing.T) {
+	parallelProjects(t)
 	for name, catalog := range catalogIn {
 		for _, tc := range []struct{ title, language, translation string }{
 			{"empty", "de", "-"},
@@ -94,6 +97,7 @@ func TestAnEmptyTranslationIsOpen(t *testing.T) {
 		} {
 			for _, inPlace := range []bool{false, true} {
 				t.Run(name+" "+tc.title+" in place "+map[bool]string{true: "yes", false: "no"}[inPlace], func(t *testing.T) {
+					t.Parallel()
 					body := written.Replace(catalog(tc.language, [2]string{"Save the file", "Datei sichern"}, [2]string{"Close", tc.translation}))
 					a, cmd, recipe, dir := countedProject(t, name, body, inPlace)
 					locales := statusJSONFor(t, recipe).Locales
@@ -114,6 +118,7 @@ func TestAnEmptyTranslationIsOpen(t *testing.T) {
 			}
 		}
 		t.Run(name+" nothing to translate", func(t *testing.T) {
+			t.Parallel()
 			body := written.Replace(strings.ReplaceAll(catalog("de", [2]string{"Save the file", "Datei sichern"}, [2]string{"", "-"}), "<source></source>", "<source/>"))
 			_, _, recipe, dir := countedProject(t, name, body, true)
 			assert.Equal(t, 100, statusJSONFor(t, recipe).Locales[0].Pct["translated"])
@@ -127,6 +132,7 @@ func TestAnEmptyTranslationIsOpen(t *testing.T) {
 // A check that can't tell the language of a file's translations says so, names
 // the file and what is missing in it, and `kapi check --ship` does not pass.
 func TestACheckNamesAFileWhoseLanguageNobodyNames(t *testing.T) {
+	parallelProjects(t)
 	missing := map[string]string{"po": `"Language: de\n"`, "xliff": `target-language="de"`, "xliff2": `trgLang="de"`, "ts": `language="de"`}
 	unnamed := func(t *testing.T, warnings []check.Warning, line string) {
 		t.Helper()
@@ -140,20 +146,24 @@ func TestACheckNamesAFileWhoseLanguageNobodyNames(t *testing.T) {
 		// A check of its translation fails.
 		lost := written.Replace(catalog("", [2]string{"Save {count} files", "Dateien sichern"}, [2]string{"Close", "Zu"}))
 		// A .ts file on its own is TypeScript, so there the format is given.
-		alone := &App{SourceLang: "en"}
-		if name == "ts" {
-			alone.FormatFlag = name
+		alone := func() *App {
+			a := &App{SourceLang: "en"}
+			if name == "ts" {
+				a.FormatFlag = name
+			}
+			return a
 		}
 		t.Run(name+" outside a project", func(t *testing.T) {
-			t.Setenv("KAPI_NO_PROJECT", "1")
+			t.Parallel()
 			file := filepath.Join(t.TempDir(), "de"+extensions[name])
 			require.NoError(t, os.WriteFile(file, []byte(lost), 0o644))
-			report, err := alone.ComputeCheck(executionCommand(t), []string{file})
+			report, err := alone().ComputeCheck(executionCommand(t), []string{file})
 			require.NoError(t, err)
 			unnamed(t, report.Warnings, missing[name])
 			assert.Empty(t, report.Findings)
 		})
 		t.Run(name+" with no target", func(t *testing.T) {
+			t.Parallel()
 			_, _, recipe, dir := countedProject(t, name, body, true)
 			changeRecipe(t, recipe, func(proj *project.KapiProject) { proj.Collections[0].Content[0].Target = "" })
 			file := filepath.Join(dir, "de"+extensions[name])
@@ -171,6 +181,7 @@ func TestACheckNamesAFileWhoseLanguageNobodyNames(t *testing.T) {
 		// The project says the language of a target, and the translation there
 		// is checked as one.
 		t.Run(name+" that the project names", func(t *testing.T) {
+			t.Parallel()
 			for _, inPlace := range []bool{false, true} {
 				if name == "ts" && !inPlace {
 					continue // read as TypeScript, see alone
@@ -190,6 +201,7 @@ func TestACheckNamesAFileWhoseLanguageNobodyNames(t *testing.T) {
 		// beside each source of a file whose translations are elsewhere is no
 		// translation.
 		t.Run(name+" where nothing is missing", func(t *testing.T) {
+			t.Parallel()
 			for _, inPlace := range []bool{false, true} {
 				_, _, _, dir := countedProject(t, name, body, inPlace)
 				if !inPlace {
@@ -202,7 +214,7 @@ func TestACheckNamesAFileWhoseLanguageNobodyNames(t *testing.T) {
 			}
 			file := filepath.Join(t.TempDir(), "de"+extensions[name])
 			require.NoError(t, os.WriteFile(file, []byte(written.Replace(catalog("", [2]string{"Save the file", "-"}))), 0o644))
-			report, err := alone.ComputeCheck(executionCommand(t), []string{file})
+			report, err := alone().ComputeCheck(executionCommand(t), []string{file})
 			require.NoError(t, err)
 			assert.Empty(t, report.Warnings)
 		})

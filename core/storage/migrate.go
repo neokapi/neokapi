@@ -45,9 +45,13 @@ var migrateLocks pathLocks
 // namespace to avoid version collisions when sharing a database file.
 //
 // Concurrent-safe: within the process, migrations of one database file
-// serialize on a per-path lock; across processes, each migration re-checks the
-// applied version inside its transaction and treats a lost race (another
-// process applied it first) as already-done rather than an error.
+// serialize on a per-path lock; across processes, the transaction re-checks the
+// applied version and treats a lost race (another process applied it first) as
+// already-done rather than an error.
+//
+// The migrations a database lacks are applied in one transaction, so a new
+// database costs one commit for each table, and one that fails leaves the
+// database at the version it had.
 func Migrate(db *DB, tableName string, migrations []Migration) error {
 	if !validTableName.MatchString(tableName) {
 		return fmt.Errorf("invalid migration table name: %q", tableName)
@@ -91,16 +95,16 @@ func Migrate(db *DB, tableName string, migrations []Migration) error {
 		return fmt.Errorf("get current version: %w", err)
 	}
 
+	var pending []Migration
 	for _, m := range ordered {
-		if m.Retired || m.Version <= currentVersion {
-			continue
-		}
-		if err := applyMigration(db, tableName, m); err != nil {
-			return err
+		if !m.Retired && m.Version > currentVersion {
+			pending = append(pending, m)
 		}
 	}
-
-	return nil
+	if len(pending) == 0 {
+		return nil
+	}
+	return applyMigrations(db, tableName, pending)
 }
 
 // Check compares a ledger with the code without migrating it, for a database
@@ -161,7 +165,7 @@ func kapiRemedy(db *DB) string {
 	return fmt.Sprintf("update kapi to a release at least as new as the one that wrote %s (this is kapi %s)", where, version.Version)
 }
 
-// errLostRace marks the one non-lock condition applyMigration retries: another
+// errLostRace marks the one non-lock condition applyMigrations retries: another
 // applier committed this migration's version row between our in-transaction
 // re-check and our own insert. Only the version-row INSERT raises it. A UNIQUE
 // violation from a migration's *own* statements is a real fault, retrying it
@@ -169,18 +173,17 @@ func kapiRemedy(db *DB) string {
 // retry predicate tests this sentinel rather than the error text.
 var errLostRace = errors.New("migration version already recorded by a concurrent applier")
 
-// applyMigration applies one migration, tolerating a concurrent applier in
-// another process: the version is re-checked inside the transaction, a lost
-// race on the version row retries and then reads as already-applied, and
-// transient lock contention retries within a bounded window.
-func applyMigration(db *DB, tableName string, m Migration) error {
+// applyMigrations applies pending, tolerating a concurrent applier in another
+// process: the version is re-checked inside the transaction, a lost race on a
+// version row retries and then reads as already-applied, and transient lock
+// contention retries within a bounded window.
+func applyMigrations(db *DB, tableName string, pending []Migration) error {
 	const window = 15 * time.Second
 	delay := 10 * time.Millisecond
 	deadline := time.Now().Add(window)
 	for {
-		applied, err := tryApplyMigration(db, tableName, m)
+		err := tryApplyMigrations(db, tableName, pending)
 		if err == nil {
-			_ = applied
 			return nil
 		}
 		retryable := isBusyErr(err) || errors.Is(err, errLostRace)
@@ -194,68 +197,71 @@ func applyMigration(db *DB, tableName string, m Migration) error {
 	}
 }
 
-// tryApplyMigration runs one attempt: begin, re-check the version inside the
-// transaction (another applier may have won since the caller's read), apply,
-// record, commit. Returns (false, nil) when the migration turned out to be
-// already applied.
-func tryApplyMigration(db *DB, tableName string, m Migration) (bool, error) {
+// tryApplyMigrations runs one attempt: begin, re-check the version inside the
+// transaction (another applier may have won since the caller's read), apply and
+// record each migration above it, commit.
+func tryApplyMigrations(db *DB, tableName string, pending []Migration) error {
 	tx, err := db.Begin()
 	if err != nil {
-		return false, fmt.Errorf("begin migration %d: %w", m.Version, err)
+		return fmt.Errorf("begin migration %d: %w", pending[0].Version, err)
 	}
 
 	var cur int
 	if err := tx.QueryRowContext(context.Background(), "SELECT COALESCE(MAX(version), 0) FROM "+tableName).Scan(&cur); err != nil {
 		_ = tx.Rollback()
-		return false, fmt.Errorf("re-check version for migration %d: %w", m.Version, err)
+		return fmt.Errorf("re-check version for migration %d: %w", pending[0].Version, err)
 	}
-	if m.Version <= cur {
-		_ = tx.Rollback()
-		return false, nil
+	for _, m := range pending {
+		if m.Version <= cur {
+			continue
+		}
+		if err := applyInTx(tx, tableName, m); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
 	}
+	if err := tx.Commit(); err != nil {
+		if isBusyErr(err) {
+			return err
+		}
+		return fmt.Errorf("commit migrations up to %d: %w", pending[len(pending)-1].Version, err)
+	}
+	return nil
+}
 
+// applyInTx applies one migration and records it, in the caller's transaction.
+func applyInTx(tx *Tx, tableName string, m Migration) error {
 	if m.SQL != "" {
 		if _, err := tx.ExecContext(context.Background(), ExecutableSQL(m)); err != nil {
-			_ = tx.Rollback()
 			if isBusyErr(err) {
-				return false, err // retryable
+				return err // retryable
 			}
-			return false, fmt.Errorf("apply migration %d (%s): %w", m.Version, m.Description, err)
+			return fmt.Errorf("apply migration %d (%s): %w", m.Version, m.Description, err)
 		}
 	}
 	if m.Apply != nil {
 		if err := m.Apply(context.Background(), tx.Tx); err != nil {
-			_ = tx.Rollback()
 			if isBusyErr(err) {
-				return false, err // retryable
+				return err // retryable
 			}
-			return false, fmt.Errorf("apply migration %d (%s): %w", m.Version, m.Description, err)
+			return fmt.Errorf("apply migration %d (%s): %w", m.Version, m.Description, err)
 		}
 	}
-
 	if _, err := tx.ExecContext(context.Background(),
 		fmt.Sprintf("INSERT INTO %s (version, description, identity) VALUES (?, ?, ?)", tableName),
 		m.Version, m.Description, MigrationIdentity(m),
 	); err != nil {
-		_ = tx.Rollback()
 		if isBusyErr(err) {
-			return false, err // retryable
+			return err // retryable
 		}
 		if isUniqueErr(err) {
 			// Another applier recorded this version first: retry, re-check, and
 			// read it as already-applied.
-			return false, fmt.Errorf("%w: migration %d: %w", errLostRace, m.Version, err)
+			return fmt.Errorf("%w: migration %d: %w", errLostRace, m.Version, err)
 		}
-		return false, fmt.Errorf("record migration %d: %w", m.Version, err)
+		return fmt.Errorf("record migration %d: %w", m.Version, err)
 	}
-
-	if err := tx.Commit(); err != nil {
-		if isBusyErr(err) {
-			return false, err
-		}
-		return false, fmt.Errorf("commit migration %d: %w", m.Version, err)
-	}
-	return true, nil
+	return nil
 }
 
 // isUniqueErr reports a UNIQUE-constraint violation (both drivers include the

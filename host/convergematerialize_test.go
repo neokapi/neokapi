@@ -46,12 +46,10 @@ func newLoopProject(t *testing.T, sources map[string]string) (*App, *EnvCommand,
 	dir := t.TempDir()
 	// Dogfood isolation contract (CLAUDE.md): this test runs a real converge from
 	// a cwd inside a temp dir, so pin every root it could otherwise inherit.
-	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("KAPI_PLUGINS_DIR_ONLY", "1")
-	t.Setenv("KAPI_PLUGINS_DIR", t.TempDir())
-	t.Setenv("KAPI_NO_PROJECT", "1")
+	if !inParallelProjects() {
+		isolateLoop(t)
+		t.Chdir(dir)
+	}
 
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "src"), 0o755))
 	for name, body := range sources {
@@ -60,7 +58,7 @@ func newLoopProject(t *testing.T, sources map[string]string) (*App, *EnvCommand,
 
 	proj := &project.KapiProject{
 		Version: project.CurrentVersion,
-		Name:    "ConvergeMaterializeTest",
+		Name:    projectName("ConvergeMaterializeTest"),
 		Defaults: project.Defaults{
 			SourceLanguage:  "en",
 			TargetLanguages: []model.LocaleID{"nb", "de"},
@@ -85,12 +83,11 @@ func newLoopProject(t *testing.T, sources map[string]string) (*App, *EnvCommand,
 	layout, err := project.LayoutFor(recipe)
 	require.NoError(t, err)
 	require.NoError(t, project.EnsureLayout(layout))
-	t.Chdir(dir)
 
 	a := &App{}
 	a.InitRegistries()
 	a.SourceLang = "en"
-	cmd := NewEnvCommand(context.Background(), "up")
+	cmd := NewEnvCommand(projectContext(context.Background(), dir), "up")
 	a.AddFlowRunFlags(cmd)
 	// The recipe is named explicitly, as `kapi up -p` does: KAPI_NO_PROJECT above
 	// blocks discovery, and the tools that resolve project resources of their own

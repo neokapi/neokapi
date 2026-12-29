@@ -188,10 +188,21 @@ var checkCacheBuild = func(db *storage.DB) string {
 	return version.Version + "|" + version.Commit + "|" + executableDigest(db)
 }
 
+// executableDigests holds the digests that this process made, by executableFile.
+// Each project has a check cache of its own, so a process that opens several
+// projects would read the complete executable for each of them.
+var executableDigests sync.Map
+
+// executableFile is a state of the executable on disk.
+type executableFile struct {
+	path        string
+	size, mtime int64
+}
+
 // executableDigest returns the digest of the running executable, read once per
-// size and modification time and remembered in the cache's builds table.
-// "" when the executable cannot be read, which the caller treats as no build
-// it can name.
+// size and modification time and remembered in the cache's builds table and in
+// executableDigests. "" when the executable cannot be read, which the caller
+// treats as no build it can name.
 func executableDigest(db *storage.DB) string {
 	exe, err := os.Executable()
 	if err != nil {
@@ -218,16 +229,22 @@ func executableDigest(db *storage.DB) string {
 	if row.Scan(&size, &mtime, &digest) == nil && size == st.Size() && mtime == st.ModTime().UnixNano() {
 		return digest
 	}
-	f, err := dir.Open(name)
-	if err != nil {
-		return ""
+	file := executableFile{path: exe, size: st.Size(), mtime: st.ModTime().UnixNano()}
+	if known, ok := executableDigests.Load(file); ok {
+		digest = known.(string)
+	} else {
+		f, err := dir.Open(name)
+		if err != nil {
+			return ""
+		}
+		defer f.Close()
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return ""
+		}
+		digest = hex.EncodeToString(h.Sum(nil))
+		executableDigests.Store(file, digest)
 	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return ""
-	}
-	digest = hex.EncodeToString(h.Sum(nil))
 	_, _ = db.Exec(`INSERT OR REPLACE INTO builds (path, size, mtime, digest) VALUES (?, ?, ?, ?)`,
 		exe, st.Size(), st.ModTime().UnixNano(), digest)
 	return digest

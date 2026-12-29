@@ -49,6 +49,7 @@ const closeFR = "Fermez la porte."
 // another text of the file was translated in through kapi. The write is of the
 // other text: the one written by hand is not outdated.
 func TestAHandWrittenTranslationIsNotAnotherTextsWrite(t *testing.T) {
+	parallelProjects(t)
 	for _, f := range []followFormat{followFormats[0], catalog} {
 		for _, way := range typed {
 			for _, order := range []struct {
@@ -60,6 +61,7 @@ func TestAHandWrittenTranslationIsNotAnotherTextsWrite(t *testing.T) {
 				{"above", []string{"Shut the gate.", "Close the gate."}, 1, 0},
 			} {
 				t.Run(f.ext+"/"+way.name+"/"+order.name, func(t *testing.T) {
+					t.Parallel()
 					p := newTranslatedProject(t, f, order.texts, nil)
 					way.write(p, p.read()[order.kapi], closeFR)
 					p.byHand(order.texts, closeFR, closeFR)
@@ -134,11 +136,13 @@ func TestAHandWrittenTranslationInWordsNobodyHasNow(t *testing.T) {
 // them gives one the name the other had, and each still has the write that was
 // made from its source.
 func TestTextsWithOneTranslationKeepTheirOwnWrites(t *testing.T) {
+	parallelProjects(t)
 	texts := []string{"Moor the boat.", "Close the gate.", "Shut the gate.", "Close the gate."}
 	french := []string{"Amarrez le bateau.", closeFR, closeFR, closeFR}
 	person := change.Actor{Kind: change.ActorPerson, Name: "test"}
 	for _, f := range placeFormats {
 		t.Run(f.ext, func(t *testing.T) {
+			t.Parallel()
 			p := newTranslatedProject(t, f, texts, nil)
 			for i, text := range french {
 				p.typeAs(p.read()[i], text, person)
@@ -207,9 +211,11 @@ func TestAnEditInsideAMovedTranslationKeepsItsSource(t *testing.T) {
 // A translation somebody approved, or corrected by hand through kapi, is
 // outdated when its source changes, whatever else in the file has its words.
 func TestAnApprovedTranslationIsOutdatedBesideAHandWrittenDouble(t *testing.T) {
+	parallelProjects(t)
 	for _, f := range []followFormat{followFormats[0], catalog} {
 		for _, approve := range []bool{true, false} {
 			t.Run(f.ext+"/"+map[bool]string{true: "approved", false: "corrected"}[approve], func(t *testing.T) {
+				t.Parallel()
 				texts := []string{"Close the gate.", "Shut the gate."}
 				p := newTranslatedProject(t, f, texts, nil)
 				p.run()

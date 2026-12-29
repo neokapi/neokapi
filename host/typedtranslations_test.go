@@ -98,11 +98,13 @@ var recycleOnce = ConvergeOptions{MaxPasses: 1, noChecks: true, recycleOnly: tru
 // it and says so, the content memory never learns it for the new source, and a
 // run that drafts translates the text again.
 func TestATypedTranslationIsOutdatedWhenItsSourceChanges(t *testing.T) {
+	parallelProjects(t)
 	texts := []string{"Moor the boat.", "Unload the crates.", "Sign the list."}
 	const changed = "Unload the heavy crates before noon."
 	for _, f := range placeFormats {
 		for _, by := range typed {
 			t.Run(f.ext+"/"+by.name, func(t *testing.T) {
+				t.Parallel()
 				p := newTranslatedProject(t, f, texts, nil)
 				fr := french(texts)
 				for i, text := range texts {
@@ -142,10 +144,12 @@ func TestATypedTranslationIsOutdatedWhenItsSourceChanges(t *testing.T) {
 // A correction typed into a file that names its texts by their place is kept as
 // well, also once another paragraph is added above it.
 func TestACorrectionTypedIntoTheFileIsKeptWhenItsSourceChanges(t *testing.T) {
+	parallelProjects(t)
 	texts := []string{"Moor the boat.", "Unload the crates.", "Sign the list."}
 	const changed, correction = "Unload the heavy crates before noon.", "Videz toutes les caisses."
 	for _, f := range placeFormats {
 		t.Run(f.ext, func(t *testing.T) {
+			t.Parallel()
 			p := newTranslatedProject(t, f, texts, french(texts))
 			p.run()
 			writePairingFile(t, p.recipe, p.target(), f.write([]string{french(texts)[0], correction, french(texts)[2]}))
@@ -316,6 +320,7 @@ func (p *followProject) editInside(i int, body func(string) (change.Kind, change
 // from. One made before that source changes does not hide the change, and one
 // made after it does not make the translation current.
 func TestAnEditInsideATranslationKeepsItsSource(t *testing.T) {
+	parallelProjects(t)
 	const text, changed = "Unload the crates.", "Unload the heavy crates before noon."
 	person := change.Actor{Kind: change.ActorPerson, Name: "test"}
 	made := map[string]func(p *followProject){
@@ -330,6 +335,7 @@ func TestAnEditInsideATranslationKeepsItsSource(t *testing.T) {
 		for _, edit := range inside {
 			for _, first := range []string{"source", "edit"} {
 				t.Run(how+"/"+edit.name+"/"+first+" first", func(t *testing.T) {
+					t.Parallel()
 					p := newTranslatedProject(t, followFormats[0], []string{"Moor the boat.", text}, nil)
 					make(p)
 					basis := p.lastWrite(text).Basis

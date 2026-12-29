@@ -107,6 +107,7 @@ func TestAKeyOfALostTextThroughATranslatedFileIsRefused(t *testing.T) {
 // original. A text that has another one of the two is not decided, whatever key
 // the decision names.
 func TestADecisionForAnotherTextIsRefused(t *testing.T) {
+	parallelProjects(t)
 	texts := []string{"Moor the boat.", "Unload the crates.", "Sign the list."}
 	cases := map[string]struct {
 		texts, french, now []string
@@ -121,6 +122,7 @@ func TestADecisionForAnotherTextIsRefused(t *testing.T) {
 	for name, tt := range cases {
 		for _, f := range placeFormats {
 			t.Run(name+"/"+f.ext, func(t *testing.T) {
+				t.Parallel()
 				p := newTranslatedProject(t, f, tt.texts, tt.french)
 				read := p.read()
 				p.writeSource(tt.now...)
@@ -211,10 +213,12 @@ func TestAReadByTheKeysOfATranslatedFile(t *testing.T) {
 // Where the source and the translated file have the same shape, a key names one
 // block in both, and a reference to either file is about that one.
 func TestAReferenceToATranslatedFileNamesItsBlock(t *testing.T) {
+	parallelProjects(t)
 	texts := []string{"Moor the boat.", "Unload the crates.", "Sign the list."}
 	fr := french(texts)
 	for _, f := range placeFormats {
 		t.Run(f.ext, func(t *testing.T) {
+			t.Parallel()
 			p := newTranslatedProject(t, f, texts, fr)
 			b := blockReading(t, p.read(), texts[1])
 			res, err := changeService(t, p.a, p.recipe).Apply(t.Context(), change.Set{Ops: []change.Op{{

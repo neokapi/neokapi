@@ -1,6 +1,8 @@
 package host
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -210,6 +212,27 @@ func TestCheckCacheNoticesAnotherBuild(t *testing.T) {
 	_, replayed := cacheCheck(t, app, root, true, nil)
 	assert.Zero(t, replayed, "nothing another build recorded is replayed")
 	requireEquivalent(t, app, root, nil)
+}
+
+// The cache of each project records the digest of the executable that runs, also
+// when this process read the executable for another project before.
+func TestExecutableDigest_IsTheSameForEachProject(t *testing.T) {
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	body, err := os.ReadFile(exe)
+	require.NoError(t, err)
+	want := sha256.Sum256(body)
+	for range 2 {
+		db, err := storage.Open(filepath.Join(t.TempDir(), "checks.db"))
+		require.NoError(t, err)
+		_, err = db.Exec("CREATE TABLE builds (path TEXT PRIMARY KEY, size INTEGER, mtime INTEGER, digest TEXT)")
+		require.NoError(t, err)
+		assert.Equal(t, hex.EncodeToString(want[:]), executableDigest(db))
+		var recorded string
+		require.NoError(t, db.QueryRow("SELECT digest FROM builds").Scan(&recorded))
+		assert.Equal(t, hex.EncodeToString(want[:]), recorded)
+		require.NoError(t, db.Close())
+	}
 }
 
 func TestOverLimitBlocksCountsEachBlockOnce(t *testing.T) {
