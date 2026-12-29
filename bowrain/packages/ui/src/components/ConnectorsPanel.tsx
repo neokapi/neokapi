@@ -735,7 +735,9 @@ function PullRequestCommentSetting({
       <SettingsRow
         label="Pull request comment"
         htmlFor={controlId}
-        help="Bowrain reports each pull request's content impact as a check. The comment repeats it on the pull request."
+        help={t(
+          "Bowrain reports each pull request's content impact as a check. The comment repeats it on the pull request.",
+        )}
       >
         <Select
           value={mode}

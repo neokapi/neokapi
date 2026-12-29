@@ -5,8 +5,8 @@
 // The server counts every level (GET /:ws/:id/review/plan); each step links to
 // the page that decides it.
 
-import { useState } from "react";
-import { Check } from "lucide-react";
+import { Fragment, useState } from "react";
+import { CircleHelp } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { inProject } from "../project-scope";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +26,10 @@ import {
   SheetTitle,
   SheetTrigger,
   LinesShape,
+  SimpleTooltip,
+  StepList,
+  type StepItem,
+  type StepState,
 } from "@neokapi/ui-primitives";
 import { invalidateProjectQueries, invalidateReviewLanguages } from "../../queries";
 import { followJob, JobFailed, useFollowing } from "./follow-job";
@@ -38,8 +42,6 @@ import {
   pointKey,
   pointLabel,
   type PlanLevel,
-  type PlanRule,
-  type PlanStepState,
   type ReviewInvolvement,
   type ReviewPlan,
 } from "@neokapi/bowrain-client";
@@ -129,104 +131,59 @@ export interface ReviewPlanPanelProps {
   stream: string;
 }
 
-/** Each involvement's name, as the selector shows it. */
-const INVOLVEMENT_LABELS: Record<ReviewInvolvement, string> = {
-  context: "Context",
-  interfaces: "Interfaces",
-  every: "Every translation",
+/** Each involvement, as what a person reads. */
+const INVOLVEMENT_LABELS: Record<ReviewInvolvement, () => string> = {
+  context: () => t("A sample of the pages"),
+  interfaces: () => t("Every page"),
+  every: () => t("Every translation"),
 };
 
-/** What each involvement leaves to a person and to the checks. */
-function InvolvementDetail({ involvement }: { involvement: ReviewInvolvement }) {
-  switch (involvement) {
-    case "interfaces":
-      return <>As Context, and you read every interface page.</>;
-    case "every":
-      return <>A person approves every translation. The checks approve none.</>;
-    default:
-      return (
-        <>
-          You decide where context applies, the rules and terms, and the exceptions, and read a
-          sample of pages. Content that clears every check is approved by the checks.
-        </>
-      );
-  }
-}
+/** The rules shown before "Show all". */
+const RULES_SHOWN = 4;
 
-function Step({
-  n,
-  level,
-  next,
-  done: counted,
-  state,
-  title,
-  children,
-}: {
-  n: number;
-  level: PlanLevel;
-  next: PlanLevel | null;
-  done: boolean;
-  /** The server's state for the step; a server that sends none leaves `done` to decide. */
-  state?: PlanStepState;
-  title: string;
-  children: React.ReactNode;
-}) {
-  const isNext = next === level;
-  const done = state ? state === "done" : counted;
+/** One line of an open step: what it is about, and its count. */
+function Line({ label, tag, count }: { label: string; tag?: string; count: number }) {
   return (
-    <li
-      data-testid={`plan-${level}`}
-      data-next={isNext || undefined}
-      className={`flex gap-3 rounded-lg border p-3 ${isNext ? "border-primary bg-primary/5" : "border-border"}`}
-    >
-      <span
-        className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-          done
-            ? "bg-success text-success-foreground"
-            : isNext
-              ? "bg-primary text-primary-foreground"
-              : "bg-muted text-muted-foreground"
-        }`}
-      >
-        {done ? <Check className="size-3.5" role="img" aria-label={t("Done")} /> : n}
+    <li className="flex min-h-7 items-center gap-2">
+      <span className="min-w-0 flex-1 truncate" title={label}>
+        {label}
       </span>
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-baseline gap-2">
-          <span className="font-medium">{title}</span>
-          {isNext && <span className="text-primary text-xs font-semibold uppercase">Next</span>}
-          {state === "not_started" && (
-            <span
-              data-testid={`plan-${level}-not-started`}
-              className="text-muted-foreground text-xs"
-            >
-              Not started
-            </span>
-          )}
-        </div>
-        <div className="text-muted-foreground space-y-0.5 text-sm">{children}</div>
-      </div>
+      {tag && <span className="text-muted-foreground shrink-0 text-xs">{tag}</span>}
+      <span className="w-8 shrink-0 text-right tabular-nums">{count.toLocaleString()}</span>
     </li>
   );
 }
 
-/** The rules behind the most findings in one place: the source or a language. */
-function RuleList({ testId, title, rules }: { testId: string; title: string; rules: PlanRule[] }) {
+/** The rules behind the most findings, in the source and in each language. */
+function RuleList({ plan }: { plan: ReviewPlan }) {
+  const { getDisplayName } = useLocales();
+  const [all, setAll] = useState(false);
+  const { source, targets } = plan.exceptions.byRule;
+  const rules = [
+    ...source.map((rule) => ({ rule, place: plan.coordinates.sourceLanguage })),
+    ...plan.languages.flatMap((l) =>
+      (targets[l.locale] ?? []).map((rule) => ({ rule, place: l.locale })),
+    ),
+  ].sort((a, b) => b.rule.count - a.rule.count);
   if (rules.length === 0) return null;
+  const shown = all ? rules : rules.slice(0, RULES_SHOWN);
   return (
-    <div data-testid={testId} className="pt-1">
-      <p className="text-xs font-semibold uppercase">{title}</p>
-      <ul className="space-y-0.5">
-        {rules.map((r) => (
-          <li key={r.key} className="flex items-baseline gap-2">
-            <span className="text-foreground min-w-0 flex-1 truncate" title={r.rule}>
-              {planRuleLabel(r)}
-            </span>
-            <span className="shrink-0 tabular-nums">
-              {t("{count, plural, one {# finding} other {# findings}}", { count: r.count })}
-            </span>
-          </li>
+    <div>
+      <ul data-testid="plan-rules">
+        {shown.map(({ rule, place }) => (
+          <Line
+            key={`${place}-${rule.key}`}
+            label={planRuleLabel(rule)}
+            tag={getDisplayName(place)}
+            count={rule.count}
+          />
         ))}
       </ul>
+      {shown.length < rules.length && (
+        <Button size="sm" variant="link" className="px-0" onClick={() => setAll(true)}>
+          {t("Show all {count, number} rules", { count: rules.length })}
+        </Button>
+      )}
     </div>
   );
 }
@@ -235,7 +192,7 @@ function placeOf(coords: Record<string, string> | undefined): string {
   return [coords?.product, coords?.channel].filter(Boolean).join(" / ");
 }
 
-/** One change against the confirmed coordinates, as a sentence. */
+/** One change against the confirmed coordinates. */
 function ChangeText({ change: c }: { change: CoordinateChange }) {
   const { getDisplayName } = useLocales();
   const where = placeOf(c.coordinates);
@@ -279,26 +236,13 @@ function ChangeText({ change: c }: { change: CoordinateChange }) {
   }
 }
 
-/** What changed since the team last confirmed the coordinates. */
-function CoordinateChanges({ by, changes }: { by?: string; changes: CoordinateChange[] }) {
-  return (
-    <div data-testid="plan-coordinate-changes" className="pt-1">
-      <p className="text-xs font-semibold uppercase">
-        {by ? <>Since {by} confirmed</> : <>Since the last confirmation</>}
-      </p>
-      {changes.length === 0 ? (
-        <p>Nothing changed since the last confirmation.</p>
-      ) : (
-        <ul className="space-y-0.5">
-          {changes.map((c, i) => (
-            <li key={`${c.kind}-${c.collection ?? c.locale}-${i}`} className="text-foreground">
-              <ChangeText change={c} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+/** A step's state in the list, from the server's state for it. */
+function stepState(plan: ReviewPlan, level: PlanLevel, done: boolean, waits = false): StepState {
+  if (plan.next === level) return "next";
+  const state = plan.steps.find((st) => st.level === level)?.state;
+  if (state === "attention") return "attention";
+  if (state ? state === "done" : done) return "done";
+  return waits || state === "not_started" ? "waiting" : "open";
 }
 
 /** The plan's steps, drawn from the server's answer. */
@@ -330,336 +274,289 @@ export function ReviewPlanSteps({
   busy?: boolean;
 }) {
   const { getDisplayName } = useLocales();
-  const products = planProducts(plan.coordinates.points);
-  const untranslated = Object.entries(plan.context.untranslated).filter(([, n]) => n > 0);
-  const failing = plan.languages.reduce((n, l) => n + l.failing, 0);
-  const { sourceFindings } = plan.exceptions;
-  const checkingSource = checking || plan.exceptions.checking;
-  const pages = plan.languages.reduce((n, l) => n + l.pages, 0);
-  const pagesTotal = plan.languages.reduce((n, l) => n + l.pagesTotal, 0);
-  const scanning =
-    plan.context.scan?.status === "queued" || plan.context.scan?.status === "processing";
-  const settleNow = plan.policy.settle === "first_pass" || plan.policy.settle === "policy";
-  const settleable = plan.languages.reduce((n, l) => n + l.settleable, 0);
+  const { coordinates, context, exceptions, languages, policy } = plan;
+  const sum = (of: (l: ReviewPlan["languages"][number]) => number) =>
+    languages.reduce((n, l) => n + of(l), 0);
+  const failing = sum((l) => l.failing);
+  const pages = sum((l) => l.pages);
+  const pagesTotal = sum((l) => l.pagesTotal);
+  const settleable = sum((l) => l.settleable);
+  const held = plan.held ? sum((l) => l.held) : 0;
+  const toConfirm = coordinatesOpen(coordinates);
+  const untranslated = Object.entries(context.untranslated).filter(([, n]) => n > 0);
+  const scanning = context.scan?.status === "queued" || context.scan?.status === "processing";
+  const checkingSource = checking || exceptions.checking;
+  const findings = (exceptions.sourceFindings ?? 0) + failing;
+  const contextOpen = plan.steps.find((st) => st.level === "context");
   const params = { workspace: ws };
   const search = inProject(projectId, stream);
-  const stateOf = (level: PlanLevel) => plan.steps.find((st) => st.level === level)?.state;
-  // The context step counts the team's open decisions in every target
-  // language; `mine` is the part in the languages this person follows.
-  const contextStep = plan.steps.find((st) => st.level === "context");
-  const otherLanguages = (plan.waiting ?? []).find((w) => w.reason === "other_languages");
-  const held = plan.held ? plan.languages.filter((l) => l.held > 0) : [];
+  const variant = (level: PlanLevel) => (plan.next === level ? "default" : "outline");
 
-  return (
-    <section data-testid="review-plan" className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <label className="text-muted-foreground flex items-center gap-2 text-sm">
-          Involvement
-          <select
-            data-testid="plan-involvement"
-            className="bg-background rounded-md border px-2 py-1 text-sm"
-            value={plan.involvement}
-            disabled={!onInvolvement || busy}
-            onChange={(e) => onInvolvement?.(e.target.value as ReviewInvolvement)}
-          >
-            <option value="context">Context</option>
-            <option value="interfaces">Interfaces</option>
-            <option value="every">Every translation</option>
-          </select>
-        </label>
-      </div>
-      <p className="text-muted-foreground text-sm">
-        Decide what generates the text before you read the text.{" "}
-        <InvolvementDetail involvement={plan.involvement} />
-      </p>
-      {plan.overrides.length > 0 ? (
-        <ul data-testid="plan-involvement-overrides" className="text-muted-foreground text-sm">
-          {plan.overrides.map((o) => (
-            <li key={pointKey(o.coordinates)}>
-              {pointLabel(o.coordinates)}: {INVOLVEMENT_LABELS[o.involvement]}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <ol className="space-y-2">
-        <Step
-          n={1}
-          level="coordinates"
-          next={plan.next}
-          state={stateOf("coordinates")}
-          done={!coordinatesOpen(plan.coordinates)}
-          title="Where context applies"
-        >
-          {coordinatesOpen(plan.coordinates) && onConfirmCoordinates && (
-            <p data-testid="plan-coordinates-lead">
-              Check which products, channels and languages your content belongs to. They determine
-              the rules, terms and voice that apply to it.
-            </p>
+  const steps: StepItem[] = [
+    {
+      id: "coordinates",
+      name: t("Where context applies"),
+      state: stepState(plan, "coordinates", !toConfirm),
+      fact:
+        coordinates.confirmed && coordinates.changes.length > 0
+          ? t("{count, plural, one {# change} other {# changes}}", {
+              count: coordinates.changes.length,
+            })
+          : toConfirm
+            ? t("To confirm")
+            : undefined,
+      children: (
+        <>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+            <dt className="text-muted-foreground">Languages</dt>
+            <dd>
+              {[coordinates.sourceLanguage, ...coordinates.targetLanguages]
+                .map(getDisplayName)
+                .join(", ")}
+            </dd>
+            {planProducts(coordinates.points).map((p) => (
+              <Fragment key={p.product}>
+                <dt className="text-muted-foreground">{p.product}</dt>
+                <dd>{p.channels.join(", ")}</dd>
+              </Fragment>
+            ))}
+          </dl>
+          {coordinates.confirmed && coordinates.changes.length > 0 && (
+            <ul data-testid="plan-coordinate-changes" className="space-y-1">
+              {coordinates.changes.map((c, i) => (
+                <li key={`${c.kind}-${c.collection ?? c.locale}-${i}`}>
+                  <ChangeText change={c} />
+                </li>
+              ))}
+            </ul>
           )}
-          <p>
-            {plan.coordinates.targetLanguages.length > 0
-              ? t("{source} into {targets}", {
-                  source: getDisplayName(plan.coordinates.sourceLanguage),
-                  targets: plan.coordinates.targetLanguages.map(getDisplayName).join(", "),
-                })
-              : t("{source}, with no target language yet", {
-                  source: getDisplayName(plan.coordinates.sourceLanguage),
-                })}
-          </p>
-          {products.map((p) => (
-            <p key={p.product}>
-              {p.product}: {p.channels.join(", ")}
-            </p>
-          ))}
-          {plan.coordinates.confirmed && (
-            <CoordinateChanges
-              by={plan.coordinates.confirmedByName || plan.coordinates.confirmedBy}
-              changes={plan.coordinates.changes}
-            />
-          )}
-          {coordinatesOpen(plan.coordinates) && onConfirmCoordinates && (
-            <Button size="sm" variant="outline" disabled={busy} onClick={onConfirmCoordinates}>
+          {toConfirm && onConfirmCoordinates && (
+            <Button
+              size="sm"
+              variant={variant("coordinates")}
+              disabled={busy}
+              onClick={onConfirmCoordinates}
+            >
               Confirm
             </Button>
           )}
-        </Step>
-        <Step
-          n={2}
-          level="context"
-          next={plan.next}
-          state={stateOf("context")}
-          done={plan.context.waiting === 0 && untranslated.length === 0}
-          title="Context"
-        >
-          <p>
-            {t(
-              "{count, plural, one {# term or voice rule to decide} other {# terms and voice rules to decide}}",
-              { count: plan.context.waiting },
-            )}
-            {" · "}
-            {t(
-              "{count, plural, one {# term in the source language} other {# terms in the source language}}",
-              { count: plan.context.concepts },
-            )}
-          </p>
-          {untranslated.map(([locale, n]) => (
-            <p key={locale}>
-              {t(
-                "{count, plural, one {# term has no {language} term yet} other {# terms have no {language} term yet}}",
-                { count: n, language: getDisplayName(locale) },
-              )}
-            </p>
-          ))}
-          {contextStep &&
-            contextStep.mine !== undefined &&
-            contextStep.mine !== contextStep.count && (
-              <p data-testid="plan-context-team">
-                {t("{count, number} open for the team, {mine, number} in your languages", {
-                  count: contextStep.count,
-                  mine: contextStep.mine,
-                })}
-              </p>
-            )}
-          {otherLanguages?.locales?.length ? (
-            <p data-testid="plan-context-other-languages">
-              {t("Terms missing in {languages}, reviewed by others", {
-                languages: otherLanguages.locales.map(getDisplayName).join(", "),
+        </>
+      ),
+    },
+    {
+      id: "context",
+      name: t("Terms and rules"),
+      state: stepState(
+        plan,
+        "context",
+        context.waiting === 0 && untranslated.length === 0,
+        scanning || !!context.scanWaiting,
+      ),
+      fact: scanning
+        ? t("Reading your content, {percent}%", { percent: context.scan?.progress ?? 0 })
+        : context.waiting > 0
+          ? t("{count, number} to decide", { count: context.waiting })
+          : untranslated.length > 0
+            ? t("{count, plural, one {# translation missing} other {# translations missing}}", {
+                count: untranslated.reduce((n, [, missing]) => n + missing, 0),
+              })
+            : undefined,
+      children: (
+        <>
+          {untranslated.length > 0 && (
+            <ul data-testid="plan-untranslated">
+              {untranslated.map(([locale, n]) => (
+                <Line
+                  key={locale}
+                  label={t("Missing in {language}", { language: getDisplayName(locale) })}
+                  count={n}
+                />
+              ))}
+            </ul>
+          )}
+          {contextOpen?.mine !== undefined && contextOpen.mine !== contextOpen.count && (
+            <p data-testid="plan-context-team" className="text-muted-foreground">
+              {t("{mine, number} of {count, number} are in your languages", {
+                count: contextOpen.count,
+                mine: contextOpen.mine,
               })}
             </p>
-          ) : null}
-          {scanning && (
-            <p>Scanning the project for terms, {plan.context.scan?.progress ?? 0}% done</p>
           )}
-          {plan.context.scan?.status === "completed" && (
-            <p>The last scan finished. Its terms are on the Review page.</p>
-          )}
-          {plan.context.scan?.status === "failed" &&
-            !plan.context.scanWaiting &&
-            (plan.context.scan.error ? (
-              <div data-testid="plan-scan-error">
-                <p className="text-warning-ink">The scan for terms stopped.</p>
-                <p>{plan.context.scan.error}</p>
-                <p>It starts again with the next push, or you can scan again now.</p>
-              </div>
-            ) : (
-              <p>The last scan failed. The next push starts it again, or you can scan again now.</p>
-            ))}
-          <ScanWaiting
-            waiting={plan.context.scanWaiting}
-            quotaResetsAt={plan.context.quotaResetsAt}
-          />
-          <ProposalsState context={plan.context} />
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              to="/$workspace/review"
-              params={params}
-              search={{ ...search, kind: "suggestion" }}
-              className="text-primary"
-            >
-              Review context
-            </Link>
+          <div className="text-muted-foreground space-y-1 empty:hidden">
+            {context.scan?.status === "failed" &&
+              !context.scanWaiting &&
+              (context.scan.error ? (
+                <div data-testid="plan-scan-error">
+                  <p className="text-warning-ink">The scan for terms stopped.</p>
+                  <p>{context.scan.error}</p>
+                </div>
+              ) : (
+                <p>The last scan failed. The next push starts it again.</p>
+              ))}
+            <ScanWaiting waiting={context.scanWaiting} quotaResetsAt={context.quotaResetsAt} />
+            {/* One reason that stops both jobs is shown once. */}
+            {(!context.scanWaiting || context.scanWaiting !== context.proposalsWaiting) && (
+              <ProposalsState context={context} />
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(context.waiting > 0 || untranslated.length > 0) && (
+              <Button asChild size="sm" variant={variant("context")}>
+                <Link
+                  to="/$workspace/review"
+                  params={params}
+                  search={{ ...search, kind: "suggestion" }}
+                >
+                  Review suggestions
+                </Link>
+              </Button>
+            )}
             {onScan && !scanning && (
-              <ChangeButton size="sm" variant="outline" disabled={busy} onClick={onScan}>
+              <ChangeButton size="sm" variant="ghost" disabled={busy} onClick={onScan}>
                 Scan again
               </ChangeButton>
             )}
           </div>
-        </Step>
-        <Step
-          n={3}
-          level="exceptions"
-          next={plan.next}
-          state={stateOf("exceptions")}
-          done={sourceFindings === 0 && failing === 0 && !checkingSource}
-          title="Exceptions"
-        >
-          <p>
-            {[
-              sourceFindings !== null
-                ? t(
-                    "{count, plural, one {# finding in the source} other {# findings in the source}}",
-                    { count: sourceFindings },
-                  )
-                : !checkingSource && t("The source has not been checked yet"),
-              t(
-                "{count, plural, one {# translation fails a check} other {# translations fail a check}}",
-                { count: failing },
-              ),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          {onCheckSource ? (
-            <Button size="sm" variant="outline" disabled={checkingSource} onClick={onCheckSource}>
+        </>
+      ),
+    },
+    {
+      id: "exceptions",
+      name: t("Failed checks"),
+      state: stepState(
+        plan,
+        "exceptions",
+        exceptions.sourceFindings !== null && findings === 0 && !checkingSource,
+      ),
+      fact: checkingSource
+        ? t("Checking…")
+        : findings > 0
+          ? t("{count, number} to fix", { count: findings })
+          : exceptions.sourceFindings === null
+            ? t("Not checked yet")
+            : undefined,
+      children: (
+        <>
+          <RuleList plan={plan} />
+          {onCheckSource && (
+            <Button
+              size="sm"
+              variant={exceptions.sourceFindings === null ? variant("exceptions") : "ghost"}
+              disabled={checkingSource}
+              onClick={onCheckSource}
+            >
               {checkingSource
-                ? t("Checking the source text…")
-                : sourceFindings === null
-                  ? t("Check the source text")
+                ? t("Checking…")
+                : exceptions.sourceFindings === null
+                  ? t("Check the original")
                   : t("Check again")}
             </Button>
-          ) : (
-            checkingSource && <p>{t("Checking the source text…")}</p>
           )}
-          {(plan.exceptions.byRule.source.length > 0 ||
-            Object.values(plan.exceptions.byRule.targets).some((rs) => rs.length > 0)) && (
-            <p>
-              Most findings break one rule many times. Change the rule and its findings clear, or
-              fix the source and its translations are drafted again.
-            </p>
-          )}
-          <RuleList
-            testId="plan-rules-source"
-            title="Source, by rule"
-            rules={plan.exceptions.byRule.source}
-          />
-          {plan.languages.map((l) => (
-            <RuleList
-              key={l.locale}
-              testId={`plan-rules-${l.locale}`}
-              title={t("{language}, by rule", { language: getDisplayName(l.locale) })}
-              rules={plan.exceptions.byRule.targets[l.locale] ?? []}
-            />
-          ))}
-        </Step>
-        <Step
-          n={4}
-          level="interfaces"
-          next={plan.next}
-          state={stateOf("interfaces")}
-          done={pages === 0}
-          title="Interfaces in context"
-        >
-          {plan.involvement === "context" ? (
-            <p>
-              {t(
-                "{total, plural, one {Read {pages, number} of # page: one in ten from each channel, and every page with a failing check.} other {Read {pages, number} of # pages: one in ten from each channel, and every page with a failing check.}}",
-                { pages, total: pagesTotal },
-              )}
-            </p>
-          ) : (
-            <p>
-              {t(
-                "{count, plural, one {# page with a translation waiting.} other {# pages with a translation waiting.}}",
-                { count: pages },
-              )}{" "}
-              Read every page, source first.
-            </p>
+        </>
+      ),
+    },
+    {
+      id: "interfaces",
+      name: t("Pages to read"),
+      state: stepState(plan, "interfaces", pages === 0),
+      fact:
+        pages === 0
+          ? undefined
+          : plan.involvement === "context"
+            ? t("{pages, number} of {total, number}", { pages, total: pagesTotal })
+            : pages.toLocaleString(),
+      children: (
+        <>
+          <label className="flex flex-wrap items-center gap-2">
+            <span className="text-muted-foreground">People read</span>
+            <select
+              data-testid="plan-involvement"
+              className="bg-background rounded-md border px-2 py-1 text-sm"
+              value={plan.involvement}
+              disabled={!onInvolvement || busy}
+              onChange={(e) => onInvolvement?.(e.target.value as ReviewInvolvement)}
+            >
+              {(Object.keys(INVOLVEMENT_LABELS) as ReviewInvolvement[]).map((v) => (
+                <option key={v} value={v}>
+                  {INVOLVEMENT_LABELS[v]()}
+                </option>
+              ))}
+            </select>
+          </label>
+          {plan.overrides.length > 0 && (
+            <dl
+              data-testid="plan-involvement-overrides"
+              className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5"
+            >
+              {plan.overrides.map((o) => (
+                <Fragment key={pointKey(o.coordinates)}>
+                  <dt className="text-muted-foreground">{pointLabel(o.coordinates)}</dt>
+                  <dd>{INVOLVEMENT_LABELS[o.involvement]()}</dd>
+                </Fragment>
+              ))}
+            </dl>
           )}
           {pages > 0 && (
-            <p>
+            <Button asChild size="sm" variant={variant("interfaces")}>
               <Link
                 to="/$workspace/review"
                 params={params}
                 search={{ ...search, kind: "translation" }}
-                className="text-primary"
               >
                 Read the pages
               </Link>
-            </p>
+            </Button>
           )}
-        </Step>
-        <Step
-          n={5}
-          level="policy"
-          next={plan.next}
-          state={stateOf("policy")}
-          done={settleable === 0}
-          title="Approved by the checks"
-        >
-          {plan.policy.settle === "none" ? (
-            <p>Every translation is read by a person, so the checks approve nothing.</p>
-          ) : (
-            <>
-              <p>
+        </>
+      ),
+    },
+  ];
+  // Where a person reads every translation, the checks approve none.
+  if (policy.settle !== "none") {
+    const canSettle = policy.settle !== "held" && settleable > 0 && onSettle;
+    const skipped =
+      policy.auto?.skip === "no_one"
+        ? t("No translation is approved after a run until a manager confirms step 1.")
+        : policy.auto?.skip === "no_permission"
+          ? t("No translation is approved after a run: {name} may no longer review this project.", {
+              name: policy.auto.byName ?? policy.auto.by ?? "",
+            })
+          : undefined;
+    steps.push({
+      id: "policy",
+      name: t("Approve the rest"),
+      state: stepState(plan, "policy", settleable === 0 && held === 0, held > 0),
+      fact:
+        held > 0
+          ? t("{count, number} after step 2", { count: held })
+          : settleable > 0
+            ? t("{count, number} ready", { count: settleable })
+            : undefined,
+      children:
+        canSettle || skipped ? (
+          <>
+            {skipped && <p className="text-warning-ink">{skipped}</p>}
+            {canSettle && (
+              <ChangeButton
+                size="sm"
+                variant={variant("policy")}
+                disabled={busy}
+                onClick={onSettle}
+              >
                 {t(
-                  "{count, plural, one {# translation clears every check.} other {# translations clear every check.}}",
+                  "{count, plural, one {Approve the translation} other {Approve the # translations}}",
                   { count: settleable },
                 )}
-              </p>
-              {plan.policy.settle === "held" && (
-                <p>
-                  {t(
-                    "{count, plural, one {The approval waits until the context is decided: # decision is still open.} other {The approval waits until the context is decided: # decisions are still open.}}",
-                    { count: plan.policy.contextOpen },
-                  )}
-                </p>
-              )}
-              {plan.policy.settle === "first_pass" && (
-                <p>
-                  First pass: this approves on the checks alone. Later passes wait until the context
-                  is decided.
-                </p>
-              )}
-              {plan.policy.settle === "policy" && (
-                <p>
-                  Each approval is recorded as yours. If anyone rejects the translation later, it is
-                  open again.
-                </p>
-              )}
-              {settleNow && settleable > 0 && onSettle && (
-                <ChangeButton size="sm" variant="outline" disabled={busy} onClick={onSettle}>
-                  {t(
-                    "{count, plural, one {Approve the translation} other {Approve the # translations}}",
-                    { count: settleable },
-                  )}
-                </ChangeButton>
-              )}
-            </>
-          )}
-        </Step>
-      </ol>
-      {held.map((l) => (
-        <p
-          key={l.locale}
-          data-testid={`plan-held-${l.locale}`}
-          className="text-muted-foreground text-sm"
-        >
-          {t(
-            "{count, plural, one {# {language} translation waits until the context is decided.} other {# {language} translations wait until the context is decided.}}",
-            { count: l.held, language: getDisplayName(l.locale) },
-          )}
-        </p>
-      ))}
+              </ChangeButton>
+            )}
+          </>
+        ) : undefined,
+    });
+  }
+
+  return (
+    <section data-testid="review-plan">
+      <StepList steps={steps} progress />
     </section>
   );
 }
@@ -770,15 +667,31 @@ export function ReviewPlanButton(scope: ReviewPlanPanelProps) {
         </Button>
       </SheetTrigger>
       <SheetContent
-        className="flex w-full flex-col gap-0 sm:max-w-xl"
+        className="flex w-full flex-col gap-0 data-[side=right]:sm:max-w-md"
         aria-describedby={undefined}
         // A step's link opens the queue the sheet covers.
         onClick={(e) => {
-          if (e.target instanceof Element && e.target.closest("a")) setOpen(false);
+          if (e.target instanceof Element && e.target.closest("a:not([data-docs-link])"))
+            setOpen(false);
         }}
       >
         <SheetHeader>
-          <SheetTitle>{t("Review plan")}</SheetTitle>
+          <div className="flex items-center gap-1">
+            <SheetTitle>{t("Review plan")}</SheetTitle>
+            <SimpleTooltip content={t("How the review plan works")}>
+              <Button asChild size="icon-xs" variant="ghost">
+                <a
+                  href="https://bowrain.cloud/docs/reviewing-a-large-project"
+                  target="_blank"
+                  rel="noreferrer"
+                  data-docs-link
+                  aria-label={t("How the review plan works")}
+                >
+                  <CircleHelp aria-hidden />
+                </a>
+              </Button>
+            </SimpleTooltip>
+          </div>
         </SheetHeader>
         <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4">
           <ReviewPlanPanel {...scope} />

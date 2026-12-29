@@ -293,6 +293,25 @@ swipe through the rest.
 Translations lists the source approvals a push sent for review, then the
 languages waiting, as before.
 
+### A read-only workspace
+
+The inbox lists the workspaces that accept no changes (`read_only` of `GET
+/auth/me/review`), and `useReadOnly` (`src/lib/readOnly.ts`) reads that list from
+the cache. In such a workspace:
+
+- The Review tab has a line above the list with the reason. At a large text size
+  the line is short, and a tap opens the full sentence.
+- Drop, Edit and Keep, and the buttons of the decks and of the documents, are
+  shown and take no press. A line above a deck's buttons has the reason. Later
+  stays active, because it sends nothing.
+- A suggestion opens without a session: the screen reads the cards from `GET
+  /:ws/:id/context/deck` and shows them one after the other.
+- Undo is offered only for a decision that has not been sent.
+
+The server rejects a session or a decision with `workspace_read_only`. When the
+inbox is older than that state, the app takes the reason from the rejection and
+reads the inbox again.
+
 ## Source and translation
 
 A review card shows the source above the translation by default. A compact
@@ -486,9 +505,18 @@ one step:
 - The app reads a value as absent from the moment its removal is requested, and
   does not write it again until the next session starts.
 - The names of the values to remove are saved in the keychain before the session
-  is deleted there. A removal that fails is tried again until it succeeds, also
-  at the next start of the app. The names are then deleted from the keychain.
-- A session whose deletion was interrupted ends at the next start.
+  is deleted there, and deleted when the values are gone. A later start finishes
+  what is open, so the end of a session can be interrupted at any point.
+- The database file is compacted last (`VACUUM`), and SQLite overwrites what is
+  deleted (`secure_delete`).
+
+The web cache of iOS is off, so the responses are in that one place only. A
+local Expo module (`modules/web-cache`) sets this before the rest of the app
+starts.
+
+When the decisions cannot be read at a start, because the database is busy, the
+app reads them again and adds the ones made meanwhile. Until then it writes no
+decisions.
 
 Background sync on iOS is opportunistic, so the app does not rely on it. Each
 decision is its own change set, so one stale card does not hold back the rest.
@@ -1251,7 +1279,7 @@ The grouping rule is `reviewdeck.ClassifyDeckCard` (`host/reviewdeck`):
 
 | Group | When | `reason` names |
 | --- | --- | --- |
-| `desk` | a failing finding; a stale approval (the source moved since the translation was approved); a rejected translation with a new draft; a source longer than `long_source_chars` | the first that applies |
+| `desk` | a failing finding; a stale approval (the source moved since the translation was approved); a translation nobody has approved since its original changed; a rejected translation with a new draft; a source longer than `long_source_chars` | the first that applies |
 | `fast` | no finding of any kind and a pre-review score of at least `fast_min_score` | the score |
 | `closer` | every other card: a low or missing score, or a finding that does not fail (such as a voice score under the bar) | the first that applies |
 
@@ -1591,6 +1619,7 @@ The response is a `kapi.change-result/v1` object: `status` for the set,
 | it landed | 200 | `applied` | every operation `applied` |
 | the translation moved after the card was read | 409 | `refused` | `error.code` `stale`, `error.field` `if_match`; `current` holds the text as it stands |
 | the source moved after the card was read | 409 | `refused` | `error.code` `stale`, `error.field` `basis` |
+| an approval has no `basis`, and the source changed after the translation was made | 409 | `refused` | `error.code` `stale`, `error.subcode` `earlier_original`, `error.field` `basis`; `current` holds the source as it stands |
 | a fix drops a placeholder the source holds | 422 | `refused` | `set_content` with `error.code` `gate_failed`: the placeholder check fails on the new wording |
 | a fix names a code neither edition holds, or unbalances a paired code | 422 | `refused` | `set_content` with `error.code` `guard`, `error.subcode` `codes_changed` |
 | a code in `runs` carries `data` | 400 | `refused` | the set's `error.code` `invalid`, with `error.pointer` naming the run |

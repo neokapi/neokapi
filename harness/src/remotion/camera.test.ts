@@ -45,9 +45,23 @@ test("a short beat still spends a third of its length on the zoomed shot", () =>
 test("the camera waits for a region that shows partway through the beat", () => {
   const shot = zoomPose(small, 1, geo)!;
   // The dialog shows at frame 120 of 300: the camera is still wide just before it.
-  assert.deepEqual(cameraAt(115, 300, fps, shot, null, null, geo, 120), WIDE);
-  assert.deepEqual(cameraAt(120 + fps + 5, 300, fps, shot, null, null, geo, 120), shot);
+  assert.deepEqual(cameraAt(115, 300, fps, shot, null, null, geo, { readyFrame: 120 }), WIDE);
+  assert.deepEqual(cameraAt(120 + fps + 5, 300, fps, shot, null, null, geo, { readyFrame: 120 }), shot);
   // A region that shows at the very end still leaves a quarter of the beat zoomed in.
-  const late = cameraAt(300 - 0.8 * fps - 2, 300, fps, shot, null, null, geo, 290);
+  const late = cameraAt(300 - 0.8 * fps - 2, 300, fps, shot, null, null, geo, { readyFrame: 290 });
   assert.deepEqual(late, shot);
+});
+
+test("the last beat ends on its shot", () => {
+  const shot = zoomPose(small, 1, geo)!;
+  assert.deepEqual(cameraAt(300, 300, fps, shot, null, null, geo, { holdEnd: true }), shot);
+});
+
+test("a beat that opens close pans from a far shot", () => {
+  const near = zoomPose({ x: 0, y: 0, w: 0.3, h: 0.2 }, 1, geo);
+  const far = zoomPose({ x: 0.7, y: 0.7, w: 0.3, h: 0.2 }, 1, geo);
+  assert.equal(staysZoomed(near, far, geo), false);
+  assert.deepEqual(cameraAt(0, 300, fps, far, near, null, geo), WIDE);
+  assert.deepEqual(cameraAt(0, 300, fps, far, near, null, geo, { fromPrev: true }), near);
+  assert.deepEqual(cameraAt(300, 300, fps, near, null, far, geo, { intoNext: true }), near);
 });

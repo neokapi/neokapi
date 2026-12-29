@@ -23,7 +23,7 @@ func withFix(d check.Diagnostic, f check.Finding, b *model.Block, file string, s
 	if docs == nil || file == "" || file == StdinName || comment.IsBlock(b) {
 		return d
 	}
-	op := check.Fix(f, b.SourceRuns(), change.Ref{Block: blockKey(b)}, check.SourceRevision(b, source))
+	op := check.Fix(f, b.SourceRuns(), change.Ref{Block: blockKey(b)}, check.SourceRevision(b, source), source)
 	if op == nil {
 		return d
 	}

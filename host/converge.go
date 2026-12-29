@@ -152,10 +152,18 @@ type ConvergeOutput struct {
 	// does not report it: a server run writes to the server, and its summary
 	// leaves the figure out rather than give it another meaning.
 	Produced *int `json:"produced,omitempty"`
+	// ReplacedEdits counts the drafts the run wrote over a translation that no
+	// run made: an edit by a person or an agent, or a translation with no record
+	// (output.ReplacedEditsLine).
+	ReplacedEdits int `json:"replaced_edits,omitempty"`
 	// WaitingForReview counts the drafts the run holds for review in locales
 	// short of their ship gate, without the translations a person approved.
-	// They are not written to the project, so Produced leaves them out.
+	// The run does not write them to the project, so Produced leaves them out.
 	WaitingForReview int `json:"waiting_for_review,omitempty"`
+	// NotInFiles counts the translations the run made in those locales that the
+	// language files do not have: `kapi merge` writes them. WaitingForReview also
+	// counts those that a merge wrote before.
+	NotInFiles int `json:"not_in_files,omitempty"`
 	// ParkedScopes lists the gated (collection, locale) scopes that remain
 	// short of their gate: per-scope detail under the per-locale rollup, so
 	// a UI can link each parked scope to its review queue.
@@ -440,6 +448,9 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Re-drafted %d stale block(s) against the current source. "+
 			"They return to review un-approved (the earlier approval is not restored).\n", redrafted)
 	}
+	if o.ReplacedEdits > 0 {
+		fmt.Fprintln(w, output.ReplacedEditsLine(o.ReplacedEdits))
+	}
 	if stale := o.StaleUnits(); stale > 0 {
 		fmt.Fprintf(w, "%d block(s) stale: their source reads differently now than when the translation was made. They do not ship.\n", stale)
 		awaitingDraft, awaitingReview := o.staleSplit()
@@ -482,8 +493,8 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 	} else {
 		fmt.Fprintln(w, o.notUpToDateLine())
 	}
-	if o.WaitingForReview > 0 {
-		fmt.Fprintf(w, "%d translation(s) are ready and not in the language files. `kapi merge` writes them to the files without an approval.\n", o.WaitingForReview)
+	if o.NotInFiles > 0 {
+		fmt.Fprintf(w, "%d translation(s) are ready and not in the language files. `kapi merge` writes them to the files without an approval.\n", o.NotInFiles)
 	}
 	if o.MaterializedFiles > 0 {
 		fmt.Fprintf(w, "Materialized %d target file(s) from the project store.\n", o.MaterializedFiles)
@@ -1605,6 +1616,7 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 	}
 
 	producedBeforeDelivery := a.writeTally.total()
+	var withheld []*flowDoc
 	if gated && out.StallReason != convergence.StallSourceNotReady {
 		for i := range out.Locales {
 			lc := &out.Locales[i]
@@ -1615,6 +1627,7 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 				// workspace home, where a reviewer reads and edits them and the
 				// next delivery finds them.
 				a.printOps.note(lc.Locale + ": short of its ship gate, so kapi up delivers none of its files and none is printed")
+				withheld = append(withheld, a.convergeDeliveries.drafts(model.LocaleID(lc.Locale))...)
 				if a.printOps == nil {
 					kept, kerr := a.keepDrafts(ctx, filepath.Dir(projectPath), model.LocaleID(lc.Locale), false)
 					if kerr != nil {
@@ -1680,6 +1693,10 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 		// parked, because of staleness, a failing check, or a gate it has not
 		// cleared, and each of those holds on the delivered file too.
 		a.endConvergeDrafts()
+		var nerr error
+		if out.NotInFiles, nerr = a.draftsNotInFiles(ctx, projectPath, withheld); nerr != nil {
+			return fmt.Errorf("count the translations that are not in the language files: %w", nerr)
+		}
 		cov, _, rerr := a.deriveCoverage(ctx, cmd, proj, filepath.Dir(projectPath), !opts.noChecks, facts.unread)
 		if rerr != nil {
 			return fmt.Errorf("re-derive the delivered state: %w", rerr)
@@ -1726,6 +1743,7 @@ func (a *App) finishConverge(ctx context.Context, cmd Command, proj *project.Kap
 	// content its file did not hold.
 	produced := a.writeTally.total()
 	out.Produced = &produced
+	out.ReplacedEdits = a.writeTally.replacedTotal()
 	byEdition := a.writeTally.byEdition()
 	for i := range out.Locales {
 		for e, n := range byEdition {

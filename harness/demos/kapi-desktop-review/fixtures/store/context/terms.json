@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "kapi-terms",
+  "concepts": [
+    {
+      "id": "cart",
+      "domain": "store",
+      "definition": "Where customers collect products before they pay.",
+      "source": "terminology",
+      "terms": [
+        { "text": "cart", "locale": "en", "status": "preferred" },
+        { "text": "panier", "locale": "fr", "status": "preferred" },
+        { "text": "panier d'achat", "locale": "fr", "status": "forbidden" }
+      ]
+    }
+  ]
+}

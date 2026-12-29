@@ -1146,14 +1146,19 @@ jobs:
   # race that merges is reported on main within one CI run. Label a PR whose
   # change is concurrency-heavy to race it before merge. Detect Changes reads
   # the label from the API when it runs, so a label added later needs a push
-  # or a re-run. Each module's run has its own 900s timeout, which is what
-  # catches a hang.
+  # or a re-run. Each test binary has a timeout of 900s, which is what catches a
+  # hang. The tests of host alone take most of it, so the set runs as two jobs
+  # side by side (RACE_PART in the script), and each has half of them.
   race-changed:
-    name: Race (changed packages)
+    name: Race (changed packages, ${{ matrix.part }})
     runs-on: ubuntu-latest
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.any_go == 'true' && needs.changes.outputs.race == 'true'
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1/2", "2/2"]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1181,6 +1186,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RACE_PART: ${{ matrix.part }}
         run: make test-race-changed
 
   # ── Merge coverage from all test jobs ─────────────────────────────────────

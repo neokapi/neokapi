@@ -5,6 +5,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
+
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -15,6 +18,12 @@ import (
 // replacement found by its text could land on another use of the words, or be
 // refused as ambiguous with the rest of the change set.
 const MetaSpelled = "spelled"
+
+// MetaAsWritten is the metadata key that marks a finding whose words are in
+// capitals and whose replacement is written as the rule has it all the same:
+// the rule lists the words in capitals, as an acronym ("TM"), or the
+// replacement is a name to keep as it is.
+const MetaAsWritten = "as_written"
 
 // Fix is the replace_text that applies a finding's replacement
 // (Metadata["replacement"]) to the edition at names, guarded by rev, the
@@ -29,9 +38,10 @@ const MetaSpelled = "spelled"
 // bold span or a placeholder among the words, for words in a code span
 // (model.TypeInlineCode) or a URL (URLSpans), for a finding with no
 // replacement, for words nothing locates, and for a finding marked
-// MetaSpelled. A lower-case replacement may take a capital
-// (KeepInitialCapital).
-func Fix(f Finding, runs []model.Run, at change.Ref, rev string) *change.Op {
+// MetaSpelled. A lower-case replacement takes the capitals of the words
+// (KeepCapitals), in the language of the edition. source is the language of
+// the block's own edition.
+func Fix(f Finding, runs []model.Run, at change.Ref, rev string, source model.LocaleID) *change.Op {
 	replacement := ""
 	if f.Metadata != nil {
 		replacement = f.Metadata["replacement"]
@@ -39,6 +49,11 @@ func Fix(f Finding, runs []model.Run, at change.Ref, rev string) *change.Op {
 	if replacement == "" || rev == "" || f.Metadata[MetaSpelled] != "" {
 		return nil
 	}
+	lang := source
+	if !at.Edition.IsZero() {
+		lang = at.Edition.Locale
+	}
+	asWritten := f.Metadata[MetaAsWritten] != ""
 	var sel change.Selection
 	switch {
 	case at.Edition.IsZero() && f.Position.Kind == model.AnchorRange && f.Position.Start != f.Position.End:
@@ -55,14 +70,14 @@ func Fix(f Finding, runs []model.Run, at change.Ref, rev string) *change.Op {
 		if InURL(text, from, to) {
 			return nil
 		}
-		replacement = KeepInitialCapital(text[from:to], replacement, sentenceStart(text, from))
+		replacement = KeepCapitals(text[from:to], replacement, lang, SentenceStart(text, from), asWritten)
 		sel = change.Selection{Path: f.Position.Path, Range: &change.Span{Start: f.Position.Start, End: f.Position.End}}
 	case f.OriginalText != "":
 		if !foundInTextAlone(runs, f.OriginalText) {
 			return nil
 		}
 		find := f.OriginalText
-		replacement = KeepInitialCapital(find, replacement, false)
+		replacement = KeepCapitals(find, replacement, lang, false, asWritten)
 		sel = change.Selection{Find: &find}
 	default:
 		return nil
@@ -86,16 +101,23 @@ func MessageWithAdvice(message, suggestion string, metadata map[string]string) s
 	return message + ". " + suggestion
 }
 
-// KeepInitialCapital is replacement as it replaces words. A lower-case
-// replacement takes a capital when the words begin a sentence (atSentence) or
-// their first word is Title-case, so "E-mail" with "email" becomes "Email".
+// KeepCapitals is replacement as it replaces words in a text written in lang.
 //
-// Otherwise the replacement lands as written: a replacement with a capital
-// after its first letter ("iPhone", "macOS"), and words that differ from it
-// only in case ("Kapi" for "kapi"). So do words that start with an acronym
-// ("URL") or carry a capital in a later word ("Kapi CLI"), whose capitals
-// belong to a name rather than to the sentence.
-func KeepInitialCapital(words, replacement string, atSentence bool) string {
+// Words in capitals give a lower-case replacement in capitals, so "UTILIZE"
+// with "use" becomes "USE" (AllCapitals). asWritten is set for words that the
+// rule itself lists in capitals, and for a replacement that is a name to keep
+// (MetaAsWritten): these get the replacement in its own letters.
+//
+// A lower-case replacement takes an initial capital when the words begin a
+// sentence (atSentence) or their first word is Title-case, so "E-mail" with
+// "email" becomes "Email".
+//
+// Otherwise the replacement lands as written: a replacement with a capital of
+// its own ("iPhone", "macOS"), and words that differ from it only in case
+// ("Kapi" for "kapi"). So do words that start with an acronym ("URL address")
+// or have a capital in a later word ("Kapi CLI"), whose capitals belong to a
+// name rather than to the sentence.
+func KeepCapitals(words, replacement string, lang model.LocaleID, atSentence, asWritten bool) string {
 	r, size := utf8.DecodeRuneInString(replacement)
 	w, _ := utf8.DecodeRuneInString(words)
 	switch {
@@ -103,17 +125,43 @@ func KeepInitialCapital(words, replacement string, atSentence bool) string {
 		hasUpper(replacement[size:]), strings.EqualFold(words, replacement):
 		return replacement
 	}
+	if AllCapitals(words) && !asWritten {
+		return upper(replacement, lang)
+	}
 	first, rest, _ := strings.Cut(words, " ")
 	if isAcronym(first) || hasUpper(rest) || !atSentence && !titleCase(first) {
 		return replacement
 	}
-	return string(unicode.ToUpper(r)) + replacement[size:]
+	return upper(string(r), lang) + replacement[size:]
 }
 
-// sentenceStart reports whether byte offset pos of text begins a sentence:
+// upper is s in capitals by the rules of lang: "STRASSE" for "straße", and
+// "İ" for "i" in Turkish. A language nobody has given has the rules most
+// languages share.
+func upper(s string, lang model.LocaleID) string {
+	return cases.Upper(language.Make(string(lang))).String(s)
+}
+
+// AllCapitals reports whether words are written in capitals: two letters or
+// more, and none in lower case. "ß" counts as a capital, because words in
+// capitals keep it ("STRAßE").
+func AllCapitals(words string) bool {
+	capitals := 0
+	for _, r := range words {
+		switch {
+		case unicode.IsUpper(r), r == 'ß':
+			capitals++
+		case unicode.IsLower(r):
+			return false
+		}
+	}
+	return capitals > 1
+}
+
+// SentenceStart reports whether byte offset pos of text begins a sentence:
 // nothing but space before it, or a full stop, question mark, exclamation
 // mark, colon or line break before the space.
-func sentenceStart(text string, pos int) bool {
+func SentenceStart(text string, pos int) bool {
 	before := strings.TrimRight(text[:pos], " \t")
 	if before == "" {
 		return true

@@ -100,10 +100,10 @@ describe("the Review tab plan card", () => {
     await render(withTestProviders(<ReviewInbox />));
     expect(await screen.findByTestId("plan-card-p")).toBeTruthy();
     expect(screen.getByText("Step 2 of 5")).toBeTruthy();
-    expect(screen.getByText("Review context")).toBeTruthy();
+    expect(screen.getByText("Review terms and rules")).toBeTruthy();
     expect(screen.getByText("Waits for the AI limit to reset on December 1, 2026")).toBeTruthy();
     expect(screen.queryByTestId("plan-card-p-coordinates")).toBeNull();
-    expect(screen.getByLabelText("Exceptions, 3")).toBeTruthy();
+    expect(screen.getByLabelText("Failed checks, 3")).toBeTruthy();
     expect(screen.getByLabelText("Pages to read, 34")).toBeTruthy();
     expect(screen.getByLabelText("Approve the rest, Waits")).toBeTruthy();
     expect(
@@ -140,7 +140,7 @@ describe("the Review tab plan card", () => {
     expect(screen.getByText("1 change since the last confirmation")).toBeTruthy();
     expect(screen.getByText("Check where your context applies")).toBeTruthy();
     expect(screen.getByText("See what changed")).toBeTruthy();
-    expect(screen.getByLabelText("Context, Not started")).toBeTruthy();
+    expect(screen.getByLabelText("Terms and rules, Not started")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("plan-card-p-next"));
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/[ws]/[project]/coordinates",
@@ -230,7 +230,7 @@ describe("the languages screen", () => {
     mockOverrides.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
     await render(withTestProviders(<ReviewLanguagesScreen />));
     const docs = await screen.findByTestId("follow-override-product=docs");
-    expect(docs.props.accessibilityLabel).toBe("docs: Context");
+    expect(docs.props.accessibilityLabel).toBe("docs: A sample of the pages");
 
     await fireEvent.press(screen.getByTestId("follow-override-add"));
     await fireEvent.press(screen.getByTestId("follow-override-point-channel=ui,product=app"));

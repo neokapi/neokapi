@@ -157,8 +157,8 @@ wrote:
   ends if it writes a rule into a store, removes one, or keeps or drops a note
   (a keep, a drop, a choice, a widening, a reset, settling). A review round
   refreshes once at its end. `kapi context sync`, `kapi up` and a `kapi pull`
-  that read the context refresh after they run. `kapi store import` refreshes when it read a source or bound a
-  voice. An import that read nothing leaves the files unchanged. Kapi Desktop's
+  that read the context refresh after they run. `kapi store import` refreshes
+  when it read a source, corrected a name to keep or bound a voice. An import that read nothing leaves the files unchanged. Kapi Desktop's
   decisions go through the same host calls, and saving a voice there also
   refreshes. A refresh that finds the old section reports the files that
   contain it and the command that moves it. A project with neither file was set

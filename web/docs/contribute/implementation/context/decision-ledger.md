@@ -742,10 +742,10 @@ Staleness is one reason why a produced block is work. The plan tracks the
 other reasons separately. The content memory determines which blocks need a
 provider call, and the target files do not. The pipeline reads the source
 documents, `recycle` fills the blocks that the corpus has a match for, and
-`translate` drafts the rest. A block with an approved translation in its own
-file needs no match: the host reads those (`reviewFeedbackIndex.approvedIn`, with
-the grading that `status` uses) and hands them to `recycle`, which fills them
-first. The plan counts them as filled. So `kapi up --plan` looks up every counted block
+`translate` drafts the rest. A block with an approved or an edited translation
+in its own file needs no match: the host reads those
+(`reviewFeedbackIndex.settledIn`, with the grading that `status` uses) and passes
+them to `recycle`, which fills them first. The plan counts them as filled. So `kapi up --plan` looks up every counted block
 in the corpus. It reads the project's content memory and writes nothing. So a
 dry run prices the recycling of a real run without creating state.
 
@@ -827,6 +827,9 @@ against the source that the target really translates:
 - For a translation whose source is recorded, this is the wording recovered from
   that basis: the decision's, or the write's where nobody decided. It is found by
   its revision, or by its hash for a decision recorded before revisions.
+- For an edit made outside kapi that a read recorded beside an earlier source,
+  this is the wording with the hash in that record
+  (`reviewedDocument.earlierOriginal`).
 - For a source rewrite that affects every locale, this is the wording in the
   block store when the pass last read the working tree.
 

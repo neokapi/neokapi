@@ -2,6 +2,10 @@ package blockstore
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/edit"
@@ -112,6 +116,61 @@ type TargetOverlay struct {
 	// unstamped target writes no `origin` key at all and reads back as the
 	// absence it is.
 	Origin *model.Origin `json:"origin,omitempty"`
+
+	// Replaces is the revision of the translation that the file had when
+	// somebody asked for this draft, and ReplacesApproval the time of its
+	// approval, empty where it had none. The next merge writes the draft over
+	// that translation while both are the same, although it otherwise leaves an
+	// edit or an approved translation, and clears the fields. Both are empty for
+	// a draft that nobody asked for.
+	Replaces         string `json:"replaces,omitempty"`
+	ReplacesApproval string `json:"replaces_approval,omitempty"`
+}
+
+// PutTarget stores o, the translation into target that a step of a flow has for
+// b. A store that is read-only stays as it is, because the block has the
+// translation already.
+//
+// What the store has for the block now changes what is stored:
+//
+//   - A draft that somebody asked for in place of a translation stays with its
+//     request (Replaces) when b has that translation again. The step then read
+//     it from the file and made nothing new. A step that has the draft itself
+//     stores it with the request.
+//   - A step with no fingerprint of its own (Config) keeps the one of the
+//     producer while the text is the same. The next run needs it to serve the
+//     translation. Without it, that run pays for the translation again (#2356).
+func PutTarget(ctx context.Context, sess Session, b *model.Block, target model.LocaleID, o TargetOverlay) error {
+	kind, key := TargetOverlayKind(target), OverlayKey(ctx, b.ID, b.SourceText())
+	if now, err := sess.GetOverlay(kind, key); err == nil && len(now.Payload) > 0 {
+		var stored TargetOverlay
+		if json.Unmarshal(now.Payload, &stored) == nil {
+			asked := stored.Replaces != ""
+			if asked {
+				// A request ends when its draft is no longer for b's source.
+				_, asked = stored.For(b, target)
+			}
+			if asked && stored.Replaces == model.TargetRevision(b, target) {
+				return nil
+			}
+			if stored.TargetText() == o.TargetText() {
+				if o.Config == "" {
+					o.Provider, o.Config = stored.Provider, stored.Config
+				}
+				if asked {
+					o.Replaces, o.ReplacesApproval = stored.Replaces, stored.ReplacesApproval
+				}
+			}
+		}
+	}
+	payload, err := json.Marshal(o)
+	if err != nil {
+		return fmt.Errorf("encode the translation of block %s: %w", b.ID, err)
+	}
+	if err := sess.PutOverlay(Overlay{Kind: kind, BlockHash: key, Payload: payload}); err != nil && !errors.Is(err, ErrReadOnly) {
+		return fmt.Errorf("store the translation of block %s: %w", b.ID, err)
+	}
+	return nil
 }
 
 // OverlayOrigin is the provenance an overlay carries for a target, or nil when

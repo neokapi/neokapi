@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -325,13 +324,8 @@ func (s *storedTargets) keep(ctx context.Context, t *AITranslateTool, b *model.B
 	if target == "" {
 		return nil
 	}
-	payload, err := json.Marshal(t.storedTarget(ctx, b, target, cacheFP))
-	if err != nil {
-		return fmt.Errorf("translate: encode overlay: %w", err)
-	}
-	err = s.sess.PutOverlay(blockstore.Overlay{Kind: s.kind, BlockHash: blockstore.OverlayKey(ctx, b.ID, b.SourceText()), Payload: payload})
-	if err != nil && !errors.Is(err, blockstore.ErrReadOnly) {
-		return fmt.Errorf("translate: write overlay: %w", err)
+	if err := blockstore.PutTarget(ctx, s.sess, b, t.targetLocale, t.storedTarget(ctx, b, target, cacheFP)); err != nil {
+		return fmt.Errorf("translate: %w", err)
 	}
 	return nil
 }

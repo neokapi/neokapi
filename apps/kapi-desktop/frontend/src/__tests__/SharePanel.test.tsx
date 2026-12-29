@@ -252,7 +252,7 @@ describe("the Share page", () => {
     render(<SharePanel tabID="t1" view={LOCAL_VIEW} contextOnly />);
     expect(marked()).toEqual(["machine"]);
     expect(slot("share-needs-checkout")?.textContent).toBe(
-      "Sharing is named in the project's kapi.yaml, so it needs a checkout of this project on this Mac.",
+      "Sharing is set in the project's kapi.yaml, so it needs the project's files on this computer.",
     );
     expect(screen.queryByRole("button")).toBeNull();
     expect(slot("share-bowrain-command")).toBeNull();

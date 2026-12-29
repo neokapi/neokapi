@@ -640,8 +640,8 @@ const codeWorkspaceLookupFailed = "workspace_lookup_failed"
 
 // MonthlyAllocationMiddleware lazily ensures the workspace's credit rows exist.
 // It reads the plan from context (set by WorkspaceAccessMiddleware) and, for
-// PAID plans, ensures the current month's plan allocation (once per month; a
-// still-trialing subscription is skipped inside EnsureMonthlyAllocation). For a
+// PAID plans, ensures the current month's plan allocation (once per month;
+// EnsureMonthlyAllocation skips a trial and a payment that is due). For a
 // workspace without a plan and for a trial, it instead calls ensureStart, which
 // gives a workspace the plan and the one-time credits that its creation could not
 // (Server.ensureStartPlan). The request continues with the plan that ensureStart
@@ -664,9 +664,9 @@ func MonthlyAllocationMiddleware(store billing.BillingStore, ensureStart func(ct
 				if alloc, _ := billing.EnsureMonthlyAllocation(ctx, store, wsID, plan); alloc != nil {
 					return next(c)
 				}
-				// A paid plan with no live allocation is a still-trialing
-				// subscription (EnsureMonthlyAllocation's skip): its credits
-				// are the one-time grant.
+				// A paid plan without an allocation is in its trial, or has a
+				// payment that is due (EnsureMonthlyAllocation's skips). Its
+				// credits are those that do not expire.
 			}
 			c.Set("workspace_plan", ensureStart(ctx, wsID, planStr))
 			return next(c)

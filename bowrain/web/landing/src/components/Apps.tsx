@@ -14,9 +14,9 @@ export function Apps() {
 
   const phone = (
     <>
-      <h3 className="font-semibold">On your phone</h3>
+      <h3 className="font-semibold">On your phone or tablet</h3>
       <p className="mt-1 text-muted-foreground">
-        Swipe right to approve, left to reject, up to decide later. In beta on iOS.
+        Swipe right to approve, left to reject, up to decide later. In beta on iPhone and iPad.
       </p>
     </>
   );

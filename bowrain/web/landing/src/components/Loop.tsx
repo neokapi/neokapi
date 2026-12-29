@@ -103,7 +103,7 @@ export function Loop() {
               "It arrives on Ada's phone with the paragraph it came from. A swipe to the right keeps the rule, to the left turns it down, and up leaves it for later.",
             )}
           >
-            <SwipePhone stamp={t("Keep")}>
+            <SwipePhone approve={t("Keep")} reject={t("Drop")} position={1} total={3}>
               <p className="text-xs text-muted-foreground">Suggested by an agent</p>
               <p className="mt-2 font-display text-2xl font-semibold leading-tight">
                 Say “Sign in”, not “Login”
@@ -158,7 +158,7 @@ export function Loop() {
               "Only the sentences that changed are translated again. The Norwegian reviewer reads the new one beside the original, can open its page, and swipes right to approve it.",
             )}
           >
-            <SwipePhone stamp={t("Approve")} canFix>
+            <SwipePhone approve={t("Approve")} reject={t("Reject")} position={4} total={12} canFix>
               <p className="text-xs text-muted-foreground">English</p>
               <SamplePage tree={TRANSLATED} className="mt-1" />
               <p className="mt-4 border-t border-border pt-4 text-xs text-muted-foreground">

@@ -125,15 +125,15 @@ that a page embeds or waits for.
 | 6 | `kapi-desktop-flows` | `kapi-desktop-flows` | `kapi/desktop/tour.mdx`, `kapi/desktop/recipes/build-a-flow-visually.mdx` | desktop recorder | earlier Toolbox and home |
 | 7 | `kapi-desktop-config` | `kapi-desktop-config` | `kapi/desktop/tour.mdx`, `kapi/desktop/recipes/store-ai-credentials.mdx` | desktop recorder | earlier settings layout |
 | 8 | `bowrain-cli-getting-started` | `bowrain-cli-getting-started` | Bowrain `server/staying-up-to-date.mdx`, `connect/index.mdx` | stack + `make harness-seed` | `kapi init` proposes the catalog's collection, so the `kapi add` step is gone; status, push and up output |
-| 9 | `bowrain-cli-auth-and-workspaces` | `bowrain-cli-auth-and-workspaces` | the stable Bowrain docs only | stack + seed | output of the July take |
+| 9 | `kapi-pseudo-translate` | `kapi-pseudo-translate` | none | none | replaces the demo `bowrain-cli-auth-and-workspaces`, whose video only the stable Bowrain docs embed |
 | 10 | `bowrain-web-review` | `bowrain-web-review` | none | stack + `scripts/seed-collaboration.mjs` (two users) | one human rung, no sign-off controls; an approval of wording someone changed stops at the stale prompt; a correction the project's checks refuse stops at the findings prompt ("Save anyway"); a unit an assistant pre-reviewed shows "AI" and its score on the queue row and the score with its reasons in the checks card |
 | 11 | `bowrain-web-editor` | `bowrain-web-editor` | none | stack + seed | status badges; a save over a translation someone changed stops at the stale prompt; the `edit` beat's save and the `memory` beat's Apply pass the project's checks, and one the seeded terms refuse stops at the findings prompt ("The checks found problems in this translation", "Save anyway"); Apply saves the match with its tags |
 | 12 | `bowrain-web-governance` | `bowrain-web-governance` | none | stack + seed (`BOWRAIN_TERM_BLOCK_TEXT`, `BOWRAIN_TERM_TEXT`) | July take |
 | 13 | `bowrain-web-collaboration` | `bowrain-web-collaboration` | none | stack + `seed-collaboration.mjs` (two users) | July take; of two people saving one block, the second now meets the stale prompt (the walk saves none) |
 | 14 | `bowrain-web-correction-loop` | `bowrain-web-correction-loop` | Bowrain `server/context-voice.mdx` | stack + two runs of `harness/scripts/seed-correction-loop.mjs`: the first run's `workspace`, `profile_id` and `token` as `BOWRAIN_WORKSPACE_SLUG`, `BOWRAIN_DEMO_PROFILE_ID` and `BOWRAIN_SESSION_TOKEN`, the second's `workspace` and `profile_id` as `BOWRAIN_WORKSPACE_SLUG_DARK` and `BOWRAIN_DEMO_PROFILE_ID_DARK`. Each pass promotes a rule, so a dark pass on the light pass's workspace starts one candidate short | the review is a list beside a detail pane: the candidates beat frames the list with the selected rule's facts, Preview impact sits in the pane's toolbar, and the promote beat opens Established on the promoted rule, which reads Promoted and Decided by You. A promotion writes the rule into the workspace's terms, and the narration no longer calls it versioned |
 
-Rows 1 to 4 need nothing but the build. Rows 5 to 7 start their own isolated
-backend. Rows 8 to 14 need the stack only while they capture. Narrate them
+Rows 1 to 4 and 9 need nothing but the build. Rows 5 to 7 start their own isolated
+backend. Rows 8 and 10 to 14 need the stack only while they capture. Narrate them
 first (the web and desktop walks read each beat's length from the narration),
 capture in one stack session, then quit Docker Desktop before rendering (see
 "Desktop/web render reliability" in
@@ -142,7 +142,7 @@ capture in one stack session, then quit Docker Desktop before rendering (see
 ```bash
 WEB="bowrain-web-editor bowrain-web-governance bowrain-web-correction-loop"
 TWO="bowrain-web-collaboration bowrain-web-review"
-CLI="bowrain-cli-getting-started bowrain-cli-auth-and-workspaces"
+CLI="bowrain-cli-getting-started"
 vpx tsx src/cli/run.ts $WEB $TWO --only=narrate --force          # no stack needed
 vpx tsx src/cli/run.ts $CLI $WEB --only=capture,artifacts --force --theme=both
 node scripts/seed-collaboration.mjs > /tmp/collab.json           # export the env it prints

@@ -27,6 +27,11 @@ type ReviewFeedbackGrant struct {
 	// memory keeps one answer for a source text, and two files may have
 	// approved different ones.
 	Approved map[string][]model.Run
+	// Edited holds, by FeedbackUnitKey, the translation of each further unit
+	// that its file has from an edit made for the source the unit has now, by a
+	// person, by an agent or outside kapi. A recycle step fills it as it fills
+	// an approved one.
+	Edited map[string][]model.Run
 	// Repeated is told the Repeat name of each unit whose draft still
 	// repeated a rejected one after the retry. The draft is not kept, and
 	// the unit stays owed. Nil when the host does not count repeats.
@@ -52,6 +57,15 @@ func (g ReviewFeedbackGrant) ApprovedFor(ctx context.Context, unit string) []mod
 		return nil
 	}
 	return g.Approved[FeedbackUnitKey(blockstore.SourceRel(ctx), unit)]
+}
+
+// EditedFor returns the edited translation of unit (Edited) in the file the
+// call's context names (blockstore.SourceRel), nil when it has none.
+func (g ReviewFeedbackGrant) EditedFor(ctx context.Context, unit string) []model.Run {
+	if len(g.Edited) == 0 {
+		return nil
+	}
+	return g.Edited[FeedbackUnitKey(blockstore.SourceRel(ctx), unit)]
 }
 
 // LeavesUndrafted reports whether a drafting step calls no provider for unit,

@@ -9,6 +9,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/convergence"
 )
@@ -49,8 +50,10 @@ const stoppedDocuments = 5
 type StoppedDrafting struct {
 	Project FeedProject `json:"project"`
 	Stream  string      `json:"stream"`
-	// Reason is a stream's hold reason (convergenceStreamView.HoldReason), or
-	// needs_person when the drafts of some documents kept failing the checks.
+	// Reason is a stream's hold reason (convergenceStreamView.HoldReason),
+	// needs_person when the drafts of some documents kept failing the checks, or
+	// reading_needs_credits when Files wait for AI credits before they are read
+	// for names and terms.
 	Reason string `json:"reason"`
 	// Documents are the first ones whose drafts kept failing, or whose source
 	// text is below the project's translate_after level. Any other reason holds
@@ -64,7 +67,7 @@ type StoppedDrafting struct {
 	// MayApprove is set when the caller may correct or approve the source text.
 	MayApprove bool `json:"may_approve,omitempty"`
 	// Files is how many files of a first import wait for their translation into
-	// the project's Languages.
+	// the project's Languages, or how many wait to be read.
 	Files     int `json:"files,omitempty"`
 	Languages int `json:"languages,omitempty"`
 	// MayTranslate is set when the caller may start the translation of a first
@@ -84,18 +87,20 @@ type StoppedDraftingResponse struct {
 	Stopped []StoppedDrafting `json:"stopped"`
 }
 
-// HandleStoppedDrafting lists where AI drafting stands still and why: GET
-// /:ws/drafting, or in one project with ?project_id, on ?stream or its default
-// one. It holds the projects the caller may view that are not archived.
+// stallReadingNeedsCredits is the reason of files that wait for AI credits before
+// they are read for names and terms.
+const stallReadingNeedsCredits = "reading_needs_credits"
+
+// HandleStoppedDrafting lists where AI drafting, and the reading of files, stands
+// still and why: GET /:ws/drafting, or in one project with ?project_id, on ?stream
+// or its default one. It holds the projects the caller may view that are not
+// archived.
 func (s *Server) HandleStoppedDrafting(c *echo.Context) error {
 	projects, err := s.homeProjects(c)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	resp := StoppedDraftingResponse{Stopped: []StoppedDrafting{}}
-	if s.ConvergenceRunStore == nil {
-		return c.JSON(http.StatusOK, resp)
-	}
 	named := ""
 	if c.QueryParam("project_id") != "" {
 		named = c.QueryParam("stream")
@@ -104,6 +109,23 @@ func (s *Server) HandleStoppedDrafting(c *echo.Context) error {
 	for _, p := range projects {
 		ids = append(ids, p.Project.ID)
 		access[p.Project.ID] = p
+	}
+	if held, ok := s.ExtractionJobStore.(jobs.HeldExtractionStore); ok {
+		waiting, err := held.FilesWaitingForCredits(c.Request().Context(), ids)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		for _, p := range projects {
+			if n := waiting[p.Project.ID]; n > 0 {
+				resp.Stopped = append(resp.Stopped, StoppedDrafting{
+					Project: FeedProject{ID: p.Project.ID, Name: p.Project.Name}, Stream: cmp.Or(named, projectDefaultStream(p.Project)),
+					Reason: stallReadingNeedsCredits, Files: n,
+				})
+			}
+		}
+	}
+	if s.ConvergenceRunStore == nil {
+		return c.JSON(http.StatusOK, resp)
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	// Every action on this list is a change, which a read-only workspace rejects.

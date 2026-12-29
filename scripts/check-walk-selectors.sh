@@ -26,7 +26,7 @@
 # What is NOT checked, and why: free text matchers (`:has-text("…")`,
 # `getByText("…")`, `getByRole(…, { name })`). Their strings are as often
 # project data as UI source. A flow name comes from the sample project's recipe,
-# a collection name from its collections, a store name from cmd/seed-demo, a
+# a collection name from its collections, a store name from the sample a walk copies, a
 # language name from CLDR. Failing on those would train everyone to ignore this
 # check, so they are listed as advisory and never gate.
 #

@@ -203,6 +203,48 @@ describe("a workspace that accepts no changes", () => {
     expect(screen.getByText(line)).toBeTruthy();
   });
 
+  it("shows its suggestions, whose buttons take no press", async () => {
+    mockHome.mockResolvedValue({ ...home, readOnly: [{ ...closed, reason: "trial_ended" }] });
+    await render(withTestProviders(<ReviewInbox />));
+    const [card] = await screen.findAllByTestId("change-card");
+    for (const id of ["change-drop", "change-edit", "change-keep"]) {
+      expect(within(card).getByTestId(id)).toBeDisabled();
+      await fireEvent.press(within(card).getByTestId(id));
+    }
+    expect(within(card).queryByTestId("change-edit-field")).toBeNull();
+    expect(mockDecide).not.toHaveBeenCalled();
+    await fireEvent.press(within(card).getByTestId("change-open"));
+    expect(expoRouter.router.push).toHaveBeenCalledTimes(1);
+  });
+
+  describe("at the largest text size", () => {
+    beforeEach(() => (mockScale.current = 3.1));
+    afterEach(() => (mockScale.current = 1));
+    const short = "Read-only: the trial has ended.";
+    const long = "Acme is read-only, because its trial has ended. You can still read everything.";
+    const trial = { ...closed, reason: "trial_ended" as const };
+
+    it("has a short line, and a tap opens the long one", async () => {
+      mockHome.mockResolvedValue({ ...home, readOnly: [trial] });
+      await render(withTestProviders(<ReviewInbox />));
+      expect(await screen.findByText(short)).toBeTruthy();
+      expect(screen.queryByText("Acme")).toBeNull();
+      expect(screen.queryByText(long)).toBeNull();
+      await fireEvent.press(screen.getByTestId("read-only-acme"));
+      expect(await screen.findByText(long)).toBeTruthy();
+      await waitFor(() => expect(screen.queryByText(short)).toBeNull());
+    });
+
+    it("has the workspace's name on the line where the list has several workspaces", async () => {
+      const other = { ...trial, workspace: "nord", workspace_name: "Nord" };
+      mockHome.mockResolvedValue({ ...home, readOnly: [other] });
+      await render(withTestProviders(<ReviewInbox />));
+      const line = await screen.findByTestId("read-only-nord");
+      expect(within(line).getByText("Nord")).toBeTruthy();
+      expect(within(line).getByText(short)).toBeTruthy();
+    });
+  });
+
   it("has no line for an inbox that an earlier version stored", async () => {
     await render(withTestProviders(<ReviewInbox />));
     expect(await screen.findByTestId("inbox-context")).toBeTruthy();

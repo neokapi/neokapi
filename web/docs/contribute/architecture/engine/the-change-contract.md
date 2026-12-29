@@ -723,6 +723,28 @@ The service rejects a change only for a failing finding that the change
 introduces (`change.Introduced`). Under `report`, the change lands with its
 findings, and a person's overridden findings go to the record.
 
+The context of the commit check has the actor of the change set
+(`change.Sender`), as the record stores it. The check depends on it for one kind
+of finding: the values that an edit changed. When an agent or a tool rewrites a
+block, a number, a date, a time, a version or an address that changed, went or came
+is a finding (`check.AddFactFindings`). Every implementation of the commit check
+calls this function, so each home returns the same findings for an edit. These
+findings have the following contract:
+
+- They only report. A changed price can be the reason for the edit.
+- What a person types is not compared. The recorded actor determines this, and not
+  the surface that the edit came through. The fixes of `kapi fix` are not compared
+  either, because they write only the words of a rule.
+- Two ways to write one value are equal, such as `3` and `three`. A value that moved
+  to another block of the same document is no change.
+- The original and the editions in its language are compared. A translation is not,
+  and neither is a block that the change set adds or removes.
+
+No finding means that both versions have the same numbers, dates and addresses. A
+statement without a value, such as "on every phone", is not compared. The comparison
+takes any two lists of values (`check.MissingFacts`), so a check of a translation
+against its original can use it too.
+
 A standing finding (`CheckOutcome.Standing`) is about where an edition is
 rather than about its text. An example is a voice binding to a profile that is
 not in the store. No edit changes it, so the service never rejects a
@@ -870,8 +892,10 @@ with the revision of the source it contains, and with the translation's
 revision from a read through the service
 ([Bilingual format interop](../multilingual/bilingual-interop.md)).
 `kapi merge` with no `-i` sends the targets the block store contains for a
-source and language as one change set from the tool `merge`. `kapi pull`
-sends the runs the server stores for each pulled translation as the tool
+source and language as one change set from the tool `merge`. A stored target
+never replaces a translation that a person or an agent edited or approved for
+the present source. The change set leaves such a block out, and the command reports how
+many. `kapi pull` sends the runs the server stores for each pulled translation as the tool
 `pull`. Each `if_match` is the revision the read before it found. A pull
 passes the writer of a document with locale-variant media through
 `ChangeServiceOptions.WriterHook`. It writes a target in a different format
@@ -1023,4 +1047,5 @@ the same result.
 - [The change applier (core/change)](../../implementation/engine/change-applier.md): the contract types, `ApplyBlock`, `Diff` and the edit guard
 - [The file home (core/change/filehome)](../../implementation/engine/file-home.md): how the file home locates, stages and commits a document
 - [Edit capabilities of the built-in writers](../../implementation/engine/writer-edit-capabilities.md): what each built-in writer writes for `set_attribute`, `mark` and the structural operations
+- [Comparing the values of a block](../../implementation/engine/changed-values.md): which numbers, dates and addresses are found, and when two are equal
 - [The wasm engine ABI](../../implementation/surfaces/wasm-engine-abi.md): how the browser build passes the change contract to JavaScript

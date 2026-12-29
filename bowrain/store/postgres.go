@@ -627,6 +627,7 @@ func (s *PostgresStore) FormatPreview(ctx context.Context, projectID, stream, it
 }
 
 func (s *PostgresStore) ListItems(ctx context.Context, projectID, stream string) ([]*platstore.Item, error) {
+	defer observe.StartSpan(ctx, "db.query", "store.ListItems")()
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at

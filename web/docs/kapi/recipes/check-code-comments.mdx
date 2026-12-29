@@ -20,7 +20,7 @@ kapi check internal/parse/parse.go
 | --- | --- |
 | Go | nothing. kapi also compares each comment with what `gofmt` writes, and a difference fails |
 | YAML, HTML, Markdown, MDX, PO, Java properties, and XML files such as [Android strings](/reference/formats/androidxml) and [RESX](/reference/formats/resx) | declare them with `comments: true` |
-| TypeScript, JavaScript, Python, Bash, CSS, Rust, Java, C#, C, C++, Ruby | the plugin: `kapi plugins install sourcecode` |
+| TypeScript, JavaScript, Python, Bash, CSS, Rust, Java, C#, C, C++, Ruby | a [plugin](/kapi/plugins): `kapi plugin install sourcecode` |
 
 Without the plugin, kapi prints a warning and reports the files as not checked.
 

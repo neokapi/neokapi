@@ -40,6 +40,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/model"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/rulesview"
@@ -254,7 +255,7 @@ func (s *Server) HandleReviewQueue(c *echo.Context) error {
 				}
 			}
 		}
-		rows, err := sec.read(ctx, after, f.limit-len(out.Entries))
+		rows, err := sec.tracedRead(ctx, after, f.limit-len(out.Entries))
 		if err != nil {
 			return serverErr(c, err)
 		}
@@ -419,6 +420,30 @@ type queueSection struct {
 	follows func(key []string) bool
 }
 
+// queueSpan traces one step of a request for the queue. A trace leaves the
+// workspace, so a span holds the step and counts, and no text, name or id.
+func queueSpan(ctx context.Context, step string) (context.Context, coreobserve.Span) {
+	return coreobserve.Start(ctx, "review.queue", "review queue: "+step)
+}
+
+func (q queueSection) tracedCount(ctx context.Context) (waiting map[string]int, listed int, err error) {
+	ctx, span := queueSpan(ctx, "count "+q.kind)
+	defer func() {
+		span.SetAttr("entries", strconv.Itoa(listed))
+		span.End(err)
+	}()
+	return q.count(ctx)
+}
+
+func (q queueSection) tracedRead(ctx context.Context, after []string, limit int) (rows []queueRow, err error) {
+	ctx, span := queueSpan(ctx, "read "+q.kind)
+	defer func() {
+		span.SetAttr("entries", strconv.Itoa(len(rows)))
+		span.End(err)
+	}()
+	return q.read(ctx, after, limit)
+}
+
 const queueSectionParts = 3
 
 // place orders the sections: by kind, then by the project's name.
@@ -435,7 +460,7 @@ func countQueue(ctx context.Context, sections []queueSection) (*queueCounts, map
 	out := &queueCounts{Kinds: []queueKindCount{}, Languages: []queueLocaleCount{}}
 	kinds, locales, empty := map[string]int{}, map[string]int{}, map[int]bool{}
 	for i, sec := range sections {
-		waiting, listed, err := sec.count(ctx)
+		waiting, listed, err := sec.tracedCount(ctx)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -481,8 +506,12 @@ func (p *queueProject) governs() bool {
 // queueProjects lists the workspace's projects the caller may view, or the one
 // the request names, by name. It answers a failed read of their permissions
 // itself (errAnswered).
-func (s *Server) queueProjects(c *echo.Context, f queueFilter) ([]*queueProject, error) {
-	ctx := c.Request().Context()
+func (s *Server) queueProjects(c *echo.Context, f queueFilter) (out []*queueProject, err error) {
+	ctx, span := queueSpan(c.Request().Context(), "find projects")
+	defer func() {
+		span.SetAttr("projects", strconv.Itoa(len(out)))
+		span.End(err)
+	}()
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
 	all, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
@@ -502,7 +531,6 @@ func (s *Server) queueProjects(c *echo.Context, f queueFilter) ([]*queueProject,
 	if err != nil {
 		return nil, err
 	}
-	var out []*queueProject
 	for _, a := range access {
 		p, may := a.Project, a.Caller
 		q := &queueProject{Project: p, may: may, stream: cmp.Or(p.DefaultStream, "main")}
@@ -533,11 +561,15 @@ func (s *Server) queueProjects(c *echo.Context, f queueFilter) ([]*queueProject,
 
 // queueSections lists the sections the caller may decide entries of, in queue
 // order. A kind they can decide nowhere has none.
-func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queueProject) ([]queueSection, error) {
+func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queueProject) (out []queueSection, err error) {
+	_, span := queueSpan(c.Request().Context(), "list sections")
+	defer func() {
+		span.SetAttr("sections", strconv.Itoa(len(out)))
+		span.End(err)
+	}()
 	if f.onlyTranslations() {
 		return s.translationSections(c, f, projects)
 	}
-	var out []queueSection
 	wsID, _ := c.Get("workspace_id").(string)
 	terms := s.termDeciderOf(c, wsID)
 	reviewer := sync.OnceValue(func() deckReviewer {
@@ -775,10 +807,15 @@ func (s *Server) openChanges(c *echo.Context) (openChanges, error) {
 	wsSlug := c.Param("ws")
 	var held heldChanges
 	var loaded bool
-	return func(ctx context.Context) (heldChanges, error) {
+	return func(ctx context.Context) (_ heldChanges, err error) {
 		if loaded || s.KnowledgeStore == nil {
 			return held, nil
 		}
+		ctx, span := queueSpan(ctx, "read changes")
+		defer func() {
+			span.SetAttr("changes", strconv.Itoa(len(held.list)))
+			span.End(err)
+		}()
 		open, err := s.KnowledgeStore.ListOpenChanges(ctx, wsID)
 		if err != nil {
 			return held, err
@@ -890,7 +927,7 @@ func (s *Server) correctionSection(c *echo.Context, proposed proposedTerms) (que
 func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProject, proposed proposedTerms, changes openChanges, reviewer func() deckReviewer) queueSection {
 	userID, _ := c.Get("user_id").(string)
 	sec := heldRows(queueSuggestion, p, func(ctx context.Context) ([]queueRow, error) {
-		asked, err := s.projectQuestions(ctx, p.Project, p.may, userID)
+		asked, err := s.tracedQuestions(ctx, p, userID)
 		if err != nil {
 			return nil, err
 		}
@@ -963,6 +1000,29 @@ func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProje
 	return sec
 }
 
+// tracedQuestions is projectQuestions as a step of a request for the queue.
+func (s *Server) tracedQuestions(ctx context.Context, p *queueProject, userID string) (asked waitingQuestions, err error) {
+	ctx, span := queueSpan(ctx, "read questions")
+	defer func() {
+		span.SetAttr("records", strconv.Itoa(len(asked.records)))
+		span.SetAttr("questions", strconv.Itoa(len(asked.list)))
+		span.End(err)
+	}()
+	return s.projectQuestions(ctx, p.Project, p.may, userID)
+}
+
+// tracedSettled is settledBySuggestion as a step of a request for the queue. It
+// reads the card of each write that can take the place of a proposal.
+func (s *Server) tracedSettled(ctx context.Context, rv deckReviewer, wsID, wsSlug string, suggested suggestedByProject, waiting map[termproposal.Pair]bool) (settled map[termproposal.Pair]string, err error) {
+	ctx, span := queueSpan(ctx, "read cards of suggested terms")
+	defer func() {
+		span.SetAttr("proposals", strconv.Itoa(len(waiting)))
+		span.SetAttr("settled", strconv.Itoa(len(settled)))
+		span.End(err)
+	}()
+	return s.settledBySuggestion(ctx, rv, wsID, wsSlug, suggested, waiting)
+}
+
 // waitingTerms is the concepts of the terms store that hold a proposal, by the
 // project whose deck decides them, and the terms members suggested.
 type waitingTerms struct {
@@ -971,7 +1031,7 @@ type waitingTerms struct {
 	rules map[string]bool
 	// suggested are the suggested writes in the logs of the workspace's
 	// projects, and concepts those the writes name that the workspace holds.
-	suggested map[string]suggestedInProject
+	suggested suggestedByProject
 	concepts  map[string]termtypes.Concept
 	// projects are the projects the queue covers, in its order.
 	projects []*queueProject
@@ -1032,10 +1092,16 @@ func (s *Server) proposedTerms(c *echo.Context, projects []*queueProject, terms 
 	userID, _ := c.Get("user_id").(string)
 	var held waitingTerms
 	var loaded bool
-	return func(ctx context.Context) (waitingTerms, error) {
+	return func(ctx context.Context) (_ waitingTerms, err error) {
 		if loaded || s.wsStores == nil || !slices.ContainsFunc(projects, (*queueProject).managesTerms) {
 			return held, nil
 		}
+		var concepts []termtypes.Concept
+		ctx, span := queueSpan(ctx, "read proposed terms")
+		defer func() {
+			span.SetAttr("concepts", strconv.Itoa(len(concepts)))
+			span.End(err)
+		}()
 		tb, err := s.wsStores.getTerms(ctx, c.Param("ws"))
 		if err != nil {
 			return held, fmt.Errorf("open the terms store: %w", err)
@@ -1044,7 +1110,6 @@ func (s *Server) proposedTerms(c *echo.Context, projects []*queueProject, terms 
 		if err != nil {
 			return held, err
 		}
-		var concepts []termtypes.Concept
 		if q, ok := tb.(interface {
 			ConceptsWith(ctx context.Context, status model.TermStatus, ids []string) ([]termtypes.Concept, error)
 		}); ok {
@@ -1072,7 +1137,7 @@ func (s *Server) proposedTerms(c *echo.Context, projects []*queueProject, terms 
 			if found.concepts, err = s.heldConcepts(ctx, c.Param("ws"), namedIn(found.suggested)); err != nil {
 				return held, err
 			}
-			if settled, err = s.settledBySuggestion(ctx, reviewer(), wsID, c.Param("ws"), found.suggested, waiting); err != nil {
+			if settled, err = s.tracedSettled(ctx, reviewer(), wsID, c.Param("ws"), found.suggested, waiting); err != nil {
 				return held, err
 			}
 		}

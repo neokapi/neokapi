@@ -10,6 +10,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/graph"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms"
@@ -70,31 +71,44 @@ func CurrentRef(ctx context.Context, src RefSource, projectID, stream string) (r
 
 	var out ref.Ref
 
-	cursor, err := src.Content.LatestCursor(ctx, projectID, stream)
+	stepCtx, span := refSpan(ctx, "content")
+	cursor, err := src.Content.LatestCursor(stepCtx, projectID, stream)
+	span.End(err)
 	if err != nil {
 		return ref.Ref{}, fmt.Errorf("ref content component: %w", err)
 	}
 	out.Content = cursor
 
-	declared, err := ContextComponentOf(ctx, src.Content, projectID, stream)
+	stepCtx, span = refSpan(ctx, "context")
+	declared, err := ContextComponentOf(stepCtx, src.Content, projectID, stream)
+	span.End(err)
 	if err != nil {
 		return ref.Ref{}, err
 	}
 	out.Context = declared
 
-	decisions, err := DecisionsComponentOf(ctx, src.Content, projectID, stream)
+	stepCtx, span = refSpan(ctx, "decisions")
+	decisions, err := DecisionsComponentOf(stepCtx, src.Content, projectID, stream)
+	span.End(err)
 	if err != nil {
 		return ref.Ref{}, err
 	}
 	out.Decisions = decisions
 
-	vocabulary, err := TermsComponentOf(ctx, src.Terms)
+	stepCtx, span = refSpan(ctx, "terms")
+	vocabulary, err := TermsComponentOf(stepCtx, src.Terms)
+	span.End(err)
 	if err != nil {
 		return ref.Ref{}, err
 	}
 	out.Terms = vocabulary
 
 	return out, nil
+}
+
+// refSpan traces the reading of one component.
+func refSpan(ctx context.Context, component string) (context.Context, coreobserve.Span) {
+	return coreobserve.Start(ctx, "sync.ref", "sync ref: "+component)
 }
 
 // ContextComponentOf folds the recipe-owned collections a stream declares.

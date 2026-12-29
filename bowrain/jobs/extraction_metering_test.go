@@ -8,6 +8,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/observe"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/service"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -94,8 +95,8 @@ func runMeteredExtraction(t *testing.T, blocks int, quota *recordingQuotaStore, 
 	}
 }
 
-// An extraction on the platform key records what it spent and deducts for it,
-// the way the translation worker and the context scan do.
+// An extraction on the platform key records what each chunk spent and deducts it
+// once, the way the translation worker does.
 func TestExtractionWorker_RecordsUsageAndDeductsOnce(t *testing.T) {
 	run := runMeteredExtraction(t, 60,
 		&recordingQuotaStore{remaining: 1 << 20},
@@ -103,35 +104,37 @@ func TestExtractionWorker_RecordsUsageAndDeductsOnce(t *testing.T) {
 	require.NoError(t, run.err)
 
 	rows := run.quota.written()
-	require.Len(t, rows, 1, "one row per operation and model")
-	assert.Equal(t, "ws-1", rows[0].WorkspaceID)
-	assert.Equal(t, "extract-job-1", rows[0].JobID)
-	assert.Equal(t, usageOpEntityExtract, rows[0].Operation)
-	assert.Equal(t, "test-model", rows[0].Model)
-	// The fake model reports ten prompt and five completion tokens per call,
-	// over six batches of ten blocks.
-	assert.Equal(t, 60, rows[0].PromptTokens)
-	assert.Equal(t, 30, rows[0].OutputTokens)
-	assert.Equal(t, 90, rows[0].TotalTokens)
-
+	require.Len(t, rows, 2, "one row per chunk, operation and model")
 	taken := run.credits.all()
-	require.Len(t, taken, 1, "a job settles once, not once per model call")
-	assert.Equal(t, "ws-1", taken[0].workspaceID)
-	assert.Equal(t, billingOpExtraction, taken[0].op)
-	assert.Equal(t, billing.TokensToCredits(90), taken[0].amount)
-	assert.Contains(t, taken[0].refID, "extract-job-1",
-		"the deduction names the job it paid for")
+	require.Len(t, taken, 2, "a chunk settles once, not once per model call")
+	assert.NotEqual(t, taken[0].refID, taken[1].refID, "each chunk is charged")
+	// The fake model reports ten prompt and five completion tokens per call,
+	// over five batches of ten blocks in the first chunk and one in the second.
+	for i, calls := range []int{5, 1} {
+		assert.Equal(t, "ws-1", rows[i].WorkspaceID)
+		assert.Equal(t, "extract-job-1", rows[i].JobID)
+		assert.Equal(t, usageOpEntityExtract, rows[i].Operation)
+		assert.Equal(t, "test-model", rows[i].Model)
+		assert.Equal(t, 10*calls, rows[i].PromptTokens)
+		assert.Equal(t, 5*calls, rows[i].OutputTokens)
+		assert.Equal(t, 15*calls, rows[i].TotalTokens)
+
+		assert.Equal(t, "ws-1", taken[i].workspaceID)
+		assert.Equal(t, billingOpExtraction, taken[i].op)
+		assert.Equal(t, billing.TokensToCredits(15*calls), taken[i].amount)
+		assert.Contains(t, taken[i].refID, "extract-job-1:",
+			"the deduction has the id of the job and the chunk")
+	}
 }
 
-// A workspace with nothing left to spend fails before a token is burned:
-// deduction is post-hoc, so a run admitted here would drive the ledger negative
-// over a whole item.
+// A workspace with nothing left to spend stops before a token is burned. A store
+// that keeps no waiting files gets the error (TestExtractionCredits_* cover the wait).
 func TestExtractionWorker_ExhaustedWorkspaceIsRefused(t *testing.T) {
 	run := runMeteredExtraction(t, 60,
 		&recordingQuotaStore{remaining: 1 << 20},
 		&balanceLedger{remaining: 0})
 
-	require.ErrorIs(t, run.err, service.ErrOutOfCredits)
+	require.ErrorIs(t, run.err, resilience.ErrNeedsCredits)
 	run.spent.mu.Lock()
 	defer run.spent.mu.Unlock()
 	assert.Zero(t, run.spent.requests, "the model was called for a workspace that cannot pay")
@@ -156,7 +159,7 @@ func TestExtractionWorker_SpentQuotaCeilingIsRefused(t *testing.T) {
 // as an upstream wobble and spend the job's whole budget re-asking a workspace
 // that still cannot pay.
 func TestExtractionWorker_RefusalIsPermanent(t *testing.T) {
-	assert.False(t, isTransientError(service.ErrOutOfCredits))
+	assert.False(t, isTransientError(resilience.ErrNeedsCredits))
 	assert.False(t, isTransientError(errExtractionQuotaExceeded))
 }
 

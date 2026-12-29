@@ -1,9 +1,5 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   Input,
   Label,
   Select,
@@ -14,7 +10,7 @@ import {
   Switch,
 } from "@neokapi/ui-primitives";
 import * as React from "react";
-import { Bell, Clock, Globe } from "./icons";
+import { SettingLine } from "./SettingLine";
 
 /** Digest settings as returned from the API. */
 export interface DigestSettings {
@@ -55,7 +51,9 @@ const timezones = [
 ];
 
 /**
- * Notification preferences panel — digest frequency, quiet hours, and timezone.
+ * The lines for the digest: how often it is sent, its quiet hours and the time
+ * zone of both. Without a digest the last two have no effect, so they are not
+ * shown.
  *
  * This is a controlled component: it calls `onChange` with the full updated
  * settings object whenever the user modifies a value. The parent is responsible
@@ -77,126 +75,93 @@ export function NotificationSettings({ settings, onChange, saving }: Notificatio
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* ── Digest frequency ──────────────────────────── */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bell className="w-4 h-4" />
-            Email digest
-          </CardTitle>
-          <CardDescription>Receive a summary of notifications by email.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-4">
-            <Label htmlFor="digest-frequency" className="min-w-24">
-              Frequency
-            </Label>
-            <Select
-              value={settings.frequency}
-              onValueChange={(v: string) => update({ frequency: v as DigestSettings["frequency"] })}
-            >
-              <SelectTrigger id="digest-frequency" className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="daily">Daily</SelectItem>
-                <SelectItem value="weekly">Weekly</SelectItem>
-                <SelectItem value="off">Off</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* ── Quiet hours ───────────────────────────────── */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Clock className="w-4 h-4" />
-            Quiet hours
-          </CardTitle>
-          <CardDescription>
-            The digest is not sent during these hours. The emails sent at once always are.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex items-center gap-4">
-            <Label htmlFor="quiet-toggle" className="min-w-24">
-              Enabled
-            </Label>
-            <Switch id="quiet-toggle" checked={quietEnabled} onCheckedChange={toggleQuietHours} />
-          </div>
-
-          {quietEnabled && (
-            <>
-              <div className="flex items-center gap-4">
-                <Label htmlFor="quiet-start" className="min-w-24">
-                  From
-                </Label>
-                <Input
-                  id="quiet-start"
-                  type="time"
-                  value={settings.quiet_start}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    update({ quiet_start: e.target.value })
-                  }
-                  className="w-32"
-                />
-              </div>
-              <div className="flex items-center gap-4">
-                <Label htmlFor="quiet-end" className="min-w-24">
-                  Until
-                </Label>
-                <Input
-                  id="quiet-end"
-                  type="time"
-                  value={settings.quiet_end}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                    update({ quiet_end: e.target.value })
-                  }
-                  className="w-32"
-                />
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* ── Timezone ──────────────────────────────────── */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Globe className="w-4 h-4" />
-            Timezone
-          </CardTitle>
-          <CardDescription>Used for quiet hours and digest scheduling.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-4">
-            <Label htmlFor="timezone" className="min-w-24">
-              Timezone
-            </Label>
-            <Select
-              value={settings.timezone}
-              onValueChange={(v: string) => update({ timezone: v })}
-            >
-              <SelectTrigger id="timezone" className="w-56">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {timezones.map((tz) => (
-                  <SelectItem key={tz} value={tz}>
-                    {tz.replace(/_/g, " ")}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
-
-      {saving && <p className="text-xs text-muted-foreground">Saving...</p>}
-    </div>
+    <>
+      <SettingLine
+        label="Email digest"
+        help={t("A summary of what you have not read.")}
+        htmlFor="digest-frequency"
+        value={saving && <span className="text-muted-foreground">Saving...</span>}
+        action={
+          <Select
+            value={settings.frequency}
+            onValueChange={(v: string) => update({ frequency: v as DigestSettings["frequency"] })}
+          >
+            <SelectTrigger id="digest-frequency" className="w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="daily">Daily</SelectItem>
+              <SelectItem value="weekly">Weekly</SelectItem>
+              <SelectItem value="off">Off</SelectItem>
+            </SelectContent>
+          </Select>
+        }
+      />
+      {settings.frequency !== "off" && (
+        <>
+          <SettingLine
+            label="Quiet hours"
+            help={t(
+              "The digest is not sent during these hours. The emails sent at once always are.",
+            )}
+            htmlFor="quiet-toggle"
+            value={
+              quietEnabled && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label htmlFor="quiet-start" className="font-normal">
+                    From
+                  </Label>
+                  <Input
+                    id="quiet-start"
+                    type="time"
+                    value={settings.quiet_start}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      update({ quiet_start: e.target.value })
+                    }
+                    className="w-32 dark:[color-scheme:dark]"
+                  />
+                  <Label htmlFor="quiet-end" className="font-normal">
+                    Until
+                  </Label>
+                  <Input
+                    id="quiet-end"
+                    type="time"
+                    value={settings.quiet_end}
+                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                      update({ quiet_end: e.target.value })
+                    }
+                    className="w-32 dark:[color-scheme:dark]"
+                  />
+                </div>
+              )
+            }
+            action={
+              <Switch id="quiet-toggle" checked={quietEnabled} onCheckedChange={toggleQuietHours} />
+            }
+          />
+          <SettingLine
+            label="Timezone"
+            htmlFor="timezone"
+            action={
+              <Select
+                value={settings.timezone}
+                onValueChange={(v: string) => update({ timezone: v })}
+              >
+                <SelectTrigger id="timezone" className="w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {timezones.map((tz) => (
+                    <SelectItem key={tz} value={tz}>
+                      {tz.replace(/_/g, " ")}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+          />
+        </>
+      )}
+    </>
   );
 }

@@ -5,8 +5,7 @@ import { CONTACT_EMAIL, SIGNUP_URL } from "../links";
 import { useReveal } from "../useReveal";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_PLANS } from "../sections";
-import { browserZone, formatDollars, guessCountry, withVat } from "../vat";
-import { BuyerSwitch, vatOf, type Buyer } from "./BuyerSwitch";
+import { browserZone, countryName, formatDollars, guessCountry, VAT_RATES, withVat } from "../vat";
 import plansCatalog from "../generated/plans.json";
 
 // Plan IDs, prices, credit allowances, limits and billing flags come from
@@ -27,10 +26,8 @@ function formatCredits(n: number): string {
   return String(n);
 }
 
-/** A price for the buyer: with the VAT of their country for a private person. */
-function priceFor(buyer: Buyer, cents: number): string {
-  return formatDollars(withVat(cents / 100, buyer.kind === "person" ? buyer.country : ""));
-}
+// The pseudo-locales are English text with marks added.
+const NAMES_LOCALE = ["qps", "qpa"].includes(__LOCALE__) ? "en" : __LOCALE__;
 
 type Marketing = {
   icon: LucideIcon;
@@ -51,20 +48,22 @@ const MARKETING: Record<PlanId, Marketing> = {
     icon: Users,
     name: t("Team"),
     description: t("For one person or a whole team, with connectors and automation."),
-    priceNote: t("a month for each editor"),
+    priceNote: t("per seat per month"),
     cta: t("Start your trial"),
     // A new account is in the trial at once, so the link has no plan to pay for.
     ctaHref: SIGNUP_URL,
     featured: true,
     features: (f) => [
-      t("{credits} AI credits a month for each editor, shared by the workspace", {
+      t(
+        "Only editors take a seat: they may change the voice and the terms. Translators, reviewers and everybody else are free",
+      ),
+      t("{credits} AI credits per seat each month, shared by the workspace", {
         credits: formatCredits(f.monthlyCredits),
       }),
       t("Up to {markets} markets across {brands} brands", {
         markets: f.maxMarkets,
         brands: f.maxBrands,
       }),
-      t("Editors may change the voice or the terms. All other members are free"),
       t("Unlimited projects and checks"),
       t("All formats and workflow tools"),
       t("Content memory and terms"),
@@ -86,7 +85,7 @@ const MARKETING: Record<PlanId, Marketing> = {
     features: () => [
       t("Everything in Team, plus:"),
       t("Unlimited markets, brands and editors"),
-      t("Unlimited AI credits"),
+      t("Additional AI credits"),
       t("SSO / SAML"),
       t("Audit trails"),
       t("On-premise deployment option"),
@@ -100,7 +99,9 @@ type Tier = {
   name: string;
   icon: LucideIcon;
   description: string;
-  price: string | ((buyer: Buyer) => string);
+  price: string;
+  /** The price of the catalog in cents, for a plan that VAT is added to. */
+  priceCents?: number;
   priceNote: string;
   cta: string;
   ctaHref: string;
@@ -122,7 +123,7 @@ const TIERS: Tier[] = plansCatalog.plans.flatMap((facts): Tier[] => {
       name: m.name,
       icon: m.icon,
       description: m.description,
-      price: priceOf(facts, m),
+      ...priceOf(facts, m),
       priceNote: m.priceNote,
       cta: m.cta,
       ctaHref: m.ctaHref,
@@ -132,30 +133,34 @@ const TIERS: Tier[] = plansCatalog.plans.flatMap((facts): Tier[] => {
   ];
 });
 
-/** The price of a tier. It depends on the buyer when VAT comes on top of it. */
-function priceOf(facts: PlanFacts, m: Marketing): Tier["price"] {
+/** The price of a tier: the one of the catalog, unless its text has another. */
+function priceOf(facts: PlanFacts, m: Marketing): Pick<Tier, "price" | "priceCents"> {
   const { priceCents } = facts;
-  if (m.price !== undefined || priceCents === null) return m.price ?? "";
-  return (buyer) => priceFor(buyer, priceCents);
+  if (m.price !== undefined || priceCents === null) return { price: m.price ?? "" };
+  return { price: formatDollars(priceCents / 100), priceCents };
 }
 
-/** What the price of a paid plan includes for this buyer. */
-function vatNote(buyer: Buyer): string {
-  const vat = vatOf(buyer);
-  if (vat) return t("with {percent}% VAT ({country})", vat);
-  if (buyer.kind === "person") return t("plus the tax of your country");
-  return t("plus VAT where it applies");
+/**
+ * The line about VAT under a price. The price is the same for everybody, and a
+ * visitor from a country with a known rate also sees it with VAT.
+ */
+function vatNote(priceCents: number, country: string): string {
+  if (!(country in VAT_RATES)) return t("plus VAT where it applies");
+  return t("without VAT, {price} with {percent}% VAT ({country})", {
+    price: formatDollars(withVat(priceCents / 100, country)),
+    percent: VAT_RATES[country],
+    country: countryName(country, NAMES_LOCALE),
+  });
 }
 
 export function Plans() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_PLANS);
   const ref = useReveal();
   const [country] = useState(() => guessCountry(browserZone(), navigator.languages));
-  const [buyer, setBuyer] = useState<Buyer>({ kind: "company" });
   const { trialDays } = plansCatalog;
   const trialCredits = formatCredits(plansCatalog.trialGrantCredits);
   const packCredits = formatCredits(plansCatalog.creditPack.credits);
-  const packPrice = priceFor(buyer, plansCatalog.creditPack.priceCents);
+  const packPrice = formatDollars(plansCatalog.creditPack.priceCents / 100);
 
   return (
     <section id="pricing" ref={sectionRef} className="border-t border-border/60 bg-secondary/40">
@@ -170,7 +175,7 @@ export function Plans() {
           )}
         </div>
 
-        <dl className="mt-8 grid max-w-4xl gap-6 text-sm leading-relaxed md:grid-cols-3 md:gap-8">
+        <dl className="mt-8 grid gap-6 text-sm leading-relaxed md:grid-cols-3 md:gap-8">
           <div>
             <dt className="font-medium">The trial</dt>
             <dd className="mt-1 text-muted-foreground">
@@ -189,16 +194,12 @@ export function Plans() {
             <dt className="font-medium">AI credits</dt>
             <dd className="mt-1 text-muted-foreground">
               Team adds credits each month. If you need more, {packCredits} credits cost {packPrice}{" "}
-              and never expire. With your own AI key, you use no credits.
+              plus VAT and never expire. With your own AI key, you use no credits.
             </dd>
           </div>
         </dl>
 
-        <div className="mt-8">
-          <BuyerSwitch buyer={buyer} country={country} onChange={setBuyer} />
-        </div>
-
-        <div className="mt-10 grid max-w-4xl gap-6 md:grid-cols-2">
+        <div className="mt-10 grid gap-6 md:grid-cols-2">
           {TIERS.map((tier) => {
             const Icon = tier.icon;
             const hasNote = tier.priceNote !== "";
@@ -228,14 +229,14 @@ export function Plans() {
                 <p className="text-sm text-muted-foreground">{tier.description}</p>
 
                 <div className="mt-6 mb-6">
-                  <div className="text-3xl font-bold">
-                    {typeof tier.price === "string" ? tier.price : tier.price(buyer)}
-                  </div>
+                  <div className="text-3xl font-bold">{tier.price}</div>
                   {hasNote && (
                     <div className="mt-1 text-sm text-muted-foreground">{tier.priceNote}</div>
                   )}
-                  {typeof tier.price !== "string" && (
-                    <div className="mt-1 text-sm text-muted-foreground">{vatNote(buyer)}</div>
+                  {tier.priceCents !== undefined && (
+                    <div className="mt-1 text-sm text-muted-foreground">
+                      {vatNote(tier.priceCents, country)}
+                    </div>
                   )}
                 </div>
 
@@ -277,7 +278,7 @@ export function Plans() {
           })}
         </div>
 
-        <p className="mt-8 max-w-4xl text-sm text-muted-foreground/80">
+        <p className="mt-8 text-sm text-muted-foreground/80">
           The open-source{" "}
           <code className="rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground">
             kapi

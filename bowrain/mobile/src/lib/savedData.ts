@@ -1,17 +1,15 @@
 // What the device keeps for the signed-in person: the server responses, what
 // they opened last, their decisions and how they read a text. Every read and
-// write of it goes through here, so that it leaves the device when the session
-// ends.
+// write of it goes through here, and so does the end of a session:
 //
-// A removal can fail, because another connection has the database locked or
-// the disk is full, and the app can close before a removal ran. So:
-//
-// - A key reads as absent from the moment its removal is asked for, and the
+// - A key reads as absent from the moment its removal is requested, and the
 //   removal is tried until it succeeds.
 // - When a session ends, the keys to remove are written to the keychain before
 //   the session is deleted there. A later start continues with them.
+// - The database file is compacted after the end of a session.
 // - Nothing is written for a session that has ended.
 import * as SecureStore from "expo-secure-store";
+import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
 import Storage from "expo-sqlite/kv-store";
 
 export const RESPONSES_KEY = "bowrain.query-cache";
@@ -52,6 +50,8 @@ interface Unfinished {
   /** The session has ended, and its own entry in the keychain may still be there. */
   session: boolean;
   keys: string[];
+  /** The database file is not compacted yet. */
+  file: boolean;
 }
 
 const FIRST_WAIT_MS = 100;
@@ -62,16 +62,46 @@ const removals = new Set<string>();
 /** The keys the ended session no longer writes, until the next session starts. */
 const closed = new Set<string>();
 let sessionLeft = false;
+/** The database file is to be compacted when no removal is left. */
+let fileLeft = false;
 /** What the keychain has under UNFINISHED_KEY. */
 let noted: string | null = null;
 
 try {
   noted = SecureStore.getItem(UNFINISHED_KEY);
-  const { session, keys } = JSON.parse(noted ?? '{"keys":[]}') as Unfinished;
+  const { session, keys, file } = JSON.parse(noted ?? '{"keys":[]}') as Unfinished;
   sessionLeft = session === true;
+  fileLeft = file === true;
   for (const key of keys) removals.add(key);
 } catch {
   // Without a readable note there is nothing to continue.
+}
+
+/** The key-value store's database file. Opened by its name, it is the store's own connection. */
+let store: SQLiteDatabase | undefined;
+function openStore(): SQLiteDatabase {
+  store ??= openDatabaseSync("ExpoSQLiteStorage");
+  store.execSync("PRAGMA secure_delete = ON");
+  return store;
+}
+
+try {
+  openStore();
+} catch {
+  // It is opened again before the file is compacted.
+}
+
+/** Compact the database file. It gives an error while another call uses the database. */
+async function compactFile(): Promise<void> {
+  await openStore().execAsync("VACUUM");
+  fileLeft = false;
+}
+
+/** The note for what is not finished, or null when all of it is. */
+function wanted(): string | null {
+  if (!sessionLeft && removals.size === 0 && !fileLeft) return null;
+  const unfinished: Unfinished = { session: sessionLeft, keys: [...removals], file: fileLeft };
+  return JSON.stringify(unfinished);
 }
 
 let noting: Promise<void> = Promise.resolve();
@@ -81,16 +111,19 @@ function note(): Promise<void> {
   noting = noting
     .catch(() => undefined)
     .then(async () => {
-      const open = sessionLeft || removals.size > 0;
-      const next = open
-        ? JSON.stringify({ session: sessionLeft, keys: [...removals] } satisfies Unfinished)
-        : null;
+      const next = wanted();
       if (next === noted) return;
       if (next === null) await SecureStore.deleteItemAsync(UNFINISHED_KEY);
       else await SecureStore.setItemAsync(UNFINISHED_KEY, next);
       noted = next;
     });
   return noting;
+}
+
+/** Bring a note that is in the keychain, or on its way there, in line. */
+async function updateNote(): Promise<void> {
+  await noting.catch(() => undefined);
+  if (noted !== null) await note();
 }
 
 /** The last write or removal asked for, by key: a write another request followed is dropped. */
@@ -148,7 +181,7 @@ async function replace(key: string, value: string): Promise<void> {
   const request = ask(key);
   await remove(key);
   // The key leaves the note first, so that no later start removes the new value.
-  if (noted !== null) await note();
+  await updateNote();
   if (latest.get(key) === request) await write(key, value);
 }
 
@@ -158,7 +191,7 @@ let again = false;
 /** Ends the wait before the next try. */
 let tryNow: (() => void) | undefined;
 
-/** Try the removals until none is left. */
+/** Try the removals until none is left, then compact the file. */
 function removeAll(): Promise<void> {
   again = true;
   tryNow?.();
@@ -166,8 +199,11 @@ function removeAll(): Promise<void> {
     for (let wait = FIRST_WAIT_MS; ; wait = Math.min(wait * 2, LONGEST_WAIT_MS)) {
       again = false;
       await Promise.allSettled([...removals].map(remove));
-      if (noted !== null) await note().catch(() => undefined);
-      if (removals.size === 0) break;
+      if (removals.size === 0 && fileLeft) await compactFile().catch(() => undefined);
+      await updateNote().catch(() => undefined);
+      // A removal can end while the note is written.
+      const inLine = noted === null || noted === wanted();
+      if (removals.size === 0 && !fileLeft && inLine) break;
       if (!again) {
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, wait);
@@ -184,7 +220,7 @@ function removeAll(): Promise<void> {
   return removing;
 }
 
-if (removals.size > 0) void removeAll();
+if (removals.size > 0 || fileLeft) void removeAll();
 
 const isGone = (key: string) => removals.has(key) || closed.has(key);
 
@@ -213,7 +249,7 @@ export const savedData = {
   },
 };
 
-/** Whether the last run ended a session and closed before it deleted it. */
+/** Whether the last run has left the end of a session to finish. */
 export const hasEndedSession = () => sessionLeft;
 
 /** Remove the keys, and write nothing to them until the next session starts. */
@@ -222,6 +258,7 @@ export function closeSavedData(keys: string[]): void {
     closed.add(key);
     askRemoval(key);
   }
+  fileLeft = true;
   void removeAll();
 }
 
@@ -251,5 +288,5 @@ export async function startSavedData(): Promise<void> {
   closed.clear();
   sessionLeft = false;
   // A note that still has the ended session would end the new one at the next start.
-  if (noted !== null) await note();
+  await updateNote();
 }

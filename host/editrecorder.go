@@ -103,6 +103,8 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	}
 
 	stated, statesBases := ctx.Value(statedBasesKey{}).(map[basisAt]bool)
+	asked, _ := ctx.Value(askedForKey{}).(map[basisAt]bool)
+	makers, _ := ctx.Value(statedOriginsKey{}).(map[basisAt]model.Origin)
 
 	var order []string
 	results := map[string]change.DocResult{}
@@ -132,7 +134,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	}
 
 	var edits []projector.Edit
-	var written []writtenUnit
+	var written, replaced []writtenUnit
 	writes := r.app.newLoopWrites(ctx, r.root)
 	for _, doc := range order {
 		transitions := byDoc[doc]
@@ -165,9 +167,17 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 				// the source the checkout holds now, would claim it current.
 				t.Basis = ""
 			}
-			e.Transitions = append(e.Transitions, editTransition(t, keep))
+			recorded := editTransition(t, keep)
+			if made, ok := makers[basisAt{t.Ref.Block, t.Ref.EditionText()}]; ok && writesTranslation(t) {
+				recorded.Producer = copiedProducer(recorded.Producer, made)
+			}
+			e.Transitions = append(e.Transitions, recorded)
 			if writesTranslation(t) && !leavesOriginal(rec.Origin, t) && r.translates(doc, t.Block) {
 				written = append(written, unitOf(t.Ref))
+				if rec.Actor.Kind == change.ActorTool && rec.Origin != history.OriginPull &&
+					!asked[basisAt{t.Ref.Block, t.Ref.EditionText()}] && replacesEdit(writes, e.Doc.Key, t) {
+					replaced = append(replaced, unitOf(t.Ref))
+				}
 			}
 		}
 		edits = append(edits, e)
@@ -177,6 +187,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	// observed record describes a change made outside kapi.
 	if rec.Origin != history.OriginObserved {
 		r.app.writeTally.add(written...)
+		r.app.writeTally.replace(replaced...)
 	}
 	if len(edits) == 0 {
 		return "", nil
@@ -309,6 +320,27 @@ func leavesOriginal(origin string, t change.Transition) bool {
 	return ok && ed.Origin == (model.Origin{}) && coretools.TargetKeepsSource(t.Block.SourceRuns(), ed.Runs)
 }
 
+// replacesEdit reports whether t, a write of a run or of a merge from the
+// project store, replaced a translation that no run made: one with an edit on
+// record, or one with nothing on record. A translation that has the words of an
+// edit replaces none, and neither does one written over the original text.
+func replacesEdit(writes *loopWrites, doc string, t change.Transition) bool {
+	if t.Block == nil || t.BeforeRev == "" || t.BeforeRev == model.AbsentRevision {
+		return false
+	}
+	key := t.Block.EditionKeyOf(t.Ref.Edition)
+	if t.BeforeRev == model.RunsRevision(key, t.Block.SourceRuns()) {
+		return false
+	}
+	edition := editionText(key)
+	edited, recorded := writes.edited(doc, edition, t.Ref.Block, t.BeforeRev)
+	if recorded && !edited {
+		return false
+	}
+	again, _ := writes.edited(doc, edition, t.Ref.Block, t.AfterRev)
+	return !again
+}
+
 // editsInside reports whether t changed part of a translation: its words, a
 // format or a code, by operations that name no source. The translation is
 // still made from the source it was made from. set_content is written from the
@@ -388,6 +420,9 @@ func unitOf(ref change.Ref) writtenUnit {
 type unitWriteTally struct {
 	mu    sync.Mutex
 	units map[writtenUnit]struct{}
+	// replaced has the units whose earlier translation no run made
+	// (replacesEdit).
+	replaced map[writtenUnit]struct{}
 }
 
 func (t *unitWriteTally) add(units ...writtenUnit) {
@@ -402,6 +437,30 @@ func (t *unitWriteTally) add(units ...writtenUnit) {
 	for _, u := range units {
 		t.units[u] = struct{}{}
 	}
+}
+
+// replace counts units whose earlier translation no run made, once each.
+func (t *unitWriteTally) replace(units ...writtenUnit) {
+	if t == nil || len(units) == 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.replaced == nil {
+		t.replaced = map[writtenUnit]struct{}{}
+	}
+	for _, u := range units {
+		t.replaced[u] = struct{}{}
+	}
+}
+
+func (t *unitWriteTally) replacedTotal() int {
+	if t == nil {
+		return 0
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.replaced)
 }
 
 func (t *unitWriteTally) total() int {
@@ -438,6 +497,11 @@ func (t *unitWriteTally) byEdition() map[editionAt]int {
 // basisAt names an edition of a block a change set's operation addresses.
 type basisAt struct{ block, edition string }
 
+// askedForKey marks the context of a change set with the translations that
+// somebody asked for in place of an edit. The run's report does not count those
+// as replaced edits.
+type askedForKey struct{}
+
 // statedBasesKey marks the context of a change set that states its bases.
 type statedBasesKey struct{}
 
@@ -457,6 +521,44 @@ func WithStatedBases(ctx context.Context, set change.Set) context.Context {
 		}
 	}
 	return context.WithValue(ctx, statedBasesKey{}, stated)
+}
+
+// statedOriginsKey marks the context of a change set that states who made its
+// translations.
+type statedOriginsKey struct{}
+
+// StatedOrigin is who made the translation that an operation writes at At.
+type StatedOrigin struct {
+	At     change.Ref
+	Origin model.Origin
+}
+
+// WithStatedOrigins returns ctx for applying a change set whose writer copies
+// translations that others made: kapi pull, writing a venue's. The record of
+// each one keeps its maker as the producer (copiedProducer). Without it the
+// record has the writer alone, and the wording of a person looks the same as the
+// draft of a run.
+func WithStatedOrigins(ctx context.Context, origins []StatedOrigin) context.Context {
+	makers := make(map[basisAt]model.Origin, len(origins))
+	for _, o := range origins {
+		if o.Origin.Kind != "" || o.Origin.Tool != "" {
+			makers[basisAt{o.At.Block, o.At.EditionText()}] = o.Origin
+		}
+	}
+	return context.WithValue(ctx, statedOriginsKey{}, makers)
+}
+
+// copiedProducer is the producer on record for a copied translation: the kind,
+// the engine and the tool of its maker. The governing context stays the one the
+// record has without it, because the rules in force here are those of this
+// project.
+func copiedProducer(recorded *model.Origin, made model.Origin) *model.Origin {
+	out := model.Origin{Kind: made.Kind, Engine: made.Engine, Tool: made.Tool}
+	if recorded != nil {
+		out.Tool = cmp.Or(out.Tool, recorded.Tool)
+		out.ContextFingerprint = recorded.ContextFingerprint
+	}
+	return &out
 }
 
 // editDoc names the document a change addressed. A change addresses a

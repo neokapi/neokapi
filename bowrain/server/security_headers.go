@@ -96,6 +96,13 @@ func securityHeaders() echo.MiddlewareFunc {
 
 			h.Set(headerCSP, defaultCSP)
 
+			// An answer has the content of a workspace and belongs to the person
+			// who is signed in, so a browser, an app or a proxy keeps no copy of
+			// it. Without this header each of them applies a rule of its own. A
+			// route with an answer that may be kept, such as the public ship
+			// feed, sets another value.
+			h.Set(echo.HeaderCacheControl, "no-store")
+
 			return next(c)
 		}
 	}

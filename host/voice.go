@@ -247,11 +247,12 @@ func (a *App) storeCarriedTerms(cmd Command, words []coreprofile.TermRule) (int,
 	if err != nil {
 		return 0, err.Error()
 	}
-	tb := w.With(projector.Origin{By: "voice import"}).Terms()
+	w = w.With(projector.Origin{By: "voice import"})
+	tb := w.Terms()
 	if tb == nil {
 		return 0, projectdb.ErrNoStore.Error()
 	}
-	if err := a.landWordRules(CmdContext(cmd), tb, words); err != nil {
+	if err := a.landWordRules(CmdContext(cmd), tb, words, w.WroteLast); err != nil {
 		return 0, err.Error()
 	}
 	return len(words), ""
@@ -671,7 +672,7 @@ func RunBlockTools(ctx context.Context, chain []tool.Tool, text string) ([]corep
 // with the reason, so a caller can finish the edit by hand. A nil profile
 // rewrites nothing.
 func RuleRewrite(profile *coreprofile.VoiceProfile, text string) (string, []output.VoiceChange, []coreprofile.RewriteSkip) {
-	res := coreprofile.RewriteTermRules(coreprofile.CarriedRuleSets(profile), text)
+	res := coreprofile.RewriteTermRules(coreprofile.CarriedRuleSets(profile), text, "")
 	var changes []output.VoiceChange
 	for _, c := range res.Changes {
 		changes = append(changes, output.VoiceChange{From: c.Term, To: c.Replacement, Count: c.Count})

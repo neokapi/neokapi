@@ -4,7 +4,6 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sync/atomic"
 
@@ -383,7 +382,7 @@ func (t *MTTranslateTool) sessionHandleBlock(
 	}
 
 	if target := block.TargetText(t.targetLocale); target != "" {
-		payload, err := json.Marshal(blockstore.TargetOverlay{
+		if err := blockstore.PutTarget(ctx, sess, block, t.targetLocale, blockstore.TargetOverlay{
 			Runs:        block.TargetRuns(t.targetLocale),
 			Text:        target,
 			Status:      string(model.TargetStatusDraft),
@@ -392,16 +391,8 @@ func (t *MTTranslateTool) sessionHandleBlock(
 			Source:      blockstore.BlockSourceStamp(block),
 			SourceCodes: blockstore.BlockSourceCodes(block),
 			Origin:      blockstore.OverlayOrigin(t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))),
-		})
-		if err != nil {
-			return fmt.Errorf("translate: encode overlay: %w", err)
-		}
-		if err := sess.PutOverlay(blockstore.Overlay{
-			Kind:      overlayKind,
-			BlockHash: hash,
-			Payload:   payload,
-		}); err != nil && !errors.Is(err, blockstore.ErrReadOnly) {
-			return fmt.Errorf("translate: write overlay: %w", err)
+		}); err != nil {
+			return fmt.Errorf("translate: %w", err)
 		}
 	}
 	return nil

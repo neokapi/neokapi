@@ -62,9 +62,10 @@ func sharedKapiConfig() *config.AppConfig {
 
 // GetTelemetry returns the state for the app settings.
 func (a *App) GetTelemetry() TelemetryState {
+	cfg := sharedKapiConfig()
 	return TelemetryState{
-		Available: telemetry.Available(),
-		On:        telemetry.ConsentOf(sharedKapiConfig()) == telemetry.Yes,
+		Available: telemetry.Available(cfg),
+		On:        telemetry.ConsentOf(cfg) == telemetry.Yes,
 	}
 }
 
@@ -174,7 +175,7 @@ func (a *App) actionUsed(action string) {
 // mayCount reports whether there is a yes. Without one, it forgets what was
 // counted.
 func (a *App) mayCount() bool {
-	if telemetry.Available() && telemetry.ConsentOf(sharedKapiConfig()) == telemetry.Yes {
+	if cfg := sharedKapiConfig(); telemetry.Available(cfg) && telemetry.ConsentOf(cfg) == telemetry.Yes {
 		return true
 	}
 	a.dropUsage()

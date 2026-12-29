@@ -645,7 +645,7 @@ func (w *wordingChecks) fix(doc string, b *model.Block, at change.Ref, runs []mo
 		}
 		rev = model.EditionRevision(b, at.Edition)
 	}
-	op := check.Fix(f, runs, at, rev)
+	op := check.Fix(f, runs, at, rev, w.src.proj.DefaultSourceLanguage)
 	if op == nil || at.Edition.IsZero() && w.src.owner != nil {
 		return nil
 	}

@@ -3,9 +3,9 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   ApiTokenManager,
   Card,
+  ConnectAssistant,
   ConnectorsPanel,
   SettingsSection,
-  VoiceMCPGuide,
   WorkspaceModelSettings,
   useApi,
   serverOrigin,
@@ -14,6 +14,7 @@ import { Plug } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { WorkspaceRouteContext } from "..";
 import { projectQueryOptions } from "../../queries";
+import { usePlatform } from "../../platform";
 import { useProjectScope } from "../project-scope";
 import { AIProviders } from "./ai-providers";
 import { ProjectChoices } from "./choose-project";
@@ -80,11 +81,23 @@ export function ProjectConnectionsRoute() {
 
 /** How to connect a coding assistant to this server. */
 export function AssistantGuideRoute() {
+  const navigate = useNavigate();
+  const platform = usePlatform();
+  const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const page = t("Connect an assistant");
   useSettingsTrail(page);
   return (
     <SettingsPage page={page}>
-      <VoiceMCPGuide serverUrl={serverOrigin()} />
+      <ConnectAssistant
+        serverUrl={serverOrigin()}
+        openExternal={(url) => platform.openExternal(url)}
+        onCreateToken={() =>
+          void navigate({
+            to: "/$workspace/settings/connections",
+            params: { workspace: activeWorkspace.slug },
+          })
+        }
+      />
     </SettingsPage>
   );
 }

@@ -201,9 +201,9 @@ type deduction struct {
 	refID       string
 }
 
-// fakeBillingLedger records DeductCredits calls. The embedded interface
-// panics on any other method: the worker (with Stripe and Notifier unset)
-// must only ever hit DeductCredits.
+// fakeBillingLedger records DeductCredits calls, for a workspace that has credits.
+// The embedded interface panics on any other method: the worker (with Stripe and
+// Notifier unset) must only ever read the balance and hit DeductCredits.
 type fakeBillingLedger struct {
 	billing.BillingStore
 	mu         sync.Mutex
@@ -215,6 +215,10 @@ func (f *fakeBillingLedger) DeductCredits(_ context.Context, workspaceID string,
 	f.deductions = append(f.deductions, deduction{workspaceID, amount, op, refID})
 	f.mu.Unlock()
 	return nil
+}
+
+func (f *fakeBillingLedger) CheckCredits(context.Context, string) (int64, error) {
+	return 1 << 20, nil
 }
 
 func (f *fakeBillingLedger) all() []deduction {

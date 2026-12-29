@@ -879,7 +879,11 @@ export interface ApprovePassingResult {
    * profile rules govern whose terminology has no verdict, and
    * `skipped_voice_not_checked` those in a locale a voice profile governs that
    * nothing has scored: the server holds no evidence to approve them on. A bar
-   * that does not govern the locale skips nothing. `skipped_self_authored` is
+   * that does not govern the locale skips nothing. `skipped_original_changed`
+   * counts translations that miss no bar and whose original has changed since
+   * they were made: a person reads both texts and approves such a one by
+   * itself. A server without that rule leaves the field out.
+   * `skipped_self_authored` is
    * the only one about the caller: a translation they wrote, in a workspace
    * whose separation-of-duties policy blocks self-approval.
    */
@@ -888,6 +892,7 @@ export interface ApprovePassingResult {
   skipped_terms_not_checked: number;
   skipped_below_voice_bar: number;
   skipped_voice_not_checked?: number;
+  skipped_original_changed?: number;
   skipped_self_authored: number;
   /** Pending-review targets still awaiting review after the call. */
   remaining_pending: number;
@@ -1820,7 +1825,10 @@ export interface ConvergenceStream {
 export interface StoppedDrafting {
   project: { id: string; name: string };
   stream: string;
-  /** A stream's hold reason, or needs_person when the drafts of some documents kept failing. */
+  /**
+   * A stream's hold reason, needs_person when the drafts of some documents kept failing, or
+   * reading_needs_credits when `files` wait for AI credits before they are read for names and terms.
+   */
   reason: string;
   /** The first documents whose drafts kept failing in a language, or whose source text is not ready. */
   documents?: { name: string; locale?: string }[];
@@ -1830,7 +1838,10 @@ export interface StoppedDrafting {
   may_try_again?: boolean;
   /** The caller may correct or approve the source text. */
   may_approve?: boolean;
-  /** The files of a first import that wait for their translation into `languages` languages. */
+  /**
+   * The files of a first import that wait for their translation into `languages` languages, or the
+   * ones that wait to be read.
+   */
   files?: number;
   languages?: number;
   /** The caller may start the translation of a first import. */
@@ -1890,6 +1901,8 @@ export interface ConvergenceEstimateCredits {
   unlimited?: boolean;
   covers_all_ai: boolean;
   covers_ai_units: number;
+  /** Whether the owner can buy credits. Absent on an older server. */
+  purchasable?: boolean;
 }
 
 /**

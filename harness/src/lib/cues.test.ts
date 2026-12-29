@@ -52,6 +52,12 @@ test("cueAt finds the first time a word is spoken over a beat", () => {
   assert.equal(cueAt(undefined, "keeps"), undefined);
 });
 
+test("cueAt finds a later time a word is spoken", () => {
+  const cues = cuesFrom(narration, captions);
+  assert.equal(cueAt(cues.keep, "a", 2), 10.3);
+  assert.equal(cueAt(cues.keep, "a", 3), undefined);
+});
+
 test("narrationCues reads the locale's files and is empty without them", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cues-"));
   try {

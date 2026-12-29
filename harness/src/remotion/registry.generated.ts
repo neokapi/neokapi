@@ -3,15 +3,11 @@ export interface RegistryEntry { id: string; title: string; }
 export const DEMOS: RegistryEntry[] = [
   {
     "id": "05-ai-checks-guardrail",
-    "title": "Find a missing placeholder and a changed product name"
+    "title": "Find the mistakes in a translation"
   },
   {
     "id": "09-toolbox-find-replace",
-    "title": "grep stops at the bytes"
-  },
-  {
-    "id": "bowrain-cli-auth-and-workspaces",
-    "title": "Break the layout before a translator sees it"
+    "title": "Rename a product in every file"
   },
   {
     "id": "bowrain-cli-getting-started",
@@ -20,10 +16,6 @@ export const DEMOS: RegistryEntry[] = [
   {
     "id": "bowrain-desktop-automations",
     "title": "Nobody has to remember to translate anything"
-  },
-  {
-    "id": "bowrain-web-collaboration",
-    "title": "A teammate's avatar arrives in under a second"
   },
   {
     "id": "bowrain-web-correction-loop",
@@ -43,34 +35,30 @@ export const DEMOS: RegistryEntry[] = [
   },
   {
     "id": "kapi-bilingual-workflow",
-    "title": "The hand-off is a bilingual file"
+    "title": "Send your texts to a translator"
   },
   {
     "id": "kapi-cli-first-project",
-    "title": "Your first project, from the terminal"
+    "title": "Your first project"
   },
   {
     "id": "kapi-desktop-config",
-    "title": "Settings and API keys"
+    "title": "Connect your AI"
   },
   {
     "id": "kapi-desktop-context",
-    "title": "Decide what your assistants suggest"
-  },
-  {
-    "id": "kapi-desktop-flows",
-    "title": "Edit a flow"
+    "title": "Keep the rules you want"
   },
   {
     "id": "kapi-desktop-projects",
-    "title": "Set up a project"
+    "title": "Translate a folder of help pages"
   },
   {
     "id": "kapi-desktop-review",
-    "title": "Review a translation"
+    "title": "Check a translation before you use it"
   },
   {
-    "id": "s0-northsea-checks",
-    "title": "Check the rules your project records"
+    "id": "kapi-pseudo-translate",
+    "title": "See if longer texts fit"
   }
 ];

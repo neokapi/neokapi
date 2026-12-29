@@ -28,7 +28,7 @@ func TestMonthStart_FirstCheckOfAMonth(t *testing.T) {
 		want int64
 	}{
 		{"team with two seats", Subscription{Plan: PlanTeam, Status: "active", SeatCount: 2, StripeSubscriptionID: "sub_1"}, 2 * TeamCreditsPerEditor},
-		{"team with a payment that is due", Subscription{Plan: PlanTeam, Status: "past_due", SeatCount: 1, StripeSubscriptionID: "sub_1"}, TeamCreditsPerEditor},
+		{"team with a payment that is due", Subscription{Plan: PlanTeam, Status: "past_due", SeatCount: 1, StripeSubscriptionID: "sub_1"}, 0},
 		{"trial", Subscription{Plan: PlanTeam, Status: "trialing", SeatCount: 1}, 0},
 		{"ended subscription", Subscription{Plan: PlanNone, Status: "canceled", SeatCount: 1}, 0},
 		{"enterprise", Subscription{Plan: PlanEnterprise, Status: "active", SeatCount: 1}, UnlimitedCredits},
@@ -45,6 +45,46 @@ func TestMonthStart_FirstCheckOfAMonth(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A payment is due on the first day of a month. The workspace keeps the credits that
+// it bought, and it gets those of the month after the payment.
+func TestMonthStart_WhileAPaymentIsDue(t *testing.T) {
+	store := newCreditTestStore(t)
+	sub := &Subscription{WorkspaceID: "ws", Plan: PlanTeam, Status: "past_due", SeatCount: 2, StripeSubscriptionID: "sub_1"}
+	lastMonthUsed(t, store, sub)
+	grant(t, store, "ws", 5000, SourcePurchased)
+	balance := func() int64 {
+		t.Helper()
+		b, err := store.CheckCredits(t.Context(), "ws")
+		require.NoError(t, err)
+		return b
+	}
+
+	assert.Equal(t, int64(5000), balance())
+	require.NoError(t, store.DeductCredits(t.Context(), "ws", 700, "ai_translation", "job-1"))
+	assert.Equal(t, int64(4300), balance())
+
+	sub.Status = "active"
+	require.NoError(t, store.UpsertSubscription(t.Context(), sub))
+	for range 2 {
+		assert.Equal(t, int64(4300+2*TeamCreditsPerEditor), balance())
+	}
+}
+
+// A payment that is due in the middle of a month leaves the credits of that month as
+// they are.
+func TestMonthStart_PaymentDueInTheMonth(t *testing.T) {
+	store := newCreditTestStore(t)
+	sub := &Subscription{WorkspaceID: "ws", Plan: PlanTeam, Status: "active", SeatCount: 1, StripeSubscriptionID: "sub_1"}
+	require.NoError(t, store.UpsertSubscription(t.Context(), sub))
+	require.NoError(t, store.DeductCredits(t.Context(), "ws", 700, "ai_translation", "job-1"))
+
+	sub.Status = "past_due"
+	require.NoError(t, store.UpsertSubscription(t.Context(), sub))
+	balance, err := store.CheckCredits(t.Context(), "ws")
+	require.NoError(t, err)
+	assert.Equal(t, int64(TeamCreditsPerEditor-700), balance)
 }
 
 // Work that started before midnight is charged after it, without another check. The

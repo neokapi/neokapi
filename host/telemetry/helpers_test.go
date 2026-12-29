@@ -1,6 +1,8 @@
 package telemetry
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -46,4 +48,19 @@ func answeredYes(t *testing.T) *config.AppConfig {
 	cfg := clearLatticeEnv(t)
 	require.NoError(t, SetConsent(cfg, true))
 	return cfg
+}
+
+// computerConfig writes the settings file of the whole computer for one test,
+// with the configuration of a person who has not answered. KAPI_CONFIG_DIR is
+// not set: with it, kapi reads no other file.
+func computerConfig(t *testing.T, content string) {
+	t.Helper()
+	clearLatticeEnv(t)
+	t.Setenv("KAPI_CONFIG_DIR", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	file := config.ComputerConfigFilePath()
+	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
+	require.NoError(t, os.WriteFile(file, []byte(content), 0o600))
+	t.Cleanup(func() { require.NoError(t, os.Remove(file)) })
 }

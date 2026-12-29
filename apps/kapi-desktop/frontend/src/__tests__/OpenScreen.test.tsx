@@ -42,12 +42,10 @@ describe("OpenScreen", () => {
   it("leads with the title and the two ways in", async () => {
     const p = props();
     render(<OpenScreen {...p} />);
-    expect(
-      screen.getByRole("heading", { name: "Drop a folder to see what it writes" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Open a folder to start" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Choose a folder" }));
     expect(p.onChooseFolder).toHaveBeenCalledOnce();
-    await userEvent.click(screen.getByRole("button", { name: "Try with KapiMart" }));
+    await userEvent.click(screen.getByRole("button", { name: "Try a sample project" }));
     expect(p.onTrySample).toHaveBeenCalledOnce();
   });
 

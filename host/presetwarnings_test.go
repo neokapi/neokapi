@@ -1,0 +1,125 @@
+package host
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/plugin/manifest"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/host/pluginhost"
+)
+
+// loadedWarnings loads a kapi.yaml with these lines under defaults: and returns
+// what a command prints about it.
+func loadedWarnings(t *testing.T, a *App, defaults string) []string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "kapi.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("version: v1\nname: presets\ndefaults:\n  source_language: en\n"+defaults), 0o600))
+	savedHook, savedPresets := project.OnKeyWarnings, project.PresetWarnings
+	t.Cleanup(func() { project.OnKeyWarnings, project.PresetWarnings = savedHook, savedPresets })
+	var got []string
+	project.PresetWarnings = a.presetWarnings
+	project.OnKeyWarnings = func(_ string, warnings []string) { got = append(got, warnings...) }
+	_, err := project.Load(path)
+	require.NoError(t, err, "a warning is no error")
+	return got
+}
+
+func TestPresetWarnings(t *testing.T) {
+	a := &App{}
+	a.InitRegistries()
+	tests := []struct {
+		name     string
+		defaults string
+		want     []string
+	}{
+		{"a tool that does not exist", `
+  tools:
+    translat: { batching: single }
+`, []string{"defaults.tools.translat is not a known tool. Did you mean translate?"}},
+		{"a tool with no similar name", `
+  tools:
+    summarize: { length: 3 }
+`, []string{"defaults.tools.summarize is not a known tool. `kapi tools list` prints the tools."}},
+		{"a renamed tool and an alias", `
+  tools:
+    source-gate: { level: written }
+    dnt: { terms: [Kapi] }
+`, []string{
+			"defaults.tools.dnt is not a known tool. Did you mean dnt-check?",
+			"defaults.tools.source-gate is not a known tool. Did you mean translate-after?",
+		}},
+		{"a setting that the tool does not have", `
+  tools:
+    translate: { batchng: single, colour: red }
+`, []string{
+			"defaults.tools.translate.batchng is not a setting of translate. Did you mean batching?",
+			"defaults.tools.translate.colour is not a setting of translate. `kapi tools schema translate` prints the settings.",
+		}},
+		{"a setting of another tool", `
+  tools:
+    qa: { batching: single }
+`, []string{"defaults.tools.qa.batching is not a setting of qa. `kapi tools schema qa` prints the settings."}},
+		{"the presets of a language", `
+  target_languages: [nb]
+  locales:
+    nb:
+      tools:
+        translate: { modell: small }
+        pseudo: { prefix: "" }
+`, []string{
+			"defaults.locales.nb.tools.pseudo is not a known tool. Did you mean pseudo-translate?",
+			"defaults.locales.nb.tools.translate.modell is not a setting of translate. Did you mean model?",
+		}},
+		{"settings that no schema lists", `
+  tools:
+    translate:
+      provider: demo
+      credential: work
+      batch_size: 4
+      term_rules: [{ term: file, replacement: dossier }]
+    term-check: { term_rules: [{ term: file, replacement: dossier }] }
+    qa: { mode: ai, provider: demo, patterns: [], term_rules: [] }
+    redact: { rules: [{ name: id, pattern: "[0-9]+" }], whole_block: true }
+    search-replace: { pairs: [] }
+    entity-extract: { engine: ner, batch_size: 2, base_url: "" }
+    segmentation: { engine: srx, rules: [] }
+`, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, loadedWarnings(t, a, tt.defaults))
+		})
+	}
+}
+
+// A warning says that a setting does not exist, so kapi has to have the whole
+// list of each tool that has a setting.
+func TestEveryToolRecordsItsSettings(t *testing.T) {
+	a := &App{}
+	a.InitRegistries()
+	for _, name := range a.ToolReg.Names() {
+		s := a.ToolReg.Schema(name)
+		require.NotNil(t, s, name)
+		if _, complete := s.SettingNames(); !complete {
+			assert.Empty(t, s.Properties, "%s: the schema has settings and does not record the ones it leaves out", name)
+		}
+	}
+}
+
+// A tool that an installed plugin declares gets no warning.
+func TestPresetWarningsLeaveThePluginToolsAlone(t *testing.T) {
+	a := &App{}
+	a.InitRegistries()
+	const preset = "\n  tools:\n    summarize: { length: 3 }\n"
+	require.Len(t, loadedWarnings(t, a, preset), 1)
+	a.PluginHost = pluginhost.NewHost([]*pluginhost.Plugin{{Manifest: &manifest.Manifest{
+		Plugin:       "summaries",
+		Capabilities: manifest.Capabilities{Tools: []manifest.Tool{{Name: "summarize"}}},
+	}}}, nil)
+	assert.Empty(t, loadedWarnings(t, a, preset))
+}

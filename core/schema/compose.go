@@ -56,6 +56,7 @@ func ComposeVariants(base *ComponentSchema, discriminator, defaultName string, v
 	out.Properties = make(map[string]PropertySchema, len(base.Properties))
 	maps.Copy(out.Properties, base.Properties)
 	out.Groups = append([]ParameterGroup(nil), base.Groups...)
+	out.Unlisted = composeUnlisted(base, variants)
 
 	// Discriminator → labeled select sourced from the variants.
 	if d, ok := out.Properties[discriminator]; ok {
@@ -198,5 +199,24 @@ func insertAfterDiscriminator(groups []ParameterGroup, discriminator string, var
 	out = append(out, groups[:at+1]...)
 	out = append(out, variantGroups...)
 	out = append(out, groups[at+1:]...)
+	return out
+}
+
+// composeUnlisted joins what the base and each variant leave out. It is nil when
+// one of them does not record it.
+func composeUnlisted(base *ComponentSchema, variants []Variant) []string {
+	parts := []*ComponentSchema{base}
+	for _, v := range variants {
+		if v.Params != nil {
+			parts = append(parts, v.Params)
+		}
+	}
+	out := []string{}
+	for _, p := range parts {
+		if p.Unlisted == nil {
+			return nil
+		}
+		out = append(out, p.Unlisted...)
+	}
 	return out
 }

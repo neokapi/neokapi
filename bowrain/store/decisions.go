@@ -9,6 +9,7 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
@@ -597,6 +598,7 @@ var _ platstore.DecisionChangesReader = (*PostgresStore)(nil)
 // the client read a different history, as it does after a restore from a
 // snapshot taken before its last pull. It is answered with the whole ledger.
 func (s *PostgresStore) ListUnitDecisionsSince(ctx context.Context, projectID, stream string, since int64) ([]venue.UnitDecision, int64, error) {
+	defer observe.StartSpan(ctx, "db.query", "store.ListUnitDecisionsSince")()
 	stream = storeutil.DefaultStream(stream)
 	var position, horizon int64
 	if err := s.db.QueryRowContext(ctx,
@@ -644,6 +646,7 @@ func (s *PostgresStore) ListRejectedDecisions(ctx context.Context, projectID, st
 
 // ListVerdicts implements platstore.VerdictReader.
 func (s *PostgresStore) ListVerdicts(ctx context.Context, projectID, stream string) ([]platstore.UnitVerdict, error) {
+	defer observe.StartSpan(ctx, "db.query", "store.ListVerdicts")()
 	return listVerdicts(ctx, s.db.DB, projectID, storeutil.DefaultStream(stream), "")
 }
 

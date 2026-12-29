@@ -150,6 +150,129 @@ func TestShouldAskOnlyWhereAYesWouldSend(t *testing.T) {
 	assert.False(t, ShouldAsk(nil))
 }
 
+// KAPI_TELEMETRY turns telemetry off or leaves it to the answer. The answer,
+// the count of the questions and the identifier are read whatever its value is.
+func TestTheVariableHidesNoStoredValue(t *testing.T) {
+	for _, value := range []string{"", "1", "0", "false", "true"} {
+		off := value == "0" || value == "false"
+		t.Run("KAPI_TELEMETRY="+value, func(t *testing.T) {
+			clearLatticeEnv(t)
+			setBuildInfo(t, "phc_test", "")
+			t.Setenv(EnvOptOut, value)
+
+			require.NoError(t, CountAsk(loadConfig(t)))
+			assert.Equal(t, 1, loadConfig(t).GetInt(KeyTimesAsked))
+			assert.Equal(t, !off, ShouldAsk(loadConfig(t)), "the question comes once more")
+			require.NoError(t, CountAsk(loadConfig(t)))
+			assert.Equal(t, 2, loadConfig(t).GetInt(KeyTimesAsked))
+			assert.False(t, ShouldAsk(loadConfig(t)), "and then no more")
+
+			require.NoError(t, SetConsent(loadConfig(t), true))
+			assert.Equal(t, Yes, ConsentOf(loadConfig(t)))
+			assert.Equal(t, !off, Resolve(loadConfig(t)).Enabled)
+			id := machineID(loadConfig(t))
+			assert.Equal(t, id, machineID(loadConfig(t)), "one identifier for every start")
+
+			require.NoError(t, SetConsent(loadConfig(t), false))
+			assert.Equal(t, No, ConsentOf(loadConfig(t)))
+			assert.False(t, ShouldAsk(loadConfig(t)), "a no is final")
+			assert.Empty(t, loadConfig(t).GetString(KeyMachineID))
+		})
+	}
+}
+
+// Only a person's stored answer counts. A variable with the name of a setting in
+// the block `telemetry:` gives no answer, no count and no identifier.
+func TestAVariableIsNoAnswer(t *testing.T) {
+	clearLatticeEnv(t)
+	setBuildInfo(t, "phc_test", "")
+	t.Setenv("KAPI_TELEMETRY_CONSENT", "yes")
+	t.Setenv("KAPI_TELEMETRY_ENABLED", "true")
+	t.Setenv("KAPI_TELEMETRY_TIMES_ASKED", "7")
+	t.Setenv("KAPI_TELEMETRY_MACHINE_ID", "one-for-everybody")
+	assert.Equal(t, NotAsked, ConsentOf(loadConfig(t)))
+	assert.Equal(t, ReasonNotAsked, Resolve(loadConfig(t)).Reason)
+	assert.True(t, ShouldAsk(loadConfig(t)))
+
+	require.NoError(t, SetConsent(loadConfig(t), true))
+	id := machineID(loadConfig(t))
+	assert.NotEqual(t, "one-for-everybody", id)
+	assert.Equal(t, id, machineID(loadConfig(t)))
+
+	require.NoError(t, SetConsent(loadConfig(t), false))
+	assert.Equal(t, No, ConsentOf(loadConfig(t)), "the variable does not replace a no")
+}
+
+// The settings file of the whole computer gives no answer for a person: a yes, a
+// count and an identifier in it have no effect.
+func TestTheFileOfTheComputerIsNoAnswer(t *testing.T) {
+	computerConfig(t, `language: nb
+telemetry:
+  consent: "yes"
+  enabled: "true"
+  times_asked: 7
+  machine_id: one-for-everybody
+`)
+	setBuildInfo(t, "phc_test", "")
+	assert.Equal(t, "nb", loadConfig(t).Language(), "the file is read")
+	assert.Equal(t, NotAsked, ConsentOf(loadConfig(t)))
+	assert.Equal(t, ReasonNotAsked, Resolve(loadConfig(t)).Reason)
+	assert.Nil(t, New(loadConfig(t), Options{Surface: SurfaceCLI}))
+	assert.True(t, ShouldAsk(loadConfig(t)))
+
+	require.NoError(t, SetConsent(loadConfig(t), true))
+	require.True(t, Resolve(loadConfig(t)).Enabled)
+	id := machineID(loadConfig(t))
+	assert.NotEqual(t, "one-for-everybody", id)
+	assert.Equal(t, id, machineID(loadConfig(t)))
+}
+
+// A no in the settings file of the whole computer turns telemetry off for
+// everybody, whatever a person has answered and stored.
+func TestANoInTheFileOfTheComputerCountsForEverybody(t *testing.T) {
+	for _, content := range []string{
+		"telemetry:\n  consent: no\n",
+		"telemetry:\n  consent: \"no\"\n",
+		"telemetry:\n  consent: false\n",
+		"telemetry:\n  enabled: false\n",
+	} {
+		t.Run(content, func(t *testing.T) {
+			computerConfig(t, content)
+			setBuildInfo(t, "phc_test", "")
+			assertOff := func(answer Consent) {
+				t.Helper()
+				cfg := loadConfig(t)
+				assert.Equal(t, answer, ConsentOf(cfg), "the answer of the person stays readable")
+				assert.Equal(t, Status{Reason: ReasonComputerOff}, Resolve(cfg))
+				assert.False(t, Available(cfg), "no program offers the choice")
+				assert.False(t, ShouldAsk(cfg))
+				assert.Nil(t, New(cfg, Options{Surface: SurfaceCLI}))
+			}
+			assertOff(NotAsked)
+			require.NoError(t, CountAsk(loadConfig(t)))
+			assertOff(NotAsked)
+
+			require.NoError(t, SetConsent(loadConfig(t), true))
+			assertOff(Yes)
+			for _, key := range []string{"phc_test", ""} {
+				setBuildInfo(t, key, "")
+				require.NoError(t, os.MkdirAll(SpoolDir(), 0o700))
+				<-StartFlush(loadConfig(t))
+				assert.NoDirExists(t, SpoolDir(), "every build deletes what was stored before")
+			}
+		})
+	}
+}
+
+// With KAPI_CONFIG_DIR, that directory is the whole configuration.
+func TestAConfigurationOfItsOwnReadsNoFileOfTheComputer(t *testing.T) {
+	computerConfig(t, "telemetry:\n  consent: no\n")
+	setBuildInfo(t, "phc_test", "")
+	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	assert.True(t, Available(loadConfig(t)))
+	assert.True(t, ShouldAsk(loadConfig(t)))
+}
+
 // A program that cannot count the question does not show it.
 func TestCountAskReportsAConfigurationThatCannotBeWritten(t *testing.T) {
 	cfg := clearLatticeEnv(t)

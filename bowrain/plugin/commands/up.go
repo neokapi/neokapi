@@ -904,15 +904,19 @@ func printEstimatedWork(w io.Writer, est *apiclient.ConvergenceEstimate) {
 	}
 	fmt.Fprintf(w, "  Credits: ~%s credits for the AI work (~$%.2f at the price of a credit pack)",
 		rounded(c.EstimatedCredits), c.EstimatedUSD)
+	remedy := "add an AI key of your own in the workspace settings"
+	if c.Purchasable {
+		remedy = "buy credits, or " + remedy
+	}
 	switch {
 	case c.CoversAllAI:
 		fmt.Fprintf(w, "; balance %s, covering all AI work.\n", grouped(c.Balance))
 	case c.Balance <= 0:
-		fmt.Fprintf(w, ". The credits of this workspace are used up, and ~%s are missing. To translate, add an AI key of your own in the workspace settings.\n",
-			rounded(c.EstimatedCredits-c.Balance))
+		fmt.Fprintf(w, ". The credits of this workspace are used up, and ~%s are missing. To translate, %s.\n",
+			rounded(c.EstimatedCredits-c.Balance), remedy)
 	default:
-		fmt.Fprintf(w, "; balance %s, covering ~%s of %s AI translations. To translate the rest, add an AI key of your own in the workspace settings.\n",
-			grouped(c.Balance), grouped(c.CoversAIUnits), grouped(est.Totals.ViaAI))
+		fmt.Fprintf(w, "; balance %s, covering ~%s of %s AI translations. To translate the rest, %s.\n",
+			grouped(c.Balance), grouped(c.CoversAIUnits), grouped(est.Totals.ViaAI), remedy)
 	}
 }
 

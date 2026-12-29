@@ -1,98 +1,72 @@
 id: 09-toolbox-find-replace
-title: grep stops at the bytes
-subtitle: kcat, kgrep and ksed read the words inside a Word file or a spreadsheet.
+title: Rename a product in every file
+subtitle: ""
 kind: use-case
-publishAs: toolbox-explainer
-# A scripted plain-shell demo (no Claude): the toolbox is deterministic, so the
-# commands run for real and their output is recorded exactly.
+publishAs: kapi-rename-product
+# Two commands over three files: find, and change. Both run for real.
 terminal: shell
 brand: kapi
 cwd: ~/sales
 needsAi: false
+oneshot: true
+columns: 84
 captureTimeoutSec: 120
 aspects:
-  - format-aware
-  - kcat · kgrep · ksed
-  - docx + xlsx + markdown
-  - one pass, in place
-outro:
-  line: Put all three on your PATH.
-  pointer: brew install neokapi/tap/kapi-cli-beta
+  - kgrep and ksed
+  - Word, Excel and Markdown
 
-# The search opens the demo, because one pattern crossing three formats is the
-# thing to see. Wildcards fan a pattern or a substitution across every file,
-# whatever each one is.
 script:
-  - comment: "A sales team's collateral: one product name, three formats."
-  - command: ls
-  - comment: kgrep every "SalesPilot" across all three files at once.
-  - command: kgrep -n SalesPilot *
-  - comment: kcat the Word proposal, and its prose comes out as plain lines.
-  - command: kcat proposal.docx
-  - comment: kcat the Excel price list, one cell per line.
-  - command: kcat pricing.xlsx
-  - comment: ksed renames SalesPilot to Northstar, in place, in all three.
+  - command: kgrep SalesPilot *
   - command: ksed -i 's/SalesPilot/Northstar/g' *
-  - comment: kgrep the new name to confirm the same matches, renamed.
+    clear: true
   - command: kgrep -c Northstar *
 
 artifacts:
-  - id: after
-    caption: "proposal.docx: renamed to Northstar, heading and bold intact"
+  - id: word
+    caption: The first page of proposal.docx after the change
     source: docx
     path: proposal.docx
-    reportTitle: "proposal.docx"
-    reportSub: "still a valid Word document, with only the words changed"
-    width: 1100
-    height: 760
+    page: { x: 0.07, y: 0.095, w: 0.76, h: 0.247 }
+    width: 1120
+    height: 471
+
+# The closing card has the tools and the command that installs them.
+outro:
+  line: kgrep and ksed
+  pointer: brew install neokapi/tap/kapi-cli
 
 narration:
   - id: title
     kind: title
     text: >-
-      grep, sed and cat stop at the bytes of a Word file. kcat, kgrep and ksed
-      read the words inside it.
+      Your product has a new name, but the old one is still in three files.
 
-  - id: grep
+  - id: find
     kind: terminal
-    through: 4
-    highlight: { text: [SalesPilot] }
-    caption: One pattern, three formats, line numbers on all of them.
+    through: 1
+    enter: name
+    highlight: { text: ["proposal.docx", "pricing.xlsx"] }
     text: >-
-      A Markdown pitch, a Word proposal and an Excel price list, and one search
-      across all three. Every mention of the product name comes back with a line
-      number, including the ones inside the two binary files.
+      Type kgrep and the old name. You get every place, even inside the Word
+      document and the spreadsheet.
 
-  - id: cat
+  - id: change
     kind: terminal
-    through: 8
-    highlight: { text: [SalesPilot] }
-    caption: The document read as prose, the spreadsheet as cells.
+    through: 3
+    enter: [one, three]
+    highlight: { text: ["pitch.md:3", "pricing.xlsx:4", "proposal.docx:5"] }
     text: >-
-      That works because kcat reads each file as what it is. The Word document
-      comes out as the paragraphs a reader sees, and the spreadsheet as one cell
-      per line, so an ordinary text tool has something to match against.
+      Now type ksed, with the old name and the new one. All three files are
+      changed.
 
-  - id: sed
-    kind: terminal
-    through: 12
-    highlight: { text: [Northstar] }
-    caption: Renamed in place, and the count is the same.
-    text: >-
-      Then one substitution renames the product everywhere, in place, and each
-      file is written back in its own format. The confirming search finds the
-      same matches under the new name.
-
-  - id: after
+  - id: word
     kind: artifact
-    artifact: after
-    caption: Still a Word document. Only the words moved.
+    artifact: word
     text: >-
-      The proposal is still a valid Word document. The heading is a heading, the
-      bold is bold, and what changed is the product name.
+      Open the Word document. The new name is in, and the formatting is the
+      same.
 
-  - id: outro
+  - id: end
     kind: outro
     text: >-
-      Install the command line and all three are on your PATH, ready to run
-      against whatever your team keeps its wording in.
+      You get these tools when you install kapi. You don't need an account.

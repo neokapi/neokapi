@@ -45,7 +45,8 @@ type PlanCatalog struct {
 // payment with the switch in ctrl, and the website is built before that. Set this to
 // true, generate plans.json and release the website on the day payment opens. The
 // pricing section and the docs page on billing then leave out the texts on the time
-// before it. The app reads the switch itself.
+// before it. The app reads the switch itself. All steps of that day are in
+// docs/internals/opening-payment.md.
 const SitePaymentOpen = false
 
 const planCatalogNote = "GENERATED from bowrain/billing/plans.go by `go generate ./billing` in the bowrain module (directives in billing/gen.go). Do not edit by hand: change plans.go and generate the file again."
