@@ -216,6 +216,21 @@ func (d *reviewedDocument) madeByHand(b *model.Block) (reviewedEntry, bool) {
 	return e, true
 }
 
+// foundInFile reports whether somebody made the block's translation outside kapi
+// for the original it has now: that original was beside it when kapi first read
+// it, or nothing is on record for the translation yet.
+func (d *reviewedDocument) foundInFile(b *model.Block) bool {
+	read := d.reading(b)
+	if d.guessed[b] || !model.RunsHaveContent(b.TargetRuns(model.LocaleID(d.locale))) || copiesOriginal(b, d.locale, read) || d.owed(b) {
+		return false
+	}
+	if source, ok := d.besideFirst(b); ok {
+		return source == read.ContentHash
+	}
+	_, written := d.write(b)
+	return !written
+}
+
 // copiesOriginal reports whether the block's translation into locale is the text
 // of its original.
 func copiesOriginal(b *model.Block, locale string, read state.Reading) bool {

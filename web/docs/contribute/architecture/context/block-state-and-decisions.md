@@ -215,6 +215,15 @@ without failing. The content memory gets no pair for it.
 - A pair that only the place in the file shows gets no first record.
 - A first record is no operation of the log, so another checkout does not have it.
 
+**The rule applies to each flow.** A step that drafts, with a model or a machine
+translation engine, leaves a translation that a person approved or that somebody
+made, also in a flow that has no recycle step or lets the drafting step translate
+every block. The guards of a recycled translation apply: one that lost a
+placeholder or breaks a term rule is drafted again. A step that changes
+translations for another purpose, such as a script, gets these like any other. A
+drafting tool that runs alone on a file (`kapi exec translate`) translates every
+block.
+
 A record with no basis has no information about its source. It is therefore
 **unknown** and not stale. It keeps its rung, and `kapi status` counts it.
 

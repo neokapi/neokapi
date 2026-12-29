@@ -44,6 +44,8 @@ type MTTranslateTool struct {
 	feedback tool.ReviewFeedback
 	// grant reports a draft that repeated a rejected one, which is not kept.
 	grant tool.ReviewFeedbackGrant
+	// skipMatched leaves each block that has a translation already.
+	skipMatched bool
 	// reused counts the blocks this run served from the block store instead of
 	// sending to the MT API. See AITranslateTool.ReusedTargets.
 	reused atomic.Int64
@@ -139,6 +141,10 @@ type MTTranslateConfig struct {
 	// ReviewFeedback is each unit's earlier rejected drafts. Only a host
 	// grants it (tool.TakeReviewFeedback), and it is never sent to the engine.
 	ReviewFeedback tool.ReviewFeedbackGrant `json:"-" schema:"-"`
+
+	// SkipMatched is the setting of the translate tool with this name
+	// (AITranslateConfig.SkipMatched), which holds for either kind of engine.
+	SkipMatched bool `json:"skip_matched,omitempty" schema:"-"`
 }
 
 // NewMTTranslateTool creates a new MT translation tool.
@@ -150,6 +156,7 @@ func NewMTTranslateTool(p mtprovider.MTProvider, cfg MTTranslateConfig) *MTTrans
 		vocab:        model.DefaultVocabulary(),
 		feedback:     cfg.ReviewFeedback.Units,
 		grant:        cfg.ReviewFeedback,
+		skipMatched:  cfg.SkipMatched,
 	}
 	name := cfg.ToolName
 	if name == "" {
@@ -193,6 +200,9 @@ func (t *MTTranslateTool) translate(v tool.VariantView) error {
 	// A unit a reviewer rejected tool.MaxRejections times is not drafted
 	// again, unless a person asks for it to be.
 	if !t.grant.Redrafts(v.Context(), v.UnitKey()) && t.feedback.ForBlock(v.Context(), v.UnitKey()).Held {
+		return nil
+	}
+	if v.HasTarget(t.targetLocale) && t.grant.KeepsTranslation(v.Context(), v.UnitKey(), t.skipMatched) {
 		return nil
 	}
 
@@ -350,6 +360,10 @@ func (t *MTTranslateTool) sessionHandleBlock(
 ) error {
 	block, ok := part.Resource.(*model.Block)
 	if !ok || block == nil || !block.Translatable {
+		return nil
+	}
+	// A translation that stays is not this engine's, so it is not stored as one.
+	if block.HasTarget(t.targetLocale) && t.grant.KeepsTranslation(ctx, block.UnitKey(), t.skipMatched) {
 		return nil
 	}
 	if block.ID == "" {

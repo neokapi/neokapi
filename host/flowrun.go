@@ -614,6 +614,7 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 	}
 
 	var tools []tool.Tool
+	kept := false
 	redaction := a.newFlowRedactionCheck(flowName, policies)
 	for i, step := range spec.Steps {
 		if onProgress != nil {
@@ -621,6 +622,17 @@ func (a *App) buildProjectFlowTools(cmd Command, flowName string, spec *flow.Ste
 			// skipped by schema decoding, so tools that don't read the key
 			// ignore it (the desktop runner's historical injection).
 			step.Config = mergeFlowNodeConfig(step.Config, map[string]any{"onProgress": onProgress})
+		}
+		if step.Tool == draftingTool && !kept && !a.specRecycles(spec) {
+			kept = true
+			keeping, err := a.keepingStep()
+			if err != nil {
+				cleanup()
+				return nil, nil, fmt.Errorf("flow %q: %w", flowName, err)
+			}
+			if keeping != nil {
+				tools = append(tools, keeping)
+			}
 		}
 		t, stepCleanup, err := a.toolFromStep(step, cmd, rCtx, stepPolicies[i])
 		if stepCleanup != nil {

@@ -137,10 +137,11 @@ func TestConverge_DeletingTheCacheLosesNoDraftAndCallsNoProvider(t *testing.T) {
 	a2, cmd2 := freshApp(t, recipe)
 	out, events2 := parkedReviewPass(t, a2, cmd2, recipe)
 	require.False(t, out.Converged, "nothing was reviewed, so both locales stay parked")
-	for _, loc := range []string{"nb", "nl"} {
+	for loc, edits := range map[string]int{"nb": 0, "nl": 1} {
 		ev := parkedProduced(t, events2, loc)
 		assert.Zero(t, ev.ViaAI, "%s: no provider call", loc)
-		assert.Equal(t, 4, ev.ViaDraft, "%s: every unit served from its kept draft", loc)
+		assert.Equal(t, 4-edits, ev.ViaDraft, "%s: every draft served as it was kept", loc)
+		assert.Equal(t, edits, ev.ViaMemory, "%s: and the person's wording stays without a draft", loc)
 		assert.Equal(t, before[loc], keptTexts(t, a2, dir, loc), "%s: no draft lost", loc)
 		cov := parkedCoverage(t, a2, cmd2, recipe, dir, loc)
 		assert.Equal(t, 100, cov.Pct["translated"], "%s: the drafts still measure", loc)
@@ -359,24 +360,26 @@ func TestMerge_MaterializeDeliversTheKeptEdition(t *testing.T) {
 // TestConverge_AFileThatAppearsKeepsAPersonsEdit: a translation's file can
 // appear by a path other than a delivery of what the workspace keeps: a
 // person writes it, or a recipe that stops withholding delivery has its pass
-// write it from the flow's drafts. The file is the home of the blocks it has from
-// then on, so the workspace releases the drafts a tool made of them, and keeps
-// the wording a person wrote that the file does not hold, which kapi status lists
-// and kapi merge writes into the file. It keeps the drafts of the blocks that the
-// file lacks.
+// write it. The file is the home of the blocks it has from then on, so the
+// workspace releases the drafts a tool made of them. A pass writes the wording
+// that a person gave a block into the file. One that the file does not hold stays
+// kept, and kapi status lists it and kapi merge writes it into the file. The
+// workspace keeps the drafts of the blocks that the file lacks.
 func TestConverge_AFileThatAppearsKeepsAPersonsEdit(t *testing.T) {
 	cases := []struct {
 		name   string
 		appear func(t *testing.T, recipe, dir string)
 		// lacks lists the blocks that the file does not have.
 		lacks []string
+		// delivers is set when the pass writes the person's wording to the file.
+		delivers bool
 	}{
 		{name: "a person writes the file", lacks: []string{"cta", "footer", "subtitle"}, appear: func(t *testing.T, _, dir string) {
 			path := filepath.Join(dir, "site", "locales", "nl.json")
 			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 			require.NoError(t, os.WriteFile(path, []byte(`{"title": "Iets anders"}`+"\n"), 0o644))
 		}},
-		{name: "the recipe stops withholding delivery", appear: func(t *testing.T, recipe, _ string) {
+		{name: "the recipe stops withholding delivery", delivers: true, appear: func(t *testing.T, recipe, _ string) {
 			proj, err := project.Load(recipe)
 			require.NoError(t, err)
 			proj.Defaults.Materialize = project.MaterializeManual
@@ -408,6 +411,12 @@ func TestConverge_AFileThatAppearsKeepsAPersonsEdit(t *testing.T) {
 			require.FileExists(t, nl)
 			body, err := os.ReadFile(nl)
 			require.NoError(t, err)
+			if tc.delivers {
+				assert.Contains(t, string(body), "Tijvenster", "the pass writes the person's wording")
+				assert.Empty(t, keptTexts(t, a, dir, "nl"))
+				assert.Empty(t, a.statusConflicts(ctx, recipe))
+				return
+			}
 			require.NotContains(t, string(body), "Tijvenster")
 			assert.Equal(t, want, keptTexts(t, a, dir, "nl"),
 				"the person's wording stays kept, and the tool's drafts of what the file has are released")

@@ -606,6 +606,17 @@ follower then puts the edit back before the writer gets the block
 asked for. A delivery leaves the block too (`reviewedDocument.writtenOrApproved`),
 and the plan counts it in `left_for_person` and in no other field.
 
+An edit or an approval that fits the source stays in the same way, in each flow. The
+drafting step leaves a block that has such a translation
+(`tool.ReviewFeedbackGrant.KeepsTranslation`), as `skip_matched` does for every
+block with a translation. A flow with no recycle step gets one more step before
+its first drafting step, a `recycle` step without a content memory
+(`App.keepingStep`). It puts these translations into their blocks, so the steps
+after it read them. Where a drafting step could write over the files
+(`App.draftsOver`), the grant also has each translation that somebody made outside
+kapi for the source it has (`Found`, `reviewedDocument.foundInFile`). The run reads
+every file for that. In the default flow the content memory returns them.
+
 A file can have its translations beside the source, as an Xcode string catalog
 or an XLIFF file does. Each block then has its translation when a run reads it,
 and a drafting step leaves a block that has one. So the run first takes out each
