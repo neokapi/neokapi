@@ -296,6 +296,7 @@ describe("Settings", () => {
     expect(account.getByTestId("account-server")).toBeTruthy();
     expect(app.getByTestId("appearance-dark")).toBeTruthy();
     expect(account.getByTestId("sign-out")).toBeTruthy();
+    expect(account.getByTestId("delete-account")).toBeTruthy();
     expect(screen.getByTestId("settings-app").props.className).toContain("flex-1");
     // On a phone signing out is the last row of the screen.
     await resizeTo(PHONE);

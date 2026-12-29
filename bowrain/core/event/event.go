@@ -100,6 +100,26 @@ func (t Tool) Stamp(data map[string]string) map[string]string {
 	return data
 }
 
+// WithoutNames is the data of an event without the names and the email addresses of
+// people, for a record that outlives their accounts. The record has the ids of the
+// people. The name of a tool stays.
+func WithoutNames(data map[string]string) map[string]string {
+	kept := make(map[string]string, len(data))
+	for key, value := range data {
+		switch key {
+		case "email", "from_name", "to_name":
+			// Only older entries of the audit log have them.
+			continue
+		case DataActorName:
+			if data[DataActorKind] != ActorKindTool {
+				continue
+			}
+		}
+		kept[key] = value
+	}
+	return kept
+}
+
 type reqMetaKeyType struct{}
 
 // RequestMeta carries audit-relevant request metadata for event attribution.

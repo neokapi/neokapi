@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
+import { formerMember } from "@neokapi/project-screens";
 import type { AuditChainVerification, AuditEntry, AuditPlace, ProjectInfo } from "../types/api";
 import type { FilterToken, FilterField, FilterPreset } from "./FilterBar";
 import { FilterBar } from "./FilterBar";
@@ -187,7 +188,7 @@ function describeEvent(
   nameOf: (id: string) => string,
 ): string {
   if (eventType === OWNER_CHANGED) {
-    // The names are the ones of that day, also for somebody who has left.
+    // The server adds the names, also of somebody who has left the workspace.
     return t("Handed over the workspace from {from} to {to}", {
       from: data.from_name || nameOf(data.from_user ?? ""),
       to: data.to_name || nameOf(data.to_user ?? ""),
@@ -483,6 +484,8 @@ export function AuditLogView({
 
             {group.entries.map((entry) => {
               const data = parseData(entry.data);
+              const personOf = (id: string) =>
+                entry.former?.includes(id) ? formerMember() : nameOf(id);
               const details = buildDetails(entry, data);
               const isExpanded = expandedIds.has(entry.id);
               const isDenied = entry.effect === "deny";
@@ -500,7 +503,7 @@ export function AuditLogView({
               // a code, which the details hold.
               const about =
                 entry.resource_type?.endsWith("_member") && entry.event_type !== OWNER_CHANGED
-                  ? nameOf(entry.resource_id ?? "")
+                  ? personOf(entry.resource_id ?? "")
                   : "";
 
               return (
@@ -529,7 +532,7 @@ export function AuditLogView({
                       <div className="flex items-center gap-2 flex-wrap">
                         {entry.actor && (
                           <span className="text-sm font-medium text-primary">
-                            {nameOf(entry.actor)}
+                            {personOf(entry.actor)}
                           </span>
                         )}
                         {isDenied && (
@@ -540,7 +543,7 @@ export function AuditLogView({
                       </div>
 
                       <p className="text-sm text-foreground/80 mt-0.5">
-                        {describeEvent(entry.event_type, data, nameOf)}
+                        {describeEvent(entry.event_type, data, personOf)}
                         {entry.at && (
                           <span className="text-muted-foreground" onClick={stayClosed}>
                             {" · "}

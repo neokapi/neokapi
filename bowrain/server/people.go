@@ -13,13 +13,17 @@ import (
 // personName is the name to show for the user userID names
 // (platauth.ShownName), or "" when there is none to show. It never answers
 // the id: a route that lists people sends the empty name, and each client
-// says in its own words that the person has none.
+// says in its own words that the person has none. A deleted account is
+// platauth.FormerMember, which the clients show in the language of the reader.
 func (s *Server) personName(ctx context.Context, userID string) string {
 	if userID == "" || userID == "system" || s.AuthStore == nil {
 		return ""
 	}
 	u, err := s.AuthStore.GetUser(ctx, userID)
 	if err != nil || u == nil {
+		if deleted, err := s.AuthStore.AccountDeleted(ctx, userID); err == nil && deleted {
+			return platauth.FormerMember
+		}
 		return ""
 	}
 	handle := ""

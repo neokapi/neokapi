@@ -1071,6 +1071,9 @@ export const FEED_SCREENS = [
 ] as const;
 export type FeedScreen = (typeof FEED_SCREENS)[number];
 
+/** What the server calls a person whose account was deleted, in place of their name. */
+export const FORMER_MEMBER = "Former member";
+
 /** The actor of a feed entry, as recorded (FeedActor). */
 export interface FeedActor {
   id: string;

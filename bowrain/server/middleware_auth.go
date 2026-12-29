@@ -242,7 +242,14 @@ func AuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.MiddlewareF
 				}
 				// Auto-provision user if not in DB (supports pre-generated agent tokens).
 				if authStore != nil {
-					ensureUserExists(c.Request().Context(), authStore, claims)
+					err := ensureUserExists(c.Request().Context(), authStore, claims)
+					if errors.Is(err, errAccountDeleted) {
+						// The phone app then removes what it has stored about the person.
+						return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: err.Error(), Code: codeAccountDeleted})
+					}
+					if err != nil {
+						return permissionsUnavailable(c, err)
+					}
 				}
 				if ok, err := setClaimsOnContext(c, claims, authStore); !ok {
 					return err
@@ -269,11 +276,19 @@ func AuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.MiddlewareF
 
 // ensureUserExists creates a user record if it doesn't already exist.
 // This supports agent tokens where the user ID is embedded in the JWT but
-// the user hasn't gone through the OIDC registration flow.
-func ensureUserExists(ctx context.Context, authStore auth.AuthStore, claims *platauth.Claims) {
+// the user hasn't gone through the OIDC registration flow. An account that was
+// deleted is not created again, and errAccountDeleted is returned.
+func ensureUserExists(ctx context.Context, authStore auth.AuthStore, claims *platauth.Claims) error {
 	_, err := authStore.GetUser(ctx, claims.Subject)
 	if err == nil {
-		return // already exists
+		return nil // already exists
+	}
+	deleted, err := authStore.AccountDeleted(ctx, claims.Subject)
+	if err != nil {
+		return err
+	}
+	if deleted {
+		return errAccountDeleted
 	}
 	u := &platauth.User{
 		ID:    claims.Subject,
@@ -281,7 +296,10 @@ func ensureUserExists(ctx context.Context, authStore auth.AuthStore, claims *pla
 		Name:  claims.Name,
 	}
 	_ = authStore.CreateUser(ctx, u) // best-effort; ignore duplicate race
+	return nil
 }
+
+var errAccountDeleted = errors.New("the account was deleted")
 
 // handleAPIToken validates a bwt_ API token, looks up the user, and sets context.
 func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authStore auth.AuthStore) error {

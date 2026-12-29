@@ -21,10 +21,20 @@ describe("buildNameResolver", () => {
     expect(buildNameResolver([member("u-1", name)])("u-1")).toBe("Unnamed member");
   });
 
-  it("returns the raw id for an unknown user (former member, system actor)", () => {
-    const nameOf = buildNameResolver([member("u-1", "Ada")]);
-    expect(nameOf("00000000-unknown")).toBe("00000000-unknown");
-  });
+  it.each(["x7Qp2LmA", "01a2b94b-d9db-798a-b696-62508756b118"])(
+    "calls the account %s of nobody in the workspace a former member",
+    (id) => {
+      expect(buildNameResolver([member("u-1", "Ada")])(id)).toBe("Former member");
+      expect(buildNameResolver(undefined)(id)).toBe(id);
+    },
+  );
+
+  it.each(["system", "agent/claude", "Reginald", "reginald", "Ada Lind", "kapi"])(
+    "returns %s, which is no account, as it is",
+    (actor) => {
+      expect(buildNameResolver([member("u-1", "Ada")])(actor)).toBe(actor);
+    },
+  );
 
   it("returns an empty string for empty, null, or undefined ids", () => {
     const nameOf = buildNameResolver([member("u-1", "Ada")]);
@@ -90,6 +100,7 @@ describe("actorLabel", () => {
 
   it("is Someone for a person the server has no name for, never the id", () => {
     expect(actorLabel("x7Qp2LmA", "")).toBe("Someone");
+    expect(actorLabel("x7Qp2LmA", "Former member")).toBe("Former member");
     expect(actorLabel(undefined, undefined)).toBe("Someone");
   });
 

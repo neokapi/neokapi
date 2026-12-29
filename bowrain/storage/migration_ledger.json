@@ -46,6 +46,11 @@
       "description": "the workspaces that are being deleted",
       "identity": "283218bfc708d41cab6540c130b03226",
       "names": ["the workspaces that are being deleted"]
+    },
+    "19": {
+      "description": "the accounts that are being deleted",
+      "identity": "6b67f70fe47956e1f233893ec2a6b086",
+      "names": ["the accounts that are being deleted"]
     }
   },
   "billing_schema_migrations": {

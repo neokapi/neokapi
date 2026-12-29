@@ -80,10 +80,7 @@ func (s *Server) HandleHandOver(c *echo.Context) error {
 		ResourceID:   to,
 		Before:       map[string]string{"owner": from},
 		After:        map[string]string{"owner": to, "former_owner_role": string(change.Role)},
-		Data: map[string]string{
-			"from_user": from, "from_name": s.personName(ctx, from),
-			"to_user": to, "to_name": s.personName(ctx, to),
-		},
+		Data:         map[string]string{"from_user": from, "to_user": to},
 	})
 	err = s.AuthStore.HandOver(ctx, wsID, change)
 	audit.done(err)

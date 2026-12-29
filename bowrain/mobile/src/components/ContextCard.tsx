@@ -34,6 +34,7 @@ import {
   patternListLabel,
   reachLabel,
   termStatusLabel,
+  personName,
 } from "../lib/labels";
 import { useLargeText } from "../lib/textScale";
 import { localeName } from "../lib/localeName";
@@ -446,7 +447,8 @@ export function ContextCard({
   // co-author. A tool is not a co-author: it ran for the member.
   const ranFor = author.kind === "tool" && !author.host && !!author.on_behalf_of;
   const coAuthored = author.agent_authored && !!author.on_behalf_of && !ranFor;
-  const name = (coAuthored || ranFor ? author.on_behalf_of : author.name) || t("Unknown author");
+  const name =
+    personName(coAuthored || ranFor ? author.on_behalf_of : author.name) || t("Unknown author");
   const agentName = author.name || t("Agent");
   const refused = keepRefusedShown(card) ? keepRefusedReason(card) : undefined;
   const before = keptBeforeText(card.lapsed);

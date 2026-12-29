@@ -124,6 +124,22 @@ type AuthStore interface {
 	// WorkspaceDeleted reports whether the workspace with the id was deleted.
 	WorkspaceDeleted(ctx context.Context, id string) (bool, error)
 
+	// Deletion of an account (AccountDeletion)
+	//
+	// AccountWorkspaces returns the workspaces of a person, with what happens to
+	// each one when they delete their account.
+	AccountWorkspaces(ctx context.Context, userID string) ([]AccountWorkspace, error)
+	// EmptyAccount takes a person out of their workspaces and deletes the ones that
+	// go with the account, which have to be those in shown. It returns
+	// ErrWorkspacesChanged when they are not, or when one blocks the deletion.
+	EmptyAccount(ctx context.Context, userID string, shown []string) error
+	// CloseAccount deletes the account. Call it when the sign-in is gone.
+	CloseAccount(ctx context.Context, userID string) error
+	// AccountDeleted reports whether the account with the id was deleted.
+	AccountDeleted(ctx context.Context, userID string) (bool, error)
+	// DeletedAccounts returns which of the ids are of deleted accounts.
+	DeletedAccounts(ctx context.Context, userIDs []string) (map[string]bool, error)
+
 	// Membership
 	AddMember(ctx context.Context, workspaceID, userID string, role platauth.Role) error
 	// RemoveMember and UpdateRole take may, the roles whose holders the caller

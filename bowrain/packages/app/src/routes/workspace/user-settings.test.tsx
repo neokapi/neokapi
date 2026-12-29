@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<object>()),
   useNavigate: () => vi.fn(),
   useSearch: () => search,
+  useRouteContext: () => ({ serverMode: "server" }),
 }));
 
 /** A server whose switches start on, and that saves as `save` does. */

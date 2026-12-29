@@ -16,6 +16,18 @@ type IdentityAdmin interface {
 	UpdateUserEmail(ctx context.Context, subject, newEmail string) error
 }
 
+// SignInDeleter deletes the sign-in of a person at the identity provider, after
+// they confirmed it with a fresh sign-in. subject is their OIDC sub, and
+// accessToken is the access of that fresh sign-in. A sign-in that is gone already
+// is no error.
+type SignInDeleter interface {
+	DeleteSignIn(ctx context.Context, subject, accessToken string) error
+}
+
 // Compile-time assertion that the Keycloak admin client satisfies the port.
 // The Cognito adapter (hosted prod) will assert the same in its own file.
-var _ IdentityAdmin = (*KeycloakAdminClient)(nil)
+var (
+	_ IdentityAdmin = (*KeycloakAdminClient)(nil)
+	_ SignInDeleter = (*KeycloakAdminClient)(nil)
+	_ SignInDeleter = (*CognitoCredentialManager)(nil)
+)

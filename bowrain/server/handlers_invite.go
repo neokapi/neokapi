@@ -87,7 +87,7 @@ func (s *Server) HandleCreateInvite(c *echo.Context) error {
 		WorkspaceID:  workspaceID,
 		ResourceType: "invite",
 		ResourceID:   inv.ID,
-		Data:         map[string]string{"role": string(role), "email": req.Email},
+		Data:         map[string]string{"role": string(role)},
 	})
 
 	// Send invite email asynchronously if email is provided and mailer is configured.

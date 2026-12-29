@@ -60,12 +60,8 @@ func (s *Server) HandleGetWorkspaceDeletion(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	view.OtherMembers = len(members) - 1
-	if s.BillingStore != nil {
-		sub, err := s.BillingStore.GetSubscription(ctx, w.ID)
-		if err != nil && !noSuch(err) {
-			return serverErr(c, err)
-		}
-		view.Subscribed = sub != nil && sub.StripeSubscriptionID != "" && sub.Status != "canceled"
+	if view.Subscribed, err = s.subscribed(ctx, w.ID); err != nil {
+		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, view)
 }

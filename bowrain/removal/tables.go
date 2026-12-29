@@ -138,6 +138,7 @@ const auditLog = "audit_log"
 
 // kept are the tables that a deleted workspace leaves alone, each with the reason.
 var kept = map[string]string{
+	"account_deletions":          "the record of the deletion of an account",
 	"account_trials":             "a person has one trial, whatever becomes of its workspace",
 	"ai_outage":                  "the state of the AI service",
 	"ai_rate_leases":             "short-lived counters of an AI service",

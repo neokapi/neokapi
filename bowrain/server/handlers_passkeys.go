@@ -68,6 +68,8 @@ type elevateEntry struct {
 	Nonce        string `json:"nonce"`
 	UserID       string `json:"user_id"`
 	Return       string `json:"return"`
+	// Deletion is set when the person confirms the deletion of their account.
+	Deletion *accountDeletionIntent `json:"deletion,omitempty"`
 }
 
 // storeElevatedToken seals the access token and stores it in the ephemeral
@@ -240,17 +242,28 @@ func (s *Server) HandleSecurityElevate(c *echo.Context) error {
 			"account_url": s.CredentialManager.AccountURL(""),
 		})
 	}
+	authURL, err := s.startElevation(c, &elevateEntry{UserID: userID, Return: sanitizeReturnPath(c.QueryParam("return"))},
+		"openid "+cognitoSelfServiceScope)
+	if err != nil {
+		return err
+	}
+	return c.Redirect(http.StatusFound, authURL)
+}
+
+// startElevation stores entry and returns the address of the fresh sign-in that
+// confirms it. It returns an error once it has written a response.
+func (s *Server) startElevation(c *echo.Context, entry *elevateEntry, scope string) (string, error) {
 	if s.SessionStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "session store is not configured")
+		return "", answered(apiErr(c, http.StatusServiceUnavailable, "session store is not configured"))
 	}
 	if s.Config.OIDCIssuerURL == "" || s.Config.OIDCClientID == "" {
-		return apiErr(c, http.StatusServiceUnavailable, "OIDC not configured")
+		return "", answered(apiErr(c, http.StatusServiceUnavailable, "OIDC not configured"))
 	}
 
 	oidcCtx := s.oidcContext(c.Request().Context())
 	provider, err := oidc.NewProvider(oidcCtx, s.Config.OIDCIssuerURL)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("OIDC discovery failed: %w", err))
+		return "", answered(serverErr(c, fmt.Errorf("OIDC discovery failed: %w", err)))
 	}
 	authURL := provider.Endpoint().AuthURL
 	if s.Config.OIDCPublicURL != "" && s.Config.OIDCPublicURL != s.Config.OIDCIssuerURL {
@@ -259,18 +272,13 @@ func (s *Server) HandleSecurityElevate(c *echo.Context) error {
 
 	ap, err := newOIDCAuthParams()
 	if err != nil {
-		return serverErr(c, err)
+		return "", answered(serverErr(c, err))
 	}
 
 	ctx := c.Request().Context()
-	entry := &elevateEntry{
-		CodeVerifier: ap.CodeVerifier,
-		Nonce:        ap.Nonce,
-		UserID:       userID,
-		Return:       sanitizeReturnPath(c.QueryParam("return")),
-	}
+	entry.CodeVerifier, entry.Nonce = ap.CodeVerifier, ap.Nonce
 	if err := sessionSet(ctx, s.SessionStore, prefixElevateState, ap.State, entry, authStateTTL); err != nil {
-		return serverErr(c, fmt.Errorf("store elevate state: %w", err))
+		return "", answered(serverErr(c, fmt.Errorf("store elevate state: %w", err)))
 	}
 
 	redirectURI := requestBaseURL(c) + "/api/v1/account/security/elevate/callback"
@@ -278,7 +286,7 @@ func (s *Server) HandleSecurityElevate(c *echo.Context) error {
 		"client_id":             {s.Config.OIDCClientID},
 		"redirect_uri":          {redirectURI},
 		"response_type":         {"code"},
-		"scope":                 {"openid " + cognitoSelfServiceScope},
+		"scope":                 {scope},
 		"state":                 {ap.State},
 		"code_challenge":        {ap.Challenge},
 		"code_challenge_method": {"S256"},
@@ -287,7 +295,7 @@ func (s *Server) HandleSecurityElevate(c *echo.Context) error {
 		// silently reusing the IdP SSO session.
 		"prompt": {"login"},
 	}
-	return c.Redirect(http.StatusFound, authURL+"?"+params.Encode())
+	return authURL + "?" + params.Encode(), nil
 }
 
 // HandleSecurityElevateCallback completes the step-up: it validates the bound
@@ -315,6 +323,9 @@ func (s *Server) HandleSecurityElevateCallback(c *echo.Context) error {
 
 	returnTo := sanitizeReturnPath(entry.Return)
 	fail := func() error { return c.Redirect(http.StatusFound, returnTo+"?elevated=0") }
+	if entry.Deletion != nil {
+		fail = func() error { return s.accountNotDeleted(c, notConfirmed) }
+	}
 
 	// Bind the callback to the session that initiated the step-up.
 	if entry.UserID != userID {
@@ -339,6 +350,7 @@ func (s *Server) HandleSecurityElevateCallback(c *echo.Context) error {
 	if err != nil {
 		return fail()
 	}
+	var fresh *oidc.IDToken
 	// Verify the id_token nonce (replay protection) when present.
 	if raw, hasID := token.Extra("id_token").(string); hasID && raw != "" {
 		verifier, verr := auth.NewOIDCVerifier(oidcCtx, s.Config.OIDCIssuerURL, s.Config.OIDCClientID)
@@ -349,9 +361,14 @@ func (s *Server) HandleSecurityElevateCallback(c *echo.Context) error {
 		if ierr != nil || idToken.Nonce != entry.Nonce {
 			return fail()
 		}
+		fresh = idToken
 	}
 	if token.AccessToken == "" {
 		return fail()
+	}
+	// This access is used here and is never stored.
+	if entry.Deletion != nil {
+		return s.deleteAccount(c, entry, fresh, token.AccessToken)
 	}
 	if err := s.storeElevatedToken(ctx, userID, token.AccessToken, token.Expiry); err != nil {
 		return fail()

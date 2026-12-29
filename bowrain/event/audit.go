@@ -134,10 +134,12 @@ func (a *AuditLogger) handleEvent(ev platev.Event) error {
 }
 
 // auditFields is the JSON an audit row stores for the event's data, before and
-// after maps, in the form its hash is taken over.
+// after maps, in the form its hash is taken over. A row can't be changed later, so it
+// has the ids of people and never their names or email addresses.
 func auditFields(ev platev.Event) (dataJSON, beforeJSON, afterJSON string) {
-	data, err := json.Marshal(ev.Data)
-	if err != nil || len(ev.Data) == 0 {
+	kept := platev.WithoutNames(ev.Data)
+	data, err := json.Marshal(kept)
+	if err != nil || len(kept) == 0 {
 		data = []byte("{}")
 	}
 	return string(data), marshalOrEmpty(ev.Before), marshalOrEmpty(ev.After)

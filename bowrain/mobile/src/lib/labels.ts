@@ -3,11 +3,12 @@
 // has its own t() call with the whole phrase, so the extractor reads every
 // phrase and a translator sees each one on its own. A value the app does not
 // know yet is shown as the server sent it.
-import type {
-  ContextCard,
-  ContextRuleExamples,
-  ContextUses,
-  RuleWhereGroup,
+import {
+  FORMER_MEMBER,
+  type ContextCard,
+  type ContextRuleExamples,
+  type ContextUses,
+  type RuleWhereGroup,
 } from "@neokapi/bowrain-client";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
@@ -1010,4 +1011,9 @@ const REASONS: Phrases = {
 /** A decision's reason code as a phrase; a code with no phrase as recorded. */
 export function reasonLabel(code: string): string {
   return phrase(REASONS, code);
+}
+
+/** A person's name from the server, with a deleted account in the reader's language. */
+export function personName(name: string | undefined): string | undefined {
+  return name === FORMER_MEMBER ? t("Former member", "a person whose account was deleted") : name;
 }

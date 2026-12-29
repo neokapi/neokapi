@@ -1011,8 +1011,13 @@ func (s *Server) HandleAuthMe(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	user, err := s.AuthStore.GetUser(ctx, userID)
+	// The session of a deleted account stays valid for a while in other browsers.
+	if noSuch(err) {
+		s.clearSessionCookies(c)
+		return apiErr(c, http.StatusUnauthorized, "not authenticated")
+	}
 	if err != nil {
-		return notFoundOr(c, err, "user")
+		return serverErr(c, err)
 	}
 
 	return c.JSON(http.StatusOK, s.meResponseOf(ctx, user, sessionOf(c)))

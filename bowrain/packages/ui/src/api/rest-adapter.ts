@@ -63,6 +63,7 @@ import type {
   User,
   Workspace,
   HandOverResponse,
+  AccountDeletion,
   WorkspaceDeletion,
   Membership,
   ProjectInfo,
@@ -761,6 +762,17 @@ export class RestApiAdapter implements ApiAdapter {
 
   async deleteWorkspace(slug: string, name: string): Promise<void> {
     await this.fetchJSON(`/api/v1/${slug}`, { method: "DELETE", body: JSON.stringify({ name }) });
+  }
+
+  async getAccountDeletion(): Promise<AccountDeletion> {
+    return this.fetchJSON("/api/v1/account/deletion");
+  }
+
+  async deleteAccount(email: string, workspaceIds: string[]): Promise<{ sign_in_url: string }> {
+    return this.fetchJSON("/api/v1/account/deletion", {
+      method: "POST",
+      body: JSON.stringify({ email, workspace_ids: workspaceIds }),
+    });
   }
 
   // ── Members ──────────────────────────────────────────────────────────────

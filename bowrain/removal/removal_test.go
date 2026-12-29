@@ -37,10 +37,22 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// payments records the customers whose payments were ended.
+// payments records the customers whose payments were ended, and the email addresses
+// that customers got.
 type payments struct {
-	ended []string
-	err   error
+	ended  []string
+	emails map[string]string
+	err    error
+}
+
+func (p *payments) ReplaceEmail(_ context.Context, id, former, email string) error {
+	if p.err != nil {
+		return p.err
+	}
+	if p.emails[id] == former {
+		p.emails[id] = email
+	}
+	return nil
 }
 
 func (p *payments) EndCustomer(_ context.Context, id string) error {
@@ -85,7 +97,7 @@ func newServer(t *testing.T) *world {
 	files, err := localblob.New(t.TempDir())
 	require.NoError(t, err)
 	w := &world{db: db, auth: store, files: files, payments: &payments{}}
-	w.remover = &Remover{DB: db, Deletions: store, Files: files, Payments: w.payments}
+	w.remover = &Remover{DB: db, Deletions: store, Accounts: store, Files: files, Payments: w.payments}
 	bus := event.NewChannelEventBus()
 	w.audits = event.NewAuditLogger(db.DB, bus)
 	t.Cleanup(func() {
@@ -325,12 +337,13 @@ func (w *world) audit(t *testing.T, of tenant) {
 	}
 }
 
-// schema has the columns of every table, except the one of the deletions.
+// schema has the columns of every table, except those of the deletions.
 func (w *world) schema(t *testing.T) map[string][]string {
 	t.Helper()
 	columns := readSchema(t).columns
 	columns["graph_nodes"], columns["graph_edges"] = []string{"properties"}, []string{"properties"}
 	delete(columns, "workspace_deletions")
+	delete(columns, "account_deletions")
 	return columns
 }
 

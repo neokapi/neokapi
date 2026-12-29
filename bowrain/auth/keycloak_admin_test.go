@@ -223,3 +223,31 @@ func TestKeycloakAdminClient_UpdateUserEmail_ServerError(t *testing.T) {
 	assert.Contains(t, err.Error(), "keycloak update user")
 	assert.Contains(t, err.Error(), "404")
 }
+
+func TestKeycloakDeleteSignIn(t *testing.T) {
+	var tokenHits, putHits int32
+	status := http.StatusNoContent
+	var deleted []string
+	srv := newKeycloakTestServer(t, &tokenHits, &putHits)
+	mux, ok := srv.Config.Handler.(*http.ServeMux)
+	require.True(t, ok)
+	mux.HandleFunc("DELETE /admin/realms/bowrain/users/{id}", func(w http.ResponseWriter, r *http.Request) {
+		assert.NotEmpty(t, r.Header.Get("Authorization"))
+		deleted = append(deleted, r.PathValue("id"))
+		w.WriteHeader(status)
+	})
+	c, err := NewKeycloakAdminClient(KeycloakAdminConfig{
+		BaseURL: srv.URL, Realm: "bowrain", ClientID: "admin-svc", ClientSecret: "secret",
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, c.DeleteSignIn(t.Context(), "sub-1", ""))
+	status = http.StatusNotFound
+	require.NoError(t, c.DeleteSignIn(t.Context(), "sub-1", ""), "it is gone already")
+	status = http.StatusForbidden
+	require.ErrorContains(t, c.DeleteSignIn(t.Context(), "sub-1", ""), "status 403")
+	assert.Equal(t, []string{"sub-1", "sub-1", "sub-1"}, deleted)
+
+	require.Error(t, c.DeleteSignIn(t.Context(), "", ""))
+	assert.Len(t, deleted, 3, "nothing is sent without a person")
+}

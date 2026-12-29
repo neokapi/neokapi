@@ -7,6 +7,7 @@ import {
   lensToneLabel,
   measureLabel,
   opKindUnansweredLabel,
+  personName,
   termsOpLabel,
   unitLabel,
 } from "../lib/labels";
@@ -52,5 +53,13 @@ describe("labels for server values", () => {
   it("words a kind of change the server could not count as a sentence of its own", () => {
     expect(opKindUnansweredLabel("push")).toBe("Pushes: not available");
     expect(opKindUnansweredLabel("rule")).toBe("Rule changes: not available");
+  });
+});
+
+describe("the name of a person", () => {
+  it("is as the server sent it, and a deleted account is a former member", () => {
+    expect(personName("Ada")).toBe("Ada");
+    expect(personName("Former member")).toBe("Former member");
+    expect(personName(undefined)).toBeUndefined();
   });
 });

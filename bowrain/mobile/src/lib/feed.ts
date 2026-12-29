@@ -20,7 +20,13 @@ import type { ReactNode } from "react";
 import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 
 import { useAuth } from "./auth";
-import { catalogLanguageName, feedKindLabel, feedStateLabel, unitLabel } from "./labels";
+import {
+  catalogLanguageName,
+  feedKindLabel,
+  feedStateLabel,
+  personName,
+  unitLabel,
+} from "./labels";
 import { localeName } from "./localeName";
 
 /** Entries per page. */
@@ -690,7 +696,7 @@ export function actorName(e: FeedEntry): string {
     const words = e.actor.name.replace(/[-_]+/g, " ").replace(/\bci\b/g, "CI");
     return words.charAt(0).toUpperCase() + words.slice(1);
   }
-  return e.actor.name || e.on_behalf_of?.name || t("Someone");
+  return personName(e.actor.name) || e.on_behalf_of?.name || t("Someone");
 }
 
 /** What the row is about, after the kind: the stream, the outcome, the language. */
@@ -728,7 +734,7 @@ export function entryTitle(e: FeedEntry, uiLanguage: string): string {
 /** The actor's own name, never "You": what an avatar draws its initials from. */
 export function actorLabel(e: FeedEntry): string {
   if (coAuthored(e)) return e.on_behalf_of?.name || t("Someone");
-  return e.actor.name || e.on_behalf_of?.name || t("Someone");
+  return personName(e.actor.name) || e.on_behalf_of?.name || t("Someone");
 }
 
 /** The row's meta line: the actor, the main count and the time, at most three facts. */

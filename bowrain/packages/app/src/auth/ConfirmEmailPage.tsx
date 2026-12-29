@@ -6,13 +6,14 @@ import {
   CardHeader,
   CardTitle,
   Button,
-  Alert,
-  AlertDescription,
+  ApiError,
+  ErrorNotice,
   Loader2,
   CircleCheck,
   useApi,
   PageContainer,
 } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
 
 interface ConfirmEmailPageProps {
   token: string;
@@ -21,7 +22,7 @@ interface ConfirmEmailPageProps {
 type Status =
   | { kind: "loading" }
   | { kind: "ok"; newEmail: string }
-  | { kind: "error"; message: string };
+  | { kind: "error"; error: unknown };
 
 /**
  * ConfirmEmailPage — handles `/account/confirm-email?token=…` links.
@@ -37,7 +38,7 @@ export function ConfirmEmailPage({ token }: ConfirmEmailPageProps) {
   useEffect(() => {
     let cancelled = false;
     if (!token) {
-      setStatus({ kind: "error", message: "Missing token. Open the link from your email." });
+      setStatus({ kind: "error", error: t("Open the link from your email.") });
       return;
     }
     void (async () => {
@@ -47,10 +48,7 @@ export function ConfirmEmailPage({ token }: ConfirmEmailPageProps) {
         setStatus({ kind: "ok", newEmail: resp.new_email });
       } catch (e: unknown) {
         if (cancelled) return;
-        setStatus({
-          kind: "error",
-          message: e instanceof Error ? e.message : "Could not confirm the email change.",
-        });
+        setStatus({ kind: "error", error: e });
       }
     })();
     return () => {
@@ -92,11 +90,16 @@ export function ConfirmEmailPage({ token }: ConfirmEmailPageProps) {
             </>
           )}
 
-          {status.kind === "error" && (
-            <Alert variant="destructive">
-              <AlertDescription>{status.message}</AlertDescription>
-            </Alert>
-          )}
+          {status.kind === "error" &&
+            (status.error instanceof ApiError && status.error.code === "email_not_changed" ? (
+              <ErrorNotice
+                title={t("Your email address has not changed")}
+                hint={t("Go on signing in with your old address.")}
+                error={status.error}
+              />
+            ) : (
+              <ErrorNotice title={t("Couldn't confirm your new address")} error={status.error} />
+            ))}
         </CardContent>
       </Card>
     </PageContainer>

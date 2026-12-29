@@ -286,6 +286,8 @@ describe("addresses linked from outside", () => {
     ["the invite email", "/join/abc", "/join/$code"],
     ["kapi init", "/claim/tok", "/claim/$token"],
     ["the address confirmation email", "/account/confirm-email", "/account/confirm-email"],
+    ["the phone app's account deletion", "/account/delete", "/account/delete"],
+    ["the server, after an account is deleted", "/account/deleted", "/account/deleted"],
     ["GitHub, after an install", "/github/setup", "/github/setup"],
     ["kapi auth login", "/device/verify", "/device/verify"],
   ];

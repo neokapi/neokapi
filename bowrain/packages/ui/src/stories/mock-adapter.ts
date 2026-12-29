@@ -813,6 +813,12 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       subscribed: true,
     }),
     deleteWorkspace: noop,
+    getAccountDeletion: async () => ({
+      email: "dana@example.com",
+      workspaces: [],
+      sign_in_stays: false,
+    }),
+    deleteAccount: notImpl,
 
     // --- Members --------------------------------------------------------
     listMembers: async () => [],

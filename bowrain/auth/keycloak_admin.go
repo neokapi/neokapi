@@ -108,6 +108,29 @@ func (c *KeycloakAdminClient) UpdateUserEmail(ctx context.Context, oidcSub, newE
 	return fmt.Errorf("keycloak update user: status %d: %s", resp.StatusCode, string(msg))
 }
 
+// DeleteSignIn deletes the Keycloak user whose id is subject. Keycloak has no
+// deletion that the access of the person allows, so the admin client does it.
+func (c *KeycloakAdminClient) DeleteSignIn(ctx context.Context, subject, _ string) error {
+	if subject == "" {
+		return errors.New("oidc subject is required")
+	}
+	path := fmt.Sprintf("/admin/realms/%s/users/%s", url.PathEscape(c.cfg.Realm), url.PathEscape(subject))
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, strings.TrimRight(c.cfg.BaseURL, "/")+path, nil)
+	if err != nil {
+		return fmt.Errorf("build request: %w", err)
+	}
+	resp, err := c.do(ctx, req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return nil
+	}
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<10))
+	return fmt.Errorf("keycloak delete user: status %d: %s", resp.StatusCode, string(msg))
+}
+
 // do dispatches a request, attaching a fresh admin token. On 401 it
 // invalidates the cached token and retries once.
 func (c *KeycloakAdminClient) do(ctx context.Context, req *http.Request) (*http.Response, error) {

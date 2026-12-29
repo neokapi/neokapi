@@ -1,7 +1,7 @@
 ---
 title: Security and privacy
 sidebar_position: 20
-description: Where your content is stored, who can read it, what is recorded, what is sent to AI providers and analytics, and how to take your content out.
+description: Where your content is stored, who can read it, what is recorded, what is sent to AI providers and analytics, how to take your content out, and how to delete your account.
 keywords: [security, privacy, data residency, audit log, OIDC, encryption, analytics, export, AI provider, bowrain]
 ---
 
@@ -18,6 +18,7 @@ software. Facts about Bowrain Cloud, the service we host, are marked as such.
 | Which AI provider gets it? | The one behind Bowrain, or [your own](#bring-your-own-ai-keys). Content is sent only for an operation that uses AI |
 | Can we see who did what? | Yes, in the [audit log](#the-audit-log) |
 | Can we take our content out? | Yes, with your terms and approved wording, in [open formats](#your-content-ownership-and-export) |
+| Can I delete my account? | Yes, [yourself](#delete-your-account) |
 | Are you certified? | [Not at present](#compliance-and-questions) |
 
 ## Sign-in {#authentication}
@@ -144,6 +145,51 @@ formats:
 | --- | --- | --- |
 | Content memory | `kapi memory export` | TMX 1.4 |
 | Terms | `kapi terms export` | TBX, CSV or JSON |
+
+## Delete your account {#delete-your-account}
+
+In the web app, open your account page and select **Delete…** at its end. In the phone app,
+open **Settings** and select **Delete account**, which opens the same page.
+
+1. **Hand over or delete** each workspace that has other members and no other owner. The page
+   lists them, with a link to [hand over](/server/members-and-roles#hand-over) and one to
+   [delete](/server/workspaces#deleting-a-workspace).
+2. **Read what goes**, and type your email address.
+3. **Sign in once more.** Your account is deleted, and you are signed out everywhere.
+
+Nobody can undo this. An API token cannot do it.
+
+| What | What happens |
+| --- | --- |
+| Your name, email address, settings and notifications | Deleted |
+| Your sign-in and your API tokens | Deleted. They stop working at once |
+| A workspace with nobody else in it | Deleted with everything in it, and its subscription ends |
+| A workspace with another owner, or where you are a member | It stays, without you |
+| Your translations, reviews, terms and other decisions | They stay, by "Former member" |
+| Your entries in the [audit log](#the-audit-log) | They stay, by "Former member", without IP address and browser |
+| An open invitation to your email address | Deleted |
+| Invoices | Stripe keeps them, as the rules for bookkeeping require |
+
+The rest of your data goes within a day. You can create a new account with the same email
+address later. It starts empty.
+
+<details>
+<summary>What is stored for a while</summary>
+
+- The database keeps an entry of the audit log as it was written, so that the log can still be
+  verified. An older entry can contain a name, an email address or an IP address. Bowrain
+  shows none of them for a deleted account, and they go when the entry is removed.
+- On Bowrain Cloud, backups are kept for 35 days and server logs for 30 days.
+- If you said yes to [usage data](#analytics), the events stay at PostHog, with the id of an
+  account that no longer exists.
+- On your own server, Bowrain deletes the sign-in only if it has an
+  [admin client](/server/configuration) of the identity provider. Without one, the page shows
+  that the sign-in stays, with a link to it.
+
+</details>
+
+If you cannot sign in any more, or want to have something else deleted, write to
+**hello@bowrain.cloud**.
 
 ## Certifications and questions {#compliance-and-questions}
 

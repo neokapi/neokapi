@@ -32,6 +32,19 @@ export function unnamedMember(): string {
   return t("Unnamed member", "a person whose account has no name");
 }
 
+/** What the server calls a person whose account was deleted. */
+const FORMER_MEMBER = "Former member";
+
+/** What a person is called whose account was deleted. */
+export function formerMember(): string {
+  return t("Former member", "a person whose account was deleted");
+}
+
+/** A person's name from the server, with a deleted account in the reader's language. */
+export function personName(name: string | undefined): string | undefined {
+  return name === FORMER_MEMBER ? formerMember() : name;
+}
+
 /**
  * The name a person is shown by on a host where many members work: the name
  * the host's member list holds for the id or handle the actor carries. A
@@ -61,7 +74,7 @@ export function RecordedBy({
   let name: React.ReactNode;
   if (who.kind === "agent") name = who.name || t("an assistant");
   else if (who.kind === "tool") name = toolName(who.name);
-  else name = nameOf?.(who) || who.name || t("you");
+  else name = nameOf?.(who) || personName(who.name) || t("you");
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
       {mark}

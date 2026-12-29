@@ -28,6 +28,16 @@ type fakeCognitoCredentialAPI struct {
 	compErr  error
 	delIn    *cognitoidentityprovider.DeleteWebAuthnCredentialInput
 	delErr   error
+	userIn   *cognitoidentityprovider.DeleteUserInput
+	userErr  error
+}
+
+func (f *fakeCognitoCredentialAPI) DeleteUser(_ context.Context, in *cognitoidentityprovider.DeleteUserInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.DeleteUserOutput, error) {
+	f.userIn = in
+	if f.userErr != nil {
+		return nil, f.userErr
+	}
+	return &cognitoidentityprovider.DeleteUserOutput{}, nil
 }
 
 func (f *fakeCognitoCredentialAPI) ListWebAuthnCredentials(_ context.Context, in *cognitoidentityprovider.ListWebAuthnCredentialsInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.ListWebAuthnCredentialsOutput, error) {
@@ -206,4 +216,20 @@ func TestKeycloakCredentialManager(t *testing.T) {
 	assert.Empty(t, NewKeycloakCredentialManager("").AccountURL("x"))
 
 	var _ CredentialManager = (*KeycloakCredentialManager)(nil)
+}
+
+func TestCognitoCredentialManager_DeleteSignIn(t *testing.T) {
+	fake := &fakeCognitoCredentialAPI{}
+	m := &CognitoCredentialManager{api: fake}
+	require.NoError(t, m.DeleteSignIn(t.Context(), "sub-1", "AT-fresh"))
+	assert.Equal(t, "AT-fresh", aws.ToString(fake.userIn.AccessToken))
+
+	fake.userErr = &ciptypes.UserNotFoundException{}
+	require.NoError(t, m.DeleteSignIn(t.Context(), "sub-1", "AT-fresh"), "it is gone already")
+	fake.userErr = &ciptypes.NotAuthorizedException{}
+	require.Error(t, m.DeleteSignIn(t.Context(), "sub-1", "AT-fresh"))
+
+	fake.userIn = nil
+	require.Error(t, m.DeleteSignIn(t.Context(), "sub-1", ""))
+	assert.Nil(t, fake.userIn, "nothing is sent without the access of the person")
 }

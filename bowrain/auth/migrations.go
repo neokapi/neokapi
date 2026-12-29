@@ -443,4 +443,33 @@ var Migrations = []storage.Migration{
 				ON workspace_deletions (next_attempt_at) WHERE finished_at IS NULL;
 		`,
 	},
+	{
+		Version:     19,
+		Description: "the accounts that are being deleted",
+		SQL: `
+			-- An account that its person deleted (AccountDeletion). It has no
+			-- foreign key: the account goes, and the row stays, so that an
+			-- access token that is still valid does not create it again. A
+			-- finished one keeps the id and dates only.
+			CREATE TABLE IF NOT EXISTS account_deletions (
+				user_id         TEXT PRIMARY KEY,
+				requested_at    TIMESTAMPTZ NOT NULL,
+				-- When the sign-in was gone and the account with it.
+				closed_at       TIMESTAMPTZ,
+				-- The name that rows of the feed can still have, the email
+				-- address, and the workspaces with another owner whose customer
+				-- in Stripe can still have the address.
+				name            TEXT NOT NULL DEFAULT '',
+				email           TEXT NOT NULL DEFAULT '',
+				workspace_ids   TEXT[] NOT NULL DEFAULT '{}',
+				emptied_at      TIMESTAMPTZ,
+				finished_at     TIMESTAMPTZ,
+				attempts        INTEGER NOT NULL DEFAULT 0,
+				last_error      TEXT NOT NULL DEFAULT '',
+				next_attempt_at TIMESTAMPTZ NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_account_deletions_due
+				ON account_deletions (next_attempt_at) WHERE finished_at IS NULL;
+		`,
+	},
 }

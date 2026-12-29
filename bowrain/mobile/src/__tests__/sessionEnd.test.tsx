@@ -9,12 +9,16 @@ import Storage from "expo-sqlite/kv-store";
 import { QueryProvider } from "../components/QueryProvider";
 import { AuthProvider, useAuth } from "../lib/auth";
 import { holdDecision, releaseDue, type DecisionVars } from "../lib/decisions";
+import { startSavedData } from "../lib/savedData";
 
 const SERVER = "http://server";
 
+/** The browser session, which the person closes. */
+let mockBrowser: jest.Mock;
+
 jest.mock("expo-web-browser", () => ({
   maybeCompleteAuthSession: () => undefined,
-  openAuthSessionAsync: async () => ({ type: "cancel" }),
+  openAuthSessionAsync: (...args: unknown[]) => mockBrowser(...args),
   openBrowserAsync: async () => ({ type: "cancel" }),
 }));
 
@@ -97,9 +101,12 @@ async function openWithDecision() {
     releaseDue(qc, Date.now(), true);
   });
   await settle();
+  expect(records()).toHaveLength(1);
 }
 
 beforeEach(async () => {
+  // The session of the test before has ended. This one starts as after a sign-in.
+  await startSavedData();
   for (const key of Storage.getAllKeysSync()) Storage.removeItemSync(key);
   await SecureStore.setItemAsync(
     "bowrain.session",
@@ -113,6 +120,7 @@ beforeEach(async () => {
   );
   refresh = async () => json(401, { error: "the refresh token is not valid" });
   logout = async () => json(200, {});
+  mockBrowser = jest.fn(async () => ({ type: "cancel" }));
   me = async () => json(401, { error: "expired" });
   globalThis.fetch = (async (url: string) => {
     const path = String(url);
@@ -130,7 +138,6 @@ afterEach(() => {
 
 it("keeps the decisions when the server refuses the session", async () => {
   await openWithDecision();
-  expect(records()).toHaveLength(1);
   await act(async () => void (await auth.client.me().catch(() => undefined)));
   await settle();
   expect(auth.session).toBeNull();
@@ -195,4 +202,59 @@ it("does not start the session again when a refresh succeeds after the sign-out"
   await settle();
   expect(auth.session).toBeNull();
   expect(await SecureStore.getItemAsync("bowrain.session")).toBeNull();
+});
+
+describe("the page that deletes the account", () => {
+  const deleted = async () => json(401, { error: "deleted", code: "account_deleted" });
+
+  it("leaves nothing on the device after the account is deleted", async () => {
+    await openWithDecision();
+    me = deleted;
+    await act(() => auth.deleteAccount());
+    await settle();
+    expect(mockBrowser.mock.calls[0]![0]).toBe(`${SERVER}/account/delete`);
+    expect(auth.ended).toBe("signed_out");
+    expect(records()).toEqual([]);
+    expect(await SecureStore.getItemAsync("bowrain.session")).toBeNull();
+  });
+
+  it("does so when another request ended the session first", async () => {
+    await openWithDecision();
+    mockBrowser = jest.fn(async () => {
+      await auth.client.me().catch(() => undefined);
+      me = deleted;
+      return { type: "cancel" };
+    });
+    await act(() => auth.deleteAccount());
+    await settle();
+    expect(auth.ended).toBe("signed_out");
+    expect(records()).toEqual([]);
+  });
+
+  it.each([
+    ["the person changed their mind", async () => json(200, { id: "u-anna" })],
+    ["the access token has run out", async () => json(401, { error: "invalid token" })],
+    ["there is no connection", () => Promise.reject(new TypeError("offline"))],
+  ])("keeps the session when %s", async (_why, answer) => {
+    await openWithDecision();
+    me = answer;
+    await act(() => auth.deleteAccount());
+    await settle();
+    expect(auth.session?.userId).toBe("u-anna");
+    expect(records()).toHaveLength(1);
+  });
+
+  it("opens once for two taps", async () => {
+    await openWithDecision();
+    me = async () => json(200, { id: "u-anna" });
+    const page = held<{ type: string }>();
+    mockBrowser = jest.fn(() => page.promise);
+    await act(async () => {
+      const first = auth.deleteAccount();
+      await auth.deleteAccount();
+      page.release({ type: "cancel" });
+      await first;
+    });
+    expect(mockBrowser).toHaveBeenCalledTimes(1);
+  });
 });

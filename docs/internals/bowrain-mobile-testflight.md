@@ -219,8 +219,11 @@ come up there:
   workspace with work to review. Create one on the production server and give
   it in the review notes.
 - **Account deletion.** Guideline 5.1.1(v) asks apps with accounts to let
-  people delete them. The app signs in to accounts made on the web, so a link
-  to the account page may be enough. Confirm with App Review.
+  people delete them. **Delete account** in the app's settings opens the page
+  that does it, `/account/delete` on the server, as
+  [Apple describes](https://developer.apple.com/support/offering-account-deletion-in-your-app/)
+  for a deletion that ends on a website. Name the row in the review notes. Do
+  not delete the review account while you test it.
 
 The production sign-in redirect should then move from `bowrain://auth/callback`
 to `https://app.bowrain.cloud/auth/callback`, once the association file is

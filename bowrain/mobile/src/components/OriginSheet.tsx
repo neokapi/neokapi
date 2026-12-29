@@ -14,7 +14,7 @@ import { useCSSVariable } from "uniwind";
 
 import { contextCardId } from "../lib/contextDeck";
 import { isCurrentCard, originSummary } from "../lib/contextOrigin";
-import { patternListLabel } from "../lib/labels";
+import { patternListLabel, personName } from "../lib/labels";
 import { Avatar } from "./feed/Avatar";
 import { RegexText } from "./RegexText";
 import { SafeAreaView } from "./SafeArea";
@@ -92,7 +92,7 @@ export function OriginSheetBody({
   const siblings = (items.data?.pages ?? []).flatMap((p) => p.cards);
 
   const author = origin.author;
-  const name = author.name || t("Unknown author");
+  const name = personName(author.name) || t("Unknown author");
   const when = new Date(origin.at);
   const whenText = Number.isNaN(when.getTime())
     ? ""

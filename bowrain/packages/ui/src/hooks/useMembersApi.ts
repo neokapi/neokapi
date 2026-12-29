@@ -4,7 +4,7 @@
 // to the human display names the navigator should show, backed by GET /:ws/members.
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { unnamedMember } from "@neokapi/project-screens";
+import { formerMember, personName, unnamedMember } from "@neokapi/project-screens";
 import { formatWhen } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useApi } from "../context/ApiContext";
@@ -29,9 +29,16 @@ export function memberLabel(member: Membership | ProjectMembership): string {
 }
 
 /**
+ * The id of an account: a UUID, or eight letters and digits that are no word. What a
+ * record names in its place, such as an agent or the name of an author in git, is not.
+ */
+const ACCOUNT_ID =
+  /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?!\p{Lu}?\p{Ll}+$)[0-9A-Za-z]{8})$/u;
+
+/**
  * Build a stable user_id → display-name resolver from a workspace's members. A
- * member with no name is called an unnamed member. An id no member has (a former
- * member, a system actor) comes back as it is.
+ * member with no name is called an unnamed member, and the id of an account that is
+ * no member's a former member. Any other actor comes back as it is.
  */
 export function buildNameResolver(members: Membership[] | undefined): NameResolver {
   const byId = new Map<string, string>();
@@ -40,7 +47,7 @@ export function buildNameResolver(members: Membership[] | undefined): NameResolv
   }
   return (id) => {
     if (!id) return "";
-    return byId.get(id) ?? id;
+    return byId.get(id) ?? (members && ACCOUNT_ID.test(id) ? formerMember() : id);
   };
 }
 
@@ -65,7 +72,8 @@ const MACHINE_ACTOR = /^(system|server)$|\//;
  * with it. A person without a name is "Someone", never their id.
  */
 export function actorLabel(id: string | undefined, name: string | undefined): string {
-  if (name?.trim()) return name.trim();
+  const shown = personName(name?.trim());
+  if (shown) return shown;
   return id && MACHINE_ACTOR.test(id) ? id : t("Someone");
 }
 

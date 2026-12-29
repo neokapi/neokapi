@@ -1,7 +1,7 @@
 import { t } from "@neokapi/i18n-react/runtime";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
+import { useRouteContext, useSearch } from "@tanstack/react-router";
 import {
   Button,
   Card,
@@ -30,6 +30,8 @@ import { EmailRow } from "../../auth/EmailRow";
 import { GitHubAccountRow } from "../../auth/GitHubAccountRow";
 import { HandleRow } from "../../auth/HandleRow";
 import { PasskeysRow } from "../../auth/PasskeysRow";
+import { useAccountDeletion } from "../../auth/useAccountDeletion";
+import { SettingsLink } from "./settings-page";
 import { usePlatform } from "../../platform";
 import { UsageDataRow } from "../../usage-data";
 import { FieldsShape } from "@neokapi/ui-primitives";
@@ -209,6 +211,8 @@ function WorkspaceEmails({ workspace, many }: { workspace: Workspace; many: bool
 export function UserSettingsRoute() {
   const { activeWorkspace, workspaces } = useWorkspace();
   const platform = usePlatform();
+  const openDeletion = useAccountDeletion();
+  const { serverMode } = useRouteContext({ strict: false });
 
   useEffect(() => {
     document.title = "User Settings · Bowrain";
@@ -232,6 +236,16 @@ export function UserSettingsRoute() {
           workspace={activeWorkspace}
           many={workspaces.length > 1}
         />
+      )}
+      {serverMode === "server" && (
+        <Card className="px-4 py-1">
+          <SettingsLink
+            label={t("Delete account")}
+            action={t("Delete…")}
+            destructive
+            onOpen={openDeletion}
+          />
+        </Card>
       )}
     </PageContainer>
   );

@@ -58,7 +58,8 @@ that the server and the worker need the same value.
 | `BOWRAIN_AUTH_PROVIDER` | `keycloak` | Set it to `cognito` for Amazon Cognito. Keep the default for every other provider |
 | `BOWRAIN_PASSKEYS_ENABLED` | `false` | With Cognito, lets people manage their passkeys in Bowrain |
 
-With Keycloak, these let people change their email address in Bowrain:
+With Keycloak, these let people change their email address in Bowrain, and delete their sign-in with
+[their account](/server/security-and-privacy#delete-your-account):
 
 | Variable | What it sets |
 | --- | --- |

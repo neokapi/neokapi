@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -13,6 +15,8 @@ import (
 // auditRow is an entry of the audit log with the place its text stands at now.
 type auditRow struct {
 	bevent.AuditEntry
+	// Former are the people of the entry whose accounts were deleted, by id.
+	Former []string `json:"former,omitempty"`
 	// At is the one text or document the entry is about, for a link to it. It
 	// is absent for an entry about several, and for one that is gone.
 	At *auditPlace `json:"at,omitempty"`
@@ -49,14 +53,69 @@ func auditSubjectOf(e bevent.AuditEntry) auditSubject {
 	return sub
 }
 
+// auditPeople returns the entries as a reader gets them. The log keeps what an entry
+// recorded, also for a person whose account was deleted since. A reader gets no names
+// or email addresses from it, and no address or browser of a former member.
+func (s *Server) auditPeople(ctx context.Context, entries []bevent.AuditEntry) ([]auditRow, error) {
+	rows := make([]auditRow, len(entries))
+	people := make([][]string, len(entries))
+	data := make([]map[string]string, len(entries))
+	for i, e := range entries {
+		rows[i].AuditEntry = e
+		_ = json.Unmarshal([]byte(e.Data), &data[i])
+		people[i] = []string{e.Actor, data[i]["from_user"], data[i]["to_user"]}
+		if strings.HasSuffix(e.ResourceType, "_member") {
+			people[i] = append(people[i], e.ResourceID)
+		}
+	}
+	former := map[string]bool{}
+	if s.AuthStore != nil {
+		ids := slices.Concat(people...)
+		slices.Sort(ids)
+		var err error
+		if former, err = s.AuthStore.DeletedAccounts(ctx, slices.Compact(ids)); err != nil {
+			return nil, err
+		}
+	}
+	for i := range rows {
+		for _, id := range people[i] {
+			if former[id] && !slices.Contains(rows[i].Former, id) {
+				rows[i].Former = append(rows[i].Former, id)
+			}
+		}
+		if former[rows[i].Actor] {
+			rows[i].IP, rows[i].UserAgent = "", ""
+		}
+		if len(data[i]) == 0 {
+			continue
+		}
+		shown := platev.WithoutNames(data[i])
+		for id, name := range map[string]string{"from_user": "from_name", "to_user": "to_name"} {
+			if user := data[i][id]; user != "" && !former[user] {
+				if current := s.personName(ctx, user); current != "" {
+					shown[name] = current
+				}
+			}
+		}
+		text, err := json.Marshal(shown)
+		if err != nil {
+			return nil, err
+		}
+		rows[i].Data = string(text)
+	}
+	return rows, nil
+}
+
 // auditRows finds where the texts of a page of the log stand now. It reads each
 // project on the page a fixed number of times.
 func (s *Server) auditRows(ctx context.Context, entries []bevent.AuditEntry) ([]auditRow, error) {
-	rows := make([]auditRow, len(entries))
+	rows, err := s.auditPeople(ctx, entries)
+	if err != nil {
+		return nil, err
+	}
 	subjects := make([]auditSubject, len(entries))
 	blocks, items := map[string][]string{}, map[string][]string{}
 	for i, e := range entries {
-		rows[i].AuditEntry = e
 		sub := auditSubjectOf(e)
 		subjects[i] = sub
 		if sub.block != "" {

@@ -15,6 +15,7 @@ import {
 import { currentUserQueryOptions } from "../queries";
 import { useUIStore } from "../stores/ui-store";
 import { useSignOut } from "../useSignOut";
+import { useAccountDeletion } from "../auth/useAccountDeletion";
 
 /** Without a session, the start page opens the sign-in page. */
 const toSignIn = () => window.location.assign("/");
@@ -27,6 +28,7 @@ export function NoWorkspacePage() {
   const { data: user } = useQuery(currentUserQueryOptions(api));
   const [creating, setCreating] = useState(false);
   const signOut = useSignOut(toSignIn);
+  const openDeletion = useAccountDeletion();
 
   const open = async (ws: Workspace) => {
     setCreating(false);
@@ -51,6 +53,9 @@ export function NoWorkspacePage() {
           <Button onClick={() => setCreating(true)}>{t("Create a workspace")}</Button>
           <Button variant="ghost" onClick={() => void signOut()}>
             {t("Sign out")}
+          </Button>
+          <Button variant="ghost" onClick={openDeletion}>
+            {t("Delete account")}
           </Button>
           {user?.email && (
             <p className="text-center text-xs text-muted-foreground">
