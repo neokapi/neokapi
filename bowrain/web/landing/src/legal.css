@@ -1,0 +1,179 @@
+/* The terms and the privacy policy: long text, on the tokens of index.css. */
+
+.legal {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 7rem 1.5rem 5rem;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.legal h1,
+.legal h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.legal h1 {
+  font-size: 2.5rem;
+}
+.legal h1 + p {
+  margin-top: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.legal h2 {
+  margin-top: 3rem;
+  font-size: 1.5rem;
+}
+.legal h3 {
+  margin-top: 2rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+/* The bar at the top is fixed, so a heading that a link opens stops below it. */
+.legal [id] {
+  scroll-margin-top: 5rem;
+}
+
+.legal p,
+.legal ul,
+.legal blockquote,
+.legal .legal-table {
+  margin-top: 1rem;
+}
+.legal ul {
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.legal li {
+  margin-top: 0.375rem;
+}
+.legal strong {
+  font-weight: 600;
+}
+.legal a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.legal code {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--secondary);
+  font-size: 0.875em;
+}
+.legal hr {
+  margin-top: 3rem;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.legal hr + p {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.legal blockquote {
+  padding: 0.25rem 1.25rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.legal-table {
+  overflow-x: auto;
+}
+.legal-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.legal-table th,
+.legal-table td {
+  min-width: 6.25rem;
+  padding: 0.625rem 1rem 0.625rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.legal-table th {
+  font-weight: 600;
+}
+
+.legal .legal-contents ul {
+  margin-top: 2rem;
+  padding: 1.25rem 0;
+  border-block: 1px solid var(--border);
+  list-style: none;
+  font-size: 0.875rem;
+}
+.legal .legal-contents li {
+  margin: 0;
+  padding-block: 0.1875rem;
+}
+.legal .legal-contents a {
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+.legal .legal-contents a:hover {
+  color: var(--foreground);
+}
+@media (min-width: 40rem) {
+  .legal .legal-contents ul {
+    columns: 2;
+    column-gap: 2rem;
+  }
+  .legal .legal-contents li {
+    break-inside: avoid;
+  }
+}
+
+.legal .legal-draft {
+  margin: 0 0 2rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--warning);
+  border-radius: 8px;
+  color: var(--warning-ink);
+  font-size: 0.875rem;
+}
+
+@media print {
+  /* Black on white, also for somebody who reads the site in dark. */
+  :root,
+  .dark {
+    --background: #fff;
+    --foreground: #000;
+    --muted-foreground: #333;
+    --primary: #000;
+    --secondary: #fff;
+    --border: #999;
+    --warning-ink: #000;
+  }
+  #nav,
+  #footer,
+  .legal-contents {
+    display: none;
+  }
+  .legal {
+    max-width: none;
+    padding: 0;
+    font-size: 10.5pt;
+    line-height: 1.5;
+  }
+  .legal h2,
+  .legal h3 {
+    break-after: avoid;
+  }
+  .legal tr,
+  .legal li,
+  .legal blockquote {
+    break-inside: avoid;
+  }
+  .legal-table {
+    overflow: visible;
+  }
+  .legal-table th,
+  .legal-table td {
+    min-width: 0;
+  }
+}

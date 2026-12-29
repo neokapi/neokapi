@@ -1,7 +1,13 @@
-import { describe, it, expect, vi } from "vite-plus/test";
+import { afterEach, describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ApiProvider, type ApiAdapter, type User, type Workspace } from "@neokapi/ui";
+import {
+  ApiProvider,
+  setServerOrigin,
+  type ApiAdapter,
+  type User,
+  type Workspace,
+} from "@neokapi/ui";
 import { WelcomePage } from "./WelcomePage";
 
 const newWorkspace: Workspace = {
@@ -49,6 +55,31 @@ function setup(overrides: Partial<ApiAdapter> = {}) {
 }
 
 describe("WelcomePage", () => {
+  afterEach(() => setServerOrigin(null));
+
+  it("links to the terms and the privacy policy on the hosted service", async () => {
+    setServerOrigin("https://app.bowrain.cloud");
+    setup();
+
+    await screen.findByText("Available");
+    expect(screen.getByRole("link", { name: "terms of service" })).toHaveAttribute(
+      "href",
+      "https://bowrain.cloud/terms",
+    );
+    expect(screen.getByRole("link", { name: "privacy policy" })).toHaveAttribute(
+      "href",
+      "https://bowrain.cloud/privacy",
+    );
+  });
+
+  it("shows no terms on a server of somebody else", async () => {
+    setServerOrigin("https://bowrain.example.com");
+    setup();
+
+    await screen.findByText("Available");
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("seeds the workspaces and currentUser caches before completing", async () => {
     const { api, queryClient, onComplete } = setup();
 

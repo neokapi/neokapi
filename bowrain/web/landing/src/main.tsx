@@ -6,13 +6,19 @@ import "@fontsource-variable/jetbrains-mono";
 import "./index.css";
 import { initTheme } from "./theme";
 import { initAnalytics } from "./analytics";
+import { legalFile } from "./legalPath";
 import App from "./App";
 
-initTheme();
-initAnalytics();
+const legal = legalFile(window.location.pathname, import.meta.env.BASE_URL);
+if (legal) {
+  window.location.replace(legal + window.location.search + window.location.hash);
+} else {
+  initTheme();
+  initAnalytics();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

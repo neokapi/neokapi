@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Card,
@@ -41,6 +41,22 @@ function reasonToMessage(reason: string | undefined): string {
     default:
       return "Handle is unavailable.";
   }
+}
+
+/** The service that the terms on bowrain.cloud are for. A server of your own has its own. */
+const HOSTED = "https://app.bowrain.cloud";
+
+function LegalLink({ page, children }: { page: "terms" | "privacy"; children: ReactNode }) {
+  return (
+    <a
+      href={`https://bowrain.cloud/${page}`}
+      target="_blank"
+      rel="noopener"
+      className="text-primary underline underline-offset-2"
+    >
+      {children}
+    </a>
+  );
 }
 
 interface WelcomePageProps {
@@ -234,6 +250,14 @@ export function WelcomePage({ onComplete }: WelcomePageProps) {
                 "Continue"
               )}
             </Button>
+
+            {serverOrigin() === HOSTED && (
+              <p className="text-xs text-muted-foreground">
+                By continuing, you accept the <LegalLink page="terms">terms of service</LegalLink>.
+                Read in the <LegalLink page="privacy">privacy policy</LegalLink> what Bowrain stores
+                about you.
+              </p>
+            )}
           </form>
         </CardContent>
       </Card>

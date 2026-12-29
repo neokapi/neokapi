@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy policy | Bowrain</title>
+    <meta
+      name="description"
+      content="Which personal data Bowrain stores, why, for how long, and who else gets it."
+    />
+    <link rel="canonical" href="https://bowrain.cloud/privacy" />
+    <meta property="og:title" content="Privacy policy | Bowrain" />
+    <meta
+      property="og:description"
+      content="Which personal data Bowrain stores, why, for how long, and who else gets it."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://bowrain.cloud/privacy" />
+    <meta property="og:image" content="https://bowrain.cloud/og.png" />
+    <!-- The text is on the page before the scripts run, so the dark mode has to
+         be set before the first paint. src/theme.ts does the same later. -->
+    <script>
+      try {
+        const mode =
+          new URLSearchParams(location.search).get("mode") ?? localStorage.getItem("bowrain-mode");
+        document.documentElement.classList.toggle("dark", mode === "dark");
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div id="nav"></div>
+    <main><!-- legal text --></main>
+    <div id="footer"></div>
+    <script type="module" src="/src/legal.tsx"></script>
+  </body>
+</html>

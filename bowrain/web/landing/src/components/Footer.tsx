@@ -1,5 +1,5 @@
 import { Logo } from "./Logo";
-import { CONTACT_EMAIL, GITHUB_URL, docsUrl } from "../links";
+import { CONTACT_EMAIL, GITHUB_URL, PRIVACY_URL, TERMS_URL, docsUrl } from "../links";
 
 // Injected at build time by vite.config.ts `define`.
 declare const __BUILD_STAMP__: string;
@@ -23,6 +23,12 @@ export function Footer() {
           </a>
           <a href={docsUrl()} className="transition hover:text-foreground">
             Docs
+          </a>
+          <a href={TERMS_URL} className="transition hover:text-foreground">
+            Terms
+          </a>
+          <a href={PRIVACY_URL} className="transition hover:text-foreground">
+            Privacy
           </a>
           <a href={`mailto:${CONTACT_EMAIL}`} className="transition hover:text-foreground">
             Contact

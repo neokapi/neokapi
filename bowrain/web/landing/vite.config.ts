@@ -6,6 +6,8 @@ import neokapi from "@neokapi/i18n-react/vite";
 import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { LEGAL_PAGES } from "./legal/render.ts";
+import { legalPages } from "./legal/vite-plugin.ts";
 import localeMeta from "./locale-meta.json" with { type: "json" };
 
 // Build freshness stamp ("<YYYY-MM-DD HH:MM> UTC · <short-sha>"), injected at
@@ -111,7 +113,9 @@ const localeMenu = [
 function localeHtml(): PluginOption {
   return {
     name: "landing-locale-html",
-    transformIndexHtml(html: string): string {
+    transformIndexHtml(html: string, { path }: { path: string }): string {
+      // The legal pages are in English only and have a canonical address of their own.
+      if (!path.endsWith("/index.html")) return html;
       // A pseudo-locale is a probe, not a language anyone reads: it is noindex,
       // and telling a search engine it is an alternate of the English page
       // would be a claim about content that does not exist. Every other built
@@ -186,6 +190,8 @@ export default defineConfig({
     __DOCS_BASE__: JSON.stringify(`${rootBase}docs/${locale ? `${locale}/` : ""}`),
     __LOCALES__: JSON.stringify(localeMenu),
     __LOCALE__: JSON.stringify(locale || "en"),
+    // The legal pages lie at the root in English, for every locale.
+    __LEGAL_BASE__: JSON.stringify(rootBase),
   },
   // neokapi() is an unplugin `.vite` adapter; bound to vite's own
   // PluginOption to keep vite-plus's config types from recursing (same
@@ -196,6 +202,7 @@ export default defineConfig({
       translationsDir: "./translations",
     }) as PluginOption,
     localeHtml(),
+    ...(locale ? [] : [legalPages({ base })]),
     react(),
     tailwindcss(),
   ],
@@ -206,6 +213,11 @@ export default defineConfig({
   },
   build: {
     outDir: locale ? `dist/${locale}` : "dist",
+    rolldownOptions: {
+      input: ["index", ...(locale ? [] : LEGAL_PAGES)].map((page) =>
+        fileURLToPath(new URL(`./${page}.html`, import.meta.url)),
+      ),
+    },
   },
   test: {
     // Pure-logic tests run in node; DOM tests opt into jsdom per-file with a
