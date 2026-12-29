@@ -173,7 +173,7 @@ func TestUpPlan_TextTable(t *testing.T) {
 	assert.Contains(t, out, "dry run")
 	assert.Contains(t, out, "content memory exact")
 	assert.Contains(t, out, "total")
-	assert.Contains(t, out, "the instructions, the voice, the texts and the translations", "the table states what the tokens count")
+	assert.Contains(t, out, "the instructions, the voice, the blocks and the translations", "the table states what the tokens count")
 	assert.Regexp(t, `(?m)^\s*locale\s+missing\s`, out, "the first column holds the locale")
 	assert.NotRegexp(t, `(?i)\bscope\b`, out)
 }

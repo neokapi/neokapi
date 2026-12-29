@@ -371,7 +371,7 @@ form_factor: phone        # phone, tablet, desktop, watch, tv, or another slug
 modality: screen          # screen, notification or speech
 slots:
   button:
-    max_chars: 0          # typical most characters; a text over it is reported
+    max_chars: 0          # typical most characters; a block over it is reported
     max_lines: 0
   # heading: {max_chars: 0, fails: true}   # fails: true makes an overrun fail
 # words_per_minute: 0     # a speech surface's speaking rate, for max_seconds
