@@ -44,7 +44,7 @@ func TestProposeCollections_FillsAnEmptyRecipe(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "docs", "a.md"), []byte("# A\n"), 0o644))
 
 	recipe := &project.Recipe{}
-	proposed, err := proposeCollections(dir, recipe)
+	proposed, err := proposeCollections(t.Context(), dir, recipe)
 	require.NoError(t, err)
 	require.Len(t, proposed, 2)
 	var paths []string
@@ -53,7 +53,7 @@ func TestProposeCollections_FillsAnEmptyRecipe(t *testing.T) {
 	}
 	assert.Equal(t, []string{"README.md", "docs/*.md"}, paths)
 
-	again, err := proposeCollections(dir, recipe)
+	again, err := proposeCollections(t.Context(), dir, recipe)
 	require.NoError(t, err)
 	assert.Empty(t, again)
 	assert.Len(t, recipe.Collections, 2)
@@ -71,7 +71,7 @@ func TestProposeCollections_LeavesTranslationsOut(t *testing.T) {
 
 	recipe := &project.Recipe{}
 	recipe.Defaults.Exclude = []string{"drafts/**"}
-	proposed, err := proposeCollections(dir, recipe)
+	proposed, err := proposeCollections(t.Context(), dir, recipe)
 	require.NoError(t, err)
 	require.Len(t, proposed, 1)
 	assert.Equal(t, []string{"help/guide/sync.md", "help/start.md"}, proposed[0].Files)

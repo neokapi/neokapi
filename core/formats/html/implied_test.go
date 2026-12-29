@@ -120,3 +120,27 @@ func TestEmptyElementKeepsItsWhiteSpace(t *testing.T) {
 		assert.Equal(t, page, lossWrite(t, page, parts, store, false))
 	}
 }
+
+// A script fills an element such as <div id="root"></div>. It keeps its block,
+// which gives its name and its id, and the block has nothing to translate.
+func TestEmptyElementWithAnIDAsksForNoTranslation(t *testing.T) {
+	const page = "<title>App</title><div id=\"root\"></div><p id=\"total\">\n</p><p id=\"note\">Thanks</p>"
+	for name, skeleton := range map[string]bool{"token reader": true, "tree reader": false} {
+		t.Run(name, func(t *testing.T) {
+			parts, store := lossRead(t, page, skeleton)
+			var asks, leaves []string
+			for _, b := range testutil.FilterBlocks(parts) {
+				if b.Translatable {
+					asks = append(asks, b.SourceText())
+				} else {
+					leaves = append(leaves, b.Name)
+				}
+			}
+			assert.Equal(t, []string{"App", "Thanks"}, asks)
+			assert.Equal(t, []string{"root-id", "total-id"}, leaves)
+			if skeleton {
+				assert.Equal(t, page, lossWrite(t, page, parts, store, false))
+			}
+		})
+	}
+}

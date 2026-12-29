@@ -24,6 +24,9 @@ const (
 	// NoticePaymentDue is the email about a failed payment. Its occasion is the
 	// invoice, whose payment Stripe tries more than once.
 	NoticePaymentDue Notice = "payment_due"
+	// NoticePaymentConfirm is the email about a payment that waits for the buyer's
+	// confirmation at the bank. Its occasion is the invoice.
+	NoticePaymentConfirm Notice = "payment_confirm"
 )
 
 // creditsLowShare is the used part of the credits of the plan at which the owner gets an
@@ -47,6 +50,8 @@ type BillingMailer interface {
 	SendCreditsUsedUp(ctx context.Context, workspaceID string) error
 	// SendPaymentDue writes to the address of the buyer.
 	SendPaymentDue(ctx context.Context, workspaceID, email string) error
+	// SendPaymentConfirm writes to the address of the buyer.
+	SendPaymentConfirm(ctx context.Context, workspaceID, email string) error
 }
 
 // BillingNotifier sends each email about credits and payments once for its occasion.
@@ -78,6 +83,14 @@ func (n *BillingNotifier) NotifyCreditsUsedUp(ctx context.Context, workspaceID s
 func (n *BillingNotifier) NotifyPaymentDue(ctx context.Context, email, workspaceID, invoiceID string) {
 	n.once(ctx, workspaceID, NoticePaymentDue, invoiceID, time.Now(), func() error {
 		return n.Mailer.SendPaymentDue(ctx, workspaceID, email)
+	})
+}
+
+// NotifyPaymentConfirm sends the email about an invoice whose payment waits for the
+// buyer's confirmation at the bank.
+func (n *BillingNotifier) NotifyPaymentConfirm(ctx context.Context, email, workspaceID, invoiceID string) {
+	n.once(ctx, workspaceID, NoticePaymentConfirm, invoiceID, time.Now(), func() error {
+		return n.Mailer.SendPaymentConfirm(ctx, workspaceID, email)
 	})
 }
 

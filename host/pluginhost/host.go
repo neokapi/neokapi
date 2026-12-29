@@ -363,6 +363,18 @@ func (h *Host) Plugins() []*Plugin {
 	return out
 }
 
+// Dirs returns the directory of each plugin that kapi uses, in the order of
+// plugins. A retired plugin contributes nothing, so it is left out.
+func Dirs(plugins []*Plugin) []string {
+	dirs := make([]string, 0, len(plugins))
+	for _, p := range plugins {
+		if p.Retired == nil {
+			dirs = append(dirs, p.Dir)
+		}
+	}
+	return dirs
+}
+
 // Plugin returns the plugin with the given name, or nil if not found.
 func (h *Host) Plugin(name string) *Plugin {
 	h.mu.RLock()

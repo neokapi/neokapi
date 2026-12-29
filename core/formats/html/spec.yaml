@@ -656,7 +656,9 @@ features:
       An id attribute on a block element supplies the Block's Name
       (concatenated as `<id>-id`) so translation tools have a stable,
       human-meaningful identifier for the block. The id is also
-      preserved on the Block's Properties map.
+      preserved on the Block's Properties map. An element with an id and
+      without content, such as `<div id="root"></div>`, has a Block that
+      is not translatable.
     spec_refs:
       - "HTML Living Standard §3.2.6.1 The id attribute"
     examples:
@@ -672,6 +674,7 @@ features:
     native_refs:
       - html.TestSnippets_ITextUnitName
       - html.TestEvents_IdOnP
+      - html.TestEmptyElementWithAnIDAsksForNoTranslation
       - html.TestConfig_AttributeID
 
 # ── Intentionally under-specified ─────────────────────────────────────

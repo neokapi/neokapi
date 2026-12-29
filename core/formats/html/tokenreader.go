@@ -1127,14 +1127,15 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 	//
 	// Both rewrite the document's bytes, so the rendering before them goes
 	// to the skeleton as a SkeletonOriginal for the writer to replay while
-	// nothing edits the block. A leaf with nothing but such white space has no
-	// block, and its bytes go to the skeleton as they are.
+	// nothing edits the block. The bytes of a leaf with nothing but such white
+	// space go to the skeleton as they are. Such a leaf has a block only when it
+	// has an id.
 	hasID := s.rules.elementID(tag, tokenAttr(attrs)) != ""
 	if !preserveWS {
 		original := model.RenderRunsWithData(b.Runs())
 		s.peelEdgeNewlinesFromRuns(b)
 		s.collapseInternalNewlineRuns(b)
-		if b.IsEmpty() && !hasID {
+		if b.IsEmpty() {
 			s.store.WriteText([]byte(original))
 		} else if rendered := model.RenderRunsWithData(b.Runs()); rendered != original {
 			s.store.WriteOriginal([]byte(rendered), []byte(original))
@@ -1144,6 +1145,7 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 	if !b.IsEmpty() || hasID {
 		s.store.WriteRef(blockID)
 		block := model.NewRunsBlock(blockID, b.Runs())
+		block.Translatable = !b.IsEmpty() // as in onBlockElement
 		block.Name = s.structuralName(s.currentStep)
 		block.Type = blockTypeFromTag(tag)
 		block.PreserveWhitespace = preserveWS

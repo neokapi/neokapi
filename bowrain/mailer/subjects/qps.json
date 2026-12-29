@@ -6,6 +6,7 @@
   "job-failed": "▒ À {{.JobKind}} ĵöḃ ḋîḋ ñöť ḟîñîšĥ ({{.WorkspaceName}}) ▒",
   "job-failures": "▒ {{.Count}} {{.JobKind}} ĵöḃš ḋîḋ ñöť ḟîñîšĥ ({{.WorkspaceName}}) ▒",
   "notification": "▒ {{.Title}} (Ḃöŵŕàîñ) ▒",
+  "payment-confirm": "▒ Ćöñḟîŕḿ ýöüŕ ṕàýḿéñť ({{.WorkspaceName}}) ▒",
   "payment-due": "▒ Ýöüŕ ĺàšť ṕàýḿéñť ḋîḋ ñöť ĝö ťĥŕöüĝĥ ({{.WorkspaceName}}) ▒",
   "project-claim": "▒ Ýöüŕ ṕŕöĵéćť öñ Ḃöŵŕàîñ îš ŕéàḋý ▒",
   "review-request": "▒ Ŵàîťîñĝ ḟöŕ ýöüŕ ŕéṽîéŵ: {{.ChangeSetName}} ({{.WorkspaceName}}) ▒",

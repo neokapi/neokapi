@@ -535,6 +535,29 @@ func TestBillingAccount_CancelAndKeep(t *testing.T) {
 	assert.NotEqual(t, sub, w.buy(t, "team", 1, stripetest.CardWorks), "the workspace buys a new subscription")
 }
 
+// A renewal that the bank wants confirmed waits for the owner. The account has the
+// state, and paying the invoice opens the confirmation.
+func TestBillingAccount_ARenewalNeedsAConfirmation(t *testing.T) {
+	w := newStripeWorkspace(t)
+	sub := w.buy(t, "team", 1, stripetest.CardWorks)
+	w.stripe.Renew(sub, stripetest.CardConfirm)
+
+	account := w.account(t)
+	assert.Equal(t, "past_due", account.Subscription.Status)
+	assert.Equal(t, &billing.OpenInvoice{Amount: 2000, Confirm: true}, account.Subscription.OpenInvoice)
+
+	outcome := read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "pay", ""))
+	assert.Equal(t, billing.PaymentConfirm, outcome.Status)
+	w.stripe.Confirm(outcome.ClientSecret, false)
+	assert.Equal(t, &billing.OpenInvoice{Amount: 2000}, w.account(t).Subscription.OpenInvoice, "the owner did not confirm")
+
+	outcome = read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "pay", ""))
+	w.stripe.Confirm(outcome.ClientSecret, true)
+	account = w.account(t)
+	assert.Equal(t, "active", account.Subscription.Status)
+	assert.Nil(t, account.Subscription.OpenInvoice)
+}
+
 // After a failed payment the plan stays while Stripe tries again. A new card pays
 // the open invoice.
 func TestBillingAccount_FailedPayment(t *testing.T) {

@@ -129,7 +129,7 @@ func registerFrameworkMCPTools(server *mcp.Server, a *App) {
 		scope := "tools." + name
 		desc := t.T(i18n.Scope(scope+".description"), entry.Info.Description)
 		if desc == "" {
-			desc = t.T(i18n.Scope(scope+".DisplayName"), entry.Info.DisplayName)
+			desc = t.T(i18n.Scope(scope+".displayName"), entry.Info.DisplayName)
 		}
 
 		policy := targetPolicyFor(entry.Info)

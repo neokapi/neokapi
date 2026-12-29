@@ -367,6 +367,9 @@ func (v *readerVisitor) onBlockElement(blockID string, n *html.Node, preserveWS 
 	}
 
 	block := model.NewRunsBlock(blockID, runs)
+	// An element with an id has a block without content too. A script fills it,
+	// as in <div id="root"></div>, so nobody has anything to write or translate.
+	block.Translatable = len(runs) > 0
 	block.Name = v.names.path(n)
 	block.Type = v.reader.blockType(n)
 	block.PreserveWhitespace = preserveWS

@@ -125,9 +125,7 @@ words, and the issue tracks the work.
 | --- | --- | --- |
 | Quotations and words in another language, recorded in every format | [The content model](foundations/content-model.md#span-facts) | [#5323](https://github.com/neokapi/neokapi/issues/5323) |
 | Patterns and style limits of a voice per language | [The content model](foundations/content-model.md#span-facts) | [#5324](https://github.com/neokapi/neokapi/issues/5324) |
-| Members from plugins in every tool group | [The tool system](engine/tool-system.md#tool-groups-pluggable-backends) | [#5322](https://github.com/neokapi/neokapi/issues/5322) |
 | Caching of the fixed part of a prompt | [Prompts and batching](multilingual/prompts-and-batching.md#what-the-sweep-found) | [#5325](https://github.com/neokapi/neokapi/issues/5325) |
-| A plugin's own texts in the language of the interface | [Metadata in other languages](multilingual/metadata-i18n.md#plugin-catalogs) | [#5321](https://github.com/neokapi/neokapi/issues/5321) |
 | One kind of stream for branches and previews | [Streams and previews](server/streams-and-previews.md#one-kind-of-stream) | [#4487](https://github.com/neokapi/neokapi/issues/4487) |
 
 ## Decisions and implementation notes {#decisions-and-notes}

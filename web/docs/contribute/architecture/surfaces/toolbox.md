@@ -73,7 +73,7 @@ toolbox.
 <PipelineDiagram
   stages={[
     { label: "Input", sub: "file or stdin", role: "io" },
-    { label: "Resolve format", sub: "-f, else detection", note: "binary guard on the fallback" },
+    { label: "Resolve format", sub: "-f, the project, else detection", note: "binary guard on the fallback" },
     { label: "Reader", sub: "DataFormatReader" },
     { label: "Block text", sub: "in document order", role: "annotate", note: "markup is never included" },
     { label: "Utility", sub: "print · match · edit · convert · compare", role: "tool" },
@@ -89,6 +89,18 @@ plaintext. Standard input has no usable path, so detection for it uses only the
 content, through the same detector. A piped Word document or JSON catalog is
 still recognised.
 
+**A file of a project.** Inside a project, a utility reads each of the project's
+files with the settings that a run reads it with, so both have the same text. The
+project is the one around the working directory, or the one in `KAPI_PROJECT`. The
+format is the one of the file's collection. The reader takes the format
+configuration of `kapi.yaml` for that collection, and the project's encoding and
+source language. The file of a translation takes the settings of its source, and a
+file in no collection takes the project's defaults for its format. `--format` and
+`--encoding` take priority. `kconv` configures its writer too: with the settings of
+the collection for the file's own format, and with the project's defaults for
+another format. A `kapi.yaml` that does not load is an error for the files of that
+project, and has no effect on other files.
+
 **The binary guard.** The plaintext fallback lets extensionless prose work.
 Without a limit, it would also make `kcat ~/Downloads/*` print a disk image. The
 fallback therefore has a guard. If no format matched the input *and* its bytes
@@ -101,7 +113,7 @@ utility gets it. It cannot trigger for a format kapi reads, because detection ha
 already matched those. `-f` bypasses the guard, because it skips detection
 entirely.
 
-**Read path** (`kcat`, `kgrep`). The stream helper opens the input, detects the
+**Read path** (`kcat`, `kgrep`). The stream helper opens the input, resolves the
 format, and calls back for each block in order. `kcat` prints each block's
 source text, or a `--target LOCALE` translation, one block per line. `kgrep`
 matches each block's text against the pattern. Markup and non-translatable

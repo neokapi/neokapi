@@ -1,9 +1,12 @@
 package host
 
 import (
+	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -15,9 +18,11 @@ import (
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/ignore"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/preset"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/rootpath"
 )
 
 // Proposing a new project's collections from the files already in its tree.
@@ -33,7 +38,8 @@ import (
 //     (marked-up text, office documents, timed text) is content wherever it
 //     sits. Documents are grouped by top-level directory and extension, so a
 //     docs tree becomes `docs/**/*.md`. A folder of translated documents
-//     (`docs/fr/`) is left out of it (initlanguages.go).
+//     (`docs/fr/`) is left out of it (initlanguages.go), and so is the HTML page
+//     of a browser app, which a script fills (fillsByScript).
 //   - The framework presets, for i18n catalogs. A catalog is a key/value file
 //     in a format also used for configuration, so it is proposed only where
 //     a preset's layout matches it or its path names the source language
@@ -149,7 +155,7 @@ var localeLike = regexp.MustCompile(`^[a-z]{2,3}([-_][a-z0-9]{2,8})*$`)
 // ProposeCollections scans root and returns the collections kapi init writes
 // for it, in the order they are written: preset catalogs, then root files,
 // then each directory's documents, then catalogs found by their path.
-func ProposeCollections(root string, opts ProposeOptions) ([]ProposedCollection, error) {
+func ProposeCollections(ctx context.Context, root string, opts ProposeOptions) ([]ProposedCollection, error) {
 	if opts.Formats == nil {
 		return nil, errors.New("propose collections: no format registry")
 	}
@@ -168,6 +174,7 @@ func ProposeCollections(root string, opts ProposeOptions) ([]ProposedCollection,
 		dir, ext, format string
 		files            []string
 		nested           bool
+		hasText          bool
 	}
 	groups := map[[3]string]*docGroup{}
 	var rootDocs []ProposedCollection
@@ -190,6 +197,9 @@ func ProposeCollections(root string, opts ProposeOptions) ([]ProposedCollection,
 		case documentFamilies[family]:
 			top, rest, nested := strings.Cut(rel, "/")
 			if !nested {
+				if fillsByScript(ctx, opts.Formats, root, rel, id) {
+					continue
+				}
 				rootDocs = append(rootDocs, ProposedCollection{
 					Path:   rel,
 					Format: id,
@@ -208,6 +218,7 @@ func ProposeCollections(root string, opts ProposeOptions) ([]ProposedCollection,
 			if strings.Contains(rest, "/") {
 				g.nested = true
 			}
+			g.hasText = g.hasText || !fillsByScript(ctx, opts.Formats, root, rel, id)
 		case family == registry.FamilyCatalogKeyValue:
 			p, ok := catalogProposal(rel, id, ext, opts)
 			if !ok {
@@ -232,6 +243,9 @@ func ProposeCollections(root string, opts ProposeOptions) ([]ProposedCollection,
 	})
 	for _, k := range keys {
 		g := groups[k]
+		if !g.hasText {
+			continue
+		}
 		glob := g.dir + "/*" + g.ext
 		if g.nested {
 			glob = g.dir + "/**/*" + g.ext
@@ -413,6 +427,44 @@ func recognise(reg *registry.FormatRegistry, root, rel string) (string, registry
 		return "", "", false
 	}
 	return string(id), info.Family, true
+}
+
+// fillsByScript reports whether a file is an HTML page that a script fills: its
+// body has no text, as in the index.html of a React app. The title and the
+// description in its head do not count, because the app sets its own. A page
+// that cannot be read is proposed like any other.
+func fillsByScript(ctx context.Context, reg *registry.FormatRegistry, root, rel, id string) bool {
+	if id != "html" {
+		return false
+	}
+	reader, err := reg.NewReader(registry.FormatID(id))
+	if err != nil {
+		return false
+	}
+	defer reader.Close()
+	file := filepath.Join(root, filepath.FromSlash(rel))
+	data, err := rootpath.ReadFile(root, file)
+	if err != nil {
+		return false
+	}
+	doc := &model.RawDocument{URI: file, Reader: io.NopCloser(bytes.NewReader(data))}
+	if err := format.OpenDocument(ctx, reader, doc); err != nil {
+		return false
+	}
+	empty := true
+	for res := range reader.Read(ctx) {
+		if res.Error != nil {
+			return false
+		}
+		b, ok := res.Part.Resource.(*model.Block)
+		if !ok || !b.AsksForTranslation() {
+			continue
+		}
+		title := b.SemanticRole() == model.RoleTitle
+		description := b.IsReferent && b.Type == "content"
+		empty = empty && (title || description)
+	}
+	return empty
 }
 
 // displayName is a format's name as a person reads it.

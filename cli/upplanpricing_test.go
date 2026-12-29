@@ -204,9 +204,9 @@ var planHeader = regexp.MustCompile(`(?m)^plan: .* · (\d+) AI`)
 // work, on a clone no run has worked in as on one that has.
 //
 // Once the store holds the first run's drafts, the plan asks the drafting step's
-// own reuse question of each unit and counts the ones it answers as stored
-// drafts, so the run that follows serves exactly those from the store and calls
-// the provider for exactly what the plan priced (#2369).
+// own reuse question of each unit. A draft that the language file has already is
+// no work, and the run that follows calls the provider for exactly what the plan
+// priced (#2369).
 func TestUpPlan_DryRunPricesTheRunThatFollows(t *testing.T) {
 	root := writeThreeLocaleProject(t)
 	proj := filepath.Join(root, "kapi.yaml")
@@ -235,15 +235,14 @@ func TestUpPlan_DryRunPricesTheRunThatFollows(t *testing.T) {
 	_, _, firstAI := runCounts(t, out)
 	assert.Equal(t, fresh.Totals.AIRemaining, firstAI, "the run drafts what the dry run priced: %s", out)
 
-	// The units the record declined to pair are the ones the next run drafts, and
-	// the store already holds the first run's answer for each, made from this
-	// source under the configuration the run would send now: they are stored
-	// drafts, and none of them is provider work.
+	// The next run serves each unit the record declined to pair from the store,
+	// and the language file has that same draft since the first run. So they are
+	// no work, and none of them is priced.
 	priced := planJSON(t)
 	assert.Zero(t, priced.Totals.UnreadTargets, "every committed target has been read")
-	assert.Equal(t, 3, priced.Totals.Unanswered,
-		"an identical translation with no approval behind it is drafted, not recycled")
-	assert.Equal(t, 3, priced.Totals.Drafts, "the store answers each of them")
+	assert.Equal(t, 3, priced.Totals.InFiles, "one draft in each language file")
+	assert.Zero(t, priced.Totals.ToTranslate, "the run changes none of them")
+	assert.Zero(t, priced.Totals.Unanswered)
 	assert.Zero(t, priced.Totals.AIRemaining, "so the run calls no provider for them")
 	assert.Zero(t, priced.Totals.TokenEstimate, "and a stored draft costs no tokens")
 	// The axes partition the work: everything counted is recycled, served from a
@@ -256,11 +255,12 @@ func TestUpPlan_DryRunPricesTheRunThatFollows(t *testing.T) {
 	out2, err := runUp(t, second, proj)
 	require.NoError(t, err, out2)
 	_, drafts, ai := runCounts(t, out2)
-	assert.Equal(t, priced.Totals.Drafts, drafts,
-		"the run served from the store the units the dry run counted as stored drafts: %s", out2)
+	assert.Equal(t, priced.Totals.InFiles, drafts,
+		"the run served from the store the drafts that the files have: %s", out2)
 	assert.Equal(t, priced.Totals.AIRemaining, ai,
 		"and called the provider for what the dry run priced, which is nothing: %s", out2)
-	assert.Contains(t, out2, "3 stored · 0 AI", "the run's own header says so before it starts: %s", out2)
+	assert.Contains(t, out2, "plan: nothing to translate · 3 translation(s) in the language files: de, nb, nl wait for a person",
+		"the run's own header states that before it starts")
 }
 
 // houseVoice is a voice profile, enough to give the project a governing
@@ -329,7 +329,8 @@ func TestUpPlan_StoredDraftsAreReuseOnlyWhileTheirAnswerStands(t *testing.T) {
 	// That run stored its answers under the new model, so the same
 	// configuration reuses them.
 	totals = plan(t, largeModel(t))
-	assert.Equal(t, 3, totals.Drafts)
+	assert.Equal(t, 3, totals.InFiles)
+	assert.Zero(t, totals.ToTranslate)
 	assert.Zero(t, totals.AIRemaining)
 
 	// A voice profile bound at the project's default point moves the governing

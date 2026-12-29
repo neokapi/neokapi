@@ -50,6 +50,14 @@ on-brand fix, a clarity pass, a per-block correction), read the blocks with
 refuses an edit whose block changed since you read it and preserves inline
 codes. See [edit.md](edit.md).
 
+**Inside a project, a file of the project is read with the project's settings**:
+the format of its collection, the format configuration in `kapi.yaml`, and the
+project's encoding. So `kcat` prints the text that `kapi up` translates and
+`kapi check` checks, front matter and attributes included where the configuration
+sets them. The project is the one around the working directory, or the one in
+`KAPI_PROJECT`. `-f` sets another format, and `KAPI_NO_PROJECT=1` reads each file
+with the format detection finds.
+
 ## kcat: read the content
 
 ```bash

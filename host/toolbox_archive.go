@@ -21,7 +21,8 @@ func (a *App) streamEntryBlocks(ctx context.Context, loc entryLocator, fn func(i
 	if err != nil {
 		return "", fmt.Errorf("%s!%s: %w", loc.Archive, loc.Entry, err)
 	}
-	fmtName, reader, err := a.openReader(loc.Entry, bytes.NewReader(content))
+	text, err := a.openText(ctx, loc.Archive, loc.Entry, bytes.NewReader(content))
+	fmtName, reader := text.format, text.reader
 	if err != nil {
 		return fmtName, fmt.Errorf("%s!%s: %w", loc.Archive, loc.Entry, err)
 	}
@@ -29,8 +30,8 @@ func (a *App) streamEntryBlocks(ctx context.Context, loc entryLocator, fn func(i
 
 	doc := &model.RawDocument{
 		URI:          loc.Archive + "!" + loc.Entry,
-		SourceLocale: model.LocaleID(a.SourceLocale()),
-		Encoding:     a.InputEncoding(),
+		SourceLocale: text.source,
+		Encoding:     text.encoding,
 		Reader:       io.NopCloser(bytes.NewReader(content)),
 	}
 	if err := format.OpenDocument(ctx, reader, doc); err != nil {

@@ -452,27 +452,15 @@ candidate members already exist in domain sub-registries: segmentation engines
 ([Segmentation](../multilingual/segmentation.md)) and model providers
 ([Model and translation providers](model-providers.md)).
 
-A member can have its **own factory** (`ToolGroupMember.Factory`). The group's
-registered `ConfigFactory` dispatches on the discriminator. A member with a
-factory is built directly. The others fall through to the group's factory. This
-is how **runtime-contributed members** are added. `RegisterGroup` defines the
-built-in members. `AddGroupMember(group, member)` appends one later and
-recomposes the flat schema, `MemberSchema`, the `ToolInfo.Group` metadata, and
-the dispatcher. Code outside the group's own package can therefore extend the
-group without changes to that package. The discriminator value selects the right
-backend, built-in or contributed.
+`RegisterGroup` defines all members of a group. The group's `ConfigFactory`
+builds the tool for the member that the discriminator selects.
 
-For **plugin-contributed members**, segmentation connects its engines from the
-manifest `segmenters[]` capability to the segmentation engine sub-registry over
-a dedicated `Segment` RPC ([the plugin system](plugin-system.md)). Segmentation
-members are small sub-components (text → boundaries) and are not full tools. The
-other groups' members are full block-processing tools.
-
-:::note[Not built yet]
-A plugin cannot add a member to a group other than segmentation. Neither the
-manifest nor the plugin protocol has a form for it
-([#5322](https://github.com/neokapi/neokapi/issues/5322)).
-:::
+Segmentation is the only group that a plugin extends. Its members are small
+sub-components (text → boundaries) and not full tools. A plugin declares an
+engine under `segmenters[]` in its manifest, the engine joins the segmentation
+engine sub-registry, and kapi calls it over a dedicated `Segment` RPC
+([the plugin system](plugin-system.md)). The members of the other groups are
+full block-processing tools, and only kapi supplies them.
 
 A group is a single registry entry, so consumers that expect a flat list work
 unchanged. One group definition supports two renderings:

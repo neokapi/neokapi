@@ -36,6 +36,9 @@ type SubscriptionReader interface {
 	UnfinishedSubscriptions(ctx context.Context, customerID string) ([]StripeSubscription, error)
 	// PaidCredits returns the credits that an invoice of a subscription gives.
 	PaidCredits(ctx context.Context, invoiceID string) (PaidCredits, error)
+	// NeedsConfirmation reports whether the payment of an open invoice waits until the
+	// buyer confirms it at the bank.
+	NeedsConfirmation(ctx context.Context, invoiceID string) (bool, error)
 }
 
 // CardSetter uses the card of a completed payment form. StripeClient implements
@@ -357,6 +360,9 @@ func (h *WebhookHandler) dispatch(ctx context.Context, event stripe.Event) error
 		return h.handleInvoicePaid(ctx, event)
 	case "invoice.payment_failed":
 		return h.handlePaymentFailed(ctx, event)
+	case "invoice.payment_action_required":
+		// Stripe sends it together with invoice.payment_failed, in any order.
+		return h.handlePaymentActionRequired(ctx, event)
 	default:
 		slog.Info("unhandled stripe event type:", "value", event.Type)
 	}
@@ -810,39 +816,9 @@ func (h *WebhookHandler) handleInvoicePaid(ctx context.Context, event stripe.Eve
 }
 
 func (h *WebhookHandler) handlePaymentFailed(ctx context.Context, event stripe.Event) error {
-	var inv stripe.Invoice
-	if err := json.Unmarshal(event.Data.Raw, &inv); err != nil {
-		return fmt.Errorf("unmarshal invoice: %w", err)
-	}
-
-	workspaceID := inv.Metadata["workspace_id"]
-	var state StripeSubscription
-	if inv.Parent != nil && inv.Parent.SubscriptionDetails != nil {
-		if workspaceID == "" {
-			workspaceID = inv.Parent.SubscriptionDetails.Metadata["workspace_id"]
-		}
-		if inv.Parent.SubscriptionDetails.Subscription != nil {
-			state.ID = inv.Parent.SubscriptionDetails.Subscription.ID
-		}
-	}
-	if workspaceID == "" {
-		slog.Info("invoice.payment_failed: no workspace_id for invoice", "value", inv.ID)
-		return nil
-	}
-	if gone, err := h.isDeleted(ctx, workspaceID); err != nil || gone {
+	inv, workspaceID, err := h.applyUnpaidInvoice(ctx, event)
+	if err != nil || workspaceID == "" {
 		return err
-	}
-
-	pastDue, err := h.applyPaymentFailure(ctx, workspaceID, state)
-	if err != nil {
-		return err
-	}
-
-	// The email gives the owner time to change the card before the plan ends. It is
-	// for a payment of the current subscription only: a declined first payment, or
-	// a declined change of the plan, was on the owner's own screen.
-	if pastDue && h.notifier != nil && inv.CustomerEmail != "" {
-		h.notifier.NotifyPaymentDue(ctx, inv.CustomerEmail, workspaceID, inv.ID)
 	}
 
 	h.track(workspaceID, analytics.EventPaymentFailed, map[string]any{
@@ -854,6 +830,64 @@ func (h *WebhookHandler) handlePaymentFailed(ctx context.Context, event stripe.E
 		EventType:   "payment_failed",
 		Detail:      fmt.Sprintf("Invoice %s, amount=%d %s", inv.ID, inv.AmountDue, inv.Currency),
 	})
+}
+
+// handlePaymentActionRequired sends the email about the confirmation. The payment is
+// recorded with invoice.payment_failed, which Stripe sends for it as well.
+func (h *WebhookHandler) handlePaymentActionRequired(ctx context.Context, event stripe.Event) error {
+	_, _, err := h.applyUnpaidInvoice(ctx, event)
+	return err
+}
+
+// applyUnpaidInvoice applies an event about an unpaid invoice to its workspace, and
+// writes to the buyer when the workspace's subscription is past due because of it. The
+// id of the workspace is empty when the invoice has none, and when the workspace was
+// deleted.
+func (h *WebhookHandler) applyUnpaidInvoice(ctx context.Context, event stripe.Event) (inv stripe.Invoice, workspaceID string, err error) {
+	if err := json.Unmarshal(event.Data.Raw, &inv); err != nil {
+		return inv, "", fmt.Errorf("unmarshal invoice: %w", err)
+	}
+	workspaceID = inv.Metadata["workspace_id"]
+	var state StripeSubscription
+	if inv.Parent != nil && inv.Parent.SubscriptionDetails != nil {
+		if workspaceID == "" {
+			workspaceID = inv.Parent.SubscriptionDetails.Metadata["workspace_id"]
+		}
+		if inv.Parent.SubscriptionDetails.Subscription != nil {
+			state.ID = inv.Parent.SubscriptionDetails.Subscription.ID
+		}
+	}
+	if workspaceID == "" {
+		slog.Info("no workspace_id for an unpaid invoice", "event", event.Type, "invoice", inv.ID)
+		return inv, "", nil
+	}
+	if gone, err := h.isDeleted(ctx, workspaceID); err != nil || gone {
+		return inv, "", err
+	}
+	pastDue, err := h.applyPaymentFailure(ctx, workspaceID, state)
+	if err != nil {
+		return inv, workspaceID, err
+	}
+
+	// The email gives the buyer time to pay before the plan ends. It is for a payment
+	// of the current subscription only: a declined first payment, or a declined change
+	// of the plan, was on the owner's own screen.
+	if !pastDue || h.notifier == nil || inv.CustomerEmail == "" {
+		return inv, workspaceID, nil
+	}
+	confirm := event.Type == "invoice.payment_action_required"
+	if h.subs != nil {
+		// Both events read the same state, so the buyer gets one email.
+		if confirm, err = h.subs.NeedsConfirmation(ctx, inv.ID); err != nil {
+			return inv, workspaceID, err
+		}
+	}
+	if confirm {
+		h.notifier.NotifyPaymentConfirm(ctx, inv.CustomerEmail, workspaceID, inv.ID)
+	} else {
+		h.notifier.NotifyPaymentDue(ctx, inv.CustomerEmail, workspaceID, inv.ID)
+	}
+	return inv, workspaceID, nil
 }
 
 // applyPaymentFailure applies a failed payment to the workspace's current

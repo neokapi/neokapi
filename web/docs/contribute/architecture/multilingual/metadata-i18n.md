@@ -25,7 +25,8 @@ beside a translated frontend. So the same pipeline covers three surfaces:
 
 | Surface | Source of truth | Scope prefix |
 | --- | --- | --- |
-| tool / format / plugin metadata | Go registry structs | `tools.` / `formats.` |
+| tool and format metadata | Go registry structs | `tools.` / `formats.` |
+| a plugin's own texts | the plugin's `manifest.json` | `plugins.` / `formats.` / `cli.commands.` |
 | command help (short, long, examples) | the cobra command tree | `cli.commands.` |
 | output chrome (table headers, fixed messages) | a string table in the output package | `cli.output.` |
 
@@ -164,8 +165,8 @@ silently fall back to English.
 
 Catalogs merge. The framework's builtin catalog is embedded in the framework
 module, and the CLI's catalog is embedded in the CLI module. Their scopes do
-not overlap, so merge order does not matter. A miss in either catalog still
-falls back to the English source.
+not overlap, so their order does not matter. The catalogs of the installed
+plugins come last. A miss in every catalog falls back to the English source.
 
 ## Plugin catalogs {#plugin-catalogs}
 
@@ -181,16 +182,16 @@ plugin-dir/
     └── ja.mo
 ```
 
-The framework defines the conventional path and the loader helpers, and the
-resolver accepts a list of plugin catalogs to merge. A plugin without the
-directory keeps its English texts. A missing translation is silent and never an
-error.
+kapi reads the catalogs of every plugin it uses when it builds the translator,
+and Kapi Desktop reads them again when a plugin is installed, updated or
+removed. The lookup is the same as for kapi's own texts: the locale's fallback
+chain, then the key path and the English source together.
 
-:::note[Not built yet]
-No code fills that list. Plugin discovery does not pass catalogs to the
-translator, so a plugin's `i18n/` directory has no effect
-([#5321](https://github.com/neokapi/neokapi/issues/5321)).
-:::
+A plugin's catalog adds translations and never replaces one that kapi ships,
+because kapi's own catalogs are searched first. A plugin without a catalog for
+the locale keeps its English texts, silently. A file that is not a compiled
+catalog is left out, and kapi prints a warning with its path.
+[The plugin guide](/contribute/plugins#translations) lists the keys.
 
 ## Consequences {#consequences}
 
@@ -217,7 +218,7 @@ gives the reasons.
 
 - [The format system](../engine/format-system.md): the JSON reader that extracts and the MO writer that compiles
 - [The tool system](../engine/tool-system.md): the component-schema surface that is translated
-- [The plugin system](../engine/plugin-system.md): the plugin manifest and the `i18n/` bundle layout
+- [The plugin system](../engine/plugin-system.md): the plugin manifest and how kapi finds a plugin
 - [The kapi CLI](../surfaces/kapi-cli.md): the `--lang` flag, where the translator is installed, and the locale canonicalization every ingress shares
 - [Kapi Desktop](../surfaces/kapi-desktop.md): the frontend this design matches
 - [The i18n runtime](../surfaces/i18n-runtime.md): the runtime catalogs the frontend half compiles to

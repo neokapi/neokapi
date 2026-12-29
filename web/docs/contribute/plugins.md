@@ -72,6 +72,43 @@ kapi reads every manifest at startup and builds dispatch tables from them. A
 capability dispatches only if a manifest declares it; kapi never falls back to a
 name match or a `$PATH` lookup.
 
+## Translations {#translations}
+
+A plugin can ship translations of its own texts. Put one compiled gettext catalog
+per language into an `i18n/` directory beside `manifest.json`, named after the
+language: `i18n/nb.mo`. kapi uses it when that is the language of the interface
+(`--lang`, `KAPI_LANG`, or `language` in the configuration). `nb.mo` also covers
+`nb-NO`.
+
+Each entry has the key of the text as its context (`msgctxt`) and the English text
+from the manifest as its `msgid`:
+
+```po
+msgctxt "formats.demo.displayName"
+msgid "Demo file"
+msgstr "Demofil"
+```
+
+Compile the file with `msgfmt -o i18n/nb.mo nb.po`. The keys are:
+
+| Text in `manifest.json` | Key |
+| --- | --- |
+| `description` of the plugin | `plugins.<plugin>.description` |
+| `display_name` of a format | `formats.<format>.displayName` |
+| `short` and `long` of a command | `cli.commands.kapi.<command>.short`, `.long` |
+| `description` of a flag that the plugin adds to a kapi command | `cli.commands.kapi.<command>.flags.<flag>.usage` |
+
+Write a command as the user types it, with a dot between the words:
+`cli.commands.kapi.demo.config.short` for `kapi demo config`. The help of a command
+is built before kapi reads its flags, so it follows `KAPI_LANG` and the
+configuration, and not `--lang`. What the plugin's own executable prints, such as
+the flags of its own commands, is for the plugin to translate.
+
+A text stays in English when the catalog has no entry for it, or when the English
+text in the manifest has changed since. A plugin can't replace kapi's own
+translations. If the file is not a compiled catalog, kapi prints a warning and shows
+the English texts.
+
 ## Discovery {#discovery}
 
 Plugins are discovered structurally by location, in precedence order:

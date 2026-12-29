@@ -124,7 +124,7 @@ turns a check that did not run into a pass.`,
 	output.AddAllFlag(f)
 	f.Bool("voice", false, "also run the voice/style-similarity check (needs the kapi-check plugin and a profile with examples)")
 	f.Float64("voice-min", DefaultVoiceSimilarity, "voice-similarity cutoff (cosine, 0-1) below which a block is flagged off-voice")
-	f.Bool("grammar", false, "also find things described as people with a parser, in English text (needs the kapi-check plugin and its model); the findings only report")
+	f.Bool("grammar", false, "also find things described as people and unlisted forms of the words to avoid with a parser, in English text (needs the kapi-check plugin and its model); the findings only report")
 	f.String("diff-file", "", "check only the content blocks this unified diff touches (a file, or - for standard input)")
 	f.String("diff-against", "", "check only the content blocks changed since this git revision, including untracked files (runs git diff read-only)")
 	f.Bool("staged", false, "check only the content blocks the staged changes touch, each file read from the index (leaves out unstaged edits and untracked files)")

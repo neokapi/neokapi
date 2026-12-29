@@ -701,7 +701,7 @@ func (a *App) openFolder(recipe string) (*TabInfo, error) {
 	if err := dataroot.AdmitBuild(stateDir); err != nil {
 		return nil, err
 	}
-	proj, draft, err := draftRecipe(dir, draftID(stateDir), a.draftSourceLocale(), a.initFormats())
+	proj, draft, err := draftRecipe(context.Background(), dir, draftID(stateDir), a.draftSourceLocale(), a.initFormats())
 	if err != nil {
 		return nil, err
 	}
@@ -1214,13 +1214,34 @@ func (a *App) SetLocale(locale string) string {
 	// cliI18n.Resolve merges the framework catalogs with the CLI catalog
 	// (command help, output chrome, and the desktop.menu.* labels), so the
 	// native menu localizes from the same catalogs as the rest of the app.
-	tr := cliI18n.Resolve(i18n.ResolveOptions{Flag: locale})
 	a.i18nMu.Lock()
+	tr := a.resolveTranslator(locale)
 	a.translator = tr
 	a.i18nMu.Unlock()
 	// Let the native menu (built in main) rebuild against the new translator.
 	a.emitEvent("locale:changed", string(tr.Locale()))
 	return string(tr.Locale())
+}
+
+// resolveTranslator makes the Translator for locale from kapi's own catalogs and
+// those of the installed plugins. The caller holds i18nMu, so a change of the
+// language and a change of the plugins cannot overwrite each other.
+func (a *App) resolveTranslator(locale string) i18n.Translator {
+	return cliI18n.Resolve(i18n.ResolveOptions{
+		Flag:       locale,
+		PluginDirs: pluginhost.Dirs(a.discoveredPlugins()),
+		Warn:       func(err error) { a.logger.Printf("plugin: texts stay in English: %v", err) },
+	})
+}
+
+// reloadPluginTexts takes in the translations of the plugins installed now, in
+// the language already in use.
+func (a *App) reloadPluginTexts() {
+	a.i18nMu.Lock()
+	defer a.i18nMu.Unlock()
+	if a.translator != nil {
+		a.translator = a.resolveTranslator(string(a.translator.Locale()))
+	}
 }
 
 // T returns the active Translator. Safe to call before SetLocale:
@@ -2034,6 +2055,7 @@ func (a *App) ListPlugins() []PluginInfo {
 		return nil
 	}
 
+	t := a.T()
 	var infos []PluginInfo
 	for _, p := range a.host().Plugins() {
 		m := p.Manifest
@@ -2052,7 +2074,7 @@ func (a *App) ListPlugins() []PluginInfo {
 			caps = append(caps, PluginCapability{
 				Type:        "format",
 				Name:        f.Name,
-				DisplayName: f.DisplayName,
+				DisplayName: t.T(i18n.Scope("formats."+f.Name+".displayName"), f.DisplayName),
 				Extensions:  f.Extensions,
 			})
 		}
@@ -2062,10 +2084,10 @@ func (a *App) ListPlugins() []PluginInfo {
 				Name: c.Name,
 			})
 		}
-		for _, t := range m.Capabilities.MCPTools {
+		for _, mt := range m.Capabilities.MCPTools {
 			caps = append(caps, PluginCapability{
 				Type: "mcp_tool",
-				Name: t.Name,
+				Name: mt.Name,
 			})
 		}
 
@@ -2074,7 +2096,7 @@ func (a *App) ListPlugins() []PluginInfo {
 			ID:           pluginID,
 			Version:      m.Version,
 			Type:         pluginTypeFromManifest(m),
-			Description:  m.Description,
+			Description:  t.T(i18n.Scope("plugins."+m.Plugin+".description"), m.Description),
 			Formats:      formats,
 			Capabilities: caps,
 		})

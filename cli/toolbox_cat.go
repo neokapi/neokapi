@@ -23,6 +23,10 @@ func newCatCmd(a *App) *cobra.Command {
 regardless of the underlying format. A Word .docx, a JSON catalog and an XLIFF
 file all print as their plain prose, with the markup and structure stripped.
 
+Inside a kapi project (the one found from the working directory, or the one
+set in KAPI_PROJECT), a file of the project is read with the format and the
+format settings that kapi.yaml has for its collection, as a run reads it.
+
 With no FILE, or when FILE is "-", standard input is read.`,
 		Example: `  kcat report.docx
   kcat -n locales/en.JSON
@@ -30,7 +34,11 @@ With no FILE, or when FILE is "-", standard input is read.`,
   cat raw.txt | kcat -f plaintext`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.RunCat(cmd.Context(), cmd, args, CatOptions{
+			ctx, err := a.ReadInProject(cmd.Context(), cmd)
+			if err != nil {
+				return err
+			}
+			return a.RunCat(ctx, cmd, args, CatOptions{
 				Number:       number,
 				ShowIDs:      showIDs,
 				TargetLocale: model.LocaleID(targetLoc),
@@ -44,7 +52,7 @@ With no FILE, or when FILE is "-", standard input is read.`,
 	f.BoolVar(&showIDs, "id", false, "prefix each block with its source ID")
 	f.BoolVarP(&recursive, "recursive", "r", false, "recurse into directory arguments")
 	f.StringVar(&targetLoc, "target", "", "print the target translation for LOCALE instead of the source")
-	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: auto-detect by extension/content)")
+	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: what kapi.yaml binds, else auto-detect by extension/content)")
 	a.AddEngineFlag(f)
 	a.AddSourceLangFlag(f)
 	a.AddEncodingFlag(f, "", "charset the input is read in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)")

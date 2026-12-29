@@ -94,6 +94,8 @@ func TestWebhook_DeletedWorkspaceChangesNothing(t *testing.T) {
 		return stripe.Event{Type: eventType, Data: &stripe.EventData{Raw: raw}}
 	}
 	workspace := map[string]string{"workspace_id": "ws-1"}
+	toConfirm := failedInvoice(t, "sub_team")
+	toConfirm.Type = "invoice.payment_action_required"
 	for name, event := range map[string]stripe.Event{
 		"a purchase that was on its way": event("checkout.session.completed", stripe.CheckoutSession{
 			Customer: &stripe.Customer{ID: "cus_1"}, Subscription: &stripe.Subscription{ID: "sub_team"}, Metadata: workspace,
@@ -106,6 +108,7 @@ func TestWebhook_DeletedWorkspaceChangesNothing(t *testing.T) {
 		"the end of its subscription": subscriptionEvent(t, "customer.subscription.deleted", "sub_team", "team", 3, stripe.SubscriptionStatusCanceled),
 		"a change of it":              subscriptionEvent(t, "customer.subscription.updated", "sub_team", "team", 3, stripe.SubscriptionStatusActive),
 		"a failed bill":               failedInvoice(t, "sub_team"),
+		"a bill to confirm":           toConfirm,
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := &recordingStore{}

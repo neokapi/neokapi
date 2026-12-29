@@ -679,7 +679,7 @@ func finishInit(ctx context.Context, cwd string, recipe *project.Recipe) (*outpu
 		recipe.Name = initProjectName
 	}
 
-	proposed, err := proposeCollections(cwd, recipe)
+	proposed, err := proposeCollections(ctx, cwd, recipe)
 	if err != nil {
 		return nil, err
 	}
@@ -709,7 +709,7 @@ func finishInit(ctx context.Context, cwd string, recipe *project.Recipe) (*outpu
 
 // proposeCollections gives a recipe that has no collections the ones `kapi
 // init` proposes from the files in the tree, and returns them.
-func proposeCollections(cwd string, recipe *project.Recipe) ([]host.ProposedCollection, error) {
+func proposeCollections(ctx context.Context, cwd string, recipe *project.Recipe) ([]host.ProposedCollection, error) {
 	if len(recipe.Collections) > 0 {
 		return nil, nil
 	}
@@ -719,7 +719,7 @@ func proposeCollections(cwd string, recipe *project.Recipe) ([]host.ProposedColl
 	if source == "" {
 		source = "en"
 	}
-	proposed, err := host.ProposeCollections(cwd, host.ProposeOptions{
+	proposed, err := host.ProposeCollections(ctx, cwd, host.ProposeOptions{
 		Formats:      a.FormatReg,
 		SourceLocale: source,
 		Targets:      len(recipe.Defaults.TargetLanguages) > 0,
