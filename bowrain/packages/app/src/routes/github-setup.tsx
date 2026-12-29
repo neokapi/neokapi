@@ -18,9 +18,11 @@ import {
   useAnalytics,
   useApi,
   useAuth,
+  type ConvergePolicy,
   type GitHubSignInResult,
   type InstallationRepo,
   type ProjectFormData,
+  type ProjectInfo,
   type RepoDetection,
   type Workspace,
   PageContainer,
@@ -615,7 +617,6 @@ function InstallationSetup() {
     );
   }
 
-  const projectList = projects.data?.map((p) => ({ id: p.id, name: p.name })) ?? [];
   const unboundCount = repos.data?.filter((r) => !r.connector_id).length ?? 0;
 
   return (
@@ -652,7 +653,7 @@ function InstallationSetup() {
             workspaceSlug={activeSlug}
             role={activeWorkspace?.role}
             installationId={installationId}
-            projects={projectList}
+            projects={projects.data ?? []}
             autoExpand={unboundCount === 1}
             locked={importingRepo !== null && importingRepo !== repo.full_name}
             onConnected={handleConnected}
@@ -760,7 +761,7 @@ function RepoRow({
   /** The reader's role in the workspace. */
   role?: string;
   installationId: string;
-  projects: { id: string; name: string }[];
+  projects: Pick<ProjectInfo, "id" | "name" | "converge_policy">[];
   /** Open the detection panel without a click (the single-repo first-run path). */
   autoExpand: boolean;
   /** Another repository's import is in flight: this row's controls lock. */
@@ -818,9 +819,11 @@ function RepoRow({
   // bound without ever opening the panel sends none and the server defaults
   // apply.
   const bindPatterns = patternsEdit ?? detect.data?.proposed_patterns;
-  // What a push to the repository starts. Import only by default: a run
-  // drafts with AI, so it starts when someone asks for it.
-  const [converge, setConverge] = useState<"manual" | "on-push">("manual");
+  // What new content starts. A new project drafts at once unless the person
+  // picks otherwise. The first import asks before it translates in both cases.
+  // An existing project keeps its setting, and only a pick here changes it.
+  const [picked, setPicked] = useState<ConvergePolicy | null>(null);
+  const converge = picked ?? projects.find((p) => p.id === projectId)?.converge_policy ?? "on-push";
 
   const startImport = (res: { connector_id: string; project_id: string }) => {
     setImporting({ connectorId: res.connector_id, projectId: res.project_id });
@@ -836,7 +839,7 @@ function RepoRow({
         repository: repo.full_name,
         project_id: pid,
         ...(bindPatterns ? { patterns: bindPatterns } : {}),
-        converge,
+        ...(picked ? { converge: picked } : {}),
       }),
     onMutate: () => onImportStateChange(true),
     onSuccess: startImport,
@@ -947,7 +950,25 @@ function RepoRow({
             <span className="truncate text-sm font-medium">{repo.full_name}</span>
             {repo.private && <Badge variant="secondary">private</Badge>}
           </div>
-          <div className="text-xs text-muted-foreground">tracked branch: {repo.default_branch}</div>
+          <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+            <span>tracked branch: {repo.default_branch}</span>
+            {!expanded && !importing && !repo.connector_id && (
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                aria-disabled={locked}
+                disabled={locked}
+                data-testid={`converge-now-${repo.full_name}`}
+                className="cursor-pointer bg-transparent underline-offset-2 transition-colors hover:text-foreground hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {converge === "on-push" ? (
+                  <span>new content: drafted at once</span>
+                ) : (
+                  <span>new content: waits for a run</span>
+                )}
+              </button>
+            )}
+          </div>
         </div>
 
         {importing ? (
@@ -1017,9 +1038,11 @@ function RepoRow({
               <div className="relative">
                 <select
                   value={projectId}
-                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-                    setProjectId(e.target.value)
-                  }
+                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+                    setProjectId(e.target.value);
+                    // The pick was for the other project.
+                    setPicked(null);
+                  }}
                   aria-label="Project"
                   aria-disabled={locked}
                   disabled={locked}
@@ -1204,32 +1227,6 @@ function RepoRow({
                 />
               </div>
 
-              <fieldset className="mt-3" disabled={locked}>
-                <legend className="text-xs text-muted-foreground">On each push</legend>
-                <div className="mt-1 flex flex-col gap-1 text-sm">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name={`converge-${repo.full_name}`}
-                      checked={converge === "manual"}
-                      onChange={() => setConverge("manual")}
-                      data-testid={`converge-manual-${repo.full_name}`}
-                    />
-                    Import the changes; start runs yourself
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name={`converge-${repo.full_name}`}
-                      checked={converge === "on-push"}
-                      onChange={() => setConverge("on-push")}
-                      data-testid={`converge-on-push-${repo.full_name}`}
-                    />
-                    Import and run: draft, check and open the pull request
-                  </label>
-                </div>
-              </fieldset>
-
               {detect.data.match_count > 0 ? (
                 <ul
                   className="mt-2 space-y-0.5 font-mono text-[11px] text-muted-foreground"
@@ -1264,6 +1261,32 @@ function RepoRow({
               )}
             </>
           )}
+
+          <fieldset className="mt-3" disabled={locked}>
+            <legend className="text-xs text-muted-foreground">When new content arrives</legend>
+            <div className="mt-1 flex flex-col gap-1 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name={`converge-${repo.full_name}`}
+                  checked={converge === "on-push"}
+                  onChange={() => setPicked("on-push")}
+                  data-testid={`converge-on-push-${repo.full_name}`}
+                />
+                Draft translations at once
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name={`converge-${repo.full_name}`}
+                  checked={converge === "manual"}
+                  onChange={() => setPicked("manual")}
+                  data-testid={`converge-manual-${repo.full_name}`}
+                />
+                Wait until somebody starts a run
+              </label>
+            </div>
+          </fieldset>
         </div>
       )}
     </div>

@@ -44,11 +44,13 @@ You need to be an owner of the GitHub account the repository belongs to.
    the installation is yours.
 3. Choose a repository, and the project it belongs to. Bowrain suggests which
    files to read.
-4. Under **On each push**, choose whether a push only imports the changes, or
-   imports them and also starts a run that keeps the pull request current. To
-   change this later, use
-   [**When new content arrives**](/server/staying-up-to-date#draft-at-once-or-wait)
-   in the project's settings, or `server.converge` in `kapi.yaml`.
+4. Under **When new content arrives**, choose what a later push starts. In a new
+   project, **Draft translations at once** is selected: each push starts a run that
+   keeps the pull request current. With **Wait until somebody starts a run**, a push
+   only imports the changes. An existing project keeps its setting unless you change it
+   here. You can change it later in the
+   [project's settings](/server/staying-up-to-date#draft-at-once-or-wait), or with
+   `server.converge` in `kapi.yaml`.
 5. When the files are there, Bowrain shows how many there are and about how many
    credits their translation takes. Press **Translate now**, or **Later**. See
    [The first import](/server/connectors/github#first-import).

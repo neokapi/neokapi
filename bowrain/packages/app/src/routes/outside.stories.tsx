@@ -18,7 +18,24 @@ export const DeviceVerify: Story = { args: { path: "/device/verify?user_code=ABC
 
 export const DeviceAuthorized: Story = { args: { path: "/device/authorized" } };
 
-export const GithubSetup: Story = { args: { path: "/github/setup?installation_id=1" } };
+export const GithubSetup: Story = {
+  args: {
+    path: "/github/setup?installation_id=1",
+    api: {
+      listInstallationRepos: async () => [
+        { full_name: "acme/website", default_branch: "main", private: false },
+      ],
+      detectInstallationRepo: async () => ({
+        monorepo_markers: [],
+        signals: [{ id: "locale-dir", label: "locale catalogs", dir: "src/locales", files: 2 }],
+        proposed_patterns: "src/locales/**/*.json",
+        match_count: 2,
+        match_preview: ["src/locales/en.json", "src/locales/fr.json"],
+        truncated: false,
+      }),
+    },
+  },
+};
 
 export const Welcome: Story = { args: { path: "/welcome" } };
 
