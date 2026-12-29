@@ -348,6 +348,27 @@ func TestDeleteAccount_WithASubscription(t *testing.T) {
 	assert.Zero(t, e.count(t, `SELECT count(*) FROM account_deletions WHERE emptied_at IS NULL`))
 }
 
+// The end of a trial never keeps a person from deleting their account.
+func TestReadOnly_DeleteAccount(t *testing.T) {
+	w := newReadOnlyWorkspace(t)
+	shared := w.create(t, w.token, "harbour")["id"].(string)
+	w.endTrials(t)
+	w.person(t, "ola")
+	require.NoError(t, w.AuthStore.AddMember(t.Context(), shared, "ola", platauth.RoleMember))
+	for _, id := range []string{w.id, shared} {
+		require.NotNil(t, w.readOnly(t.Context(), id), "%s is read-only", id)
+	}
+	e := accountEnvOf(t, &addressEnv{one: w.Server, two: w.Server, db: w.wsStores.pgDB, secret: w.Config.JWTSecret, ada: w.token})
+	assert.Equal(t, map[string]string{"fernwell": "deleted", "harbour": "blocks"}, e.fates(t, w.token))
+	code, body := e.call(t, e.one, w.token, http.MethodPost, "harbour/members/ola/hand-over", `{}`)
+	require.Equal(t, http.StatusOK, code, body)
+
+	to, _ := e.back(t, w.token, e.start(t, w.token, "kari@fernwell.test"), map[string]any{"sub": "sub-kari", "email": "kari@fernwell.test"})
+	require.Equal(t, accountDeletedPath, to)
+	assert.Zero(t, e.count(t, `SELECT count(*) FROM users WHERE id = 'kari'`))
+	assert.Equal(t, 1, e.count(t, `SELECT count(*) FROM workspaces`))
+}
+
 // The audit log keeps its entries and its chain. A reader gets no name of a former
 // member, and no address of a person or a browser.
 func TestDeleteAccount_TheAuditLog(t *testing.T) {
@@ -374,12 +395,19 @@ func TestDeleteAccount_TheAuditLog(t *testing.T) {
 	e.one.EventBus.Publish(from("nils", "person", handOver))
 	e.one.EventBus.Publish(from("ada", "person", map[string]string{"email": "kim@fernwell.test", "role": "member"}))
 	e.one.EventBus.Publish(from("ada", "tool", nil))
+	for _, actor := range []string{"ada", "nils"} {
+		agent := from(actor, "agent", map[string]string{"actor_name": "codex@build-01"})
+		agent.Type = "agent.changed"
+		e.one.EventBus.Publish(agent)
+	}
 	recorded("member.owner_changed", 3)
+	recorded("agent.changed", 2)
 	assert.Zero(t, e.count(t, `SELECT count(*) FROM audit_log WHERE data::text LIKE '%Name of nils%' OR data::text LIKE '%kim@%'`),
 		"a new entry has no name")
 	assert.Equal(t, 1, e.count(t, `SELECT count(*) FROM audit_log WHERE data->>'actor_name' = 'Name of ada'`), "but the one of a tool")
 	_, err := e.db.ExecContext(ctx, `INSERT INTO audit_log (event_id, chain_key, workspace_id, event_type, actor, source, ip, data)
-		VALUES ('old', 'old', $1, 'member.old', 'ada', 'server', '192.0.2.8', '{"email": "kim@fernwell.test", "actor_name": "Ada", "role": "member"}')`, acme)
+		VALUES ('old', 'old', $1, 'member.old', 'ada', 'server', '192.0.2.8', '{"email": "kim@fernwell.test", "actor_name": "Ada", "role": "member"}'),
+		       ('old-agent', 'old', $1, 'agent.old', 'ada', 'server', '', '{"actor_kind": "agent", "actor_name": "ada", "session": "s-1"}')`, acme)
 	require.NoError(t, err)
 
 	_, _ = e.back(t, nils, e.start(t, nils, "nils@fernwell.test"), map[string]any{"sub": "sub-nils", "email": "nils@fernwell.test"})
@@ -403,6 +431,20 @@ func TestDeleteAccount_TheAuditLog(t *testing.T) {
 	assert.JSONEq(t, `{"scope": "workspace", "reason": "account_deleted"}`, left.Data)
 	assert.Contains(t, got, "member.owner_changed ada ada 192.0.2.7", "a member keeps the address")
 	assert.JSONEq(t, `{"role": "member"}`, got["member.old ada  192.0.2.8"].Data, "an entry from before")
+
+	names := map[string]string{}
+	for _, kind := range []string{"agent.changed", "agent.old"} {
+		code, body = e.call(t, e.two, e.ada, http.MethodGet, "acme/audit-log?type="+kind, "")
+		require.Equal(t, http.StatusOK, code, body)
+		require.NoError(t, json.Unmarshal([]byte(body), &rows))
+		for _, r := range rows {
+			var data map[string]string
+			require.NoError(t, json.Unmarshal([]byte(r.Data), &data))
+			names[kind+" "+r.Actor] = data["actor_name"]
+		}
+	}
+	assert.Equal(t, map[string]string{"agent.changed ada": "codex@build-01", "agent.changed nils": "", "agent.old ada": ""}, names,
+		"an agent shows its own name, and never the one of a member")
 
 	code, body = e.call(t, e.two, e.ada, http.MethodGet, "acme/audit-log/verify", "")
 	require.Equal(t, http.StatusOK, code, body)

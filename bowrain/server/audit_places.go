@@ -90,6 +90,11 @@ func (s *Server) auditPeople(ctx context.Context, entries []bevent.AuditEntry) (
 			continue
 		}
 		shown := platev.WithoutNames(data[i])
+		// An older entry of an agent can have the name of its member.
+		if name := shown[platev.DataActorName]; name != "" && shown[platev.DataActorKind] == string(platev.ContextActorAgent) &&
+			(former[rows[i].Actor] || name == s.personName(ctx, rows[i].Actor)) {
+			delete(shown, platev.DataActorName)
+		}
 		for id, name := range map[string]string{"from_user": "from_name", "to_user": "to_name"} {
 			if user := data[i][id]; user != "" && !former[user] {
 				if current := s.personName(ctx, user); current != "" {

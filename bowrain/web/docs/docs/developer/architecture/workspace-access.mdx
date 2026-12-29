@@ -77,8 +77,8 @@ A person can delete their account. A workspace never loses its last owner this w
 The deletion needs a session, the email address of the account and a fresh sign-in of the
 same person. A token or a tool cannot do it. The workspaces go first and the sign-in at the
 identity provider last, and the session lasts until then, so that the person can try again
-after a failure. The worker closes an account that stays open for a day. A server that cannot delete the sign-in shows that before the person
-confirms.
+after a failure. The worker closes an account that stays open for a day. A server that
+cannot delete the sign-in shows that before the person confirms.
 
 The decisions, edits and suggestions of the person stay with the ID of the account, and
 readers show "Former member" for it. No name is stored beside the ID, except in entries of
@@ -103,9 +103,9 @@ audit event, its intent commits with the change. Delivery can recover
 after a process stops between commit and publication. Replaying that
 intent must never produce a second audit entry.
 
-An audit entry has the IDs of the people it is about, and no name or email address. The
-reader of the log gets the current name for an ID, and "Former member" without IP address
-and browser for a deleted account.
+An audit entry has the IDs of the people it is about, and no name or email address of a
+person. The reader of the log gets the current name for an ID, and "Former member" without
+IP address and browser for a deleted account.
 
 ## Capacity and credits {#usage}
 

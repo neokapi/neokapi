@@ -102,7 +102,8 @@ func (t Tool) Stamp(data map[string]string) map[string]string {
 
 // WithoutNames is the data of an event without the names and the email addresses of
 // people, for a record that outlives their accounts. The record has the ids of the
-// people. The name of a tool stays.
+// people. The name of an agent or a tool stays: an event has the agent's own name there,
+// and never the one of the member that the agent works for.
 func WithoutNames(data map[string]string) map[string]string {
 	kept := make(map[string]string, len(data))
 	for key, value := range data {
@@ -111,7 +112,7 @@ func WithoutNames(data map[string]string) map[string]string {
 			// Only older entries of the audit log have them.
 			continue
 		case DataActorName:
-			if data[DataActorKind] != ActorKindTool {
+			if !ContextActorKind(data[DataActorKind]).worksForAMember() {
 				continue
 			}
 		}

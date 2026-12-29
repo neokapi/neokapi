@@ -254,7 +254,7 @@ browser**.
 | Stay on Team after you cancelled it | **Keep Team** | At once |
 
 When you [delete the workspace](/server/workspaces#deleting-a-workspace), the subscription
-ends at once.
+ends at once, and the rest of the month is not paid back.
 
 Before you confirm a change, the page shows the amount to pay today, the new monthly
 amount and the day the change starts. If your bank needs a confirmation, its window opens

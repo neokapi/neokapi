@@ -164,7 +164,7 @@ Nobody can undo this. An API token cannot do it.
 | Your name, email address, settings and notifications | Deleted |
 | Your sign-in | Deleted. You are signed out everywhere |
 | Your [API tokens](/server/permissions#api-tokens) | Deleted. A workflow or another program that uses one stops, also in a workspace that stays |
-| A workspace with nobody else in it | Deleted with everything in it, and its subscription ends |
+| A workspace with nobody else in it | Deleted with everything in it. Its subscription ends the same day, and the rest of the month is not paid back |
 | A workspace with another owner, or where you are a member | It stays, without you |
 | Your translations, reviews, terms and other decisions | They stay, by "Former member" |
 | Your entries in the [audit log](#the-audit-log) | They stay, by "Former member", without IP address and browser |
