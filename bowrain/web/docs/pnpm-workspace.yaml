@@ -13,15 +13,3 @@ allowBuilds:
 # switching to the pinned one, which would rewrite pnpm-lock.yaml. See the
 # root pnpm-workspace.yaml.
 pmOnFail: error
-
-# Versions with corrected faults, for packages of Docusaurus that ask for an
-# older major. The root pnpm-workspace.yaml has the same list and the reason why
-# domutils is not in it.
-overrides:
-  css-what: ^8.1.0
-  parse5@7: ^8.1.1
-  qs@6: ^6.16.3
-  serialize-javascript@6: ^7.1.3
-  tinypool@1: ^2.2.0
-  uuid@8: ^11.1.1
-  websocket-driver: ^0.8.3
