@@ -97,10 +97,26 @@ func (a pushApply) WritersOf(ctx context.Context, projectID, stream string, item
 	return out, nil
 }
 
+// creditWholeSet is how many translations a push touches before the reads for
+// its credits are planned as whole sets (storage.WholeSetPlan). The rows of the
+// push are not in the planner's statistics yet, and for a first push of 44,000
+// blocks in two languages it chose to read every translation of a language once
+// for each translation of the push. Fewer are looked up by their key.
+const creditWholeSet = 1000
+
 // creditMovedWriters records the credits the translations a push touched
 // give, on tx. before is edition_writers over the items the push changes, as
 // it stood before the push wrote any.
 func creditMovedWriters(ctx context.Context, tx Runner, projectID, stream, pusher string, touched []platstore.TranslationRef, before []platstore.RecordedWriter) error {
+	if len(touched)+len(before) <= creditWholeSet {
+		return recordCredits(ctx, tx, projectID, stream, pusher, touched, before)
+	}
+	return storage.WholeSetPlan(ctx, tx, func() error {
+		return recordCredits(ctx, tx, projectID, stream, pusher, touched, before)
+	})
+}
+
+func recordCredits(ctx context.Context, tx Runner, projectID, stream, pusher string, touched []platstore.TranslationRef, before []platstore.RecordedWriter) error {
 	paths := map[itemUnitVariant]bool{}
 	for _, t := range touched {
 		if t.ItemName != "" && t.Unit != "" && t.Variant != "" {

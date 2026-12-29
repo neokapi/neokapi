@@ -36,17 +36,34 @@ func WholeSetRead(ctx context.Context, db TxBeginner, fn func(*sql.Tx) error) er
 		return fmt.Errorf("storage: begin whole-set read: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SET LOCAL enable_nestloop = off`); err != nil {
-		return fmt.Errorf("storage: plan whole-set read: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `SET LOCAL enable_mergejoin = off`); err != nil {
-		return fmt.Errorf("storage: plan whole-set read: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `SET LOCAL jit = off`); err != nil {
+	if _, err := tx.ExecContext(ctx, planWholeSets); err != nil {
 		return fmt.Errorf("storage: plan whole-set read: %w", err)
 	}
 	if err := fn(tx); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+const (
+	// planWholeSets sets how WholeSetRead plans, until the transaction ends.
+	planWholeSets = `SELECT set_config(s, 'off', true) FROM unnest(ARRAY['enable_nestloop', 'enable_mergejoin', 'jit']) s`
+	// planAsBefore sets the three back to what the session has.
+	planAsBefore = `SELECT set_config(s, NULL, true) FROM unnest(ARRAY['enable_nestloop', 'enable_mergejoin', 'jit']) s`
+)
+
+// WholeSetPlan runs reads that fn makes on a transaction that is open already,
+// planned as WholeSetRead plans. The statements after it are planned as before.
+// After an error of fn the settings stay, because the caller rolls back.
+func WholeSetPlan(ctx context.Context, tx Execer, fn func() error) error {
+	if _, err := tx.ExecContext(ctx, planWholeSets); err != nil {
+		return fmt.Errorf("storage: plan whole-set read: %w", err)
+	}
+	if err := fn(); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, planAsBefore); err != nil {
+		return fmt.Errorf("storage: plan as before a whole-set read: %w", err)
+	}
+	return nil
 }
