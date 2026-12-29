@@ -55,22 +55,30 @@ func (p *openaiChat) promptCacheOptions(ctx context.Context) *openaiPromptCacheO
 // rejectsPromptCacheOptions reports whether the endpoint rejected the options that
 // this request had. No later request for the model carries them.
 func (p *openaiChat) rejectsPromptCacheOptions(apiErr *APIError, sent openaiRequest) bool {
-	if sent.PromptCacheOptions == nil || !strings.HasPrefix(rejectedParam([]byte(apiErr.Body)), openaiPromptCacheParam) {
+	if sent.PromptCacheOptions == nil {
+		return false
+	}
+	// An argument that the endpoint does not have can be in the message alone, with
+	// no param.
+	param, message := rejection([]byte(apiErr.Body))
+	if !strings.Contains(param, openaiPromptCacheParam) && !strings.Contains(message, openaiPromptCacheParam) {
 		return false
 	}
 	openaiWithoutCacheSwitch.Store(p.config.Model, true)
 	return true
 }
 
-// rejectedParam returns the parameter that an error of the API names, or "".
-func rejectedParam(respBody []byte) string {
+// rejection returns the parameter and the message of an error of the API. Each can
+// be empty.
+func rejection(respBody []byte) (param, message string) {
 	var e struct {
 		Error struct {
-			Param string `json:"param"`
+			Param   string `json:"param"`
+			Message string `json:"message"`
 		} `json:"error"`
 	}
 	if json.Unmarshal(respBody, &e) != nil {
-		return ""
+		return "", ""
 	}
-	return e.Error.Param
+	return e.Error.Param, e.Error.Message
 }

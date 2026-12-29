@@ -1,7 +1,10 @@
 package aiprovider
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -41,20 +44,40 @@ func TestOpenAIPromptCache(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, bodies()[0], options)
 	})
-	t.Run("after a rejection no provider of the process sends them", func(t *testing.T) {
-		srv, bodies := paramServer(t, options)
-		for range 3 {
-			resp, err := ownEndpoint(srv.URL, "cache-3").Chat(off, hi)
-			require.NoError(t, err)
-			assert.Equal(t, "ok", resp.Content)
-		}
-		got := bodies()
-		require.Len(t, got, 4, "one request is sent again")
-		assert.Contains(t, got[0], options)
-		for _, body := range got[1:] {
-			assert.NotContains(t, body, options)
-		}
-	})
+	// The reply of gpt-4.1, and the form for an argument that the endpoint does not
+	// have, with the name in the message alone.
+	for name, body := range map[string]string{
+		"param":   `{"error":{"message":"prompt_cache_options is not supported on this model","type":"invalid_request_error","param":"prompt_cache_options","code":"invalid_parameter"}}`,
+		"message": `{"error":{"message":"Unrecognized request argument supplied: prompt_cache_options","type":"invalid_request_error","param":null,"code":null}}`,
+	} {
+		t.Run("after a rejection by "+name+" no provider of the process sends them", func(t *testing.T) {
+			var mu sync.Mutex
+			var sent []bool
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&req)
+				_, has := req[options]
+				mu.Lock()
+				sent = append(sent, has)
+				mu.Unlock()
+				if has {
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = w.Write([]byte(body))
+					return
+				}
+				_, _ = w.Write([]byte(`{"model":"m","choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`))
+			}))
+			defer srv.Close()
+			for range 3 {
+				resp, err := ownEndpoint(srv.URL, "cache-rejected-by-"+name).Chat(off, hi)
+				require.NoError(t, err)
+				assert.Equal(t, "ok", resp.Content)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			assert.Equal(t, []bool{true, false, false, false}, sent, "one request is sent again")
+		})
+	}
 	t.Run("a second rejected parameter still has its retry", func(t *testing.T) {
 		temp := 0.3
 		srv, bodies := paramServer(t, options, "temperature")

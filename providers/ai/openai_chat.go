@@ -164,7 +164,8 @@ func (p *openaiChat) completionTokens() bool {
 // that the model does not take, switches the provider away from it. It reports
 // whether anything changed, so the caller retries only then.
 func (p *openaiChat) adapt(respBody []byte, sent openaiRequest) bool {
-	switch rejectedParam(respBody) {
+	param, _ := rejection(respBody)
+	switch param {
 	case "max_tokens":
 		if sent.MaxTokens != nil {
 			p.tokensParam.Store(tokensParamCompletion)
