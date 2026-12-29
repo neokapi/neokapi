@@ -379,8 +379,11 @@ type blockRevs struct {
 	// held is, for a run that writes a target-language file, the translation
 	// that file held, and guessed says that it is shown at this block by its
 	// place alone (change.EditionRead.Guessed).
-	held        []model.Run
-	guessed     bool
+	held    []model.Run
+	guessed bool
+	// kept says that this translation was in the workspace home and not in the
+	// file (change.EditionRead.Kept).
+	kept        bool
 	auth        model.EditionKey
 	authRev     string
 	contentHash string
@@ -526,7 +529,8 @@ func (doc *flowDoc) readDocument(ctx context.Context, keep bool) (revisions, *re
 		key := change.BlockKey(b)
 		br := blockRevs{editions: map[string]string{}}
 		if ed, ok := b.Edition(doc.edition); ok && !doc.inPlace {
-			br.held, br.guessed = ed.Runs, r.Editions[editionText(doc.edition)].Guessed
+			at := r.Editions[editionText(doc.edition)]
+			br.held, br.guessed, br.kept = ed.Runs, at.Guessed, at.Kept
 		}
 		for _, k := range doc.tracked(b) {
 			br.editions[editionText(k)] = model.EditionRevision(b, k)

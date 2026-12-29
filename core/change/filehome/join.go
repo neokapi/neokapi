@@ -129,7 +129,9 @@ func (s *session) joinIndexed(ctx context.Context, keys []model.EditionKey, ix *
 			out = append(out, kept)
 		}
 		if f.Apart != nil {
-			s.setApart(ctx, file, kept, ix)
+			if err := s.setApart(ctx, file, kept, ix); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return out, nil
@@ -172,14 +174,17 @@ func (s *session) joinKept(ctx context.Context, k model.EditionKey, f EditionFil
 }
 
 // setApart sets the place of each block's edition (EditionFile.Apart).
-func (s *session) setApart(ctx context.Context, file, kept *joinedEdition, ix *blockIndex) {
+func (s *session) setApart(ctx context.Context, file, kept *joinedEdition, ix *blockIndex) error {
 	blocks := make([]TwoPlaces, len(ix.blocks))
 	for si, b := range ix.blocks {
 		blocks[si] = TwoPlaces{Block: b, File: file.edition(si), Kept: kept.edition(si)}
 	}
+	at, err := file.file.Apart(ctx, blocks)
+	if err != nil {
+		return err
+	}
 	file.away, kept.away = map[int]bool{}, map[int]bool{}
 	atKeeper := map[string]bool{}
-	at := file.file.Apart(ctx, blocks)
 	for si, key := range ix.keys {
 		away := si < len(at) && at[si]
 		file.away[si], kept.away[si] = away, !away
@@ -189,6 +194,7 @@ func (s *session) setApart(ctx context.Context, file, kept *joinedEdition, ix *b
 		s.apart = map[model.EditionKey]map[string]bool{}
 	}
 	s.apart[file.key] = atKeeper
+	return nil
 }
 
 // edition is what je has of the edition of the document's block at index si, or

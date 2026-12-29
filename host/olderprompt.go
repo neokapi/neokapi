@@ -102,7 +102,6 @@ func planUnder(plan UpPlanOutput, policy tool.OlderPrompt) UpPlanOutput {
 		held := t.heldOlder.total()
 		t.Drafts -= t.OlderPrompt - held
 		t.Held -= held
-		t.HeldUnlisted = min(t.HeldUnlisted, t.Held)
 		t.ToTranslate += held
 		t.held, t.heldOlder = t.held.without(t.heldOlder), unitKinds{}
 		t.AIRemaining += t.OlderPrompt

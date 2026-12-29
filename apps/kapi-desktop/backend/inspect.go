@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -210,10 +212,10 @@ func (a *App) readPartsForInspect(ctx context.Context, pctx *project.ProjectCont
 	return parts, nil
 }
 
-// overlayProjectTargets looks for sibling target files for each of the project's
-// target locales and, when present, overlays their text onto the matching source
-// blocks (paired by Name/ID via the shared host.OverlayTargets). After this the source
-// blocks carry committed targets, which BuildContentTree serializes.
+// overlayProjectTargets puts the translations into each of the project's target
+// locales on the source blocks (host.OverlayRecordedTargets): those of the
+// sibling target file, when it exists, and those a ship gate withholds. After this
+// the source blocks carry targets, which BuildContentTree serializes.
 //
 // It resolves the file's content item from the project's resolved content so it
 // can use the item's Target template; a file that is not part of the project
@@ -238,19 +240,24 @@ func (a *App) overlayProjectTargets(ctx context.Context, op *openProject, pctx *
 		if tgtPath == "" {
 			continue
 		}
-		if _, err := os.Stat(tgtPath); err != nil {
+		var targetBlocks []*model.Block
+		switch _, err := os.Stat(tgtPath); {
+		case errors.Is(err, os.ErrNotExist):
+		case err != nil:
 			continue
+		default:
+			// A target is the translated rendering of the same item, so it is read
+			// under the item's declared format and the recipe's config for it.
+			if targetBlocks, err = a.readBlocksForChecks(ctx, tgtPath, rf.Format,
+				pctx.FormatConfigFor(rf.Format, rf.Item), sourceLang); err != nil {
+				continue
+			}
 		}
-		// A target is the translated rendering of the same item, so it is read
-		// under the item's declared format and the recipe's config for it.
-		targetBlocks, err := a.readBlocksForChecks(ctx, tgtPath, rf.Format,
-			pctx.FormatConfigFor(rf.Format, rf.Item), sourceLang)
-		if err != nil {
-			continue
-		}
-		a.newProjectEngine(op).OverlayRecordedTargets(ctx, host.TranslatedFile{
+		if _, err := a.newProjectEngine(op).OverlayRecordedTargets(ctx, host.TranslatedFile{
 			Root: filepath.Dir(op.Path), Source: rf.Path, Path: tgtPath, Format: rf.Format, Locale: loc,
-		}, sourceBlocks, targetBlocks)
+		}, sourceBlocks, targetBlocks); err != nil {
+			slog.Warn("read the withheld translations", "language", lang, "error", err)
+		}
 	}
 }
 

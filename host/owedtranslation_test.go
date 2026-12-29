@@ -133,7 +133,7 @@ func (p *catalogLoop) inLanguage(locale string) map[string]string {
 	p.t.Helper()
 	u := p.unit()
 	u.Locale = locale
-	blocks, missing, err := p.a.bilingualBlocks(p.t.Context(), u)
+	blocks, missing, _, err := p.a.readBilingual(p.t.Context(), u, false)
 	require.NoError(p.t, err)
 	require.False(p.t, missing)
 	out := map[string]string{}

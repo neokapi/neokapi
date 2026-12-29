@@ -389,13 +389,14 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 	// A locale is named as ungoverned only when terms govern none of its scopes.
 	var locales []string
 	scopes, ungovernedScopes := map[string]int{}, map[string]int{}
-	awaitingDraft, awaitingReview, rejected, leftForPerson := 0, 0, 0, 0
+	awaitingDraft, awaitingReview, redrafted, rejected, leftForPerson := 0, 0, 0, 0, 0
 	for _, lc := range o.Locales {
-		stale += lc.Stale
+		stale += lc.Stale - lc.StaleRedrafted
 		unknown += lc.BasisUnknown
 		failing += lc.FailingChecks
 		awaitingDraft += lc.StaleAwaitingDraft
-		awaitingReview += lc.StaleAwaitingReview
+		awaitingReview += lc.StaleAwaitingReview - lc.StaleRedrafted
+		redrafted += lc.StaleRedrafted
 		rejected += lc.RejectedAwaitingDraft
 		leftForPerson += lc.RejectedLeftForPerson
 		termsNotChecked += lc.TermsNotChecked
@@ -420,6 +421,12 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		fmt.Fprintf(w, "\n%d block(s) stale: the source reads differently now than when the translation was made. "+
 			"They do not ship.\n", stale)
 		writeStaleSplit(w, awaitingDraft, awaitingReview)
+	}
+	if redrafted > 0 {
+		fmt.Fprintln(w)
+		writeRedrafted(w, redrafted)
+	}
+	if stale+redrafted > 0 {
 		decisions.write(w, o.limit)
 	}
 	if outdated > 0 {
@@ -899,8 +906,9 @@ func coverageRowHeader(rows []LocaleCoverage) string {
 func shipCell(lc LocaleCoverage, s *output.Styles) string {
 	// Staleness is read before the gate, and whether or not one applies: a stale
 	// unit is a translation of wording the project no longer has, which no bar
-	// measures, and an ungated scope has nothing else to catch it.
-	if lc.Stale > 0 {
+	// measures, and an ungated scope has nothing else to catch it. A unit that has
+	// a new translation waits for a review, which is the label further down.
+	if lc.Stale > lc.StaleRedrafted {
 		return s.Warn.Render("blocked: stale")
 	}
 	// A rejection is read there too. The wording is present and at the `draft`
@@ -945,6 +953,11 @@ func shipBlockingLabel(lc LocaleCoverage) string {
 	}
 	switch blocking {
 	case "":
+		if lc.StaleRedrafted > 0 {
+			// Every threshold is met, and a new translation of a decided unit has
+			// no decision yet.
+			return "review"
+		}
 		return "gate"
 	case string(model.TargetStatusEstablished):
 		return "review"

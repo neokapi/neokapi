@@ -675,7 +675,6 @@ export function ConvergePlanDialog({
   const scopes = plan?.plan?.scopes ?? [];
   const totals = plan?.plan?.totals;
   const held = totals?.held ?? 0;
-  const unlisted = totals?.held_unlisted ?? 0;
   const subscription = !!plan?.plan?.subscription;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -819,12 +818,6 @@ export function ConvergePlanDialog({
             )}
           </p>
         )}
-        {unlisted > 0 && (
-          <p className="text-xs" data-slot="plan-held-unlisted">
-            {t(
-              "{count, plural, one {Review does not show # of them yet.} other {Review does not show # of them yet.}} The command {command} writes them to the language files without an approval, and Review shows them then.",
-              { count: unlisted, command: "kapi merge" },
-            )}
           </p>
         )}
 

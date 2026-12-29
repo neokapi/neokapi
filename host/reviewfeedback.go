@@ -16,12 +16,14 @@ import (
 	"github.com/neokapi/neokapi/core/review"
 
 	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/workhome"
 )
 
 // Review feedback: a unit a reviewer rejected is drafted again, and the next
@@ -31,8 +33,9 @@ import (
 // a rewritten source starts the unit afresh.
 //
 // The rejected wording is read from the target file while the file still
-// holds that draft (its hash matches). An older rejection keeps its reasons
-// and note after its draft is replaced.
+// holds that draft (its hash matches), and from the log of the workspace home for
+// a translation that a gate withheld (rejectedWordings). An older rejection keeps
+// its reasons and note after its draft is replaced.
 
 // reviewFeedbackTools are the steps a run hands review feedback to: the
 // drafting step, which tells the model and stamps the draft, and recycling,
@@ -180,7 +183,7 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 			if berr != nil {
 				continue // an unreadable source is reported by the run itself
 			}
-			targets := map[string]string{}
+			wordings := &rejectedWordings{app: x.a, ctx: ctx, unit: u, held: map[string][]string{}}
 			held, err := st.Priors(ctx, scope)
 			if err != nil {
 				return nil, err
@@ -194,9 +197,7 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 				names = followBlocks(records, translated, func(b *model.Block) state.Reading {
 					return state.ReadTarget(b, model.LocaleID(locale), x.sourceLocale)
 				}, x.a.newLoopWrites(ctx, root).before(scope, locale))
-				for _, b := range translated {
-					targets[blockKey(b)] = b.TargetText(model.LocaleID(locale))
-				}
+				wordings.add(translated)
 			} else {
 				names = followSources(records, blocks, x.sourceLocale)
 			}
@@ -223,7 +224,7 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 				if rerr != nil {
 					return nil, rerr
 				}
-				fb, ok := unitFeedback(rejected, read.HoldsBasis, state.SourceHash(b.SourceText()), targets[key], repeats)
+				fb, ok := unitFeedback(rejected, read.HoldsBasis, state.SourceHash(b.SourceText()), func(hash string) string { return wordings.of(change.BlockKey(b), hash) }, repeats)
 				if ok {
 					fb.Repeat = site.encode()
 					out[tool.FeedbackUnitKey(rel, key)] = fb
@@ -351,9 +352,9 @@ func rejects(e state.Entry) bool {
 // draft, the latest tool.MaxRejectionsSent of them oldest first. Held is set
 // once the rejected drafts and the repeats (drafts that came back equal to a
 // rejected one) reach tool.MaxRejections. A record written before
-// revisions names its source by sourceHash instead. current is the
-// translation the target file holds for the unit.
-func unitFeedback(entries []state.Entry, holdsBasis func(string) bool, sourceHash, current string, repeats int) (tool.UnitReviewFeedback, bool) {
+// revisions names its source by sourceHash instead. wording is the text of the
+// rejected draft with a given hash (targetHash), empty when nothing has it.
+func unitFeedback(entries []state.Entry, holdsBasis func(string) bool, sourceHash string, wording func(hash string) string, repeats int) (tool.UnitReviewFeedback, bool) {
 	// The ledger orders entries by when it recorded them, and a clone records
 	// every imported entry at once, so the decision's own time orders them.
 	entries = slices.Clone(entries)
@@ -387,22 +388,90 @@ func unitFeedback(entries []state.Entry, holdsBasis func(string) bool, sourceHas
 	if len(picked) > tool.MaxRejectionsSent {
 		picked = picked[:tool.MaxRejectionsSent]
 	}
-	currentHash := ""
-	if current != "" {
-		currentHash = targetHash(current)
-	}
 	for _, e := range slices.Backward(picked) {
 		r := tool.ReviewRejection{
 			TargetHash: e.State.TargetHash,
 			Reasons:    e.State.Decision.Reasons,
 			Note:       decisionNote(e.State.Decision),
 		}
-		if currentHash != "" && e.State.TargetHash == currentHash {
-			r.Text = current
+		if e.State.TargetHash != "" {
+			r.Text = wording(e.State.TargetHash)
 		}
 		fb.Rejections = append(fb.Rejections, r)
 	}
 	return fb, true
+}
+
+// rejectedWordings finds the wording of the rejected drafts of a unit's file. A
+// run that makes a draft in place of a rejected one sends the model the rejected
+// wording. The next run asks for the same draft again, and its prompt has to be
+// the same for the stored draft to be used. So the wording is read from all that
+// can have it: the translation of the block now, the one in the file, which a
+// withheld language keeps until a delivery, and what the workspace home had
+// before.
+type rejectedWordings struct {
+	app  *App
+	ctx  context.Context
+	unit VerifyUnit
+	// held has the wordings by block, and read says that those of the file and of
+	// the workspace home are among them.
+	held map[string][]string
+	read bool
+}
+
+func (w *rejectedWordings) add(blocks []*model.Block) {
+	for _, b := range blocks {
+		if text := b.TargetText(model.LocaleID(w.unit.Locale)); text != "" {
+			w.held[change.BlockKey(b)] = append(w.held[change.BlockKey(b)], text)
+		}
+	}
+}
+
+// of is the wording of a block with the given hash, empty when none has it. What
+// cannot be read is left out: the rejection counts without its wording too.
+func (w *rejectedWordings) of(block, hash string) string {
+	for {
+		for _, text := range w.held[block] {
+			if targetHash(text) == hash {
+				return text
+			}
+		}
+		if w.read {
+			return ""
+		}
+		w.read = true
+		if blocks, missing, _, err := w.app.readBilingual(w.ctx, w.unit, false); err == nil && !missing {
+			w.add(blocks)
+		}
+		w.addKept()
+	}
+}
+
+// addKept adds the wordings that the workspace home had, from its log.
+func (w *rejectedWordings) addKept() {
+	h, err := w.app.keptEditions(w.unit.ProjectRoot).open(w.ctx, false)
+	if err != nil || h == nil {
+		return
+	}
+	ref, err := sourceRef(TranslatedFile{Root: w.unit.ProjectRoot, Source: w.unit.SourcePath})
+	if err != nil {
+		return
+	}
+	writes, err := h.Writes(w.ctx, ref, model.EditionKey{Locale: model.LocaleID(w.unit.Locale)})
+	if err != nil {
+		return
+	}
+	for _, write := range writes {
+		for _, b := range write.Blocks {
+			if b.After == model.AbsentRevision {
+				continue
+			}
+			ed, err := h.EditionOf(w.ctx, workhome.Row{Doc: write.Doc, Edition: write.Edition, Block: b.Block, Runs: b.Runs, Blob: b.Ref})
+			if text := model.RunsText(ed.Runs); err == nil && text != "" {
+				w.held[b.Block] = append(w.held[b.Block], text)
+			}
+		}
+	}
 }
 
 // decidedAt is when the entry's decision was made, or when the ledger recorded

@@ -158,7 +158,13 @@ func (v *textVersions) file(ctx context.Context, file string, locale model.Local
 	if len(v.index.records[reviewDocument{scope, u.Locale}]) == 0 && len(v.index.loop.madeIn(scope, u.Locale).rows) == 0 {
 		return nil, nil
 	}
-	blocks, missing, err := v.app.bilingualBlocks(ctx, u)
+	// The version before a withheld draft is the translation in the file. Every
+	// run reads that one, so a run that makes the draft again sends the model the
+	// same prompt, and the stored draft is used.
+	blocks, missing, _, err := v.app.readBilingual(ctx, u, false)
+	if err == nil && missing {
+		blocks, missing, err = v.app.bilingualBlocks(ctx, u)
+	}
 	if err != nil || missing {
 		return nil, err
 	}

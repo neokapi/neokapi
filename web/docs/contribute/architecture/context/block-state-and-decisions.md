@@ -89,7 +89,10 @@ approved pair may also be added to the content memory for reuse.
 A decision is durable in the ledger as soon as it is recorded. Every checkout
 of the project reads it from there. A decision on a withheld draft is bound
 to the revision stored in the workspace home. A decision on a delivered
-translation is bound to the revision stored in its file.
+translation is bound to the revision stored in its file. One language of a
+document can have blocks of both kinds, and the
+[place of each block](context-store-and-graph.md#the-workspace-home) determines
+which revision a decision names.
 
 ### Ledger entries and content addressing {#the-ledger-holds-decisions-addressed-by-content}
 
@@ -174,6 +177,9 @@ project. Coverage, the review queue, the ship gate and the plan of the update lo
 demote a stale record when they read it. A restored source therefore matches
 the recorded decision again, with no new review. A stale block counts as
 `draft` and keeps its scope from shipping, whether or not a ship gate applies.
+A block that already has a translation of the current source counts as
+`translated`: only the decision on the translation before it is stale. It
+keeps its scope from shipping in the same way until a person decides again.
 
 A translation without a decision is graded by the write that left it. A
 translation that somebody edited outside kapi has no basis. It is stale once its
@@ -333,7 +339,8 @@ approval or the producing run recorded. Where neither recorded one, a rejection
 records the source that the reviewer saw.
 
 The counts are grouped by what each block waits for: stale awaiting a draft,
-stale awaiting a person (a new draft to review, or an edit to bring up to date),
+stale awaiting a person (a new draft to review, which is also counted on its
+own, or an edit to bring up to date),
 and rejected awaiting a draft. The counters, the plan's
 pricing and the record absorber's rule for a pairing that conflicts with the
 record are in

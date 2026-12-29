@@ -355,28 +355,58 @@ func (a *App) translatedBlocks(ctx context.Context, root, recipe, rel string, ed
 // translatedDocument is translatedBlocks, and says how the translated file
 // stands beside the document.
 func (a *App) translatedDocument(ctx context.Context, root, recipe, rel string, edition model.EditionKey) (blocks []*model.Block, over Overlaid, ok bool, err error) {
+	u, ok, err := a.translationUnit(root, recipe, rel, edition)
+	if err != nil || !ok {
+		return nil, over, false, err
+	}
+	blocks, _, over, err = a.bilingualFile(ctx, u)
+	return blocks, over, err == nil, err
+}
+
+// translationUnit is the document at rel with its translation into edition, as
+// the manifest recipe of the project at root has them. It is false for a document
+// that the project does not translate so.
+func (a *App) translationUnit(root, recipe, rel string, edition model.EditionKey) (VerifyUnit, bool, error) {
 	locale := edition.Locale
 	if edition.Canonical() != model.Variant(locale).Canonical() {
-		return nil, over, false, nil
+		return VerifyUnit{}, false, nil
 	}
 	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
 	if err != nil {
-		return nil, over, false, err
+		return VerifyUnit{}, false, err
 	}
 	rf, claimed := claimedSource(a.FormatReg, project.NewProjectContext(proj, recipe), filepath.ToSlash(rel))
 	if !claimed {
-		return nil, over, false, nil
+		return VerifyUnit{}, false, nil
+	}
+	if rf.Item != nil && rf.Item.Target != "" {
+		units := a.unitsOfFileIn(proj, root, rf, []model.LocaleID{locale}, "")
+		if len(units) == 0 {
+			return VerifyUnit{}, false, nil
+		}
+		return units[0], true, nil
 	}
 	// A file that holds its translations in it has no other.
 	u := VerifyUnit{SourcePath: rf.Path, TargetPath: rf.Path, Locale: string(locale), Collection: rf.Collection, DisplayPath: rel, ProjectRoot: root}
 	u.SourceFormat, u.SourceConfig, u.TargetFormat, u.TargetConfig = unitFormatBinding(a.FormatReg, proj, rf, rf.Path)
-	if rf.Item != nil && rf.Item.Target != "" {
-		units := a.unitsOfFileIn(proj, root, rf, []model.LocaleID{locale}, "")
-		if len(units) == 0 {
-			return nil, over, false, nil
-		}
-		u = units[0]
+	return u, true, nil
+}
+
+// translationInFile reads the document at rel with the translations into edition
+// that its file has, and none of those in the workspace home. It reads the file
+// that the language has outside a run, also where a run has a draft of it. The
+// blocks are nil for a document that the project does not translate so, and for a
+// translation that has no file.
+func (a *App) translationInFile(ctx context.Context, root, recipe, rel string, edition model.EditionKey) ([]*model.Block, TranslatedFile, Overlaid, error) {
+	u, ok, err := a.translationUnit(root, recipe, rel, edition)
+	if err != nil || !ok {
+		return nil, TranslatedFile{}, Overlaid{}, err
 	}
-	blocks, _, over, err = a.bilingualFile(ctx, u)
-	return blocks, over, err == nil, err
+	if file, drafted := a.draftDestination(edition.Locale, u.TargetPath); drafted {
+		u.TargetPath = file
+	}
+	format, _ := a.unitFormat(u.TargetFormat, u.TargetConfig)
+	file := TranslatedFile{Root: root, Source: u.SourcePath, Path: u.TargetPath, Format: format, Locale: edition.Locale}
+	blocks, _, over, err := a.readBilingual(ctx, u, false)
+	return blocks, file, over, err
 }

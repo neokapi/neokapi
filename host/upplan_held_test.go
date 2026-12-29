@@ -73,8 +73,8 @@ const twoNorwegianTexts = `{"title": "Tidevannsvindu", "subtitle": "Når prognos
 
 // A run that translated the missing texts of a language that waits for a person
 // leaves nothing to translate: the translations are held, and the next plan and
-// the first line of the next run count them that way. The language file exists,
-// so the review list does not have them, and the plan states that.
+// the first line of the next run count them that way. The language file exists
+// and lacks them, and the review list has them.
 func TestUpPlan_HeldTranslationsOfAFileAreNotWork(t *testing.T) {
 	a, recipe, _ := heldProject(t, gate.Gate{"translated": {Pct: 100}, "established": {Pct: 100}}, twoNorwegianTexts)
 
@@ -91,15 +91,16 @@ func TestUpPlan_HeldTranslationsOfAFileAreNotWork(t *testing.T) {
 	after := upPlan(t, a, recipe)
 	assert.Zero(t, after.Totals.ToTranslate)
 	assert.Equal(t, 2, after.Totals.Held)
-	assert.Equal(t, 2, after.Totals.HeldUnlisted)
 	assert.Zero(t, after.Totals.Drafts)
 	assert.Equal(t, "plan: nothing to translate · 2 translation(s) ready, not written: nb waits for a person", formatPlanLine(after))
 	text := planText(t, after)
-	assert.Contains(t, text, "does not list 2 of them")
+	assert.Contains(t, text, "`kapi status --review` lists them")
 	assert.NotContains(t, text, "so the pass drafts them")
+	var waits []string
 	for _, waiting := range waitingTexts(t, a, recipe) {
-		assert.Contains(t, []string{"title", "subtitle"}, waiting.Key)
+		waits = append(waits, waiting.Key)
 	}
+	assert.Subset(t, waits, []string{"cta", "footer"})
 
 	_, viaAI = up(t, a, recipe)
 	assert.Zero(t, viaAI)
@@ -123,9 +124,8 @@ func TestUpPlan_HeldDraftsWithoutAFileAreListed(t *testing.T) {
 	after := upPlan(t, a, recipe)
 	assert.Zero(t, after.Totals.ToTranslate)
 	assert.Equal(t, 3, after.Totals.Held)
-	assert.Zero(t, after.Totals.HeldUnlisted)
 	assert.Len(t, waitingTexts(t, a, recipe), 4)
-	assert.Contains(t, planText(t, after), "`kapi status --review` lists 3 of them.")
+	assert.Contains(t, planText(t, after), "`kapi status --review` lists them.")
 }
 
 // Once the approvals meet the gate, the held translations are work again: the
@@ -213,7 +213,7 @@ func TestRecycleExactMatches_CountsOnlyNewTranslations(t *testing.T) {
 // Translating the held translations of an older prompt again is work.
 func TestPlanUnder_TranslatesHeldTranslationsAgain(t *testing.T) {
 	s := UpPlanScope{Locale: "nb", MissingTarget: 3, Drafts: 3, OlderPrompt: 2, OlderPromptTokens: 40,
-		storedReady: unitKinds{missing: 3}, olderReady: unitKinds{missing: 2}, unlistedReady: 3}
+		storedReady: unitKinds{missing: 3}, olderReady: unitKinds{missing: 2}}
 	s.hold()
 	s.ToTranslate = s.work().total()
 	require.Equal(t, 3, s.Held)
@@ -221,7 +221,6 @@ func TestPlanUnder_TranslatesHeldTranslationsAgain(t *testing.T) {
 
 	plan := planUnder(UpPlanOutput{Totals: s, Scopes: []UpPlanScope{s}, FlowCallsProvider: true}, tool.OlderPromptRedraft)
 	assert.Equal(t, 1, plan.Totals.Held)
-	assert.Equal(t, 1, plan.Totals.HeldUnlisted)
 	assert.Equal(t, 2, plan.Totals.ToTranslate)
 	assert.Equal(t, 2, plan.Totals.AIRemaining)
 	assert.Zero(t, plan.Totals.Drafts)

@@ -109,7 +109,7 @@ The last column shows whether you can release the language:
 | --- | --- |
 | `translated` | It meets its [ship gate](/kapi/recipes/ship-gates-and-ci) |
 | `approved` | It meets its approval gate too: people approved the content |
-| `blocked: review` | It needs more approved text |
+| `blocked: review` | It needs more approved text, or an approved block has a new translation because its original changed |
 | `blocked: translate` | Text is missing |
 | `blocked: stale` | An original changed after its translation was made. `kapi up` translates the block again, or [leaves it for you](#your-own-translation) |
 | `blocked: rejected` | A person rejected a translation |
@@ -208,9 +208,11 @@ With `on-converge`, kapi keeps the drafts of a blocked language
 way, such as a checkout, kapi uses the file. `kapi status` lists wording that a person
 wrote and the file does not have, and `kapi merge` adds it.
 
-When a blocked language has a file, its new translations are ready but not in that file.
-`kapi up --plan` shows how many there are. **Review** and `kapi status --review` do not list
-them yet. To review them, run `kapi merge`: it writes them to the file before an approval.
+When a blocked language has a file, its new translations wait outside it, and the file stays
+as it is. **Review** and `kapi status --review` show them like every other translation. For a
+changed original, you see the new translation, with the one from the file as the earlier
+version. After your approval, `kapi up` writes them to the file as soon as nothing blocks the
+language.
 
 ### Your edits {#materialize-your-edits}
 

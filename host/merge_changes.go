@@ -608,6 +608,9 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 	// stored target with a request, whatever becomes of it here.
 	requested := map[int]settledWording{}
 	var answered []blockstore.Overlay
+	// asked has the translations written on somebody's request, so that the record
+	// does not count them as edits that a merge replaced.
+	asked := map[basisAt]bool{}
 	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: doc, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		if !b.Translatable || b.ID == "" {
 			return nil
@@ -626,6 +629,9 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 						out.earlier = map[string]bool{}
 					}
 					out.earlier[change.BlockKey(b)] = true
+				}
+				if requestedOver(kept.Rows[change.BlockKey(b)].Stamp) == model.EditionRevision(b, key) {
+					asked[basisAt{at.Block, at.EditionText()}] = true
 				}
 				ops = append(ops, change.Op{Kind: change.KindSetContent, At: at,
 					IfMatch: model.EditionRevision(b, key), Basis: basis,
@@ -685,7 +691,6 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 		return editionWrite{stale: out.stale}, err
 	}
 	out.blocks = len(ops)
-	asked := map[basisAt]bool{}
 	if len(replaces) > 0 && recorded != nil {
 		// The read above recorded the edits made outside kapi, so the record is
 		// read after it.

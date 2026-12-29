@@ -147,7 +147,7 @@ func TestKeptConflicts_WordingTheFileDoesNotHold(t *testing.T) {
 			body, err := os.ReadFile(filepath.Join(dir, "site", "locales", "nl.json"))
 			require.NoError(t, err)
 			assert.Contains(t, string(body), want)
-			assert.Empty(t, keptTexts(t, a, dir, "nl"), "the workspace keeps no copy beside the file")
+			assert.NotContains(t, keptTexts(t, a, dir, "nl"), "title", "the workspace keeps no copy beside the file")
 			after, err := a.KeptConflicts(ctx, recipe)
 			require.NoError(t, err)
 			assert.Empty(t, after)

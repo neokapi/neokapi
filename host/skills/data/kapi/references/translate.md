@@ -187,9 +187,8 @@ with `left_for_person: true`.
 
 In `kapi up --plan --json`, `to_translate` is the number of blocks the next run works
 on. `held` counts translations that are ready in a language that waits for a person;
-another run does not change them. `kapi status --review` does not list the ones in
-`held_unlisted`. Tell the person that `kapi merge` writes them to the language file
-without an approval, and that they can review them there.
+another run does not change them. They are not in the language files yet.
+`kapi status --review` lists them, and after the approval `kapi up` writes them.
 
 Every flow run (`up`, `translate`, `pseudo-translate`, `run`, `exec`) writes a
 file only while its content is still the same as when the run began: a file someone

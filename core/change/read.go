@@ -150,6 +150,11 @@ type EditionRead struct {
 	// is for a caller in this process: the reply does not carry it, and the
 	// refusal says it.
 	Guessed bool `json:"-"`
+
+	// Kept says that the edition is not in its file yet: a keeper has it until a
+	// delivery writes it there. It is for the host, and the reply does not carry
+	// it.
+	Kept bool `json:"-"`
 }
 
 // Read reads a page of a document's blocks.
@@ -239,6 +244,7 @@ func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Bl
 	info := sess.Info()
 	desc := s.describe(sess)
 	guessing, _ := sess.(GuessingSession)
+	keeping, _ := sess.(KeepingSession)
 
 	editions := slices.Clone(q.Editions)
 	if info.Edition != nil {
@@ -299,7 +305,7 @@ func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Bl
 			obs.Saw(b, coveredEditions(b, editions))
 		}
 		if each != nil {
-			return each(b, readBlock(info, states, guessing, desc, b, editions, q.OwnEdition))
+			return each(b, readBlock(info, states, guessing, keeping, desc, b, editions, q.OwnEdition))
 		}
 		i := index
 		index++
@@ -310,7 +316,7 @@ func (s *Service) read(ctx context.Context, q ReadRequest, each func(b *model.Bl
 			more = true
 			return ErrStop
 		}
-		page.Blocks = append(page.Blocks, readBlock(info, states, guessing, desc, b, editions, q.OwnEdition))
+		page.Blocks = append(page.Blocks, readBlock(info, states, guessing, keeping, desc, b, editions, q.OwnEdition))
 		return nil
 	})
 	if err != nil && !errors.Is(err, ErrStop) {
@@ -347,8 +353,9 @@ func (s *Service) homeFor(doc string) (Home, error) {
 // opened the German file and copies a reference edits the German. Every other
 // edition the block holds is listed among its editions, the document's own
 // included, with the status and basis states gives it (nil gives none).
-// guessing says which of them are guesses, and is nil for a home that has none.
-func readBlock(info DocInfo, states DocumentStates, guessing GuessingSession, desc Description, b *model.Block, editions []model.EditionKey, ownEdition bool) BlockRead {
+// guessing says which of them are guesses, and keeping which of them are not in
+// their file. Each is nil for a home that has none.
+func readBlock(info DocInfo, states DocumentStates, guessing GuessingSession, keeping KeepingSession, desc Description, b *model.Block, editions []model.EditionKey, ownEdition bool) BlockRead {
 	var primary model.EditionKey
 	if info.Edition != nil {
 		primary = info.Edition.Canonical()
@@ -432,6 +439,7 @@ func readBlock(info DocInfo, states DocumentStates, guessing GuessingSession, de
 			}
 		}
 		er.Guessed = guessing != nil && guessing.Guessed(BlockKey(b), k)
+		er.Kept = keeping != nil && keeping.Kept(BlockKey(b), k)
 		if out.Editions == nil {
 			out.Editions = map[string]EditionRead{}
 		}

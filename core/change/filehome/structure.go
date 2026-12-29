@@ -76,7 +76,11 @@ func (st *staged) restructure(ctx context.Context) error {
 			// edition takes it from the pass as any change.
 			continue
 		}
-		fedits, from, rerr := editionEdits(s.withoutKept(ctx, edits, je), je, ix, s.doc.Ref)
+		own, err := s.withoutKept(ctx, edits, je)
+		if err != nil {
+			return err
+		}
+		fedits, from, rerr := editionEdits(own, je, ix, s.doc.Ref)
 		if rerr != nil {
 			r.Refuse(rerr.edit, rerr.err)
 			return change.ErrRefused
@@ -101,9 +105,9 @@ func (st *staged) restructure(ctx context.Context) error {
 // withoutKept is the part of edits that is for the file of an edition in two
 // places (EditionFile.Apart). The edition of a new block that goes to the keeper
 // is left out, and the pass writes it to the keeper as any change.
-func (s *session) withoutKept(ctx context.Context, edits []change.StructuralEdit, je *joinedEdition) []change.StructuralEdit {
+func (s *session) withoutKept(ctx context.Context, edits []change.StructuralEdit, je *joinedEdition) ([]change.StructuralEdit, error) {
 	if je.file.Apart == nil {
-		return edits
+		return edits, nil
 	}
 	out := slices.Clone(edits)
 	for i, e := range out {
@@ -112,12 +116,16 @@ func (s *session) withoutKept(ctx context.Context, edits []change.StructuralEdit
 		}
 		b := &model.Block{Key: e.Key, Name: e.Key, Translatable: true, SourceLocale: s.doc.SourceLocale}
 		b.SetEdition(model.EditionKey{}, model.Edition{Runs: e.Editions[model.EditionKey{}]})
-		if at := je.file.Apart(ctx, []TwoPlaces{{Block: b}}); len(at) == 1 && at[0] {
+		at, err := je.file.Apart(ctx, []TwoPlaces{{Block: b}})
+		if err != nil {
+			return nil, err
+		}
+		if len(at) == 1 && at[0] {
 			out[i].Editions = maps.Clone(e.Editions)
 			delete(out[i].Editions, je.key)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // writeStructure has the writer of format f make edits in data.

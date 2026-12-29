@@ -537,8 +537,15 @@ func (d *reviewedDocument) outdated(b *model.Block) bool {
 	if basis != basisStale || !e.blessesTarget(read) {
 		return false
 	}
+	return !d.translatedAgain(b)
+}
+
+// translatedAgain reports whether the block's translation, as it reads, is on
+// record as made from the source the block has now.
+func (d *reviewedDocument) translatedAgain(b *model.Block) bool {
+	read := d.reading(b)
 	w, wrote := d.recordedWrite(b)
-	return !wrote || !w.blessesTarget(read) || w.gradeBasis(read) != basisCurrent
+	return wrote && w.blessesTarget(read) && w.gradeBasis(read) == basisCurrent
 }
 
 // leftForPerson reports whether the block's translation is outdated and somebody
@@ -612,6 +619,10 @@ type unitReading struct {
 	// has to look at what replaced it, and where somebody wrote the translation
 	// (leftForPerson). Meaningful only alongside basisStale.
 	forPerson bool
+	// redrafted marks a stale unit whose translation was made from the source the
+	// project holds now (translatedAgain). Only the decision is of an earlier
+	// source, and a review is all the unit waits for.
+	redrafted bool
 	// decision is the decision recorded on the unit, applicable or not. It is not
 	// set where the record is a write nobody decided on.
 	decision model.TargetStatus
@@ -640,6 +651,9 @@ func (d *reviewedDocument) apply(base string, b *model.Block) unitReading {
 		state:     base,
 		basis:     basis,
 		forPerson: basis == basisStale && (!e.blessesTarget(d.reading(b)) || d.leftForPerson(b)),
+	}
+	if basis == basisStale && d.translatedAgain(b) {
+		out.forPerson, out.redrafted = true, true
 	}
 	if e.decided {
 		out.decision = e.status
@@ -986,7 +1000,11 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			// decision itself is history and is never rewritten.
 			switch read.basis {
 			case basisStale:
-				tally.AddStale(s, read.forPerson)
+				if read.redrafted {
+					tally.AddRedrafted(s)
+				} else {
+					tally.AddStale(s, read.forPerson)
+				}
 				if read.decision != "" {
 					tally.NoteStaleDecision(s, displaySource(root, u.SourcePath), read.decision == model.TargetStatusEstablished)
 				}

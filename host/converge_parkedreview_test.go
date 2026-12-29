@@ -324,7 +324,6 @@ func TestUpPlan_ParkedDraftsAreReuse(t *testing.T) {
 	assert.Zero(t, plan.Totals.UnreadTargets, "a parked draft is not a committed translation the store has yet to read")
 	assert.Equal(t, 8, plan.Totals.Unanswered, "the record stands behind none of the drafts")
 	assert.Equal(t, 8, plan.Totals.Held, "and the store answers every one of them")
-	assert.Zero(t, plan.Totals.HeldUnlisted, "the review list has them all")
 	assert.Zero(t, plan.Totals.Drafts, "a run changes none of them")
 	assert.Zero(t, plan.Totals.ToTranslate)
 	assert.Zero(t, plan.Totals.AIRemaining, "so the pass calls no provider")
@@ -332,7 +331,7 @@ func TestUpPlan_ParkedDraftsAreReuse(t *testing.T) {
 	var text strings.Builder
 	require.NoError(t, plan.FormatText(&text))
 	assert.Contains(t, text.String(), "8 translation(s) are ready and not in the language files: nb, nl wait for a person.")
-	assert.Contains(t, text.String(), "`kapi status --review` lists 8 of them.")
+	assert.Contains(t, text.String(), "`kapi status --review` lists them.")
 	assert.NotContains(t, text.String(), "not priced")
 
 	// One rewritten string is provider work in every locale; the other three
