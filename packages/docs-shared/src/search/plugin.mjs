@@ -26,11 +26,13 @@ import { fileURLToPath } from "node:url";
  */
 export default async function docsSearchPlugin(context, { internals }) {
   const directory = `pagefind/${await pagefindVersion()}`;
+  // Pagefind has no "nb". The pseudo-locales are English with marks.
+  const language = context.i18n.currentLocale === "nb" ? "no" : "en";
   return {
     name: "docs-search",
 
     contentLoaded({ actions }) {
-      actions.setGlobalData({ directory });
+      actions.setGlobalData({ directory, language });
     },
 
     async postBuild({ outDir, routesPaths, baseUrl }) {
@@ -40,8 +42,7 @@ export default async function docsSearchPlugin(context, { internals }) {
         baseUrl,
         routes: routesPaths,
         internals,
-        // Pagefind has no "nb". The pseudo-locales are English with marks.
-        language: context.i18n.currentLocale === "nb" ? "no" : "en",
+        language,
       });
     },
   };
