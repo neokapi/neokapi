@@ -3,6 +3,8 @@
 // is not here belongs in a config plugin.
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
+import { answerShapes } from "./answer-shapes.js";
+
 // The Bowrain server the app signs in to by default. EAS profiles set it.
 // Unset, src/lib/config.ts picks the local stack (`make -C bowrain stack-up`)
 // for a development build and Bowrain cloud for a release build. On an
@@ -85,6 +87,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   extra: {
     serverUrl,
+    answerShapes: answerShapes(),
     eas: easProjectId ? { projectId: easProjectId } : undefined,
   },
 });

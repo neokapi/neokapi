@@ -187,6 +187,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // the server keep it.
           const refused = err instanceof ApiError && err.status < 500 && err.status !== 429;
           if (!refused) throw err;
+          // The server refuses with JSON. Any other text is the page of a filter in the
+          // network, which says nothing about the session.
+          if (typeof err.body !== "object") {
+            throw new TypeError("the network answered in place of the server");
+          }
           // A session the person has signed out of has ended already, and how it
           // ended decides what stays on the device (QueryProvider.tsx).
           if (sessionRef.current?.refreshToken === current.refreshToken) await end("refused");

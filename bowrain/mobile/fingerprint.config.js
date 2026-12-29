@@ -6,7 +6,8 @@
 // own manifest, so they never change the native app. Hashing them would give
 // `eas update` a different runtime version from the build whenever the
 // variable is set for one and not the other, and the update would never
-// reach the build.
+// reach the build. answer-shapes.js computes a value of `extra` as well, and
+// Expo would hash it as a file that app.config.ts loads.
 /** @type {import('@expo/fingerprint').Config} */
 module.exports = {
   sourceSkips: [
@@ -18,4 +19,5 @@ module.exports = {
     "AutolinkingConfigPaths",
     "ExpoConfigExtraSection",
   ],
+  ignorePaths: ["answer-shapes.js"],
 };

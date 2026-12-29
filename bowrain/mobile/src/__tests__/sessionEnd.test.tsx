@@ -128,6 +128,18 @@ afterEach(() => {
   onlineManager.setOnline(true);
 });
 
+it("keeps the session when a filter in the network answers in place of the server", async () => {
+  refresh = async () => new Response("<html>This address is blocked</html>", { status: 403 });
+  await openWithDecision();
+  const read = act(async () => {
+    await expect(auth.client.me()).rejects.toBeInstanceOf(TypeError);
+  });
+  await read;
+  await settle();
+  expect(auth.session?.userId).toBe("u-anna");
+  expect(auth.ended).toBeNull();
+});
+
 it("keeps the decisions when the server refuses the session", async () => {
   await openWithDecision();
   expect(records()).toHaveLength(1);

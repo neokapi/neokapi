@@ -513,6 +513,13 @@ one step:
 - The database file is compacted last (`VACUUM`), and SQLite overwrites what is
   deleted (`secure_delete`).
 
+The responses stay for a week (`src/lib/queryClient.ts`). Their size on the device
+has a limit, and the ones read last are kept. An update keeps them unless it
+changes their shapes: `answer-shapes.js` computes a hash of the source that
+determines the shapes, and `app.config.ts` puts it in `extra`, so each build and
+each update carries its own. An answer that is kept with another hash is dropped at the first
+start, because the new version may read a field that the answer does not have.
+
 The web cache of iOS is off, so the responses are in that one place only. A
 local Expo module (`modules/web-cache`) sets this before the rest of the app
 starts.
@@ -1073,6 +1080,8 @@ dependency, and covers the new directory once it has its `LICENSE`.
   minutes), downloads in the background, and applies a downloaded update at
   the next return to the foreground unless the fix sheet is open, behind the
   splash screen. Under an open sheet it offers Restart in a banner instead.
+  Without a connection it does neither, because the new version may have to
+  read everything again.
   Held decisions are sent and the cache saved before the reload
   (`src/lib/appUpdates.ts`).
 - The runtime version follows Expo's `fingerprint` policy: a hash of the

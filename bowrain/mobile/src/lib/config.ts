@@ -11,6 +11,9 @@ const configured = Constants.expoConfig?.extra?.serverUrl as string | undefined;
 
 export const defaultServerUrl: string = configured || (__DEV__ ? localServerUrl : cloudServerUrl);
 
+/** The shapes of the answers that this version keeps on the device (answer-shapes.js). */
+export const answerShapes = (Constants.expoConfig?.extra?.answerShapes as string | undefined) ?? "";
+
 // Where the server sends the browser back after sign-in. The server's
 // sign-in route accepts only a bowrain:// or loopback redirect.
 export const authRedirectPath = "auth/callback";
