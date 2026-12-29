@@ -51,6 +51,11 @@
       "description": "the accounts that are being deleted",
       "identity": "6b67f70fe47956e1f233893ec2a6b086",
       "names": ["the accounts that are being deleted"]
+    },
+    "20": {
+      "description": "the identity provider of a user's sign-in",
+      "identity": "4b7b54069691134c3de1cdcf36931409",
+      "names": ["the identity provider of a user's sign-in"]
     }
   },
   "billing_schema_migrations": {

@@ -80,7 +80,6 @@ export interface SlugCheckResponse {
   reason?: string;
 }
 
-/** Response from POST /api/v1/auth/me/email (verification email sent). */
 /**
  * The caller's linked GitHub account. A member who manages a project and
  * linked their account turns AI drafting on in a pull request preview with
@@ -94,13 +93,20 @@ export interface GitHubAccount {
   linked_at?: string;
 }
 
-export interface EmailChangeRequestResponse {
-  status: string;
-  new_email: string;
-  expires_at: string;
+/** What the account page shows beside the email address (GET /api/v1/auth/me/email). */
+export interface EmailChange {
+  /** False when this server cannot change the address. */
+  available: boolean;
+  /** A change that waits for the person to show that the new address is theirs. */
+  pending?: {
+    new_email: string;
+    /** What the email to the new address has in it. */
+    proof: "code" | "link";
+    expires_at: string;
+  };
 }
 
-/** Response from POST /api/v1/auth/email/confirm. */
+/** The address after a change, with the code or with the mailed link. */
 export interface EmailChangeConfirmResponse {
   status: string;
   new_email: string;

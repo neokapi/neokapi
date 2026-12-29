@@ -1,4 +1,4 @@
-import { ApiError, ApiProvider, type ApiAdapter } from "@neokapi/ui";
+import { apiErrorFromResponse, ApiProvider, type ApiAdapter } from "@neokapi/ui";
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vite-plus/test";
 import { ConfirmEmailPage } from "./ConfirmEmailPage";
@@ -11,20 +11,21 @@ function page(confirmEmailChange: ApiAdapter["confirmEmailChange"], token = "a-t
   );
 }
 
-const fails = (status: number, code: string) => () =>
-  Promise.reject(new ApiError({ status, code, message: code, bodyText: code }));
+const fails = (status: number, error: string) => () =>
+  Promise.reject(apiErrorFromResponse(status, JSON.stringify({ error })));
 
-it("explains that nothing has changed when the sign-in service did not take the address", async () => {
+it("explains what to do when the sign-in service did not take the address", async () => {
   page(fails(502, "email_not_changed"));
-  expect(await screen.findByText("Your email address has not changed")).toBeInTheDocument();
+  expect(await screen.findByText("Couldn't confirm your new address")).toBeInTheDocument();
+  expect(screen.getByText("The sign-in service did not take the new address")).toBeVisible();
   expect(screen.getByText("Go on signing in with your old address.")).toBeInTheDocument();
 });
 
 it("shows what is wrong with the link", async () => {
-  page(fails(400, "token has expired"));
+  page(fails(400, "email_link_ended"));
   expect(await screen.findByText("Couldn't confirm your new address")).toBeInTheDocument();
-  expect(document.body).toHaveTextContent(/token has expired/i);
-  expect(document.body).not.toHaveTextContent("has not changed");
+  expect(screen.getByText("The link is no longer valid")).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/session|sign in/i);
 });
 
 it("needs the link", async () => {

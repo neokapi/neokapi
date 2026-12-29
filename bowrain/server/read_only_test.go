@@ -210,6 +210,8 @@ var withoutWorkspace = map[string]string{
 	"POST /api/v1/auth/token/exchange":              "sign-in",
 	"PATCH /api/v1/auth/me":                         "the account",
 	"POST /api/v1/auth/me/email":                    "the account",
+	"DELETE /api/v1/auth/me/email":                  "the account",
+	"POST /api/v1/auth/me/email/code":               "the account",
 	"POST /api/v1/auth/email/confirm":               "the account",
 	"POST /api/v1/auth/me/github":                   "the account",
 	"DELETE /api/v1/auth/me/github":                 "the account",

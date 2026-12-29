@@ -228,7 +228,7 @@ func run() error {
 		cfg.PublicSiteURL = v
 	}
 	// Identity provider selection: "keycloak" (default; self-host/dev) or
-	// "cognito" (hosted prod). Steers the IdentityAdmin write-through and the
+	// "cognito" (hosted prod). Steers how an account changes at the provider, and the
 	// logout URL; the OIDC verify path is issuer-driven regardless.
 	if v := strings.TrimSpace(os.Getenv("BOWRAIN_AUTH_PROVIDER")); v != "" {
 		cfg.AuthProvider = strings.ToLower(v)
@@ -248,6 +248,9 @@ func run() error {
 	// Cognito WebAuthn RP ID + upstream-token retention are verified in prod.
 	if v := os.Getenv("BOWRAIN_PASSKEYS_ENABLED"); v != "" {
 		cfg.PasskeysEnabled, _ = strconv.ParseBool(v)
+	}
+	if v := os.Getenv("BOWRAIN_COGNITO_EMAIL_CHANGE"); v != "" {
+		cfg.CognitoEmailChange, _ = strconv.ParseBool(v)
 	}
 	// BOWRAIN_FORCE_SECURE_COOKIES is read after the dev/prod signal is
 	// resolved, further down, because its default depends on it.

@@ -65,6 +65,21 @@ and the publications, and ends the subscription. It repeats until nothing is lef
 - A deletion needs an owner who is signed in and types the name of the workspace. A
   token or a tool cannot do it.
 
+### Which account a sign-in opens {#account-identity}
+
+A sign-in opens the account with its verified email address. When no account has the
+address, it opens the one with the same ID at the same identity provider, and that account
+takes the new address. An account therefore stays the same one when its address changes at
+the provider. An address that another account has is never taken over, and an ID counts only
+at the provider that it came from.
+
+A person changes their address with a fresh sign-in and a proof that the new address is
+theirs. The provider changes first. If Bowrain then cannot store the address, the next
+sign-in does it.
+
+A fresh sign-in also confirms a change of passkeys and the deletion of an account. In all
+three it has to be of the same person, and the access that it gives is for that one purpose.
+
 ### The end of an account {#account-deletion}
 
 A person can delete their account. A workspace never loses its last owner this way:

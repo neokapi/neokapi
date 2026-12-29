@@ -170,7 +170,7 @@ import type {
   DigestSettingsDTO,
   OnboardingStatus,
   SlugCheckResponse,
-  EmailChangeRequestResponse,
+  EmailChange,
   EmailChangeConfirmResponse,
   GitHubAccount,
   UsageData,
@@ -642,11 +642,26 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON(`/api/v1/auth/check-slug?slug=${encodeURIComponent(slug)}`);
   }
 
-  async requestEmailChange(newEmail: string): Promise<EmailChangeRequestResponse> {
+  async getEmailChange(): Promise<EmailChange> {
+    return this.fetchJSON("/api/v1/auth/me/email");
+  }
+
+  async requestEmailChange(newEmail: string, returnPath: string): Promise<{ sign_in_url: string }> {
     return this.fetchJSON("/api/v1/auth/me/email", {
       method: "POST",
-      body: JSON.stringify({ new_email: newEmail }),
+      body: JSON.stringify({ new_email: newEmail, return: returnPath }),
     });
+  }
+
+  async confirmEmailCode(code: string): Promise<EmailChangeConfirmResponse> {
+    return this.fetchJSON("/api/v1/auth/me/email/code", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+  }
+
+  async cancelEmailChange(): Promise<void> {
+    await this.fetchJSON("/api/v1/auth/me/email", { method: "DELETE" });
   }
 
   async answerUsageData(allowed: boolean): Promise<UsageData> {

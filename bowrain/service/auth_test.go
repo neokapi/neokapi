@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"testing"
 	"time"
@@ -73,14 +74,14 @@ func TestAcceptInviteEmailBinding(t *testing.T) {
 			svc := NewAuthService(store, "test-secret")
 			ctx := t.Context()
 
-			owner, err := svc.GetOrCreateUser(ctx, "owner@example.com", "Owner", "", "sub-owner", "en")
+			owner, err := svc.GetOrCreateUser(ctx, SignIn{Email: "owner@example.com", Name: "Owner", Issuer: "https://id.test", Subject: "sub-owner", Locale: "en"})
 			require.NoError(t, err)
 
 			ws := &platauth.Workspace{Name: "Acme", Slug: "acme"}
 			require.NoError(t, store.CreateWorkspace(ctx, ws))
 			require.NoError(t, store.AddMember(ctx, ws.ID, owner.ID, platauth.RoleOwner))
 
-			accepter, err := svc.GetOrCreateUser(ctx, tt.accepterEmail, "Accepter", "", "sub-accepter", "en")
+			accepter, err := svc.GetOrCreateUser(ctx, SignIn{Email: tt.accepterEmail, Name: "Accepter", Issuer: "https://id.test", Subject: "sub-accepter", Locale: "en"})
 			require.NoError(t, err)
 
 			// The escalation that matters: the invite hands out ownership.
@@ -128,14 +129,14 @@ func TestAcceptInviteReportsTheRoleActuallyHeld(t *testing.T) {
 	svc := NewAuthService(store, "test-secret")
 	ctx := t.Context()
 
-	owner, err := svc.GetOrCreateUser(ctx, "owner@example.com", "Owner", "", "sub-owner", "en")
+	owner, err := svc.GetOrCreateUser(ctx, SignIn{Email: "owner@example.com", Name: "Owner", Issuer: "https://id.test", Subject: "sub-owner", Locale: "en"})
 	require.NoError(t, err)
 
 	ws := &platauth.Workspace{Name: "Acme", Slug: "acme"}
 	require.NoError(t, store.CreateWorkspace(ctx, ws))
 	require.NoError(t, store.AddMember(ctx, ws.ID, owner.ID, platauth.RoleOwner))
 
-	invited, err := svc.GetOrCreateUser(ctx, "invited@example.com", "Invited", "", "sub-invited", "en")
+	invited, err := svc.GetOrCreateUser(ctx, SignIn{Email: "invited@example.com", Name: "Invited", Issuer: "https://id.test", Subject: "sub-invited", Locale: "en"})
 	require.NoError(t, err)
 	require.NoError(t, store.AddMember(ctx, ws.ID, invited.ID, platauth.RoleAdmin))
 
@@ -155,14 +156,14 @@ func TestAcceptInviteIsIdempotentForTheInvitedUser(t *testing.T) {
 	svc := NewAuthService(store, "test-secret")
 	ctx := t.Context()
 
-	owner, err := svc.GetOrCreateUser(ctx, "owner@example.com", "Owner", "", "sub-owner", "en")
+	owner, err := svc.GetOrCreateUser(ctx, SignIn{Email: "owner@example.com", Name: "Owner", Issuer: "https://id.test", Subject: "sub-owner", Locale: "en"})
 	require.NoError(t, err)
 
 	ws := &platauth.Workspace{Name: "Acme", Slug: "acme"}
 	require.NoError(t, store.CreateWorkspace(ctx, ws))
 	require.NoError(t, store.AddMember(ctx, ws.ID, owner.ID, platauth.RoleOwner))
 
-	invited, err := svc.GetOrCreateUser(ctx, "invited@example.com", "Invited", "", "sub-invited", "en")
+	invited, err := svc.GetOrCreateUser(ctx, SignIn{Email: "invited@example.com", Name: "Invited", Issuer: "https://id.test", Subject: "sub-invited", Locale: "en"})
 	require.NoError(t, err)
 
 	inv, err := svc.CreateInvite(ctx, ws.ID, owner.ID, platauth.RoleMember, "invited@example.com", 2, time.Hour)
@@ -193,7 +194,7 @@ func TestAcceptInviteRejectsUnknownUser(t *testing.T) {
 	svc := NewAuthService(store, "test-secret")
 	ctx := t.Context()
 
-	owner, err := svc.GetOrCreateUser(ctx, "owner@example.com", "Owner", "", "sub-owner", "en")
+	owner, err := svc.GetOrCreateUser(ctx, SignIn{Email: "owner@example.com", Name: "Owner", Issuer: "https://id.test", Subject: "sub-owner", Locale: "en"})
 	require.NoError(t, err)
 
 	ws := &platauth.Workspace{Name: "Acme", Slug: "acme"}
@@ -216,7 +217,7 @@ func TestCompleteOnboardingReportsTheFirstTime(t *testing.T) {
 		svc := NewAuthService(store, "test-secret")
 		ctx := t.Context()
 
-		u, err := svc.GetOrCreateUser(ctx, "dana@example.com", "Dana", "", "sub-dana", "en")
+		u, err := svc.GetOrCreateUser(ctx, SignIn{Email: "dana@example.com", Name: "Dana", Issuer: "https://id.test", Subject: "sub-dana", Locale: "en"})
 		require.NoError(t, err)
 
 		done, err := svc.CompleteOnboarding(ctx, u.ID, "dana", "Dana")
@@ -237,7 +238,7 @@ func TestCompleteOnboardingReportsTheFirstTime(t *testing.T) {
 		svc := NewAuthService(store, "test-secret")
 		ctx := t.Context()
 
-		u, err := svc.GetOrCreateUser(ctx, "otto@example.com", "Otto", "", "sub-otto", "en")
+		u, err := svc.GetOrCreateUser(ctx, SignIn{Email: "otto@example.com", Name: "Otto", Issuer: "https://id.test", Subject: "sub-otto", Locale: "en"})
 		require.NoError(t, err)
 		// A personal workspace written straight to the store, as the accounts
 		// created before onboarding existed have: onboarded_at still NULL.
@@ -309,9 +310,9 @@ func TestPersonalWorkspaceOfACoOwner(t *testing.T) {
 	ctx := t.Context()
 	store := newTestAuthStore(t)
 	svc := NewAuthService(store, "secret")
-	kari, err := svc.GetOrCreateUser(ctx, "kari@example.com", "Kari", "", "sub-kari", "en")
+	kari, err := svc.GetOrCreateUser(ctx, SignIn{Email: "kari@example.com", Name: "Kari", Issuer: "https://id.test", Subject: "sub-kari", Locale: "en"})
 	require.NoError(t, err)
-	ola, err := svc.GetOrCreateUser(ctx, "ola@example.com", "Ola", "", "sub-ola", "en")
+	ola, err := svc.GetOrCreateUser(ctx, SignIn{Email: "ola@example.com", Name: "Ola", Issuer: "https://id.test", Subject: "sub-ola", Locale: "en"})
 	require.NoError(t, err)
 	first, err := svc.CompleteOnboarding(ctx, kari.ID, "kari", "A first name")
 	require.NoError(t, err)
@@ -335,7 +336,7 @@ func TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn(t *testing.T) {
 	require.NoError(t, err)
 	svc := NewAuthService(store, "secret")
 	person := func(id string) string {
-		u, err := svc.GetOrCreateUser(ctx, id+"@example.com", id, "", "sub-"+id, "en")
+		u, err := svc.GetOrCreateUser(ctx, SignIn{Email: id + "@example.com", Name: id, Issuer: "https://id.test", Subject: "sub-" + id, Locale: "en"})
 		require.NoError(t, err)
 		return u.ID
 	}
@@ -395,7 +396,7 @@ func TestCreateWorkspaceWithOwnerRefusesASlugItCannotServe(t *testing.T) {
 	store := newTestAuthStore(t)
 	svc := NewAuthService(store, "test-secret")
 	ctx := t.Context()
-	u, err := svc.GetOrCreateUser(ctx, "dana@example.com", "Dana", "", "sub-dana", "en")
+	u, err := svc.GetOrCreateUser(ctx, SignIn{Email: "dana@example.com", Name: "Dana", Issuer: "https://id.test", Subject: "sub-dana", Locale: "en"})
 	require.NoError(t, err)
 	acme := &platauth.Workspace{Name: "Acme", Slug: "acme"}
 	require.NoError(t, svc.CreateWorkspaceWithOwner(ctx, acme, u.ID))
@@ -450,4 +451,52 @@ func TestIsSlugAvailableSaysWhyNot(t *testing.T) {
 		assert.Equal(t, want == "", ok, slug)
 		assert.Equal(t, want, reason, slug)
 	}
+}
+
+// An account is found by its address first, and by the sign-in it had last second.
+func TestGetOrCreateUser(t *testing.T) {
+	const issuer, elsewhere = "https://id.test", "https://other.test"
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "test-secret")
+	ctx := t.Context()
+	signIn := func(t *testing.T, email, issuer, subject string) *platauth.User {
+		t.Helper()
+		u, err := svc.GetOrCreateUser(ctx, SignIn{Email: email, Issuer: issuer, Subject: subject})
+		require.NoError(t, err)
+		stored, err := store.GetUser(ctx, u.ID)
+		require.NoError(t, err)
+		assert.Equal(t, email, stored.Email)
+		assert.Equal(t, issuer, stored.OIDCIssuer)
+		assert.Equal(t, subject, stored.OIDCSub)
+		return stored
+	}
+	ada := signIn(t, "ada@fernwell.test", issuer, "sub-ada")
+
+	t.Run("a changed address stays with its account", func(t *testing.T) {
+		assert.Equal(t, ada.ID, signIn(t, "ada@new.test", issuer, "sub-ada").ID)
+	})
+	t.Run("the same id at another provider is another person", func(t *testing.T) {
+		assert.NotEqual(t, ada.ID, signIn(t, "nils@fernwell.test", elsewhere, "sub-ada").ID)
+	})
+	t.Run("the address counts before the sign-in", func(t *testing.T) {
+		mia := signIn(t, "mia@fernwell.test", issuer, "sub-mia")
+		// Ada's sign-in now has the address of Mia's account.
+		assert.Equal(t, mia.ID, signIn(t, "mia@fernwell.test", issuer, "sub-ada").ID)
+		after, err := store.GetUser(ctx, ada.ID)
+		require.NoError(t, err)
+		assert.Equal(t, "ada@new.test", after.Email)
+	})
+	t.Run("a new sign-in for an address is stored", func(t *testing.T) {
+		otto := signIn(t, "otto@fernwell.test", elsewhere, "old-otto")
+		assert.Equal(t, otto.ID, signIn(t, "otto@fernwell.test", issuer, "sub-otto").ID)
+	})
+	t.Run("an account from before the provider was stored", func(t *testing.T) {
+		require.NoError(t, store.CreateUser(ctx, &platauth.User{ID: "vera", Email: "vera@fernwell.test", OIDCSub: "sub-vera"}))
+		assert.NotEqual(t, "vera", signIn(t, "vera@new.test", issuer, "sub-vera").ID)
+		assert.Equal(t, "vera", signIn(t, "vera@fernwell.test", issuer, "sub-vera").ID)
+	})
+	t.Run("a sign-in without an id finds nobody by it", func(t *testing.T) {
+		_, err := store.GetUserBySignIn(ctx, issuer, "")
+		require.ErrorIs(t, err, sql.ErrNoRows)
+	})
 }

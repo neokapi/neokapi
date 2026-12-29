@@ -17,15 +17,16 @@ import (
 // cognitoCredentialAPI is the slice of the Cognito Identity Provider client the
 // credential manager uses. Narrowing it to an interface keeps the adapter
 // unit-testable with a fake that never reaches AWS. All of the operations are
-// ACCESS-TOKEN authorized (they act as the signed-in user), so — unlike the
-// admin client's AdminUpdateUserAttributes — they need no IAM permission and no
-// task-role policy.
+// ACCESS-TOKEN authorized (they act as the signed-in user), so they need no IAM
+// permission and no task-role policy.
 type cognitoCredentialAPI interface {
 	ListWebAuthnCredentials(ctx context.Context, in *cognitoidentityprovider.ListWebAuthnCredentialsInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.ListWebAuthnCredentialsOutput, error)
 	StartWebAuthnRegistration(ctx context.Context, in *cognitoidentityprovider.StartWebAuthnRegistrationInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.StartWebAuthnRegistrationOutput, error)
 	CompleteWebAuthnRegistration(ctx context.Context, in *cognitoidentityprovider.CompleteWebAuthnRegistrationInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.CompleteWebAuthnRegistrationOutput, error)
 	DeleteWebAuthnCredential(ctx context.Context, in *cognitoidentityprovider.DeleteWebAuthnCredentialInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.DeleteWebAuthnCredentialOutput, error)
 	DeleteUser(ctx context.Context, in *cognitoidentityprovider.DeleteUserInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.DeleteUserOutput, error)
+	UpdateUserAttributes(ctx context.Context, in *cognitoidentityprovider.UpdateUserAttributesInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.UpdateUserAttributesOutput, error)
+	VerifyUserAttribute(ctx context.Context, in *cognitoidentityprovider.VerifyUserAttributeInput, optFns ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.VerifyUserAttributeOutput, error)
 }
 
 // CognitoCredentialManager implements CredentialManager against an AWS Cognito
@@ -38,14 +39,12 @@ type CognitoCredentialManager struct {
 }
 
 // NewCognitoCredentialManager builds a credential manager using the ambient AWS
-// config (default credential chain). The region is taken from cfg (derived from
-// the OIDC issuer via CognitoConfigFromIssuer, mirroring the admin client) and
-// falls back to the ambient config's region when empty. The pool ID is not
-// needed — these operations are scoped by the caller's access token, not the
-// pool.
-func NewCognitoCredentialManager(ctx context.Context, cfg CognitoAdminConfig) (*CognitoCredentialManager, error) {
+// config (default credential chain) and the region of the pool, which falls back to
+// the ambient config's region when empty. The pool ID is not needed: these
+// operations are scoped by the caller's access token, not the pool.
+func NewCognitoCredentialManager(ctx context.Context, pool CognitoPool) (*CognitoCredentialManager, error) {
 	var opts []func(*awsconfig.LoadOptions) error
-	if r := strings.TrimSpace(cfg.Region); r != "" {
+	if r := strings.TrimSpace(pool.Region); r != "" {
 		opts = append(opts, awsconfig.WithRegion(r))
 	}
 	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, opts...)
@@ -164,6 +163,78 @@ func (m *CognitoCredentialManager) DeleteSignIn(ctx context.Context, _, accessTo
 		return fmt.Errorf("cognito delete user: %w", err)
 	}
 	return nil
+}
+
+// emailAttribute is the Cognito attribute with the address a person signs in with.
+const emailAttribute = "email"
+
+// SendEmailCode asks Cognito to send a code to newEmail. The pool has to keep the old
+// address active until the code is entered (user_attribute_update_settings). Without
+// that setting the person can sign in with neither address in the meantime.
+func (m *CognitoCredentialManager) SendEmailCode(ctx context.Context, accessToken, newEmail string) error {
+	if accessToken == "" {
+		return errors.New("access token is required")
+	}
+	if newEmail == "" {
+		return errors.New("new email is required")
+	}
+	out, err := m.api.UpdateUserAttributes(ctx, &cognitoidentityprovider.UpdateUserAttributesInput{
+		AccessToken:    aws.String(accessToken),
+		UserAttributes: []ciptypes.AttributeType{{Name: aws.String(emailAttribute), Value: aws.String(newEmail)}},
+	})
+	if err != nil {
+		return fmt.Errorf("cognito update the email address: %w", emailChangeError(err))
+	}
+	if len(out.CodeDeliveryDetailsList) == 0 {
+		return errors.New("cognito sent no code to the new email address")
+	}
+	return nil
+}
+
+// ConfirmEmailCode hands Cognito the code that it sent to the new address.
+func (m *CognitoCredentialManager) ConfirmEmailCode(ctx context.Context, accessToken, code string) error {
+	if accessToken == "" {
+		return errors.New("access token is required")
+	}
+	if code == "" {
+		return ErrWrongEmailCode
+	}
+	_, err := m.api.VerifyUserAttribute(ctx, &cognitoidentityprovider.VerifyUserAttributeInput{
+		AccessToken:   aws.String(accessToken),
+		AttributeName: aws.String(emailAttribute),
+		Code:          aws.String(code),
+	})
+	if err != nil {
+		return fmt.Errorf("cognito verify the email address: %w", emailChangeError(err))
+	}
+	return nil
+}
+
+// emailChangeError adds what an error of Cognito means for the person.
+func emailChangeError(err error) error {
+	is := func(meaning error) error { return fmt.Errorf("%w: %w", meaning, err) }
+	if _, ok := errors.AsType[*ciptypes.AliasExistsException](err); ok {
+		return is(ErrEmailTaken)
+	}
+	if _, ok := errors.AsType[*ciptypes.CodeMismatchException](err); ok {
+		return is(ErrWrongEmailCode)
+	}
+	if _, ok := errors.AsType[*ciptypes.ExpiredCodeException](err); ok {
+		return is(ErrEmailChangeEnded)
+	}
+	if _, ok := errors.AsType[*ciptypes.NotAuthorizedException](err); ok {
+		return is(ErrEmailChangeEnded)
+	}
+	if _, ok := errors.AsType[*ciptypes.LimitExceededException](err); ok {
+		return is(ErrTooManyEmailCodes)
+	}
+	if _, ok := errors.AsType[*ciptypes.TooManyFailedAttemptsException](err); ok {
+		return is(ErrTooManyEmailCodes)
+	}
+	if _, ok := errors.AsType[*ciptypes.TooManyRequestsException](err); ok {
+		return is(ErrTooManyEmailCodes)
+	}
+	return err
 }
 
 // Compile-time assertion that the Cognito credential manager satisfies the port.

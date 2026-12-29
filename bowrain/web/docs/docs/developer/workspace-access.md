@@ -139,6 +139,35 @@ rows of a workspace, or in `kept` with the reason why they stay. A table whose r
 foreign key deletes needs none. `TestEveryTableIsAccountedFor` fails without it, and
 `TestTablesOutsideTheMigrations` does so for a table that a store creates itself.
 
+## Changing an email address {#changing-an-email-address}
+
+`server/email_change.go` has the change. `GET /api/v1/auth/me/email` returns whether the
+server can make it (`available`), and the change that waits (`pending`).
+
+1. `POST /api/v1/auth/me/email` checks the new address and returns the address of a fresh
+   sign-in.
+2. The callback of the sign-in compares the person and the time of the sign-in, and the
+   email goes to the new address.
+3. The person shows that the address is theirs. It changes at the identity provider first,
+   then in Bowrain, and their other sessions end.
+
+| Identity provider | What the email has | What makes the change |
+| --- | --- | --- |
+| Cognito, with `BOWRAIN_COGNITO_EMAIL_CHANGE` | A code, for `POST /api/v1/auth/me/email/code` | The access of the person |
+| Keycloak with an admin client | A link, whose token goes to `POST /api/v1/auth/email/confirm` | The admin client |
+| Any other | | The address cannot change in Bowrain |
+
+Cognito takes the code only with the access that asked for it. The session store keeps that
+access under a key of its own (`emailacc:`), encrypted, for 15 minutes at most. It is deleted
+once the code was right or has expired. The access for passkeys (`elevtok:`) cannot be used
+here, and this one cannot be used for passkeys.
+
+An API token gets a 403 for each of these requests.
+
+A browser that has no session at the callback goes to `/account/session-ended`, which signs
+the person in and returns to the page they started from. This holds for passkeys and for the
+deletion of an account too.
+
 ## Deleting an account {#deleting-an-account}
 
 `GET /api/v1/account/deletion` in `server/account_deletion.go` returns what goes.

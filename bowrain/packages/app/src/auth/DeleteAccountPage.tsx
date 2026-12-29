@@ -23,6 +23,7 @@ import {
 } from "@neokapi/ui";
 import { formatList, RowsShape } from "@neokapi/ui-primitives";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
+import { useShownAgain } from "./fresh-sign-in";
 
 const DOCS_URL = "https://bowrain.cloud/docs/server/security-and-privacy#delete-your-account";
 
@@ -80,15 +81,7 @@ export function DeleteAccountPage({
       ),
     onSuccess: ({ sign_in_url }) => leave(sign_in_url),
   });
-  // The browser's Back button can show this page as it was left, with its button off.
-  const { reset } = confirm;
-  useEffect(() => {
-    const back = (e: PageTransitionEvent) => {
-      if (e.persisted) reset();
-    };
-    window.addEventListener("pageshow", back);
-    return () => window.removeEventListener("pageshow", back);
-  }, [reset]);
+  useShownAgain(confirm.reset);
   const changed = confirm.error instanceof ApiError && confirm.error.status === 409;
   useEffect(() => {
     if (changed) void refetch();

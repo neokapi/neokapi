@@ -24,8 +24,8 @@ type Passkey struct {
 
 // CredentialManager is the provider-neutral seam for a user's self-service
 // credential management (passkeys today; password/MFA later). Unlike
-// IdentityAdmin — which performs admin writes with the server's own role or
-// service-account secret — these are USER-scoped operations: they act as the
+// IdentityAdmin, which writes with the server's own
+// service account, these are USER-scoped operations: they act as the
 // signed-in user and need that user's upstream access token. The handler obtains
 // a short-lived, self-service-scoped token via an explicit step-up ("elevation")
 // and threads it in; it is never stored on the adapter.

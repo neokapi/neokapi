@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -17,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -185,7 +182,7 @@ func TestDeleteAccount(t *testing.T) {
 	}
 	assert.Zero(t, e.count(t, `SELECT count(*) FROM users WHERE id = 'nils'`), "the former session does not create it again")
 
-	again, err := e.one.Services.Auth.GetOrCreateUser(ctx, "nils@fernwell.test", "Nils", "", "sub-new", "")
+	again, err := e.one.Services.Auth.GetOrCreateUser(ctx, service.SignIn{Email: "nils@fernwell.test", Name: "Nils", Subject: "sub-new"})
 	require.NoError(t, err)
 	assert.NotEqual(t, "nils", again.ID, "a new account is a new person")
 }
@@ -462,32 +459,4 @@ func TestPersonName_AFormerMember(t *testing.T) {
 	assert.Equal(t, "Former member", e.one.ledgerName(t.Context(), "nils"), "and never the id")
 	assert.Empty(t, e.one.personName(t.Context(), "somebody"), "nobody the server knows")
 	assert.Equal(t, "ada", e.one.personName(t.Context(), "ada"))
-}
-
-// refusingIdentity is an identity provider that takes no new address.
-type refusingIdentity struct{ auth.IdentityAdmin }
-
-func (refusingIdentity) UpdateUserEmail(context.Context, string, string) error {
-	return errors.New("not authorized")
-}
-
-// The link in the email confirms a new address. When the identity provider does not
-// take it, the person keeps the old one, and the link works again later.
-func TestConfirmEmailChange_NotTaken(t *testing.T) {
-	e := newAccountEnv(t)
-	hash := sha256.Sum256([]byte("a-token"))
-	require.NoError(t, e.one.AuthStore.CreateEmailChangeRequest(t.Context(), &platauth.EmailChangeRequest{
-		ID: "change", UserID: "ada", NewEmail: "ada@new.test", ExpiresAt: time.Now().Add(time.Hour),
-	}, hex.EncodeToString(hash[:])))
-	require.NoError(t, e.one.AuthStore.UpdateUser(t.Context(), &platauth.User{
-		ID: "ada", Email: "ada@fernwell.test", Name: "Ada", OIDCSub: "sub-ada",
-	}))
-	e.one.IdentityAdmin = refusingIdentity{}
-
-	code, body := e.call(t, e.one, "", http.MethodPost, "auth/email/confirm", `{"token":"a-token"}`)
-	assert.Equal(t, http.StatusBadGateway, code)
-	assert.Contains(t, body, codeEmailNotChanged)
-	assert.NotContains(t, body, "not authorized")
-	assert.Equal(t, 1, e.count(t, `SELECT count(*) FROM users WHERE id = 'ada' AND email = 'ada@fernwell.test'`))
-	assert.Equal(t, 1, e.count(t, `SELECT count(*) FROM email_change_requests WHERE user_id = 'ada'`))
 }

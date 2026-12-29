@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platformAuth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/service"
 	"golang.org/x/oauth2"
 )
 
@@ -34,6 +35,7 @@ type deviceCodeEntry struct {
 	Authorized bool   `json:"authorized"` // set to true when user approves via callback
 	UserEmail  string `json:"user_email"`
 	UserName   string `json:"user_name"`
+	OIDCIssuer string `json:"oidc_issuer"`
 	OIDCSub    string `json:"oidc_sub"` // OIDC subject identifier (Keycloak UUID)
 	// Attempts counts verification attempts made against this pending
 	// authorization; see maxDeviceVerifyAttempts.
@@ -191,7 +193,9 @@ func (s *Server) HandleDeviceAuthPoll(c *echo.Context) error {
 	}
 
 	// User authorized: create or retrieve user and generate token.
-	user, err := s.Services.Auth.GetOrCreateUser(ctx, entry.UserEmail, entry.UserName, "", entry.OIDCSub, requestLocale(c))
+	user, err := s.Services.Auth.GetOrCreateUser(ctx, service.SignIn{
+		Email: entry.UserEmail, Name: entry.UserName, Issuer: entry.OIDCIssuer, Subject: entry.OIDCSub, Locale: requestLocale(c),
+	})
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
@@ -479,7 +483,9 @@ func (s *Server) HandleDesktopCallback(c *echo.Context) error {
 		return signInEnded(c, err, signInPage)
 	}
 
-	user, err := s.Services.Auth.GetOrCreateUser(ctx, who.Email, who.Name, "", who.Subject, requestLocale(c))
+	user, err := s.Services.Auth.GetOrCreateUser(ctx, service.SignIn{
+		Email: who.Email, Name: who.Name, Issuer: who.Issuer, Subject: who.Subject, Locale: requestLocale(c),
+	})
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
@@ -702,6 +708,7 @@ func (s *Server) HandleDeviceAuthCallback(c *echo.Context) error {
 	device.Authorized = true
 	device.UserEmail = who.Email
 	device.UserName = who.Name
+	device.OIDCIssuer = who.Issuer
 	device.OIDCSub = who.Subject
 	if err := sessionSet(ctx, s.SessionStore, prefixDeviceCode, entry.DeviceCode, device, authStateTTL); err != nil {
 		return serverErr(c, fmt.Errorf("update the device code: %w", err))
@@ -857,7 +864,9 @@ func (s *Server) handleOIDCCodeExchange(c *echo.Context, code, state string) err
 		return signInEnded(c, err, signInPage)
 	}
 
-	user, err := s.Services.Auth.GetOrCreateUser(ctx, who.Email, who.Name, "", who.Subject, requestLocale(c))
+	user, err := s.Services.Auth.GetOrCreateUser(ctx, service.SignIn{
+		Email: who.Email, Name: who.Name, Issuer: who.Issuer, Subject: who.Subject, Locale: requestLocale(c),
+	})
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}

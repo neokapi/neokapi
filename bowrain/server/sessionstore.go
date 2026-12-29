@@ -156,6 +156,7 @@ const (
 	prefixPasskeyNonce  = "pknonce:"  // single-use passkey registration nonce (keyed by user ID)
 	prefixElevateState  = "elevst:"   // pending passkey step-up state (keyed by OIDC state)
 	prefixElevatedToken = "elevtok:"  // short-lived elevated Cognito access token (keyed by user ID), sealed
+	prefixEmailAccess   = "emailacc:" // a changed address that waits for its code (keyed by user ID), with sealed access
 )
 
 // Typed helper functions for storing/retrieving auth states via the SessionStateStore.

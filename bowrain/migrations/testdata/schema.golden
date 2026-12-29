@@ -1689,6 +1689,7 @@ users.id text NOT NULL
 users.internal_account boolean NOT NULL DEFAULT false
 users.locale text NOT NULL DEFAULT ''::text
 users.name text NOT NULL
+users.oidc_issuer text NOT NULL DEFAULT ''::text
 users.oidc_sub text NOT NULL DEFAULT ''::text
 users.onboarded_at timestamp with time zone NULL
 version_blocks.block_id text NOT NULL

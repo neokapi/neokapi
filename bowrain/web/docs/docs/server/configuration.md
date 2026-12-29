@@ -57,6 +57,7 @@ that the server and the worker need the same value.
 | `BOWRAIN_ALLOW_UNVERIFIED_EMAIL` | `false` | Accepts a sign-in with an email address the provider has not verified. Leave it off: Bowrain finds accounts by email address, so somebody could sign in to another person's account |
 | `BOWRAIN_AUTH_PROVIDER` | `keycloak` | Set it to `cognito` for Amazon Cognito. Keep the default for every other provider |
 | `BOWRAIN_PASSKEYS_ENABLED` | `false` | With Cognito, lets people manage their passkeys in Bowrain |
+| `BOWRAIN_COGNITO_EMAIL_CHANGE` | `false` | With Cognito, lets people [change their email address](/server/security-and-privacy#change-your-email-address). First set the user pool to keep the old address active until the new one is verified (`AttributesRequireVerificationBeforeUpdate`), because otherwise a person can sign in with neither until they enter the code. Also needs `BOWRAIN_SECRETS_KEY` |
 
 With Keycloak, these let people change their email address in Bowrain, and delete their sign-in with
 [their account](/server/security-and-privacy#delete-your-account):

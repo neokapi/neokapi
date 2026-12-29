@@ -90,7 +90,7 @@ type accountWorkspaceView struct {
 // HandleGetAccountDeletion returns what a deletion of the caller's account deletes.
 // GET /api/v1/account/deletion
 func (s *Server) HandleGetAccountDeletion(c *echo.Context) error {
-	user, err := s.accountToDelete(c)
+	user, err := s.signedInPerson(c, accountSignInOnlyMessage)
 	if err != nil {
 		return err
 	}
@@ -129,7 +129,7 @@ type deleteAccountRequest struct {
 // the fresh sign-in that deletes the account.
 // POST /api/v1/account/deletion
 func (s *Server) HandleDeleteAccount(c *echo.Context) error {
-	user, err := s.accountToDelete(c)
+	user, err := s.signedInPerson(c, accountSignInOnlyMessage)
 	if err != nil {
 		return err
 	}
@@ -149,9 +149,9 @@ func (s *Server) HandleDeleteAccount(c *echo.Context) error {
 	}
 	// Cognito deletes a user with the user's own access, and that needs this scope.
 	// With Keycloak the admin client does it, and the fresh sign-in only confirms.
-	scope := "openid email"
+	scope := confirmScope
 	if s.Config.AuthProvider == AuthProviderCognito {
-		scope = "openid " + cognitoSelfServiceScope
+		scope = selfServiceScope
 	}
 	signInURL, err := s.startElevation(c, &elevateEntry{
 		UserID: user.ID, Return: accountDeletionPath, Deletion: &accountDeletionIntent{WorkspaceIDs: req.WorkspaceIDs},
@@ -181,15 +181,15 @@ func agreedTo(list []auth.AccountWorkspace, ids []string) bool {
 	return slices.Equal(deleted, agreed)
 }
 
-// accountToDelete returns the account of the caller, who has to be signed in. It
-// returns an error once it has written a response.
-func (s *Server) accountToDelete(c *echo.Context) (*platauth.User, error) {
+// signedInPerson returns the account of the caller, who has to be signed in: an API
+// token gets a 403 with only. It returns an error once it has written a response.
+func (s *Server) signedInPerson(c *echo.Context, only string) (*platauth.User, error) {
 	if s.AuthStore == nil {
 		return nil, answered(apiErr(c, http.StatusServiceUnavailable, "auth not configured"))
 	}
 	actor := requestActorOf(c)
 	if actor.UserID == "" || !actor.signedIn() {
-		return nil, answered(apiErr(c, http.StatusForbidden, accountSignInOnlyMessage))
+		return nil, answered(apiErr(c, http.StatusForbidden, only))
 	}
 	user, err := s.AuthStore.GetUser(c.Request().Context(), actor.UserID)
 	if err != nil {
@@ -216,7 +216,7 @@ func (s *Server) deleteAccount(c *echo.Context, entry *elevateEntry, fresh *oidc
 	// The person may close the page now. What has started is finished.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request().Context()), accountDeletionBudget)
 	defer cancel()
-	user, err := s.accountToDelete(c)
+	user, err := s.signedInPerson(c, accountSignInOnlyMessage)
 	if err != nil {
 		return err
 	}
@@ -289,6 +289,7 @@ func (s *Server) deleteAccount(c *echo.Context, entry *elevateEntry, fresh *oidc
 	}
 	_ = s.SessionStore.Delete(ctx, prefixIDToken+user.ID)
 	s.clearElevatedToken(ctx, user.ID)
+	s.clearEmailAccess(ctx, user.ID)
 	s.clearSessionCookies(c)
 	slog.InfoContext(ctx, "an account was deleted by its person", "user_id", user.ID)
 	return c.Redirect(http.StatusFound, accountDeletedPath)
@@ -315,29 +316,36 @@ func freshlySignedIn(token *oidc.IDToken, now time.Time) bool {
 	return age <= elevationWindow && age >= -freshSignInClockTolerance
 }
 
-// samePerson reports whether a sign-in belongs to an account. An account is found by
-// its email address at sign-in (service.GetOrCreateUser), so the address counts when
-// the provider changed the subject.
+// samePerson reports whether a sign-in belongs to an account. It is the check of every
+// step that a fresh sign-in confirms. An account is found by its email address at
+// sign-in (service.GetOrCreateUser), so the address counts when the subject differs.
 func samePerson(token *oidc.IDToken, user *platauth.User) bool {
-	if user.OIDCSub != "" && token.Subject == user.OIDCSub {
+	if token == nil {
+		return false
+	}
+	sameProvider := user.OIDCIssuer == "" || user.OIDCIssuer == token.Issuer
+	if user.OIDCSub != "" && token.Subject == user.OIDCSub && sameProvider {
 		return true
 	}
 	claims, err := identityFromToken(token, true)
 	return err == nil && claims.Email != "" && strings.EqualFold(claims.Email, user.Email)
 }
 
-// initCognitoSignInDeleter sets SignInDeleter. It needs no right of the server, only
-// the access of the person.
-func (s *Server) initCognitoSignInDeleter(cfg ServerConfig) {
-	adminCfg, err := auth.CognitoConfigFromIssuer(cfg.OIDCIssuerURL)
+// initCognitoAccount sets what changes a person's sign-in at Cognito. It needs no right
+// of the server, only the access of the person.
+func (s *Server) initCognitoAccount(cfg ServerConfig) {
+	pool, err := auth.CognitoPoolFromIssuer(cfg.OIDCIssuerURL)
 	if err != nil {
-		slog.Warn("cognito sign-in deletion disabled", "error", err)
+		slog.Warn("cognito account changes disabled", "error", err)
 		return
 	}
-	client, err := auth.NewCognitoCredentialManager(context.Background(), adminCfg)
+	client, err := auth.NewCognitoCredentialManager(context.Background(), pool)
 	if err != nil {
-		slog.Warn("cognito sign-in deletion disabled", "error", err)
+		slog.Warn("cognito account changes disabled", "error", err)
 		return
 	}
 	s.SignInDeleter = client
+	if cfg.CognitoEmailChange {
+		s.EmailChanger = client
+	}
 }

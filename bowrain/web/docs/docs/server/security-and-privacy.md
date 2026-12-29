@@ -146,6 +146,19 @@ formats:
 | Content memory | `kapi memory export` | TMX 1.4 |
 | Terms | `kapi terms export` | TBX, CSV or JSON |
 
+## Change your email address {#change-your-email-address}
+
+You sign in with this address, and Bowrain sends its emails to it.
+
+1. In the web app, open **User Settings**. Beside your email address, select **Change**.
+2. **Enter the new address**, and sign in once more.
+3. **Enter the code** that the new address got, within 15 minutes. On a server with Keycloak,
+   open the link in the email instead, within 24 hours.
+
+Your old address works until then. Afterwards you are signed out everywhere else. A server
+without **Change** on that page doesn't have [the setting](/server/configuration#authentication)
+for it.
+
 ## Delete your account {#delete-your-account}
 
 In the web app, open your account page and select **Delete…** at its end. In the phone app,

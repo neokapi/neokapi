@@ -196,6 +196,11 @@ var messages = map[string]string{
 
 	// Step-up / passkeys.
 	"elevation_required":                   "This action requires a recent security verification. Verify again to continue.",
+	"wrong_email_code":                     "That code is not the one from the email. Enter it again.",
+	"email_not_changed":                    "The sign-in service did not take the new address. Go on signing in with the old one.",
+	"email_change_ended":                   "The code is no longer valid. Change your address again to get a new one.",
+	"email_link_ended":                     "The link is no longer valid. Change your address again to get a new one.",
+	"too_many_email_codes":                 "There were too many tries. Try again later.",
 	"account_console_required":             "Passkeys for this account are managed in the identity provider's account console.",
 	"passkey management is not configured": "Passkey management is not configured on this server.",
 

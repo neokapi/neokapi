@@ -175,18 +175,14 @@ type Server struct {
 	// EmailSender. Nil when email sending is not configured.
 	Mailer *mailer.Mailer
 
-	// IdentityAdmin writes through identity changes (email, etc.) to the upstream
-	// IdP via the provider-neutral IdentityAdmin port. Nil when no admin client
-	// is configured, in which case Bowrain-managed email change is unavailable.
-	// The concrete implementation is chosen by Config.AuthProvider: the Keycloak
-	// service-account admin client (self-host/dev) or the Cognito
-	// AdminUpdateUserAttributes adapter (hosted prod), the call sites are
-	// unaware of which is in play.
+	// IdentityAdmin changes an email address at the identity provider with the
+	// server's own admin client (Keycloak), after the person opened the mailed link.
+	// Nil when there is no such client.
 	IdentityAdmin auth.IdentityAdmin
 
 	// CredentialManager is the provider-neutral seam for a user's self-service
-	// credential management (passkeys). Like IdentityAdmin its concrete
-	// implementation is chosen by Config.AuthProvider, Cognito relays the
+	// credential management (passkeys). Its concrete implementation is chosen by
+	// Config.AuthProvider: Cognito relays the
 	// WebAuthn ceremony in-app (hosted prod), Keycloak hands off to its account
 	// console (self-host). Nil when OIDC is not configured, in which case the
 	// account-security endpoints return 503.
@@ -196,9 +192,13 @@ type Server struct {
 	// when the provider has no client for that, and then the sign-in stays.
 	SignInDeleter auth.SignInDeleter
 
+	// EmailChanger changes an email address with the person's own access and a code
+	// that the identity provider mails (Cognito, with Config.CognitoEmailChange).
+	EmailChanger auth.EmailChanger
+
 	// secretsCipher seals secret values at rest (connector credentials, provider
-	// keys, and the short-lived elevated Cognito access token stashed in the
-	// session store for passkey management). Nil when no secrets key is
+	// keys, and the short-lived Cognito access tokens stashed in the session store
+	// for passkeys and for a changed email address). Nil when no secrets key is
 	// configured (pass-through, dev only).
 	secretsCipher *crypto.Cipher
 
@@ -594,8 +594,8 @@ func NewServer(cfg Config) *Server {
 	installOwner = s
 	s.wsStores.workspaceAt = s.workspaceAt
 
-	// Build the at-rest secrets cipher once (also seals the short-lived elevated
-	// access token for passkey step-up). An invalid/empty key is pass-through.
+	// Build the at-rest secrets cipher once (also seals the short-lived access
+	// tokens of a fresh sign-in). An invalid/empty key is pass-through.
 	if cipher, cerr := crypto.NewCipher(cfg.SecretsKey); cerr != nil {
 		slog.Error("invalid secrets key; secret values stored unencrypted", "error", cerr)
 	} else {
@@ -633,23 +633,11 @@ func NewServer(cfg Config) *Server {
 	// Initialize email sender and mailer.
 	s.initMailer(cfg)
 
-	// Initialize the IdentityAdmin write-through client (email change) for the
-	// configured provider. Either may be absent, which just disables
-	// Bowrain-managed email change.
+	// Initialize what changes a person's email address and deletes their sign-in at
+	// the configured provider. Without it, the account page offers neither.
 	switch cfg.AuthProvider {
 	case AuthProviderCognito:
-		s.initCognitoSignInDeleter(cfg)
-		// Cognito uses the ambient task role (no secrets) and derives the pool
-		// ID + region from the OIDC issuer URL the server is already wired to.
-		adminCfg, err := auth.CognitoConfigFromIssuer(cfg.OIDCIssuerURL)
-		if err != nil {
-			slog.Warn("cognito admin client disabled", "error", err)
-		} else if client, err := auth.NewCognitoAdminClient(context.Background(), adminCfg); err != nil {
-			slog.Warn("cognito admin client disabled", "error", err)
-		} else {
-			s.IdentityAdmin = client
-			slog.Info("identity admin: cognito", "user_pool", adminCfg.UserPoolID, "region", adminCfg.Region)
-		}
+		s.initCognitoAccount(cfg)
 	default: // "keycloak" (and the empty default)
 		if cfg.KeycloakAdminURL != "" {
 			realm := cfg.KeycloakRealm
@@ -680,13 +668,13 @@ func NewServer(cfg Config) *Server {
 	if cfg.PasskeysEnabled {
 		switch cfg.AuthProvider {
 		case AuthProviderCognito:
-			if adminCfg, err := auth.CognitoConfigFromIssuer(cfg.OIDCIssuerURL); err != nil {
+			if pool, err := auth.CognitoPoolFromIssuer(cfg.OIDCIssuerURL); err != nil {
 				slog.Warn("cognito credential manager disabled", "error", err)
-			} else if cm, err := auth.NewCognitoCredentialManager(context.Background(), adminCfg); err != nil {
+			} else if cm, err := auth.NewCognitoCredentialManager(context.Background(), pool); err != nil {
 				slog.Warn("cognito credential manager disabled", "error", err)
 			} else {
 				s.CredentialManager = cm
-				slog.Info("credential manager: cognito (in-app passkeys)", "region", adminCfg.Region)
+				slog.Info("credential manager: cognito (in-app passkeys)", "region", pool.Region)
 			}
 		default: // "keycloak" (and the empty default)
 			if cfg.OIDCIssuerURL != "" {
@@ -1454,7 +1442,10 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		// The languages waiting for the caller's review across workspaces.
 		authProtected.GET("/me/review", s.HandleReviewInbox)
 		authProtected.POST("/me/onboarding", s.HandleCompleteOnboarding)
+		authProtected.GET("/me/email", s.HandleGetEmailChange)
 		authProtected.POST("/me/email", s.HandleRequestEmailChange)
+		authProtected.DELETE("/me/email", s.HandleCancelEmailChange)
+		authProtected.POST("/me/email/code", s.HandleConfirmEmailCode)
 		// Whether the apps and the server may send how the caller uses Bowrain.
 		authProtected.PUT("/me/usage-data", s.HandleAnswerUsageData)
 		authProtected.POST("/me/usage-data/ask", s.HandleAskUsageData)
@@ -1474,10 +1465,12 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		accountGroup := v1.Group("/account")
 		accountGroup.Use(AuthMiddleware(s.Config.JWTSecret, s.AuthStore))
 		accountGroup.GET("/security", s.HandleAccountSecurity)
-		// Step-up elevation for credential management (top-level browser GET
-		// navigations, cookie-authenticated, CSRF-exempt).
-		accountGroup.GET("/security/elevate", s.HandleSecurityElevate)
-		accountGroup.GET("/security/elevate/callback", s.HandleSecurityElevateCallback)
+		// A fresh sign-in (top-level browser GET navigations, cookie-authenticated,
+		// CSRF-exempt). The person reads what it returns, so it is always a page.
+		elevateGroup := v1.Group("/account/security/elevate")
+		elevateGroup.Use(s.sessionEndedPage, AuthMiddleware(s.Config.JWTSecret, s.AuthStore))
+		elevateGroup.GET("", s.HandleSecurityElevate)
+		elevateGroup.GET("/callback", s.HandleSecurityElevateCallback)
 		accountGroup.GET("/passkeys", s.HandleListPasskeys)
 		accountGroup.POST("/passkeys/register/start", s.HandleRegisterStart)
 		accountGroup.POST("/passkeys/register/finish", s.HandleRegisterFinish)

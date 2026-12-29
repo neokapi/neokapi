@@ -139,7 +139,7 @@ import type {
   DigestSettingsDTO,
   OnboardingStatus,
   SlugCheckResponse,
-  EmailChangeRequestResponse,
+  EmailChange,
   EmailChangeConfirmResponse,
   GitHubAccount,
   UsageData,
@@ -284,7 +284,16 @@ export interface ApiAdapter {
   getOnboardingStatus(): Promise<OnboardingStatus>;
   completeOnboarding(slug: string, displayName?: string): Promise<Workspace>;
   checkSlug(slug: string): Promise<SlugCheckResponse>;
-  requestEmailChange(newEmail: string): Promise<EmailChangeRequestResponse>;
+  getEmailChange(): Promise<EmailChange>;
+  /**
+   * Starts the change of the caller's address and returns the address of the fresh
+   * sign-in, which comes back to `returnPath`. The email goes out after it.
+   */
+  requestEmailChange(newEmail: string, returnPath: string): Promise<{ sign_in_url: string }>;
+  /** Changes the address with the code from the email. */
+  confirmEmailCode(code: string): Promise<EmailChangeConfirmResponse>;
+  cancelEmailChange(): Promise<void>;
+  /** Changes the address with the token of the mailed link. */
   confirmEmailChange(token: string): Promise<EmailChangeConfirmResponse>;
   /** Stores the caller's answer about usage data. It counts at once for what the
    * server sends. */

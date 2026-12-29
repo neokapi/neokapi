@@ -67,43 +67,69 @@ type AcceptedInvite struct {
 	Role          platauth.Role
 }
 
-// GetOrCreateUser finds a user by email, or creates one if not found.
-// Used during OIDC login to upsert the user record.
+// SignIn is what the identity provider returned about a person.
+type SignIn struct {
+	Email     string
+	Name      string
+	AvatarURL string
+	// Issuer is the identity provider, and Subject the person's id there.
+	Issuer  string
+	Subject string
+	// Locale is the preferred locale of the sign-in request (a BCP-47 primary
+	// subtag, e.g. from Accept-Language). Empty means unknown.
+	Locale string
+}
+
+// GetOrCreateUser returns the account of a sign-in, and creates it at the first one.
 //
-// On first creation, the user record is created but no personal workspace
-// is provisioned. The web app routes new users through /welcome, where
-// they pick a handle, after which CompleteOnboarding creates the workspace.
-// If oidcSub is provided and the existing user lacks one, it is backfilled.
-// locale is the sign-in request's preferred locale (BCP-47 primary subtag,
-// e.g. from Accept-Language); it is stored on first creation and backfilled
-// onto existing users that have no locale yet. Empty means unknown.
-func (s *AuthService) GetOrCreateUser(ctx context.Context, email, name, avatarURL, oidcSub, locale string) (*platauth.User, error) {
-	if email == "" {
+// An account is found by its email address. When no account has the address, it is the
+// one that the same sign-in at the same provider belonged to last, whose address then
+// changed there. That account takes over the new address.
+//
+// On first creation, the user record is created but no personal workspace is
+// provisioned. The web app routes new users through /welcome, where they pick a
+// handle, after which CompleteOnboarding creates the workspace. The locale is stored
+// on first creation and for users that have none yet.
+func (s *AuthService) GetOrCreateUser(ctx context.Context, in SignIn) (*platauth.User, error) {
+	if in.Email == "" {
 		return nil, errors.New("email is required")
 	}
-	u, err := s.store.GetUserByEmail(ctx, email)
+	u, err := s.store.GetUserByEmail(ctx, in.Email)
+	if errors.Is(err, sql.ErrNoRows) {
+		if u, err = s.store.GetUserBySignIn(ctx, in.Issuer, in.Subject); err == nil {
+			u.Email = in.Email
+			if err := s.store.UpdateUser(ctx, u); err != nil {
+				return nil, fmt.Errorf("take over the new email address: %w", err)
+			}
+		}
+	}
 	if err == nil {
-		// Backfill OIDC subject and locale if not yet stored.
 		changed := false
-		if oidcSub != "" && u.OIDCSub == "" {
-			u.OIDCSub = oidcSub
+		if in.Subject != "" && (u.OIDCSub != in.Subject || u.OIDCIssuer != in.Issuer) {
+			u.OIDCIssuer, u.OIDCSub = in.Issuer, in.Subject
 			changed = true
 		}
-		if locale != "" && u.Locale == "" {
-			u.Locale = locale
+		if in.Locale != "" && u.Locale == "" {
+			u.Locale = in.Locale
 			changed = true
 		}
 		if changed {
-			_ = s.store.UpdateUser(ctx, u)
+			if err := s.store.UpdateUser(ctx, u); err != nil {
+				slog.WarnContext(ctx, "the sign-in of a user was not stored", "user_id", u.ID, "error", err)
+			}
 		}
 		return u, nil
 	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("find the user of a sign-in: %w", err)
+	}
 	u = &platauth.User{
-		Email:     email,
-		Name:      name,
-		AvatarURL: avatarURL,
-		OIDCSub:   oidcSub,
-		Locale:    locale,
+		Email:      in.Email,
+		Name:       in.Name,
+		AvatarURL:  in.AvatarURL,
+		OIDCIssuer: in.Issuer,
+		OIDCSub:    in.Subject,
+		Locale:     in.Locale,
 	}
 	if err := s.store.CreateUser(ctx, u); err != nil {
 		return nil, fmt.Errorf("create user: %w", err)
