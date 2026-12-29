@@ -253,6 +253,11 @@ entries:
         paths:
           - core/change/apply.go
           - core/change/service.go
+      - note: engine/changed-values.md
+        paths:
+          - core/check/facts.go
+          - core/check/factwords.go
+          - core/check/factfindings.go
 
   - ad: engine/check-functions.md
     paths:

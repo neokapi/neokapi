@@ -2,7 +2,7 @@ id: 05-ai-checks-guardrail
 title: Find the mistakes in a translation
 subtitle: ""
 kind: use-case
-publishAs: kapi-checks-guardrail
+publishAs: kapi-check-translation
 # The checks need no model, so the commands run for real. app.de.json has two
 # planted mistakes: a missing {count} and a translated product name. A copy of
 # app.de.fixed.json, made off camera, stands for the person who corrects them.

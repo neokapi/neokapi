@@ -15,19 +15,22 @@ import (
 // Verify ChannelEventBus implements EventBus at compile time.
 var _ platev.EventBus = (*ChannelEventBus)(nil)
 
-// ChannelEventBus is an in-process, channel-based EventBus implementation.
-// Each subscriber gets its own goroutine and buffered channel.
+// ChannelEventBus is an in-process EventBus implementation. Each subscriber gets
+// its own goroutine and its own queue, so a slow handler delays no other one and
+// never the publisher.
 //
 // A consumer group's handler that fails is retried with backoff
 // (groupRetryDelays), on a goroutine of its own so the subscriber keeps
-// draining its channel. An event whose handler still fails after the last
+// draining its queue. An event whose handler still fails after the last
 // retry, or when the subscription closes, is a dead letter: logged at error
 // level, counted (observe.EventsDeadLetteredTotal) and reported to Sentry.
 //
 // It is not durable, and it is the default for a self-hosted single instance.
-// A subscriber that falls further behind than its buffer loses events outright:
-// there is no pending list to reclaim from and no position to resume from, so a
-// restart loses whatever was still in the channels. Every drop is counted
+// A queue grows with what waits in it, so a burst such as an import of terms,
+// which publishes one event for each concept at once, reaches every subscriber.
+// A subscriber that falls further behind than maxWaitingEvents loses events
+// outright: there is no pending list to reclaim from and no position to resume
+// from, so a restart loses whatever was still waiting. Every drop is counted
 // (observe.EventsDroppedTotal) and logged, because the counter is the only
 // evidence it happened. A deployment that must not lose events — audit trails,
 // convergence triggers, delivery — runs the Redis bus, where a consumer group
@@ -43,9 +46,62 @@ type ChannelEventBus struct {
 
 type subscriber struct {
 	sub   *platev.Subscription
-	ch    chan platev.Event
+	queue *eventQueue
 	done  chan struct{}
 	retry *retrier // nil for a subscription that is not a group's
+}
+
+// maxWaitingEvents bounds the events one subscriber can have waiting, beside those
+// its goroutine has taken. It is far more than one request publishes, and stops a
+// handler that never returns from filling the memory.
+const maxWaitingEvents = 1 << 16
+
+// eventQueue is the events one subscriber has still to handle, in the order they
+// were published.
+type eventQueue struct {
+	mu      sync.Mutex
+	changed *sync.Cond
+	waiting []platev.Event
+	closed  bool
+}
+
+func newEventQueue() *eventQueue {
+	q := &eventQueue{}
+	q.changed = sync.NewCond(&q.mu)
+	return q
+}
+
+// push adds an event, and reports false when the queue is full.
+func (q *eventQueue) push(ev platev.Event) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.waiting) >= maxWaitingEvents {
+		return false
+	}
+	q.waiting = append(q.waiting, ev)
+	q.changed.Signal()
+	return true
+}
+
+// take waits for events and returns all that are waiting. It returns none once
+// the queue is closed and empty.
+func (q *eventQueue) take() []platev.Event {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for len(q.waiting) == 0 && !q.closed {
+		q.changed.Wait()
+	}
+	out := q.waiting
+	q.waiting = nil
+	return out
+}
+
+// close ends the queue: take returns what is still waiting, and then nothing.
+func (q *eventQueue) close() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.closed = true
+	q.changed.Signal()
 }
 
 // groupRetryDelays are the waits before each retry of a group handler that
@@ -165,11 +221,9 @@ func (b *ChannelEventBus) Publish(ev platev.Event) {
 
 	for _, s := range b.subscribers {
 		if s.sub.EventType == "" || s.sub.EventType == ev.Type {
-			select {
-			case s.ch <- ev:
-			default:
+			if !s.queue.push(ev) {
 				observe.EventsDroppedTotal.WithLabelValues(string(ev.Type)).Inc()
-				slog.Warn("event bus dropping event: channel full", "event_id", ev.ID, "event_type", ev.Type, "subscriber_id", s.sub.ID)
+				slog.Warn("event bus dropping event: queue full", "event_id", ev.ID, "event_type", ev.Type, "subscriber_id", s.sub.ID)
 			}
 		}
 	}
@@ -222,15 +276,17 @@ func (b *ChannelEventBus) addSubscriber(sub *platev.Subscription) {
 func (b *ChannelEventBus) add(sub *platev.Subscription, retry *retrier) {
 	s := &subscriber{
 		sub:   sub,
-		ch:    make(chan platev.Event, 64),
+		queue: newEventQueue(),
 		done:  make(chan struct{}),
 		retry: retry,
 	}
 
 	go func() {
 		defer close(s.done)
-		for ev := range s.ch {
-			dispatchFanout(context.Background(), sub.Handler, ev)
+		for evs := s.queue.take(); len(evs) > 0; evs = s.queue.take() {
+			for _, ev := range evs {
+				dispatchFanout(context.Background(), sub.Handler, ev)
+			}
 		}
 	}()
 
@@ -257,10 +313,10 @@ func (b *ChannelEventBus) Unsubscribe(sub *platev.Subscription) {
 	}
 }
 
-// stop closes the subscriber's channel and returns once its goroutine and
+// stop closes the subscriber's queue and returns once its goroutine and
 // any pending retries are done.
 func (s *subscriber) stop() {
-	close(s.ch)
+	s.queue.close()
 	<-s.done
 	if s.retry != nil {
 		s.retry.close()

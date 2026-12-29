@@ -18,7 +18,9 @@ protocol in [the server run contract](https://neokapi.github.io/next/contribute/
 
 ## EventBus {#eventbus}
 
-The `ChannelEventBus` is a channel-based pub/sub implementation with per-subscriber goroutines:
+The `ChannelEventBus` is an in-process pub/sub implementation. Each subscriber has a
+goroutine and a queue of its own, so a slow handler delays neither the publisher nor
+another subscriber:
 
 ```go
 bus := event.NewChannelEventBus()
@@ -39,10 +41,14 @@ bus.Unsubscribe(sub)
 
 A consumer group (`SubscribeGroup`) whose handler returns an error has the
 event delivered again: four retries over about twenty seconds, beside the
-subscriber's channel so later events keep flowing. An event that still fails is
+subscriber's queue so later events keep flowing. An event that still fails is
 a dead letter. It is logged at error level, reported to Sentry with the event
 id, and counted in `bowrain_events_dead_lettered_total`. The retries are only
 in memory, so a restart loses them; the Redis bus keeps them across restarts.
+
+A queue grows with the events that wait in it, up to a fixed bound. Past the bound,
+the bus drops an event, logs a warning and counts it in
+`bowrain_events_dropped_total`.
 
 The event types are declared in `bowrain/core/event` (imported as `platev`
 above); the bus, the emitting store decorator, the automation engine and

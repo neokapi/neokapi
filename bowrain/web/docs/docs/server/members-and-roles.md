@@ -104,8 +104,8 @@ limit the role to it.
   when no other member can do it.
 - A voice profile belongs to the whole workspace, so [changing one](/server/permissions#voice-permission)
   takes an editor without a limit in every project.
-- Each editor takes [a seat](/server/billing-and-credits#editors), also when they look after
-  several parts.
+- Only editors take [a seat](/server/billing-and-credits#editors), and one is enough for
+  several parts. Translators, reviewers and everybody else are free.
 - For a part without an editor of its own, an editor of all the content decides, such as the
   owner.
 

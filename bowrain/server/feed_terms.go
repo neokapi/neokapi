@@ -66,8 +66,8 @@ func (k *termsKept) done() {
 	}
 }
 
-// conceptsImported publishes the concepts an import writes: wrote takes each one,
-// and done is called when the import has ended, also with an error. There is one
+// conceptsImported publishes the concepts an import wrote: wrote takes each one
+// once the import is stored, and done is called after the last. There is one
 // event for each concept, as for any other write of one, so what follows a change
 // of the terms also follows an import: approved translations are checked again.
 // The feed has one entry for the import.

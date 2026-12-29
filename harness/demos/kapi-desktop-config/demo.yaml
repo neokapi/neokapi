@@ -2,7 +2,7 @@ id: kapi-desktop-config
 title: Connect your AI
 subtitle: ""
 kind: use-case
-publishAs: kapi-desktop-config
+publishAs: kapi-connect-ai
 terminal: desktop
 brand: desktop
 needsAi: false

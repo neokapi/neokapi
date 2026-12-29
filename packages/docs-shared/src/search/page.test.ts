@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { indexedPage, liesBelow, searchPage } from "./page.mjs";
+import { indexedPage, liesBelow, listedPage, searchPage } from "./page.mjs";
 
 const crumbs = (...names: string[]) =>
   `<nav class="theme-doc-breadcrumbs x" aria-label="Breadcrumbs"><ul>${names
@@ -56,5 +56,39 @@ describe("indexedPage", () => {
       "<p>Text</p>",
     );
     expect(indexedPage(html)).toContain("<p>Text</p><p>terms, glossary</p></main>");
+  });
+});
+
+describe("listedPage", () => {
+  const file = (page: object) => `pagefind_dcd${JSON.stringify(page)}`;
+
+  it("lists what a result shows before its text is there", () => {
+    const review = {
+      url: "/server/review",
+      meta: { title: "Review", section: "Work in Bowrain" },
+      anchors: [{ id: "phone" }],
+    };
+    expect(listedPage("en_1", file(review), "/docs/")).toEqual({
+      id: "en_1",
+      title: "Review",
+      href: "/docs/server/review",
+      section: "Work in Bowrain",
+      headings: true,
+    });
+  });
+
+  it("marks a page about the internals, and gives a page with no title its address", () => {
+    const sync = { url: "/", meta: { section: "Developers", internal: "Developers" }, anchors: [] };
+    expect(listedPage("en_2", file(sync), "/docs/")).toEqual({
+      id: "en_2",
+      title: "/",
+      href: "/docs/",
+      section: "Developers",
+      internal: true,
+    });
+  });
+
+  it("stops at a file that is no page of Pagefind", () => {
+    expect(() => listedPage("en_3", "{}", "/docs/")).toThrow("en_3");
   });
 });

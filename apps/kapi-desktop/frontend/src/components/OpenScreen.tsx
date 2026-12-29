@@ -79,11 +79,9 @@ export function OpenScreen({
       <PageContainer width="narrow" className="space-y-10 pt-[12vh]">
         <div className="space-y-6 text-center">
           <div className="space-y-2">
-            <h1 className="text-xl font-semibold">{t("Drop a folder to see what it writes")}</h1>
+            <h1 className="text-xl font-semibold">{t("Open a folder to start")}</h1>
             <p className="text-sm text-muted-foreground">
-              {t(
-                "Docs, help pages, UI text, marketing copy. kapi reads the files on this Mac and changes nothing until you ask.",
-              )}
+              {t("Drop it here, or choose it. kapi changes nothing until you ask.")}
             </p>
           </div>
           <div className="flex justify-center gap-2">
@@ -98,7 +96,7 @@ export function OpenScreen({
               onClick={onTrySample}
             >
               <Store size={14} />
-              {t("Try with KapiMart")}
+              {t("Try a sample project")}
             </Button>
           </div>
         </div>

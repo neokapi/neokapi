@@ -40,15 +40,16 @@ type PostgresStore struct {
 	recorder Recorder
 }
 
-// Recorder records a write to a workspace's terms in the operation log of
-// every project the write reaches, as the terms.write operation a checkout
+// Recorder records writes to a workspace's terms in the operation log of
+// every project each write reaches, as the terms.write operation a checkout
 // records for the same write (core/projector.TermsWrite), and then brings the
-// rows to what the logs fold to through store.Replace. It runs on tx, the
-// transaction that makes the write, so the record and the rows commit together
-// or not at all. A recorder is bound to the one workspace whose store it
-// records, by the workspace's id, which the caller resolved.
+// rows to what the logs fold to through store.Replace, once for all of them. The
+// review gate judges each write alone. It runs on tx, the transaction that makes
+// the writes, so the record and the rows commit together or not at all. A
+// recorder is bound to the one workspace whose store it records, by the
+// workspace's id, which the caller resolved.
 type Recorder interface {
-	RecordTerms(ctx context.Context, tx storage.Runner, store *PostgresStore, w Write) error
+	RecordTerms(ctx context.Context, tx storage.Runner, store *PostgresStore, writes ...Write) error
 }
 
 // Write is one write asked of the store: the change a terms.write operation

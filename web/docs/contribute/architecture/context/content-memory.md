@@ -201,7 +201,8 @@ can't distinguish two files of one collection. A run therefore looks up only a
 text that has no approved or edited translation in its own file. Such a
 translation stays as it is in the file, with its codes and plural forms, as long
 as the approval or the edit fits the source and the wording there and it breaks
-no term rule. An edit is a change by a person, by an agent, or outside kapi. A
+no term rule. An edit is a change by a person, by an agent, or outside kapi, here
+or on the server that a pull reads. A
 run replaces an edit that lost a placeholder of the source. A text that a
 reviewer rejected, or that a person asked to have drafted again, goes to the
 drafter.

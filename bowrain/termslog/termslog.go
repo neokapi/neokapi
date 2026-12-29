@@ -10,7 +10,8 @@
 //   - It appends the terms.write a checkout records for the same write
 //     (core/projector.TermsWrite) to the log of each bound project of the
 //     workspace, under the member who made it, and the widening or narrowing
-//     (core/projector.WidenConcept) a concept's scope implies.
+//     (core/projector.WidenConcept) a concept's scope implies. An import has one
+//     write for each concept, and all of them are appended in one go.
 //   - It then folds every project's log (core/projector.FoldTerms) through the
 //     review gate and brings the rows to the union (PostgresStore.Replace), the
 //     one writer of the terms tables.
@@ -135,14 +136,15 @@ func (l *Log) runner(tx storage.Runner) storage.Runner {
 	return tx
 }
 
-// RecordTerms implements sqlterms.Recorder. It records the write in the log
-// of each bound project it reaches, through admission (admitWrite), and
-// brings the rows to what the logs fold to.
-func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterms.PostgresStore, w sqlterms.Write) error {
+// RecordTerms implements sqlterms.Recorder. It records each write in the log
+// of each bound project it reaches, through admission (admitWrites), and
+// brings the rows to what the logs fold to. The logs are read and folded once,
+// however many writes there are.
+func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterms.PostgresStore, writes ...sqlterms.Write) error {
 	if l.WorkspaceID == "" {
 		return errors.New("termslog: the recorder names no workspace")
 	}
-	if _, err := l.admitWrite(ctx, tx, w); err != nil {
+	if err := l.admitWrites(ctx, tx, writes); err != nil {
 		return err
 	}
 	return l.Materialize(ctx, tx, store)
