@@ -226,7 +226,7 @@ func TestReconciler_ABranchQueuesBehindMain(t *testing.T) {
 
 	// Main's draft is queued on a queue no worker reads.
 	s := h.server(jobs.NewChannelQueue(16), nil)
-	ids, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-main", "_anon", "")
+	ids, err := s.createTranslationJobs(ctx, proj, "main", []string{"a.json"}, []string{"fr"}, "push-main", "_anon")
 	require.NoError(t, err)
 	require.Len(t, ids, 1)
 

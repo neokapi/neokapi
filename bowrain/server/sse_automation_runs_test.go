@@ -204,7 +204,7 @@ func TestHandleCancelAutomationRun_PushesRunFinished(t *testing.T) {
 
 	run := &bstore.AutomationRun{ProjectID: projectID, TriggerType: "connector.push.completed", Status: bstore.RunStatusRunning}
 	require.NoError(t, srv.AutomationRunStore.CreateRun(ctx, run))
-	step := &bstore.AutomationStep{RunID: run.ID, RuleName: "draft", ActionType: "auto_translate", Status: bstore.StepStatusRunning}
+	step := &bstore.AutomationStep{RunID: run.ID, RuleName: "extract", ActionType: "auto_extract", Status: bstore.StepStatusRunning}
 	require.NoError(t, srv.AutomationRunStore.CreateStep(ctx, step))
 
 	ch := srv.runHub.subscribe(run.ID)

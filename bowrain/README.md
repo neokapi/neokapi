@@ -135,7 +135,7 @@ make stack-up            # core stack on http://localhost:8080  (Keycloak :8180,
 make stack-up-web        # …also build + serve the SaaS web UI at http://localhost:8080/
 ```
 
-The `bowrain-worker` runs the built-in auto-translate-on-push automation. Its
+The `bowrain-worker` drafts new content after a push. Its
 upstream provider defaults to the offline **`demo`** provider (deterministic, no
 key) so the pipeline works out of the box; set `BOWRAIN_PLATFORM_PROVIDER=gemini`
 + `GEMINI_API_KEY` in `.env` for real translations (see `.env.example`).

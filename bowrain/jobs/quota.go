@@ -464,7 +464,7 @@ func (s *QuotaStoreDB) GetUsageByModel(ctx context.Context, workspaceID string, 
 type RunnerUsageRecord struct {
 	WorkspaceID string
 	ProjectID   string
-	Operation   string  // "auto_translate", "auto_extract", "automation"
+	Operation   string  // "auto_extract", "automation"
 	DurationSec float64 // wall-clock seconds
 	ReferenceID string  // the step
 }

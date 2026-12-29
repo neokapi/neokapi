@@ -3780,4 +3780,20 @@ var Migrations = []storage.Migration{
 			CREATE INDEX IF NOT EXISTS idx_pushed_blocks_written ON pushed_blocks (project_id, stream, written_xid);
 		`,
 	},
+	{
+		Version:     129,
+		Description: "remove the auto_translate action from automation rules",
+		SQL: `
+			-- A project's setting for new content (projects.converge_policy)
+			-- decides whether a push drafts, and no rule does it beside that. A
+			-- rule that did nothing else is deleted. One with other actions keeps
+			-- those, in their order.
+			DELETE FROM automation_rules
+			WHERE jsonb_path_exists(actions::jsonb, '$[*] ? (@.type == "auto_translate")')
+			  AND NOT jsonb_path_exists(actions::jsonb, '$[*] ? (!(@.type == "auto_translate"))');
+			UPDATE automation_rules
+			SET actions = jsonb_path_query_array(actions::jsonb, '$[*] ? (!(@.type == "auto_translate"))')::text
+			WHERE jsonb_path_exists(actions::jsonb, '$[*] ? (@.type == "auto_translate")');
+		`,
+	},
 }

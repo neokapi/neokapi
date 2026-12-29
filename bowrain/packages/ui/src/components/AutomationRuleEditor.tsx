@@ -32,7 +32,6 @@ const OPERATORS = ["equals", "contains", "exists"] as const;
  * so the picker offers exactly what can fire.
  */
 export const ACTION_TYPES = [
-  "auto_translate",
   "create_review_tasks",
   "create_source_review",
   "run_flow",
@@ -304,7 +303,10 @@ export function AutomationRuleEditor({
   }, []);
 
   const addAction = useCallback(() => {
-    setActions((prev) => [...prev, { Type: "auto_translate", Config: {} }]);
+    setActions((prev) => [
+      ...prev,
+      { Type: "create_review_tasks", Config: { ...ACTION_DEFAULTS.create_review_tasks } },
+    ]);
   }, []);
 
   const updateAction = useCallback((idx: number, a: AutomationAction) => {
@@ -333,7 +335,7 @@ export function AutomationRuleEditor({
               id="rule-name"
               value={name}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
-              placeholder="e.g. Auto-translate on upload"
+              placeholder="e.g. Review after a push"
             />
           </div>
 
