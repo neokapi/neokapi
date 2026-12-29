@@ -187,7 +187,7 @@ jobs:
           GH_SHA: ${{ github.sha }}
         run: |
           # The commit time, so a rebuild of the same commit reuses every
-          # layer in the gha cache. A wall-clock date rebuilt the layers
+          # layer in the layer cache. A wall-clock date rebuilt the layers
           # after ARG BUILD_DATE each night and left their blobs unread.
           build_date=$(TZ=UTC git show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD)
           if [ -z "$build_date" ]; then
@@ -218,6 +218,10 @@ jobs:
         with:
           driver-opts: image=ghcr.io/neokapi/buildkit:v0.35.2@sha256:cda1772938c171ca8ed91202b737a2a151f864463693b095b8085e8ee1c4ba7b
 
+      # The layer cache of each image is the tag buildcache-amd64 in the image's
+      # own package, which is private. A package of its own would be public:
+      # one that a workflow creates gets the visibility of this repository.
+      # A build that cannot read the tag builds every layer.
       - name: Build and push server image
         uses: docker/build-push-action@v7
         with:
@@ -232,11 +236,11 @@ jobs:
             VERSION=${{ steps.meta.outputs.version }}
             COMMIT=${{ steps.meta.outputs.commit }}
             BUILD_DATE=${{ steps.meta.outputs.build_date }}
-          cache-from: type=gha,scope=bowrain-server
+          cache-from: type=registry,ref=ghcr.io/neokapi/bowrain-server:buildcache-amd64
           # main saves the layer cache; a dispatch on a branch reads it. The
-          # nightly run is the only writer of this scope: the deploy builds
+          # nightly run is the only writer of this tag: the deploy builds
           # (_build-server-images.yml) read it and write none.
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-server' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=registry,ref=ghcr.io/neokapi/bowrain-server:buildcache-amd64,mode=max' || '' }}
 
       - name: Build and push worker image
         uses: docker/build-push-action@v7
@@ -252,11 +256,11 @@ jobs:
             VERSION=${{ steps.meta.outputs.version }}
             COMMIT=${{ steps.meta.outputs.commit }}
             BUILD_DATE=${{ steps.meta.outputs.build_date }}
-          cache-from: type=gha,scope=bowrain-worker
+          cache-from: type=registry,ref=ghcr.io/neokapi/bowrain-worker:buildcache-amd64
           # main saves the layer cache; a dispatch on a branch reads it. The
-          # nightly run is the only writer of this scope: the deploy builds
+          # nightly run is the only writer of this tag: the deploy builds
           # (_build-server-images.yml) read it and write none.
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-worker' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=registry,ref=ghcr.io/neokapi/bowrain-worker:buildcache-amd64,mode=max' || '' }}
 
       - name: Build and push web image
         uses: docker/build-push-action@v7
@@ -272,9 +276,9 @@ jobs:
             VERSION=${{ steps.meta.outputs.version }}
             COMMIT=${{ steps.meta.outputs.commit }}
             BUILD_DATE=${{ steps.meta.outputs.build_date }}
-          cache-from: type=gha,scope=bowrain-web
+          cache-from: type=registry,ref=ghcr.io/neokapi/bowrain-web:buildcache-amd64
           # main saves the layer cache; a dispatch on a branch reads it.
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-web' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=registry,ref=ghcr.io/neokapi/bowrain-web:buildcache-amd64,mode=max' || '' }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -311,9 +315,9 @@ jobs:
             ghcr.io/neokapi/bowrain-keycloak:${{ steps.meta.outputs.tag }}
             ghcr.io/neokapi/bowrain-keycloak:e2e
             ${{ github.ref == 'refs/heads/main' && 'ghcr.io/neokapi/bowrain-keycloak:main' || '' }}
-          cache-from: type=gha,scope=bowrain-keycloak
+          cache-from: type=registry,ref=ghcr.io/neokapi/bowrain-keycloak:buildcache-amd64
           # Only a run on main saves the layer cache; any other ref reads it.
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-keycloak' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=registry,ref=ghcr.io/neokapi/bowrain-keycloak:buildcache-amd64,mode=max' || '' }}
 
       - name: Save the images of a pull request
         if: github.event_name == 'pull_request'
