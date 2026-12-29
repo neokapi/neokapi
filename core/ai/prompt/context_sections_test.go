@@ -234,3 +234,16 @@ func TestDeveloperNoteIsNoPartOfTheDigest(t *testing.T) {
 	assert.Empty(t, Context{Note: "Verb: opens the file"}.Digest())
 	assert.False(t, Context{Note: "Verb: opens the file"}.Empty())
 }
+
+// The number of a segment's file is explained only when segments have one.
+func TestBatchFiles(t *testing.T) {
+	segments := BatchSegments([]string{"Save", "Cancel"})
+	one := Translate{SourceLocale: "en", TargetLocale: "nb"}.Batch(segments)
+	assert.NotContains(t, one[0].Text, "`file`")
+	assert.NotContains(t, one[1].Text, `"file"`)
+
+	segments[0].File, segments[1].File = 1, 2
+	several := Translate{SourceLocale: "en", TargetLocale: "nb"}.Batch(segments)
+	assert.Contains(t, several[0].Text, "those with the same `file` number are from one file")
+	assert.Contains(t, several[1].Text, `"file": 2`)
+}

@@ -294,6 +294,10 @@ type BatchSegment struct {
 	// Note is what the developer wrote about this text (Context.Note).
 	Note string `json:"note,omitempty"`
 
+	// File is the number of the file this segment is from, when the payload has
+	// segments of several files. Zero is a payload of one file.
+	File int `json:"file,omitempty"`
+
 	// Before and After are the texts beside this segment in its document that
 	// the payload does not translate, as reference (Context.Before).
 	Before []Nearby `json:"before,omitempty"`
@@ -371,12 +375,16 @@ func batchPayload(segments []BatchSegment) string {
 // What a segment has beside its text (its key, the texts beside it, its prior
 // version) is in the payload, and one rule for the whole batch explains it.
 func (t Translate) Batch(segments []BatchSegment) []Turn {
-	var keyRule, developerRule, nearbyRule, priorRule, limitRule, noteRule string
+	var keyRule, fileRule, developerRule, nearbyRule, priorRule, limitRule, noteRule string
 	rejected := false
 	segments = slices.Clone(segments)
 	for i, seg := range segments {
 		if keyRule == "" && strings.TrimSpace(seg.Key) != "" {
 			keyRule = " Each segment carries the key it appears under in the document; use it to disambiguate, and never translate or return it."
+		}
+		if fileRule == "" && seg.File > 0 {
+			fileRule = " The segments are from several files: those with the same `file` number are from one file, in its order. " +
+				"Do not read segments of different files as one text, and never return the number."
 		}
 		segments[i].Note = BoundNote(seg.Note)
 		if developerRule == "" && segments[i].Note != "" {
@@ -425,7 +433,7 @@ func (t Translate) Batch(segments []BatchSegment) []Turn {
 				"rendering each as a specialist writing natively in that domain and language would. "+
 				"Return one translation per segment, echoing each segment's id exactly. "+
 				"Return every id you were given, and no others.%s",
-			LanguageName(t.SourceLocale), LanguageName(t.TargetLocale), keyRule+developerRule+nearbyRule+priorRule+limitRule+noteRule,
+			LanguageName(t.SourceLocale), LanguageName(t.TargetLocale), keyRule+fileRule+developerRule+nearbyRule+priorRule+limitRule+noteRule,
 		),
 	}}
 	system = append(system, t.constraints(true)...)
