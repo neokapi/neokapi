@@ -864,9 +864,12 @@ func (doc *flowDoc) record(ctx context.Context, written bool, before, after stri
 					continue
 				}
 			}
+			ed, _ := b.Edition(k)
 			t := change.Transition{
 				Ref:       change.Ref{Doc: doc.ref, Block: key, Edition: k},
 				Role:      change.RoleAuthoritative,
+				Before:    doc.had(pre, key, k),
+				After:     ed.Runs,
 				BeforeRev: was,
 				AfterRev:  rev,
 				Block:     b,
@@ -879,7 +882,6 @@ func (doc *flowDoc) record(ctx context.Context, written bool, before, after stri
 				// A file of strings keeps no stamp, so the record carries
 				// the one the run's tool left.
 				if byTool {
-					ed, _ := b.Edition(k)
 					ed.Origin = o
 					b.SetEdition(k, ed)
 				}
@@ -924,13 +926,7 @@ func (doc *flowDoc) kinds(pre *readBlocks, key string, k model.EditionKey, b *mo
 	}
 	had, has := was != model.AbsentRevision, rev != model.AbsentRevision
 	now, _ := b.Edition(k)
-	var before []model.Run
-	if pre != nil {
-		if pb := pre.blocks[key]; pb != nil {
-			ed, _ := pb.Edition(k)
-			before = ed.Runs
-		}
-	}
+	before := pre.runs(key, k)
 	if had && has && before == nil {
 		return []change.Kind{change.KindSetContent}
 	}
@@ -990,6 +986,24 @@ func (fc *flowChanges) docKey(ref string) string {
 type readBlocks struct {
 	order  []string
 	blocks map[string]*model.Block
+}
+
+// had returns edition k of the block keyed key as the document had it before the
+// run, or nil when it had none.
+func (doc *flowDoc) had(pre *readBlocks, key string, k model.EditionKey) []model.Run {
+	if !doc.inPlace && k == doc.edition {
+		return doc.before[key].held
+	}
+	return pre.runs(key, k)
+}
+
+// runs returns edition k of a block, or nil when the read has none.
+func (r *readBlocks) runs(key string, k model.EditionKey) []model.Run {
+	if r == nil || r.blocks[key] == nil {
+		return nil
+	}
+	ed, _ := r.blocks[key].Edition(k)
+	return ed.Runs
 }
 
 // readRevisionsWithBlocks reads the document through the change service and

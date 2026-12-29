@@ -88,7 +88,8 @@ type MemoryLeverageConfig struct {
 	Redraft tool.ReviewFeedbackGrant `json:"-" schema:"-"`
 	// Approved is the host's grant of the approved and edited translations in
 	// the files (tool.ReviewFeedbackGrant.Approved and Edited). Recycling fills a
-	// unit's own before it reads the content memory.
+	// unit's own before it reads the content memory. It also has the translations
+	// that somebody made outside kapi (Found), which keepFound fills.
 	Approved tool.ReviewFeedbackGrant `json:"-" schema:"-"`
 
 	// Governing context resolved once at construction from Profile + TermRules
@@ -240,7 +241,7 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 	}
 	cfg.ReviewFeedback = feedback.Units
 	cfg.Redraft = tool.ReviewFeedbackGrant{Redraft: feedback.Redraft}
-	cfg.Approved = tool.ReviewFeedbackGrant{Approved: feedback.Approved, Edited: feedback.Edited}
+	cfg.Approved = tool.ReviewFeedbackGrant{Approved: feedback.Approved, Edited: feedback.Edited, Found: feedback.Found, InFiles: feedback.InFiles}
 	if err := schema.ApplyConfig(config, cfg); err != nil {
 		return nil, fmt.Errorf("recycle config: %w", err)
 	}
@@ -309,7 +310,7 @@ func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 			return nil
 		}
 
-		if fillApproved(conf, v) {
+		if fillApproved(conf, v) || keepFound(conf, v) {
 			return nil
 		}
 
@@ -460,17 +461,74 @@ func fillApproved(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 			return false
 		}
 	}
-	if len(approved) == 0 || !shouldFillTarget(conf, v, edit.None) ||
-		fillWouldDropCodes(v, approved) || fillBreaksTermRules(conf, v, approved) {
+	return fillFromFile(conf, v, approved)
+}
+
+// fillFromFile fills v with runs, the translation that its own file has, and
+// reports whether it did. The guards of a recycled match hold here too.
+func fillFromFile(conf *MemoryLeverageConfig, v tool.VariantView, runs []model.Run) bool {
+	if len(runs) == 0 || !shouldFillTarget(conf, v, edit.None) ||
+		fillWouldDropCodes(v, runs) || fillBreaksTermRules(conf, v, runs) {
 		return false
 	}
 	v.SetEdition(model.Variant(conf.TargetLocale), model.Edition{
-		Runs:   model.CloneRuns(approved),
+		Runs:   model.CloneRuns(runs),
 		Status: model.Status(model.TargetStatusDraft),
 		Origin: conf.recycleOrigin(),
 		Score:  1,
 	})
 	return true
+}
+
+// keepFound fills v with the translation that somebody made outside kapi before
+// kapi first read its file (tool.ReviewFeedbackGrant.Found), and reports whether
+// it did. Nobody approved that translation, so one that somebody approved for the
+// same source takes its place. Any other answer of the content memory does not,
+// because nobody chose it for this block.
+func keepFound(conf *MemoryLeverageConfig, v tool.VariantView) bool {
+	found := conf.Approved.FoundFor(v.Context(), v.UnitKey())
+	if len(found) == 0 || !PlaceholdersCarried(v.SourceText(), model.RunsText(found)) {
+		return false
+	}
+	if m, ok := lookupBlock(conf, v); ok && chosenInstead(conf, v, m, found) {
+		return false
+	}
+	return fillFromFile(conf, v, found)
+}
+
+// chosenInstead reports whether the content memory's answer m takes the place of
+// found, a translation that nobody approved. It is an exact answer with other
+// words that somebody approved for this source and language in the files
+// (tool.ReviewFeedbackGrant.InFiles), and that can be filled.
+func chosenInstead(conf *MemoryLeverageConfig, v tool.VariantView, m corememory.Match, found []model.Run) bool {
+	if m.Ambiguous || m.Unfit || editOf(m) != edit.None || model.RunsText(m.TargetRuns) == model.RunsText(found) {
+		return false
+	}
+	return conf.Approved.InFiles[tool.FilePairKey(v.SourceRuns(), m.TargetRuns)] &&
+		PlaceholdersCarried(v.SourceText(), model.RunsText(m.TargetRuns)) &&
+		model.DiffRunCodes(v.SourceRuns(), m.TargetRuns).Balanced() &&
+		len(model.MissingProtectedText(v.SourceRuns(), m.TargetRuns)) == 0 &&
+		!fillBreaksTermRules(conf, v, m.TargetRuns)
+}
+
+// lookupBlock returns the content memory's answer for v, by its source with the
+// inline codes.
+func lookupBlock(conf *MemoryLeverageConfig, v tool.VariantView) (corememory.Match, bool) {
+	block := &model.Block{
+		ID:           v.ID(),
+		Translatable: true,
+		SourceLocale: v.SourceLocale(),
+	}
+	block.SetSourceRuns(v.SourceRuns())
+	for key, payload := range v.Annotations() {
+		block.SetAnno(key, payload)
+	}
+	return conf.Memory.Lookup(v.Context(), corememory.Request{
+		Block:  block,
+		Source: conf.SourceLocale,
+		Target: conf.TargetLocale,
+		Point:  conf.Point,
+	})
 }
 
 // leverageBlock performs the structure-aware whole-block leverage. It returns
@@ -489,22 +547,7 @@ func fillApproved(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 //
 // Every candidate is recorded as an alt-translation before the fill decision.
 func leverageBlock(conf *MemoryLeverageConfig, v tool.VariantView) bool {
-	block := &model.Block{
-		ID:           v.ID(),
-		Translatable: true,
-		SourceLocale: v.SourceLocale(),
-	}
-	block.SetSourceRuns(v.SourceRuns())
-	for key, payload := range v.Annotations() {
-		block.SetAnno(key, payload)
-	}
-
-	m, found := conf.Memory.Lookup(v.Context(), corememory.Request{
-		Block:  block,
-		Source: conf.SourceLocale,
-		Target: conf.TargetLocale,
-		Point:  conf.Point,
-	})
+	m, found := lookupBlock(conf, v)
 	if !found || len(m.TargetRuns) == 0 {
 		return false
 	}

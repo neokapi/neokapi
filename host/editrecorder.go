@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"github.com/neokapi/neokapi/core/state"
 	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/core/workhome"
+	"github.com/neokapi/neokapi/host/output"
 )
 
 // The record of an applied edit.
@@ -134,7 +136,8 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	}
 
 	var edits []projector.Edit
-	var written, replaced []writtenUnit
+	var written []writtenUnit
+	replaced := map[writtenUnit]output.ReplacedTranslation{}
 	writes := r.app.newLoopWrites(ctx, r.root)
 	for _, doc := range order {
 		transitions := byDoc[doc]
@@ -179,7 +182,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 				written = append(written, unitOf(t.Ref))
 				if rec.Actor.Kind == change.ActorTool && rec.Origin != history.OriginPull &&
 					!asked[basisAt{t.Ref.Block, t.Ref.EditionText()}] && replacesEdit(writes, e.Doc.Key, t) {
-					replaced = append(replaced, unitOf(t.Ref))
+					replaced[unitOf(t.Ref)] = replacedTranslation(t)
 				}
 			}
 		}
@@ -190,7 +193,7 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	// observed record describes a change made outside kapi.
 	if rec.Origin != history.OriginObserved {
 		r.app.writeTally.add(written...)
-		r.app.writeTally.replace(replaced...)
+		r.app.writeTally.replace(replaced)
 	}
 	if len(edits) == 0 {
 		return "", nil
@@ -425,7 +428,7 @@ type unitWriteTally struct {
 	units map[writtenUnit]struct{}
 	// replaced has the units whose earlier translation no run made
 	// (replacesEdit).
-	replaced map[writtenUnit]struct{}
+	replaced map[writtenUnit]output.ReplacedTranslation
 }
 
 func (t *unitWriteTally) add(units ...writtenUnit) {
@@ -442,28 +445,42 @@ func (t *unitWriteTally) add(units ...writtenUnit) {
 	}
 }
 
-// replace counts units whose earlier translation no run made, once each.
-func (t *unitWriteTally) replace(units ...writtenUnit) {
+// replacedTranslation describes the translation that t replaced.
+func replacedTranslation(t change.Transition) output.ReplacedTranslation {
+	return output.ReplacedTranslation{File: t.Ref.Doc, Block: t.Ref.Block, Locale: t.Ref.EditionText(),
+		Before: model.RunsText(t.Before), After: model.RunsText(t.After)}
+}
+
+// replace adds units whose earlier translation no run made, once each. A unit
+// that the run writes twice has the translation it had before the run.
+func (t *unitWriteTally) replace(units map[writtenUnit]output.ReplacedTranslation) {
 	if t == nil || len(units) == 0 {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.replaced == nil {
-		t.replaced = map[writtenUnit]struct{}{}
+		t.replaced = map[writtenUnit]output.ReplacedTranslation{}
 	}
-	for _, u := range units {
-		t.replaced[u] = struct{}{}
+	for u, r := range units {
+		if earlier, twice := t.replaced[u]; twice {
+			r.Before = earlier.Before
+		}
+		t.replaced[u] = r
 	}
 }
 
-func (t *unitWriteTally) replacedTotal() int {
+// replacedTranslations lists the translations that no run made and that the run
+// replaced, by file, block and language.
+func (t *unitWriteTally) replacedTranslations() []output.ReplacedTranslation {
 	if t == nil {
-		return 0
+		return nil
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return len(t.replaced)
+	return slices.SortedFunc(maps.Values(t.replaced), func(x, y output.ReplacedTranslation) int {
+		return cmp.Or(cmp.Compare(x.File, y.File), cmp.Compare(x.Block, y.Block), cmp.Compare(x.Locale, y.Locale))
+	})
 }
 
 func (t *unitWriteTally) total() int {

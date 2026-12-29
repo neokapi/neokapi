@@ -197,8 +197,8 @@ project default, which is farthest from every point that includes a profile.
 A source translated the same way everywhere stays one entry with no point.
 
 The memory returns the same match for a text wherever the text occurs, so it
-can't distinguish two files of one collection. A run therefore looks up only a
-text that has no approved or edited translation in its own file. Such a
+can't distinguish two blocks of one collection. A run therefore fills a text from
+the memory only when it has no approved or edited translation in its own file. Such a
 translation stays as it is in the file, with its codes and plural forms, as long
 as the approval or the edit fits the source and the wording there and it breaks
 no term rule. An edit is a change by a person, by an agent, or outside kapi, here
@@ -206,8 +206,17 @@ or on the server that a pull reads. A
 run replaces an edit that lost a placeholder of the source. An edit whose source
 changed also stays in the file and waits for a person
 ([Stale and rejected blocks as work](block-state-and-decisions.md#stale-and-rejected-blocks-are-work)).
-The memory never gets it as the translation of the new source. A text that a
-reviewer rejected, or that a person asked to have drafted again, goes to the
+The memory never gets it as the translation of the new source.
+
+A translation that somebody made before kapi first read its file has no approval
+and no edit on record. It stays too, also when another block with the same source
+has other words or an import had them. A match of the memory replaces it only when
+the files have that match approved for the same source and language. The match must
+be a full one, unambiguous, with all codes and placeholders of the source, and
+without a broken term rule. The run reports each block it replaced in this way,
+with both translations. A draft of a run has no such protection.
+
+A text that a reviewer rejected, or that a person asked to have drafted again, goes to the
 drafter.
 
 Two rules keep the outcome reproducible:
