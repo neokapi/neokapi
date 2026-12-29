@@ -18,7 +18,8 @@ const pushChangeSetGroup = "push-changeset-summons"
 const pushWorkerSource = "sync-worker"
 
 // subscribePushChangeSets summons the reviewers of a change-set a push
-// proposed, and closes the review tasks of the ones it superseded.
+// proposed, closes the review tasks of the ones it superseded, and brings the
+// open change-sets up to the answers it carried.
 //
 // A push proposes its governed terminology edits in the worker, inside the
 // transaction that stores its content, so the change-set is submitted after
@@ -41,7 +42,8 @@ func (s *Server) subscribePushChangeSets() {
 // a second delivery may repeat, so it runs once per event id. The error is the
 // claim's: no summons was made, and the event is delivered again. Closing a
 // superseded change-set's tasks is safe to repeat, since a closed task is not
-// listed again.
+// listed again, and so is settleReleases, which leaves a change-set that is up
+// to date as it is.
 func (s *Server) handlePushedChangeSet(ev platev.Event) error {
 	if ev.Source != pushWorkerSource {
 		return nil
@@ -55,6 +57,8 @@ func (s *Server) handlePushedChangeSet(ev platev.Event) error {
 		if id := ev.Data["changeset_id"]; id != "" {
 			s.closeChangeSetReviewTasks(context.Background(), ev.WorkspaceID, id, ev.Actor)
 		}
+	case platev.EventContextAnswered:
+		return s.settleReleases(context.Background(), ev.WorkspaceID, ev.Actor, ev.ProjectID)
 	}
 	return nil
 }

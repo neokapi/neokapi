@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -197,6 +199,120 @@ func TestSegmentCache_ConcurrentReadersDecodeOnce(t *testing.T) {
 		assert.Same(t, got[0], seg)
 	}
 	assert.Equal(t, 1, objects.reads[names[0]])
+}
+
+// heldObjects is a store whose reads wait until the reader's request ends or
+// the test answers them: with an error, or with nil to read the object.
+type heldObjects struct {
+	*segmentObjects
+	answer chan error
+}
+
+func (o *heldObjects) GetContextObject(ctx context.Context, projectID, name string) (*ContextObject, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case err := <-o.answer:
+		if err != nil {
+			return nil, err
+		}
+	}
+	return o.segmentObjects.GetContextObject(ctx, projectID, name)
+}
+
+// A request that waits for a segment another request is reading gets the
+// segment, however the other request ends. It reads the segment through its own
+// store then. Only a segment that cannot be decoded fails for both.
+func TestSegmentCache_AWaitingReaderOutlivesTheReader(t *testing.T) {
+	const key = workspace.ProjectKey("site")
+	errTx := errors.New("current transaction is aborted")
+	for _, tc := range []struct {
+		name string
+		// end ends the read of the first request.
+		end func(cancel context.CancelFunc, answer chan<- error)
+		// spoil makes the segment unreadable.
+		spoil bool
+		// firstErr is what the first request gets, and secondReads how often the
+		// second one reads the segment.
+		firstErr    error
+		secondReads int
+	}{
+		{"the first request is cancelled", func(cancel context.CancelFunc, _ chan<- error) { cancel() }, false, context.Canceled, 1},
+		{"the first transaction failed", func(_ context.CancelFunc, answer chan<- error) { answer <- errTx }, false, errTx, 1},
+		{"the first request gets the segment", func(_ context.CancelFunc, answer chan<- error) { answer <- nil }, false, nil, 0},
+		{"the segment cannot be decoded", func(_ context.CancelFunc, answer chan<- error) { answer <- nil }, true, nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := NewSegmentCache(1 << 30)
+				objects, names := testSegments(t, key, 1, 2, 10)
+				if tc.spoil {
+					objects.data[names[0]] = []byte("not a segment")
+				}
+				versions := objects.versions(names[0])
+				slow := &heldObjects{segmentObjects: objects, answer: make(chan error)}
+				// The second request reads the same bytes through a store of its own.
+				own := &segmentObjects{data: objects.data, at: objects.at, reads: map[string]int{}}
+
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				var firstErr, secondErr error
+				var second []*LogSegment
+				var wg sync.WaitGroup
+				wg.Go(func() { _, firstErr = c.Segments(ctx, slow, "p1", key, versions) })
+				synctest.Wait()
+				wg.Go(func() { second, secondErr = c.Segments(t.Context(), own, "p1", key, versions) })
+				synctest.Wait()
+				require.Zero(t, own.reads[names[0]], "the second request waits for the first one's read")
+
+				tc.end(cancel, slow.answer)
+				wg.Wait()
+				assert.Equal(t, tc.secondReads, own.reads[names[0]])
+				if tc.spoil {
+					require.Error(t, firstErr)
+					assert.Equal(t, firstErr, secondErr)
+					return
+				}
+				require.ErrorIs(t, firstErr, tc.firstErr)
+				require.NoError(t, secondErr)
+				require.Len(t, second, 1)
+				assert.Len(t, second[0].Ops, 2)
+				held, err := oneSegment(t, c, own, versions)
+				require.NoError(t, err)
+				assert.Same(t, second[0], held, "the segment is held for the next reader")
+			})
+		})
+	}
+}
+
+// A segment that cannot be decoded ends a read of several at once. A request
+// that waits for one of the others reads that one itself.
+func TestSegmentCache_AWaitingReaderIsNotFailedByAnotherSegment(t *testing.T) {
+	const key = workspace.ProjectKey("site")
+	synctest.Test(t, func(t *testing.T) {
+		c := NewSegmentCache(1 << 30)
+		objects, names := testSegments(t, key, 2, 2, 10)
+		objects.data[names[0]] = []byte("not a segment")
+		objects.gate = make(chan struct{})
+		all, last := objects.versions(names...), objects.versions(names[1])
+		own := &segmentObjects{data: objects.data, at: objects.at, reads: map[string]int{}}
+
+		var firstErr, secondErr error
+		var second *LogSegment
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			_, firstErr = c.Segments(t.Context(), &streamingObjects{segmentObjects: objects}, "p1", key, all)
+		})
+		synctest.Wait()
+		wg.Go(func() { second, secondErr = oneSegment(t, c, own, last) })
+		synctest.Wait()
+		close(objects.gate)
+		wg.Wait()
+		require.Error(t, firstErr)
+		require.NoError(t, secondErr)
+		assert.Len(t, second.Ops, 2)
+		assert.Equal(t, 1, own.reads[names[1]])
+	})
 }
 
 // Past its budget the cache drops the segments read least recently, tells

@@ -101,6 +101,7 @@ webhook delivery live in `bowrain/event`.
 | `content.changed`            | A change set is committed to a stream: who sent it, from which surface, and the correlation id of its history rows |
 | `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that controls who may edit it |
 | `context.recorded`           | A push, an answer or a voice edit changes a project's context: one event per write. `counts` has the number of items by kind and operation, where `propose` is an operation that waits for a decision. An approval lists the user ids of the members who proposed the change in `proposed_by` |
+| `context.answered`           | The answers of a push concern changes that wait for review. The open changes that hold them are then updated, replaced or closed |
 | `voice.check.started` / `voice.check.completed` | A voice check runs            |
 | `voice.drift` / `voice.corrected` / `voice.profile.updated` | A voice profile drifts, is corrected or is updated |
 | `forge.draft_label.refused` | Someone who may not turn drafting on adds the `bowrain:draft` label to a pull request. The data has `repo`, `pr`, `pr_url`, `sender` (the GitHub login), `stream` and `workspace_slug`. The project's managers are notified |

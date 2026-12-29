@@ -330,11 +330,11 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID string, p principa
 	return res, released, nil
 }
 
-// renewReleases brings the releases of an approved change-set to what they change
-// now, and has it wait for an approval again: a merge writes what its approver
-// was shown. It returns the words that changed since, of the projects that inView
-// reports true for, and whether it renewed anything. It does not where nothing is
-// left to decide.
+// renewReleases brings the releases of a change-set to what they change now, and
+// has an approved one wait for an approval again: a merge writes what its
+// approver was shown. It returns the words that changed since, of the projects
+// that inView reports true for, and whether it renewed anything. It does not
+// where nothing is left to decide.
 func (s *Server) renewReleases(ctx context.Context, wsSlug, wsID, changeSetID string, inView func(projectID string) bool) (words []string, renewed bool, err error) {
 	ops, err := s.KnowledgeStore.ListOps(ctx, wsID, changeSetID)
 	if err != nil {
@@ -388,6 +388,10 @@ func (s *Server) renewReleases(ctx context.Context, wsSlug, wsID, changeSetID st
 		}
 		if !renewed {
 			return nil
+		}
+		cs, err := ks.GetChangeSet(ctx, wsID, changeSetID)
+		if err != nil || cs == nil || cs.Status != knowledge.ChangeSetApproved {
+			return err
 		}
 		return ks.SetChangeSetStatus(ctx, wsID, changeSetID, knowledge.ChangeSetInReview)
 	})

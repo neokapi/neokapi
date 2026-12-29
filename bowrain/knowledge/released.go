@@ -60,20 +60,12 @@ func (e *Engine) BeforeRelease(ctx context.Context, workspaceID string, store St
 		return nil, nil, err
 	}
 	r := &released{
-		projects: map[string]bool{}, settledConcepts: map[string]bool{}, settledRelations: map[string]bool{},
+		projects: map[string]bool{},
 		concepts: map[string]heldConcept{}, relations: map[string]*termtypes.ConceptRelation{},
 	}
+	r.settledConcepts, r.settledRelations = changedBy(settled)
 	for _, l := range slices.Concat(open, settled) {
 		r.projects[l.ProjectID] = true
-	}
-	for _, l := range settled {
-		for _, c := range l.Changes {
-			if c.Kind == changeReplacedBy {
-				r.settledRelations[c.ID] = true
-			} else {
-				r.settledConcepts[c.ID] = true
-			}
-		}
 	}
 	shown := !slices.ContainsFunc(open, func(l LogReleasePayload) bool { return !l.Terms })
 	var ahead []ChangeSetOp
@@ -212,6 +204,49 @@ func (e *Engine) written(ctx context.Context, ops []ChangeSetOp) (map[int64]bool
 		}
 	}
 	return out, conflicts, nil
+}
+
+// StillProposed are the edits among ops, the operations of a change-set, that
+// remain once now takes the place of its releases, and now is nil when nothing
+// waits any more. An edit of a concept or relation that a release changed was
+// answered with that release, so it remains only while now changes the same one.
+// An edit that no release of ops carries remains.
+func StillProposed(ops []ChangeSetOp, now *LogReleasePayload) ([]ChangeSetOp, error) {
+	then, err := LogReleases(ops)
+	if err != nil {
+		return nil, err
+	}
+	concepts, relations := changedBy(then)
+	var nowConcepts, nowRelations map[string]bool
+	if now != nil {
+		nowConcepts, nowRelations = changedBy([]LogReleasePayload{*now})
+	}
+	var out []ChangeSetOp
+	for _, op := range ops {
+		id, was, is := relationIDOf(op), relations, nowRelations
+		if id == "" {
+			id, was, is = conceptIDOf(op), concepts, nowConcepts
+		}
+		if op.Op != OpLogRelease && (id == "" || !was[id] || is[id]) {
+			out = append(out, op)
+		}
+	}
+	return out, nil
+}
+
+// changedBy are the ids of the concepts and the relations that releases change.
+func changedBy(releases []LogReleasePayload) (concepts, relations map[string]bool) {
+	concepts, relations = map[string]bool{}, map[string]bool{}
+	for _, l := range releases {
+		for _, c := range l.Changes {
+			if c.Kind == changeReplacedBy {
+				relations[c.ID] = true
+			} else {
+				concepts[c.ID] = true
+			}
+		}
+	}
+	return concepts, relations
 }
 
 // InForce reports whether the terms hold all that ops propose already, so that

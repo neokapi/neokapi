@@ -3,6 +3,7 @@ package admission
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -61,10 +63,7 @@ func mayEnd(ctx context.Context, logs *sharedReading, entries []Entry, p princip
 // force. An id that no longer waits is left as it is. When p may not withdraw
 // every one that waits, it withdraws none and returns ErrMayNotWithdraw.
 func Withdraw(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, ids []string) error {
-	if err := tx.LockWorkspace(ctx, project.ID); err != nil {
-		return err
-	}
-	if err := tx.LockContext(ctx, project.ID); err != nil {
+	if err := lock(ctx, tx, project); err != nil {
 		return err
 	}
 	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
@@ -93,6 +92,171 @@ func Withdraw(ctx context.Context, tx platstore.ContextTx, p principal.Principal
 		return err
 	}
 	return tx.PutContextObjects(ctx, project.ID, platstore.ServerPusher(), []platstore.ContextObject{verdict})
+}
+
+// lock holds the workspace and the project's log until the transaction ends. A
+// transaction can take both again.
+func lock(ctx context.Context, tx platstore.ContextTx, project Project) error {
+	if err := tx.LockWorkspace(ctx, project.ID); err != nil {
+		return err
+	}
+	return tx.LockContext(ctx, project.ID)
+}
+
+// Settle stops the waiting operations ids of a project from waiting, as p
+// (Withdraw), after an answer about them took effect. An answer that ends a
+// suggestion settles all that waits on it. One that keeps the suggestion settles
+// what says the same, and leaves a change of its wording to a reviewer
+// (stillAsked).
+func Settle(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, ids []string) error {
+	if err := lock(ctx, tx, project); err != nil {
+		return err
+	}
+	asked, err := stillAsked(ctx, tx, project, ids)
+	if err != nil {
+		return err
+	}
+	return Withdraw(ctx, tx, p, project, slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return asked[id] }))
+}
+
+// stillAsked names those of the waiting operations ids that a reviewer has
+// something to decide about although their suggestion is in force: their
+// approval would change what it says. What one member sent about one suggestion
+// is judged together, since a rule and the terms that carry it out never part.
+func stillAsked(ctx context.Context, tx platstore.ContextTx, project Project, ids []string) (map[string]bool, error) {
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+	if err != nil {
+		return nil, err
+	}
+	kept, err := keptIn(ctx, entries)
+	if err != nil {
+		return nil, err
+	}
+	type about struct{ suggestion, sender string }
+	waiting, acts := WaitingIn(entries), linksIn(entries, nil)
+	sent := map[about][]string{}
+	for _, e := range entries {
+		sender, waits := waiting[e.Op.ID]
+		if !waits || !slices.Contains(ids, e.Op.ID) {
+			continue
+		}
+		id := e.Op.ID
+		if origin, err := projector.OriginOf(e.Op); err == nil && origin.Cause != "" {
+			id = origin.Cause
+		}
+		if on := acts.bearer(id); kept[on] {
+			at := about{on, sender}
+			sent[at] = append(sent[at], e.Op.ID)
+		}
+	}
+	if len(sent) == 0 {
+		return nil, nil
+	}
+	groups := slices.Collect(maps.Values(sent))
+	changes, before, err := changesEach(ctx, tx, project, groups)
+	if err != nil {
+		return nil, err
+	}
+	asked := map[string]bool{}
+	for i, group := range groups {
+		if slices.ContainsFunc(changes[i], func(d Difference) bool { return !before.repeatedBy(d) }) {
+			for _, id := range group {
+				asked[id] = true
+			}
+		}
+	}
+	return asked, nil
+}
+
+// keptIn names the suggestions of a project's log that are in force: the rules
+// that the ledger holds as established, and the store writes whose latest answer
+// in force keeps them.
+func keptIn(ctx context.Context, entries []Entry) (map[string]bool, error) {
+	var verdicts []workspace.Op
+	log := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		// A verdict counts only as the server wrote it.
+		if e.Op.Kind == workspace.OpGateVerdict {
+			if !SystemWrite(e) {
+				continue
+			}
+			verdicts = append(verdicts, e.Op)
+		}
+		log = append(log, e)
+	}
+	records, err := contextop.NewLedger(readOnly{GatedReader(nil, "", log)}, nil).Records(ctx, contextop.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	kept := map[string]bool{}
+	for _, r := range records {
+		if r.Status == optypes.StatusEstablished {
+			kept[r.ID] = true
+		}
+	}
+	demoted := workspace.Demoted(verdicts)
+	latest := map[string]string{}
+	for _, e := range log {
+		if !storeAnswer(e.Op) || demoted[e.Op.ID] {
+			continue
+		}
+		origin, err := projector.OriginOf(e.Op)
+		if err != nil || e.Op.ID < latest[origin.Cause] {
+			continue
+		}
+		latest[origin.Cause] = e.Op.ID
+		kept[origin.Cause] = origin.By == projector.OriginKeep
+	}
+	return kept, nil
+}
+
+// AdmitPush is Admit for what a checkout pushed. An answer of the push that
+// takes effect also takes out of review what it settles (Settle), as an answer in
+// the web app does. answered lists the waiting operations that such answers are
+// about, whether or not they go on waiting. A change-set that releases one of them
+// has to be brought up to date, since its merge would be refused as out of date.
+//
+// Admission has judged by then that p may settle them, or the answer would stand
+// as a suggestion. The answer stands when p may not withdraw all of them, so
+// they go on waiting.
+func AdmitPush(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, batch Batch) (judged contextop.Judged, answered []string, err error) {
+	if judged, err = Admit(ctx, tx, p, project, batch); err != nil {
+		return judged, nil, err
+	}
+	var answers []workspace.Op
+	inForce := func(op workspace.Op) {
+		if ledgerAnswer(op) || storeAnswer(op) {
+			answers = append(answers, op)
+		}
+	}
+	for _, j := range judged.Ops {
+		if j.Outcome == contextop.Admitted {
+			inForce(j.Op)
+		}
+	}
+	for _, id := range judged.Reinstated {
+		if i := slices.IndexFunc(batch.Ops, func(op workspace.Op) bool { return op.ID == id }); i >= 0 {
+			inForce(batch.Ops[i])
+		}
+	}
+	if len(answers) == 0 {
+		return judged, nil, nil
+	}
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
+	if err != nil {
+		return judged, nil, err
+	}
+	if answered, err = SettledBy(ctx, entries, answers); err != nil || len(answered) == 0 {
+		return judged, nil, err
+	}
+	switch err := Settle(ctx, tx, p, project, answered); {
+	case errors.Is(err, ErrMayNotWithdraw):
+		slog.WarnContext(ctx, "admission: what a pushed answer settles goes on waiting for review", "project", project.ID, "ops", answered, "error", err)
+		return judged, nil, nil
+	case err != nil:
+		return judged, nil, err
+	}
+	return judged, answered, nil
 }
 
 // links reads what an operation acts on, for contextop.Bearer: a context
@@ -188,11 +352,15 @@ func HeldAnswers(judged contextop.Judged) []workspace.Op {
 	return out
 }
 
-// LeftWaiting lists the operations of the log entries that wait for review
-// and that the held answers ops leave to a reviewer. A reset is read on its
-// own, since what it sets aside can hold another answer.
-func LeftWaiting(ctx context.Context, entries []Entry, ops []workspace.Op) ([]string, error) {
+// SettledBy lists the operations of the log entries that wait for review and
+// that the answers ops settle once they take effect: what a held answer leaves
+// to a reviewer, and what one in force has decided. A reset is read on its own,
+// since what it sets aside can hold another answer.
+func SettledBy(ctx context.Context, entries []Entry, ops []workspace.Op) ([]string, error) {
 	waiting := WaitingIn(entries)
+	if len(waiting) == 0 {
+		return nil, nil
+	}
 	settles := waitingOn(entries, waiting, linksIn(entries, nil))
 	left := map[string]bool{}
 	var answers []string

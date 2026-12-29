@@ -145,8 +145,8 @@ func AuthoredBy(cs ChangeSet, ops []ChangeSetOp, actor string, also ...string) b
 		slices.ContainsFunc(ops, func(op ChangeSetOp) bool { return op.CreatedBy == actor })
 }
 
-// soleAuthor reports whether the change-set and all its ops have one author.
-func soleAuthor(cs *ChangeSet, ops []*ChangeSetOp) bool {
+// SoleAuthor reports whether the change-set and all its ops have one author.
+func SoleAuthor(cs *ChangeSet, ops []*ChangeSetOp) bool {
 	return !slices.ContainsFunc(ops, func(op *ChangeSetOp) bool {
 		return op != nil && op.CreatedBy != "" && op.CreatedBy != cs.CreatedBy
 	})
@@ -162,5 +162,5 @@ func replaces(cs *ChangeSet, ops []*ChangeSetOp, prior *ChangeSet, priorOps []*C
 		return true
 	}
 	return cs.Origin != LegacyPushOrigin && prior.CreatedBy == cs.CreatedBy &&
-		soleAuthor(cs, ops) && soleAuthor(prior, priorOps)
+		SoleAuthor(cs, ops) && SoleAuthor(prior, priorOps)
 }

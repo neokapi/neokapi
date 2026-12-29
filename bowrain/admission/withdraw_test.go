@@ -115,6 +115,90 @@ func TestWithdraw_AReviewerOrTheSenderOfAll(t *testing.T) {
 	}
 }
 
+// A pushed answer takes what it settles out of review with it, and one that
+// stands as a suggestion leaves it. On both stores.
+func TestAdmitPush_AnAnswerSettlesWhatWaits(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			boat, adas := proposal(t, s, proj, memberOf(proj.ID, "ada", termsOnly), "boat")
+			_, more := proposal(t, s, proj, memberOf(proj.ID, "ada", termsOnly), "craft")
+			push := func(p principal.Principal, ops ...workspace.Op) (contextop.Judged, []string) {
+				t.Helper()
+				var judged contextop.Judged
+				var settled []string
+				require.NoError(t, s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) (err error) {
+					judged, settled, err = admission.AdmitPush(ctx, tx, p, proj, admission.Batch{Ops: ops, Pushed: true})
+					return err
+				}))
+				return judged, settled
+			}
+
+			held := decision(t, "ben", contextop.KindDrop, boat)
+			judged, settled := push(memberOf(proj.ID, "ben", termsOnly), held)
+			assert.Equal(t, []string{held.ID}, judged.IDs(contextop.Suggested))
+			assert.Empty(t, settled)
+			assert.Equal(t, []string{adas, more}, waitingNow(t, s, proj))
+
+			drop := decision(t, "cat", contextop.KindDrop, boat)
+			judged, settled = push(memberOf(proj.ID, "cat", manage), drop)
+			assert.Equal(t, []string{drop.ID}, judged.IDs(contextop.Admitted))
+			assert.Equal(t, []string{adas}, settled)
+			assert.Equal(t, []string{more}, waitingNow(t, s, proj))
+		})
+	}
+}
+
+// A keep of a rule settles what waits to say the same, and leaves another wording
+// of the rule to a reviewer. A drop ends the rule, so it settles both. The owner
+// answers, who reviews alone, since a pushed keep of anybody else waits itself. On
+// both stores.
+func TestAdmitPush_AKeepLeavesAnotherWordingInReview(t *testing.T) {
+	for name, open := range backends(t) {
+		for kind, left := range map[contextop.Kind]bool{contextop.KindKeep: true, contextop.KindDrop: false} {
+			t.Run(name+" "+string(kind), func(t *testing.T) {
+				s := open(t)
+				proj := project(t, s)
+				rule, same := proposal(t, s, proj, memberOf(proj.ID, "ben", termsOnly), "boat")
+				other := ledgerOp(t, "cat", contextop.KindKeep, map[string]any{"target": rule, "subject": map[string]any{
+					"kind": "term", "term": profile.TermRule{Term: "boat", Replacement: "ferry"},
+				}})
+				_, err := admit(t, s, memberOf(proj.ID, "cat", termsOnly), proj, admission.Batch{Ops: []workspace.Op{other}, Pushed: true})
+				require.NoError(t, err)
+				require.Equal(t, []string{same, other.ID}, waitingNow(t, s, proj))
+
+				answer := decision(t, "ada", kind, rule)
+				sent := []workspace.Op{answer}
+				if kind == contextop.KindKeep {
+					write, err := projector.TermsWrite(proj.Key, at, projector.Origin{By: projector.OriginKeep, Cause: rule}, projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-boat", Terms: []termtypes.Term{
+						{Text: "boat", Locale: "en", Status: model.TermForbidden, Note: "use: vessel"}, {Text: "vessel", Locale: "en", Status: model.TermPreferred},
+					}}}})
+					require.NoError(t, err)
+					write, err = projector.Attribute(write, aPerson)
+					sent = append(sent, later(t, write, err))
+				}
+				var judged contextop.Judged
+				var answered []string
+				require.NoError(t, s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) (err error) {
+					judged, answered, err = admission.AdmitPush(ctx, tx, ownerIn(proj), proj, admission.Batch{Ops: sent, Pushed: true, People: accounts("ada"), Others: besides()})
+					return err
+				}))
+				require.Empty(t, judged.IDs(contextop.Suggested), "the answer takes effect")
+				assert.Equal(t, []string{same, other.ID}, answered)
+				if !left {
+					assert.Empty(t, waitingNow(t, s, proj))
+					return
+				}
+				assert.Equal(t, []string{other.ID}, waitingNow(t, s, proj))
+				shown := changes(t, s, proj, other.ID)
+				require.NotEmpty(t, shown)
+				require.NoError(t, release(t, s, proj, []string{other.ID}, shown), "a reviewer can still approve it")
+			})
+		}
+	}
+}
+
 // A reviewer withdraws what they may approve: a change in the region they
 // manage, and none outside it. On both stores.
 func TestWithdraw_AReviewerLimitedToARegion(t *testing.T) {
@@ -536,7 +620,7 @@ func TestAdmit_AResetOfTheSuggestionAloneIsLeftToItsReviewer(t *testing.T) {
 			assert.Equal(t, shown, changes(t, s, proj, keep.ID))
 			entries, err := admission.ReadProjectLog(t.Context(), s, proj.ID, proj.Key)
 			require.NoError(t, err)
-			left, err := admission.LeftWaiting(t.Context(), entries, []workspace.Op{between})
+			left, err := admission.SettledBy(t.Context(), entries, []workspace.Op{between})
 			require.NoError(t, err)
 			assert.Equal(t, []string{keep.ID}, left)
 			require.NoError(t, release(t, s, proj, []string{keep.ID}, shown))

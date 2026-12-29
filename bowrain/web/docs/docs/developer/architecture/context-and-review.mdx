@@ -77,12 +77,16 @@ approved releases nothing. Whoever may approve it may reject or abandon it, and
 its author may abandon it. Each withdraws the change, and the checkout does
 not propose it again until the edit changes. When an approval elsewhere leaves
 a change set with nothing to put in force, for example because a colleague sent
-the same edit, the server closes it. An answer to the rule itself, a
-keep or a drop, by a member who may approve the change withdraws it too. The
-same answer from anybody else is recorded as a suggestion, unless the waiting
-change is their own, and the change stays with its reviewer. The activity feed lists the write
-as proposed while it waits. The entry for its approval shows the reviewer and
-the member who proposed it. See <KapiLink to="/next/contribute/architecture/context/terms#governed-writes-in-a-shared-log">governed writes in a shared log</KapiLink>.
+the same edit, the server closes it. An answer to the rule itself by a member
+who may approve the change can withdraw it too, in the web app or with a push.
+A drop does, and so does a keep when the change says the same as the rule. A
+change that gives the rule another wording goes on waiting after a keep, since
+nobody has decided about that wording. The rest of the change set, with its
+edits of the terms, then waits in a new one. An approval of the old one does
+not count for it. The same answer from anybody else is recorded as a suggestion, unless the
+waiting change is their own, and the change stays with its reviewer. The
+activity feed lists the write as proposed while it waits. The entry for its
+approval shows the reviewer and the member who proposed it. See <KapiLink to="/next/contribute/architecture/context/terms#governed-writes-in-a-shared-log">governed writes in a shared log</KapiLink>.
 
 An answer about a term rule also writes the term, so the rule governs the
 server's checks and drafts at once, and every checkout after its next pull. See
