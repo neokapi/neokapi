@@ -67,15 +67,6 @@ func (p *followProject) typeAs(b change.BlockRead, text string, actor change.Act
 	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res)
 }
 
-// asks requests a new draft of the French of a text, as `kapi context redraft`
-// and Review do.
-func (p *followProject) asks(source string) {
-	p.t.Helper()
-	at := blockReading(p.t, p.read(), source).Ref
-	_, err := p.a.Redraft(p.t.Context(), p.recipe, RedraftRequest{Decision: "decision:" + p.source() + "|" + at.Block + "|fr"})
-	require.NoError(p.t, err)
-}
-
 // remembers lists the French the content memory holds for a source text.
 func (p *followProject) remembers(source string) []string {
 	p.t.Helper()

@@ -77,6 +77,15 @@ type followProject struct {
 	f      followFormat
 }
 
+// asks requests a new draft of the French of a text, as `kapi context redraft`
+// and Review do.
+func (p *followProject) asks(source string) {
+	p.t.Helper()
+	at := blockReading(p.t, p.read(), source).Ref
+	_, err := p.a.Redraft(p.t.Context(), p.recipe, RedraftRequest{Decision: "decision:" + p.source() + "|" + at.Block + "|fr"})
+	require.NoError(p.t, err)
+}
+
 // newFollowProject is the project of harbor with its texts decided: the first
 // approved, the second rejected, the third waiting, the fourth approved and its
 // double rejected.
