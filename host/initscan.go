@@ -447,6 +447,9 @@ func fillsByScript(ctx context.Context, reg *registry.FormatRegistry, root, rel,
 	if err != nil {
 		return false
 	}
+	// An error ends the loop below before the reader has sent every part.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	doc := &model.RawDocument{URI: file, Reader: io.NopCloser(bytes.NewReader(data))}
 	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		return false

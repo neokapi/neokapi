@@ -286,7 +286,7 @@ project is refused when it is written.
   each finding and each `execution.contexts` entry has the `point` it was
   checked at.
 - **Terms**: import terms into the project terms store
-  (`kapi terms import terms.csv -s en -t fr`); `kapi check --ship` and the
+  (`kapi terms import terms.csv -s en -t fr`, which the user runs); `kapi check --ship` and the
   translation flow then enforce it with no `--termstore` flag, and `kapi exec
   term-check` reports against it. Rules without
   a store go under a flow step's `term_rules:` (one `term`, its `replacement`,
