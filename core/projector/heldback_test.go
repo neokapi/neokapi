@@ -113,3 +113,32 @@ func TestHeldBack(t *testing.T) {
 	assert.Empty(t, workspace.HeldBack(verdicts, 9))
 	assert.Empty(t, workspace.HeldBack(nil, 0))
 }
+
+// TestHeldBack_LeavesOutWhatLeftReview: an operation that waited for review does
+// so no more when a later verdict demotes it without review, whatever the order
+// they are read in. One that lapsed after its approval has to be decided again.
+func TestHeldBack_LeavesOutWhatLeftReview(t *testing.T) {
+	at := time.Now()
+	verdict := func(seq int64, id string, v workspace.Verdict) workspace.Op {
+		op, err := workspace.GateVerdictOn(key, at, v)
+		require.NoError(t, err)
+		op.Seq, op.ID = seq, id
+		return op
+	}
+	review := func(ids ...string) workspace.Verdict {
+		return workspace.Verdict{Demoted: ids, Review: ids, By: "ann"}
+	}
+	lapse, err := workspace.GateLapse(key, at, map[string]workspace.Lapse{"lapsed": {By: "ben", Why: workspace.LapseRights}})
+	require.NoError(t, err)
+	lapse.Seq, lapse.ID = 9, "v5"
+	verdicts := []workspace.Op{
+		lapse,
+		verdict(8, "v4", workspace.Verdict{Reinstated: []string{"lapsed"}, By: "ben"}),
+		verdict(7, "v3", review("sent-again")),
+		verdict(6, "v2", workspace.Verdict{Demoted: []string{"dropped", "sent-again"}, By: "ben"}),
+		verdict(5, "v1", review("dropped", "waits", "sent-again", "lapsed")),
+		// kapi's own verdict, on what the server had not judged.
+		verdict(4, "v0", workspace.Verdict{Demoted: []string{"dropped", "waits"}}),
+	}
+	assert.Equal(t, map[string]bool{"waits": true, "sent-again": true, "lapsed": true}, workspace.HeldBack(verdicts, 0))
+}

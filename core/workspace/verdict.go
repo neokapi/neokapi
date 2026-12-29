@@ -187,15 +187,8 @@ func Waiting(ops []Op) map[string]bool {
 // WaitingBy is Waiting naming, for each operation that waits, the member
 // whose push sent it for review.
 func WaitingBy(ops []Op) map[string]string {
-	verdicts := make([]Op, 0, len(ops))
-	for _, op := range ops {
-		if op.Kind == OpGateVerdict {
-			verdicts = append(verdicts, op)
-		}
-	}
-	slices.SortFunc(verdicts, func(a, b Op) int { return strings.Compare(a.ID, b.ID) })
 	out := map[string]string{}
-	for _, op := range verdicts {
+	for _, op := range verdictsIn(ops) {
 		body := verdictPayload(op)
 		for _, id := range body.Demoted {
 			if slices.Contains(body.Review, id) {
@@ -261,6 +254,42 @@ func VerdictApprovedBy(op Op) string { return verdictPayload(op).ApprovedBy }
 // the operations it reinstates, empty when it names none.
 func VerdictReinstatedBy(op Op) string { return verdictPayload(op).ReinstatedBy }
 
+// leftReview reports, by id, the operations that waited for review and do so no
+// more, without an approval: a later verdict demotes them and names them for no
+// review. Somebody withdrew or rejected the change, or ended the rule it is about.
+func leftReview(ops []Op) map[string]bool {
+	waits, left := map[string]bool{}, map[string]bool{}
+	for _, op := range verdictsIn(ops) {
+		body := verdictPayload(op)
+		for _, id := range body.Demoted {
+			if slices.Contains(body.Review, id) {
+				waits[id] = true
+				delete(left, id)
+			} else if waits[id] {
+				left[id] = true
+				delete(waits, id)
+			}
+		}
+		for _, id := range body.Reinstated {
+			delete(waits, id)
+			delete(left, id)
+		}
+	}
+	return left
+}
+
+// verdictsIn returns the verdicts among ops in the order they apply in.
+func verdictsIn(ops []Op) []Op {
+	verdicts := make([]Op, 0, len(ops))
+	for _, op := range ops {
+		if op.Kind == OpGateVerdict {
+			verdicts = append(verdicts, op)
+		}
+	}
+	slices.SortFunc(verdicts, func(a, b Op) int { return strings.Compare(a.ID, b.ID) })
+	return verdicts
+}
+
 func verdictPayload(op Op) gateVerdictPayload {
 	var body gateVerdictPayload
 	if op.Kind != OpGateVerdict || len(op.Payload) == 0 || json.Unmarshal(op.Payload, &body) != nil {
@@ -274,15 +303,8 @@ func verdictPayload(op Op) gateVerdictPayload {
 // reinstating what it reinstates. Operations of other kinds name nothing.
 // ops need not be sorted.
 func Demoted(ops []Op) map[string]bool {
-	verdicts := make([]Op, 0, len(ops))
-	for _, op := range ops {
-		if op.Kind == OpGateVerdict {
-			verdicts = append(verdicts, op)
-		}
-	}
-	slices.SortFunc(verdicts, func(a, b Op) int { return strings.Compare(a.ID, b.ID) })
 	out := map[string]bool{}
-	for _, op := range verdicts {
+	for _, op := range verdictsIn(ops) {
 		body := verdictPayload(op)
 		for _, id := range body.Demoted {
 			out[id] = true
@@ -296,8 +318,10 @@ func Demoted(ops []Op) map[string]bool {
 
 // HeldBack reports, by id, the operations that a verdict received after local
 // position after demotes, and that no verdict before it had demoted: what a
-// pull took out of force. An operation a verdict reinstated again is not among
-// them. verdicts are the log's verdicts, in any order.
+// pull took out of force until somebody decides. An operation a verdict
+// reinstated again is not among them, and neither is one that has left review
+// (leftReview), as when one pull reads that a rule waits and that a reviewer
+// dropped it. verdicts are the log's verdicts, in any order.
 func HeldBack(verdicts []Op, after int64) map[string]bool {
 	var older []Op
 	for _, op := range verdicts {
@@ -305,13 +329,13 @@ func HeldBack(verdicts []Op, after int64) map[string]bool {
 			older = append(older, op)
 		}
 	}
-	now, before, out := Demoted(verdicts), Demoted(older), map[string]bool{}
+	now, before, left, out := Demoted(verdicts), Demoted(older), leftReview(verdicts), map[string]bool{}
 	for _, op := range verdicts {
 		if op.Seq <= after {
 			continue
 		}
 		for _, id := range VerdictDemotes(op) {
-			if now[id] && !before[id] {
+			if now[id] && !before[id] && !left[id] {
 				out[id] = true
 			}
 		}

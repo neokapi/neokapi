@@ -36,6 +36,8 @@ type HeldWrite struct {
 	// says, as after somebody else's write of the same was approved. Nothing
 	// about it waits then.
 	InForce bool
+	// Ops are the operations that wrote it.
+	Ops []string
 }
 
 // HeldWrites reads what the operations held names wrote to the terms and the
@@ -65,6 +67,7 @@ func HeldWrites(ctx context.Context, log LogReader, key workspace.ProjectKey, he
 				return
 			}
 			was := found[i].Change
+			w.Ops = append(found[i].Ops, w.Ops...)
 			switch {
 			case was == HeldAdded && w.Change != HeldRemoved:
 				w.Change = HeldAdded
@@ -87,7 +90,10 @@ func HeldWrites(ctx context.Context, log LogReader, key workspace.ProjectKey, he
 				return nil, err
 			}
 			for _, s := range steps {
-				s.eachHeldWrite(note)
+				s.eachHeldWrite(func(w HeldWrite) {
+					w.Ops = []string{op.ID}
+					note(w)
+				})
 			}
 			wrote = append(wrote, steps...)
 		}

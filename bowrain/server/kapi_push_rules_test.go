@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -77,6 +79,8 @@ defaults:
   source_language: en
   target_languages: [nb]
   voice: Harbour
+server:
+  url: https://bowrain.example/test/harbour
 collections:
   - name: docs
     content:
@@ -143,6 +147,23 @@ func (k *kapiCheckout) push(t *testing.T, env *matrixEnv, f *matrixFixture) {
 	status, raw := env.send(t, k.at.who, f, http.MethodPost, "/api/v1/projects/"+k.at.project+"/sync/main/push/commit", body)
 	require.Less(t, status, 300, "%s", raw)
 	env.drainAsDeployed(t)
+}
+
+// waits runs `kapi pull` for the context, and returns the changes it lists as
+// waiting for approval.
+func (k *kapiCheckout) waits(t *testing.T, env *matrixEnv) (words []string) {
+	t.Helper()
+	host.RegisterContextRemote(project.ContextBackendVenue, func(context.Context, project.ContextBackend) (workspace.Remote, error) {
+		return contextRemote(t, env.hs.URL, "test", k.at.project, env.bearer[k.at.who]), nil
+	})
+	t.Cleanup(func() { host.RegisterContextRemote(project.ContextBackendVenue, nil) })
+	pulled, err := k.app.PullProjectContext(t.Context(), k.recipe)
+	require.NoError(t, err)
+	require.Positive(t, pulled.Merged)
+	for _, w := range pulled.Waiting {
+		words = append(words, w.Name)
+	}
+	return words
 }
 
 // pushed is a segment of the checkout's log with its terms as writes has them.
@@ -332,13 +353,13 @@ func TestKapiPush_ADroppedRuleTakesItsTermAlong(t *testing.T) {
 			pushAnswer(t, env, f, pOwner, contextop.KindDrop, id)
 		},
 	}
-	decide := func(t *testing.T, env *matrixEnv, f *matrixFixture, who principalKind, uses ...string) checkout {
+	decide := func(t *testing.T, env *matrixEnv, f *matrixFixture, who principalKind, uses ...string) *kapiCheckout {
 		k := openKapi(t, checkout{f.A, f.KeyA, who})
 		for i, word := range []string{dropped, rest}[:len(uses)] {
 			k.apply(t, map[string]any{"term": word, "status": "forbidden", "replacement": uses[i]})
 		}
 		k.push(t, env, f)
-		return k.at
+		return k
 	}
 	for name, drop := range drops {
 		for _, tt := range []struct {
@@ -359,10 +380,10 @@ func TestKapiPush_ADroppedRuleTakesItsTermAlong(t *testing.T) {
 						ID: "term:en:" + dropped, Terms: []apiclient.TermInfo{{Text: dropped, Locale: "en", Status: string(tt.before)}},
 					}}}}), 300)
 				}
-				at := decide(t, env, f, pManager, "mxuse", tt.use)
+				k := decide(t, env, f, pManager, "mxuse", tt.use)
 				drop(t, env, f, env.ruleAbout(t, f.A, dropped).ID)
 
-				cs := env.waitingChange(t, at)
+				cs := env.waitingChange(t, k.at)
 				ops, err := env.s.KnowledgeStore.ListOps(t.Context(), "test-ws", cs.ID)
 				require.NoError(t, err)
 				for _, op := range ops {
@@ -373,7 +394,8 @@ func TestKapiPush_ADroppedRuleTakesItsTermAlong(t *testing.T) {
 				assert.Equal(t, tt.before, env.word(t, dropped))
 				assert.Equal(t, optypes.StatusDropped, env.ruleAbout(t, f.A, dropped).Status)
 				assert.Equal(t, model.TermForbidden, env.word(t, rest))
-				assert.Nil(t, env.openChange(t, at))
+				assert.Nil(t, env.openChange(t, k.at))
+				assert.Empty(t, k.waits(t, env), "nothing waits any more")
 			})
 		}
 	}
@@ -383,8 +405,9 @@ func TestKapiPush_ADroppedRuleTakesItsTermAlong(t *testing.T) {
 		rule := env.ruleAbout(t, f.A, dropped).ID
 		stays := decide(t, env, f, pAdmin, "mxuse")
 		drops["in a checkout"](t, env, f, rule)
-		assert.Nil(t, env.openChange(t, answered))
-		status, res := env.approveAndMerge(t, pOwner, f, env.waitingChange(t, stays))
+		assert.Nil(t, env.openChange(t, answered.at))
+		assert.Equal(t, []string{dropped}, stays.waits(t, env))
+		status, res := env.approveAndMerge(t, pOwner, f, env.waitingChange(t, stays.at))
 		require.Equal(t, http.StatusOK, status, "%+v", res)
 		assert.Equal(t, model.TermForbidden, env.word(t, dropped))
 	})
