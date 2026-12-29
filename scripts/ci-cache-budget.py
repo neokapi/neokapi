@@ -18,8 +18,8 @@ prune deletes the caches nobody will read:
     content hash (40 or 64 hex digits) except the newest;
   * every cache on any other ref. Only main saves caches
     (scripts/check-ci-caches.py), so one elsewhere is a leftover;
-  * every buildkit layer blob (`buildkit-blob-*`, written by the image
-    builds' gha cache) that no build has read for STALE_DAYS (3) days, and
+  * every buildkit layer blob (`buildkit-blob-*`, written by an image build
+    with `cache-to: type=gha`) that no build has read for STALE_DAYS (3) days, and
     every buildkit index (`index-<scope>#<n>`) unread as long that is not the
     newest of its scope. Buildkit reads only the newest index of a scope. A
     blob an index still lists is a plain cache miss once deleted: the build

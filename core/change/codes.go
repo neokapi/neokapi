@@ -124,9 +124,9 @@ func resolveTextCodes(parsed, ref, restorable []model.Run, report bool) ([]model
 // reconcileRuns gives each code of a runs payload its native form. A code
 // that names no data takes it from the code of the same id in the reference,
 // and must agree with that code's type and attributes: a payload that changes
-// an attribute is refused, since set_attribute changes them. When the code of
-// that id has another type in the reference, and the payload's type is that of
-// the restorable one, the code is the restorable one. A subblock
+// an attribute is refused, since set_attribute changes them. When what the
+// payload has for the code differs from the reference and is that of the
+// restorable code of the id, the code is the restorable one. A subblock
 // reference is looked up by its id the same way, and must name the ref the
 // reference holds. A code that names its data, which only an in-process caller
 // can send, is kept as it is.
@@ -231,7 +231,7 @@ func (rc *reconciler) seq(runs []model.Run) ([]model.Run, *Error) {
 			return nil, &Error{Code: CodeUnsupported, Capability: "synthesize:" + codeKindName(r), Field: "runs",
 				Message: fmt.Sprintf("%s is a %s; no format here can write a new code yet", k, kind)}
 		}
-		if back, ok := rc.restIdx[k]; ok && codeType(r) != "" && codeType(r) != codeType(held) && codeType(r) == codeType(back) {
+		if back, ok := rc.restIdx[k]; ok && !names(r, held) && names(r, back) {
 			// The authoritative edition was edited, and its code of this id is
 			// another one than the content being replaced holds.
 			held = back
@@ -354,6 +354,35 @@ func fillCode(r, held model.Run) (model.Run, *Error) {
 		}
 	}
 	return held, nil
+}
+
+// names reports whether everything the payload's code r has is the same in the
+// code held: its type, names and attributes. A code with an id alone names every
+// code of that id.
+func names(r, held model.Run) bool {
+	same := func(got, want string) bool { return got == "" || got == want }
+	attrs := func(got, want map[string]string) bool {
+		for name, v := range got {
+			if want[name] != v {
+				return false
+			}
+		}
+		return true
+	}
+	switch {
+	case r.Ph != nil:
+		h := held.Ph
+		return same(r.Ph.Type, h.Type) && same(r.Ph.SubType, h.SubType) && same(r.Ph.Equiv, h.Equiv) && same(r.Ph.Disp, h.Disp) && attrs(r.Ph.Attrs, h.Attrs)
+	case r.PcOpen != nil:
+		h := held.PcOpen
+		return same(r.PcOpen.Type, h.Type) && same(r.PcOpen.SubType, h.SubType) && same(r.PcOpen.Equiv, h.Equiv) && same(r.PcOpen.Disp, h.Disp) && attrs(r.PcOpen.Attrs, h.Attrs)
+	case r.PcClose != nil:
+		h := held.PcClose
+		return same(r.PcClose.Type, h.Type) && same(r.PcClose.SubType, h.SubType) && same(r.PcClose.Equiv, h.Equiv)
+	case r.Sub != nil:
+		return same(r.Sub.Ref, held.Sub.Ref) && same(r.Sub.Equiv, held.Sub.Equiv)
+	}
+	return true
 }
 
 // codeData is a code's native data. A subblock reference has none of its own:

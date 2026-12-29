@@ -526,11 +526,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { image: bowrain-server, arch: amd64, runner: ubuntu-latest, platform: linux/amd64, cache_from: 'type=gha,scope=bowrain-server' }
+          - { image: bowrain-server, arch: amd64, runner: ubuntu-latest, platform: linux/amd64, cache_from: 'type=registry,ref=ghcr.io/neokapi/bowrain-server:buildcache-amd64' }
           - { image: bowrain-server, arch: arm64, runner: ubuntu-24.04-arm, platform: linux/arm64, cache_from: '' }
-          - { image: bowrain-worker, arch: amd64, runner: ubuntu-latest, platform: linux/amd64, cache_from: 'type=gha,scope=bowrain-worker' }
+          - { image: bowrain-worker, arch: amd64, runner: ubuntu-latest, platform: linux/amd64, cache_from: 'type=registry,ref=ghcr.io/neokapi/bowrain-worker:buildcache-amd64' }
           - { image: bowrain-worker, arch: arm64, runner: ubuntu-24.04-arm, platform: linux/arm64, cache_from: '' }
-          - { image: bowrain-web, arch: amd64, runner: ubuntu-latest, platform: linux/amd64, cache_from: 'type=gha,scope=bowrain-web' }
+          - { image: bowrain-web, arch: amd64, runner: ubuntu-latest, platform: linux/amd64, cache_from: 'type=registry,ref=ghcr.io/neokapi/bowrain-web:buildcache-amd64' }
           - { image: bowrain-web, arch: arm64, runner: ubuntu-24.04-arm, platform: linux/arm64, cache_from: '' }
     steps:
       - uses: actions/checkout@v7
@@ -570,9 +570,9 @@ jobs:
             VERSION=${{ steps.version.outputs.VERSION }}
             COMMIT=${{ steps.version.outputs.COMMIT }}
             BUILD_DATE=${{ steps.version.outputs.BUILD_DATE }}
-          # Main saves each image's layers under its own name, built for amd64
-          # (the _build-* workflows and e2e.yml), so an amd64 leg reads them and
-          # an arm64 leg has nothing to read. A tag run saves no layer cache.
+          # The nightly run on main (e2e.yml) saves each image's layers for amd64,
+          # so an amd64 leg reads them and an arm64 leg has nothing to read. A
+          # tag run saves no layer cache.
           cache-from: ${{ matrix.cache_from }}
           # An SBOM and provenance attestation travel with each image, as on a
           # rebuild (rebuild-release-images.yml).
@@ -667,7 +667,7 @@ jobs:
           tags: |
             ghcr.io/neokapi/bowrain-keycloak:${{ steps.version.outputs.VERSION }}
             ghcr.io/neokapi/bowrain-keycloak:${{ github.sha }}
-          cache-from: type=gha,scope=bowrain-keycloak
+          cache-from: type=registry,ref=ghcr.io/neokapi/bowrain-keycloak:buildcache-amd64
           sbom: true
           provenance: mode=max
           # A tag run saves no layer cache: one saved there serves only that tag.

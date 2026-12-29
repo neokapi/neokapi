@@ -2150,15 +2150,15 @@
         },
         "translate_charts": {
           "title": "Translate chart text",
-          "description": "Extract strings from embedded charts."
+          "description": "Read the title, the axis titles and other text written in a chart."
         },
         "translate_comments": {
           "title": "Translate comments",
           "description": "Extract comment text from Word documents."
         },
         "translate_diagrams": {
-          "title": "Translate diagram data",
-          "description": "Extract text from SmartArt diagrams."
+          "title": "Translate SmartArt text",
+          "description": "Read the text of SmartArt graphics."
         },
         "translate_doc_properties": {
           "title": "Translate document properties",
@@ -2183,6 +2183,10 @@
         "translate_hyperlinks": {
           "title": "Extract external hyperlinks",
           "description": "Extract hyperlink text for translation."
+        },
+        "translate_shapes": {
+          "title": "Translate shapes on a sheet",
+          "description": "Read the text of shapes and text boxes on an Excel sheet."
         },
         "translate_shared_strings": {
           "title": "Translate shared strings",

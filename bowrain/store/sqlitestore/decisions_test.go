@@ -141,6 +141,44 @@ func TestUnitDecisions_RestoredSourceFindsItsApproval_SQLite(t *testing.T) {
 	assert.Zero(t, tallies[0].Stale)
 }
 
+// A stale translation that a person or an agent wrote is owed no draft, whether or
+// not it is approved. Once it is rejected, it is owed one, as in the Postgres
+// store.
+func TestTallyDecisionBasis_WrittenByHand_SQLite(t *testing.T) {
+	kinds := []string{model.OriginHuman, model.OriginAgent, model.OriginAI, model.OriginMT, model.OriginMemory, ""}
+	for _, tc := range []struct {
+		review string
+		owed   int
+	}{{"", 4}, {"approved", 4}, {venue.ReviewStateRejected, 6}} {
+		t.Run("reviewed "+tc.review, func(t *testing.T) {
+			s := newTestStore(t)
+			p := createTestProject(t, s)
+			nb := model.EditionKey{Locale: "nb"}
+			var blocks []*model.Block
+			var ds []venue.UnitDecision
+			for _, kind := range kinds {
+				b := &model.Block{ID: "by-" + kind, Translatable: true}
+				b.SetSourceText("Hello there")
+				b.SetEdition(nb, model.Edition{Runs: []model.Run{model.TextR("Hei " + kind)}, Status: model.Status(model.TargetStatusTranslated),
+					Origin: model.Origin{Kind: kind}, Derived: &model.Derivation{Rev: sourceRevision("Hello")}})
+				blocks = append(blocks, b)
+				ds = append(ds, venue.UnitDecision{ItemName: "en.json", Unit: b.ID, Variant: "nb", Status: string(model.TargetStatusTranslated),
+					Revision: nbTextRevision("Hei " + kind), Basis: sourceRevision("Hello"), ReviewState: tc.review, Updated: "2026-08-04T10:00:00Z"})
+			}
+			require.NoError(t, s.StoreBlocksForItem(t.Context(), p.ID, "main", "en.json", blocks))
+			if tc.review != "" {
+				_, err := s.UpsertUnitDecisions(t.Context(), p.ID, "main", ds)
+				require.NoError(t, err)
+			}
+			tallies, err := s.TallyDecisionBasis(t.Context(), p.ID, "main")
+			require.NoError(t, err)
+			require.Len(t, tallies, 1)
+			assert.Equal(t, len(kinds), tallies[0].Stale)
+			assert.Equal(t, tc.owed, tallies[0].Owed)
+		})
+	}
+}
+
 // TestTallyDecisionBasis_SQLite pins the grading of recorded decisions against
 // the source the project holds now: the basis a decision names and the block's
 // source revision are taken the same way, so the verdict is an equality join.

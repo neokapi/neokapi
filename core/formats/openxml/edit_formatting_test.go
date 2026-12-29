@@ -195,6 +195,7 @@ type editFormatting struct {
 	changed    []string        // each property a character lost or gained, by part
 	inParas    map[string]bool // the paragraphs with a character that changed
 	otherText  []string        // the parts whose text is not the text as read with the edits
+	otherParts []string        // the parts that changed and hold no edited word
 	refused    error
 }
 
@@ -220,7 +221,13 @@ func checkEditFormatting(t *testing.T, original []byte, name string) (editFormat
 	}
 	for part, before := range zipEntries(t, original) {
 		after := zipPart(t, edited, part)
-		if !strings.HasSuffix(part, ".xml") || bytes.Equal(before, after) {
+		if bytes.Equal(before, after) {
+			continue
+		}
+		if !bytes.ContainsRune(after, editMark) {
+			out.otherParts = append(out.otherParts, part)
+		}
+		if !strings.HasSuffix(part, ".xml") {
 			continue
 		}
 		a, b := formattedChars(t, before), formattedChars(t, after)
@@ -334,6 +341,11 @@ func TestEditKeepsFormatting(t *testing.T) {
 		}
 		assert.Empty(t, got.otherText)
 		assert.Zero(t, got.differing, "characters whose run properties changed: %v", got.changed)
+		if ext := strings.ToLower(filepath.Ext(path)); !strings.HasPrefix(ext, ".do") {
+			// The comments, the log of a shared workbook, the charts and the
+			// pictures. The write of a Word file cleans other parts too.
+			assert.Empty(t, got.otherParts)
+		}
 	}
 	t.Run("testdata", func(t *testing.T) { officeFiles(t, "testdata", check) })
 	t.Run("okapi-testdata", func(t *testing.T) { officeFiles(t, testdataDir(t), check) })

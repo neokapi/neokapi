@@ -59,6 +59,12 @@ director instead (`directed`), and `TargetAuthorStore.DirectedTargets` reports i
 to the review gate. Self-reviews are recorded apart from the rungs
 (`RecordSelfReview`, `SelfReviews`).
 
+Each translation also has the kind of its writer (`Edition.Origin`), and
+`WrittenByHand` is true for a person or an agent. An approval leaves the writer as it
+is. A push from a file has no writer for its translations. When it brings the same
+words, the translation keeps the writer and the source it was made from. Other words
+have no known writer.
+
 Every write lands in the change feed, which pulls read from and which the
 reconciler marks work from.
 

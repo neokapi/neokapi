@@ -437,6 +437,14 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 					text.open(spanType)
 					inlineIDStack = append(inlineIDStack, idCounter)
 				}
+			} else if isTrackedChanges(t.Name) {
+				// The record of changes has the text that a tracked deletion
+				// removed and the earlier content of changed cells. It is not
+				// part of the document, so its bytes stay in the skeleton. On
+				// malformed XML the loop ends at the same error.
+				_ = odfSkipSubtree(d)
+				p.skelRaw(data[tokStart:int(d.InputOffset())])
+				elementStack = elementStack[:len(elementStack)-1]
 			} else {
 				r.emitElementWithAttrExtraction(ctx, ch, p, t, tokRaw, docType, blockCounter, partPath)
 			}
@@ -547,11 +555,20 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 // after the consumed EndElement so the caller's outer loop continues
 // past the subtree cleanly.
 func odfReadSubtreeMarkup(dec *xml.Decoder, src []byte, startOffset int) (string, error) {
+	if err := odfSkipSubtree(dec); err != nil {
+		return "", err
+	}
+	return string(src[startOffset:int(dec.InputOffset())]), nil
+}
+
+// odfSkipSubtree consumes the tokens after a start element through its
+// matching end element.
+func odfSkipSubtree(dec *xml.Decoder) error {
 	depth := 1
 	for depth > 0 {
 		tok, err := dec.Token()
 		if err != nil {
-			return "", err
+			return err
 		}
 		switch tok.(type) {
 		case xml.StartElement:
@@ -560,7 +577,14 @@ func odfReadSubtreeMarkup(dec *xml.Decoder, src []byte, startOffset int) (string
 			depth--
 		}
 	}
-	return string(src[startOffset:int(dec.InputOffset())]), nil
+	return nil
+}
+
+// isTrackedChanges identifies the record of changes of a text document or a
+// page header (text:tracked-changes) and of a spreadsheet
+// (table:tracked-changes), OpenDocument 1.2 part 1, 5.5.1 and 9.9.2.
+func isTrackedChanges(name xml.Name) bool {
+	return name.Local == "tracked-changes" && (name.Space == nsText || name.Space == nsTable)
 }
 
 // inlineSpanTypeFor returns the semantic type for an inline element.

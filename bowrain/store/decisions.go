@@ -744,7 +744,9 @@ func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, un
 // (platstore.BasisStale), and unknown when it names none.
 //
 // Owed is a stale decision whose row records no draft against the current
-// source, on a unit that carries a target for the variant.
+// source, on a unit that carries a target for the variant. A translation that a
+// person or an agent wrote (platstore.WrittenByHand) is owed one only once it is
+// rejected.
 //
 // RejectedOwed counts rejections of a translation of the present source that no
 // draft has answered yet. It leaves out stale rejections, so the two counts are
@@ -773,9 +775,12 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 			COALESCE(SUM(CASE WHEN d.basis = '' THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN `+pgBasisStale+`
 				AND NOT `+pgDraftCurrent+`
-				AND EXISTS (SELECT 1 FROM translations t
+				AND (d.review_state = '`+venue.ReviewStateRejected+`' AND EXISTS (SELECT 1 FROM translations t
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
+				OR EXISTS (SELECT 1 FROM translations t
+					WHERE t.project_id = b.project_id AND t.stream = b.stream
+					AND t.block_id = b.id AND t.locale = d.variant AND NOT `+storeutil.PgWrittenByHand+`))
 				THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN `+pgOwesDraft+`
 				AND NOT `+pgBasisStale+`
@@ -809,7 +814,7 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 		return nil, err
 	}
 	rows.Close()
-	derived, err := tx.QueryContext(ctx, `SELECT i.name, t.locale, COUNT(*)
+	derived, err := tx.QueryContext(ctx, `SELECT i.name, t.locale, COUNT(*), SUM(CASE WHEN `+storeutil.PgWrittenByHand+` THEN 0 ELSE 1 END)
 		 FROM translations t
 		 JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
 		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.id = b.item_id
@@ -825,11 +830,11 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 	defer derived.Close()
 	for derived.Next() {
 		var item, variant string
-		var n int
-		if err := derived.Scan(&item, &variant, &n); err != nil {
+		var stale, owed int
+		if err := derived.Scan(&item, &variant, &stale, &owed); err != nil {
 			return nil, fmt.Errorf("scan derived basis tally: %w", err)
 		}
-		out = platstore.AddDerivedStale(out, item, variant, n)
+		out = platstore.AddDerivedStale(out, item, variant, stale, owed)
 	}
 	if err := derived.Err(); err != nil {
 		return nil, err

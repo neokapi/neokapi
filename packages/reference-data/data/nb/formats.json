@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T16:22:17Z",
+  "generatedAt": "2026-12-29T17:25:52Z",
   "kind": "format",
   "entries": [
     {
@@ -2781,6 +2781,7 @@
             "fields": [
               "translate_sheet_names",
               "translate_shared_strings",
+              "translate_shapes",
               "excluded_sheets",
               "excluded_columns"
             ]
@@ -2792,8 +2793,6 @@
               "translate_slide_notes",
               "translate_slide_masters",
               "translate_hidden_slides",
-              "translate_charts",
-              "translate_diagrams",
               "included_slides"
             ]
           },
@@ -2801,6 +2800,8 @@
             "id": "general",
             "label": "Generelt",
             "fields": [
+              "translate_charts",
+              "translate_diagrams",
               "aggressive_cleanup",
               "tab_as_character",
               "ignore_soft_hyphen_tag",
@@ -2965,7 +2966,7 @@
             "type": "boolean",
             "title": "Oversett diagramtekst",
             "description": "Trekk ut strenger fra innebygde diagrammer.",
-            "default": false
+            "default": true
           },
           "translate_comments": {
             "type": "boolean",
@@ -2977,7 +2978,7 @@
             "type": "boolean",
             "title": "Oversett diagramdata",
             "description": "Trekk ut tekst fra SmartArt-diagrammer.",
-            "default": false
+            "default": true
           },
           "translate_doc_properties": {
             "type": "boolean",
@@ -3013,6 +3014,12 @@
             "type": "boolean",
             "title": "Trekk ut eksterne hyperlenker",
             "description": "Trekk ut hyperkoblingstekst for oversettelse.",
+            "default": true
+          },
+          "translate_shapes": {
+            "type": "boolean",
+            "title": "Translate shapes on a sheet",
+            "description": "Read the text of shapes and text boxes on an Excel sheet.",
             "default": true
           },
           "translate_shared_strings": {

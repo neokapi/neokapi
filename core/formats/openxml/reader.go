@@ -802,6 +802,7 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 	var currentElement string
 	var currentStartRaw string // the translatable element's own source bytes
 	var startOffsetAfter int64 // d.InputOffset() right after the StartElement token
+	var holdsMarkup bool       // the translatable element holds more than text
 	var textBuf strings.Builder
 
 	for {
@@ -813,6 +814,7 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 
 		switch t := tok.(type) {
 		case xml.StartElement:
+			holdsMarkup = inTranslatable
 			if translatableElements[t.Name.Local] {
 				inTranslatable = true
 				currentElement = t.Name.Local
@@ -854,6 +856,9 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 					block.Type = "property"
 					block.Properties["partPath"] = partPath
 					block.Properties["element"] = currentElement
+					if !holdsMarkup {
+						keepPropertySource(block, d.UptoString(startOffsetAfter))
+					}
 					block.SetLayoutLayer(model.LayerMetadata)
 					emitBlock(block)
 				} else {
@@ -874,6 +879,7 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 				p.skelWriteEndElement(d)
 			}
 		default:
+			holdsMarkup = holdsMarkup || inTranslatable
 			p.skelRaw(d)
 		}
 	}

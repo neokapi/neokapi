@@ -902,3 +902,34 @@ func TestApplyBlock_AStaleRefusalSaysTheChangeIsAnothersToKeep(t *testing.T) {
 	assert.Equal(t, "edition en changed after you read it at "+read+"; it is now "+now+
 		". Its current text contains a change you have not seen: keep it, and resend against "+now, err.Message)
 }
+
+// The code of an id can also keep its type and be another one: a variable that
+// was renamed, or an element with other attributes. Formats exist whose codes
+// have no native form, so only the names in the code tell them apart.
+func TestApplyBlock_SetContentRuns_SourceCodeRenamed(t *testing.T) {
+	variable := func(name string) model.Run {
+		return model.PhR(model.PlaceholderRun{ID: "1", Type: "jsx:var", Equiv: name})
+	}
+	element := func(class string) model.Run {
+		return model.PhR(model.PlaceholderRun{ID: "1", Type: "jsx:element", Equiv: "Icon", Attrs: map[string]string{"class": class}})
+	}
+	for name, code := range map[string]struct{ old, now model.Run }{
+		"a variable with another name":      {variable("total"), variable("count")},
+		"an element with another attribute": {element("small"), element("large")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := model.NewRunsBlock("b", []model.Run{code.now, model.TextR(" berths")})
+			b.SetTargetRuns("nb", []model.Run{code.old, model.TextR(" plasser")})
+			want := []model.Run{code.now, model.TextR(" båtplasser")}
+			requireApplied(t, apply(t, b, tool, setRuns("nb", editionRev(b, "nb"), want)))
+			assert.Equal(t, want, b.TargetRuns("nb"))
+		})
+	}
+	t.Run("a code named by its id alone stays the one the content has", func(t *testing.T) {
+		b := model.NewRunsBlock("b", []model.Run{variable("count"), model.TextR(" berths")})
+		b.SetTargetRuns("nb", []model.Run{variable("total"), model.TextR(" plasser")})
+		byID := model.PhR(model.PlaceholderRun{ID: "1"})
+		requireApplied(t, apply(t, b, tool, setRuns("nb", editionRev(b, "nb"), []model.Run{byID, model.TextR(" båtplasser")})))
+		assert.Equal(t, variable("total"), b.TargetRuns("nb")[0])
+	})
+}

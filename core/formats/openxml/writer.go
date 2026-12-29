@@ -1772,10 +1772,10 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 	// differently: see propertyGoesInAnAttribute.
 	if block.Type == "property" || block.Type == "table-column" {
 		text := model.FlattenRuns(runs)
-		if propertyGoesInAnAttribute(block) {
-			return xmlesc.AttrExact(text)
+		if src, ok := propertySource(block, text); ok {
+			return src
 		}
-		return xmlesc.Attr(text)
+		return renderPropertyText(block, text)
 	}
 
 	// An OMML <m:nor/> prose span (equation text: "where", "otherwise", units).

@@ -74,6 +74,17 @@ func BasisStale(basis, sourceRevision string) bool {
 	return venue.BasisStale(basis, sourceRevision)
 }
 
+// WrittenByHand reports whether a person or an agent wrote the translation e, by
+// the origin it records. When only the original of such a translation has
+// changed, it waits for a review, and no run drafts it again. A review does not
+// change who wrote a translation. A translation that records no origin has no
+// known writer.
+//
+// Both stores' SQL encode the same test (storeutil.PgWrittenByHand).
+func WrittenByHand(e model.Edition) bool {
+	return e.Origin.Kind == model.OriginHuman || e.Origin.Kind == model.OriginAgent
+}
+
 // DecisionProjects reports whether a decision that puts its translation on
 // the rung status, made against basis, sets the rung a translation of the
 // source a block holds at sourceRevision projects. The translation half (the

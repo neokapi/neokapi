@@ -2,25 +2,23 @@
  * In-context review store + HTTP handler (Node side).
  *
  * Serves review payloads out of a local KBF tree (the output of
- * `neokapi-i18n extract`, translated in place by kapi) and writes
- * target edits back into the `.kbf.json` files — git-diffable review.
- * Stand-off annotation files (`*.overlays.jsonl`, e.g. from `kapi run
- * term-check` / `qa`) found under the same tree are passed through
- * per block hash so the overlay can paint term/check highlights.
+ * `neokapi-i18n extract`, translated by kapi) and writes target edits
+ * back into the `.kbf.json` files, so a review is a git diff. A project
+ * has each language in a folder of its own (`i18n/fr/`) or all of them
+ * in the extracted files (translationPlaces).
  *
  * Endpoints (mounted at `/__kapi/review` by the Vite plugin):
  *
- *   GET  {base}/annotations     → { [hash]: Annotation[] }
- *   GET  {base}/events          → SSE stream of translation updates
- *   GET  {base}/{hash}?locale=  → review payload for one block
- *   PUT  {base}/{hash}          → { locale, text } target write-back
+ *   GET  {base}/events  → SSE stream of translation updates
+ *   GET  {base}/{hash}  → review payload for one block, in every language
+ *   PUT  {base}/{hash}  → { locale, text } target write-back
  *
  * The handler is plain Node http — usable behind Vite's connect
  * middleware today and any dev server later.
  */
 
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Block, BlockV1, Edition, File as KBFFile, Run } from "@neokapi/kapi-format";
@@ -28,7 +26,6 @@ import {
   Kind,
   SchemaVersion,
   flattenRuns,
-  isAnnotationPath,
   isKbfPath,
   marshalFile,
   sourceRuns,
@@ -40,16 +37,8 @@ interface BlockLocation {
   path: string;
   docIndex: number;
   blockIndex: number;
-}
-
-interface AnnotationRecord {
-  id: string;
-  annotationType: string;
-  /** The block the annotation is about. */
-  block: string;
-  /** Where inside that block — the model's Anchor, kind and all. */
-  anchor: { kind: string } & Record<string, unknown>;
-  data: unknown;
+  /** The languages the block has a translation in at this place. */
+  locales: Set<string>;
 }
 
 export interface ReviewPayload {
@@ -59,7 +48,6 @@ export interface ReviewPayload {
   targets: Record<string, { text: string; runs: Run[] }>;
   properties: Block["properties"];
   placeholders: Block["placeholders"];
-  annotations: AnnotationRecord[];
 }
 
 export interface ReviewUpdate {
@@ -68,10 +56,16 @@ export interface ReviewUpdate {
   text: string;
 }
 
+/** An edit that has no place in the tree. The message is shown in the panel. */
+export class EditRejectedError extends Error {}
+
 export class ReviewStore {
   private readonly kbfDir: string;
-  private index = new Map<string, BlockLocation>();
-  private annotations = new Map<string, AnnotationRecord[]>();
+  /** Every place a block is in: one for each language file and each repeat. */
+  private index = new Map<string, BlockLocation[]>();
+  private sourceLocale = "";
+  /** Whether a language has files of its own (translationPlaces). */
+  private filePerLanguage = false;
   /** mtimeMs per indexed file — index rebuilds when anything drifts. */
   private mtimes = new Map<string, number>();
   private readonly subscribers = new Set<(update: ReviewUpdate) => void>();
@@ -89,11 +83,11 @@ export class ReviewStore {
     for (const fn of this.subscribers) fn(update);
   }
 
-  /** Rebuild the hash index when any .kbf.json/.overlays.jsonl file changed. */
+  /** Rebuild the hash index when any .kbf.json file changed. */
   private refresh(): void {
     if (!existsSync(this.kbfDir)) {
       this.index.clear();
-      this.annotations.clear();
+      this.mtimes.clear();
       return;
     }
     const files: string[] = [];
@@ -111,23 +105,28 @@ export class ReviewStore {
     if (!dirty) return;
 
     this.index.clear();
-    this.annotations.clear();
+    this.filePerLanguage = false;
     this.mtimes.clear();
     for (const path of files) {
       this.mtimes.set(path, statSync(path).mtimeMs);
-      if (isKbfPath(path)) this.indexKBF(path);
-      else this.indexAnnotations(path);
+      this.indexKBF(path);
     }
   }
 
   private indexKBF(path: string): void {
     try {
       const file = readKBF(path);
+      this.sourceLocale = file.project?.sourceLocale ?? this.sourceLocale;
       (file.documents ?? []).forEach((doc, docIndex) => {
         (doc.blocks ?? []).forEach((block, blockIndex) => {
-          if (block.hash && !this.index.has(block.hash)) {
-            this.index.set(block.hash, { path, docIndex, blockIndex });
+          const locales = new Set(targetKeys(block));
+          for (const locale of locales) {
+            this.filePerLanguage ||= this.isFileOf(path, locale);
           }
+          if (!block.hash) return;
+          const places = this.index.get(block.hash) ?? [];
+          places.push({ path, docIndex, blockIndex, locales });
+          this.index.set(block.hash, places);
         });
       });
     } catch {
@@ -135,83 +134,106 @@ export class ReviewStore {
     }
   }
 
-  private indexAnnotations(path: string): void {
-    try {
-      const lines = readFileSync(path, "utf-8").split("\n");
-      let annotationType = "unknown";
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("{")) continue;
-        const rec = JSON.parse(trimmed) as Record<string, unknown>;
-        if (rec.type === "header") {
-          annotationType = typeof rec.annotationType === "string" ? rec.annotationType : "unknown";
-          continue;
-        }
-        if (rec.type !== "annotation") continue;
-        const anchor = rec.anchor as AnnotationRecord["anchor"] | undefined;
-        if (!anchor || typeof rec.block !== "string" || rec.block === "") continue;
-        const list = this.annotations.get(rec.block) ?? [];
-        list.push({
-          id: typeof rec.id === "string" ? rec.id : "",
-          annotationType,
-          block: rec.block,
-          anchor,
-          data: rec.data,
-        });
-        this.annotations.set(rec.block, list);
-      }
-    } catch {
-      // Malformed annotation file — annotations are derivable; skip.
-    }
+  /**
+   * Whether a file is the file of one language, by its path: `i18n/fr/App.kbf.json`,
+   * `i18n/App.fr.kbf.json`, `i18n/fr.kbf.json`, or any file when the tree itself is
+   * `i18n/fr`. A folder further down belongs to the component (`i18n/src/id/`).
+   */
+  private isFileOf(path: string, locale: string): boolean {
+    const [first, ...rest] = relative(this.kbfDir, path).split(/[\\/]/);
+    const words = [
+      ...relative(process.cwd(), this.kbfDir).split(/[\\/]/),
+      ...first.split("."),
+      ...(rest.at(-1) ?? first).split(".").slice(1),
+    ];
+    return words.map(localeWord).includes(localeWord(locale));
+  }
+
+  /**
+   * The places a translation into `locale` is written to: the files of the
+   * language, and any other file that has this translation of the block. Each
+   * of them gets the edit, because `compile` takes the last one it reads. A
+   * tree in which no language has files of its own holds every language in the
+   * extracted files, and the edit goes there.
+   *
+   * Empty when only the other languages have a file: kapi would not read the
+   * translation from the source's file, nor from another language's.
+   */
+  private translationPlaces(places: BlockLocation[], locale: string): BlockLocation[] {
+    if (!this.filePerLanguage) return places;
+    return places.filter((at) => at.locales.has(locale) || this.isFileOf(at.path, locale));
   }
 
   get(hash: string): ReviewPayload | null {
     this.refresh();
-    const loc = this.index.get(hash);
-    if (!loc) return null;
-    const file = readKBF(loc.path);
-    const block = file.documents?.[loc.docIndex]?.blocks?.[loc.blockIndex];
-    if (!block) return null;
+    const files = new Map<string, KBFFile>();
+    const blocks = (this.index.get(hash) ?? []).flatMap((at) => {
+      const file = files.get(at.path) ?? readKBF(at.path);
+      files.set(at.path, file);
+      const block = file.documents?.[at.docIndex]?.blocks?.[at.blockIndex];
+      return block ? [block] : [];
+    });
+    const first = blocks[0];
+    if (!first) return null;
+    // The last translation counts, as it does in `compile`.
     const targets: ReviewPayload["targets"] = {};
-    for (const key of targetKeys(block)) {
-      const runs = block.editions[key]?.runs ?? [];
-      targets[key] = { text: flattenRuns(runs), runs };
+    for (const block of blocks) {
+      for (const key of targetKeys(block)) {
+        const runs = block.editions[key]?.runs ?? [];
+        if (runs.length > 0 || !targets[key]) targets[key] = { text: flattenRuns(runs), runs };
+      }
     }
-    const source = sourceRuns(block);
+    const source = sourceRuns(first);
     return {
       hash,
       sourceText: flattenRuns(source),
       source,
       targets,
-      properties: block.properties,
-      placeholders: block.placeholders,
-      annotations: this.annotations.get(hash) ?? [],
+      properties: first.properties,
+      placeholders: first.placeholders,
     };
-  }
-
-  annotationsByHash(): Record<string, AnnotationRecord[]> {
-    this.refresh();
-    return Object.fromEntries(this.annotations);
   }
 
   /**
-   * Write a target edit back into the block's `.kbf.json` file. The
-   * edited text is stored as a single text run, the same shape a
-   * translator editing the file by hand produces; kapi's validators
-   * and content memory treat it as any other unstructured target. The
-   * edition records the edit as a person's (reviewedEdition).
+   * Write a target edit back into the `.kbf.json` file of its language
+   * (translationPlaces). The edited text is stored as a single text run, the
+   * same shape a translator editing the file by hand produces; kapi's
+   * validators and content memory treat it as any other unstructured target.
+   * The edition records the edit as a person's (reviewedEdition).
    */
   put(hash: string, locale: string, text: string): ReviewPayload | null {
     this.refresh();
-    const loc = this.index.get(hash);
-    if (!loc) return null;
-    const file = readKBF(loc.path);
-    const block = file.documents?.[loc.docIndex]?.blocks?.[loc.blockIndex];
-    if (!block) return null;
-    block.editions = {
-      ...block.editions,
-      [locale]: reviewedEdition(block.editions[locale], text),
-    };
+    const places = this.index.get(hash);
+    if (!places) return null;
+    if (localeWord(locale) === localeWord(this.sourceLocale)) {
+      throw new EditRejectedError(
+        `"${locale}" is the language of the source. Change the text in the component.`,
+      );
+    }
+    const into = this.translationPlaces(places, locale);
+    if (into.length === 0) {
+      throw new EditRejectedError(
+        `${this.kbfDir} has no "${locale}" file with this block. Run \`kapi up\` first.`,
+      );
+    }
+    for (const path of new Set(into.map((at) => at.path))) {
+      const file = readKBF(path);
+      for (const at of into) {
+        if (at.path !== path) continue;
+        const block = file.documents?.[at.docIndex]?.blocks?.[at.blockIndex];
+        if (!block) continue;
+        block.editions = {
+          ...block.editions,
+          [locale]: reviewedEdition(block.editions[locale], text),
+        };
+      }
+      this.write(path, file);
+    }
+    this.broadcast({ hash, locale, text });
+    return this.get(hash);
+  }
+
+  private write(path: string, file: KBFFile): void {
     // Written back under the current root kind and schema, the way kapi's own
     // writer stamps a catalog it rewrites. A catalog an older release of this
     // package or of kapi wrote becomes a current one the first time a target is
@@ -228,10 +250,7 @@ export class ReviewStore {
       // — keep it valid JSON rather than refusing the edit.
       serialized = JSON.stringify(file, null, 2) + "\n";
     }
-    writeFileSync(loc.path, serialized);
-    this.mtimes.set(loc.path, statSync(loc.path).mtimeMs);
-    this.broadcast({ hash, locale, text });
-    return this.get(hash);
+    writeFileSync(path, serialized);
   }
 }
 
@@ -268,11 +287,19 @@ function readKBF(path: string): KBFFile {
 }
 
 function walkFiles(dir: string, out: string[]): void {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+    Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)),
+  );
+  for (const entry of entries) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) walkFiles(path, out);
-    else if (entry.isFile() && (isKbfPath(path) || isAnnotationPath(path))) out.push(path);
+    else if (entry.isFile() && isKbfPath(path)) out.push(path);
   }
+}
+
+/** A language's name as it is compared in a path: `pt-BR` and `pt_br` are one. */
+function localeWord(locale: string): string {
+  return locale.toLowerCase().replaceAll("_", "-");
 }
 
 // ─── HTTP handler ────────────────────────────────────────────
@@ -290,11 +317,6 @@ export function handleReviewRequest(
 ): boolean {
   const [path] = url.split("?");
   const seg = path.replace(/^\/+/, "");
-
-  if (req.method === "GET" && seg === "annotations") {
-    json(res, 200, store.annotationsByHash());
-    return true;
-  }
 
   if (req.method === "GET" && seg === "events") {
     res.writeHead(200, {
@@ -335,7 +357,11 @@ export function handleReviewRequest(
           }
           json(res, 200, updated);
         })
-        .catch((e) => json(res, 400, { error: String(e) }));
+        .catch((e) =>
+          e instanceof EditRejectedError
+            ? json(res, 409, { error: e.message })
+            : json(res, 400, { error: String(e) }),
+        );
       return true;
     }
   }

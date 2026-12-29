@@ -363,6 +363,10 @@ type session struct {
 	// kept holds, while a stage runs, what each kept edition's keeper held
 	// when the pass joined it.
 	kept map[model.EditionKey]*Kept
+	// apart holds, for each edition the last join read from two places
+	// (EditionFile.Apart), the keys of the document's blocks, true where the
+	// block's edition is the keeper's.
+	apart map[model.EditionKey]map[string]bool
 }
 
 var _ change.ContestedSession = (*session)(nil)
@@ -401,7 +405,9 @@ func (s *session) own(k model.EditionKey) bool {
 // that file's format keeps of a block's content (Place.Keeps): the document's
 // format for the document's own file, and for an edition's own file when it
 // is in the document's format, whose blocks the declaration is about. An
-// edition a keeper holds until its file is written has no file to ask.
+// edition a keeper holds until its file is written has no file to ask. The
+// place of one in both (EditionFile.Apart) is its file, which a delivery writes
+// the keeper's blocks to (staged.FileOf has the place of one block).
 func (s *session) Place(k model.EditionKey) change.Place {
 	if s.own(k) {
 		return change.Place{Kind: change.PlaceInDocument, Keeps: s.caps.Keeps}
@@ -415,7 +421,7 @@ func (s *session) Place(k model.EditionKey) change.Place {
 		return change.Place{Kind: change.PlaceInDocument, Keeps: s.caps.Keeps}
 	}
 	if f, ok := s.editionFile(k); ok {
-		if f.Kept != nil {
+		if !f.inFile() {
 			return change.Place{Kind: change.PlaceOwnFile, File: f.Ref, Home: f.Kept.Name()}
 		}
 		place := change.Place{Kind: change.PlaceOwnFile, File: f.Ref}
@@ -622,7 +628,7 @@ func guessesOf(editions []*joinedEdition, ix *blockIndex) map[guessedEdition]boo
 	out := map[guessedEdition]bool{}
 	for _, je := range editions {
 		for si, guess := range je.guess {
-			if guess {
+			if guess && !je.away[si] {
 				out[guessedEdition{ix.keys[si], je.key}] = true
 			}
 		}

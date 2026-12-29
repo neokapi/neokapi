@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T16:22:17Z",
+  "generatedAt": "2026-12-29T17:25:52Z",
   "kind": "format",
   "entries": [
     {
@@ -2720,6 +2720,7 @@
         "processingNotes": [
           "The ODF variant (text, spreadsheet, presentation, graphics) is auto-detected from the package `mimetype` entry.",
           "Tabs, line breaks and repeated spaces of an edited paragraph are written as the elements OpenDocument has for them, so the layout they give stays as it is.",
+          "Text that a tracked change removed is not extracted. The record of changes is written back as it was, and text that a tracked change added is read as part of its paragraph.",
           "Presentation notes are extracted by default; the surrounding XML and package structure are preserved as skeleton.",
           "Each sub-document inside the ZIP archive is processed independently."
         ],
@@ -2793,6 +2794,7 @@
             "fields": [
               "translate_sheet_names",
               "translate_shared_strings",
+              "translate_shapes",
               "excluded_sheets",
               "excluded_columns"
             ]
@@ -2804,8 +2806,6 @@
               "translate_slide_notes",
               "translate_slide_masters",
               "translate_hidden_slides",
-              "translate_charts",
-              "translate_diagrams",
               "included_slides"
             ]
           },
@@ -2813,6 +2813,8 @@
             "id": "general",
             "label": "General",
             "fields": [
+              "translate_charts",
+              "translate_diagrams",
               "aggressive_cleanup",
               "tab_as_character",
               "ignore_soft_hyphen_tag",
@@ -2976,8 +2978,8 @@
           "translate_charts": {
             "type": "boolean",
             "title": "Translate chart text",
-            "description": "Extract strings from embedded charts.",
-            "default": false
+            "description": "Read the title, the axis titles and other text written in a chart.",
+            "default": true
           },
           "translate_comments": {
             "type": "boolean",
@@ -2987,9 +2989,9 @@
           },
           "translate_diagrams": {
             "type": "boolean",
-            "title": "Translate diagram data",
-            "description": "Extract text from SmartArt diagrams.",
-            "default": false
+            "title": "Translate SmartArt text",
+            "description": "Read the text of SmartArt graphics.",
+            "default": true
           },
           "translate_doc_properties": {
             "type": "boolean",
@@ -3027,6 +3029,12 @@
             "description": "Extract hyperlink text for translation.",
             "default": true
           },
+          "translate_shapes": {
+            "type": "boolean",
+            "title": "Translate shapes on a sheet",
+            "description": "Read the text of shapes and text boxes on an Excel sheet.",
+            "default": true
+          },
           "translate_shared_strings": {
             "type": "boolean",
             "title": "Translate shared strings",
@@ -3060,7 +3068,7 @@
         }
       },
       "doc": {
-        "overview": "The OpenXML format handles Microsoft Office Open XML documents: Word\n(`.docx`), Excel (`.xlsx`), and PowerPoint (`.pptx`). All three share a\nZIP-and-XML package, so one filter serves them and auto-detects the\nvariant from the package contents, per ECMA-376 / ISO/IEC 29500.\n\nExtraction is selective: by default the reader pulls the main body text\nplus the parts that are normally user-visible (document properties,\nheaders and footers, footnotes, comments, and hyperlink text in Word;\nshared strings in Excel; and speaker notes in PowerPoint) while leaving\nhidden, structural, or rarely translated content out unless you opt in.\nA set of style and colour filters lets you include or exclude runs by\nparagraph/character style or highlight colour. This mirrors Okapi's\nOpenXML filter, including its default of accepting tracked changes\nbefore extraction.\n\nAn edit of the text in a Word file keeps the formatting of every\ncharacter it leaves in place. A translated paragraph keeps bold and italic\ntext, links and icons, and can lose a color, a highlight or a font size\nthat only some of its words have.\n\nIn a heading that its style makes bold, a translation keeps the words that\nare set to not bold when the whole heading is set so. When only some of its\nwords are, the heading is read as one text, and all of the translation looks\nthe way most of the heading does.\n",
+        "overview": "The OpenXML format handles Microsoft Office Open XML documents: Word\n(`.docx`), Excel (`.xlsx`), and PowerPoint (`.pptx`). All three share a\nZIP-and-XML package, so one filter serves them and auto-detects the\nvariant from the package contents, per ECMA-376 / ISO/IEC 29500.\n\nExtraction is selective: by default the reader pulls the main body text\nplus the parts that are normally user-visible (document properties,\nheaders and footers, footnotes, comments, and hyperlink text in Word;\nshared strings in Excel; speaker notes in PowerPoint; and charts, SmartArt\nand the shapes on a sheet) while leaving hidden, structural, or rarely translated content out unless you opt in.\nA set of style and colour filters lets you include or exclude runs by\nparagraph/character style or highlight colour. This mirrors Okapi's\nOpenXML filter, including its default of accepting tracked changes\nbefore extraction.\n\nIn a chart, the reader takes the title, the axis titles and any other text\nwritten in the chart itself. The names of its series and categories repeat\ncells of the workbook behind the chart. They are not read, and a translation\nkeeps them, so translate them in the data of the chart in PowerPoint, Word or\nExcel. A formula in PowerPoint and Excel is not read either. In Word, the\nwords in a formula are.\n\nAn edit of the text in a Word file keeps the formatting of every\ncharacter it leaves in place. A translated paragraph keeps bold and italic\ntext, links and icons, and can lose a color, a highlight or a font size\nthat only some of its words have.\n\nAn edit of a workbook or a presentation changes the edited text and\nnothing else in the file. Comments, the replies to them and the change\nhistory of a shared workbook stay as they are. A Word file that contains\ntracked changes takes no edit, because the edit would accept all of them.\n\nIn a heading that its style makes bold, a translation keeps the words that\nare set to not bold when the whole heading is set so. When only some of its\nwords are, the heading is read as one text, and all of the translation looks\nthe way most of the heading does.\n",
         "parameters": {
           "aggressive_cleanup": {
             "description": "Strip revision ids and proofing noise before merging runs.",
@@ -3203,9 +3211,9 @@
             "values": "`true` / `false` (default `false`)"
           },
           "translate_charts": {
-            "description": "Extract text from embedded charts.",
-            "help": "When enabled, strings inside embedded charts (titles, axis labels,\ndata labels) are extracted. When disabled (the default), chart text\nis skipped.\n",
-            "values": "`true` / `false` (default `false`)"
+            "description": "Extract the text written in a chart.",
+            "help": "When enabled (the default), the title, the axis titles, the labels\nand the text boxes of charts are extracted from Word, Excel and\nPowerPoint files. The names of series and categories are never\nextracted, because they repeat cells of the workbook behind the\nchart. Disable it to leave charts as they are.\n",
+            "values": "`true` / `false` (default `true`)"
           },
           "translate_comments": {
             "description": "Extract comment text from Word documents.",
@@ -3213,9 +3221,9 @@
             "values": "`true` / `false` (default `true`)"
           },
           "translate_diagrams": {
-            "description": "Extract text from SmartArt diagrams.",
-            "help": "When enabled, the text in SmartArt diagram data is extracted.\nWhen disabled (the default), diagram text is skipped.\n",
-            "values": "`true` / `false` (default `false`)"
+            "description": "Extract the text of SmartArt graphics.",
+            "help": "When enabled (the default), the text of SmartArt graphics is\nextracted from Word, Excel and PowerPoint files. A changed text keeps\nits font size. Office fits the size to the new text when you next edit\nthe graphic. Disable it to leave SmartArt as it is.\n",
+            "values": "`true` / `false` (default `true`)"
           },
           "translate_doc_properties": {
             "description": "Extract document properties (title, subject, keywords).",
@@ -3245,6 +3253,11 @@
           "translate_hyperlinks": {
             "description": "Extract the display text of hyperlinks.",
             "help": "When enabled (the default), the visible anchor text of hyperlinks is\nextracted for translation. Disable it to leave hyperlink text\nuntouched. (The HYPERLINK field's cached display text is governed\nseparately by `complex_field_definitions_to_extract`.)\n",
+            "values": "`true` / `false` (default `true`)"
+          },
+          "translate_shapes": {
+            "description": "Extract the text of shapes and text boxes on a sheet.",
+            "help": "When enabled (the default), the text of shapes and text boxes on an\nExcel sheet is extracted. A shape that shows the value of a cell has\nno text of its own. Disable it to leave shapes as they are.\n",
             "values": "`true` / `false` (default `true`)"
           },
           "translate_shared_strings": {

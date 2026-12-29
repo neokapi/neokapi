@@ -594,17 +594,25 @@ exactly.
 
 A `kapi.yaml` with no such extension is a pure local project. The kapi CLI accepts
 unknown blocks and ignores them. The plugin that owns a block decodes it from
-`Extras`. `KapiProject.KeyWarnings` reports an unknown key that is one edit
-away from a known field of the same struct, together with that field. So a
-typo such as `source:` for `source_language:` cannot silently load as a
-monolingual project. A key in the wrong place gives a warning with the right one:
+`Extras`.
+
+A key that nothing uses gives a warning. `KapiProject.KeyWarnings` reports an
+unknown key that is one edit away from a known field of the same struct, together
+with that field. So a typo such as `source:` for `source_language:` cannot silently
+load as a monolingual project. A key in the wrong place gives a warning with the right one:
 a field of another place, such as `target_languages:` at the top level, a tool
 outside `defaults.tools`, and a setting of a tool (`project.ToolPlaces`, which the
-host sets). A key that an extension has registered gives none. The host adds the warnings about
-tool presets (`project.PresetWarnings`). It compares each preset with the schema
-of the tool and with `ComponentSchema.Unlisted`, the settings that a tool reads
-and its schema leaves out. `requires:` (a map of plugin name to semver constraint)
-controls loading. A `kapi.yaml` with `requires: { myplugin: "^1.0" }` fails to load
+host sets). A key that an extension has registered gives none, and neither does a key
+that starts with `x-`.
+
+The host adds the warnings that need its tools and plugins (`project.HostWarnings`).
+It compares each tool preset with the schema of the tool and with
+`ComponentSchema.Unlisted`, the settings that a tool reads and its schema leaves out.
+It also reports the other unknown keys (`KapiProject.UnusedKeys`), but only while
+each plugin under `plugins:` is installed in the version that the project needs.
+
+`requires:` (a map of plugin name to semver constraint) controls loading. A
+`kapi.yaml` with `requires: { myplugin: "^1.0" }` fails to load
 in a binary that has not registered the `myplugin` extension.
 
 One of those keys may bind the project to a **remote server**. This is a server

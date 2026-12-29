@@ -153,7 +153,7 @@ func documentOf(file, owed []*venue.StoredBlock, recycled []*model.Block, ledger
 // stands reports whether the block's translation in the locale is one of its
 // present source that no reviewer has rejected.
 func (l decisionLedger) stands(sb *venue.StoredBlock, locale model.LocaleID) bool {
-	if !hasLocaleTarget(sb.Block, locale) || l.needsDraft(sb, locale) {
+	if !hasLocaleTarget(sb.Block, locale) || l.needsDraft(sb, locale) || l.outdated(sb, locale) {
 		return false
 	}
 	for key := range sb.Block.EachEdition {

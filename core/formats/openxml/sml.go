@@ -1379,6 +1379,9 @@ func (p *smlParser) skelWriteTableColumn(d *rawDecoder, t xml.StartElement, part
 	block.Name = blockName
 	block.Type = "table-column"
 	block.Properties["partPath"] = partPath
+	if spanOK {
+		keepPropertySource(block, string(raw[valStart:valEnd]))
+	}
 	// The sheet shows the header cell of the column, which has the same words.
 	block.SetLayoutLayer(model.LayerMetadata)
 	emitBlock(block)

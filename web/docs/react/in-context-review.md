@@ -16,12 +16,10 @@ lets a translator read and change each translation in its place on the page.
 neokapi({
   mode: "runtime",
   review: true,
-  reviewKbfDir: "i18n/fr",
 });
 ```
 
-`reviewKbfDir` is the folder of the language you review. Compile the translations, start the
-dev server and select that language in the app:
+Compile the translations, start the dev server and select a language in the app:
 
 ```bash
 npm run compile
@@ -40,8 +38,16 @@ page can change your translation files.
    [note of the developer](./translating-with-kapi#context-is-passed-through).
 3. Edit the translation and select **Save to .kbf.json**.
 
-The page shows the new text at once. The edit is in `i18n/fr/`, so it is part of the next commit
-and the next `npm run compile`. `kapi up` keeps it.
+The page shows the new text at once. The edit of a French translation is in `i18n/fr/`, so it is
+part of the next commit and the next `npm run compile`. `kapi up` keeps it.
+
+A language that has no files yet cannot be edited here. Run `kapi up` for it first.
+
+This needs `@neokapi/i18n-react` 3.1.0 or later. In an earlier version, set
+`reviewKbfDir: "i18n/fr"` in `vite.config.ts` to review French.
+
+The page does not show the findings of a check. Run [`kapi check`](./translating-with-kapi#checks)
+after an edit, or open the translations in [Review](/kapi/recipes/review-and-approve).
 
 ## Page titles and descriptions {#head-and-seo-strings}
 
