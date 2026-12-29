@@ -1,6 +1,6 @@
 id: kapi-desktop-projects
-title: Set up a project
-subtitle: Open a folder, add a language, choose where translations go, and see what needs translating.
+title: Translate a folder of help pages
+subtitle: ""
 kind: use-case
 publishAs: kapi-desktop-projects
 terminal: desktop
@@ -8,57 +8,101 @@ brand: desktop
 needsAi: false
 # One continuous narration read: uniform voice speed and tone across scenes.
 oneshot: true
+windowWidth: 800
 aspects:
   - A folder becomes a project
   - Languages
   - Where translations go
-  - The plan
-outro:
-  line: Click Translate to translate the new text.
+  - Translate
 
-# The folder holds a few help pages, made off camera. The app proposes a
-# collection for them when the folder opens, and the walk gives it a target
-# path, so the plan has work to show on the same project.
+# The recorder makes the folder of help pages and picks Claude Code as the
+# model, both off camera. "translate" runs one real translation with the Claude
+# Code of the Mac the film is recorded on. A wait is cut between two scenes.
 narration:
   - id: title
     kind: title
     text: >-
-      You'll open a folder of help pages as a project and add French as a
-      language.
+      Here are three help pages in English. Let's get them into French.
 
-  - id: new-project
+  # After the words, the project's Home opens.
+  - id: drop
     kind: desktop
-    beat: new-project
-    caption: Drop a folder to open it as a project.
+    beat: drop
+    hold: 6.3
     text: >-
-      Drop the folder on the Open screen. The app finds the three help pages
-      and shows the next steps.
+      Open Kapi Desktop, and drop the folder on the window.
 
-  - id: add-language
+  - id: language
     kind: desktop
-    beat: add-language
-    caption: Add French.
+    beat: language
+    hold: 4.8
     text: >-
-      Open Settings. Under Translate into, pick French, and click Save Changes.
+      In Settings, choose French,
 
-  - id: add-collection
+  - id: save
     kind: desktop
-    beat: add-collection
-    caption: Choose where the translations go.
+    beat: save
+    hold: 1.8
     text: >-
-      On the Files tab, edit the collection the app found, enter a folder
-      for the translations, and click Save Changes.
+      and save.
+
+  - id: files
+    kind: desktop
+    beat: files
+    text: >-
+      Still in Settings, open Files,
+
+  # After the words, the folder is typed and saved. The recording takes about
+  # seven seconds, and the film plays it in five.
+  - id: target
+    kind: desktop
+    beat: target
+    hold: 5
+    text: >-
+      and choose where the French pages go.
+
+  - id: content
+    kind: desktop
+    beat: content
+    text: >-
+      Now open Content, then Languages.
 
   - id: plan
     kind: desktop
     beat: plan
-    caption: See the work before it runs.
-    hold: 10
     text: >-
-      Open Content, then Languages. Click Plan to see how much text has no
-      French translation yet. Click Translate when you want to translate it.
+      Click Plan to see how much there is to translate.
 
-  - id: outro
-    kind: outro
+  - id: translate
+    kind: desktop
+    beat: translate
+    hold: 4
     text: >-
-      Click Translate to translate the new text.
+      If that looks right, click Translate.
+
+  # After the words, the page opens in English, and French is picked.
+  - id: page
+    kind: desktop
+    beat: page
+    hold: 7.4
+    text: >-
+      When it's finished, open the first page.
+
+  - id: french
+    kind: desktop
+    beat: french
+    hold: 3.5
+    text: >-
+      It's in French now.
+
+  - id: again
+    kind: desktop
+    beat: again
+    text: >-
+      If you change the English later, click Translate again.
+
+  - id: changed
+    kind: desktop
+    beat: changed
+    text: >-
+      Only the text you changed is translated.

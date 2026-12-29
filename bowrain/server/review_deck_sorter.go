@@ -170,7 +170,11 @@ func (d *deckSorter) sweep(kicked time.Time) {
 		return
 	}
 
-	sorted, err := d.s.sortDecks(ctx)
+	// One transaction for each sweep. It holds a count, and no id or name.
+	sweepCtx, end := observe.Transaction(ctx, "background.task", "deck sorter")
+	sorted, err := d.s.sortDecks(sweepCtx)
+	observe.CountOnTransaction(sweepCtx, "sorted", sorted)
+	end(err)
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("deck sorter: sweep failed", "sorted", sorted, "error", err)
 		return

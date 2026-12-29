@@ -293,6 +293,25 @@ swipe through the rest.
 Translations lists the source approvals a push sent for review, then the
 languages waiting, as before.
 
+### A read-only workspace
+
+The inbox lists the workspaces that accept no changes (`read_only` of `GET
+/auth/me/review`), and `useReadOnly` (`src/lib/readOnly.ts`) reads that list from
+the cache. In such a workspace:
+
+- The Review tab has a line above the list with the reason. At a large text size
+  the line is short, and a tap opens the full sentence.
+- Drop, Edit and Keep, and the buttons of the decks and of the documents, are
+  shown and take no press. A line above a deck's buttons has the reason. Later
+  stays active, because it sends nothing.
+- A suggestion opens without a session: the screen reads the cards from `GET
+  /:ws/:id/context/deck` and shows them one after the other.
+- Undo is offered only for a decision that has not been sent.
+
+The server rejects a session or a decision with `workspace_read_only`. When the
+inbox is older than that state, the app takes the reason from the rejection and
+reads the inbox again.
+
 ## Source and translation
 
 A review card shows the source above the translation by default. A compact

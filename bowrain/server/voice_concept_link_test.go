@@ -117,7 +117,8 @@ func TestPromoteRuleToTerms_UsesProjectSourceLocale(t *testing.T) {
 
 // A starter pack's terms land in the terms store: a rule naming a term as a
 // forbidden term (a competitor's name, or advisory, when the rule says so), a
-// rule naming only a replacement as a preferred term. Each term lands with its
+// rule naming only a replacement as a preferred term, a name to keep as a
+// preferred term with the do-not-translate marking. Each term lands with its
 // forms, those of a replacement on the preferred term.
 func TestLandWordRules_WritesThePacksTerms(t *testing.T) {
 	srv := linkTestServer(t)
@@ -128,9 +129,10 @@ func TestLandWordRules_WritesThePacksTerms(t *testing.T) {
 		{Term: "Globex", Competitor: true},
 		{Term: "simply", Advisory: true},
 		{Replacement: "workspace", ReplacementForms: []string{"workspaces"}},
+		{Term: "Acme Cloud", DoNotTranslate: true},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, 4, n)
+	assert.Equal(t, 5, n)
 
 	byTerm := map[string]coreprofile.TermRule{}
 	for _, r := range workspaceWordRulesFor(t, srv, "acme") {
@@ -151,6 +153,12 @@ func TestLandWordRules_WritesThePacksTerms(t *testing.T) {
 	workspace := concepts[ci].Terms[terms.TermIndex(&concepts[ci], "workspace", "en")]
 	assert.Equal(t, model.TermPreferred, workspace.Status)
 	assert.Equal(t, []string{"workspaces"}, workspace.Forms)
+
+	assert.NotContains(t, byTerm, "Acme Cloud", "a name to keep is no word to avoid")
+	ci = terms.IndexOfTerm(concepts, "Acme Cloud", "en")
+	require.GreaterOrEqual(t, ci, 0)
+	assert.True(t, concepts[ci].DoNotTranslate)
+	assert.Equal(t, model.TermPreferred, concepts[ci].Terms[0].Status)
 
 	// Landing the same rules again changes nothing.
 	n, err = srv.landWordRules(ctx, "acme", "ws-acme", []coreprofile.TermRule{{Term: "utilize", Replacement: "use"}})

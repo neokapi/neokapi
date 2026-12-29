@@ -59,8 +59,8 @@ export function toneLabel(tone: string): string {
 }
 
 const INVOLVEMENTS: Phrases = {
-  context: () => t("Context"),
-  interfaces: () => t("Interfaces"),
+  context: () => t("A sample of the pages"),
+  interfaces: () => t("Every page"),
   every: () => t("Every translation"),
 };
 
@@ -278,8 +278,8 @@ export function standingLabel(state: string): string {
 
 const PLAN_STEPS: Phrases = {
   coordinates: () => t("Where context applies"),
-  context: () => t("Context"),
-  exceptions: () => t("Exceptions"),
+  context: () => t("Terms and rules"),
+  exceptions: () => t("Failed checks"),
   interfaces: () => t("Pages to read"),
   policy: () => t("Approve the rest"),
 };
@@ -291,8 +291,8 @@ export function planStepLabel(level: string): string {
 
 const PLAN_TITLES: Phrases = {
   coordinates: () => t("Check where your context applies"),
-  context: () => t("Review context"),
-  exceptions: () => t("Review the exceptions"),
+  context: () => t("Review terms and rules"),
+  exceptions: () => t("Review the failed checks"),
   interfaces: () => t("Read the pages"),
   policy: () => t("Approve the rest"),
 };

@@ -181,6 +181,19 @@ func UserHomeDir() (string, error) {
 	return os.UserHomeDir()
 }
 
+// systemConfigDir is the directory with the settings for the whole computer.
+const systemConfigDir = "/etc"
+
+// SystemConfigDir is the directory with the settings that an administrator
+// makes for everybody who uses the computer. A test binary gets one of its own,
+// so no test reads the settings of the machine it runs on.
+func SystemConfigDir() string {
+	if UnderTest() {
+		return filepath.Join(testDataDir(), "etc")
+	}
+	return systemConfigDir
+}
+
 // testDataRoot names the data root of the test binary with this process id.
 func testDataRoot(tmp string, pid int) string {
 	return filepath.Join(tmp, testDataDirPrefix+strconv.Itoa(pid))

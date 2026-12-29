@@ -534,6 +534,7 @@ describe("a failed payment", () => {
     const { user, actions } = show(late());
     const alert = screen.getByTestId("payment-failed");
     expect(alert).toHaveTextContent("The payment of $25.00 failed");
+    expect(alert).toHaveTextContent("New monthly credits are added after the payment.");
     await user.click(within(alert).getByRole("button", { name: "Use another card" }));
     const panel = await screen.findByRole("region", { name: "New card" });
     expect(panel).toHaveTextContent("It pays the open $25.00 at once");

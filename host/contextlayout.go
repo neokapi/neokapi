@@ -115,7 +115,7 @@ func (a *App) readContextSourceInto(ctx context.Context, db *projectdb.DB, batch
 		if t := batch.Terms(); t != nil {
 			tb = scopedTerms(t, src.profile)
 		}
-		words, err := a.compileVoiceSource(ctx, db, store, tb, root, src)
+		words, err := a.compileVoiceSource(ctx, db, store, tb, batch.WroteLast, root, src)
 		if err != nil {
 			return 0, fmt.Errorf("read voice profile %s: %w", src.rel, err)
 		}

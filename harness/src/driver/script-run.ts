@@ -14,16 +14,33 @@ import { HARNESS_ROOT } from "../lib/paths.ts";
 /** The pty driver a step with `keys` runs under (see its docstring). */
 const PTY_RUN = path.join(HARNESS_ROOT, "scripts", "pty-run.py");
 
+/** The character the driver leaves in the output where a line was typed. */
+const ANSWER_MARK = "\u001e";
+
+/** An output without its answer marks, and the lengths of text at which they stood. */
+function splitAtAnswers(out: string): { text: string; questions: number[] } {
+  const parts = out.split(ANSWER_MARK);
+  let length = 0;
+  const questions = parts.slice(0, -1).map((p) => (length += p.length));
+  return { text: parts.join(""), questions };
+}
+
 /**
- * Run one step's command: through `sh -c` with pipes, or, for a step that
- * types answers, in a pseudo-terminal that types each line once the question
- * is on screen. A pty merges stdout and stderr, as a terminal does.
+ * Run one step's command: through `sh -c` with pipes, or in a pseudo-terminal
+ * when the demo sets the terminal's width or the step types answers, each line
+ * once the question is on screen. A pty merges stdout and stderr, as a terminal
+ * does.
  */
 function runStep(step: ScriptStep, command: string, opts: ScriptRunOptions) {
-  if (!step.keys?.length) return sh(command, { cwd: opts.cwd, env: opts.env, timeoutMs: opts.timeoutMs });
-  return run("python3", ["-I", PTY_RUN, command, ...step.keys], {
+  if (!step.keys?.length && !opts.columns) return sh(command, { cwd: opts.cwd, env: opts.env, timeoutMs: opts.timeoutMs });
+  return run("python3", ["-I", PTY_RUN, command, ...(step.keys ?? [])], {
     cwd: opts.cwd,
-    env: { ...opts.env, PTY_TIMEOUT_SEC: String(Math.max(1, Math.floor(opts.timeoutMs / 1000) - 5)) },
+    env: {
+      ...opts.env,
+      PTY_TIMEOUT_SEC: String(Math.max(1, Math.floor(opts.timeoutMs / 1000) - 5)),
+      PTY_MARK_ANSWERS: "1",
+      ...(opts.columns ? { PTY_COLUMNS: String(opts.columns) } : {}),
+    },
     timeoutMs: opts.timeoutMs,
   });
 }
@@ -76,6 +93,8 @@ export interface ScriptRunOptions {
   env: NodeJS.ProcessEnv;
   /** Per-command timeout. */
   timeoutMs: number;
+  /** The width of the terminal the commands run in (DemoManifest.columns). */
+  columns?: number;
   /** Rewrite a command's combined output before it is recorded. */
   clean?: (out: string) => string;
 }
@@ -98,8 +117,14 @@ export async function runScriptSteps(steps: ScriptStep[], opts: ScriptRunOptions
     }
     const command = step.command;
     if (!command) continue;
+    if (step.before) {
+      const r = await sh(step.before, { cwd: opts.cwd, env: opts.env, timeoutMs: opts.timeoutMs });
+      if (r.code !== 0) {
+        errors.push({ tool: "shell", command: step.before.slice(0, 100), snippet: classifyExit({}, r.code).reason, hardError: true });
+      }
+    }
     commandCount++;
-    events.push({ i: i++, kind: "command", text: command });
+    events.push({ i: i++, kind: "command", text: command, ...(step.clear ? { clear: true } : {}) });
 
     const r = await runStep(step, command, opts);
     // Both streams in arrival order, so a command that reports progress on
@@ -108,7 +133,10 @@ export async function runScriptSteps(steps: ScriptStep[], opts: ScriptRunOptions
     if (opts.clean) out = opts.clean(out);
 
     const failed = r.code !== 0;
-    if (out !== "" || failed) events.push({ i: i++, kind: "output", text: out, isError: failed });
+    const { text, questions } = splitAtAnswers(out);
+    if (text !== "" || failed) {
+      events.push({ i: i++, kind: "output", text, isError: failed, ...(questions.length ? { questions } : {}) });
+    }
 
     const outcome = classifyExit(step, r.code);
     if (!outcome.ok) {

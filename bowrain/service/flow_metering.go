@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -108,6 +109,8 @@ type AIRun struct {
 	mu       sync.Mutex
 	admitted map[SpendSource]error
 	spend    map[operationModel]aiprovider.TokenUsage
+	// tokens is all that the run has spent, settled or not.
+	tokens int
 }
 
 // BeginAIRun opens the metering scope of one run over a project's content.
@@ -200,21 +203,18 @@ func (r *AIRun) add(operation, model string, source SpendSource, usage aiprovide
 	}
 	k := operationModel{operation: operation, model: model, source: source}
 	r.spend[k] = r.spend[k].Add(usage)
+	r.tokens += usage.TotalTokens()
 }
 
-// SpentTokens is the number of tokens the run has spent and not yet settled.
-// A run that meters nothing reports zero.
+// SpentTokens is the number of tokens the run has spent. A run that meters
+// nothing reports zero.
 func (r *AIRun) SpentTokens() int {
 	if r == nil {
 		return 0
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	total := 0
-	for _, usage := range r.spend {
-		total += usage.TotalTokens()
-	}
-	return total
+	return r.tokens
 }
 
 // Settle records what the run spent and deducts it once.
@@ -223,7 +223,12 @@ func (r *AIRun) SpentTokens() int {
 // failed run burned before it stopped are spent either way, so a step that
 // errored halfway is still accounted for. Pass a context that outlives the
 // run's own cancellation.
-func (r *AIRun) Settle(ctx context.Context) {
+func (r *AIRun) Settle(ctx context.Context) { r.SettleAs(ctx, "") }
+
+// SettleAs settles what the run has spent since it was last settled, for a run
+// that is charged in parts. referenceID names the part: a part that runs twice
+// under the same reference is charged once. An empty one is the run's own.
+func (r *AIRun) SettleAs(ctx context.Context, referenceID string) {
 	if r == nil || r.accountant == nil {
 		return
 	}
@@ -231,6 +236,7 @@ func (r *AIRun) Settle(ctx context.Context) {
 	if !ok {
 		return
 	}
+	spend.ReferenceID = cmp.Or(referenceID, spend.ReferenceID)
 	r.accountant.Record(ctx, spend)
 }
 

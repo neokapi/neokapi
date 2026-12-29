@@ -8,6 +8,7 @@
 // passes, the permissions a workspace role carries, the deny rules that always
 // win, and the teams a project role can be granted to in bulk.
 
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   Badge,
   Button,
@@ -206,7 +207,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
               <>
                 <SettingsRow
                   label="Separation of duties"
-                  help="Whether a translator may approve their own work."
+                  help={t("Whether a translator may approve their own work.")}
                 >
                   <div className="flex flex-wrap items-center gap-3">
                     <Select
@@ -230,7 +231,9 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                 {overrides && (
                   <SettingsRow
                     label="Workspace role overrides"
-                    help="The permissions of a workspace role; blank keeps the built-in default."
+                    help={t(
+                      "The permissions of a workspace role; blank keeps the built-in default.",
+                    )}
                   >
                     <ul className="flex flex-col gap-2">
                       {roles.map((role) => (
@@ -261,7 +264,9 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                 {denyRules && (
                   <SettingsRow
                     label="Deny rules"
-                    help="A deny rule always overrides a grant. Its subject is a user, a workspace role or a team."
+                    help={t(
+                      "A deny rule always overrides a grant. Its subject is a user, a workspace role or a team.",
+                    )}
                   >
                     <div className="mb-2 flex flex-wrap items-end gap-2">
                       <Select

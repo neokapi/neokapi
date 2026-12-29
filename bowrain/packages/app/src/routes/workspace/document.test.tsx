@@ -696,7 +696,7 @@ describe("the page of a document", () => {
       const { sheet, sent } = await about(path({ block: "p2" }), []);
       expect(await sheet.findByText("Address the reader as you.")).toBeTruthy();
       const user = userEvent.setup();
-      await user.click(sheet.getByRole("tab", { name: "This text" }));
+      await user.click(sheet.getByRole("tab", { name: "This block" }));
       await user.type(sheet.getByRole("textbox", { name: "New note" }), "Is this so?{Enter}");
       await waitFor(() => expect(sent).toHaveLength(1));
       expect(sent[0].set.ops).toEqual([

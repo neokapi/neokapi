@@ -399,7 +399,7 @@ test.describe("Content changes", () => {
 
     const draft = await draftArrives(api, wsSlug, projectId, block.id);
     // The page hears of the draft and says so, and leaves the field alone.
-    await expect(editor.getByRole("status")).toContainText("This text changed after you opened it");
+    await expect(editor.getByRole("status")).toContainText("This block changed after you opened it");
     await expect(editable).toHaveText("Bonjour, tout le monde !");
     await saveOverTheDraft(
       page,

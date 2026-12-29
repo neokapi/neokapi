@@ -9,8 +9,8 @@ import { loadManifest } from '../../harness/src/lib/manifest.ts';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ids = process.argv.slice(2);
-const selected = ids.length ? ids : ['s0-northsea-checks', '05-ai-checks-guardrail'];
-const allowed = new Set([...selected.filter(id => ['s0-northsea-checks', '05-ai-checks-guardrail'].includes(id))]);
+const selected = ids.length ? ids : ['05-ai-checks-guardrail'];
+const allowed = new Set(['05-ai-checks-guardrail']);
 if (selected.some(id => !allowed.has(id))) throw new Error('Only the reviewed offline positioning demos may be verified');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const results = [];
@@ -48,6 +48,7 @@ for (const id of selected) {
     for (const command of manifest.setup ?? []) run(command, [0], 'setup');
     for (const step of manifest.script) {
       if (!step.command) continue;
+      if (step.before) run(step.before, [0], 'before');
       run(step.command, Array.isArray(step.expectExit) ? step.expectExit : [step.expectExit ?? 0], 'script');
     }
   } catch (error) { failure = normalize(error.message); }

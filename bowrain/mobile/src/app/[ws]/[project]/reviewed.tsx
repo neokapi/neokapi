@@ -22,6 +22,7 @@ import {
 import { openText } from "../../../lib/documents";
 import { ageLabel, languageLabel } from "../../../lib/feed";
 import { useOnline } from "../../../lib/online";
+import { canUndoIn, useReadOnly } from "../../../lib/readOnly";
 import { readable } from "../../../lib/wide";
 
 /** Where a decision is, in the reader's words. */
@@ -53,6 +54,11 @@ export function statusText(e: LoggedDecision, online: boolean): string {
   }
 }
 
+/** False for a decision the server returned: the text changed first, or it was not accepted. */
+function wasRecorded({ phase, result }: LoggedDecision): boolean {
+  return phase !== "done" || (result?.outcome !== "refused" && result?.outcome !== "stale");
+}
+
 export default function ReviewedScreen() {
   const { ws, project, locale } = useLocalSearchParams<{
     ws: string;
@@ -61,6 +67,7 @@ export default function ReviewedScreen() {
   }>();
   const qc = useQueryClient();
   const online = useOnline();
+  const readOnly = useReadOnly(ws);
   const log = useDecisionLog();
   const withdraw = useMutation<unknown, unknown, WithdrawVars>({ mutationKey: WITHDRAW_KEY });
   // An undone decision leaves the list; one being withdrawn stays, marked,
@@ -115,7 +122,8 @@ export default function ReviewedScreen() {
             onOpen={() => openText(item.vars.scope, item.vars.card)}
             reasons={item.vars.reasons}
             note={item.vars.note}
-            canUndo={planUndo(qc, item) !== null}
+            notRecorded={!wasRecorded(item)}
+            canUndo={canUndoIn(readOnly, planUndo(qc, item))}
             onUndo={() => undo(item.vars.id)}
           />
         )}

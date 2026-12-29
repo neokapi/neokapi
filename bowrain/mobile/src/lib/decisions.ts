@@ -41,7 +41,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
-import { errorText } from "./serverError";
+import { errorText, readOnlyOf } from "./serverError";
 
 export const DECISION_KEY = ["decision"] as const;
 export const LOG_KEY = ["decision-log"] as const;
@@ -414,6 +414,8 @@ export function registerDecisionDefaults(qc: QueryClient): void {
         message: errorText(err),
         vars: v,
       });
+      // The inbox has the read-only workspaces, whose buttons take no press.
+      if (readOnlyOf(err)) void qc.invalidateQueries({ queryKey: ["review-inbox"] });
     },
   });
   qc.setMutationDefaults(WITHDRAW_KEY, {

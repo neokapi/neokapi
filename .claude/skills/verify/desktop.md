@@ -68,7 +68,8 @@ for s in compass northsea; do (cd "$D/home/$s" && "$D/iso" "$OLDPWD/bin/kapi" st
 
 Start each later tool call with the `D=` line. Without the import the checks
 fail with `voice profile not found`. The launcher clears the agent markers, as
-`kapi-sandbox.sh` does. Never save a provider key: keys go to the real keychain.
+`kapi-sandbox.sh` does. The native app writes a saved provider key to the real
+keychain, so never save one there. The bridge below keeps its keychain in memory.
 
 ## Run it in a browser
 

@@ -224,7 +224,9 @@ in a project flow. A step's own config overrides them per key. Resolution
 happens when the tool is constructed, so the data-flow and placement gates
 ([the tool system](../engine/tool-system.md)) validate the same merged config
 that the runtime uses. `defaults.locales` adds per-target-language presets on
-top.
+top. A preset for a tool that kapi does not have, and a setting that the tool
+does not have, each give a warning and no error. So an earlier kapi can load a
+`kapi.yaml` that has a tool or a setting of a later one.
 
 The other `kapi.yaml` key families are described in other ADs:
 

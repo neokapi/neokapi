@@ -48,8 +48,8 @@ const (
 	keyNoticeShown = "telemetry.notice_shown"
 )
 
-// ConsentOf returns the answer in cfg, or DefaultConsent when there is none.
-// cfg may be nil.
+// ConsentOf returns the person's own answer in cfg, or DefaultConsent when there
+// is none. cfg may be nil.
 func ConsentOf(cfg *config.AppConfig) Consent {
 	if cfg == nil {
 		return DefaultConsent
@@ -98,7 +98,7 @@ func SetConsent(cfg *config.AppConfig, yes bool) error {
 }
 
 // ShouldAsk reports whether a program may show the question now: this build can
-// send, no environment switch turns telemetry off, there is no answer yet, and
+// send, nothing turns telemetry off (Available), there is no answer yet, and
 // the question has not come maxAsks times.
 func ShouldAsk(cfg *config.AppConfig) bool {
 	return cfg != nil && Resolve(cfg).Reason == ReasonNotAsked && cfg.GetInt(KeyTimesAsked) < maxAsks
@@ -126,7 +126,7 @@ func unset(cfg *config.AppConfig, key string) error {
 	return nil
 }
 
-// configOff reports whether a stored telemetry.enabled value means "off".
+// configOff reports whether a stored value means "off".
 func configOff(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "false", "0", "off", "no":

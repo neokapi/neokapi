@@ -2,9 +2,10 @@
 // its icon and count, so the title and status take a line of their own and
 // wrap rather than cut a word. At ordinary sizes the row keeps its lines.
 import type { ReviewInboxLanguage } from "@neokapi/bowrain-client";
-import { render, screen } from "@testing-library/react-native";
+import { render, screen, within } from "@testing-library/react-native";
 
 import { ContextEntryCard, LanguageCard } from "../components/home/HomeCards";
+import { NextUpCard } from "../components/home/NextUpCard";
 import { NO_WORDS } from "../components/Skeleton";
 
 const nb: ReviewInboxLanguage = {
@@ -109,6 +110,51 @@ describe("rows at the largest text sizes", () => {
     const legend = screen.getByText("6 to look closer").props;
     expect(legend.numberOfLines).toBe(2);
     expect(legend.style).toMatchObject({ minHeight: 2 * 16 * 3.1 });
+  });
+
+  describe("the first card on Home", () => {
+    const next = {
+      kind: "deck" as const,
+      project: {
+        workspace: "acme",
+        workspaceName: "Acme",
+        project: "p1",
+        projectName: "Website",
+        followed: ["nb"],
+        saved: true,
+        canManage: false,
+        waiting: 6,
+      },
+      step: {
+        level: "interfaces" as const,
+        state: "open" as const,
+        count: 1,
+        progress: 0,
+        done: false,
+        changed: 0,
+      },
+      entry: nb,
+      waiting: [],
+      more: 0,
+    };
+    const draw = () => render(<NextUpCard next={next} showWorkspace={false} onOpen={() => {}} />);
+    const beside = () => within(screen.getByTestId("home-next-marks"));
+
+    it("has the language's name at full width under the badge and the count", async () => {
+      atScale(3.1);
+      await draw();
+      expect(screen.getByTestId("home-next-title").props.numberOfLines).toBeUndefined();
+      expect(beside().getByText("6")).toBeTruthy();
+      expect(beside().queryByText("Norwegian Bokmål")).toBeNull();
+    });
+
+    it("has the name beside them at an ordinary size", async () => {
+      atScale(1);
+      await draw();
+      expect(screen.getByTestId("home-next-title").props.numberOfLines).toBe(2);
+      expect(beside().getByText("6")).toBeTruthy();
+      expect(beside().getByText("Norwegian Bokmål")).toBeTruthy();
+    });
   });
 
   it("keeps a language card's name to two lines at an ordinary size", async () => {

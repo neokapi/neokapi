@@ -247,6 +247,41 @@ func TestAppConfigAVariableHidesNoBlock(t *testing.T) {
 	}
 }
 
+// A person's own file and the file of the whole computer: the first one wins for
+// each block. The block `telemetry:` of the second is no setting of the person.
+func TestAppConfigReadsTheFileOfTheComputer(t *testing.T) {
+	t.Setenv("KAPI_CONFIG_DIR", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, name := range []string{"KAPI_LANGUAGE", "KAPI_AI_PROVIDER", "KAPI_AI_MODEL"} {
+		t.Setenv(name, "")
+	}
+	file := ComputerConfigFilePath()
+	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
+	require.NoError(t, os.WriteFile(file, []byte(`language: nb
+ai: { provider: openai, model: one }
+Telemetry: { consent: "yes", machine_id: shared }
+`), 0o600))
+	t.Cleanup(func() { require.NoError(t, os.Remove(file)) })
+	require.NoError(t, SetGlobalConfig(KeyAIProvider, "ollama"))
+
+	cfg := NewAppConfig()
+	require.NoError(t, cfg.Load())
+	assert.Equal(t, "nb", cfg.Language())
+	assert.Equal(t, "ollama", cfg.GetString(KeyAIProvider))
+	assert.Empty(t, cfg.GetString(KeyAIModel))
+	assert.Empty(t, cfg.GetString("telemetry.consent"))
+	assert.Empty(t, cfg.GetString("telemetry.machine_id"))
+	assert.Equal(t, "yes", cfg.ComputerString("telemetry.consent"))
+	assert.Equal(t, "one", cfg.ComputerString(KeyAIModel))
+
+	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	own := NewAppConfig()
+	require.NoError(t, own.Load())
+	assert.Empty(t, own.Language())
+	assert.Empty(t, own.ComputerString("telemetry.consent"))
+}
+
 // What a program sets while it runs comes before the variable, and an empty
 // variable counts as not set.
 func TestAppConfigPrecedenceOfASetValue(t *testing.T) {

@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState } from "react";
 import { DecisionNotices } from "../../../components/DecisionNotices";
 import { FixSheet } from "../../../components/FixSheet";
 import { PageSections } from "../../../components/PageSections";
+import { ReadOnlyNote } from "../../../components/ReadOnly";
 import { SafeAreaView } from "../../../components/SafeArea";
 import { UndoSnackbar } from "../../../components/UndoSnackbar";
 import { useAuth } from "../../../lib/auth";
@@ -28,6 +29,7 @@ import {
   type WithdrawVars,
 } from "../../../lib/decisions";
 import { useOnline } from "../../../lib/online";
+import { canUndoIn, useReadOnly } from "../../../lib/readOnly";
 
 export default function PageScreen() {
   const { ws, project, locale, block, kind, title, collection } = useLocalSearchParams<{
@@ -42,6 +44,7 @@ export default function PageScreen() {
   const { client } = useAuth();
   const qc = useQueryClient();
   const online = useOnline();
+  const readOnly = useReadOnly(ws);
   const scope: ProjectScope = useMemo(() => ({ workspace: ws, project }), [ws, project]);
   const load = useCallback(
     (c: DeckCard, signal?: AbortSignal) =>
@@ -63,7 +66,7 @@ export default function PageScreen() {
   const last = lastDecision(log, inPage);
   const withdraw = useMutation<unknown, unknown, WithdrawVars>({ mutationKey: WITHDRAW_KEY });
   const onUndo = () => {
-    if (!last || planUndo(qc, last) === null) return;
+    if (!last || !canUndoIn(readOnly, planUndo(qc, last))) return;
     undoDecision(qc, last.vars.id, (v) => withdraw.mutate(v));
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
@@ -104,6 +107,7 @@ export default function PageScreen() {
         locale={locale}
         load={load}
         decided={decided}
+        readOnly={readOnly !== undefined}
         onApprove={(c) => record(c, "approve")}
         onFix={(c) => setFixing(c)}
         onBack={() => router.back()}
@@ -114,6 +118,7 @@ export default function PageScreen() {
           client.with({ signal }).concept(scope.workspace, conceptId)
         }
       />
+      {readOnly ? <ReadOnlyNote readOnly={readOnly} /> : null}
       {last?.phase === "held" ? (
         <UndoSnackbar entry={last} online={online} onUndo={onUndo} />
       ) : null}

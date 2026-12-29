@@ -171,6 +171,11 @@ next push.
 AI work pauses, and the owner gets an email within about an hour. Everything else continues: editing, review,
 checks and browsing.
 
+Bowrain finishes the blocks it is working on, which can use slightly more credits than you
+have left. It keeps everything that is drafted or read by then. **Home** shows what
+waits: the drafting, and the files that are not yet read for names and terms. Both continue
+by themselves when there are credits again.
+
 | Your plan | How AI work starts again |
 | --- | --- |
 | The trial | Buy a pack, subscribe to Team, or add your own AI key |
@@ -272,8 +277,9 @@ The subscription is marked **past due**, and the owner gets an email. **Billing*
 amount. Select **Pay** to try the card again, or **Use another card**, which pays the amount
 at once.
 
-While Stripe repeats the payment, the workspace stays on Team. If the last try fails, the
-workspace is [read-only](#read-only) until you pay the open invoice.
+While Stripe repeats the payment, the workspace stays on Team, and you can use the credits
+you still have. The allowance of a new month is added after the payment. If the last try
+fails, the workspace is [read-only](#read-only) until you pay the open invoice.
 
 ## Related {#related}
 

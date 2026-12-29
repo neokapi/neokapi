@@ -47,11 +47,10 @@ in env.
 | Asset family | Embedded on | Produced by | Lands in |
 |---|---|---|---|
 | kapi walkthrough scenes (`web/walkthroughs/<id>.scene.yaml`) | `web/docs/walkthroughs/<id>.mdx` | `scripts/walkthrough-gen/gen.ts` emits the VHS tape and the playground embed from the scene spec; `vhs` records the tape in `web/scenes/<id>/` | `web/static/video/kapi/` |
-| kapi shell recordings (`kapi-checks-guardrail`, `toolbox-explainer`) | checks / toolbox pages | harness demos `05`,`09` (scripted shell) | `web/static/video/kapi/` |
-| kapi checks over prose (`monolingual-governance`) | no page | harness demo `s0-northsea-checks` (scripted shell, seeded from `samples/northsea`) | `web/static/video/kapi/` |
-| Kapi Desktop clips (`kapi-desktop-*`) | no page | harness desktop demos `kapi-desktop-{context,projects,flows,config,review}` | `web/static/video/kapi/` |
-| bowrain CLI videos (`/video/bowrain-cli/bowrain-cli-*`) | `connect/index.mdx` | harness demos `bowrain-cli-getting-started`, `bowrain-cli-auth-and-workspaces` (need a server) | `bowrain/web/docs/static/video/bowrain-cli/` |
-| bowrain web framed videos (`/video/bowrain-web/bowrain-web-*`) | `server/context-voice.mdx` | harness demos `bowrain-web-{editor,governance,review,correction-loop,collaboration}` (need a server) | `bowrain/web/docs/static/video/bowrain-web/` |
+| kapi shell recordings (`kapi-checks-guardrail`, `toolbox-explainer`, `kapi-pseudo-translate`) | checks / toolbox pages | harness demos `05`, `09` and `kapi-pseudo-translate` (scripted shell) | `web/static/video/kapi/` |
+| Kapi Desktop clips (`kapi-desktop-*`) | no page | harness desktop demos `kapi-desktop-{context,projects,config,review}` | `web/static/video/kapi/` |
+| bowrain CLI videos (`/video/bowrain-cli/bowrain-cli-*`) | `connect/index.mdx` | harness demo `bowrain-cli-getting-started` (needs a server) | `bowrain/web/docs/static/video/bowrain-cli/` |
+| bowrain web framed videos (`/video/bowrain-web/bowrain-web-*`) | `server/context-voice.mdx` | harness demos `bowrain-web-{editor,governance,review,correction-loop}` (need a server) | `bowrain/web/docs/static/video/bowrain-web/` |
 | bowrain desktop framed videos (`/video/bowrain-desktop/bowrain-desktop-*`) | no page | harness demos `bowrain-desktop-{dashboard,automations}` | `bowrain/web/docs/static/video/bowrain-desktop/` |
 | bowrain walkthrough scenes (`bowrain/web/docs/scenes/<id>/0N-*.webm`) | bowrain walkthroughs | committed recordings; no recorder is checked in, so a change means re-recording by hand and committing the file | `bowrain/web/docs/scenes/<id>/` |
 | bowrain web screenshots (`/img/web-app/{light,dark}/*.png`) | `getting-started/` and `server/` pages | `make docs-screenshots` (`harness/scripts/shoot-docs-screens.ts bowrain`, from the seeded stack) | `bowrain/web/docs/static/img/web-app/` |
@@ -67,14 +66,13 @@ node --experimental-strip-types scripts/walkthrough-gen/gen.ts --all
 
 # desktop tour, one at a time (each self-manages an isolated real stack via wbridge)
 cd harness
-for id in context projects flows config review; do
+for id in context projects config review; do
   vpx tsx src/cli/run.ts kapi-desktop-$id --force --theme=both
 done
 
 # shell recordings (scripted, no AI and no stack)
 vpx tsx src/cli/run.ts 05-ai-checks-guardrail --force --theme=both
 vpx tsx src/cli/run.ts 09-toolbox-find-replace --force --theme=both
-vpx tsx src/cli/run.ts s0-northsea-checks    --force --theme=both
 cd ..
 
 # publish to the CDN (videos + images), then make it live. The sync takes the
@@ -149,12 +147,9 @@ The steps below are the same pass by hand.
 
 ```bash
 cd harness
-# collaboration is two genuine users; seed both first:
+# the review film has two users; seed both first:
 node scripts/seed-collaboration.mjs > /tmp/collab.json   # prints both tokens + project/item/locale
 # export the env it printed (BOWRAIN_SESSION_TOKEN, BOWRAIN_PEER_TOKEN, …), then:
-vpx tsx src/cli/run.ts bowrain-web-collaboration --force --theme=both \
-  --docs-dir=../bowrain/web/docs/static/video/bowrain-web
-
 for id in editor governance review correction-loop; do
   vpx tsx src/cli/run.ts bowrain-web-$id --force --theme=both \
     --docs-dir=../bowrain/web/docs/static/video/bowrain-web

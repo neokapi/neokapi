@@ -13,13 +13,18 @@ const (
 	// ExtractionStatusHeld is a file's extraction that the workspace's AI
 	// usage limit refused. It is no job yet: it names no push, sits on no
 	// queue and counts for no step. The project's next extraction trigger
-	// that finds the limit lifted turns it into a queued job.
+	// that finds the limit lifted turns it into a queued job. A file whose
+	// workspace has no credits left is held too (ExtractionJob.WaitsFor).
 	ExtractionStatusHeld ExtractionJobStatus = "held"
 	// ExtractionStatusLeftOut is a file that a sync stored and that is not
 	// read until a person starts it (LeavesOut). It is no job yet, as a held
 	// one, but nothing turns it into one by itself.
 	ExtractionStatusLeftOut ExtractionJobStatus = "left_out"
 )
+
+// WaitsForCredits is a held file whose workspace has no AI credits left. It is
+// read when the workspace has credits again.
+const WaitsForCredits = "credits"
 
 // ExtractionJob represents an async entity/term extraction request.
 type ExtractionJob struct {
@@ -36,6 +41,9 @@ type ExtractionJob struct {
 	StepID      string              `json:"step_id,omitempty"` // automation step ID (Bowrain AD-013)
 	Model       string              `json:"model,omitempty"`
 	Status      ExtractionJobStatus `json:"status"`
+	// WaitsFor is what a held file waits for: WaitsForCredits, or empty for
+	// the AI usage limit, a subscription or a later round.
+	WaitsFor string `json:"waits_for,omitempty"`
 	// ConnectorID is the connector whose sync left the file out.
 	ConnectorID  string `json:"connector_id,omitempty"`
 	TotalBlocks  int    `json:"total_blocks"`
@@ -48,4 +56,7 @@ type ExtractionJob struct {
 	Error         string    `json:"error,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+
+	// waits is set by the run that left a part of the file for later.
+	waits bool
 }

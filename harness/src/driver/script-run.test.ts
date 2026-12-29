@@ -202,4 +202,37 @@ test("runScriptSteps types keys into a command that asks at a terminal", async (
     outputs(run.events).map((e) => e.text),
     ["keep? k\nagain? n\ngot k n"],
   );
+  assert.deepEqual(outputs(run.events)[0]!.questions, ["keep? ".length, "keep? k\nagain? ".length]);
+});
+
+test("runScriptSteps runs a demo with a width at a terminal of that width", async () => {
+  const progress = String.raw`printf 'reading 1/2\r\033[Kreading 2/2\r\033[Kread 2 files\n'; stty size`;
+  const run = await runScriptSteps([{ command: progress, clear: true }], {
+    cwd: os.tmpdir(),
+    env: process.env,
+    timeoutMs: 30_000,
+    columns: 84,
+  });
+
+  assert.deepEqual(run.events, [
+    { i: 0, kind: "command", text: progress, clear: true },
+    { i: 1, kind: "output", text: "read 2 files\n40 84", isError: false },
+  ]);
+});
+
+test("runScriptSteps runs a step's before command without recording it", async () => {
+  const opts = { cwd: fs.mkdtempSync(path.join(os.tmpdir(), "harness-before-")), env: process.env, timeoutMs: 30_000 };
+  try {
+    const run = await runScriptSteps([{ command: "cat note", before: "echo returned > note" }], opts);
+    assert.deepEqual(run.errors, []);
+    assert.deepEqual(run.events, [
+      { i: 0, kind: "command", text: "cat note" },
+      { i: 1, kind: "output", text: "returned", isError: false },
+    ]);
+
+    const broken = await runScriptSteps([{ command: "true", before: "exit 4" }], opts);
+    assert.deepEqual(broken.errors.map((e) => e.snippet), ["expected exit 0, got 4"]);
+  } finally {
+    fs.rmSync(opts.cwd, { recursive: true, force: true });
+  }
 });

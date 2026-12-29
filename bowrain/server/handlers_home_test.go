@@ -15,6 +15,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bevent "github.com/neokapi/neokapi/bowrain/event"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -188,6 +189,31 @@ func TestStoppedDrafting(t *testing.T) {
 		assert.Equal(t, 2, waits[0].MoreDocuments)
 		assert.Equal(t, may, waits[0].MayApprove, who)
 	}
+
+	// Files that wait for credits before they are read, one of them in a project
+	// that the guest may not view.
+	reading, err := jobs.NewExtractionJobStore(srv.ContentStore.(*bstore.PostgresStore).DB())
+	require.NoError(t, err)
+	srv.ExtractionJobStore = reading
+	for item, project := range map[string]string{"a.json": env.pid, "b.json": env.pid, "c.json": env.feeds} {
+		_, err := reading.(jobs.HeldExtractionStore).HoldExtractionJob(ctx, &jobs.ExtractionJob{
+			ID: item, WorkspaceID: env.wsID, ProjectID: project, ItemName: item, Locale: "en", WaitsFor: jobs.WaitsForCredits,
+		})
+		require.NoError(t, err)
+	}
+	unread := func(who, query string) map[string]int {
+		files := map[string]int{}
+		for _, s := range read(t, who, query) {
+			if s.Reason == stallReadingNeedsCredits {
+				files[s.Project.ID] = s.Files
+			}
+		}
+		return files
+	}
+	assert.Equal(t, map[string]int{env.pid: 2, env.feeds: 1}, unread("owner", ""))
+	assert.Equal(t, map[string]int{env.pid: 2}, unread("guest", ""))
+	assert.Equal(t, map[string]int{env.feeds: 1}, unread("owner", "?project_id="+env.feeds))
+	srv.ExtractionJobStore = nil
 
 	on := read(t, "owner", "?project_id="+env.pid+"&stream=feature")
 	require.Len(t, on, 1)

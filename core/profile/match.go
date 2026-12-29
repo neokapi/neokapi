@@ -101,8 +101,8 @@ type TermRuleSet struct {
 // matchTermRules returns every hit in text under the given rule sets. Matching
 // is whole-word and Unicode-aware (check.FindTerm), so "use" never matches
 // inside "user". A hit fails unless its rule is advisory or its set is
-// suggested; a rule naming no term is skipped. Case follows
-// TermRule.MatchesCase.
+// suggested; a rule naming no term is skipped, and so is a name to keep
+// (TermRule.KeepsName). Case follows TermRule.MatchesCase.
 //
 // text is the search text (SearchText). A caller reaches this through
 // [MatchTermRulesInRuns] or [MatchTermRulesInText], which build it. applies
@@ -129,7 +129,7 @@ func matchTermRules(sets []TermRuleSet, text string, applies func(scope string, 
 			category = DimensionVocabulary
 		}
 		for _, rule := range set.Rules {
-			if strings.TrimSpace(rule.Term) == "" {
+			if strings.TrimSpace(rule.Term) == "" || rule.KeepsName() {
 				continue
 			}
 			kind := set.Kind

@@ -70,9 +70,10 @@ function cleanBowrainOutput(out: string, sandbox: string, cwdLabel: string): str
 }
 
 /**
- * Rewrite the absolute sandbox path (e.g. /private/tmp/…/sandbox/<id>), in both
- * its spellings, to the demo's cosmetic cwd label, so a command that prints a
- * path (kapi init's recipe line) shows `~/project` rather than a temp dir.
+ * Rewrite the absolute path of a throwaway directory (the sandbox, or kapi's
+ * data root), in both its spellings, to the path a person has in its place, so
+ * a command that prints a path (kapi init's file line) shows `~/project` rather
+ * than a temp dir.
  */
 export function rewriteSandboxPath(out: string, sandbox: string, cwdLabel: string): string {
   let real = sandbox;
@@ -83,6 +84,9 @@ export function rewriteSandboxPath(out: string, sandbox: string, cwdLabel: strin
   }
   return out.split(real).join(cwdLabel).split(sandbox).join(cwdLabel);
 }
+
+/** Where kapi keeps its data on a Mac (`kapi`'s data root), as a person reads it. */
+const DATA_ROOT_LABEL = "~/Library/Application Support/kapi";
 
 /**
  * Capture a scripted **shell** demo: no Claude. Copy the fixtures into a sandbox,
@@ -146,12 +150,18 @@ export async function captureScript(m: DemoManifest, opts: { force?: boolean } =
       console.warn(`  ⚠ ${id}: BOWRAIN_SESSION_TOKEN not set — run \`make harness-seed\` first`);
     }
   }
+  // A data root of its own, empty for each take: what kapi recorded in the last
+  // take (a filled content memory, a kept rule) would change this one.
+  const dataRoot = path.join(cap, "kapi-data");
+  rmrf(dataRoot);
+  ensureDir(dataRoot);
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: `${path.join(REPO_ROOT, "bin")}:${process.env.PATH}`,
     // kapiIsolationEnv() carries the full contract, including KAPI_NO_PROJECT=1
     // and an isolated XDG_CACHE_HOME — so a plain shell demo needs nothing more.
     ...kapiIsolationEnv(),
+    KAPI_DATA_DIR: dataRoot,
     // Empty, not unset: only a NON-empty KAPI_NO_PROJECT disables discovery.
     ...(discoversProject ? { KAPI_NO_PROJECT: "" } : {}),
     ...(isBowrain
@@ -172,13 +182,16 @@ export async function captureScript(m: DemoManifest, opts: { force?: boolean } =
   // 3. Run each script step, recording a command + its real output.
   console.log(`  · running ${m.script?.length ?? 0} scripted command(s) in ${sb} …`);
   const start = Date.now();
+  const cwdLabel = m.cwd ?? "~/project";
   const { events, errors, commandCount } = await runScriptSteps(m.script ?? [], {
     cwd: sb,
     env,
     timeoutMs: (m.captureTimeoutSec ?? 120) * 1000,
-    clean: isBowrain
-      ? (out: string) => cleanBowrainOutput(out, sb, m.cwd ?? "~/project")
-      : (out: string) => rewriteSandboxPath(out, sb, m.cwd ?? "~/project"),
+    columns: m.columns,
+    clean: (out: string) => {
+      const shown = isBowrain ? cleanBowrainOutput(out, sb, cwdLabel) : rewriteSandboxPath(out, sb, cwdLabel);
+      return rewriteSandboxPath(shown, dataRoot, DATA_ROOT_LABEL);
+    },
   });
 
   const capture: DemoCapture = {
