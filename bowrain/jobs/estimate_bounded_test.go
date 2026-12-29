@@ -206,6 +206,7 @@ func wholeStreamEstimate(ctx context.Context, cs store.ContentStore, tm fwmemory
 			}
 		}
 		for _, count := range counts {
+			count.Together = filesTogether(len(proj.TargetLanguages))
 			work.TokenEstimate += count.Total()
 		}
 		est.Locales = append(est.Locales, work)

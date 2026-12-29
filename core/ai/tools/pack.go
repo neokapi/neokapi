@@ -150,13 +150,16 @@ func (f *batchFill) opens(text string) bool {
 	return first
 }
 
-// fits reports whether the current request has room for all of these segments.
-func (f *batchFill) fits(segments []prompt.BatchSegment) bool {
-	cost := f.cost
-	for _, s := range segments {
-		cost += estimateTokens(s.Text)
+// takes adds the blocks of a file to the current request, all of them or none, and
+// reports whether there was room. cost is the estimated output tokens of their
+// texts. An empty request takes any.
+func (f *batchFill) takes(blocks, cost int) bool {
+	if f.blocks > 0 && (f.blocks+blocks > f.maxBlocks || f.cost+cost > f.budget) {
+		return false
 	}
-	return f.blocks+len(segments) <= f.maxBlocks && cost <= f.budget
+	f.blocks += blocks
+	f.cost += cost
+	return true
 }
 
 // batchOutputBudget is the cap to request for a batch's reply: room for a target

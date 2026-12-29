@@ -2,6 +2,8 @@ package tools
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/ai/prompt"
@@ -44,6 +46,10 @@ type RequestTokens struct {
 	// to Add do not show it.
 	Redacted bool
 
+	// Together is how many documents are translated at the same time, at the least.
+	// Small ones then share requests (SharedRequests).
+	Together int
+
 	t       *AITranslateTool
 	handout int
 
@@ -58,6 +64,8 @@ type RequestTokens struct {
 	singleNearby int // the same in a request for one block
 	batchNote    int // the rule about a developer's note in a request for several blocks
 	singleNote   int // the same in a request for one block
+	batchFile    int // the rule about the numbers of the files in a shared request
+	itemFile     int // the number of the file of one text in it
 
 	done      hundredths // the requests that are complete
 	documents map[string]*countedDocument
@@ -73,6 +81,9 @@ type countedDocument struct {
 	open  *countedRequest // the request that the next text can join
 	// closed is the requests that are full and still show blocks after theirs.
 	closed []*countedRequest
+	// small is a complete request that shares one if the document has no other.
+	small  *countedRequest
+	begun  int           // the requests of the document
 	number int           // the number of the next text
 	recent []countedText // the blocks before it, at most window
 }
@@ -87,6 +98,10 @@ type countedText struct {
 }
 
 type countedRequest struct {
+	cost  int  // the output tokens of its texts, as batchFill counts them
+	stays bool // it has a text that shares no request (staysWithItsFile)
+	parts int  // the documents that have texts in it
+
 	texts  int        // the texts in the request
 	size   hundredths // what the texts add to the request and the reply
 	single int        // the instructions, should the request stay at one text
@@ -126,6 +141,10 @@ func (t *AITranslateTool) CountRequests(handout int) *RequestTokens {
 	withNearby.Before = beside.Before
 	withNote := segment
 	withNote.Note = "n"
+	withFile := segment
+	withFile.File = 1
+	oneOfFile := chars(p.Batch([]prompt.BatchSegment{withFile})) - one
+	itemFile := chars(p.Batch([]prompt.BatchSegment{withFile, withFile})) - one - item - oneOfFile
 	window := 0
 	if t.contextPolicy == ContextNeighbours {
 		window = t.contextWindow
@@ -140,6 +159,8 @@ func (t *AITranslateTool) CountRequests(handout int) *RequestTokens {
 		item:         tokensOf(item),
 		batchNote:    tokensOf(chars(p.Batch([]prompt.BatchSegment{withNote})) - one),
 		singleNote:   tokensOf(chars(p.SingleWithContext("", false, prompt.Context{Key: key, Note: withNote.Note})) - chars(p.SingleWithContext("", false, prompt.Context{Key: key}))),
+		batchFile:    tokensOf(oneOfFile - itemFile),
+		itemFile:     tokensOf(itemFile),
 	}
 }
 
@@ -163,6 +184,7 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 	if model.HasStructuredRuns(b.SourceRuns()) {
 		// Each form of a plural or select is a request of its own.
 		q := &countedRequest{note: note}
+		doc.begun++
 		_, _ = tool.TranslateStructures(b.SourceRuns(), func(seq []model.Run) ([]model.Run, error) {
 			text := modelTextOf(seq)
 			r.done += 100*hundredths(r.instructions(text)) + size(text)
@@ -173,6 +195,7 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 		doc.closed = append(doc.closed, q)
 	} else if r.t.draftsAlone(b) || r.Redacted && !r.t.packsRedacted() {
 		q := &countedRequest{texts: 1, size: size(text), single: r.instructions(text), forms: 1, note: note}
+		doc.begun++
 		r.join(doc, q)
 		doc.closed = append(doc.closed, q)
 	} else {
@@ -190,9 +213,12 @@ func (r *RequestTokens) Add(document string, b *model.Block) {
 			if doc.open != nil {
 				doc.closed = append(doc.closed, doc.open)
 			}
-			doc.open = &countedRequest{single: r.instructions(text), forms: 1}
+			doc.open = &countedRequest{single: r.instructions(text), forms: 1, parts: 1}
+			doc.begun++
 		}
 		doc.open.texts++
+		doc.open.cost += estimateTokens(text.text)
+		doc.open.stays = doc.open.stays || r.t.staysWithItsFile(b)
 		doc.open.size += size(text)
 		doc.open.note += note
 		if note > 0 {
@@ -266,7 +292,7 @@ func (r *RequestTokens) passed(doc *countedDocument, t countedText) {
 	doc.number++
 	if r.window == 0 {
 		for _, q := range doc.closed {
-			r.done += r.sizeOfRequest(q)
+			r.complete(doc, q)
 		}
 		doc.closed = nil
 		return
@@ -282,7 +308,7 @@ func (r *RequestTokens) passed(doc *countedDocument, t countedText) {
 	for _, q := range doc.closed {
 		after(q)
 		if n >= q.last+r.window {
-			r.done += r.sizeOfRequest(q)
+			r.complete(doc, q)
 		} else {
 			wait = append(wait, q)
 		}
@@ -305,22 +331,71 @@ func (r *RequestTokens) show(q *countedRequest, t countedText, translated bool) 
 	}
 }
 
-// Total returns the tokens of all texts so far, 0 without one.
+// complete counts a request that gets no more blocks.
+func (r *RequestTokens) complete(doc *countedDocument, q *countedRequest) {
+	if r.shares(doc, q) {
+		doc.small = q
+	} else {
+		r.done += r.sizeOfRequest(q)
+	}
+}
+
+// shares reports whether the blocks of the request can be in one with blocks of
+// other documents. The tool offers them for one (AITranslateTool.shares), and the
+// others wait only for the first request of a document.
+func (r *RequestTokens) shares(doc *countedDocument, q *countedRequest) bool {
+	return doc.begun == 1 && q.parts > 0 && !q.stays && !r.Redacted && r.t.sharesRequestOf(q.texts)
+}
+
+// Total returns the tokens of all texts so far, 0 without one. It takes the
+// documents in the order of their names, and those next to each other share a request.
 func (r *RequestTokens) Total() int {
 	total := r.done
-	for _, doc := range r.documents {
-		total += r.sizeOf(doc)
+	var small []*countedRequest
+	for _, name := range slices.Sorted(maps.Keys(r.documents)) {
+		doc := r.documents[name]
+		for _, q := range append(slices.Clone(doc.closed), doc.open, doc.small) {
+			if q != nil && r.shares(doc, q) {
+				small = append(small, q)
+			} else {
+				total += r.sizeOfRequest(q)
+			}
+		}
+	}
+	for _, q := range r.shared(small) {
+		total += r.sizeOfRequest(&q)
 	}
 	return int(total+50) / 100
 }
 
-// sizeOf is the tokens of the document's requests that are not in done.
-func (r *RequestTokens) sizeOf(doc *countedDocument) hundredths {
-	size := r.sizeOfRequest(doc.open)
-	for _, q := range doc.closed {
-		size += r.sizeOfRequest(q)
+// shared returns the requests that the tools send for these, one for each document.
+//
+// How many documents share a request depends on when they are translated. Those that
+// start together end at different times, so in a long run fewer of them wait for each
+// other. The count is not to be lower than the bill, so a request gets the blocks of
+// half of the documents that are translated at the same time, and is half full.
+func (r *RequestTokens) shared(small []*countedRequest) (requests []countedRequest) {
+	half := r.t.batchFill()
+	half.maxBlocks, half.budget = half.maxBlocks/2, half.budget/2
+	most := max(r.Together/2, 1)
+	var fill batchFill
+	for _, q := range small {
+		last := len(requests) - 1
+		if last < 0 || requests[last].parts == most || !fill.takes(q.texts, q.cost) {
+			fill = half
+			fill.takes(q.texts, q.cost)
+			requests = append(requests, *q)
+			continue
+		}
+		s := &requests[last]
+		s.parts++
+		s.texts += q.texts
+		s.size += q.size
+		s.beside += q.beside
+		s.note += q.note
+		s.noted += q.noted
 	}
-	return size
+	return requests
 }
 
 // sizeOfRequest is the tokens of a request with the blocks it has now.
@@ -328,12 +403,15 @@ func (r *RequestTokens) sizeOfRequest(q *countedRequest) (size hundredths) {
 	if q == nil {
 		return 0
 	}
+	if q.parts > 1 {
+		size += 100 * hundredths(r.batchFile+q.texts*r.itemFile)
+	}
 	switch q.texts {
 	case 0:
 	case 1:
-		size = 100*hundredths(q.single) + q.size
+		size += 100*hundredths(q.single) + q.size
 	default:
-		size = 100*hundredths(r.batch+q.texts*(r.item+ReplyItemOverheadTokens)) + q.size
+		size += 100*hundredths(r.batch+q.texts*(r.item+ReplyItemOverheadTokens)) + q.size
 	}
 	if q.beside > 0 {
 		rule := r.singleNearby

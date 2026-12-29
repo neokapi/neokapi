@@ -182,19 +182,21 @@ func (f *SharedFile) offer(ctx context.Context, key string, fill batchFill, part
 
 	s.mu.Lock()
 	place := s.places[f.place]
+	cost := 0
+	for _, segment := range part.segments {
+		cost += estimateTokens(segment.Text)
+	}
 	r := place.open[key]
-	if r != nil && !r.fill.fits(part.segments) {
+	if r != nil && !r.fill.takes(len(part.segments), cost) {
 		place.send(key)
 		r = nil
 	}
 	if r == nil {
 		r = &sharedRequest{fill: fill, done: make(chan struct{})}
+		r.fill.takes(len(part.segments), cost)
 		place.open[key] = r
 	}
 	r.parts = append(r.parts, part)
-	for _, segment := range part.segments {
-		r.fill.opens(segment.Text)
-	}
 	if r.fill.blocks >= r.fill.maxBlocks {
 		place.send(key)
 	}

@@ -727,7 +727,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		UntilGate:    true,
 		PassesBefore: passesBefore,
 		MaxPasses:    5,
-		Jobs:         4, // per-pass locale concurrency
+		Jobs:         jobs.LanguagesTogether,
 	}, funcs, emit)
 
 	// A server that stops, or lost the stream's lease, leaves the view open

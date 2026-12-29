@@ -131,9 +131,12 @@ func (c *requestCounts) passTo(end int) {
 	c.counted = end
 }
 
-func (c *requestCounts) tokens() (total int) {
+// tokens returns the tokens of all requests, in a run that drafts into this many
+// languages.
+func (c *requestCounts) tokens(languages int) (total int) {
 	c.passTo(len(c.texts))
 	for _, count := range c.collections {
+		count.Together = filesTogether(languages)
 		total += count.Total()
 	}
 	return total
@@ -141,7 +144,8 @@ func (c *requestCounts) tokens() (total int) {
 
 // CountRequests returns a counter for the tokens of the requests that translate
 // texts of a collection, with the configuration a job of a run translates them
-// with (jobTranslateConfig).
+// with (jobTranslateConfig). Small files share requests in it as in the worker
+// (shareRequests), within the collection.
 func (b TranslateBinding) CountRequests(ctx context.Context, col *store.Collection, target model.LocaleID) (*tools.RequestTokens, error) {
 	b.TargetLocale = target
 	voice, _, err := b.voice(ctx, col)
@@ -150,7 +154,9 @@ func (b TranslateBinding) CountRequests(ctx context.Context, col *store.Collecti
 	}
 	g := GoverningContext{Source: b.Project.DefaultSourceLanguage, Target: target, Profile: voice}
 	cfg := jobTranslateConfig(ctx, &TranslationJob{}, b, g, nil)
-	return tools.NewAITranslateTool(nil, cfg).CountRequests(translationProgressChunk), nil
+	count := tools.NewAITranslateTool(nil, cfg).CountRequests(translationProgressChunk)
+	count.Together = filesTogether(len(b.Project.TargetLanguages))
+	return count, nil
 }
 
 func (e *estimateRequests) readCollections(ctx context.Context) error {

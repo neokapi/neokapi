@@ -386,8 +386,35 @@ var registerBilledOnce sync.Once
 
 // TestConvergenceEstimate_IsWhatTheRunSpends compares the estimated credits with
 // the credit ledger after the run, for a document of several jobs in a
-// collection with a voice, and for small files in one without.
+// collection with a voice and small files in one without, and for small files
+// alone. Those share requests, more of them than the estimate counts with
+// (tools.RequestTokens.Together).
 func TestConvergenceEstimate_IsWhatTheRunSpends(t *testing.T) {
+	document, ui := toolstest.Translations()
+	t.Run("a document and small files", func(t *testing.T) {
+		estimateIsWhatTheRunSpends(t, 1.25, func(store func(collection, item string, texts []toolstest.Translation)) {
+			store("docs", "guide.md", document)
+			store("app", "app.json", ui[:30])
+			for i := 30; i < 60; i += 5 {
+				store("app", fmt.Sprintf("app-%d.json", i), ui[i:i+5])
+			}
+		})
+	})
+	t.Run("small files", func(t *testing.T) {
+		estimateIsWhatTheRunSpends(t, 1.75, func(store func(collection, item string, texts []toolstest.Translation)) {
+			for i := range 40 {
+				first := i * 2 % 70
+				store("docs", fmt.Sprintf("page-%02d.md", i), ui[first:first+5])
+			}
+		})
+	})
+}
+
+// estimateIsWhatTheRunSpends fails when the estimate is lower than the bill, or
+// higher than most times the bill. The allowance below is that of the count of
+// tokens.
+func estimateIsWhatTheRunSpends(t *testing.T, most float64, files func(store func(collection, item string, texts []toolstest.Translation))) {
+	t.Helper()
 	registerBilledOnce.Do(func() {
 		aiprovider.RegisterProvider(aiprovider.ProviderInfo{Name: billedProvider, Label: "Billed fake", Keyless: true},
 			func(aiprovider.Config) aiprovider.LLMProvider { return toolstest.NewBilledProvider() })
@@ -421,26 +448,22 @@ func TestConvergenceEstimate_IsWhatTheRunSpends(t *testing.T) {
 	for name, config := range map[string]map[string]string{"docs": {coreprofile.PropertyProfileID: voice.ID}, "app": nil} {
 		require.NoError(t, h.cs.CreateCollection(ctx, &platstore.Collection{ID: name, ProjectID: p.ID, Name: name, Kind: platstore.CollectionUploaded, ConnectorConfig: config}))
 	}
-	store := func(collection, item string, texts []toolstest.Translation) {
+	total := 0
+	files(func(collection, item string, texts []toolstest.Translation) {
+		total += len(texts)
 		blocks := make([]*model.Block, len(texts))
 		for i, text := range texts {
 			blocks[i] = model.NewBlock(fmt.Sprintf("%s.%d", item, i), text.Source)
 		}
 		require.NoError(t, h.cs.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: item, Format: "json", CollectionID: collection}))
 		require.NoError(t, h.cs.StoreBlocksForItem(ctx, p.ID, "main", item, blocks))
-	}
-	document, ui := toolstest.Translations()
-	store("docs", "guide.md", document)
-	store("app", "app.json", ui[:30])
-	for i := 30; i < 60; i += 5 {
-		store("app", fmt.Sprintf("app-%d.json", i), ui[i:i+5])
-	}
+	})
 
 	est, err := h.s.convergence.buildConvergenceEstimate(ctx, p, "")
 	require.NoError(t, err)
-	require.Equal(t, len(document)+60, est.Totals.ViaAI)
+	require.Equal(t, total, est.Totals.ViaAI)
 	h.await(h.start(h.s, p.ID).ID)
-	require.Equal(t, len(document)+60, h.targetsIn(p.ID, "nb"), "the run drafts every text")
+	require.Equal(t, total, h.targetsIn(p.ID, "nb"), "the run drafts every text")
 
 	var spent int64
 	entries, err := credits.GetLedger(ctx, ws, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
@@ -450,7 +473,9 @@ func TestConvergenceEstimate_IsWhatTheRunSpends(t *testing.T) {
 	}
 	require.Positive(t, spent)
 	t.Logf("estimated %d credits, spent %d", est.Credits.EstimatedCredits, spent)
-	assert.InDelta(t, 1, float64(est.Credits.EstimatedCredits)/float64(spent), 0.25)
+	ratio := float64(est.Credits.EstimatedCredits) / float64(spent)
+	assert.Greater(t, ratio, 0.95)
+	assert.Less(t, ratio, most)
 }
 
 // A stream that drafts nothing takes what content memory holds. Its run spends
