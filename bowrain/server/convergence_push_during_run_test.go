@@ -152,11 +152,11 @@ func TestStaleSource_MovedMidJobIsNotTranslated(t *testing.T) {
 	h := newOutageHarness(t)
 	ctx := context.Background()
 	p := h.project("moving-source")
-	const n = 60 // two chunks of the worker's fifty
+	const n = 110 // two chunks of the worker's hundred
 	h.addItem(p, "big.json", "Delta", n)
 
 	// The worker reads the item's blocks in the store's order and sends
-	// them fifty at a time, so the last block in that order is in the
+	// them a hundred at a time, so the last block in that order is in the
 	// second chunk.
 	stored, err := h.cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p, Stream: "main", ItemName: "big.json"})
 	require.NoError(t, err)

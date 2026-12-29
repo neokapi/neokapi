@@ -103,6 +103,15 @@ their own beside the groups. A redacted block is one of them only when the batch
 size is not set: with a `batch_size`, the request is redacted under the policies
 of all its blocks ([Token sharing](../context/redaction.md#token-sharing)).
 
+A caller can set the most blocks of a request with `AITranslateConfig.MaxBlocks`
+instead of `MaxBlocksPerCall`. The output budget still applies, and a redacted
+block is then in a request with others, as with a `batch_size`. The server's worker
+sets it to 50 (`translationRequestBlocks`). The worker gives the tool 100 blocks at a
+time (`translationProgressChunk`), which it stores and charges together, so a job sends
+two requests at the same time. Larger requests cost less, because each one repeats
+the instructions, the voice and the terms, and take longer, because the model
+writes the translations of a request one after another.
+
 ## Prompt caching {#prompt-caching}
 
 `aiprovider.WithoutPromptCache` marks the context of a call whose request is not
