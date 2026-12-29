@@ -229,6 +229,9 @@ surface. These rules apply to it:
   it offers none.
 - A form is offered once, with the longest word it belongs to. A form that is a
   word of another rule or a term of the project is not offered.
+- A suggestion can list a word and a regular form of it, such as *client* and
+  *clients*, or the plural alone. The question is then about the word, and the form
+  is part of the offer. Otherwise a fix would write *guest* for *clients*.
 - An agent cannot accept a form. Whoever records a suggestion reads which forms
   the person is asked about.
 - An accepted form is a listed word like any other: it can fail a check, and a

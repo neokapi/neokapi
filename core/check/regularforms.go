@@ -83,6 +83,56 @@ func IrregularPlural(term string) bool {
 	return hasIrregularPlural(last, lists)
 }
 
+// RegularEnding returns the ending with which form is a regular form of term, and
+// false when it is none.
+func RegularEnding(term, form string) (EnglishEnding, bool) {
+	for _, f := range RegularForms(term) {
+		if f.Form == form {
+			return f.Ending, true
+		}
+	}
+	return "", false
+}
+
+// Singular returns the word or phrase whose regular plural is term: "client" for
+// "clients", "company" for "companies". It is empty for a term that is no regular
+// plural, and where the spelling does not show which word it is of, as for "buses"
+// beside "houses".
+func Singular(term string) string {
+	term = strings.TrimSpace(term)
+	lists := formLists()
+	last := term[strings.LastIndexAny(term, " -")+1:]
+	stem, ok := strings.CutSuffix(term, "s")
+	if !ok || lists.notPlural[last] || lists.singularS[last] || lists.other[last] ||
+		strings.HasSuffix(last, "ss") || strings.HasSuffix(last, "us") || strings.HasSuffix(last, "is") {
+		return ""
+	}
+	var other string
+	if y, ies := strings.CutSuffix(term, "ies"); ies {
+		other = y + "y"
+	} else if es, ok := strings.CutSuffix(term, "es"); ok {
+		other = es
+	}
+	isPluralOf := func(word string) bool {
+		ending, ok := RegularEnding(word, term)
+		return ok && ending == EndingS
+	}
+	withE, without := isPluralOf(stem), isPluralOf(other)
+	switch {
+	case !withE && !without:
+		return ""
+	case !without, withE && lists.pluralOfE[strings.TrimSuffix(last, "s")]:
+		return stem
+	case !withE:
+		return other
+	case strings.HasSuffix(last, "uses"), strings.HasSuffix(last, "zzes"):
+		return ""
+	case strings.HasSuffix(last, "zes") && len(last) > 3 && strings.IndexByte("aeiouy", last[len(last)-4]) >= 0:
+		return stem
+	}
+	return other
+}
+
 // inflected splits a term before its last word, or the last part of a compound,
 // which takes the ending: "e-mails", "sign-ups". last is empty for a term with no
 // form that the spelling can give (RegularForms).
@@ -262,7 +312,7 @@ type wordFormLists struct {
 	noPlural, pluralIrregular, pastIrregular                 map[string]bool
 	other, adjective, notAdjective                           map[string]bool
 	regularMan, countedNess, oes, hardCh, singularS, doubles map[string]bool
-	inEd, particle                                           map[string]bool
+	inEd, particle, pluralOfE, notPlural                     map[string]bool
 }
 
 // sections gives each section of the file with the list it fills.
@@ -279,6 +329,8 @@ func (l *wordFormLists) sections() map[string]*map[string]bool {
 		"plural-oes":       &l.oes,
 		"hard-ch":          &l.hardCh,
 		"singular-s":       &l.singularS,
+		"plural-of-e":      &l.pluralOfE,
+		"not-a-plural":     &l.notPlural,
 		"doubled-letter":   &l.doubles,
 		"word-in-ed":       &l.inEd,
 		"particle":         &l.particle,

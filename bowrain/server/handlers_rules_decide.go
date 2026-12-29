@@ -251,7 +251,7 @@ func (st *decideState) questions() []rulesview.Decision {
 	if st.key == "" {
 		return []rulesview.Decision{}
 	}
-	digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor(), st.waiting)
+	digest := rulesview.BuildDigest(rulesview.AllAsAsked(st.records, st.language()), st.key, time.Time{}, time.Now().UTC(), st.collectionFor(), st.waiting)
 	return rulesview.Questions(digest, st.records)
 }
 
@@ -408,9 +408,7 @@ func (st *decideState) counter(source *rulesview.Source) rulesview.Counter {
 
 // language is the one the project is written in, as the rules it keeps are
 // written (admission).
-func (st *decideState) language() model.LocaleID {
-	return cmp.Or(st.project.DefaultSourceLanguage, "en")
-}
+func (st *decideState) language() model.LocaleID { return projectSourceLocale(st.project) }
 
 // offering is counter with what it needs to offer the other forms of a rule's
 // words: the words that the project's terms or another question have already.
@@ -1012,6 +1010,9 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string, f
 		}
 		keep := st.record(contextop.KindKeep, chosen)
 		keep.Scope = chosen.Scope
+		if asked, changed := rulesview.AsAsked(chosen, st.language()); changed {
+			keep.Subject, chosen.Subject = asked.Subject, asked.Subject
+		}
 		if answered, changed := rulesview.WithForms(chosen.Subject, st.language(), forms); changed {
 			keep.Subject = answered
 		}
@@ -1032,6 +1033,9 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string, f
 	}
 	keep := st.record(contextop.KindKeep, target)
 	keep.Scope = target.Scope
+	if asked, changed := rulesview.AsAsked(target, st.language()); changed {
+		keep.Subject, target.Subject = asked.Subject, asked.Subject
+	}
 	if rule, ok := target.Subject.Rule(); ok && form != "" && form != rule.Replacement {
 		if edited, changed := rulesview.EditSubject(target.Subject, form, nil); changed {
 			keep.Subject, target.Subject = edited, edited

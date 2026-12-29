@@ -997,6 +997,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		if r.Provenance() || asked.Hides(r.ID) {
 			continue
 		}
+		r, _ = rulesview.AsAsked(r, projectSourceLocale(src.project))
 		card := contextDeckCard{
 			Item:     contextop.ItemRef{Kind: contextop.ItemOp, ID: r.ID},
 			Revision: r.Revision,

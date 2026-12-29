@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -29,9 +30,13 @@ import (
 var guests = screentypes.FormOfferDTO{Word: "client", Form: "clients", Replacement: "guests"}
 
 // seedClients is the parity project with a page about clients and an agent's
-// suggestion to write "guest", which it returns the id of.
-func seedClients(t *testing.T, e *echo.Echo, cs platstore.ContentStore) (pid, suggested string) {
+// suggestion to write "guest", which it returns the id of. The suggestion avoids
+// "client", or the words given.
+func seedClients(t *testing.T, e *echo.Echo, cs platstore.ContentStore, avoid ...string) (pid, suggested string) {
 	t.Helper()
+	if len(avoid) == 0 {
+		avoid = []string{"client"}
+	}
 	pid = seedDecideParity(t, e, cs)
 	require.NoError(t, cs.StoreItem(t.Context(), pid, "main", &platstore.Item{Name: "docs/clients.md", Format: "markdown", ItemType: "file"}))
 	require.NoError(t, cs.StoreBlocksForItem(t.Context(), pid, "main", "docs/clients.md", []*model.Block{
@@ -42,7 +47,7 @@ func seedClients(t *testing.T, e *echo.Echo, cs platstore.ContentStore) (pid, su
 	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
 		Project: d.key, Kind: contextop.KindObserve,
 		Actor:   optypes.Actor{Kind: optypes.ActorAgent, Name: "claude-code", Session: "s-1"},
-		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "client", Replacement: "guest"}},
+		Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: avoid[0], Forms: avoid[1:], Replacement: "guest"}},
 	})
 	require.NoError(t, err)
 	remote := &routeRemote{h: e, base: "/api/v1/ws/" + pid + "/context/objects"}
@@ -176,7 +181,8 @@ func TestRulesDecide_OffersNoFormsOfANameToKeep_Postgres(t *testing.T) {
 }
 
 // A keep adds the forms the person was shown and accepted. A request from a
-// client that shows no forms has none, and the rule is kept for its word alone.
+// client that shows no forms has none, and the rule is kept for its word alone. A
+// suggestion that lists the word and its plural gets the same answers.
 func TestDecide_KeepsAcceptedWordForms(t *testing.T) {
 	// send keeps the suggestion through one of the two routes.
 	type send func(t *testing.T, e *echo.Echo, pid, id string, answer map[string]any) int
@@ -205,12 +211,17 @@ func TestDecide_KeepsAcceptedWordForms(t *testing.T) {
 		{"a word that is no form", map[string]any{"word_forms": []screentypes.FormOfferDTO{forged}}, nil, false},
 		{"a form shown with another word to write", map[string]any{"word_forms": []screentypes.FormOfferDTO{reworded}}, nil, false},
 	}
-	for route, keep := range routes {
+	type listed struct {
+		route string
+		words []string
+	}
+	for _, by := range []listed{{"rules", []string{"client"}}, {"deck", []string{"client"}}, {"rules", []string{"clients", "client"}}, {"deck", []string{"client", "clients"}}} {
+		route, keep := by.route, routes[by.route]
 		for _, tc := range tests {
-			t.Run(route+"/"+tc.name, func(t *testing.T) {
+			t.Run(route+"/"+strings.Join(by.words, " and ")+"/"+tc.name, func(t *testing.T) {
 				caller := &decideCaller{userID: "member-a", perms: decideAll}
 				e, cs, _, _, srv := deckServer(t, caller)
-				pid, id := seedClients(t, e, cs)
+				pid, id := seedClients(t, e, cs, by.words...)
 				srv.AuthStore = &sodAuthStore{mode: platauth.SoDOff}
 				require.Equal(t, http.StatusOK, keep(t, e, pid, id, tc.answer))
 				rule := keptTerm(t, srv, pid, id)
@@ -246,4 +257,28 @@ func TestContextDeck_WordFormsUnderSoDBlock(t *testing.T) {
 	}, &out))
 	assert.Equal(t, deckOutcomeKept, out.Outcome)
 	assert.Equal(t, []profile.FormOffer{profile.FormOffer(guests)}, keptTerm(t, srv, pid, id).WordForms)
+}
+
+// A pull or an earlier version of kapi can bring a suggestion that lists a word and
+// its plural. The question, the card and the queue show the word, with the plural as
+// a form of it.
+func TestSuggestionWithAWordAndItsPlural(t *testing.T) {
+	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	e, cs, _, _, _ := deckServer(t, caller)
+	pid, id := seedClients(t, e, cs, "clients", "client")
+
+	asked := false
+	for _, d := range readDecideView(t, e, pid).Decisions {
+		if d.ID == id {
+			asked = true
+			assert.Equal(t, "Write guest, not client.", d.Sentence)
+			require.NotNil(t, d.Also)
+			assert.Equal(t, []screentypes.FormOfferDTO{guests}, d.Also.Forms)
+		}
+	}
+	assert.True(t, asked)
+
+	card := deckCardWhere(t, readContextDeck(t, e, pid, ""), func(c contextDeckCard) bool { return c.Item.ID == id })
+	assert.Equal(t, "client", card.Term.Term)
+	assert.Empty(t, card.Term.Forms)
 }

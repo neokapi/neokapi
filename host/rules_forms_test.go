@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/rulesview"
@@ -20,9 +21,12 @@ import (
 var guests = profile.FormOffer{Word: "client", Form: "clients", Replacement: "guests"}
 
 // clientProject writes a project whose docs are about clients, and suggests a
-// rule on the word as an assistant does.
-func clientProject(t *testing.T, app *App, name string) (root string, suggested ContextOperation) {
+// rule on the word, or on the words given, as an assistant does.
+func clientProject(t *testing.T, app *App, name string, avoid ...string) (root string, suggested ContextOperation) {
 	t.Helper()
+	if len(avoid) == 0 {
+		avoid = []string{"client"}
+	}
 	root = t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "docs"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "kapi.yaml"), []byte("version: v1\nid: "+projectIDFor(name)+"\nname: "+name+`
@@ -35,13 +39,13 @@ collections:
       - path: "docs/*.md"
 `), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "docs/a.md"), []byte("Ask the client.\n\nTwo clients wait.\n"), 0o600))
-	return root, suggestRule(t, app, root, "guest", "client")
+	return root, suggestRule(t, app, root, "guest", avoid...)
 }
 
-func suggestRule(t *testing.T, app *App, root, term, avoid string) ContextOperation {
+func suggestRule(t *testing.T, app *App, root, term string, avoid ...string) ContextOperation {
 	t.Helper()
 	op, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
-		Actor: agentIn("s1"), Project: recipeOf(root), Term: term, InsteadOf: []string{avoid},
+		Actor: agentIn("s1"), Project: recipeOf(root), Term: term, InsteadOf: avoid,
 	})
 	require.NoError(t, err)
 	return op
@@ -226,4 +230,81 @@ func TestWithAskedForms(t *testing.T) {
 	assert.Empty(t, app.WithAskedForms(t.Context(), recipeOf(root), op).AlsoAsked)
 	name := suggestRule(t, app, root, "Quickcast", "Quick cast")
 	assert.Empty(t, app.WithAskedForms(t.Context(), recipeOf(root), name).AlsoAsked)
+}
+
+// A note that lists the plural too, or the plural alone, asks the same question as
+// one with the word.
+func TestDecideRules_AWordAndItsPlural(t *testing.T) {
+	for name, avoid := range map[string][]string{
+		"both": {"client", "clients"}, "the plural first": {"clients", "client"}, "the plural alone": {"clients"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, _ := contextOpsApp(t)
+			root, op := clientProject(t, app, "wordandplural", avoid...)
+			assert.Equal(t, []string{"client"}, op.Subject.Term.AllForms())
+			assert.Equal(t, []profile.FormOffer{guests}, app.WithAskedForms(t.Context(), recipeOf(root), op).AlsoAsked)
+
+			view, err := app.DecideRules(t.Context(), RulesRequest{Project: recipeOf(root)})
+			require.NoError(t, err)
+			d := decisionFor(t, view, op.ID)
+			assert.Equal(t, "Write guest, not client.", d.Sentence)
+			require.NotNil(t, d.Also)
+			assert.Equal(t, []profile.FormOffer{guests}, d.Also.Forms)
+
+			_, err = app.DecideContextReview(t.Context(), ContextReviewRequest{Actor: person, Project: recipeOf(root), Keep: []string{op.ID}, WithForms: true})
+			require.NoError(t, err)
+			assert.Equal(t, map[string]string{"client": "clients", "guest": "guests"}, termForms(t, app, root))
+			assert.Equal(t, []string{"guest", "guests"}, failing(checkWith(t, app, root)))
+		})
+	}
+
+	app, _ := contextOpsApp(t)
+	root, op := clientProject(t, app, "pluralforplural")
+	plural := suggestRule(t, app, root, "visitors", "clients")
+	assert.Equal(t, []string{"clients"}, plural.Subject.Term.AllForms(), "a plural for a plural is right")
+	assert.Equal(t, "guest", op.Subject.Term.Replacement)
+}
+
+// The log can have a suggestion of an earlier version or of another computer, with
+// the word and its plural as two words.
+func TestDecideRules_ARecordWithAWordAndItsPlural(t *testing.T) {
+	record := func(t *testing.T, app *App, root string) string {
+		t.Helper()
+		s, err := app.contextOps(t.Context(), recipeOf(root))
+		require.NoError(t, err)
+		r, err := s.ledger.Append(t.Context(), s.stamp(contextop.Record{
+			Actor: agentIn("s2"), Kind: contextop.KindObserve,
+			Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: &profile.TermRule{Term: "customer", Forms: []string{"customers"}, Replacement: "visitor"}},
+		}, nil))
+		require.NoError(t, err)
+		return r.ID
+	}
+	customers := profile.FormOffer{Word: "customer", Form: "customers", Replacement: "visitors"}
+	for name, tc := range map[string]struct {
+		answer rulesview.FormAnswer
+		forms  string
+	}{
+		"with the plural":    {rulesview.FormAnswer{Forms: []profile.FormOffer{customers}}, "customers"},
+		"without the plural": {rulesview.FormAnswer{Exact: true}, "exact"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, _ := contextOpsApp(t)
+			root, _ := clientProject(t, app, "olderrecord")
+			require.NoError(t, os.WriteFile(filepath.Join(root, "docs/b.md"), []byte("Two customers and a customer.\n"), 0o600))
+			id := record(t, app, root)
+
+			view, err := app.DecideRules(t.Context(), RulesRequest{Project: recipeOf(root)})
+			require.NoError(t, err)
+			d := decisionFor(t, view, id)
+			assert.Equal(t, "Write visitor, not customer.", d.Sentence)
+			require.NotNil(t, d.Also)
+			assert.Equal(t, []profile.FormOffer{customers}, d.Also.Forms)
+
+			_, err = app.DecideRule(t.Context(), RuleDecideRequest{Actor: person, Project: recipeOf(root), ID: id, Answer: RuleAnswerKeep, Forms: tc.answer})
+			require.NoError(t, err)
+			got := termForms(t, app, root)
+			assert.Equal(t, tc.forms, got["customer"])
+			assert.NotContains(t, got, "customers", "the plural is no term of its own")
+		})
+	}
 }

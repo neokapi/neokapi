@@ -5,6 +5,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/spf13/pflag"
 )
 
@@ -47,6 +48,15 @@ func ResolveSourceLocale(named string, recipe model.LocaleID) string {
 		return string(locale.Normalize(recipe))
 	}
 	return DefaultSourceLang
+}
+
+// writtenIn is the language the texts of proj are written in for this run. proj may
+// be nil.
+func (a *App) writtenIn(proj *project.KapiProject) model.LocaleID {
+	if proj == nil {
+		return model.LocaleID(a.SourceLocale())
+	}
+	return model.LocaleID(ResolveSourceLocale(a.SourceLang, proj.Defaults.SourceLanguage))
 }
 
 // AddSourceLangFlag registers --source-lang on f, bound to the App's source

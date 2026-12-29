@@ -251,3 +251,36 @@ func TestWaitingIn_ARuleWithForms(t *testing.T) {
 	assert.Zero(t, waiting.Count())
 	assert.True(t, waiting.Hides("s"))
 }
+
+// A suggestion that lists a word and its plural as two words to avoid is asked
+// about as one word, and the plural is offered.
+func TestAsAsked(t *testing.T) {
+	both := term("guest", "clients")
+	both.Term.Forms = []string{"client"}
+	r := suggested("s", both, claude, -1)
+	asked, changed := AsAsked(r, "en-GB")
+	require.True(t, changed)
+	assert.Equal(t, "Write guest, not client.", Sentence(asked.Subject))
+	assert.Equal(t, []string{"clients → guests"}, offers(OfferedForms(asked.Subject, "en-GB", nil, KnownWords{})))
+	assert.Equal(t, []string{"clients", "client"}, r.Subject.Term.AllForms(), "the record stays as it is")
+
+	records := []contextop.Record{r, suggested("t", term("visitor", "customer"), claude, -2)}
+	got := AllAsAsked(records, "en")
+	assert.Equal(t, []string{"client"}, got[0].Subject.Term.AllForms())
+	assert.Equal(t, records[1], got[1])
+
+	kept, correction, inFrench := r, r, r
+	kept.Established = true
+	correction.Kind = contextop.KindCorrect
+	inFrench.Subject.Entry = &optypes.TermEntry{Locale: "fr"}
+	for name, other := range map[string]contextop.Record{
+		"a rule that somebody kept": kept, "a correction": correction, "a rule in French": inFrench,
+		"a note": suggested("n", optypes.Subject{Kind: optypes.SubjectNote, Text: "clients"}, claude, -1),
+	} {
+		got, changed := AsAsked(other, "en")
+		assert.False(t, changed, name)
+		assert.Equal(t, other, got, name)
+	}
+	_, changed = AsAsked(r, "de")
+	assert.False(t, changed, "a project in German")
+}

@@ -38,7 +38,9 @@ the person made.
   spacing, hyphen and capitalisation variants (for `Quickcast`: `Quick cast`,
   `Quick-cast` and `QuickCast`). For an English word, the person is also asked
   about the plural and other forms, and the result lists them ("The person is
-  also asked about: clients → guests."), so do not record them yourself. A fact
+  also asked about: clients → guests."), so do not record them yourself. With
+  `--instead-of client --instead-of clients`, the suggestion is for `client`,
+  and `clients` is one of its forms. A fact
   in prose, such as the form of address or the register, is not a rule.
 
   Before you record a word, search the files for its other forms (spaced,

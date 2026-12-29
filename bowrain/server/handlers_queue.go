@@ -1297,7 +1297,7 @@ func (s *Server) projectQuestions(ctx context.Context, p *platstore.Project, rea
 	if err != nil {
 		return out, err
 	}
-	digest := rulesview.BuildDigest(records, workspace.ProjectKey(key), time.Time{}, time.Now().UTC(), nil, waiting)
+	digest := rulesview.BuildDigest(rulesview.AllAsAsked(records, projectSourceLocale(p)), workspace.ProjectKey(key), time.Time{}, time.Now().UTC(), nil, waiting)
 	out.list = rulesview.Questions(digest, records)
 	out.records = make(map[string]contextop.Record, len(records))
 	for _, r := range records {

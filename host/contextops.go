@@ -412,14 +412,16 @@ func (a *App) RecordContextObservation(ctx context.Context, req ContextObserveRe
 	}
 	// The writes this records are admitted as the same actor.
 	ctx = contextop.WithActor(ctx, actor)
-	stamped := s.stamp(contextop.Record{
+	// A word and its plural are recorded as one word, and the question offers the plural.
+	observed, _ := rulesview.AsAsked(contextop.Record{
 		Actor:    actor,
 		Kind:     contextop.KindObserve,
 		Subject:  subject,
 		Evidence: s.withBlocks(ctx, req.Evidence),
 		Note:     note,
 		Import:   req.Import,
-	}, req.Evidence)
+	}, model.LocaleID(s.sourceLocale()))
+	stamped := s.stamp(observed, req.Evidence)
 	if stamped.Scope, err = s.submittedScope(stamped.Scope, req.Point, req.ValidFrom, req.ValidTo); err != nil {
 		return ContextOperation{}, err
 	}
@@ -1100,6 +1102,9 @@ func (s *contextOpsSession) keep(ctx context.Context, actor optypes.Actor, note 
 		Project: target.Project,
 		Note:    note,
 		Scope:   target.Scope,
+	}
+	if asked, changed := rulesview.AsAsked(target, model.LocaleID(s.sourceLocale())); changed {
+		keep.Subject, target.Subject = asked.Subject, asked.Subject
 	}
 	if edited, changed := rulesview.EditSubject(target.Subject, req.Replacement, req.Advisory); changed {
 		keep.Subject = edited

@@ -83,6 +83,50 @@ func OfferForms(rule TermRule, used, taken func(form string) bool) []FormOffer {
 	return offers
 }
 
+// WithoutRegularForms is the rule without the listed words that are regular English
+// forms of another one, and reports whether that changed it. An author writes such a
+// list when a text has both: "guest", not "client" and not "clients". Each word of a
+// rule takes the same replacement, so the rule would write "guest" for "clients"
+// too. As a form of "client", the word is part of the offer to the person who
+// decides (OfferForms), with "guests".
+//
+// A plural that is listed without its singular is replaced by the singular, for the
+// same reason. When the word to use is a plural itself, a plural stays as it is:
+// "guests" is right for "clients". It is for a rule in English that nobody has
+// decided about. A rule that gets no offer stays as it is.
+func (r TermRule) WithoutRegularForms() (TermRule, bool) {
+	replacement := strings.TrimSpace(r.Replacement)
+	if replacement == "" || r.Exact || r.DoNotTranslate || r.Competitor || r.MatchesCase() || len(r.WordForms) > 0 {
+		return r, false
+	}
+	toPlural := check.Singular(replacement) != ""
+	hasPlural := slices.ContainsFunc(check.RegularForms(replacement), func(f check.RegularForm) bool { return f.Ending == check.EndingS })
+	listed := r.AllForms()
+	isForm := func(word string) bool {
+		return slices.ContainsFunc(listed, func(other string) bool {
+			ending, ok := check.RegularEnding(other, word)
+			return ok && (ending != check.EndingS || !toPlural)
+		})
+	}
+	var words []string
+	for _, word := range listed {
+		if isForm(word) {
+			continue
+		}
+		if one := check.Singular(word); hasPlural && one != "" && one != replacement {
+			word = one
+		}
+		if !slices.Contains(words, word) {
+			words = append(words, word)
+		}
+	}
+	if len(words) == 0 || slices.Equal(words, listed) {
+		return r, false
+	}
+	r.Term, r.Forms = words[0], words[1:]
+	return r, true
+}
+
 // AcceptForms returns the forms of chosen that belong to the rule: each one a
 // regular form of one of its words, with the replacement that the rule gives it.
 // chosen is what a person accepted in a list a client showed. A form that the

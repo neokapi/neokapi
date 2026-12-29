@@ -148,3 +148,42 @@ func TestRegularForms_Likely(t *testing.T) {
 	assert.Equal(t, []string{"notifies", "notified", "notifying"}, likely("notify"))
 	assert.Empty(t, likely("meeting"), "the word is a noun or a form of meet")
 }
+
+func TestSingular(t *testing.T) {
+	for plural, want := range map[string]string{
+		"clients": "client", "guides": "guide", "settings": "setting", "team members": "team member", "e-mails": "e-mail",
+		"companies": "company", "categories": "category", "cookies": "cookie", "movies": "movie",
+		"boxes": "box", "matches": "match", "caches": "cache", "classes": "class", "addresses": "address", "crashes": "crash",
+		"heroes": "hero", "shoes": "shoe", "responses": "response", "aliases": "alias", "sizes": "size", "utilizes": "utilize", "waltzes": "waltz",
+
+		// The spelling does not show the word.
+		"statuses": "", "houses": "", "quizzes": "",
+		// No plural, or an irregular one.
+		"client": "", "status": "", "process": "", "analysis": "", "news": "", "series": "", "analytics": "", "canvas": "", "always": "",
+		"this": "", "children": "", "utilized": "", "Clients": "", "logs in": "", "s": "", "": "",
+	} {
+		assert.Equal(t, want, Singular(plural), plural)
+	}
+	// It undoes RegularForms, apart from the plurals of which it returns none.
+	for _, word := range []string{"client", "company", "box", "cache", "hero", "team member", "use", "purchase", "meeting", "tie", "video"} {
+		for _, f := range RegularForms(word) {
+			if f.Ending == EndingS {
+				assert.Equal(t, word, Singular(f.Form))
+			}
+		}
+	}
+}
+
+func TestRegularEnding(t *testing.T) {
+	for _, tc := range []struct {
+		word, form string
+		want       EnglishEnding
+	}{
+		{"client", "clients", EndingS}, {"utilize", "utilized", EndingEd}, {"stop", "stopping", EndingIng},
+		{"client", "client", ""}, {"clients", "client", ""}, {"client", "customer", ""}, {"buy", "bought", ""},
+	} {
+		got, ok := RegularEnding(tc.word, tc.form)
+		assert.Equal(t, tc.want, got, tc.form)
+		assert.Equal(t, tc.want != "", ok, tc.form)
+	}
+}

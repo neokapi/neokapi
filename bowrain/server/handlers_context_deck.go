@@ -1024,6 +1024,10 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 			// in Decide records a name's form (keepPlan). The edit gives the
 			// rule a new revision, which attestEdited attests once the keep
 			// is recorded.
+			asked, restated := rulesview.AsAsked(target, st.language())
+			if restated {
+				keep.Subject, target.Subject = asked.Subject, asked.Subject
+			}
 			edited, changed := rulesview.EditSubject(target.Subject, req.Text, nil)
 			if changed {
 				keep.Subject = edited
@@ -1052,7 +1056,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 					s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, mode, 1)
 				}
 			}
-			if changed || withForms || !card.decides || st.member.Tool != "" || st.member.Claim != "" {
+			if changed || withForms || restated || !card.decides || st.member.Tool != "" || st.member.Claim != "" {
 				// A reader who may not decide the card, a tool among them,
 				// keeps it as a suggestion (admission); an attestation is a
 				// person's who decides, so none is recorded.

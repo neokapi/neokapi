@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
@@ -70,6 +71,32 @@ func OfferedForms(subject optypes.Subject, language model.LocaleID, used func(fo
 		return nil
 	}
 	return profile.OfferForms(rule, used, known.isTaken)
+}
+
+// AsAsked is r as a question states it, in a project written in language, and
+// reports whether that differs from the record. A suggested rule can list a word and
+// a regular form of it as two words to avoid. The question then asks about the word
+// and offers the form with it (profile.TermRule.WithoutRegularForms), and an answer
+// adds the form back as one. A correction has the two words a person wrote, and
+// stays as it is, and so does a rule that somebody has decided about.
+func AsAsked(r contextop.Record, language model.LocaleID) (contextop.Record, bool) {
+	if r.Kind != contextop.KindObserve || r.Established || r.Subject.Kind != optypes.SubjectTerm || r.Subject.Term == nil || !inEnglish(r.Subject, language) {
+		return r, false
+	}
+	rule, changed := r.Subject.Term.WithoutRegularForms()
+	if changed {
+		r.Subject.Term = &rule
+	}
+	return r, changed
+}
+
+// AllAsAsked is AsAsked for each of records, which stay as they are.
+func AllAsAsked(records []contextop.Record, language model.LocaleID) []contextop.Record {
+	out := make([]contextop.Record, len(records))
+	for i, r := range records {
+		out[i], _ = AsAsked(r, language)
+	}
+	return out
 }
 
 // WithForms is subject with the forms a person accepted in its rule, and reports

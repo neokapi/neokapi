@@ -97,6 +97,22 @@ epoch monarch patriarch stomach tech
 [singular-s]
 alias atlas bias canvas christmas gas iris lens trellis
 
+# Nouns in -e with a plural that could also be of a word without the -e: "caches",
+# "cookies". Any other plural in -ies is of a word in -y, and one in -ches, -shes,
+# -sses, -xes or -oes is of a word that takes -es.
+[plural-of-e]
+ache axe brioche brownie cache calorie collie cookie creche die genie headache hoodie
+lie moustache movie necktie niche pie prairie quiche rookie selfie tie toothache tranche
+zombie
+
+# Words in -s that are no plural of the word without it, or that have a meaning of
+# their own.
+[not-a-plural]
+afterwards analytics backwards basics chaos downwards economics electronics ethics
+ethos forwards goods graphics headquarters indoors kudos logistics mathematics means
+news nowadays outdoors overseas physics politics series species statistics thanks
+upwards whereas
+
 # Words of two or more syllables that double the last letter before -ed and -ing.
 [doubled-letter]
 abet abhor acquit admit allot annul begin commit compel concur confer control debug

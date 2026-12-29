@@ -112,3 +112,52 @@ func TestTermRule_WithReplacement(t *testing.T) {
 	assert.Equal(t, []FormOffer{{"purchase", "purchases", "buys"}, {"purchase", "purchased", ""}}, got.WordForms)
 	assert.Equal(t, "orders", rule.WordForms[0].Replacement, "the rule itself stays")
 }
+
+func TestTermRule_WithoutRegularForms(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		rule  TermRule
+		words []string
+		offer []FormOffer
+	}{
+		{"a word and its plural", TermRule{Term: "client", Forms: []string{"clients"}, Replacement: "guest"}, []string{"client"}, []FormOffer{{"client", "clients", "guests"}}},
+		{"the plural first", TermRule{Term: "clients", Forms: []string{"client"}, Replacement: "guest"}, []string{"client"}, []FormOffer{{"client", "clients", "guests"}}},
+		{"the plural alone", TermRule{Term: "clients", Replacement: "guest"}, []string{"client"}, []FormOffer{{"client", "clients", "guests"}}},
+		{"the plural of a word in -y", TermRule{Term: "companies", Replacement: "firm"}, []string{"company"}, []FormOffer{{"company", "companies", "firms"}}},
+		{
+			"two words with their plurals", TermRule{Term: "clients", Forms: []string{"client", "customer", "customers"}, Replacement: "guest"},
+			[]string{"client", "customer"},
+			[]FormOffer{{"client", "clients", "guests"}, {"customer", "customers", "guests"}},
+		},
+		{
+			"the forms of a verb", TermRule{Term: "utilize", Forms: []string{"utilizing", "utilized"}, Replacement: "use"}, []string{"utilize"},
+			[]FormOffer{{"utilize", "utilizes", "uses"}, {"utilize", "utilized", "used"}, {"utilize", "utilizing", "using"}},
+		},
+		{"a past form of an irregular word to use", TermRule{Term: "purchase", Forms: []string{"purchased"}, Replacement: "buy"}, []string{"purchase"}, []FormOffer{{"purchase", "purchases", "buys"}}},
+
+		{"two words", TermRule{Term: "client", Forms: []string{"customer"}, Replacement: "guest"}, nil, nil},
+		{"two plurals", TermRule{Term: "clients", Replacement: "guests"}, nil, nil},
+		{"a word and its plural for a plural", TermRule{Term: "client", Forms: []string{"clients"}, Replacement: "guests"}, nil, nil},
+		{"the plural of the word to use", TermRule{Term: "settings", Replacement: "setting"}, nil, nil},
+		{"a word to use without a plural", TermRule{Term: "programs", Replacement: "software"}, nil, nil},
+		{"a word in -s that is no plural", TermRule{Term: "news", Replacement: "feed"}, nil, nil},
+		{"no word to use", TermRule{Term: "client", Forms: []string{"clients"}}, nil, nil},
+		{"a name", TermRule{Term: "Quick cast", Forms: []string{"Quick casts"}, Replacement: "Quickcast"}, nil, nil},
+		{"a rule that a person decided", TermRule{Term: "client", Forms: []string{"clients"}, Replacement: "guest", Exact: true}, nil, nil},
+		{"a competitor", TermRule{Term: "globex", Forms: []string{"globexes"}, Replacement: "rival", Competitor: true}, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, changed := tc.rule.WithoutRegularForms()
+			if tc.words == nil {
+				assert.False(t, changed)
+				assert.Equal(t, tc.rule, got)
+				return
+			}
+			assert.True(t, changed)
+			assert.Equal(t, tc.words, got.AllForms())
+			assert.Equal(t, tc.offer, OfferForms(got, nil, nil))
+			_, again := got.WithoutRegularForms()
+			assert.False(t, again)
+		})
+	}
+}

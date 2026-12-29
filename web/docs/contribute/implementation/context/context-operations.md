@@ -177,9 +177,24 @@ A rule that avoids a name to keep or writes one gets no offer
 (`rulesview.OfferedForms`). A name to keep is a term of a do-not-translate concept
 that a text may use (`terms.EnglishNames`).
 
+A suggestion can list a regular form as a word of its own: `--instead-of client
+--instead-of clients`. `TermRule.WithoutRegularForms` takes the form out of the list,
+so that the offer has it. A plural that is listed alone is replaced by its singular
+(`check.Singular`). The list stays as it is when the replacement is a plural too, and
+when the spelling does not show the singular ("buses" beside "houses").
+
+A new observation is recorded in this form. `rulesview.AsAsked` applies the same to a
+suggestion that an earlier version recorded or a pull brought, wherever a question,
+a card or a keep reads it, and the record stays as it is. It changes no rule that
+somebody has decided about, and no correction. A rule that was kept with both words
+has two terms in the terms store. There, `terms.SourceWordRules` and `terms.Locate`
+read *clients* as a form of *client*: a fix writes "guests" when the terms list that
+form of "guest", and otherwise nothing.
+
 `core/check/englishforms.txt` contains the words that the spelling rules get
 wrong: words without a plural, irregular plurals and verbs, common adjectives, and
-exceptions of spelling such as a doubled last letter. It was written for
+exceptions of spelling such as a doubled last letter or a plural whose singular ends
+in *-e* ("caches"). It was written for
 kapi from general knowledge of English. The spellings that `RegularForms` gives
 were compared with the en_US dictionary of LibreOffice. No entry was copied from
 that dictionary or from any other list. `core/check/regularforms_test.go` reads
