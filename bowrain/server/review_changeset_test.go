@@ -140,36 +140,52 @@ func TestReviewChangeSet_TheMergePutsTheChangeInForce(t *testing.T) {
 
 // A merge holds only while the waiting change is what the change-set
 // proposed. When the same term changes after the reviewer approved the
-// change-set, the change-set is renewed with what it changes now, and the
-// approved one no longer merges.
+// change-set, the approved one no longer merges: it shows what it changes now
+// and waits for another approval. One that nobody has approved shows it at once.
 func TestReviewChangeSet_AMergeOfAMovedChangeIsRefused(t *testing.T) {
-	env, f, ks := changeSetEnv(t)
-	other, _ := pushWaiting(t, env, f, pAdmin, banned("c-cs-moved", "movedword", "laterword"))
-	_, first := pushWaiting(t, env, f, pManager, banned("c-cs-moved", "movedword"))
-	base := "/api/v1/test/changesets/" + first.ChangesetID
-	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
-	require.Equal(t, http.StatusOK, status, string(body))
+	for _, approved := range []bool{true, false} {
+		t.Run(map[bool]string{true: "approved", false: "in review"}[approved], func(t *testing.T) {
+			env, f := writerEnv(t)
+			other, _ := pushWaiting(t, env, f, pAdmin, banned("c-cs-moved", "movedword", "laterword"))
+			_, first := pushWaiting(t, env, f, pManager, banned("c-cs-moved", "movedword"))
+			base := "/api/v1/test/changesets/" + first.ChangesetID
+			before := env.shown(t, base)
+			if approved {
+				status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", before)
+				require.Equal(t, http.StatusOK, status, string(body))
+			}
 
-	status, refusal := keepShown(t, env, f, pManager, other, shownOf(t, waitingSuggestion(t, env, f, pManager, other)))
-	require.Equal(t, http.StatusNoContent, status, refusal.Error)
+			status, refusal := keepShown(t, env, f, pManager, other, shownOf(t, waitingSuggestion(t, env, f, pManager, other)))
+			require.Equal(t, http.StatusNoContent, status, refusal.Error)
 
-	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
-	assert.Equal(t, http.StatusConflict, status, string(body))
+			if approved {
+				status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/merge", nil)
+				assert.Equal(t, http.StatusConflict, status, string(body))
+			}
+			assert.NotEqual(t, before, env.shown(t, base), "it shows what it changes now")
+			status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", before)
+			assert.Equal(t, http.StatusConflict, status, string(body))
 
-	// The manager's waiting change is proposed again with what it changes
-	// now, beside the approved change-set. Abandoning the approved one
-	// leaves it waiting in the new one.
-	var renewed *knowledge.ChangeSet
-	for _, cs := range ks.changesets {
-		if cs.ID != first.ChangesetID && cs.Status == knowledge.ChangeSetInReview {
-			renewed = cs
-		}
+			held, err := env.s.KnowledgeStore.GetChangeSet(t.Context(), "test-ws", first.ChangesetID)
+			require.NoError(t, err)
+			require.Equal(t, knowledge.ChangeSetInReview, held.Status)
+			status, res := env.approveAndMerge(t, pAdmin, f, held)
+			require.Equal(t, http.StatusOK, status, "%+v", res)
+			assert.Equal(t, []string{"movedword"}, env.wordsOf(t, "c-cs-moved"))
+		})
 	}
-	require.NotNil(t, renewed, "renewed with what it changes now")
-	status, body = env.send(t, pAdmin, f, http.MethodPost, base+"/abandon", nil)
-	require.Equal(t, http.StatusOK, status, string(body))
-	firstOp, _ := pushedOpOf(t, ks, renewed.ID)
-	assert.NotNil(t, waitingSuggestion(t, env, f, pAdmin, firstOp)["approval"], "it still waits in the renewed change-set")
+}
+
+// wordsOf are the terms of a concept in force.
+func (env *matrixEnv) wordsOf(t *testing.T, id string) []string {
+	t.Helper()
+	held, _, ok := env.conceptRow(t, id)
+	require.True(t, ok)
+	var out []string
+	for _, term := range held.Terms {
+		out = append(out, term.Text)
+	}
+	return out
 }
 
 // A change-set whose rule is overtaken by a later edit that is approved has

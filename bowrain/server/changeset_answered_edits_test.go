@@ -2,7 +2,9 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -143,8 +145,9 @@ func TestReviewChangeSet_AnAnswerToTheOnlyRuleLeavesTheEdits(t *testing.T) {
 func TestReviewChangeSet_AnAnswerClosesOneWhoseEditsAreInForce(t *testing.T) {
 	env, f, ks := changeSetEnv(t)
 	rules, changeSetID := proposeWithEdit(t, env, f, ks, "c-edit-held", "heldword", "mx-edit-held")
-	_, theirs := pushWaiting(t, env, f, pAdmin, banned("c-edit-held", "heldword"))
-	approveAndMerge(t, env, f, pManager, theirs.ChangesetID)
+	theirs, _ := pushWaiting(t, env, f, pAdmin, banned("c-edit-held", "heldword"))
+	status, refusal := keepShown(t, env, f, pManager, theirs, shownOf(t, waitingSuggestion(t, env, f, pManager, theirs)))
+	require.Equal(t, http.StatusNoContent, status, refusal.Error)
 	cs, _ := changeSet(t, ks, changeSetID)
 	require.Equal(t, knowledge.ChangeSetInReview, cs.Status, "it still holds the rule")
 
@@ -179,6 +182,25 @@ func TestReviewChangeSet_AnAnswerElsewhereLeavesAnApproval(t *testing.T) {
 			assert.Equal(t, knowledge.ChangeSetApproved, cs.Status, "its reviewer need not approve it again")
 		})
 	}
+}
+
+// An approval ends when one of the rules it is for is answered elsewhere: a new
+// change-set, which waits for approval, replaces the approved one.
+func TestReviewChangeSet_AnAnswerEndsAnApproval(t *testing.T) {
+	env, f, ks := changeSetEnv(t)
+	rules, changeSetID := proposeWithEdit(t, env, f, ks, "c-edit-ended", "endedword", "mx-ended-answered", "mx-ended-left")
+	base := "/api/v1/test/changesets/" + changeSetID
+	status, body := env.send(t, pAdmin, f, http.MethodPost, base+"/approve", env.shown(t, base))
+	require.Equal(t, http.StatusOK, status, string(body))
+
+	answerRule(t, env, f, pAdmin, rules[0], ruleAnswerDrop)
+	old, _ := changeSet(t, ks, changeSetID)
+	require.Equal(t, knowledge.ChangeSetSuperseded, old.Status)
+	renewed, ops := changeSet(t, ks, old.SupersededBy)
+	assert.Equal(t, knowledge.ChangeSetInReview, renewed.Status)
+	assert.Len(t, ops, 2)
+	approveAndMerge(t, env, f, pAdmin, renewed.ID)
+	assert.Equal(t, string(model.TermForbidden), env.termStatus(t, "c-edit-ended"))
 }
 
 // A pushed answer has the same result for a change-set as the same answer in
@@ -238,4 +260,78 @@ func TestPushedChangeSet_AnAnswerOfAContentPushSettlesIt(t *testing.T) {
 	require.NoError(t, env.s.handlePushedChangeSet(ev))
 	renewed, _ := changeSet(t, ks, old.SupersededBy)
 	assert.Equal(t, knowledge.ChangeSetInReview, renewed.Status, "the second delivery leaves it as it is")
+}
+
+// A checkout that sends its context alone (kapi context sync) says nothing of
+// the terms it proposed before, so their edits stay in review beside what waits
+// now.
+func TestReviewChangeSet_ALogOnlyPushKeepsTheEdits(t *testing.T) {
+	env, f, ks := changeSetEnv(t)
+	_, changeSetID := proposeWithEdit(t, env, f, ks, "c-edit-synced", "syncedword", "mx-edit-synced")
+	_, out := pushWaiting(t, env, f, pManager, banned("c-edit-later", "laterword"))
+	require.NotEqual(t, changeSetID, out.ChangesetID)
+	_, before := changeSet(t, ks, changeSetID)
+	renewed, ops := changeSet(t, ks, out.ChangesetID)
+	require.Equal(t, knowledge.ChangeSetInReview, renewed.Status)
+	require.Len(t, ops, 2, "the edit and the release")
+	assert.Equal(t, before[0].Op, ops[0].Op)
+	assert.JSONEq(t, string(before[0].Payload), string(ops[0].Payload))
+	approveAndMerge(t, env, f, pAdmin, renewed.ID)
+	assert.Equal(t, string(model.TermForbidden), env.termStatus(t, "c-edit-synced"))
+	assert.Equal(t, string(model.TermForbidden), env.termStatus(t, "c-edit-later"))
+}
+
+// A change-set that also holds another member's edit stays as it is. In a new
+// one that edit would have the name of the member who pushed, and its writer
+// could approve it.
+func TestReviewChangeSet_AnAnswerLeavesOneOfTwoAuthors(t *testing.T) {
+	env, f, ks := changeSetEnv(t)
+	rules, changeSetID := proposeWithEdit(t, env, f, ks, "c-edit-two", "twoauthors", "mx-two-answered", "mx-two-left")
+	stored, err := ks.ListOps(t.Context(), "test-ws", changeSetID)
+	require.NoError(t, err)
+	stored[0].CreatedBy = matrixAdmin
+	open := len(ks.changesets)
+
+	answerRule(t, env, f, pAdmin, rules[0], ruleAnswerDrop)
+	cs, _ := changeSet(t, ks, changeSetID)
+	assert.Equal(t, knowledge.ChangeSetInReview, cs.Status)
+	assert.Len(t, ks.changesets, open)
+}
+
+// kapi push sends an edit of a term twice, in its log and as an edit of the
+// change. A dropped term takes both out of review, so a merge of what is left
+// does not put it in force.
+func TestReviewChangeSet_ADroppedTermTakesItsEditWithIt(t *testing.T) {
+	env, f := writerEnv(t)
+	at := checkout{f.A, f.KeyA, pManager}
+	first := env.pushTwice(t, f, at, create(banned("c-twice-dropped", "droppedword")), create(banned("c-twice-left", "leftword")))
+	drop := func(changeSetID, word string) {
+		t.Helper()
+		stored, err := env.s.KnowledgeStore.ListOps(t.Context(), "test-ws", changeSetID)
+		require.NoError(t, err)
+		releases, err := knowledge.LogReleases(changeSetOpValues(stored))
+		require.NoError(t, err)
+		require.Len(t, stored, len(releases[0].Ops)+1, "an edit for each operation")
+		for _, op := range releases[0].Ops {
+			if strings.Contains(fmt.Sprint(waitingSuggestion(t, env, f, pAdmin, op)), word) {
+				env.ask(t, pAdmin, f, http.MethodPost, "/"+f.A+"/terms/suggestions/"+op+"/drop", nil, nil)
+				return
+			}
+		}
+		t.Fatalf("%q does not wait in %s", word, changeSetID)
+	}
+
+	drop(first.ID, "droppedword")
+	left := env.waitingChange(t, at)
+	require.NotEqual(t, first.ID, left.ID)
+	status, res := env.approveAndMerge(t, pAdmin, f, left)
+	require.Equal(t, http.StatusOK, status, "%+v", res)
+	assert.Equal(t, string(model.TermForbidden), env.termStatus(t, "c-twice-left"))
+	assert.Empty(t, env.termStatus(t, "c-twice-dropped"))
+
+	last := env.pushTwice(t, f, at, create(banned("c-twice-only", "onlyword")))
+	drop(last.ID, "onlyword")
+	held, err := env.s.KnowledgeStore.GetChangeSet(t.Context(), "test-ws", last.ID)
+	require.NoError(t, err)
+	assert.Equal(t, knowledge.ChangeSetAbandoned, held.Status, "nothing of it is left")
 }

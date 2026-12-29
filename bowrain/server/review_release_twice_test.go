@@ -213,22 +213,41 @@ func TestMergeRelease_AKeptRuleWithItsTerm(t *testing.T) {
 }
 
 // The release can be approved on its own before the change is merged. The term
-// is in force from then on, and the change still merges.
+// is in force from then on, and the change closes with nothing left to merge. A
+// change that is still open then merges, as when the server stopped between the
+// approval and the closing.
 func TestMergeRelease_ATermApprovedOnItsOwn(t *testing.T) {
-	env, f := writerEnv(t)
-	cs := env.pushTwice(t, f, checkout{f.A, f.KeyA, pManager}, create(banned("c-tw-own", "ownword")))
-	ops, err := env.s.KnowledgeStore.ListOps(t.Context(), "test-ws", cs.ID)
-	require.NoError(t, err)
-	releases, err := knowledge.LogReleases(changeSetOpValues(ops))
-	require.NoError(t, err)
-	op := releases[0].Ops[0]
-	status, refusal := keepShown(t, env, f, pAdmin, op, shownOf(t, waitingSuggestion(t, env, f, pAdmin, op)))
-	require.Equal(t, http.StatusNoContent, status, refusal.Error)
-	require.Equal(t, string(model.TermForbidden), env.termStatus(t, "c-tw-own"))
+	for _, stopped := range []bool{false, true} {
+		t.Run(map[bool]string{false: "closed", true: "still open"}[stopped], func(t *testing.T) {
+			env, f := writerEnv(t)
+			cs := env.pushTwice(t, f, checkout{f.A, f.KeyA, pManager}, create(banned("c-tw-own", "ownword")))
+			ops, err := env.s.KnowledgeStore.ListOps(t.Context(), "test-ws", cs.ID)
+			require.NoError(t, err)
+			releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+			require.NoError(t, err)
+			op := releases[0].Ops[0]
+			shown := shownOf(t, waitingSuggestion(t, env, f, pAdmin, op))
+			know := env.s.KnowledgeStore
+			if stopped {
+				env.s.KnowledgeStore = nil
+			}
+			status, refusal := keepShown(t, env, f, pAdmin, op, shown)
+			env.s.KnowledgeStore = know
+			require.Equal(t, http.StatusNoContent, status, refusal.Error)
+			require.Equal(t, string(model.TermForbidden), env.termStatus(t, "c-tw-own"))
 
-	status, res := env.approveAndMerge(t, pAdmin, f, cs)
-	require.Equal(t, http.StatusOK, status, res.Conflicts)
-	assert.Equal(t, string(model.TermForbidden), env.termStatus(t, "c-tw-own"))
+			held, err := know.GetChangeSet(t.Context(), "test-ws", cs.ID)
+			require.NoError(t, err)
+			if !stopped {
+				assert.Equal(t, knowledge.ChangeSetAbandoned, held.Status)
+				return
+			}
+			require.Equal(t, knowledge.ChangeSetInReview, held.Status)
+			status, res := env.approveAndMerge(t, pAdmin, f, cs)
+			require.Equal(t, http.StatusOK, status, res.Conflicts)
+			assert.Equal(t, string(model.TermForbidden), env.termStatus(t, "c-tw-own"))
+		})
+	}
 }
 
 // An edit of a term in force merges the same way: a new status, a term added

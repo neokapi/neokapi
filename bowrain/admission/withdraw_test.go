@@ -115,6 +115,41 @@ func TestWithdraw_AReviewerOrTheSenderOfAll(t *testing.T) {
 	}
 }
 
+// A pushed answer takes what it settles out of review with it, and one that
+// stands as a suggestion leaves it. On both stores.
+func TestAdmitPush_AnAnswerSettlesWhatWaits(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			boat, adas := proposal(t, s, proj, memberOf(proj.ID, "ada", termsOnly), "boat")
+			_, more := proposal(t, s, proj, memberOf(proj.ID, "ada", termsOnly), "craft")
+			push := func(p principal.Principal, ops ...workspace.Op) (contextop.Judged, []string) {
+				t.Helper()
+				var judged contextop.Judged
+				var settled []string
+				require.NoError(t, s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) (err error) {
+					judged, settled, err = admission.AdmitPush(ctx, tx, p, proj, admission.Batch{Ops: ops, Pushed: true})
+					return err
+				}))
+				return judged, settled
+			}
+
+			held := decision(t, "ben", contextop.KindDrop, boat)
+			judged, settled := push(memberOf(proj.ID, "ben", termsOnly), held)
+			assert.Equal(t, []string{held.ID}, judged.IDs(contextop.Suggested))
+			assert.Empty(t, settled)
+			assert.Equal(t, []string{adas, more}, waitingNow(t, s, proj))
+
+			drop := decision(t, "cat", contextop.KindDrop, boat)
+			judged, settled = push(memberOf(proj.ID, "cat", manage), drop)
+			assert.Equal(t, []string{drop.ID}, judged.IDs(contextop.Admitted))
+			assert.Equal(t, []string{adas}, settled)
+			assert.Equal(t, []string{more}, waitingNow(t, s, proj))
+		})
+	}
+}
+
 // A reviewer withdraws what they may approve: a change in the region they
 // manage, and none outside it. On both stores.
 func TestWithdraw_AReviewerLimitedToARegion(t *testing.T) {

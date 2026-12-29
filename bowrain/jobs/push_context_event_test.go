@@ -26,6 +26,11 @@ var (
 		ID: "000000000000000000000023", Project: "prj_parts", Kind: "context.keep", At: ruleAt,
 		Payload: []byte(`{"actor":{"kind":"person"},"target":"000000000000000000000022"}`),
 	}
+	// ruleDropped is the same person's later drop of it.
+	ruleDropped = workspace.Op{
+		ID: "000000000000000000000024", Project: "prj_parts", Kind: "context.drop", At: ruleAt.Add(time.Minute),
+		Payload: []byte(`{"actor":{"kind":"person"},"target":"000000000000000000000022"}`),
+	}
 )
 
 // ledgerParts is a push's ledger part that carries ops in one segment.
@@ -42,9 +47,13 @@ func ledgerParts(t *testing.T, ops ...workspace.Op) map[string]any {
 
 // contextEvents are the context changes published on bus.
 func contextEvents(bus *recordingBus) []platev.Event {
+	return eventsOf(bus, platev.EventContextRecorded)
+}
+
+func eventsOf(bus *recordingBus, typ platev.EventType) []platev.Event {
 	var out []platev.Event
 	for _, ev := range bus.published() {
-		if ev.Type == platev.EventContextRecorded {
+		if ev.Type == typ {
 			out = append(out, ev)
 		}
 	}
@@ -126,6 +135,45 @@ func TestPushParts_ARedeliveredJobTellsTheFeedTheSame(t *testing.T) {
 		platev.ContextItemBinding:  {platev.ContextOpAdd: 1},
 	}, platev.ParseContextChange(events[0].Data).Counts)
 	assert.Equal(t, "claude", events[0].Data["actor_name"], "an agent's operation beside a person's makes the push the agent's")
+}
+
+// An answer that takes a change out of review tells the server, which holds the
+// change-sets. A job that is redelivered after it committed tells it too, and a
+// push without such an answer does not.
+func TestPushParts_AnAnswerThatSettlesAChangeIsPublished(t *testing.T) {
+	for _, redelivered := range []bool{false, true} {
+		t.Run(map[bool]string{false: "first run", true: "redelivered"}[redelivered], func(t *testing.T) {
+			e := newPartsEnv(t)
+			bus := &recordingBus{}
+			e.deps.EventBus = bus
+			first := ledgerParts(t, ruleObserved, ruleKept)
+			first["context_key"] = "prj_parts"
+			require.NoError(t, e.push(t, "job-keep", first))
+			require.Empty(t, eventsOf(bus, platev.EventContextAnswered), "the keep waits")
+
+			drop := ledgerParts(t, ruleDropped)
+			if redelivered {
+				real := e.deps.JobStore
+				e.deps.JobStore = &failCompletionOnce{JobStore: real}
+				require.ErrorContains(t, e.push(t, "job-drop", drop), "mark sync push job completed")
+				require.Empty(t, eventsOf(bus, platev.EventContextAnswered), "the first run ended before it published")
+				require.NoError(t, real.UpdateJobStatus(t.Context(), "job-drop", StatusQueued, ""))
+				require.NoError(t, ProcessSyncPushJobForTest(t.Context(), e.deps, "job-drop"))
+			} else {
+				require.NoError(t, e.push(t, "job-drop", drop))
+			}
+			events := eventsOf(bus, platev.EventContextAnswered)
+			require.Len(t, events, 1)
+			assert.Equal(t, partsProject, events[0].ProjectID)
+			assert.Equal(t, partsWorkspace, events[0].WorkspaceID)
+			assert.Equal(t, "user-1", events[0].Actor)
+			assert.Equal(t, partsSlug, events[0].Data["workspace_slug"])
+
+			entries, err := admission.ReadProjectLog(t.Context(), e.cs, partsProject, "prj_parts")
+			require.NoError(t, err)
+			assert.Empty(t, admission.WaitingIn(entries))
+		})
+	}
 }
 
 // A manifest an older server queued carries the change that server counted
