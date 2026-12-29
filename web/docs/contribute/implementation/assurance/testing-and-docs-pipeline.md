@@ -140,8 +140,8 @@ To change an interactive walkthrough, check its narrative, scene and page togeth
 
    <ThemedVideo
      sources={{
-       light: "/video/kapi/bilingual-workflow-light.webm",
-       dark: "/video/kapi/bilingual-workflow-dark.webm",
+       light: "/video/kapi/kapi-send-to-translator-light.webm",
+       dark: "/video/kapi/kapi-send-to-translator-dark.webm",
      }}
      maxWidth="900px"
    />
