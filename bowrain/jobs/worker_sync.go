@@ -146,6 +146,22 @@ type syncChunkRef struct {
 	ByteSize    int64  `json:"byte_size"`
 }
 
+// PushChunks returns the digests of the parts that the manifest of a push lists.
+// It returns none for a file that is no manifest.
+func PushChunks(manifest []byte) []string {
+	var m struct {
+		Chunks []syncChunkRef `json:"chunks"`
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil {
+		return nil
+	}
+	digests := make([]string, len(m.Chunks))
+	for i, chunk := range m.Chunks {
+		digests[i] = chunk.Hash
+	}
+	return digests
+}
+
 // markJobFailed records why a sync job failed, on the way to returning the
 // error that actually stops it.
 //

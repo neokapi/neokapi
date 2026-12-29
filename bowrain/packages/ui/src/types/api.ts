@@ -197,6 +197,18 @@ export interface Membership {
   user?: MemberUser;
 }
 
+/** What a deletion of a workspace deletes. */
+export interface WorkspaceDeletion {
+  /** What the owner types to confirm. */
+  name: string;
+  /** The projects, with the archived ones. */
+  projects: number;
+  /** The members beside the reader. */
+  other_members: number;
+  /** Whether a subscription ends with it. */
+  subscribed: boolean;
+}
+
 /** The owner of a workspace after a hand-over, and the role of the former one. */
 export interface HandOverResponse {
   owner: string;

@@ -66,7 +66,8 @@ what, when, and the value before and after. An entry about a block links to the 
 exists.
 
 - **It cannot be changed.** The database rejects every update and deletion. Only the
-  scheduled removal of old entries is allowed.
+  scheduled removal of old entries is allowed, and the deletion of the
+  [whole workspace](/server/workspaces#deleting-a-workspace).
 - **Tampering shows.** Each entry contains a hash of the one before it. Anyone who may
   read the log can verify it with `GET /:workspace/audit-log/verify`.
 - **A restart loses no entry** about an edit made in Bowrain, a member, a role or a review

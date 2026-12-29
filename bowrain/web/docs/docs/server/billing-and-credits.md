@@ -253,6 +253,9 @@ browser**.
 | Cancel | **Cancel plan** | At the end of the month you have paid for. The workspace is then [read-only](#read-only) |
 | Stay on Team after you cancelled it | **Keep Team** | At once |
 
+When you [delete the workspace](/server/workspaces#deleting-a-workspace), the subscription
+ends at once.
+
 Before you confirm a change, the page shows the amount to pay today, the new monthly
 amount and the day the change starts. If your bank needs a confirmation, its window opens
 above the page.

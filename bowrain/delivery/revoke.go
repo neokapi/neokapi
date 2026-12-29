@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/neokapi/neokapi/host/venue/bundle"
 )
@@ -74,10 +75,10 @@ func (p *Publisher) revokeLocked(ctx context.Context, root string, always bool) 
 // RevokeWorkspace takes the publications of every project of a deleted
 // workspace off the bucket: each project's prefix in the order Revoke uses,
 // under the project's lock, then whatever else is under the workspace's
-// prefix, and invalidates the workspace's prefix. A workspace that still
-// exists when it runs keeps its bundles, since its visibility does not decide
-// whether its projects publish.
-func (p *Publisher) RevokeWorkspace(ctx context.Context, workspaceID string) (*RevokeResult, error) {
+// prefix. It invalidates the workspace's prefix when it deleted something, or
+// always. A workspace that still exists when it runs keeps its bundles, since
+// its visibility does not decide whether its projects publish.
+func (p *Publisher) RevokeWorkspace(ctx context.Context, workspaceID string, always bool) (*RevokeResult, error) {
 	if p.Sink == nil || p.Content == nil || p.Workspaces == nil {
 		return nil, errors.New("delivery: the publisher is not configured to revoke a workspace")
 	}
@@ -113,7 +114,22 @@ func (p *Publisher) RevokeWorkspace(ctx context.Context, workspaceID string) (*R
 	if err != nil {
 		return res, err
 	}
-	return res, p.invalidate(ctx, root, res, true)
+	return res, p.invalidate(ctx, root, res, always)
+}
+
+// TakeWorkspaceDown is RevokeWorkspace within the time that a publication has.
+func (p *Publisher) TakeWorkspaceDown(ctx context.Context, workspaceID string, always bool) error {
+	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
+	defer cancel()
+	res, err := p.RevokeWorkspace(ctx, workspaceID, always)
+	if err != nil {
+		return err
+	}
+	if res.Deleted > 0 {
+		slog.InfoContext(ctx, "the publications of a deleted workspace are down", "workspace", workspaceID,
+			"deleted", res.Deleted, "invalidated", res.Invalidated)
+	}
+	return nil
 }
 
 // revokeProject deletes one project's prefix under its lock, for a workspace

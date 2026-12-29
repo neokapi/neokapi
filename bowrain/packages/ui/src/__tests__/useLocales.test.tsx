@@ -23,6 +23,7 @@ function createMockAdapter(locales: LocaleInfo[] = mockLocales): ApiAdapter {
     createWorkspace: vi.fn(),
     getWorkspace: vi.fn(),
     updateWorkspace: vi.fn(),
+    getWorkspaceDeletion: vi.fn(),
     deleteWorkspace: vi.fn(),
     listMembers: vi.fn(),
     addMember: vi.fn(),

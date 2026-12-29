@@ -1,7 +1,7 @@
 ---
 title: Workspaces
 sidebar_position: 9
-description: A workspace contains your projects, your people and what they share. Create one, find its settings, change its address, and archive a project.
+description: A workspace contains your projects, your people and what they share. Create one, find its settings, change its address, archive a project, and delete a workspace.
 keywords: [workspace, settings, handle, archive, switch workspace, bowrain]
 ---
 
@@ -71,6 +71,31 @@ server:
 For 30 days, the old handle stays reserved for you and the error message of kapi shows the
 new address. Connections to GitHub, GitLab and websites go on as they are, and so do API
 tokens. The workspace keeps everything it has.
+
+## Delete a workspace {#deleting-a-workspace}
+
+Only an owner can do this, also in a [read-only](/server/billing-and-credits#read-only)
+workspace. Download what you want to keep first.
+
+1. Open **General** in **Settings** and select **Delete…** at the end of the page.
+2. Read what goes, and type the name of the workspace.
+3. Select **Delete workspace**.
+
+Nobody can undo this, and it takes effect at once:
+
+| What | What happens |
+| --- | --- |
+| Projects, files, terms, voice, content memory and history | Deleted, with the audit log |
+| Members, invitations, API tokens and connections | They have no access from now on |
+| [Published translations](/server/content-delivery#when-bowrain-publishes) | Taken down |
+| The subscription | Ends today, and the card is removed. Stripe keeps the invoices |
+| The address | Free for another workspace, which starts empty |
+| Your account, and your other workspaces | They stay |
+
+The files in your own repositories and in the systems you connected stay as they are.
+`kapi push` and `kapi pull` stop until you change the address in `kapi.yaml`.
+
+If it was your last workspace, Bowrain shows a page where you can create one.
 
 ## Related {#related}
 

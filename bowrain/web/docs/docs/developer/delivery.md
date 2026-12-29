@@ -31,7 +31,7 @@ The server requests a publication or a revocation from the worker with these eve
 | --- | --- | --- |
 | `convergence.activity.summarized` with `deliver: "true"` | Main went quiet after a run cleared work or came up to date after drafting | Publish the stream |
 | `content.publish_requested` | A member called `POST /:ws/:id/delivery/publish` | Publish the stream in the request |
-| `content.revoke_requested` | Opt-out, a project made non-public, archived or deleted, a workspace deleted | Take the project's bundles down, or every project's for `scope: workspace` |
+| `content.revoke_requested` | Opt-out, a project made non-public, archived or deleted | Take the project's bundles down |
 
 `delivery.Consumer` reads these in the durable consumer group
 `content-publish`, so a summary that arrives during a deploy is still handled.
@@ -121,6 +121,9 @@ stream pointers, the manifests and the objects, and invalidates
 `/content/<ws>/<project>/*`. Pointers go first so a build stops finding a
 bundle before its parts disappear. The bucket is versioned, so a delete leaves
 a delete marker.
+
+The publications of a deleted workspace are taken down with the [rest of
+it](/developer/workspace-access#deletion), without an event.
 
 ## Configuration {#configuration}
 

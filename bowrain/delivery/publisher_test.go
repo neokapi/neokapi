@@ -405,26 +405,28 @@ func TestPublisher_RevokesWhenAProjectStopsPublishing(t *testing.T) {
 		kept := newPublished(t, sink, "acme")
 		stray := bundle.WorkspacePrefix("w") + "stray/streams/main/latest.json"
 		sink.Objects[stray] = []byte("{}")
-		ev := platev.Event{Type: platev.EventContentRevokeRequested, WorkspaceID: "w", Data: map[string]string{"scope": ScopeWorkspace}}
-		c := &Consumer{Publisher: publisher(sink)}
 
-		// A private workspace publishes, and a workspace revocation that
-		// arrives while it still exists takes nothing.
-		res, err := c.Revoke(ctx, ev)
-		require.NoError(t, err)
-		assert.Nil(t, res, "a workspace that still exists keeps its bundles, whatever its visibility")
+		// A private workspace publishes, and a revocation while it still exists
+		// takes nothing.
+		_, err := publisher(sink).RevokeWorkspace(ctx, "w", true)
+		require.ErrorIs(t, err, ErrStillPublishable, "a workspace that still exists keeps its bundles, whatever its visibility")
 		assert.NotEmpty(t, under(sink, bundle.ProjectPrefix("w", active.ID)))
 		assert.Empty(t, sink.Deleted)
 
 		delete(workspaces, "w")
 		_, err = publisher(sink).Publishable(ctx, active.ID)
 		require.ErrorIs(t, err, ErrNotPublishable, "a project of a deleted workspace does not publish")
-		res, err = c.Revoke(ctx, ev)
+		res, err := publisher(sink).RevokeWorkspace(ctx, "w", true)
 		require.NoError(t, err)
 		assert.Empty(t, under(sink, bundle.WorkspacePrefix("w")), "nothing of the workspace is left")
 		assert.NotEmpty(t, under(sink, bundle.ProjectPrefix("acme", kept.ID)), "another workspace's bundles stay")
 		assert.Equal(t, "/content/w/*", res.Invalidated)
 		assert.Equal(t, []string{"/content/w/*"}, sink.Invalidations[len(sink.Invalidations)-1])
+
+		before := len(sink.Invalidations)
+		_, err = publisher(sink).RevokeWorkspace(ctx, "w", false)
+		require.NoError(t, err)
+		assert.Len(t, sink.Invalidations, before, "a repeat that finds nothing invalidates nothing")
 	})
 
 	t.Run("a project that publishes again keeps its bundles", func(t *testing.T) {

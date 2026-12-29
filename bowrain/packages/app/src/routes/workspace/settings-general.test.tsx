@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vite-plus/test";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   ApiProvider,
@@ -10,13 +10,16 @@ import {
   type Workspace,
 } from "@neokapi/ui";
 import { PlatformProvider, webPlatform } from "../../platform";
+import { useUIStore } from "../../stores/ui-store";
 import { WorkspaceGeneralRoute } from "./settings-general";
 
 const activeWorkspace = { id: "w1", slug: "acme", name: "Acme", role: "owner" } as Workspace;
 
+const navigate = vi.hoisted(() => vi.fn());
+
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<object>()),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => navigate,
   useParams: () => ({ workspace: "acme" }),
   useSearch: () => ({}),
   useRouteContext: () => ({ activeWorkspace }),
@@ -30,13 +33,15 @@ function withArchive(archived: Promise<unknown[]>): ApiAdapter {
   });
 }
 
-function open(api: ApiAdapter) {
+function open(api: ApiAdapter, workspace = activeWorkspace) {
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <PlatformProvider platform={webPlatform()}>
         <ApiProvider adapter={api}>
           <AuthProvider>
-            <WorkspaceProvider initialWorkspace={activeWorkspace}>
+            <WorkspaceProvider initialWorkspace={workspace}>
               <WorkspaceGeneralRoute />
             </WorkspaceProvider>
           </AuthProvider>
@@ -79,5 +84,67 @@ describe("the versions", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("deleting the workspace", () => {
+  const deletion = { name: "Acme", projects: 3, other_members: 4, subscribed: true };
+
+  /** An API that deletes, and that leaves the requests of the rest of the page open. */
+  function withDeletion(answers: Partial<ApiAdapter>): ApiAdapter {
+    return new Proxy(answers as ApiAdapter, {
+      get: (own, name: keyof ApiAdapter) => own[name] ?? (() => new Promise(() => undefined)),
+    });
+  }
+
+  it("is for an owner only", () => {
+    open(withDeletion({}), { ...activeWorkspace, role: "admin" } as Workspace);
+    expect(screen.queryByRole("button", { name: "Delete…" })).toBeNull();
+  });
+
+  it("shows what goes, and needs the name of the workspace", async () => {
+    const deleteWorkspace = vi.fn(async () => undefined);
+    useUIStore.getState().setLastWorkspaceSlug("acme");
+    open(withDeletion({ getWorkspaceDeletion: async () => deletion, deleteWorkspace }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
+    expect(await screen.findByText("3 projects")).toBeTruthy();
+    expect(screen.getByText("4 other members")).toBeTruthy();
+    expect(screen.getByText("Subscription")).toBeTruthy();
+    const confirm = screen.getByRole<HTMLButtonElement>("button", { name: "Delete workspace" });
+    expect(confirm.disabled).toBe(true);
+    const field = screen.getByLabelText("Type Acme to confirm");
+    fireEvent.change(field, { target: { value: "acme" } });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.submit(field);
+    expect(deleteWorkspace).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: "Acme " } });
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: "/", replace: true }));
+    expect(deleteWorkspace).toHaveBeenCalledExactlyOnceWith("acme", "Acme");
+    expect(useUIStore.getState().lastWorkspaceSlug).toBeNull();
+  });
+
+  it("stays open with the reason when the server does not delete it", async () => {
+    navigate.mockClear();
+    open(
+      withDeletion({
+        getWorkspaceDeletion: async () => ({ ...deletion, other_members: 0, subscribed: false }),
+        deleteWorkspace: () => Promise.reject(new Error("the billing is busy")),
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete…" }));
+    fireEvent.change(await screen.findByLabelText("Type Acme to confirm"), {
+      target: { value: "Acme" },
+    });
+    expect(screen.queryByText("Subscription")).toBeNull();
+    expect(screen.queryByText(/other member/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete workspace" }));
+
+    expect(await screen.findByText("Couldn't delete the workspace")).toBeTruthy();
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

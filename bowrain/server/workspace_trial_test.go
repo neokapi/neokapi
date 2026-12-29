@@ -201,7 +201,7 @@ func TestTrial_FirstCreatedThenDeleted(t *testing.T) {
 
 	first := s.create(t, ola, "fernwell")
 	s.assertTrial(t, first)
-	require.NoError(t, s.AuthStore.DeleteWorkspace(t.Context(), first["id"].(string)))
+	require.NoError(t, s.AuthStore.DeleteWorkspace(t.Context(), first["id"].(string), "ola"))
 
 	s.assertFree(t, s.create(t, ola, "northwind"), 0)
 	s.assertFree(t, s.onboard(t, ola, "ola"), 0)

@@ -95,5 +95,46 @@ gets the response for a slug that was never in use. kapi reads the code as a
 
 A new workspace gets its ID as the key when its slug is the key of another one,
 or when rows are left under it (`rowsUnderAddress` in
-`server/workspace_address.go`). Add a table that is keyed this way to that
-query. Identify the workspace by ID in every other new table.
+`server/workspace_address.go`), or when a workspace with that key is still being
+deleted (`keyOfDeleted` in `auth/workspace_deletion.go`). Add a table that is
+keyed this way to the query in `rowsUnderAddress`. Identify the workspace by ID in
+every other new table.
+
+## Follow a deletion {#deletion}
+
+`DELETE /api/v1/:ws` in `server/workspace_deletion.go` needs the name of the
+workspace in its body, and `GET /api/v1/:ws/deletion` returns what goes. The
+handler holds the lock for billing and calls `DeleteWorkspace` in
+`auth/workspace_deletion.go`. That deletes the row of the workspace, and with it the
+members, invitations, roles and tokens, and writes a row to `workspace_deletions` in
+the same transaction. The row has what the rest is found with: the store key, each
+slug with the time in which the workspace had it, the projects and the customer in
+Stripe.
+
+`removal.Remover` in the worker takes one deletion at a time:
+
+1. `collect` adds the projects and customers that still have rows to the deletion.
+2. `EndCustomer` in `billing/end_customer.go` closes the open payment pages, ends the
+   subscriptions and detaches the cards.
+3. `TakeWorkspaceDown` in `delivery/revoke.go` deletes the publications.
+4. `deleteFiles` deletes the files, except those that an existing workspace has too.
+5. `deleteRows` empties the tables in batches, then deletes the projects, and the audit
+   log last.
+
+Each step finds only what is left. After a failure the next attempt waits, from a
+minute up to an hour. After the first attempt that leaves nothing, the worker looks
+again every hour for a day, because a job or an event that was on its way can still
+write a row. Then `finished_at` is set, and the lists in the row are emptied. A webhook
+of Stripe for a workspace in `workspace_deletions` changes nothing.
+
+A row is found by the ID of the workspace, in a table with store keys by its key, or by its
+project. A slug can be of another workspace before and after, so it counts only for a row
+without an ID, and only for the time in which the workspace had it. An attempt stops without
+deleting anything when the row in `workspace_deletions` has no ID or no key, or when an
+existing workspace has one of them. A worker whose deletion was finished by another one
+deletes nothing either (`LockWorkspaceDeletion`).
+
+A new table needs an entry in `removal/tables.go`: in `tables` with the condition for the
+rows of a workspace, or in `kept` with the reason why they stay. A table whose rows a
+foreign key deletes needs none. `TestEveryTableIsAccountedFor` fails without it, and
+`TestTablesOutsideTheMigrations` does so for a table that a store creates itself.

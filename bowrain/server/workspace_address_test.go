@@ -203,7 +203,7 @@ func TestANewWorkspaceStartsEmpty(t *testing.T) {
 
 	gone := e.workspace(t, e.ada, "quayside")
 	e.term(t, e.ada, "quayside", "mooring")
-	require.NoError(t, e.one.AuthStore.DeleteWorkspace(ctx, gone))
+	require.NoError(t, e.one.AuthStore.DeleteWorkspace(ctx, gone, "ada"))
 	e.workspace(t, nils, "quayside")
 	assert.NotContains(t, terms(nils, "quayside"), "mooring")
 }

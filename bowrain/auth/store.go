@@ -117,7 +117,12 @@ type AuthStore interface {
 	// had for it until until. It answers ErrAddressTaken when another
 	// workspace has the address or has it reserved.
 	ChangeAddress(ctx context.Context, workspaceID, slug string, until time.Time) error
-	DeleteWorkspace(ctx context.Context, id string) error
+	// DeleteWorkspace closes a workspace for everybody and writes the
+	// WorkspaceDeletion that the rest is deleted from. by is the person who
+	// asked for it.
+	DeleteWorkspace(ctx context.Context, id, by string) error
+	// WorkspaceDeleted reports whether the workspace with the id was deleted.
+	WorkspaceDeleted(ctx context.Context, id string) (bool, error)
 
 	// Membership
 	AddMember(ctx context.Context, workspaceID, userID string, role platauth.Role) error

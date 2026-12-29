@@ -322,35 +322,6 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	return c.JSON(http.StatusOK, w)
 }
 
-func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
-	if s.AuthStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
-	}
-
-	// Verify the calling user has owner role.
-	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
-		return err
-	}
-	if err := s.requireWorkspacePermission(c, platauth.PermManageProject); err != nil {
-		return err
-	}
-
-	w, err := s.requestWorkspace(c)
-	if err != nil {
-		return err
-	}
-	if w.Type == platauth.WorkspaceTypePersonal {
-		return apiErr(c, http.StatusForbidden, "cannot delete personal workspace")
-	}
-	if err := s.AuthStore.DeleteWorkspace(c.Request().Context(), w.ID); err != nil {
-		return serverErr(c, err)
-	}
-	// The workspace's projects stay in the store, so their bundles would
-	// stay on the public delivery bucket too (delivery.go).
-	s.requestWorkspaceRevoke(c, w.ID, "workspace deleted")
-	return c.NoContent(http.StatusNoContent)
-}
-
 // memberUser names the person behind a membership. It carries no email address,
 // because every reader of the workspace may list its members. Name is always
 // sent, and is empty for an account with no name to show.

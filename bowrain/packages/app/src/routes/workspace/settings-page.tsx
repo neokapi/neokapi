@@ -74,21 +74,23 @@ export function useSettingsTrail(page: string) {
   useBreadcrumbExtra([{ label: page }]);
 }
 
-/** One line that opens a page below the tab. */
+/** One line that opens a page below the tab, or a dialog. */
 export function SettingsLink({
   label,
   action,
+  destructive,
   onOpen,
 }: {
   label: string;
   /** What the button does, such as "Edit roles". */
   action: string;
+  destructive?: boolean;
   onOpen: () => void;
 }) {
   return (
     <div className="flex items-center justify-between gap-4 py-2.5">
       <span className="text-sm font-medium">{label}</span>
-      <Button variant="outline" size="sm" onClick={onOpen}>
+      <Button variant={destructive ? "destructive" : "outline"} size="sm" onClick={onOpen}>
         {action}
       </Button>
     </div>

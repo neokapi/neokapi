@@ -51,6 +51,20 @@ A workspace created later at a former slug starts empty, and so does one at the
 slug of a deleted workspace. A slug belongs to one workspace at a time, and a
 request for one that is taken or reserved is rejected with a conflict.
 
+An owner can delete a workspace with everything in it, in two steps. The first is
+one transaction. It takes away the access of everybody, frees the slug and
+records what is left to delete. The second step deletes the content, the files
+and the publications, and ends the subscription. It repeats until nothing is left.
+
+- A failure or a restart in the second step never opens the workspace again.
+- A file that another workspace has too stays.
+- An event or a job that was on its way when the workspace closed changes nothing
+  that lasts.
+- The record keeps the IDs of the workspace and of the owner, and the dates.
+- The payment provider keeps the customer and the invoices.
+- A deletion needs an owner who is signed in and types the name of the workspace. A
+  token or a tool cannot do it.
+
 A direct project with a claim token can exist outside a workspace. Claiming
 it binds it to the workspace of the person who claims it, and the token opens
 nothing from then on. A claim that stops part way can be made again by that
