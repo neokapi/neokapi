@@ -111,7 +111,9 @@ func (d *identicalTargets) record() *reviewedDocument {
 
 // holdsOriginal reports whether the block's translation is the original text
 // that a written file holds where there is no translation (`kapi up
-// --recycle-only`, `kapi merge`). Coverage counts such a unit as untranslated.
+// --recycle-only`, `kapi merge`): the present one, or an earlier one that the
+// project has on record (reviewedDocument.copiesOriginal). Coverage counts such a
+// unit as untranslated.
 //
 // The same text counts as a translation when the project's terms keep it, when
 // a decision or the write of a translation is recorded for it, and in a variety
@@ -119,7 +121,8 @@ func (d *identicalTargets) record() *reviewedDocument {
 // such text counts as a translation.
 func (d *identicalTargets) holdsOriginal(b *model.Block, source model.LocaleID) bool {
 	target := model.LocaleID(d.locale)
-	if d.rule == nil || !coretools.TargetKeepsSource(b.SourceRuns(), b.TargetRuns(target)) || sameBaseLanguage(source, target) {
+	if d.rule == nil || sameBaseLanguage(source, target) ||
+		(!coretools.TargetKeepsSource(b.SourceRuns(), b.TargetRuns(target)) && !d.record().copiesOriginal(b)) {
 		return false
 	}
 	if e, ok := d.record().lookup(b); ok && !e.unmade && e.blessesTarget(d.record().reading(b)) {

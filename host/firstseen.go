@@ -4,11 +4,13 @@ import (
 	"context"
 	"slices"
 
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/firstseen"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/state"
+	"github.com/neokapi/neokapi/memory"
 )
 
 // Translations made by hand.
@@ -22,6 +24,12 @@ import (
 // A first record is only a fact about what a run read. It does not show that
 // somebody compared the two texts, so a translation with a changed original keeps
 // its place in the coverage, and no gate fails for it.
+//
+// A file can also hold a block's original in the place of a translation. A run
+// writes it there for a block it has no translation for, and a file from before
+// kapi can have one. It is no translation, also after the original of the block
+// changed, so a run that can translate the block does. Its first record shows the
+// original it is a copy of.
 
 // firstPairs lists the first records of a document in one language, by the
 // translation.
@@ -208,7 +216,7 @@ func (d *reviewedDocument) besideFirst(b *model.Block) (string, bool) {
 func (d *reviewedDocument) madeByHand(b *model.Block) (reviewedEntry, bool) {
 	read := d.reading(b)
 	source, ok := d.besideFirst(b)
-	if !ok || source == read.ContentHash || copiesOriginal(b, d.locale, read) {
+	if !ok || source == read.ContentHash || d.copiesOriginal(b) {
 		return reviewedEntry{}, false
 	}
 	e := writtenEntry(history.Row{ContentHash: source, After: read.Revision})
@@ -221,7 +229,7 @@ func (d *reviewedDocument) madeByHand(b *model.Block) (reviewedEntry, bool) {
 // it, or nothing is on record for the translation yet.
 func (d *reviewedDocument) foundInFile(b *model.Block) bool {
 	read := d.reading(b)
-	if d.guessed[b] || !model.RunsHaveContent(b.TargetRuns(model.LocaleID(d.locale))) || copiesOriginal(b, d.locale, read) || d.owed(b) {
+	if d.guessed[b] || !model.RunsHaveContent(b.TargetRuns(model.LocaleID(d.locale))) || d.copiesOriginal(b) || d.owed(b) {
 		return false
 	}
 	if source, ok := d.besideFirst(b); ok {
@@ -231,23 +239,36 @@ func (d *reviewedDocument) foundInFile(b *model.Block) bool {
 	return !written
 }
 
-// copiesOriginal reports whether the block's translation into locale is the text
-// of its original.
-func copiesOriginal(b *model.Block, locale string, read state.Reading) bool {
-	return state.SourceHash(b.TargetText(model.LocaleID(locale))) == read.ContentHash
+// copiesOriginal reports whether the block's translation is a copy of its
+// original: of the one it has now, or of the one that was beside the translation
+// first (besideFirst). A variety of the source language keeps most texts, so
+// there a copy of an earlier original is a translation of it.
+func (d *reviewedDocument) copiesOriginal(b *model.Block) bool {
+	text := d.translationHash(b)
+	if text == d.reading(b).ContentHash {
+		return true
+	}
+	source, ok := d.besideFirst(b)
+	return ok && source == text && !sameBaseLanguage(d.index.source, model.LocaleID(d.locale))
+}
+
+// translationHash is the hash that an original with the words of the block's
+// translation has.
+func (d *reviewedDocument) translationHash(b *model.Block) string {
+	return state.SourceHash(b.TargetText(model.LocaleID(d.locale)))
 }
 
 // firstRecords lists the first records that the document has now, and how many of
 // them have another original than the document. A block that had one with this
 // translation keeps it. Any other one gets the original it has, or the one that
-// earlier names: the original it had at the last run. A block gets none where a
+// earlier returns: the original it had at the last run. A block gets none where a
 // write or a decision is on record for its translation, where it has no
 // translation, and where only its place shows which translation it has.
 func (d *reviewedDocument) firstRecords(earlier func(*model.Block) (string, error)) (pairs []firstseen.Pair, changed int, err error) {
 	loc := model.LocaleID(d.locale)
 	for _, b := range d.blocks {
 		read := d.reading(b)
-		if d.guessed[b] || !model.RunsHaveContent(b.TargetRuns(loc)) || copiesOriginal(b, d.locale, read) {
+		if d.guessed[b] || !model.RunsHaveContent(b.TargetRuns(loc)) {
 			continue
 		}
 		source, known := d.besideFirst(b)
@@ -261,7 +282,7 @@ func (d *reviewedDocument) firstRecords(earlier func(*model.Block) (string, erro
 			if source, err = earlier(b); err != nil {
 				return nil, 0, err
 			}
-			if source == "" || !d.ownOriginal(b, source) {
+			if source == "" || (source != d.translationHash(b) && !d.ownOriginal(b, source)) {
 				source = read.ContentHash
 			}
 		}
@@ -322,8 +343,11 @@ func (f *firstReader) read(u recordUnit, digest string, doc *reviewedDocument, p
 			return "", nil
 		}
 		source := state.SourceHash(model.RunsText(runs))
-		if source == doc.reading(b).ContentHash {
+		switch source {
+		case doc.reading(b).ContentHash:
 			return "", nil
+		case doc.translationHash(b):
+			return source, nil
 		}
 		held, err := corpus.answers(runs, u.locale, b.TargetRuns(u.locale))
 		if err != nil || !held {
@@ -339,4 +363,57 @@ func (f *firstReader) read(u recordUnit, digest string, doc *reviewedDocument, p
 	doc.index.loop.putFirstPairs(key.Doc, key.Edition, pairs)
 	doc.firsts = nil
 	return nil
+}
+
+// firstRecords reads the first records for a run that takes no translation into
+// the content memory (`kapi run`). `kapi up` has them from readCommittedRecord.
+type firstRecords struct {
+	*firstReader
+	prior  *priorSourceIndex
+	corpus *memoryAnswers
+}
+
+// firstRecordsOf reads the first records of the file of u, where the file changed
+// since they were read. It has to come before the run extracts the source, because
+// the store has the original of the last run until then.
+func (x *reviewFeedbackIndex) firstRecordsOf(ctx context.Context, u VerifyUnit, scope string, doc *reviewedDocument) error {
+	if x.first == nil {
+		db, err := x.a.openExistingProjectDB(ctx, x.root)
+		if err != nil {
+			return err
+		}
+		reader, err := newFirstReader(ctx, db)
+		if err != nil {
+			return err
+		}
+		x.first = &firstRecords{firstReader: reader, corpus: &memoryAnswers{ctx: ctx, source: x.sourceLocale, cache: map[string][]memory.Entry{}}}
+		var blocks blockstore.Store
+		if db != nil {
+			blocks = x.a.projectBlocksAutocommit(db)
+			if tm := db.Memory(); tm != nil {
+				x.first.corpus.tm = tm
+			}
+		}
+		x.first.prior = newPriorSourceIndex(ctx, blocks, x.sourceLocale)
+	}
+	file := recordUnit{
+		root: u.ProjectRoot, scope: scope, locale: model.LocaleID(u.Locale),
+		sourcePath: u.SourcePath, sourceRel: relSlash(u.ProjectRoot, u.SourcePath),
+		targetPath: u.TargetPath, targetRel: relSlash(u.ProjectRoot, u.TargetPath),
+	}
+	digest, ok, err := recordDigest(file)
+	if err != nil || !ok || !x.first.owes(file, digest) {
+		return err
+	}
+	return x.first.read(file, digest, doc, x.first.prior, x.first.corpus)
+}
+
+// save stores what was read, unless the run writes nothing.
+func (f *firstRecords) save(ctx context.Context, writes bool) error {
+	if f == nil || f.store == nil || !writes {
+		return nil
+	}
+	files := f.files
+	f.files = nil
+	return f.store.Put(ctx, files)
 }

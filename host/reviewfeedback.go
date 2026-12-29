@@ -135,6 +135,9 @@ type reviewFeedbackIndex struct {
 	// units holds the project's units by locale, then by source path, each
 	// path's units in the order the project resolves them.
 	units map[string]map[string][]VerifyUnit
+	// first reads the first records of the files, for a run that keeps the
+	// translations that somebody made (firstRecordsOf).
+	first *firstRecords
 	// sources holds one source-block cache per locale.
 	sources      map[string]*sourceBlockCache
 	sourceLocale model.LocaleID
@@ -332,6 +335,11 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 			}
 			recorded, rel := reviewed.document(scope, blocks, locale), blockstore.SourceNamespace(x.root, u.SourcePath)
 			recorded.guessed = over.Guessed
+			if found {
+				if err := x.firstRecordsOf(ctx, u, scope, recorded); err != nil {
+					return err
+				}
+			}
 			for _, b := range blocks {
 				if !b.Translatable {
 					continue
@@ -361,6 +369,9 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 				into[unit] = b.TargetRuns(model.LocaleID(locale))
 			}
 		}
+	}
+	if err := x.first.save(ctx, x.a.printOps == nil); err != nil {
+		return err
 	}
 	return reviewed.loop.readError()
 }

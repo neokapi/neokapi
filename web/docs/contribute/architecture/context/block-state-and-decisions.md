@@ -212,6 +212,11 @@ without failing. The content memory gets no pair for it.
   it. Only a run that wrote other words is the author of a translation. In a
   checkout without the record of that run, its draft has the status of any other
   translation without a record, and waits for a person too.
+- A copy of the source is no translation. A run writes one into the file for a block
+  that it has no translation for, and a file from before kapi can have one. Its first
+  record shows the source it is a copy of, so a run drafts the block also when the
+  source changed since. In a variety of the source language, such as British English
+  for American English, the copy is a translation, and the third case applies.
 - A pair that only the place in the file shows gets no first record.
 - A first record is no operation of the log, so another checkout does not have it.
 

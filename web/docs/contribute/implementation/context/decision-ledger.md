@@ -955,6 +955,16 @@ from a kapi without first records. A block then gets the source it had at the la
 where the block store has another one and the content memory has its pair. This is the
 only case in which a first reading marks a block. The pairs of a file replace the
 earlier ones, except that a block with the same translation keeps the source it had.
+A plain run (`kapi run`) of a flow that can draft over the files makes the first
+records too (`reviewFeedbackIndex.firstRecordsOf`), before it extracts the source.
+
+A copy of the source gets a first record as a translation does, with the source it is
+a copy of. That is the source beside it, or the one the block had at the last run,
+where the copy has its words. `reviewedDocument.copiesOriginal` compares the hash of
+the words with that source. Without an approval, a copy is not put into the content
+memory, and the coverage counts the block as untranslated
+(`identicalTargets.holdsOriginal`), also when the source has changed.
+
 A name that comes from the position (`takesNames`) can belong to another block after an
 edit. `matchFirsts` first gives a record to the block with the same translation and
 source, and then only where one record and one block with that translation are left or
