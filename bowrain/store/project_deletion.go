@@ -16,7 +16,17 @@ import (
 
 // projectTable is a table with rows of a project, and the condition that finds them. $1
 // is the id of the project.
-type projectTable struct{ name, where string }
+type projectTable struct {
+	name, where string
+	// through is the other table that the condition reads, if there is one.
+	through string
+}
+
+// foundThrough is a table whose rows have the id of a row in another table. ofIt finds
+// the rows of the project there.
+func foundThrough(name, column, through, ofIt string) projectTable {
+	return projectTable{name, column + ` IN (SELECT id FROM ` + through + ` WHERE ` + ofIt + `)`, through}
+}
 
 const (
 	ofProject = `project_id = $1`
@@ -37,36 +47,36 @@ const SyncPushItemName = "__sync_push__"
 // through another one comes before it.
 var projectTables = []projectTable{
 	// Work that is waiting goes first, so that none of it starts now.
-	{"push_applies", `job_id IN (SELECT id FROM translation_jobs WHERE ` + workOfProject + `)`},
-	{"translation_jobs", workOfProject},
-	{"extraction_jobs", ofProject},
-	{"extraction_scanned_blocks", ofProject},
-	{"model_sweep_results", ofProject},
-	{"pending_pushes", ofProject},
-	{"pending_recipe_changes", ofProject},
-	{"automation_history", ofProject},
+	foundThrough("push_applies", "job_id", "translation_jobs", workOfProject),
+	{name: "translation_jobs", where: workOfProject},
+	{name: "extraction_jobs", where: ofProject},
+	{name: "extraction_scanned_blocks", where: ofProject},
+	{name: "model_sweep_results", where: ofProject},
+	{name: "pending_pushes", where: ofProject},
+	{name: "pending_recipe_changes", where: ofProject},
+	{name: "automation_history", where: ofProject},
 
-	{"channel_alias_proposals", ofProject},
-	{"dnt_entries", ofProject},
-	{"kg_pilots", ofProject},
-	{"voice_scores", ofProject},
-	{"graph_edges", inProjectGraph},
-	{"graph_nodes", inProjectGraph},
-	{"change_log_archive", ofProject},
+	{name: "channel_alias_proposals", where: ofProject},
+	{name: "dnt_entries", where: ofProject},
+	{name: "kg_pilots", where: ofProject},
+	{name: "voice_scores", where: ofProject},
+	{name: "graph_edges", where: inProjectGraph},
+	{name: "graph_nodes", where: inProjectGraph},
+	{name: "change_log_archive", where: ofProject},
 
 	// What people did, were told and may do.
-	{"activity_rollup_events", `activity_id IN (SELECT id FROM activities WHERE ` + ofProject + `)`},
-	{"activities", ofProject},
-	{"agent_conversations", ofProject},
-	{"notifications", ofProject},
-	{"tasks", ofProject},
-	{"deny_rules", ofProject},
-	{"group_role_bindings", ofProject},
-	{"project_members", ofProject},
+	foundThrough("activity_rollup_events", "activity_id", "activities", ofProject),
+	{name: "activities", where: ofProject},
+	{name: "agent_conversations", where: ofProject},
+	{name: "notifications", where: ofProject},
+	{name: "tasks", where: ofProject},
+	{name: "deny_rules", where: ofProject},
+	{name: "group_role_bindings", where: ofProject},
+	{name: "project_members", where: ofProject},
 }
 
 // automationLogs are found through the runs, which go with the project.
-var automationLogs = projectTable{"automation_logs", `run_id IN (SELECT id FROM automation_runs WHERE ` + ofProject + `)`}
+var automationLogs = foundThrough("automation_logs", "run_id", "automation_runs", ofProject)
 
 const (
 	sharedMemory = "the content memory is the workspace's"
@@ -100,7 +110,7 @@ func ProjectTables() (emptied []string, kept map[string]string) {
 // deleteProjectRows deletes the rows of a deleted project that no foreign key reaches.
 func deleteProjectRows(ctx context.Context, tx *sql.Tx, id string) error {
 	for _, name := range storeutil.ProjectScopedTablesWithoutCascade() {
-		if err := (projectTable{name, ofProject}).empty(ctx, tx, id); err != nil {
+		if err := (projectTable{name: name, where: ofProject}).empty(ctx, tx, id); err != nil {
 			return err
 		}
 	}
@@ -112,11 +122,13 @@ func deleteProjectRows(ctx context.Context, tx *sql.Tx, id string) error {
 	return nil
 }
 
-// empty deletes the rows of the project from the table. A database can be without a
-// table that another store creates.
+// empty deletes the rows of the project from the table. A database can be without the
+// tables of another store. Without the table that the rows are found through, none of
+// them belongs to the project.
 func (t projectTable) empty(ctx context.Context, tx *sql.Tx, id string) error {
 	var there bool
-	err := tx.QueryRowContext(ctx, `SELECT to_regclass($1) IS NOT NULL`, t.name).Scan(&there)
+	err := tx.QueryRowContext(ctx, `SELECT to_regclass($1) IS NOT NULL AND ($2 = '' OR to_regclass($2) IS NOT NULL)`,
+		t.name, t.through).Scan(&there)
 	if err == nil && there {
 		//nolint:gosec // name and where are constants of this file, never input
 		_, err = tx.ExecContext(ctx, `DELETE FROM `+t.name+` WHERE `+t.where, id)

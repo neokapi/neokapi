@@ -72,8 +72,16 @@ func TestADeletedProject(t *testing.T) {
 			assert.NotContains(t, row, `"`+goneProject+`"`, "%s has a row of the deleted project", name)
 		}
 	}
-	// These rows are found through one of the project's, and an edge goes with its node.
-	through := []string{"push_applies", "automation_logs", "activity_rollup_events", "graph_edges"}
+	// These rows have the id of one of the project's rows, and not the project itself.
+	through := []string{"push_applies", "automation_logs", "activity_rollup_events"}
+	for _, name := range through {
+		assert.NotEmpty(t, after[name], name)
+		for _, row := range after[name] {
+			assert.NotContains(t, row, "-"+goneID, "%s has a row of the deleted project", name)
+		}
+	}
+	// An edge goes with its node.
+	through = append(through, "graph_edges")
 	deleted := less(before, after)
 	for name, rows := range deleted {
 		for _, row := range rows {
