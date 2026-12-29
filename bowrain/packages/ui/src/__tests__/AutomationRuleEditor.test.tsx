@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import {
@@ -67,6 +68,15 @@ describe("AutomationRuleEditor run_flow", () => {
   it("offers only the action types the server runs", () => {
     expect(ACTION_TYPES).toContain("run_flow");
     expect(ACTION_TYPES).not.toContain("webhook");
+    expect(ACTION_TYPES).not.toContain("auto_translate");
+  });
+
+  it("adds an action the server runs", async () => {
+    const onSave = renderEditor(rule({ actions: [{ Type: "notify", Config: {} }] }));
+    await userEvent.click(await screen.findByRole("button", { name: "+ Add action" }));
+    await userEvent.click(screen.getByRole("button", { name: "Update" }));
+    const added = onSave.mock.calls[0][0].actions[1];
+    expect(added).toEqual({ Type: "create_review_tasks", Config: { mode: "review" } });
   });
 
   it("shows the flow picker with the rule's flow selected", async () => {

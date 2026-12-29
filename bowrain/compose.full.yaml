@@ -332,7 +332,7 @@ services:
       # Job queue via LocalStack (SQS): the queues the server enqueues to.
       BOWRAIN_QUEUE_BACKEND: sqs
       SQS_ENDPOINT: http://elasticmq:9324
-      # Upstream translation provider for "platform" jobs (auto-translate-on-push).
+      # Upstream translation provider for "platform" jobs (drafts after a push).
       # "demo" = offline deterministic stub (no key). Set to "gemini" + GEMINI_API_KEY
       # (or openai/anthropic/ollama) for real translations; see .env.example.
       BOWRAIN_PLATFORM_PROVIDER: ${BOWRAIN_PLATFORM_PROVIDER:-demo}

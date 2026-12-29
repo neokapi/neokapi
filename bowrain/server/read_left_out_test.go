@@ -20,7 +20,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
-	"github.com/neokapi/neokapi/core/id"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
@@ -254,38 +253,6 @@ func TestSync_ReadsNothingUnderRedactionRules(t *testing.T) {
 		assert.NotContains(t, b.Block.SourceText(), "Ada")
 		assert.NotContains(t, b.Block.SourceText(), "Grace")
 	}
-}
-
-// A rule that drafts after a push does nothing after a sync: the project's
-// setting for new content drafts then, and one text must not be paid twice. The
-// step of the rule ends.
-func TestSync_StartsNoTranslateRule(t *testing.T) {
-	env := newSyncEnv(t)
-	db := env.srv.ContentStore.(*bstore.PostgresStore).DB()
-	js, err := jobs.NewJobStore(db)
-	require.NoError(t, err)
-	require.NoError(t, env.srv.ConnectorConfigStore.SetImported(t.Context(), env.wsID, "site", time.Now()))
-	env.write(t, "a.json", `{"greeting":"Hello"}`)
-	ev := env.sync(t)
-	require.Equal(t, "a.json", ev.Data["items"])
-	env.srv.JobStore, env.srv.JobQueue = js, jobs.NewChannelQueue(16)
-
-	drafts := func(ev platev.Event) (n int) {
-		t.Helper()
-		ev.ID = id.New()
-		require.NoError(t, env.srv.runManager.Execute(event.AutomationAction{Type: "auto_translate", Name: "draft"}, ev))
-		env.srv.actions.Wait()
-		require.NoError(t, db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM translation_jobs WHERE project_id = $1`, env.pid).Scan(&n))
-		return n
-	}
-	assert.Zero(t, drafts(ev))
-	var running int
-	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM automation_steps WHERE action_type = 'auto_translate' AND status = 'running'`).Scan(&running))
-	assert.Zero(t, running)
-
-	push := ev
-	push.Data = map[string]string{"items": "a.json", "push_id": "push-1", "workspace_slug": ev.Data["workspace_slug"]}
-	assert.Positive(t, drafts(push), "the same rule drafts after a push")
 }
 
 // Starting the reading uses the workspace's AI, so it takes the permission that

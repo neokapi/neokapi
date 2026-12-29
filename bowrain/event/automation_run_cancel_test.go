@@ -138,52 +138,13 @@ func TestCancelRun_ReportsTheTransition(t *testing.T) {
 	assert.Equal(t, bstore.RunStatusCancelled, last.Run.Status)
 }
 
-// TestCancelRun_CancelsTheJobsItsStepsQueued proves the cancellation reaches
-// the queue: an auto_translate step's jobs are cancelled, not left to run to
-// completion behind a record that says the run stopped.
-func TestCancelRun_CancelsTheJobsItsStepsQueued(t *testing.T) {
-	store := newTestRunStore(t)
-	rm := NewAutomationRunManager(store, func(context.Context, AutomationAction, platev.Event, string) error { return nil })
-	canceller := &recordingJobCanceller{}
-	rm.SetJobCanceller(canceller)
-
-	ev := platev.Event{ID: "evt-jobs", Type: platev.EventPushCompleted, ProjectID: "proj-1"}
-	require.NoError(t, rm.Execute(AutomationAction{Type: "auto_translate", Name: "translate-rule"}, ev))
-	run, step := runAndStep(t, store, ev.ID)
-	require.NoError(t, store.RegisterStepJobs(t.Context(), step.ID, []string{"job-1", "job-2"}))
-
-	require.NoError(t, rm.CancelRun(t.Context(), run.ID, "cancelled by user"))
-	assert.Equal(t, []string{"job-1", "job-2"}, canceller.cancelled())
-}
-
-// recordingJobCanceller records the jobs a cancellation reached.
-type recordingJobCanceller struct {
-	mu   sync.Mutex
-	seen []string
-}
-
-func (r *recordingJobCanceller) CancelJob(_ context.Context, id, _ string) (bool, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.seen = append(r.seen, id)
-	return true, nil
-}
-
-func (r *recordingJobCanceller) cancelled() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]string(nil), r.seen...)
-}
-
 // TestCancelRun_CancelsTheExtractionJobsItsStepsQueued proves the cancellation
-// reaches the extraction queue too: an auto_extract step's jobs were left to
-// run to the end, creating the items the run was stopped for.
+// reaches the queue: an auto_extract step's jobs are cancelled, not left to run to
+// completion behind a record that says the run stopped.
 func TestCancelRun_CancelsTheExtractionJobsItsStepsQueued(t *testing.T) {
 	store := newTestRunStore(t)
 	rm := NewAutomationRunManager(store, func(context.Context, AutomationAction, platev.Event, string) error { return nil })
-	translations := &recordingJobCanceller{}
 	extractions := &recordingExtractionCanceller{}
-	rm.SetJobCanceller(translations)
 	rm.SetExtractionJobCanceller(extractions)
 
 	ev := platev.Event{ID: "evt-extract", Type: platev.EventPushCompleted, ProjectID: "proj-1"}
@@ -194,40 +155,6 @@ func TestCancelRun_CancelsTheExtractionJobsItsStepsQueued(t *testing.T) {
 	require.NoError(t, rm.CancelRun(t.Context(), run.ID, "cancelled by user"))
 	assert.Equal(t, []string{"ext-1", "ext-2"}, extractions.cancelled())
 	assert.Equal(t, []string{step.ID, step.ID}, extractions.steps, "the store needs the step to leave a job that a newer run has")
-	assert.Empty(t, translations.cancelled(), "an extraction id reached the translation queue")
-}
-
-// TestCancelRun_SendsEachStepsJobsToItsOwnQueue proves the routing is by action
-// type: a translate step's ids never reach the extraction store, which would
-// cancel nothing and leave the real jobs running.
-func TestCancelRun_SendsEachStepsJobsToItsOwnQueue(t *testing.T) {
-	store := newTestRunStore(t)
-	rm := NewAutomationRunManager(store, func(context.Context, AutomationAction, platev.Event, string) error { return nil })
-	translations := &recordingJobCanceller{}
-	extractions := &recordingExtractionCanceller{}
-	rm.SetJobCanceller(translations)
-	rm.SetExtractionJobCanceller(extractions)
-
-	ev := platev.Event{ID: "evt-both", Type: platev.EventPushCompleted, ProjectID: "proj-1"}
-	require.NoError(t, rm.Execute(AutomationAction{Type: "auto_translate", Name: "translate-rule"}, ev))
-	require.NoError(t, rm.Execute(AutomationAction{Type: "auto_extract", Name: "extract-rule"}, ev))
-
-	run := runFor(t, store, ev.ID)
-	steps, err := store.ListSteps(t.Context(), run.ID)
-	require.NoError(t, err)
-	require.Len(t, steps, 2)
-	for _, step := range steps {
-		switch step.ActionType {
-		case "auto_translate":
-			require.NoError(t, store.RegisterStepJobs(t.Context(), step.ID, []string{"job-1"}))
-		case "auto_extract":
-			require.NoError(t, store.RegisterStepJobs(t.Context(), step.ID, []string{"ext-1"}))
-		}
-	}
-
-	require.NoError(t, rm.CancelRun(t.Context(), run.ID, "cancelled by user"))
-	assert.Equal(t, []string{"job-1"}, translations.cancelled())
-	assert.Equal(t, []string{"ext-1"}, extractions.cancelled())
 }
 
 // recordingExtractionCanceller records the extraction jobs a cancellation

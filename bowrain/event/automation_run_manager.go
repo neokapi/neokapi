@@ -17,15 +17,9 @@ import (
 // say the run stopped when it ran to the end.
 var ErrRunNotCancellable = errors.New("automation run has already finished")
 
-// JobCanceller stops a translation job a person asked to stop. It is the half
-// of jobs.JobStore a cancellation needs, so the run manager depends on the
-// verb rather than on the whole store.
-type JobCanceller interface {
-	CancelJob(ctx context.Context, id, reason string) (cancelled bool, err error)
-}
-
 // ExtractionJobCanceller stops an extraction job a person asked to stop, the
-// half of jobs.ExtractionJobStore a cancellation needs.
+// half of jobs.ExtractionJobStore a cancellation needs, so the run manager
+// depends on the verb rather than on the whole store.
 type ExtractionJobCanceller interface {
 	CancelExtractionJob(ctx context.Context, id, stepID, reason string) (cancelled bool, err error)
 }
@@ -57,7 +51,6 @@ type AutomationRunManager struct {
 	store    *bstore.AutomationRunStore
 	executor StepAwareExecutor
 	notifier AutomationRunNotifier
-	jobs     JobCanceller
 	extracts ExtractionJobCanceller
 
 	mu          sync.Mutex
@@ -78,18 +71,11 @@ func NewAutomationRunManager(store *bstore.AutomationRunStore, executor StepAwar
 	}
 }
 
-// SetJobCanceller gives the manager a way to stop the translation jobs a
-// step queued, so cancelling a run reaches the queue rather than leaving those
-// jobs to run to completion behind a record that says the run stopped.
-// jobs.JobStore satisfies it. Optional: without one, a cancel still stops
-// everything that runs in this process.
-func (m *AutomationRunManager) SetJobCanceller(c JobCanceller) {
-	m.jobs = c
-}
-
 // SetExtractionJobCanceller gives the manager a way to stop the extraction
-// jobs an auto_extract step queued. jobs.ExtractionJobStore satisfies it.
-// Optional, on the same terms as SetJobCanceller.
+// jobs a step queued, so cancelling a run reaches the queue rather than leaving
+// those jobs to run to completion behind a record that says the run stopped.
+// jobs.ExtractionJobStore satisfies it. Optional: without one, a cancel still
+// stops everything that runs in this process.
 func (m *AutomationRunManager) SetExtractionJobCanceller(c ExtractionJobCanceller) {
 	m.extracts = c
 }
@@ -162,10 +148,10 @@ func (m *AutomationRunManager) Execute(action AutomationAction, ev platev.Event)
 	err := m.executor(m.runContext(runID), action, ev, step.ID)
 
 	// For synchronous actions (create_review_tasks, create_source_review, notify),
-	// mark step completed immediately. Async actions (auto_translate, auto_extract)
-	// stay "running" until StepCompletionTracker detects job completion.
+	// mark step completed immediately. Async actions (auto_extract, run_flow)
+	// stay "running" until something closes their step (isAsyncAction).
 	if isAsyncAction(action.Type) {
-		// Step stays running — tracked by StepCompletionTracker.
+		// Step stays running.
 		if err != nil {
 			_ = m.store.UpdateStepStatus(ctx, step.ID, bstore.StepStatusFailed, err.Error())
 			_ = m.store.IncrementDoneCount(ctx, runID)
@@ -327,7 +313,7 @@ func (m *AutomationRunManager) CompleteStep(ctx context.Context, stepID string, 
 // CancelRun stops a run and records that it was stopped.
 //
 // The work stops first: the run's context is cancelled, which is what an
-// action observes, and the translation jobs its open steps queued are
+// action observes, and the extraction jobs its open steps queued are
 // cancelled in the queue. Then the record is closed — each open step skipped
 // with the reason, the run itself cancelled — so a reader sees what happened
 // to each step rather than a run that merely stopped moving.
@@ -397,57 +383,26 @@ func (m *AutomationRunManager) stopRun(runID string) {
 // finished is left alone, which the store reports rather than treating as an
 // error.
 //
-// The step's action type says which queue its ids belong to: an auto_translate
-// step carries translation job ids and an auto_extract step carries extraction
-// job ids, and each store cancels its own. An extraction job that belongs
-// to the step of a newer run by now is not cancelled.
+// Only an auto_extract step has jobs. An extraction job that belongs to the step
+// of a newer run by now is not cancelled.
 func (m *AutomationRunManager) cancelStepJobs(ctx context.Context, step *bstore.AutomationStep, reason string) {
-	switch {
-	case spawnsTranslationJobs(step.ActionType):
-		if m.jobs == nil {
-			return
-		}
-		for _, jobID := range step.JobIDs {
-			if _, err := m.jobs.CancelJob(ctx, jobID, reason); err != nil {
-				slog.WarnContext(ctx, "run-manager: failed to cancel a step's job",
-					"step", step.ID, "job", jobID, "error", err)
-			}
-		}
-	case spawnsExtractionJobs(step.ActionType):
-		if m.extracts == nil {
-			return
-		}
-		for _, jobID := range step.JobIDs {
-			if _, err := m.extracts.CancelExtractionJob(ctx, jobID, step.ID, reason); err != nil {
-				slog.WarnContext(ctx, "run-manager: failed to cancel a step's extraction job",
-					"step", step.ID, "job", jobID, "error", err)
-			}
+	if step.ActionType != "auto_extract" || m.extracts == nil {
+		return
+	}
+	for _, jobID := range step.JobIDs {
+		if _, err := m.extracts.CancelExtractionJob(ctx, jobID, step.ID, reason); err != nil {
+			slog.WarnContext(ctx, "run-manager: failed to cancel a step's extraction job",
+				"step", step.ID, "job", jobID, "error", err)
 		}
 	}
 }
 
-// spawnsTranslationJobs names the actions whose steps carry translation job
-// ids.
-func spawnsTranslationJobs(actionType string) bool {
-	switch actionType {
-	case "auto_translate":
-		return true
-	default:
-		return false
-	}
-}
-
-// spawnsExtractionJobs names the actions whose steps carry extraction job ids.
-func spawnsExtractionJobs(actionType string) bool {
-	return actionType == "auto_extract"
-}
-
-// isAsyncAction returns true for actions whose work outlives Execute: the
-// job-spawning actions the StepCompletionTracker closes, and run_flow, which
+// isAsyncAction returns true for actions whose work outlives Execute:
+// auto_extract, whose step the StepCompletionTracker closes, and run_flow, which
 // closes its own step through CompleteStep when the flow finishes.
 func isAsyncAction(actionType string) bool {
 	switch actionType {
-	case "auto_translate", "auto_extract", "run_flow":
+	case "auto_extract", "run_flow":
 		return true
 	default:
 		return false

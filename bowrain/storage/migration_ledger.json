@@ -775,6 +775,11 @@
       "identity": "8273fe712fd5306c1b998c2318b82b85",
       "names": ["the transaction that last wrote what a file pushed"]
     },
+    "129": {
+      "description": "remove the auto_translate action from automation rules",
+      "identity": "b4577bf0fd870d288404ad3a58e94043",
+      "names": ["remove the auto_translate action from automation rules"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

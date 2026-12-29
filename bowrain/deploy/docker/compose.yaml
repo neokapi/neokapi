@@ -167,7 +167,7 @@ services:
       # The same key as on the server.
       BOWRAIN_SECRETS_KEY: ${BOWRAIN_SECRETS_KEY:-}
       LOCAL_BLOB_DIR: /data/blobs
-      # REQUIRED for auto-translate: set a real provider + key (gemini/openai/...).
+      # REQUIRED for AI drafts: set a real provider + key (gemini/openai/...).
       BOWRAIN_PLATFORM_PROVIDER: ${BOWRAIN_PLATFORM_PROVIDER:-}
       BOWRAIN_PLATFORM_API_KEY: ${BOWRAIN_PLATFORM_API_KEY:-}
       BOWRAIN_PLATFORM_MODEL: ${BOWRAIN_PLATFORM_MODEL:-}

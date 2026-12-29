@@ -24,7 +24,7 @@ export const Default: Story = {
     workspaceSlug: "demo",
     projectId: "proj-demo-1",
     ruleNames: {
-      "rule-1": "Auto-translate on upload",
+      "rule-1": "Review after a push",
       "rule-2": "Checks after translation",
       "rule-3": "Notify on sync",
     },
