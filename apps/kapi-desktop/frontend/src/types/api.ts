@@ -2037,6 +2037,9 @@ export interface UpPlanScope {
   /** Of the held units, the ones that the review list does not show, because
    *  their language file exists. */
   held_unlisted?: number;
+  /** Units whose stored draft is in the language file already. A run writes the
+   *  same translation again, so no other field counts them. */
+  in_files?: number;
   /** Units the next run works on: every counted one without the held ones. */
   to_translate: number;
   /** Units the plan cannot price: the content memory does not answer them, and

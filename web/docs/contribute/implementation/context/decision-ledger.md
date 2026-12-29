@@ -833,6 +833,11 @@ the producer reads the same earlier version of the block. So both use one
 function for it. The plan counts such a block as a **stored draft**, at zero
 tokens.
 
+When the language file has that same draft already, the run writes the same
+translation again. The block is then no work: `in_files` counts it, and no other
+field does. Without `materialize: on-converge`, each draft that waits for a
+review is such a block after the run that made it.
+
 Under `materialize: on-converge`, some languages stay withheld whatever the next
 run translates, because only a person can clear the gate (`waitsForPerson`). The
 plan compares the shortfall in the coverage with what the run can add. In such a

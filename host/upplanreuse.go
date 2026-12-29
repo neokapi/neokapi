@@ -81,16 +81,19 @@ func (a *App) newPlanReuse(ctx context.Context, basis upPlanBasis, proj *project
 //
 // replaced is the translation the run replaces, where the file has one that
 // needs a new one. A stored copy of it is not reused.
-func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block, replaced []model.Run) (reused, older bool, err error) {
+//
+// wording is the stamp of the stored translation (blockstore.TranslationStamp),
+// set where a producer would serve it.
+func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block, replaced []model.Run) (reused, older bool, wording string, err error) {
 	if p == nil {
-		return false, false, nil
+		return false, false, "", nil
 	}
 	// A run binds the source file to each call, and a producer reads the text's
 	// earlier version and its rejections by that file.
 	ctx = blockstore.WithSourceRel(ctx, blockstore.SourceNamespace(u.ProjectRoot, u.SourcePath))
 	stored, ok, err := p.storedTarget(ctx, u, b)
 	if err != nil || !ok || len(replaced) > 0 && stored.CopiedFrom(replaced) {
-		return false, false, err
+		return false, false, "", err
 	}
 	for _, r := range p.producersFor(u) {
 		if o, ok := r.(tool.OlderPromptReuser); ok && !older {
@@ -98,7 +101,10 @@ func (p *planReuse) reuses(ctx context.Context, u VerifyUnit, b *model.Block, re
 		}
 		reused = reused || r.ReusesStoredTarget(ctx, b, stored)
 	}
-	return reused, older, nil
+	if reused {
+		wording = blockstore.SourceStamp(stored.TargetText())
+	}
+	return reused, older, wording, nil
 }
 
 // storedTarget reads the overlay the store holds for one block of a unit, as
