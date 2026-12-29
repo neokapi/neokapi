@@ -43,7 +43,14 @@ committing it.`,
 		Example: "  kapi terms expand --locale en --dry-run\n  kapi terms expand --locale nb --locale de\n  kapi terms expand --locale en --provider anthropic\n  kapi terms expand .kapi/terms.json --overwrite",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			target, err := a.OpenTermsFormsTarget(cmd, firstArg(args))
+			dryRun, _ := cmd.Flags().GetBool("dry-run")
+			open := a.OpenTermsFormsTarget
+			if !dryRun {
+				open = func(cmd host.Command, bundle string) (*host.TermsFormsTarget, error) {
+					return a.OpenTermsFormsForWrite(cmd, bundle, "kapi terms expand")
+				}
+			}
+			target, err := open(cmd, firstArg(args))
 			if err != nil {
 				return err
 			}
@@ -56,7 +63,6 @@ committing it.`,
 			}
 
 			overwrite, _ := cmd.Flags().GetBool("overwrite")
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
 			opts := host.TermsExpandOptions{SourceLocale: termsSourceLocale(a, cmd), Overwrite: overwrite, EnglishBySpelling: !choosesModel(cmd)}
 			locales, _ := cmd.Flags().GetStringSlice("locale")
 			for _, l := range locales {

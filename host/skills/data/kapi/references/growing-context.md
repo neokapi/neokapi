@@ -294,7 +294,7 @@ Materialize the terminology seed, now that the project exists:
 ```bash
 # preferred: each term is a suggestion with its evidence, in `kapi context log`
 kapi context note --term dashboard --instead-of "control panel" --seen-in docs/guide.md
-# bulk path for a handed-over term list (csv, tsv, json, tbx, bundle):
+# a handed-over term list (csv, tsv, json, tbx, bundle): the user runs this one
 kapi terms import terms.csv -s en -t fr --header
 kapi terms import vocab.csv -s en --monolingual --header
 ```
@@ -302,8 +302,9 @@ kapi terms import vocab.csv -s en --monolingual --header
 The user keeps the suggestions they agree with in `kapi context review`
 (`kapi context review --session <id> --keep all` keeps one run's). A person who has already decided can instead write the
 terms as `term` operations and run `kapi apply` on them, which records each as
-their decision; from your shell `kapi apply` refuses a `term` operation. A bulk
-`terms import` writes the store without recording a decision. It adds to the store and
+their decision. From your shell, `kapi apply` with a `term` operation and
+`kapi terms import` into the project both end with an error: give the user the
+command to run. An import adds to the store and
 removes nothing, so import one list per language in turn. Then verify the
 whole thing locally:
 

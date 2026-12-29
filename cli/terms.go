@@ -81,6 +81,9 @@ language can be imported in turn. A term the store has already is changed where
 the file has something else about it. A term you take out of a file stays in the
 store: give it another status there to retire it.
 
+Into the terms of a project, a person runs the import. An agent proposes each
+term with kapi context note, and a person keeps it.
+
 The first row of a CSV file can contain the names of its columns. The columns can
 then be in any order, and kapi ignores a column with another name:
 
@@ -122,7 +125,7 @@ kapi imports that row as a term.`,
 				return err
 			}
 
-			tb, dbPath, releaseTerms, err := a.OpenTermsSQLite(cmd)
+			tb, dbPath, releaseTerms, err := a.OpenTermsForWrite(cmd, "kapi terms import "+args[0])
 			if err != nil {
 				return err
 			}

@@ -88,7 +88,9 @@ document states the profile entire, so a section deleted in the editor is
 deleted from the profile.
 
 Show the user the rendered guide and a check on one of their own samples, then
-refine from their feedback. A term matches only as it is listed. `kapi terms
+refine from their feedback. A term matches only as it is listed. The user runs
+`kapi terms expand`, because only a person writes the terms of a project; from
+your shell, `--dry-run` prints the proposals. `kapi terms
 expand --locale en` adds the regular forms of the English terms ("clients" for
 "client") without a model. For another inflected language, `kapi terms expand`
 asks a model for each term's other surface forms (inflections, declensions) and

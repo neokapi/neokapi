@@ -35,6 +35,18 @@ type TermsFormsTarget struct {
 // .terms.json named by --file; otherwise the store every `kapi terms`
 // subcommand uses.
 func (a *App) OpenTermsFormsTarget(cmd Command, bundle string) (*TermsFormsTarget, error) {
+	return a.termsFormsTarget(cmd, bundle, a.OpenTermsSQLite)
+}
+
+// OpenTermsFormsForWrite is OpenTermsFormsTarget for a run that writes the forms
+// (OpenTermsForWrite). A bundle is a file, and anyone writes it.
+func (a *App) OpenTermsFormsForWrite(cmd Command, bundle, run string) (*TermsFormsTarget, error) {
+	return a.termsFormsTarget(cmd, bundle, func(cmd Command) (terms.Terminology, string, func(), error) {
+		return a.OpenTermsForWrite(cmd, run)
+	})
+}
+
+func (a *App) termsFormsTarget(cmd Command, bundle string, openStore func(Command) (terms.Terminology, string, func(), error)) (*TermsFormsTarget, error) {
 	file, _ := cmd.Flags().GetString("file")
 	if bundle == "" && ktb.IsBundlePath(file) {
 		bundle = file
@@ -46,7 +58,7 @@ func (a *App) OpenTermsFormsTarget(cmd Command, bundle string) (*TermsFormsTarge
 		return openBundleTarget(bundle)
 	}
 
-	tb, label, release, err := a.OpenTermsSQLite(cmd)
+	tb, label, release, err := openStore(cmd)
 	if err != nil {
 		return nil, err
 	}
