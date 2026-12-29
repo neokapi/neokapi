@@ -6329,10 +6329,10 @@ export class UpPlanProviderGroup {
  * Unanswered always equals MemoryExact + Drafts + AIRemaining + OutOfReach +
  * Held: every unit the plan counts is recycled, served from a stored draft,
  * drafted, beyond what the configured flow can do, or ready in a language that
- * waits for a person. A unit that is none of the five is
- * not work: it holds a target, no decision of its has moved, and the corpus
- * answers its source, so the pass fills it from the project's own record at no
- * cost.
+ * waits for a person. A unit that is none of the five is not work: it holds a
+ * target and no decision of its has moved. The corpus answers its source, so the
+ * pass fills it from the project's own record at no cost, or the pass serves the
+ * draft that the file has already (InFiles).
  */
 export class UpPlanScope {
     /**
@@ -6499,6 +6499,17 @@ export class UpPlanScope {
              * @type {number | undefined}
              */
             this["held_unlisted"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * InFiles is the count of units whose stored draft is in the language file
+             * already, with the source it was made for. A run writes the same
+             * translation again and the unit waits for a person, so it is no work and
+             * no other field counts it.
+             * @member
+             * @type {number | undefined}
+             */
+            this["in_files"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**

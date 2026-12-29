@@ -100,10 +100,13 @@ func planUnder(plan UpPlanOutput, policy tool.OlderPrompt) UpPlanOutput {
 	if policy == tool.OlderPromptRedraft && plan.Redraft != string(policy) {
 		t := &plan.Totals
 		held := t.heldOlder.total()
-		t.Drafts -= t.OlderPrompt - held
+		t.Drafts -= t.OlderPrompt - held - t.inFilesOlder
+		t.InFiles -= t.inFilesOlder
+		t.Unanswered += t.inFilesOlder
 		t.Held -= held
 		t.HeldUnlisted = min(t.HeldUnlisted, t.Held)
-		t.ToTranslate += held
+		t.ToTranslate += held + t.inFilesOlder
+		t.inFilesOlder = 0
 		t.held, t.heldOlder = t.held.without(t.heldOlder), unitKinds{}
 		t.AIRemaining += t.OlderPrompt
 		t.TokenEstimate += t.OlderPromptTokens
