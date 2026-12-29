@@ -315,12 +315,13 @@ func TestRecordEditionWrites_NamesThePusherAsTheAuthorOfWhatTheyWrote(t *testing
 		writer, origin string
 		author         string
 		directed       bool
+		kind           string
 	}{
-		{writer: venue.WriterPerson, origin: "apply", author: "u-pusher"},
-		{writer: venue.WriterPerson, origin: "desktop", author: "u-pusher"},
-		{writer: venue.WriterPerson, origin: "browser", author: "u-pusher"},
-		{writer: venue.WriterPerson, origin: "ksed", author: "u-pusher"},
-		{writer: venue.WriterAgent, origin: "mcp", author: "u-pusher", directed: true},
+		{writer: venue.WriterPerson, origin: "apply", author: "u-pusher", kind: model.OriginHuman},
+		{writer: venue.WriterPerson, origin: "desktop", author: "u-pusher", kind: model.OriginHuman},
+		{writer: venue.WriterPerson, origin: "browser", author: "u-pusher", kind: model.OriginHuman},
+		{writer: venue.WriterPerson, origin: "ksed", author: "u-pusher", kind: model.OriginHuman},
+		{writer: venue.WriterAgent, origin: "mcp", author: "u-pusher", directed: true, kind: model.OriginAgent},
 		{writer: venue.WriterTool, origin: "flow:up", author: "u-pusher", directed: true},
 		{writer: venue.WriterTool, origin: "pull"},
 		{writer: venue.WriterPerson, origin: "merge"},
@@ -353,6 +354,8 @@ func TestRecordEditionWrites_NamesThePusherAsTheAuthorOfWhatTheyWrote(t *testing
 			directed, err := s.DirectedTargets(t.Context(), p.ID, "main", []string{row.ID}, []string{"nb"})
 			require.NoError(t, err)
 			assert.Equal(t, tc.directed, directed[platstore.TargetRef{BlockID: row.ID, Locale: "nb"}])
+			e, _ := row.Block.Edition(model.EditionKey{Locale: "nb"})
+			assert.Equal(t, tc.kind, e.Origin.Kind, "the edition records who wrote it by hand")
 		})
 	}
 }
