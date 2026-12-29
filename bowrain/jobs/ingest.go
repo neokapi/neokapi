@@ -222,8 +222,7 @@ func publishSynced(bus platev.EventBus, p ForgeIngestParams, changed []string) {
 
 // syncData is the data of a sync's event. With an id and the files that
 // changed, the reading for names and terms works on each of them, as after a
-// push. An automation rule that drafts after a push does nothing for an event
-// with a connector.
+// push.
 //
 // Files the server must not start on by itself (LeavesOut) are listed under
 // DataFilesLeftOut instead, with no id. So those consumers do nothing, and a

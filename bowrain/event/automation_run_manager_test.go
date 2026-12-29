@@ -101,7 +101,7 @@ func TestRunManager_GroupsSameEvent(t *testing.T) {
 	}
 
 	// Two actions from the same event.
-	_ = rm.Execute(AutomationAction{Type: "auto_translate", Name: "rule-1"}, ev)
+	_ = rm.Execute(AutomationAction{Type: "create_review_tasks", Name: "rule-1"}, ev)
 	_ = rm.Execute(AutomationAction{Type: "auto_extract", Name: "rule-2"}, ev)
 
 	// Should create 1 run with 2 steps.
@@ -167,7 +167,7 @@ func TestRunManager_AsyncStepStaysRunning(t *testing.T) {
 	rm := NewAutomationRunManager(store, executor)
 
 	_ = rm.Execute(
-		AutomationAction{Type: "auto_translate", Name: "translate-rule"},
+		AutomationAction{Type: "auto_extract", Name: "extract-rule"},
 		platev.Event{ID: "evt-5", ProjectID: "proj-1"},
 	)
 

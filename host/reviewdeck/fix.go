@@ -102,6 +102,10 @@ type FixCandidate struct {
 	EditText string `json:"edit_text"`
 	// Diff is a word diff of the draft against Text.
 	Diff editdiff.Diff `json:"diff"`
+	// ChangedValues are the numbers and dates of the draft that the candidate
+	// changes (check.ChangedValues). A term fix has none, because its rules set
+	// the words it writes.
+	ChangedValues []check.ValueChange `json:"changed_values,omitzero"`
 	// Reasons are the reasons the candidate addresses.
 	Reasons []FixReason `json:"reasons"`
 	// Changes are the substitutions of a term fix.
@@ -220,6 +224,9 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 		c.Text = model.RenderRunsWithData(c.Runs)
 		c.EditText = model.RunsEditText(c.Runs)
 		c.Diff = editdiff.Compare(model.RenderRunsWithData(draft), c.Text)
+		if c.Kind != FixTerm && len(draft) > 0 {
+			c.ChangedValues = check.ChangedValues(draft, c.Runs, req.Target)
+		}
 		out.Candidates = append(out.Candidates, c)
 	}
 

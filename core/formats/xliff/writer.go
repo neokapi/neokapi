@@ -1115,7 +1115,7 @@ func (w *Writer) flush() (retErr error) {
 		}
 
 		// Notes
-		for _, note := range block.Notes() {
+		for _, note := range block.TranslatorNotes() {
 			fmt.Fprintf(ew, "        <note")
 			if note.From != "" {
 				fmt.Fprintf(ew, ` from="%s"`, xmlesc.Attr(note.From))

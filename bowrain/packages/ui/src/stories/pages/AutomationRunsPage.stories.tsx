@@ -43,7 +43,7 @@ const holding = (runs: AutomationRun[]) =>
     listAutomationRuns: async () => runs,
     getAutomationRun: async (_ws, _project, id) => ({
       run: runs.find((r) => r.id === id) ?? runs[0],
-      steps: [step("1", id, "auto_translate"), step("2", id, "create_review_tasks")],
+      steps: [step("1", id, "auto_extract"), step("2", id, "create_review_tasks")],
     }),
   });
 

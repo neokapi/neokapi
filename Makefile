@@ -3181,7 +3181,7 @@ generate-contract-types: ## Generate the shared TS contract, content-model, revi
 # declares was not recorded, so a package left off these lists cannot go
 # unnoticed.
 MIGRATION_LEDGER_PKGS := ./voice/ ./memory/ ./terms/ ./core/blockstore/sqlitestore/ ./core/history/ ./core/projectdb/ ./core/projector/ ./core/state/ ./core/workhome/ ./core/workspace/
-MIGRATION_LEDGER_HOST_PKGS := . ./storage/graph/
+MIGRATION_LEDGER_HOST_PKGS := . ./storage/graph/ ./venue/source/
 MIGRATION_LEDGER_BOWRAIN_PKGS := ./migrations/ ./store/sqlitestore/
 MIGRATION_LEDGER_RUN := -run '^TestMigrationLedgerRecord$$' -count=1
 

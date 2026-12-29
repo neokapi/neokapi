@@ -98,6 +98,37 @@ func TestRequestTokens_MatchTheRequests(t *testing.T) {
 	}
 }
 
+// What the notes of a developer add to the count is within 25% of what they add
+// to the bill.
+func TestRequestTokens_CountTheDevelopersNotes(t *testing.T) {
+	_, ui := toolstest.Translations()
+	for name, cfg := range map[string]AITranslateConfig{
+		"grouped": {}, "one text in a request": {Batching: BatchingSingle},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg.SourceLocale, cfg.TargetLocale = "en", "nb"
+			tokens := func(note string) (counted, billed int) {
+				blocks := blocksOf("d", ui[:30])
+				count := NewAITranslateTool(nil, cfg).CountRequests(0)
+				for i, b := range blocks {
+					if i%2 == 0 {
+						b.Properties[model.PropLocNote] = note
+					}
+					count.Add("d", b)
+				}
+				translate := NewAITranslateTool(toolstest.NewBilledProvider(), cfg)
+				translateAll(t, translate, blocks)
+				return count.Total(), translate.TotalUsage().TotalTokens()
+			}
+			counted, billed := tokens("The label of a button in the settings, where there is room for two words.")
+			countedWithout, billedWithout := tokens("")
+			t.Logf("billed %d, counted %d for the notes", billed-billedWithout, counted-countedWithout)
+			require.Greater(t, billed, billedWithout)
+			assert.InDelta(t, 1, float64(counted-countedWithout)/float64(billed-billedWithout), 0.25)
+		})
+	}
+}
+
 func translateAll(t *testing.T, translate tool.Tool, blocks []*model.Block) {
 	t.Helper()
 	in, out := make(chan *model.Part, len(blocks)), make(chan *model.Part, len(blocks))

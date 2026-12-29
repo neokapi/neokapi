@@ -1565,7 +1565,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// parks the run with the reason as its stall_reason (theme C). When
 		// memory finished every item there is nothing to hold, and the loop
 		// derives again. Work so far is untouched.
-		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj), "")
+		jobIDs, err := s.createTranslationJobs(ctx, proj, runStream(stream), itemNames, []string{locale}, pushID, o.workspaceSlug(ctx, proj))
 		var hold *stallError
 		if errors.As(err, &hold) && hold.hold {
 			var recycled convergence.PassProduction
@@ -1714,7 +1714,7 @@ func (o *convergenceOrchestrator) localeTranslatedBlocks(ctx context.Context, pr
 }
 
 // workspaceSlug best-effort resolves a project's workspace slug for job quota
-// attribution ("_anon" when unknown, matching the auto-translate path).
+// attribution ("_anon" when unknown).
 func (o *convergenceOrchestrator) workspaceSlug(ctx context.Context, proj *platstore.Project) string {
 	if proj.WorkspaceID != "" && o.server.AuthStore != nil {
 		if ws, err := o.server.AuthStore.GetWorkspace(ctx, proj.WorkspaceID); err == nil && ws.Slug != "" {

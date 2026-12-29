@@ -1082,8 +1082,9 @@ export interface OpResult {
    */
   invalidates?: Invalidation[];
   /**
-   * Findings are guard findings the operation landed with, under a report
-   * disposition, which a tool in a flow applies with. What the commit check
+   * Findings are what the operation itself did: a code it left out
+   * (RuleFormattingRemoved), and, under the report disposition a tool in a flow
+   * applies with, the guard findings it landed with. What the commit check
    * found is the document's (DocResult.Findings).
    */
   findings?: ChangeFinding[];

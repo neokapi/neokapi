@@ -38,6 +38,12 @@ context file states for the block is a section of its own, attributed to the
 context file, and the prompt instructs the model to follow it ([Coordinates and
 governance](../context/coordinates-and-governance.md#context-files)).
 
+A note that the developer wrote in the document is reference material. The prompt
+has it in a context section with the document as its origin. The model uses it to
+choose the meaning and the wording, and the note is no rule that a draft must meet.
+A comment of a translator or a reviewer in the document is not sent. The same notes
+go into the file that `kapi extract` writes.
+
 <PipelineDiagram
   stages={[
     { label: "typed builder", sub: "core/ai/prompt", role: "tool", note: "attributed sections + origin" },
@@ -97,7 +103,8 @@ the wording of the prompt:
 | the term rules and the terms kept verbatim | |
 | the provider and the model | |
 | whether the prompt includes the block's key, and the reuse switches | the neighbouring blocks and their translations |
-| the prompt contract (`prompt.TranslateContract`) | |
+| the prompt contract (`prompt.TranslateContract`) | the developer's note in the document |
+| the note of a context file | |
 
 The **prompt contract** is the version of what the translate prompt requires of
 the model: the task, the constraints, and the shape of the reply. A golden test
@@ -462,12 +469,20 @@ segment, so output tokens grow, and output costs several times as much as
 input. The two effects cancel out, and the cost stays flat. On *every*
 provider, batching increases throughput.
 
+**A stored prompt pays off only when a later request begins the same way.** Some
+providers store the beginning of each long request by themselves, charge more for
+the tokens they store, and charge less when they read them again. The requests
+for the blocks of a document have the instructions and the voice in common. Their
+terms and blocks are different, so nearly nothing is read again. kapi therefore
+turns the storing off for translation requests where a provider has a switch for
+it. A provider that rejects the switch gets the same request without it.
+
 :::note[Not built yet]
-kapi never requests that a provider cache the fixed part of a prompt. Caching
-charges the overhead of each call at a fraction of the input rate. It is the
-largest saving that the measurements show and kapi does not use. It would also
-reduce the cost advantage of batching
-([#5325](https://github.com/neokapi/neokapi/issues/5325)).
+kapi never requests that a provider cache only the fixed part of a prompt.
+Caching charges the overhead of each call at a fraction of the input rate. It
+would also reduce the cost advantage of batching. Providers store a beginning
+only above a minimum length, which the instructions with a short voice do not
+reach ([#5325](https://github.com/neokapi/neokapi/issues/5325)).
 :::
 
 **The output limit constrains a batch in practice, and it raises cost instead

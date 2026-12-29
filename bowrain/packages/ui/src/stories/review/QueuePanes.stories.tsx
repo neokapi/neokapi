@@ -59,6 +59,7 @@ const read = { read: readKapiMart, onOpenDocument: fn() };
  */
 const meta: Meta = {
   title: "Review/Queue panes",
+  parameters: { layout: "fullscreen" },
   decorators: [
     (Story) => (
       <div className="h-[760px] overflow-auto rounded-lg border border-border bg-background">
@@ -142,6 +143,21 @@ const source = (entry = sourceEntry) => (
 /** A proposed wording of the source, beside the wording it replaces. */
 export const SourceText: StoryObj = story(source({ ...sourceEntry, place: shopPlace }), {
   sourceProposals: [sampleProposal],
+});
+
+/** A proposed wording that changes a number and leaves out a date. */
+export const SourceTextWithNumbers: StoryObj = story(source({ ...sourceEntry, place: shopPlace }), {
+  sourceProposals: [
+    {
+      ...sampleProposal,
+      original_source: "Ready in 40 seconds, from 12 January 2027.",
+      proposed_source: "Done in 30 seconds.",
+      changed_values: [
+        { kind: "number", was: "40 seconds", now: "30 seconds" },
+        { kind: "date", was: "12 January 2027" },
+      ],
+    },
+  ],
 });
 
 /** A text that a push sent and that waits before it is translated. */

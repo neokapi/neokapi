@@ -160,3 +160,26 @@ func TestAddFactFindings_Plural(t *testing.T) {
 	ch.After = forms("Your room is free for 3 hours.", "Your rooms are free for 2 hours.")
 	assert.Equal(t, [][]string{{`facts.number "3 hours" is new`}}, factLines([]change.EditionChange{ch}, "en"))
 }
+
+func TestChangedValues(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		before, after string
+		language      model.LocaleID
+		want          []ValueChange
+	}{
+		{"another value", "Check in takes 40 seconds.", "You check in within 30 seconds.", "en",
+			[]ValueChange{{Kind: FactNumber, Was: "40 seconds", Now: "30 seconds"}}},
+		{"gone and new", "It starts on 12 January 2027.", "It costs €12.", "en",
+			[]ValueChange{{Kind: FactDate, Was: "12 January 2027"}, {Kind: FactNumber, Now: "€12"}}},
+		{"the same values", "It takes three days.", "You need 3 days.", "en", []ValueChange{}},
+		{"no value", "It takes some days.", "You need some days.", "en", nil},
+		{"a small number that can be a word", "Du har 3 rom.", "Du har tre rom.", "xx", nil},
+		{"a translation", "Det tar 40 sekunder.", "Det tar 30 sekunder.", "nb",
+			[]ValueChange{{Kind: FactNumber, Was: "40", Now: "30"}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, ChangedValues(textRuns(c.before), textRuns(c.after), c.language))
+		})
+	}
+}

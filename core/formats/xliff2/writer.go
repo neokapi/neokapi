@@ -1984,7 +1984,7 @@ func isXmlnsAttr(a xml.Attr) bool {
 
 // unitNoteTexts returns the text of each note on the block, in order.
 func unitNoteTexts(b *model.Block) []string {
-	notes := b.Notes()
+	notes := b.TranslatorNotes()
 	if len(notes) == 0 {
 		return nil
 	}

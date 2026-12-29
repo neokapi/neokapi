@@ -369,6 +369,7 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 		setTargetOrigin(t, b, "fr", model.Origin{Kind: "ai", Engine: "claude", ContextFingerprint: "fp-1"})
 	}
 	authored[0].SetEditionStatus(model.Variant("fr"), model.Status(model.TargetStatusEstablished))
+	authored[1].AddNote(&model.NoteAnnotation{Text: "A link under the sign-in form", From: model.NoteFromDeveloper})
 	keys := make([]string, 0, len(authored))
 	for _, b := range authored {
 		keys = append(keys, b.Key)
@@ -448,6 +449,8 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 	// Neighbourhood: the same blocks, in the same order, on the same rungs.
 	wantHood := review.NeighbourhoodOf(ordered, 1, review.DefaultWindow, "fr")
 	assert.Equal(t, wantHood.Window, got.Neighbourhood.Window)
+	assert.Equal(t, "A link under the sign-in form", wantHood.Note)
+	assert.Equal(t, wantHood.Note, got.Neighbourhood.Note)
 	assert.Equal(t, neighbourFacts(wantHood.Before), neighbourFacts(got.Neighbourhood.Before))
 	assert.Equal(t, neighbourFacts(wantHood.After), neighbourFacts(got.Neighbourhood.After))
 	assert.Equal(t, stored[0].Block.ID, got.Neighbourhood.Before[0].Key, "keyed by the block the platform addresses")

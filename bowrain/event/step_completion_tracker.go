@@ -3,7 +3,6 @@ package event
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"sync"
 	"time"
 
@@ -13,12 +12,11 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
-// StepCompletionTracker monitors async automation steps (auto_translate,
-// auto_extract) and updates their status when all spawned jobs complete.
+// StepCompletionTracker monitors the automation steps that queue extraction jobs
+// (auto_extract) and updates their status when all of those jobs complete.
 // Every transition it persists is reported to its notifier.
 type StepCompletionTracker struct {
 	runStore     *bstore.AutomationRunStore
-	jobStore     jobs.JobStore
 	extractStore jobs.ExtractionJobStore
 	quotaStore   *jobs.QuotaStoreDB    // optional; nil disables runner usage recording
 	billingHooks *billing.UsageHooks   // optional; nil disables billing credit deduction
@@ -32,22 +30,19 @@ type StepCompletionTracker struct {
 
 type pendingStep struct {
 	runID        string
-	isExtraction bool
 	workspaceID  string
 	projectID    string
-	actionType   string // e.g. "auto_translate", "auto_extract"
+	actionType   string // e.g. "auto_extract"
 	registeredAt time.Time
 }
 
 // NewStepCompletionTracker creates a tracker that polls for step completion.
 func NewStepCompletionTracker(
 	runStore *bstore.AutomationRunStore,
-	jobStore jobs.JobStore,
 	extractStore jobs.ExtractionJobStore,
 ) *StepCompletionTracker {
 	t := &StepCompletionTracker{
 		runStore:     runStore,
-		jobStore:     jobStore,
 		extractStore: extractStore,
 		pending:      make(map[string]*pendingStep),
 		pollInterval: 5 * time.Second,
@@ -82,17 +77,14 @@ func (t *StepCompletionTracker) SetRunNotifier(n AutomationRunNotifier) {
 type StepTrackingInfo struct {
 	StepID      string
 	RunID       string
-	Extraction  bool
 	WorkspaceID string
 	ProjectID   string
 	ActionType  string
 }
 
 // TrackStep registers a step for completion tracking.
-func (t *StepCompletionTracker) TrackStep(stepID, runID string, isExtraction bool) {
-	t.TrackStepWithInfo(StepTrackingInfo{
-		StepID: stepID, RunID: runID, Extraction: isExtraction,
-	})
+func (t *StepCompletionTracker) TrackStep(stepID, runID string) {
+	t.TrackStepWithInfo(StepTrackingInfo{StepID: stepID, RunID: runID})
 }
 
 // TrackStepWithInfo registers a step with full billing context.
@@ -101,7 +93,6 @@ func (t *StepCompletionTracker) TrackStepWithInfo(info StepTrackingInfo) {
 	defer t.mu.Unlock()
 	t.pending[info.StepID] = &pendingStep{
 		runID:        info.RunID,
-		isExtraction: info.Extraction,
 		workspaceID:  info.WorkspaceID,
 		projectID:    info.ProjectID,
 		actionType:   info.ActionType,
@@ -157,15 +148,7 @@ func (t *StepCompletionTracker) checkPending() {
 			continue
 		}
 
-		// Count completed jobs by checking the job store.
-		var doneJobs int
-		var allDone bool
-
-		if ps.isExtraction {
-			doneJobs, allDone = t.checkJobsByIDs(ctx, step.JobIDs, true)
-		} else {
-			doneJobs, allDone = t.checkJobsByIDs(ctx, step.JobIDs, false)
-		}
+		doneJobs, allDone := t.checkJobs(ctx, step.JobIDs)
 
 		// Update progress.
 		if doneJobs != step.DoneJobs {
@@ -176,9 +159,6 @@ func (t *StepCompletionTracker) checkPending() {
 		}
 
 		if allDone {
-			if !ps.isExtraction {
-				t.sayLeftOut(ctx, step)
-			}
 			t.completeStep(ctx, stepID, runID, bstore.StepStatusCompleted, "")
 		} else if time.Since(ps.registeredAt) > 30*time.Minute {
 			t.completeStep(ctx, stepID, runID, bstore.StepStatusFailed, "timeout")
@@ -186,64 +166,22 @@ func (t *StepCompletionTracker) checkPending() {
 	}
 }
 
-func (t *StepCompletionTracker) checkJobsByIDs(ctx context.Context, jobIDs []string, isExtraction bool) (done int, allDone bool) {
+// checkJobs counts the jobs that have ended, and reports whether all have.
+func (t *StepCompletionTracker) checkJobs(ctx context.Context, jobIDs []string) (done int, allDone bool) {
 	allDone = true
 	for _, jid := range jobIDs {
-		if isExtraction && t.extractStore != nil {
-			j, err := t.extractStore.GetExtractionJob(ctx, jid)
-			if err != nil {
-				continue
-			}
-			switch j.Status {
-			case jobs.ExtractionStatusCompleted, jobs.ExtractionStatusFailed:
-				done++
-			default:
-				allDone = false
-			}
-		} else if t.jobStore != nil {
-			j, err := t.jobStore.GetJob(ctx, jid)
-			if err != nil {
-				continue
-			}
-			switch j.Status {
-			case jobs.StatusCompleted, jobs.StatusFailed:
-				done++
-			default:
-				allDone = false
-			}
+		j, err := t.extractStore.GetExtractionJob(ctx, jid)
+		if err != nil {
+			continue
+		}
+		switch j.Status {
+		case jobs.ExtractionStatusCompleted, jobs.ExtractionStatusFailed:
+			done++
+		default:
+			allDone = false
 		}
 	}
 	return done, allDone
-}
-
-// sayLeftOut says in a finished step's log what the drafts of its jobs are
-// written without: one line for each reason, however many jobs name it.
-func (t *StepCompletionTracker) sayLeftOut(ctx context.Context, step *bstore.AutomationStep) {
-	if t.jobStore == nil {
-		return
-	}
-	var said []string
-	var logs []bstore.AutomationLog
-	for _, id := range step.JobIDs {
-		j, err := t.jobStore.GetJob(ctx, id)
-		if err != nil || j == nil {
-			continue
-		}
-		for _, why := range j.LeftOut {
-			if slices.Contains(said, why) {
-				continue
-			}
-			said = append(said, why)
-			logs = append(logs, bstore.AutomationLog{StepID: step.ID, RunID: step.RunID, Level: "warn", Message: jobs.LeftOutLine(why)})
-		}
-	}
-	if len(logs) == 0 {
-		return
-	}
-	slog.WarnContext(ctx, "step-tracker: drafts are written without a part of their context", "step", step.ID, "run", step.RunID, "left_out", said)
-	if err := t.runStore.AppendLogs(ctx, logs); err != nil {
-		slog.WarnContext(ctx, "step-tracker: write what the drafts leave out failed", "step", step.ID, "error", err)
-	}
 }
 
 // completeStep closes a tracked step with the status, credits the run's done

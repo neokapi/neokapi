@@ -134,7 +134,8 @@ the policy and the values the batch vault has for the document. The path of the
 source and every name are read whole. The one exception is an id a reader or a
 writer of kapi counts up to, such as `tu12` (`madeID`), when the source file does
 not contain it. On a hit, each unit is rendered and searched alone. A unit that
-contains a value first loses its content-memory translation, then is left out.
+contains a value first loses its content-memory translation, then its notes. If it
+still contains the value, it is left out.
 The file without any unit is searched too, because it contains the path of the
 source: a hit there stops the extract of that file. The numbers of the texts left
 out are kept in the batch manifest (`ExtractionFile.LeftOut`), so a reused
@@ -319,6 +320,7 @@ blocks, so the last column shows what happens under a policy that includes it.
 | The translations of those blocks | the document, the run | translate | Left out |
 | The neighbouring lines | the document | media-refine | Read |
 | The block's key | the block's name | translate | Left out |
+| The developer's note | the document (`model.DeveloperNotes`) | translate | Left out. Under rules, a note longer than the prompt shows is left out too |
 | The previous source and approved translation | the content memory (`prompt.Context.Prior`) | translate | Left out |
 | Rejected drafts, reviewers' notes, the findings of a check on a draft | the decision record (`BlockContext.Rejections`) | translate | Left out, except a wording the model returned in the same run |
 | The reasons of a rejection | phrases kapi writes | translate | Sent |
@@ -346,7 +348,7 @@ own entry, and the egress wrapper then redacts the whole request.
 A withheld value is drawn as `[…]`. Its token could be the token of another value in
 the request, and `unredact` would then restore the wrong one in the reply. A neighbour
 that is held back itself is left out. When the whole request is held back, the block
-is sent without its neighbours (`AITranslateTool.translateBlock`).
+is sent without its neighbours and its note (`AITranslateTool.translateBlock`).
 
 ### The egress wrapper {#the-egress-wrapper}
 

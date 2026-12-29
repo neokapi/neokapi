@@ -51,11 +51,11 @@ func TestModelUsage_Fields(t *testing.T) {
 
 func TestRunnerUsageSummary_Fields(t *testing.T) {
 	ru := RunnerUsageSummary{
-		Operation:    "auto_translate",
+		Operation:    "auto_extract",
 		TotalSeconds: 845.3,
 		Count:        15,
 	}
-	assert.Equal(t, "auto_translate", ru.Operation)
+	assert.Equal(t, "auto_extract", ru.Operation)
 	assert.InDelta(t, 845.3, ru.TotalSeconds, 0.01)
 	assert.Equal(t, int64(15), ru.Count)
 }
