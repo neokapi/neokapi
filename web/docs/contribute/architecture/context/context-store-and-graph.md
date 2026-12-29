@@ -236,7 +236,10 @@ content matches, so a branch switch moves no record. When an edit was made
 outside kapi, the next read through the change service or the next `kapi up`
 detects it. kapi records it as one `content.edit` with the actor `external` and
 without the wording. The record has the hash of the source that is beside a
-translation then. An
+translation then. A translation that has no change on record is no edit. A run
+keeps the hashes of the two as a **first record** in the checkout's projection
+([Block state and decisions](block-state-and-decisions.md#the-ledger-holds-decisions-addressed-by-content)),
+so a project with thousands of finished translations adds nothing to the log. An
 operation is addressed by its content. One edit recorded twice, by a retry or
 by two machines, is therefore one operation.
 
@@ -425,7 +428,9 @@ The settings, the measurements and the browser driver are in
 
 The parse cache, the extraction batches, the overlays and `store.db` are
 rebuilt from the content files. A withheld locale's drafts are stored in the
-workspace home, so deleting the checkout's `work/` loses none of them. Data
+workspace home, so deleting the checkout's `work/` loses none of them. The first
+records of the translations made outside kapi are made again from the files as they
+are, so a block that was marked because of one can lose its mark. Data
 that no source can reproduce is stored beside `work/`: the redaction vault and
 a server's sync state.
 

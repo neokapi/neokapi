@@ -334,7 +334,7 @@ check-wasm: i18n-catalogs ## Compile-check the in-browser CLI for js/wasm (the d
 # directory permissions that never reach a database held in memory, or
 # preemption js/wasm does not have.
 STORE_PKGS := ./core/storage/ ./core/workspace/... ./core/projector/ ./core/projectdb/ \
-	./core/state/ ./core/history/ ./core/workhome/ ./core/blockstore/... ./memory/... ./terms/... ./voice/... ./host/storage/...
+	./core/state/ ./core/firstseen/ ./core/history/ ./core/workhome/ ./core/blockstore/... ./memory/... ./terms/... ./voice/... ./host/storage/...
 
 # What the `Warm the pull request build cache` job on main runs. It compiles
 # and runs no test: the native test binaries of every workspace module, then
@@ -3180,7 +3180,7 @@ generate-contract-types: ## Generate the shared TS contract, content-model, revi
 # scripts/migrationledger stops, naming the file, when a migration a file
 # declares was not recorded, so a package left off these lists cannot go
 # unnoticed.
-MIGRATION_LEDGER_PKGS := ./voice/ ./memory/ ./terms/ ./core/blockstore/sqlitestore/ ./core/history/ ./core/projectdb/ ./core/projector/ ./core/state/ ./core/workhome/ ./core/workspace/
+MIGRATION_LEDGER_PKGS := ./voice/ ./memory/ ./terms/ ./core/blockstore/sqlitestore/ ./core/firstseen/ ./core/history/ ./core/projectdb/ ./core/projector/ ./core/state/ ./core/workhome/ ./core/workspace/
 MIGRATION_LEDGER_HOST_PKGS := . ./storage/graph/ ./venue/source/
 MIGRATION_LEDGER_BOWRAIN_PKGS := ./migrations/ ./store/sqlitestore/
 MIGRATION_LEDGER_RUN := -run '^TestMigrationLedgerRecord$$' -count=1

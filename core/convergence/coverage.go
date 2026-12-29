@@ -37,6 +37,8 @@ type scopeTally struct {
 	rejectedHeld   int
 	failingChecks  int
 	basisUnknown   int
+	// originalChanged counts the units NoteOriginalChanged was called for.
+	originalChanged int
 	// termsNotChecked counts units in a locale the terms govern that have no
 	// terminology result.
 	termsNotChecked int
@@ -146,6 +148,12 @@ func (t *CoverageTally) NoteRejectedLeftForPerson(s Scope) { t.tally(s).rejected
 // and this makes the assumption behind that rung countable.
 func (t *CoverageTally) NoteUnknownBasis(s Scope) { t.tally(s).basisUnknown++ }
 
+// NoteOriginalChanged records a unit whose translation somebody wrote outside
+// kapi, and whose original has changed since kapi first read them
+// (LocaleCoverage.OriginalChanged). It tallies nothing: the accompanying Add
+// counts the unit at its rung.
+func (t *CoverageTally) NoteOriginalChanged(s Scope) { t.tally(s).originalChanged++ }
+
 // NoteFailingCheck records that a unit fails the project's bound checks,
 // without tallying it: the unit is counted at its true rung by the accompanying
 // Add, and this withholds the scope's verdict.
@@ -254,6 +262,7 @@ func (t *CoverageTally) RollupGates(ship, established gate.RuleSet) []LocaleCove
 			RejectedAwaitingDraft: st.rejectedOwed,
 			RejectedLeftForPerson: st.rejectedHeld,
 			BasisUnknown:          st.basisUnknown,
+			OriginalChanged:       st.originalChanged,
 			TermsNotChecked:       st.termsNotChecked,
 			OutdatedFiles:         st.outdatedFiles,
 			UnpairedFiles:         st.unpairedFiles,

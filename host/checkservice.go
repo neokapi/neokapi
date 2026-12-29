@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/firstseen"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/registry"
@@ -249,6 +250,12 @@ func (a *App) madeTranslations(ctx context.Context, root, sourcePath string, loc
 				written, _ := hist.Translations(ctx, scope, edition)
 				for _, t := range written {
 					out = append(out, state.UnitState{Unit: t.Block, Basis: t.Basis, ContentHash: t.ContentHash, Revision: t.Revision})
+				}
+			}
+			if first := db.FirstSeen(); first != nil {
+				pairs, _ := first.Pairs(ctx, firstseen.Key{Doc: scope, Edition: edition})
+				for _, p := range pairs {
+					out = append(out, state.UnitState{Unit: p.Block, ContentHash: p.Source, Revision: p.Translation})
 				}
 			}
 			return out

@@ -601,6 +601,18 @@ export class LocaleCoverage {
              */
             this["basis_unknown"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * OriginalChanged counts units with a translation that somebody wrote outside
+             * kapi, whose original has changed since kapi first read the two. A person has
+             * to look at them, and the loop leaves the wording as it is. They count at
+             * their rung and withhold nothing: no record shows that the translation was
+             * made for the earlier original, only that it was beside it.
+             * @member
+             * @type {number | undefined}
+             */
+            this["original_changed"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }

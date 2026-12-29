@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/firstseen"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/state"
@@ -54,6 +55,12 @@ type loopWrites struct {
 	// placed lists the documents whose texts are named by their place, once one
 	// was asked about (namesByPlace).
 	placed map[string]bool
+	// first holds the first records of the checkout, pairs those of each document
+	// and language that was read, and readings what is known of the last reading of
+	// every file (firstseen.go).
+	first    *firstseen.Store
+	pairs    map[firstseen.Key]map[string][]firstseen.Pair
+	readings map[firstseen.Key]firstseen.Reading
 	// failed is the first error of a read of the history (readError).
 	failed atomic.Pointer[error]
 }
@@ -93,6 +100,7 @@ func (a *App) newLoopWrites(ctx context.Context, root string) *loopWrites {
 		byDoc: map[string]map[[2]string]history.Row{}, byRev: map[revisionOf]history.Row{},
 		made: map[[2]string]writesOf{}, touched: map[string]map[[2]string][]history.Row{},
 		unsourced: map[[2]string]map[string][]history.Row{},
+		pairs:     map[firstseen.Key]map[string][]firstseen.Pair{},
 	}
 }
 
@@ -102,7 +110,7 @@ func (w *loopWrites) open() *history.Store {
 		db, err := w.app.openExistingProjectDB(w.ctx, w.root)
 		w.note(err)
 		if db != nil {
-			w.hist = db.History()
+			w.hist, w.first = db.History(), db.FirstSeen()
 		}
 	})
 	return w.hist

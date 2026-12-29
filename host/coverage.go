@@ -264,6 +264,9 @@ type reviewedEntry struct {
 	// unmade says that a flow wrote the text and no step of the flow put a stamp
 	// on it, as it does for a text it has no translation for (unmadeByFlow).
 	unmade bool
+	// byHand says that somebody made the translation outside kapi, and that the
+	// original has changed since (madeByHand).
+	byHand bool
 }
 
 // governingFingerprint reports what the record says governed the translation a
@@ -356,10 +359,18 @@ func (d *reviewedDocument) decision(b *model.Block) (reviewedEntry, bool) {
 // recordedWrite is the write that names the source of the block's translation,
 // as the record lookup grades it: the one that left the translation the block
 // holds, else the latest, which then describes another translation. An edit that
-// names no source is one where it was beside an earlier source (besideEarlier).
+// names no source is one where it was beside an earlier source (besideEarlier). A
+// translation that somebody made by hand has one where it was beside an earlier
+// source (madeByHand).
 func (d *reviewedDocument) recordedWrite(b *model.Block) (reviewedEntry, bool) {
+	if e, ok := d.madeByHand(b); ok {
+		return e, true
+	}
 	row, ok := d.write(b)
-	if !ok || row.After == model.AbsentRevision || (!madeFromSource(row) && !d.besideEarlier(b, row)) {
+	if !ok {
+		return reviewedEntry{}, false
+	}
+	if row.After == model.AbsentRevision || (!madeFromSource(row) && !d.besideEarlier(b, row)) {
 		return reviewedEntry{}, false
 	}
 	return writtenEntry(row), true
@@ -558,8 +569,12 @@ func (d *reviewedDocument) leftForPerson(b *model.Block) bool {
 	if !d.outdated(b) {
 		return false
 	}
-	if e, _, _ := d.grade(b); e.decided && e.status == model.TargetStatusDraft {
+	e, _, _ := d.grade(b)
+	if e.decided && e.status == model.TargetStatusDraft {
 		return false
+	}
+	if e.byHand {
+		return true
 	}
 	edited, recorded := d.somebodyWrote(b)
 	return edited || !recorded
@@ -623,6 +638,9 @@ type unitReading struct {
 	// project holds now (translatedAgain). Only the decision is of an earlier
 	// source, and a review is all the unit waits for.
 	redrafted bool
+	// byHand marks a stale unit with a translation that somebody made outside kapi
+	// (reviewedDocument.madeByHand).
+	byHand bool
 	// decision is the decision recorded on the unit, applicable or not. It is not
 	// set where the record is a write nobody decided on.
 	decision model.TargetStatus
@@ -655,6 +673,7 @@ func (d *reviewedDocument) apply(base string, b *model.Block) unitReading {
 	if basis == basisStale && d.translatedAgain(b) {
 		out.forPerson, out.redrafted = true, true
 	}
+	out.byHand = basis == basisStale && e.byHand
 	if e.decided {
 		out.decision = e.status
 	}
@@ -965,6 +984,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			tally.NoteUnpairedFile(s, u.DisplayPath)
 		}
 		recorded := reviewed.document(scope, blocks, u.Locale)
+		recorded.guessed = over.Guessed
 		original := identical.document(u.SourcePath, blocks, u.Locale)
 		original.recorded = recorded
 		for _, b := range blocks {
@@ -998,8 +1018,10 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			// source has been rewritten the translation under it renders a
 			// sentence the project no longer has. Derived on every read; the
 			// decision itself is history and is never rewritten.
-			switch read.basis {
-			case basisStale:
+			switch {
+			case read.byHand:
+				tally.NoteOriginalChanged(s)
+			case read.basis == basisStale:
 				if read.redrafted {
 					tally.AddRedrafted(s)
 				} else {
@@ -1009,7 +1031,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 					tally.NoteStaleDecision(s, displaySource(root, u.SourcePath), read.decision == model.TargetStatusEstablished)
 				}
 				continue
-			case basisUnknown:
+			case read.basis == basisUnknown:
 				tally.NoteUnknownBasis(s)
 			}
 			// A reviewer turned this wording down and nothing has replaced it.

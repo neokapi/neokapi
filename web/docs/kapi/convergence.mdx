@@ -158,14 +158,26 @@ By default, the run writes the new translation to the file, and you review it th
 translation, and kapi rejects an approval of it. `kapi merge` writes the new translation to
 the file, so that you can review it.
 
-### A file without a record {#no-record}
+### A translation made outside kapi {#no-record}
 
-A text that was only ever translated outside kapi has no record. kapi pairs the file
-with its original by key or by place, and lists a file that it cannot pair. Translate that
-file again with `kapi up`, or approve in **Review** what is right.
+You can start with translations that are finished already. The first `kapi up` keeps them,
+and no block is marked. When an original changes after that, `kapi up` leaves its
+translation as it is, and the block waits for a person. The language can still ship.
+`kapi up` and `kapi status` print how many blocks this applies to, and **Review** shows
+each with its earlier original. Change the translation, approve it as it is, or ask for a
+new draft, as for [a block that you translated yourself](#your-own-translation).
 
-The records are on your machine. A clone on another machine has none, so `kapi up` leaves
-the translation of a changed original there as it is.
+A run that drafts a block of a language also records the finished translations of that
+language as its own. When an original changes after such a run, `kapi up` drafts the block
+again.
+
+kapi can't detect a translation that was out of date before the first run.
+
+kapi pairs the file with its original by key or by place, and lists a file that it cannot
+pair. Translate that file again with `kapi up`, or approve in **Review** what is right.
+
+The records are on your machine. A clone on another machine starts without them, so an
+original that changed before is not marked there.
 [Sync with your team](/kapi/context-portability#sharing-context-through-a-backend) first,
 which brings the records too. For a runner, see
 [kapi in CI](/kapi/convergence-in-ci#changed-originals).

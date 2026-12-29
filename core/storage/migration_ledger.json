@@ -138,6 +138,15 @@
       ]
     }
   },
+  "firstseen": {
+    "1": {
+      "description": "the first record of a translation",
+      "identity": "7d5232a175fbc02992cb6f4d8de537ce",
+      "names": [
+        "the first record of a translation"
+      ]
+    }
+  },
   "graph": {
     "1": {
       "description": "graph store schema with adjacency tables",

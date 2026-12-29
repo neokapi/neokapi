@@ -4513,6 +4513,16 @@ export class ConvergeLocaleResult {
         }
         if (/** @type {any} */(false)) {
             /**
+             * OriginalChanged counts the units with a translation that somebody wrote
+             * outside kapi, whose original has changed since. They wait for a person and
+             * withhold nothing (LocaleCoverage.OriginalChanged).
+             * @member
+             * @type {number | undefined}
+             */
+            this["original_changed"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * OutdatedFiles counts the translated files that still have the shape of an
              * earlier source after the run (LocaleCoverage.OutdatedFiles).
              * @member
@@ -4625,17 +4635,17 @@ export class ConvergeLocaleResult {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType108;
-        const $$createField12_0 = $$createType0;
-        const $$createField20_0 = $$createType110;
+        const $$createField13_0 = $$createType0;
+        const $$createField21_0 = $$createType110;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
         }
         if ("unpaired_files" in $$parsedSource) {
-            $$parsedSource["unpaired_files"] = $$createField12_0($$parsedSource["unpaired_files"]);
+            $$parsedSource["unpaired_files"] = $$createField13_0($$parsedSource["unpaired_files"]);
         }
         if ("unstamped_drafts" in $$parsedSource) {
-            $$parsedSource["unstamped_drafts"] = $$createField20_0($$parsedSource["unstamped_drafts"]);
+            $$parsedSource["unstamped_drafts"] = $$createField21_0($$parsedSource["unstamped_drafts"]);
         }
         return new ConvergeLocaleResult(/** @type {Partial<ConvergeLocaleResult>} */($$parsedSource));
     }

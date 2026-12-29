@@ -50,6 +50,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/blockstore/sqlitestore"
+	"github.com/neokapi/neokapi/core/firstseen"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/reconcile"
@@ -142,6 +143,7 @@ type DB struct {
 	work       *state.WorkStore
 	history    *history.Store
 	heads      *workhome.Store
+	first      *firstseen.Store
 }
 
 // Open opens (creating it if absent) the project's projection at
@@ -244,7 +246,11 @@ func (d *DB) bind(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("projectdb: bind the workspace home: %w", err)
 	}
-	d.memory, d.terms, d.voice, d.blocks, d.blocksAuto, d.work, d.history, d.heads = mem, tb, vc, blocks, auto, work, hs, heads
+	first, err := firstseen.Open(d.projection)
+	if err != nil {
+		return fmt.Errorf("projectdb: bind the first records: %w", err)
+	}
+	d.memory, d.terms, d.voice, d.blocks, d.blocksAuto, d.work, d.history, d.heads, d.first = mem, tb, vc, blocks, auto, work, hs, heads, first
 	return nil
 }
 
@@ -315,6 +321,11 @@ func (d *DB) History() *history.Store { return d.history }
 // context store: the editions of the project's documents that have no file
 // yet. The projector writes it; everything else reads.
 func (d *DB) Heads() *workhome.Store { return d.heads }
+
+// FirstSeen returns the first records of this checkout: for each translation
+// without another record, the original that was beside it when a run first read
+// it. The handle is unclosed.
+func (d *DB) FirstSeen() *firstseen.Store { return d.first }
 
 // Join runs fn on one connection that sees both of the project's databases: the
 // projection as `main` and the context store as `context` (ContextSchema). It
