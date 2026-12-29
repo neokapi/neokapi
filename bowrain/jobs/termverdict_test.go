@@ -175,7 +175,7 @@ func TestCheckAtPoint_TermsThatCannotBeReadPassNothing(t *testing.T) {
 			assert.Equal(t, "the project's term rules, which could not run", v.Failing)
 			assert.Contains(t, v.Message, errTermsDown.Error())
 			assert.Equal(t, store.TermComplianceUnchecked, v.Terms)
-			_, owed, blocked := CheckRedraftOwed(t.Context(), b, checks)
+			_, owed, blocked := CheckRedraftOwed(t.Context(), b, checks, nil)
 			assert.False(t, owed, "a new draft would answer nothing")
 			assert.False(t, blocked)
 		})
@@ -210,7 +210,8 @@ func TestBlockTermVerdict_WordsKapiCheckReports(t *testing.T) {
 	}{
 		{"a retired term", cart(retired), "Your cart is empty", "fr", text("Votre chariot (panier) est vide"), `"chariot" is retired in fr; use "panier"`, false},
 		{"a word of the language beneath", cart(forbidden), "Your cart is empty", "fr-CA", text("Votre panier d'achat est vide"), `"panier d'achat" is not to be used in fr-CA; use "panier"`, true},
-		{"a retired term of the language beneath", cart(retired), "Your cart is empty", "fr-CA", text("Votre chariot est vide"), `"chariot" is retired in fr-CA; use "panier"`, false},
+		{"a retired term of the language beneath", cart(retired), "Your cart is empty", "fr-CA", text("Votre chariot (panier) est vide"), `"chariot" is retired in fr-CA; use "panier"`, false},
+		{"a retired term in the place of a word of the language beneath", cart(retired), "Your cart is empty", "fr-CA", text("Votre chariot est vide"), `"cart" is to be translated as "panier"`, true},
 		{"a word of another region", cart(termtypes.Term{Text: "panier d'achat", Locale: "fr-CA", Status: model.TermForbidden}), "Your cart is empty", "fr-FR", text("Votre panier d'achat est vide"), "", false},
 		{"a word the original uses too", cart(), "Your basket is empty", "en-GB", text("Your basket is empty"), "", false},
 		{"a word only the translation uses", cart(), "Your cart is empty", "en-GB", text("Your basket is empty"), `"basket" is not to be used in en-GB; use "cart"`, true},

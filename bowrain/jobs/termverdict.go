@@ -12,6 +12,7 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // The one terms-aware term-compliance predicate. The server's ship and
@@ -112,6 +113,61 @@ func BrokenTermRules(ctx context.Context, block *model.Block, tb terms.Terminolo
 		avoided = slices.DeleteFunc(avoided, func(r store.RuleTally) bool { return !r.Fails })
 	}
 	return avoided, targetMissedMandatedTerms(mandated, block.SourceRuns(), block.TargetRuns(tgtLoc)), nil
+}
+
+// failsForLanguage reports whether a block's translation fails its checks only for
+// words that apply in the target region because they apply in a language beneath
+// it, and returns the concepts of those words. They are the terms required from
+// there (coreprofile.TermRule.FromLanguage) and the words to avoid in the script
+// of the region.
+func failsForLanguage(ctx context.Context, block *model.Block, checks PointChecks) (concepts []string, ok bool) {
+	rest := checks
+	rest.Terms, rest.TermRules = nil, nil
+	if CheckAtPoint(ctx, block, rest).Failing != "" {
+		return nil, false
+	}
+	mandated, err := MandatedTermRules(ctx, checks.Terms, checks.TermRules, checks.SourceLocale, checks.TargetLocale)
+	if err != nil {
+		return nil, false
+	}
+	under := &coretools.TermCheckConfig{TermRules: mandated, SourceLocale: checks.SourceLocale, TargetLocale: checks.TargetLocale}
+	for _, r := range targetMissedMandatedTerms(under, block.SourceRuns(), block.TargetRuns(checks.TargetLocale)) {
+		if !r.FromLanguage {
+			return nil, false
+		}
+		concepts = append(concepts, r.ConceptID)
+	}
+	if checks.Terms != nil {
+		uses, err := coretools.AvoidedWordsIn(checks.Terms, checks.SourceLocale, checks.TargetLocale).Uses(ctx, block.SourceRuns(), block.TargetRuns(checks.TargetLocale))
+		if err != nil {
+			return nil, false
+		}
+		for _, u := range uses {
+			if !u.Fails {
+				continue
+			}
+			if !avoidedInScript(u, checks.TargetLocale) {
+				return nil, false
+			}
+			concepts = append(concepts, u.ConceptID)
+		}
+	}
+	return concepts, len(concepts) > 0
+}
+
+// avoidedInScript reports whether a word to avoid in loc is recorded for the
+// script of loc alone ("zh-Hant" for "zh-TW"), and neither for loc nor for its
+// bare language.
+func avoidedInScript(u terms.Occurrence, loc model.LocaleID) bool {
+	if u.Concept == nil {
+		return false
+	}
+	loc = model.NormalizeLocale(loc)
+	base, _, _ := strings.Cut(string(loc), "-")
+	return !slices.ContainsFunc(u.Concept.Terms, func(t termtypes.Term) bool {
+		in := model.NormalizeLocale(t.Locale)
+		return (in == loc || string(in) == base) && strings.EqualFold(t.Text, u.Term)
+	})
 }
 
 // termRuleTally is the rule tally of one finding of a word rule.

@@ -180,10 +180,27 @@ func (c Change) Describe() string {
 type FingerprintPair struct {
 	Before string `json:"before"`
 	After  string `json:"after"`
+	// OwnBefore and OwnAfter are the two without the words of a language beneath
+	// (profile.Stamp.OwnFP). An approval that recorded OwnBefore is current. An
+	// answer leaves them empty.
+	OwnBefore string `json:"-"`
+	OwnAfter  string `json:"-"`
 }
 
 // Changed reports whether the change moves the fingerprint.
 func (p FingerprintPair) Changed() bool { return p.Before != p.After }
+
+// grade reports whether an approval that recorded basis is current now, and
+// whether the change makes it stale.
+func (p FingerprintPair) grade(basis string) (current, stales bool) {
+	switch basis {
+	case p.Before:
+		return true, p.Changed()
+	case p.OwnBefore:
+		return true, p.OwnBefore != p.OwnAfter
+	}
+	return false, false
+}
 
 // ScopeGovernance is what governs a collection: the point its content
 // resolves to and the voice bound there.
@@ -415,7 +432,7 @@ func Impact(ctx context.Context, src Sources, change Change) (*ImpactAnswer, err
 		}
 		for _, loc := range delta.Locales {
 			fp := cd.Fingerprints[loc]
-			li := LocaleImpact{Locale: loc, Fingerprint: fp, Changed: fp.Changed()}
+			li := LocaleImpact{Locale: loc, Fingerprint: FingerprintPair{Before: fp.Before, After: fp.After}, Changed: fp.Changed()}
 			if tallies.Drafts {
 				li.Drafts = new(0)
 			}
@@ -437,19 +454,20 @@ func Impact(ctx context.Context, src Sources, change Change) (*ImpactAnswer, err
 		if li == nil {
 			continue
 		}
-		fp := li.Fingerprint
+		fp := delta.Collections[i].Fingerprints[t.Locale]
 		if own, ok := delta.Documents[t.Document][t.Locale]; ok {
 			fp = own
 			split++
 		}
+		current, stales := fp.grade(t.Basis)
 		switch {
 		case t.Basis == "":
 			li.Unstamped += t.Approvals
-		case t.Basis != fp.Before:
+		case !current:
 			li.AlreadyStale += t.Approvals
 		default:
 			li.Current += t.Approvals
-			if fp.Changed() {
+			if stales {
 				li.WouldStale += t.Approvals
 				if li.Drafts != nil {
 					*li.Drafts += t.Drafts

@@ -62,7 +62,7 @@ func ToolProvider(t any) aiprovider.LLMProvider {
 // prompt contract and the key it carries computed over the rendered prompt,
 // which a stored target made under prompt contract 1 holds.
 func ExportConfigFingerprints(t *AITranslateTool) (contract, rendered string) {
-	return t.configFP, t.renderedFP
+	return t.configFP, t.earlier[0].key
 }
 
 // RewordVoiceGuide replaces the translate prompt's voice section for the

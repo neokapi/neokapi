@@ -23,25 +23,33 @@ import (
 const ProposerIdentity = platauth.ToolIdentityPrefix + platauth.ProposalToolName
 
 // NeedsTranslation reports whether a concept is waiting for a proposed term
-// in target: it is a term of the project (not a candidate) with a source
-// term, it may be translated, no term in target satisfies it
-// (terms.RuleForConcept). What the server has proposed for it is kept apart
-// (termproposal.Store).
+// in target: a translation may use a term of it (takesTranslation), and it has
+// none for target (terms.Renderings). A concept with a word in French is not
+// waiting for one in Canadian French, where the French word applies. What the
+// server has proposed for it is kept apart (termproposal.Store).
 func NeedsTranslation(cp termtypes.Concept, source, target model.LocaleID) bool {
-	if cp.DoNotTranslate || sameLanguage(source, target) || IsCandidate(cp, source) {
-		return false
-	}
-	if SourceText(cp, source) == "" {
-		return false
-	}
-	return !Translated(cp, source, target)
+	return takesTranslation(cp, source, target) && len(terms.Renderings(cp, source, target)) == 0
+}
+
+// LacksOwnTerm reports whether a person may still keep a term in target for a
+// concept: a translation may use a term of it, and it has none in target
+// itself. The concept can have one that applies in target, from the language
+// beneath it.
+func LacksOwnTerm(cp termtypes.Concept, source, target model.LocaleID) bool {
+	return takesTranslation(cp, source, target) && !Translated(cp, source, target)
+}
+
+// takesTranslation reports whether a term in target can apply to a concept: it
+// is a term of the project (not a candidate) that may be translated, with a term
+// for texts in source (terms.SourceTerm).
+func takesTranslation(cp termtypes.Concept, source, target model.LocaleID) bool {
+	return !cp.DoNotTranslate && !sameLanguage(source, target) && !IsCandidate(cp, source) && terms.SourceTerm(cp, source) != nil
 }
 
 // Translated reports whether a concept that may be translated has a term in
-// target that a translation uses.
+// target itself that a translation uses.
 func Translated(cp termtypes.Concept, source, target model.LocaleID) bool {
-	_, ok := terms.RuleForConcept(cp, source, target)
-	return ok && !cp.DoNotTranslate
+	return !cp.DoNotTranslate && terms.SourceTerm(cp, source) != nil && len(cp.UsableTerms(target)) > 0
 }
 
 // InLanguages is the concept with its terms in the languages of source and
@@ -72,7 +80,8 @@ func TranslationRevision(cp termtypes.Concept, source, target model.LocaleID) (s
 // concept in target. text is the proposal or a reviewer's own wording. A term
 // already in target with the same text (case-insensitively) becomes preferred
 // rather than added twice, and any other preferred term in target becomes
-// admitted, so the locale keeps one preferred term.
+// admitted, so the locale keeps one preferred term. The terms of another region,
+// or of the language target is a region of, stay as they are.
 func KeepTranslation(cp *termtypes.Concept, target model.LocaleID, text string, forms []string) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -81,7 +90,7 @@ func KeepTranslation(cp *termtypes.Concept, target model.LocaleID, text string, 
 	cp.Terms = slices.Clone(cp.Terms)
 	found := false
 	for i, t := range cp.Terms {
-		if !sameLanguage(t.Locale, target) {
+		if model.NormalizeLocale(t.Locale) != model.NormalizeLocale(target) {
 			continue
 		}
 		switch {

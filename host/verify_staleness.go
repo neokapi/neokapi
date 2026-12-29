@@ -236,7 +236,7 @@ func (a *App) scanStaleness(cmd Command, proj *project.KapiProject, root string,
 			judged = true
 			scope.produced++
 			switch {
-			case p.fingerprint == tool.FeedbackFingerprint(want.fingerprint, unitFeedback):
+			case want.produced(p.fingerprint, unitFeedback):
 				// Produced under the context in force, an ungoverned one
 				// included: both stamps are empty there.
 			case p.fingerprint == "":
@@ -316,9 +316,19 @@ func producedTargets(recorded []state.UnitState) map[reviewUnit]producedProvenan
 // fingerprint a producer running there now would stamp, plus the profile stamp
 // it would carry alongside it.
 type governingContext struct {
-	fingerprint    string
+	fingerprint string
+	// own is fingerprint without the words of a language beneath
+	// (coreprofile.Stamp.OwnFP).
+	own            string
 	profileID      string
 	profileVersion string
+}
+
+// produced reports whether a target stamped with fingerprint, of a unit with
+// the review feedback fb, was produced under this context. A target made
+// without the words of a language beneath was.
+func (g governingContext) produced(fingerprint string, fb tool.UnitReviewFeedback) bool {
+	return fingerprint == tool.FeedbackFingerprint(g.fingerprint, fb) || fingerprint == tool.FeedbackFingerprint(g.own, fb)
 }
 
 // movedComponent attributes a divergence to a ref component, from the stamps a
@@ -520,6 +530,7 @@ func (c *contextFingerprints) forBlock(ctx context.Context, point project.Govern
 	}
 	// The keep_span rules of the other points' voices masked the draft too.
 	gc.fingerprint = coreprofile.KeepSpansContext(gc.fingerprint, g.KeepSpansFrom, locale)
+	gc.own = coreprofile.KeepSpansContext(gc.own, g.KeepSpansFrom, locale)
 	c.cache[key] = gc
 	return gc, nil
 }

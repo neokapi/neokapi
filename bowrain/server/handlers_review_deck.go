@@ -737,7 +737,7 @@ func (s *Server) deckNotes(ctx context.Context, b *model.Block, item string, loc
 	if tb == nil {
 		return notes
 	}
-	matches, err := tb.LookupAll(ctx, coreprofile.SearchTextOf(b.SourceRuns()).Text, terms.LookupOptions{
+	matches, err := terms.LookupApplying(ctx, tb, coreprofile.SearchTextOf(b.SourceRuns()).Text, terms.LookupOptions{
 		SourceLocale: proj.DefaultSourceLanguage, TargetLocale: loc, ProjectID: proj.ID,
 	})
 	if err != nil {
@@ -745,7 +745,7 @@ func (s *Server) deckNotes(ctx context.Context, b *model.Block, item string, loc
 	}
 	for _, m := range matches {
 		var renderings []string
-		for _, t := range m.Concept.UsableTerms(loc) {
+		for _, t := range terms.Renderings(m.Concept, proj.DefaultSourceLanguage, loc) {
 			renderings = append(renderings, fmt.Sprintf("%q", t.Text))
 		}
 		text := fmt.Sprintf("term %q", m.Term.Text)

@@ -314,3 +314,42 @@ func TestMigration_ReadsOverTheProperties(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, a)
 }
+
+// A proposal for a region stops waiting once the language has a word, unless a
+// member has suggested a wording for the region. What a person turned down stays
+// turned down.
+func TestStore_AProposalForARegionTheLanguageHasAWordFor(t *testing.T) {
+	s, _ := openStore(t)
+	cp := workspaceConcept("c1")
+	require.Equal(t, 1, propose(t, s, "ws-a", "job-1", cp, "fr-CA", "espace de travail"))
+	require.Equal(t, 1, propose(t, s, "ws-a", "job-1", cp, "pt-BR", "espaço de trabalho"))
+	require.Equal(t, 1, propose(t, s, "ws-a", "job-1", cp, "de-AT", "Arbeitsbereich"))
+	suggested, err := s.Suggest(t.Context(), "ws-a", termproposal.Pair{Concept: "c1", Locale: "pt-BR"}, "espaço de trabalho",
+		termproposal.Suggestion{User: "ana", Text: "ambiente de trabalho"})
+	require.NoError(t, err)
+	require.True(t, suggested)
+	_, err = s.TurnDown(t.Context(), "ws-a", termproposal.Pair{Concept: "c1", Locale: "de-AT"}, "Arbeitsbereich")
+	require.NoError(t, err)
+
+	waiting := func(cp termtypes.Concept) (out []model.LocaleID) {
+		held, err := s.In(t.Context(), "ws-a")
+		require.NoError(t, err)
+		for _, p := range held.Waiting(cp, "en") {
+			out = append(out, p.Locale)
+		}
+		return out
+	}
+	assert.Equal(t, []model.LocaleID{"fr-CA", "pt-BR"}, waiting(cp))
+
+	for _, loc := range []model.LocaleID{"fr", "pt", "de"} {
+		cp.Terms = append(cp.Terms, termtypes.Term{Text: "w-" + string(loc), Locale: loc, Status: model.TermPreferred})
+	}
+	assert.Equal(t, []model.LocaleID{"pt-BR"}, waiting(cp), "a wording that a member suggested still waits")
+	held, err := s.In(t.Context(), "ws-a")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"arbeitsbereich"}, held["c1"]["de-AT"].TurnedDown)
+	for _, loc := range []model.LocaleID{"fr-CA", "pt-BR", "de-AT"} {
+		_, asks := held.Question(cp, "en", loc)
+		assert.False(t, asks, "%s: the AI is asked for no word that applies already", loc)
+	}
+}

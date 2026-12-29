@@ -62,7 +62,8 @@ func (t *MTTranslateTool) ReusedTargets() int { return int(t.reused.Load()) }
 
 // ReusesStoredTarget implements tool.StoredTargetReuser: the stored target
 // answers this block when it was made from the same source wording by this
-// engine for this language pair, under the governing context in force. Every
+// engine for this language pair, under the governing context in force, or under
+// that context without the words of a language beneath (Stamp.OwnFP). Every
 // store lookup this tool makes goes through here, and so does the plan's.
 func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) bool {
 	// A unit a person asked to have drafted again is answered afresh.
@@ -73,7 +74,9 @@ func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block
 	if fb.Held {
 		return stored.ReusableFor(b, t.targetLocale, stored.Config, stored.ContextFingerprint())
 	}
-	return stored.ReusableFor(b, t.targetLocale, blockstore.ReuseConfig(t.configFP, b), tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(b)).ContextFP, fb))
+	st, config := t.stamps.For(constraint.BlockOf(b)), blockstore.ReuseConfig(t.configFP, b)
+	return stored.ReusableFor(b, t.targetLocale, config, tool.FeedbackFingerprint(st.ContextFP, fb)) ||
+		stored.ReusableFor(b, t.targetLocale, config, tool.FeedbackFingerprint(st.OwnFP, fb))
 }
 
 // MTTranslateConfig holds configuration for the MT translate tool.
@@ -365,7 +368,12 @@ func (t *MTTranslateTool) sessionHandleBlock(
 					} else {
 						v.SetTargetText(t.targetLocale, cached.TargetText())
 					}
-					v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block)))
+					origin := t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))
+					if own := tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(block)).OwnFP, t.feedback.ForBlock(ctx, block.UnitKey())); cached.ContextFingerprint() == own {
+						// It was made without the words of a language beneath.
+						origin.ContextFingerprint = own
+					}
+					v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, origin)
 					return nil
 				})
 				if err != nil {

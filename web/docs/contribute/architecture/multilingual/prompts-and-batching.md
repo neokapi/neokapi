@@ -115,6 +115,13 @@ section, kapi still reuses every stored translation and marks none as stale. A
 new profile field that reaches the prompt must also reach the key. A test
 checks this one field at a time.
 
+A term that a region takes from its language
+([Regions of a language](../context/terms.md#regions)) is part of the key. A
+stored translation whose key differs only by such terms is reused as it is, with
+the context stamp it was made under, and gets the current key. The check reports
+the term if the translation lacks it. A later change of the term changes the key,
+and the text is then drafted again.
+
 When a translation was made under an older contract, a person decides what to
 do. kapi never drafts it again automatically:
 

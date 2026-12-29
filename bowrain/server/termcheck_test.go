@@ -440,7 +440,7 @@ func TestResolveTermGate_RecipeTermRules(t *testing.T) {
 }
 
 // Terms govern a language in Bowrain exactly where they do in kapi: where a rule
-// requires a term, or where a word to avoid is recorded in the language or in the one
+// requires a term, or where a word to avoid is recorded in the language or in one
 // beneath it. `kapi check` and the ship state then agree on what was checked.
 func TestConceptsGovern_AgreesWithKapi(t *testing.T) {
 	term := func(text string, loc model.LocaleID, status model.TermStatus) termtypes.Term {
@@ -454,7 +454,7 @@ func TestConceptsGovern_AgreesWithKapi(t *testing.T) {
 	}{
 		"a term to use":                      {termtypes.Concept{Terms: []termtypes.Term{cart, panier}}, "fr", true},
 		"a term to use, another language":    {termtypes.Concept{Terms: []termtypes.Term{cart, panier}}, "de", false},
-		"a term to use, in a region":         {termtypes.Concept{Terms: []termtypes.Term{cart, panier}}, "fr-CA", false},
+		"a term to use, in a region":         {termtypes.Concept{Terms: []termtypes.Term{cart, panier}}, "fr-CA", true},
 		"only a forbidden term":              {termtypes.Concept{Terms: []termtypes.Term{cart, term("chariot", "fr", model.TermForbidden)}}, "fr", true},
 		"only a forbidden term, in a region": {termtypes.Concept{Terms: []termtypes.Term{cart, term("chariot", "fr", model.TermForbidden)}}, "fr-CA", true},
 		"only a retired term":                {termtypes.Concept{Terms: []termtypes.Term{cart, term("chariot", "fr", model.TermDeprecated)}}, "fr", true},
