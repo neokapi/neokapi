@@ -70,6 +70,23 @@ A change to a preferred name can affect many pages. Look at
 
 A finding points to a word. Whether the sentence as a whole is right is for a reviewer.
 
+## Regions of a language {#regions}
+
+A term you add for a language also applies in its regions. With *panier* for `fr`, a
+translation into `fr-CA` has to use *panier* as well. If people in Québec say *chariot*,
+add that word for `fr-CA` to the same concept. From then on, only *chariot* is required
+there.
+
+- A word to avoid in `fr` is also one to avoid in `fr-CA`.
+- A word you add for `fr-CA` changes nothing in `fr` or in `fr-FR`.
+- From `en` into `en-GB`, kapi requires only the words you add for `en-GB`.
+- Chinese has two scripts. A word for `zh-Hant` applies in `zh-TW` and `zh-HK`, and a word
+  for `zh` in `zh-CN`.
+
+Translations you already have stay as they are. `kapi check` reports the ones without the
+word. To replace one, [draft the text again](/kapi/recipes/review-and-approve#draft-one-block-again)
+or write it yourself.
+
 ## Relations between concepts {#concept-relations}
 
 Concepts can be connected: the dashboard is `PART_OF` the account area. Other relations

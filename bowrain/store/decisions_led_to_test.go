@@ -65,6 +65,14 @@ func TestWhatDecisionsLedTo(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, ask, 1, "the second asked for nothing here")
 	assert.ElementsMatch(t, []string{"a", "b"}, ask[0].Concepts)
+	toCheck := func(stream string) []string {
+		t.Helper()
+		got, err := rs.ConceptsToCheck(ctx, project, stream)
+		require.NoError(t, err)
+		return got
+	}
+	assert.ElementsMatch(t, []string{"a", "b"}, toCheck("main"))
+	assert.Empty(t, toCheck("other"))
 	assert.Empty(t, led(scope), "nothing is said before the check is done")
 
 	require.NoError(t, rs.RecordFailedFor(ctx, project, "main", "first", []bstore.TranslationRef{waits, open, waits}))
@@ -74,6 +82,7 @@ func TestWhatDecisionsLedTo(t *testing.T) {
 	marks, _, err = rs.ReadWork(ctx, project, "main", 10)
 	require.NoError(t, err)
 	assert.Empty(t, marks[0].Decisions, "a mark left behind asks for it no more")
+	assert.Empty(t, toCheck("main"), "and its terms are checked for")
 
 	refs, total := texts("first", bstore.LedToChecked, 2, 1)
 	assert.Equal(t, 3, total)

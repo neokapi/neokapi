@@ -34,6 +34,31 @@ func GovernanceContext(p *VoiceProfile, rules []TermRule, limit constraint.Limit
 	return
 }
 
+// OwnTermRules returns the rules with only words of the two languages of the
+// translation themselves, without those from a language beneath one of them
+// (TermRule.FromLanguage).
+//
+// A translation made under these rules alone has their stamp (Stamp.OwnFP). A
+// word from a language beneath does not supersede it: a producer serves it again
+// and the staleness gate reads it as current. The check reports the ones that
+// lack the word.
+func OwnTermRules(rules []TermRule) []TermRule {
+	fromLanguage := func(r TermRule) bool { return r.FromLanguage }
+	if !slices.ContainsFunc(rules, fromLanguage) {
+		return rules
+	}
+	return slices.DeleteFunc(slices.Clone(rules), fromLanguage)
+}
+
+// TypedTermRules returns the term rules a host set in a step's config as
+// values, and nil when the config has none or has them as decoded data.
+// schema.ApplyConfig passes a config through JSON, which has no FromLanguage, so
+// a producer sets its rules from here after it applied the config.
+func TypedTermRules(config map[string]any) []TermRule {
+	rules, _ := config["term_rules"].([]TermRule)
+	return rules
+}
+
 // DoNotTranslateTerms projects term rules into the terms a translation producer
 // must keep verbatim: the rules marked do-not-translate, sorted and
 // deduplicated so one rule set yields one prompt and one fingerprint however

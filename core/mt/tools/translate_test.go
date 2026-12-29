@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/blockstore/sqlitestore"
 	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/mt/tools"
@@ -335,4 +337,47 @@ func TestMTTranslateToolKeepsJSXVariablesAndElements(t *testing.T) {
 	assert.Equal(t, "Du har  nye meldinger", model.RunsText(got))
 	require.NotNil(t, got[1].Ph, "the variable reads back as a placeholder: %+v", got)
 	assert.Equal(t, "{count}", got[1].Ph.Data)
+}
+
+// A stored translation into fr-CA that was made without the word of fr is
+// served when that word applies. A new word of fr-CA itself translates again.
+func TestMTTranslateToolReusesATranslationWithoutAWordOfTheLanguage(t *testing.T) {
+	cfg := func(rules ...profile.TermRule) tools.MTTranslateConfig {
+		return tools.MTTranslateConfig{SourceLocale: model.LocaleEnglish, TargetLocale: "fr-CA", TermRules: rules}
+	}
+	own := profile.TermRule{Term: "invoice", Replacement: "facture"}
+	basket := profile.TermRule{Term: "basket", Replacement: "panier"}
+	ofFr := basket
+	ofFr.FromLanguage = true
+
+	store, err := sqlitestore.New(filepath.Join(t.TempDir(), "blocks.db"))
+	require.NoError(t, err)
+	defer store.Close()
+	calls := 0
+	mock := newMock("test-mt")
+	mock.translateFn = func(context.Context, mtprovider.TranslateRequest) (*mtprovider.TranslateResponse, error) {
+		calls++
+		return &mtprovider.TranslateResponse{Translation: "Ouvrez votre chariot"}, nil
+	}
+	run := func(cfg tools.MTTranslateConfig) (stamp string) {
+		t.Helper()
+		sess, err := store.Begin(t.Context())
+		require.NoError(t, err)
+		in, out := make(chan *model.Part, 1), make(chan *model.Part, 1)
+		b := model.NewBlock("tu1", "Open your basket")
+		in <- &model.Part{Type: model.PartBlock, Resource: b}
+		close(in)
+		require.NoError(t, tools.NewMTTranslateTool(mock, cfg).SessionProcess(t.Context(), sess, in, out))
+		require.NoError(t, sess.Commit())
+		target, _ := b.TargetEdition("fr-CA")
+		return target.Origin.ContextFingerprint
+	}
+
+	before := run(cfg(own))
+	require.Equal(t, 1, calls)
+	run(cfg(own, ofFr))
+	assert.Equal(t, before, run(cfg(own, ofFr)), "it keeps the stamp of the context it was made under")
+	assert.Equal(t, 1, calls)
+	run(cfg(own, basket))
+	assert.Equal(t, 2, calls)
 }

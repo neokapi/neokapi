@@ -13,8 +13,8 @@ import (
 // reader of the store finds.
 //
 // Each span carries a TermAnnotation and, for the wire form that keeps only
-// props: the term as declared ("term"), its preferred term in target
-// ("target", when target is set and the concept has one), the concept
+// props: the term as declared ("term"), the term a translation into target uses
+// ("target", when target is set and the concept has one, Renderings), the concept
 // ("concept_id"), its domain ("domain"), and the words as the page shows them
 // when a character reference spells an edge of the occurrence ("spelled").
 // It returns nil when nothing occurs.
@@ -39,10 +39,10 @@ func LocateOverlay(ctx context.Context, store Terminology, runs []model.Run, sou
 		}
 		if o.Concept != nil {
 			if !target.IsEmpty() {
-				if t := o.Concept.PreferredTerm(target); t != nil {
-					props["target"] = t.Text
+				if use := Renderings(*o.Concept, source, target); len(use) > 0 {
+					props["target"] = use[0].Text
 				}
-				ann.TargetTerms = termRefs(*o.Concept, target)
+				ann.TargetTerms = termRefs(*o.Concept, source, target)
 			}
 			if o.Concept.Domain != "" {
 				props["domain"] = o.Concept.Domain

@@ -201,7 +201,7 @@ func (s *Server) retranslateOlderPrompt(ctx context.Context, projectID, stream s
 		}
 	}
 	for _, name := range names {
-		if err := s.markRecheck(ctx, projectID, name, ""); err != nil {
+		if err := s.markRecheck(ctx, projectID, name, "", ""); err != nil {
 			return err
 		}
 	}

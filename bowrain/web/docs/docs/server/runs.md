@@ -71,7 +71,8 @@ language. It is listed under **Needs you**.
 
 This button is on the page of a run that has ended, for a member who manages the project.
 It checks every translation without AI. An AI translation that fails is drafted again, and
-what a person wrote stays. See
+what a person wrote stays. An approved translation also stays if it lacks only a word that
+[a region takes from its language](/server/terminology#regions). See
 [Drafts fail the checks after a fix](/server/troubleshooting#recheck).
 
 ## Translations made with an older prompt {#older-prompt}
