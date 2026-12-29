@@ -237,6 +237,17 @@ export interface CheckFinding {
 }
 
 /**
+ * A number, a date, a version or an address that a proposed wording changes.
+ * `was` is absent for a new value, and `now` for one that is gone.
+ * Mirrors core/check.ValueChange.
+ */
+export interface ValueChange {
+  kind: string;
+  was?: string;
+  now?: string;
+}
+
+/**
  * One remark from the AI pre-review. Mirrors core/state.AIReviewFinding.
  */
 export interface AIReviewFinding {

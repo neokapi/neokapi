@@ -9,6 +9,7 @@ import type {
   Run,
   PassageCounts,
   PassageStanding,
+  ValueChange,
 } from "@neokapi/contract-types";
 import type { FeedText } from "@neokapi/bowrain-client";
 import type { FormOffer, QueueKind } from "@neokapi/project-screens";
@@ -927,6 +928,8 @@ export interface SourceProposal {
   kind: SourceProposalKind;
   original_source: string;
   proposed_source: string;
+  /** The numbers and dates that a text-fix changes, empty when it changes none. */
+  changed_values?: ValueChange[];
   rationale?: string;
   /** The target locale the finder was reviewing when they caught the problem. */
   found_in_locale?: string;
