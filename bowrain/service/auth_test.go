@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"testing"
 	"time"
 
@@ -453,11 +454,35 @@ func TestIsSlugAvailableSaysWhyNot(t *testing.T) {
 	}
 }
 
+var errNoAnswer = errors.New("no connection")
+
+// noAnswer is a store that cannot look for an account by its address or by its sign-in.
+type noAnswer struct {
+	auth.AuthStore
+	byEmail, bySignIn bool
+}
+
+func (n noAnswer) GetUserByEmail(ctx context.Context, email string) (*platauth.User, error) {
+	if n.byEmail {
+		return nil, errNoAnswer
+	}
+	return n.AuthStore.GetUserByEmail(ctx, email)
+}
+
+func (n noAnswer) GetUserBySignIn(ctx context.Context, issuer, subject string) (*platauth.User, error) {
+	if n.bySignIn {
+		return nil, errNoAnswer
+	}
+	return n.AuthStore.GetUserBySignIn(ctx, issuer, subject)
+}
+
 // An account is found by its address first, and by the sign-in it had last second.
 func TestGetOrCreateUser(t *testing.T) {
 	const issuer, elsewhere = "https://id.test", "https://other.test"
 	store := newTestAuthStore(t)
 	svc := NewAuthService(store, "test-secret")
+	var told []string
+	svc.OnEmailChange(func(_ context.Context, u *platauth.User, former string) { told = append(told, former+" "+u.Email) })
 	ctx := t.Context()
 	signIn := func(t *testing.T, email, issuer, subject string) *platauth.User {
 		t.Helper()
@@ -495,8 +520,18 @@ func TestGetOrCreateUser(t *testing.T) {
 		assert.NotEqual(t, "vera", signIn(t, "vera@new.test", issuer, "sub-vera").ID)
 		assert.Equal(t, "vera", signIn(t, "vera@fernwell.test", issuer, "sub-vera").ID)
 	})
+	t.Run("a store that fails makes no second account", func(t *testing.T) {
+		for _, fails := range []noAnswer{{store, true, false}, {store, false, true}} {
+			_, err := NewAuthService(fails, "test-secret").GetOrCreateUser(ctx,
+				SignIn{Email: "ada@third.test", Issuer: issuer, Subject: "sub-ada"})
+			require.ErrorIs(t, err, errNoAnswer)
+			_, err = store.GetUserByEmail(ctx, "ada@third.test")
+			require.ErrorIs(t, err, sql.ErrNoRows)
+		}
+	})
 	t.Run("a sign-in without an id finds nobody by it", func(t *testing.T) {
 		_, err := store.GetUserBySignIn(ctx, issuer, "")
 		require.ErrorIs(t, err, sql.ErrNoRows)
 	})
+	assert.Equal(t, []string{"ada@fernwell.test ada@new.test"}, told, "one sign-in here changes the address of an account")
 }

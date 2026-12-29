@@ -358,6 +358,9 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 				ExpiresIn: "24 hours",
 			})
 		},
+		"email-changed": func(l string) error {
+			return m.SendEmailChanged(t.Context(), "to@example.com", l, mailer.EmailChangedData{NewEmail: "n***@example.com"})
+		},
 		"review-request": func(l string) error {
 			return m.SendReviewRequest(t.Context(), "to@example.com", l, mailer.ReviewRequestData{
 				WorkspaceName: "Acme", ChangeSetName: "Governed concepts", AuthorName: "Dana",

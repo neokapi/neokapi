@@ -24,6 +24,7 @@ import TrialEndingEmail from "../src/trial-ending.js";
 import NotificationEmail from "../src/notification.js";
 import DigestEmail from "../src/digest.js";
 import EmailChangeVerifyEmail from "../src/email-change-verify.js";
+import EmailChangedEmail from "../src/email-changed.js";
 import ReviewRequestEmail from "../src/review-request.js";
 import JobFailedEmail from "../src/job-failed.js";
 import JobFailuresEmail from "../src/job-failures.js";
@@ -202,6 +203,10 @@ export async function renderTemplates(): Promise<Record<string, string>> {
     }),
     { pretty: false },
   );
+
+  out["email-changed"] = await render(EmailChangedEmail({ newEmail: "{{.NewEmail}}" }), {
+    pretty: false,
+  });
 
   return out;
 }

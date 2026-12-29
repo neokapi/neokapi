@@ -94,12 +94,35 @@ func withCodes(t *testing.T) (*accountEnv, *mailedCodes) {
 
 func withLinks(t *testing.T) (*accountEnv, *adminOfAddresses, *recordingSender) {
 	t.Helper()
-	e, admin, sends := newAccountEnv(t), &adminOfAddresses{changed: map[string]string{}}, &recordingSender{}
-	m, err := mailer.New(sends)
-	require.NoError(t, err)
-	e.one.IdentityAdmin, e.one.Mailer, e.one.EmailSender = admin, m, sends
+	e, admin := newAccountEnv(t), &adminOfAddresses{changed: map[string]string{}}
+	sends := e.mails(t)
+	e.one.IdentityAdmin = admin
 	e.one.Config.AppPublicURL = "https://bowrain.test"
 	return e, admin, sends
+}
+
+// mails makes the server send its emails to the returned list.
+func (e *accountEnv) mails(t *testing.T) *recordingSender {
+	t.Helper()
+	sends := &recordingSender{}
+	m, err := mailer.New(sends)
+	require.NoError(t, err)
+	e.one.Mailer, e.one.EmailSender = m, sends
+	return sends
+}
+
+// formerAddressWasTold waits for the notice to Ada's former address, which is the nth
+// email and the last.
+func (e *accountEnv) formerAddressWasTold(t *testing.T, sends *recordingSender, n int) {
+	t.Helper()
+	require.Eventually(t, func() bool { return len(sends.messages()) >= n }, 5*time.Second, 10*time.Millisecond)
+	require.Len(t, sends.messages(), n)
+	notice := sends.messages()[n-1]
+	assert.Equal(t, "ada@fernwell.test", notice.to)
+	assert.Equal(t, "Your Bowrain email address has changed", notice.subject)
+	stored := e.emailOf(t, "ada")
+	assert.Contains(t, notice.body, partlyHidden(stored))
+	assert.NotContains(t, notice.body, stored, "the new address is partly hidden")
 }
 
 func (e *accountEnv) emailView(t *testing.T, token string) emailChangeView {
@@ -137,6 +160,7 @@ func isAda() map[string]any { return map[string]any{"sub": "sub-ada", "email": "
 // With Cognito, the person enters the code from the email and stays signed in.
 func TestChangeEmail_WithACode(t *testing.T) {
 	e, codes := withCodes(t)
+	sends := e.mails(t)
 	ctx := t.Context()
 	assert.Equal(t, emailChangeView{Available: true}, e.emailView(t, e.ada))
 
@@ -176,6 +200,7 @@ func TestChangeEmail_WithACode(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, []string{"ada@new.test"}, codes.changed)
 	assert.Equal(t, "ada@new.test", e.emailOf(t, "ada"))
+	e.formerAddressWasTold(t, sends, 1)
 	assert.Nil(t, e.emailView(t, e.ada).Pending)
 	_, err = e.one.SessionStore.Get(ctx, prefixEmailAccess+"ada")
 	require.ErrorIs(t, err, ErrSessionNotFound, "the access is deleted once it was used")
@@ -249,6 +274,7 @@ func TestChangeEmail_TheAddressOfTheProvider(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, codes := withCodes(t)
+			sends := e.mails(t)
 			e.person(t, "nils")
 			codes.answer = c.answer
 			ctx := t.Context()
@@ -269,6 +295,9 @@ func TestChangeEmail_TheAddressOfTheProvider(t *testing.T) {
 			e.one.GetEcho().ServeHTTP(rec, req)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			assert.JSONEq(t, `{"status":"email updated","new_email":"`+c.want+`"}`, rec.Body.String())
+			if c.want != "" {
+				e.formerAddressWasTold(t, sends, 1)
+			}
 			cookies := strings.Join(rec.Header().Values("Set-Cookie"), "\n")
 			if c.want == "" {
 				assert.Equal(t, "ada@fernwell.test", e.emailOf(t, "ada"), "nothing is stored")
@@ -358,6 +387,7 @@ func TestChangeEmail_WithALink(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	assert.Equal(t, map[string]string{"sub-ada": "ada@new.test"}, admin.changed, "the sign-in that confirmed it")
 	assert.Equal(t, "ada@new.test", e.emailOf(t, "ada"))
+	e.formerAddressWasTold(t, sends, 3)
 	assert.Nil(t, e.emailView(t, e.ada).Pending)
 	code, _ = e.call(t, e.one, "", http.MethodPost, "auth/refresh", `{"refresh_token":"`+before+`"}`)
 	assert.Equal(t, http.StatusUnauthorized, code)
@@ -471,6 +501,7 @@ func (noNewEmail) UpdateUser(context.Context, *platauth.User) error {
 // finds the same account and stores it.
 func TestChangeEmail_TheNextSignInStoresIt(t *testing.T) {
 	e, codes := withCodes(t)
+	sends := e.mails(t)
 	_, _ = e.back(t, e.ada, e.newEmail(t, e.ada, "ada@new.test"), isAda())
 	store := e.one.AuthStore
 	e.one.AuthStore = noNewEmail{store}
@@ -485,6 +516,7 @@ func TestChangeEmail_TheNextSignInStoresIt(t *testing.T) {
 	assert.Contains(t, strings.Join(rec.Header().Values("Set-Cookie"), "\n"), sessionCookieName+"=;", "the person signs in again")
 	assert.Equal(t, []string{"ada@new.test"}, codes.changed)
 	assert.Equal(t, "ada@fernwell.test", e.emailOf(t, "ada"))
+	assert.Empty(t, sends.messages(), "the notice goes out when the address is stored")
 
 	again, err := e.one.Services.Auth.GetOrCreateUser(t.Context(), service.SignIn{
 		Email: "ada@new.test", Name: "Ada", Issuer: e.provider.URL, Subject: "sub-ada",
@@ -493,6 +525,16 @@ func TestChangeEmail_TheNextSignInStoresIt(t *testing.T) {
 	assert.Equal(t, "ada", again.ID)
 	assert.Equal(t, "ada@new.test", e.emailOf(t, "ada"))
 	assert.Equal(t, 1, e.count(t, `SELECT count(*) FROM users`))
+	e.formerAddressWasTold(t, sends, 1)
+}
+
+func TestPartlyHidden(t *testing.T) {
+	for email, want := range map[string]string{
+		"ada@new.test": "a***@new.test", "élise@new.test": "é***@new.test", "a@new.test": "***@new.test",
+		`"a@b"@new.test`: `"***@new.test`, "@new.test": "***@new.test", "ada": "***", "": "***",
+	} {
+		assert.Equal(t, want, partlyHidden(email), email)
+	}
 }
 
 // A browser that returns without a session gets a page that signs the person in, and
