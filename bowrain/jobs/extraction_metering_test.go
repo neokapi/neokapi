@@ -191,6 +191,7 @@ func TestExtractionAccountant_ByoKeyRecordsUsageAndDeductsNothing(t *testing.T) 
 	require.Len(t, quota.written(), 1)
 	assert.Equal(t, "own-model", quota.written()[0].Model)
 	assert.Equal(t, 3, quota.written()[0].ReasoningTokens)
+	assert.True(t, quota.written()[0].NoCredits)
 	assert.Empty(t, credits.all(), "a bring-your-own key burns no credits")
 }
 

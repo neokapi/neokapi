@@ -638,7 +638,7 @@ func chargeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *Co
 	}
 	own := ai.Source == ProviderSourceBYO
 	if !own || ai.Metered() {
-		recordContextScanUsage(ctx, deps, job, ai.Model, usage, tokens)
+		recordContextScanUsage(ctx, deps, job, ai, usage, tokens)
 	}
 	if !own && deps.BillingHooks != nil && job.WorkspaceID != "" {
 		deps.BillingHooks.DeductTokens(ctx, job.WorkspaceID, tokens, "context_scan", job.ID+":"+ref)
@@ -936,30 +936,31 @@ func fetchContextScanRepo(ctx context.Context, formatReg *registry.FormatRegistr
 }
 
 // recordContextScanUsage records one scan phase's token usage in ai_usage, the
-// internal abuse cap, which must see all AI traffic (platform and BYO alike;
-// brand scans are always platform).
+// internal abuse cap, which must see all AI traffic, on the platform's key and
+// on the workspace's own.
 //
 // Fail-open by policy, like the translation worker's per-chunk recording: the
 // phase has already been paid for, so a meter outage must not fail the scan.
 // The discarded record is logged and counted, because it is otherwise the only
 // evidence that this spend happened at all.
-func recordContextScanUsage(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob, usageModel string, usage aiprovider.TokenUsage, totalTokens int) {
+func recordContextScanUsage(ctx context.Context, deps *ContextScanWorkerDeps, job *ContextScanJob, ai workspaceProvider, usage aiprovider.TokenUsage, totalTokens int) {
 	if deps.QuotaStore == nil {
 		return
 	}
 	if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
 		WorkspaceID:     job.WorkspaceID,
 		JobID:           job.ID,
-		Model:           usageModel,
+		Model:           ai.Model,
 		Operation:       "context_scan",
 		PromptTokens:    usage.InputTokens,
 		OutputTokens:    usage.OutputTokens,
 		TotalTokens:     totalTokens,
 		ReasoningTokens: usage.ReasoningTokens,
+		NoCredits:       ai.Source == ProviderSourceBYO,
 	}); err != nil {
 		observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(totalTokens), err,
 			"operation", "context_scan", "job_id", job.ID,
-			"workspace", job.WorkspaceSlug, "model", usageModel)
+			"workspace", job.WorkspaceSlug, "model", ai.Model)
 	}
 }
 

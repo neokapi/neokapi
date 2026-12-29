@@ -109,6 +109,7 @@ ai_usage.operation text NOT NULL DEFAULT ''::text
 ai_usage.output_tokens integer NOT NULL DEFAULT 0
 ai_usage.project_id text NOT NULL
 ai_usage.prompt_tokens integer NOT NULL DEFAULT 0
+ai_usage.spends_credits boolean NOT NULL DEFAULT false
 ai_usage.total_tokens integer NOT NULL DEFAULT 0
 ai_usage.workspace_id text NOT NULL DEFAULT ''::text
 ai_usage.workspace_slug text NOT NULL

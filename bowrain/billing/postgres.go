@@ -335,6 +335,8 @@ var Migrations = []storage.Migration{
 type PgBillingStore struct {
 	db    *storage.PgDB
 	locks storage.KeyLocks
+	// usage is set by LimitTrials.
+	usage CreditUsage
 }
 
 // billingLock is the lock on a workspace's subscription. A request to Stripe
@@ -831,6 +833,8 @@ func (s *PgBillingStore) applyDeduction(ctx context.Context, tx *sql.Tx, workspa
 // possibly zero-or-negative balance and IS blocked: a trial has no recurring
 // allowance, so a workspace that has spent its trial grant is out of credits and
 // not unmetered.
+//
+// For a trial, the result is at most what its monthly limit leaves (LimitTrials).
 func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (int64, error) {
 	month, err := s.monthCredits(ctx, workspaceID)
 	if err != nil {
@@ -846,13 +850,21 @@ func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (
 		return 0, fmt.Errorf("sum non-expiring credits: %w", err)
 	}
 
-	if month == nil {
-		if nonExpiringRows == 0 {
-			return 0, errNoAllocation
+	left, limited := s.trialLeft(ctx, workspaceID)
+	if month == nil && nonExpiringRows == 0 {
+		if limited {
+			return left, nil
 		}
-		return nonExpiringRemaining, nil
+		return 0, errNoAllocation
 	}
-	return month.CreditsTotal - month.CreditsUsed + nonExpiringRemaining, nil
+	balance := nonExpiringRemaining
+	if month != nil {
+		balance += month.CreditsTotal - month.CreditsUsed
+	}
+	if limited {
+		balance = min(balance, left)
+	}
+	return balance, nil
 }
 
 // chargedQuery, grantedQuery and seatsGrantedQuery look a reference up in its
