@@ -185,23 +185,24 @@ func TestUpPlan_CountsTheCallsForAChangedText(t *testing.T) {
 	}
 }
 
-// A recycle-only pass counts the translations it adds. One that a gate holds
-// back from an existing file is not added, and neither is one that is there.
+// A recycle-only pass counts the translations it adds. One that a gate withholds
+// is kept for review, whether or not the language has a file, so it is counted
+// once. A second pass adds none.
 func TestRecycleExactMatches_CountsOnlyNewTranslations(t *testing.T) {
 	ship := gate.Gate{"translated": {Pct: 100}, "established": {Pct: 100}}
 	for _, tc := range []struct {
 		name, nb string
-		want     int
 	}{
-		{"a language without a file", "", 1},
-		{"a file the gate withholds", twoNorwegianTexts, 0},
+		{"a language without a file", ""},
+		{"a file the gate withholds", twoNorwegianTexts},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, recipe, _ := heldProject(t, ship, tc.nb)
+			a, recipe, dir := heldProject(t, ship, tc.nb)
 			seedMemory(t, a, recipe, map[string]string{"Plan a crossing": "Planlegg en overfart"})
 			first, err := a.RecycleExactMatches(t.Context(), recipe, "en", RecycleOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, tc.want, first.Blocks)
+			assert.Equal(t, 1, first.Blocks)
+			assert.Equal(t, map[string]string{"cta": "Planlegg en overfart"}, keptTexts(t, a, dir, "nb"))
 			again, err := a.RecycleExactMatches(t.Context(), recipe, "en", RecycleOptions{})
 			require.NoError(t, err)
 			assert.Zero(t, again.Blocks)
