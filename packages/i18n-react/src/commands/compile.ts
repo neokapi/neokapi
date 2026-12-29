@@ -368,7 +368,7 @@ export async function runCompile(args: string[]) {
     console.warn("warning: no translated blocks found for any target locale");
   }
 
-  // Read-only in-context review manifest (source + all targets + annotations),
+  // Read-only in-context review manifest (source + all targets),
   // consumed by @neokapi/i18n-react/review/hosted on the deployed site.
   if (review) {
     const manifest = buildReviewManifest(inputs);
@@ -476,8 +476,8 @@ Options:
                     is emitted.
   --out <dir>       Output directory (default: public/translations)
   --review          Also emit review.json, a read-only in-context review
-                    manifest (source + all targets + annotations, merged by
-                    hash) for @neokapi/i18n-react/review/hosted. Point it at the
+                    manifest (source + all targets, merged by hash) for
+                    @neokapi/i18n-react/review/hosted. Point it at the
                     i18n/ tree, which is walked recursively so it picks up the
                     source catalog (i18n/src/) and every per-locale target
                     (i18n/{lang}/) in one pass, e.g.

@@ -23,9 +23,8 @@
  *
  *   - Deep link `?kapi-focus=<hash>` on load → scrolls to the element carrying
  *     that block's `data-kapi-id`, outlines it, and opens a read-only panel
- *     (source, target for the active locale, translator note, term/check
- *     annotations). A Bowrain reviewer opens a translation unit in context in
- *     one click.
+ *     (source, target for the active locale, translator note). A Bowrain
+ *     reviewer opens a translation unit in context in one click.
  *   - Whole-page review: `?kapi-review` on load (or clicking the toolbar pill)
  *     highlights *every* translated element at once and opens a browsable index
  *     of all strings on the page, grouped by source file — so a reviewer can
@@ -427,7 +426,6 @@ function openPanel(hash: string, el: Element, manifest: ReviewManifest): void {
   }
   if (entry) {
     body.push(renderOtherLocales(entry, locale));
-    body.push(renderAnnotations(entry.annotations));
   } else if (!canEdit) {
     body.push(
       `<div class="kapi-note">No review data for this block — build with <code>review: true</code> or run <code>neokapi-i18n compile --review</code>.</div>`,
@@ -511,12 +509,15 @@ async function saveEdit(
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ locale, text }),
     });
-    if (!res.ok) throw new Error(String(res.status));
+    if (!res.ok) {
+      const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(error ?? String(res.status));
+    }
   } catch (err) {
-    status.textContent = `save failed (${String(err)})`;
+    status.textContent = `not saved: ${err instanceof Error ? err.message : String(err)}`;
     return;
   }
-  const entry = (manifest[hash] ??= { source: "", targets: {}, properties: {}, annotations: [] });
+  const entry = (manifest[hash] ??= { source: "", targets: {}, properties: {} });
   entry.targets[locale] = text;
   if (canPatchInPlace(el, hash, entry)) {
     el.textContent = text;
@@ -536,17 +537,6 @@ function renderOtherLocales(entry: ReviewManifestEntry, active: string): string 
     )
     .join("");
   return `<div class="kapi-label">Other locales</div>${rows}`;
-}
-
-function renderAnnotations(annotations: ReviewManifestEntry["annotations"]): string {
-  if (!annotations || annotations.length === 0) return "";
-  const items = annotations
-    .map((a) => {
-      const isCheck = /qa|check|error|issue/i.test(a.type);
-      return `<div class="kapi-ann${isCheck ? " kapi-check" : ""}"><strong>${escapeHTML(a.type)}</strong> ${escapeHTML(a.summary)}</div>`;
-    })
-    .join("");
-  return `<div class="kapi-label">Annotations</div>${items}`;
 }
 
 function closePanel(): void {
@@ -608,8 +598,6 @@ const STYLES = `
 #kapi-review-panel .kapi-note { background: #fef9c3; border-radius: 6px; padding: 6px 8px; }
 #kapi-review-panel .kapi-other { font-size: 12px; padding: 3px 0; border-bottom: 1px solid #f4f4f5; }
 #kapi-review-panel .kapi-otherlang { display: inline-block; min-width: 26px; color: #71717a; font-variant: small-caps; }
-#kapi-review-panel .kapi-ann { border-left: 3px solid #3b82f6; padding: 4px 8px; margin: 4px 0; background: #eff6ff; border-radius: 0 6px 6px 0; }
-#kapi-review-panel .kapi-ann.kapi-check { border-left-color: #ef4444; background: #fef2f2; }
 #kapi-review-panel .kapi-row { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
 #kapi-review-panel button { border: 1px solid #d4d4d8; background: #fafafa; border-radius: 6px; padding: 5px 12px; font: inherit; cursor: pointer; }
 #kapi-review-panel .kapi-status { color: #71717a; font-size: 11px; margin-left: auto; }
@@ -682,8 +670,6 @@ html[data-kapi-review-mode] [data-kapi-review-untranslated] {
   #kapi-review-panel textarea { background: #27272a; border-color: #3f3f46; }
   #kapi-review-panel .kapi-note { background: #422006; }
   #kapi-review-panel .kapi-other { border-bottom-color: #27272a; }
-  #kapi-review-panel .kapi-ann { background: #172554; }
-  #kapi-review-panel .kapi-ann.kapi-check { background: #450a0a; }
   #kapi-review-panel button { background: #27272a; border-color: #3f3f46; }
   #kapi-review-index { background: #18181b; color: #fafafa; border-right-color: #3f3f46; }
   #kapi-review-index .kapi-idx-file { color: #a1a1aa; background: #18181b; }
