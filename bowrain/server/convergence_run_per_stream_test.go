@@ -19,15 +19,17 @@ func TestRunPerStream_ABranchRunLeavesMainFree(t *testing.T) {
 	ctx := context.Background()
 	p := h.project("branch-and-main")
 
+	// A server takes a stream before it opens a run on it. An open run on a free
+	// stream goes to the first server that looks, which would be the harness's.
+	now := time.Now()
+	took, err := h.runs.TakeStream(ctx, p, "feature", "another-server", now.Add(time.Hour), now)
+	require.NoError(t, err)
+	require.True(t, took)
 	branch := &bstore.ConvergenceRun{
 		ProjectID: p, Stream: "feature", Trigger: "push",
 		State: bstore.ConvergenceRunRunning,
 	}
 	require.NoError(t, h.runs.CreateRunGuarded(ctx, branch))
-	now := time.Now()
-	took, err := h.runs.TakeStream(ctx, p, "feature", "another-server", now.Add(time.Hour), now)
-	require.NoError(t, err)
-	require.True(t, took)
 
 	h.addItem(p, "c.json", "Charlie", 3)
 	require.NoError(t, h.s.startOnPushRun(pushEvent(p), "push"))

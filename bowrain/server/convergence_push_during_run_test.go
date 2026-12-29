@@ -76,6 +76,7 @@ func TestPushDuringRun_AfterTheLastDeriveOpensOneMoreView(t *testing.T) {
 	p := h.project("late-push")
 	o := h.s.convergence
 
+	release := h.holdStream(p, "main")
 	run := &bstore.ConvergenceRun{
 		ProjectID: p, Stream: "main", Trigger: "push",
 		State: bstore.ConvergenceRunRunning,
@@ -99,7 +100,8 @@ func TestPushDuringRun_AfterTheLastDeriveOpensOneMoreView(t *testing.T) {
 		},
 		Produce: o.produceFunc(p, "main", run.ID),
 	}
-	h.driveByHand(run, funcs)
+	o.driveWith(ctx, run, funcs)
+	release()
 	require.True(t, pushed.Load(), "the pushes landed after the run's last derive")
 
 	got, err := h.runs.GetRun(ctx, run.ID)
