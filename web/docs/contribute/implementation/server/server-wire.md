@@ -150,7 +150,7 @@ The checkout keeps its token in every case except a claim that is done.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...], languages: [...]}` | `{ref, root_hash, languages, refused_languages, items: [{path, id, keys, content, record, context, ordered, decided, lacks}]}` (`client.TreeResponse`, `venue.TreeItem`) |
+| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...], languages: [...], have: "<tag>"}` | `{ref, tag, root_hash, languages, refused_languages, items: [{path, id, keys, content, record, context, ordered, decided, lacks}]}` (`client.TreeResponse`, `venue.TreeItem`), or `{unchanged: true, ref, tag}` when the client has the tree |
 | `<P>/sync/<ref>/tree?overlay=1` | as above | the preview tree: main's items with the preview stream's items over them |
 | `<P>/sync/<ref>/ref` | GET | `{content, context, terms, decisions}` (`ref.Ref`) |
 
@@ -159,8 +159,9 @@ is true when the server has the place of every block (`blocks.position`), and is
 left out otherwise. `decided` contains the verdicts on each block in a form that
 is equal for blocks with the same verdicts, with an empty string for a block
 without one. It is left out when no block of the item has a verdict. The ETag
-covers the content, the order, the verdicts and the missing translations
-(`bowsync.TreeTag`).
+covers the content, the ids, the order, the verdicts and the missing
+translations (`bowsync.TreeTag`). `ref` is read after the tree, for each
+response.
 
 The server compresses this response and the response to a pull. It uses zstd
 when `Accept-Encoding` lists it, else gzip, else none. The client sends no
@@ -186,6 +187,41 @@ names alone.
 The scope is sent in the body because a long scope exceeds URL length limits.
 If the server returns 404 or 405 to the POST, kapi sends the scope as repeated
 `scope` query parameters.
+
+### The tag of a tree {#tree-tag}
+
+The tag implements the contract for [a tree the checkout has
+kept](../../architecture/server/push-and-pull.md#a-kept-tree). A client reads no
+part of it. It is `<form>.<state>.<answer>`:
+
+| Part | Content |
+| --- | --- |
+| `form` | the version of the form of a tree. A release that makes another tree of the same rows raises it |
+| `answer` | a digest of the request and the tree |
+| `state` | a digest of the request, the state of the rows the tree was read from, and `answer` |
+
+The server first compares `state`, which reads no text. When a write changed the
+state, the server reads the tree and compares `answer`. If that is equal, the
+response is still `unchanged`, with a new tag. The server stores no tags, so a
+tag stays valid after a restart and on another server of the deployment.
+
+The state of the rows (`storage.RowsState`) has a digest for each table the tree
+is read from. The digest covers how many rows of the stream each transaction
+wrote last (`written_xid`), so any write, new row or removal changes it, and the
+database computes it from an index. The state also has the version of the
+stream's own row and the start time of the database. A database that is restored
+to an earlier state counts its transactions from there, so each restart of the
+database makes every tag old. The translations are a part of the state only when
+the request has `languages`. The tree of an overlay has the state of `main` too.
+
+The server reads the state and the tree in one `REPEATABLE READ` transaction.
+
+A checkout keeps the last few responses in the database `work/cache/trees.db`
+in its state directory (`Client.KeepTrees`). A row has the request, the tag and
+the body as the server sent it. When the response is `unchanged` with a new tag,
+kapi stores the tag only if the row still has the tag it sent, because another
+push can have stored another tree in between. If the database is missing or
+cannot be read, kapi requests the whole tree.
 
 ## Push {#push}
 
@@ -861,6 +897,7 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | When the server | kapi |
 | --- | --- |
 | returns 404 or 405 to `POST …/tree` | sends the scope in the query |
+| returns a tree without a `tag` | keeps no tree, and fetches the whole tree for every push |
 | fails the upload grant | uploads through the proxy route |
 | returns no `parts` at init | rejects a push that contains terms or context objects |
 | returns no `commit_once` at init | sends the commit of a push once |

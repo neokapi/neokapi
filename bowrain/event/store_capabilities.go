@@ -677,6 +677,17 @@ func (s *EventEmittingStore) FinishStreamEstimate(ctx context.Context, projectID
 	return c.FinishStreamEstimate(ctx, projectID, stream, started, counts)
 }
 
+var _ store.StreamTreeStore = (*EventEmittingStore)(nil)
+
+// ReadStreamTree forwards the optional StreamTreeStore capability.
+func (s *EventEmittingStore) ReadStreamTree(ctx context.Context, read func(store.StreamTreeReads) error) error {
+	c, err := capability[store.StreamTreeStore](s)
+	if err != nil {
+		return err
+	}
+	return c.ReadStreamTree(ctx, read)
+}
+
 var _ store.ShipGateFailureStore = (*EventEmittingStore)(nil)
 
 // OpenShipGateFailure forwards the optional ShipGateFailureStore capability.

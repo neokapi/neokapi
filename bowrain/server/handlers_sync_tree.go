@@ -16,19 +16,21 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// HandleSyncTree answers with the stream's content reduced to hashes, at a
-// known ref. A push compares its scan with it, so one request says which blocks
-// are missing. The commit names the same ref, and a tree that is outdated by
-// then is refused.
+// HandleSyncTree answers with the stream's content reduced to hashes, and with
+// the stream's present ref. A push compares its scan with the tree, so one
+// request finds which blocks are missing, and compares the decisions of the ref
+// with its own. The commit asserts another ref, the one the checkout observed
+// last.
 //
 // GET /sync/:ref/tree[?scope=<pattern>&scope=<pattern>]
-// POST /sync/:ref/tree {"scope": ["<pattern>", ...], "languages": ["<language>", ...]}
+// POST /sync/:ref/tree {"scope": ["<pattern>", ...], "languages": ["<language>", ...], "have": "<tag>"}
 //
 // The POST form has the scope in the body, because the scope of a large project
 // passes the 8 KB URL limit of the CDN in front of the server.
@@ -38,8 +40,13 @@ import (
 // translate into. The answer repeats the languages it covers. It covers none
 // for an overlay, which holds no translations of its own.
 //
-// The ETag names the whole answer, so a producer that holds it reads nothing
-// back.
+// The answer has a tag (treeTag). A client that kept the answer sends the tag as
+// "have" with the same request the next time. When the tree is still the same,
+// the answer is {"unchanged": true, "tag": "<tag>", "ref": {...}} without items,
+// and most often the server has read no text for it. The client keeps the tag of
+// that answer, which can be another one. The ref is always the present one.
+//
+// The ETag covers the tree alone. A GET with If-None-Match reads the tree.
 //
 // The answer has three hashes for each block of the stream, so it is compressed
 // (writeSyncJSON).
@@ -50,16 +57,188 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "content store not configured")
 	}
-
-	projectID := c.Param("id")
-	stream := refParam(c)
-	scope, languages, err := treeRequest(c)
+	ask, err := treeRequest(c)
 	if err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 
 	ctx := c.Request().Context()
-	diffEngine := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache)
+	got, err := s.readTree(ctx, ask)
+	if unread, ok := errors.AsType[*streamUnreadError](err); ok {
+		return streamUnavailable(c, unread.err)
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+
+	// The ref is best-effort in the same way the push's is: one that cannot be
+	// computed costs the producer its compare-and-swap, never its content.
+	stepCtx, span := treeSpan(ctx, "read ref")
+	currentRef, refErr := bowsync.CurrentRef(stepCtx, s.streamRefSource(), ask.projectID, ask.stream)
+	span.End(refErr)
+	if refErr != nil {
+		currentRef = ref.Ref{}
+	}
+	unchanged := func(tag treeTag) error {
+		return writeSyncJSON(c, map[string]any{"unchanged": true, "tag": tag.String(), "ref": currentRef})
+	}
+	if got.unchanged {
+		return unchanged(ask.have)
+	}
+
+	_, span = treeSpan(ctx, "fingerprint")
+	root := bowsync.TreeRootHash(got.tree)
+	tag := bowsync.TreeTag(got.tree)
+	answer := treeDigest(ask.key(), tag, got.languages)
+	present := treeTag{state: treeDigest(got.state, answer), answer: answer}
+	kept := got.state != "" && answer == ask.have.answer
+	before, same := s.treesAsked.note(treeAsked(ask.projectID, ask.stream, ask.overlay, ask.scope, got.languages), tag)
+	span.SetAttr("asked_before", oneIf(before))
+	span.SetAttr("unchanged", oneIf(same))
+	span.SetAttr("kept", oneIf(kept))
+	span.End(nil)
+	if kept {
+		return unchanged(present)
+	}
+	etag := `"` + tag + `"`
+	if match := c.Request().Header.Get("If-None-Match"); match != "" && etagMatches(match, etag) {
+		c.Response().Header().Set("ETag", etag)
+		return c.NoContent(http.StatusNotModified)
+	}
+	c.Response().Header().Set("ETag", etag)
+
+	// A list rather than a map, in path order, so the body is byte-identical
+	// for identical content and the ETag means what it claims.
+	paths := bowsync.SortedPaths(got.tree)
+	items := make([]venue.TreeItem, 0, len(paths))
+	for _, p := range paths {
+		items = append(items, got.tree[p])
+	}
+
+	body := map[string]any{
+		"ref":       currentRef,
+		"root_hash": root,
+		"items":     items,
+	}
+	if got.state != "" {
+		body["tag"] = present.String()
+	}
+	if len(got.languages) > 0 {
+		body["languages"] = got.languages
+		if len(ask.refused) > 0 {
+			body["refused_languages"] = ask.refused
+		}
+	}
+	return writeSyncJSON(c, body)
+}
+
+// treeAsk is one request for a tree.
+type treeAsk struct {
+	projectID, stream, overlay string
+	scope                      venue.Scope
+	languages                  []string
+	// refused are the languages the caller may not translate into.
+	refused []string
+	// have is the tag of the tree the client has, or empty.
+	have treeTag
+}
+
+// key is all of a request that determines its tree, beside the content. A GET
+// without a scope and a POST with an empty one are the same request.
+func (a treeAsk) key() []any {
+	list := func(l []string) []string { return append([]string{}, l...) }
+	return []any{treeForm, a.projectID, a.stream, a.overlay, list(a.scope), list(a.languages), list(a.refused)}
+}
+
+// servedTree is what a request gets.
+type servedTree struct {
+	tree venue.Tree
+	// languages are the ones the tree names the missing translations of.
+	languages []string
+	// state is a digest of the state the tree was read from, or empty where the
+	// store has no name for it. The client then gets no tag.
+	state string
+	// unchanged reports that the client has the tree of this state, so it was
+	// not read.
+	unchanged bool
+}
+
+// streamUnreadError is a stream that could not be read, for another try.
+type streamUnreadError struct{ err error }
+
+func (e *streamUnreadError) Error() string { return e.err.Error() }
+func (e *streamUnreadError) Unwrap() error { return e.err }
+
+// treeReads are the reads of a tree every content store has. Its verdicts and
+// its missing translations are optional.
+type treeReads interface {
+	bowsync.TreeReads
+	GetStream(ctx context.Context, projectID, name string) (*store.Stream, error)
+}
+
+// readTree reads the tree a request asks for, all of it from one state of the
+// database, and nothing but the state when the client has its tree.
+func (s *Server) readTree(ctx context.Context, ask treeAsk) (servedTree, error) {
+	snapshots, ok := store.Capability[store.StreamTreeStore](s.ContentStore)
+	if !ok {
+		return treeOf(ctx, s.ContentStore, nil, ask)
+	}
+	var got servedTree
+	err := snapshots.ReadStreamTree(ctx, func(at store.StreamTreeReads) (err error) {
+		got, err = treeOf(ctx, at, at.StreamTreeState, ask)
+		return err
+	})
+	return got, err
+}
+
+// treeOf makes the tree a request asks for from reads. stateOf names the state
+// of a stream (store.StreamTreeReads.StreamTreeState), and is nil for a store
+// that cannot.
+func treeOf(ctx context.Context, reads treeReads, stateOf func(ctx context.Context, projectID, stream string, translations bool) (string, error), ask treeAsk) (servedTree, error) {
+	// An overlay holds only what differs from main, and reads as main beneath
+	// it, less the files its change removes: a preview then sends only what
+	// main lacks. Before its first preview an overlay has no row, and a
+	// producer about to preview into it asks for the overlay reading
+	// (?overlay=1), which is main's tree. A tree without what lies beneath the
+	// overlay would have the producer send all of it, so a stream that cannot
+	// be read answers for another try.
+	st, err := reads.GetStream(ctx, ask.projectID, ask.stream)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return servedTree{}, &streamUnreadError{err}
+	}
+	if err != nil {
+		st = nil
+	}
+	unborn := st == nil && ask.stream != mainStream && ask.overlay == "1"
+	overlay := (st != nil && st.IsOverlay()) || unborn
+	streams, languages := []string{ask.stream}, ask.languages
+	if overlay {
+		streams, languages = []string{mainStream, ask.stream}, nil
+	}
+
+	var got servedTree
+	if stateOf != nil {
+		stepCtx, span := treeSpan(ctx, "read state")
+		states := []any{ask.key()}
+		for _, stream := range streams {
+			state, err := stateOf(stepCtx, ask.projectID, stream, len(languages) > 0)
+			if err != nil {
+				span.End(err)
+				return servedTree{}, err
+			}
+			states = append(states, state)
+		}
+		got.state = treeDigest(states...)
+		got.unchanged = treeDigest(got.state, ask.have.answer) == ask.have.state
+		span.SetAttr("had_tag", oneIf(ask.have != treeTag{}))
+		span.SetAttr("unchanged", oneIf(got.unchanged))
+		span.End(nil)
+		if got.unchanged {
+			return got, nil
+		}
+	}
+
+	trees := bowsync.NewTreeReader(reads)
 	load := func(stream string) (tree venue.Tree, err error) {
 		ctx, span := treeSpan(ctx, "load")
 		defer func() {
@@ -71,109 +250,41 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 			span.SetAttr("texts", strconv.Itoa(texts))
 			span.End(err)
 		}()
-		return diffEngine.LoadTree(ctx, projectID, stream, scope)
+		return trees.LoadTree(ctx, ask.projectID, stream, ask.scope)
 	}
-	tree, err := load(stream)
-	if err != nil {
-		return serverErr(c, err)
+	if got.tree, err = load(ask.stream); err != nil {
+		return servedTree{}, err
 	}
-	// An overlay holds only what differs from main, and reads as main beneath
-	// it, less the files its change removes: a preview then sends only what
-	// main lacks. Before its first preview an overlay has no row, and a
-	// producer about to preview into it asks for the overlay reading
-	// (?overlay=1), which is main's tree. A tree without what lies beneath the
-	// overlay would have the producer send all of it, so a stream that cannot
-	// be read answers for another try.
-	st, err := s.ContentStore.GetStream(ctx, projectID, stream)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return streamUnavailable(c, err)
-	}
-	if err != nil {
-		st = nil
-	}
-	streams := []string{stream}
-	unborn := st == nil && stream != mainStream && c.QueryParam("overlay") == "1"
-	if (st != nil && st.IsOverlay()) || unborn {
+	if overlay {
 		under, err := load(mainStream)
 		if err != nil {
-			return serverErr(c, err)
+			return servedTree{}, err
 		}
 		for _, path := range st.OverlayRemoved() {
 			delete(under, path)
 		}
-		maps.Copy(under, tree)
-		tree = under
-		streams = []string{mainStream, stream}
-		languages = nil
+		maps.Copy(under, got.tree)
+		got.tree = under
 	}
 	if len(languages) > 0 {
 		stepCtx, span := treeSpan(ctx, "mark missing translations")
-		said, err := diffEngine.MarkLacking(stepCtx, projectID, stream, tree, languages)
+		said, err := trees.MarkLacking(stepCtx, ask.projectID, ask.stream, got.tree, languages)
 		span.SetAttr("languages", strconv.Itoa(len(languages)))
 		span.End(err)
 		if err != nil {
-			return serverErr(c, err)
+			return servedTree{}, err
 		}
-		if !said {
-			languages = nil
+		if said {
+			got.languages = languages
 		}
 	}
 	stepCtx, span := treeSpan(ctx, "mark decided")
-	err = diffEngine.MarkDecided(stepCtx, projectID, tree, streams...)
+	err = trees.MarkDecided(stepCtx, ask.projectID, got.tree, streams...)
 	span.End(err)
 	if err != nil {
-		return serverErr(c, err)
+		return servedTree{}, err
 	}
-
-	// The ref is best-effort in the same way the push's is: one that cannot be
-	// computed costs the producer its compare-and-swap, never its content.
-	stepCtx, span = treeSpan(ctx, "read ref")
-	currentRef, refErr := bowsync.CurrentRef(stepCtx, s.streamRefSource(), projectID, stream)
-	span.End(refErr)
-	if refErr != nil {
-		currentRef = ref.Ref{}
-	}
-
-	_, span = treeSpan(ctx, "fingerprint")
-	root := bowsync.TreeRootHash(tree)
-	tag := bowsync.TreeTag(tree)
-	before, same := s.treesAsked.note(treeAsked(projectID, stream, c.QueryParam("overlay"), scope, languages), tag)
-	span.SetAttr("asked_before", oneIf(before))
-	span.SetAttr("unchanged", oneIf(same))
-	span.End(nil)
-	etag := `"` + tag + `"`
-	if match := c.Request().Header.Get("If-None-Match"); match != "" && etagMatches(match, etag) {
-		c.Response().Header().Set("ETag", etag)
-		return c.NoContent(http.StatusNotModified)
-	}
-	c.Response().Header().Set("ETag", etag)
-
-	// A list rather than a map, in path order, so the body is byte-identical
-	// for identical content and the ETag means what it claims.
-	paths := bowsync.SortedPaths(tree)
-	items := make([]venue.TreeItem, 0, len(paths))
-	for _, p := range paths {
-		items = append(items, tree[p])
-	}
-
-	body := map[string]any{
-		"ref":       currentRef,
-		"root_hash": root,
-		"items":     items,
-	}
-	if len(languages) > 0 {
-		body["languages"] = languages
-		refused := []string{}
-		for _, language := range languages {
-			if !allowsLanguage(c, platauth.PermTranslate, language) {
-				refused = append(refused, language)
-			}
-		}
-		if len(refused) > 0 {
-			body["refused_languages"] = refused
-		}
-	}
-	return writeSyncJSON(c, body)
+	return got, nil
 }
 
 // treeSpan traces one step of reading a tree. A trace leaves the workspace, so a
@@ -222,20 +333,29 @@ func oneIf(yes bool) string {
 	return "0"
 }
 
-// treeRequest reads the scope from the query string of a GET, and the scope and
-// the languages from the JSON body of a POST.
-func treeRequest(c *echo.Context) (venue.Scope, []string, error) {
+// treeRequest reads the scope from the query string of a GET, and the scope, the
+// languages and the tag of the tree the client has from the JSON body of a POST.
+func treeRequest(c *echo.Context) (treeAsk, error) {
+	ask := treeAsk{projectID: c.Param("id"), stream: refParam(c), overlay: c.QueryParam("overlay")}
 	if c.Request().Method != http.MethodPost {
-		return venue.Scope(c.QueryParams()["scope"]), nil, nil
+		ask.scope = venue.Scope(c.QueryParams()["scope"])
+		return ask, nil
 	}
 	var body struct {
 		Scope     []string `json:"scope"`
 		Languages []string `json:"languages"`
+		Have      string   `json:"have"`
 	}
 	if err := json.NewDecoder(c.Request().Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
-		return nil, nil, fmt.Errorf("invalid tree request body: %w", err)
+		return treeAsk{}, fmt.Errorf("invalid tree request body: %w", err)
 	}
-	return venue.Scope(body.Scope), body.Languages, nil
+	ask.scope, ask.languages, ask.have = venue.Scope(body.Scope), body.Languages, parseTreeTag(body.Have)
+	for _, language := range ask.languages {
+		if !allowsLanguage(c, platauth.PermTranslate, language) {
+			ask.refused = append(ask.refused, language)
+		}
+	}
+	return ask, nil
 }
 
 // etagMatches compares a request's If-None-Match against the tag served,
