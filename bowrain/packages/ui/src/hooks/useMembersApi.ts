@@ -29,11 +29,11 @@ export function memberLabel(member: Membership | ProjectMembership): string {
 }
 
 /**
- * The id of an account: a UUID, or eight letters and digits that are no word. What a
- * record names in its place, such as an agent or the name of an author in git, is not.
+ * The id of an account: a UUID, or eight letters and digits with a capital that are no
+ * word. A handle has no capitals, and an agent or an author in git has another form.
  */
 const ACCOUNT_ID =
-  /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?!\p{Lu}?\p{Ll}+$)[0-9A-Za-z]{8})$/u;
+  /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?=.*[A-Z])(?!\p{Lu}\p{Ll}+$)[0-9A-Za-z]{8})$/u;
 
 /**
  * Build a stable user_id → display-name resolver from a workspace's members. A

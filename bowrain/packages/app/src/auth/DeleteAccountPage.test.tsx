@@ -1,6 +1,7 @@
-import { ApiError, type AccountDeletion, type ApiAdapter } from "@neokapi/ui";
+import { ApiError, ApiProvider, type AccountDeletion, type ApiAdapter } from "@neokapi/ui";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { BowrainApp } from "../BowrainApp";
@@ -8,8 +9,6 @@ import type { PlatformAdapter } from "../platform";
 import { sampleApi } from "../stories/sample-workspace";
 import { useUIStore } from "../stores/ui-store";
 import { DeleteAccountPage } from "./DeleteAccountPage";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ApiProvider } from "@neokapi/ui";
 
 const own = {
   id: "w-1",
@@ -74,6 +73,10 @@ describe("the page that deletes an account", () => {
     );
     expect(deleteAccount).toHaveBeenCalledExactlyOnceWith("dana@example.com", ["w-1"]);
     expect(await button()).toBeDisabled();
+
+    // Back from the sign-in without confirming.
+    fireEvent(window, Object.assign(new Event("pageshow"), { persisted: true }));
+    await waitFor(async () => expect(await button()).toBeEnabled());
   });
 
   it("has a link to hand over or delete each workspace that other people use", async () => {

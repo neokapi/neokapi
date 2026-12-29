@@ -29,7 +29,7 @@ describe("buildNameResolver", () => {
     },
   );
 
-  it.each(["system", "agent/claude", "Reginald", "reginald", "Ada Lind", "kapi"])(
+  it.each(["system", "agent/claude", "Reginald", "reginald", "anna1234", "Ada Lind", "kapi"])(
     "returns %s, which is no account, as it is",
     (actor) => {
       expect(buildNameResolver([member("u-1", "Ada")])(actor)).toBe(actor);
