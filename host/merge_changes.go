@@ -1,6 +1,7 @@
 package host
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -584,9 +585,11 @@ func (m *materializeServices) of(locale model.LocaleID) (*change.Service, error)
 // A stored target is not written either where the file has other wording that
 // was edited or approved for the present source. recorded gives the texts with
 // such wording, by block key, and is called only when a stored target would
-// replace the wording of the file. The result lists these blocks. ctx
+// replace the wording of the file. The result lists these blocks. A target that
+// somebody asked for in place of such wording is written
+// (blockstore.TargetOverlay.Replaces). ctx
 // addresses the stored overlays by doc's key (blockstore.WithSourceRel).
-func materializeEdition(ctx context.Context, svc *change.Service, store blockstore.Store, kept *workhome.Held, doc string, source, locale model.LocaleID, recorded func() (map[string]bool, error)) (editionWrite, error) {
+func materializeEdition(ctx context.Context, svc *change.Service, store blockstore.Store, kept *workhome.Held, doc string, source, locale model.LocaleID, recorded func() (map[string]settledWording, error)) (editionWrite, error) {
 	var out editionWrite
 	sess, err := store.Begin(ctx)
 	if err != nil {
@@ -600,6 +603,11 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 	// replaces has the blocks whose wording in the file a stored target would
 	// replace, by the place of the operation in ops.
 	replaces := map[int]string{}
+	// requested has the wording to replace for the stored targets among them
+	// that somebody asked for in place of what the file has, and answered every
+	// stored target with a request, whatever becomes of it here.
+	requested := map[int]settledWording{}
+	var answered []blockstore.Overlay
 	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: doc, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		if !b.Translatable || b.ID == "" {
 			return nil
@@ -648,8 +656,18 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 		if !ok {
 			return nil
 		}
+		over, approval, err := requestOf(o)
+		if err != nil {
+			return fmt.Errorf("read %s overlay for block %s: %w", kind, r.Ref.Block, err)
+		}
+		if over != "" {
+			answered = append(answered, o)
+		}
 		if ed, ok := b.Edition(key); ok && model.RunsHaveContent(ed.Runs) && model.RunsRevision(key, t.Runs) != model.EditionRevision(b, key) {
 			replaces[len(ops)] = change.BlockKey(b)
+			if over != "" && over == model.EditionRevision(b, key) {
+				requested[len(ops)] = settledWording{approval: approval}
+			}
 		}
 		ops = append(ops, change.Op{
 			Kind: change.KindSetContent, At: at,
@@ -662,6 +680,7 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 		return editionWrite{stale: out.stale}, err
 	}
 	out.blocks = len(ops)
+	asked := map[basisAt]bool{}
 	if len(replaces) > 0 && recorded != nil {
 		// The read above recorded the edits made outside kapi, so the record is
 		// read after it.
@@ -671,7 +690,13 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 		}
 		written := ops[:0]
 		for i, op := range ops {
-			if block, ok := replaces[i]; ok && keep[block] {
+			block := replaces[i]
+			has, settled := keep[block]
+			if over, ok := requested[i]; ok && settled && over == has {
+				asked[basisAt{op.At.Block, op.At.EditionText()}] = true
+				settled = false
+			}
+			if settled {
 				if out.left == nil {
 					out.left = map[string]bool{}
 				}
@@ -683,9 +708,10 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 		ops = written
 	}
 	if len(ops) == 0 {
-		return out, nil
+		return out, answerRequests(sess, answered)
 	}
-	res, err := svc.Apply(WithChangeActor(ctx, materializeActor), change.Set{Gate: change.GateReport, Note: "materialize " + string(locale), Ops: ops}, materializeActor)
+	as := context.WithValue(WithChangeActor(ctx, materializeActor), askedForKey{}, asked)
+	res, err := svc.Apply(as, change.Set{Gate: change.GateReport, Note: "materialize " + string(locale), Ops: ops}, materializeActor)
 	if err != nil {
 		return editionWrite{stale: out.stale}, err
 	}
@@ -700,7 +726,43 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 	for _, d := range res.Docs {
 		out.wrote = out.wrote || (d.Written && d.Edition != "")
 	}
-	return out, nil
+	return out, answerRequests(sess, answered)
+}
+
+// requestOf is the revision and the approval of the translation that a stored
+// target was asked to replace (blockstore.TargetOverlay.Replaces), empty for one
+// that nobody asked for.
+func requestOf(o blockstore.Overlay) (over, approval string, err error) {
+	if !bytes.Contains(o.Payload, []byte(`"replaces"`)) {
+		return "", "", nil
+	}
+	var t blockstore.TargetOverlay
+	err = json.Unmarshal(o.Payload, &t)
+	return t.Replaces, t.ReplacesApproval, err
+}
+
+// answerRequests takes the request off each stored target a merge has read. The
+// merge wrote the target, or left wording that came after the request. Somebody
+// who puts the earlier wording back keeps it either way.
+func answerRequests(sess blockstore.Session, answered []blockstore.Overlay) error {
+	if len(answered) == 0 {
+		return nil
+	}
+	for _, o := range answered {
+		var t blockstore.TargetOverlay
+		err := json.Unmarshal(o.Payload, &t)
+		if err == nil {
+			t.Replaces, t.ReplacesApproval = "", ""
+			o.Payload, err = json.Marshal(t)
+		}
+		if err == nil {
+			err = sess.PutOverlay(o)
+		}
+		if err != nil {
+			return fmt.Errorf("clear the request for a draft: %w", err)
+		}
+	}
+	return sess.Commit()
 }
 
 // editionWrite is what materializeEdition did with one translation.

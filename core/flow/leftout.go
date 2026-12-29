@@ -58,11 +58,11 @@ type LeftOutTexts struct {
 	Texts []int
 }
 
-// Numbers lists the texts for a message: "text 2", "texts 2, 5 and 9". It lists
+// Numbers lists the blocks for a message: "block 2", "blocks 2, 5 and 9". It lists
 // at most limit of them.
 func (t LeftOutTexts) Numbers(limit int) string {
 	if len(t.Texts) == 1 {
-		return "text " + strconv.Itoa(t.Texts[0])
+		return "block " + strconv.Itoa(t.Texts[0])
 	}
 	var out []string
 	for _, n := range t.Texts[:min(len(t.Texts), limit)] {
@@ -72,7 +72,7 @@ func (t LeftOutTexts) Numbers(limit int) string {
 	if len(out) == len(t.Texts) {
 		last, out = out[len(out)-1], out[:len(out)-1]
 	}
-	return "texts " + strings.Join(out, ", ") + " and " + last
+	return "blocks " + strings.Join(out, ", ") + " and " + last
 }
 
 // maxNumbersInError bounds the texts Err lists for each step.
@@ -100,7 +100,7 @@ func (l *LeftOut) Err() error {
 	defer l.mu.Unlock()
 	var errs []error
 	for _, t := range l.held {
-		errs = append(errs, fmt.Errorf("%s leaves out %s, and a later step can redact texts or restore redacted values, so the file cannot keep what was left out. Let %[1]s pass on each text, or move it after that step",
+		errs = append(errs, fmt.Errorf("%s leaves out %s, and a later step can redact blocks or restore redacted values, so the file cannot keep what was left out. Let %[1]s pass on each block, or move it after that step",
 			termtext.Plain(t.Step, 60), t.Numbers(maxNumbersInError)))
 	}
 	return errors.Join(errs...)

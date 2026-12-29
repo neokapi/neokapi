@@ -47,7 +47,7 @@ export function AboutText({ tabID, at, changes, onUse }: AboutTextProps) {
   return (
     <div className="space-y-4" data-slot="about-text">
       {known.error && (
-        <ErrorNotice error={known.error} title={t("What is known about this text was not read")} />
+        <ErrorNotice error={known.error} title={t("What is known about this block was not read")} />
       )}
       {known.isLoading && <LinesShape />}
       {context && (

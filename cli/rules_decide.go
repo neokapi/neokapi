@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/host"
 )
 
@@ -36,11 +37,12 @@ func walkRules(cmd *cobra.Command, a *App, projectPath string, view *host.RulesD
 }
 
 // askRule asks one question until it is answered. Picking a number changes
-// the option a keep takes and says again what keeping it does.
+// the option a keep takes and says again what keeping it does. A keep takes the
+// other forms that are on the screen, and o leaves them out.
 func askRule(w io.Writer, in *bufio.Reader, a *App, cmd *cobra.Command, projectPath string,
 	view *host.RulesDecideView, d host.RuleDecision, note string, tally *rulesTally,
 ) error {
-	chosen, other := d.Chosen, ""
+	chosen, other, also := d.Chosen, "", d.Offered(d.Chosen)
 	if err := d.Write(w, chosen); err != nil {
 		return err
 	}
@@ -48,16 +50,26 @@ func askRule(w io.Writer, in *bufio.Reader, a *App, cmd *cobra.Command, projectP
 	if d.Kind == host.RuleDecisionName {
 		options++ // Other…
 	}
-	prompt := "k keep, n not a rule, l later, q quit"
 	refused := ""
-	switch {
-	case d.Voice != nil && d.Voice.Refused != "":
+	if d.Voice != nil {
 		refused = d.Voice.Refused
-		prompt = "n leave the voice as it is, l later, q quit"
-	case d.Voice != nil:
-		prompt = "k accept, n leave the voice as it is, l later, q quit"
-	case options > 0:
-		prompt = fmt.Sprintf("k keep, n not a rule, l later, 1-%d pick another, q quit", options)
+	}
+	prompt := func() string {
+		switch {
+		case refused != "":
+			return "n leave the voice as it is, l later, q quit"
+		case d.Voice != nil:
+			return "k accept, n leave the voice as it is, l later, q quit"
+		}
+		letters := "k keep, "
+		if also != nil {
+			letters += "o keep only this word, "
+		}
+		letters += "n not a rule, l later, "
+		if options > 0 {
+			letters += fmt.Sprintf("1-%d pick another, ", options)
+		}
+		return letters + "q quit"
 	}
 	record := func(req host.ContextReviewRequest) bool {
 		req.Project, req.Note = projectPath, note
@@ -75,7 +87,11 @@ func askRule(w io.Writer, in *bufio.Reader, a *App, cmd *cobra.Command, projectP
 		return true
 	}
 	for {
-		answer := ask(w, in, prompt)
+		answer := ask(w, in, prompt())
+		if answer == "o" && also != nil {
+			record(d.KeepRequest(chosen, other, rulesview.FormAnswer{Exact: true}))
+			return nil
+		}
 		switch answer {
 		case "q", "":
 			return errRulesQuit
@@ -87,7 +103,11 @@ func askRule(w io.Writer, in *bufio.Reader, a *App, cmd *cobra.Command, projectP
 				fmt.Fprintln(w, "  "+refused)
 				continue
 			}
-			record(d.KeepRequest(chosen, other))
+			forms := rulesview.FormAnswer{}
+			if also != nil {
+				forms.Forms = also.Forms
+			}
+			record(d.KeepRequest(chosen, other, forms))
 			return nil
 		case "n":
 			record(d.DropRequest())
@@ -98,16 +118,20 @@ func askRule(w io.Writer, in *bufio.Reader, a *App, cmd *cobra.Command, projectP
 		case err != nil || n < 1 || n > options:
 			fmt.Fprintln(w, "  answer with one of the letters or numbers shown")
 		case n <= len(d.Options):
-			chosen, other = n-1, ""
-			fmt.Fprintln(w, "  "+d.Options[chosen].Consequence)
+			chosen, other, also = n-1, "", d.Offered(n-1)
+			if err := host.WriteKept(w, d.Options[chosen].Consequence, also); err != nil {
+				return err
+			}
 		default:
 			form := askForm(w, in)
 			if form == "" {
 				continue
 			}
-			chosen, other = -1, form
-			consequence, _ := view.Consequence(d, form)
-			fmt.Fprintln(w, "  "+consequence)
+			kept := view.Consequence(d, -1, form, nil)
+			chosen, other, also = -1, form, kept.Also
+			if err := host.WriteKept(w, kept.Consequence, also); err != nil {
+				return err
+			}
 		}
 	}
 }

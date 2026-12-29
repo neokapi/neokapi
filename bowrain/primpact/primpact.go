@@ -434,7 +434,7 @@ func (r Report) writeTexts(b *strings.Builder) {
 		shown++
 	}
 	if more := len(r.Texts) - shown; more > 0 {
-		fmt.Fprintf(b, "\nAnd %s more.\n", plural(more, "text", "texts"))
+		fmt.Fprintf(b, "\nAnd %s more.\n", plural(more, "block", "blocks"))
 	}
 	if r.TermsNotRead {
 		b.WriteString("\nThe project's terms could not be read, so no word is marked. The next push tries again.\n")

@@ -24,7 +24,7 @@ export function DeskList({ scope, cards }: { scope: ProjectScope; cards: DeckCar
           key={c.key}
           testID="desk-card"
           accessibilityRole="link"
-          accessibilityHint="Opens the document at this text."
+          accessibilityHint="Opens the document at this block."
           onPress={() => openText(scope, c)}
           className="bg-card border-border gap-2 rounded-xl border p-3 active:opacity-70"
         >

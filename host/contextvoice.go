@@ -2,20 +2,24 @@ package host
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/yamledit"
 	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // Voice profiles, on the way into the store.
@@ -41,7 +45,7 @@ import (
 // `vocabulary:` list written before word rules moved to terms, converted) land
 // in the project's terms through tb, the same batch's terms writer. It returns
 // how many it read that way.
-func (a *App) compileVoiceSource(ctx context.Context, db *projectdb.DB, store coreprofile.Store, tb terms.Terminology, root string, src contextSource) (int, error) {
+func (a *App) compileVoiceSource(ctx context.Context, db *projectdb.DB, store coreprofile.Store, tb terms.Terminology, wroteLast conceptWriter, root string, src contextSource) (int, error) {
 	if store == nil {
 		return 0, projectdb.ErrNoStore
 	}
@@ -65,18 +69,90 @@ func (a *App) compileVoiceSource(ctx context.Context, db *projectdb.DB, store co
 	if err := saveVoiceBindings(ctx, db, bindings); err != nil {
 		return 0, err
 	}
-	if err := a.landWordRules(ctx, tb, file.Terms); err != nil {
+	if err := a.landWordRules(ctx, tb, file.Terms, wroteLast); err != nil {
 		return 0, fmt.Errorf("move the word rules of %s into terms: %w", src.rel, err)
 	}
 	return len(file.Terms), nil
 }
 
-// landWordRules writes word rules into a terms store, in the
-// project's source language: a rule that rejects a term records it as
-// forbidden, with the form to use as the concept's preferred term, and a rule
-// that names only a form to use records that form as preferred. Writing the
-// same rules again changes nothing.
-func (a *App) landWordRules(ctx context.Context, tb terms.Terminology, rules []coreprofile.TermRule) error {
+// correctKeptNames corrects the names to keep that an earlier version of kapi
+// stored as words to avoid when it read the voice file src, and returns how many
+// it corrected. It reads nothing else from the file, whose bytes the project has
+// read before, so an edit made in the store since stays.
+func (a *App) correctKeptNames(ctx context.Context, writer *projector.Projector, root string, src contextSource) (int, error) {
+	data, err := rootpath.ReadFile(root, src.path)
+	if err != nil {
+		return 0, fmt.Errorf("open voice profile: %w", err)
+	}
+	file, err := coreprofile.ParseVoiceFile(data)
+	if err != nil {
+		return 0, nil //nolint:nilerr // the file was read before; a change of its bytes reports what is wrong
+	}
+	if !slices.ContainsFunc(file.Terms, coreprofile.TermRule.KeepsName) {
+		return 0, nil
+	}
+	writer = writer.With(projector.Origin{By: "import", Source: src.rel})
+	tb := writer.Terms()
+	if tb == nil {
+		return 0, nil
+	}
+	concepts, err := tb.Concepts(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read the project's terms: %w", err)
+	}
+	var names []coreprofile.TermRule
+	for _, rule := range file.Terms {
+		misread, err := storedAsForbidden(ctx, concepts, rule, a.wordRuleLocale(), writer.WroteLast)
+		if err != nil {
+			return 0, err
+		}
+		if misread {
+			names = append(names, rule)
+		}
+	}
+	return len(names), a.landWordRules(ctx, scopedTerms(tb, src.profile), names, writer.WroteLast)
+}
+
+// conceptWriter reports whether the last write of a concept is one of the import
+// that asks (projector.Projector.WroteLast).
+type conceptWriter func(ctx context.Context, conceptID string) (bool, error)
+
+// storedAsForbidden reports whether rule lists a name to keep that the store has
+// as a word to avoid because an earlier version of kapi read the rule so: the
+// term is forbidden with no replacement, and an import of the same file is the
+// last write of its concept. After any other write the concept is a decision of
+// the project.
+func storedAsForbidden(ctx context.Context, concepts []termtypes.Concept, rule coreprofile.TermRule, loc model.LocaleID, wroteLast conceptWriter) (bool, error) {
+	if !rule.KeepsName() || wroteLast == nil {
+		return false, nil
+	}
+	name := strings.TrimSpace(rule.Term)
+	ci := terms.IndexOfTerm(concepts, name, loc)
+	if ci < 0 {
+		return false, nil
+	}
+	c := concepts[ci]
+	t := c.Terms[terms.TermIndex(&c, name, loc)]
+	if t.Status != model.TermForbidden || t.CompetitorTerm || c.DoNotTranslate || terms.Replacement(c, t) != "" {
+		return false, nil
+	}
+	imported, err := wroteLast(ctx, c.ID)
+	if err != nil {
+		return false, fmt.Errorf("read the history of term %q: %w", name, err)
+	}
+	return imported, nil
+}
+
+// wordRuleLocale is the language a voice file's word rules are written in: the
+// project's source language.
+func (a *App) wordRuleLocale() model.LocaleID {
+	return model.NormalizeLocale(cmp.Or(model.LocaleID(a.SourceLocale()), "en"))
+}
+
+// landWordRules writes word rules into a terms store, in the project's source
+// language, each as the decision it makes (terms.RuleDecision). Writing the same
+// rules again changes nothing.
+func (a *App) landWordRules(ctx context.Context, tb terms.Terminology, rules []coreprofile.TermRule, wroteLast conceptWriter) error {
 	if len(rules) == 0 {
 		return nil
 	}
@@ -87,35 +163,26 @@ func (a *App) landWordRules(ctx context.Context, tb terms.Terminology, rules []c
 	if err != nil {
 		return fmt.Errorf("read the project's terms: %w", err)
 	}
-	locale := model.LocaleID(a.SourceLocale())
-	if locale == "" {
-		locale = "en"
-	}
+	locale := a.wordRuleLocale()
 	touched := map[int]bool{}
 	for _, rule := range rules {
-		d := termDecision{
-			Text:             rule.Term,
-			Locale:           locale,
-			Status:           model.TermForbidden,
-			Replacement:      rule.Replacement,
-			ReplacementForms: rule.ReplacementForms,
-			Advisory:         rule.Advisory,
-			TextScope:        rule.Scope,
-			Competitor:       rule.Competitor,
-			Forms:            rule.Forms,
-		}
-		if strings.TrimSpace(rule.Term) == "" {
-			d = termDecision{Text: rule.Replacement, Locale: locale, Status: model.TermPreferred, Forms: rule.ReplacementForms}
-		}
-		if strings.TrimSpace(d.Text) == "" {
+		d, ok := terms.RuleDecision(rule, locale)
+		if !ok {
 			continue
 		}
 		// A term the store already holds keeps the standing the store gives
-		// it: the store is the decided record, and a voice file only adds.
-		norm := model.NormalizeLocale(locale)
-		if ci := terms.IndexOfTerm(concepts, d.Text, norm); ci >= 0 {
-			if ti := terms.TermIndex(&concepts[ci], d.Text, norm); concepts[ci].Terms[ti].Status != d.Status {
-				continue
+		// it: the store is the decided record, and a voice file only adds. The
+		// exception is a name to keep that an earlier import stored as a word
+		// to avoid.
+		if ci := terms.IndexOfTerm(concepts, d.Text, locale); ci >= 0 {
+			if ti := terms.TermIndex(&concepts[ci], d.Text, locale); concepts[ci].Terms[ti].Status != d.Status {
+				misread, err := storedAsForbidden(ctx, concepts, rule, locale, wroteLast)
+				if err != nil {
+					return err
+				}
+				if !misread {
+					continue
+				}
 			}
 		}
 		var target, left int

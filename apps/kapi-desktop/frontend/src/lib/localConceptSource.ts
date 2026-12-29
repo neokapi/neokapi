@@ -53,6 +53,8 @@ export interface TermDTO {
   gender?: string;
   note?: string;
   forms?: string[];
+  /** The list of forms is complete: no further form is offered. */
+  exact?: boolean;
   competitor_term?: boolean;
   validity?: ValidityDTO;
 }

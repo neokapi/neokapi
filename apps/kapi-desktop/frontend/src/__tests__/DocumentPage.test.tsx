@@ -260,7 +260,7 @@ describe("writing in a document", () => {
       op: "decide",
       at: { doc: DOC, block: "p3", edition: "fr" },
     });
-    // "This text" is in front, and the counts of Home and Checks still follow.
+    // "This block" is in front, and the counts of Home and Checks still follow.
     expect(slot("document-findings")).toBeNull();
     await waitFor(() => expect(api.readerFile).toHaveBeenCalledWith("t1", DOC));
   });
@@ -468,7 +468,7 @@ describe("beside the document", () => {
       "aria-selected",
       "true",
     );
-    await userEvent.click(screen.getByRole("tab", { name: "This text" }));
+    await userEvent.click(screen.getByRole("tab", { name: "This block" }));
     expect(slot("about-text")).not.toBeNull();
     // What is known of a translation is not asked for the original.
     expect(api.getReviewUnit).not.toHaveBeenCalled();

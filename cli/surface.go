@@ -26,7 +26,7 @@ A surface profile describes one rendering environment: its form factor, its
 modality (screen, notification or speech), and for each slot kind (button,
 tab, label, heading, title, toast, notification-title, body) how much text
 typically fits in such a slot. You bind a profile to a channel in kapi.yaml with
-'surface: <id>'. A text over a profile's guidance is reported, and fails only
+'surface: <id>'. A block over a profile's guidance is reported, and fails only
 where the slot is marked 'fails: true'.
 
 The allowance sets how much longer a translation into a language may run. It

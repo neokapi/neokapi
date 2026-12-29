@@ -22,7 +22,7 @@ describe("feed sentences", () => {
     const { container } = render(
       <p>{entrySentence(entry({ counts: { blocks: 40 }, stream: "main" }), "en", <b>Ada</b>)}</p>,
     );
-    expect(container.innerHTML).toBe("<p><b>Ada</b> pushed 40 texts</p>");
+    expect(container.innerHTML).toBe("<p><b>Ada</b> pushed 40 blocks</p>");
   });
 
   it("draws a server-sent name as text, never as the actor's token", () => {

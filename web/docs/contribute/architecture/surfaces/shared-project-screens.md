@@ -60,6 +60,12 @@ changes wait for review, it also lists the members whose change to the rule
 still waits. The answer is then a suggestion, and the screen keeps the question
 open and shows this.
 
+A question about an English word can contain other forms of that word, with
+what to write for each and the effect of keeping the rule with all of them
+([terms](../context/terms.md)). The screen shows each form, and a person can take
+one out. The answer contains the forms that were shown and left in, and a host
+records no other form. An answer with no forms keeps the word alone.
+
 ### Separate rendering from access {#access}
 
 A host that loads its own data passes it to a view together with the

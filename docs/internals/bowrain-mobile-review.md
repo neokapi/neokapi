@@ -244,6 +244,9 @@ title). It has, from top to bottom:
 - **The rule, the term or the note itself**: a rule or a note in at most four
   lines, a term in two. With a notice above the buttons, every card has two.
 - **Its words**, on one line: the forms, or the words of a voice rule.
+- **Also:**, the other forms that a keep adds to an English word ("clients →
+  guests"). This line is never cut, because the person accepts what it shows. The
+  whole card has the same line with × beside each form, to leave it out.
 - **Where it applies and what a keep changes**, on one line: the level (this
   project or every project), the coordinates and any validity window, then the
   approvals that a suggested term rule sends back for review, which the server
@@ -292,6 +295,25 @@ swipe through the rest.
 
 Translations lists the source approvals a push sent for review, then the
 languages waiting, as before.
+
+### A read-only workspace
+
+The inbox lists the workspaces that accept no changes (`read_only` of `GET
+/auth/me/review`), and `useReadOnly` (`src/lib/readOnly.ts`) reads that list from
+the cache. In such a workspace:
+
+- The Review tab has a line above the list with the reason. At a large text size
+  the line is short, and a tap opens the full sentence.
+- Drop, Edit and Keep, and the buttons of the decks and of the documents, are
+  shown and take no press. A line above a deck's buttons has the reason. Later
+  stays active, because it sends nothing.
+- A suggestion opens without a session: the screen reads the cards from `GET
+  /:ws/:id/context/deck` and shows them one after the other.
+- Undo is offered only for a decision that has not been sent.
+
+The server rejects a session or a decision with `workspace_read_only`. When the
+inbox is older than that state, the app takes the reason from the rejection and
+reads the inbox again.
 
 ## Source and translation
 
@@ -490,6 +512,10 @@ one step:
   what is open, so the end of a session can be interrupted at any point.
 - The database file is compacted last (`VACUUM`), and SQLite overwrites what is
   deleted (`secure_delete`).
+
+The web cache of iOS is off, so the responses are in that one place only. A
+local Expo module (`modules/web-cache`) sets this before the rest of the app
+starts.
 
 When the decisions cannot be read at a start, because the database is busy, the
 app reads them again and adds the ones made meanwhile. Until then it writes no
@@ -1482,7 +1508,7 @@ response has the fixes that need no AI, and the reason for the missing rewrite i
     }
   ],
   "dropped": [
-    {"kind": "memory", "label": "Approved before for the same words", "why": "its links, formatting or placeholders are not those of this text"}
+    {"kind": "memory", "label": "Approved before for the same words", "why": "its links, formatting or placeholders are not those of this block"}
   ],
   "notes": []
 }

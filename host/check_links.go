@@ -322,7 +322,7 @@ func probeLinks() (check.CanaryOutcome, error) {
 	const loc = model.LocaleID("qps")
 	block := text("https://example.com/one")
 	block.SetTargetRuns(loc, link("https://example.com/two"))
-	return check.Probe([]check.Canary{{Name: "a translation with the link of another text", Block: block, Expect: categoryWrongAddress}}, "",
+	return check.Probe([]check.Canary{{Name: "a translation with the link of another block", Block: block, Expect: categoryWrongAddress}}, "",
 		func(b *model.Block) ([]check.Finding, error) {
 			l := newLinkCheck("")
 			l.source("other", linkedBlocks([]*model.Block{text("https://example.com/two")}))

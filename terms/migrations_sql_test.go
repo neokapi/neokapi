@@ -21,6 +21,7 @@ func TestFrozenMigrationsMatchTheDescriptors(t *testing.T) {
 		"v5": {termsSQLiteV5, termsschema.RenderTermsSQLiteV5()},
 		"v6": {termsSQLiteV6, termsschema.RenderTermsSQLiteV6()},
 		"v7": {termsSQLiteV7, termsschema.RenderTermsSQLiteV7()},
+		"v9": {termsSQLiteV9, termsschema.RenderTermsSQLiteV9()},
 	} {
 		assert.Equal(t, tc[1], tc[0], name)
 	}

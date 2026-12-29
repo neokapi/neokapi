@@ -14,7 +14,7 @@ language needs before it ships.
 
 | To set | Where |
 | --- | --- |
-| How much people read, and what the checks approve | [Involvement](/reviewing-a-large-project#choosing-your-involvement), in the review plan |
+| How much people read, and what the checks approve | [People read](/reviewing-a-large-project#choosing-your-involvement), in the review plan |
 | Who may review which language or part | [Members and roles](/server/members-and-roles#project-level-members) |
 | Whether people may approve their own work | [Separation of duties](/server/members-and-roles#governance-controls) |
 | Whether translation waits for the original | `translate_after` in `kapi.yaml` ([below](#source-review-the-first-worklist)) |
@@ -41,11 +41,11 @@ What keeps a language at **Pending**:
 | --- | --- |
 | A forbidden word, or a required one that is missing | Correct the translation, or mark the rule as advice |
 | The translation is the same as the original | Approve it if it is a name, or keep the word as a term that stays the same. Numbers, addresses, variables and code pass |
-| A rejected translation | Write another one, or approve it. Bowrain stops drafting a text whose drafts you keep rejecting |
+| A rejected translation | Write another one, or approve it. Bowrain stops drafting a block whose drafts you keep rejecting |
 | **not checked yet**, after a term or the voice changed | Wait. Bowrain checks the translations again |
 | The voice of the text was deleted, or can't be used | Set another voice |
 
-A deprecated word, and a forbidden one that is marked as advice, only report. A text with
+A deprecated word, and a forbidden one that is marked as advice, only report. A block with
 such a word can still be approved and ship, and its card in **Review** shows the rule. The same applies to a
 rule of the voice, until somebody marks that rule as failing.
 
@@ -62,7 +62,7 @@ hide a language that is not ready:
 
 While Bowrain checks translations again, the server's manifest keeps the last finished
 result for up to a day. A language with a failing check is taken out at once, except
-when the only failing texts are the same as their original: visitors read the same words
+when the only failing blocks are the same as their original: visitors read the same words
 either way. `"not_governed": ["terms"]` marks a language where your terms have neither a
 word to use nor a word to avoid.
 
@@ -90,7 +90,7 @@ made in a repository.
 
 It approves a translation when no check fails and its voice score meets the bar you set.
 The score is for the words as they are now, against the voice that applies there. In a
-workspace that blocks self-approval, the texts you wrote yourself are left out.
+workspace that does not allow self-approval, the blocks you wrote yourself are left out.
 
 A translation is also left out when [its original has changed](#original-changed). You
 see how many there are under **Original changed since**.
@@ -110,16 +110,16 @@ An unclear original makes unclear translations, and you pay for each one. A proj
 delay its translations until the original is ready. Set `defaults.translate_after` in
 `kapi.yaml`; [the next push sends it](/connect/kapi-yaml#settings-a-push-carries).
 
-| `translate_after` | A text is translated when |
+| `translate_after` | A block is translated when |
 | --- | --- |
 | `written` (the default) | It is written, and breaks no rule |
 | `established` | A person has approved it |
 | `none` | It arrives |
 
-With `written` and `established`, a text with a forbidden word, or one that fails a rule
+With `written` and `established`, a block with a forbidden word, or one that fails a rule
 of the voice, waits too and is never sent to the AI. Its earlier translations stay.
 
-When texts wait, **Drafting waits for the source text** is under **Needs you** on
+When blocks wait, **Drafting waits for the source text** is under **Needs you** on
 **Home**, and the people who may edit the original get one notice. Correct or approve the
 text in Bowrain, or push it again. In a project that drafts new content at once, the
 next run starts by itself.

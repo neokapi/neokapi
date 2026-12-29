@@ -32,6 +32,7 @@ export function DecisionRow({
   source,
   onOpen,
   dimmed,
+  notRecorded,
   reasons,
   note,
   canUndo,
@@ -48,6 +49,8 @@ export function DecisionRow({
   onOpen: () => void;
   /** A decision that no longer holds. */
   dimmed?: boolean;
+  /** The server did not record the decision, so its icon is not the one of its kind. */
+  notRecorded?: boolean;
   /** The reason codes the decision was given, shown as phrases. */
   reasons?: readonly string[];
   /** What the person wrote with the decision. */
@@ -64,7 +67,7 @@ export function DecisionRow({
     "--color-muted-foreground",
   ]);
   const color =
-    dimmed || kind === "withdraw"
+    dimmed || notRecorded || kind === "withdraw"
       ? muted
       : kind === "approve"
         ? approve
@@ -77,7 +80,12 @@ export function DecisionRow({
       className={`bg-card border-border gap-2 rounded-xl border p-3 ${dimmed ? "opacity-60" : ""}`}
     >
       <View className="flex-row items-center gap-2">
-        <Ionicons name={ICONS[kind]} size={18} color={String(color)} />
+        <Ionicons
+          testID={`${testID}-icon`}
+          name={notRecorded ? "alert-circle-outline" : ICONS[kind]}
+          size={18}
+          color={String(color)}
+        />
         <Text className="text-foreground text-sm font-semibold">{decidedLabel(kind)}</Text>
         <Text className="text-muted-foreground flex-1 text-xs" numberOfLines={1}>
           {status}
@@ -101,7 +109,7 @@ export function DecisionRow({
       <Pressable
         testID={`${testID}-open`}
         accessibilityRole="link"
-        accessibilityHint="Opens the document at this text."
+        accessibilityHint="Opens the document at this block."
         onPress={onOpen}
         className="gap-2 active:opacity-70"
       >

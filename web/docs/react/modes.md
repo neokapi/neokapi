@@ -69,21 +69,21 @@ export default function App() {
 
 ### Fill gaps from another language {#fallback-chain}
 
-Pass a list, with the most specific file first. Here a text without a Brazilian translation is shown
+Pass a list, with the most specific file first. Here a block without a Brazilian translation is shown
 in the general Portuguese one:
 
 ```ts
 await loadTranslations("pt-BR", ["/translations/pt-BR.json", "/translations/pt.json"]);
 ```
 
-### Load only the texts of a page {#lazy-loading-per-route-code-splitting}
+### Load only the blocks of a page {#lazy-loading-per-route-code-splitting}
 
 An app that loads its routes on demand can load their translations with them. See
-[Load only the texts of a page](./pipeline#phase-4-split-optional).
+[Load only the blocks of a page](./pipeline#phase-4-split-optional).
 
 ### Accents while you write code {#runtime-pseudo-translation}
 
-`setPseudoMode` shows every text of the running app with accents, without a translation file. A text
+`setPseudoMode` shows every block of the running app with accents, without a translation file. A block
 without accents is one that a translator would never see:
 
 <BrowserOnly>{() => <PseudoModeExplorer />}</BrowserOnly>
@@ -94,7 +94,7 @@ import { setPseudoMode } from "@neokapi/i18n-react/runtime/pseudo";
 if (import.meta.env.DEV) setPseudoMode({ expansion: 30 });
 ```
 
-`expansion: 30` makes each text 30% longer, as a translation often is. `setPseudoMode(null)` turns it
+`expansion: 30` makes each block 30% longer, as a translation often is. `setPseudoMode(null)` turns it
 off.
 
 ## Inline mode {#inline-mode}
@@ -137,7 +137,7 @@ for locale in en fr; do
 done
 ```
 
-With `strict: "error"`, the build stops at a text without a translation:
+With `strict: "error"`, the build stops at a block without a translation:
 
 ```text
 Error: [neokapi] Missing translation for "Welcome, Acme" (hash: EoWLX8Uvte, locale: fr)
@@ -151,7 +151,7 @@ With `"warn"`, which is the default, the build prints this line and uses the Eng
 neokapi({ mode: "inline", locale: "de-AT", fallbackLocales: ["de"] });
 ```
 
-A text without an Austrian translation gets the German one, and then the English text.
+A block without an Austrian translation gets the German one, and then the English text.
 
 ## Related {#related}
 

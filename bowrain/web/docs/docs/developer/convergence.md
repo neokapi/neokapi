@@ -19,13 +19,13 @@ Runs are driven by marks. The needs-work set
 language that needs machine work:
 
 - A change marks rows (`MarkWork`). A push marks each item it changed in every
-  language, and an upload or a fetch marks each item whose texts it changed
+  language, and an upload or a fetch marks each item whose blocks it changed
   (`contentArrived`, on what `ReplaceItem` reports); an added language marks
   every item of every stream in it; a terms, voice or decision change marks the
   items it reaches.
-- A terms change reaches the items that contain a text using a changed term.
-  The context graph lists those texts by content key, one key for every copy
-  of a text (`graph.ConceptUses`), and the store returns the items that
+- A terms change reaches the items that contain a block using a changed term.
+  The context graph lists those blocks by content key, one key for every copy
+  of a block (`graph.ConceptUses`), and the store returns the items that
   contain them (`ItemsWithTexts`). A server waits until the terms have not
   changed for five seconds, a minute at most, rebuilds the graph and then
   marks the items (`contextgraph_terms.go`).
@@ -239,7 +239,7 @@ stores each page of verdicts as it goes, and gives the next stream a turn after 
 seconds. An advisory lock keeps one server on a stream at a time. When that server
 stops, the next read or push starts the pass again, and it continues with what is left.
 Each turn is one transaction named `ship judge` in the traces, with the translations of
-the stream, how many it judged, and why they were due: new, a changed text, changed
+the stream, how many it judged, and why they were due: new, a changed block, changed
 terms or voice, or a new revision of the checks. It has no project id and no text.
 
 **The numbers of the voice.** A row keeps the voice score, and what the findings took

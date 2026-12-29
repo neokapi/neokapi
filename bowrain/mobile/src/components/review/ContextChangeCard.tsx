@@ -1,6 +1,7 @@
 // One suggestion as a short card on the Review tab, with what a person needs to
 // decide it: its kind and language, the rule or the term itself, its words,
-// where it applies and what a keep changes, and how many texts have the words.
+// the other forms a keep adds, where it applies and what a keep changes, and how
+// many texts have the words.
 // Drop, Edit and Keep are at its foot, and the whole card fits between the
 // header and the tab bar of the smallest phone. A tap on the card opens it in
 // full (context.tsx), and the line with the number of texts opens the first of
@@ -44,6 +45,13 @@ import {
 import { voiceUrl } from "../../lib/reviewNav";
 import { useLargeText } from "../../lib/textScale";
 import { useRuleExamples, useUses, wordsOf } from "../../lib/uses";
+import {
+  avoidedWords,
+  formText,
+  useWordForms,
+  type FormAnswer,
+  type WordForms,
+} from "../../lib/wordForms";
 import { WordingFields } from "../WordingFields";
 import { useReadState } from "../../lib/readState";
 import { OnlineOnly } from "../OnlineOnly";
@@ -143,18 +151,27 @@ function ShortBody({
   card,
   editing,
   lines,
+  wordForms,
 }: {
   card: ContextCard;
   editing: boolean;
   lines: number;
+  wordForms?: WordForms;
 }) {
   const { term, translation, terms, pattern } = card;
   const noteLines = useLines(lines);
   // A translation with its forms and the members' suggestions has more lines above its note.
-  const crowded = !!(translation?.forms?.length || translation?.suggested?.length);
+  // So has a term rule with the other forms of its words.
+  const crowded = !!(translation?.forms?.length || translation?.suggested?.length || wordForms);
   const text = card.text ? <Line lines={crowded ? 1 : 2}>{shown(card.text)}</Line> : null;
   if (term) {
-    const forms = (term.forms ?? []).filter(Boolean);
+    const [, ...forms] = avoidedWords(term);
+    // Never cut: a keep adds the forms, so the person has to have read them all.
+    const also = wordForms ? (
+      <Text testID="change-word-forms" className="text-muted-foreground text-sm">
+        {t("Also: {words}", { words: wordForms.left.map(formText).join(", ") })}
+      </Text>
+    ) : null;
     return term.replacement ? (
       <>
         {editing ? null : (
@@ -167,6 +184,7 @@ function ShortBody({
             {t("Instead of: {words}", { words: listed([term.term, ...forms]) })}
           </Line>
         ) : null}
+        {also}
         {text}
       </>
     ) : (
@@ -175,6 +193,7 @@ function ShortBody({
           {t("Avoid “{term}”", { term: shown(term.term) })}
         </Headline>
         {forms.length > 0 ? <Line>{t("Forms: {words}", { words: listed(forms) })}</Line> : null}
+        {also}
         {text}
       </>
     );
@@ -291,7 +310,7 @@ function Impact({ card, scope, near }: { card: ContextCard; scope: ProjectScope;
       },
     );
   } else if (inForce(card)) changes = t("Already in force");
-  else if (!card.reach) changes = t("Changes no text by itself");
+  else if (!card.reach) changes = t("Changes no block by itself");
   if (!changes) return null;
   return (
     <>
@@ -360,7 +379,7 @@ interface UsesProps {
 
 /** The texts that have the words of a term or a term rule. `linked` opens the first of them. */
 function WordUses({ card, scope, near, linked }: UsesProps & { linked: boolean }) {
-  const uses = useUses(scope, wordsOf(card), near);
+  const uses = useUses(scope, card, { on: near });
   const read = useReadState(uses);
   const first = linked ? uses.data?.places[0] : undefined;
   if (uses.data) {
@@ -404,6 +423,7 @@ export function ContextChangeCard({
   scope,
   width,
   busy,
+  readOnly = false,
   near = true,
   beside,
   onKeep,
@@ -415,6 +435,8 @@ export function ContextChangeCard({
   width: number;
   /** A decision about the card is on its way. */
   busy?: boolean;
+  /** The workspace accepts no changes: the buttons are shown and take no press. */
+  readOnly?: boolean;
   /** The card is on the screen or beside it. Only then is the project searched for its words. */
   near?: boolean;
   /**
@@ -422,8 +444,11 @@ export function ContextChangeCard({
    * a card that is not marked marks it.
    */
   beside?: { marked: boolean; onMark: () => void };
-  /** Keep the card, with the reviewer's own wording when they edited it. */
-  onKeep: (edit?: WordingEdit) => void;
+  /**
+   * Keep the card, with the reviewer's own wording when they edited it, or with
+   * the other forms of its words that the card showed.
+   */
+  onKeep: (edit?: WordingEdit, forms?: FormAnswer) => void;
   onDrop: () => void;
   /** Opens the whole card, with its author, its pattern and its excerpts. */
   onOpen: () => void;
@@ -438,6 +463,8 @@ export function ContextChangeCard({
   const [editing, setEditing] = useState<WordingEdit | null>(null);
   const form = useRef<ComponentRef<typeof View>>(null);
   const aboveKeyboard = useAboveKeyboard(form, editing !== null);
+  // The forms belong to the word the card proposes, and not to another one.
+  const wordForms = useWordForms(card, scope.workspace, scope.project, near && editing === null);
   const wording = proposedWording(card);
   const copy = contextCopy(contextCopyKind(card), card.suggests);
   const canKeep = card.actions.includes("keep");
@@ -449,6 +476,7 @@ export function ContextChangeCard({
   // One notice has room above the tab bar. The whole card has both reasons.
   const noDrop = refused ? undefined : dropRefusedReason(card);
   const opens = !beside || beside.marked;
+  const cannotSave = busy || readOnly || editing?.text.trim() === "";
 
   return (
     <View
@@ -461,7 +489,7 @@ export function ContextChangeCard({
         testID="change-open"
         accessibilityRole="button"
         accessibilityHint={
-          opens ? t("Opens the whole card.") : t("Shows its texts beside the list.")
+          opens ? t("Opens the whole card.") : t("Shows its blocks beside the list.")
         }
         accessibilityState={beside && { selected: beside.marked }}
         disabled={editing !== null}
@@ -493,6 +521,7 @@ export function ContextChangeCard({
             card={card}
             editing={editing !== null}
             lines={refused || before || noDrop ? TERM_LINES : TEXT_LINES}
+            wordForms={wordForms}
           />
           {editing === null ? (
             <Line testID="change-where" lines={2}>
@@ -554,9 +583,9 @@ export function ContextChangeCard({
               <Pressable
                 testID="change-edit-save"
                 accessibilityRole="button"
-                disabled={busy || editing.text.trim() === ""}
+                disabled={cannotSave}
                 onPress={() => onKeep(editing)}
-                className={`bg-approve ${button} ${busy || editing.text.trim() === "" ? "opacity-50" : ""}`}
+                className={`bg-approve ${button} ${cannotSave ? "opacity-50" : ""}`}
               >
                 <Text className="text-approve-foreground text-sm font-semibold">
                   {card.suggests ? copy.keep : t("Keep your wording")}
@@ -567,13 +596,13 @@ export function ContextChangeCard({
         </View>
       ) : (
         <OnlineOnly>
-          <View className={row}>
+          <View className={`${row} ${readOnly ? "opacity-35" : ""}`}>
             {canDrop ? (
               <Pressable
                 testID="change-drop"
                 accessibilityRole="button"
                 accessibilityHint={copy.retire}
-                disabled={busy}
+                disabled={busy || readOnly}
                 onPress={onDrop}
                 className={`border-reject border ${button}`}
               >
@@ -585,6 +614,7 @@ export function ContextChangeCard({
                 testID="change-remove-web"
                 accessibilityRole="link"
                 accessibilityHint="Opens the voice profile in your browser."
+                disabled={readOnly}
                 onPress={() =>
                   void WebBrowser.openBrowserAsync(
                     voiceUrl(session.serverUrl, scope.workspace, onWeb),
@@ -602,7 +632,7 @@ export function ContextChangeCard({
                 testID="change-edit"
                 accessibilityRole="button"
                 accessibilityHint="Change the wording before you keep it."
-                disabled={busy}
+                disabled={busy || readOnly}
                 onPress={() => {
                   beside?.onMark();
                   setEditing({ text: wording.proposed });
@@ -617,8 +647,8 @@ export function ContextChangeCard({
                 testID="change-keep"
                 accessibilityRole="button"
                 accessibilityHint={copy.keep}
-                disabled={busy}
-                onPress={() => onKeep()}
+                disabled={busy || readOnly}
+                onPress={() => onKeep(undefined, wordForms?.answer)}
                 className={`bg-approve ${button}`}
               >
                 <Text className="text-approve-foreground text-sm font-semibold">

@@ -34,7 +34,7 @@ the English text with the value in it.
 Write the text as a plain string. A
 variable or a template literal, such as `t(message)`, cannot be found when you build the app.
 
-## Two texts with the same English word {#context-disambiguating-identical-source-strings}
+## Two blocks with the same English word {#context-disambiguating-identical-source-strings}
 
 In English, “State” is a place in an address and the condition of a task. Say which one with a
 second argument, and each gets its own translation:
@@ -71,7 +71,7 @@ If the text can be in the JSX, put it there. A link inside it then works too:
 <p>Read the <a href="/docs">docs</a>.</p>
 ```
 
-`t()` and JSX are separate for a translator. `t("Save")` and `<button>Save</button>` are two texts,
+`t()` and JSX are separate for a translator. `t("Save")` and `<button>Save</button>` are two blocks,
 and can have two translations.
 
 ## If you already have a function named `t` {#import-name-tracking}

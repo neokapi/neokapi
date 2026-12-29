@@ -36,7 +36,7 @@ type DetectedAIProvider struct {
 	Provider string `json:"provider"` // provider id (e.g. "claude-code")
 	Label    string `json:"label"`    // display name (e.g. "Claude Code")
 	Model    string `json:"model"`    // default model selected with it
-	// Detail is the one-line card subtitle (e.g. "signed in on this Mac ·
+	// Detail is the one-line card subtitle (e.g. "signed in on this computer ·
 	// uses your Claude subscription").
 	Detail string `json:"detail"`
 	// Subscription is true when usage bills a personal subscription rather
@@ -64,7 +64,7 @@ func (a *App) DetectAIProviders() AIDetectionResult {
 			Provider:     string(aiprovider.ClaudeCode),
 			Label:        "Claude Code",
 			Model:        aiprovider.DefaultClaudeCodeModel,
-			Detail:       "signed in on this Mac · uses your Claude subscription",
+			Detail:       "signed in on this computer · uses your Claude subscription",
 			Subscription: true,
 		})
 	}

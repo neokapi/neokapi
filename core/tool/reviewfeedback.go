@@ -32,6 +32,13 @@ type ReviewFeedbackGrant struct {
 	// person, by an agent or outside kapi. A recycle step fills it as it fills
 	// an approved one.
 	Edited map[string][]model.Run
+	// Owed has, by FeedbackUnitKey, the translation of each unit that needs a
+	// new one although the file the run reads has one: the original of the unit
+	// changed after it was made, or a reviewer rejected it. A host sets it for a
+	// file with its translations beside the original. It takes the translation
+	// from the unit before the first step, and puts it back when no step made
+	// another.
+	Owed map[string]model.Edition
 	// Repeated is told the Repeat name of each unit whose draft still
 	// repeated a rejected one after the retry. The draft is not kept, and
 	// the unit stays owed. Nil when the host does not count repeats.
@@ -66,6 +73,35 @@ func (g ReviewFeedbackGrant) EditedFor(ctx context.Context, unit string) []model
 		return nil
 	}
 	return g.Edited[FeedbackUnitKey(blockstore.SourceRel(ctx), unit)]
+}
+
+// OwedFor returns the translation of unit that a new one replaces (Owed), in
+// the file the call's context names (blockstore.SourceRel). ok is false when
+// the unit needs none.
+func (g ReviewFeedbackGrant) OwedFor(ctx context.Context, unit string) (replaced model.Edition, ok bool) {
+	if len(g.Owed) == 0 {
+		return model.Edition{}, false
+	}
+	replaced, ok = g.Owed[FeedbackUnitKey(blockstore.SourceRel(ctx), unit)]
+	return replaced, ok
+}
+
+// InPlaceOf is the stamp a drafting step stores with its translation of unit
+// (blockstore.TargetOverlay.InPlaceOf): the one of the translation it replaces,
+// and empty for a unit that has none to replace.
+func (g ReviewFeedbackGrant) InPlaceOf(ctx context.Context, unit string) string {
+	replaced, owed := g.OwedFor(ctx, unit)
+	if !owed {
+		return ""
+	}
+	return blockstore.TranslationStamp(replaced.Runs)
+}
+
+// CopiedFromFile reports whether stored is a copy of the translation of unit
+// that needs a new one (blockstore.TargetOverlay.CopiedFrom).
+func (g ReviewFeedbackGrant) CopiedFromFile(ctx context.Context, unit string, stored blockstore.TargetOverlay) bool {
+	replaced, owed := g.OwedFor(ctx, unit)
+	return owed && stored.CopiedFrom(replaced.Runs)
 }
 
 // LeavesUndrafted reports whether a drafting step calls no provider for unit,

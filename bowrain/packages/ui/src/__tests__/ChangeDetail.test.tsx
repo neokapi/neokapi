@@ -274,7 +274,7 @@ describe("a change to the terms", () => {
       { impact_summary: undefined, affected: undefined },
       { refreshChangesetBlastRadius },
     );
-    const find = await screen.findByRole("button", { name: "Find the texts it affects" });
+    const find = await screen.findByRole("button", { name: "Find the blocks it affects" });
     expect(read).not.toHaveBeenCalled();
     await userEvent.click(find);
     await waitFor(() => expect(read).toHaveBeenCalled());

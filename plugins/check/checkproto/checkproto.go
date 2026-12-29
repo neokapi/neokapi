@@ -292,7 +292,7 @@ func (c *Client) Parse(texts []string, model string) ([][]Word, error) {
 		return nil, fmt.Errorf("checkproto: plugin error: %s", resp.Error)
 	}
 	if len(resp.Parses) != len(texts) {
-		return nil, fmt.Errorf("checkproto: %d parses for %d texts", len(resp.Parses), len(texts))
+		return nil, fmt.Errorf("checkproto: %d parses for %d blocks", len(resp.Parses), len(texts))
 	}
 	return resp.Parses, nil
 }

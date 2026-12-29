@@ -428,7 +428,7 @@ function installToolbar(endpoint: string): void {
   bar.innerHTML =
     `<span>⌥ kapi review</span>` +
     `<button id="kapi-review-hl" title="Highlight terms & checks">terms/checks</button>` +
-    `<button id="kapi-review-head-btn" title="Review head & SEO strings (title, meta, og)" hidden>head/SEO</button>`;
+    `<button id="kapi-review-head-btn" title="Review head & SEO blocks (title, meta, og)" hidden>head/SEO</button>`;
   document.body.appendChild(bar);
   const button = bar.querySelector("#kapi-review-hl") as HTMLElement;
   button.addEventListener("click", () => void toggleHighlights(endpoint, button));
@@ -477,7 +477,7 @@ function renderHeadPanel(endpoint: string): void {
   panel.id = "kapi-review-head-panel";
   panel.innerHTML = `
     <button class="kapi-close" title="Close">✕</button>
-    <h3>Head &amp; SEO strings</h3>
+    <h3>Head &amp; SEO blocks</h3>
     <div class="kapi-loc">Not rendered in the page body — title, description, og/twitter · ${escapeHTML(
       locale || "set a locale",
     )}</div>

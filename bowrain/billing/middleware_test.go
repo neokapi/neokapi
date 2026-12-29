@@ -185,7 +185,7 @@ func TestQuotaGuard(t *testing.T) {
 			c.Set(contextKeyWorkspacePlan, tt.plan)
 			c.Set("workspace_id", "ws-123")
 
-			handler := QuotaGuard(store)(func(c *echo.Context) error {
+			handler := QuotaGuard(store, nil)(func(c *echo.Context) error {
 				return c.String(http.StatusOK, "ok")
 			})
 
@@ -218,7 +218,7 @@ func TestGuardSyncCredits(t *testing.T) {
 			c.Set(contextKeyWorkspacePlan, tc.plan)
 			c.Set("workspace_id", "ws-123")
 
-			refused, err := GuardSyncCredits(c, &mockBillingStore{remaining: tc.remaining, err: tc.storeErr}, tc.byo)
+			refused, err := GuardSyncCredits(c, &mockBillingStore{remaining: tc.remaining, err: tc.storeErr}, nil, tc.byo)
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.refused, refused)
@@ -238,7 +238,7 @@ func TestQuotaGuard_RetryAfterHeader(t *testing.T) {
 	c.Set(contextKeyWorkspacePlan, "free")
 	c.Set("workspace_id", "ws-123")
 
-	handler := QuotaGuard(store)(func(c *echo.Context) error {
+	handler := QuotaGuard(store, nil)(func(c *echo.Context) error {
 		return c.String(http.StatusOK, "ok")
 	})
 
@@ -262,12 +262,38 @@ func TestQuotaGuard_NextCredits(t *testing.T) {
 		c.Set(contextKeyWorkspacePlan, string(plan))
 		c.Set("workspace_id", "ws-123")
 		store := &mockBillingStore{remaining: 0, sub: &Subscription{Plan: plan, Status: tc.status}}
-		handler := QuotaGuard(store)(func(c *echo.Context) error {
+		handler := QuotaGuard(store, nil)(func(c *echo.Context) error {
 			return c.String(http.StatusOK, "ok")
 		})
 		require.NoError(t, handler(c))
 		require.Equal(t, http.StatusTooManyRequests, rec.Code)
 		assert.Equal(t, has, strings.Contains(rec.Body.String(), `"resets_at"`), "%s %s: %s", plan, tc.status, rec.Body)
+	}
+}
+
+// The response offers to buy credits only on a server that sells them.
+func TestCreditsExhausted_OffersOnlyWhatIsSold(t *testing.T) {
+	const buy = "The owner can get more on the Billing page."
+	guards := map[string]func(c *echo.Context, sells func() bool) error{
+		"QuotaGuard": func(c *echo.Context, sells func() bool) error {
+			return QuotaGuard(&mockBillingStore{}, sells)(func(*echo.Context) error { return nil })(c)
+		},
+		"GuardSyncCredits": func(c *echo.Context, sells func() bool) error {
+			_, err := GuardSyncCredits(c, &mockBillingStore{}, sells, false)
+			return err
+		},
+	}
+	for name, guard := range guards {
+		for _, sells := range []bool{true, false} {
+			rec := httptest.NewRecorder()
+			c := echo.New().NewContext(httptest.NewRequest(http.MethodPost, "/", nil), rec)
+			c.Set(contextKeyWorkspacePlan, string(PlanTeam))
+			c.Set("workspace_id", "ws-123")
+			require.NoError(t, guard(c, func() bool { return sells }))
+			require.Equal(t, http.StatusTooManyRequests, rec.Code)
+			assert.Equal(t, sells, strings.Contains(rec.Body.String(), buy), "%s: %s", name, rec.Body)
+			assert.Equal(t, sells, strings.Contains(rec.Body.String(), `"can_buy":true`), "%s: %s", name, rec.Body)
+		}
 	}
 }
 
@@ -290,7 +316,7 @@ func TestQuotaGuard_OnBlockCallbackFired(t *testing.T) {
 	c.Set(contextKeyWorkspacePlan, "team")
 	c.Set("workspace_id", "ws-456")
 
-	handler := QuotaGuard(store, onBlock)(func(c *echo.Context) error {
+	handler := QuotaGuard(store, nil, onBlock)(func(c *echo.Context) error {
 		return c.String(http.StatusOK, "ok")
 	})
 
@@ -317,7 +343,7 @@ func TestQuotaGuard_OnBlockNotFiredWhenAllowed(t *testing.T) {
 	c.Set(contextKeyWorkspacePlan, "team")
 	c.Set("workspace_id", "ws-456")
 
-	handler := QuotaGuard(store, onBlock)(func(c *echo.Context) error {
+	handler := QuotaGuard(store, nil, onBlock)(func(c *echo.Context) error {
 		return c.String(http.StatusOK, "ok")
 	})
 

@@ -255,13 +255,13 @@ describe("ChecksPanel: the finding in its document", () => {
       ),
     }));
     renderPanel({ passages: memoryPassages(edited, result) });
-    expect(await screen.findByText("This text has changed since")).toBeInTheDocument();
+    expect(await screen.findByText("This block has changed since")).toBeInTheDocument();
   });
 
   it("says nothing of a change where the text is as the check read it", async () => {
     renderPanel();
     await screen.findByText("The dashboard opens first.");
-    expect(screen.queryByText("This text has changed since")).not.toBeInTheDocument();
+    expect(screen.queryByText("This block has changed since")).not.toBeInTheDocument();
   });
 
   it("says when the block is no longer in the document", async () => {

@@ -51,6 +51,21 @@ func pulledTargets(blocks []apiclient.SyncBlock, locale string) map[string][]mod
 	return out
 }
 
+// pulledOrigins maps each pulled block's match key (targetMatchKey) to who made
+// its translation into locale, from the venue's record of it.
+func pulledOrigins(blocks []apiclient.SyncBlock, locale string) map[string]model.Origin {
+	out := map[string]model.Origin{}
+	for _, sb := range blocks {
+		if _, ok := sb.Targets[locale]; !ok {
+			continue
+		}
+		if t, ok := apiclient.SyncBlockToBlock(sb).TargetEdition(model.LocaleID(locale)); ok {
+			out[syncMatchKey(sb)] = t.Origin
+		}
+	}
+	return out
+}
+
 // pulledBasis is the source a pulled translation was made from, as the
 // venue's record of it names it: the revision of that source.
 type pulledBasis string
@@ -439,8 +454,8 @@ func (c *Connector) pullService(ctx context.Context, services *pullServices, loc
 // applyPull applies set to the translation into locale, through svc. When the
 // commit check cannot read the voice profile, it applies set again through a
 // service with no check (pullServices.uncheck).
-func (c *Connector) applyPull(ctx context.Context, services *pullServices, svc *change.Service, locale string, media []MediaReplacement, set change.Set) (*change.Result, error) {
-	as := host.WithChangeActor(host.WithStatedBases(ctx, set), pullActor)
+func (c *Connector) applyPull(ctx context.Context, services *pullServices, svc *change.Service, locale string, media []MediaReplacement, set change.Set, made []host.StatedOrigin) (*change.Result, error) {
+	as := host.WithChangeActor(host.WithStatedOrigins(host.WithStatedBases(ctx, set), made), pullActor)
 	res, err := svc.Apply(as, set, pullActor)
 	if err == nil || !services.uncheck(err) {
 		return res, err
@@ -462,9 +477,11 @@ func (c *Connector) applyPull(ctx context.Context, services *pullServices, svc *
 // from. A translation made from the source this checkout holds is recorded
 // with that source as its basis, so it reads stale here once the source
 // moves. Any other is recorded with none (host.WithStatedBases), because
-// nothing says that it was made from that source. unsent, where given, holds
-// back what would replace a wording the venue never had (unsentHere).
-func (c *Connector) pullEdition(ctx context.Context, services *pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, unsent unsentRule, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
+// nothing says that it was made from that source. origins (pulledOrigins) has
+// the maker of each one, for the record of the write (host.WithStatedOrigins).
+// unsent, where given, leaves out what would replace a wording the venue never
+// had (unsentHere).
+func (c *Connector) pullEdition(ctx context.Context, services *pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, unsent unsentRule, bases map[string]pulledBasis, origins map[string]model.Origin, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc, err := c.pullService(ctx, services, locale, media)
 	if err != nil {
 		return false, nil, err
@@ -473,6 +490,7 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	// matches holds, for each operation, the match key of its translation.
 	var ops []change.Op
 	var matches []string
+	var made []host.StatedOrigin
 	var wordings []fileWording
 	// A translation the pull gate holds back is never sent, so the block
 	// keeps what the file holds for it.
@@ -508,6 +526,7 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 		}
 		ops = append(ops, op)
 		matches = append(matches, match)
+		made = append(made, host.StatedOrigin{At: op.At, Origin: origins[match]})
 		return nil
 	})
 	if err != nil {
@@ -529,7 +548,7 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	}
 	for len(ops) > 0 {
 		set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}
-		res, err := c.applyPull(ctx, services, svc, locale, media, set)
+		res, err := c.applyPull(ctx, services, svc, locale, media, set, made)
 		if err != nil {
 			return false, nil, err
 		}

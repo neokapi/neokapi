@@ -1,10 +1,11 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { chromium, type Browser } from "playwright";
-import type { ArtifactSpec, CapturedArtifact, DemoManifest } from "../types.ts";
+import type { ArtifactSpec, CapturedArtifact, DemoManifest, ZoomRect } from "../types.ts";
 import { captureDir, demoFixturesDirFor, ensureDir, kapiIsolationEnv, publicDemoDir, REPO_ROOT } from "../lib/paths.ts";
 import { spawn } from "node:child_process";
-import { sh, sleep } from "../lib/exec.ts";
+import { run, sh, sleep } from "../lib/exec.ts";
 import { renderReport, renderMarkdownDoc, renderCode, renderCodeDiff, renderDocxHtml } from "./report.ts";
 
 const DEFAULT_W = 1280;
@@ -57,7 +58,8 @@ function snapshotDir(id: string): string {
   return path.join(captureDir(id), "sandbox");
 }
 
-async function shot(browser: Browser, url: string, out: string, w: number, h: number, settleMs = 500): Promise<void> {
+/** Screenshot a page, and measure where the elements of the given selectors are in it. */
+async function shot(browser: Browser, url: string, out: string, w: number, h: number, settleMs = 500, selectors: string[] = []): Promise<Record<string, ZoomRect>> {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
   try {
     await page.goto(url, { waitUntil: "networkidle", timeout: 30_000 }).catch(() => page.goto(url, { timeout: 30_000 }));
@@ -65,6 +67,13 @@ async function shot(browser: Browser, url: string, out: string, w: number, h: nu
     // swap (fetch /translations/<lang>.json, then re-render) before the shot.
     await page.waitForTimeout(settleMs);
     await page.screenshot({ path: out });
+    const boxes: Record<string, ZoomRect> = {};
+    for (const selector of selectors) {
+      const box = await page.locator(selector).boundingBox({ timeout: 5_000 });
+      if (!box) throw new Error(`${selector} is not on the page`);
+      boxes[selector] = { x: box.x / w, y: box.y / h, w: box.width / w, h: box.height / h };
+    }
+    return boxes;
   } finally {
     await page.close();
   }
@@ -84,6 +93,26 @@ async function waitForServer(url: string, timeoutMs = 180_000): Promise<boolean>
   return false;
 }
 
+/** A letter page at 300 dots an inch. */
+const PAGE_PX = { w: 2550, h: 3300 };
+
+/** Draw the first page of a Word document with LibreOffice, in a profile of its own. */
+async function docxPage(src: string, dir: string, id: string): Promise<string> {
+  const out = path.join(dir, `${id}-page.png`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "harness-docx-"));
+  try {
+    const size = { PixelWidth: { type: "long", value: String(PAGE_PX.w) }, PixelHeight: { type: "long", value: String(PAGE_PX.h) } };
+    const args = [`-env:UserInstallation=file://${tmp}/profile`, "--headless", "--convert-to", `png:writer_png_Export:${JSON.stringify(size)}`, "--outdir", tmp, src];
+    const r = await run("soffice", args, { cwd: tmp, timeoutMs: 120_000 });
+    const png = path.join(tmp, `${path.parse(src).name}.png`);
+    if (!fs.existsSync(png)) throw new Error(`soffice drew no page of ${path.basename(src)} (exit ${r.code}): ${r.stderr.slice(0, 120)}`);
+    fs.copyFileSync(png, out);
+    return out;
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 async function captureOne(
   browser: Browser,
   m: DemoManifest,
@@ -97,6 +126,11 @@ async function captureOne(
   const w = spec.width ?? DEFAULT_W;
   const h = spec.height ?? DEFAULT_H;
   const outPng = path.join(artDir, `${spec.id}.png`);
+  // What the scenes over this artifact mark in it.
+  const selectors = m.narration.flatMap((n) =>
+    n.artifact === spec.id && typeof n.highlight === "object" && n.highlight.selector ? [n.highlight.selector].flat() : [],
+  );
+  let boxes: Record<string, ZoomRect> = {};
 
   try {
     if (spec.source === "image") {
@@ -112,7 +146,7 @@ async function captureOne(
         console.warn(`    skip artifact ${spec.id}: html ${spec.path} not found`);
         return null;
       }
-      await shot(browser, "file://" + src, outPng, w, h);
+      boxes = await shot(browser, "file://" + src, outPng, w, h, spec.settleMs, selectors);
     } else if (spec.source === "report") {
       const src = path.join(baseDir, spec.path ?? "");
       if (!fs.existsSync(src)) {
@@ -193,7 +227,7 @@ async function captureOne(
       const ready = await waitForServer(`http://localhost:${port}/`, spec.serveTimeoutMs ?? 180_000);
       if (!ready) console.warn(`    artifact ${spec.id}: server on :${port} not ready in time, screenshotting anyway`);
       try {
-        await shot(browser, `http://localhost:${port}${spec.path ?? "/"}`, outPng, w, h, spec.settleMs ?? 500);
+        boxes = await shot(browser, `http://localhost:${port}${spec.path ?? "/"}`, outPng, w, h, spec.settleMs, selectors);
       } finally {
         // Kill the whole process group (npm → next → workers), then sweep the port.
         if (server.pid) {
@@ -209,6 +243,17 @@ async function captureOne(
         console.warn(`    skip artifact ${spec.id}: url capture produced nothing`);
         return null;
       }
+    } else if (spec.source === "docx" && spec.page) {
+      const src = path.join(baseDir, spec.path ?? "");
+      const pagePng = await docxPage(src, artDir, spec.id);
+      const width = w / spec.page.w;
+      const height = (width * PAGE_PX.h) / PAGE_PX.w;
+      const tmpHtml = path.join(artDir, `${spec.id}.html`);
+      fs.writeFileSync(
+        tmpHtml,
+        `<!doctype html><body style="margin:0;overflow:hidden;background:#fff"><img src="${path.basename(pagePng)}" style="position:absolute;width:${width}px;left:${-spec.page.x * width}px;top:${-spec.page.y * height}px"></body>`,
+      );
+      await shot(browser, "file://" + tmpHtml, outPng, w, h);
     } else if (spec.source === "docx") {
       // Render a .docx via pandoc → HTML fragment → styled document card; the
       // structure (headings, lists, bold) carries through, so before/after shots
@@ -230,7 +275,8 @@ async function captureOne(
     }
 
     const dims = spec.width && spec.height ? { width: spec.width, height: spec.height } : { width: w, height: h };
-    return { id: spec.id, caption: spec.caption, image: `artifacts/${spec.id}.png`, width: dims.width, height: dims.height };
+    const marked = selectors.length ? { boxes } : {};
+    return { id: spec.id, caption: spec.caption, image: `artifacts/${spec.id}.png`, width: dims.width, height: dims.height, ...marked };
   } catch (e) {
     console.warn(`    skip artifact ${spec.id}: ${(e as Error).message.slice(0, 160)}`);
     return null;

@@ -25,14 +25,14 @@ do-not-translate term, a term that drifts from the project's terms store.
 `kapi check` runs them over a file or a source/target pair and exits non-zero
 when the gate fails, so CI or an assistant's fix-loop catches the regression.
 
+**Find the mistakes in a translation** (40 seconds): `kapi check` finds a missing number and a translated product name in a German file.
+
 <ThemedVideo
   sources={{
-    light: "/video/kapi/kapi-checks-guardrail-light.webm",
-    dark: "/video/kapi/kapi-checks-guardrail-dark.webm",
+    light: "/video/kapi/kapi-check-translation-light.webm",
+    dark: "/video/kapi/kapi-check-translation-dark.webm",
   }}
   maxWidth="820px"
-  outdated="interface"
-  outdatedNote="The recording grades findings as critical or major. kapi check now marks each finding FAILS or REPORTS."
 />
 
 ## Deterministic rules {#deterministic-rules}

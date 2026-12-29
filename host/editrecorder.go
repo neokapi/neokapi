@@ -103,6 +103,8 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 	}
 
 	stated, statesBases := ctx.Value(statedBasesKey{}).(map[basisAt]bool)
+	asked, _ := ctx.Value(askedForKey{}).(map[basisAt]bool)
+	makers, _ := ctx.Value(statedOriginsKey{}).(map[basisAt]model.Origin)
 
 	var order []string
 	results := map[string]change.DocResult{}
@@ -165,10 +167,15 @@ func (r *editRecorder) Record(ctx context.Context, rec change.Record) (string, e
 				// the source the checkout holds now, would claim it current.
 				t.Basis = ""
 			}
-			e.Transitions = append(e.Transitions, editTransition(t, keep))
+			recorded := editTransition(t, keep)
+			if made, ok := makers[basisAt{t.Ref.Block, t.Ref.EditionText()}]; ok && writesTranslation(t) {
+				recorded.Producer = copiedProducer(recorded.Producer, made)
+			}
+			e.Transitions = append(e.Transitions, recorded)
 			if writesTranslation(t) && !leavesOriginal(rec.Origin, t) && r.translates(doc, t.Block) {
 				written = append(written, unitOf(t.Ref))
-				if rec.Actor.Kind == change.ActorTool && rec.Origin != history.OriginPull && replacesEdit(writes, e.Doc.Key, t) {
+				if rec.Actor.Kind == change.ActorTool && rec.Origin != history.OriginPull &&
+					!asked[basisAt{t.Ref.Block, t.Ref.EditionText()}] && replacesEdit(writes, e.Doc.Key, t) {
 					replaced = append(replaced, unitOf(t.Ref))
 				}
 			}
@@ -490,6 +497,11 @@ func (t *unitWriteTally) byEdition() map[editionAt]int {
 // basisAt names an edition of a block a change set's operation addresses.
 type basisAt struct{ block, edition string }
 
+// askedForKey marks the context of a change set with the translations that
+// somebody asked for in place of an edit. The run's report does not count those
+// as replaced edits.
+type askedForKey struct{}
+
 // statedBasesKey marks the context of a change set that states its bases.
 type statedBasesKey struct{}
 
@@ -509,6 +521,44 @@ func WithStatedBases(ctx context.Context, set change.Set) context.Context {
 		}
 	}
 	return context.WithValue(ctx, statedBasesKey{}, stated)
+}
+
+// statedOriginsKey marks the context of a change set that states who made its
+// translations.
+type statedOriginsKey struct{}
+
+// StatedOrigin is who made the translation that an operation writes at At.
+type StatedOrigin struct {
+	At     change.Ref
+	Origin model.Origin
+}
+
+// WithStatedOrigins returns ctx for applying a change set whose writer copies
+// translations that others made: kapi pull, writing a venue's. The record of
+// each one keeps its maker as the producer (copiedProducer). Without it the
+// record has the writer alone, and the wording of a person looks the same as the
+// draft of a run.
+func WithStatedOrigins(ctx context.Context, origins []StatedOrigin) context.Context {
+	makers := make(map[basisAt]model.Origin, len(origins))
+	for _, o := range origins {
+		if o.Origin.Kind != "" || o.Origin.Tool != "" {
+			makers[basisAt{o.At.Block, o.At.EditionText()}] = o.Origin
+		}
+	}
+	return context.WithValue(ctx, statedOriginsKey{}, makers)
+}
+
+// copiedProducer is the producer on record for a copied translation: the kind,
+// the engine and the tool of its maker. The governing context stays the one the
+// record has without it, because the rules in force here are those of this
+// project.
+func copiedProducer(recorded *model.Origin, made model.Origin) *model.Origin {
+	out := model.Origin{Kind: made.Kind, Engine: made.Engine, Tool: made.Tool}
+	if recorded != nil {
+		out.Tool = cmp.Or(out.Tool, recorded.Tool)
+		out.ContextFingerprint = recorded.ContextFingerprint
+	}
+	return &out
 }
 
 // editDoc names the document a change addressed. A change addresses a

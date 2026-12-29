@@ -22,6 +22,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -1232,8 +1233,8 @@ func (s *Server) HandleImportConceptsCSV(c *echo.Context) error {
 }
 
 // importConceptsResponse is what an import did: Imported counts the concepts
-// it wrote, and each conflict is a row it left unapplied, with the reason
-// and the remedy.
+// it changed in the workspace's terms, Suggested those that wait for a person, and
+// each conflict is a row it left unapplied, with the reason and the remedy.
 type importConceptsResponse struct {
 	Imported int `json:"imported"`
 	sqlterms.ImportReport
@@ -1244,7 +1245,10 @@ type importConceptsResponse struct {
 
 // importConcepts writes the rows of a terms file (sqlterms.ImportRows) and
 // answers with what it did. Conflicts do not fail the import: the rows
-// around them are applied.
+// around them are applied. Any other error does, and then nothing of the import
+// is stored (importFailed). The events of the concepts follow once all of them
+// are stored, so the work that listens to them, such as the check of approved
+// translations, starts after the import and outside the request.
 //
 // Each import gets an id the server mints, recorded on every concept it
 // writes. An import changes concepts an earlier one wrote only when the
@@ -1255,30 +1259,18 @@ func (s *Server) importConcepts(c *echo.Context, tb sqlterms.Store, rows []terms
 	if fileName == "" && len(rows) > 0 {
 		fileName = rows[0].Document
 	}
-	by, now := authorIdentity(c), sessionNow().UTC()
-	src := sqlterms.ImportSource{ID: updateOf}
-	if updateOf != "" {
-		// The record keeps who created the import; this run is its update.
-		if _, err := tb.TouchImport(ctx, updateOf, fileName, by, now); errors.Is(err, sqlterms.ErrImportNotFound) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "update_of matches no import in this workspace"})
-		} else if err != nil {
-			return serverErr(c, err)
-		}
-	} else {
-		// Recorded before any row is written, so an import that writes
-		// nothing is still listed.
+	src := sqlterms.ImportSource{ID: updateOf, Update: updateOf != "", Name: fileName, By: authorIdentity(c), At: sessionNow().UTC()}
+	if !src.Update {
 		src.ID = "import-" + id.New()
-		if err := tb.CreateImport(ctx, sqlterms.ImportRecord{ID: src.ID, Name: fileName, CreatedBy: by, CreatedAt: now}); err != nil {
-			return serverErr(c, err)
-		}
 	}
-	wrote, done := s.conceptsImported(c)
-	src.Wrote = wrote
+	ctx, out := termslog.WithOutcome(ctx)
+	wrote, done := s.conceptsWritten(c)
+	src.Waits, src.Repeats, src.Wrote = out.Waits, out.Repeats, wrote
 	report, err := sqlterms.ImportRows(ctx, tb, rows, src)
-	done()
 	if err != nil {
-		return serverErr(c, err)
+		return importFailed(c, err)
 	}
+	done()
 	if report.Imported() > 0 {
 		wsID, _ := c.Get("workspace_id").(string)
 		wsSlug := c.Param("ws")
@@ -1287,6 +1279,28 @@ func (s *Server) importConcepts(c *echo.Context, tb sqlterms.Store, rows []terms
 		})
 	}
 	return c.JSON(http.StatusOK, importConceptsResponse{Imported: report.Imported(), ImportReport: report, Import: src.ID})
+}
+
+// importFailed answers an import that ended with an error, and says that nothing
+// was imported when that is so (sqlterms.ErrNothingImported): where the workspace
+// has no project yet, where the caller may not change a rule the file changes, and
+// for a failure of the server, whose sentence httpErrorHandler writes.
+func importFailed(c *echo.Context, err error) error {
+	if errors.Is(err, sqlterms.ErrImportNotFound) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "update_of matches no import in this workspace"})
+	}
+	const nothing = "nothing was imported: "
+	if unreached, ok := errors.AsType[*termslog.UnreachedError](err); ok {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: nothing + unreached.Error()})
+	}
+	if errors.Is(err, termslog.ErrNoProject) {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: nothing + termslog.ErrNoProject.Error()})
+	}
+	if status, resp, ok := admissionRefusalOf(err); ok {
+		resp.Error = nothing + resp.Error
+		return c.JSON(status, resp)
+	}
+	return serverErr(c, err)
 }
 
 // conceptImportsListed is how many imports HandleListConceptImports lists,

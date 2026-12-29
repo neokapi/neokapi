@@ -45,11 +45,11 @@ func (s *Server) insufficientPlatformCredits(ctx context.Context, workspaceID, p
 	return remaining <= 0
 }
 
-// errInsufficientCredits is the enqueue-refusal payload for a zero-credit
-// platform-key job. It points the caller at the ways forward (the monthly
-// reset applies only to paid plans; Free has no recurring allowance).
+// errInsufficientCredits is the response to a job on the platform's key in a
+// workspace without credits. The sentence has only what is possible on every server
+// and on every plan, and the phone app shows it as it is.
 var errInsufficientCredits = ErrorResponse{
-	Error: "insufficient credits: purchase a credit pack, upgrade your plan, wait for your plan's monthly reset, or configure your own AI provider key",
+	Error: "This workspace has no AI credits left. An owner or an admin can add an AI key of the workspace under Settings, Connections.",
 }
 
 // HandleCreateTranslationJob creates a new async translation job and enqueues it.

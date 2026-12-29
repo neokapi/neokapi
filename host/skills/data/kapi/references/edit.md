@@ -169,7 +169,7 @@ refused, nothing in the change set is written, the refused operation has an
   no longer matches. The result's `current` is the re-read: resend against its
   `rev`. The difference is another editor's change; keep it, and tell the
   user.
-  Without `current`, another block has the text you read, because a text was
+  Without `current`, another block has the text you read, because a block was
   added or removed above it. The message names that block. Run `kapi inspect`
   again and send the change there.
 - **`guard`**: your edited `text` drops, invents, duplicates or unbalances an
@@ -215,6 +215,12 @@ the wording to use in `replacement`. A finding the block already had is
 reported and does not block the edit, and an advisory or suggested rule only
 reports. Rewrite the wording a finding names and send the edit again. Only a
 person can land an edit over its findings, so do not try to override one.
+
+Use only facts from the block you rewrite: add no number, date, promise or feature
+that it does not have. A `facts.` finding is a number, date, time, version or address
+that your edit changed, such as `"40 seconds" is now "30 seconds"`. The edit was
+written. Correct the block, or tell the person which value changed and why. No such
+finding means the same numbers and dates, so never report that the facts are right.
 
 An agent's term is recorded as a suggestion, which a person keeps in review.
 An agent's change is refused as `not_permitted` when it writes a

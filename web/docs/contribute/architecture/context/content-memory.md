@@ -201,7 +201,8 @@ can't distinguish two files of one collection. A run therefore looks up only a
 text that has no approved or edited translation in its own file. Such a
 translation stays as it is in the file, with its codes and plural forms, as long
 as the approval or the edit fits the source and the wording there and it breaks
-no term rule. An edit is a change by a person, by an agent, or outside kapi. A
+no term rule. An edit is a change by a person, by an agent, or outside kapi, here
+or on the server that a pull reads. A
 run replaces an edit that lost a placeholder of the source. A text that a
 reviewer rejected, or that a person asked to have drafted again, goes to the
 drafter.
@@ -234,7 +235,7 @@ translations of one block depends on how the block is identified:
   record has the document and the source the translation was made from. The
   memory has the words. An entry counts only when it contains the source and the
   translation of that record. A new text has no prior version, and a text that
-  moves keeps its own. Where the record does not show which of several texts a
+  moves keeps its own. Where the record does not show which of several blocks a
   translation belonged to, there is none.
 - **On a server**, a block has a history key, which stays the same when an edit
   rewrites the source or a reorder moves it. That key is stored in the entry's unit.

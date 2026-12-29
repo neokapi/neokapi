@@ -1,58 +1,48 @@
 id: kapi-desktop-config
-title: Settings and API keys
-subtitle: Add a provider key, choose the appearance, and see your plugins.
+title: Connect your AI
+subtitle: ""
 kind: use-case
-publishAs: kapi-desktop-config
+publishAs: kapi-connect-ai
 terminal: desktop
 brand: desktop
 needsAi: false
 # One continuous narration read: uniform voice speed and tone across scenes.
 oneshot: true
+windowWidth: 800
 aspects:
-  - Appearance
+  - Claude Code
   - API keys
-  - Plugins
-outro:
-  line: Add your key once, in App settings.
 
+# The app opens on Home over two projects, with no model connected, so the
+# "Connect your AI" card is there. The recorder makes both projects off camera.
 narration:
   - id: title
     kind: title
     text: >-
-      You'll add an API key and look at the other app settings.
+      Before kapi can translate for you, it needs an AI model.
 
-  - id: open-settings
+  - id: claude-code
     kind: desktop
-    beat: open-settings
-    caption: Open the app settings.
+    beat: claude-code
     text: >-
-      On the Open screen, click Settings.
+      If you use Claude Code, click it here. kapi then runs on your Claude
+      subscription.
 
-  - id: general
+  - id: key
     kind: desktop
-    beat: general
-    caption: Light, dark, or the same as your system.
+    beat: key
     text: >-
-      On General, choose Light, Dark or System, and the app language.
+      You can also use a key from Anthropic, OpenAI or Google. Click "I have an
+      API key", and paste it.
 
-  - id: credentials
+  - id: keychain
     kind: desktop
-    beat: credentials
-    caption: Your key is stored in the keychain.
+    beat: keychain
     text: >-
-      On AI Models, click Add Credentials, choose a model, and paste your API
-      key. The key is stored in your Mac's keychain, apart from your project
-      files.
+      The key is stored in your Mac's keychain.
 
-  - id: plugins
+  - id: save
     kind: desktop
-    beat: plugins
-    caption: Plugins add file formats and tools.
+    beat: save
     text: >-
-      Plugins lists what is installed. A plugin adds file formats or tools.
-      Open the Available tab to install one.
-
-  - id: outro
-    kind: outro
-    text: >-
-      Add your key once. Every project on this Mac uses it.
+      Click Save, and you're ready to translate.

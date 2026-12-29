@@ -47,6 +47,7 @@ import type {
   KeptRule,
   QueuePage,
   ReaderFile,
+  KeepAsked,
   RuleConsequence,
   RuleDecideResult,
   RulesDecideView,
@@ -2053,13 +2054,12 @@ export class RestApiAdapter implements ApiAdapter {
   async getDecideConsequence(
     workspaceSlug: string,
     projectId: string,
-    id: string,
-    form: string,
+    asked: KeepAsked,
     stream?: string,
   ): Promise<RuleConsequence> {
     return this.fetchJSON(
       `${this.projectEp(workspaceSlug, projectId)}/rules/${this.ref(stream)}/decide/consequence`,
-      { method: "POST", body: JSON.stringify({ id, form }) },
+      { method: "POST", body: JSON.stringify(asked) },
     );
   }
 

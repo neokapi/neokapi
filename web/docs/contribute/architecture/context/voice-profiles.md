@@ -98,7 +98,7 @@ The field-level schema, the override rules and the validation rules are in the
 
 Every word rule is a `TermRule`. It contains the form to reject and its
 declared inflected forms, the form to use, the markings `advisory`,
-`competitor` and `do_not_translate`, a scope, case handling, and an optional
+`competitor`, `do_not_translate` and `exact` (the list of forms is complete), a scope, case handling, and an optional
 `concept_id` that links the rule to a concept in the terms store. The rules
 are stored in the terms store ([Terms](terms.md)), so there is one word list.
 

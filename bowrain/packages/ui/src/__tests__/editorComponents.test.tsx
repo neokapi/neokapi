@@ -584,7 +584,7 @@ describe("InlineCodeLegend", () => {
       span("closing", "fmt:bold", "</b>"),
     ];
     await renderComponent({ spans, onClose: vi.fn() });
-    expect(screen.getByText("Inline Tags in This Segment")).toBeInTheDocument();
+    expect(screen.getByText("Inline tags in this block")).toBeInTheDocument();
   });
 
   it("calls onClose when close button is clicked", async () => {

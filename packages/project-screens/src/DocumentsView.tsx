@@ -326,9 +326,9 @@ function nothingLeft({ text, standing }: DocumentsFilter): string {
       case "waiting":
         return t("No document waits for approval.");
       case "rejected":
-        return t("No document has a rejected text.");
+        return t("No document has a rejected block.");
       case "failing":
-        return t("No document has a text that fails a check.");
+        return t("No document has a block that fails a check.");
       case "untranslated":
         return t("Every document is translated.");
     }
@@ -484,7 +484,7 @@ function Standing({
               {
                 "data-slot": "document-waiting",
                 "aria-label": t(
-                  "{count, plural, one {# text} other {# texts}} of {document} waiting for approval in {language}",
+                  "{count, plural, one {# block} other {# blocks}} of {document} waiting for approval in {language}",
                   { count: waiting, document: shown, language },
                 ),
                 className:

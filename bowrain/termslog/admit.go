@@ -4,7 +4,10 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
@@ -29,13 +32,24 @@ type Principals func(ctx context.Context, by platstore.Pusher) (func(projectID s
 // Outcome is what admission decided about the terms writes a context
 // carries (WithOutcome).
 type Outcome struct {
+	waits   map[string]bool
+	repeats map[string]bool
+	outside []string
+
 	suggested bool
-	outside   []string
 }
 
 // Suggested reports that a write stands as a suggestion and left the rows
 // as they were. A nil Outcome reports false.
 func (o *Outcome) Suggested() bool { return o != nil && o.suggested }
+
+// Waits reports that a write of the concept stands as a suggestion. The other
+// concepts written with it are in force. A nil Outcome reports false.
+func (o *Outcome) Waits(conceptID string) bool { return o != nil && o.waits[conceptID] }
+
+// Repeats reports that a write of the concept was left out, because a suggestion
+// with the same content waits already (sqlterms.Write.Once). A nil Outcome reports false.
+func (o *Outcome) Repeats(conceptID string) bool { return o != nil && o.repeats[conceptID] }
 
 // Outside names what the writes put outside the region their writer manages
 // terms in (contextop.Judgement.Outside), each once. A nil Outcome names
@@ -69,6 +83,16 @@ func outcomeOf(ctx context.Context) *Outcome {
 // own.
 var ErrNoProject = errors.New("the write reaches no project with a log to record it in; create a project in the workspace first")
 
+// UnreachedError is ErrNoProject for one concept of several writes, where
+// others reach a project.
+type UnreachedError struct{ Concept string }
+
+func (e *UnreachedError) Error() string {
+	return fmt.Sprintf("concept %s is limited to projects that have no log to record it in", e.Concept)
+}
+
+func (e *UnreachedError) Unwrap() error { return ErrNoProject }
+
 // LockFirst implements sqlterms.LockFirst: the workspace's context lock,
 // which admission takes on every append, comes before the terms store's
 // lock. A log on another database than the write's locks nothing here.
@@ -79,24 +103,28 @@ func (l *Log) LockFirst(ctx context.Context, tx storage.Runner) error {
 	return bstore.LockContextWorkspace(ctx, tx, l.WorkspaceID)
 }
 
-// admitWrite records a terms write in the log of each bound project of the
-// workspace it reaches, through admission (admission.AdmitAnswer), as one
-// answer: when any part of it stands as a suggestion, all of it does. It
-// reports whether the write stands as a suggestion.
-func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Write) (bool, error) {
-	p, by, err := l.principalFor(ctx, w)
+// admitWrites records terms writes in the log of each bound project of the
+// workspace they reach, through admission (admission.AdmitAnswer), in one append.
+// Each write is one answer: when any part of it stands as a suggestion, all of it
+// does, and the other writes stay as they were judged. A write that is recorded
+// once (sqlterms.Write.Once) and would repeat a suggestion that waits is left out.
+// An error of one write records none of them.
+func (l *Log) admitWrites(ctx context.Context, tx storage.Runner, writes []sqlterms.Write) error {
+	p, by, err := l.principalFor(ctx, writes)
 	if err != nil {
-		return false, err
+		return err
 	}
+	writes = slices.DeleteFunc(slices.Clone(writes), func(w sqlterms.Write) bool { return w.Empty() })
 	suggested := false
 	var outside []string
+	waits, repeats := map[string]bool{}, map[string]bool{}
 	run := func(ctx context.Context, ctxTx platstore.ContextTx) error {
 		listed, err := bstore.LedgerReadsAt(l.runner(tx)).WorkspaceProjects(ctx, l.WorkspaceID)
 		if err != nil {
 			return err
 		}
 		if len(listed) == 0 {
-			if w.Empty() {
+			if len(writes) == 0 {
 				return nil
 			}
 			return ErrNoProject
@@ -123,41 +151,78 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 			return err
 		}
 		at := time.Now().UTC()
-		first := logs.NextID(at)
-		reached := false
+		next := logs.NextID(at)
 		var parts []admission.Part
 		for _, pr := range projects {
-			if pr.Key == "" {
-				continue
+			if pr.Key != "" {
+				parts = append(parts, admission.Part{Project: admission.Project{ID: pr.ID, Key: workspace.ProjectKey(pr.Key)},
+					Batch: admission.Batch{Answer: true, Answers: map[string]string{}}})
 			}
-			key := workspace.ProjectKey(pr.Key)
-			ops, more, reaches, err := projectOps(w, key, pr.ID, at, first, held, logs)
-			if err != nil {
-				return err
-			}
-			reached = reached || reaches
-			if len(ops) > 0 {
-				batch := admission.Batch{Ops: ops, Answer: true}
-				if decidedAlone(ctx) {
-					for _, op := range ops {
-						if !slices.Contains(more, op.ID) {
-							batch.Alone = append(batch.Alone, op.ID)
+		}
+		var unreached []sqlterms.Write
+		writeOf := map[string]int{}
+		open := waitingTerms{logs: logs, in: map[string]*waitingIn{}}
+		for i, w := range writes {
+			// A write has one id in every log it reaches, so that it is one
+			// suggestion where it waits (admission.Reading.Copies).
+			first, reached := next, false
+			for j := range parts {
+				project, batch := parts[j].Project, &parts[j].Batch
+				ops, more, reaches, err := projectOps(w, project.Key, project.ID, at, first, held, logs)
+				if err != nil {
+					return err
+				}
+				reached = reached || reaches
+				batch.Ops = append(batch.Ops, ops...)
+				if w.Once {
+					again, err := open.contain(ctx, ctxTx, project.ID, w.PutConcepts[0].ID, ops)
+					if err != nil {
+						return err
+					}
+					if again {
+						for _, op := range ops {
+							batch.Repeats = append(batch.Repeats, op.ID)
 						}
 					}
 				}
-				parts = append(parts, admission.Part{Project: admission.Project{ID: pr.ID, Key: key}, Batch: batch})
+				for _, op := range ops {
+					writeOf[op.ID] = i
+					if len(writes) > 1 {
+						batch.Answers[op.ID] = strconv.Itoa(i)
+					}
+					if decidedAlone(ctx) && !slices.Contains(more, op.ID) {
+						batch.Alone = append(batch.Alone, op.ID)
+					}
+					next = max(next, workspace.NewOpID(at, op.ID))
+				}
+			}
+			if !reached {
+				unreached = append(unreached, w)
 			}
 		}
-		if !reached && !w.Empty() {
+		if len(unreached) > 0 {
+			if puts := unreached[0].PutConcepts; len(puts) > 0 && len(unreached) < len(writes) {
+				return &UnreachedError{Concept: puts[0].ID}
+			}
 			return ErrNoProject
 		}
+		parts = slices.DeleteFunc(parts, func(p admission.Part) bool { return len(p.Batch.Ops) == 0 })
 		judged, err := admission.AdmitAnswer(ctx, ctxTx, p, parts)
 		if err != nil {
 			return err
 		}
 		for _, j := range judged {
-			if len(j.IDs(contextop.Suggested)) > 0 {
+			for _, op := range j.IDs(contextop.Suggested) {
 				suggested = true
+				for _, c := range writes[writeOf[op]].PutConcepts {
+					waits[c.ID] = true
+				}
+			}
+			for _, op := range j.Held {
+				suggested = true
+				for _, c := range writes[writeOf[op]].PutConcepts {
+					waits[c.ID], repeats[c.ID] = true, true
+				}
 			}
 			outside = append(outside, j.Outside()...)
 		}
@@ -169,17 +234,22 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 		err = run(ctx, bstore.ContextTxOn(tx))
 	}
 	if err != nil {
-		return false, err
+		return err
 	}
 	if o := outcomeOf(ctx); o != nil && suggested {
 		o.suggested = true
+		if o.waits == nil {
+			o.waits, o.repeats = map[string]bool{}, map[string]bool{}
+		}
+		maps.Copy(o.waits, waits)
+		maps.Copy(o.repeats, repeats)
 		o.outside = slices.Compact(slices.Sorted(slices.Values(slices.Concat(o.outside, outside))))
 	}
-	return suggested, nil
+	return nil
 }
 
-// principalFor is the principal a terms write is judged by: the one ctx
-// carries when the write is its own, and otherwise the principal its writer's
+// principalFor is the principal terms writes are judged by: the one ctx
+// carries when the writes are its own, and otherwise the principal their writer's
 // stamp resolves to (Principals). A write with no writer has no principal,
 // and admission refuses it. A log that records every write as a tool's
 // (Log.Tool) judges each as that tool's.
@@ -189,7 +259,7 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 //
 // What the principal may do in each project the write reaches, elsewhere
 // completes.
-func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.Principal, by platstore.Pusher, err error) {
+func (l *Log) principalFor(ctx context.Context, writes []sqlterms.Write) (p principal.Principal, by platstore.Pusher, err error) {
 	carried, ok := principal.FromContext(ctx)
 	if ok && carried.Kind == principal.System {
 		// Server code acting on its own account, as the context scan files
@@ -213,7 +283,7 @@ func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.P
 		if err != nil {
 			return principal.Principal{}, by, err
 		}
-		if p, err = at(limitOf(w)); err != nil && !errors.Is(err, principal.ErrNoMember) {
+		if p, err = at(limitOf(writes)); err != nil && !errors.Is(err, principal.ErrNoMember) {
 			return principal.Principal{}, by, err
 		}
 	}
@@ -270,19 +340,21 @@ func (l *Log) elsewhere(ctx context.Context, p principal.Principal, by platstore
 	return l.asTool(p), nil
 }
 
-// limitOf is the one project every concept a write puts is limited to, and
-// empty for a write that reaches further or puts nothing limited.
-func limitOf(w sqlterms.Write) string {
+// limitOf is the one project every concept the writes put is limited to, and
+// empty for writes that reach further or put nothing limited.
+func limitOf(writes []sqlterms.Write) string {
 	limit := ""
-	for _, c := range w.PutConcepts {
-		projects := termscope.Projects(c)
-		if len(projects) != 1 || (limit != "" && limit != projects[0]) {
+	for _, w := range writes {
+		for _, c := range w.PutConcepts {
+			projects := termscope.Projects(c)
+			if len(projects) != 1 || (limit != "" && limit != projects[0]) {
+				return ""
+			}
+			limit = projects[0]
+		}
+		if len(w.DeleteConcepts) > 0 || len(w.PutRelations) > 0 || len(w.DeleteRelations) > 0 {
 			return ""
 		}
-		limit = projects[0]
-	}
-	if len(w.DeleteConcepts) > 0 || len(w.PutRelations) > 0 || len(w.DeleteRelations) > 0 {
-		return ""
 	}
 	return limit
 }
@@ -331,7 +403,20 @@ func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at
 			written.Cause = cmp.Or(logs.WrittenBy(c.ID), written.Cause, c.ID)
 		}
 	}
-	if change, err = change.Over(concepts); err != nil {
+	// Over copies what it is given, so it gets the concepts of this write alone:
+	// those it puts, and those it removes.
+	over := make(map[string]termtypes.Concept, len(change.PutConcepts)+len(change.DeleteConcepts))
+	for _, c := range change.PutConcepts {
+		if logged, ok := concepts[c.ID]; ok {
+			over[c.ID] = logged
+		}
+	}
+	for _, id := range change.DeleteConcepts {
+		if logged, ok := concepts[id]; ok {
+			over[id] = logged
+		}
+	}
+	if change, err = change.Over(over); err != nil {
 		return nil, nil, false, err
 	}
 	if !change.Empty() {

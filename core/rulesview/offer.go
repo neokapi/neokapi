@@ -1,0 +1,193 @@
+package rulesview
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+
+	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
+)
+
+// The other forms of a word, asked about with its rule.
+//
+// A check finds only the forms a rule lists, so a rule on "client" passes "Two
+// clients". A question therefore shows the regular forms the rule leaves out,
+// each with the matching form of the word to write. A person keeps the rule with
+// them, leaves some out, or keeps the word alone.
+//
+// A screen sends the forms it showed back with the answer, and a rule gets no
+// other one. `kapi rules --keep <id>` has no screen before it: its answer is the
+// forms offered at that moment, which can differ from a list printed earlier when
+// the texts or the terms changed since. The command prints the forms it added.
+
+// Offer is the forms a question offers with a rule, and what keeping the rule
+// with all of them does. The question's own consequence is for the words alone.
+type Offer struct {
+	Forms       []profile.FormOffer `json:"forms"`
+	Consequence string              `json:"consequence"`
+	Reported    Reported            `json:"reported"`
+}
+
+// String lists the forms as a line shows them: "clients → guests, client
+// portals → guest portals".
+func (o *Offer) String() string {
+	if o == nil {
+		return ""
+	}
+	return FormList(o.Forms)
+}
+
+// FormList lists forms with what to write in their place.
+func FormList(forms []profile.FormOffer) string {
+	shown := make([]string, len(forms))
+	for i, f := range forms {
+		shown[i] = f.String()
+	}
+	return strings.Join(shown, ", ")
+}
+
+// FormAnswer is what a person decided about the forms offered with a rule: the
+// ones to add, of those that were shown, and with Exact that no more are to be
+// offered. The zero answer keeps the words alone and leaves the offer open.
+type FormAnswer struct {
+	Forms []profile.FormOffer
+	Exact bool
+}
+
+// OfferedForms are the forms to ask about with the rule subject states, in a
+// project written in language. used reports a form that the project's texts
+// write, and may be nil. known are the words that the project has already. A
+// subject in another language than English gets none, and neither does a rule that
+// avoids a name to keep or writes one.
+func OfferedForms(subject optypes.Subject, language model.LocaleID, used func(form string) bool, known KnownWords) []profile.FormOffer {
+	rule, ok := subject.Rule()
+	if !ok || !inEnglish(subject, language) || slices.ContainsFunc(append(rule.AllForms(), rule.Replacement), known.isName) {
+		return nil
+	}
+	return profile.OfferForms(rule, used, known.isTaken)
+}
+
+// WithForms is subject with the forms a person accepted in its rule, and reports
+// whether that changed it. A form that is none of the rule's words is left out, and so is
+// one that was shown with another word to write (profile.AcceptForms).
+func WithForms(subject optypes.Subject, language model.LocaleID, answer FormAnswer) (optypes.Subject, bool) {
+	if subject.Kind != optypes.SubjectTerm || subject.Term == nil || !inEnglish(subject, language) || len(subject.Term.AllForms()) == 0 {
+		return subject, false
+	}
+	accepted := profile.AcceptForms(*subject.Term, answer.Forms)
+	if len(accepted) == 0 && !answer.Exact {
+		return subject, false
+	}
+	rule := *subject.Term
+	rule.WordForms, rule.Exact = accepted, answer.Exact
+	subject.Term = &rule
+	return subject, true
+}
+
+// inEnglish reports whether the rule subject states is about an English word, in
+// a project written in language.
+func inEnglish(subject optypes.Subject, language model.LocaleID) bool {
+	return terms.BaseLanguage(cmp.Or(subject.Language(), language)) == "en"
+}
+
+// PossibleForms are the regular forms, in lower case, of the English words in the
+// questions: the words to avoid and the one to write, since a person can decide to
+// write another one of them. Each form that a question offers is one of these.
+// With none, nothing is offered.
+func PossibleForms(questions []Decision, language model.LocaleID) []string {
+	var forms []string
+	add := func(subject optypes.Subject) {
+		rule, ok := subject.Rule()
+		if !ok || !inEnglish(subject, language) {
+			return
+		}
+		for _, w := range append(rule.AllForms(), rule.Replacement) {
+			for _, f := range check.RegularForms(w) {
+				forms = append(forms, strings.ToLower(f.Form))
+			}
+		}
+	}
+	for _, d := range questions {
+		add(d.Subject)
+		for _, o := range d.Options {
+			add(o.Subject)
+		}
+	}
+	slices.Sort(forms)
+	return slices.Compact(forms)
+}
+
+// KnownWords are the English words that a project has already. The zero value has
+// none.
+type KnownWords struct {
+	// taken are the words, in lower case, that are not offered as a form of
+	// another one, and names are the names to keep, as they are written.
+	taken, names map[string]bool
+}
+
+func (k KnownWords) isTaken(form string) bool { return k.taken[strings.ToLower(form)] }
+
+func (k KnownWords) isName(word string) bool { return k.names[strings.TrimSpace(word)] }
+
+// Known are the words of concepts with the forms they list, and the words that the
+// questions avoid or write instead. concepts are the project's, or the ones among
+// them with a word of WordsToLookUp.
+func Known(concepts []termtypes.Concept, questions []Decision) KnownWords {
+	known := KnownWords{taken: terms.EnglishWords(concepts), names: terms.EnglishNames(concepts)}
+	for _, w := range questionWords(questions) {
+		known.taken[strings.ToLower(w)] = true
+	}
+	return known
+}
+
+// WordsToLookUp are the words, in lower case, whose concepts determine which forms
+// the questions offer: PossibleForms, and the words of the questions, since a
+// name to keep gets no forms. Empty when no question can offer one.
+func WordsToLookUp(questions []Decision, language model.LocaleID) []string {
+	words := PossibleForms(questions, language)
+	if len(words) == 0 {
+		return nil
+	}
+	for _, w := range questionWords(questions) {
+		words = append(words, strings.ToLower(w))
+	}
+	slices.Sort(words)
+	return slices.Compact(words)
+}
+
+// questionWords are the words that the questions avoid or write instead.
+func questionWords(questions []Decision) []string {
+	var words []string
+	add := func(subject optypes.Subject) {
+		if rule, ok := subject.Rule(); ok {
+			for _, w := range append(rule.AllForms(), rule.Replacement) {
+				if w = strings.TrimSpace(w); w != "" {
+					words = append(words, w)
+				}
+			}
+		}
+	}
+	for _, d := range questions {
+		add(d.Subject)
+		for _, o := range d.Options {
+			add(o.Subject)
+		}
+	}
+	return words
+}
+
+// offered are the forms to ask about with an answer.
+func (c Counter) offered(a answer) []profile.FormOffer {
+	used := func(form string) bool {
+		for range c.usesOf(a.scope, []string{form}, false) {
+			return true
+		}
+		return false
+	}
+	return OfferedForms(a.subject, c.Language, used, c.Known)
+}

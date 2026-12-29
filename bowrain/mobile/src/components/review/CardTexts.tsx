@@ -3,7 +3,7 @@
 // other places. The server searches the source and returns the places
 // (lib/uses.ts). A voice rule is a pattern, for which it returns excerpts, and a
 // note is about no words.
-import type { ContextCard, ProjectScope } from "@neokapi/bowrain-client";
+import type { ContextCard, FormOffer, ProjectScope } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState, type ComponentProps } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -21,12 +21,14 @@ import { RuleExamples } from "../RuleExamples";
 interface CardTextsProps {
   scope: ProjectScope;
   card: ContextCard;
+  /** The other forms of its words that the reviewer left in. Without them, all that are offered. */
+  left?: readonly FormOffer[];
 }
 
 /** Give it the card's id as its key, so a new card opens at its first place. */
-export function CardTexts({ scope, card }: CardTextsProps) {
+export function CardTexts({ scope, card, left }: CardTextsProps) {
   if (card.pattern && card.item.profile) return <RuleTexts scope={scope} card={card} />;
-  if (wordsOf(card).length > 0) return <WordTexts scope={scope} card={card} />;
+  if (wordsOf(card).length > 0) return <WordTexts scope={scope} card={card} left={left} />;
   return (
     <NoTexts
       title={t("No words to look up")}
@@ -43,8 +45,8 @@ function NoTexts({ title, body }: { title: string; body?: string }) {
   );
 }
 
-function WordTexts({ scope, card }: CardTextsProps) {
-  const uses = useUses(scope, wordsOf(card));
+function WordTexts({ scope, card, left }: CardTextsProps) {
+  const uses = useUses(scope, card, { left });
   const [step, setStep] = useState(0);
   // The word of a term rule can be one of a translation.
   const sourceOnly = card.term ? t("Translations are not searched.") : undefined;
@@ -75,7 +77,7 @@ function WordTexts({ scope, card }: CardTextsProps) {
             <StepButton
               testID="card-texts-before"
               icon="chevron-back"
-              label={t("Text before")}
+              label={t("Previous block")}
               disabled={at === 0}
               onPress={() => setStep(at - 1)}
             />
@@ -88,7 +90,7 @@ function WordTexts({ scope, card }: CardTextsProps) {
             <StepButton
               testID="card-texts-next"
               icon="chevron-forward"
-              label={t("Next text")}
+              label={t("Next block")}
               disabled={at === places.length - 1}
               onPress={() => setStep(at + 1)}
             />

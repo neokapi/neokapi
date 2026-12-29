@@ -28,11 +28,11 @@ function noticeText(n: DecisionNotice): string {
   switch (n.kind) {
     case "stale":
       if (keepsWords(n)) {
-        return t("The text changed before your correction was saved. Your words are kept.");
+        return t("The block changed before your correction was saved. Your words are kept.");
       }
       return n.originalMoved
         ? t(
-            "The original changed, so your decision was not recorded. The text is back in the deck.",
+            "The original changed, so your decision was not recorded. The block is back in the deck.",
           )
         : t("The translation changed after you read it. The new version is back in the deck.");
     case "partial":

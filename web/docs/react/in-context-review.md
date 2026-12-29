@@ -1,7 +1,7 @@
 ---
 sidebar_position: 10
 title: Review in the app
-description: "Hold ALT and click a text in your running React app to see its source and edit its translation. The edit goes into your translation files."
+description: "Hold ALT and click a block in your running React app to see its source and edit its translation. The edit goes into your translation files."
 keywords: [in-context review, translator, edit translations, page title, staging, neokapi-i18n]
 ---
 
@@ -29,14 +29,14 @@ npm run dev
 ```
 
 :::warning Not in production
-Review mode adds the source of each text to the page. On the dev server, anyone who opens the
+Review mode adds the source of each block to the page. On the dev server, anyone who opens the
 page can change your translation files.
 :::
 
 ## Change a translation {#review-a-string}
 
-1. Hold **ALT**. An outline shows each text you can review.
-2. Click a text. The panel shows the English text, its translation, and the
+1. Hold **ALT**. An outline shows each block you can review.
+2. Click a block. The panel shows the English text, its translation, and the
    [note of the developer](./translating-with-kapi#context-is-passed-through).
 3. Edit the translation and select **Save to .kbf.json**.
 
@@ -79,11 +79,11 @@ import { initKapiReviewHosted } from "@neokapi/i18n-react/review/hosted";
 initKapiReviewHosted();
 ```
 
-The build also writes `translations/review.json`, with every text of the site. The reviewer can
+The build also writes `translations/review.json`, with every block of the site. The reviewer can
 open:
 
-- `?kapi-review` for a list of all texts on the page;
-- `?kapi-focus=<id>` for one text. **Copy context link** in the panel makes this link.
+- `?kapi-review` for a list of all blocks on the page;
+- `?kapi-focus=<id>` for one block. **Copy context link** in the panel makes this link.
 
 This view is for reading. Your build can add the translations of every language to it:
 

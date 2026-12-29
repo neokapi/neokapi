@@ -1,0 +1,154 @@
+# The day payment opens in Bowrain
+
+Payment opens with a switch on the **Platform** page of the control plane (ctrl), in the
+card **Payment**. This checklist has the steps around the switch, with what to look at
+after each one. The card links to it.
+
+The switch changes the app. The website and the docs follow the constant
+`SitePaymentOpen` in `bowrain/billing/plans_catalog.go`, because both are built before
+anybody opens them.
+
+| What | Follows | Changes when |
+| --- | --- | --- |
+| The app: **Billing**, the pricing page, the trials, read-only workspaces | The switch | You press **Open payment** |
+| `https://bowrain.cloud/`, the pricing section | The constant | The change is on `main` |
+| `https://bowrain.cloud/docs/`, the page [Billing and credits](../../bowrain/web/docs/docs/server/billing-and-credits.md) | The constant | The change is on `docs/stable` |
+
+## Before the day
+
+- [ ] **Get Stripe's approval.** Activate the Stripe account for live payments, and turn on
+      Managed Payments there. Stripe has to approve the live account for it, and that can
+      take days, so start with this step. Without the approval, Stripe rejects each payment
+      form.
+- [ ] **Put `bowrain-hq` on Enterprise.** In ctrl, open **Workspaces**, then the workspace,
+      then **Change Plan**. With a trial it becomes read-only 14 days after the switch, and
+      our own content stops there. Check that no other workspace of ours is without a plan.
+- [ ] **Speak with the accountant.** The accountant knows how to book the payouts, the fees
+      and the refunds. Stripe is the seller, and what arrives is income from Stripe.
+- [ ] **Practise the seats of an open payment form.** In test mode, the owner opens the form,
+      somebody adds or removes an editor meanwhile, and the owner pays. Write down what
+      Stripe charges and what **Billing** shows. Both have the number of seats at the moment
+      of the payment. If they don't, correct that before the day.
+- [ ] **Give the credits of a month for a paid invoice.** The credits of a new month
+      follow the status of the subscription. Stripe sets that to `active` for about an hour
+      before it takes a payment, also after a trial, and an unpaid month then has its
+      credits. The month needs an invoice that is paid, with an amount in one of its lines.
+      This is in the code before the day.
+- [ ] **Look at the real cost of a seat.** Compare what the AI provider charges for the
+      credits of a seat with the price of the seat. Use a workspace of ours with real
+      content, for translating and for finding terms.
+- [ ] **Look at the phone app.** It has no price, and no button, link or sentence that leads
+      to a purchase (Apple's App Store Review Guidelines, 3.1.1). Two tests check the
+      texts: `bowrain/mobile/src/__tests__/serverError.test.ts` and
+      `TestPurchaseCodes_ThePhoneAppHasThemAll` in `bowrain/apierror`. Look yourself at a
+      read-only workspace, and at one without AI credits.
+- [ ] **Prepare the infrastructure.** Open the pull request with `STRIPE_PUBLISHABLE_KEY` in
+      the infrastructure repository. A merge to `main` applies there by itself, so leave it
+      open until step 1.
+- [ ] **Prepare the texts.** On a branch, set `SitePaymentOpen` to `true`. Run
+      `go generate ./billing` in `bowrain/`, and commit the constant and the two
+      `plans.json` files. Open the pull request, and leave it open until step 4.
+      Look at its preview: the pricing section and the docs page no longer have the
+      sentence "Payment is not open yet".
+- [ ] **Check that the docs can follow.** `docs/stable` needs
+      `bowrain/web/docs/src/components/BeforePayment.tsx`. A release of Bowrain that
+      has this file moves the branch to it.
+- [ ] **Create the live objects** in the account:
+
+      ```bash
+      read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY   # paste the live key
+      go run ./bowrain/cmd/stripe-provision \
+        -webhook-url https://app.bowrain.cloud/api/webhooks/stripe -env prod
+      ```
+
+      The command prints the two prices, the webhook secret and the commands that
+      store them. It also lists what to set by hand in the Stripe Dashboard. Do these
+      steps, and run it again: the second run changes nothing. Then close the shell.
+- [ ] **Practise it once.** Do steps 2 and 3 on a test server whose Stripe key is in test
+      mode, with a test card.
+- [ ] **Choose the time.** A trial ends 14 days after the switch, so take a day whose
+      14th day after it is a working day.
+
+## 1. Give the server the live keys
+
+- [ ] Store `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_TEAM_PRICE_ID` and
+      `STRIPE_CREDIT_PRICE_ID` with the commands from above.
+- [ ] Merge the pull request with `STRIPE_PUBLISHABLE_KEY` in the infrastructure repository,
+      and wait until it is applied. The owner then pays inside the app.
+- [ ] Deploy the server and the worker again. A running task keeps the old values.
+
+The keys alone sell nothing. Look at:
+
+- [ ] ctrl, **Platform**, **Payment**: the card shows **Closed**, without a line "Not
+      ready" and without the mark **Stripe test mode**. The button **Open payment** is on.
+- [ ] The app, **Settings**, **Billing** of any workspace: it still shows that payment is
+      not open.
+- [ ] Stripe: the webhook endpoint is enabled.
+
+## 2. Open payment
+
+- [ ] In ctrl, press **Open payment**. The window shows how many workspaces have no
+      subscription, and the days that each one gets. Confirm it.
+
+Look at:
+
+- [ ] The card shows **Open** and the time.
+- [ ] A workspace in its trial: **Billing** shows an end of the trial 14 days from now or
+      later, and the owner can subscribe.
+- [ ] A workspace without a subscription, also an old one: it still accepts changes, and
+      nobody sees the strip of a read-only workspace.
+- [ ] The app's pricing page (`/pricing`): the sentence "Payment is not open yet" is gone.
+- [ ] The log of the server has one line "payment was opened or closed", with your address.
+
+## 3. Pay once yourself
+
+Use a workspace of your own and a real card.
+
+- [ ] Subscribe to Team with one seat, inside the app. The form shows the price of
+      the pricing page plus the VAT.
+- [ ] **Billing** shows Team, the card, the invoice and the credits of the seat.
+- [ ] Buy one credit pack. The credits are there after the payment.
+- [ ] The receipt has come by email, from Link.
+- [ ] In Stripe, each event of the webhook has the response 200.
+- [ ] Cancel the plan. **Billing** shows the last day of the plan. Press **Keep Team**, and
+      cancel again.
+- [ ] Refund both payments in Stripe.
+
+When one of these fails, [close payment](#when-something-is-wrong) before you look for
+the cause.
+
+## 4. Publish the texts
+
+- [ ] Merge the pull request with the constant. The push to `main` deploys the website
+      (`deploy-landing.yml`).
+- [ ] Put the same commit on `docs/stable` with `git cherry-pick -x`, and push the branch.
+      The push deploys the docs. If `plans.json` conflicts, run the command from the
+      preparation again on this branch. See
+      [Documentation release channels](docs-release-channels.md).
+
+Look at both in a private window:
+
+- [ ] `https://bowrain.cloud/#pricing` no longer has the sentence "Payment is not open yet".
+- [ ] `https://bowrain.cloud/docs/server/billing-and-credits` starts with the plans, without
+      the note.
+
+## 5. The days after
+
+- [ ] Day 1: Stripe has no failed webhook event, and Sentry has no new error of the billing
+      routes.
+- [ ] Day 11: the owners of the trials get an email, three days before the end. Look at the
+      one that comes to your own workspace.
+- [ ] Day 14: the first trials end. A workspace without a subscription shows the strip with
+      the reason, opens and exports everything, and rejects a change. Its owner can still
+      subscribe, and the workspace accepts changes again at once.
+
+## When something is wrong
+
+Press **Close payment** in the same card. From that moment nobody can subscribe or buy
+credits, read-only workspaces accept changes again, and the trials have no end.
+Subscriptions stay as they are, and Stripe continues to charge them: refund or cancel them
+in Stripe when you need to. The dates of the trials stay stored, so a second opening gives
+nobody a shorter time.
+
+If payment stays closed, set the constant back to `false` in the same two places as in
+step 4.

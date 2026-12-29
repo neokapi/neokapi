@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Island Ferries</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      body { height: 100vh; font: 22px/1.35 -apple-system, "Segoe UI", system-ui, sans-serif; color: #12313a; background: #e9f1f0; }
+      header { display: flex; align-items: center; gap: 32px; height: 72px; padding: 0 40px; background: #0f4c5c; color: #fff; }
+      header b { margin-right: auto; font-size: 26px; }
+      header span { font-size: 20px; opacity: 0.9; }
+      main { display: grid; grid-template-columns: 1fr 352px; gap: 28px; padding: 30px 40px; }
+      h1 { margin-bottom: 18px; font-size: 34px; letter-spacing: -0.01em; }
+      .leg { display: grid; grid-template-columns: 170px 1fr auto; align-items: center; padding: 18px 24px; background: #fff; border-radius: 14px; }
+      .leg + .leg { margin-top: 12px; }
+      .leg i { font-style: normal; color: #5b7680; }
+      .leg b { font-size: 28px; font-variant-numeric: tabular-nums; }
+      .note { display: inline-block; margin-top: 22px; color: #1d6b4f; }
+      aside { padding: 24px 26px 26px; background: #fff; border-radius: 18px; box-shadow: 0 18px 40px rgba(15, 76, 92, 0.12); }
+      aside p { font-size: 20px; color: #41606a; }
+      .total { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 0 22px; padding-top: 18px; border-top: 1px solid #d7e3e2; }
+      .total b { font-size: 34px; }
+      button { display: block; overflow: hidden; height: 56px; padding: 0 11px; border: 0; border-radius: 12px; font-family: inherit; font-size: 22px; font-weight: 600; text-align: left; white-space: nowrap; }
+      .pay { width: 230px; margin-bottom: 12px; color: #fff; background: #d95d39; }
+      .back { width: 100%; color: #0f4c5c; background: #e2eeee; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b data-text="company"></b>
+      <span data-text="timetable"></span>
+      <span data-text="help"></span>
+    </header>
+    <main>
+      <section>
+        <h1 data-text="heading"></h1>
+        <div class="leg"><i data-text="outward"></i><span>03.07.</span><b>09:15</b></div>
+        <div class="leg"><i data-text="return"></i><span>05.07.</span><b>17:40</b></div>
+        <p class="note">Free cancellation until the day before</p>
+      </section>
+      <aside>
+        <p data-text="travellers"></p>
+        <div class="total"><span data-text="total"></span><b>€ 86</b></div>
+        <button class="pay" data-text="pay"></button>
+        <button class="back" data-text="back"></button>
+      </aside>
+    </main>
+    <script type="module">
+      const language = new URLSearchParams(location.search).get("lang") ?? "en";
+      const texts = await (await fetch(`${language}.json`)).json();
+      for (const el of document.querySelectorAll("[data-text]")) el.textContent = texts[el.dataset.text];
+    </script>
+  </body>
+</html>

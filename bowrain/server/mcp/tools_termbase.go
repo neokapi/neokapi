@@ -144,18 +144,8 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 		return nil, termAddOutput{}, fmt.Errorf("get terms: %w", err)
 	}
 
-	var out termAddOutput
-	stopped := func(at int, err error) error {
-		if at == 0 {
-			return err
-		}
-		return &stoppedPartway{
-			says: fmt.Sprintf("the first %d of %d terms were added, suggested or proposed", at, len(input.Terms)),
-			next: "send the rest again",
-			err:  err,
-		}
-	}
-	for i, t := range input.Terms {
+	var added, proposed []termtypes.Concept
+	for _, t := range input.Terms {
 		concept := termtypes.Concept{
 			ID:         id.New(),
 			Definition: t.Definition,
@@ -171,27 +161,44 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 			// A term kept verbatim in every language is a governed creation, so
 			// it is proposed for review rather than added.
 			if s.proposer == nil {
-				return nil, out, stopped(i, refusal.Newf("term %q: a do-not-translate term is proposed in a change-set, and this server cannot open one", t.Term))
+				return nil, termAddOutput{}, refusal.Newf("term %q: a do-not-translate term is proposed in a change-set, and this server cannot open one", t.Term)
 			}
 			concept.DoNotTranslate = true
-			csID, err := s.proposer.ProposeConcept(ctx, input.WorkspaceID, callerID(req), concept)
-			if err != nil {
-				return nil, out, stopped(i, fmt.Errorf("propose term %q: %w", t.Term, err))
-			}
-			out.Proposed++
-			out.ChangeSetIDs = append(out.ChangeSetIDs, csID)
+			proposed = append(proposed, concept)
 			continue
 		}
-		written, outcome := termslog.WithOutcome(ctx)
-		if err := tb.AddConcept(written, concept); err != nil {
-			return nil, out, stopped(i, fmt.Errorf("add term %q: %w", t.Term, err))
-		}
-		if outcome.Suggested() {
-			out.Suggested++
-			continue
-		}
-		out.Added++
+		added = append(added, concept)
 	}
 
+	// The terms are one write: all of them, or none.
+	judged, outcome := termslog.WithOutcome(ctx)
+	if err := tb.CreateConcepts(judged, added); err != nil {
+		return nil, termAddOutput{}, fmt.Errorf("add the terms: %w", err)
+	}
+	var out termAddOutput
+	for _, concept := range added {
+		if outcome.Waits(concept.ID) {
+			out.Suggested++
+		} else {
+			out.Added++
+		}
+	}
+	for i, concept := range proposed {
+		csID, err := s.proposer.ProposeConcept(ctx, input.WorkspaceID, callerID(req), concept)
+		if err != nil {
+			term := concept.Terms[0].Text
+			err = fmt.Errorf("propose term %q: %w", term, err)
+			if done := len(added) + i; done > 0 {
+				err = &stoppedPartway{
+					says: fmt.Sprintf("%d of %d terms were added, suggested or proposed, and %q was not", done, len(input.Terms), term),
+					next: "send it again, with the do_not_translate terms after it",
+					err:  err,
+				}
+			}
+			return nil, out, err
+		}
+		out.Proposed++
+		out.ChangeSetIDs = append(out.ChangeSetIDs, csID)
+	}
 	return nil, out, nil
 }

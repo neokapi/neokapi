@@ -270,6 +270,7 @@ export interface TermDTO {
   gender?: string;
   note?: string;
   forms?: string[];
+  exact?: boolean;
   competitor_term?: boolean;
 }
 

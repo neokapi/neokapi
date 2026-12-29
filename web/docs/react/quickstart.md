@@ -19,7 +19,7 @@ brew install neokapi/tap/kapi-cli      # macOS and Linux
 winget install Neokapi.KapiCli         # Windows
 ```
 
-[`kapi`](/kapi/overview) translates the texts. Use version 1.3.0 or later with version 3 of
+[`kapi`](/kapi/overview) translates the [blocks](/framework/content-model). Use version 1.3.0 or later with version 3 of
 the package.
 
 ## 2. Add the plugin {#2-add-the-plugin-to-viteconfigts}
@@ -118,7 +118,7 @@ translate into. It also writes a few files that a coding agent reads.
 ```
 
 ```bash
-npm run extract        # writes the texts to i18n/src/
+npm run extract        # writes the blocks to i18n/src/
 kapi pseudo-translate i18n/src --target-lang qps -o i18n/qps/
 npm run compile        # writes public/translations/qps.json
 npm run dev
@@ -133,9 +133,9 @@ kapi up                # writes i18n/fr/
 npm run compile        # writes public/translations/fr.json
 ```
 
-`kapi up` sends the texts to your
+`kapi up` sends the blocks to your
 [AI provider](/kapi/recipes/choose-a-translation-provider). When you run it again, it sends
-only the texts that are new or changed. Then add `fr` to the picker, and commit `kapi.yaml`
+only the blocks that are new or changed. Then add `fr` to the picker, and commit `kapi.yaml`
 and `i18n/`.
 
 [Get translations](./translating-with-kapi) has the other ways, with a translator too. If a

@@ -77,6 +77,10 @@ keeps one per surface. An import therefore reads every bundle in
 | `concepts` | array | The concepts. Always present. |
 | `relations` | array | Relations between concepts. Omitted entirely when there are none. |
 
+A term lists its other forms in `forms`. `"exact": true` beside them marks the
+list as complete, also when it is empty: kapi then offers no more forms for the
+term, and `kapi terms validate` reports none.
+
 `concepts` and `relations` reuse the terms store's own types directly rather
 than a parallel wire struct, so the serialization cannot drift from the model
 it serializes.

@@ -7,7 +7,7 @@ keywords: [kapi, review, approve, reject, kapi status --review, kapi apply, deci
 
 import Tabs from "@theme/Tabs";
 import TabItem from "@theme/TabItem";
-import { ThemedImage } from "@neokapi/docs-shared";
+import { ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
 
 # Review and approve
 
@@ -43,6 +43,15 @@ click **Accept**.
 
 If somebody changed the file after you opened the text, kapi writes nothing and shows
 you the text as it is now.
+
+**Check a translation before you use it** (50 seconds): correct a wrong word, approve one block with a key, and approve the rest together.
+
+<ThemedVideo
+  sources={{
+    light: "/video/kapi/kapi-review-translation-light.webm",
+    dark: "/video/kapi/kapi-review-translation-dark.webm",
+  }}
+/>
 
 </TabItem>
 <TabItem value="agent" label="Your agent">
@@ -139,7 +148,7 @@ A score approves nothing. It disappears when the translation changes.
 ## What happens after you reject {#what-a-rejected-blocks-next-draft-is-told}
 
 The next `kapi up` makes a new draft. Your model gets the rejected text, your reasons
-and your note, for the latest three rejections of this text.
+and your note, for the latest three rejections of this block.
 
 - **Your note goes to the AI provider.** [Redaction](/framework/redaction) replaces what
   its rules match. Everything else is sent as you wrote it.
@@ -149,7 +158,7 @@ and your note, for the latest three rejections of this text.
   text, and a person writes the translation.
 - A machine translation engine takes no instructions, so it does not get your note.
 
-## Draft one text again {#draft-one-block-again}
+## Draft one block again {#draft-one-block-again}
 
 You do not need to wait for the next run. In Kapi Desktop, use **Retranslate…**. On
 the command line:
@@ -170,7 +179,7 @@ first](/kapi/recipes/translate-content#original-first).
 
 :::note[Works with Bowrain]
 Your approvals are on your machine. When several people review the same languages, a
-Bowrain server gives them one list, with assignments and a history for each text. See
+Bowrain server gives them one list, with assignments and a history for each block. See
 the [Bowrain documentation](https://bowrain.cloud/docs/).
 :::
 

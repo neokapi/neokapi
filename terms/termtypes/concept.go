@@ -37,6 +37,13 @@ type Term struct {
 	// A form is a spelling of this term, never a different designation: an
 	// alternative word for the concept is a term of its own, with a status.
 	Forms []string `json:"forms,omitempty"`
+	// Exact marks a complete list of forms: a person has seen the other regular
+	// forms that kapi offers for this term and left out the ones that Forms does
+	// not have, so none is offered again. A check that requires the translation of
+	// an English term also finds the term with its regular endings, and one marked
+	// so only by its text and its Forms (check.EnglishInflections). A check that
+	// rejects a word finds it by its list either way.
+	Exact bool `json:"exact,omitempty"`
 }
 
 // Surfaces is the term's text followed by each declared form, trimmed, with

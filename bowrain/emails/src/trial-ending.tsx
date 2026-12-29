@@ -34,7 +34,7 @@ interface TrialEndingEmailProps {
   workspaceName: string;
   /** The day the trial ends. */
   endDate: string;
-  /** The price of one editor for a month, with its currency. */
+  /** The price of one seat for a month, with its currency. */
   price: string;
   /** Deep link to the Billing page of the workspace. */
   billingURL: string;
@@ -78,8 +78,9 @@ export const TrialEndingEmail = ({
           </Text>
 
           <Text style={paragraph}>
-            Team costs <strong>{price}</strong> a month for each editor, plus VAT where it applies.
-            An editor is a person who may change the voice or the terms. All other members are free.
+            Team costs <strong>{price}</strong> per seat per month, plus VAT where it applies. Only
+            editors take a seat: they may change the voice and the terms. Translators, reviewers and
+            everybody else are free.
           </Text>
 
           <Section style={btnWrapper}>

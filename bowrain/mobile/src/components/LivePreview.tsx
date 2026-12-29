@@ -235,8 +235,8 @@ export interface LiveViewProps {
   /** The string the view opens at. */
   start: string;
   isDone: (u: ContainerUnit) => boolean;
-  /** A correction is open elsewhere: no string takes a decision. */
-  fixing?: boolean;
+  /** No string takes a decision, as in the document (InContextView). */
+  readOnly?: boolean;
   onApprove: (u: ContainerUnit) => void;
   onFix: (u: ContainerUnit) => void;
   onClose: () => void;
@@ -249,7 +249,7 @@ export function LiveView({
   loadIndex,
   start,
   isDone,
-  fixing = false,
+  readOnly = false,
   onApprove,
   onFix,
   onClose,
@@ -333,7 +333,7 @@ export function LiveView({
       >
         {read === "failed"
           ? t(
-              "This collection's Storybook could not be read, so the component is shown from its strings.",
+              "This collection's Storybook could not be read, so the component is shown from its blocks.",
             )
           : t(
               "No story renders this component. A story beside it, named Component.stories.tsx, shows it running here.",
@@ -367,14 +367,14 @@ export function LiveView({
 
   let storyNote = "";
   if (story) {
-    if (seeking && !shown?.length) storyNote = t("Looking for a story that shows these strings");
+    if (seeking && !shown?.length) storyNote = t("Looking for a story that shows these blocks");
     else if (shown === undefined) storyNote = "";
     else if (shown.length)
-      storyNote = t("Shows {found} of {count} strings", {
+      storyNote = t("Shows {found} of {count} blocks", {
         found: shown.length,
         count: units.length,
       });
-    else storyNote = t("Shows none of these strings");
+    else storyNote = t("Shows none of these blocks");
   }
   const unitShown = !!unit && !!shown?.includes(unit.blockId);
   const done = unit ? isDone(unit) : false;
@@ -448,15 +448,15 @@ export function LiveView({
         <View className="border-border bg-background gap-2 border-t px-2 pt-2 pb-3">
           <Stepper
             testID="live-string"
-            prevLabel={t("Previous string")}
-            nextLabel={t("Next string")}
+            prevLabel={t("Previous block")}
+            nextLabel={t("Next block")}
             canPrev={at > 0}
             canNext={at + 1 < units.length}
             onPrev={() => setAt(at - 1)}
             onNext={() => setAt(at + 1)}
           >
             <Text className="text-muted-foreground text-xs">
-              {t("String {n} of {count}", { n: at + 1, count: units.length })}
+              {t("Block {n} of {count}", { n: at + 1, count: units.length })}
               {shown !== undefined && !unitShown ? ` · ${t("not in this story")}` : ""}
             </Text>
           </Stepper>
@@ -474,11 +474,11 @@ export function LiveView({
               </View>
             </View>
             {waiting ? (
-              <View className={`flex-row gap-2 pt-1 pl-4 ${fixing ? "opacity-40" : ""}`}>
+              <View className={`flex-row gap-2 pt-1 pl-4 ${readOnly ? "opacity-40" : ""}`}>
                 <Pressable
                   testID="live-approve"
                   accessibilityRole="button"
-                  disabled={fixing}
+                  disabled={readOnly}
                   onPress={() => {
                     onApprove(unit);
                     if (at + 1 < units.length) setAt(at + 1);
@@ -490,7 +490,7 @@ export function LiveView({
                 <Pressable
                   testID="live-fix"
                   accessibilityRole="button"
-                  disabled={fixing}
+                  disabled={readOnly}
                   onPress={() => onFix(unit)}
                   className="bg-muted rounded-lg px-4 py-2"
                 >

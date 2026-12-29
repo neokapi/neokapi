@@ -15,6 +15,9 @@ type TermEdit struct {
 	Gender       string   `json:"gender,omitempty"`
 	Note         string   `json:"note,omitempty"`
 	Forms        []string `json:"forms,omitempty"`
+	// Exact sets (true) or clears (false) the mark of a complete list of forms.
+	// Nil leaves it, for a client that does not know it.
+	Exact *bool `json:"exact,omitempty"`
 }
 
 // TermInfo carries a term's wording, lifecycle and scope in a concept response.
@@ -26,6 +29,7 @@ type TermInfo struct {
 	Gender         string          `json:"gender,omitempty"`
 	Note           string          `json:"note,omitempty"`
 	Forms          []string        `json:"forms,omitempty"`
+	Exact          bool            `json:"exact,omitempty"`
 	CompetitorTerm bool            `json:"competitor_term,omitempty"`
 	Validity       *graph.Validity `json:"validity,omitempty"`
 }
@@ -36,7 +40,7 @@ func TermInfos(ts []termtypes.Term) []TermInfo {
 	for i, t := range ts {
 		out[i] = TermInfo{
 			Text: t.Text, Locale: string(t.Locale), Status: string(t.Status),
-			PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms,
+			PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms, Exact: t.Exact,
 			CompetitorTerm: t.CompetitorTerm, Validity: t.Validity,
 		}
 	}
@@ -47,7 +51,7 @@ func TermInfos(ts []termtypes.Term) []TermInfo {
 func (t TermInfo) Term() termtypes.Term {
 	return termtypes.Term{
 		Text: t.Text, Locale: model.LocaleID(t.Locale), Status: model.TermStatus(t.Status),
-		PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms,
+		PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms, Exact: t.Exact,
 		CompetitorTerm: t.CompetitorTerm, Validity: t.Validity,
 	}
 }
@@ -61,7 +65,7 @@ func TermEdits(ts []TermInfo) []TermEdit {
 	for i, t := range ts {
 		edits[i] = TermEdit{
 			Text: t.Text, Locale: t.Locale, Status: t.Status,
-			PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms,
+			PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms, Exact: &t.Exact,
 		}
 	}
 	return edits
@@ -106,6 +110,9 @@ func EditedTerms(stored []termtypes.Term, edits []TermEdit) []termtypes.Term {
 		t.Gender = edit.Gender
 		t.Note = edit.Note
 		t.Forms = edit.Forms
+		if edit.Exact != nil {
+			t.Exact = *edit.Exact
+		}
 		if t.Status == "" {
 			t.Status = model.TermApproved
 		}

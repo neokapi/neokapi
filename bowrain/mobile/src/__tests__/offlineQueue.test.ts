@@ -190,6 +190,7 @@ describe("the offline decision queue", () => {
     }));
     setDecisionClient(s.client);
     const qc = createQueryClient();
+    qc.setQueryData(["review-inbox"], { readOnly: [] });
     holdDecision(qc, made(6));
     queue(qc, made(6));
     await settled(qc, "d6");
@@ -198,6 +199,8 @@ describe("the offline decision queue", () => {
     const notices = qc.getQueryData<DecisionNotice[]>(NOTICES_KEY) ?? [];
     expect(notices.map((n) => [n.kind, n.message])).toEqual([["refused", own]]);
     expect(readLog(qc).map((e) => e.result?.message)).toEqual([own]);
+    // The inbox has the state of the workspace, so it is read again.
+    expect(qc.getQueryState(["review-inbox"])?.isInvalidated).toBe(true);
   });
 
   /**

@@ -104,7 +104,7 @@ func (t *TranslateAfterTool) holdOne(ctx context.Context, part *model.Part) erro
 		return nil
 	}
 	if !check.SourceWordingSeeded(b) {
-		return fmt.Errorf("translate-after: the word rules were not read for text %q, so it cannot be let through. This step runs in a project's flow, where kapi reads them", b.ID)
+		return fmt.Errorf("translate-after: the word rules were not read for block %q, so it cannot be let through. This step runs in a project's flow, where kapi reads them", b.ID)
 	}
 	t.total.Add(1)
 

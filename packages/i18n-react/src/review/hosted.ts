@@ -289,9 +289,9 @@ function buildIndexPanel(getManifest: () => ReviewManifest): void {
       <div class="kapi-idx-title">kapi review <span class="kapi-idx-loc">${escapeHTML(locale || "—")}</span></div>
       <button type="button" class="kapi-idx-close" title="Exit review">✕</button>
     </div>
-    <div class="kapi-idx-sub">${formatICU("{count, plural, one {# string} other {# strings}} · {translated} translated", { count: blocks.length, translated })}</div>
-    <input class="kapi-idx-search" type="search" placeholder="Filter strings…" aria-label="Filter strings" />
-    <div class="kapi-idx-list">${body || '<div class="kapi-idx-empty">No stamped strings on this page. Build with <code>review: true</code>.</div>'}</div>
+    <div class="kapi-idx-sub">${formatICU("{count, plural, one {# block} other {# blocks}} · {translated} translated", { count: blocks.length, translated })}</div>
+    <input class="kapi-idx-search" type="search" placeholder="Filter blocks…" aria-label="Filter blocks" />
+    <div class="kapi-idx-list">${body || '<div class="kapi-idx-empty">No stamped blocks on this page. Build with <code>review: true</code>.</div>'}</div>
   `;
   document.body.appendChild(panel);
 
@@ -559,7 +559,7 @@ function installToolbar(getManifest: () => ReviewManifest): void {
   const bar = document.createElement("button");
   bar.id = "kapi-review-toolbar";
   bar.type = "button";
-  bar.title = "Review every string on this page in context";
+  bar.title = "Review every block on this page in context";
   bar.innerHTML = `<span class="kapi-tb-dot"></span><span>kapi review</span><span class="kapi-ro">read-only</span>`;
   bar.addEventListener("click", () => toggleReviewMode(getManifest));
   document.body.appendChild(bar);

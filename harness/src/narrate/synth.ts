@@ -17,7 +17,8 @@ const PRONUNCIATION_HINTS =
   "product name \"kapi\" as KAH-pee — two syllables, stress on the first, the 'a' as in 'father' " +
   "— never ka-PEE or kap-ee. Always pronounce the product name \"Bowrain\" as BOH-rain — the " +
   "first syllable \"bow\" rhymes with \"rainbow\" and \"go\" (NOT \"cow\" or bowing down), " +
-  "followed by \"rain\"; it is a blend of \"rainbow\" and \"rain\"";
+  "followed by \"rain\"; it is a blend of \"rainbow\" and \"rain\". Pronounce the command names " +
+  "\"kgrep\" as KAY-grep and \"ksed\" as KAY-sed: the letter K, then one word";
 
 /** Style directive prepended to every Gemini TTS request: a clear documentary
  *  narrator in the narration locale's language (British English by default). */
@@ -273,10 +274,13 @@ function liveNarratorInstruction(locale: string): string {
     voiceLine +
     "Do not " +
     "reply, greet, comment, summarise, translate, or add or drop any words — narrate exactly " +
-    'what is given. Pronounce the product name "kapi" as KAH-pee (two syllables, stress on ' +
+    "what is given. Every sentence is part of the script, also an opening that sounds like a " +
+    "remark to you: start with the very first word. " +
+    'Pronounce the product name "kapi" as KAH-pee (two syllables, stress on ' +
     "the first, 'a' as in 'father'), never ka-PEE or kap-ee. Pronounce the product name " +
     '"Bowrain" as BOH-rain — the first syllable "bow" rhymes with "rainbow" and "go" (NOT ' +
-    '"cow" or bowing down), then "rain"; it is a blend of "rainbow" and "rain".'
+    '"cow" or bowing down), then "rain"; it is a blend of "rainbow" and "rain". Pronounce the ' +
+    'command names "kgrep" as KAY-grep and "ksed" as KAY-sed: the letter K, then one word.'
   );
 }
 

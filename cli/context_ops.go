@@ -128,7 +128,7 @@ the session that recorded it.`,
 				if err != nil {
 					return err
 				}
-				return output.Print(cmd, res)
+				return output.Print(cmd, a.WithAskedForms(cmd.Context(), projectPath, res))
 			}
 			if text == "" && term == "" {
 				return errors.New("describe what you noticed, give the form the project uses with --term, or give --from and --to for a change")
@@ -149,7 +149,7 @@ the session that recorded it.`,
 			if err != nil {
 				return err
 			}
-			return output.Print(cmd, res)
+			return output.Print(cmd, a.WithAskedForms(cmd.Context(), projectPath, res))
 		},
 	}
 	cmd.Flags().String("term", "", "the form the project uses for a name or word")

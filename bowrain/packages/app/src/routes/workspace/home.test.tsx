@@ -294,13 +294,13 @@ describe("Home", () => {
       "/acme/content?project=p1&locale=de&show=failing",
     );
     expect(screen.getByText(/^40 of 100 approved/)).toBeInTheDocument();
-    expect(await screen.findByText("10 texts to draft")).toBeInTheDocument();
+    expect(await screen.findByText("10 blocks to draft")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Run now" })).toBeInTheDocument();
   });
 
   it("offers no run to a reader who may not translate", async () => {
     const { asked } = open("/acme?project=p1");
-    await screen.findByText("10 texts to draft");
+    await screen.findByText("10 blocks to draft");
     await waitFor(() => expect(asked.some((a) => a.endsWith("/permissions"))).toBe(true));
     expect(screen.queryByRole("button", { name: "Run now" })).toBeNull();
   });
@@ -346,6 +346,24 @@ describe("work that stands still", () => {
     await screen.findByText("Review 19");
     await waitFor(() => expect(asked.some((a) => a.includes("/drafting"))).toBe(true));
     expect(screen.queryByText(/paused|could not draft/)).toBeNull();
+  });
+
+  it("counts the files that wait for credits before they are read", async () => {
+    const unread = [
+      paused("reading_needs_credits", { files: 1 }),
+      paused("reading_needs_credits", { files: 8, project: { id: "p2", name: "Shop" } }),
+    ];
+    open("/acme", { role: "owner", stopped: unread });
+    const title = await screen.findByText("9 files wait for AI credits");
+    expect(title.closest("li")).toHaveTextContent("To be read for names and terms · Travel, Shop");
+    expect(href(screen.getByRole("link", { name: "Buy credits" }))).toBe("/acme/settings/billing");
+    expect(screen.queryByText("AI drafting is paused")).toBeNull();
+    cleanup();
+
+    // Somebody who can do nothing about it reads it in the project.
+    open("/acme?project=p1", { stopped: unread.slice(0, 1) });
+    expect(await screen.findByText("1 file waits for AI credits")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Buy credits|AI settings/ })).toBeNull();
   });
 
   it("names the documents AI could not draft, and tries again", async () => {
@@ -403,10 +421,10 @@ describe("work that stands still", () => {
     expect(asked.some((a) => a.includes("/convergence/"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Translate now" }));
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText("Texts to translate");
+    await within(dialog).findByText("Blocks to translate");
     expect([...dialog.querySelectorAll("dl > div")].map((line) => line.textContent)).toEqual([
       "Files512",
-      "Texts to translateIn 2 languages60",
+      "Blocks to translateIn 2 languages60",
     ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Later" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -457,7 +475,7 @@ describe("work that stands still", () => {
     open("/acme?project=p1", { may, connectors, stopped: [waiting] });
     const title = await screen.findByText("First import not translated");
     expect(title.closest("li")).toHaveTextContent(/^First import not translated512 files · 3/);
-    expect(await screen.findByText("10 texts to draft")).toBeInTheDocument();
+    expect(await screen.findByText("10 blocks to draft")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Run now" })).toBeNull();
     expect(screen.queryByTestId("files-not-read")).toBeNull();
     cleanup();
@@ -588,11 +606,11 @@ describe("the drafting of a project", () => {
       "/acme/settings/billing?project=p1",
     );
     expect([...dialog.querySelectorAll("dl > div")].map((line) => line.textContent)).toEqual([
-      "Texts to draft28",
+      "Blocks to draft28",
       "From content memory8",
       "With AIAbout 5,000 credits20",
-      "Your creditsEnough for about 5 texts Buy credits1,200",
-      "Source texts not ready yetCorrect or approve it in kapi, then push.2",
+      "Your creditsEnough for about 5 blocks Buy credits1,200",
+      "Source blocks not ready yetCorrect or approve it in kapi, then push.2",
     ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Run now" }));
     await waitFor(() => expect(asked).toContain("POST /p1/convergence/runs"));
@@ -635,9 +653,9 @@ describe("the drafting of a project", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("Being counted")).toBeInTheDocument();
-    expect(within(dialog).queryByText("Texts to draft")).toBeNull();
+    expect(within(dialog).queryByText("Blocks to draft")).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Run now" })).toBeDisabled();
-    await within(dialog).findByText("Texts to draft", {}, { timeout: 4_000 });
+    await within(dialog).findByText("Blocks to draft", {}, { timeout: 4_000 });
     expect(within(dialog).queryByRole("status")).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Run now" })).toBeEnabled();
     expect(estimates(asked)).toEqual([read, count, read]);
@@ -705,7 +723,7 @@ describe("the drafting of a project", () => {
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/The workspace is read-only/)).toBeInTheDocument();
     expect([...dialog.querySelectorAll("dl > div")][0]).toHaveTextContent(
-      "Texts to draftCounted 3 hours ago, changed since28",
+      "Blocks to draftCounted 3 hours ago, changed since28",
     );
     expect(estimates(asked)).toEqual([read, count]);
   });
@@ -720,7 +738,7 @@ describe("the drafting of a project", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText("The texts could not be counted", {}, { timeout: 4_000 });
+    await within(dialog).findByText("The blocks could not be counted", {}, { timeout: 4_000 });
     expect(within(dialog).queryByText(/eing counted/)).toBeNull();
     expect(within(dialog).queryAllByText("Counted 3 hours ago, changed since")).toHaveLength(lines);
     expect(estimates(asked)).toEqual([read, count, read]);
@@ -830,7 +848,7 @@ describe("the drafting of a project", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText("Source texts not ready yet");
+    await within(dialog).findByText("Source blocks not ready yet");
     expect(within(dialog).getByRole("button", { name: "Run now" })).toBeDisabled();
   });
 });

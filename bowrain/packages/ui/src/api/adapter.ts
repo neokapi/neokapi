@@ -19,6 +19,7 @@ import type {
   KeptRule,
   QueuePage,
   ReaderFile,
+  KeepAsked,
   RuleConsequence,
   RuleDecideResult,
   RulesDecideView,
@@ -1833,15 +1834,14 @@ export interface ApiAdapter {
     options?: { counts?: boolean; signal?: AbortSignal },
   ): Promise<RulesDecideView>;
   /**
-   * What keeping a name with a typed form does (POST
-   * /:ws/:id/rules/:ref/decide/consequence). The form is content, so it goes
+   * What a keep does that its question does not state (POST
+   * /:ws/:id/rules/:ref/decide/consequence). The forms are content, so they go
    * in the body and never in the URL, which is logged.
    */
   getDecideConsequence(
     workspaceSlug: string,
     projectId: string,
-    id: string,
-    form: string,
+    asked: KeepAsked,
     stream?: string,
   ): Promise<RuleConsequence>;
   /**

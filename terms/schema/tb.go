@@ -83,6 +83,9 @@ var (
 			// forms is added by a later migration (v4 SQLite / v6 PG): the term's
 			// declared surface forms as a JSON array of strings.
 			{Name: "forms", SQLite: "TEXT NOT NULL DEFAULT '[]'", PG: "JSONB NOT NULL DEFAULT '[]'"},
+			// exact is added by a later migration (v9 SQLite / v19 PG): the list of
+			// forms is complete, and no further form is offered.
+			{Name: "exact", SQLite: "INTEGER NOT NULL DEFAULT 0", PG: "BOOLEAN NOT NULL DEFAULT FALSE"},
 		},
 		FKs: []sq.FK{{Cols: []string{"concept_id"}, RefTable: "tb_concepts", RefCols: []string{"id"}, SQLiteInline: true}},
 		Indexes: []sq.Index{
@@ -213,7 +216,7 @@ var pgTermsFuzzyBaselineBlock = strings.NewReplacer(
 // migrations.
 func RenderTermsSQLiteV1() string {
 	conceptsOpt := sq.Opt{IfNotExists: true, Exclude: []string{"source", "do_not_translate", "advisory"}}
-	termsOpt := sq.Opt{IfNotExists: true, Exclude: []string{"competitor_term", "valid_from", "valid_to", "tags", "forms", "text_normalized"}}
+	termsOpt := sq.Opt{IfNotExists: true, Exclude: []string{"competitor_term", "valid_from", "valid_to", "tags", "forms", "exact", "text_normalized"}}
 	sections := []string{
 		tbConcepts.Create(sq.SQLite, conceptsOpt) + tbConcepts.CreateIndexes(sq.SQLite, conceptsOpt),
 		tbTerms.Create(sq.SQLite, termsOpt) + tbTerms.CreateIndexes(sq.SQLite, termsOpt, initialTermIndexes...),
@@ -269,7 +272,7 @@ func RenderTermsSQLiteV6() string {
 // order is cosmetic and the semantic-equivalence test is order-insensitive.
 func RenderTermsPostgresV1(tenantColumn string) string {
 	conceptsOpt := sq.Opt{TenantColumn: tenantColumn, IfNotExists: true, Exclude: []string{"stream", "source", "do_not_translate", "advisory"}}
-	termsOpt := sq.Opt{TenantColumn: tenantColumn, IfNotExists: true, Exclude: []string{"competitor_term", "valid_from", "valid_to", "tags", "forms", "text_normalized"}}
+	termsOpt := sq.Opt{TenantColumn: tenantColumn, IfNotExists: true, Exclude: []string{"competitor_term", "valid_from", "valid_to", "tags", "forms", "exact", "text_normalized"}}
 	return tbConcepts.Create(sq.Postgres, conceptsOpt) +
 		tbTerms.Create(sq.Postgres, termsOpt) +
 		tbTerms.CreateIndexes(sq.Postgres, termsOpt, initialTermIndexes...)
@@ -306,7 +309,7 @@ func RenderTermsPostgresV3() string {
 func RenderTermsPostgresBaseline(tenantColumn string) string {
 	o := sq.Opt{TenantColumn: tenantColumn, IfNotExists: true}
 	termsOpt := o
-	termsOpt.Exclude = []string{"text_normalized"}
+	termsOpt.Exclude = []string{"text_normalized", "exact"}
 	return tbConcepts.Create(sq.Postgres, o) +
 		tbConcepts.CreateIndexes(sq.Postgres, o) +
 		tbTerms.Create(sq.Postgres, termsOpt) +
@@ -364,4 +367,15 @@ func RenderTermsPostgresV10() string {
 	opts := sq.Opt{TenantColumn: "workspace_id", IfNotExists: true}
 	return tbTerms.AddColumn(sq.Postgres, opts, "text_normalized") +
 		tbTerms.CreateIndexes(sq.Postgres, opts, "idx_tb_terms_normalized")
+}
+
+// RenderTermsSQLiteV9 renders the v9 SQLite migration: the exact flag on terms.
+func RenderTermsSQLiteV9() string {
+	return "\n" + tbTerms.AddColumn(sq.SQLite, sq.Opt{}, "exact") + "\t\t"
+}
+
+// RenderTermsPostgresV19 renders the v19 Postgres migration: the exact flag on
+// terms.
+func RenderTermsPostgresV19() string {
+	return tbTerms.AddColumn(sq.Postgres, sq.Opt{IfNotExists: true}, "exact")
 }

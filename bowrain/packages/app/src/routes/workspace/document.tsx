@@ -184,7 +184,7 @@ export function DocumentRoute() {
           onValueChange={(v) => setBeside(v as typeof beside)}
         >
           <TabsList className="mb-3">
-            <TabsTrigger value="text">{t("This text")}</TabsTrigger>
+            <TabsTrigger value="text">{t("This block")}</TabsTrigger>
             <TabsTrigger value="document">{t("Document")}</TabsTrigger>
           </TabsList>
           <TabsContent value="text">

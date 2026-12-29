@@ -124,8 +124,12 @@ func (g GoverningContext) Stamps() *coreprofile.PlacedStamps {
 // discards the answer, so the fingerprint it predicts is the one an approval
 // would record once the rule is in force.
 func (g GoverningContext) Fingerprint(extra ...coreprofile.TermRule) string {
-	_, _, fingerprint := coreprofile.GovernanceContext(g.Profile, slices.Concat(g.TermRules, extra), g.Constraints.For(string(g.Target)))
-	return fingerprint
+	return g.Stamp(extra...).ContextFP
+}
+
+// Stamp is the stamp of the context, with extra rules after the ones in force.
+func (g GoverningContext) Stamp(extra ...coreprofile.TermRule) coreprofile.Stamp {
+	return coreprofile.StampOf(coreprofile.Governance{Profile: g.Profile, TermRules: slices.Concat(g.TermRules, extra), Constraints: g.Constraints}, string(g.Target))
 }
 
 // ContextUnreadError reports a part of the governing context that could not be

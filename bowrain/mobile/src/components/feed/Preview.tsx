@@ -53,7 +53,7 @@ function PushPreview({ entry }: PreviewProps) {
       ) : null}
       {c.blocks !== undefined ? (
         <Chip tone="accent">
-          {t("{count, plural, one {{count, number} text} other {{count, number} texts}}", {
+          {t("{count, plural, one {{count, number} block} other {{count, number} blocks}}", {
             count: c.blocks,
           })}
         </Chip>

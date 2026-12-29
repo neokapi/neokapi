@@ -150,8 +150,8 @@ func (u *contextUsage) matchers(r contextop.Record, rule profile.TermRule) [2]*r
 	m, ok := owner.match[r.ID]
 	if !ok {
 		m = [2]*regexp.Regexp{
-			rulesview.FormMatcher([]string{rule.Replacement}, rule.MatchesCase()),
-			rulesview.FormMatcher(append([]string{rule.Term}, rule.Forms...), rule.MatchesCase()),
+			rulesview.FormMatcher(rule.Preferred(), rule.MatchesCase()),
+			rulesview.FormMatcher(rule.Wordings(), rule.MatchesCase()),
 		}
 		owner.match[r.ID] = m
 	}

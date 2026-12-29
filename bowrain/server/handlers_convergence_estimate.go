@@ -75,6 +75,8 @@ type convergenceCreditsView struct {
 	// zero-cost, or when no credits are left). It scales AI units by the
 	// balance/estimate ratio.
 	CoversAIUnits int `json:"covers_ai_units"`
+	// Purchasable is true when the owner can buy credits.
+	Purchasable bool `json:"purchasable"`
 }
 
 // buildConvergenceEstimate assembles the provider-free estimate for a run of
@@ -138,6 +140,7 @@ func (o *convergenceOrchestrator) creditsEstimate(ctx context.Context, proj *pla
 	view := &convergenceCreditsView{
 		EstimatedCredits: credits,
 		EstimatedUSD:     billing.CreditPackDollars(credits),
+		Purchasable:      s.sellsCredits(),
 	}
 	balance, err := s.BillingStore.CheckCredits(ctx, proj.WorkspaceID)
 	if err != nil {

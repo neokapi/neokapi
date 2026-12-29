@@ -94,6 +94,37 @@ func TestImpactGradesTalliesAsTheGate(t *testing.T) {
 	assert.Contains(t, ans.Unavailable, "blocks and tokens: the test cannot count blocks.")
 }
 
+// An approval made before the words of a language beneath applied in the region
+// is current. A change to such a word leaves it current, and a change to a word
+// of the region makes it stale.
+func TestImpactCountsAnApprovalWithoutTheWordsOfTheLanguageAsCurrent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change FingerprintPair
+		stale  int
+	}{
+		"a word of the language": {FingerprintPair{Before: "F", After: "G", OwnBefore: "own", OwnAfter: "own"}, 1},
+		"a word of the region":   {FingerprintPair{Before: "F", After: "G", OwnBefore: "own", OwnAfter: "own-2"}, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ans, err := Impact(t.Context(), Sources{
+				Governance: fakeGovernance{GovernanceDelta{Locales: []string{"fr-CA"}, Collections: []CollectionDelta{
+					{Collection: "Docs", Fingerprints: map[string]FingerprintPair{"fr-CA": tc.change}},
+				}}},
+				Approvals: fakeTallies{GoverningTallies{Rows: []GoverningTally{
+					{Collection: "Docs", Document: "docs/a.md", Locale: "fr-CA", Basis: "own", Approvals: 2},
+					{Collection: "Docs", Document: "docs/a.md", Locale: "fr-CA", Basis: "F", Approvals: 1},
+				}}},
+			}, Change{Kind: ChangeTermRule, Term: "x", Replacement: "y"})
+			require.NoError(t, err)
+			got := ans.Scopes[0].Locales[0]
+			assert.Equal(t, 3, got.Current)
+			assert.Zero(t, got.AlreadyStale)
+			assert.Equal(t, tc.stale, got.WouldStale)
+			assert.Equal(t, FingerprintPair{Before: "F", After: "G"}, got.Fingerprint, "the answer has the two stamps in force")
+		})
+	}
+}
+
 // aRequestForEachDocument counts 1000 tokens for a document and one for a text.
 type aRequestForEachDocument struct{ texts, documents map[string]bool }
 

@@ -32,7 +32,7 @@ func TestPushOutput_Translations(t *testing.T) {
 		},
 		"files": {
 			in: connector.PushedTranslations{UnpairedFiles: []string{"fr/guide.md"}, UnreadableFiles: []string{"fr/a.json", "fr/b.json"}},
-			want: "Left out translations in 1 file, because it contains more or fewer texts than its original and no record shows which belong together: fr/guide.md\n" +
+			want: "Left out translations in 1 file, because it contains more or fewer blocks than its original and no record shows which belong together: fr/guide.md\n" +
 				"Could not read the translations in 2 files: fr/a.json, fr/b.json\n",
 		},
 	} {

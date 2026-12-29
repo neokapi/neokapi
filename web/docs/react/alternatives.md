@@ -100,8 +100,8 @@ text itself is in the JSX.
 - **A translation stays when you move the text.** The key is made from the text and its own element,
   such as `<h1>` or `<button>`. You can put a section in a new `<div>` or move a paragraph to another
   component, and nothing has to be translated again. “Open” on a button and “Open” in a menu item
-  are two texts.
-- **[You can review on the page of your app](./in-context-review).** Click a text with ALT held down to see
+  are two blocks.
+- **[You can review on the page of your app](./in-context-review).** Click a block with ALT held down to see
   the English and edit the translation. The edit is saved in a file of your repository, so you see
   it in a git diff. You need no account.
 

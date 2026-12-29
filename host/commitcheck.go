@@ -56,6 +56,11 @@ var _ change.CommitCheck = (*commitCheck)(nil)
 // the change set created has no findings before, and one it removed has none
 // after.
 //
+// The values that an agent or a tool changed, such as a number or a date, are
+// findings after the change that only report (check.AddFactFindings). Fixes
+// write only the words of a rule (withRuleWordsOnly), and their values are not
+// compared.
+//
 // A call resolves the project, its source language and its governance for
 // itself and writes none of them to the App, so one App checks change sets
 // for several projects, two at a time.
@@ -120,11 +125,29 @@ func (c *commitCheck) Check(ctx context.Context, changes []change.EditionChange)
 		}
 	}
 
+	if sender, ok := change.Sender(ctx); ok && !ruleWordsOnly(ctx) {
+		check.AddFactFindings(sender, model.LocaleID(in.source), changes, outcomes)
+	}
+
 	fingerprint, err := c.fingerprint(ctx, in, res, passes, changes, outcomes)
 	if err != nil {
 		return nil, "", err
 	}
 	return outcomes, fingerprint, nil
+}
+
+type ruleWordsOnlyKey struct{}
+
+// withRuleWordsOnly marks ctx for a change set that writes only the words that
+// findings ask for. A number in them comes from the rule and not from the
+// sender.
+func withRuleWordsOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ruleWordsOnlyKey{}, true)
+}
+
+func ruleWordsOnly(ctx context.Context) bool {
+	marked, _ := ctx.Value(ruleWordsOnlyKey{}).(bool)
+	return marked
 }
 
 // commitProject is the project one commit check resolves from its command:

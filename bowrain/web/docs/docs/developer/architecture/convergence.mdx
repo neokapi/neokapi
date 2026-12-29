@@ -25,7 +25,7 @@ a race with a run.
 A mark made by a decision about the terms or the voice refers to the decision,
 and the run records what it led to: how many translations it checked, which of
 them failed for the decision, and which were drafted again. The feed shows those
-numbers with the decision, and each opens its texts. A translation counts for
+numbers with the decision, and each opens its blocks. A translation counts for
 the latest decision it failed for, and for no other.
 
 ## One server per stream {#one-server-per-stream}
@@ -76,7 +76,7 @@ person's translation returns it; a manager can also send it back.
 
 ## An estimate has stored counts {#stored-estimates}
 
-What a run would do is counted from every text of the stream. Bowrain stores these
+What a run would do is counted from every block of the stream. Bowrain stores these
 counts for each stream, with what they were counted from: the content, the
 settings, the terms, the voices, the content memory and the release of the server.
 
@@ -104,7 +104,7 @@ It counts only while both are the present ones. When the words, a term
 or a voice changes, the verdict stops counting until the translation is judged
 again.
 
-- **A number opens the texts it counts.** The translations that fail a check are
+- **A number opens the blocks it counts.** The translations that fail a check are
   listed by the same verdicts that count them.
 - **One rule for the voice.** Every surface resolves the voice at an item's
   place through the same function: a collection's own voice before the
@@ -124,7 +124,7 @@ again.
 - **A rejected wording stops its language from shipping.** The state counts the
   translations that still have the wording rejected in their latest decision. A
   delivery leaves out the same translations by the same rule. An approval or
-  another wording ends it. A text that runs no longer draft, because its drafts
+  another wording ends it. A block that runs no longer draft, because its drafts
   were rejected too often, still stops the language from shipping.
 - **An average counts the translations the project has now.** A verdict contains
   the voice score of the translation that was checked, and the voice averages

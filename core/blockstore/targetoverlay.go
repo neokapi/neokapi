@@ -2,6 +2,10 @@ package blockstore
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/edit"
@@ -112,6 +116,82 @@ type TargetOverlay struct {
 	// unstamped target writes no `origin` key at all and reads back as the
 	// absence it is.
 	Origin *model.Origin `json:"origin,omitempty"`
+
+	// Replaces is the revision of the translation that the file had when
+	// somebody asked for this draft, and ReplacesApproval the time of its
+	// approval, empty where it had none. The next merge writes the draft over
+	// that translation while both are the same, although it otherwise leaves an
+	// edit or an approved translation, and clears the fields. Both are empty for
+	// a draft that nobody asked for.
+	Replaces         string `json:"replaces,omitempty"`
+	ReplacesApproval string `json:"replaces_approval,omitempty"`
+
+	// InPlaceOf is the stamp (TranslationStamp) of the translation that the
+	// file had for the text when a producer made this one, where the file needed
+	// a new one (tool.ReviewFeedbackGrant.Owed). It is empty for any other
+	// translation. An overlay that has the wording of that translation and no
+	// such stamp was copied from the file, and no producer made it for the
+	// source it is stamped with (CopiedFrom).
+	InPlaceOf string `json:"in_place_of,omitempty"`
+}
+
+// TranslationStamp is the value TargetOverlay.InPlaceOf takes for a
+// translation.
+func TranslationStamp(runs []model.Run) string { return SourceStamp(model.RunsText(runs)) }
+
+// CopiedFrom reports whether the overlay is a copy of replaced, a translation
+// the file has for the text and that needs a new one: it has the same wording,
+// and no producer made it in place of replaced.
+func (o TargetOverlay) CopiedFrom(replaced []model.Run) bool {
+	stamp := TranslationStamp(replaced)
+	return o.InPlaceOf != stamp && SourceStamp(o.TargetText()) == stamp
+}
+
+// PutTarget stores o, the translation into target that a step of a flow has for
+// b. A store that is read-only stays as it is, because the block has the
+// translation already.
+//
+// What the store has for the block now changes what is stored:
+//
+//   - A draft that somebody asked for in place of a translation stays with its
+//     request (Replaces) when b has that translation again. The step then read
+//     it from the file and made nothing new. A step that has the draft itself
+//     stores it with the request.
+//   - A step with no fingerprint of its own (Config) keeps the one of the
+//     producer, with InPlaceOf, while the text is the same. The next run needs
+//     both to serve the translation. Without them, that run pays for the
+//     translation again (#2356).
+func PutTarget(ctx context.Context, sess Session, b *model.Block, target model.LocaleID, o TargetOverlay) error {
+	kind, key := TargetOverlayKind(target), OverlayKey(ctx, b.ID, b.SourceText())
+	if now, err := sess.GetOverlay(kind, key); err == nil && len(now.Payload) > 0 {
+		var stored TargetOverlay
+		if json.Unmarshal(now.Payload, &stored) == nil {
+			asked := stored.Replaces != ""
+			if asked {
+				// A request ends when its draft is no longer for b's source.
+				_, asked = stored.For(b, target)
+			}
+			if asked && stored.Replaces == model.TargetRevision(b, target) {
+				return nil
+			}
+			if stored.TargetText() == o.TargetText() {
+				if o.Config == "" {
+					o.Provider, o.Config, o.InPlaceOf = stored.Provider, stored.Config, stored.InPlaceOf
+				}
+				if asked {
+					o.Replaces, o.ReplacesApproval = stored.Replaces, stored.ReplacesApproval
+				}
+			}
+		}
+	}
+	payload, err := json.Marshal(o)
+	if err != nil {
+		return fmt.Errorf("encode the translation of block %s: %w", b.ID, err)
+	}
+	if err := sess.PutOverlay(Overlay{Kind: kind, BlockHash: key, Payload: payload}); err != nil && !errors.Is(err, ErrReadOnly) {
+		return fmt.Errorf("store the translation of block %s: %w", b.ID, err)
+	}
+	return nil
 }
 
 // OverlayOrigin is the provenance an overlay carries for a target, or nil when

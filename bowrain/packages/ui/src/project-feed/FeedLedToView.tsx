@@ -25,7 +25,7 @@ const PAGE = 50;
 const label = (show: FeedLedShow) => {
   switch (show) {
     case "checked":
-      return t("Checked", "texts a decision led to");
+      return t("Checked", "blocks a decision led to");
     case "drafted":
       return t("Drafted again");
     case "waiting":
@@ -82,11 +82,11 @@ export function FeedLedToView({
 
   let body: ReactElement;
   if (error) {
-    body = <ErrorNotice error={error} title={t("These texts could not be read")} />;
+    body = <ErrorNotice error={error} title={t("These blocks could not be read")} />;
   } else if (isPending) {
     body = <FeedTextsShape />;
   } else if (items.length === 0) {
-    body = <EmptyState title={t("No texts")} />;
+    body = <EmptyState title={t("No blocks")} />;
   } else {
     body = (
       <>

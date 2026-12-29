@@ -61,6 +61,9 @@ type ContextDigestRequest struct {
 	// Project is the recipe path. Empty resolves the project the way every
 	// other command does, unless Key names one.
 	Project string
+	// WithForms reads the other forms offered with each suggestion
+	// (DigestItem.Also), which reads the project's source.
+	WithForms bool
 	// Key names the project by its workspace key instead, for a surface that
 	// holds the key rather than a checkout. The recipe of a checkout on this
 	// machine is read, when there is one, to name the collections.
@@ -150,7 +153,27 @@ func (a *App) ContextDigest(ctx context.Context, req ContextDigestRequest) (Cont
 	if err != nil {
 		return ContextDigest{}, err
 	}
-	return digestFrom(d), nil
+	out := digestFrom(d)
+	if req.WithForms && out.Numbers.Suggested+len(out.Conflicts) > 0 {
+		offers, err := a.formOffers(ctx, req.Project, "", nil)
+		if err != nil {
+			return ContextDigest{}, err
+		}
+		for i := range out.Conflicts {
+			for j := range out.Conflicts[i].Sides {
+				side := &out.Conflicts[i].Sides[j]
+				side.Also = offers[side.ID]
+			}
+		}
+		for _, theme := range out.Suggested {
+			for _, group := range theme.Groups {
+				for i := range group.Items {
+					group.Items[i].Also = offers[group.Items[i].ID]
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 // digestModel assembles the digest as core/rulesview holds it. The recipe and
@@ -453,7 +476,7 @@ func (d ContextDigest) FormatText(w io.Writer) error {
 	b.WriteString("\n")
 	if len(d.Conflicts) > 0 || d.Numbers.Suggested > 0 {
 		b.WriteString("\nDecide each one with `kapi context review` in a terminal, or name it: " +
-			"`kapi context review --keep <id>` (`--use <form>` changes it as you keep it, `--widen-to workspace` applies it more widely), " +
+			"`kapi context review --keep <id>` (`--use <form>` changes it as you keep it, `--only-word` keeps it without the forms after \"Also:\", `--widen-to workspace` applies it more widely), " +
 			"`kapi context review --drop <id>`.\n")
 	}
 	if len(d.Conflicts) > 0 {
@@ -486,6 +509,9 @@ func writeNewThenEarlier(b *strings.Builder, items []screentypes.DigestItem, ind
 // writeDigestItem writes one item's lines.
 func writeDigestItem(b *strings.Builder, it screentypes.DigestItem, indent string) {
 	fmt.Fprintf(b, "%s%s  %s\n", indent, it.Short, termtext.Shown(it.Sentence))
+	if len(it.Also) > 0 {
+		fmt.Fprintf(b, "%s      Also: %s\n", indent, termtext.Shown(rulesview.FormList(it.Also)))
+	}
 	if it.Quote != nil && (it.Quote.Quote != "" || it.Quote.Path != "") {
 		line := it.Quote.Path
 		if it.Quote.Quote != "" {

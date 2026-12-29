@@ -21,14 +21,29 @@
 # subprocesses — flaky under -race on a loaded runner), scripts/* tooling
 # modules, and the e2e suites (build binaries; nightly concern).
 #
+# Parts: CI runs the set as two jobs side by side, RACE_PART=1/2 and 2/2. The
+# tests of a package that needs most of the time limit on its own (is_large)
+# are divided over the parts by name (scripts/go-test-shard.sh), and every other
+# package is in one part. Together the parts run what a run without RACE_PART
+# does.
+#
 # Env: BASE_SHA (default origin/main), HEAD_SHA (default HEAD),
-#      RACE_CHANGED_CAP (default 30), GOTAGS (default fts5).
+#      RACE_CHANGED_CAP (default 30), GOTAGS (default fts5),
+#      RACE_PART (<i>/<n>, default: everything),
+#      RACE_LIST=1 to print the commands and run none.
 set -euo pipefail
 
 BASE_SHA="${BASE_SHA:-origin/main}"
 HEAD_SHA="${HEAD_SHA:-HEAD}"
 CAP="${RACE_CHANGED_CAP:-30}"
 GOTAGS="${GOTAGS:-fts5}"
+PART="${RACE_PART:-1/1}"
+if ! [[ "$PART" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
+  echo "race-changed: RACE_PART must be <i>/<n> with i from 1 to n, got '$PART'" >&2
+  exit 2
+fi
+part_index="${BASH_REMATCH[1]}"
+part_total="${BASH_REMATCH[2]}"
 
 # Modules covered, longest path first so file→module assignment can take the
 # first prefix match. Keep in sync with go.work (minus the exclusions above).
@@ -131,9 +146,10 @@ while IFS= read -r f; do
   # entirely //go:build e2e resolves to no files under GOTAGS alone, and
   # `go test` reports "build constraints exclude all Go files" as a setup
   # failure — a red job for a package this lane was never meant to cover.
-  if ! (cd "$mod" && go list -tags "$GOTAGS" -e \
+  buildable="$(cd "$mod" && go list -tags "$GOTAGS" -e \
     -f '{{if or .GoFiles .TestGoFiles .XTestGoFiles}}buildable{{end}}' \
-    "./$rel" 2>/dev/null | grep -q buildable); then
+    "./$rel" 2>/dev/null || true)"
+  if [ "$buildable" != "buildable" ]; then
     continue
   fi
   before_names=${#mod_names[@]} before_pkgs="${mod_pkgs[*]-}"
@@ -161,17 +177,55 @@ if [ -n "$global_changed" ] || [ "$total" -gt "$CAP" ]; then
   fi
 fi
 
+# is_large reports whether the tests of a package are divided over the parts:
+# host takes about 800s under -race on a normal runner, and bowrain/server about
+# 300s. A slow runner needs up to 1.7 times that.
+is_large() {
+  case "$1 $2" in
+    "host ./" | "host ./." | "bowrain ./server") return 0 ;;
+  esac
+  return 1
+}
+
+# race <module> <go test arguments...> runs packages with 900s for each test
+# binary. That limit catches a hang. The job's timeout-minutes bounds the run.
 status=0
-for i in "${!mod_names[@]}"; do
-  mod="${mod_names[$i]}"
-  # shellcheck disable=SC2086 # package lists are intentionally word-split
-  set -- ${mod_pkgs[$i]}
-  # bowrain/server alone takes about 300s under -race on a normal runner and
-  # up to 1.7 times that on a slow one, so the per-binary budget leaves room
-  # for both. The job's own timeout-minutes bounds the whole run.
+ran=0
+race() {
+  local mod="$1"
+  shift
+  ran=1
   echo "race-changed: (cd $mod && go test -tags $GOTAGS -race -short -count=1 -timeout 900s $*)"
+  if [ -n "${RACE_LIST:-}" ]; then return; fi
   if ! (cd "$mod" && go test -tags "$GOTAGS" -race -short -count=1 -timeout 900s "$@"); then
     status=1
   fi
+}
+
+dealt=0
+for i in "${!mod_names[@]}"; do
+  mod="${mod_names[$i]}"
+  whole=()
+  for pkg in ${mod_pkgs[$i]}; do
+    if [ "$part_total" -gt 1 ] && is_large "$mod" "$pkg"; then
+      if ! flags="$(scripts/go-test-shard.sh "$mod/$pkg" "$PART")"; then
+        status=1
+        continue
+      fi
+      # shellcheck disable=SC2086 # -run or -skip, and one pattern without spaces
+      race "$mod" $flags "$pkg"
+      continue
+    fi
+    if [ $((dealt % part_total)) -eq $((part_index - 1)) ]; then
+      whole+=("$pkg")
+    fi
+    dealt=$((dealt + 1))
+  done
+  if [ "${#whole[@]}" -gt 0 ]; then
+    race "$mod" "${whole[@]}"
+  fi
 done
+if [ "$ran" -eq 0 ]; then
+  echo "race-changed: part $PART has no package of the ${dealt} changed ones"
+fi
 exit $status

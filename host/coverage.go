@@ -516,6 +516,18 @@ func (d *reviewedDocument) outdated(b *model.Block) bool {
 	return !wrote || !w.blessesTarget(read) || w.gradeBasis(read) != basisCurrent
 }
 
+// owed reports whether a run makes a new translation for the block in place of
+// the one it has: a reviewer rejected that one, or it is outdated and a run, a
+// merge or a pull wrote it. An outdated translation that somebody edited stays.
+func (d *reviewedDocument) owed(b *model.Block) bool {
+	if d.outdated(b) {
+		edited, _ := d.index.loop.edited(d.scope, localeEdition(d.locale), blockKey(b), d.reading(b).Revision)
+		return !edited
+	}
+	e, _, applies := d.grade(b)
+	return applies && e.status == model.TargetStatusDraft
+}
+
 // statusFor returns a block's recorded review state, or ok=false when none
 // applies (no decision, or a stale one).
 func (d *reviewedDocument) statusFor(b *model.Block) (model.TargetStatus, bool) {

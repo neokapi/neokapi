@@ -256,10 +256,51 @@ export interface RuleReported {
   places: PassageAddress[];
 }
 
-/** What keeping a form the person typed does (RuleConsequenceDTO). */
+/** One form of a word a rule avoids, with what to write in its place (FormOfferDTO). */
+export interface FormOffer {
+  word: string;
+  form: string;
+  /** Absent where the rule writes nothing in place of the form. */
+  replacement?: string;
+}
+
+/**
+ * The regular forms of a rule's words that the rule leaves out, and what
+ * keeping it with all of them does (OfferDTO). The consequence beside an offer
+ * is that of the words alone.
+ */
+export interface RuleOffer {
+  forms: FormOffer[];
+  consequence: string;
+  reported?: RuleReported;
+}
+
+/**
+ * What a keep answers about the forms that were shown: the ones to add, and
+ * `exact` when the person took one out, so that none is offered again. No
+ * answer keeps the words alone, and the offer stays open.
+ */
+export interface FormAnswer {
+  word_forms: FormOffer[];
+  exact?: boolean;
+}
+
+/**
+ * A keep whose outcome the question does not state: one with a form the person
+ * typed, or with some of the forms that were offered. `id` names the
+ * suggestion, or the side of a disagreement.
+ */
+export interface KeepAsked {
+  id: string;
+  form: string;
+  word_forms?: FormOffer[];
+}
+
+/** What such a keep does, and the forms offered with a typed form (RuleConsequenceDTO). */
 export interface RuleConsequence {
   consequence: string;
   reported?: RuleReported;
+  also?: RuleOffer;
 }
 
 /** One answer to a Decide question (RuleOptionDTO): a form of a name, or one side of a disagreement. */
@@ -276,6 +317,8 @@ export interface RuleOption {
   /** What keeping this option does, and where a check then reports it. */
   consequence: string;
   reported?: RuleReported;
+  /** The other forms of the words this option avoids. */
+  also?: RuleOffer;
   /** Who suggested the side, for a disagreement. */
   recorded_by?: ContextActor;
   /** The members whose keep of the side waits for approval. */
@@ -311,6 +354,8 @@ export interface RuleDecision {
   /** What keeping it does and where a check then reports it, for a question with no options. */
   consequence?: string;
   reported?: RuleReported;
+  /** The other forms of the words it avoids, for a question with no options. */
+  also?: RuleOffer;
   /** The sentence the suggestion was seen in, and its file. */
   seen?: ContextEvidence;
   /** The sentence's place in the project's source as it is now. */

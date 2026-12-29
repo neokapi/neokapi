@@ -272,11 +272,11 @@ function sentenceIn(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
       }
       return e.stream
         ? tx(
-            "{count, plural, one {{actor} pushed {count, number} text to {stream}} other {{actor} pushed {count, number} texts to {stream}}}",
+            "{count, plural, one {{actor} pushed {count, number} block to {stream}} other {{actor} pushed {count, number} blocks to {stream}}}",
             { ...s, count: c.blocks, stream: e.stream },
           )
         : tx(
-            "{count, plural, one {{actor} pushed {count, number} text} other {{actor} pushed {count, number} texts}}",
+            "{count, plural, one {{actor} pushed {count, number} block} other {{actor} pushed {count, number} blocks}}",
             { ...s, count: c.blocks },
           );
     }
@@ -329,7 +329,7 @@ function reviewedOneKind(kind: string, s: Subject, count: number, language: stri
   switch (kind) {
     case "edited":
       return tx(
-        "{count, plural, one {{actor} changed {count, number} text in {language}} other {{actor} changed {count, number} texts in {language}}}",
+        "{count, plural, one {{actor} changed {count, number} block in {language}} other {{actor} changed {count, number} blocks in {language}}}",
         values,
       );
     case "rejected":
@@ -671,8 +671,8 @@ export function foldedSentence(card: FeedCard, uiLanguage: string, actor?: React
   const count = card.entries.length;
   if (entry.kind === "push" && count >= 2) {
     return tx(
-      "{actor} pushed {count, plural, one {{count, number} time} other {{count, number} times}}, {texts, plural, one {{texts, number} text} other {{texts, number} texts}}",
-      { ...s, count, texts: entry.counts.blocks ?? 0 },
+      "{actor} pushed {count, plural, one {{count, number} time} other {{count, number} times}}, {blocks, plural, one {{blocks, number} block} other {{blocks, number} blocks}}",
+      { ...s, count, blocks: entry.counts.blocks ?? 0 },
     );
   }
   return sentenceIn(entry, s, uiLanguage);

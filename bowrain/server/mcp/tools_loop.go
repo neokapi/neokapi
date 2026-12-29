@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -115,15 +114,11 @@ func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequ
 		return nil, promoteRuleOutput{}, fmt.Errorf("open terms store: %w", err)
 	}
 	rule := coreprofile.SuggestedRule{Term: input.Term, Replacement: input.Replacement}
-	st, ok := tb.(sqlterms.Store)
-	if !ok {
-		return nil, promoteRuleOutput{}, errors.New("promote rule: the terms store cannot write a concept at a revision")
-	}
 	// Derived from the concepts as they stand when written, so an edit saved
 	// in between stays (sqlterms.Rewrite).
 	var changed bool
 	ctx, outcome := termslog.WithOutcome(ctx)
-	err = sqlterms.Rewrite(ctx, st, func(t terms.Terminology) error {
+	err = sqlterms.Rewrite(ctx, tb, func(t terms.Terminology) error {
 		var perr error
 		changed, perr = terms.PromoteRule(ctx, t, loc, rule)
 		return perr

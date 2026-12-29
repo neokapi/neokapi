@@ -603,9 +603,9 @@ func (o MergeStoreOutput) FormatText(w io.Writer) error {
 	}
 	switch {
 	case o.LeftAsWritten == 1:
-		fmt.Fprintln(w, "  1 text left as it is: its translation was edited or approved, and the stored draft is different.")
+		fmt.Fprintln(w, "  1 block left as it is: its translation was edited or approved, and the stored draft is different.")
 	case o.LeftAsWritten > 1:
-		fmt.Fprintf(w, "  %d texts left as they are: their translations were edited or approved, and the stored drafts are different.\n", o.LeftAsWritten)
+		fmt.Fprintf(w, "  %d blocks left as they are: their translations were edited or approved, and the stored drafts are different.\n", o.LeftAsWritten)
 	}
 	if o.ReplacedEdits > 0 {
 		fmt.Fprintf(w, "  %s\n", ReplacedEditsLine(o.ReplacedEdits))
@@ -910,11 +910,17 @@ type TermsImportOutput struct {
 	TermsAdded   int `json:"terms_added"`
 	TermsChanged int `json:"terms_changed"`
 	TermsLeft    int `json:"terms_left"`
+	// UnlistedForms counts the English terms of the store with regular forms that
+	// they do not list, after an import that changed it.
+	UnlistedForms int `json:"unlisted_forms,omitempty"`
 }
 
 func (o TermsImportOutput) FormatText(w io.Writer) error {
 	fmt.Fprintf(w, "Imported %d concepts into %s (total: %d)\n", o.Imported, o.DBPath, o.Total)
 	fmt.Fprintf(w, "Terms: %d added, %d changed, %d already there\n", o.TermsAdded, o.TermsChanged, o.TermsLeft)
+	if line := UnlistedFormsLine(o.UnlistedForms); line != "" {
+		fmt.Fprintln(w, line)
+	}
 	return nil
 }
 

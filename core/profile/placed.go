@@ -115,17 +115,23 @@ func PlacedAt(own Governance, placements []Placement, b constraint.BlockRef) (Go
 	return g, strings.Join(keys, ",")
 }
 
-// UnionTermRules returns the rules of every list, in order, each rule once.
+// UnionTermRules returns the rules of every list, in order, each rule once. A
+// rule that one list has for the languages themselves is not marked
+// FromLanguage, whatever the other lists have.
 func UnionTermRules(lists ...[]TermRule) []TermRule {
 	var out []TermRule
-	seen := map[string]bool{}
+	at := map[string]int{}
 	for _, list := range lists {
 		for _, r := range list {
 			key, err := json.Marshal(r)
-			if err != nil || seen[string(key)] {
+			if err != nil {
 				continue
 			}
-			seen[string(key)] = true
+			if i, seen := at[string(key)]; seen {
+				out[i].FromLanguage = out[i].FromLanguage && r.FromLanguage
+				continue
+			}
+			at[string(key)] = len(out)
 			out = append(out, r)
 		}
 	}
@@ -138,12 +144,22 @@ type Stamp struct {
 	ProfileID      string
 	ProfileVersion string
 	ContextFP      string
+	// OwnFP is ContextFP under the rules of the two languages themselves
+	// (OwnTermRules), and equal to it when no other rule holds. A target
+	// stamped with it is current: a word from a language beneath does not
+	// supersede a translation made without it.
+	OwnFP string
 }
 
 // StampOf is the stamp of g for the target language.
 func StampOf(g Governance, targetLocale string) Stamp {
 	id, version, fp := g.Context(targetLocale)
-	return Stamp{ProfileID: id, ProfileVersion: version, ContextFP: fp}
+	s := Stamp{ProfileID: id, ProfileVersion: version, ContextFP: fp, OwnFP: fp}
+	if own := OwnTermRules(g.TermRules); len(own) != len(g.TermRules) {
+		g.TermRules = own
+		_, _, s.OwnFP = g.Context(targetLocale)
+	}
+	return s
 }
 
 // Context is the governing context g stamps for the target language: the

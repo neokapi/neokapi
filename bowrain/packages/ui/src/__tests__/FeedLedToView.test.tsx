@@ -89,6 +89,6 @@ describe("the texts a decision led to", () => {
 
   it("says so when a number has no text any more", async () => {
     draw({ show: "waiting" });
-    expect(await screen.findByText("No texts")).toBeInTheDocument();
+    expect(await screen.findByText("No blocks")).toBeInTheDocument();
   });
 });

@@ -59,8 +59,8 @@ export function toneLabel(tone: string): string {
 }
 
 const INVOLVEMENTS: Phrases = {
-  context: () => t("Context"),
-  interfaces: () => t("Interfaces"),
+  context: () => t("A sample of the pages"),
+  interfaces: () => t("Every page"),
   every: () => t("Every translation"),
 };
 
@@ -278,8 +278,8 @@ export function standingLabel(state: string): string {
 
 const PLAN_STEPS: Phrases = {
   coordinates: () => t("Where context applies"),
-  context: () => t("Context"),
-  exceptions: () => t("Exceptions"),
+  context: () => t("Terms and rules"),
+  exceptions: () => t("Failed checks"),
   interfaces: () => t("Pages to read"),
   policy: () => t("Approve the rest"),
 };
@@ -291,8 +291,8 @@ export function planStepLabel(level: string): string {
 
 const PLAN_TITLES: Phrases = {
   coordinates: () => t("Check where your context applies"),
-  context: () => t("Review context"),
-  exceptions: () => t("Review the exceptions"),
+  context: () => t("Review terms and rules"),
+  exceptions: () => t("Review the failed checks"),
   interfaces: () => t("Read the pages"),
   policy: () => t("Approve the rest"),
 };
@@ -575,7 +575,7 @@ const UNITS: Counted = {
   files: (count) =>
     t("{count, plural, one {{count, number} file} other {{count, number} files}}", { count }),
   blocks: (count) =>
-    t("{count, plural, one {{count, number} text} other {{count, number} texts}}", { count }),
+    t("{count, plural, one {{count, number} block} other {{count, number} blocks}}", { count }),
   passes: (count) =>
     t("{count, plural, one {{count, number} pass} other {{count, number} passes}}", { count }),
   locales: (count) =>
@@ -812,8 +812,8 @@ export function catalogLanguageName(code: string): string | undefined {
 
 /** How many blocks use a term, by the server's count. */
 export function reachLabel(blocks: number): string {
-  if (blocks === 0) return t("Not used in any text");
-  return t("{count, plural, one {Used in 1 text} other {Used in {count, number} texts}}", {
+  if (blocks === 0) return t("Not used in any block");
+  return t("{count, plural, one {Used in 1 block} other {Used in {count, number} blocks}}", {
     count: blocks,
   });
 }
@@ -829,14 +829,12 @@ export function usesText(
 ): string {
   if (blocks === 0) {
     if (!complete) return t("No match in the part searched");
-    return anyLanguage
-      ? t("Nothing in the source texts matches")
-      : t("Nothing in your content matches");
+    return anyLanguage ? t("No source block matches") : t("Nothing in your content matches");
   }
   return complete
     ? reachLabel(blocks)
     : t(
-        "{count, plural, one {Used in at least 1 text} other {Used in at least {count, number} texts}}",
+        "{count, plural, one {Used in at least 1 block} other {Used in at least {count, number} blocks}}",
         { count: blocks },
       );
 }

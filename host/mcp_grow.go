@@ -265,8 +265,12 @@ func suggestionNext(op ContextOperation) string {
 			idList(op.ContestedBy))
 	}
 	if _, reports := op.CheckedRule(); reports {
-		return fmt.Sprintf("a suggestion: every check reports it and none can fail on it. "+
+		next := fmt.Sprintf("a suggestion: every check reports it and none can fail on it. "+
 			"It is established when a person keeps it in review (`kapi context review --keep %s`).", contextop.ShortID(op.ID))
+		if asked := op.askedLine(); asked != "" {
+			next += " " + asked
+		}
+		return next
 	}
 	return "a suggestion: it is shown to the next reader of this project's context, and a person may keep it in review."
 }
@@ -337,7 +341,7 @@ func (a *App) noteObservation(ctx context.Context, req *mcp.CallToolRequest, rec
 		return contextRecordOutput{}, err
 	}
 	out := recordedOutput(op)
-	out.Next = suggestionNext(op)
+	out.Next = suggestionNext(a.WithAskedForms(ctx, recipe, op))
 	return out, nil
 }
 
@@ -370,7 +374,7 @@ func (a *App) noteCorrection(ctx context.Context, req *mcp.CallToolRequest, reci
 	out.Recorded = fmt.Sprintf("change %q to %q", in.From, in.To)
 	switch {
 	case in.Suggest:
-		out.Next = suggestionNext(op)
+		out.Next = suggestionNext(a.WithAskedForms(ctx, recipe, op))
 	case op.Landed != "":
 		out.Next = "recorded as evidence. " + op.Landed + "."
 	default:

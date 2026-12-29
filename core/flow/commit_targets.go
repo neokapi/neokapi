@@ -2,8 +2,6 @@ package flow
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/neokapi/neokapi/core/blockstore"
@@ -38,7 +36,6 @@ func newCommitTargetsTool(locale model.LocaleID) *commitTargetsTool {
 }
 
 func (t *commitTargetsTool) SessionProcess(ctx context.Context, sess blockstore.Session, in <-chan *model.Part, out chan<- *model.Part) error {
-	kind := blockstore.TargetOverlayKind(t.locale)
 	for {
 		select {
 		case <-ctx.Done():
@@ -47,7 +44,7 @@ func (t *commitTargetsTool) SessionProcess(ctx context.Context, sess blockstore.
 			if !ok {
 				return nil
 			}
-			if err := t.commitOne(ctx, sess, kind, part); err != nil {
+			if err := t.commitOne(ctx, sess, part); err != nil {
 				return err
 			}
 			select {
@@ -59,7 +56,7 @@ func (t *commitTargetsTool) SessionProcess(ctx context.Context, sess blockstore.
 	}
 }
 
-func (t *commitTargetsTool) commitOne(ctx context.Context, sess blockstore.Session, kind string, part *model.Part) error {
+func (t *commitTargetsTool) commitOne(ctx context.Context, sess blockstore.Session, part *model.Part) error {
 	if part == nil || part.Resource == nil {
 		return nil
 	}
@@ -71,40 +68,18 @@ func (t *commitTargetsTool) commitOne(ctx context.Context, sess blockstore.Sessi
 	if !ok || len(tgt.Runs) == 0 {
 		return nil
 	}
-	key := blockstore.OverlayKey(ctx, b.ID, b.SourceText())
 	// The stamp names the source as read, not the source as this step sees it:
 	// unredact may have put the originals back by now, and a script may have
 	// edited the wording, and a merge compares the stamp with the source it
 	// reads from the file.
-	overlay := blockstore.TargetOverlay{
+	if err := blockstore.PutTarget(ctx, sess, b, t.locale, blockstore.TargetOverlay{
 		Runs:        tgt.Runs,
 		Status:      string(tgt.Status),
 		Source:      blockstore.BlockSourceStamp(b),
 		SourceCodes: blockstore.BlockSourceCodes(b),
 		Origin:      blockstore.OverlayOrigin(tgt.Origin),
-	}
-	// The producer's own fingerprint of what it sent, carried forward from the
-	// overlay it wrote earlier in this pass. That fingerprint is what lets the
-	// NEXT run serve the translation instead of paying for it again, and a
-	// re-affirming write without it costs the locale a full set of provider
-	// calls per run (#2356). It travels only while the text still matches: a
-	// target another step has since replaced is not the one that producer made.
-	if prev, perr := sess.GetOverlay(kind, key); perr == nil && len(prev.Payload) > 0 {
-		var cached blockstore.TargetOverlay
-		if json.Unmarshal(prev.Payload, &cached) == nil && cached.TargetText() == model.RunsText(tgt.Runs) {
-			overlay.Provider, overlay.Config = cached.Provider, cached.Config
-		}
-	}
-	payload, err := json.Marshal(overlay)
-	if err != nil {
-		return fmt.Errorf("commit-targets: encode overlay: %w", err)
-	}
-	if err := sess.PutOverlay(blockstore.Overlay{Kind: kind, BlockHash: key, Payload: payload}); err != nil {
-		// A read-only store carries the target on the in-flight block already;
-		// the overlay write is best-effort caching for a later merge.
-		if !errors.Is(err, blockstore.ErrReadOnly) {
-			return fmt.Errorf("commit-targets: write overlay: %w", err)
-		}
+	}); err != nil {
+		return fmt.Errorf("commit-targets: %w", err)
 	}
 	return nil
 }

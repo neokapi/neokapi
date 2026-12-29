@@ -1464,11 +1464,11 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 }
 
 // termMatchesIn is where the terms of tb are in a source of the project, each
-// with the wordings its concept has for locale. The offsets index the text of
-// the runs (model.RunsText).
+// with the wordings that a translation into locale may use (terms.Renderings).
+// The offsets index the text of the runs (model.RunsText).
 func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Project, source []model.Run, locale model.LocaleID) ([]BlockTermMatchResponse, error) {
 	search := coreprofile.SearchTextOf(source)
-	matches, err := tb.LookupAll(ctx, search.Text, terms.LookupOptions{
+	matches, err := terms.LookupApplying(ctx, tb, search.Text, terms.LookupOptions{
 		SourceLocale: proj.DefaultSourceLanguage,
 		TargetLocale: locale,
 		ProjectID:    proj.ID,
@@ -1480,7 +1480,7 @@ func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Projec
 	result := make([]BlockTermMatchResponse, 0, len(matches))
 	for _, m := range matches {
 		var targetTerms []string
-		for _, t := range m.Concept.UsableTerms(locale) {
+		for _, t := range terms.Renderings(m.Concept, proj.DefaultSourceLanguage, locale) {
 			targetTerms = append(targetTerms, t.Text)
 		}
 		result = append(result, BlockTermMatchResponse{

@@ -604,7 +604,7 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 		emit.Emit(convergence.Event{
 			Type:    convergence.EventLog,
 			Stage:   convergence.StageSettleSource,
-			Message: "The source texts could not be checked, so this run translates only the ones that were checked before and have not changed since.",
+			Message: "The source blocks could not be checked, so this run translates only the ones that were checked before and have not changed since.",
 		})
 		return settleResult{Level: model.TranslateAfterNone}
 	}
@@ -1047,7 +1047,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 				changedOnly = append(changedOnly, loc)
 			}
 		}
-		redrafts := o.newRedraftsOwed(ctx, projectID, stream)
+		redrafts := o.newRedraftsOwed(ctx, vw, projectID, stream)
 		failing, err := countFailingBlocks(ctx, s.ContentStore, projectID, runStream(stream), toCheck, changedOnly, skipItems(needsPerson.skip, waiting), checks, redrafts, vw.decisions(ctx))
 		if err != nil {
 			return convergence.PassState{}, fmt.Errorf("load blocks for checks: %w", err)
@@ -1085,7 +1085,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		}
 		// A failing model draft not yet drafted again against its source is
 		// owed that redraft, which the next pass makes.
-		newlyOwed := redrafts.count()
+		newlyOwed := redrafts.owed(ctx)
 		if vw != nil {
 			newlyOwed += o.markRecheckFailures(ctx, vw, failing.byLocaleName())
 			owed, unnamed := owedItems(pending, stats, basis, failing.byItem)
@@ -1205,7 +1205,7 @@ func (o *convergenceOrchestrator) deriveItems(
 
 	// The checks, one item's blocks at a time.
 	failing := map[string]map[string]int{} // locale → item → failing blocks
-	redrafts := o.newRedraftsOwed(ctx, projectID, stream)
+	redrafts := o.newRedraftsOwed(ctx, vw, projectID, stream)
 	decisions := vw.decisions(ctx)
 	items := make([]string, 0, len(toCheck))
 	for item := range toCheck {
@@ -1266,7 +1266,7 @@ func (o *convergenceOrchestrator) deriveItems(
 			pending = append(pending, l)
 		}
 	}
-	newlyOwed := redrafts.count() + o.markRecheckFailures(ctx, vw, failing)
+	newlyOwed := redrafts.owed(ctx) + o.markRecheckFailures(ctx, vw, failing)
 	vw.derivedAs(false, localeNames(locales), allLocales, owed, false)
 	return convergence.PassState{
 		Pending:         pending,
@@ -1812,11 +1812,10 @@ func (e *stallError) Error() string { return e.message }
 const StallNeedsCredits convergence.StallReason = "needs_credits"
 
 // errStallNeedsCredits is the typed refusal a zero-credit platform-key
-// production returns instead of a silent empty job list. Its message is the
-// same two-ways-forward copy the enqueue handler surfaces.
+// production returns instead of a silent empty job list.
 var errStallNeedsCredits = &stallError{
 	reason:  StallNeedsCredits,
-	message: "out of platform credits. Buy a credit pack, wait for the 1st of the month, or configure your own AI provider key",
+	message: "this workspace has no AI credits left. Work so far is saved; it continues when the workspace has credits again, or an AI key of its own under Settings, Connections",
 	hold:    true,
 }
 

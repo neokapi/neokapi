@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host/output"
 )
 
 // Reading a `.kapi/` layout into a project's store.
@@ -52,12 +53,18 @@ type ContextImport struct {
 	// VoiceTerms counts the word rules the voice files carried, which the
 	// import moved into the terms store: word rules are terms.
 	VoiceTerms int `json:"voice_terms,omitempty"`
+	// CorrectedNames counts the names to keep, in voice files the project has
+	// read before, that an earlier version of kapi stored as words to avoid.
+	CorrectedNames int `json:"corrected_names,omitempty"`
 	// Decisions counts the rows read from a layout's decision record that the
 	// project has now.
 	Decisions int `json:"decisions,omitempty"`
 	// DecisionsLeftOut counts the rows of that record the import left out: the
 	// project decided on those texts again, or withdrew the decision.
 	DecisionsLeftOut int `json:"decisions_left_out,omitempty"`
+	// UnlistedForms counts the English terms of the project with regular forms
+	// that they do not list, after an import that read terms.
+	UnlistedForms int `json:"unlisted_forms,omitempty"`
 	// Unchanged counts the sources already in the store at their current
 	// bytes, which is what a second run of the same import reports.
 	Unchanged int `json:"unchanged,omitempty"`
@@ -77,7 +84,7 @@ type ContextImport struct {
 // changed reports whether the import changed the project's context or its
 // recipe: it read a source, or bound a voice.
 func (r ContextImport) changed() bool {
-	return r.Concepts+r.Entries+r.VoiceProfiles+r.VoiceTerms+r.Decisions > 0 ||
+	return r.Concepts+r.Entries+r.VoiceProfiles+r.VoiceTerms+r.CorrectedNames+r.Decisions > 0 ||
 		(r.Voice != nil && r.Voice.Bound != nil) || len(r.ProfileVoices) > 0
 }
 
@@ -139,6 +146,9 @@ func (r ContextImport) FormatText(w io.Writer) error {
 		if err != nil {
 			return err
 		}
+		if err := r.formatCorrectedNames(w); err != nil {
+			return err
+		}
 		return r.formatProfileVoices(w)
 	}
 	if _, err := fmt.Fprintf(w, "Read %s into the project store:\n", r.Dir); err != nil {
@@ -168,6 +178,9 @@ func (r ContextImport) FormatText(w io.Writer) error {
 			return err
 		}
 	}
+	if err := r.formatCorrectedNames(w); err != nil {
+		return err
+	}
 	if r.DecisionsLeftOut > 0 {
 		if _, err := fmt.Fprintf(w, "  %s left out, because this project has decided again since or withdrawn the decision\n",
 			pluralUnit(r.DecisionsLeftOut, "older decision", "older decisions")); err != nil {
@@ -182,7 +195,25 @@ func (r ContextImport) FormatText(w io.Writer) error {
 	if err := r.Voice.formatText(w); err != nil {
 		return err
 	}
-	return r.formatProfileVoices(w)
+	if err := r.formatProfileVoices(w); err != nil {
+		return err
+	}
+	if line := output.UnlistedFormsLine(r.UnlistedForms); line != "" {
+		if _, err := fmt.Fprintln(w, line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// formatCorrectedNames renders the names the import corrected.
+func (r ContextImport) formatCorrectedNames(w io.Writer) error {
+	if r.CorrectedNames == 0 {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "  %s with do_not_translate corrected: an earlier version of kapi stored them as words to avoid\n",
+		pluralUnit(r.CorrectedNames, "name", "names"))
+	return err
 }
 
 // formatProfileVoices renders the profile voice bindings the import wrote.
@@ -331,6 +362,13 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 			if err := scribe.attribute(ctx, from.Root, src, digest, attributed); err != nil {
 				return res, err
 			}
+			if src.kind == sourceKindVoice {
+				n, err := a.correctKeptNames(ctx, writer, from.Root, src)
+				if err != nil {
+					return res, err
+				}
+				res.CorrectedNames += n
+			}
 		}
 		if !req.Force && stamps[key] == digest {
 			res.Unchanged++
@@ -374,6 +412,14 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 	if res.Entries > 0 {
 		if tm := writer.Memory(); tm != nil {
 			a.RebuildMemorySearchIndexes(ctx, tm)
+		}
+	}
+
+	if res.Concepts+res.VoiceTerms > 0 {
+		if store := writer.Terms(); store != nil {
+			if res.UnlistedForms, err = CountUnlistedForms(ctx, store); err != nil {
+				return res, err
+			}
 		}
 	}
 

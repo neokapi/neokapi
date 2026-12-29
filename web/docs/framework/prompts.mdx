@@ -292,7 +292,7 @@ kapi stores the translations of a call before the next one starts. If you stop a
 run, or the provider fails, the next run sends only the blocks that are left.
 
 **kapi sets how many blocks share a call.** The right number depends on what
-your model can emit, how long your segments are, and a quality-versus-batch-size
+your model can emit, how long your blocks are, and a quality-versus-batch-size
 curve with no published measurements. kapi sizes each call against the model's
 real output limit. A fixed batch size would overrun that limit on anything
 longer than a UI string, and the model could not finish its reply. You choose
@@ -319,7 +319,7 @@ The structure of the call limits the damage:
   translation, and the damage stays within the content.
 - **The reply is constrained to a schema** by the provider's own grammar, so it
   cannot escape its shape, only fill it.
-- **kapi accepts only the segment ids it sent**, so an injected omission is caught
+- **kapi accepts only the block ids it sent**, so an injected omission is caught
   and retried, and the translations after it stay aligned.
 - **The payload is JSON**, so content cannot forge a segment boundary. A block
   containing `[2]` is enough to break a delimiter-framed payload with no attacker

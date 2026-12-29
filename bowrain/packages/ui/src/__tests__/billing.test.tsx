@@ -407,14 +407,14 @@ describe("PlanCard", () => {
         plan="team"
         name="Team"
         price="$49"
-        period="month"
+        period="per seat per month"
         credits="2M monthly credits"
         features={defaultFeatures}
       />,
     );
     expect(screen.getByText("Team")).toBeInTheDocument();
     expect(screen.getByText("$49")).toBeInTheDocument();
-    expect(screen.getByText("/month")).toBeInTheDocument();
+    expect(screen.getByText("per seat per month")).toBeInTheDocument();
     expect(screen.getByText("2M monthly credits")).toBeInTheDocument();
   });
 

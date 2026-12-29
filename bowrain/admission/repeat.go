@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -66,6 +67,54 @@ func (l *logTx) settleRepeat(ctx context.Context) error {
 		l.repeated = append(l.repeated, op.ID)
 	}
 	return nil
+}
+
+// repeatedAnswers are the answers among those suggested, which stand as
+// suggestions, that the logs contain already: every operation of the answer, in
+// every part, is one that its batch lists in Batch.Repeats. A part whose log lacks
+// the suggestion makes the answer a new one for all parts, so that a person
+// decides about it once for every project.
+func repeatedAnswers(parts []Part, suggested map[string]bool) map[string]bool {
+	again := map[string]bool{}
+	for _, part := range parts {
+		if !part.Batch.Answer {
+			return nil
+		}
+		for _, id := range part.Batch.Repeats {
+			if name := part.Batch.Answers[id]; suggested[name] {
+				again[name] = true
+			}
+		}
+	}
+	for _, part := range parts {
+		repeats := make(map[string]bool, len(part.Batch.Repeats))
+		for _, id := range part.Batch.Repeats {
+			repeats[id] = true
+		}
+		for _, op := range part.Batch.Ops {
+			if !repeats[op.ID] {
+				delete(again, part.Batch.Answers[op.ID])
+			}
+		}
+	}
+	return again
+}
+
+// leaveOut takes the operations of the answers in again out of the append.
+func (l *logTx) leaveOut(j contextop.Judged, a contextop.Admission, again map[string]bool) (contextop.Judged, contextop.Admission) {
+	in := func(id string) bool { return again[l.batch.Answers[id]] }
+	op := func(op workspace.Op) bool { return in(op.ID) }
+	for _, x := range l.batch.Ops {
+		if op(x) {
+			j.Held = append(j.Held, x.ID)
+		}
+	}
+	l.batch.Ops = slices.DeleteFunc(slices.Clone(l.batch.Ops), op)
+	a.Ops = slices.DeleteFunc(slices.Clone(a.Ops), op)
+	a.Demoted = slices.DeleteFunc(slices.Clone(a.Demoted), in)
+	a.Admitted = slices.DeleteFunc(slices.Clone(a.Admitted), in)
+	j.Ops = slices.DeleteFunc(slices.Clone(j.Ops), func(x contextop.Judgement) bool { return in(x.Op.ID) })
+	return j, a
 }
 
 func isGovernance(op workspace.Op) bool { return op.Kind == projector.KindGovernance }

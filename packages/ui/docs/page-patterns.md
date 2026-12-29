@@ -235,12 +235,41 @@ Storybook shows them under **Patterns/Loading**.
 - Stories cover empty, one item, many items and long content, in light and
   dark.
 
+## Whole pages in Storybook
+
+A component can look right on its own and still stand on a page that is too full.
+So every page of the Bowrain web app has a story under **Pages**, drawn by the app
+itself: the router, the navigation and the page. Only the server is invented.
+
+```tsx
+export const OneProject: Story = { args: { path: "/acme/review?project=help" } };
+```
+
+- `bowrain/packages/app/src/stories/AppPage.tsx` draws the page at an address.
+  `sample-workspace.ts` beside it is the invented company, Acme. A story adds
+  answers of its own with `api`, and opens a panel with `press`.
+- `pages.test.tsx` fails when a route has no story.
+- The same test counts the words that a page has in sentences, which are texts of
+  eight words or more. A new page has at most 20. `page-words.json` lists the
+  pages with more. Their numbers go down and never up: when a page needs an
+  explanation, one of the five places above has room for it.
+
 ## Components
 
 - **`PageContainer`** is the column every page sits in, at one of four
   widths. **`SettingsRow`** is one setting, label left and control right.
+- **`SettingLine`** (`@neokapi/ui`, the platform) is a `SettingsRow` with the
+  value in the middle and the control at the end. A settings page has one card
+  for each subject, with its lines divided by `divide-y`, and no card for a
+  single setting. What a change leads to is in the form that opens under the
+  line, where the person decides.
 - **`StatRow`** draws the overview's labelled counts in a row, with the warning
   ink for the one count that needs a person.
+- **`StepList`** draws a task of a few steps, one line each with a name and one
+  short fact, and one step open at a time. The next step is open, and its button
+  is the one `default` button. Use it for a plan, a set-up or an import, on every
+  surface with the same step names. A step has no sentence that explains it: one
+  help link in the header of the panel leads to the page in the docs.
 - **`ActorMark`** names who did something with two letters and a hue for each
   assistant host, and a neutral mark for a person or a sync.
 - **`KindIcon`** marks what kind of thing a digest row is: a name, a word, a

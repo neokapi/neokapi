@@ -8,7 +8,7 @@ import { formatCredits, formatDay, formatMoney } from "./format";
 import { SeatsField } from "./SeatsField";
 import { SellerNote } from "./SellerNote";
 
-/** The plan that a workspace pays for, which has a price for each editor. */
+/** The plan that a workspace pays for, which has a price per seat. */
 export type SeatPlan = BillingPlanInfo & { id: PlanChoice["plan"] };
 
 export interface PlanChangeProps {
@@ -123,7 +123,7 @@ export function PlanChange({
 /** The name, the price and what is in the plan. */
 function PlanFacts({ plan }: { plan: SeatPlan }) {
   const facts = [
-    t("{credits} AI credits a month for each editor", {
+    t("{credits} AI credits per seat each month, shared by the workspace", {
       credits: formatCredits(plan.monthly_credits),
     }),
     t("{count, plural, one {# market} other {# markets}}", { count: plan.max_markets }),
@@ -139,7 +139,7 @@ function PlanFacts({ plan }: { plan: SeatPlan }) {
             {formatMoney(plan.price.amount, plan.price.currency, true)}
           </span>{" "}
           <span className="text-muted-foreground">
-            {t("a month for each editor, plus VAT where it applies")}
+            {t("per seat per month, plus VAT where it applies")}
           </span>
         </p>
       )}

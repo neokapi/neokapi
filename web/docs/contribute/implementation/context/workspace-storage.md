@@ -530,7 +530,9 @@ during the run reads as drift. A run that reproduces a person's or an agent's
 wording records nothing over their write. `kapi pull` records a server's
 translation with a basis only where the server's record states that it was made
 from the source in the checkout (`host.WithStatedBases`). It records any other
-pulled translation without a basis. Kapi Desktop, `kapi apply`, ksed, the MCP
+pulled translation without a basis. The producer of the row is the maker that
+the server states: its kind, engine and tool (`host.WithStatedOrigins`). The
+row has no governing context of the server. Kapi Desktop, `kapi apply`, ksed, the MCP
 edit tools and the browser engine edit content through the change service. So
 their edits reach the same recorder under their own origins.
 
@@ -637,11 +639,30 @@ store after the file has other wording. So before a draft replaces wording in
 the file, the delivery reads the record of the text
 (`reviewedDocument.writtenOrApproved`). It leaves the wording in place when it
 was approved for the present source, or edited for that source and not rejected
-since, by a person or by an agent. An edit made outside kapi counts when an
-earlier change to the same text is on record. An edit of a text without any
-record is replaced by the draft. The record of a pull has no author, so a
-translation that `kapi pull` brought counts as the draft of a run until it is
-approved.
+since, by a person or by an agent.
+
+An edit made outside kapi has no source on record (`reviewedDocument.edited`).
+It counts where the change before it left the text with the present source. Where
+the source changed as well, nothing on record shows which of the two came first,
+so the draft replaces the edit. The same holds after a decision on that wording
+for another source, and for a text without any record. A copy of the source is no
+edit when an earlier change replaced that copy with a translation. `git checkout`,
+or another checkout of the project, then brought the copy back.
+
+A translation that `kapi pull` brought counts as an edit when a person or an agent
+wrote it on the server. When the record of the pull has no maker, it counts as the
+draft of a run. A record from kapi 1.6.0 or earlier has none.
+
+Somebody can ask for a new draft of an edited text (`App.Redraft`). Where a ship
+gate withholds the language, the stored draft then has the revision of the
+translation it was asked to replace and the time of its approval
+(`TargetOverlay.Replaces`, `ReplacesApproval`). The next delivery writes the draft
+while the file has that translation with that approval. It leaves wording that
+somebody wrote or approved after the request. In both cases it clears the fields.
+A run between the request and the delivery reads the translation of the file
+again. It then leaves the stored draft and its fields (`blockstore.PutTarget`).
+The time of an approval has whole seconds. A second approval of the same wording
+in the second of the first one is therefore not distinguished from it.
 
 The recorder counts each edit that a run or a delivery replaced
 (`editRecorder.Record`, `unitWriteTally`): wording that an edit on record left,

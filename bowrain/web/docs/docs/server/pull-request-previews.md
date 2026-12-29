@@ -1,18 +1,18 @@
 ---
 title: Pull request previews
 sidebar_label: Pull request previews
-description: See on a pull request what it means for your content, before it merges. Which texts are new, what content memory covers, and how the change looks in every language.
+description: See on a pull request what it means for your content, before it merges. Which blocks are new, what content memory covers, and how the change looks in every language.
 keywords: [pull request, preview, stream, github, check, bowrain:draft, drafting, merge, kapi push --preview]
 ---
 
 # Pull request previews
 
-A pull request that changes a text also creates work in every language. Bowrain shows that
+A pull request that changes a block also creates work in every language. Bowrain shows that
 work on the pull request, before you merge.
 
 | Check | It shows | You need |
 | --- | --- | --- |
-| **Bowrain** | Which texts are new or changed, and how much is left to translate | The [GitHub App](/connect/github-app) |
+| **Bowrain** | Which blocks are new or changed, and how much is left to translate | The [GitHub App](/connect/github-app) |
 | **Bowrain preview** | The change in every language, as it will look after the merge | One line in your CI job |
 
 Neither check ever fails, so a missing translation never blocks a pull request.
@@ -21,11 +21,11 @@ Neither check ever fails, so a missing translation never blocks a pull request.
 
 It appears when a pull request into the tracked branch opens, and is written again at each
 push. It costs no credits. The title gives the result, such as *12 blocks to translate*, and
-a table lists the first 20 texts, with the number of the others:
+a table lists the first 20 blocks, with the number of the others:
 
 | Column | What it shows |
 | --- | --- |
-| **Text** | The text in the pull request. For a changed text, the link opens what the project has now |
+| **Text** | The text in the pull request. For a changed block, the link opens what the project has now |
 | **Change** | *New* or *Changed* |
 | **File** | The file, with a link to the document in the project |
 | **To translate into** | The languages in which content memory does not cover the text |
@@ -112,7 +112,7 @@ content is not touched: the preview shows it as it is now, with the change in pl
 
 ### Draft it with AI {#drafting}
 
-A preview drafts nothing with AI, so an abandoned pull request costs no credits. Texts
+A preview drafts nothing with AI, so an abandoned pull request costs no credits. Blocks
 that content memory does not cover are translated after the merge.
 
 To see drafts before the merge, somebody who manages the project turns drafting on:
@@ -146,14 +146,14 @@ without a push.
 ### Approvals come along {#review-carries-onto-main}
 
 You can approve or reject translations in a preview. After a merge into the tracked branch,
-these decisions apply to your main content, under the same name, so nobody reviews a text
+these decisions apply to your main content, under the same name, so nobody reviews a block
 twice. There are limits:
 
 - Only decisions on recycled translations come along. What the preview drafted with AI is
   drafted again.
 - The text and its translation must be the same on main, without a newer decision, and the
   reviewer must still be allowed to review that language.
-- A decision waits up to 14 days for its text to arrive on main, and is then dropped.
+- A decision waits up to 14 days for its block to arrive on main, and is then dropped.
 
 ## Related {#related}
 

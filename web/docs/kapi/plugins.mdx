@@ -1,0 +1,118 @@
+---
+id: plugins
+title: Plugins
+description: "The plugins you can install for kapi, and what you can do with each: read PDF files, pictures, speech and video, find sentences that describe a thing as a person, and check code comments."
+keywords: [kapi, plugin, plugins, add a plugin, install a plugin, kapi plugin install, kapi plugin search, PDF, OCR, scanned pages, images, speech, audio, video, transcribe, InDesign, IDML, FrameMaker, Okapi, grammar, grammar rule, kapi-check, voice, code comments, sentences, segmentation, model]
+---
+
+import Tabs from "@theme/Tabs";
+import TabItem from "@theme/TabItem";
+
+# Plugins
+
+A plugin adds something to kapi that not everybody needs, for example a reader for
+PDF files. You install a plugin once, and both Kapi Desktop and the command line can
+use it.
+
+Plugins run on your computer, and so do their models. A model is a file that some
+plugins need for their work. The tables show its size when it is a separate download.
+
+## Read more files {#read-more-files}
+
+| What you can do | Plugin | Model |
+| --- | --- | --- |
+| **Read PDF files.** Homebrew installs this plugin together with kapi. [PDF format](/reference/formats/pdf) | `kapi plugin install pdfium` | none |
+| **Read the text in pictures and scanned pages.** [Translate the text in a picture](/kapi/recipes/translate-media) | `kapi plugin install vision` | One is in the plugin. For the layout of a page, kapi downloads another one with the first picture: 132 MB |
+| **Turn speech into text**, from English audio and video. [Make subtitles](/kapi/recipes/translate-media) | `kapi plugin install asr` | in the plugin |
+| **Read video files.** Install `asr` too for the speech, and `vision` for text in the picture. [Make subtitles](/kapi/recipes/translate-media) | `kapi plugin install av` | none |
+| **Read and write files of other programs**, such as InDesign (IDML) and FrameMaker (MIF), with the filters of the Okapi Framework. [Use it in a project](#in-a-project) | `kapi plugin install okapi-bridge` | none |
+
+kapi reads [many formats](/formats) without a plugin, such as Word, PowerPoint,
+Excel, HTML and Markdown.
+
+## Check your writing {#check-your-writing}
+
+| What you can do | Plugin | Model |
+| --- | --- | --- |
+| **Find sentences that describe a thing as a person**, such as "The rule reads the text and decides", in English text. [The grammar rule](/framework/checks/grammar-rule) | `kapi plugin install check` | `kapi models pull check/kniv-v8-small-en`: 52 MB |
+| **Find text that does not sound like your examples.** [Voice](/framework/checks/voice#what-voice-checks-assess) | `kapi plugin install check` | `kapi models pull check`: 135 MB |
+| **Check the comments in source code**, for example in TypeScript, Python and Java. [Check code comments](/kapi/recipes/check-code-comments) | `kapi plugin install sourcecode` | none |
+
+The first two are parts of the same plugin. Download only the model that you need.
+All [other checks](/reference/checks) work without a plugin.
+
+## Split text into sentences {#split-text-into-sentences}
+
+| What you can do | Plugin | Model |
+| --- | --- | --- |
+| **Split a text with little punctuation**, such as a transcript, so that you can reuse the translation of each sentence. [Segmentation](/framework/segmentation#sat-the-ml-segmenter) | `kapi plugin install sat` | kapi downloads it when you first use the plugin: 437 MB |
+
+For most texts, the rules in kapi are enough, and you need no plugin.
+
+## Share with your team {#share-with-your-team}
+
+:::note[Works with Bowrain]
+
+The plugin `bowrain` connects a project to a server, where your team shares its content
+and rules: `kapi plugin install bowrain`. See [Work as a team](/kapi/working-as-a-team).
+
+:::
+
+## Install, update and remove {#install}
+
+<Tabs groupId="surface" queryString>
+<TabItem value="desktop" label="Kapi Desktop" default>
+
+1. Open **Settings**, click **App settings** and choose **Plugins**.
+2. Click **Install** beside a plugin.
+
+The list also shows when an update is ready. When you open a PDF, a picture, or an audio
+or video file, Kapi Desktop installs the plugin for it.
+
+</TabItem>
+<TabItem value="cli" label="Command line">
+
+```bash
+kapi plugin search           # the plugins you can install
+kapi plugin install pdfium
+kapi plugin list             # the plugins you have
+kapi plugin update pdfium
+kapi plugin remove pdfium
+```
+
+`kapi models list` shows the models of the plugins you have.
+
+</TabItem>
+</Tabs>
+
+kapi checks each download before it installs it. You can use the plugin at once.
+
+On Windows arm64, the plugins `pdfium`, `vision`, `check` and `sourcecode` are not
+available.
+
+## Use a plugin in a project {#in-a-project}
+
+When a project has PDF files, or files that `okapi-bridge` reads, add the plugin to its
+`kapi.yaml`. The other plugins need no entry.
+
+```yaml title="kapi.yaml"
+plugins:
+  pdfium: "*"
+  okapi-bridge: "*"
+```
+
+When kapi and a plugin can both read a file, kapi uses its own format. To change that,
+see [Format engines](/reference/project-manifest#format-engines).
+
+## What needs no plugin {#what-needs-no-plugin}
+
+- **AI models**, in the cloud or on your computer: [Choose a
+  model](/kapi/recipes/choose-a-translation-provider).
+- **Your agent.** The kapi plugin for Claude Code is installed in Claude Code: [Connect
+  your agent](/kapi/get-started/use-with-claude#check-every-edit).
+
+## Next {#next}
+
+- [Formats](/formats): what kapi reads and writes.
+- [Tools and flows](/kapi/direct-execution-layer): use the tools of a plugin.
+- [Write a plugin](/contribute/plugins).

@@ -367,8 +367,8 @@ function Actions({ children }: { children: React.ReactNode }) {
 function NeedsCheckout() {
   return (
     <p data-slot="share-needs-checkout" className="mt-3 ml-7 text-[11px] text-muted-foreground">
-      Sharing is named in the project&apos;s <span translate="no">kapi.yaml</span>, so it needs a
-      checkout of this project on this Mac.
+      Sharing is set in the project&apos;s <span translate="no">kapi.yaml</span>, so it needs the
+      project&apos;s files on this computer.
     </p>
   );
 }

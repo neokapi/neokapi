@@ -227,6 +227,23 @@ pre,
   transform: translateY(0);
 }
 
+/* A card of the phone app between the two ways to swipe it. --swipe goes from -1
+   (left) to 1 (right) with the scroll position (see useSwipe). */
+.swipe-card {
+  transform: translateX(calc(var(--swipe, 1) * 1rem)) rotate(calc(var(--swipe, 1) * 5deg));
+  transition: transform 0.12s linear;
+}
+.swipe-right,
+.swipe-left {
+  transition: opacity 0.12s linear;
+}
+.swipe-right {
+  opacity: calc((var(--swipe, 1) - 0.15) / 0.6);
+}
+.swipe-left {
+  opacity: calc((var(--swipe, 1) * -1 - 0.15) / 0.6);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .reveal {
     opacity: 1;

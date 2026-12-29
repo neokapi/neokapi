@@ -425,8 +425,8 @@ request that contains it.
 
 `entity-extract` reads `redaction.VisibleForms`, which adds the plural forms and
 select cases the visible text does not show. It pairs the model's answers with
-the texts by id, under a number of its own where two texts share one, and sends
-a text without an answer once more. A text still without one, and a text the
+the blocks by id, under a number of its own where two blocks share one, and sends
+a block without an answer once more. A block still without one, and a block the
 recognizer failed on or read in part (`ner.Response.Unread`), gets the block
 annotation `redaction.EntitiesUnread`. The redact step turns it into a hold and
 removes it. `NotRead` gives the run its warning.

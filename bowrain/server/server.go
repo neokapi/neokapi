@@ -100,6 +100,9 @@ type Server struct {
 	sourceReads sharedReads[*keptSource]
 	// keptSources is what those reads left for the next count.
 	keptSources keptSources
+	// keptSuggested is the terms that members suggested, as the logs of a
+	// workspace were last replayed for them.
+	keptSuggested keptSuggested
 	// projectWordings finds a wording in all translations of a project.
 	projectWordings projectWordings
 	// contextLogs keeps each project's context ledger log as last read,
@@ -1908,7 +1911,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// endpoint burns platform credits (QuotaGuard + the handler's 402
 	// pre-check); the draft tester is deterministic (aiLimit only).
 	g.POST("/context-scans/uploads", s.HandleContextScanUploads)
-	g.POST("/context-scans", s.HandleCreateContextScan, aiLimit, billing.QuotaGuard(s.BillingStore))
+	g.POST("/context-scans", s.HandleCreateContextScan, aiLimit, billing.QuotaGuard(s.BillingStore, s.sellsCredits))
 	g.GET("/context-scans/:id", s.HandleGetContextScan)
 	g.POST("/context-scans/:id/approve", s.refuseTool(s.HandleApproveContextScan))
 	g.POST("/context-scans/check-draft", s.HandleCheckVoiceDraft, aiLimit)

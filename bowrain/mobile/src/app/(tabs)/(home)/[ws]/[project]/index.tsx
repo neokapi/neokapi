@@ -27,6 +27,7 @@ import { useAuth } from "../../../../../lib/auth";
 import { entriesOf, languageLabel, useFeed } from "../../../../../lib/feed";
 import { projectKey, summarize, useInboxCounts, useReviewHome } from "../../../../../lib/home";
 import { useOnline } from "../../../../../lib/online";
+import { planStepLabel } from "../../../../../lib/labels";
 import { openLanguages } from "../../../../../lib/parts";
 import { setRecentProject, useRecentProject } from "../../../../../lib/recentProject";
 import { useLargeText } from "../../../../../lib/textScale";
@@ -35,15 +36,6 @@ import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { useReadState } from "../../../../../lib/readState";
 import { routeValue } from "../../../../../lib/routeParams";
 import { readable } from "../../../../../lib/wide";
-
-/** The title of each plan level, for the project's plan card. */
-const planStepTitle = {
-  coordinates: () => t("Where context applies"),
-  context: () => t("Context"),
-  exceptions: () => t("Exceptions"),
-  interfaces: () => t("Interfaces in context"),
-  policy: () => t("Approved by the checks"),
-} as const;
 
 function ProjectHeader({ project }: { project: Project }) {
   const facts = [
@@ -165,7 +157,7 @@ function ProjectPage({ ws, project }: { ws: string; project: string }) {
   });
   // Each t() call stands alone: the i18n transform reads a call's own text,
   // so a call nested in another's arguments is never extracted.
-  const nextStep = plan.data?.next ? planStepTitle[plan.data.next]() : undefined;
+  const nextStep = plan.data?.next ? planStepLabel(plan.data.next) : undefined;
   const planDetail = plan.data
     ? nextStep !== undefined
       ? t("Next: {step}", { step: nextStep })

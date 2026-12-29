@@ -102,7 +102,7 @@ export function UsageDataPrompt() {
 }
 
 /** The same answer in the account settings. */
-export function UsageDataCard() {
+export function UsageDataRow() {
   const platform = usePlatform();
   const { usage, sent, answer } = useUsageData();
   if (!sent) return null;

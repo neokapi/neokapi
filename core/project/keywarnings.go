@@ -32,10 +32,17 @@ type KeyWarning struct {
 	Path string
 	// DidYouMean is the known field it resembles.
 	DidYouMean string
+	// TopLevel reports that DidYouMean is a key of the top level of kapi.yaml,
+	// while Path is below it.
+	TopLevel bool
 }
 
 func (w KeyWarning) String() string {
-	return fmt.Sprintf("%s is not a known field. Did you mean %s?", w.Path, w.DidYouMean)
+	place := ""
+	if w.TopLevel {
+		place = " at the top level of kapi.yaml"
+	}
+	return fmt.Sprintf("%s is not a known field. Did you mean %s%s?", w.Path, w.DidYouMean, place)
 }
 
 // KeyWarnings reports unknown keys that resemble a known field of the same
@@ -50,6 +57,7 @@ func (p *KapiProject) KeyWarnings() []string {
 	var out []KeyWarning
 	out = append(out, nearMisses("", p.Extras, knownFields(reflect.TypeFor[KapiProject]()))...)
 	out = append(out, nearMisses("defaults", p.Defaults.Extras, knownFields(reflect.TypeFor[Defaults]()))...)
+	out = append(out, misplacedGates(p.Defaults.Extras)...)
 	for _, c := range p.Collections {
 		path := "collections[" + c.Name + "]"
 		if c.Name == "" {
@@ -100,7 +108,7 @@ const nearMissDistance = 2
 func nearMisses(prefix string, extras map[string]yaml.Node, known []string) []KeyWarning {
 	var out []KeyWarning
 	for key := range extras {
-		best, ok := closestField(key, known)
+		best, ok := ClosestKey(key, known)
 		if !ok {
 			continue
 		}
@@ -113,31 +121,48 @@ func nearMisses(prefix string, extras map[string]yaml.Node, known []string) []Ke
 	return out
 }
 
-// closestField returns the known field an unknown key most likely meant.
+// misplacedGates reports a key under defaults: that resembles a gate of the top
+// level, such as `gate`. The project loads, and no gate applies. The exact name
+// of such a gate is an error (validate).
+func misplacedGates(extras map[string]yaml.Node) []KeyWarning {
+	var out []KeyWarning
+	for key := range extras {
+		if _, registered := ExtensionRegistered(ScopeDefaults, key); registered {
+			continue
+		}
+		if best, ok := ClosestKey(key, projectGateKeys); ok {
+			out = append(out, KeyWarning{Path: "defaults." + key, DidYouMean: best, TopLevel: true})
+		}
+	}
+	return out
+}
+
+// ClosestKey returns the known key that an unknown one most likely meant.
 //
 // Three shapes, in the order a person produces them: the key is a known field
 // with a small edit distance, the key is the start of a known field
 // (`source` for `source_language`), or the key differs only in plurality
 // (`targets` for `target_languages` reaches this through the prefix rule on
-// `target`). A key matching none of them is an extension and is not reported.
-func closestField(key string, known []string) (string, bool) {
+// `target`). Of two fields at a small edit distance, the nearer one wins. A key
+// matching none of them is an extension and is not reported.
+func ClosestKey(key string, known []string) (string, bool) {
 	k := strings.ToLower(key)
-	best, bestScore := "", -1
+	best, bestScore := "", 0
 	for _, f := range known {
 		if f == key {
 			return "", false // it IS a known field; nothing to warn about
 		}
-		score := -1
-		switch {
+		score := 0
+		switch d := editDistance(k, f); {
 		case strings.HasPrefix(f, k+"_"):
 			// `source` for `source_language`. The strongest signal: a person
 			// wrote the head of a compound field.
-			score = 3
+			score = nearMissDistance + 3
 		case strings.HasPrefix(f, strings.TrimSuffix(k, "s")+"_"):
 			// `targets` for `target_languages`.
-			score = 2
-		case editDistance(k, f) <= nearMissDistance:
-			score = 1
+			score = nearMissDistance + 2
+		case d <= nearMissDistance:
+			score = nearMissDistance + 1 - d
 		}
 		if score > bestScore {
 			best, bestScore = f, score
@@ -184,6 +209,11 @@ func editDistance(a, b string) int {
 // goroutine; it is read, not synchronised.
 var OnKeyWarnings func(recipePath string, warnings []string)
 
+// PresetWarnings returns the warnings about the tool presets of a project, which
+// OnKeyWarnings then gets with the others. The host sets it beside that hook,
+// because its registry has the tools and their settings.
+var PresetWarnings func(p *KapiProject) []string
+
 // reportKeyWarnings hands a freshly loaded recipe's near-miss keys to the hook,
 // with the note about flow files left in `.kapi/flows/`, which kapi does not
 // read (see flowsdir.go).
@@ -192,6 +222,9 @@ func reportKeyWarnings(path string, p *KapiProject) {
 		return
 	}
 	w := p.KeyWarnings()
+	if PresetWarnings != nil {
+		w = append(w, PresetWarnings(p)...)
+	}
 	if note := flowFilesInCacheWarning(path); note != "" {
 		w = append(w, note)
 	}

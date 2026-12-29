@@ -97,3 +97,23 @@ func TestHitsToFindings_OtherWords(t *testing.T) {
 		assert.Equal(t, "Quickcast", f.Metadata["replacement"], f.OriginalText)
 	}
 }
+
+// An accepted form of one of the words takes the matching form of the
+// replacement, and its place is reported without one when there is none.
+func TestHitsToFindings_WordForms(t *testing.T) {
+	text := "Two clients, one client and a customer. They purchased it."
+	sets := []TermRuleSet{{OtherWords: true, Rules: []TermRule{
+		{Term: "client", Forms: []string{"customer"}, Replacement: "guest", WordForms: []FormOffer{{"client", "clients", "guests"}}},
+		{Term: "purchase", Replacement: "buy", WordForms: []FormOffer{{Word: "purchase", Form: "purchased"}}},
+	}}}
+	got := map[string]string{}
+	for _, f := range HitsToFindings(MatchTermRulesInText(sets, text), text, nil) {
+		got[f.OriginalText] = f.Suggestion
+	}
+	assert.Equal(t, map[string]string{
+		"clients":   `Use "guests" instead`,
+		"client":    `Use "guest" instead`,
+		"customer":  `Use "guest" instead`,
+		"purchased": `Use the matching form of "buy" instead`,
+	}, got)
+}

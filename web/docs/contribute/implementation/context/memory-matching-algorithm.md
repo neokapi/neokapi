@@ -256,7 +256,7 @@ its images with their descriptions, its variables. It is empty for a text
 without such codes.
 
 The server's ID of a promoted entry (`tmseed-`) is a hash of the two languages
-and the two texts. For a pair with a code key, the ID also covers the keys of
+and both texts. For a pair with a code key, the ID also covers the keys of
 both texts. An entry promoted before the keys were part of the ID stays under
 the ID of its words, and so does its review history. It applies to the pair
 whose links it has. A rejection withdraws the approval from both IDs.
@@ -410,7 +410,7 @@ it still contains the translation.
 
 A `textVersions` serves one run or one request. It reads each document, each
 translation's writes and each result of the memory once, so a run with many
-changed texts does the work of one pass over the document.
+changed blocks does the work of one pass over the document.
 
 ### The contract for producers {#producer-contract}
 

@@ -38,7 +38,7 @@ import { AuditEntriesShape } from "./skeletons";
 
 const EVENT_CATEGORIES: Record<string, { label: string; icon: typeof Package }> = {
   project: { label: "Project", icon: Package },
-  block: { label: "Text", icon: FileCode },
+  block: { label: "Block", icon: FileCode },
   stream: { label: "Stream", icon: GitBranch },
   collection: { label: "Collection", icon: Layers },
   item: { label: "Item", icon: Globe },
@@ -234,7 +234,7 @@ function buildDetails(entry: AuditEntry, data: Record<string, string>): string {
   }
   const texts = Number(data.block_count);
   if (Number.isFinite(texts) && texts > 1) {
-    parts.push(t("{count, plural, one {# text} other {# texts}}", { count: texts }));
+    parts.push(t("{count, plural, one {# block} other {# blocks}}", { count: texts }));
   }
   // A push that proposes or lapses many source approvals records them in one
   // entry per batch, listed in proposals.

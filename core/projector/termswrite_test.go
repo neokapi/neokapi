@@ -154,3 +154,50 @@ func TestTermsWriteRefusesAnEmptyChangeAndAConceptWithoutID(t *testing.T) {
 	})
 	require.Error(t, err)
 }
+
+// The concept a terms write leaves is what a fold makes of it: the concept it puts
+// where none is in force, and its changes in the one that is.
+func TestPutConceptOf(t *testing.T) {
+	quay := concept("c-quay", "quay", model.TermPreferred)
+	defined := quay
+	defined.Definition = "where ships berth"
+	write := func(change projector.TermsChange) workspace.Op {
+		t.Helper()
+		op, err := projector.TermsWrite(key, time.Now(), projector.Origin{By: "server"}, change)
+		require.NoError(t, err)
+		return op
+	}
+	change, err := projector.TermsChange{Stream: "summer", PutConcepts: []termtypes.Concept{defined}}.Over(map[string]termtypes.Concept{"c-quay": quay})
+	require.NoError(t, err)
+	op := write(change)
+
+	left, stream, ok, err := projector.PutConceptOf(op, func(string) *termtypes.Concept { return nil })
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "summer", stream)
+	assert.True(t, terms.SameConcept(defined, left))
+
+	since := quay
+	since.Domain = "harbour"
+	left, _, ok, err = projector.PutConceptOf(op, func(id string) *termtypes.Concept {
+		assert.Equal(t, "c-quay", id)
+		return &since
+	})
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "harbour", left.Domain, "what somebody else changed since stays")
+	assert.Equal(t, "where ships berth", left.Definition)
+
+	for name, change := range map[string]projector.TermsChange{
+		"two concepts": {PutConcepts: []termtypes.Concept{quay, concept("c-pier", "pier", model.TermPreferred)}},
+		"a removal":    {PutConcepts: []termtypes.Concept{quay}, DeleteConcepts: []string{"c-pier"}},
+		"a relation":   {PutRelations: []termtypes.ConceptRelation{{ID: "r-1", SourceID: "c-quay", TargetID: "c-pier", RelationType: graph.LabelRelated}}},
+	} {
+		_, _, ok, err := projector.PutConceptOf(write(change), func(string) *termtypes.Concept { return nil })
+		require.NoError(t, err, name)
+		assert.False(t, ok, name)
+	}
+	_, _, ok, err = projector.PutConceptOf(workspace.Op{Kind: projector.KindTerms, Payload: []byte("{")}, nil)
+	require.Error(t, err)
+	assert.False(t, ok)
+}

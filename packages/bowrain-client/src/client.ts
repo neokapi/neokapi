@@ -112,6 +112,7 @@ import type {
   ContextOriginPage,
   ContextRuleExamples,
   ContextUses,
+  RuleConsequence,
   ContextDecision,
   ContextDecisionResult,
   ContextUndo,
@@ -331,6 +332,11 @@ export interface BowrainClient {
   ): Promise<ContextRuleExamples>;
   /** Where the project's source has one of the words: how many blocks, and the first of them. */
   contextUses(workspace: string, project: string, forms: readonly string[]): Promise<ContextUses>;
+  /**
+   * What keeping a suggested rule does, counted over the project's main stream,
+   * with the other forms of its words to ask about. `id` names the suggestion.
+   */
+  ruleConsequence(workspace: string, project: string, id: string): Promise<RuleConsequence>;
   /** Keep, reject or put off one context card. A refusal throws an ApiError whose body carries `code`. */
   decideContext(
     workspace: string,
@@ -635,6 +641,8 @@ export const ROUTES = {
   workspaceFeed: (workspace: string) => `/${enc(workspace)}/feed`,
   contextDeck: (workspace: string, project: string) =>
     `/${enc(workspace)}/${enc(project)}/context/deck`,
+  ruleConsequence: (workspace: string, project: string) =>
+    `/${enc(workspace)}/${enc(project)}/rules/main/decide/consequence`,
   contextSessions: (workspace: string, project: string) =>
     `/${enc(workspace)}/${enc(project)}/context/sessions`,
   contextNav: (s: ProjectScope, verb: string) =>
@@ -996,6 +1004,13 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       });
       const out = r.body as ContextUses;
       return { ...out, places: out.places ?? [] };
+    },
+
+    ruleConsequence(ws, pid, id) {
+      return send(ROUTES.ruleConsequence(ws, pid), {
+        method: "POST",
+        body: JSON.stringify({ id }),
+      }).then((r) => r.body as RuleConsequence);
     },
 
     decideContext(ws, pid, decision) {

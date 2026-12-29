@@ -82,6 +82,7 @@ type DocFixResult struct {
 // anywhere but in the words the fixes replace is not applied, and every fix is
 // refused. Two fixes with the same operation apply once and land together.
 func (a *App) ApplyDocFixes(ctx context.Context, req DocFixRequest) (*DocFixResult, error) {
+	ctx = withRuleWordsOnly(ctx)
 	out := &DocFixResult{}
 	ops := groupDocFixes(req.Fixes)
 	actor := changeActorOf(req.Actor)

@@ -734,7 +734,7 @@ func (s *Server) planConceptCounts(ctx context.Context, ws *platauth.Workspace, 
 	}
 	for i := range concepts {
 		c := concepts[i]
-		if c.HeadTerm(src) == nil {
+		if terms.SourceTerm(c, src) == nil {
 			continue
 		}
 		out.Concepts++

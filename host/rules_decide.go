@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/termtext"
@@ -57,6 +58,8 @@ type RulesDecideView struct {
 	// stamp names the source the blocks were read from: each file's path,
 	// size and modification time, and the recipe's.
 	stamp string
+	// known are the words of the project's terms and of the questions.
+	known rulesview.KnownWords
 }
 
 // RuleDecision is one question.
@@ -84,6 +87,9 @@ type RuleDecision struct {
 	// and Reported where a check then reports it.
 	Consequence string             `json:"consequence,omitempty"`
 	Reported    rulesview.Reported `json:"reported"`
+	// Also is the other forms of the words the rule avoids, with what keeping
+	// the rule with them does. Consequence is for the words alone.
+	Also *rulesview.Offer `json:"also,omitempty"`
 	// Seen is where the suggestion was seen. SeenAt is its place in the
 	// project's source as it is now, and SeenLost why there is none.
 	Seen     *optypes.Evidence `json:"seen,omitempty"`
@@ -122,6 +128,8 @@ type RuleOption struct {
 	// check then reports it.
 	Consequence string             `json:"consequence"`
 	Reported    rulesview.Reported `json:"reported"`
+	// Also is the other forms of the words this option avoids.
+	Also *rulesview.Offer `json:"also,omitempty"`
 
 	others     []string
 	subject    optypes.Subject
@@ -151,8 +159,17 @@ func (a *App) decideView(ctx context.Context, st *rulesState, withCounts, counte
 	v := &RulesDecideView{Project: string(st.key), Decisions: []RuleDecision{}, st: st}
 
 	questions := rulesview.Questions(digest, st.records)
-	if wanted := rulesview.BlocksWanted(questions); counted && wanted != nil {
-		v.blocks, v.stamp = a.ruleBlocks(ctx, st, wanted, reuse)
+	if counted {
+		if len(rulesview.PossibleForms(questions, st.language)) > 0 {
+			concepts, cerr := a.projectConcepts(st.cmd, project.GovernancePoint{})
+			if cerr != nil {
+				return nil, cerr
+			}
+			v.known = rulesview.Known(concepts, questions)
+		}
+		if wanted := rulesview.BlocksWanted(questions); wanted != nil {
+			v.blocks, v.stamp = a.ruleBlocks(ctx, st, wanted, reuse)
+		}
 	}
 	counter := v.counter(questions...)
 	for i := range questions {
@@ -175,19 +192,19 @@ func (a *App) decideView(ctx context.Context, st *rulesState, withCounts, counte
 	return v, nil
 }
 
-// Consequence states what keeping a name with form as the one to write does,
-// and where a check then reports it. The form may be one the person typed
-// rather than one of the options.
-func (v *RulesDecideView) Consequence(d RuleDecision, form string) (string, rulesview.Reported) {
+// Consequence states what a keep does that the question does not state itself:
+// one with a form to write that the person typed, or with some of the forms
+// that were offered (rulesview.Counter.Consequence).
+func (v *RulesDecideView) Consequence(d RuleDecision, option int, form string, forms []profile.FormOffer) rulesview.Kept {
 	question := d.Model()
-	return v.counter(question).Consequence(question, form)
+	return v.counter(question).Consequence(question, option, form, forms)
 }
 
 // counter counts for some questions over the blocks the view read, where its
 // project's scopes apply.
 func (v *RulesDecideView) counter(questions ...rulesview.Decision) rulesview.Counter {
 	source := rulesview.SourceOf(rulesview.WantedBy(questions), v.blocks)
-	return rulesview.Counter{Space: v.st.space, Applies: v.st.applies, Source: source}
+	return rulesview.Counter{Space: v.st.space, Applies: v.st.applies, Source: source, Language: v.st.language, Known: v.known}
 }
 
 // ruleDecisionFrom converts a question from the model's shape.
@@ -195,7 +212,7 @@ func ruleDecisionFrom(d rulesview.Decision) RuleDecision {
 	out := RuleDecision{
 		ID: d.ID, Short: d.Short, Kind: d.Kind, Question: d.Question, Reason: d.Reason,
 		Sentence: d.Sentence, Chosen: d.Chosen,
-		Uncounted: d.Uncounted, Consequence: d.Consequence, Reported: d.Reported,
+		Uncounted: d.Uncounted, Consequence: d.Consequence, Reported: d.Reported, Also: d.Also,
 		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
 		Times: d.Times, LastAt: d.LastAt, Voice: d.Voice,
@@ -204,7 +221,7 @@ func ruleDecisionFrom(d rulesview.Decision) RuleDecision {
 	for _, o := range d.Options {
 		out.Options = append(out.Options, RuleOption{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
-			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported,
+			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported, Also: o.Also,
 			others: o.Others, subject: o.Subject, scope: o.Scope, recordedBy: o.RecordedBy,
 		})
 	}
@@ -217,7 +234,7 @@ func (d RuleDecision) Model() rulesview.Decision {
 	out := rulesview.Decision{
 		ID: d.ID, Short: d.Short, Kind: d.Kind, Question: d.Question, Reason: d.Reason,
 		Sentence: d.Sentence, Chosen: d.Chosen,
-		Uncounted: d.Uncounted, Consequence: d.Consequence, Reported: d.Reported,
+		Uncounted: d.Uncounted, Consequence: d.Consequence, Reported: d.Reported, Also: d.Also,
 		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
 		Times: d.Times, LastAt: d.LastAt, Voice: d.Voice,
@@ -226,7 +243,7 @@ func (d RuleDecision) Model() rulesview.Decision {
 	for _, o := range d.Options {
 		out.Options = append(out.Options, rulesview.Option{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
-			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported,
+			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported, Also: o.Also,
 			Others: o.others, Subject: o.subject, Scope: o.scope, RecordedBy: o.recordedBy,
 		})
 	}
@@ -299,15 +316,22 @@ func sourceStamp(root, recipe string, resolved []project.ResolvedFile) string {
 }
 
 // KeepRequest is the decision that keeps option (an index into Options, -1
-// for none) or, when form is set, the name as a form the person typed.
-func (d RuleDecision) KeepRequest(option int, form string) ContextReviewRequest {
+// for none) or, when form is set, the name as a form the person typed. forms is
+// the answer about the other forms the question showed with it.
+func (d RuleDecision) KeepRequest(option int, form string, forms rulesview.FormAnswer) ContextReviewRequest {
+	about := func(id string) map[string]rulesview.FormAnswer {
+		if len(forms.Forms) == 0 && !forms.Exact {
+			return nil
+		}
+		return map[string]rulesview.FormAnswer{id: forms}
+	}
 	if d.Kind == RuleDecisionDisagreement {
 		if option < 0 || option >= len(d.Options) {
 			option = d.Chosen
 		}
-		return ContextReviewRequest{Choose: d.Options[option].ID}
+		return ContextReviewRequest{Choose: d.Options[option].ID, Forms: about(d.Options[option].ID)}
 	}
-	req := ContextReviewRequest{Keep: []string{d.ID}}
+	req := ContextReviewRequest{Keep: []string{d.ID}, Forms: about(d.ID)}
 	if d.Voice != nil {
 		req.Revision = d.Voice.Revision
 	}
@@ -393,6 +417,9 @@ type RuleDecideRequest struct {
 	// Form is the form a kept name says to write: one of the options, or one
 	// the person typed. Empty keeps the form the suggestion names.
 	Form string
+	// Forms is the answer about the other forms the question offered: the ones
+	// the person was shown and accepted. The zero answer keeps the words alone.
+	Forms rulesview.FormAnswer
 	// Revision is the revision of a change to a voice that a keep accepts, as
 	// the question carried it (rulesview.VoiceQuestion).
 	Revision string
@@ -434,7 +461,7 @@ func (a *App) DecideRule(ctx context.Context, req RuleDecideRequest) (RuleDecide
 				return out, err
 			}
 		}
-		review = d.KeepRequest(option, req.Form)
+		review = d.KeepRequest(option, req.Form, req.Forms)
 	case RuleAnswerDrop:
 		review = d.DropRequest()
 	case RuleAnswerLater:
@@ -477,13 +504,38 @@ func (v *RulesDecideView) FormatText(w io.Writer) error {
 		// A side of a disagreement is kept by choosing it; --keep refuses it.
 		line = "\nDecide with: kapi rules --keep <id>, --choose <id> (one side where two disagree), --drop <id> or --later <id>"
 	}
+	if slices.ContainsFunc(v.Decisions, func(d RuleDecision) bool { return d.Offered(d.Chosen) != nil }) {
+		line += "\n--only-word keeps a rule without the forms after \"Also:\"."
+	}
 	_, err := fmt.Fprintln(w, line)
 	return err
 }
 
+// Offered is the other forms the question offers with option chosen, nil for
+// none.
+func (d RuleDecision) Offered(chosen int) *rulesview.Offer {
+	if chosen >= 0 && chosen < len(d.Options) {
+		return d.Options[chosen].Also
+	}
+	return d.Also
+}
+
+// WriteKept prints the forms offered with a rule, and what keeping it does.
+func WriteKept(w io.Writer, consequence string, also *rulesview.Offer) error {
+	line := ""
+	if also != nil {
+		line, consequence = "  Also: "+termtext.Shown(also.String())+"\n", also.Consequence
+	}
+	if consequence != "" {
+		line += "  " + termtext.Shown(consequence) + "\n"
+	}
+	_, err := io.WriteString(w, line)
+	return err
+}
+
 // Write prints one question with option chosen marked: the question, the
-// options with their counts, what keeping the chosen one does, and where the
-// suggestion was seen. What somebody suggested goes through termtext.Shown, so
+// options with their counts, the other forms of its words, what keeping the
+// chosen one does, and where the suggestion was seen. What somebody suggested goes through termtext.Shown, so
 // a person reads what they accept.
 func (d RuleDecision) Write(w io.Writer, chosen int) error {
 	var b strings.Builder
@@ -514,11 +566,12 @@ func (d RuleDecision) Write(w io.Writer, chosen int) error {
 	if d.Kind == RuleDecisionName {
 		fmt.Fprintf(&b, "    %d) Other…\n", len(d.Options)+1)
 	}
-	switch {
-	case chosen >= 0 && chosen < len(d.Options):
-		b.WriteString("  " + termtext.Shown(d.Options[chosen].Consequence) + "\n")
-	case d.Consequence != "":
-		b.WriteString("  " + termtext.Shown(d.Consequence) + "\n")
+	consequence := d.Consequence
+	if chosen >= 0 && chosen < len(d.Options) {
+		consequence = d.Options[chosen].Consequence
+	}
+	if err := WriteKept(&b, consequence, d.Offered(chosen)); err != nil {
+		return err
 	}
 	if line := seenLine(d.Seen); line != "" {
 		b.WriteString("  Seen " + line + "\n")

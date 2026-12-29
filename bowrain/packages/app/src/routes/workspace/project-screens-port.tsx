@@ -52,9 +52,9 @@ export function restScreensPort(
     decideCounts: (signal) => api.getDecideView(ws, projectId, stream, { signal }),
     passage: passageReader(api, scope),
     keptRules: () => api.getKeptRules(ws, projectId, stream),
-    decideConsequence: (id, form) => api.getDecideConsequence(ws, projectId, id, form, stream),
-    async decide(id, answer, form, revision) {
-      return api.decideRule(ws, projectId, { id, answer, form, revision }, stream);
+    decideConsequence: (asked) => api.getDecideConsequence(ws, projectId, asked, stream),
+    async decide(id, answer, form, revision, forms) {
+      return api.decideRule(ws, projectId, { id, answer, form, revision, ...forms }, stream);
     },
     async assign(id, userId) {
       await api.assignSuggestion(ws, projectId, id, userId, stream);

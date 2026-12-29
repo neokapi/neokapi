@@ -68,11 +68,11 @@ func (t *AIEntityExtractTool) NotRead() []string {
 	defer t.unread.mu.Unlock()
 	var lines []string
 	for _, c := range t.unread.by {
-		texts, it := "1 text", "it"
+		blocks, it := "1 block", "it"
 		if c.texts > 1 {
-			texts, it = fmt.Sprintf("%d texts", c.texts), "them"
+			blocks, it = fmt.Sprintf("%d blocks", c.texts), "them"
 		}
-		line := fmt.Sprintf("entity-extract did not look for names in %s: %s", texts, c.why)
+		line := fmt.Sprintf("entity-extract did not look for names in %s: %s", blocks, c.why)
 		if c.why == unansweredByModel || c.why == unansweredByFinder {
 			line += " for " + it
 		}
@@ -160,7 +160,8 @@ func entityExtractCommonSchema() *schema.ComponentSchema {
 			"locale":      full.Properties["locale"],
 			"known_terms": full.Properties["known_terms"],
 		},
-		Groups: []schema.ParameterGroup{{ID: "extract", Label: "Extraction", Fields: []string{"engine", "locale", "known_terms"}}},
+		Unlisted: full.Unlisted,
+		Groups:   []schema.ParameterGroup{{ID: "extract", Label: "Extraction", Fields: []string{"engine", "locale", "known_terms"}}},
 	}
 }
 
@@ -177,7 +178,8 @@ func entityExtractMembers() []registry.ToolGroupMember {
 			"batch_size":        full.Properties["batch_size"],
 			"batch_concurrency": full.Properties["batch_concurrency"],
 		},
-		Groups: []schema.ParameterGroup{{ID: "provider", Label: "Provider", Fields: []string{"provider", "api_key", "model"}}},
+		Unlisted: full.Unlisted,
+		Groups:   []schema.ParameterGroup{{ID: "provider", Label: "Provider", Fields: []string{"provider", "api_key", "model"}}},
 	}
 	setProviderOptions(llmParams, aiProviderOptions())
 	usesLLM := &schema.ConditionExpr{Any: []*schema.ConditionExpr{

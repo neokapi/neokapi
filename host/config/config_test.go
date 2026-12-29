@@ -222,6 +222,89 @@ func TestAppConfigEnvStillOverridesTheFile(t *testing.T) {
 	assert.Equal(t, "anthropic", cfg.GetString(KeyAIProvider))
 }
 
+// A variable sets the one setting it is named for. One with the name of a whole
+// block, such as KAPI_TELEMETRY beside `telemetry:`, hides nothing in the block.
+func TestAppConfigAVariableHidesNoBlock(t *testing.T) {
+	keys := []string{
+		KeyFlowChannelBuffer, KeyPluginsDirectory, KeyPluginsRegistry, KeyFormatsEngine, KeyUpdateChannel,
+		KeyAIProvider, KeyAIModel, "telemetry.consent", "server.url", "custom.block.leaf",
+	}
+	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	t.Setenv("KAPI_UPDATE_CHANNEL", "")
+	for _, key := range keys {
+		require.NoError(t, SetGlobalConfig(key, "7"))
+	}
+	for _, value := range []string{"1", "0", "false", "x"} {
+		for _, name := range []string{"FLOW", "PLUGINS", "FORMATS", "UPDATE", "AI", "TELEMETRY", "SERVER", "CUSTOM", "CUSTOM_BLOCK"} {
+			t.Setenv("KAPI_"+name, value)
+		}
+		cfg := NewAppConfig()
+		require.NoError(t, cfg.Load())
+		for _, key := range keys {
+			assert.Equal(t, "7", cfg.GetString(key), "%s beside a variable for its block set to %s", key, value)
+			assert.Equal(t, 7, cfg.GetInt(key), key)
+		}
+	}
+}
+
+// A person's own file and the file of the whole computer: the first one wins for
+// each block. The block `telemetry:` of the second is no setting of the person.
+func TestAppConfigReadsTheFileOfTheComputer(t *testing.T) {
+	t.Setenv("KAPI_CONFIG_DIR", "")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, name := range []string{"KAPI_LANGUAGE", "KAPI_AI_PROVIDER", "KAPI_AI_MODEL"} {
+		t.Setenv(name, "")
+	}
+	file := ComputerConfigFilePath()
+	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
+	require.NoError(t, os.WriteFile(file, []byte(`language: nb
+ai: { provider: openai, model: one }
+Telemetry: { consent: "yes", machine_id: shared }
+`), 0o600))
+	t.Cleanup(func() { require.NoError(t, os.Remove(file)) })
+	require.NoError(t, SetGlobalConfig(KeyAIProvider, "ollama"))
+
+	cfg := NewAppConfig()
+	require.NoError(t, cfg.Load())
+	assert.Equal(t, "nb", cfg.Language())
+	assert.Equal(t, "ollama", cfg.GetString(KeyAIProvider))
+	assert.Empty(t, cfg.GetString(KeyAIModel))
+	assert.Empty(t, cfg.GetString("telemetry.consent"))
+	assert.Empty(t, cfg.GetString("telemetry.machine_id"))
+	assert.Equal(t, "yes", cfg.ComputerString("telemetry.consent"))
+	assert.Equal(t, "one", cfg.ComputerString(KeyAIModel))
+
+	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	own := NewAppConfig()
+	require.NoError(t, own.Load())
+	assert.Empty(t, own.Language())
+	assert.Empty(t, own.ComputerString("telemetry.consent"))
+}
+
+// What a program sets while it runs comes before the variable, and an empty
+// variable counts as not set.
+func TestAppConfigPrecedenceOfASetValue(t *testing.T) {
+	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	require.NoError(t, SetGlobalConfig(KeyAIModel, "stored"))
+	cfg := NewAppConfig()
+	require.NoError(t, cfg.Load())
+
+	t.Setenv("KAPI_AI_MODEL", "")
+	assert.Equal(t, "stored", cfg.GetString(KeyAIModel))
+	t.Setenv("KAPI_AI_MODEL", "from-variable")
+	assert.Equal(t, "from-variable", cfg.GetString("AI.Model"))
+	cfg.Set("ai.MODEL", "set")
+	assert.Equal(t, "set", cfg.GetString(KeyAIModel))
+	cfg.Set(KeyAIModel, "")
+	assert.Empty(t, cfg.GetString(KeyAIModel))
+
+	t.Setenv("KAPI_FLOW_CHANNELBUFFER", "12")
+	assert.Equal(t, 12, cfg.ChannelBuffer())
+	t.Setenv("KAPI_FORMATS_PRIORITIES", `{"html": 200}`)
+	assert.Equal(t, map[string]int{"html": 200}, cfg.FormatPriorities())
+}
+
 // TestGlobalConfigFilePathIsolatesPluginNamespaces asserts KAPI_CONFIG_DIR
 // contains plugin config files too. `kapi config set bowrain.…` writes a
 // plugin's file, so an isolated run (the in-repo dogfood contract) must keep

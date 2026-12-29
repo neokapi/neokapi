@@ -115,13 +115,22 @@ func (h Held) Pairs() map[Pair]bool {
 	return out
 }
 
-// Waiting are the proposals that wait for a person on a concept as it stands,
-// in language order: each is for a language the concept still lacks a term in
-// (termcandidate.NeedsTranslation).
+// Waits reports whether the proposal waits for a person on a concept as it
+// stands: the concept has no term that applies in its language
+// (termcandidate.NeedsTranslation). A proposal for which a member has suggested
+// a wording also waits while the term that applies comes from the language
+// beneath, because that member asked for a word of the region.
+func (p Proposal) Waits(cp termtypes.Concept, source model.LocaleID) bool {
+	return p.Text != "" && (termcandidate.NeedsTranslation(cp, source, p.Locale) ||
+		len(p.Suggested) > 0 && termcandidate.LacksOwnTerm(cp, source, p.Locale))
+}
+
+// Waiting are the proposals that wait for a person on a concept as it stands
+// (Proposal.Waits), in language order.
 func (h Held) Waiting(cp termtypes.Concept, source model.LocaleID) []Proposal {
 	var out []Proposal
 	for _, loc := range slices.Sorted(maps.Keys(h[cp.ID])) {
-		if p := h[cp.ID][loc]; p.Text != "" && termcandidate.NeedsTranslation(cp, source, loc) {
+		if p := h[cp.ID][loc]; p.Waits(cp, source) {
 			out = append(out, p)
 		}
 	}

@@ -653,7 +653,7 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 			label := blockLabel(b)
 			if check != nil {
 				// A key can hold a value a rule withholds.
-				label = fmt.Sprintf("text %d", places[b])
+				label = fmt.Sprintf("block %d", places[b])
 			}
 			held = append(held, label)
 			continue

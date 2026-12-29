@@ -51,6 +51,7 @@ type BaselineTerm struct {
 	Gender         string          `json:"gender,omitempty"`
 	Note           string          `json:"note,omitempty"`
 	Forms          []string        `json:"forms,omitempty"`
+	Exact          bool            `json:"exact,omitempty"`
 	CompetitorTerm bool            `json:"competitor_term,omitempty"`
 	Validity       *graph.Validity `json:"validity,omitempty"`
 }

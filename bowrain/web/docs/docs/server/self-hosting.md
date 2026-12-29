@@ -245,7 +245,7 @@ do, set `BOWRAIN_OIDC_PUBLIC_URL` to the name browsers use.
 with everything in them.
 
 **Use an S3 bucket if your files contain pictures, video or sound.** On the
-volume, a push stores the texts only. Decide before your first push, because
+volume, a push stores the blocks only. Decide before your first push, because
 Bowrain does not move files from one to the other. In `compose.override.yaml`:
 
 ```yaml

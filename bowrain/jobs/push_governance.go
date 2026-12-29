@@ -379,7 +379,7 @@ func (g *pushGovernor) summary() string {
 		parts = append(parts, fmt.Sprintf("%d %s(s) for %s (%s)", r.Count, r.Kind, r.Locale, r.Reason))
 	}
 	for _, r := range report.Repeated {
-		parts = append(parts, fmt.Sprintf("%d rejection(s) of %s in %s put on another text with the same words", r.Count, r.Variant, r.ItemName))
+		parts = append(parts, fmt.Sprintf("%d rejection(s) of %s in %s put on another block with the same words", r.Count, r.Variant, r.ItemName))
 	}
 	return "The platform's review governance: " + strings.Join(parts, ", ")
 }

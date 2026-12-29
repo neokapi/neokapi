@@ -215,7 +215,7 @@ type UpPlanOutput struct {
 const upPlanNote = "Content-memory leverage counts exact-hash hits only. " + upPlanTokens
 
 // upPlanTokens states what the token estimate counts.
-const upPlanTokens = "The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason."
+const upPlanTokens = "The token estimate is approximate. It counts the instructions, the voice, the blocks and the translations of the AI requests. It leaves out the tokens a model uses to reason."
 
 // upPlanSubscriptionNote replaces the metered-cost framing when the resolved
 // provider bills a personal subscription instead of per-token API usage.
@@ -300,7 +300,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		}
 	}
 	if o.Totals.OutdatedFiles > 0 {
-		fmt.Fprintf(w, "\n  %d translated file(s) contain a text the source no longer has, or contain its texts in another order. "+
+		fmt.Fprintf(w, "\n  %d translated file(s) contain a block the source no longer has, or contain its blocks in another order. "+
 			"The run writes them from the source again.\n", o.Totals.OutdatedFiles)
 	}
 	if work.unanswered > 0 {
@@ -1140,7 +1140,13 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// current configuration and context (#2356). That is the reuse
 			// question put to a producer built as the run builds one, so what it
 			// says yes to costs nothing here, and nothing at run time.
-			reused, older, rerr := reuse.reuses(ctx, u, b)
+			// A run takes the translation that needs a new one from the text, and
+			// does not reuse a stored copy of it (App.owedHook).
+			var replaced []model.Run
+			if produced && samePath(u.SourcePath, u.TargetPath) && recorded.owed(b) {
+				replaced = b.TargetRuns(target)
+			}
+			reused, older, rerr := reuse.reuses(ctx, u, b, replaced)
 			if rerr != nil {
 				return UpPlanOutput{}, rerr
 			}

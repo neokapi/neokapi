@@ -697,6 +697,17 @@ func (s *EventEmittingStore) StreamCoverageHolds(ctx context.Context, projectID 
 	return c.StreamCoverageHolds(ctx, projectID, stream, mark)
 }
 
+var _ store.StreamTreeStore = (*EventEmittingStore)(nil)
+
+// ReadStreamTree forwards the optional StreamTreeStore capability.
+func (s *EventEmittingStore) ReadStreamTree(ctx context.Context, read func(store.StreamTreeReads) error) error {
+	c, err := capability[store.StreamTreeStore](s)
+	if err != nil {
+		return err
+	}
+	return c.ReadStreamTree(ctx, read)
+}
+
 var _ store.ShipGateFailureStore = (*EventEmittingStore)(nil)
 
 // OpenShipGateFailure forwards the optional ShipGateFailureStore capability.

@@ -4,7 +4,6 @@ package tools
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sync/atomic"
 
@@ -63,18 +62,22 @@ func (t *MTTranslateTool) ReusedTargets() int { return int(t.reused.Load()) }
 
 // ReusesStoredTarget implements tool.StoredTargetReuser: the stored target
 // answers this block when it was made from the same source wording by this
-// engine for this language pair, under the governing context in force. Every
+// engine for this language pair, under the governing context in force, or under
+// that context without the words of a language beneath (Stamp.OwnFP). Every
 // store lookup this tool makes goes through here, and so does the plan's.
 func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) bool {
-	// A unit a person asked to have drafted again is answered afresh.
-	if b == nil || t.grant.Redrafts(ctx, b.UnitKey()) {
+	// A unit a person asked to have drafted again is answered afresh. So is one
+	// whose stored target is a copy of the translation it replaces.
+	if b == nil || t.grant.Redrafts(ctx, b.UnitKey()) || t.grant.CopiedFromFile(ctx, b.UnitKey(), stored) {
 		return false
 	}
 	fb := t.feedback.ForBlock(ctx, b.UnitKey())
 	if fb.Held {
 		return stored.ReusableFor(b, t.targetLocale, stored.Config, stored.ContextFingerprint())
 	}
-	return stored.ReusableFor(b, t.targetLocale, blockstore.ReuseConfig(t.configFP, b), tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(b)).ContextFP, fb))
+	st, config := t.stamps.For(constraint.BlockOf(b)), blockstore.ReuseConfig(t.configFP, b)
+	return stored.ReusableFor(b, t.targetLocale, config, tool.FeedbackFingerprint(st.ContextFP, fb)) ||
+		stored.ReusableFor(b, t.targetLocale, config, tool.FeedbackFingerprint(st.OwnFP, fb))
 }
 
 // MTTranslateConfig holds configuration for the MT translate tool.
@@ -366,7 +369,12 @@ func (t *MTTranslateTool) sessionHandleBlock(
 					} else {
 						v.SetTargetText(t.targetLocale, cached.TargetText())
 					}
-					v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block)))
+					origin := t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))
+					if own := tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(block)).OwnFP, t.feedback.ForBlock(ctx, block.UnitKey())); cached.ContextFingerprint() == own {
+						// It was made without the words of a language beneath.
+						origin.ContextFingerprint = own
+					}
+					v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, origin)
 					return nil
 				})
 				if err != nil {
@@ -383,7 +391,7 @@ func (t *MTTranslateTool) sessionHandleBlock(
 	}
 
 	if target := block.TargetText(t.targetLocale); target != "" {
-		payload, err := json.Marshal(blockstore.TargetOverlay{
+		if err := blockstore.PutTarget(ctx, sess, block, t.targetLocale, blockstore.TargetOverlay{
 			Runs:        block.TargetRuns(t.targetLocale),
 			Text:        target,
 			Status:      string(model.TargetStatusDraft),
@@ -392,16 +400,9 @@ func (t *MTTranslateTool) sessionHandleBlock(
 			Source:      blockstore.BlockSourceStamp(block),
 			SourceCodes: blockstore.BlockSourceCodes(block),
 			Origin:      blockstore.OverlayOrigin(t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))),
-		})
-		if err != nil {
-			return fmt.Errorf("translate: encode overlay: %w", err)
-		}
-		if err := sess.PutOverlay(blockstore.Overlay{
-			Kind:      overlayKind,
-			BlockHash: hash,
-			Payload:   payload,
-		}); err != nil && !errors.Is(err, blockstore.ErrReadOnly) {
-			return fmt.Errorf("translate: write overlay: %w", err)
+			InPlaceOf:   t.grant.InPlaceOf(ctx, block.UnitKey()),
+		}); err != nil {
+			return fmt.Errorf("translate: %w", err)
 		}
 	}
 	return nil

@@ -18,6 +18,9 @@ type Problem struct {
 	Term      string         `json:"term,omitempty"`
 	Message   string         `json:"message"`
 	Warning   bool           `json:"warning,omitempty"`
+	// Forms are the regular forms that an English term does not list, for the
+	// warning about them (UnlistedEnglishForms).
+	Forms []string `json:"forms,omitempty"`
 }
 
 // ValidateConcepts reports the problems in a set of concepts, in concept order.
@@ -33,7 +36,9 @@ type Problem struct {
 // another term in the same language makes one word a use of two entries.
 // Terms of a do-not-translate concept, and deprecated or forbidden terms, need
 // no forms: the first stay as written, and the others are never a required
-// rendering.
+// rendering. For an English term the warning has the forms that follow from its
+// spelling, whatever its status, because an avoided word is looked for in the
+// source. A term marked Exact has a complete list and gets neither warning.
 func ValidateConcepts(concepts []termtypes.Concept, sourceLocale model.LocaleID) []Problem {
 	type spelling struct{ conceptID, text string }
 	spellings := map[string]map[string]spelling{}
@@ -51,6 +56,16 @@ func ValidateConcepts(concepts []termtypes.Concept, sourceLocale model.LocaleID)
 				spellings[lang][key] = spelling{c.ID, t.Text}
 			}
 		}
+	}
+
+	type termOf struct {
+		conceptID string
+		locale    model.LocaleID
+		text      string
+	}
+	unlisted := map[termOf][]string{}
+	for _, u := range UnlistedEnglishForms(concepts) {
+		unlisted[termOf{u.ConceptID, u.Locale, u.Term}] = u.Missed
 	}
 
 	sourceLang := BaseLanguage(sourceLocale)
@@ -94,7 +109,14 @@ func ValidateConcepts(concepts []termtypes.Concept, sourceLocale model.LocaleID)
 				out = append(out, w)
 			}
 
-			if len(forms) == 0 && lang != sourceLang && !c.DoNotTranslate &&
+			if english := unlisted[termOf{c.ID, t.Locale, t.Text}]; len(english) > 0 {
+				w := at
+				w.Warning, w.Forms = true, english
+				w.Message = "a check does not find the other forms of this term: " + strings.Join(english, ", ")
+				out = append(out, w)
+				continue
+			}
+			if len(forms) == 0 && lang != sourceLang && !c.DoNotTranslate && !t.Exact &&
 				t.Status != model.TermDeprecated && t.Status != model.TermForbidden &&
 				LanguageInflects(t.Locale) {
 				w := at

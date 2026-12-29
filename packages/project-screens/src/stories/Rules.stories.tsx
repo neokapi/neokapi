@@ -10,6 +10,7 @@ import {
   DECIDE_IDS,
   DECIDE_VIEW,
   EMPTY_DECIDE_VIEW,
+  FORMS_VIEW,
   KEPT_RULES,
   LONG_VIEW,
   MANY_KEPT_RULES,
@@ -102,6 +103,25 @@ export const YesOrNoRuleDark: Story = {
   ...dark,
   name: "Yes-or-no rule (dark)",
   args: { view: WORD_VIEW },
+};
+
+/** The other forms of the words a rule avoids. A keep adds the ones that are shown. */
+export const OtherForms: Story = {
+  args: { view: FORMS_VIEW },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("plans → packages")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Leave out tiers" }));
+    await expect(canvas.queryByText("tiers → packages")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
+    await expect(canvas.getByText("tiers → packages")).toBeInTheDocument();
+  },
+};
+
+export const OtherFormsDark: Story = {
+  ...dark,
+  name: "Other forms (dark)",
+  args: { view: FORMS_VIEW },
 };
 
 /** A note, which no check reads: the text it was written about. */

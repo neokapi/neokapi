@@ -201,15 +201,24 @@ export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
 }
 
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
-  const resetsAt = typeof obj.resets_at === "string" ? formatResetDay(obj.resets_at) : undefined;
   return {
     title: t("This workspace has no AI credits left"),
-    hint: resetsAt
-      ? t("The next credits come on {day}. The owner can get more on the Billing page.", {
-          day: resetsAt,
-        })
-      : t("The owner can get more on the Billing page."),
+    hint: creditsHint(
+      typeof obj.resets_at === "string" ? formatResetDay(obj.resets_at) : undefined,
+      obj.can_buy === true,
+    ),
   };
+}
+
+/** When the next credits come, and that the owner can buy more where the server sells them. */
+function creditsHint(day: string | undefined, canBuy: boolean): string | undefined {
+  if (day && canBuy) {
+    return t("The next credits come on {day}. The owner can get more on the Billing page.", {
+      day,
+    });
+  }
+  if (day) return t("The next credits come on {day}.", { day });
+  return canBuy ? t("The owner can get more on the Billing page.") : undefined;
 }
 
 /** The plan's limit and the workspace's count, when the envelope carries them. */

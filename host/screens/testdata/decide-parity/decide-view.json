@@ -27,6 +27,26 @@
               }
             ]
           },
+          "also": {
+            "forms": [
+              {
+                "word": "utilise",
+                "form": "utilises",
+                "replacement": "employs"
+              }
+            ],
+            "consequence": "If you keep \"employ\": \"utilise\" or \"utilises\" becomes a finding in 1 block. Applies to docs.",
+            "reported": {
+              "blocks": 1,
+              "places": [
+                {
+                  "doc": "docs/b.md",
+                  "block": "help/p#2",
+                  "words": "utilise"
+                }
+              ]
+            }
+          },
           "recorded_by": {
             "kind": "agent",
             "name": "codex",
@@ -50,6 +70,26 @@
                 "words": "utilise"
               }
             ]
+          },
+          "also": {
+            "forms": [
+              {
+                "word": "utilise",
+                "form": "utilises",
+                "replacement": "uses"
+              }
+            ],
+            "consequence": "If you keep \"use\": \"utilise\" or \"utilises\" becomes a finding in 1 block. Applies to docs.",
+            "reported": {
+              "blocks": 1,
+              "places": [
+                {
+                  "doc": "docs/b.md",
+                  "block": "help/p#2",
+                  "words": "utilise"
+                }
+              ]
+            }
           },
           "recorded_by": {
             "kind": "agent",

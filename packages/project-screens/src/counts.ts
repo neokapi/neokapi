@@ -38,10 +38,11 @@ export function withCounts(d: RuleDecision, counted: RulesDecideView | null): Ru
     chosen: c.chosen,
     consequence: c.consequence,
     reported: c.reported,
+    also: c.also,
     ...(d.seen_at || d.seen_lost ? {} : { seen_at: c.seen_at, seen_lost: c.seen_lost }),
     options: d.options.map((o, i) => {
-      const { blocks, files, consequence, reported } = c.options[i];
-      return { ...o, blocks, files, consequence, reported };
+      const { blocks, files, consequence, reported, also } = c.options[i];
+      return { ...o, blocks, files, consequence, reported, also };
     }),
   };
 }

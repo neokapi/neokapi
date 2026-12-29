@@ -33,6 +33,9 @@ type Options struct {
 	// Concepts restricts expansion to the concepts with these ids. Empty
 	// selects every concept.
 	Concepts []string
+	// EnglishBySpelling gives the English terms their regular forms from the
+	// spelling (BySpelling), and asks no model about them.
+	EnglishBySpelling bool
 }
 
 // Proposal is what expansion proposes for one term.
@@ -82,7 +85,10 @@ func expansionAsks(concepts []termtypes.Concept, opts Options) ([]model.LocaleID
 			if strings.TrimSpace(t.Text) == "" || !selectedForExpansion(t.Locale, opts) {
 				continue
 			}
-			if len(t.Forms) > 0 && !opts.Overwrite {
+			if (len(t.Forms) > 0 || t.Exact) && !opts.Overwrite {
+				continue
+			}
+			if opts.EnglishBySpelling && terms.BaseLanguage(t.Locale) == "en" {
 				continue
 			}
 			loc := model.NormalizeLocale(t.Locale)
@@ -107,6 +113,26 @@ func selectedForExpansion(loc model.LocaleID, opts Options) bool {
 		}
 	}
 	return false
+}
+
+// BySpelling proposes the regular forms of each selected English term, which
+// follow from its spelling (terms.UnlistedEnglishForms). irregular are the
+// selected terms with a plural that the spelling does not give ("child"), which a
+// model can (Propose). A term that lists forms already is left alone, also with
+// Overwrite.
+func BySpelling(concepts []termtypes.Concept, opts Options) (proposals []Proposal, irregular []string) {
+	for _, u := range terms.UnlistedEnglishForms(concepts) {
+		if !selectedForExpansion(u.Locale, opts) || len(opts.Concepts) > 0 && !slices.Contains(opts.Concepts, u.ConceptID) {
+			continue
+		}
+		if u.Irregular && !slices.Contains(irregular, u.Term) {
+			irregular = append(irregular, u.Term)
+		}
+		if len(u.Forms) > 0 {
+			proposals = append(proposals, Proposal{ConceptID: u.ConceptID, Locale: model.NormalizeLocale(u.Locale), Term: u.Term, Forms: u.Forms})
+		}
+	}
+	return proposals, irregular
 }
 
 // Propose asks p for the surface forms of each selected term, one

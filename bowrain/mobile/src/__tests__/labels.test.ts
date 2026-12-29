@@ -37,7 +37,7 @@ describe("labels for server values", () => {
 
   it("still words the values it knows", () => {
     expect(kindLabel("concept")).toBe("Term");
-    expect(unitLabel("blocks", 3, "en")).toBe("3 texts");
+    expect(unitLabel("blocks", 3, "en")).toBe("3 blocks");
     expect(catalogLanguageName("nb-NO")).toBe("Norwegian Bokmål");
   });
 

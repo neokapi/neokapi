@@ -505,7 +505,7 @@ function LedTo({ entry, link }: { entry: FeedEntry; link: FeedLinkTo }) {
     [
       "checked",
       checked,
-      t("{count, plural, one {# text checked} other {# texts checked}}", { count: checked }),
+      t("{count, plural, one {# block checked} other {# blocks checked}}", { count: checked }),
     ],
     ["drafted", drafted, t("{count, number} drafted again", { count: drafted })],
     [

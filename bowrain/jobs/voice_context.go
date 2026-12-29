@@ -9,6 +9,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // This file derives the term rules of a server-side translation, so every AI
@@ -59,7 +60,8 @@ func resolveJobTerms(deps *WorkerDeps, job *TranslationJob) (terms.Terminology, 
 // Concepts of the whole workspace and concepts limited to this project both
 // apply (termscope.AppliesIn); concepts limited to other projects are
 // excluded, and a project-scoped claim wins over a workspace-scoped one for
-// the same term.
+// the same term in the same language. A word of the target's own region comes
+// before both, as in the ship gate (terms.RulesFromConcepts).
 // Returns nil (not an empty slice) when the terms store has no terms for the
 // locale pair.
 //
@@ -80,23 +82,27 @@ func TermRulesFromConcepts(ctx context.Context, tb terms.Terminology, projectID 
 		return nil, err
 	}
 
+	// Another project's terminology is left out before the rules are derived, so
+	// a word of it neither replaces a word that applies nor forbids one.
+	concepts = slices.DeleteFunc(slices.Clone(concepts), func(c termtypes.Concept) bool {
+		return !termscope.AppliesIn(c, projectID)
+	})
+	scopedToProject := make(map[string]bool, len(concepts))
+	for _, c := range concepts {
+		scopedToProject[c.ID] = projectID != "" && !termscope.Workspace(c)
+	}
+
 	byClaim := make(map[termClaim]coreprofile.TermRule)
-	projectScoped := make(map[termClaim]bool)
-	for _, concept := range concepts {
-		if !termscope.AppliesIn(concept, projectID) {
-			continue // another project's terminology
-		}
-		// The one derivation every surface shares (terms.RuleForConcept), so
-		// the jobs mandate the renderings and forms the CLI gate accepts.
-		rule, ok := terms.RuleForConcept(concept, sourceLocale, targetLocale)
+	// The one derivation every surface shares (terms.RulesFromConcepts), so the
+	// jobs mandate the renderings and forms the CLI gate accepts.
+	for _, rule := range terms.RulesFromConcepts(concepts, sourceLocale, targetLocale) {
 		// Keep replacement rules and do-not-translate rules. A DNT rule has no
 		// replacement but must still reach drafting and content-memory reuse.
-		if !ok || (rule.Replacement == "" && !rule.DoNotTranslate) {
+		if rule.Replacement == "" && !rule.DoNotTranslate {
 			continue
 		}
 		claim := termClaim{term: rule.Term, keepVerbatim: rule.DoNotTranslate}
-		scoped := projectID != "" && !termscope.Workspace(concept)
-		if _, exists := byClaim[claim]; exists && (projectScoped[claim] || !scoped) {
+		if was, exists := byClaim[claim]; exists && (scopedToProject[was.ConceptID] || !scopedToProject[rule.ConceptID]) {
 			// Keep the existing rule unless this one is more specific: a
 			// project-scoped claim replaces a workspace-scoped one; equal
 			// specificity keeps the first (Concepts is ordered by ID, so the
@@ -104,7 +110,6 @@ func TermRulesFromConcepts(ctx context.Context, tb terms.Terminology, projectID 
 			continue
 		}
 		byClaim[claim] = rule
-		projectScoped[claim] = scoped
 	}
 	if len(byClaim) == 0 {
 		return nil, nil

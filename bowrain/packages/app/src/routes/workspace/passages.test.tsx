@@ -174,7 +174,7 @@ describe("the words of the content on a question in Review", () => {
 
   it("stay out of what is said and logged when a passage cannot be read", async () => {
     const { logged } = await openName(async () => new Response("upstream failed", { status: 502 }));
-    const notice = await screen.findByText("The text could not be read");
+    const notice = await screen.findByText("The block could not be read");
     expect(notice.closest("[role='alert']")!.textContent).not.toMatch(WORDS);
     expect(JSON.stringify(logged.mock.calls)).not.toMatch(WORDS);
   });

@@ -22,7 +22,7 @@ export function fixtureScreensPort(over: Partial<ProjectScreensPort> = {}): Proj
     decideView: async () => DECIDE_VIEW,
     keptRules: async () => KEPT_RULES,
     passage: readKapiMart,
-    decideConsequence: async (_id, form) => ({
+    decideConsequence: async ({ form }) => ({
       consequence: `${form} becomes the name in 3 blocks.`,
     }),
     decide: async (_id, answer) => ({

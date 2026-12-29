@@ -17,6 +17,10 @@ var _ platstore.UntranslatedReader = (*PostgresStore)(nil)
 // translations of the languages once and the blocks once, whatever their
 // number.
 func (s *PostgresStore) ListUntranslated(ctx context.Context, projectID, stream string, languages []string) ([]platstore.UntranslatedUnit, error) {
+	return listUntranslated(ctx, s.db, projectID, storeutil.DefaultStream(stream), languages)
+}
+
+func listUntranslated(ctx context.Context, q Runner, projectID, stream string, languages []string) ([]platstore.UntranslatedUnit, error) {
 	defer observe.StartSpan(ctx, "db.query", "store.ListUntranslated")()
 	var asked []string
 	for _, l := range languages {
@@ -27,7 +31,7 @@ func (s *PostgresStore) ListUntranslated(ctx context.Context, projectID, stream 
 	if len(asked) == 0 {
 		return nil, nil
 	}
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := q.QueryContext(ctx,
 		`WITH held AS (
 			SELECT block_id, array_agg(locale) AS locales FROM translations
 			WHERE project_id = $1 AND stream = $2 AND locale = ANY($3) GROUP BY block_id)
@@ -38,7 +42,7 @@ func (s *PostgresStore) ListUntranslated(ctx context.Context, projectID, stream 
 		 WHERE b.project_id = $1 AND b.stream = $2 AND COALESCE(cardinality(h.locales), 0) < cardinality($3::text[])
 			AND `+storeutil.PgAsksForTranslation+`
 		 ORDER BY b.item_name, 2`,
-		projectID, storeutil.DefaultStream(stream), asked)
+		projectID, stream, asked)
 	if err != nil {
 		return nil, fmt.Errorf("list the texts without a translation: %w", err)
 	}

@@ -180,8 +180,6 @@ func TestLocate_AFormTakesTheMatchingFormOfThePreferredTerm(t *testing.T) {
 	}
 }
 
-// A decision writes the forms of its replacement on the replacement's term, and
-// leaves forms the term has already.
 // Words in capitals are marked when the preferred term is written in its own
 // letters: the term is an acronym, or the store has the preferred term as a
 // name to keep, in the same concept or in another.
@@ -218,6 +216,8 @@ func TestLocate_MarksAPreferredTermToWriteAsItIs(t *testing.T) {
 	}
 }
 
+// A decision writes the forms of its replacement on the replacement's term, and
+// leaves forms the term has already.
 func TestUpsertDecision_ReplacementForms(t *testing.T) {
 	d := terms.Decision{
 		Text: "client", Locale: model.LocaleEnglish, Status: model.TermForbidden, Forms: []string{"clients"},

@@ -135,8 +135,9 @@ func TestContextScanApprove_AMemberWithALimitSuggests(t *testing.T) {
 			require.NoError(t, err)
 			tb, err := env.s.wsStores.getTerms(t.Context(), "test")
 			require.NoError(t, err)
-			cart, err := findConceptByTerm(t.Context(), tb, termtypes.Term{Text: "cart", Locale: "en-US"})
+			stored, err := conceptsByTerm(t.Context(), tb)
 			require.NoError(t, err)
+			cart := stored[identityOf(termtypes.Term{Text: "cart", Locale: "en-US"})]
 
 			if !tt.suggested {
 				assert.Equal(t, voiceUpsertCreated, got.ProfileAction)

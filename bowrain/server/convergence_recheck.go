@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 
@@ -57,7 +58,7 @@ func (s *Server) HandleRecheckStream(c *echo.Context) error {
 			return apiErr(c, http.StatusBadRequest, "not a target language of the project: "+req.Locale)
 		}
 	}
-	if err := s.markRecheck(ctx, projectID, stream, req.Locale); err != nil {
+	if err := s.markRecheck(ctx, projectID, stream, req.Locale, recheckAsked); err != nil {
 		return serverErr(c, err)
 	}
 
@@ -90,8 +91,29 @@ func (s *Server) HandleRecheckStream(c *echo.Context) error {
 // language when locale is empty: its next derive holds each translation to
 // the checks at its point, and each one a model wrote that fails is drafted
 // again (jobs.recheckDrafts). The Recheck action and the request to translate
-// AI translations made with an older prompt again both start here.
-func (s *Server) markRecheck(ctx context.Context, projectID, stream, locale string) error {
-	mark := bstore.WorkMark{Locale: locale, Kind: bstore.WorkCheck}
+// AI translations made with an older prompt again both start here. by is
+// recheckAsked for the first, and empty for the second.
+func (s *Server) markRecheck(ctx context.Context, projectID, stream, locale, by string) error {
+	mark := bstore.WorkMark{Locale: locale, Kind: bstore.WorkCheck, Decisions: by}
 	return s.ConvergenceRunStore.MarkWork(ctx, projectID, stream, []bstore.WorkMark{mark})
+}
+
+// recheckAsked marks a check that a person asked for. It is in a mark where the
+// ids of decisions are (bstore.WorkMark.Decisions) and is the id of none.
+const recheckAsked = "recheck"
+
+// askedAgain reports whether a person asked, with a mark this view reads, for
+// the translations of the item in the language to be checked again.
+func (vw *viewWork) askedAgain(item, locale string) bool {
+	if vw == nil {
+		return false
+	}
+	vw.mu.Lock()
+	defer vw.mu.Unlock()
+	for _, k := range workMarksOf(item, locale) {
+		if r, ok := vw.rows[k]; ok && slices.Contains(strings.Split(r.Decisions, ","), recheckAsked) {
+			return true
+		}
+	}
+	return false
 }

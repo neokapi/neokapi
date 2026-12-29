@@ -147,6 +147,13 @@ describe("a context decision", () => {
     expect(contextDecision(concept, "keep").approval).toBeUndefined();
   });
 
+  it("sends the forms the card showed with a keep alone", () => {
+    const forms = { word_forms: [{ word: "client", form: "clients" }], exact: true };
+    expect(contextDecision(rule, "keep", undefined, forms)).toMatchObject(forms);
+    expect(contextDecision(rule, "keep")).not.toHaveProperty("word_forms");
+    expect(contextDecision(rule, "reject", undefined, forms)).not.toHaveProperty("word_forms");
+  });
+
   it("sends the reviewer's wording only when it differs from the proposal", () => {
     const tr: Card = {
       ...concept,
@@ -330,7 +337,7 @@ describe("ContextCard", () => {
     };
     await render(<ContextCard card={candidate} />);
     expect(screen.getByTestId("context-kind")).toHaveTextContent("Proposed term");
-    expect(screen.getByTestId("context-reach")).toHaveTextContent(/Used in 1,204 texts/);
+    expect(screen.getByTestId("context-reach")).toHaveTextContent(/Used in 1,204 blocks/);
     const cols = screen.getAllByTestId("context-reach-collection");
     expect(cols[0]).toHaveTextContent("bowrain-app: 1,200");
     expect(cols[1]).toHaveTextContent("Files outside a collection: 4");
@@ -374,7 +381,7 @@ describe("ContextCard", () => {
     expect(screen.getByTestId("context-translation-forms")).toHaveTextContent(
       "arbeidsområder, arbeidsområdet",
     );
-    expect(screen.getByTestId("context-reach")).toHaveTextContent(/Used in 40 texts/);
+    expect(screen.getByTestId("context-reach")).toHaveTextContent(/Used in 40 blocks/);
     expect(contextCopyKind(translation)).toBe("translation");
     expect(contextCopyKind({ kind: "concept", proposed: true })).toBe("candidate");
     expect(contextCopyKind({ kind: "voice_rule" })).toBe("voice");
@@ -451,7 +458,7 @@ describe("ContextCard", () => {
         }}
       />,
     );
-    expect(screen.getByTestId("context-session-reach")).toHaveTextContent(/Used in 103 texts/);
+    expect(screen.getByTestId("context-session-reach")).toHaveTextContent(/Used in 103 blocks/);
     expect(screen.getByTestId("context-reach-bar")).toHaveStyle({ width: "25%" });
     expect(screen.getByTestId("context-channels")).toHaveTextContent(/cli.*docs/);
     expect(screen.getByTestId("context-proposal")).toHaveTextContent(/arbeidsområde/);
@@ -470,7 +477,7 @@ describe("a term no block uses", () => {
 
   it("has words in place of a count of zero", async () => {
     await render(<ContextCard card={unused} />);
-    expect(screen.getByTestId("context-reach")).toHaveTextContent(/Not used in any text/);
+    expect(screen.getByTestId("context-reach")).toHaveTextContent(/Not used in any block/);
   });
 
   it("has no empty bar in a session", async () => {
@@ -480,7 +487,7 @@ describe("a term no block uses", () => {
         session={{ widest: 412, channels: [], proposals: [], isNew: false }}
       />,
     );
-    expect(screen.getByTestId("context-session-reach")).toHaveTextContent(/Not used in any text/);
+    expect(screen.getByTestId("context-session-reach")).toHaveTextContent(/Not used in any block/);
     expect(screen.queryByTestId("context-reach-bar")).toBeNull();
   });
 });

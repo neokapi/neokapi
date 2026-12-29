@@ -56,7 +56,7 @@ export function UnreadableDecisions() {
         "{count, plural, one {{count, number} decision could not be read} other {{count, number} decisions could not be read}}",
         { count },
       )}
-      body={t("Not sent. Review the text again.")}
+      body={t("Not sent. Review the block again.")}
     >
       <Pressable accessibilityRole="button" hitSlop={8} onPress={() => dismissUnreadable(qc)}>
         <Text className="text-warning-foreground text-sm font-semibold">Dismiss</Text>

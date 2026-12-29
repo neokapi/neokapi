@@ -107,7 +107,7 @@ export function RunEditor({ segments, onChange }: RunEditorProps) {
           <TextInput
             key={`t${i}`}
             testID={`editor-field-${n}`}
-            accessibilityLabel={t("Text {n} of {count, number}", { n: n + 1, count: fields })}
+            accessibilityLabel={t("Part {n} of {count, number}", { n: n + 1, count: fields })}
             className="text-foreground min-w-6 text-base"
             value={s.text}
             multiline

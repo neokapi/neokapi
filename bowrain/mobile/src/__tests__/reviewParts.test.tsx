@@ -8,6 +8,7 @@ import type {
   ContextUses,
   ImpactAnswer,
   ReviewHome,
+  RuleConsequence,
 } from "@neokapi/bowrain-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -37,6 +38,7 @@ const mockDecide = jest.fn<
 const mockImpact = jest.fn<Promise<ImpactAnswer>, unknown[]>();
 const mockUses = jest.fn<Promise<ContextUses>, unknown[]>();
 const mockExamples = jest.fn<Promise<ContextRuleExamples>, unknown[]>();
+const mockConsequence = jest.fn<Promise<RuleConsequence>, unknown[]>();
 jest.mock("../lib/auth", () => ({
   useAuth: () => ({
     session: { serverUrl: "http://localhost:8080/" },
@@ -50,6 +52,7 @@ jest.mock("../lib/auth", () => ({
       impactOfTermRule: (...a: unknown[]) => mockImpact(...a),
       contextUses: (...a: unknown[]) => mockUses(...a),
       contextRuleExamples: (...a: unknown[]) => mockExamples(...a),
+      ruleConsequence: (...a: unknown[]) => mockConsequence(...a),
       feed: async () => ({ entries: [] }),
     },
   }),
@@ -183,6 +186,7 @@ beforeEach(() => {
   mockUses.mockReset().mockResolvedValue(uses);
   mockExamples.mockReset().mockResolvedValue({ examples: [], scanned: 40, complete: true });
   expoRouter.router.push.mockReset();
+  mockConsequence.mockReset().mockResolvedValue({ consequence: "One block." });
 });
 
 describe("a workspace that accepts no changes", () => {
@@ -201,6 +205,48 @@ describe("a workspace that accepts no changes", () => {
     await fireEvent.press(screen.getByTestId("review-part-translations"));
     expect(await screen.findByTestId("inbox-content")).toBeTruthy();
     expect(screen.getByText(line)).toBeTruthy();
+  });
+
+  it("shows its suggestions, whose buttons take no press", async () => {
+    mockHome.mockResolvedValue({ ...home, readOnly: [{ ...closed, reason: "trial_ended" }] });
+    await render(withTestProviders(<ReviewInbox />));
+    const [card] = await screen.findAllByTestId("change-card");
+    for (const id of ["change-drop", "change-edit", "change-keep"]) {
+      expect(within(card).getByTestId(id)).toBeDisabled();
+      await fireEvent.press(within(card).getByTestId(id));
+    }
+    expect(within(card).queryByTestId("change-edit-field")).toBeNull();
+    expect(mockDecide).not.toHaveBeenCalled();
+    await fireEvent.press(within(card).getByTestId("change-open"));
+    expect(expoRouter.router.push).toHaveBeenCalledTimes(1);
+  });
+
+  describe("at the largest text size", () => {
+    beforeEach(() => (mockScale.current = 3.1));
+    afterEach(() => (mockScale.current = 1));
+    const short = "Read-only: the trial has ended.";
+    const long = "Acme is read-only, because its trial has ended. You can still read everything.";
+    const trial = { ...closed, reason: "trial_ended" as const };
+
+    it("has a short line, and a tap opens the long one", async () => {
+      mockHome.mockResolvedValue({ ...home, readOnly: [trial] });
+      await render(withTestProviders(<ReviewInbox />));
+      expect(await screen.findByText(short)).toBeTruthy();
+      expect(screen.queryByText("Acme")).toBeNull();
+      expect(screen.queryByText(long)).toBeNull();
+      await fireEvent.press(screen.getByTestId("read-only-acme"));
+      expect(await screen.findByText(long)).toBeTruthy();
+      await waitFor(() => expect(screen.queryByText(short)).toBeNull());
+    });
+
+    it("has the workspace's name on the line where the list has several workspaces", async () => {
+      const other = { ...trial, workspace: "nord", workspace_name: "Nord" };
+      mockHome.mockResolvedValue({ ...home, readOnly: [other] });
+      await render(withTestProviders(<ReviewInbox />));
+      const line = await screen.findByTestId("read-only-nord");
+      expect(within(line).getByText("Nord")).toBeTruthy();
+      expect(within(line).getByText(short)).toBeTruthy();
+    });
   });
 
   it("has no line for an inbox that an earlier version stored", async () => {
@@ -259,6 +305,79 @@ describe("the Review tab's parts", () => {
     });
     // The decided card leaves the pager.
     await waitFor(() => expect(screen.getAllByTestId("change-card")).toHaveLength(1));
+  });
+
+  describe("the other forms of a rule's words", () => {
+    const client: ContextCard = { ...rule, term: { term: "client", replacement: "guest" } };
+    const clients = { word: "client", form: "clients", replacement: "guests" };
+    const portals = {
+      word: "client portal",
+      form: "client portals",
+      replacement: "guest areas",
+    };
+
+    beforeEach(() => {
+      mockDeck.mockResolvedValue({ ...deck, cards: [client, note] });
+      mockConsequence.mockResolvedValue({
+        consequence: "One block.",
+        also: { forms: [clients, portals], consequence: "Three blocks." },
+      });
+    });
+
+    it("keeps the forms the card shows", async () => {
+      await render(withTestProviders(<ReviewInbox />));
+      const line = await screen.findByTestId("change-word-forms");
+      expect(line).toHaveTextContent("Also: clients → guests, client portals → guest areas");
+      // The person accepts what the line has, so it is never cut.
+      expect(line.props.numberOfLines).toBeUndefined();
+      expect(mockConsequence.mock.calls).toEqual([["acme", "p1", "op-1"]]);
+      await fireEvent.press(screen.getAllByTestId("change-keep")[0]);
+      await waitFor(() => expect(mockDecide).toHaveBeenCalledTimes(1));
+      expect(mockDecide.mock.calls[0][2]).toEqual({
+        item: client.item,
+        revision: "r1",
+        base_revision: undefined,
+        action: "keep",
+        word_forms: [clients, portals],
+      });
+    });
+
+    it("counts the texts that have a word or one of its forms", async () => {
+      await render(withTestProviders(<ReviewInbox />));
+      await screen.findByTestId("change-word-forms");
+      await screen.findByTestId("change-uses");
+      expect(mockUses.mock.calls.map((c) => c[2])).toEqual([
+        ["client", "clients", "client portals"],
+      ]);
+    });
+
+    it("counts the texts of the word alone when the forms cannot be read", async () => {
+      mockConsequence.mockRejectedValue(new Error("not found"));
+      await render(withTestProviders(<ReviewInbox />));
+      await screen.findByTestId("change-uses");
+      expect(mockUses.mock.calls.map((c) => c[2])).toEqual([["client"]]);
+    });
+
+    it("sends no forms with a keep that comes before the card shows them", async () => {
+      mockConsequence.mockReturnValue(new Promise(() => undefined));
+      await render(withTestProviders(<ReviewInbox />));
+      await fireEvent.press((await screen.findAllByTestId("change-keep"))[0]);
+      await waitFor(() => expect(mockDecide).toHaveBeenCalledTimes(1));
+      expect(mockDecide.mock.calls[0][2]).not.toHaveProperty("word_forms");
+      expect(mockDecide.mock.calls[0][2]).not.toHaveProperty("exact");
+    });
+
+    it("sends no forms with the reviewer's own wording", async () => {
+      await render(withTestProviders(<ReviewInbox />));
+      await screen.findByTestId("change-word-forms");
+      await fireEvent.press(screen.getAllByTestId("change-edit")[0]);
+      expect(screen.queryByTestId("change-word-forms")).toBeNull();
+      await fireEvent.changeText(screen.getByTestId("change-edit-field"), "visitor");
+      await fireEvent.press(screen.getByTestId("change-edit-save"));
+      await waitFor(() => expect(mockDecide).toHaveBeenCalledTimes(1));
+      expect(mockDecide.mock.calls[0][2]).toMatchObject({ text: "visitor" });
+      expect(mockDecide.mock.calls[0][2]).not.toHaveProperty("word_forms");
+    });
   });
 
   it("suggests a term the reviewer may not decide, and offers no drop", async () => {
@@ -504,7 +623,7 @@ describe("a short card", () => {
   it("opens the first text that has the words", async () => {
     const shown = await only(rule);
     const line = await shown.findByTestId("change-uses");
-    expect(line).toHaveTextContent(/^Used in 12 texts.*Read it in the text/);
+    expect(line).toHaveTextContent(/^Used in 12 blocks.*Read it in the text/);
     expect(mockUses).toHaveBeenCalledWith("acme", "p1", ["Sign In"]);
     await fireEvent.press(line);
     expect(expoRouter.router.push).toHaveBeenCalledWith({
@@ -524,19 +643,19 @@ describe("a short card", () => {
   it("states that the source was searched for a term rule, whose word can be a translation's", async () => {
     mockUses.mockResolvedValue({ blocks: 0, places: [], complete: true });
     const shown = await only(rule);
-    expect(await shown.findByText("Nothing in the source texts matches")).toBeTruthy();
+    expect(await shown.findByText("No source block matches")).toBeTruthy();
   });
 
   it("gives the least number when the project was searched in part", async () => {
     mockUses.mockResolvedValue({ ...uses, complete: false });
     const shown = await only(rule);
-    expect(await shown.findByText("Used in at least 12 texts")).toBeTruthy();
+    expect(await shown.findByText("Used in at least 12 blocks")).toBeTruthy();
   });
 
   it("shows what the scan counted when the search fails", async () => {
     mockUses.mockRejectedValue(new Error("down"));
     const shown = await only({ ...proposedTerm, reach: { blocks: 40, collections: [] } });
-    expect(await shown.findByText("Used in 40 texts")).toBeTruthy();
+    expect(await shown.findByText("Used in 40 blocks")).toBeTruthy();
   });
 
   it("opens the session at the card on a tap", async () => {

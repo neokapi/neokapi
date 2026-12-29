@@ -12,7 +12,7 @@ export default meta;
 type Story = StoryObj<typeof ConvergenceHero>;
 
 const PLAN_NOTE =
-  "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.";
+  "Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the blocks and the translations of the AI requests. It leaves out the tokens a model uses to reason.";
 
 const DRIFTED_PLAN: ConvergePlan = {
   plan: {
@@ -137,7 +137,7 @@ const CONVERGED_REPORT: ConvergenceReport = {
   review: [],
 };
 
-/** Texts to translate, translations waiting for review and languages held
+/** Blocks to translate, translations waiting for review and languages held
  *  back: three counts, each leading to where it is dealt with, and an armed
  *  "Catch up". */
 export const Drifted: Story = {
@@ -281,7 +281,7 @@ const SUBSCRIPTION_PLAN: ConvergePlan = {
     ...DRIFTED_PLAN.plan,
     provider: "claude-code",
     subscription: true,
-    note: "AI work runs on your Claude subscription, so the tokens show the size of the work and are not billed one by one. Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the texts and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
+    note: "AI work runs on your Claude subscription, so the tokens show the size of the work and are not billed one by one. Content-memory leverage counts exact-hash hits only. The token estimate is approximate. It counts the instructions, the voice, the blocks and the translations of the AI requests. It leaves out the tokens a model uses to reason.",
   },
 };
 

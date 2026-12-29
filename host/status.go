@@ -423,7 +423,7 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		decisions.write(w, o.limit)
 	}
 	if outdated > 0 {
-		fmt.Fprintf(w, "\n%d translated file(s) contain a text the source no longer has, or contain its texts in another order. "+
+		fmt.Fprintf(w, "\n%d translated file(s) contain a block the source no longer has, or contain its blocks in another order. "+
 			"They do not ship. `kapi up` writes them from the source again.\n", outdated)
 	}
 	if len(unpaired) > 0 {
@@ -533,7 +533,7 @@ func writeUnpairedFiles(w io.Writer, files []string) {
 	if len(files) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "%d translated file(s) contain more or fewer texts than their source, and no record shows which text each translation belongs to. "+
+	fmt.Fprintf(w, "%d translated file(s) contain more or fewer blocks than their source, and no record shows which block each translation belongs to. "+
 		"A run without a provider leaves them as they are:\n", len(files))
 	for _, f := range files {
 		fmt.Fprintf(w, "  %s\n", termtext.Path(f))

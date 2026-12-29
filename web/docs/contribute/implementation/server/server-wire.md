@@ -150,7 +150,7 @@ The checkout keeps its token in every case except a claim that is done.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...], languages: [...]}` | `{ref, root_hash, languages, refused_languages, items: [{path, id, keys, content, record, context, ordered, decided, lacks}]}` (`client.TreeResponse`, `venue.TreeItem`) |
+| `<P>/sync/<ref>/tree` | GET, or POST with `{scope: [...], languages: [...], have: "<tag>"}` | `{ref, tag, root_hash, languages, refused_languages, items: [{path, id, keys, content, record, context, ordered, decided, lacks}]}` (`client.TreeResponse`, `venue.TreeItem`), or `{unchanged: true, ref, tag}` when the client has the tree |
 | `<P>/sync/<ref>/tree?overlay=1` | as above | the preview tree: main's items with the preview stream's items over them |
 | `<P>/sync/<ref>/ref` | GET | `{content, context, terms, decisions}` (`ref.Ref`) |
 
@@ -159,8 +159,9 @@ is true when the server has the place of every block (`blocks.position`), and is
 left out otherwise. `decided` contains the verdicts on each block in a form that
 is equal for blocks with the same verdicts, with an empty string for a block
 without one. It is left out when no block of the item has a verdict. The ETag
-covers the content, the order, the verdicts and the missing translations
-(`bowsync.TreeTag`).
+covers the content, the ids, the order, the verdicts and the missing
+translations (`bowsync.TreeTag`). `ref` is read after the tree, for each
+response.
 
 The server compresses this response and the response to a pull. It uses zstd
 when `Accept-Encoding` lists it, else gzip, else none. The client sends no
@@ -186,6 +187,41 @@ names alone.
 The scope is sent in the body because a long scope exceeds URL length limits.
 If the server returns 404 or 405 to the POST, kapi sends the scope as repeated
 `scope` query parameters.
+
+### The tag of a tree {#tree-tag}
+
+The tag implements the contract for [a tree the checkout has
+kept](../../architecture/server/push-and-pull.md#a-kept-tree). A client reads no
+part of it. It is `<form>.<state>.<answer>`:
+
+| Part | Content |
+| --- | --- |
+| `form` | the version of the form of a tree. A release that makes another tree of the same rows raises it |
+| `answer` | a digest of the request and the tree |
+| `state` | a digest of the request, the state of the rows the tree was read from, and `answer` |
+
+The server first compares `state`, which reads no text. When a write changed the
+state, the server reads the tree and compares `answer`. If that is equal, the
+response is still `unchanged`, with a new tag. The server stores no tags, so a
+tag stays valid after a restart and on another server of the deployment.
+
+The state of the rows (`storage.RowsState`) has a digest for each table the tree
+is read from. The digest covers how many rows of the stream each transaction
+wrote last (`written_xid`), so any write, new row or removal changes it, and the
+database computes it from an index. The state also has the version of the
+stream's own row and the start time of the database. A database that is restored
+to an earlier state counts its transactions from there, so each restart of the
+database makes every tag old. The translations are a part of the state only when
+the request has `languages`. The tree of an overlay has the state of `main` too.
+
+The server reads the state and the tree in one `REPEATABLE READ` transaction.
+
+A checkout keeps the last few responses in the database `work/cache/trees.db`
+in its state directory (`Client.KeepTrees`). A row has the request, the tag and
+the body as the server sent it. When the response is `unchanged` with a new tag,
+kapi stores the tag only if the row still has the tag it sent, because another
+push can have stored another tree in between. If the database is missing or
+cannot be read, kapi requests the whole tree.
 
 ## Push {#push}
 
@@ -325,7 +361,7 @@ This section implements
 | `content_hash`, `context_hash`, `translatable` | the rest of what the block's record hash covers, so the server can compute the record a file with the base would send. The hash of the place in a table, of the look and of what is not shown is the `@layout` property of the stored block. |
 | `gone` | the file no longer contains the block, and the server keeps it because of a change made there |
 
-Two source texts are the same text when their `source_revision` is. The digest
+Two sources are the same text when their `source_revision` is. The digest
 leaves out the block's name, properties and overlays. A reader that starts to
 report an inline code differently gives a block another digest though nobody
 edited the file. For a corrected block that opens a conflict, and every other
@@ -412,7 +448,7 @@ ends it. `POST /:ws/:id/conflicts/:conflict/decide` takes
 | --- | --- |
 | `server` | no content. The resolved row is the record of the decision. |
 | `pushed` | the file's runs, as the member's edit through the change service, with `gate: report`. For a `removed` conflict, the block is deleted and `block.deleted` is announced. |
-| `text` | `runs`, as the member's edit, with `gate: enforce`. A code is identified by its id in one of the two texts, and its native form is taken from there. A text that is the server's already is stored as the answer `server`. |
+| `text` | `runs`, as the member's edit, with `gate: enforce`. A code is identified by its id in either text, and its native form is taken from there. A text that is the server's already is stored as the answer `server`. |
 
 `shown` is the `revision` the member read. If a text changed since, the answer
 is `409` with the code `stale` and the entry as it reads now. For a settled
@@ -596,7 +632,7 @@ uses 14 days.
 
 | Route | Method | Body and response |
 | --- | --- | --- |
-| `<P>/convergence/estimate?stream=<s>&wait=<bool>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits?, own_ai?, note, counted_at?, stale?, counting?}`; `totals` adds up the same counts and has `needs_person?`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units}`, and a client shows no balance when `unlimited` is true. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
+| `<P>/convergence/estimate?stream=<s>&wait=<bool>` | GET | `{source: {gate, total, ready, held}, locales: [{locale, pending, via_memory, via_ai, token_estimate}], totals, credits?, own_ai?, note, counted_at?, stale?, counting?}`; `totals` adds up the same counts and has `needs_person?`; `credits` is `{estimated_credits, estimated_usd, balance, unlimited?, covers_all_ai, covers_ai_units, purchasable}`, and a client shows no balance when `unlimited` is true. `purchasable` is true when the owner of the workspace can buy credits. `balance` is below 0 when the workspace used more credits than it had, and `covers_ai_units` is then 0 |
 | `<P>/convergence/estimate?stream=<s>` | POST | starts a count; the response of the `GET`; 202 while the server counts |
 | `<P>/convergence/runs` | POST | `{trigger, locales?, stream?, scope?, confirmed?}` → a run; 201 when started, 200 with the run already going |
 | `<P>/convergence/runs?limit=<n>` | GET | runs, newest first |
@@ -784,7 +820,14 @@ passage:
 
 The web application also counts what a form a person types would turn into a
 finding: `POST <P>/rules/<ref>/decide/consequence` with `{"id", "form"}` in the
-body.
+body. With `{"id"}` alone it returns the count for a keep of that suggestion, and
+in `also` the [other forms of its words](../context/context-operations.md#forms-of-a-word)
+with the count when they are kept too. The phone app reads its offer there.
+
+A decision about a word rule (`<P>/rules/<ref>/decide`, `/context/deck/decide`)
+takes `word_forms`, the forms that the client showed and the person left in, and
+`exact`, `true` when the person left one out. Without `word_forms` the rule is kept
+without forms.
 
 #### Count over a stream {#decide-counts}
 
@@ -854,6 +897,7 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | When the server | kapi |
 | --- | --- |
 | returns 404 or 405 to `POST …/tree` | sends the scope in the query |
+| returns a tree without a `tag` | keeps no tree, and fetches the whole tree for every push |
 | fails the upload grant | uploads through the proxy route |
 | returns no `parts` at init | rejects a push that contains terms or context objects |
 | returns no `commit_once` at init | sends the commit of a push once |

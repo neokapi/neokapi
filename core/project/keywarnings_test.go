@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/project/projecttest"
 )
 
 func loadWarningRecipe(t *testing.T, body string) *KapiProject {
@@ -110,4 +112,52 @@ func TestKnownFieldsComeFromTheStruct(t *testing.T) {
 	assert.Contains(t, fields, "target_languages")
 	assert.Contains(t, fields, "materialize")
 	assert.NotContains(t, fields, "", "an inline or skipped field contributes no key")
+}
+
+// TestClosestKey: of two fields within the distance, the nearer one is
+// suggested, whatever their order.
+func TestClosestKey(t *testing.T) {
+	for _, tt := range []struct {
+		key   string
+		known []string
+		want  string
+	}{
+		{"gate", []string{"name", "gates"}, "gates"},
+		{"gate", []string{"gates", "name"}, "gates"},
+		{"source", []string{"sources", "source_language"}, "source_language"},
+		{"batchng", []string{"batching", "batch_size"}, "batching"},
+		{"colour", []string{"name", "gates"}, ""},
+		{"gates", []string{"name", "gates"}, ""},
+	} {
+		got, ok := ClosestKey(tt.key, tt.known)
+		assert.Equal(t, tt.want, got, "%s in %v", tt.key, tt.known)
+		assert.Equal(t, tt.want != "", ok)
+	}
+}
+
+// TestKeyWarningsForAGateUnderDefaults: a project with `gate` under defaults:
+// loads and has no gate, so the warning gives the place where gates apply. A
+// key that an extension registered gets no such warning.
+func TestKeyWarningsForAGateUnderDefaults(t *testing.T) {
+	projecttest.ResetExtensions()
+	t.Cleanup(projecttest.ResetExtensions)
+	RegisterExtension(Extension{Name: "gated", Scope: ScopeDefaults, Group: "boards"})
+	p := loadWarningRecipe(t, `version: v1
+name: northwind
+defaults:
+  source_language: en
+  gate: ship
+  shipgate: { established: 100 }
+  sources: en
+  gated: main
+  telemetry_endpoint: https://example.invalid
+collections:
+  - name: app
+    path: a.json
+`)
+	assert.Equal(t, []string{
+		"defaults.gate is not a known field. Did you mean gates at the top level of kapi.yaml?",
+		"defaults.shipgate is not a known field. Did you mean ship_gate at the top level of kapi.yaml?",
+		"defaults.sources is not a known field. Did you mean source_language?",
+	}, p.KeyWarnings())
 }

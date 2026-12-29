@@ -610,8 +610,8 @@ func TestSourceProposal_KeepsTheCodesOfTheText(t *testing.T) {
 	}
 
 	for name, tc := range map[string]struct{ block, proposed, want string }{
-		"the plain words":          {"Pick a colour", "Pick a color", "formatting or a variable of this text would be lost"},
-		"one half of a pair":       {"Pick a colour", `Pick a <x id="1"/>color`, "formatting or a variable of this text would be lost"},
+		"the plain words":          {"Pick a colour", "Pick a color", "formatting or a variable of this block would be lost"},
+		"one half of a pair":       {"Pick a colour", `Pick a <x id="1"/>color`, "formatting or a variable of this block would be lost"},
 		"the text as it reads":     {"Pick a colour", `Pick a <x id="1"/>colour<x id="/1"/>`, "identical"},
 		"the same words, no codes": {"Pick a colour", "Pick a colour", "identical"},
 		"a text with forms":        {"colours", "colors", "a form for each number or case"},

@@ -435,7 +435,7 @@ func (s *Server) keepProposal(ctx context.Context, src deckSource, pair termprop
 		switch {
 		case err != nil:
 			return err
-		case !found || !termcandidate.NeedsTranslation(concept, src.project.DefaultSourceLanguage, pair.Locale):
+		case !found || !termcandidate.LacksOwnTerm(concept, src.project.DefaultSourceLanguage, pair.Locale):
 			return errProposalGone
 		}
 		now, err := termcandidate.TranslationRevision(concept, src.project.DefaultSourceLanguage, pair.Locale)

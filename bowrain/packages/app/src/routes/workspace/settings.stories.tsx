@@ -1,0 +1,35 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { AppPage, drawPage } from "../../stories/AppPage";
+
+const meta: Meta<typeof AppPage> = {
+  title: "Pages/Settings",
+  component: AppPage,
+  render: drawPage,
+  parameters: { layout: "fullscreen" },
+};
+export default meta;
+type Story = StoryObj<typeof AppPage>;
+
+export const Workspace: Story = { args: { path: "/acme/settings" } };
+
+export const Project: Story = { args: { path: "/acme/settings?project=help" } };
+
+export const Archived: Story = { args: { path: "/acme/settings/archived" } };
+
+export const People: Story = { args: { path: "/acme/settings/people" } };
+
+export const Roles: Story = { args: { path: "/acme/settings/people/roles" } };
+
+export const Governance: Story = { args: { path: "/acme/settings/people/governance" } };
+
+export const AuditLog: Story = { args: { path: "/acme/settings/people/audit-log" } };
+
+export const Connections: Story = { args: { path: "/acme/settings/connections" } };
+
+export const Assistant: Story = { args: { path: "/acme/settings/connections/assistant" } };
+
+export const Billing: Story = { args: { path: "/acme/settings/billing" } };
+
+export const Automations: Story = { args: { path: "/acme/settings/automations?project=help" } };
+
+export const Account: Story = { args: { path: "/acme/user-settings" } };

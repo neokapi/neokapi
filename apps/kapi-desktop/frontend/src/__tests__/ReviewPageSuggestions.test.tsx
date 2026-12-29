@@ -17,6 +17,7 @@ import {
   DECIDE_VIEW,
   DISAGREEMENT,
   EMPTY_DECIDE_VIEW,
+  FORMS_VIEW,
   NAME_VIEW,
   VOICE_DECISION,
   VOICE_VIEW,
@@ -205,7 +206,24 @@ describe("ReviewPage: suggestions", () => {
       "Quick-cast",
     );
     expect(await screen.findByText(/become findings in 16 blocks/)).toBeInTheDocument();
-    expect(read).toHaveBeenCalledWith("t1", QUICKCAST, "Quick-cast");
+    expect(read).toHaveBeenCalledWith("t1", { id: QUICKCAST, form: "Quick-cast" });
+  });
+
+  it("sends the other forms of the rule's words that were shown and left in", async () => {
+    vi.mocked(api.rulesDecideView).mockResolvedValue(FORMS_VIEW);
+    vi.spyOn(api, "rulesDecideConsequence").mockResolvedValue({ consequence: "Four blocks." });
+    const decideRule = vi
+      .spyOn(api, "decideRule")
+      .mockResolvedValue({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Leave out tiers" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Keep/ }));
+    await waitFor(() =>
+      expect(decideRule).toHaveBeenLastCalledWith("t1", DECIDE_IDS.plan, "keep", "", "", {
+        word_forms: [{ word: "plan", form: "plans", replacement: "packages" }],
+        exact: true,
+      }),
+    );
   });
 
   it("records each answer, and goes on with the next question", async () => {

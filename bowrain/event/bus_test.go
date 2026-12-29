@@ -1,6 +1,7 @@
 package event
 
 import (
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -209,4 +210,48 @@ func TestEventIDAndTimestamp(t *testing.T) {
 	mu.Lock()
 	assert.False(t, received.Timestamp.IsZero())
 	mu.Unlock()
+}
+
+// A burst of events, such as those of an import, reaches a subscriber whose
+// handler is busy with the first of them: each event once, in their order.
+func TestChannelBus_ABurstReachesABusySubscriber(t *testing.T) {
+	bus := NewChannelEventBus()
+	defer bus.Close()
+	const events = 5000
+	begin, all := make(chan struct{}), make(chan struct{})
+	var got []string
+	bus.SubscribeGroup("group-a", func(ev platev.Event) error {
+		<-begin
+		if got = append(got, ev.ID); len(got) == events {
+			close(all)
+		}
+		return nil
+	})
+	var want []string
+	for i := range events {
+		want = append(want, strconv.Itoa(i))
+		bus.Publish(platev.Event{ID: want[i], Type: platev.EventBlockCreated})
+	}
+	close(begin)
+	select {
+	case <-all:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the subscriber did not get every event")
+	}
+	assert.Equal(t, want, got)
+}
+
+// A subscriber whose handler never returns does not fill the memory: past the
+// bound, an event is dropped and counted.
+func TestEventQueue_IsBounded(t *testing.T) {
+	q := newEventQueue()
+	for range maxWaitingEvents {
+		require.True(t, q.push(platev.Event{}))
+	}
+	assert.False(t, q.push(platev.Event{}))
+	assert.Len(t, q.take(), maxWaitingEvents)
+	assert.True(t, q.push(platev.Event{}), "there is room again")
+	q.close()
+	assert.Len(t, q.take(), 1, "what waits is still handled after the end")
+	assert.Empty(t, q.take())
 }

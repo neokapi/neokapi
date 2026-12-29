@@ -33,10 +33,10 @@ this page in the same change.
 
 | | **Team** | **Enterprise** |
 | --- | --- | --- |
-| Price | $20 a month for each editor, plus VAT | Custom |
-| Monthly AI credits | 3M for each editor | Unlimited |
+| Price | $20 per seat per month, plus VAT | Custom |
+| AI credits | 3M per seat each month, shared by the workspace | Agreed with you |
 | Editors | One for each seat you pay for | Unlimited |
-| All other members | Free | Free |
+| Translators, reviewers and everybody else | Free | Free |
 | Markets | 25 | Unlimited |
 | Brands | 3 | Unlimited |
 | Projects | Unlimited | Unlimited |
@@ -47,7 +47,7 @@ this page in the same change.
 | Bring your own AI key | Yes | Yes |
 
 The owner subscribes to Team in the app. Enterprise is arranged
-directly and adds dedicated support, custom agreements and SLA terms.
+directly and adds more AI credits, dedicated support, custom agreements and SLA terms.
 
 Three things are never metered, on any plan:
 
@@ -92,8 +92,8 @@ of the content.
 
 ## What you pay on Team {#per-seat-pricing-on-team}
 
-You pay $20 a month for each editor, and for at least one. The owner is the first. Each seat
-adds 3M AI credits a month, and the whole workspace shares them.
+You pay $20 per seat per month, and for at least one seat. Only editors take a seat, and the
+owner is the first. Each seat adds 3M AI credits each month, shared by the workspace.
 
 To add an editor, first add a seat:
 
@@ -151,7 +151,7 @@ last.
 
 | Work | With your own key |
 | --- | --- |
-| Drafting, also when somebody asks for a new draft of one text | Runs on your key and uses no credits |
+| Drafting, also when somebody asks for a new draft of one block | Runs on your key and uses no credits |
 | Reading new content for terms, and proposing them in your languages | Runs on your key and uses no credits. It also runs when the workspace has no credits left |
 | The scan for terms that starts by itself after a push, or again from **Review plan** | Runs on your key and uses no credits. It also runs when the workspace has no credits left |
 | A context scan that somebody starts, and **Suggest a rewrite** in the phone app | Run on Bowrain's AI and use credits |
@@ -171,11 +171,16 @@ next push.
 AI work pauses, and the owner gets an email within about an hour. Everything else continues: editing, review,
 checks and browsing.
 
+Bowrain finishes the blocks it is working on, which can use slightly more credits than you
+have left. It keeps everything that is drafted or read by then. **Home** shows what
+waits: the drafting, and the files that are not yet read for names and terms. Both continue
+by themselves when there are credits again.
+
 | Your plan | How AI work starts again |
 | --- | --- |
 | The trial | Buy a pack, subscribe to Team, or add your own AI key |
 | Team | Wait for the 1st of the month, buy a pack, add a seat, or add your own AI key |
-| Enterprise | Credits are unlimited, so AI work never pauses |
+| Enterprise | Wait for the 1st of the month, ask us for more credits, or add your own AI key |
 
 The owner of a paid workspace also gets an email when 80% of the monthly allowance is used.
 
@@ -272,8 +277,9 @@ The subscription is marked **past due**, and the owner gets an email. **Billing*
 amount. Select **Pay** to try the card again, or **Use another card**, which pays the amount
 at once.
 
-While Stripe repeats the payment, the workspace stays on Team. If the last try fails, the
-workspace is [read-only](#read-only) until you pay the open invoice.
+While Stripe repeats the payment, the workspace stays on Team, and you can use the credits
+you still have. The allowance of a new month is added after the payment. If the last try
+fails, the workspace is [read-only](#read-only) until you pay the open invoice.
 
 ## Related {#related}
 

@@ -836,7 +836,7 @@ describe("ReviewPage", () => {
       return el!;
     });
     await userEvent.click(
-      within(card as HTMLElement).getByRole("button", { name: /recorded changes to this text/ }),
+      within(card as HTMLElement).getByRole("button", { name: /recorded changes to this block/ }),
     );
     const entries = await waitFor(() => {
       const els = document.querySelectorAll("[data-slot='review-change']");

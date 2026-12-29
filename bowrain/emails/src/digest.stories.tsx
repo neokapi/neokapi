@@ -129,7 +129,7 @@ export const WeeklySummary: Story = {
         items: [
           {
             title: "Review the German translations",
-            body: "8 texts of the settings page wait for a review.",
+            body: "8 blocks of the settings page wait for a review.",
             priority: "high",
           },
           {
@@ -245,7 +245,7 @@ export const HighPriorityOnly: Story = {
         items: [
           {
             title: "Review the Japanese translations",
-            body: "42 texts of the mobile app wait for a review.",
+            body: "42 blocks of the mobile app wait for a review.",
             priority: "high",
           },
         ],

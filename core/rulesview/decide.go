@@ -12,6 +12,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/profile"
 )
@@ -69,6 +70,9 @@ type Decision struct {
 	// and Reported where a check then reports it.
 	Consequence string   `json:"consequence,omitempty"`
 	Reported    Reported `json:"reported"`
+	// Also is the other forms of the words the rule avoids, for a decision with
+	// no options.
+	Also *Offer `json:"also,omitempty"`
 	// Seen is where the suggestion was seen. SeenAt is its place in the
 	// project's source as it is now, and SeenLost why there is none.
 	Seen     *optypes.Evidence `json:"seen,omitempty"`
@@ -112,6 +116,8 @@ type Option struct {
 	// check then reports it.
 	Consequence string   `json:"consequence"`
 	Reported    Reported `json:"reported"`
+	// Also is the other forms of the words this option avoids.
+	Also *Offer `json:"also,omitempty"`
 
 	// Others are the records that suggest the side again.
 	Others []string `json:"-"`
@@ -294,6 +300,12 @@ type Counter struct {
 	// Source is the project's source as far as the questions counted want it
 	// (WantedBy). Nil counts no use.
 	Source *Source
+	// Language is the language the project is written in, which applies to a rule
+	// that sets none. Forms are offered for English alone.
+	Language model.LocaleID
+	// Known are the words of the project's terms and of the questions, which
+	// limit the forms that are offered.
+	Known KnownWords
 }
 
 // Place says where the rule applies, and finds the place the suggestion was seen
@@ -328,7 +340,8 @@ func (c Counter) Fill(d *Decision) {
 		for i := range d.Options {
 			o := &d.Options[i]
 			o.Blocks, o.Files = c.Uses(d.Scope, []string{o.Form}, caseSensitive)
-			o.Consequence, o.Reported = c.nameConsequence(*d, o.Form)
+			kept := c.keep(named(*d, o.Form), nil)
+			o.Consequence, o.Reported, o.Also = kept.Consequence, kept.Reported, kept.Also
 		}
 	case DecisionDisagreement:
 		best := -1
@@ -337,11 +350,8 @@ func (c Counter) Fill(d *Decision) {
 			if rule, ok := o.Subject.Rule(); ok && rule.Replacement != "" {
 				o.Blocks, o.Files = c.Uses(o.Scope, []string{rule.Replacement}, rule.MatchesCase())
 			}
-			label := ""
-			if rule, ok := o.Subject.Rule(); ok {
-				label = rule.Replacement
-			}
-			o.Consequence, o.Reported = c.keepConsequence(o.Subject, o.Scope, label, ThemeOf(o.Subject) == ThemeNames, d.SeenAt)
+			kept := c.keep(sideOf(*d, i), nil)
+			o.Consequence, o.Reported, o.Also = kept.Consequence, kept.Reported, kept.Also
 			if best < 0 || o.Blocks > d.Options[best].Blocks {
 				best = i
 			}
@@ -351,25 +361,85 @@ func (c Counter) Fill(d *Decision) {
 		// A voice holds where the recipe binds it, whatever the scope says.
 		d.Applies, d.Consequence = "", d.Voice.consequence()
 	default:
-		d.Consequence, d.Reported = c.keepConsequence(d.Subject, d.Scope, "", false, d.SeenAt)
+		kept := c.keep(answer{subject: d.Subject, scope: d.Scope, seen: d.SeenAt}, nil)
+		d.Consequence, d.Reported, d.Also = kept.Consequence, kept.Reported, kept.Also
 	}
 }
 
-// Consequence states what keeping a name with form as the one to write does,
-// and where a check then reports it. The form may be one the person typed
-// rather than one of the options.
-func (c Counter) Consequence(d Decision, form string) (string, Reported) {
-	c.place(&d)
-	return c.nameConsequence(d, form)
+// Kept is what keeping a rule does: the sentence, where a check then reports it,
+// and the forms offered with it.
+type Kept struct {
+	Consequence string
+	Reported    Reported
+	Also        *Offer
 }
 
-// nameConsequence is Consequence for a question whose place is found.
-func (c Counter) nameConsequence(d Decision, form string) (string, Reported) {
+// Consequence states what a keep does that the question does not state itself.
+// form is the form to write, when the person changes it: one of the options of a
+// name, or one the person typed. option is the side of a disagreement, and -1 for another question.
+// With forms nil, the answer is for the words of the rule alone, with the offer
+// beside it. Otherwise it is for the rule with those of them that belong to it,
+// for a person who left some out.
+func (c Counter) Consequence(d Decision, option int, form string, forms []profile.FormOffer) Kept {
+	c.place(&d)
+	a := named(d, form)
+	switch {
+	case d.Kind == DecisionDisagreement && option >= 0 && option < len(d.Options):
+		if a = sideOf(d, option); form != "" {
+			a.subject, _ = EditSubject(a.subject, form, nil)
+			a.label = form
+		}
+	case d.Kind != DecisionName:
+		a.name = false
+	}
+	return c.keep(a, forms)
+}
+
+// answer is one way to keep what a question is about. label is the wording the
+// kept rule writes, empty to call it "it"; name counts the avoided wordings as
+// the other forms of one name rather than listing them. seen is the place the
+// suggestion was seen in, nil for none.
+type answer struct {
+	subject optypes.Subject
+	scope   contextop.Scope
+	label   string
+	name    bool
+	seen    *passage.Address
+}
+
+// named keeps the name d asks about with form as the one to write.
+func named(d Decision, form string) answer {
 	subject := d.Subject
 	if form != "" {
 		subject, _ = EditSubject(subject, form, nil)
 	}
-	return c.keepConsequence(subject, d.Scope, form, true, d.SeenAt)
+	return answer{subject: subject, scope: d.Scope, label: form, name: true, seen: d.SeenAt}
+}
+
+// sideOf keeps one side of the disagreement d.
+func sideOf(d Decision, option int) answer {
+	o := d.Options[option]
+	out := answer{subject: o.Subject, scope: o.Scope, name: ThemeOf(o.Subject) == ThemeNames, seen: d.SeenAt}
+	if rule, ok := o.Subject.Rule(); ok {
+		out.label = rule.Replacement
+	}
+	return out
+}
+
+// keep works out what an answer does. See Consequence for forms.
+func (c Counter) keep(a answer, forms []profile.FormOffer) (out Kept) {
+	if forms != nil {
+		a.subject, _ = WithForms(a.subject, c.Language, FormAnswer{Forms: forms})
+		out.Consequence, out.Reported = c.keepConsequence(a)
+		return out
+	}
+	out.Consequence, out.Reported = c.keepConsequence(a)
+	if offered := c.offered(a); len(offered) > 0 {
+		a.subject, _ = WithForms(a.subject, c.Language, FormAnswer{Forms: offered})
+		out.Also = &Offer{Forms: offered}
+		out.Also.Consequence, out.Also.Reported = c.keepConsequence(a)
+	}
+	return out
 }
 
 // applies is where a rule at scope holds, empty when the counter has no way
@@ -382,12 +452,10 @@ func (c Counter) applies(scope contextop.Scope) string {
 	return where
 }
 
-// keepConsequence says what keeping subject at scope does: the blocks a check
-// then reports, with their places, and where the rule applies. label is the
-// wording the kept rule writes, empty to call it "it"; name counts the avoided
-// wordings as the other forms of one name rather than listing them. seen is the
-// place the suggestion was seen in, nil for none.
-func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope, label string, name bool, seen *passage.Address) (string, Reported) {
+// keepConsequence is the sentence about what an answer does: the blocks a check then reports,
+// with their places, and where the rule applies.
+func (c Counter) keepConsequence(a answer) (string, Reported) {
+	subject, scope, label, name := a.subject, a.scope, a.label, a.name
 	where := " Applies to " + c.applies(scope) + "."
 	switch subject.Kind {
 	case optypes.SubjectNote, optypes.SubjectNone:
@@ -396,16 +464,14 @@ func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope,
 		return "If you keep it: the content memory contains this wording." + where, Reported{}
 	}
 	rule, _ := subject.Rule()
-	avoided := slices.DeleteFunc(append([]string{rule.Term}, rule.Forms...), func(f string) bool {
-		return strings.TrimSpace(f) == "" || f == rule.Replacement
-	})
+	avoided := slices.DeleteFunc(rule.Wordings(), func(f string) bool { return f == rule.Replacement })
 	if len(avoided) == 0 {
 		return "If you keep it: the project's terms contain this word. No check reports it." + where, Reported{}
 	}
 	if language := subject.Language(); language != "" {
 		return "If you keep it: checks of text in " + string(language) + " report " + quotedAlternatives(avoided) + "." + where, Reported{}
 	}
-	reported := c.reported(scope, avoided, rule.MatchesCase(), seen)
+	reported := c.reported(scope, avoided, rule.MatchesCase(), a.seen)
 	blocks := reported.Blocks
 	lead := "If you keep it: "
 	if label != "" {
@@ -420,7 +486,7 @@ func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope,
 	case blocks == 0:
 		what = "no block uses " + quotedAlternatives(avoided) + "."
 	default:
-		what = quotedAlternatives(avoided) + " " + become(len(avoided)) + " in " + BlockCount(blocks) + "."
+		what = quotedAlternatives(avoided) + " " + become(1) + " in " + BlockCount(blocks) + "."
 	}
 	if rule.Advisory {
 		what += " They report and fail nothing."

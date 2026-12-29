@@ -109,11 +109,14 @@ const (
 
 // ReasonLabel is the wording a person reads for a refusal reason. The reasons
 // above are wire values a producer compares against, so they keep their
-// spelling; a surface that prints one passes it through here, which says
-// "approved" for a translation a person approved.
+// spelling; a surface that prints one passes it through here, which uses
+// "approved" for a translation a person approved and "block" for the unit.
 func ReasonLabel(reason string) string {
-	if reason == RefusedEstablishedWithdrawal {
+	switch reason {
+	case RefusedEstablishedWithdrawal:
 		return "withdrawing an approved translation needs review permission"
+	case RefusedRepeatedVerdict:
+		return "the decision was made on another block with the same words: decide this one on its own"
 	}
 	return reason
 }

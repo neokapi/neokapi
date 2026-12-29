@@ -392,7 +392,7 @@ func widenMatcher(subject optypes.Subject) *regexp.Regexp {
 	switch subject.Kind {
 	case optypes.SubjectTerm:
 		if subject.Term != nil {
-			return rulesview.FormMatcher(append([]string{subject.Term.Term}, subject.Term.Forms...), subject.Term.MatchesCase())
+			return rulesview.FormMatcher(subject.Term.Wordings(), subject.Term.MatchesCase())
 		}
 	case optypes.SubjectMemory:
 		if subject.Memory != nil {

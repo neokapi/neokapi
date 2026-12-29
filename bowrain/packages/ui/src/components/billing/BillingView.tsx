@@ -497,9 +497,7 @@ export function BillingView({
           <Card>
             <CardContent>
               <p className="text-[11px] text-muted-foreground">
-                {t(
-                  "An editor may change the voice or the terms, for all of your content or a part of it. All other members are free.",
-                )}
+                {t("Only editors take a seat. They may change the voice and the terms.")}
               </p>
               <EditorList seats={seats} />
             </CardContent>
@@ -789,7 +787,13 @@ function PaymentFailed({
         {amount ? t("The payment of {amount} failed", { amount }) : t("The last payment failed")}
       </AlertTitle>
       <AlertDescription className="space-y-3">
-        {!readOnly && <p>{t("Without a payment, the workspace becomes read-only.")}</p>}
+        {!readOnly && (
+          <p>
+            {t(
+              "Without a payment, the workspace becomes read-only. New monthly credits are added after the payment.",
+            )}
+          </p>
+        )}
         {onPay && <SellerNote />}
         {onPay && onNewCard && (
           <div className="flex flex-wrap gap-3">

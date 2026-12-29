@@ -1,10 +1,12 @@
 package keychain
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -138,4 +140,55 @@ func TestResetRefusesOutsideATestBinary(t *testing.T) {
 	out, err = exec.Command(bin).CombinedOutput()
 	require.Error(t, err)
 	assert.Contains(t, string(out), "keychain: Reset is for test binaries only")
+}
+
+// KeepInMemory starts from an empty keyring and keeps what is stored after it.
+func TestKeepInMemoryStartsEmptyAndKeepsSecrets(t *testing.T) {
+	require.NoError(t, Set("svc", "user", "before"))
+	KeepInMemory()
+	_, err := Get("svc", "user")
+	require.ErrorIs(t, err, ErrNotFound)
+
+	require.NoError(t, Set("svc", "user", "after"))
+	got, err := Get("svc", "user")
+	require.NoError(t, err)
+	assert.Equal(t, "after", got)
+}
+
+// A program that calls KeepInMemory forgets every secret when it ends, so only
+// the recording bridge of Kapi Desktop, which no release contains, may call it.
+// The walk reads every Go source of the repository, in every module, because
+// the released programs (kapi, Kapi Desktop, kapi-bowrain, the Bowrain server)
+// come from several of them.
+func TestOnlyTheRecordingBridgeKeepsSecretsInMemory(t *testing.T) {
+	root := filepath.Join("..", "..")
+	var callers []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", ".claude", "node_modules":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		src, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if rel, _ := filepath.Rel(root, p); strings.Contains(string(src), "KeepInMemory") {
+			callers = append(callers, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"apps/kapi-desktop/cmd/wbridge/main.go",
+		"core/keychain/keychain.go",
+	}, callers)
 }

@@ -215,6 +215,48 @@ func Fallbacks(id model.LocaleID) []model.LocaleID {
 	return out
 }
 
+// WithScript returns id's language with the script id is written in, without its
+// region: "zh-HK" yields "zh-Hant" and "sr-Latn-RS" yields "sr-Latn". It returns
+// "" for a tag that states no script in a language with one script ("fr-CA"),
+// and for a tag whose script is not known ("qps-Ploc").
+func WithScript(id model.LocaleID) model.LocaleID {
+	tag, err := language.Parse(string(id))
+	if err != nil {
+		return ""
+	}
+	base, stated, _ := tag.Raw()
+	b := base.String()
+	if script := scriptOrEmpty(stated); script != "" {
+		return model.LocaleID(compose(b, script, ""))
+	}
+	// CLDR is less than sure of the script of a language that has several.
+	if _, sure := language.Make(b).Script(); sure >= language.High {
+		return ""
+	}
+	implied, _ := tag.Script()
+	if script := scriptOrEmpty(implied); script != "" {
+		return model.LocaleID(compose(b, script, ""))
+	}
+	return ""
+}
+
+// SameScript reports whether text in a and text in b is written in one script:
+// "fr-CA" and "fr" are, "zh-TW" and "zh" are not. The script of a tag that
+// states none is the likely one for its language and region. A tag whose script
+// is not known is taken to have that of the other.
+func SameScript(a, b model.LocaleID) bool {
+	x, y := scriptOf(a), scriptOf(b)
+	return x == "" || y == "" || x == y
+}
+
+// scriptOf returns the script id states, or the likely one for its language and
+// region, or "" for a tag whose script is not known.
+func scriptOf(id model.LocaleID) string {
+	tag, _ := language.Parse(string(id))
+	script, _ := tag.Script()
+	return scriptOrEmpty(script)
+}
+
 // scriptOrEmpty returns the script subtag, or "" when it is the "unknown"
 // placeholder x/text reports for an absent script.
 func scriptOrEmpty(s language.Script) string {

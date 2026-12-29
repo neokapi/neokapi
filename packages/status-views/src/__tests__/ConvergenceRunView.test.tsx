@@ -203,7 +203,7 @@ describe("ConvergenceRunView — source hold", () => {
     );
     const hold = document.querySelector('[data-slot="convergence-source-hold"]');
     expect(hold).not.toBeNull();
-    expect(hold!.textContent).toContain("12 source texts wait for review");
+    expect(hold!.textContent).toContain("12 source blocks wait for review");
     expect(hold!.textContent).toContain("approved");
     expect(hold!.textContent).toContain("Review page");
   });
@@ -218,7 +218,7 @@ describe("ConvergenceRunView — source hold", () => {
       />,
     );
     const hold = document.querySelector('[data-slot="convergence-source-hold"]');
-    expect(hold!.textContent).toContain("3 source texts wait for review");
+    expect(hold!.textContent).toContain("3 source blocks wait for review");
     expect(hold!.textContent).not.toContain("Nothing was drafted");
   });
 

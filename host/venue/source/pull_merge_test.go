@@ -60,10 +60,11 @@ func (p *gateProject) merge(t *testing.T) output.MergeStoreOutput {
 	return out
 }
 
-// A stored draft does not replace a translation that a pull brought when
-// somebody approved it on the server, where the approval arrives with it. A draft
-// that a run made on the server is replaced, as one made here is.
-func TestMerge_LeavesAPulledTranslationThatWasApproved(t *testing.T) {
+// A stored draft does not replace a translation that a pull brought when a person
+// or an agent wrote it on the server, or somebody approved it there. A draft that
+// a run made on the server is replaced, as one made here is, and so is one whose
+// maker the server does not state.
+func TestMerge_LeavesAPulledTranslationThatWasWrittenOrApproved(t *testing.T) {
 	const (
 		pulledFile  = `{"saved": "Lagret i {path}", "done": "Fullført"}`
 		draftedFile = `{"saved": "Lagret i {path}", "done": "Gjort"}`
@@ -77,6 +78,9 @@ func TestMerge_LeavesAPulledTranslationThatWasApproved(t *testing.T) {
 	}{
 		"a person wrote it, and it is approved": {model.Origin{Kind: model.OriginHuman}, approved, pulledFile, 1},
 		"a run made it, and it is approved":     {model.Origin{Kind: model.OriginAI}, approved, pulledFile, 1},
+		"a person wrote it":                     {model.Origin{Kind: model.OriginHuman}, nil, pulledFile, 1},
+		"an agent wrote it":                     {model.Origin{Kind: model.OriginAgent, Engine: "claude"}, nil, pulledFile, 1},
+		"the server does not state who made it": {model.Origin{}, nil, draftedFile, 0},
 		"a run made it":                         {model.Origin{Kind: model.OriginAI}, nil, draftedFile, 0},
 	} {
 		t.Run(name, func(t *testing.T) {

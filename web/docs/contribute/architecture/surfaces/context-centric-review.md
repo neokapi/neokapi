@@ -52,8 +52,8 @@ projection against `RUN_KINDS`.
 
 The engine has a context graph, coordinate axes, per-point governance,
 run-anchored findings and a version chain. A review client addresses a
-`(file, key, locale)` triple. On its own, it can reach only the two texts and
-the block's status. The point is resolved on every request to select the
+`(file, key, locale)` triple. On its own, it can reach only the source, the
+translation and the block's status. The point is resolved on every request to select the
 checkers to run. The neighbourhood is read from disk to build the prompt. The
 content-memory match is fetched to seed the draft. All of this exists when the
 block is translated, and is gone by the time it is reviewed, unless something
@@ -63,7 +63,7 @@ Different people use the review clients. The desktop queue serves the
 repository owner who triages their own project. The CLI serves the same person
 in a terminal or a CI log. The MCP tools serve an assistant acting for a
 person, and record decisions as `agent/<client>`. An assistant that has only
-the two texts approves without any basis. The same is true of a person, who
+the source and the translation approves without any basis. The same is true of a person, who
 just fails more slowly.
 
 ## Decision {#decision}

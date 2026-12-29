@@ -359,10 +359,10 @@ describe("the first payment", () => {
     const { user, actions } = show({ account: account(undefined, 3) });
     const section = within(screen.getByRole("region", { name: "Subscribe to Team" }));
     expect(section.getByText("$20")).toBeInTheDocument();
+    expect(section.getByText("per seat per month, plus VAT where it applies")).toBeInTheDocument();
     expect(
-      section.getByText("a month for each editor, plus VAT where it applies"),
+      section.getByText(/3M AI credits per seat each month, shared by the workspace/),
     ).toBeInTheDocument();
-    expect(section.getByText(/3M AI credits a month for each editor/)).toBeInTheDocument();
     expect(section.getByRole("spinbutton", { name: "Editor seats" })).toHaveValue(3);
     expect(section.getByRole("button", { name: "One seat less" })).toBeDisabled();
     await user.click(section.getByRole("button", { name: "One seat more" }));
@@ -534,6 +534,7 @@ describe("a failed payment", () => {
     const { user, actions } = show(late());
     const alert = screen.getByTestId("payment-failed");
     expect(alert).toHaveTextContent("The payment of $25.00 failed");
+    expect(alert).toHaveTextContent("New monthly credits are added after the payment.");
     await user.click(within(alert).getByRole("button", { name: "Use another card" }));
     const panel = await screen.findByRole("region", { name: "New card" });
     expect(panel).toHaveTextContent("It pays the open $25.00 at once");

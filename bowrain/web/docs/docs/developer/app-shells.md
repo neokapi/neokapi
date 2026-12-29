@@ -91,7 +91,11 @@ When the server records an approval as a self-review, it returns the op code
 another member. A reject returns `waiting` when the member may not withdraw a
 teammate's change to the rule. The reject is then a suggestion, and the app
 shows whose change a reviewer still decides
-(`ContextDecisionResult.proposed_by`). A checkout sends content and
+(`ContextDecisionResult.proposed_by`). A card for a suggested term rule shows the
+other forms of its words, which the app reads with the effect of the rule
+(`ruleConsequence`). A keep sends back the forms that the card showed
+(`ContextDecision.word_forms`), and the server adds only those. An app from before
+this field keeps the word alone. A checkout sends content and
 retrieves results through the kapi plugin. The public activity dashboard and operator console have
 separate API clients. None of these clients mounts the shared browser
 and desktop application.
@@ -103,7 +107,7 @@ in the language given in the link, on the `main` stream only.
 It reads a document as
 [passages](https://neokapi.github.io/next/contribute/architecture/surfaces/passages),
 from the route the web application reads. The two draw a document with components of
-their own, and share the modules that determine where each text, mark and table cell
+their own, and share the modules that determine where each block, mark and table cell
 is. A review card shows where its text is, from the `place` the server sends.
 
 ## Implementation pages {#implementation-pages}

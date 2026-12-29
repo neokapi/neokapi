@@ -70,7 +70,7 @@ describe("the list of documents", () => {
     expect(
       href(
         cell.getByRole("link", {
-          name: /^12 texts of start\.md waiting for approval in Norwegian/,
+          name: /^12 blocks of start\.md waiting for approval in Norwegian/,
         }),
       ),
     ).toBe("/docs/guide/start.md/nb/waiting");
@@ -123,7 +123,7 @@ describe("the list of documents", () => {
     expect(onFilter).toHaveBeenLastCalledWith({ locale: "nb", standing: "failing" });
     cleanup();
     draw({ documents: [], total: 0, filter: { locale: "nb", standing: "failing" } });
-    expect(screen.getByText("No document has a text that fails a check.")).toBeInTheDocument();
+    expect(screen.getByText("No document has a block that fails a check.")).toBeInTheDocument();
   });
 
   it("offers every document again when the filters leave none", async () => {

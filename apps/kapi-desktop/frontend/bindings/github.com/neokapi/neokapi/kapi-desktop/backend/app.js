@@ -757,17 +757,21 @@ export function CreateTerms(path) {
  * which records nothing. id names the suggestion, or for a disagreement the
  * side a keep chooses. revision is the revision of a change to a voice that a
  * keep accepts, as the question carried it, and empty for anything else.
- * Keeping is the first act that gives a folder opened without a recipe its
+ * wordForms are the other forms of the rule's words that the person was shown
+ * and accepted, and exact says that they left some out, so that none is offered
+ * again. Keeping is the first act that gives a folder opened without a recipe its
  * kapi.yaml.
  * @param {string} tabID
  * @param {string} id
  * @param {string} answer
  * @param {string} form
  * @param {string} revision
+ * @param {screentypes$0.FormOfferDTO[]} wordForms
+ * @param {boolean} exact
  * @returns {$CancellablePromise<screentypes$0.RuleDecideResultDTO | null>}
  */
-export function DecideRule(tabID, id, answer, form, revision) {
-    return $Call.ByID(85811686, tabID, id, answer, form, revision).then(/** @type {($result: any) => any} */(($result) => {
+export function DecideRule(tabID, id, answer, form, revision, wordForms, exact) {
+    return $Call.ByID(85811686, tabID, id, answer, form, revision, wordForms, exact).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType51($result);
     }));
 }
@@ -2844,16 +2848,20 @@ export function ReviewQueue(tabID, filter) {
 }
 
 /**
- * RulesDecideConsequence states what keeping a name with a form the person
- * typed does, counted over the blocks the last read of the questions counted,
- * and where a check then reports it.
+ * RulesDecideConsequence states what a keep does that the question does not
+ * state itself, counted over the blocks the last read of the questions counted.
+ * id names the suggestion or the side of a disagreement. form is a form of a
+ * name that the person typed, or the option they chose. wordForms are the other
+ * forms of the rule's words they left in: null for the words alone, with the
+ * forms to offer beside it.
  * @param {string} tabID
  * @param {string} id
  * @param {string} form
+ * @param {screentypes$0.FormOfferDTO[]} wordForms
  * @returns {$CancellablePromise<screentypes$0.RuleConsequenceDTO | null>}
  */
-export function RulesDecideConsequence(tabID, id, form) {
-    return $Call.ByID(1200020936, tabID, id, form).then(/** @type {($result: any) => any} */(($result) => {
+export function RulesDecideConsequence(tabID, id, form, wordForms) {
+    return $Call.ByID(1200020936, tabID, id, form, wordForms).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType189($result);
     }));
 }

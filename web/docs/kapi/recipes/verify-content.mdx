@@ -77,7 +77,7 @@ everything. `--json` gives a program [the full report](/framework/checks#the-rep
 | a word that a rule of yours replaces or forbids | **fails**, unless the rule is advisory |
 | tone or style | **reports**, until the rule has `fails: true` |
 | a [suggestion](/kapi/context-decisions) that nobody decided about | **reports** |
-| a lost placeholder, a text that is too long | **fails** |
+| a lost placeholder, a block that is too long | **fails** |
 
 The score is there for information. It does not change the result.
 
@@ -116,7 +116,7 @@ the check did not run.
 A check of a translation looks for missing placeholders, changed code, terms,
 length and text that is not translated.
 
-In a project, `kapi check` reads the original texts. To check the translations
+In a project, `kapi check` reads the original blocks. To check the translations
 with their originals, add `--ship`:
 
 ```bash
