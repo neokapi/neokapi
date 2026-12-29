@@ -511,7 +511,7 @@ func (d *DocumentChecks) Findings(ctx context.Context, b *model.Block) []UnitFin
 		// the store would match in a check of the file and not here.
 		source := model.LocaleID(ResolveSourceLocale(d.sourceLang, ""))
 		vocab := coretools.NewVoiceVocabCheckTool(entry.voice, entry.terms).
-			InSourceLocale(source).ByPartOfSpeech(ReportsByPartOfSpeech(entry.wording, string(source)))
+			InSourceLocale(source).ByPartOfSpeech(entry.wording.ReportsByPartOfSpeech(source))
 		if err := RunCheckTool(ctx, vocab, b); err != nil {
 			fail("voice-vocab-check", err)
 		} else if ann, ok := model.AnnoAs[*coreprofile.VoiceAnnotation](b, model.AnnoVoice); ok {

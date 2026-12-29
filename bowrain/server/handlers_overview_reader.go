@@ -195,7 +195,7 @@ func (s *Server) mapRuleCount(ctx context.Context, c *echo.Context, st *decideSt
 			Project: st.key, Coordinates: point, Held: held, Space: st.places.Space, At: now,
 		})
 		hits, _ := rulesview.TermsInForce(concepts, "", now, 0)
-		words, _ := rulesview.SayThisNotThat(hits, resolved.Binding, checks.Voice, nil, 1<<16)
+		words, _ := rulesview.SayThisNotThat(hits, resolved.Binding, checks.Voice, st.partOfSpeechAt(pl.path), 1<<16)
 		tally.AddWordRules(words)
 		for _, r := range st.established() {
 			if r.Subject.Kind != optypes.SubjectNote || r.Kind != contextop.KindObserve {
@@ -402,6 +402,14 @@ func checkedFinding(b *model.Block, f jobs.ItemFinding, source model.LocaleID) s
 	return cf
 }
 
+// partOfSpeechAt reports whether each check of text in a language at a path takes the
+// part of speech of a word rule into account, so that the rules can give it.
+func (st *decideState) partOfSpeechAt(path string) func(language string) bool {
+	return func(language string) bool {
+		return st.settings.ComparesPartOfSpeech(st.collectionOf[path], model.LocaleID(language))
+	}
+}
+
 // readerRules lists the rules that hold at an item for text in language, in the
 // order `kapi context <path> --locale` lists them. The voice bound at its point
 // comes first. The word rules of the terms and of the voice's own file follow
@@ -418,7 +426,7 @@ func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.P
 		return nil, 0, err
 	}
 	hits, _ := rulesview.TermsInForce(concepts, model.NormalizeLocale(language), time.Now().UTC(), 0)
-	words, wordsTotal := rulesview.SayThisNotThat(hits, nil, checks.Voice, nil, readerTermsLimit)
+	words, wordsTotal := rulesview.SayThisNotThat(hits, nil, checks.Voice, st.partOfSpeechAt(path), readerTermsLimit)
 	for _, r := range words {
 		out = append(out, screens.ReaderWordRule(r))
 	}

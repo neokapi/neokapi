@@ -79,20 +79,24 @@ parses the texts of these findings only, leaves out the uses with another part o
 and removes the second mark from the others. A finding with that mark has no fix. An
 unlisted form is compared with the same tags.
 
-`host/check_partofspeech.go` does this for `kapi check` and for the gates of
-`kapi check --ship`. Two places parse nothing, so they report
-each use: the findings on the source in Review, and the check of a block before its
-translation. Neither of them fails because of such a rule.
+`WordingDefaults.ReportsByPartOfSpeech` in `core/project/wording.go` returns whether the
+rules are applied in this way in content of a language. `host/check_partofspeech.go` does
+the parsing for `kapi check` and for the gates of `kapi check --ship`. The other places
+parse nothing, so they report each use: the findings on the source in Review, the check of
+a block before its translation, and each check of a source text on a server, which takes
+the setting from the project settings of the last push. None of them fails because of such
+a rule.
 
 `WordRuleFails` in the same file returns whether a use of a word to avoid fails, from the
 advisory mark, the part of speech and the state of the grammar rule. The word search, the
 count of rules and the list of `kapi rules` use it, and so does `GuidedPartOfSpeech`, which returns the
 part of speech for the guidance. `rulesview.SayThisNotThat` puts it into `not_as` of a
 line, and leaves it out when two rules about the word differ. For the guidance, the grammar
-rule counts as on when the source at the point is English, and the project has no English
-target language and no connection to a server (`grammarCheckOn` in `host/contextpoint.go`):
-translations and the text on a server are checked without the rule. A caller without the
-rule gives none, and its lines have the part of speech of advisory rules only.
+rule counts as on when the source at the point is English and the project has no English
+target language (`KapiProject.ComparesPartOfSpeech`), because translations are checked
+without the rule. The rules beside an open document on a server use the same function. A
+caller without the rule gives none, and its lines have the part of speech of advisory rules
+only.
 
 `execution.part_of_speech` in the report has the number of rules (`report_only`), counted
 once for a run, and `checked`, which is false when a finding stayed without a parse because

@@ -45,7 +45,8 @@ neither, and the `kapi` binary links no code of a plugin.
   `part_of_speech` of noun, verb, adjective or adverb never fails a check in English
   content. With a parse, only the uses with that part of speech are reported. Without one,
   each use is, with the condition in the suggestion. The verdict is then the same with and
-  without the plugin. The report has the number of these rules. With the grammar rule off,
+  without the plugin, and on a server, which has no parser and applies the setting of the
+  last push. The report has the number of these rules. With the grammar rule off,
   the field is information, and the word rule fails as any other one does.
 - **The guidance permits no use that a check fails.** The writing guidance gives the part
   of speech of a word to avoid only where another use of the word cannot fail: for an

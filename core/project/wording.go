@@ -3,9 +3,12 @@ package project
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // WordingDefaults is `defaults.wording`: the project's settings for the check
@@ -73,4 +76,45 @@ func (d *WordingDefaults) UnmarshalYAML(node *yaml.Node) error {
 	}
 	*d = WordingDefaults(a)
 	return nil
+}
+
+// ReportsByPartOfSpeech reports whether a word rule with a part of speech only
+// reports in content written in source: the grammar rule is on, and source is
+// English. An empty source is English, as for a project that sets none.
+func (d WordingDefaults) ReportsByPartOfSpeech(source model.LocaleID) bool {
+	return d.Grammar && !d.Off && (source == "" || inEnglish(source))
+}
+
+// ComparesPartOfSpeech reports whether each check of text in language, or of the
+// content of a collection for "", takes the part of speech of a word rule into
+// account. That is so for the English source of a project with the grammar rule. A
+// translation is checked without it, also one from English to another English, so a
+// project that translates to English gets false. An empty collection is all of them.
+//
+// kapi and the server give the part of speech in the writing guidance where this is
+// true (check.GuidedPartOfSpeech), so that no guidance permits a use that a check
+// fails.
+func (p *KapiProject) ComparesPartOfSpeech(collection string, language model.LocaleID) bool {
+	if p == nil || language != "" && !inEnglish(language) {
+		return false
+	}
+	if !p.Defaults.Wording.ReportsByPartOfSpeech(p.Defaults.SourceLanguage) || slices.ContainsFunc(p.Defaults.TargetLanguages, inEnglish) {
+		return false
+	}
+	for i := range p.Collections {
+		c := &p.Collections[i]
+		for _, item := range c.EffectiveItems() {
+			if slices.ContainsFunc(item.ResolvedTargetLanguages(c, p.Defaults), inEnglish) ||
+				(collection == "" || collection == c.Name) && !p.Defaults.Wording.ReportsByPartOfSpeech(item.ResolvedSourceLanguage(c, p.Defaults)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// inEnglish reports whether l is English of any region.
+func inEnglish(l model.LocaleID) bool {
+	language, _, _ := strings.Cut(strings.ReplaceAll(string(l), "_", "-"), "-")
+	return strings.EqualFold(language, "en")
 }
