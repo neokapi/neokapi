@@ -111,7 +111,7 @@ The last column shows whether you can release the language:
 | `approved` | It meets its approval gate too: people approved the content |
 | `blocked: review` | It needs more approved text |
 | `blocked: translate` | Text is missing |
-| `blocked: stale` | An original changed after its translation was made |
+| `blocked: stale` | An original changed after its translation was made. `kapi up` translates the block again, or [leaves it for you](#your-own-translation) |
 | `blocked: rejected` | A person rejected a translation |
 | `blocked: checks` | A check fails |
 | `blocked: terms not checked` | A [term rule](/kapi/recipes/terminology-checks) applies and kapi could not check it |
@@ -122,30 +122,47 @@ An agent can score a translation, but only a person can approve it.
 
 ## When you change an original {#drift-watched-end-to-end}
 
-1. `kapi status` shows the language as `blocked: stale`. The text counts as a draft, and
-   an earlier approval no longer applies.
-2. The next `kapi up` translates that block again. Your model gets the earlier translation
-   and its original as a reference.
-3. The new translation waits for review.
+`kapi status` then shows the language as `blocked: stale`. The block counts as a draft, and
+an earlier approval no longer applies. **Review** shows the translation beside the new
+original. What happens next depends on who wrote the translation:
 
-This applies to a translation that a run made, that you wrote in kapi or Kapi Desktop, or
-that somebody approved. If you corrected a translation in its file with another program,
-approve the correction. Without an approval, the correction can stay in the file after its
-original changes, and `kapi status` does not show it as stale.
+| The translation | What `kapi up` does |
+| --- | --- |
+| A draft of a run, also one that somebody approved | Translates the block again. Your model gets the earlier translation and its original as a reference |
+| Written or corrected by you, a colleague or an agent, in kapi or in the file | Leaves it as it is, and shows how many blocks wait for a person |
 
-If the old translation still fits, approve it in **Review** before the run, where you see
-it beside the new original.
-**Approve all that pass** leaves these blocks out. If you change the original back before
-the run, the approval applies again.
+If the old translation still fits, approve it in **Review**.
+**Approve all that pass** leaves these blocks out. If you change the original back, the
+translation is up to date again.
+
+### A block that you translated yourself {#your-own-translation}
+
+kapi never writes over your wording because its original changed. The block stays marked,
+and its language does not ship, until you do one of these:
+
+- change the translation, in **Review** or in the file;
+- approve it as it is;
+- ask for a new draft: click **Retranslate…**, or run
+  [`kapi context redraft`](/kapi/recipes/review-and-approve#draft-one-block-again). The
+  draft replaces your wording.
+
+kapi must have read a correction before the original changes. When you correct a file with
+another program, run `kapi up` afterwards, or open the file in Kapi Desktop. If kapi finds
+the correction and the changed original at the same time, it cannot detect which came
+first. The correction stays, and the block is not shown as stale.
+
+### A block that a run translated {#a-new-draft}
 
 By default, the run writes the new translation to the file, and you review it there. With
 [`materialize: on-converge`](#materialize), the file of a blocked language keeps the old
 translation, and kapi rejects an approval of it. `kapi merge` writes the new translation to
 the file, so that you can review it.
 
-A translation that somebody made or edited outside kapi has no such record. kapi pairs
-the file with its original by key or by place, and lists a file that it cannot pair.
-Translate that file again with `kapi up`, or approve in **Review** what is right.
+### A file without a record {#no-record}
+
+A text that was only ever translated outside kapi has no record. kapi pairs the file
+with its original by key or by place, and lists a file that it cannot pair. Translate that
+file again with `kapi up`, or approve in **Review** what is right.
 
 The records are on your machine. A clone on another machine has none, so `kapi up` leaves
 the translation of a changed original there as it is.
@@ -202,8 +219,10 @@ or an agent edited or approved it for the present original. `kapi merge` shows h
 stored drafts it left out for that reason. To get the new draft, reject the translation in
 the file and run `kapi merge` again.
 
-Once the original changes, a new draft can replace the edit. `kapi up` also replaces an edit
-that lost a placeholder. The command that writes the file shows how many edits it replaced.
+An edit also stays once its original changes, and the block then
+[waits for you](#your-own-translation). A new draft replaces an edit that you reject. While
+the original is the same, a draft also replaces an edit that lost a placeholder. The command
+that writes the file shows how many edits it replaced.
 
 If a block in the file is a copy of its original again, for example after `git checkout`,
 kapi writes the translation again. When the original is the right translation, approve it
@@ -238,6 +257,9 @@ When `kapi.yaml` connects the project to a [server](/kapi/working-as-a-team), `k
 sends your changes, runs on the server and gets the results. The server uses its own model
 key and the rules of your team. The first line of the output shows where the run happens.
 `kapi push` and `kapi pull` only move content and rules. They translate nothing.
+
+A run on the server translates every stale block again, also one that
+[somebody wrote](#your-own-translation).
 
 ## Try it {#review-the-state-record}
 

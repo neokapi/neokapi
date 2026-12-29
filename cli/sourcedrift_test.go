@@ -198,7 +198,7 @@ func TestSourceDrift_HandEditedTargetIsLeftAlone(t *testing.T) {
 // approval is NOT restored, and the scope stays withheld until somebody reviews
 // the new pairing.
 func TestSourceDrift_DecidedUnitStillBehavesAsBefore(t *testing.T) {
-	root := writeReviewProject(t)
+	root := draftedByARun(t, writeReviewProject(t))
 	proj := filepath.Join(root, "kapi.yaml")
 	writeReviewedCorrection(t, root, "Apple", "")
 	runReviewUp(t, proj)

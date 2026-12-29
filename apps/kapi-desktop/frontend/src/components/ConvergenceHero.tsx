@@ -882,7 +882,7 @@ function heldBackReasons(l: LocaleCoverage): string[] {
   const n = (v: number | undefined) => v ?? 0;
   if (n(l.stale_awaiting_review) > 0) {
     out.push(
-      t("{count} redrafted after a source change, waiting for review", {
+      t("{count} waiting for review after a source change", {
         count: n(l.stale_awaiting_review),
       }),
     );

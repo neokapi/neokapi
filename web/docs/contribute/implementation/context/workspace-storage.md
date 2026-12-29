@@ -206,7 +206,8 @@ this value nowhere else. On every transition, the edit also records the `tool`
 that changed the edition, where the record has one. `ops` lists the kinds of
 the operations that changed the edition, in the order they were applied. An
 observed edit (actor `{"kind": "external"}`, origin `observed`) keeps only
-revisions and hashes, and lists no operation. A tool's edit keeps no runs. The
+revisions, hashes and, for a translation, the governing context fingerprint. It
+lists no operation. A tool's edit keeps no runs. The
 exception is a write to the workspace home, which keeps `runs_after` whoever
 made it (see below).
 
@@ -245,7 +246,7 @@ rows:
 | `content_hash`, `context_hash` | the block's identity signals after the change |
 | `actor`, `actor_name`, `session` | `person`, `agent`, `tool`, or `external` for a change made outside kapi that a read observed |
 | `origin` | `apply`, `ksed`, `mcp`, `browser`, `desktop`, `extract`, `context`, `flow:<name>`, `merge`, `pull` or `observed` |
-| `producer` | the producing tool's `model.Origin` as JSON, empty when the transition has none |
+| `producer` | the producing tool's `model.Origin` as JSON, empty when the transition has none. For a translation by a person, by an agent or outside kapi, only the governing context fingerprint |
 | `ops` | the kinds of the operations that changed the edition, comma-separated, empty for a change without an operation, such as an edit made outside kapi |
 | `tool` | the tool in a flow that changed the edition, where the record has one |
 | `at` | the operation's instant, RFC 3339 with nanoseconds in UTC |
@@ -547,10 +548,12 @@ read calls `Wrote` only for an edition whose most recent change did not
 produce its current revision. This happens after a branch switch.
 
 An edit made outside kapi records nothing at the time it is made. The change
-service passes each block that it reads to its observer (`change.Observer`).
+service passes each block that it reads to its observer (`change.Observer`), and
+`kapi up` passes the blocks of each translated file that changed since its last
+run ([the record absorber](decision-ledger.md#the-record-absorber)).
 The host's observer (`host/changes_observe.go`) compares every edition with the
 changes in the history for it. If no recorded change produced an edition's
-revision, the observer records one hash-only `content.edit` for the document.
+revision, the observer records one `content.edit` without runs for the document.
 It has the actor `external` and the origin `observed`, and starts from the
 revision in the history's last record. A revision from an earlier change
 counts as explained, so a checkout of another branch records nothing. The read
@@ -638,20 +641,27 @@ draft in the block store (`materializeEdition`). The draft stays in the block
 store after the file has other wording. So before a draft replaces wording in
 the file, the delivery reads the record of the text
 (`reviewedDocument.writtenOrApproved`). It leaves the wording in place when it
-was approved for the present source, or edited for that source and not rejected
-since, by a person or by an agent.
+was approved for the present source, or when a person or an agent edited it and
+nobody rejected it since. An edit for an earlier source stays as well, and the
+block then
+[waits for a person](decision-ledger.md#stale-and-rejected-blocks-as-work).
 
 An edit made outside kapi has no source on record (`reviewedDocument.edited`).
-It counts where the change before it left the text with the present source. Where
-the source changed as well, nothing on record shows which of the two came first,
-so the draft replaces the edit. The same holds after a decision on that wording
-for another source, and for a text without any record. A copy of the source is no
+Where the source changed since the change before the edit, nothing on record shows
+which of the two came first. The edit stays all the same. It does not stay where it
+can be of another block: its pair is a guess (`Overlaid.Guessed`), or another block of
+the document has the source of that earlier change. The draft then replaces it. The
+same applies to a block without any record. A copy of the source is no
 edit when an earlier change replaced that copy with a translation. `git checkout`,
 or another checkout of the project, then brought the copy back.
 
 A translation that `kapi pull` brought counts as an edit when a person or an agent
 wrote it on the server. When the record of the pull has no maker, it counts as the
 draft of a run. A record from kapi 1.6.0 or earlier has none.
+
+The workspace home can have an edit for a source that has changed since. The
+delivery writes it to the file with its own basis, so the block is stale there too.
+The content memory gets no pair from it (`editionWrite.earlier`).
 
 Somebody can ask for a new draft of an edited text (`App.Redraft`). Where a ship
 gate withholds the language, the stored draft then has the revision of the

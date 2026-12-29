@@ -39,6 +39,11 @@ type ReviewFeedbackGrant struct {
 	// from the unit before the first step, and puts it back when no step made
 	// another.
 	Owed map[string]model.Edition
+	// Written has, by FeedbackUnitKey, the translation of each unit that somebody
+	// wrote, and whose original changed afterwards. It waits for a person
+	// (LeaveForPerson). A step that is not handed the grant can write another
+	// translation, and the host then puts this one back.
+	Written map[string]model.Edition
 	// Repeated is told the Repeat name of each unit whose draft still
 	// repeated a rejected one after the retry. The draft is not kept, and
 	// the unit stays owed. Nil when the host does not count repeats.
@@ -110,6 +115,32 @@ func (g ReviewFeedbackGrant) LeavesUndrafted(ctx context.Context, unit string) b
 	return g.Redraft != "" && !g.Redrafts(ctx, unit)
 }
 
+// LeaveForPerson leaves unit (FeedbackUnitKey) with the translation that somebody
+// wrote (Written, and UnitReviewFeedback.Held).
+func (g *ReviewFeedbackGrant) LeaveForPerson(unit string, written model.Edition) {
+	if g.Written == nil {
+		g.Written = map[string]model.Edition{}
+	}
+	g.Written[unit] = written
+	if g.Units == nil {
+		g.Units = ReviewFeedback{}
+	}
+	fb := g.Units[unit]
+	fb.Held = true
+	g.Units[unit] = fb
+}
+
+// Rejected counts the units with a rejected draft.
+func (f ReviewFeedback) Rejected() int {
+	n := 0
+	for _, fb := range f {
+		if len(fb.Rejections) > 0 {
+			n++
+		}
+	}
+	return n
+}
+
 // TakeReviewFeedback removes the review feedback grant from config and
 // returns it. A value of any other type came from a recipe, not a host, and
 // is refused with ErrReviewFeedbackFromConfig.
@@ -169,9 +200,13 @@ type UnitReviewFeedback struct {
 	// Rejections are the latest rejections, oldest first, at most
 	// MaxRejectionsSent.
 	Rejections []ReviewRejection `json:"rejections,omitempty"`
-	// Held marks a unit rejected MaxRejections times, counting each draft
-	// that repeated a rejected one: the loop drafts it no more, and a person
-	// writes its translation.
+	// Held marks a unit that the loop leaves for a person. One is a unit
+	// rejected MaxRejections times, counting each draft that repeated a rejected
+	// one: a person writes its translation. The other is a unit whose original
+	// changed after somebody wrote its translation: a person brings the wording
+	// up to date, and no step replaces it. A step fills a held unit with nothing,
+	// except for the one a person asked to have drafted again
+	// (ReviewFeedbackGrant.Redraft).
 	Held bool `json:"held,omitempty"`
 	// Repeat is the name the host files a repeated draft of this unit under.
 	// A tool hands it back through ReviewFeedbackGrant.Repeated and reads

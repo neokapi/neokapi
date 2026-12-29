@@ -621,6 +621,11 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 				runs, basis := ed.Runs, kept.Rows[change.BlockKey(b)].Basis
 				if own, ok := originals.follow(b, ed.Runs, kept.Rows[change.BlockKey(b)], locale); ok {
 					runs, basis = own, r.Rev
+				} else if basis != "" && !state.ReadSource(b, source).HoldsBasis(basis) {
+					if out.earlier == nil {
+						out.earlier = map[string]bool{}
+					}
+					out.earlier[change.BlockKey(b)] = true
 				}
 				ops = append(ops, change.Op{Kind: change.KindSetContent, At: at,
 					IfMatch: model.EditionRevision(b, key), Basis: basis,
@@ -773,8 +778,12 @@ type editionWrite struct {
 	wrote  bool
 	// left has the blocks, by key, whose stored target was not written because
 	// the wording in the file was edited or approved. blocks counts them too.
-	left  map[string]bool
-	stale editionStale
+	left map[string]bool
+	// earlier has the blocks, by key, whose translation the workspace home kept
+	// for an original that has changed since. It is written, and it is no
+	// translation of the present original.
+	earlier map[string]bool
+	stale   editionStale
 }
 
 // keptOriginals finds the source a kept edition was made from, for one whose

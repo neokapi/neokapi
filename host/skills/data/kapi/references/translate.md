@@ -178,6 +178,13 @@ writes to the server, so its summary leaves both figures out. To try kapi with n
 credentials, `kapi translate --provider demo` (or `provider: demo` on a flow's
 translate step) drafts offline with illustrative output.
 
+When the source of a block changes after a person or an agent wrote its translation, in
+the file or with `kapi apply`, `kapi up` leaves the translation and marks the block. It
+never writes over it. Update the wording yourself with `kapi apply`, against the present
+source, or run `kapi context redraft` for a new draft. `left_for_person` in
+`kapi up --plan --json` counts these blocks, and `kapi status --review --json` marks each
+with `left_for_person: true`.
+
 In `kapi up --plan --json`, `to_translate` is the number of blocks the next run works
 on. `held` counts translations that are ready in a language that waits for a person;
 another run does not change them. `kapi status --review` does not list the ones in

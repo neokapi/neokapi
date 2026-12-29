@@ -1,5 +1,5 @@
 # Bowrain API server — self-contained multi-stage build.
-# Shares Go module cache layers with bowrain-worker via GHA cache.
+# Shares Go module cache layers with bowrain-worker through the layer cache of the CI builds.
 #
 # Build: docker build -f bowrain/docker/bowrain-server/Dockerfile .
 

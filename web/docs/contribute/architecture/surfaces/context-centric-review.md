@@ -444,12 +444,15 @@ report this in one line.
 Coverage grades the basis of both classes the same way, by the revision of the
 source. So a changed link counts as a source change, just as a changed word
 does. When the source changes under an undecided target, the block is graded
-stale, the plan counts it, and the next pass drafts it again while the old
-wording is still on disk. Only a decision moves an edition on its ladder. If a
-target has a different revision from the one the last recorded write left,
-somebody edited the file outside kapi. The next read records that change as
-observed, with no author and no basis. The block is graded as basis unknown, left alone, and reported. No host
-clears targets to force the loop to act. A server's own worker records the basis
+stale. The plan counts a draft of a run, and the next pass drafts it again while
+the old wording is still on disk. A translation that a person or an agent wrote
+stays as it is and waits for a person. The review queue marks it
+(`left_for_person`), and the plan counts it apart. Only a decision moves an
+edition on its ladder. If a target has a different revision from the one the last
+recorded write left, somebody edited the file outside kapi. The next read records
+that change as observed, with no author and no basis, and with the hash of the
+source beside it. The block is graded stale once it has another source than that
+one. No host clears targets to force the loop to act. A server's own worker records the basis
 of the drafts it writes. A push includes the basis that a run on a checkout
 recorded (see below), so the server grades both the same way. The server
 also grades by the revision of the source, taken under the project's source

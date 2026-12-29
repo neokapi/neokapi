@@ -33,9 +33,9 @@ const MANIFEST_FILENAME = "translations-manifest.json";
  * mode (inline/SSG or runtime). Path matches the hosted overlay's
  * default fetch URL (`<base>translations/review.json`), so a static
  * build is self-sufficient: stamps + this file → `initKapiReviewHosted`
- * works with no dev server and no app i18n runtime (AD-035). Richer
- * manifests (all locales, term/check annotations) still come from
- * `neokapi-i18n compile --review`, which reads the whole KBF tree.
+ * works with no dev server and no app i18n runtime (AD-035). A
+ * manifest with every locale comes from `neokapi-i18n compile
+ * --review`, which reads the whole KBF tree.
  */
 const REVIEW_FILENAME = "translations/review.json";
 

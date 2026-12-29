@@ -96,4 +96,7 @@ type EditionState struct {
 	// Basis is the authoritative edition's revision the edition was made
 	// from.
 	Basis string
+	// Stale reports that the edition was made for an earlier authoritative
+	// edition although no Basis is known, as for an edit made outside kapi.
+	Stale bool
 }

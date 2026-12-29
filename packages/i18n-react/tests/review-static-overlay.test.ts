@@ -98,13 +98,11 @@ describe("hosted overlay edit (Part 2): DOM patch + PUT round-trip", () => {
       source: "Welcome back",
       targets: { de: "Willkommen zurück" },
       properties: { file: "src/Page.tsx", line: 1, element: "h1" },
-      annotations: [],
     },
     p9: {
       source: "Click {=m0}here{/=m0}",
       targets: { de: "Klicke {=m0}hier{/=m0}" },
       properties: { file: "src/Page.tsx", line: 2, element: "p" },
-      annotations: [],
     },
   };
 

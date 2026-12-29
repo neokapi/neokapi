@@ -55,7 +55,22 @@ func (st *staged) Recording(rec change.Record) { st.rec = &rec }
 // RecordID is the id of the record the commit of a kept edition appended.
 func (st *staged) RecordID() string { return st.recordID }
 
-var _ change.RecordingStaged = (*staged)(nil)
+var (
+	_ change.RecordingStaged = (*staged)(nil)
+	_ change.PlacingStaged   = (*staged)(nil)
+)
+
+// FileOf implements change.PlacingStaged for an edition in two places
+// (EditionFile.Apart).
+func (st *staged) FileOf(key string, k model.EditionKey) int {
+	at, ok := st.s.apart[k.Canonical()]
+	if !ok {
+		return -1
+	}
+	return slices.IndexFunc(st.files, func(f *stagedFile) bool {
+		return f.edition != nil && f.edition.Canonical() == k.Canonical() && (f.keeper != nil) == at[key]
+	})
+}
 
 // stagedFile is one file a stage changes, or reads and leaves.
 type stagedFile struct {
@@ -104,7 +119,7 @@ func (st *staged) run(ctx context.Context) error {
 	// Settle reads it again under the lock.
 	before := map[string]string{}
 	for _, k := range st.want.Editions {
-		if f, ok := s.editionFile(k); ok && f.Kept == nil {
+		if f, ok := s.editionFile(k); ok && f.inFile() {
 			if before[f.Path], err = s.h.hashFile(f.Path); err != nil {
 				return err
 			}
@@ -149,7 +164,7 @@ func (st *staged) run(ctx context.Context) error {
 		keys, err := st.e.Edit(b)
 		var own []model.EditionKey
 		for _, k := range keys {
-			at := slices.IndexFunc(editions, func(je *joinedEdition) bool { return je.key == k.Canonical() })
+			at := slices.IndexFunc(editions, func(je *joinedEdition) bool { return je.key == k.Canonical() && !je.away[si] })
 			if at < 0 {
 				ownChanged = true
 				ownEdited[b.ID] = append(ownEdited[b.ID], editedEdition{key: change.BlockKey(b), edition: k})

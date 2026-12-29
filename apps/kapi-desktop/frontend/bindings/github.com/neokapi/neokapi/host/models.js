@@ -4465,9 +4465,10 @@ export class ConvergeLocaleResult {
         }
         if (/** @type {any} */(false)) {
             /**
-             * StaleAwaitingDraft counts the units of Stale that still hold the earlier
-             * translation, and StaleAwaitingReview those with a new one that waits for
-             * a person (LocaleCoverage).
+             * StaleAwaitingDraft counts the units of Stale that a run translates again,
+             * and StaleAwaitingReview those that wait for a person: they have a new
+             * translation in place of a decided one, or one that somebody wrote
+             * (LocaleCoverage).
              * @member
              * @type {number | undefined}
              */
@@ -6498,6 +6499,16 @@ export class UpPlanScope {
              * @type {number | undefined}
              */
             this["held_unlisted"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * LeftForPerson is the count of units whose source changed after somebody
+             * wrote their translation. A run leaves them as they are, so they are no work
+             * of it and no other field counts them.
+             * @member
+             * @type {number | undefined}
+             */
+            this["left_for_person"] = undefined;
         }
         if (!("to_translate" in $$source)) {
             /**

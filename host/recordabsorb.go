@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/change"
 	coreedit "github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
@@ -142,7 +143,7 @@ func (a *App) absorbProjectRecord(ctx context.Context, proj *project.KapiProject
 func formatRecordLine(r RecordAbsorbResult) string {
 	// A pass that wrote nothing but declined a pairing the record contradicts
 	// still has something to say: that decline is why the unit beside it is
-	// about to be re-drafted rather than confirmed.
+	// about to be re-drafted, or waits for a person, rather than confirmed.
 	if !r.Absorbed() && r.Superseded == 0 && r.Guessed == 0 {
 		return ""
 	}
@@ -475,9 +476,17 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 	if err != nil {
 		return RecordAbsorbResult{}, err
 	}
-	read, err := a.readCommittedRecord(ctx, db, tm, reviewed, proj, projectPath, layout.Root)
+	observer := &editObserver{hist: a.changeHistory(layout.Root, layout.RecipePath), rec: a.changeRecorder(ctx, layout.Root)}
+	read, err := a.readCommittedRecord(ctx, db, tm, reviewed, proj, projectPath, layout.Root, observer)
 	if err != nil || read.digests == nil {
 		return read.result, err
+	}
+	// The digest stamp of a file says that nothing in it is left to read, so an
+	// edit that is not on record stops the run.
+	for _, edits := range read.edits {
+		if err := edits.record(ctx); err != nil {
+			return read.result, fmt.Errorf("record the edits of %s: %w", edits.doc.Doc, err)
+		}
 	}
 	if len(read.entries) > 0 {
 		if err := tm.BulkAddWithStream(ctx, read.entries, ""); err != nil {
@@ -513,6 +522,8 @@ type recordReading struct {
 	// digests is the stamp of each artifact read, nil for a project with none.
 	digests map[string]string
 	relearn recordRelearn
+	// edits are what the reading found changed outside kapi in each file.
+	edits []*observedRead
 }
 
 // after is the content memory tm as writing the reading leaves it. tm is nil
@@ -530,6 +541,10 @@ func (r recordReading) after(tm recordMemory) *memory.Preview {
 // plan of a project with no store passes a nil db, and a nil tm where no
 // content memory exists either.
 //
+// A run passes the observer that records the edits made outside kapi. Such an
+// edit goes on record with the source that is beside it now, before a run can
+// replace either of them. A plan records nothing and passes nil.
+//
 // The digest stamp decides more than cost here: it decides who spoke last. An
 // artifact whose bytes have not moved since it was absorbed has already had its
 // say, and the store may have moved on since, a recompiled seed, a
@@ -538,7 +553,7 @@ func (r recordReading) after(tm recordMemory) *memory.Preview {
 // clone (no stamps at all) absorbs everything and the record supersedes the
 // seeds compiled moments earlier, while a later run only ever applies the
 // artifacts that actually changed.
-func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm recordMemory, reviewed reviewedIndex, proj *project.KapiProject, projectPath, root string) (recordReading, error) {
+func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm recordMemory, reviewed reviewedIndex, proj *project.KapiProject, projectPath, root string, observer *editObserver) (recordReading, error) {
 	var read recordReading
 	res := &read.result
 	pctx := project.NewProjectContext(proj, projectPath)
@@ -613,6 +628,11 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 			return read, uerr
 		}
 		res.Documents++
+		if observer != nil {
+			if edits := a.observedEdits(ctx, observer, u, blocks); edits != nil {
+				read.edits = append(read.edits, edits)
+			}
+		}
 		recorded := reviewed.document(u.scope, blocks, string(u.locale))
 		for _, b := range blocks {
 			if over.Guessed[b] {
@@ -643,10 +663,6 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 			blessed, superseded, serr := supersededSource(b, u, e, basis, blesses, srcRuns, tgtRuns, prior, corpus)
 			if serr != nil {
 				return read, serr
-			}
-			if hash, earlier := recorded.earlierOriginal(b); earlier && !superseded && !approvesTarget(e, applies) {
-				blessed, _ = prior.runsFor("", hash, b)
-				superseded = true
 			}
 			if superseded {
 				res.Superseded++
@@ -717,6 +733,22 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 	}
 	read.dropped = read.relearn.unasserted(asserted)
 	return read, nil
+}
+
+// observedEdits shows the translations of u to the observer. It returns nil for a
+// document with nothing on record.
+func (a *App) observedEdits(ctx context.Context, observer *editObserver, u recordUnit, blocks []*model.Block) *observedRead {
+	edition := model.EditionKey{Locale: u.locale}
+	edits := observer.read(ctx, change.DocInfo{Doc: u.sourceRel, Format: u.format}, localeEdition(string(u.locale)))
+	if edits == nil {
+		return nil
+	}
+	for _, b := range blocks {
+		if b.Translatable {
+			edits.Saw(b, []model.EditionKey{edition})
+		}
+	}
+	return edits
 }
 
 // stampCommittedRecord records every target artifact's current digest as

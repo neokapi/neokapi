@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Guard: only main saves an Actions cache.
+"""Guard: only main saves a build cache.
 
 A run can restore the caches saved on main and on its own ref, and nothing
 else. A cache saved on a pull request, or by a run on another branch (a
 workflow started by hand there, a push to a release branch), serves only
 that ref, while it counts against the repository's 10 GiB and pushes out
 the caches every pull request restores. So off main every cache step
-restores and none saves.
+restores and none saves. The layer cache of an image build is under the same
+rule wherever it is kept: a tag in the package registry has one copy, so a
+branch that writes it replaces the copy every other build reads.
 
 Each workflow under .github/workflows is evaluated once for every kind of
 run off main that its triggers admit:
@@ -37,7 +39,7 @@ saves when it is:
   * voidzero-dev/setup-vp with `cache` true and `cache-save` not false;
   * actions/setup-node with a `cache` input;
   * golangci/golangci-lint-action without `skip-cache` or `skip-save-cache`;
-  * docker/build-push-action whose `cache-to` names the gha cache;
+  * docker/build-push-action with a `cache-to`, whatever its type;
   * msys2/setup-msys2 whose `cache` is not false (it defaults to true);
   * aquasecurity/trivy-action whose `cache` is not false (it defaults to true
     and saves the vulnerability database through actions/cache);
@@ -52,9 +54,11 @@ pull_request_target), so one cannot be added unchecked.
 A step that runs `scripts/ci-cache-budget.py prune` counts as a save: it
 deletes caches main's runs read, so it too runs on main only.
 
-It also pairs BuildKit scopes: a `cache-from` scope that no `cache-to` in
-any workflow writes is a read that never hits, and is reported. Matrix
-values in a scope are expanded over the job's `include` rows.
+It also pairs the BuildKit layer caches. A `cache-from` whose place (the
+`scope` of type=gha, the `ref` of type=registry) no `cache-to` in any workflow
+writes is a read that never hits, and is reported. So is an entry of a type
+the guard does not model, one without its scope or ref, and a registry ref
+without a tag. Matrix values are expanded over the job's `include` rows.
 
 Exit status: 0 nothing off main saves a cache, 1 something does, 2 an input
 is unreadable or a condition cannot be decided.
@@ -279,13 +283,11 @@ def saves(uses: str, with_: dict, inputs: dict[str, str], where: str) -> object:
         if not to:
             return False
         text = str(to)
-        if "type=gha" not in text:
-            return False
         if re.fullmatch(r"\s*\$\{\{.*\}\}\s*", text, re.S):
             return on_pr(to, inputs, f"{where} input cache-to")
-        # type=gha written outside an expression saves whatever the rest says.
+        # An entry written outside an expression saves whatever the rest says.
         outside = re.sub(r"\$\{\{.*?\}\}", "", text, flags=re.S)
-        return True if "type=gha" in outside else cts.UNKNOWN
+        return True if outside.strip() else cts.UNKNOWN
     if name == "msys2/setup-msys2":
         return truthy_input(with_, "cache", True, inputs, where)
     if name == "neokapi/setup-kapi":
@@ -413,7 +415,32 @@ def check(root: str) -> list[str]:
 SCENARIO = ["a pull request"]
 
 
-SCOPE_RE = re.compile(r"scope=([^,\s'\"]+)")
+# One layer cache in a cache-from or cache-to: `type=...` and its attributes,
+# on a line of its own or inside a quoted string of an expression.
+ENTRY_RE = re.compile(r"type=[^\s'\"]+")
+# The attribute that says where a cache of each type is kept.
+PLACE = {"gha": "scope", "registry": "ref"}
+
+
+def layer_caches(text: str) -> tuple[set[tuple[str, str]], list[str]]:
+    """The layer caches `text` names, each as its type and place, and what
+    the guard cannot read in it."""
+    found, unread = set(), []
+    for entry in ENTRY_RE.findall(text):
+        attrs = dict(a.partition("=")[::2] for a in entry.split(","))
+        kind = attrs["type"]
+        if kind not in PLACE:
+            unread.append(f"{entry!r} has a type the guard does not model")
+        elif not attrs.get(PLACE[kind]):
+            unread.append(f"{entry!r} has no {PLACE[kind]}")
+        elif kind == "registry" and ":" not in attrs["ref"].rsplit("/", 1)[-1]:
+            unread.append(f"{entry!r} has a ref without a tag, which is `latest`")
+        else:
+            found.add((kind, attrs[PLACE[kind]]))
+    rest = ENTRY_RE.sub("", re.sub(r"\$\{\{.*?\}\}", "", text, flags=re.S))
+    if rest.strip():
+        unread.append(f"{rest.strip()!r} has no type")
+    return found, unread
 
 
 def matrix_rows(job: dict) -> list[dict]:
@@ -428,11 +455,11 @@ def expand(text: str, row: dict) -> str:
 
 
 def check_scopes(root: str) -> list[str]:
-    """A BuildKit cache-from scope must be one that a cache-to writes: only
-    main writes (check() makes sure of that), and a scope nothing writes is a
+    """A BuildKit cache-from must name a place that a cache-to writes: only
+    main writes (check() makes sure of that), and a place nothing writes is a
     read that can never hit."""
     directory = os.path.join(root, ".github", "workflows")
-    written, reads = set(), []
+    written, reads, problems = set(), [], []
     for name in sorted(os.listdir(directory)):
         if not name.endswith((".yml", ".yaml")):
             continue
@@ -447,18 +474,19 @@ def check_scopes(root: str) -> list[str]:
                 label = f"{rel} job {job_id} step {step.get('name') or n}"
                 with_ = step.get("with") or {}
                 for row in matrix_rows(job):
-                    written.update(SCOPE_RE.findall(expand(str(with_.get("cache-to") or ""), row)))
+                    places, unread = layer_caches(expand(str(with_.get("cache-to") or ""), row))
+                    written |= places
+                    problems += [f"{label}: cache-to {u}" for u in unread]
                     text = expand(str(with_.get("cache-from") or ""), row)
-                    if "type=gha" in text or "${{" in text:
-                        reads.append((label, text))
-    problems = []
-    for label, text in reads:
-        if "${{" in text:
-            problems.append(f"{label}: cache-from {text!r} names a scope the guard cannot resolve")
-            continue
-        for scope in SCOPE_RE.findall(text):
-            if scope not in written:
-                problems.append(f"{label}: cache-from reads scope {scope!r}, which no cache-to writes, so it never hits")
+                    if "${{" in text:
+                        problems.append(f"{label}: cache-from {text!r} names a place the guard cannot resolve")
+                        continue
+                    places, unread = layer_caches(text)
+                    reads += [(label, kind, place) for kind, place in sorted(places)]
+                    problems += [f"{label}: cache-from {u}" for u in unread]
+    for label, kind, place in reads:
+        if (kind, place) not in written:
+            problems.append(f"{label}: cache-from reads {PLACE[kind]} {place!r}, which no cache-to writes, so it never hits")
     return problems
 
 
@@ -469,7 +497,7 @@ def main() -> int:
         print(f"check-ci-caches: cannot read {err}", file=sys.stderr)
         return 2
     if problems:
-        print("check-ci-caches: a step that runs off main saves an Actions cache\n")
+        print("check-ci-caches: a step saves a cache off main, or a layer cache is read that nothing writes\n")
         for p in problems:
             print("  " + p)
         print("\nSave only on main: actions/cache/restore with\n"
@@ -545,6 +573,14 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
+      - name: registry layers on any branch
+        uses: docker/build-push-action@v7
+        with:
+          cache-to: type=registry,ref=ghcr.io/x/server:buildcache,mode=max
+      - name: registry layers on main
+        uses: docker/build-push-action@v7
+        with:
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=registry,ref=ghcr.io/x/server:buildcache,mode=max' || '' }}
       - name: saves when a dispatch input asks
         if: inputs.save == 'yes'
         uses: actions/cache@v6
@@ -708,6 +744,13 @@ jobs:
         with:
           cache-from: type=gha,scope=server
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=server' || '' }}
+      - name: writes api
+        uses: docker/build-push-action@v7
+        with:
+          cache-from: |
+            type=registry,ref=ghcr.io/x/api:buildcache
+            type=gha,scope=server
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=registry,ref=ghcr.io/x/api:buildcache,mode=max' || '' }}
   release-images:
     runs-on: ubuntu-latest
     strategy:
@@ -716,6 +759,13 @@ jobs:
           - { image: server, cache_from: "type=gha,scope=server" }
           - { image: web, cache_from: "type=gha,scope=web-arm64" }
           - { image: tool, cache_from: "" }
+          - { image: api, cache_from: "type=registry,ref=ghcr.io/x/api:buildcache" }
+          - { image: api-arm, cache_from: "type=registry,ref=ghcr.io/x/api:buildcache-arm64" }
+          - { image: crossed, cache_from: "type=registry,ref=server" }
+          - { image: untagged, cache_from: "type=registry,ref=ghcr.io/x/untagged" }
+          - { image: placeless, cache_from: "type=gha" }
+          - { image: elsewhere, cache_from: "type=s3,bucket=b" }
+          - { image: bare, cache_from: "ghcr.io/x/bare:buildcache" }
     steps:
       - name: reads per row
         uses: docker/build-push-action@v7
@@ -796,11 +846,14 @@ def self_test() -> int:
         if not any("setup-kapi by default" in p and "by hand on a branch" in p for p in problems):
             failures.append(f"setup-kapi saves by default, so it must be reported off main; got {problems}")
         for quiet in ("saves on main only", "push-only job", "restore only", "callee saves when its input asks",
-                      "setup-kapi on main", "setup-kapi default-branch", "setup-kapi restore only"):
+                      "setup-kapi on main", "setup-kapi default-branch", "setup-kapi restore only",
+                      "step cache-to on main", "registry layers on main"):
             if any(quiet in p for p in problems):
                 failures.append(f"{quiet!r} saves nothing off main; got {problems}")
         if not any("cache-to on any branch" in p for p in problems):
             failures.append(f"a BuildKit gha cache-to on a branch run must be reported; got {problems}")
+        if not any("registry layers on any branch" in p and "by hand on a branch" in p for p in problems):
+            failures.append(f"a BuildKit registry cache-to on a branch run must be reported; got {problems}")
         if not any("saves when a dispatch input asks" in p for p in problems):
             failures.append(f"a dispatch input is unknown, so a save behind one must be reported; got {problems}")
         if not any("job calls > .github/workflows/_called.yml job inner step callee saves always" in p
@@ -880,8 +933,14 @@ def self_test() -> int:
         with open(os.path.join(root, ".github", "workflows", "images.yml"), "w") as fh:
             fh.write(FIXTURE_SCOPES)
         problems = check_scopes(root)
-        if [p for p in problems if "'web-arm64'" in p] == [] or len(problems) != 1:
-            failures.append(f"only the scope nothing writes (web-arm64) must be reported; got {problems}")
+        want = ("scope 'web-arm64'", "ref 'ghcr.io/x/api:buildcache-arm64'", "'type=registry,ref=server' has a ref without a tag",
+                "'type=registry,ref=ghcr.io/x/untagged' has a ref without a tag", "'type=gha' has no scope",
+                "'type=s3,bucket=b' has a type", "'ghcr.io/x/bare:buildcache' has no type")
+        for w in want:
+            if sum(w in p for p in problems) != 1:
+                failures.append(f"expected one problem with {w!r}; got {problems}")
+        if len(problems) != len(want):
+            failures.append(f"expected {len(want)} layer cache problems, got {len(problems)}: {problems}")
     if failures:
         print("check-ci-caches self-test: FAIL")
         for f in failures:

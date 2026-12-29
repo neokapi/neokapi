@@ -101,7 +101,10 @@ ship:
 
 `kapi check --ship` also checks your rules, your terms, and whether an original changed
 after its translation was made. A translation that is out of date, rejected or fails a
-check blocks its language at any percentage.
+check blocks its language at any percentage, also in a project without a ship gate.
+`kapi status --review` lists these blocks. `kapi up` translates them again, except for the
+translations that somebody wrote, which
+[wait for a person](/kapi/convergence#your-own-translation).
 
 ## Stop a pull request {#stop-a-pull-request}
 

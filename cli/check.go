@@ -77,7 +77,8 @@ naming files narrows it to those.
 Project gate mode (--ship): it runs the project's bound quality gates (voice,
 terminology, rule-based checks) plus its ship/source coverage gates over the
 project's content, and exits non-zero when any gate is unmet: the pre-release
-bar. Target drift never blocks an ordinary build (see 'kapi status'); --ship is
+bar. A language with an outdated or rejected translation does not pass, also in a
+project without a ship gate. Target drift never blocks an ordinary build (see 'kapi status'); --ship is
 the explicit, opt-in enforcement point. With no file arguments it checks the
 project's source-only content and declared source/target pairs. Named source
 files receive content checks; named targets retain their source pairing.

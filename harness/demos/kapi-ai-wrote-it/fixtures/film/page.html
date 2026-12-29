@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>The Word page, for the film</title>
+<!--
+  Shows the pictures that serve.sh draws. `?view=` sets which page and which
+  part of it. The places of the marked words are fractions of the page,
+  measured in the drawn pages. In a close view, the film draws its pen marks
+  around these elements. Both pages together are too small for that, so
+  `view=both` has marks of its own, in the same color.
+-->
+<style>
+  body { margin: 0; overflow: hidden; background: #dfe4e6; }
+  .sheet { position: absolute; overflow: hidden; background: #fff; }
+  .sheet img, .sheet i { position: absolute; display: block; }
+  .pen i {
+    margin: -1px -3px; padding: 1px 3px; background: #ff7a45a6; mix-blend-mode: multiply;
+    border-radius: 3px 7px 4px 6px / 6px 3px 7px 4px; transform: rotate(-0.8deg);
+  }
+  .pen i:nth-of-type(even) { border-radius: 7px 3px 6px 4px / 4px 7px 3px 6px; transform: rotate(0.7deg); }
+</style>
+<body></body>
+<script>
+  const RATIO = 3508 / 2480;
+  const PLACES = {
+    before: {
+      reception: [0.6272, 0.1659, 0.1056, 0.0182],
+      bookings: [0.1048, 0.4457, 0.0734, 0.0171],
+      booking: [0.2306, 0.4839, 0.0645, 0.0171],
+      "booking-phone": [0.1548, 0.5825, 0.0645, 0.0171],
+      plans: [0.3958, 0.6708, 0.0419, 0.0165],
+      "bookings-get": [0.3313, 0.6897, 0.0726, 0.0171],
+      walkthrough: [0.6215, 0.7501, 0.1032, 0.0171],
+    },
+    after: {
+      desk: [0.6272, 0.1659, 0.1451, 0.0182],
+      reservations: [0.1048, 0.4457, 0.104, 0.0171],
+      reservation: [0.287, 0.4839, 0.0919, 0.0171],
+      "reservation-phone": [0.1548, 0.5825, 0.0919, 0.0171],
+      subscriptions: [0.3958, 0.6708, 0.1072, 0.0165],
+      "reservations-get": [0.391, 0.6897, 0.1008, 0.0171],
+      tour: [0.6215, 0.7501, 0.0347, 0.0171],
+    },
+  };
+
+  /** A part of a page, from x and y with the width w (fractions of the page), in a box of the window. */
+  function sheet(page, { x, y, w }, box, className = "sheet") {
+    const width = box.width / w;
+    const height = width * RATIO;
+    const el = document.createElement("div");
+    el.className = className;
+    Object.assign(el.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    const img = new Image();
+    img.src = `${page}.png`;
+    Object.assign(img.style, { left: `${-x * width}px`, top: `${-y * height}px`, width: `${width}px` });
+    el.append(img);
+    for (const [id, [px, py, pw, ph]] of Object.entries(PLACES[page])) {
+      const mark = document.createElement("i");
+      mark.id = id;
+      Object.assign(mark.style, {
+        left: `${(px - x) * width}px`,
+        top: `${(py - y) * height}px`,
+        width: `${pw * width}px`,
+        height: `${ph * height}px`,
+      });
+      el.append(mark);
+    }
+    document.body.append(el);
+  }
+
+  const whole = { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  const views = {
+    page: () => sheet("before", { x: 0, y: 0, w: 1 }, whole),
+    top: () => sheet("before", { x: 0.07, y: 0.03, w: 0.86 }, whole),
+    middle: () => sheet("before", { x: 0.085, y: 0.383, w: 0.83 }, whole),
+    both: () => {
+      const part = { x: 0.08, y: 0.04, w: 0.84 };
+      const height = innerHeight;
+      const width = (height * part.w) / (0.76 * RATIO);
+      const side = (innerWidth - 2 * width) / 3;
+      sheet("before", part, { left: side, top: 0, width, height }, "sheet pen");
+      sheet("after", part, { left: 2 * side + width, top: 0, width, height }, "sheet pen");
+    },
+  };
+  views[new URLSearchParams(location.search).get("view")]();
+</script>

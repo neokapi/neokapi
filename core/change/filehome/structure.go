@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/change"
@@ -74,7 +76,7 @@ func (st *staged) restructure(ctx context.Context) error {
 			// edition takes it from the pass as any change.
 			continue
 		}
-		fedits, from, rerr := editionEdits(edits, je, ix, s.doc.Ref)
+		fedits, from, rerr := editionEdits(s.withoutKept(ctx, edits, je), je, ix, s.doc.Ref)
 		if rerr != nil {
 			r.Refuse(rerr.edit, rerr.err)
 			return change.ErrRefused
@@ -94,6 +96,28 @@ func (st *staged) restructure(ctx context.Context) error {
 	}
 	s.overlay = overlay
 	return nil
+}
+
+// withoutKept is the part of edits that is for the file of an edition in two
+// places (EditionFile.Apart). The edition of a new block that goes to the keeper
+// is left out, and the pass writes it to the keeper as any change.
+func (s *session) withoutKept(ctx context.Context, edits []change.StructuralEdit, je *joinedEdition) []change.StructuralEdit {
+	if je.file.Apart == nil {
+		return edits
+	}
+	out := slices.Clone(edits)
+	for i, e := range out {
+		if _, ok := e.Editions[je.key]; !ok || e.Kind != change.KindInsertBlock {
+			continue
+		}
+		b := &model.Block{Key: e.Key, Name: e.Key, Translatable: true, SourceLocale: s.doc.SourceLocale}
+		b.SetEdition(model.EditionKey{}, model.Edition{Runs: e.Editions[model.EditionKey{}]})
+		if at := je.file.Apart(ctx, []TwoPlaces{{Block: b}}); len(at) == 1 && at[0] {
+			out[i].Editions = maps.Clone(e.Editions)
+			delete(out[i].Editions, je.key)
+		}
+	}
+	return out
 }
 
 // writeStructure has the writer of format f make edits in data.

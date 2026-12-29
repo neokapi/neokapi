@@ -138,8 +138,9 @@ func (p *draftedFile) merge() (string, output.MergeStoreOutput) {
 }
 
 // A stored draft stays in the store after a person or an agent approved or wrote
-// other wording. `kapi merge` leaves that wording in the file while it is of the
-// present original, and writes the draft over everything else.
+// other wording. `kapi merge` leaves an edit in the file, whichever original it
+// was made for, and an approved wording for its own original. It writes the draft
+// over everything else.
 func TestMerge_AStoredDraftNeverReplacesAnEditOrAnApproval(t *testing.T) {
 	agent := change.Actor{Kind: change.ActorAgent, Name: "helper"}
 	tests := []struct {
@@ -173,7 +174,13 @@ func TestMerge_AStoredDraftNeverReplacesAnEditOrAnApproval(t *testing.T) {
 			p.writes(agent, "Le terminal")
 			p.source("Quay")
 			p.draft("Quay", "Quai")
-		}, "Quai", 0},
+		}, "Le terminal", 1},
+		{"a person edited the file by hand and the original changed, and kapi read neither", func(p *draftedFile) {
+			p.writes(change.Actor{Kind: change.ActorTool, Name: "translate"}, "Le terminal")
+			p.file("Terminal du port")
+			p.source("Quay")
+			p.draft("Quay", "Quai")
+		}, "Terminal du port", 1},
 		{"an agent wrote it and a person rejected it", func(p *draftedFile) {
 			p.writes(agent, "Le terminal")
 			p.decides("reject")
@@ -187,8 +194,20 @@ func TestMerge_AStoredDraftNeverReplacesAnEditOrAnApproval(t *testing.T) {
 			p.writes(change.Actor{Kind: change.ActorTool, Name: "translate"}, "Le terminal")
 			p.draft("Terminal", "Le terminal maritime")
 		}, "Le terminal maritime", 0},
-		{"the original changed after the approval", func(p *draftedFile) {
+		{"a tool wrote it, a person approved it, and the original changed after", func(p *draftedFile) {
+			p.writes(change.Actor{Kind: change.ActorTool, Name: "translate"}, "Le terminal")
 			p.decides("establish")
+			p.source("Quay")
+			p.draft("Quay", "Quai")
+		}, "Quai", 0},
+		{"a person approved what no change on record left, and the original changed after", func(p *draftedFile) {
+			p.decides("establish")
+			p.source("Quay")
+			p.draft("Quay", "Quai")
+		}, fileTerminal, 1},
+		{"a person wrote it and rejected it, and the original changed after", func(p *draftedFile) {
+			p.writes(changePerson, "Terminal du port")
+			p.decides("reject")
 			p.source("Quay")
 			p.draft("Quay", "Quai")
 		}, "Quai", 0},
@@ -196,7 +215,7 @@ func TestMerge_AStoredDraftNeverReplacesAnEditOrAnApproval(t *testing.T) {
 			p.writes(changePerson, "Terminal du port")
 			p.source("Quay")
 			p.draft("Quay", "Quai")
-		}, "Quai", 0},
+		}, "Terminal du port", 1},
 		{"the file has the stored draft and a person approved it", func(p *draftedFile) {
 			p.writes(changePerson, storedDraft)
 			p.decides("establish")
@@ -214,7 +233,7 @@ func TestMerge_AStoredDraftNeverReplacesAnEditOrAnApproval(t *testing.T) {
 			}
 			if tt.left > 0 {
 				for _, e := range memoryEntries(t, p.a, p.recipe) {
-					assert.NotContains(t, []string{storedDraft, "Le terminal maritime"}, e.VariantText("fr"), "the content memory gets no draft that the merge left out")
+					assert.NotContains(t, []string{storedDraft, "Le terminal maritime", "Quai"}, e.VariantText("fr"), "the content memory gets no draft that the merge left out")
 				}
 			}
 			// A second merge finds the same.
@@ -225,10 +244,9 @@ func TestMerge_AStoredDraftNeverReplacesAnEditOrAnApproval(t *testing.T) {
 	}
 }
 
-// The hand edit is on record after the merge read it, so it stays when the
-// original changes back and forth, and a hand edit made beside an earlier
-// original is replaced.
-func TestMerge_AHandEditIsOfTheOriginalItWasSeenBeside(t *testing.T) {
+// The hand edit is on record after the merge read it. It stays when its original
+// changes, also where the store has a draft of the new one.
+func TestMerge_LeavesAHandEditOnceItsOriginalChanges(t *testing.T) {
 	p := newDraftedFile(t)
 	p.writes(change.Actor{Kind: change.ActorTool, Name: "translate"}, "Le terminal")
 	p.file("Terminal du port")
@@ -238,9 +256,11 @@ func TestMerge_AHandEditIsOfTheOriginalItWasSeenBeside(t *testing.T) {
 
 	p.source("Quay")
 	p.draft("Quay", "Quai")
-	got, out = p.merge()
-	assert.Equal(t, "Quai", got)
-	assert.Zero(t, out.LeftAsWritten)
+	for range 2 {
+		got, out = p.merge()
+		assert.Equal(t, "Terminal du port", got)
+		assert.Equal(t, 1, out.LeftAsWritten)
+	}
 }
 
 // An edit in a withheld language is in the workspace home until
@@ -270,9 +290,9 @@ func TestMerge_ASecondMergeLeavesTheWordingTheFirstOneDelivered(t *testing.T) {
 
 func TestReplacedEditsLine(t *testing.T) {
 	assert.Equal(t, "Replaced 1 edited translation with a draft. "+
-		"Its original changed, it was rejected, it failed a check, or kapi has no record of it.", output.ReplacedEditsLine(1))
+		"It was rejected, it failed a check, or no record shows which original it belongs to.", output.ReplacedEditsLine(1))
 	assert.Equal(t, "Replaced 3 edited translations with drafts. "+
-		"Their originals changed, they were rejected, they failed a check, or kapi has no record of them.", output.ReplacedEditsLine(3))
+		"They were rejected, they failed a check, or no record shows which originals they belong to.", output.ReplacedEditsLine(3))
 }
 
 func TestMergeStoreOutput_TextsLeftAsWritten(t *testing.T) {
@@ -446,9 +466,9 @@ func TestUp_LeavesAnEdit(t *testing.T) {
 	}
 }
 
-// Once the original changes, a run can draft the text again. The report counts
-// the edit that a draft replaced, in the command that writes the file: `kapi up`
-// or, for a language that a ship gate withholds, `kapi merge`.
+// A run drafts a rejected edit again. The report counts the edit that a draft
+// replaced, in the command that writes the file: `kapi up` or, for a language that
+// a ship gate withholds, `kapi merge`.
 func TestUp_ReportsAnEditThatADraftReplaced(t *testing.T) {
 	for _, withheld := range []bool{false, true} {
 		t.Run(fmt.Sprintf("withheld %t", withheld), func(t *testing.T) {
@@ -458,7 +478,7 @@ func TestUp_ReportsAnEditThatADraftReplaced(t *testing.T) {
 			}
 			p.applies(changePerson, "Hele flåten")
 			p.up()
-			p.source("Our fleet", "Save")
+			p.decides(change.OutcomeReject)
 			out := p.up()
 			cmd, stdout, stderr := mergeCommand(t, p.recipe)
 			require.NoError(t, p.a.MergeFromProjectStore(cmd), stderr.String())
@@ -475,60 +495,27 @@ func TestUp_ReportsAnEditThatADraftReplaced(t *testing.T) {
 	}
 }
 
-// A correction is made for the original beside it. Once that original changes, a
-// draft replaces the correction, also an approved one, and the content memory
-// gets no pair of the correction and the new original. An approval through
-// `kapi apply` reads no translation first, so the first record of the wording can
-// be from a run after the original changed.
+// A correction is made for the original beside it, also an approved one. Another
+// file can have the new original of the corrected text. Its translation is a
+// draft of that original, and not the correction.
 func TestUp_AnApprovedCorrectionIsForItsOriginalOnly(t *testing.T) {
 	const correction = "Hele flåten"
-	gates := map[string]gate.Gate{
-		"no gate":          nil,
-		"translated: 100":  {"translated": {Pct: 100}},
-		"established: 100": {"established": {Pct: 100}},
-	}
-	corrections := map[string]func(p *editedLoop){
-		"approved and never read": func(p *editedLoop) {
-			original := p.original()
-			p.types(correction)
-			p.approvesWording(correction, original)
-			require.False(p.t, p.onRecord(correction), "the wording has no record of its own")
-		},
-		"read, then approved": func(p *editedLoop) {
-			p.types(correction)
-			p.approves()
-			require.True(p.t, p.onRecord(correction))
-		},
-		"approved, then a run": func(p *editedLoop) {
-			p.types(correction)
-			p.approves()
-			p.up()
-		},
-		"applied and approved": func(p *editedLoop) {
-			p.applies(changePerson, correction)
-			p.approves()
-		},
-	}
-	for made, correct := range corrections {
-		for name, ship := range gates {
+	for made, corrects := range corrections {
+		for name, ship := range shipGates {
 			t.Run(made+", "+name, func(t *testing.T) {
 				p := newEditedLoop(t)
 				p.project(func(proj *project.KapiProject) { proj.ShipGate = ship })
-				correct(p)
-				require.Equal(t, correction, p.file()["fleet"])
-
+				corrects(p, correction)
 				p.source("Our fleet", "Save")
-				for range 2 {
-					p.up()
-				}
-				p.merge()
-				drafted := p.file()["fleet"]
-				assert.Contains(t, drafted, "Our", "the draft of the new original")
+				p.up()
 
 				p.adds("title.json", `{"fleet":"Our fleet"}`)
-				p.up()
-				p.merge()
-				assert.Equal(t, drafted, p.fileOf("title.json")["fleet"], "from the content memory")
+				for range 2 {
+					p.up()
+					p.merge()
+					assert.Contains(t, p.fileOf("title.json")["fleet"], "Our", "the draft of the new original")
+					assert.Equal(t, correction, p.file()["fleet"], "the draft for the other file does not replace it")
+				}
 			})
 		}
 	}
@@ -567,8 +554,10 @@ func TestUp_LearnsNoCorrectionOfAnEarlierOriginal(t *testing.T) {
 }
 
 // The present original can also have been there before the one that a correction
-// was approved for. The approval has the original that the correction is for.
-func TestMerge_LeavesNoCorrectionApprovedForAnotherOriginal(t *testing.T) {
+// was approved for, and the store then has a draft of it. The approval has the
+// original that the correction is for, so the text is marked and the correction
+// stays.
+func TestMerge_LeavesACorrectionApprovedForAnotherOriginal(t *testing.T) {
 	const correction = "Hele flåten"
 	p := newEditedLoop(t)
 	p.source("Our fleet", "Save")
@@ -582,20 +571,20 @@ func TestMerge_LeavesNoCorrectionApprovedForAnotherOriginal(t *testing.T) {
 	p.approvesWording(correction, original)
 	p.source("Our fleet", "Save")
 	p.stores("fleet", drafted)
-	assert.Zero(t, p.merge().LeftAsWritten)
-	assert.Equal(t, drafted, p.file()["fleet"])
+	assert.Equal(t, 1, p.merge().LeftAsWritten)
+	assert.Equal(t, correction, p.file()["fleet"])
+	assert.Equal(t, marked("fleet"), p.stands())
 }
 
-// Somebody can put an earlier correction back after a draft of the new original
-// took its place. It is then an edit for the new original, whatever was decided
-// about the same words before.
+// Somebody can put an earlier correction back after a requested draft of the new
+// original took its place. The wording stays then as well.
 func TestMerge_LeavesACorrectionThatSomebodyPutBack(t *testing.T) {
 	const correction = "Hele flåten"
 	p := newEditedLoop(t)
 	p.types(correction)
 	p.approvedEarlier()
 	p.source("Our fleet", "Save")
-	p.up()
+	p.asks()
 	p.merge()
 	require.Contains(t, p.file()["fleet"], "Our")
 
@@ -690,24 +679,61 @@ func TestUp_LeavesAnEditWithTheWordsOfTheOriginal(t *testing.T) {
 }
 
 // Somebody can correct a translation in its file and change the original before
-// kapi reads either. Nothing on record shows which came first, so a stored draft of the
-// new original replaces the correction, and the report counts it. A correction
-// of a draft of the new original stays.
-func TestMerge_LeavesACorrectionOnlyWithTheOriginalOfTheDraftItCorrects(t *testing.T) {
+// kapi reads either. Nothing on record shows which came first, and the correction
+// stays where the store has a draft of the new original.
+func TestMerge_LeavesACorrectionWhoseOriginalChangedBeforeKapiReadIt(t *testing.T) {
 	const correction = "Hele flåten"
 	p := newEditedLoop(t)
 	p.types(correction)
 	p.source("Our fleet", "Save")
 	p.stores("fleet", "Vår flåte")
-	merged := p.merge()
-	assert.Equal(t, "Vår flåte", p.file()["fleet"])
-	assert.Equal(t, 1, merged.ReplacedEdits)
-	assert.Zero(t, merged.LeftAsWritten)
+	for range 2 {
+		merged := p.merge()
+		assert.Equal(t, correction, p.file()["fleet"])
+		assert.Zero(t, merged.ReplacedEdits)
+		assert.Equal(t, 1, merged.LeftAsWritten)
+		p.up()
+		assert.Equal(t, correction, p.file()["fleet"])
+	}
+}
 
-	p.types(correction)
-	merged = p.merge()
-	assert.Equal(t, correction, p.file()["fleet"])
-	assert.Equal(t, 1, merged.LeftAsWritten)
+// The same holds for a file that names its texts by their place. A run drafted the
+// new original and a ship gate withheld the draft, when somebody corrected the
+// file.
+func TestMerge_LeavesACorrectionOfAParagraphWhoseOriginalChangedBefore(t *testing.T) {
+	const correction = "Betal i kassen."
+	p := newUntranslatedLoop(t)
+	p.project(func(proj *project.KapiProject) {
+		proj.Collections = append(proj.Collections, project.Collection{Name: "docs", Path: "docs/*.md", Target: "out/{lang}/{path}.md"})
+	})
+	source, target := filepath.Join(p.dir, "docs", "guide.md"), filepath.Join(p.dir, "out", "nb", "guide.md")
+	writes := func(path string, paragraphs ...string) {
+		t.Helper()
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(strings.Join(paragraphs, "\n\n")+"\n"), 0o644))
+	}
+	translated := func() []string {
+		t.Helper()
+		data, err := os.ReadFile(target)
+		require.NoError(t, err)
+		return strings.Split(strings.TrimSpace(string(data)), "\n\n")
+	}
+	writes(source, "# Harbor", "Pay at the desk.", "Leave the key.")
+	p.up()
+	p.project(func(proj *project.KapiProject) { proj.ShipGate = shipGates["established: 100"] })
+	writes(source, "# Harbor", "Pay at the gate.", "Leave the key here.")
+	p.up()
+	was := translated()
+	writes(target, was[0], correction, was[2])
+
+	for range 2 {
+		assert.Zero(t, p.merge().ReplacedEdits)
+		now := translated()
+		require.Len(t, now, 3)
+		assert.Equal(t, correction, now[1])
+		assert.Contains(t, now[2], "here", "the draft of the other text is in the file")
+		p.up()
+	}
 }
 
 // Two files can have the same original with a different edit in each, and the
@@ -865,7 +891,8 @@ func TestMerge_ARequestedDraftReplacesWhatItWasAskedFor(t *testing.T) {
 }
 
 // A request is for the original it was made beside. When the original changes
-// before the merge, a run drafts the new one, and that draft is written.
+// before the merge, the correction stays and waits for a person, who can ask
+// again.
 func TestMerge_ARequestEndsWhenTheOriginalChanges(t *testing.T) {
 	p := newEditedLoop(t)
 	p.project(func(proj *project.KapiProject) { proj.ShipGate["established"] = gate.Threshold{Pct: 100} })
@@ -878,7 +905,12 @@ func TestMerge_ARequestEndsWhenTheOriginalChanges(t *testing.T) {
 	p.source("Our ships", "Save")
 	p.up()
 	p.merge()
-	assert.NotEqual(t, res.Target, p.file()["fleet"])
+	require.NotEqual(t, "Hele flåten", res.Target)
+	assert.Equal(t, "Hele flåten", p.file()["fleet"])
+	assert.Equal(t, marked("fleet"), p.stands())
+
+	p.asks()
+	p.merge()
 	assert.Contains(t, p.file()["fleet"], "ships")
 }
 
@@ -910,7 +942,10 @@ func (p *editedLoop) merge() output.MergeStoreOutput {
 }
 
 // approves records a person's approval of the wording the file has.
-func (p *editedLoop) approves() {
+func (p *editedLoop) approves() { p.t.Helper(); p.decides(change.OutcomeEstablish) }
+
+// decides records a person's decision on the wording the file has.
+func (p *editedLoop) decides(outcome change.Outcome) {
 	p.t.Helper()
 	svc, err := p.a.ChangeService(p.t.Context(), ChangeServiceOptions{Project: p.recipe, Origin: "desktop"})
 	require.NoError(p.t, err)
@@ -920,7 +955,7 @@ func (p *editedLoop) approves() {
 	ref := page.Blocks[0].Ref
 	ref.Edition = model.EditionKey{Locale: "nb"}
 	res, err := svc.Apply(p.t.Context(), change.Set{Ops: []change.Op{{Kind: change.KindDecide, At: ref,
-		IfMatch: page.Blocks[0].Editions["nb"].Rev, Basis: page.Blocks[0].Rev, Body: &change.Decide{Outcome: change.OutcomeEstablish}}}}, changePerson)
+		IfMatch: page.Blocks[0].Editions["nb"].Rev, Basis: page.Blocks[0].Rev, Body: &change.Decide{Outcome: outcome}}}}, changePerson)
 	require.NoError(p.t, err)
 	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res.Ops)
 }

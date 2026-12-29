@@ -346,6 +346,17 @@ type RecordingStaged interface {
 	RecordID() string
 }
 
+// PlacingStaged is a staged change that can have one edition in two of its Files:
+// the blocks a delivery still has to write are in another home (StagedFile.Home),
+// and the others in the edition's file. It gives the service the place of each
+// block, where Session.Place has one place for the edition.
+type PlacingStaged interface {
+	Staged
+	// FileOf is the index in Files of the place that has edition k of the block
+	// the document keys key, or -1 where Session.Place is enough.
+	FileOf(key string, k model.EditionKey) int
+}
+
 // ContentStaged is a staged change that returns the new content of its files
 // before the commit.
 type ContentStaged interface {

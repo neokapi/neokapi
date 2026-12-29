@@ -1702,7 +1702,8 @@ export interface LocaleCoverage {
   /** Translations whose source changed since they were made, not yet
    *  redrafted (a run redrafts them). */
   stale_awaiting_draft?: number;
-  /** Translations redrafted after a source change, waiting for review. */
+  /** Translations that wait for a person after a source change: redrafted ones,
+   *  and ones that somebody wrote, which a run leaves as they are. */
   stale_awaiting_review?: number;
   /** Decisions that no longer count, by source file: the source reads differently
    *  now than when they were made. */

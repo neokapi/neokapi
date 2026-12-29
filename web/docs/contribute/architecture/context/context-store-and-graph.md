@@ -233,8 +233,10 @@ there.
 
 Records are keyed by revisions. A revision is valid on every branch where the
 content matches, so a branch switch moves no record. When an edit was made
-outside kapi, the next read through the change service detects it. kapi
-records it as one hash-only `content.edit` with the actor `external`. An
+outside kapi, the next read through the change service or the next `kapi up`
+detects it. kapi records it as one `content.edit` with the actor `external` and
+without the wording. The record has the hash of the source that is beside a
+translation then. An
 operation is addressed by its content. One edit recorded twice, by a retry or
 by two machines, is therefore one operation.
 

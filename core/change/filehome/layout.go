@@ -89,10 +89,28 @@ type EditionFile struct {
 	// the file is not written, and the edition's text lives in the keeper
 	// (keep.go).
 	Kept Keeper
+	// Apart, set with Kept, is for an edition in two places: the file has some
+	// blocks, and the keeper others. It reports for each block of the document
+	// whether its edition is the keeper's. A read shows the edition of
+	// that place, and a change is written there. A file written from the document
+	// has the text of the original where a translation is missing, and TwoPlaces
+	// has that text as the edition in the file. When Apart is nil, the keeper has
+	// the edition whole.
+	Apart func(ctx context.Context, blocks []TwoPlaces) []bool
 	// Pairs, when set, says which block of the document each block of the file
 	// translates. A layout sets it where it knows more than the names the two
 	// files give their blocks, which decide when it is nil (reconcile.Place).
 	Pairs func(ctx context.Context, doc, file []*model.Block) Pairs
+}
+
+// inFile reports whether the edition's file is read and written.
+func (f EditionFile) inFile() bool { return f.Kept == nil || f.Apart != nil }
+
+// TwoPlaces is a block of a document with its edition in the file and in the
+// keeper, each nil where that place has none (EditionFile.Apart).
+type TwoPlaces struct {
+	Block      *model.Block
+	File, Kept *model.Edition
 }
 
 // Pairs joins the blocks of an edition's file to the blocks of the document.

@@ -65,30 +65,7 @@ describe("buildReviewManifest", () => {
       source: "Welcome",
       targets: { de: "Willkommen", fr: "Bienvenue" },
       properties: { file: "App.tsx", line: 3, component: "App", element: "h1", locNote: undefined },
-      annotations: [],
     });
-  });
-
-  it("attaches .overlays.jsonl term/check annotations to the matching block", () => {
-    const dir = tempDir("review-ann");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "App.kbf.json"), marshalFile(fileWith(block())));
-    // A stand-off annotation file referencing the block hash.
-    const kbfl =
-      JSON.stringify({ type: "header", annotationType: "kapi/term" }) +
-      "\n" +
-      JSON.stringify({
-        type: "annotation",
-        id: "t1",
-        block: "h-welcome",
-        anchor: { kind: "block" },
-        data: { term: "Welcome", message: "keep on brand" },
-      }) +
-      "\n";
-    writeFileSync(join(dir, "App.overlays.jsonl"), kbfl);
-
-    const manifest = buildReviewManifest([dir]);
-    expect(manifest["h-welcome"].annotations).toEqual([{ type: "term", summary: "keep on brand" }]);
   });
 });
 

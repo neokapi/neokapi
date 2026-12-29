@@ -354,14 +354,16 @@ puts source paths in the DOM and mounts a middleware that writes to disk.
 
 The build plugin mounts a review middleware on the dev server over the local
 interchange directory. The middleware reads a block, writes a target back into
-the block's file, serves the stand-off findings, and broadcasts changes to every
-open tab. The routes are described in
+the file of its language, and broadcasts changes to every open tab. The routes
+are described in
 [the i18n runtime note](/contribute/implementation/surfaces/i18n-runtime#review-middleware).
 
 ### Reviews as diffs {#a-review-is-a-diff}
 
-A reviewed target is written into the block's own file as the block's edition
-for that locale, and recorded as a person's edit. The obvious alternative, a
+A reviewed target is written into the file of its language as the block's
+edition for that locale, and recorded as a person's edit. A language without a
+file gets none: the edit is rejected, because kapi would not read it from the
+file of another language. The obvious alternative, a
 review database with comments, states and an approve button, was rejected.
 
 That file tree is *already* the contract between developers and translators.

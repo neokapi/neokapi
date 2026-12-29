@@ -23,7 +23,9 @@ import (
 //
 //   - The row names the source the translation was made from: a flow drafted it,
 //     somebody wrote it through kapi, or a pull's record names the source this
-//     checkout held. Wording put into the file outside kapi is never re-drafted.
+//     checkout held. Wording put into the file outside kapi names none. It is
+//     outdated once the source is another than the one a read found beside it
+//     (reviewedDocument.besideEarlier).
 //   - The file holds what the row left. Every branch shares the history, so that
 //     row is not always the latest.
 //
@@ -46,6 +48,9 @@ type loopWrites struct {
 	// touched holds every change of a document, oldest first, by its edition and
 	// the translations it left and replaced (touching).
 	touched map[string]map[[2]string][]history.Row
+	// unsourced holds the edits of each document read that name no source, by
+	// document and edition, and by the translation they left (editsWithoutSource).
+	unsourced map[[2]string]map[string][]history.Row
 	// placed lists the documents whose texts are named by their place, once one
 	// was asked about (namesByPlace).
 	placed map[string]bool
@@ -87,6 +92,7 @@ func (a *App) newLoopWrites(ctx context.Context, root string) *loopWrites {
 		app: a, ctx: context.WithoutCancel(ctx), root: root,
 		byDoc: map[string]map[[2]string]history.Row{}, byRev: map[revisionOf]history.Row{},
 		made: map[[2]string]writesOf{}, touched: map[string]map[[2]string][]history.Row{},
+		unsourced: map[[2]string]map[string][]history.Row{},
 	}
 }
 
@@ -236,6 +242,27 @@ func (w *loopWrites) madeIn(doc, locale string) writesOf {
 	return w.madeLocked(doc, localeEdition(locale))
 }
 
+// editsWithoutSource lists the edits that left the translation rev in a document
+// and name no source, latest first. The edits of the document are read once.
+func (w *loopWrites) editsWithoutSource(doc, edition, rev string) []history.Row {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	at := [2]string{doc, edition}
+	of, ok := w.unsourced[at]
+	if !ok {
+		rows, err := w.hist.Unsourced(w.ctx, doc, edition)
+		w.note(err)
+		of = map[string][]history.Row{}
+		for _, r := range rows {
+			if editWithoutSource(r) {
+				of[r.After] = append(of[r.After], r)
+			}
+		}
+		w.unsourced[at] = of
+	}
+	return of[rev]
+}
+
 // made is the change that left the translation read names, from the source it
 // holds where one was, else the latest.
 func (of writesOf) made(read state.Reading) (history.Row, bool) {
@@ -329,10 +356,19 @@ func lastOf(rows []history.Row, block, hash string) (history.Row, bool) {
 
 // madeFromSource reports whether a row names the source its translation was
 // made from. The translation is outdated when that source moves, whoever wrote
-// it, and a run drafts it again. An edit made outside kapi names no source, and
+// it. A run drafts it again where no edit made it, and leaves an edit for a
+// person (reviewedDocument.leftForPerson). An edit made outside kapi names no source, and
 // neither does a pull of a translation the venue made from another wording
 // (host.WithStatedBases).
 func madeFromSource(r history.Row) bool { return r.Basis != "" }
+
+// editWithoutSource reports whether a row is an edit that names no source: one
+// that a read found in a file, or a change to a part of such wording through
+// kapi. The source may have changed before the read as well. The hash of the row
+// is of the source that was beside the translation then.
+func editWithoutSource(r history.Row) bool {
+	return isEdit(r) && !madeFromSource(r) && r.ContentHash != "" && r.After != model.AbsentRevision
+}
 
 // loopWrite reports whether a tool made such a translation: a flow's draft, or
 // a venue's translation kapi pull brought down. The staleness gate holds these
