@@ -40,10 +40,9 @@ type Reading struct {
 	effects map[[2]string]Effect
 }
 
-// Listed is the logs of a workspace as the store lists them on one transaction,
-// before any of them is read.
+// Listed is the logs of a workspace as the store lists them, before any of them is
+// read.
 type Listed struct {
-	tx      platstore.ContextTx
 	project Project
 	// projects are the projects whose logs are read. The first bound of them are
 	// the workspace's, and one after them is project itself, which is archived.
@@ -59,7 +58,7 @@ func ListWorkspace(ctx context.Context, tx platstore.ContextTx, project Project)
 	if err != nil {
 		return nil, err
 	}
-	l := &Listed{tx: tx, project: project, projects: boundProjects(listed)}
+	l := &Listed{project: project, projects: boundProjects(listed)}
 	l.bound = len(l.projects)
 	// An archived project is not listed, and its log is asked about alone.
 	if project.Key != "" && !slices.ContainsFunc(l.projects, func(p Project) bool { return p.ID == project.ID }) {
@@ -85,18 +84,19 @@ func (l *Listed) Position() [sha256.Size]byte {
 	return [sha256.Size]byte(h.Sum(nil))
 }
 
-// Read reads the logs.
-func (l *Listed) Read(ctx context.Context) (*Reading, error) {
-	blobs := &keptObjects{ObjectReader: l.tx, kept: map[[2]string]*platstore.ContextObject{}}
+// Read reads the logs as they were listed, on tx, which need not be the transaction
+// that listed them.
+func (l *Listed) Read(ctx context.Context, tx platstore.ContextTx) (*Reading, error) {
+	blobs := &keptObjects{ObjectReader: tx, kept: map[[2]string]*platstore.ContextObject{}}
 	r := &Reading{blobs: blobs, effects: map[[2]string]Effect{}}
 	var err error
-	if r.read, err = logsOf(ctx, l.tx, l.projects, l.versions); err != nil {
+	if r.read, err = logsOf(ctx, tx, l.projects, l.versions); err != nil {
 		return nil, err
 	}
 	for _, log := range r.read {
 		r.logs = append(r.logs, log.admitted(blobs))
 	}
-	r.reach = &txReach{tx: l.tx, project: l.project.ID, logs: r.read[:l.bound:l.bound], blobs: blobs}
+	r.reach = &txReach{tx: tx, project: l.project.ID, logs: r.read[:l.bound:l.bound], blobs: blobs}
 	return r, nil
 }
 
@@ -106,7 +106,7 @@ func ReadWorkspace(ctx context.Context, tx platstore.ContextTx, project Project)
 	if err != nil {
 		return nil, err
 	}
-	return l.Read(ctx)
+	return l.Read(ctx, tx)
 }
 
 // sharedReading is the reading of the workspace's logs that the parts of one

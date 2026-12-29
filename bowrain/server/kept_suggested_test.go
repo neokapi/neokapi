@@ -1,8 +1,11 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -128,22 +131,15 @@ func TestKeptSuggested_ReadersLeaveItAsItWas(t *testing.T) {
 	project, err := p.s.ContentStore.GetProject(t.Context(), p.f.A)
 	require.NoError(t, err)
 	content := func() string {
-		out := map[string][]any{}
-		kept := readings(t, func() {
-			all, err := p.s.suggestedTerms(t.Context(), project, func(string, suggestedTerm) bool { return true })
-			require.NoError(t, err)
-			for projectID, in := range all {
-				out[projectID] = append(out[projectID], in.key, in.pushers)
-				for _, sg := range in.writes {
-					require.NotNil(t, sg.effect)
-					out[projectID] = append(out[projectID], sg.op, sg.by, sg.change, sg.heldBy, sg.lands, sg.points, sg.effect)
-				}
-			}
-		})
+		var all suggestedByProject
+		kept := readings(t, func() { _, all = suggestedNow(t, p.s, project) })
 		require.Len(t, kept, 1)
-		text, err := json.Marshal(map[string]any{"writes": out})
-		require.NoError(t, err)
-		return string(text)
+		for _, in := range all {
+			for _, sg := range in.writes {
+				require.NotNil(t, sg.effect)
+			}
+		}
+		return textOf(t, all)
 	}
 	before := content()
 	require.Contains(t, before, "mx quay")
@@ -158,9 +154,32 @@ func TestKeptSuggested_ReadersLeaveItAsItWas(t *testing.T) {
 		}
 	})
 	assert.NotContains(t, kept, false, "the readers used what was kept")
-	// The keep that an effect simulates has a new id each time the logs are
-	// replayed, so equal text also shows that they were not.
 	assert.Equal(t, before, content())
+}
+
+// A request that needs another effect than those kept has the logs replayed, and
+// what others asked for is kept with it.
+func TestKeptSuggested_TheEffectsOfOthersStay(t *testing.T) {
+	p := proposedTermOn(t, platauth.SoDOff)
+	p.suggestTranslation(t, pTranslator, "alarm")
+	p.suggestTranslation(t, pTranslator, "alarmen")
+	project, err := p.s.ContentStore.GetProject(t.Context(), p.f.A)
+	require.NoError(t, err)
+	_, all := suggestedNow(t, p.s, project)
+	require.Len(t, all[p.f.A].writes, 2)
+	p.s.keptSuggested.kept.drop(project.WorkspaceID)
+
+	read := func(ops ...int) func() {
+		return func() {
+			_, err := p.s.suggestedTerms(t.Context(), project, func(_ string, sg suggestedTerm) bool {
+				return slices.ContainsFunc(ops, func(i int) bool { return all[p.f.A].writes[i].op.ID == sg.op.ID })
+			})
+			require.NoError(t, err)
+		}
+	}
+	assert.Equal(t, []bool{false}, readings(t, read(0)))
+	assert.Equal(t, []bool{false}, readings(t, read(1)))
+	assert.Equal(t, []bool{true}, readings(t, read(0, 1)))
 }
 
 // A write can stand in a log before the content it refers to is stored. The
@@ -191,4 +210,177 @@ func TestKeptSuggested_ContentThatArrivesLater(t *testing.T) {
 	put(workspace.BlobObjectName(address), body.Steps)
 	assert.Equal(t, []bool{false}, readings(t, func() { assert.Equal(t, 1, shown()) }))
 	assert.Equal(t, []bool{true}, readings(t, func() { assert.Equal(t, 1, shown()) }))
+}
+
+// replayUnderWay begins a replay for the key that returns read once finish is
+// called.
+func replayUnderWay(t *testing.T, s *Server, key string, read suggestedRead) (finish func()) {
+	t.Helper()
+	began, end, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	ctx := context.WithoutCancel(t.Context()) // the clean-up ends it
+	go func() {
+		defer close(ended)
+		_, joined, err := s.suggestedReads.do(ctx, key, func(context.Context) (suggestedRead, error) {
+			close(began)
+			<-end
+			return read, nil
+		})
+		assert.NoError(t, err)
+		assert.False(t, joined)
+	}()
+	<-began
+	finish = sync.OnceFunc(func() { close(end); <-ended })
+	t.Cleanup(finish)
+	return finish
+}
+
+// waitsFor waits until n callers wait for the replay of the key.
+func waitsFor(t *testing.T, s *Server, key string, n int) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		s.suggestedReads.mu.Lock()
+		defer s.suggestedReads.mu.Unlock()
+		one := s.suggestedReads.open[key]
+		return one != nil && one.waiting == n
+	}, 30*time.Second, time.Millisecond)
+}
+
+// suggestedNow is what the logs of a project's workspace hold, with every effect,
+// and the key of a replay of them.
+func suggestedNow(t *testing.T, s *Server, project *platstore.Project) (key string, terms suggestedByProject) {
+	t.Helper()
+	terms, err := s.suggestedTerms(t.Context(), project, everyEffect)
+	require.NoError(t, err)
+	held, ok := s.keptSuggested.kept.of(project.WorkspaceID)
+	require.True(t, ok)
+	return suggestedReadKey(project.WorkspaceID, held.at), terms
+}
+
+func everyEffect(string, suggestedTerm) bool { return true }
+
+// textOf is the terms as text, to compare them. The keep that an effect simulates
+// has a new id for each replay, so equal text means one replay.
+func textOf(t *testing.T, terms suggestedByProject) string {
+	t.Helper()
+	out := map[string][]any{}
+	for projectID, in := range terms {
+		out[projectID] = append(out[projectID], in.key, in.pushers)
+		for _, sg := range in.writes {
+			out[projectID] = append(out[projectID], sg.op, sg.by, sg.change, sg.heldBy, sg.lands, sg.points, sg.effect)
+		}
+	}
+	text, err := json.Marshal(out)
+	require.NoError(t, err)
+	return string(text)
+}
+
+// Requests that ask at the same time wait for one replay of the logs.
+func TestSharedSuggested_OneReplayForThoseWhoAskTogether(t *testing.T) {
+	p := proposedTermOn(t, platauth.SoDOff)
+	p.suggestTranslation(t, pTranslator, "alarm")
+	project, err := p.s.ContentStore.GetProject(t.Context(), p.f.A)
+	require.NoError(t, err)
+	key, _ := suggestedNow(t, p.s, project)
+	p.s.keptSuggested.kept.drop(project.WorkspaceID)
+
+	// Nobody's replay begins before all of them have asked.
+	var others []func()
+	for i := range maxSharedReads {
+		others = append(others, replayUnderWay(t, p.s, fmt.Sprint("another workspace ", i), suggestedRead{}))
+	}
+	const callers = 4
+	got := make([]suggestedByProject, callers)
+	rec := recordSpans(t)
+	var all sync.WaitGroup
+	for i := range callers {
+		all.Go(func() {
+			var err error
+			got[i], err = p.s.suggestedTerms(t.Context(), project, everyEffect)
+			assert.NoError(t, err)
+		})
+	}
+	waitsFor(t, p.s, key, callers)
+	for _, finish := range others {
+		finish()
+	}
+	all.Wait()
+
+	require.Len(t, got[0][p.f.A].writes, 1)
+	require.NotNil(t, got[0][p.f.A].writes[0].effect)
+	for _, terms := range got[1:] {
+		assert.Equal(t, textOf(t, got[0]), textOf(t, terms))
+	}
+	spans := map[string]int{}
+	for _, sp := range rec.byName("context log: read suggested terms") {
+		spans["kept "+sp.attrs["kept"]+" joined "+sp.attrs["joined"]]++
+	}
+	assert.Equal(t, map[string]int{"kept 0 joined 0": 1, "kept 0 joined 1": callers - 1}, spans)
+}
+
+// A request takes the result of a replay under way only when that has all it
+// needs. Otherwise it has the logs replayed again.
+func TestSharedSuggested_AReplayUnderWay(t *testing.T) {
+	p := proposedTermOn(t, platauth.SoDOff)
+	p.suggestTranslation(t, pTranslator, "alarm")
+	project, err := p.s.ContentStore.GetProject(t.Context(), p.f.A)
+	require.NoError(t, err)
+	key, terms := suggestedNow(t, p.s, project)
+	noEffects, _ := terms.asked(func(string, suggestedTerm) bool { return false })
+
+	for _, tc := range []struct {
+		what   string
+		read   suggestedRead
+		effect func(string, suggestedTerm) bool
+		joins  bool
+	}{
+		{"with every effect", suggestedRead{terms: terms, whole: true}, everyEffect, true},
+		{"without an effect that the request needs", suggestedRead{terms: noEffects, whole: true}, everyEffect, false},
+		{"without an effect that the request does not need", suggestedRead{terms: noEffects, whole: true}, func(string, suggestedTerm) bool { return false }, true},
+		{"that missed something", suggestedRead{terms: suggestedByProject{}}, everyEffect, false},
+	} {
+		t.Run(tc.what, func(t *testing.T) {
+			p.s.keptSuggested.kept.drop(project.WorkspaceID)
+			finish := replayUnderWay(t, p.s, key, tc.read)
+			var got suggestedByProject
+			var err error
+			rec := recordSpans(t)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				got, err = p.s.suggestedTerms(t.Context(), project, tc.effect)
+			}()
+			waitsFor(t, p.s, key, 2)
+			finish()
+			<-done
+
+			require.NoError(t, err)
+			require.Len(t, got[p.f.A].writes, 1)
+			sg := got[p.f.A].writes[0]
+			assert.Equal(t, tc.effect("", sg), sg.effect != nil)
+			spans := rec.byName("context log: read suggested terms")
+			require.Len(t, spans, 1)
+			assert.Equal(t, oneIf(tc.joins), spans[0].attrs["joined"])
+			_, kept := p.s.keptSuggested.kept.of(project.WorkspaceID)
+			assert.Equal(t, !tc.joins, kept, "the logs were replayed for the request")
+		})
+	}
+}
+
+// A request that asks after a change does not wait for a replay of the logs as
+// they were before it.
+func TestSharedSuggested_AChangeDuringAReplay(t *testing.T) {
+	p := proposedTermOn(t, platauth.SoDOff)
+	project, err := p.s.ContentStore.GetProject(t.Context(), p.f.A)
+	require.NoError(t, err)
+	key, before := suggestedNow(t, p.s, project)
+	require.Empty(t, before[p.f.A].writes)
+	replayUnderWay(t, p.s, key, suggestedRead{terms: before, whole: true})
+
+	p.suggestTranslation(t, pTranslator, "alarm")
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	after, err := p.s.suggestedTerms(ctx, project, everyEffect)
+	require.NoError(t, err)
+	assert.Len(t, after[p.f.A].writes, 1)
+	waitsFor(t, p.s, key, 1)
 }
