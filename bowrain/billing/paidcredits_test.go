@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -83,9 +85,38 @@ func TestPaidCredits_WithAFullDiscount(t *testing.T) {
 		ID: "in_1", Status: stripe.InvoiceStatusPaid, Subtotal: 2000, Total: 0, AmountPaid: 0,
 		Lines: &stripe.InvoiceLineItemList{Data: []*stripe.InvoiceLineItem{seatLine(2000, 1, from, to, false)}},
 	}
-	assert.Equal(t, PaidCredits{InvoiceID: "in_1", From: from, Until: to, Period: 3_000_000}, paidCreditsOf(inv))
+	paid, err := paidCreditsOf(inv)
+	require.NoError(t, err)
+	assert.Equal(t, PaidCredits{InvoiceID: "in_1", From: from, Until: to, Period: 3_000_000}, paid)
 	inv.Status = stripe.InvoiceStatusOpen
-	assert.Equal(t, PaidCredits{InvoiceID: "in_1"}, paidCreditsOf(inv))
+	paid, err = paidCreditsOf(inv)
+	require.NoError(t, err)
+	assert.Equal(t, PaidCredits{InvoiceID: "in_1"}, paid)
+}
+
+// Stripe returns the first 10 lines with an invoice. An invoice that somebody changed in
+// Stripe can have more, and the line of the period can be the last.
+func TestPaidCredits_OfAnInvoiceWithManyLines(t *testing.T) {
+	p := newPaying(t)
+	inv := p.Get("in_first")
+	lines := inv["lines"].(stripetest.Object)
+	extra := stripetest.Object{"object": "line_item", "amount": 100, "currency": "usd", "quantity": 1}
+	lines["data"] = append(slices.Repeat([]any{extra}, 130), lines["data"].([]any)...)
+	p.Update("in_first", inv)
+
+	paid, err := p.client.PaidCredits(t.Context(), "in_first")
+	require.NoError(t, err)
+	assert.Equal(t, int64(3_000_000), paid.Period)
+	assert.True(t, p.end.Equal(paid.Until))
+
+	// Without the other lines there are no credits, and Stripe sends the event again.
+	p.Fail("GET /v1/invoices/in_first/lines", stripetest.Failure{Status: http.StatusInternalServerError, Type: "api_error", Message: "try again"})
+	_, err = p.client.PaidCredits(t.Context(), "in_first")
+	require.ErrorContains(t, err, "read the lines of an invoice")
+	require.Error(t, p.handler.dispatch(t.Context(), p.first))
+
+	_, err = paidCreditsOf(&stripe.Invoice{ID: "in_1", Lines: &stripe.InvoiceLineItemList{HasMore: true}})
+	require.ErrorContains(t, err, "invoice in_1 has more lines")
 }
 
 // paying is a workspace on Team with one seat, half of whose paid month is over,

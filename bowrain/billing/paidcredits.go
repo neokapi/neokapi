@@ -36,10 +36,35 @@ func (c *StripeClient) PaidCredits(ctx context.Context, invoiceID string) (PaidC
 	if err != nil {
 		return PaidCredits{}, fmt.Errorf("read an invoice: %w", err)
 	}
-	return paidCreditsOf(inv), nil
+	if inv.Lines != nil && inv.Lines.HasMore {
+		if inv.Lines, err = c.allLines(ctx, invoiceID); err != nil {
+			return PaidCredits{}, err
+		}
+	}
+	return paidCreditsOf(inv)
 }
 
-func paidCreditsOf(inv *stripe.Invoice) PaidCredits {
+// allLines reads the lines of an invoice. Stripe returns only the first ones with the
+// invoice.
+func (c *StripeClient) allLines(ctx context.Context, invoiceID string) (*stripe.InvoiceLineItemList, error) {
+	params := &stripe.InvoiceListLinesParams{Invoice: &invoiceID}
+	params.Limit = new(int64(100))
+	lines := &stripe.InvoiceLineItemList{}
+	for line, err := range c.sc.V1Invoices.ListLines(ctx, params).All(ctx) {
+		if err != nil {
+			return nil, fmt.Errorf("read the lines of an invoice: %w", err)
+		}
+		lines.Data = append(lines.Data, line)
+	}
+	return lines, nil
+}
+
+// paidCreditsOf returns the credits of an invoice with all of its lines. It is an error
+// when some are missing, because the credits would be too few.
+func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
+	if inv.Lines != nil && inv.Lines.HasMore {
+		return PaidCredits{}, fmt.Errorf("invoice %s has more lines than the ones that were read", inv.ID)
+	}
 	p := PaidCredits{InvoiceID: inv.ID, WorkspaceID: inv.Metadata["workspace_id"]}
 	var sub StripeSubscription
 	if inv.Parent != nil && inv.Parent.SubscriptionDetails != nil {
@@ -56,7 +81,7 @@ func paidCreditsOf(inv *stripe.Invoice) PaidCredits {
 		lines := creditsOfLines(inv.Lines, sub)
 		p.From, p.Until, p.Period, p.Seats = lines.From, lines.Until, lines.Period, lines.Seats
 	}
-	return p
+	return p, nil
 }
 
 // longestMonth is more than a month has with a change of the clocks.

@@ -87,11 +87,13 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 		"payment_open":      s.paymentOpen(),
 		"read_only":         s.readOnlyState(ctx, wsID),
 	}
-	if dates.Next != nil {
-		resp["next_credits_at"] = *dates.Next
-	}
+	// Desktop apps up to 1.6.0 read only month_resets_at, and always show it as a date.
+	resp["month_resets_at"] = billing.MonthEnd(time.Now())
 	if dates.Until != nil {
-		resp["credits_until"] = *dates.Until
+		resp["credits_until"], resp["month_resets_at"] = *dates.Until, *dates.Until
+	}
+	if dates.Next != nil {
+		resp["next_credits_at"], resp["month_resets_at"] = *dates.Next, *dates.Next
 	}
 	return c.JSON(http.StatusOK, resp)
 }

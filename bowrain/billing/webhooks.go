@@ -749,12 +749,15 @@ func (h *WebhookHandler) handleInvoicePaid(ctx context.Context, event stripe.Eve
 		return nil
 	}
 
-	paid := paidCreditsOf(&inv)
+	var paid PaidCredits
+	var err error
 	if h.subs != nil {
-		var err error
-		if paid, err = h.subs.PaidCredits(ctx, inv.ID); err != nil {
-			return err
-		}
+		paid, err = h.subs.PaidCredits(ctx, inv.ID)
+	} else {
+		paid, err = paidCreditsOf(&inv)
+	}
+	if err != nil {
+		return err
 	}
 	granted, err := h.addPaidCredits(ctx, workspaceID, paid)
 	if err != nil {

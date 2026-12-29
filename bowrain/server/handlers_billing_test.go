@@ -396,10 +396,11 @@ func TestHandleGetBilling_DatesOfAPaidPeriod(t *testing.T) {
 		status      string
 		cancelAt    *time.Time
 		next, until *time.Time
+		old         time.Time // the date for desktop apps up to 1.6.0
 	}{
-		"paid":             {status: "active", next: &to},
-		"cancelled":        {status: "active", cancelAt: &to, until: &to},
-		"a payment is due": {status: "past_due"},
+		"paid":             {status: "active", next: &to, old: to},
+		"cancelled":        {status: "active", cancelAt: &to, until: &to, old: to},
+		"a payment is due": {status: "past_due", old: billing.MonthEnd(time.Now())},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newBillingTestServer(&mockBillingStore{
@@ -421,6 +422,7 @@ func TestHandleGetBilling_DatesOfAPaidPeriod(t *testing.T) {
 					assertDate(t, *want, resp[key])
 				}
 			}
+			assertDate(t, tc.old, resp["month_resets_at"])
 		})
 	}
 }
