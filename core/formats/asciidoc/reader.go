@@ -848,6 +848,7 @@ func (r *Reader) emitPlacedBlock(ctx context.Context, ch chan<- model.PartResult
 	text := string(r.source[contentStart:contentEnd])
 
 	block := model.NewRunsBlock(id, readEdgeSpaces(blockType, text))
+	markSpanFacts(block)
 	block.Name = r.blockName(name)
 	block.Type = blockType
 	block.SourceLocale = r.locale

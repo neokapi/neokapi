@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/internal/spanmarkup"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/safeio"
 )
@@ -58,6 +59,9 @@ type Reader struct {
 	cfg           *Config
 	skeletonStore *format.SkeletonStore
 	tmpFile       string // path to temp file for ZIP access
+	locale        model.LocaleID
+	// languages is the language that each style of the open document sets.
+	languages *styleLanguages
 }
 
 var _ format.SkeletonStoreEmitter = (*Reader)(nil)
@@ -206,6 +210,20 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	blockCounter := 0
 
+	// The named styles come first: the content uses them, and they are in
+	// styles.xml, which is read last.
+	r.locale = locale
+	r.languages = newStyleLanguages()
+	stylesXML := zipFileByName(zr, "styles.xml")
+	var stylesData []byte
+	if stylesXML != nil {
+		if stylesData, err = readZipFile(stylesXML); err != nil {
+			ch <- model.PartResult{Error: fmt.Errorf("odf: reading styles.xml: %w", err)}
+			return
+		}
+		r.languages.read("styles.xml", stylesData)
+	}
+
 	// Process content.xml (always present)
 	contentXML := zipFileByName(zr, "content.xml")
 	if contentXML != nil {
@@ -214,6 +232,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			ch <- model.PartResult{Error: fmt.Errorf("odf: reading content.xml: %w", err)}
 			return
 		}
+		r.languages.read("content.xml", contentData)
 
 		r.skelPartStart("content.xml")
 		r.parseODFContent(ctx, ch, contentData, docType, &blockCounter, "content.xml")
@@ -237,14 +256,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	}
 
 	// Process styles.xml (may contain translatable master page content)
-	stylesXML := zipFileByName(zr, "styles.xml")
 	if stylesXML != nil {
-		stylesData, err := readZipFile(stylesXML)
-		if err != nil {
-			ch <- model.PartResult{Error: fmt.Errorf("odf: reading styles.xml: %w", err)}
-			return
-		}
-
 		r.skelPartStart("styles.xml")
 		r.parseODFContent(ctx, ch, stylesData, docType, &blockCounter, "styles.xml")
 		r.skelPartEnd("styles.xml")
@@ -338,6 +350,9 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 	// text:tab, text:s, and the translatable wrapper itself) push a 0
 	// to keep depths aligned without emitting a code.
 	var inlineIDStack []int
+	// The language the paragraph's style sets, and those of its inline codes.
+	var paragraphLanguage textLanguage
+	codeLanguages := map[string]textLanguage{}
 	// Intrinsic geometry (A3): the stack of enclosing draw:frame boxes and the
 	// 1-based draw:page index (presentations). A block emitted inside a frame
 	// inherits the innermost frame's box.
@@ -376,6 +391,8 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 				text.asWritten = docType == odfTypeSpreadsheet
 				idCounter = 0
 				inlineIDStack = inlineIDStack[:0]
+				paragraphLanguage = r.languages.of(partPath, t)
+				clear(codeLanguages)
 				translatableStartRaw = tokRaw
 				translatableContentStart = tokStart + len(tokRaw)
 			} else if inTranslatable {
@@ -434,6 +451,9 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 					idCounter++
 					spanType := inlineSpanTypeFor(t.Name)
 					b.AddPcOpen(codeID(idCounter), spanType, string(tokRaw))
+					if language := r.languages.of(partPath, t); language.set {
+						codeLanguages[codeID(idCounter)] = language
+					}
 					text.open(spanType)
 					inlineIDStack = append(inlineIDStack, idCounter)
 				}
@@ -499,6 +519,7 @@ func (r *Reader) parseODFContent(ctx context.Context, ch chan<- model.PartResult
 						}
 						block.Properties["partPath"] = partPath
 						block.Properties["element"] = t.Name.Local
+						spanmarkup.MarkStretches(block, languageStretches(runs, paragraphLanguage, codeLanguages), r.locale)
 
 						applyFrameGeometry(block, frameStack, pageNum)
 						r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})

@@ -200,6 +200,7 @@ func (r *Reader) readContentSimple(ctx context.Context, ch chan<- model.PartResu
 		// Emit cue text as Block
 		blockCounter++
 		block := model.NewRunsBlock(fmt.Sprintf("tu%d", blockCounter), cuetext.Parse(cue.text, cuetext.WebVTT))
+		markSpanFacts(block)
 		block.Name = cueName(&names, cue.identifier, cue.timecode)
 		block.Properties["timecode"] = cue.timecode
 		setBlockTiming(block, cue.timecode)
@@ -398,6 +399,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 		// Emit cue text as Block. See the simple walk for why there is no
 		// positional `index` property.
 		block := model.NewRunsBlock(blockIDStr, cuetext.Parse(cue.text, cuetext.WebVTT))
+		markSpanFacts(block)
 		block.Name = cueName(&names, cue.identifier, cue.timecode)
 		block.Properties["timecode"] = cue.timecode
 		setBlockTiming(block, cue.timecode)

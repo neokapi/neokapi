@@ -130,9 +130,14 @@ func simpleODPContent(slides []string) string {
 
 func openReader(t *testing.T, data []byte) *odf.Reader {
 	t.Helper()
+	return openReaderAs(t, data, model.LocaleEnglish)
+}
+
+func openReaderAs(t *testing.T, data []byte, locale model.LocaleID) *odf.Reader {
+	t.Helper()
 	ctx := t.Context()
 	reader := odf.NewReader()
-	doc := testutil.RawDocFromReader(bytes.NewReader(data), "test.odt", model.LocaleEnglish)
+	doc := testutil.RawDocFromReader(bytes.NewReader(data), "test.odt", locale)
 	err := reader.Open(ctx, doc)
 	require.NoError(t, err)
 	return reader

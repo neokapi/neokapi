@@ -112,3 +112,35 @@ func TestMarkWrapping(t *testing.T) {
 	assert.Equal(t, map[string]string{"The Book/en-GB": "en-GB", "The Book/citation": "citation"}, facts(b))
 	assert.True(t, Recorded(b))
 }
+
+func TestLanguage(t *testing.T) {
+	for _, tag := range []string{"fr", "pt-BR", "zh-Hant-TW", "en_US", "x-pirate", "de-1996"} {
+		assert.Equal(t, tag, Language(" "+tag+"\n"), tag)
+	}
+	for _, value := range []string{"", " ", "{{ page.lang }}", "{locale}", "$lang", "fr,en", "fr-", "<fr>"} {
+		assert.Empty(t, Language(value), value)
+	}
+	tag, ok := ReadTag(`<span lang="{{ page.lang }}">`)
+	assert.True(t, ok)
+	assert.Empty(t, tag.Language, "a template's variable is not a language")
+}
+
+func TestMarkStretches(t *testing.T) {
+	b := model.NewRunsBlock("b", []model.Run{
+		text("Ça "),
+		{PcOpen: &model.PcOpenRun{ID: "1"}},
+		text("là"),
+		{PcClose: &model.PcCloseRun{ID: "1"}},
+		text(" is ad hoc"),
+	})
+	MarkStretches(b, []Stretch{
+		{Start: 0, End: 3, Language: "fr"},
+		{Start: 3, End: 5, Language: "fr"},
+		{Start: 5, End: 9, Language: "en-GB"},
+		{Start: 9, End: 9, Language: "de"},
+		{Start: 9, End: 11, Language: "la"},
+		{Start: 11, End: 12, Language: ""},
+		{Start: 12, End: 15, Language: "la"},
+	}, "en")
+	assert.Equal(t, map[string]string{"Ça là/fr": "fr", "ad/la": "la", "hoc/la": "la"}, facts(b))
+}
