@@ -90,7 +90,7 @@ when they click the text on the page:
 ## Into a test language {#pseudo-translation-for-ui-checks}
 
 ```bash
-kapi pseudo-translate i18n/src --target-lang qps -o i18n/qps/
+kapi pseudo-translate i18n/src -o i18n/qps/
 npm run compile
 ```
 

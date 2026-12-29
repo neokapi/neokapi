@@ -56,6 +56,9 @@ locale-shaped accents and length padding so truncation, concatenation, and
 hardcoded-string bugs surface before any real translation is bought. Runs
 entirely offline, with no AI provider or keys required.
 
+The output is in the test language qps, in a project too. Set --target-lang
+for another language.
+
 Use it as the pre-flight check; once the UI passes, 'kapi translate' (ad
 hoc) or 'kapi up' (project) produce the real translations.`,
 		Example: `  kapi pseudo-translate messages.json
