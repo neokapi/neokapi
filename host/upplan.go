@@ -1140,7 +1140,13 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// current configuration and context (#2356). That is the reuse
 			// question put to a producer built as the run builds one, so what it
 			// says yes to costs nothing here, and nothing at run time.
-			reused, older, rerr := reuse.reuses(ctx, u, b)
+			// A run takes the translation that needs a new one from the text, and
+			// does not reuse a stored copy of it (App.owedHook).
+			var replaced []model.Run
+			if produced && samePath(u.SourcePath, u.TargetPath) && recorded.owed(b) {
+				replaced = b.TargetRuns(target)
+			}
+			reused, older, rerr := reuse.reuses(ctx, u, b, replaced)
 			if rerr != nil {
 				return UpPlanOutput{}, rerr
 			}

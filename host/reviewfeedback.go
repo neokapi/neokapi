@@ -16,8 +16,10 @@ import (
 	"github.com/neokapi/neokapi/core/review"
 
 	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/tool"
 )
@@ -39,18 +41,37 @@ var reviewFeedbackTools = map[string]bool{"translate": true, "recycle": true}
 
 // reviewFeedbackFor is what the project's decisions say to one chain about the
 // units of inputs, its source files, in locale: the feedback on the rejected
-// ones, and the approved and the edited translations in the files.
+// ones, the approved and the edited translations in the files, and the
+// translations that need a new one.
 func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, root, locale string, inputs []string) (tool.ReviewFeedbackGrant, error) {
 	x := a.newReviewFeedbackIndex(proj, root)
 	units, err := x.forInputs(ctx, locale, inputs)
 	if err != nil {
 		return tool.ReviewFeedbackGrant{}, err
 	}
-	approved, edited, err := x.settledIn(ctx, locale, inputs)
-	if err != nil {
+	grant := tool.ReviewFeedbackGrant{Units: units}
+	if err := x.settledIn(ctx, locale, inputs, &grant); err != nil {
 		return tool.ReviewFeedbackGrant{}, err
 	}
-	return tool.ReviewFeedbackGrant{Units: units, Approved: approved, Edited: edited}, nil
+	return grant, nil
+}
+
+// chainFeedback is reviewFeedbackFor for the chain of a flow. A flow with no
+// step that writes a translation, one of checks for example, reads the
+// translations as the file has them, so none is owed (Owed).
+func (a *App) chainFeedback(ctx context.Context, spec *flow.StepsSpec, proj *project.KapiProject, root, locale string, inputs []string) (tool.ReviewFeedbackGrant, error) {
+	grant, err := a.reviewFeedbackFor(ctx, proj, root, locale, inputs)
+	if err == nil && (spec == nil || !a.writesTranslations(spec.Steps)) {
+		grant.Owed = nil
+	}
+	return grant, err
+}
+
+// writesTranslations reports whether one of the steps writes a translation.
+func (a *App) writesTranslations(steps []flow.FlowStep) bool {
+	return slices.ContainsFunc(steps, func(s flow.FlowStep) bool {
+		return s.Tool != "" && toolProducesTarget(a.ToolReg.Schema(registry.ToolID(s.Tool))) || a.writesTranslations(s.Parallel)
+	})
 }
 
 // reviewFeedbackIndex answers reviewFeedbackFor for many (locale, inputs)
@@ -216,26 +237,32 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 	return out, nil
 }
 
-// settledIn is the translation of each unit of inputs, by tool.FeedbackUnitKey,
-// that its file in locale has and that was approved, and of each further one
-// that was edited. A run writes the whole file again, and this is what keeps
-// these texts in it: the content memory has one answer for a source text,
-// whichever file it comes from. An approval or an edit of another wording than
-// the file's, or for an earlier source, counts for nothing here
-// (reviewedDocument.grade, reviewedDocument.edited).
-func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inputs []string) (approvedBy, editedBy map[string][]model.Run, err error) {
+// settledIn puts in grant the translation of each unit of inputs, by
+// tool.FeedbackUnitKey, that its file in locale has and that was approved
+// (Approved), and of each further one that was edited (Edited). A run writes
+// the whole file again, and this is what keeps these texts in it: the content
+// memory has one answer for a source text, whichever file it comes from. An
+// approval or an edit of another wording than the file's, or for an earlier
+// source, counts for nothing here (reviewedDocument.grade,
+// reviewedDocument.edited).
+//
+// A file that has its translations beside the original gives the run each of
+// them with its text. Those that need a new one go into Owed
+// (reviewedDocument.owed), except for a unit that is left for a person
+// (tool.UnitReviewFeedback.Held).
+func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inputs []string, grant *tool.ReviewFeedbackGrant) error {
 	if x.proj == nil || x.root == "" || locale == "" || len(inputs) == 0 {
-		return nil, nil, nil
+		return nil
 	}
 	if err := x.load(ctx); err != nil || x.noStore {
-		return nil, nil, err
+		return err
 	}
 	reviewed, err := x.a.loadReviewedCorrections(withExistingStoresOnly(ctx), x.proj, x.root)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
 	reviewed.source = x.sourceLocale
-	approvedBy, editedBy = map[string][]model.Run{}, map[string][]model.Run{}
+	grant.Approved, grant.Edited, grant.Owed = map[string][]model.Run{}, map[string][]model.Run{}, map[string]model.Edition{}
 	seen := make(map[string]bool, len(inputs))
 	for _, in := range inputs {
 		abs, aerr := filepath.Abs(in)
@@ -244,8 +271,12 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 		}
 		seen[abs] = true
 		for _, u := range x.units[locale][abs] {
-			scope := x.docs.Scope(x.root, u.SourcePath)
-			if !slices.ContainsFunc(reviewed.records[reviewDocument{scope, locale}], establishes) &&
+			scope, beside := x.docs.Scope(x.root, u.SourcePath), samePath(u.SourcePath, u.TargetPath)
+			settles := establishes
+			if beside {
+				settles = func(u state.UnitState) bool { return establishes(u) || u.Status == model.TargetStatusDraft }
+			}
+			if !slices.ContainsFunc(reviewed.records[reviewDocument{scope, locale}], settles) &&
 				!reviewed.loop.changed(scope, localeEdition(locale)) {
 				continue
 			}
@@ -258,17 +289,42 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 				if !b.Translatable {
 					continue
 				}
-				into := editedBy
+				unit := tool.FeedbackUnitKey(rel, blockKey(b))
+				if ed, ok := b.Edition(model.Variant(model.LocaleID(locale))); beside && ok &&
+					model.RunsHaveContent(ed.Runs) && !grant.Units[unit].Held && recorded.owed(b) {
+					ed.Runs = model.CloneRuns(ed.Runs)
+					grant.Owed[unit] = ed
+					continue
+				}
+				into := grant.Edited
 				if e, _, applies := recorded.grade(b); approvesTarget(e, applies) {
-					into = approvedBy
+					into = grant.Approved
 				} else if applies || !recorded.edited(b) {
 					continue
 				}
-				into[tool.FeedbackUnitKey(rel, blockKey(b))] = b.TargetRuns(model.LocaleID(locale))
+				into[unit] = b.TargetRuns(model.LocaleID(locale))
 			}
 		}
 	}
-	return approvedBy, editedBy, reviewed.loop.readError()
+	return reviewed.loop.readError()
+}
+
+// owedHook is the read hook (flow.FileRunnerConfig's SeedBlockState) that takes
+// from a text of a document the translation that needs a new one
+// (tool.ReviewFeedbackGrant.Owed). Its steps then see a text with no
+// translation, as in a project with one file for each language, and draft it.
+// flowDoc.Leave puts the translation back when they made none. The hook is nil
+// when there is no such text.
+func (a *App) owedHook(root string) func(string, *model.Block) {
+	owed, target := a.flowReviewFeedback.Owed, model.Variant(model.LocaleID(a.TargetLang))
+	if len(owed) == 0 {
+		return nil
+	}
+	return func(path string, b *model.Block) {
+		if _, ok := owed[tool.FeedbackUnitKey(blockstore.SourceNamespace(root, path), blockKey(b))]; ok {
+			b.RemoveEdition(target)
+		}
+	}
 }
 
 // establishes reports whether a record approves a translation.
@@ -373,7 +429,7 @@ func (a *App) applyReviewFeedback(toolName string, config map[string]any, cmd Co
 	if toolName != "recycle" {
 		grant.Approved, grant.Edited = nil, nil
 	}
-	if (len(grant.Units) == 0 && len(grant.Approved) == 0 && len(grant.Edited) == 0 && grant.Redraft == "") || !reviewFeedbackTools[toolName] {
+	if (len(grant.Units) == 0 && len(grant.Approved) == 0 && len(grant.Edited) == 0 && len(grant.Owed) == 0 && grant.Redraft == "") || !reviewFeedbackTools[toolName] {
 		return config, nil
 	}
 	out := make(map[string]any, len(config)+1)

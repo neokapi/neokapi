@@ -911,7 +911,7 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 				}
 				worker.ProjectBindings = b
 				worker.flowRedaction = &group.Redaction
-				fb, ferr := worker.reviewFeedbackFor(ctx, pctx.Project, projectDir, locale, inputs)
+				fb, ferr := worker.chainFeedback(ctx, spec, pctx.Project, projectDir, locale, inputs)
 				if ferr != nil {
 					err = ferr
 					break

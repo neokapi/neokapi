@@ -258,7 +258,8 @@ func (t *AITranslateTool) reuses(ctx context.Context, b *model.Block, stored blo
 		return false
 	}
 	// A unit a person asked to have drafted again is answered afresh.
-	if t.grant.Redrafts(ctx, b.UnitKey()) {
+	// So is one whose stored target is a copy of the translation it replaces.
+	if t.grant.Redrafts(ctx, b.UnitKey()) || t.grant.CopiedFromFile(ctx, b.UnitKey(), stored) {
 		return false
 	}
 	fb := t.feedback.ForBlock(ctx, b.UnitKey())
@@ -472,6 +473,7 @@ func (t *AITranslateTool) storedTarget(ctx context.Context, block *model.Block, 
 		Source:      blockstore.BlockSourceStamp(block),
 		SourceCodes: blockstore.BlockSourceCodes(block),
 		Origin:      blockstore.OverlayOrigin(t.aiOrigin(ctx, block.UnitKey())),
+		InPlaceOf:   t.grant.InPlaceOf(ctx, block.UnitKey()),
 	}
 }
 

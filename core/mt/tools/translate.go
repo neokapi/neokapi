@@ -66,8 +66,9 @@ func (t *MTTranslateTool) ReusedTargets() int { return int(t.reused.Load()) }
 // that context without the words of a language beneath (Stamp.OwnFP). Every
 // store lookup this tool makes goes through here, and so does the plan's.
 func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) bool {
-	// A unit a person asked to have drafted again is answered afresh.
-	if b == nil || t.grant.Redrafts(ctx, b.UnitKey()) {
+	// A unit a person asked to have drafted again is answered afresh. So is one
+	// whose stored target is a copy of the translation it replaces.
+	if b == nil || t.grant.Redrafts(ctx, b.UnitKey()) || t.grant.CopiedFromFile(ctx, b.UnitKey(), stored) {
 		return false
 	}
 	fb := t.feedback.ForBlock(ctx, b.UnitKey())
@@ -399,6 +400,7 @@ func (t *MTTranslateTool) sessionHandleBlock(
 			Source:      blockstore.BlockSourceStamp(block),
 			SourceCodes: blockstore.BlockSourceCodes(block),
 			Origin:      blockstore.OverlayOrigin(t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))),
+			InPlaceOf:   t.grant.InPlaceOf(ctx, block.UnitKey()),
 		}); err != nil {
 			return fmt.Errorf("translate: %w", err)
 		}

@@ -251,7 +251,7 @@ func (a *App) RunFromProject(cmd Command, flowName, projectPath string, opts Run
 			}
 			a.ProjectBindings = b
 			a.flowRedaction = &group.Redaction
-			fb, ferr := a.reviewFeedbackFor(cmd.Context(), proj, ctx.ProjectDir, a.TargetLang, group.Inputs)
+			fb, ferr := a.chainFeedback(cmd.Context(), spec, proj, ctx.ProjectDir, a.TargetLang, group.Inputs)
 			if ferr != nil {
 				return ferr
 			}
