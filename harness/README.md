@@ -31,6 +31,7 @@ Remove a demo when its last page goes. **shell** marks a scripted shell demo and
 | `05-ai-checks-guardrail`          | **shell.** `kapi check` finds a missing placeholder and a translated product name in a German file |
 | `09-toolbox-find-replace`         | **shell.** `kgrep` finds a product name in Word, Excel and Markdown files, and `ksed` changes it |
 | `kapi-bilingual-workflow`        | **shell.** Texts sent to a translator as XLIFF, with older translations filled in, and merged when they come back |
+| `kapi-ai-wrote-it`               | **shell.** A Word file that an AI wrote: `kapi check` finds seven places that go against the project's word rules, and `kapi fix` corrects them. No page shows it yet |
 | `kapi-cli-first-project`         | **shell.** A project set up in the terminal, two suggested rules kept, and one page corrected |
 | `kapi-desktop-projects`          | **desktop.** A folder of help pages opened as a project and translated into French. Runs one real translation with the Claude Code of the Mac it is recorded on |
 | `kapi-desktop-review`            | **desktop.** The French texts of a store read in their place: one corrected, one approved, and the rest approved together |
@@ -73,8 +74,8 @@ These manifest keys belong to this class:
   dogfood project is unreachable from it and the rest of the isolation contract
   still applies.
 - `expectExit:` on a single `script` step declares the exit code — or codes — the
-  command is recorded for. Every step is expected to exit 0 unless it says
-  otherwise, and a step that exits any other way fails the capture stage by name,
+  command is recorded for. Every step is expected to exit 0 unless it has
+  this key, and a step that exits any other way fails the capture stage by name,
   so a broken take cannot be narrated, rendered or published. Declare the
   exception where the non-zero result *is* the beat:
 
@@ -109,7 +110,7 @@ the manifest. The orchestrator runs four idempotent stages:
 
 1. **capture** (`src/driver/capture.ts`) — copies `fixtures/` into a sandbox *outside
    the repo* (so Claude doesn't pick up this repo's `CLAUDE.md`), drops in a short
-   `CLAUDE.md` that tells Claude how to call kapi, then runs:
+   `CLAUDE.md` with the way to call kapi, then runs:
    ```
    claude -p "<prompt>" --output-format stream-json --verbose \
           --permission-mode bypassPermissions --model sonnet \
@@ -190,7 +191,7 @@ make -C .. l10n-demos    # regenerate the committed demo.<lang>.yaml sidecars
 At load time the harness overlays a sidecar's translated narration text /
 captions (and title/subtitle) onto the English master by scene `id`; sidecar
 entries still identical to the English text are content memory misses (pending
-translation) and simply fall back to English. Never hand-edit a sidecar or
+translation) and fall back to English. Never hand-edit a sidecar or
 author an inline `locales:` block (the loader rejects it) — corrections go
 into the content memory seed `.kapi/memory/demo-narration-<lang>.memory.json`, then
 regenerate.

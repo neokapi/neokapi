@@ -1,0 +1,141 @@
+id: kapi-ai-wrote-it
+title: AI wrote it
+subtitle: ""
+kind: use-case
+publishAs: kapi-ai-wrote-it
+# A Word file that an AI wrote, and three commands. Every command runs for
+# real, and nothing calls a model. The text of the file is a model's answer;
+# the product, its channels and its address are invented.
+terminal: shell
+brand: kapi
+cwd: ~/stayfjell
+needsAi: false
+oneshot: true
+# The sandbox has a kapi.yaml, and the commands find it.
+project: true
+columns: 84
+captureTimeoutSec: 120
+aspects:
+  - Word rules
+  - Checks and fixes in a Word file
+
+# The word rules are kept before the film starts. film/ has the page that the
+# artifacts below show, and gets a copy of the file as it was.
+setup:
+  - cp announcement.docx film/before.docx
+  - kapi context note --term "reservation" --instead-of "booking"
+  - kapi context note --term "reservations" --instead-of "bookings"
+  - kapi context note --term "at the front desk" --instead-of "at reception"
+  - kapi context note --term "tour" --instead-of "walkthrough"
+  - kapi context note --term "subscriptions" --instead-of "plans"
+  - for id in $(kapi rules list | grep -oE '#0x[a-z0-9]+' | tr -d '#'); do kapi rules keep "$id"; done
+
+script:
+  - command: kapi rules list
+  - command: kapi check announcement.docx
+    clear: true
+    expectExit: 3
+  - command: kapi fix announcement.docx
+    clear: true
+
+# The Word page as LibreOffice draws it, before and after (film/serve.sh).
+artifacts:
+  - id: page
+    caption: The first page of announcement.docx before the change
+    source: url
+    serve: sh film/serve.sh 4673
+    port: 4673
+    path: /film/page.html?view=page
+    width: 595
+    height: 842
+  - id: top
+    caption: The top of the page before the change
+    source: url
+    serve: sh film/serve.sh 4673
+    port: 4673
+    path: /film/page.html?view=top
+    width: 1120
+    height: 471
+  - id: middle
+    caption: The middle of the page before the change
+    source: url
+    serve: sh film/serve.sh 4673
+    port: 4673
+    path: /film/page.html?view=middle
+    width: 1120
+    height: 471
+  - id: both
+    caption: The page before and after the change
+    source: url
+    serve: sh film/serve.sh 4673
+    port: 4673
+    path: /film/page.html?view=both
+    width: 1120
+    height: 471
+
+outro:
+  line: kapi check and kapi fix
+  pointer: brew install neokapi/tap/kapi-cli
+
+narration:
+  - id: page
+    kind: artifact
+    artifact: page
+    text: >-
+      An AI wrote this announcement.
+
+  - id: top
+    kind: artifact
+    artifact: top
+    text: >-
+      It reads well. It just doesn't use our words.
+
+  - id: booking
+    kind: artifact
+    artifact: middle
+    highlight: { selector: ["#bookings", "#booking", "#booking-phone"] }
+    text: >-
+      We say reservation, not booking,
+
+  - id: reception
+    kind: artifact
+    artifact: top
+    highlight: { selector: "#reception" }
+    text: >-
+      and front desk, not reception.
+
+  - id: rules
+    kind: terminal
+    through: 1
+    enter: Those
+    highlight: { text: ["reservation, not booking", "at the front desk, not"] }
+    text: >-
+      Those words are on our list.
+
+  - id: check
+    kind: terminal
+    through: 2
+    enter: file
+    highlight: { text: ["7 failing"] }
+    text: >-
+      Type kapi check, and the name of the file. It finds seven places.
+
+  - id: fix
+    kind: terminal
+    through: 3
+    enter: fix
+    highlight: { text: ["7 fixed in 1 file"] }
+    text: >-
+      Type kapi fix. All seven are corrected.
+
+  - id: both
+    kind: artifact
+    artifact: both
+    hold: 5
+    text: >-
+      The picture, the colors and the dates are the same as before.
+
+  - id: end
+    kind: outro
+    text: >-
+      AI wrote it. Now it uses our words, and the layout is still ours.
