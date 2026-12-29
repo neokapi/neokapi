@@ -82,6 +82,25 @@ func TestBuildPPTXParts_ShowOrderOnceEach(t *testing.T) {
 	}, buildPPTXParts(info, cfg), "notes off")
 
 	cfg.Reset()
+	cfg.IncludedSlides = []int{3, 1}
+	assert.Equal(t, []string{
+		"ppt/slides/slide10.xml", "ppt/notesSlides/notesSlide2.xml",
+		"ppt/slides/slide2.xml",
+		"docProps/core.xml",
+	}, buildPPTXParts(info, cfg), "a slide's number is its place in the show, and its notes go with it")
+	cfg.IncludedSlides = []int{2}
+	info.hiddenParts = map[string]bool{"ppt/slides/slide1.xml": true, "ppt/notesSlides/notesSlide1.xml": true}
+	assert.Equal(t, []string{"docProps/core.xml"}, buildPPTXParts(info, cfg), "a hidden slide stays out")
+	cfg.TranslateHiddenSlides = true
+	assert.Equal(t, []string{
+		"ppt/slides/slide1.xml", "ppt/notesSlides/notesSlide1.xml",
+		"docProps/core.xml",
+	}, buildPPTXParts(info, cfg), "a hidden slide in the list, with hidden slides on")
+	cfg.IncludedSlides = []int{0, 9}
+	assert.Equal(t, []string{"docProps/core.xml"}, buildPPTXParts(info, cfg), "no slide has these numbers")
+
+	cfg.Reset()
+	info.hiddenParts = nil
 	info.slideOrder = nil
 	assert.Equal(t, []string{
 		"ppt/slides/slide1.xml", "ppt/notesSlides/notesSlide1.xml",

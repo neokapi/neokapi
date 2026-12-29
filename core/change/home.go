@@ -146,6 +146,15 @@ type GuessingSession interface {
 	Guessed(block string, k model.EditionKey) bool
 }
 
+// KeepingSession is a Session whose document can have editions that a keeper has
+// until a delivery writes them to their file.
+type KeepingSession interface {
+	Session
+	// Kept reports whether edition k of block is the keeper's and not the one in
+	// its file. It answers for the block a Read's callback is given.
+	Kept(block string, k model.EditionKey) bool
+}
+
 // PictureSession is a Session that gives the pictures its document holds.
 type PictureSession interface {
 	Session

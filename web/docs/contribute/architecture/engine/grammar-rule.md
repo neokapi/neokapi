@@ -41,6 +41,12 @@ neither, and the `kapi` binary links no code of a plugin.
   `grammar.unlisted-form`, with the form to write and the form to add. The verdict is
   then the same on a computer without the plugin. A person adds the form to the rule. A
   rule marked `exact`, a name, and a suggested rule have no such finding.
+- **A rule about one part of speech reports.** With the grammar rule on, a word rule with a
+  `part_of_speech` of noun, verb, adjective or adverb never fails a check in English
+  content. With a parse, only the uses with that part of speech are reported. Without one,
+  each use is, with the condition in the suggestion. The verdict is then the same with and
+  without the plugin. The report has the number of these rules. With the grammar rule off,
+  the field is information, and the word rule fails as any other one does.
 - **One finding for one place.** A finding on words that the plain-wording check, or a
   word rule, reports too is left out.
 - **The manifest describes the model.** Its `purpose` connects it to the rule, so the

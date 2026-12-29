@@ -2,6 +2,7 @@ package openxml
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/format"
 )
@@ -14,7 +15,6 @@ type Config struct {
 	TranslateHeadersFooters bool // Extract headers and footers
 	TranslateFootnotes      bool // Extract footnotes and endnotes
 	TranslateComments       bool // Extract comments
-	TranslateHyperlinks     bool // Extract hyperlink text
 
 	// --- Formatting control ---
 	AggressiveCleanup bool // Strip rsid*, proofErr, lastRenderedPageBreak before merging
@@ -32,17 +32,7 @@ type Config struct {
 	TranslateShapes   bool // Extract the text of shapes on an Excel sheet
 
 	// --- XLSX options ---
-	TranslateSheetNames    bool     // Extract sheet names
-	TranslateSharedStrings bool     // Extract shared strings
-	ExcludedSheets         []string // Sheet names to exclude from extraction
-	ExcludedColumns        []string // Column letters to exclude (e.g., "A", "C", "AA")
-
-	// --- Style/color filtering ---
-	ExcludeColors          []string // Font colors to exclude (hex RGB, e.g., "FF0000")
-	ExcludeHighlightColors []string // Highlight colors to exclude (e.g., "yellow", "red")
-	IncludeHighlightColors []string // If non-empty, only extract text with these highlight colors
-	ExcludeStyles          []string // Word paragraph/character styles to exclude
-	IncludeStyles          []string // If non-empty, only extract text with these styles
+	TranslateSharedStrings bool // Extract shared strings
 
 	// --- Code finder ---
 	UseCodeFinder   bool     // Enable regex-based inline code detection
@@ -58,9 +48,7 @@ type Config struct {
 	ExtractMedia bool // Emit PartMedia parts for embedded images/objects from word/media/
 
 	// --- Advanced ---
-	ExtractRunFontsInfo      bool   // Emit font metadata as annotations on blocks
-	ReplaceLineSeparator     bool   // Replace Unicode line separator (U+2028) in output
-	LineSeparatorReplacement string // Replacement string for line separator (default: "\n")
+	ExtractRunFontsInfo bool // Emit font metadata as annotations on blocks
 
 	// --- General options (from bridge) ---
 	IgnoreSoftHyphenTag          bool // Ignore soft hyphen tags
@@ -97,7 +85,6 @@ func (c *Config) Reset() {
 	// FOOTNOTES_TYPE, and ENDNOTES_TYPE, so word/comments.xml flows
 	// through the same translatable-block pipeline as document.xml.
 	c.TranslateComments = true
-	c.TranslateHyperlinks = true
 	c.AggressiveCleanup = true
 	c.TabAsCharacter = false
 	c.TranslateSlideNotes = true
@@ -107,15 +94,7 @@ func (c *Config) Reset() {
 	c.TranslateDiagrams = true
 	c.TranslateShapes = true
 	c.IncludedSlides = nil
-	c.TranslateSheetNames = false
 	c.TranslateSharedStrings = true
-	c.ExcludedSheets = nil
-	c.ExcludedColumns = nil
-	c.ExcludeColors = nil
-	c.ExcludeHighlightColors = nil
-	c.IncludeHighlightColors = nil
-	c.ExcludeStyles = nil
-	c.IncludeStyles = nil
 	c.UseCodeFinder = false
 	c.CodeFinderRules = nil
 	// Okapi defaults the extract list to {"HYPERLINK"} — see
@@ -150,8 +129,6 @@ func (c *Config) Reset() {
 	// (docs/internals/research/openxml-faithful-writer-design.md).
 	c.FontMappings = nil
 	c.ExtractRunFontsInfo = false
-	c.ReplaceLineSeparator = false
-	c.LineSeparatorReplacement = "\n"
 	c.IgnoreSoftHyphenTag = false
 	c.ReplaceNoBreakHyphenTag = false
 	c.AutomaticallyAcceptRevisions = true
@@ -176,6 +153,25 @@ func (c *Config) SetExtractNonTranslatableContent(v bool) {
 	c.disableNonTranslatableContent = !v
 }
 
+// removedParameters are the settings that earlier versions had and that changed
+// nothing. ApplyMap ignores them, so a kapi.yaml that has one still loads.
+var removedParameters = []string{
+	"translate_hyperlinks",
+	"translate_sheet_names",
+	"excluded_sheets",
+	"excluded_columns",
+	"exclude_colors",
+	"exclude_highlight_colors",
+	"include_highlight_colors",
+	"exclude_styles",
+	"include_styles",
+	"replace_line_separator",
+	"line_separator_replacement",
+}
+
+// RemovedParameters implements [format.RemovedParameterLister].
+func (c *Config) RemovedParameters() []string { return removedParameters }
+
 // ApplyMap applies configuration values from a map.
 func (c *Config) ApplyMap(values map[string]any) error {
 	for key, val := range values {
@@ -191,8 +187,6 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			c.TranslateFootnotes = toBool(val)
 		case "translate_comments":
 			c.TranslateComments = toBool(val)
-		case "translate_hyperlinks":
-			c.TranslateHyperlinks = toBool(val)
 		case "aggressive_cleanup":
 			c.AggressiveCleanup = toBool(val)
 		case "tab_as_character":
@@ -209,8 +203,6 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			c.TranslateDiagrams = toBool(val)
 		case "translate_shapes":
 			c.TranslateShapes = toBool(val)
-		case "translate_sheet_names":
-			c.TranslateSheetNames = toBool(val)
 		case "translate_shared_strings":
 			c.TranslateSharedStrings = toBool(val)
 		case "use_code_finder":
@@ -219,8 +211,6 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			c.ExtractMedia = toBool(val)
 		case "extract_run_fonts_info":
 			c.ExtractRunFontsInfo = toBool(val)
-		case "replace_line_separator":
-			c.ReplaceLineSeparator = toBool(val)
 		case "ignore_soft_hyphen_tag":
 			c.IgnoreSoftHyphenTag = toBool(val)
 		case "replace_no_break_hyphen_tag":
@@ -230,58 +220,7 @@ func (c *Config) ApplyMap(values map[string]any) error {
 		case "extract_non_translatable_content":
 			c.disableNonTranslatableContent = !toBool(val)
 
-		// String options
-		case "line_separator_replacement":
-			s, ok := val.(string)
-			if !ok {
-				return fmt.Errorf("openxml: config key %q expects string, got %T", key, val)
-			}
-			c.LineSeparatorReplacement = s
-
 		// String list options
-		case "excluded_sheets":
-			list, err := format.StringList(key, val)
-			if err != nil {
-				return err
-			}
-			c.ExcludedSheets = list
-		case "excluded_columns":
-			list, err := format.StringList(key, val)
-			if err != nil {
-				return err
-			}
-			c.ExcludedColumns = list
-		case "exclude_colors":
-			list, err := format.StringList(key, val)
-			if err != nil {
-				return err
-			}
-			c.ExcludeColors = list
-		case "exclude_highlight_colors":
-			list, err := format.StringList(key, val)
-			if err != nil {
-				return err
-			}
-			c.ExcludeHighlightColors = list
-		case "include_highlight_colors":
-			list, err := format.StringList(key, val)
-			if err != nil {
-				return err
-			}
-			c.IncludeHighlightColors = list
-		case "exclude_styles":
-			list, err := format.StringList(key, val)
-			if err != nil {
-				return err
-			}
-			c.ExcludeStyles = list
-		case "include_styles":
-			list, err := format.StringList(key, val)
-			if err != nil {
-				return err
-			}
-			c.IncludeStyles = list
-
 		case "code_finder_rules":
 			list, err := format.StringList(key, val)
 			if err != nil {
@@ -310,6 +249,9 @@ func (c *Config) ApplyMap(values map[string]any) error {
 			c.IncludedSlides = list
 
 		default:
+			if slices.Contains(removedParameters, key) {
+				continue
+			}
 			return format.UnknownParameterError(c, "openxml", key)
 		}
 	}

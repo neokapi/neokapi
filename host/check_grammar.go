@@ -108,12 +108,18 @@ type grammarCheck struct {
 	// asked is set for `--grammar`. A run that asks for the check fails when
 	// the check cannot run. In a project that turns it on, the report states
 	// that the rule did not run, and the verdict is the one without the rule.
-	asked  bool
+	asked bool
+	// source is the language of the content of the run.
+	source model.LocaleID
 	parser grammarParser
 	parses *grammarParses
 
-	mu        sync.Mutex
-	forms     map[string]*profile.UnlistedForms
+	mu    sync.Mutex
+	forms map[string]*profile.UnlistedForms
+	// reportOnly has the word rules that only report because of their part of
+	// speech, and counted the terms stores they were read from.
+	reportOnly, counted map[string]bool
+
 	transport grammarTransport
 	stop      func()
 	canary    *check.CanaryOutcome
@@ -123,12 +129,13 @@ type grammarCheck struct {
 
 // newGrammarCheck returns the grammar check of a run, or nil when neither the
 // run nor the project asks for it. ctx is the context of the run, which outlives
-// the check of one file, and recipe is its project, or "".
-func newGrammarCheck(ctx context.Context, asked bool, wording project.WordingDefaults, recipe string) (*grammarCheck, error) {
-	if !asked && (wording.Off || !wording.Grammar) {
+// the check of one file, recipe is its project, or "", and source is the language
+// of its content.
+func newGrammarCheck(ctx context.Context, asked bool, wording project.WordingDefaults, recipe, source string) (*grammarCheck, error) {
+	if !asked && !grammarTurnedOn(wording) {
 		return nil, nil
 	}
-	g := &grammarCheck{ctx: ctx, asked: asked, parser: findGrammarParser()}
+	g := &grammarCheck{ctx: ctx, asked: asked, source: model.LocaleID(source), parser: findGrammarParser()}
 	if g.parser.missing == "" {
 		g.parses = openGrammarParses(ctx, recipe, g.parser.key)
 		return g, nil
@@ -139,14 +146,18 @@ func newGrammarCheck(ctx context.Context, asked bool, wording project.WordingDef
 	return g, nil
 }
 
+// grammarTurnedOn reports whether a project turns the grammar check on.
+func grammarTurnedOn(wording project.WordingDefaults) bool { return wording.Grammar && !wording.Off }
+
 // grammarCheckFor returns the grammar check of a run of cmd over the project at
-// recipe, which voice and vocab resolved, or nil when nothing turns it on.
-func grammarCheckFor(cmd Command, recipe string, voice *checkVoice, vocab *checkTerms) (*grammarCheck, error) {
+// recipe, which voice and vocab resolved, or nil when nothing turns it on. source is
+// the language of the content.
+func grammarCheckFor(cmd Command, recipe, source string, voice *checkVoice, vocab *checkTerms) (*grammarCheck, error) {
 	asked := false
 	if cmd != nil {
 		asked, _ = cmd.Flags().GetBool("grammar")
 	}
-	return newGrammarCheck(CmdContext(cmd), asked, projectWording(voice, vocab), recipe)
+	return newGrammarCheck(CmdContext(cmd), asked, projectWording(voice, vocab), recipe, source)
 }
 
 // projectWording is `defaults.wording` of the project that a run checks.
@@ -325,28 +336,50 @@ func (g *grammarCheck) unlistedForms(ctx context.Context, at atPoint, source mod
 	return forms, nil
 }
 
+// grammarOptions is what the grammar rule takes from `defaults.wording`.
+func grammarOptions(wording project.WordingDefaults) check.WordingOptions {
+	return check.WordingOptions{People: wording.People, Things: wording.Things, Verbs: wording.Verbs}
+}
+
+// fileParses has the parse of each text of a file, so that the grammar check and
+// the part of speech of the word rules need one parse of it.
+type fileParses map[string][]check.GrammarWord
+
 // check returns the findings in each block, with the outcome of the canary.
 // When the check does not run, reason is why.
-func (g *grammarCheck) check(blocks []*model.Block, o check.WordingOptions, points []grammarPoint) (found [][]grammarFinding, canary check.CanaryOutcome, reason string, err error) {
+func (g *grammarCheck) check(blocks []*model.Block, o check.WordingOptions, points []grammarPoint, parsed fileParses) (found [][]grammarFinding, canary check.CanaryOutcome, reason string, err error) {
+	canary, reason, err = g.run(o, func() error {
+		found, err = g.findings(blocks, o, points, parsed)
+		return err
+	})
+	if reason != "" || err != nil {
+		return nil, canary, reason, err
+	}
+	return found, canary, "", nil
+}
+
+// run calls read after the canary, for a check that needs the parser. When the
+// check does not run, reason is why.
+func (g *grammarCheck) run(o check.WordingOptions, read func() error) (canary check.CanaryOutcome, reason string, err error) {
 	if reason := g.notRun(); reason != "" {
-		return nil, canary, reason, nil
+		return canary, reason, nil
 	}
 	canary, err = g.probe(o)
 	if err == nil && canary.Status != check.CanaryCaught && !g.asked {
 		err = fmt.Errorf("it returned no finding for %q", canary.Input)
 	}
 	if err == nil {
-		found, err = g.findings(blocks, o, points)
+		err = read()
 	}
 	if err == nil || g.asked || g.ctx.Err() != nil {
-		return found, canary, "", err
+		return canary, "", err
 	}
 	g.mu.Lock()
 	if g.broken == nil {
 		g.broken = err
 	}
 	g.mu.Unlock()
-	return nil, canary, g.notRun(), nil
+	return canary, g.notRun(), nil
 }
 
 // parse returns the parse of each text, from the plugin.
@@ -378,7 +411,7 @@ func (g *grammarCheck) probe(o check.WordingOptions) (check.CanaryOutcome, error
 		return *known, nil
 	}
 	outcome, err := check.Probe(check.GrammarCanaries(), "", func(b *model.Block) ([]check.Finding, error) {
-		found, err := g.findings([]*model.Block{b}, o, nil)
+		found, err := g.findings([]*model.Block{b}, o, nil, fileParses{})
 		if err != nil {
 			return nil, err
 		}
@@ -398,13 +431,13 @@ func (g *grammarCheck) probe(o check.WordingOptions) (check.CanaryOutcome, error
 }
 
 // findings returns the findings in each block.
-func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions, points []grammarPoint) ([][]grammarFinding, error) {
+func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions, points []grammarPoint, parsed fileParses) ([][]grammarFinding, error) {
 	rule := check.NewGrammarRule(o)
 	out := make([][]grammarFinding, len(blocks))
-	needsParse := func(b *model.Block, text *check.GrammarText) bool {
-		return rule.Applies(text) || slices.ContainsFunc(points, func(p grammarPoint) bool { return p.blocks[b] && p.forms.CanOccur(text) })
+	needsParse := func(i int, text *check.GrammarText) bool {
+		return rule.Applies(text) || slices.ContainsFunc(points, func(p grammarPoint) bool { return p.blocks[blocks[i]] && p.forms.CanOccur(text) })
 	}
-	read := func(i int, text *check.GrammarText, words []check.GrammarWord) {
+	err := g.parseEach(blocks, needsParse, parsed, func(i int, text *check.GrammarText, words []check.GrammarWord) {
 		b := blocks[i]
 		for _, f := range rule.Findings(text, words) {
 			out[i] = append(out[i], grammarFinding{Finding: f})
@@ -419,7 +452,15 @@ func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions, p
 				}
 			}
 		}
-	}
+	})
+	return out, err
+}
+
+// parseEach calls read with the parse of each block whose text needs one, in any
+// order. A text that parsed has, or an earlier run, is not parsed again.
+func (g *grammarCheck) parseEach(blocks []*model.Block, needsParse func(i int, text *check.GrammarText) bool, parsed fileParses,
+	read func(i int, text *check.GrammarText, words []check.GrammarWord),
+) error {
 	var at []int
 	var texts []*check.GrammarText
 	size := 0
@@ -439,6 +480,7 @@ func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions, p
 			if err := texts[i].Check(words); err != nil {
 				return fmt.Errorf("the parse does not fit the text: %w", err)
 			}
+			parsed[request[i]] = words
 			read(at[i], texts[i], words)
 		}
 		g.parses.put(request, parses)
@@ -450,21 +492,26 @@ func (g *grammarCheck) findings(blocks []*model.Block, o check.WordingOptions, p
 			continue
 		}
 		text := check.NewGrammarText(b.SourceRuns())
-		if len(text.Text) > maxGrammarText || !needsParse(b, text) {
+		if len(text.Text) > maxGrammarText || !needsParse(i, text) {
 			continue
 		}
-		if words, ok := g.parses.get(text.Text); ok && text.Check(words) == nil {
+		words, known := parsed[text.Text]
+		if !known {
+			words, known = g.parses.get(text.Text)
+		}
+		if known && text.Check(words) == nil {
+			parsed[text.Text] = words
 			read(i, text, words)
 			continue
 		}
 		at, texts, size = append(at, i), append(texts, text), size+len(text.Text)
 		if len(texts) == grammarBatch || size >= grammarBatchBytes {
 			if err := send(); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
-	return out, send()
+	return send()
 }
 
 // grammarDiagnostics are the findings of the grammar check in one file, without

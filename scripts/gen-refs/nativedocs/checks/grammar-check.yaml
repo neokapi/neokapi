@@ -1,6 +1,7 @@
 # Native reference doc for the `grammar-check` source-side check.
-# Source: core/check/grammar.go, core/profile/unlistedforms.go, host/check_grammar.go and
-# core/project/wording.go (defaults.wording.grammar).
+# Source: core/check/grammar.go, core/check/partofspeech.go,
+# core/profile/unlistedforms.go, host/check_grammar.go and core/project/wording.go
+# (defaults.wording.grammar).
 # A check, not a registry tool: it has no schema. The rule ids are held to the
 # ones core/check.SourceChecks reports.
 displayName: Grammar Rule
@@ -19,7 +20,8 @@ overview: |
   check looks for, with a parser that marks the subject of each verb. It also finds a
   thing that is not on the list of that check, and a subject that is far from its verb.
   From the base form of each word, it finds the forms of a word to avoid that its rule
-  does not list.
+  does not list. A word rule with a `part_of_speech` then reports only the uses of the word
+  with that part of speech, and it never fails.
 
   The rule is off until you turn it on with `--grammar` or with
   `defaults.wording.grammar`. It needs the `kapi-check` plugin and one model. See

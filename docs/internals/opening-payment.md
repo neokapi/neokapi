@@ -59,6 +59,14 @@ anybody opens them.
       The command prints the two prices, the webhook secret and the commands that
       store them. It also lists what to set by hand in the Stripe Dashboard. Do these
       steps, and run it again: the second run changes nothing. Then close the shell.
+- [ ] **Run the command once more shortly before the day.** The webhook endpoint in Stripe
+      has a list of events, and Bowrain can handle more of them after an update. The command
+      adds the ones that are missing, and prints them. One of them is
+      `invoice.payment_action_required`, for a payment that the buyer has to confirm at the
+      bank.
+- [ ] **Enter the terms of service and the privacy policy in Stripe.** The payment form links
+      to both. Their addresses belong in the public details of the account,
+      <https://dashboard.stripe.com/settings/public>.
 - [ ] **Practise it once.** Do steps 2 and 3 on a test server whose Stripe key is in test
       mode, with a test card.
 - [ ] **Choose the time.** A trial ends 14 days after the switch, so take a day whose

@@ -50,8 +50,11 @@ export interface PaidSubscription {
   cancelAt?: string;
   scheduled?: PlannedPlanChange;
   waiting?: WaitingPlanChange;
-  /** An invoice whose payment failed. */
-  openInvoice?: { amount: number };
+  /**
+   * An invoice whose payment failed. With `confirm`, the payment waits until the
+   * buyer confirms it at the bank.
+   */
+  openInvoice?: { amount: number; confirm?: boolean };
 }
 
 /** The card for the next payment. `brand` is the type of another payment method. */
@@ -142,7 +145,7 @@ export interface ServerBillingAccount {
     cancel_at?: string | null;
     scheduled?: PlannedPlanChange | null;
     waiting?: { plan: PlanId; seats: number; amount: number; expires_at: string } | null;
-    open_invoice?: { amount: number } | null;
+    open_invoice?: { amount: number; confirm?: boolean } | null;
   } | null;
   card?: { brand: string; last4?: string; exp_month?: number; exp_year?: number } | null;
   editors?: number;

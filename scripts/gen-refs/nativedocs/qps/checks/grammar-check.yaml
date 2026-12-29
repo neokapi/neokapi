@@ -1,6 +1,7 @@
 # Native reference doc for the `grammar-check` source-side check.
-# Source: core/check/grammar.go, core/profile/unlistedforms.go, host/check_grammar.go and
-# core/project/wording.go (defaults.wording.grammar).
+# Source: core/check/grammar.go, core/check/partofspeech.go,
+# core/profile/unlistedforms.go, host/check_grammar.go and core/project/wording.go
+# (defaults.wording.grammar).
 # A check, not a registry tool: it has no schema. The rule ids are held to the
 # ones core/check.SourceChecks reports.
 displayName: Ĝŕàḿḿàŕ Ŕüĺé
@@ -19,7 +20,8 @@ overview: |
   ćĥéćḱ ĺööḱš ḟöŕ, ŵîťĥ à ṕàŕšéŕ ťĥàť ḿàŕḱš ťĥé šüḃĵéćť öḟ éàćĥ ṽéŕḃ. Îť àĺšö ḟîñḋš à
   ťĥîñĝ ťĥàť îš ñöť öñ ťĥé ĺîšť öḟ ťĥàť ćĥéćḱ, àñḋ à šüḃĵéćť ťĥàť îš ḟàŕ ḟŕöḿ îťš ṽéŕḃ.
   Ḟŕöḿ ťĥé ḃàšé ḟöŕḿ öḟ éàćĥ ŵöŕḋ, îť ḟîñḋš ťĥé ḟöŕḿš öḟ à ŵöŕḋ ťö àṽöîḋ ťĥàť îťš ŕüĺé
-  ḋöéš ñöť ĺîšť.
+  ḋöéš ñöť ĺîšť. À ŵöŕḋ ŕüĺé ŵîťĥ à `part_of_speech` ťĥéñ ŕéṕöŕťš öñĺý ťĥé üšéš öḟ ťĥé ŵöŕḋ
+  ŵîťĥ ťĥàť ṕàŕť öḟ šṕééćĥ, àñḋ îť ñéṽéŕ ḟàîĺš.
 
   Ťĥé ŕüĺé îš öḟḟ üñťîĺ ýöü ťüŕñ îť öñ ŵîťĥ `--grammar` öŕ ŵîťĥ
   `defaults.wording.grammar`. Îť ñééḋš ťĥé `kapi-check` ṕĺüĝîñ àñḋ öñé ḿöḋéĺ. Šéé

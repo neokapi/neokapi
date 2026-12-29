@@ -117,9 +117,6 @@ type UpPlanScope struct {
 	// (waitsForPerson). A run changes nothing for them, so they are counted here
 	// and not under MemoryExact or Drafts.
 	Held int `json:"held,omitempty"`
-	// HeldUnlisted is how many of Held the review list leaves out: their
-	// language file exists, and the workspace home keeps no draft of it.
-	HeldUnlisted int `json:"held_unlisted,omitempty"`
 	// InFiles is the count of units whose stored draft is in the language file
 	// already, with the source it was made for. A run writes the same
 	// translation again and the unit waits for a person, so it is no work and
@@ -137,12 +134,15 @@ type UpPlanScope struct {
 	// held is Held by the kind of each unit, and heldOlder the ones of them that
 	// are in OlderPrompt too.
 	held, heldOlder unitKinds
-	// recycledReady and storedReady are the units of MemoryExact and Drafts
-	// that move to Held when the language waits for a person, and olderReady the
-	// stored ones made with an older prompt. unlistedReady is how many of them
-	// have a language file.
-	recycledReady, storedReady, olderReady unitKinds
-	unlistedReady                          int
+	// storedReady are the units of Drafts that move to Held when the language
+	// waits for a person, and olderReady the ones of them made with an older
+	// prompt.
+	storedReady, olderReady unitKinds
+	// withheldReady is the count of units whose translation is in the workspace
+	// home and needs no other: a person approved it, or the content memory has
+	// it. The next run writes them to the file when the language ships, and
+	// changes nothing for them before.
+	withheldReady int
 	// UnreadTargets is the count of units the plan cannot price. The run works
 	// on them when it passes over their language. The files show no reason why
 	// it should, and the checks that could give one read the project store,
@@ -310,13 +310,7 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 	if o.Totals.Held > 0 {
 		fmt.Fprintf(w, "\n  %d translation(s) are ready and not in the language files: %s.\n",
 			o.Totals.Held, o.heldWaits())
-		if n := o.Totals.Held - o.Totals.HeldUnlisted; n > 0 {
-			fmt.Fprintf(w, "  `kapi status --review` lists %d of them.\n", n)
-		}
-		if n := o.Totals.HeldUnlisted; n > 0 {
-			fmt.Fprintf(w, "  `kapi status --review` does not list %d of them, because their language file exists. `kapi merge`\n"+
-				"  writes them to the file without an approval, and you can review them there.\n", n)
-		}
+		fmt.Fprintln(w, "  `kapi status --review` lists them.")
 	}
 	work := o.Totals.work()
 	if work.stale > 0 {
@@ -606,6 +600,9 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 			}
 			if deliveryIsGated(proj, ConvergeOptions{materialize: run.materialize}) {
 				basis.delivery = cov
+				if basis.ships, err = a.keptAtTheirGate(ctx, layout.Root, cov); err != nil {
+					return UpPlanOutput{}, err
+				}
 			}
 		}
 		resolved, rerr := project.NewProjectContext(proj, projectPath).ResolveContent(a.FormatReg)
@@ -637,6 +634,31 @@ func (a *App) computeProjectPlan(ctx context.Context, proj *project.KapiProject,
 		return plan, err
 	}
 	return plan, nil
+}
+
+// keptAtTheirGate lists the languages of cov that ship, and of which the
+// workspace home of the project at root keeps translations.
+func (a *App) keptAtTheirGate(ctx context.Context, root string, cov []LocaleCoverage) (map[string]bool, error) {
+	h, err := a.keptEditions(root).open(ctx, false)
+	if err != nil || h == nil {
+		return nil, err
+	}
+	heads, err := h.Store.Heads(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read which translations wait for a delivery: %w", err)
+	}
+	withheld := map[string]bool{}
+	for _, c := range cov {
+		withheld[c.Locale] = withheld[c.Locale] || !c.Shippable
+	}
+	out := map[string]bool{}
+	for _, head := range heads {
+		if key, kerr := model.ParseEditionKey(head.Edition); kerr == nil {
+			short, covered := withheld[string(key.Locale)]
+			out[string(key.Locale)] = covered && !short
+		}
+	}
+	return out, nil
 }
 
 // planRecord gives basis what the run knows of the committed translations when
@@ -1044,6 +1066,10 @@ type upPlanBasis struct {
 	// waiting counts, for each language the pass leaves alone, the stale units
 	// that wait for a person.
 	waiting map[string]int
+	// ships are the languages that are at their gate, and of which the workspace
+	// home keeps translations: the run writes them to the files, and no pass works
+	// on them.
+	ships map[string]bool
 	// delivery is the coverage the run starts from, for a run that writes a
 	// language's files only when the language ships (deliveryIsGated). It is nil
 	// for a run that writes them as it goes, and where the plan cannot tell.
@@ -1081,7 +1107,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 	points := planPoints{app: a, proj: proj, root: basis.root, held: map[string]string{}}
 	for _, u := range units {
 		idle := basis.passing != nil && !basis.passing[u.Locale]
-		if idle && basis.waiting[u.Locale] == 0 {
+		if idle && basis.waiting[u.Locale] == 0 && !basis.ships[u.Locale] {
 			// The run does not pass over this language, so nothing in it is
 			// drafted, recycled or priced.
 			continue
@@ -1111,9 +1137,8 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		if over.Outdated {
 			s.OutdatedFiles++
 		}
-		// A gated run keeps the drafts of a language file that does not exist yet
-		// in the workspace home, where a person reviews them (keepDrafts), so the
-		// first of them is work. It keeps none for a file that exists.
+		// inFile says that the language has a file. The translation of one of its
+		// blocks can be in the workspace home all the same (over.Withheld).
 		inFile := false
 		if !missing {
 			_, serr := statIn(u.ProjectRoot, u.TargetPath)
@@ -1128,8 +1153,12 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		if idle {
 			left := 0
 			for _, b := range blocks {
-				if !missing && b.AsksForTranslation() && recorded.leftForPerson(b) {
+				switch {
+				case missing || !b.AsksForTranslation():
+				case recorded.leftForPerson(b):
 					left++
+				case basis.ships[u.Locale] && over.Withheld[b]:
+					s.withheldReady++
 				}
 			}
 			// The coverage counts these among the units that wait too. The plan has
@@ -1205,6 +1234,9 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 				// Produced, current, and the corpus answers it: `recycle` fills the
 				// unit from the project's own record and the AI step skips it.
 				// Nothing to do, so nothing to price.
+				if over.Withheld[b] {
+					s.withheldReady++
+				}
 				continue
 			default:
 				// Produced, and the record does not pair it with its source, a
@@ -1222,10 +1254,6 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// would do.
 			if answered && fl.Recycles {
 				s.MemoryExact++
-				if inFile {
-					s.recycledReady.add(kind)
-					s.unlistedReady++
-				}
 				continue
 			}
 			// Nothing in this flow can produce the unit: it has no step that
@@ -1257,7 +1285,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 					olderDrafted.add(b)
 				}
 			}
-			if reused && inFile && kind.unanswered > 0 && wording == blockstore.TranslationStamp(b.TargetRuns(target)) {
+			if reused && inFile && !over.Withheld[b] && kind.unanswered > 0 && wording == blockstore.TranslationStamp(b.TargetRuns(target)) {
 				// The run serves the draft that the file has already.
 				s.Unanswered--
 				s.InFiles++
@@ -1268,16 +1296,14 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			}
 			if reused {
 				s.Drafts++
-				// An unanswered unit without a file is a draft the workspace home
-				// keeps already.
-				if inFile || kind.unanswered > 0 {
+				// A gated run keeps its drafts in the workspace home, where a
+				// person reviews them (keepDrafts), so a draft it does not keep yet
+				// is work. An unanswered unit has one there already.
+				if kind.unanswered > 0 {
 					s.storedReady.add(kind)
 					if older {
 						s.olderReady.add(kind)
 					}
-				}
-				if inFile {
-					s.unlistedReady++
 				}
 				continue
 			}
@@ -1311,6 +1337,9 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 	for _, s := range scopes {
 		if waiting[s.Locale] {
 			s.hold()
+		} else {
+			s.MissingTarget += s.withheldReady
+			s.Drafts += s.withheldReady
 		}
 		s.ToTranslate = s.work().total()
 		// Unread targets are totalled from every scope, priced or not: a scope
@@ -1340,7 +1369,6 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		out.Totals.AIRemaining += s.AIRemaining
 		out.Totals.OutOfReach += s.OutOfReach
 		out.Totals.Held += s.Held
-		out.Totals.HeldUnlisted += s.HeldUnlisted
 		out.Totals.held.add(s.held)
 		out.Totals.heldOlder.add(s.heldOlder)
 		out.Totals.ToTranslate += s.ToTranslate
@@ -1376,11 +1404,9 @@ func (k unitKinds) total() int { return k.missing + k.stale + k.unanswered }
 // hold moves the units that have a translation ready, and that the next run
 // leaves as they are, to Held.
 func (s *UpPlanScope) hold() {
-	s.held.add(s.recycledReady)
 	s.held.add(s.storedReady)
 	s.heldOlder = s.olderReady
-	s.Held, s.HeldUnlisted = s.held.total(), s.unlistedReady
-	s.MemoryExact -= s.recycledReady.total()
+	s.Held = s.held.total()
 	s.Drafts -= s.storedReady.total()
 }
 

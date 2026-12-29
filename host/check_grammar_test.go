@@ -30,6 +30,8 @@ var parsedTexts = map[string]string{
 	"The reviewer says it.":                  "The/the/DET/1/det reviewer/reviewer/NOUN/2/nsubj says/say/VERB/-1/root it/it/PRON/2/obj ././PUNCT/2/punct",
 	"The file says it, and the page agrees.": "The/the/DET/1/det file/file/NOUN/2/nsubj says/say/VERB/-1/root it/it/PRON/2/obj ,/,/PUNCT/8/punct and/and/CCONJ/8/cc the/the/DET/7/det page/page/NOUN/8/nsubj agrees/agree/VERB/2/conj ././PUNCT/2/punct",
 	"The clients pay.":                       "The/the/DET/1/det clients/client/NOUN/2/nsubj pay/pay/VERB/-1/root ././PUNCT/2/punct",
+	"We leverage the data.":                  "We/we/PRON/1/nsubj leverage/leverage/VERB/-1/root the/the/DET/3/det data/data/NOUN/1/obj ././PUNCT/1/punct",
+	"This gives us leverage.":                "This/this/PRON/1/nsubj gives/give/VERB/-1/root us/we/PRON/1/iobj leverage/leverage/NOUN/1/obj ././PUNCT/1/punct",
 	"Our patrons pay.":                       "Our/our/PRON/1/nmod:poss patrons/patron/NOUN/2/nsubj pay/pay/VERB/-1/root ././PUNCT/2/punct",
 }
 
@@ -280,11 +282,11 @@ func TestGrammarCheckKeepsParses(t *testing.T) {
 
 func TestGrammarParsesOutsideAProject(t *testing.T) {
 	f := useFakeGrammar(t)
-	g, err := newGrammarCheck(t.Context(), true, project.WordingDefaults{}, "")
+	g, err := newGrammarCheck(t.Context(), true, project.WordingDefaults{}, "", "en")
 	require.NoError(t, err)
 	b := &model.Block{ID: "b", Translatable: true}
 	b.SetSourceText("The rule reads the text and decides.")
-	found, canary, reason, err := g.check([]*model.Block{b}, check.WordingOptions{}, nil)
+	found, canary, reason, err := g.check([]*model.Block{b}, check.WordingOptions{}, nil, fileParses{})
 	require.NoError(t, err)
 	assert.Empty(t, reason)
 	assert.Equal(t, check.CanaryCaught, canary.Status)

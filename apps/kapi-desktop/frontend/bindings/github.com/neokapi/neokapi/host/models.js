@@ -4483,6 +4483,15 @@ export class ConvergeLocaleResult {
         }
         if (/** @type {any} */(false)) {
             /**
+             * StaleRedrafted counts the units among StaleAwaitingReview that have a
+             * translation of the current source (LocaleCoverage.StaleRedrafted).
+             * @member
+             * @type {number | undefined}
+             */
+            this["stale_redrafted"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * OutdatedFiles counts the translated files that still have the shape of an
              * earlier source after the run (LocaleCoverage.OutdatedFiles).
              * @member
@@ -4595,17 +4604,17 @@ export class ConvergeLocaleResult {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType108;
-        const $$createField11_0 = $$createType0;
-        const $$createField19_0 = $$createType110;
+        const $$createField12_0 = $$createType0;
+        const $$createField20_0 = $$createType110;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
         }
         if ("unpaired_files" in $$parsedSource) {
-            $$parsedSource["unpaired_files"] = $$createField11_0($$parsedSource["unpaired_files"]);
+            $$parsedSource["unpaired_files"] = $$createField12_0($$parsedSource["unpaired_files"]);
         }
         if ("unstamped_drafts" in $$parsedSource) {
-            $$parsedSource["unstamped_drafts"] = $$createField19_0($$parsedSource["unstamped_drafts"]);
+            $$parsedSource["unstamped_drafts"] = $$createField20_0($$parsedSource["unstamped_drafts"]);
         }
         return new ConvergeLocaleResult(/** @type {Partial<ConvergeLocaleResult>} */($$parsedSource));
     }
@@ -6490,15 +6499,6 @@ export class UpPlanScope {
              * @type {number | undefined}
              */
             this["held"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * HeldUnlisted is how many of Held the review list leaves out: their
-             * language file exists, and the workspace home keeps no draft of it.
-             * @member
-             * @type {number | undefined}
-             */
-            this["held_unlisted"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**

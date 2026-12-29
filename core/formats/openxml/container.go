@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -575,15 +576,14 @@ const (
 // (PowerpointDocument.slideFragmentsFor), and so does this.
 func buildPPTXParts(info *containerInfo, cfg *Config) []string {
 	seen := make(map[string]bool)
+	leftOut := info.slidesLeftOut(cfg)
 	var slides, notes, masters, layouts, comments []string
 	collect := func(list *[]string, target string) {
 		if seen[target] {
 			return
 		}
-		// A hidden slide, with its notes and comments, is left out unless
-		// translate_hidden_slides asks for it. The part then goes back to
-		// the package as the source wrote it.
-		if info.hiddenParts[target] && !cfg.TranslateHiddenSlides {
+		// What is left out goes back to the package as it was in the source.
+		if leftOut[target] {
 			return
 		}
 		seen[target] = true
@@ -777,6 +777,47 @@ func parseSlideOrder(zr *zip.Reader, info *containerInfo) []string {
 	}
 }
 
+// partsOfSlide returns the parts that belong to a slide: the slide, its notes and
+// comments, and the charts and diagrams on it.
+func (info *containerInfo) partsOfSlide(slide string) []string {
+	parts := []string{slide}
+	for _, r := range info.relationships[partRelsPath(slide)] {
+		if r.Type == relTypeNotesSlide || r.Type == relTypeComments {
+			parts = append(parts, r.Part)
+		}
+	}
+	return append(parts, info.drawnParts(slide, nil)...)
+}
+
+// slidesLeftOut returns the parts of the slides that are not extracted: the
+// hidden ones, unless translate_hidden_slides is set, and with included_slides
+// each one whose number is not in the list. The number of a slide is its place in
+// the show, as PowerPoint counts it, so a hidden slide has a number too.
+func (info *containerInfo) slidesLeftOut(cfg *Config) map[string]bool {
+	out := make(map[string]bool)
+	if !cfg.TranslateHiddenSlides {
+		maps.Copy(out, info.hiddenParts)
+	}
+	if len(cfg.IncludedSlides) == 0 {
+		return out
+	}
+	for _, rels := range info.relationships {
+		for _, rel := range rels {
+			if rel.Type != relTypeSlide {
+				continue
+			}
+			i := slices.Index(info.slideOrder, rel.Part)
+			if i >= 0 && slices.Contains(cfg.IncludedSlides, i+1) {
+				continue
+			}
+			for _, part := range info.partsOfSlide(rel.Part) {
+				out[part] = true
+			}
+		}
+	}
+	return out
+}
+
 // parseHiddenSlideParts returns the parts that belong to a hidden slide: each
 // slide whose root element is <p:sld show="0"> (ECMA-376-1 §19.3.1.38), the
 // notes slide and the comments its relationships name. Nil when no slide is
@@ -802,13 +843,7 @@ func parseHiddenSlideParts(zr *zip.Reader, info *containerInfo) map[string]bool 
 			if out == nil {
 				out = make(map[string]bool)
 			}
-			out[slide] = true
-			for _, r := range info.relationships[partRelsPath(slide)] {
-				if r.Type == relTypeNotesSlide || r.Type == relTypeComments {
-					out[r.Part] = true
-				}
-			}
-			for _, part := range info.drawnParts(slide, nil) {
+			for _, part := range info.partsOfSlide(slide) {
 				out[part] = true
 			}
 		}

@@ -290,9 +290,14 @@ The subscription is marked **past due**, and the owner gets an email. **Billing*
 amount. Select **Pay** to try the card again, or **Use another card**, which pays the amount
 at once.
 
-While Stripe repeats the payment, the workspace stays on Team, and you can use the credits
-you still have. New credits come with the payment. If the last try
-fails, the workspace is [read-only](#read-only) until you pay the open invoice.
+For some payments your bank needs a confirmation from you. The email and **Billing** then
+show it. Select **Confirm the payment**, and confirm it in the window of your bank. Stripe
+does not try such a payment again by itself.
+
+In the meantime, the workspace stays on Team, and you can use the credits you still have. New
+credits come with the payment. If nobody pays or confirms the payment for about two weeks, the
+subscription ends. The workspace is then [read-only](#read-only) until the owner subscribes
+again.
 
 ## Related {#related}
 

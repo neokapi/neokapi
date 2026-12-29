@@ -369,7 +369,10 @@ type session struct {
 	apart map[model.EditionKey]map[string]bool
 }
 
-var _ change.ContestedSession = (*session)(nil)
+var (
+	_ change.ContestedSession = (*session)(nil)
+	_ change.KeepingSession   = (*session)(nil)
+)
 
 // Contested reports whether a write that did not land still names edition k
 // of the block keyed block, as the keeper of the edition held it when the
@@ -639,6 +642,14 @@ func guessesOf(editions []*joinedEdition, ix *blockIndex) map[guessedEdition]boo
 // Guessed implements change.GuessingSession for the last Read.
 func (s *session) Guessed(block string, k model.EditionKey) bool {
 	return s.guesses[guessedEdition{block, k.Canonical()}]
+}
+
+// Kept implements change.KeepingSession for the last Read.
+func (s *session) Kept(block string, k model.EditionKey) bool {
+	if at, ok := s.apart[k.Canonical()]; ok {
+		return at[block]
+	}
+	return s.kept[k.Canonical()] != nil
 }
 
 // DocumentBlockKey implements change.EditionKeyResolver.

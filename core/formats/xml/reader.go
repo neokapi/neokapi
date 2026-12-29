@@ -147,10 +147,13 @@ type elementFrame struct {
 	// `<its:locNote>` text inside it. Distinct from isExcluded because
 	// config-driven exclusion (ExcludeByDefault) is overridable by
 	// descendant INCLUDE rules and must NOT drop text the same way.
-	strongExclude    bool
-	preserveWS       bool
-	runs             []model.Run // nil means no content accumulator yet (inline element parent w/o text frame)
-	hasRuns          bool        // true once the frame has been initialised as a text accumulator
+	strongExclude bool
+	preserveWS    bool
+	runs          []model.Run // nil means no content accumulator yet (inline element parent w/o text frame)
+	hasRuns       bool        // true once the frame has been initialised as a text accumulator
+	// spanFacts is what the inline codes in runs declare about their words, by
+	// code id.
+	spanFacts        map[string]spanFact
 	spanID           int
 	hasContent       bool // true if inline element had any child content
 	contentByteStart int  // byte offset where element content begins (after '>'), for skeleton
@@ -191,6 +194,7 @@ func (f *elementFrame) initRuns() {
 func (f *elementFrame) resetRuns() {
 	f.runs = nil
 	f.hasRuns = false
+	f.spanFacts = nil
 }
 
 func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
@@ -592,6 +596,11 @@ type xmlParseState struct {
 	// this normally stays at one entry.
 	rootOrdinals map[string]int
 
+	// vocabulary gives the roles of inline elements without a namespace, for a
+	// document whose type declaration or root element identifies DocBook, DITA
+	// or XHTML (spanfacts.go). It is nil for any other document.
+	vocabulary vocabulary
+
 	// itsResolver, when non-nil, evaluates ITS rules (translateRule,
 	// withinTextRule, locNoteRule, …) against each element. Built
 	// from the document's <its:rules> blocks during the pre-pass.
@@ -936,6 +945,7 @@ func (s *xmlParseState) flushBlock(frame *elementFrame, path, namePath string, e
 	s.blockCounter++
 	blockID := "tu" + strconv.Itoa(s.blockCounter)
 	block := model.NewRunsBlock(blockID, finalRuns)
+	frame.markSpanFacts(block)
 	block.Name = namePath
 
 	// Set block name from ID attribute if available
@@ -1076,6 +1086,7 @@ func (s *xmlParseState) emitNonTranslatableBlock(frame *elementFrame, path strin
 	s.blockCounter++
 	blockID := "tu" + strconv.Itoa(s.blockCounter)
 	block := model.NewRunsBlock(blockID, finalRuns)
+	frame.markSpanFacts(block)
 	block.Name = path
 	block.Translatable = false
 	block.PreserveWhitespace = frame.preserveWS
@@ -1357,6 +1368,7 @@ func (s *xmlParseState) handleStartElement(t xml.StartElement, tokOffset int) {
 		parentName = parent.name
 		ordinal = parent.nextOrdinal(t.Name.Local)
 	} else {
+		s.noteVocabulary(t)
 		if s.rootOrdinals == nil {
 			s.rootOrdinals = map[string]int{}
 		}
@@ -1560,6 +1572,7 @@ func (s *xmlParseState) handleStartElement(t xml.StartElement, tokOffset int) {
 				Data:  data,
 				Attrs: s.inlineCodeAttrs(t, data),
 			}})
+			parent.noteFact(id, s.inlineFact(t, attrs))
 			frame.spanID = s.spanCounter
 		}
 	} else {
@@ -1971,6 +1984,10 @@ func (r *Reader) readContentCore(ctx context.Context, ch chan<- model.PartResult
 			s.handleProcInst(t)
 		case xml.Comment:
 			s.handleComment(t)
+		case xml.Directive:
+			if v := vocabularyOfDoctype(string(t)); v != nil {
+				s.vocabulary = v
+			}
 		}
 	}
 	s.flushFinal()

@@ -335,6 +335,7 @@ export function BillingView({
       {(sub?.openInvoice || (mode === "member" && failedPayment(overview))) && (
         <PaymentFailed
           amount={sub?.openInvoice && formatMoney(sub.openInvoice.amount, sub.currency)}
+          confirm={sub?.openInvoice?.confirm}
           readOnly={readOnly}
           busy={busy}
           onPay={inPage ? pay : undefined}
@@ -778,23 +779,35 @@ function CardText({ card }: { card: PaymentCard }) {
 
 function PaymentFailed({
   amount,
+  confirm = false,
   readOnly,
   busy,
   onPay,
   onNewCard,
 }: {
   amount?: string;
+  /** The payment waits until the buyer confirms it at the bank. */
+  confirm?: boolean;
   readOnly: boolean;
   busy: boolean;
   onPay?: () => void;
   onNewCard?: () => void;
 }) {
+  const title = !amount
+    ? t("The last payment failed")
+    : confirm
+      ? t("The payment of {amount} needs a confirmation", { amount })
+      : t("The payment of {amount} failed", { amount });
+  const payText = !amount
+    ? t("Pay")
+    : confirm
+      ? t("Confirm the payment")
+      : t("Pay {amount}", { amount });
   return (
     <Alert variant="destructive" data-testid="payment-failed">
-      <AlertTitle>
-        {amount ? t("The payment of {amount} failed", { amount }) : t("The last payment failed")}
-      </AlertTitle>
+      <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="space-y-3">
+        {confirm && onPay && <p>{t("A window of your bank opens, where you confirm it.")}</p>}
         {!readOnly && (
           <p>
             {t(
@@ -809,7 +822,7 @@ function PaymentFailed({
               {t("Use another card")}
             </Button>
             <Button size="sm" disabled={busy} onClick={onPay}>
-              {amount ? t("Pay {amount}", { amount }) : t("Pay")}
+              {payText}
             </Button>
           </div>
         )}

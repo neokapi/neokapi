@@ -106,6 +106,9 @@ type Occurrence struct {
 	// it stands.
 	DoNotTranslate bool
 	Source         OccurrenceSource
+	// PartOfSpeech is the part of speech of the declared term
+	// (profile.TermRule.PartOfSpeech).
+	PartOfSpeech string
 	// From names where a rule hit's rule is held (TermRuleSet.From). Empty for
 	// a store match.
 	From string
@@ -189,6 +192,7 @@ func ruleOccurrences(req LocateRequest) []Occurrence {
 			Category:       h.Category,
 			Kind:           h.Kind,
 			From:           h.From,
+			PartOfSpeech:   h.PartOfSpeech,
 			DoNotTranslate: dnt[strings.ToLower(h.Term)],
 			Source:         SourceRule,
 			Suggested:      h.Suggested,
@@ -302,6 +306,7 @@ func storeOccurrences(ctx context.Context, req LocateRequest) ([]Occurrence, err
 				Score:          m.Score,
 				MatchType:      m.MatchType,
 				Status:         m.Term.Status,
+				PartOfSpeech:   m.Term.PartOfSpeech,
 				DoNotTranslate: m.Concept.DoNotTranslate,
 				Source:         SourceStore,
 				Start:          m.Position.Start,
@@ -410,20 +415,21 @@ func preferredText(c termtypes.Concept, langs ...model.LocaleID) string {
 // metadata every vocabulary surface shares rather than wording its own.
 func (o Occurrence) Hit() profile.VocabHit {
 	return profile.VocabHit{
-		Kind:        o.Kind,
-		Category:    o.Category,
-		Fails:       o.Fails,
-		Term:        o.Term,
-		Replacement: o.Replacement,
-		Write:       o.Write,
-		AsWritten:   o.AsWritten,
-		Note:        o.Note,
-		ConceptID:   o.ConceptID,
-		From:        o.From,
-		Start:       o.Start,
-		End:         o.End,
-		Suggested:   o.Suggested,
-		Spelled:     spelledText(o),
+		Kind:         o.Kind,
+		Category:     o.Category,
+		Fails:        o.Fails,
+		Term:         o.Term,
+		Replacement:  o.Replacement,
+		Write:        o.Write,
+		AsWritten:    o.AsWritten,
+		Note:         o.Note,
+		ConceptID:    o.ConceptID,
+		From:         o.From,
+		PartOfSpeech: o.PartOfSpeech,
+		Start:        o.Start,
+		End:          o.End,
+		Suggested:    o.Suggested,
+		Spelled:      spelledText(o),
 	}
 }
 

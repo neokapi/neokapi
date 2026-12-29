@@ -103,6 +103,15 @@ func (m billingMailer) SendCreditsUsedUp(ctx context.Context, workspaceID string
 }
 
 func (m billingMailer) SendPaymentDue(ctx context.Context, workspaceID, email string) error {
+	return m.toBuyer(ctx, workspaceID, email, m.s.Mailer.SendPaymentDue)
+}
+
+func (m billingMailer) SendPaymentConfirm(ctx context.Context, workspaceID, email string) error {
+	return m.toBuyer(ctx, workspaceID, email, m.s.Mailer.SendPaymentConfirm)
+}
+
+// toBuyer sends an email about an unpaid invoice to its address.
+func (m billingMailer) toBuyer(ctx context.Context, workspaceID, email string, send func(ctx context.Context, to, locale string, data mailer.PlanEmailData) error) error {
 	ws, link, err := m.s.planEmailAbout(ctx, workspaceID)
 	if err != nil || ws == nil {
 		return err
@@ -116,8 +125,7 @@ func (m billingMailer) SendPaymentDue(ctx context.Context, workspaceID, email st
 	if owner != nil && strings.EqualFold(owner.Email, email) {
 		locale = owner.Locale
 	}
-	return m.s.Mailer.SendPaymentDue(ctx, email, locale,
-		mailer.PlanEmailData{WorkspaceName: ws.Name, BillingURL: link})
+	return send(ctx, email, locale, mailer.PlanEmailData{WorkspaceName: ws.Name, BillingURL: link})
 }
 
 // planEmail is what every email to the owner about the plan needs.

@@ -656,17 +656,8 @@ func (m *LookProject) FormatText(w io.Writer) error {
 	if len(m.Suggestions) > 0 {
 		fmt.Fprintf(w, "\n%s\n", s.Title.Render("Suggestions"))
 		shown := m.Suggestions[:min(len(m.Suggestions), lookMapSuggestions)]
-		kindW, textW := 0, 0
-		for _, sg := range shown {
-			kindW = max(kindW, len(sg.Kind))
-			textW = max(textW, utf8.RuneCountInString(sg.Text))
-		}
-		for _, sg := range shown {
-			line := "  " + s.Muted.Render(padRight(sg.Kind, kindW)) + "  " + padRight(sg.Text, textW)
-			if sg.Evidence != "" {
-				line += "  " + s.Muted.Render(sg.Evidence)
-			}
-			fmt.Fprintln(w, strings.TrimRight(line, " "))
+		for _, line := range suggestionLines(s, shown, output.TerminalWidth(w)) {
+			fmt.Fprintln(w, line)
 		}
 		if rest := len(m.Suggestions) - len(shown); rest > 0 {
 			fmt.Fprintf(w, "  %s\n", s.Muted.Render(fmt.Sprintf("%d more in kapi rules", rest)))
@@ -703,6 +694,46 @@ func (m *LookProject) FormatText(w io.Writer) error {
 		fmt.Fprintln(w, "Update the assistant's files with `kapi connect`.")
 	}
 	return nil
+}
+
+// suggestionLines is one line for each suggestion: its kind, its text and what
+// it rests on. The last column starts after the longest text that has one. In a
+// terminal of width columns a text is cut where the line would not fit, and
+// `kapi rules` has it in full. A width of 0 cuts nothing.
+func suggestionLines(s *output.Styles, shown []LookSuggestion, width int) []string {
+	const gap = 2
+	kindW, evidenceW := 0, 0
+	for _, sg := range shown {
+		kindW = max(kindW, utf8.RuneCountInString(sg.Kind))
+		evidenceW = max(evidenceW, utf8.RuneCountInString(sg.Evidence))
+	}
+	fit := func(text string, reserved int) string {
+		if width <= 0 {
+			return text
+		}
+		room := max(width-gap-kindW-gap-reserved, lookMinTextWidth)
+		if utf8.RuneCountInString(text) <= room {
+			return text
+		}
+		return strings.TrimRight(cutRunes(text, room-1), " ,") + "…"
+	}
+	texts, textW := make([]string, len(shown)), 0
+	for i, sg := range shown {
+		if sg.Evidence == "" {
+			texts[i] = fit(sg.Text, 0)
+			continue
+		}
+		texts[i] = fit(sg.Text, gap+evidenceW)
+		textW = max(textW, utf8.RuneCountInString(texts[i]))
+	}
+	lines := make([]string, len(shown))
+	for i, sg := range shown {
+		lines[i] = "  " + s.Muted.Render(padRight(sg.Kind, kindW)) + "  " + texts[i]
+		if sg.Evidence != "" {
+			lines[i] = "  " + s.Muted.Render(padRight(sg.Kind, kindW)) + "  " + padRight(texts[i], textW) + "  " + s.Muted.Render(sg.Evidence)
+		}
+	}
+	return lines
 }
 
 // NextLine is the Overview's last line: the next step and how to see one file. A

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/check"
 )
 
 // ProfileProblem is one structural problem found while validating a voice profile
@@ -152,6 +154,12 @@ func ValidateProfile(p *VoiceProfile) []ProfileProblem {
 	// The word rules a voice file carries: each names a term, a preferred
 	// form, or both.
 	validateTerms(add, "terms", p.CarriedTerms().Rules)
+	for i, t := range p.CarriedTerms().Rules {
+		if t.PartOfSpeech != "" && check.ComparedPartOfSpeech(t.PartOfSpeech) == "" {
+			warn(CodeUnfamiliarValue, fmt.Sprintf("terms[%d].part_of_speech", i), fmt.Sprintf("%q is not compared by the grammar check (%s), "+
+				"so the rule is applied to every part of speech.", t.PartOfSpeech, strings.Join(check.PartsOfSpeech, ", ")))
+		}
+	}
 
 	// Examples: before/after carry the transformation; category is optional.
 	for i, ex := range p.Examples {
@@ -262,8 +270,8 @@ type FieldValueSet struct {
 // path a ProfileProblem names.
 //
 // An editor offering these cannot drift from what validation accepts, because
-// both read the same slices. `severity` and `scope` are keyed bare: they apply
-// to every rule and pattern rather than to one path.
+// both read the same slices. `severity`, `scope` and `part_of_speech` are keyed
+// bare: they apply to every rule and pattern rather than to one path.
 func FieldValues() map[string]FieldValueSet {
 	return map[string]FieldValueSet{
 		"tone.formality":        {Values: slices.Clone(validFormality), Open: true},
@@ -274,6 +282,7 @@ func FieldValues() map[string]FieldValueSet {
 		"style.contractions":    {Values: slices.Clone(validContractions)},
 		"examples.category":     {Values: slices.Clone(validCategory)},
 		"scope":                 {Values: []string{ScopeProse, ScopeCode, ScopeHeading}},
+		"part_of_speech":        {Values: slices.Clone(check.PartsOfSpeech), Open: true},
 	}
 }
 

@@ -207,15 +207,20 @@ persona the profile governs. Each one has an `id`, a positive `version`, a
 A `keep_span` constraint picks spans by the facts the format records about
 words inside a block:
 
-- In HTML, and in inline HTML in Markdown, an element with `lang=` marks its
-  words as written in that language, and `<q>`, `<cite>` and `<code>`,
-  `<kbd>` or `<samp>` mark a quotation, a citation and code.
-- In Markdown, an inline code span is code.
+- In HTML and EPUB, in inline HTML in Markdown, and in the elements of a React
+  component, `lang=` marks the words of an element as written in that
+  language, and `<q>`, `<cite>` and `<code>`, `<kbd>` or `<samp>` mark a
+  quotation, a citation and code.
+- In Markdown and AsciiDoc, text in monospace is code.
+- In XML, `xml:lang` on an inline element marks its words as written in that
+  language. The elements of DocBook, DITA and HTML for quotations, citations
+  and code mark their words as in HTML.
 - In XLIFF 2, a marker with `xml:lang` or `its:lang` marks its words as written
   in that language.
-- In Word and PowerPoint files, a run whose language setting differs
-  from the document's marks its words as written in that language.
-- In DocLang, a `<code>` block is code.
+- In WebVTT, a `<lang>` tag marks its words as written in that language.
+- In Word, PowerPoint and OpenDocument files, words whose language setting
+  differs from the document's are marked as written in that language.
+- In DocLang and Docling files, a code block is code.
 
 `span` takes exactly one of:
 
@@ -290,6 +295,7 @@ leaves `docs.example.com` alone and still matches "the docs page".
 | `replacement_forms` | string[] | Other forms of `replacement` in the language it is written in, such as the plural. `term-check` accepts a translation that contains any of them. `kapi fix` writes the one with the same ending as the form it finds: with `forms: [clients]` and `replacement_forms: [guests]`, "clients" becomes "guests". Without a matching form it leaves the word for you. |
 | `accepted` | object[] | Further wordings that satisfy the rule, each with `text` and optional `forms`: the admitted and approved terms a concept has beside its preferred one. `replacement` stays the wording a translation should use. |
 | `scope` | string | The same values a pattern's `scope` takes. Empty means everywhere. |
+| `part_of_speech` | string | `noun`, `verb`, `adjective` or `adverb`: the rule is only about the word in this use. It has an effect in English content when the project turns [the grammar rule](/framework/checks/grammar-rule#part-of-speech) on, and the rule then reports and never fails. Otherwise each use of the word counts. |
 
 ```yaml
 terms:

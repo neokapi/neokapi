@@ -275,14 +275,14 @@ func (a *App) RunExtract(cmd Command) error {
 	force, _ := cmd.Flags().GetBool("force")
 	prior := loadReusablePrior(layout, manifest.InputsHash, force)
 
-	// The structured result (output.ExtractOutput): its FormatText renders the
-	// historical human report byte-for-byte, so text mode is unchanged while
-	// --json gets a documented document on stdout.
+	// The structured result: FormatText renders a short report for a person, and
+	// --json has every field.
 	res := output.ExtractOutput{
 		BatchID: batchID,
 		Format:  format,
 		Targets: localeStrings(targets),
 		Sources: len(files),
+		OutDir:  absOut,
 	}
 	if redactionVault != "" {
 		res.RedactionRules = strings.Join(redactionRules, ", ")
@@ -455,8 +455,6 @@ func (a *App) RunExtract(cmd Command) error {
 		Message: fmt.Sprintf("Extracted %d pair(s) in batch %s", totalPairs-failures, batchID),
 	})
 
-	// Final report: FormatText renders the historical human lines; --json
-	// renders the ExtractOutput document.
 	if err := output.Print(cmd, res); err != nil {
 		return err
 	}

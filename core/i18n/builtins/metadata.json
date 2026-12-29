@@ -2084,26 +2084,6 @@
           "title": "Complex field definitions to extract",
           "description": "Field instruction prefixes to extract (e.g., \"HYPERLINK\", \"REF\")."
         },
-        "exclude_colors": {
-          "title": "Exclude specific font colors",
-          "description": "Font colors to exclude (hex RGB, e.g., \"FF0000\" for red)."
-        },
-        "exclude_highlight_colors": {
-          "title": "Exclude highlight colors",
-          "description": "Highlight colors to exclude (e.g., \"yellow\", \"red\")."
-        },
-        "exclude_styles": {
-          "title": "Exclude styles",
-          "description": "Paragraph/character style names to exclude."
-        },
-        "excluded_columns": {
-          "title": "Excluded columns",
-          "description": "Column letters to exclude (e.g., \"A\", \"C\", \"AA\")."
-        },
-        "excluded_sheets": {
-          "title": "Excluded sheets",
-          "description": "Sheet names to exclude from extraction."
-        },
         "extract_non_translatable_content": {
           "title": "Extract non-translatable content",
           "description": "If true (default), non-translatable contextual content is surfaced: image/shape alt-text (descr/title on docPr/cNvPr) as content blocks (visible to ingestion/LLM consumers, skipped by machine translation), PowerPoint/Excel comment text as data parts, and the place of each picture, instead of being hidden in opaque skeleton. Disable to keep it opaque."
@@ -2120,25 +2100,9 @@
           "title": "Ignore soft hyphen tags",
           "description": "Ignore soft hyphen tags in the document."
         },
-        "include_highlight_colors": {
-          "title": "Include highlight colors",
-          "description": "If non-empty, only extract text with these highlight colors."
-        },
-        "include_styles": {
-          "title": "Include styles",
-          "description": "If non-empty, only extract text with these styles."
-        },
         "included_slides": {
           "title": "Included slide numbers",
-          "description": "If non-empty, only extract these slide numbers (1-based)."
-        },
-        "line_separator_replacement": {
-          "title": "Line separator replacement string",
-          "description": "Replacement string for line separator characters."
-        },
-        "replace_line_separator": {
-          "title": "Add line separator as character",
-          "description": "Replace Unicode line separator (U+2028) in output."
+          "description": "Extract only the slides with these numbers. The first slide is 1."
         },
         "replace_no_break_hyphen_tag": {
           "title": "Replace no-break hyphen tags",
@@ -2180,10 +2144,6 @@
           "title": "Translate hidden text",
           "description": "Extract text with the vanish (hidden) property in Word documents."
         },
-        "translate_hyperlinks": {
-          "title": "Extract external hyperlinks",
-          "description": "Extract hyperlink text for translation."
-        },
         "translate_shapes": {
           "title": "Translate shapes on a sheet",
           "description": "Read the text of shapes and text boxes on an Excel sheet."
@@ -2191,10 +2151,6 @@
         "translate_shared_strings": {
           "title": "Translate shared strings",
           "description": "Extract shared strings from Excel workbooks."
-        },
-        "translate_sheet_names": {
-          "title": "Translate sheet names",
-          "description": "Extract sheet names in Excel workbooks."
         },
         "translate_slide_masters": {
           "title": "Translate master slides",
@@ -2224,9 +2180,6 @@
         },
         "powerpoint": {
           "label": "PowerPoint Options"
-        },
-        "styles": {
-          "label": "Style \u0026 Color Filtering"
         },
         "word": {
           "label": "Word Options"

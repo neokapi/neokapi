@@ -30,7 +30,13 @@ type ParsedForm struct {
 	// Ending is the regular ending of the form, or empty for another one, such as
 	// "children".
 	Ending EnglishEnding
+	// tag is the parser's tag of the word that has the form.
+	tag string
 }
+
+// HasPartOfSpeech reports whether the form has a part of speech in the text
+// ([ComparedPartOfSpeech]).
+func (f ParsedForm) HasPartOfSpeech(pos string) bool { return hasPartOfSpeech(f.tag, pos) }
 
 const (
 	// shortestStem is the length of the shortest beginning of a word whose forms are
@@ -145,7 +151,7 @@ func (x *ParsedForms) find(pieces []textPiece, isForm func(p textPiece, base str
 				if same && isForm(p, phrase[at.piece]) {
 					out = append(out, ParsedForm{
 						Phrase: at.phrase, Start: pieces[from].start, End: pieces[from+len(phrase)-1].end,
-						Ending: regularEnding(p.text, phrase[at.piece]),
+						Ending: regularEnding(p.text, phrase[at.piece]), tag: p.tag,
 					})
 				}
 			}

@@ -59,7 +59,7 @@ func TestSession_WithStripeAsTheSeller(t *testing.T) {
 		},
 		"without a way back": {"return_url": {""}, "redirect_on_completion": {"never"}},
 		"with the tax and the address": {
-			"automatic_tax[enabled]": {"true"}, "tax_id_collection[enabled]": {"true"}, "customer_update[address]": {"auto"},
+			"automatic_tax[enabled]": {"true"}, "tax_id_collection[enabled]": {"true"}, "customer_update[address]": {"auto"}, "customer_update[name]": {"auto"},
 			"billing_address_collection": {"required"}, "consent_collection[promotions]": {"auto"}, "locale": {"nb"},
 		},
 		"a credit pack with an invoice": {"mode": {"payment"}, "invoice_creation[enabled]": {"true"}},
@@ -76,27 +76,35 @@ func TestSession_WithStripeAsTheSeller(t *testing.T) {
 func TestSession_RejectsWhatTheSellerSets(t *testing.T) {
 	s := newAccount(t)
 	s.Create("prices", Object{"id": "price_untaxed", "product": s.Create("products", Object{"active": true})})
-	for _, param := range refusedInSession {
-		status, message := session(t, s, url.Values{param: {"x"}})
-		assert.Equal(t, http.StatusBadRequest, status, param)
-		assert.Equal(t, "You cannot use "+param+" with Managed Payments.", message)
+	for _, r := range refusedInSession {
+		status, message := session(t, s, url.Values{r.param: {"x"}})
+		assert.Equal(t, http.StatusBadRequest, status, r.param)
+		assert.NotEmpty(t, message, r.param)
 	}
-	for name, change := range map[string]url.Values{
-		"without a seller":           {"managed_payments[enabled]": {""}},
-		"a form of its own":          {"ui_mode": {"form"}},
-		"fields of its own":          {"ui_mode": {"elements"}},
-		"a card without a payment":   {"mode": {"setup"}},
-		"a card of any kind":         {"managed_payments[enabled]": {""}, "mode": {"setup"}},
-		"a list of payment methods":  {"payment_method_types[0]": {"card"}},
-		"a form without Link":        {"wallet_options[link][display]": {"never"}},
-		"a price in one currency":    {"adaptive_pricing[enabled]": {"false"}},
-		"a product without tax code": {"line_items[0][price]": {"price_untaxed"}},
-		"another address in the end": {"success_url": {"https://app.example/ok"}},
-		"no address in the end":      {"return_url": {""}},
+	// The texts are those of Stripe's sandbox.
+	for name, tc := range map[string]struct {
+		change url.Values
+		want   string
+	}{
+		"without a seller":           {url.Values{"managed_payments[enabled]": {""}}, "nobody adds the VAT"},
+		"a form of its own":          {url.Values{"ui_mode": {"form"}}, "Invalid ui_mode: form. "},
+		"fields of its own":          {url.Values{"ui_mode": {"elements"}}, "Invalid ui_mode: elements. Managed Payments currently only supports ui_mode: hosted_page and ui_mode: embedded_page."},
+		"a card without a payment":   {url.Values{"mode": {"setup"}}, "Invalid mode: setup. Managed Payments currently only supports mode: subscription or mode: payment."},
+		"a card of any kind":         {url.Values{"managed_payments[enabled]": {""}, "mode": {"setup"}}, "Missing required param: currency."},
+		"a list of payment methods":  {url.Values{"payment_method_types[0]": {"card"}}, "The `payment_method_types` parameter is no longer supported"},
+		"settings of the invoice":    {url.Values{"subscription_data[invoice_settings][issuer][type]": {"self"}}, "You cannot use subscription_data.invoice_settings with Managed Payments."},
+		"a text of its own":          {url.Values{"custom_text[submit][message]": {"Hi"}}, "You cannot use custom_text with Managed Payments."},
+		"an address for parcels":     {url.Values{"shipping_address_collection[allowed_countries][0]": {"NO"}}, "Unsupported parameter: shipping_address_collection. You cannot use shipping parameters with Managed Payments."},
+		"a share for the platform":   {url.Values{"subscription_data[application_fee_percent]": {"1"}}, "Unsupported parameter: subscription_data.application_fee_percent. Managed Payments cannot be used with Connect."},
+		"a form without Link":        {url.Values{"wallet_options[link][display]": {"never"}}, "wallet_options[link][display] must be set to `auto` when Managed Payments is enabled."},
+		"a price in one currency":    {url.Values{"adaptive_pricing[enabled]": {"false"}}, "adaptive_pricing[enabled] must be `true` when Managed Payments is enabled."},
+		"a product without tax code": {url.Values{"line_items[0][price]": {"price_untaxed"}}, "Invalid line_items[0]: the product tax code is missing."},
+		"another address in the end": {url.Values{"success_url": {"https://app.example/ok"}}, "`success_url` is not supported with `ui_mode: embedded_page`."},
+		"no address in the end":      {url.Values{"return_url": {""}}, "Please specify `return_url` or disable redirects"},
 	} {
-		status, message := session(t, s, change)
+		status, message := session(t, s, tc.change)
 		assert.Equal(t, http.StatusBadRequest, status, name)
-		assert.NotEmpty(t, message, name)
+		assert.Contains(t, message, tc.want, name)
 	}
 }
 
@@ -130,4 +138,29 @@ func TestSubscription_CardThatPays(t *testing.T) {
 	assert.Equal(t, next, paysWith())
 	assert.Equal(t, old, s.Get(id)["default_payment_method"], "the subscription still has the id of the detached card")
 	assert.Equal(t, http.StatusBadRequest, post("payment_methods/"+old+"/detach", nil))
+}
+
+// The texts are those of Stripe's sandbox.
+func TestMissingObject(t *testing.T) {
+	s := newAccount(t)
+	for path, want := range map[string]string{
+		"customers/cus_nope":                  "No such customer: 'cus_nope'",
+		"subscriptions/sub_nope":              "No such subscription: 'sub_nope'",
+		"payment_methods/pm_nope":             "No such PaymentMethod: 'pm_nope'",
+		"payment_intents/pi_nope":             "No such payment_intent: 'pi_nope'",
+		"setup_intents/seti_nope":             "No such setupintent: 'seti_nope'",
+		"checkout/sessions/cs_test_nope":      "No such checkout.session: cs_test_nope",
+		"billing_portal/configurations/bpc_x": "No such configuration: 'bpc_x'",
+	} {
+		res, err := http.Get(s.URL + "/v1/" + path)
+		require.NoError(t, err)
+		var body struct {
+			Error struct{ Code, Message string }
+		}
+		require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
+		require.NoError(t, res.Body.Close())
+		assert.Equal(t, http.StatusNotFound, res.StatusCode, path)
+		assert.Equal(t, "resource_missing", body.Error.Code, path)
+		assert.Equal(t, want, body.Error.Message)
+	}
 }

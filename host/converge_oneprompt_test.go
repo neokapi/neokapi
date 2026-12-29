@@ -156,10 +156,8 @@ func TestUp_AWithheldRedraftOfARejectedTextIsSentToTheModelOnce(t *testing.T) {
 			require.Len(t, p.prompts, 1, "%s", strings.Join(p.prompts, "\n=====\n"))
 			assert.Contains(t, p.prompts[0], "rejected draft: Kompasset er borte.")
 
-			if file {
-				p.up()
-				assert.Len(t, p.prompts, 1, "the next run uses the draft of this one")
-			}
+			p.up()
+			assert.Len(t, p.prompts, 1, "the next run uses the draft of this one")
 		})
 	}
 }

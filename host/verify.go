@@ -244,6 +244,7 @@ func (o verifyOutput) writeVerdict(w io.Writer, gs *output.Styles) {
 	fmt.Fprintf(w, "%s: %d gate(s), %d passed, %d failed, %d did not run, %d finding(s) (%d failing, %d reported)\n",
 		verdict, o.Summary.Gates, o.Summary.Passed, o.Summary.Failed, o.Summary.DidNotRun,
 		o.Summary.Findings, o.Summary.Failing, o.Summary.Reporting)
+	writePartOfSpeech(w, o.partOfSpeech())
 	if o.Verdict == check.VerdictDidNotRun {
 		// The causes share an exit code, so the sentence is what tells a broken
 		// checker from a gate with nothing to check.
@@ -874,11 +875,15 @@ func (g *verifyGateResult) addExecution(e *checkExecution) {
 	if len(e.Analyzers) == 0 && len(e.TermMatching) == 0 {
 		return
 	}
+	rules := e.grammar.partOfSpeechRules()
 	if g.Execution == nil {
 		g.Execution = &check.Execution{Analyzers: []check.AnalyzerExecution{}}
 	}
 	g.Execution.Analyzers = append(g.Execution.Analyzers, e.Analyzers...)
 	g.Execution.Timings.AnalyzersMS += e.Timings.AnalyzersMS
+	if rules != nil {
+		g.Execution.PartOfSpeech = rules
+	}
 	for _, m := range e.TermMatching {
 		g.Execution.TermMatching = check.MergeTermMatching(g.Execution.TermMatching, m)
 	}
@@ -1040,6 +1045,12 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 	if err != nil {
 		return nil, err
 	}
+	recipe, _ := ResolveProjectPath(cmd)
+	grammar, err := grammarCheckFor(cmd, recipe, a.SourceLocale(), voice, terminology)
+	if err != nil {
+		return nil, err
+	}
+	defer grammar.close()
 
 	governed := false
 	// The governed files this machine has no reader for. A voice profile can
@@ -1113,14 +1124,17 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 			// judges a translated file's target, so the source's own wording is
 			// held to its word rules here.
 			voice := group.at.profile
-			vocab := coretools.NewVoiceVocabCheckTool(voice, group.at.terms).InSourceLocale(model.LocaleID(a.SourceLocale()))
+			vocab := coretools.NewVoiceVocabCheckTool(voice, group.at.terms).InSourceLocale(model.LocaleID(a.SourceLocale())).
+				ByPartOfSpeech(grammar.comparesPartOfSpeech())
 			gate.Coverage.Blocks += contentBlockCount(group.blocks)
 			start, before := time.Now(), len(gate.Findings)
-			for _, b := range group.blocks {
-				findings, verr := runVoiceVocabOnBlock(ctx, vocab, b)
-				if verr != nil {
-					return nil, fmt.Errorf("voice: %s: %w", termtext.Path(f), verr)
-				}
+			found, verr := wordRuleFindings(ctx, vocab, grammar, group.blocks, g.wording)
+			if verr != nil {
+				return nil, fmt.Errorf("voice: %s: %w", termtext.Path(f), verr)
+			}
+			execution.partOfSpeechAt(grammar, atPoint{terms: group.at.terms, profile: voice})
+			for i, b := range group.blocks {
+				findings := found[i]
 				for _, fd := range findings {
 					finding := voiceFindingToVerify(display, blockKey(b), fd)
 					finding.Point = clonePoint(group.at.point)
@@ -1678,11 +1692,17 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 		root = filepath.Dir(projectPath)
 	}
 	termRules := a.newUnitTermRules(cmd, proj, root)
+	recipe, _ := ResolveProjectPath(cmd)
+	grammar, err := grammarCheckFor(cmd, recipe, a.SourceLocale(), nil, vocab)
+	if err != nil {
+		return gate, false, err
+	}
+	defer grammar.close()
 
 	var skipped, unchecked []string
 	for _, u := range units {
 		if u.TargetPath == "" {
-			sourceGoverned, err := a.verifySourceTerminology(ctx, vocab, u, &gate, execution)
+			sourceGoverned, err := a.verifySourceTerminology(ctx, vocab, grammar, u, &gate, execution)
 			governed = governed || sourceGoverned
 			if err != nil {
 				if unread.skipUnit(&skipped, err, root, u) {
@@ -2155,6 +2175,12 @@ func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block
 // bilingualFile is bilingualBlocks, and says how the file stands beside its
 // source.
 func (a *App) bilingualFile(ctx context.Context, u VerifyUnit) (blocks []*model.Block, missing bool, over Overlaid, err error) {
+	return a.readBilingual(ctx, u, true)
+}
+
+// readBilingual is bilingualFile, and without withheld it reads the translations
+// of the file alone, none of those in the workspace home.
+func (a *App) readBilingual(ctx context.Context, u VerifyUnit, withheld bool) (blocks []*model.Block, missing bool, over Overlaid, err error) {
 	// A blocked path holds no translation, whatever it holds. Report it as
 	// missing so every measurement path (coverage, plan, checks, review) treats
 	// the locale as untranslated. The reason is reported where a person can act
@@ -2165,6 +2191,9 @@ func (a *App) bilingualFile(ctx context.Context, u VerifyUnit) (blocks []*model.
 	}
 	if _, err := statIn(u.ProjectRoot, u.TargetPath); err != nil {
 		if os.IsNotExist(err) {
+			if !withheld {
+				return nil, true, over, nil
+			}
 			// No delivered file, and under a gate that is what a parked locale
 			// looks like: the pass drafted it and delivery was withheld, so its
 			// home is the workspace home. Read it there, so the work is
@@ -2210,9 +2239,16 @@ func (a *App) bilingualFile(ctx context.Context, u VerifyUnit) (blocks []*model.
 
 	fileUnderSource(sourceBlocks, model.LocaleID(a.SourceLocale()))
 	format, _ := a.unitFormat(u.TargetFormat, u.TargetConfig)
-	over = a.OverlayRecordedTargets(ctx, TranslatedFile{
+	file := TranslatedFile{
 		Root: u.ProjectRoot, Source: u.SourcePath, Path: u.TargetPath, Format: format, Locale: model.LocaleID(u.Locale),
-	}, sourceBlocks, targetBlocks)
+	}
+	if !withheld {
+		over = a.overlayRecorded(ctx, file, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
+		return sourceBlocks, false, over, nil
+	}
+	if over, err = a.OverlayRecordedTargets(ctx, file, sourceBlocks, targetBlocks); err != nil {
+		return nil, false, over, err
+	}
 	return sourceBlocks, false, over, nil
 }
 

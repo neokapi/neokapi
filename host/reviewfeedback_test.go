@@ -335,7 +335,7 @@ func TestReviewFeedback_SendsTheLatestThree(t *testing.T) {
 		"newest first": {rejection(4), rejection(3), rejection(2), rejection(1)},
 		"mixed":        {rejection(2), rejection(4), rejection(1), rejection(3)},
 	} {
-		fb, ok := unitFeedback(entries, holds, "", "", 0)
+		fb, ok := unitFeedback(entries, holds, "", func(string) string { return "" }, 0)
 		require.True(t, ok, name)
 		var notes []string
 		for _, r := range fb.Rejections {

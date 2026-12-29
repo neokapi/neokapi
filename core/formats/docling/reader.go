@@ -30,6 +30,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -229,6 +230,11 @@ func (r *Reader) emitText(ctx context.Context, ch chan<- model.PartResult, idx *
 			if role == model.RoleListItem && t.Enumerated {
 				block.SetListMarker(strings.TrimSpace(t.Marker))
 			}
+		}
+		if role == model.RoleCode {
+			// The whole text is code, so a keep_span rule for code keeps it as
+			// written, as for a DocLang <code>.
+			block.MarkSpanRole(model.RangeAnchor(block.SourceRuns(), 0, utf8.RuneCountInString(text)), model.SpanRoleCode)
 		}
 		if furnitureLabel[t.Label] {
 			block.SetLayoutLayer(model.LayerFurniture)

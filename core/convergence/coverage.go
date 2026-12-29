@@ -31,6 +31,7 @@ type scopeTally struct {
 	cov            gate.Coverage
 	stale          int
 	staleForPerson int
+	redrafted      int
 	staleDecisions []StaleDecisions
 	rejectedOwed   int
 	rejectedHeld   int
@@ -91,7 +92,19 @@ func (t *CoverageTally) AddStale(s Scope, forPerson bool) {
 	}
 }
 
-// NoteStaleDecision records that a unit AddStale tallied has a decision, which was
+// AddRedrafted tallies one unit that has a translation of the current source,
+// written after the source changed, and a decision on the translation before it.
+// The unit is translated and tallies there. It is stale by its decision and waits
+// for a person, so it is part of both halves AddStale counts.
+func (t *CoverageTally) AddRedrafted(s Scope) {
+	st := t.tally(s)
+	st.cov.Add(string(model.TargetStatusTranslated))
+	st.stale++
+	st.staleForPerson++
+	st.redrafted++
+}
+
+// NoteStaleDecision records that a unit AddStale or AddRedrafted tallied has a decision, which was
 // made for source wording that file does not have now. A caller tallies the units of
 // a file together.
 func (t *CoverageTally) NoteStaleDecision(s Scope, file string, approved bool) {
@@ -190,9 +203,8 @@ func (t *CoverageTally) Scopes() []Scope {
 	return out
 }
 
-// Stale is how many of a scope's units AddStale tallied: counted at `draft`
-// in Coverage, with a basis that names source wording the project no longer
-// holds.
+// Stale is how many of a scope's units AddStale and AddRedrafted tallied: those
+// with a basis that names source wording the project no longer holds.
 func (t *CoverageTally) Stale(s Scope) int {
 	if st, ok := t.tallies[s]; ok {
 		return st.stale
@@ -237,6 +249,7 @@ func (t *CoverageTally) RollupGates(ship, established gate.RuleSet) []LocaleCove
 			Pct:   map[string]int{},
 			Stale: st.stale, FailingChecks: st.failingChecks,
 			StaleAwaitingDraft: st.stale - st.staleForPerson, StaleAwaitingReview: st.staleForPerson,
+			StaleRedrafted:        st.redrafted,
 			StaleDecisions:        st.staleDecisions,
 			RejectedAwaitingDraft: st.rejectedOwed,
 			RejectedLeftForPerson: st.rejectedHeld,

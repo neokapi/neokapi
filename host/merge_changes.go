@@ -608,6 +608,22 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 	// stored target with a request, whatever becomes of it here.
 	requested := map[int]settledWording{}
 	var answered []blockstore.Overlay
+	// asked has the translations written on somebody's request, so that the record
+	// does not count them as edits that a merge replaced.
+	asked := map[basisAt]bool{}
+	// storedFor reads the stored target of a block. One that does not exist has no
+	// payload. Absence and failure differ: ErrNotFound is a block with no
+	// translation yet, anything else a store that could not be read.
+	storedFor := func(b *model.Block, at change.Ref) (blockstore.Overlay, error) {
+		o, err := sess.GetOverlay(kind, blockstore.OverlayKey(ctx, b.ID, b.SourceText()))
+		if errors.Is(err, blockstore.ErrNotFound) {
+			return blockstore.Overlay{}, nil
+		}
+		if err != nil {
+			return o, fmt.Errorf("read %s overlay for block %s: %w", kind, at.Block, err)
+		}
+		return o, nil
+	}
 	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: doc, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		if !b.Translatable || b.ID == "" {
 			return nil
@@ -627,20 +643,28 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 					}
 					out.earlier[change.BlockKey(b)] = true
 				}
+				if requestedOver(kept.Rows[change.BlockKey(b)].Stamp) == model.EditionRevision(b, key) {
+					asked[basisAt{at.Block, at.EditionText()}] = true
+				}
+				// The block store has the same draft, with the same request.
+				o, err := storedFor(b, at)
+				if err != nil {
+					return err
+				}
+				if over, _, err := requestOf(o); err != nil {
+					return fmt.Errorf("read %s overlay for block %s: %w", kind, at.Block, err)
+				} else if over != "" {
+					answered = append(answered, o)
+				}
 				ops = append(ops, change.Op{Kind: change.KindSetContent, At: at,
 					IfMatch: model.EditionRevision(b, key), Basis: basis,
 					Body: &change.SetContent{Runs: runs}})
 				return nil
 			}
 		}
-		// Absence and failure differ: ErrNotFound is a block with no
-		// translation yet, anything else a store that could not be read.
-		o, gerr := sess.GetOverlay(kind, blockstore.OverlayKey(ctx, b.ID, b.SourceText()))
-		if errors.Is(gerr, blockstore.ErrNotFound) {
-			return nil
-		}
-		if gerr != nil {
-			return fmt.Errorf("read %s overlay for block %s: %w", kind, r.Ref.Block, gerr)
+		o, err := storedFor(b, at)
+		if err != nil {
+			return err
 		}
 		if len(o.Payload) == 0 {
 			return nil
@@ -685,7 +709,6 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 		return editionWrite{stale: out.stale}, err
 	}
 	out.blocks = len(ops)
-	asked := map[basisAt]bool{}
 	if len(replaces) > 0 && recorded != nil {
 		// The read above recorded the edits made outside kapi, so the record is
 		// read after it.

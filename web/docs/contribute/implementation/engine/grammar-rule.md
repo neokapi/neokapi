@@ -60,6 +60,34 @@ A text is parsed only when it has a word that can be such a form. The word begin
 word to avoid does, without a last "e", "y", "d" or "f", and is at most four letters
 longer. A text with listed forms only is not parsed.
 
+## The part of speech of a word rule {#part-of-speech}
+
+`core/check/partofspeech.go` compares the `part_of_speech` of a word rule with the tags of
+the parsed words in a finding:
+
+| `part_of_speech` | Tags |
+| --- | --- |
+| `noun` | `NOUN`, `PROPN` |
+| `verb` | `VERB`, `AUX` |
+| `adjective` | `ADJ` |
+| `adverb` | `ADV` |
+
+A phrase is kept when one of its words has the tag. The findings come from the word search
+of `kapi check` (`voice-vocab-check`), which marks each finding of such a rule as one that
+reports, with the metadata `part_of_speech` and `part_of_speech_unchecked`. The host then
+parses the texts of these findings only, leaves out the uses with another part of speech,
+and removes the second mark from the others. A finding with that mark has no fix. An
+unlisted form is compared with the same tags.
+
+`host/check_partofspeech.go` does this for `kapi check` and for the gates of
+`kapi check --ship`. Two places parse nothing, so they report
+each use: the findings on the source in Review, and the check of a block before its
+translation. Neither of them fails because of such a rule.
+
+`execution.part_of_speech` in the report has the number of rules (`report_only`), counted
+once for a run, and `checked`, which is false when a finding stayed without a parse because
+the plugin did not run.
+
 ## The model {#the-model}
 
 `plugins/check/internal/parse` splits a text into sentences and words, runs the model on
@@ -128,8 +156,8 @@ different forms, and each one was a form of its word.
 ## Tests {#tests}
 
 `core/check/grammar_test.go` contains sentences with their parses from the model, so the
-rule is tested without the plugin. `host/check_grammar_test.go` replaces the plugin with
-one that returns fixed parses. `TestParseSmoke` in the plugin runs the real model, and needs
+rule is tested without the plugin. `host/check_grammar_test.go` and
+`host/check_partofspeech_test.go` replace the plugin with one that returns fixed parses. `TestParseSmoke` in the plugin runs the real model, and needs
 the build tag `onnx`, the ONNX Runtime library and the model.
 
 `TestGrammarCheckWithItsModel` in `kapi/e2e` uses the real kapi binary, plugin and model. It

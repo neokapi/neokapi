@@ -153,6 +153,9 @@ type reviewPointEntry struct {
 	// rules are the term rules of the point's translations. point.TermRules can
 	// be a shorter list for display (review.LeadTermRules).
 	rules []coreprofile.TermRule
+	// wording is the project's `defaults.wording`, which sets whether a word rule with
+	// a part of speech fails.
+	wording project.WordingDefaults
 	// termsErr is why terms or rules could not be read.
 	termsErr error
 }
@@ -252,6 +255,7 @@ func (r *ReviewPointResolver) resolve(ctx context.Context, collection, rel, loca
 		if rc, err := proj.ResolveGovernanceFor(point); err == nil {
 			e.constraints = rc.Constraints
 		}
+		e.wording = proj.Defaults.Wording
 	}
 
 	// The rules the terms gate holds the target to: the terms bound here and the
@@ -505,8 +509,9 @@ func (d *DocumentChecks) Findings(ctx context.Context, b *model.Block) []UnitFin
 		// a block carrying no locale of its own, which is most of them. The
 		// terms store is keyed by language, so without it a rule resolved from
 		// the store would match in a check of the file and not here.
+		source := ResolveSourceLocale(d.sourceLang, "")
 		vocab := coretools.NewVoiceVocabCheckTool(entry.voice, entry.terms).
-			InSourceLocale(model.LocaleID(ResolveSourceLocale(d.sourceLang, "")))
+			InSourceLocale(model.LocaleID(source)).ByPartOfSpeech(ReportsByPartOfSpeech(entry.wording, source))
 		if err := RunCheckTool(ctx, vocab, b); err != nil {
 			fail("voice-vocab-check", err)
 		} else if ann, ok := model.AnnoAs[*coreprofile.VoiceAnnotation](b, model.AnnoVoice); ok {

@@ -50,7 +50,8 @@ func TestRollupGates_UngatedScopeIsWithheldByAWithhold(t *testing.T) {
 			tl.Add(s, string(model.TargetStatusTranslated))
 			tl.NoteFailingCheck(s)
 		},
-		"stale": func(tl *CoverageTally, s Scope) { tl.AddStale(s, false) },
+		"stale":     func(tl *CoverageTally, s Scope) { tl.AddStale(s, false) },
+		"redrafted": func(tl *CoverageTally, s Scope) { tl.AddRedrafted(s) },
 		"rejected": func(tl *CoverageTally, s Scope) {
 			tl.Add(s, string(model.TargetStatusDraft))
 			tl.NoteRejectedAwaitingDraft(s)

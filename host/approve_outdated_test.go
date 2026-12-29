@@ -112,8 +112,8 @@ func TestReviewQueue_MarksATranslationOfAnEarlierText(t *testing.T) {
 }
 
 // A ship gate withholds the new translation of a changed text, so the file still
-// has the earlier one. Nobody can approve that, even beside the current
-// original, until `kapi merge` has written the new one.
+// has the earlier one. Nobody can approve that, even beside the current original.
+// A reviewer reads and approves the new one, before `kapi merge` has written it.
 func TestApprove_TheEarlierTranslationWhileANewerOneIsHeld(t *testing.T) {
 	a, recipe, dir := heldProject(t, gate.Gate{"translated": {Pct: 100}, "established": {Pct: 100}}, "")
 	up(t, a, recipe)
@@ -132,15 +132,22 @@ func TestApprove_TheEarlierTranslationWhileANewerOneIsHeld(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	_, _, earlier, err := readReviewUnit(t.Context(), a, recipe, ref("cta"))
+	require.NoError(t, err)
+
 	src := filepath.Join(dir, "src", "en.json")
 	text, err := os.ReadFile(src)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(src, bytes.Replace(text, []byte("Plan a crossing"), []byte("Cancel the crossing"), 1), 0o644))
 	up(t, a, recipe)
+	before, err := os.ReadFile(file)
+	require.NoError(t, err)
+	require.NotContains(t, string(before), "Cancel")
 
-	approve := func() change.OpResult {
-		svc, at, rev, err := readReviewUnit(t.Context(), a, recipe, ref("cta"))
-		require.NoError(t, err)
+	svc, at, held, err := readReviewUnit(t.Context(), a, recipe, ref("cta"))
+	require.NoError(t, err)
+	require.NotEqual(t, earlier, held, "the reviewer reads the new translation")
+	approve := func(rev string) change.OpResult {
 		page, err := svc.Read(t.Context(), change.ReadRequest{Doc: at.Doc, Blocks: []string{at.Block}})
 		require.NoError(t, err)
 		require.Equal(t, "Cancel the crossing", page.Blocks[0].Text)
@@ -149,15 +156,17 @@ func TestApprove_TheEarlierTranslationWhileANewerOneIsHeld(t *testing.T) {
 		require.NoError(t, err)
 		return res.Ops[0]
 	}
-	op := approve()
-	require.Equal(t, change.OpRefused, op.Status)
+	op := approve(earlier)
+	require.Equal(t, change.OpRefused, op.Status, "the approval is of the earlier translation")
 	assert.Equal(t, change.CodeStale, op.Error.Code)
-	assert.Equal(t, change.SubcodeNewerEdition, op.Error.Subcode)
-	assert.Contains(t, op.Error.Message, "kapi merge")
 
-	merge()
-	op = approve()
+	op = approve(held)
 	assert.Equal(t, change.OpApplied, op.Status, "%+v", op.Error)
+	merge()
+	after, err := os.ReadFile(file)
+	require.NoError(t, err)
+	assert.Contains(t, string(after), "Cancel", "the approved translation is written")
+	assert.Empty(t, waitingTexts(t, a, recipe))
 }
 
 // While the ledger, the block history or the stored translations cannot be read,

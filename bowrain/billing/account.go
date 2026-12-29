@@ -41,7 +41,7 @@ type AccountSubscription struct {
 	Scheduled *PlannedChange `json:"scheduled"`
 	// Waiting is a change that starts when its payment is complete.
 	Waiting *WaitingChange `json:"waiting"`
-	// OpenInvoice is an invoice whose payment failed.
+	// OpenInvoice is an invoice whose payment failed or waits for a confirmation.
 	OpenInvoice *OpenInvoice `json:"open_invoice"`
 }
 
@@ -71,6 +71,9 @@ type WaitingChange struct {
 // OpenInvoice is an invoice that is not paid.
 type OpenInvoice struct {
 	Amount int64 `json:"amount"`
+	// Confirm is true when the bank wants a confirmation of the payment. Only the buyer
+	// can give it, so Stripe does not try the payment again.
+	Confirm bool `json:"confirm"`
 }
 
 // PaymentCard is the payment method for the next invoice. Brand is the name of
@@ -191,7 +194,11 @@ func (c *StripeClient) AccountOf(ctx context.Context, customerID, currentID stri
 		out.Waiting = waiting
 	}
 	if inv := sub.LatestInvoice; out.Waiting == nil && inv != nil && inv.Status == stripe.InvoiceStatusOpen {
-		out.OpenInvoice = &OpenInvoice{Amount: inv.AmountRemaining}
+		confirm, err := c.NeedsConfirmation(ctx, inv.ID)
+		if err != nil {
+			return Account{}, StripeSubscription{}, err
+		}
+		out.OpenInvoice = &OpenInvoice{Amount: inv.AmountRemaining, Confirm: confirm}
 	}
 	if state.CancelAt == nil && out.OpenInvoice == nil && state.GivesPlan() {
 		out.NextPayment = c.nextPayment(ctx, state)
