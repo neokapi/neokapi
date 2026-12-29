@@ -101,7 +101,7 @@ func run() error {
 	if live {
 		mode = "LIVE"
 	}
-	if err := checkWebhookURL(*webhookURL, live); err != nil {
+	if err := checkTarget(*webhookURL, *env, live); err != nil {
 		return err
 	}
 	fmt.Printf("Provisioning Bowrain billing in %s mode\n\n", mode)
@@ -112,11 +112,22 @@ func run() error {
 // sandboxPath is the end of the webhook address that the server has for its sandbox.
 const sandboxPath = "/sandbox"
 
-// checkWebhookURL rejects the webhook address of the other account. The server checks an
-// event against the signing secret of the address, so each event would be rejected.
-func checkWebhookURL(url string, live bool) error {
-	if live && strings.HasSuffix(url, sandboxPath) {
+// liveEnv is the environment that sells. Its parameters without "sandbox" in the name are
+// for a live key.
+const liveEnv = "prod"
+
+// checkTarget rejects the webhook address and the parameters of the other account. The
+// server checks an event against the signing secret of the address, so each event would
+// be rejected. With the key of a sandbox in the parameters of the live account, every
+// customer would pay with it.
+func checkTarget(webhookURL, env string, live bool) error {
+	switch {
+	case strings.HasSuffix(webhookURL, "/"):
+		return errors.New("the webhook address must not end with a slash")
+	case live && isSandboxOf(webhookURL):
 		return errors.New("the key is live, and the webhook address is the one of the sandbox")
+	case !live && env == liveEnv && !isSandboxOf(webhookURL):
+		return fmt.Errorf("the key is a test key, and %s takes one only for its sandbox: use the webhook address that ends with %s", liveEnv, sandboxPath)
 	}
 	return nil
 }

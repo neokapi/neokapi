@@ -217,6 +217,65 @@ func TestStripeSandbox_EventsStayInTheirAccount(t *testing.T) {
 	assert.Equal(t, had[testsID]+billing.CreditPackCredits, balance(testsID))
 }
 
+// On a server whose two webhook addresses are in one account of Stripe, each gets every
+// event. The one that ignores an event does not hide it from the other.
+func TestStripeSandbox_OneEventAtBothAddresses(t *testing.T) {
+	s := newTwoAccounts(t)
+	s.openPayment(t)
+	w := s.onboard(t, s.admin, "fernwell")
+	s.pay(t, w, s.live, teamForm)
+	sub := s.live.All("subscriptions")[0]
+	s.live.Update(sub["id"].(string), stripetest.Object{"status": "canceled"})
+	ended := s.live.Get(sub["id"].(string))
+
+	assert.Equal(t, http.StatusOK, s.deliver(t, sandboxHook, sandboxTestSecret, "evt_1", "customer.subscription.deleted", ended))
+	assert.Equal(t, billing.PlanTeam, s.subscription(t, w).Plan)
+	assert.Equal(t, http.StatusOK, s.deliver(t, liveHook, stripeTestSecret, "evt_1", "customer.subscription.deleted", ended))
+	assert.Equal(t, billing.PlanNone, s.subscription(t, w).Plan)
+}
+
+// The page finishes a form just after an administrator took the workspace out. The
+// credits of the test card do not reach it.
+func TestStripeSandbox_FormFinishedAfterLeaving(t *testing.T) {
+	s := newTwoAccounts(t)
+	w := s.onboard(t, s.admin, "tests")
+	id := w["id"].(string)
+	s.set(t, w, true)
+	code, got := s.billing(t, w, http.MethodPost, "/payments", packForm)
+	require.Equal(t, http.StatusOK, code, "%v", got)
+	require.True(t, s.sandbox.Pay(got["id"].(string), "visa", "4242", stripetest.CardWorks))
+	form, err := s.sandboxAccount.client.PaymentFormState(t.Context(), got["id"].(string))
+	require.NoError(t, err)
+	s.set(t, w, false)
+	before, err := s.BillingStore.CheckCredits(t.Context(), id)
+	require.NoError(t, err)
+
+	_, err = s.sandboxAccount.webhooks.FinishPayment(t.Context(), form)
+	require.NoError(t, err)
+
+	after, err := s.BillingStore.CheckCredits(t.Context(), id)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
+}
+
+// Payment opens for the others while a workspace is in the sandbox. It has the days of a
+// trial after it leaves, as they do.
+func TestStripeSandbox_LeavesWithTheDaysOfATrial(t *testing.T) {
+	s := newTwoAccounts(t)
+	w := s.onboard(t, s.admin, "tests")
+	s.set(t, w, true)
+	sub := s.subscription(t, w)
+	*sub.TrialEndsAt = time.Now().Add(time.Hour)
+	require.NoError(t, s.BillingStore.UpsertSubscription(t.Context(), sub))
+	s.openPayment(t)
+
+	s.set(t, w, false)
+
+	sub = s.subscription(t, w)
+	assert.Equal(t, "trialing", sub.Status)
+	assert.WithinDuration(t, time.Now().AddDate(0, 0, 14), *sub.TrialEndsAt, time.Minute)
+}
+
 // The trial of a workspace in the sandbox ends while payment is closed, and the
 // workspace is read-only until it subscribes there. Every other trial goes on.
 func TestStripeSandbox_TheTrialEnds(t *testing.T) {

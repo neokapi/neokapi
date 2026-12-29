@@ -27,8 +27,8 @@ import (
 //
 // The record has the ids of one account, so a change removes them, with a plan that
 // was paid for in it. A plan that an administrator gave stays, and so does a trial. A
-// trial that enters the sandbox gets its days from now, as every trial does when
-// payment opens.
+// trial has at least its days from now, as every trial does when payment opens: it can
+// have opened for the others while this one was in the sandbox.
 func (s *PgBillingStore) SetSandbox(ctx context.Context, workspaceID string, sandbox bool, trial Trial, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -48,7 +48,7 @@ func (s *PgBillingStore) SetSandbox(ctx context.Context, workspaceID string, san
 			plan = CASE WHEN COALESCE(s.stripe_subscription_id, '') <> '' THEN $6 ELSE s.plan END,
 			status = CASE WHEN COALESCE(s.stripe_subscription_id, '') = '' AND s.status = 'trialing' THEN s.status ELSE 'active' END,
 			trial_ends_at = CASE WHEN COALESCE(s.stripe_subscription_id, '') <> '' OR s.status <> 'trialing' THEN NULL
-			                     WHEN $4 THEN $7 ELSE s.trial_ends_at END,
+			                     ELSE GREATEST(COALESCE(s.trial_ends_at, $7), $7) END,
 			seat_count = 1,
 			planned_seats = 0,
 			current_period_start = $3,
@@ -67,38 +67,58 @@ func (s *PgBillingStore) SetSandbox(ctx context.Context, workspaceID string, san
 	return tx.Commit()
 }
 
-// Customers ends and changes customers in every account of the server. A customer is
-// in one of them, and an account that does not have it changes nothing.
-type Customers []*StripeClient
-
-// Customers returns the accounts that the hooks report to.
-func (h *UsageHooks) Customers() Customers {
-	if h == nil {
-		return nil
-	}
-	var accounts Customers
-	for _, account := range []*StripeClient{h.Stripe, h.SandboxStripe} {
-		if account != nil {
-			accounts = append(accounts, account)
-		}
-	}
-	return accounts
+// Customers ends and changes customers in the account that has them: the one that sells,
+// or the sandbox. The id of a customer does not tell which one it is.
+type Customers struct {
+	live, sandbox *StripeClient
 }
+
+// Customers returns the accounts that the hooks report to. ok is false without any.
+func (h *UsageHooks) Customers() (customers Customers, ok bool) {
+	if h == nil {
+		return Customers{}, false
+	}
+	return Customers{live: h.Stripe, sandbox: h.SandboxStripe}, h.Stripe != nil || h.SandboxStripe != nil
+}
+
+// errNoSellingAccount is returned for a customer that only the account that sells can
+// have, when its key is missing. Its subscription could go on.
+var errNoSellingAccount = errors.New("the sandbox does not have the customer, and there is no key for the account that sells")
 
 // EndCustomer is StripeClient.EndCustomer.
 func (c Customers) EndCustomer(ctx context.Context, customerID string) error {
-	var failed []error
-	for _, account := range c {
-		failed = append(failed, account.EndCustomer(ctx, customerID))
+	account, err := c.of(ctx, customerID)
+	if err != nil || account == nil {
+		return err
 	}
-	return errors.Join(failed...)
+	return account.EndCustomer(ctx, customerID)
 }
 
 // ReplaceEmail is StripeClient.ReplaceEmail.
 func (c Customers) ReplaceEmail(ctx context.Context, customerID, former, email string) error {
-	var failed []error
-	for _, account := range c {
-		failed = append(failed, account.ReplaceEmail(ctx, customerID, former, email))
+	account, err := c.of(ctx, customerID)
+	if err != nil || account == nil {
+		return err
 	}
-	return errors.Join(failed...)
+	return account.ReplaceEmail(ctx, customerID, former, email)
+}
+
+// of returns the account that has a customer, or nil for one that no longer exists. It
+// looks in the sandbox only for a customer that the account that sells does not have, so
+// a failure of the sandbox changes nothing for the others.
+func (c Customers) of(ctx context.Context, customerID string) (*StripeClient, error) {
+	for _, account := range []*StripeClient{c.live, c.sandbox} {
+		if account == nil {
+			continue
+		}
+		if has, err := account.hasCustomer(ctx, customerID); err != nil {
+			return nil, err
+		} else if has {
+			return account, nil
+		}
+	}
+	if c.live == nil {
+		return nil, errNoSellingAccount
+	}
+	return nil, nil
 }

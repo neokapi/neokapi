@@ -870,7 +870,7 @@ func runWorker(dbURL string) error {
 	// ends its subscription.
 	if authStore != nil {
 		remover := &removal.Remover{DB: pgdb, Deletions: authStore, Accounts: authStore, Files: blobStore, TakeDown: takeDown}
-		if customers := translationDeps.BillingHooks.Customers(); len(customers) > 0 {
+		if customers, ok := translationDeps.BillingHooks.Customers(); ok {
 			remover.Payments = customers
 		}
 		g.Go(func() error {

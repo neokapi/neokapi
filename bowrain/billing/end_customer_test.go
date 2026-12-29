@@ -167,15 +167,36 @@ func TestCustomers_OfTwoAccounts(t *testing.T) {
 	sandbox.Create("customers", stripetest.Object{"id": "cus_test", "email": "old@fernwell.example"})
 	sub := sandbox.Create("subscriptions", stripetest.Subscription("cus_test", "ws-1", "price_team", "team", 1, "active"))
 	other := live.Create("subscriptions", stripetest.Subscription("cus_1", "ws-2", "price_team", "team", 1, "active"))
-	hooks := &UsageHooks{Stripe: liveClient, SandboxStripe: sandboxClient}
+	customers, ok := (&UsageHooks{Stripe: liveClient, SandboxStripe: sandboxClient}).Customers()
+	require.True(t, ok)
 
-	require.NoError(t, hooks.Customers().ReplaceEmail(t.Context(), "cus_test", "old@fernwell.example", "new@fernwell.example"))
+	require.NoError(t, customers.ReplaceEmail(t.Context(), "cus_test", "old@fernwell.example", "new@fernwell.example"))
 	assert.Equal(t, "new@fernwell.example", sandbox.Get("cus_test")["email"])
 
-	require.NoError(t, hooks.Customers().EndCustomer(t.Context(), "cus_test"))
+	require.NoError(t, customers.EndCustomer(t.Context(), "cus_test"))
 	assert.Equal(t, "canceled", sandbox.Get(sub)["status"])
 	assert.Equal(t, "active", live.Get(other)["status"])
+	require.NoError(t, customers.EndCustomer(t.Context(), "cus_gone"), "no account has it any more")
 
-	assert.Len(t, (&UsageHooks{Stripe: liveClient}).Customers(), 1)
-	assert.Empty(t, (&UsageHooks{}).Customers())
+	// The customers of the account that sells do not need the sandbox.
+	sandbox.Fail("GET /v1/customers/cus_1", stripetest.Failure{Status: http.StatusUnauthorized, Type: "invalid_request_error", Message: "Expired API Key"})
+	require.NoError(t, customers.EndCustomer(t.Context(), "cus_1"))
+	assert.Equal(t, "canceled", live.Get(other)["status"])
+
+	_, ok = (&UsageHooks{}).Customers()
+	assert.False(t, ok)
+}
+
+// A worker can have the key of the sandbox alone. The end of a live customer then fails,
+// and does not look complete.
+func TestCustomers_WithoutTheAccountThatSells(t *testing.T) {
+	sandbox, client := planPageAccount(t)
+	sub := sandbox.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
+	customers, ok := (&UsageHooks{SandboxStripe: client}).Customers()
+	require.True(t, ok)
+
+	require.ErrorIs(t, customers.EndCustomer(t.Context(), "cus_live"), errNoSellingAccount)
+	require.ErrorIs(t, customers.ReplaceEmail(t.Context(), "cus_live", "a@fernwell.test", "b@fernwell.test"), errNoSellingAccount)
+	require.NoError(t, customers.EndCustomer(t.Context(), "cus_1"))
+	assert.Equal(t, "canceled", sandbox.Get(sub)["status"])
 }

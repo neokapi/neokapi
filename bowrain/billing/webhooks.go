@@ -138,12 +138,9 @@ func (h *WebhookHandler) ignores(ctx context.Context, workspaceID string) (bool,
 			return true, nil
 		}
 	}
-	sub, err := h.store.GetSubscription(ctx, workspaceID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, fmt.Errorf("read the workspace's subscription: %w", err)
-	}
+	sub, err := h.recordIn(ctx, workspaceID)
 	if err != nil {
-		sub = nil
+		return false, err
 	}
 	return !h.isFor(ctx, workspaceID, sub), nil
 }
@@ -272,11 +269,11 @@ func (h *WebhookHandler) useCardLocked(ctx context.Context, workspaceID, formID 
 		return PaymentOutcome{}, "", err
 	}
 	defer unlock()
-	stored, err := h.store.GetSubscription(ctx, workspaceID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return PaymentOutcome{}, "", fmt.Errorf("read the workspace's subscription: %w", err)
+	stored, err := h.recordIn(ctx, workspaceID)
+	if err != nil {
+		return PaymentOutcome{}, "", err
 	}
-	if err != nil || stored == nil || stored.StripeSubscriptionID == "" {
+	if stored == nil || stored.StripeSubscriptionID == "" || !h.isFor(ctx, workspaceID, stored) {
 		// The plan has ended, and no payment follows.
 		return PaymentOutcome{Status: PaymentDone}, "", nil
 	}
@@ -286,13 +283,41 @@ func (h *WebhookHandler) useCardLocked(ctx context.Context, workspaceID, formID 
 
 // addCreditPack adds the credits of a paid Checkout session, once for a session.
 func (h *WebhookHandler) addCreditPack(ctx context.Context, workspaceID, sessionID string) error {
-	if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sessionID); err != nil {
-		return fmt.Errorf("grant credits: %w", err)
-	}
-	if h.creditsAdded != nil {
+	added, err := h.addCreditPackLocked(ctx, workspaceID, sessionID)
+	if added && h.creditsAdded != nil {
 		h.creditsAdded(ctx, workspaceID)
 	}
-	return nil
+	return err
+}
+
+// addCreditPackLocked reports whether the workspace has the credits of the session. It
+// has none from an account that it no longer pays in.
+func (h *WebhookHandler) addCreditPackLocked(ctx context.Context, workspaceID, sessionID string) (bool, error) {
+	unlock, err := h.store.LockBilling(ctx, workspaceID)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	stored, err := h.recordIn(ctx, workspaceID)
+	if err != nil || !h.isFor(ctx, workspaceID, stored) {
+		return false, err
+	}
+	if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sessionID); err != nil {
+		return false, fmt.Errorf("grant credits: %w", err)
+	}
+	return true, nil
+}
+
+// recordIn returns the billing record of a workspace, or nil when it has none.
+func (h *WebhookHandler) recordIn(ctx context.Context, workspaceID string) (*Subscription, error) {
+	sub, err := h.store.GetSubscription(ctx, workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the workspace's subscription: %w", err)
+	}
+	return sub, nil
 }
 
 // addPaidCredits adds the credits of an invoice, once for an invoice, and reports
@@ -347,8 +372,9 @@ func (h *WebhookHandler) HandleWebhook(payload []byte, signature string) error {
 
 	// Idempotency: claim the event ID before applying any side effects. If it was
 	// already processed, this is a duplicate delivery — short-circuit with 200.
+	marker := h.markerOf(event.ID)
 	if event.ID != "" {
-		alreadyProcessed, err := h.store.MarkStripeEventProcessed(ctx, event.ID, string(event.Type))
+		alreadyProcessed, err := h.store.MarkStripeEventProcessed(ctx, marker, string(event.Type))
 		if err != nil {
 			return fmt.Errorf("record stripe event: %w", err)
 		}
@@ -362,13 +388,23 @@ func (h *WebhookHandler) HandleWebhook(payload []byte, signature string) error {
 		// Processing failed: release the idempotency claim so Stripe's retry is
 		// reprocessed instead of being silently skipped as a duplicate.
 		if event.ID != "" {
-			if uerr := h.store.UnmarkStripeEvent(ctx, event.ID); uerr != nil {
+			if uerr := h.store.UnmarkStripeEvent(ctx, marker); uerr != nil {
 				slog.Info("failed to roll back stripe event marker", "id", event.ID, "error", uerr)
 			}
 		}
 		return err
 	}
 	return nil
+}
+
+// markerOf returns what marks an event as processed. Each handler has its own marks: when
+// both webhook addresses are in one account of Stripe, each gets every event, and the one
+// that ignores it must not hide it from the other.
+func (h *WebhookHandler) markerOf(eventID string) string {
+	if h.sandbox {
+		return "sandbox:" + eventID
+	}
+	return eventID
 }
 
 // dispatch routes a verified event to its type-specific handler. Returning nil

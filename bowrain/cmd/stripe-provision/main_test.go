@@ -224,9 +224,30 @@ func output(t *testing.T, f func()) string {
 	return <-printed
 }
 
-func TestCheckWebhookURL(t *testing.T) {
-	require.NoError(t, checkWebhookURL(testWebhook, true))
-	require.NoError(t, checkWebhookURL(testWebhook, false))
-	require.NoError(t, checkWebhookURL(testWebhook+"/sandbox", false))
-	require.Error(t, checkWebhookURL(testWebhook+"/sandbox", true))
+func TestCheckTarget(t *testing.T) {
+	sandbox := testWebhook + "/sandbox"
+	for name, tc := range map[string]struct {
+		url, env string
+		live     bool
+		want     string
+	}{
+		"live":                              {testWebhook, "prod", true, ""},
+		"live without an address":           {"", "prod", true, ""},
+		"live at the address of the other":  {sandbox, "prod", true, "the key is live"},
+		"the sandbox of prod":               {sandbox, "prod", false, ""},
+		"a test key as the live key":        {testWebhook, "prod", false, "test key"},
+		"a test key without an address":     {"", "prod", false, "test key"},
+		"a slash after the sandbox":         {sandbox + "/", "prod", false, "slash"},
+		"a test key on a server of its own": {testWebhook, "dev", false, ""},
+		"a test key, nothing to store":      {testWebhook, "", false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := checkTarget(tc.url, tc.env, tc.live)
+			if tc.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
 }

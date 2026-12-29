@@ -66,6 +66,18 @@ func (c *StripeClient) detachCards(ctx context.Context, customerID string) error
 	return nil
 }
 
+// hasCustomer reports whether the account has a customer that was not deleted.
+func (c *StripeClient) hasCustomer(ctx context.Context, customerID string) (bool, error) {
+	customer, err := c.sc.V1Customers.Retrieve(ctx, customerID, nil)
+	if missingInStripe(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the customer: %w", err)
+	}
+	return !customer.Deleted, nil
+}
+
 // ReplaceEmail gives a customer in Stripe another email address when it has the
 // former one. Invoices go to that address.
 func (c *StripeClient) ReplaceEmail(ctx context.Context, customerID, former, email string) error {
