@@ -105,12 +105,12 @@ func ReaderWordRule(r rulesview.WordRule) screentypes.ReaderRuleDTO {
 			kind = "name"
 		}
 	}
-	text := r.Say
+	text, avoided := r.Say, strings.Join(r.Avoided(strings.Clone), ", ")
 	switch {
 	case r.Say != "" && len(r.Not) > 0:
-		text += ", not " + strings.Join(r.Not, ", ")
+		text += ", not " + avoided
 	case r.Say == "":
-		text = "Avoid " + strings.Join(r.Not, ", ")
+		text = "Avoid " + avoided
 	}
 	if len(r.Also) > 0 {
 		text += " (also " + strings.Join(r.Also, ", ") + ")"

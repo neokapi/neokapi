@@ -25,7 +25,8 @@ The Markdown response provides a writing brief:
   point, the rules established and widened to the workspace, and the terms of a
   starter pack bound as the voice at render time. The list is keyed by the
   wording to use. A rule stored in two places is one line that lists where it
-  is stored (`from`) (`host/contextrules.go`). Storage keeps the three sources
+  is stored (`from`) (`host/contextrules.go`). `not_as` has the [part of
+  speech](../engine/grammar-rule.md#part-of-speech) of a wording to avoid. Storage keeps the three sources
   separate;
 - **Keep as it is**: every rule in the same terms store that applies at another
   place of the project (a collection item's files) and not at this point. Each

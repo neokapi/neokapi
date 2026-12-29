@@ -1103,12 +1103,12 @@ func (a *App) lookRulesAt(cmd Command, abs string) []LookRule {
 				kind = "Name"
 			}
 		}
-		text := r.Say
+		text, avoided := r.Say, r.WordRule().Avoided(strings.Clone)
 		switch {
 		case r.Say != "" && len(r.Not) > 0:
-			text += ", not " + strings.Join(r.Not, ", ")
+			text += ", not " + strings.Join(avoided, ", ")
 		case r.Say == "":
-			text = "avoid " + strings.Join(r.Not, ", ")
+			text = "avoid " + strings.Join(avoided, ", ")
 		}
 		out = append(out, LookRule{Kind: kind, Rule: text, Status: string(optypes.StatusEstablished), From: strings.Join(r.From, ", "), avoid: r.Not})
 	}

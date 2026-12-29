@@ -86,3 +86,30 @@ func anchorOf(t *testing.T, runs []model.Run, words string) model.Anchor {
 	require.Len(t, at, 1)
 	return model.RangeAnchorForBytes(runs, at[0][0], at[0][1])
 }
+
+// The guidance gives the part of speech of a word only where a use of the word as
+// another part of speech cannot fail a check.
+func TestGuidedPartOfSpeechFollowsTheVerdict(t *testing.T) {
+	for _, tc := range []struct {
+		advisory     bool
+		partOfSpeech string
+		grammar      bool
+		fails        bool
+		guided       string
+	}{
+		{partOfSpeech: "verb", fails: true},
+		{partOfSpeech: "verb", grammar: true, guided: "verb"},
+		{partOfSpeech: "Verb", advisory: true, guided: "verb"},
+		{partOfSpeech: "verb", advisory: true, grammar: true, guided: "verb"},
+		{partOfSpeech: "properNoun", grammar: true, fails: true},
+		{partOfSpeech: "properNoun", advisory: true},
+		{grammar: true, fails: true},
+		{advisory: true},
+	} {
+		assert.Equal(t, tc.fails, WordRuleFails(tc.advisory, tc.partOfSpeech, tc.grammar), "%+v", tc)
+		assert.Equal(t, tc.guided, GuidedPartOfSpeech(tc.advisory, tc.partOfSpeech, tc.grammar), "%+v", tc)
+	}
+	assert.Equal(t, `"leverage" as a verb`, WithPartOfSpeech(`"leverage"`, "verb"))
+	assert.Equal(t, `"simple" as an adjective`, WithPartOfSpeech(`"simple"`, "adjective"))
+	assert.Equal(t, `"synergy"`, WithPartOfSpeech(`"synergy"`, ""))
+}

@@ -91,7 +91,7 @@ A concept in the terms store has the same field on its term. The values that kap
 compares are `noun`, `verb`, `adjective` and `adverb`. A name counts as a noun. Any other
 value, such as `properNoun` from a TBX file, stays information about the term.
 
-The field has an effect only in English content with the grammar rule on:
+A check compares the field only in English content with the grammar rule on:
 
 | | Grammar rule off | Grammar rule on | On, and the parser cannot run |
 | --- | --- | --- | --- |
@@ -112,6 +112,19 @@ these rules, and `checked` is `false` when the parser did not run.
 A word in inline code has no part of speech, so kapi reports it with "if it is a verb
 here". `kapi fix` writes the replacement for a finding that fails, so it leaves these
 uses for you.
+
+`kapi context` and the rules files for your agents add the part of speech to the line:
+
+```text
+- use, not "leverage" as a verb
+```
+
+They do so only when no other use of the word can fail a check: for a rule with
+`advisory: true`, as in the starter packs, and in a project with the grammar rule on. In
+all other cases the line is `use, not "leverage"`, because the noun can fail too. That
+includes two kinds of projects with the grammar rule on: one that translates to English,
+because kapi checks a translation without the rule, and one that is connected to a server,
+because the server checks the text without it.
 
 ## When the rule cannot run {#when-the-rule-cannot-run}
 

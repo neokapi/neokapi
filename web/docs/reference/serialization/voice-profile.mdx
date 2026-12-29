@@ -295,7 +295,7 @@ leaves `docs.example.com` alone and still matches "the docs page".
 | `replacement_forms` | string[] | Other forms of `replacement` in the language it is written in, such as the plural. `term-check` accepts a translation that contains any of them. `kapi fix` writes the one with the same ending as the form it finds: with `forms: [clients]` and `replacement_forms: [guests]`, "clients" becomes "guests". Without a matching form it leaves the word for you. |
 | `accepted` | object[] | Further wordings that satisfy the rule, each with `text` and optional `forms`: the admitted and approved terms a concept has beside its preferred one. `replacement` stays the wording a translation should use. |
 | `scope` | string | The same values a pattern's `scope` takes. Empty means everywhere. |
-| `part_of_speech` | string | `noun`, `verb`, `adjective` or `adverb`: the rule is only about the word in this use. It has an effect in English content when the project turns [the grammar rule](/framework/checks/grammar-rule#part-of-speech) on, and the rule then reports and never fails. Otherwise each use of the word counts. |
+| `part_of_speech` | string | `noun`, `verb`, `adjective` or `adverb`: the rule is only about the word in this use. It has an effect in English content when the project turns [the grammar rule](/framework/checks/grammar-rule#part-of-speech) on, and the rule then reports and never fails. Otherwise each use of the word counts. The guidance for a writer has it too, [where no other use of the word can fail](/framework/checks/grammar-rule#part-of-speech). |
 
 ```yaml
 terms:

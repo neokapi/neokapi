@@ -44,6 +44,40 @@ func ComparedPartOfSpeech(pos string) string {
 	return ""
 }
 
+// WordRuleFails reports whether a use of a word to avoid fails a check. An advisory
+// rule only reports. So does a rule with a part of speech where the grammar check is
+// on, whatever the parse gives. The checks and the writing guidance both use it, so that
+// the guidance permits no use that a check fails.
+func WordRuleFails(advisory bool, partOfSpeech string, grammar bool) bool {
+	return !advisory && !(grammar && ComparedPartOfSpeech(partOfSpeech) != "")
+}
+
+// GuidedPartOfSpeech returns the part of speech that the writing guidance gives with a
+// word to avoid, or empty when it leaves it out. The other uses of a word are fine to
+// write only where none of them fails a check.
+func GuidedPartOfSpeech(advisory bool, partOfSpeech string, grammar bool) string {
+	if WordRuleFails(advisory, partOfSpeech, grammar) {
+		return ""
+	}
+	return ComparedPartOfSpeech(partOfSpeech)
+}
+
+// WithPartOfSpeech writes a word to avoid with its part of speech: `"leverage" as a verb`.
+func WithPartOfSpeech(word, partOfSpeech string) string {
+	if partOfSpeech == "" {
+		return word
+	}
+	return word + " as " + withArticle(partOfSpeech)
+}
+
+// withArticle returns "a verb" or "an adjective".
+func withArticle(pos string) string {
+	if pos == PartOfSpeechAdjective || pos == PartOfSpeechAdverb {
+		return "an " + pos
+	}
+	return "a " + pos
+}
+
 // hasPartOfSpeech reports whether a word with this tag of the parser has the part of
 // speech. The parser gives a noun in capitals the tag of a name.
 func hasPartOfSpeech(tag, pos string) bool {
@@ -63,7 +97,7 @@ func hasPartOfSpeech(tag, pos string) bool {
 // ReportByPartOfSpeech makes f the finding of a rule with a part of speech, before
 // its words are compared: it reports, and its suggestion has the condition.
 func ReportByPartOfSpeech(f *Finding, pos string) {
-	f.Fails = false
+	f.Fails = WordRuleFails(!f.Fails, pos, true)
 	if f.Metadata == nil {
 		f.Metadata = map[string]string{}
 	}
@@ -80,13 +114,7 @@ const changeIt = "Change it"
 
 // ifPartOfSpeech is the condition in the suggestion of a finding that was not
 // compared.
-func ifPartOfSpeech(pos string) string {
-	article := " if it is a "
-	if pos == PartOfSpeechAdjective || pos == PartOfSpeechAdverb {
-		article = " if it is an "
-	}
-	return article + pos + " here"
-}
+func ifPartOfSpeech(pos string) string { return " if it is " + withArticle(pos) + " here" }
 
 // ComparePartOfSpeech compares the part of speech of a finding with the parse of its
 // text, and reports whether the finding stays. Without a word of the parse at its

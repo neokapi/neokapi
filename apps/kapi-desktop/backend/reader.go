@@ -27,7 +27,6 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/screens"
 )
@@ -342,9 +341,7 @@ func readerRules(ans *host.ContextAnswer) ([]screentypes.ReaderRuleDTO, int) {
 			avoided[host.FoldWording(n)] = true
 		}
 		said[host.FoldWording(rule.Say)] = true
-		out = append(out, screens.ReaderWordRule(rulesview.WordRule{
-			Say: rule.Say, Also: rule.Also, Not: rule.Not, Note: rule.Note, Locale: rule.Locale, From: rule.From, Advisory: rule.Advisory,
-		}))
+		out = append(out, screens.ReaderWordRule(rule.WordRule()))
 	}
 	for _, e := range ans.Elsewhere {
 		out = append(out, screentypes.ReaderRuleDTO{

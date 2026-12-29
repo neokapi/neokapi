@@ -56,6 +56,17 @@ func (g *grammarCheck) comparePartOfSpeech(blocks []*model.Block, found [][]chec
 	return out, nil
 }
 
+// ComparesPartOfSpeech reports whether the project of a command turns the grammar check on
+// for its content. It is false outside a project.
+func ComparesPartOfSpeech(cmd Command) bool {
+	path, err := ResolveProjectPath(cmd)
+	if err != nil || path == "" {
+		return false
+	}
+	proj, err := project.LoadWithOptions(path, project.LoadOptions{SkipRequiresCheck: true})
+	return err == nil && ReportsByPartOfSpeech(proj.Defaults.Wording, ResolveSourceLocale("", proj.Defaults.SourceLanguage))
+}
+
 // ReportsByPartOfSpeech reports whether a word rule with a part of speech only
 // reports in the content of a project: its grammar check is on, and source is English.
 func ReportsByPartOfSpeech(wording project.WordingDefaults, source string) bool {
@@ -80,7 +91,8 @@ func wordRuleFindings(ctx context.Context, checker *coretools.VoiceVocabCheckToo
 func (g *grammarCheck) countPartOfSpeech(at atPoint) {
 	add := func(rules []profile.TermRule) {
 		for _, r := range rules {
-			if check.ComparedPartOfSpeech(r.PartOfSpeech) != "" && !r.Advisory && !r.KeepsName() && strings.TrimSpace(r.Term) != "" {
+			if check.WordRuleFails(r.Advisory, r.PartOfSpeech, false) && !check.WordRuleFails(r.Advisory, r.PartOfSpeech, true) &&
+				!r.KeepsName() && strings.TrimSpace(r.Term) != "" {
 				g.reportOnly[partjoin.NUL(strings.ToLower(r.Term), r.Replacement, r.PartOfSpeech)] = true
 			}
 		}
