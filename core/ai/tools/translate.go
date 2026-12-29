@@ -1310,6 +1310,7 @@ func (t *AITranslateTool) draft(ctx context.Context, req aiprovider.TranslateReq
 // translateBlockRaw performs the call, over the streaming API when one is
 // available (for live thinking progress) and the plain Translate otherwise.
 func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
+	ctx = aiprovider.WithoutPromptCache(ctx)
 	if t.streaming == nil || t.onProgress == nil {
 		return t.provider.Translate(ctx, req)
 	}
@@ -2080,6 +2081,9 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 	}
 	turns := p.Batch(segments)
 	ctx = prompt.WithMeta(ctx, p.Meta(prompt.IDTranslateBatch))
+	// Requests have only their instructions and voice in common, and the terms and
+	// blocks after them are different each time.
+	ctx = aiprovider.WithoutPromptCache(ctx)
 
 	messages := aiprovider.MessagesFromTurns(turns)
 	schema := batchTranslationSchema()
