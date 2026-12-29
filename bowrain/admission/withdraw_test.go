@@ -199,6 +199,45 @@ func TestAdmitPush_AKeepLeavesAnotherWordingInReview(t *testing.T) {
 	}
 }
 
+// A drop of a rule settles the terms that the same member wrote to say the same,
+// which name no cause (kapi apply). A write that changes another term too stays in
+// review, and so does another member's. On both stores.
+func TestAdmitPush_ADropSettlesTheTermsOfItsRule(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			ben, cat := memberOf(proj.ID, "ben", termsOnly), memberOf(proj.ID, "cat", termsOnly)
+			writes := func(p principal.Principal, more ...termtypes.Concept) string {
+				t.Helper()
+				op, err := projector.TermsWrite(proj.Key, at, projector.Origin{By: "apply"}, projector.TermsChange{PutConcepts: append(more, termtypes.Concept{
+					ID: "c-boat", Terms: []termtypes.Term{
+						{Text: "boat", Locale: "en", Status: model.TermForbidden, Note: "use: vessel"}, {Text: "vessel", Locale: "en", Status: model.TermPreferred},
+					},
+				})})
+				op = later(t, op, err)
+				_, err = admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{op}, Pushed: true})
+				require.NoError(t, err)
+				return op.ID
+			}
+			rule, keep := proposal(t, s, proj, ben, "boat")
+			same := writes(ben)
+			more := writes(ben, termtypes.Concept{ID: "c-oar", Terms: []termtypes.Term{{Text: "oar", Locale: "en", Status: model.TermForbidden}}})
+			theirs := writes(cat)
+			require.Equal(t, []string{keep, same, more, theirs}, waitingNow(t, s, proj))
+
+			require.NoError(t, s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
+				judged, _, err := admission.AdmitPush(ctx, tx, memberOf(proj.ID, "dan", manage), proj, admission.Batch{
+					Ops: []workspace.Op{decision(t, "dan", contextop.KindDrop, rule)}, Pushed: true,
+				})
+				assert.Empty(t, judged.IDs(contextop.Suggested), "the drop takes effect")
+				return err
+			}))
+			assert.Equal(t, []string{more, theirs}, waitingNow(t, s, proj))
+		})
+	}
+}
+
 // A reviewer withdraws what they may approve: a change in the region they
 // manage, and none outside it. On both stores.
 func TestWithdraw_AReviewerLimitedToARegion(t *testing.T) {

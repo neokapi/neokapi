@@ -1,6 +1,7 @@
 package admission
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -105,33 +106,44 @@ func lock(ctx context.Context, tx platstore.ContextTx, project Project) error {
 
 // Settle stops the waiting operations ids of a project from waiting, as p
 // (Withdraw), after an answer about them took effect. An answer that ends a
-// suggestion settles all that waits on it. One that keeps the suggestion settles
-// what says the same, and leaves a change of its wording to a reviewer
-// (stillAsked).
+// suggestion settles all that waits on it, and the terms that say the same
+// (termsOfEnded). One that keeps the suggestion settles what says the same, and
+// leaves a change of its wording to a reviewer (stillAsked).
 func Settle(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, ids []string) error {
 	if err := lock(ctx, tx, project); err != nil {
 		return err
 	}
-	asked, err := stillAsked(ctx, tx, project, ids)
+	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
 	if err != nil {
 		return err
 	}
-	return Withdraw(ctx, tx, p, project, slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return asked[id] }))
+	stands, err := standsIn(ctx, entries)
+	if err != nil {
+		return err
+	}
+	asked, err := stillAsked(ctx, tx, project, entries, stands, ids)
+	if err != nil {
+		return err
+	}
+	settled := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return asked[id] })
+	terms, err := termsOfEnded(ctx, tx, project, entries, stands, settled)
+	if err != nil {
+		return err
+	}
+	if len(terms) > 0 {
+		// The answer settles the rest also where p may not end the terms.
+		if err := Withdraw(ctx, tx, p, project, slices.Concat(settled, terms)); !errors.Is(err, ErrMayNotWithdraw) {
+			return err
+		}
+	}
+	return Withdraw(ctx, tx, p, project, settled)
 }
 
 // stillAsked names those of the waiting operations ids that a reviewer has
 // something to decide about although their suggestion is in force: their
 // approval would change what it says. What one member sent about one suggestion
 // is judged together, since a rule and the terms that carry it out never part.
-func stillAsked(ctx context.Context, tx platstore.ContextTx, project Project, ids []string) (map[string]bool, error) {
-	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
-	if err != nil {
-		return nil, err
-	}
-	kept, err := keptIn(ctx, entries)
-	if err != nil {
-		return nil, err
-	}
+func stillAsked(ctx context.Context, tx platstore.ContextTx, project Project, entries []Entry, stands outcomes, ids []string) (map[string]bool, error) {
 	type about struct{ suggestion, sender string }
 	waiting, acts := WaitingIn(entries), linksIn(entries, nil)
 	sent := map[about][]string{}
@@ -144,7 +156,7 @@ func stillAsked(ctx context.Context, tx platstore.ContextTx, project Project, id
 		if origin, err := projector.OriginOf(e.Op); err == nil && origin.Cause != "" {
 			id = origin.Cause
 		}
-		if on := acts.bearer(id); kept[on] {
+		if on := acts.bearer(id); stands.kept[on] {
 			at := about{on, sender}
 			sent[at] = append(sent[at], e.Op.ID)
 		}
@@ -168,10 +180,133 @@ func stillAsked(ctx context.Context, tx platstore.ContextTx, project Project, id
 	return asked, nil
 }
 
-// keptIn names the suggestions of a project's log that are in force: the rules
-// that the ledger holds as established, and the store writes whose latest answer
-// in force keeps them.
-func keptIn(ctx context.Context, entries []Entry) (map[string]bool, error) {
+// termsOfEnded names the waiting writes of the terms that an answer which ended a
+// rule leaves without a reason. `kapi apply` records a word that a person decides
+// as a rule and as a term, and only a keep names the rule as the cause of its
+// terms. Left in review, the term would put the word in force with the approval of
+// the rest. settled are the operations that the answer ended.
+//
+// Such a write says what an ended rule said, and beside it only what rules say
+// that wait still: words with one replacement share a concept, and a write puts
+// all of it. The approval of those rules writes their terms (carryRelease). The
+// rules and the write have one sender. A write that says anything else stays for
+// a reviewer.
+func termsOfEnded(ctx context.Context, tx platstore.ContextTx, project Project, entries []Entry, stands outcomes, settled []string) ([]string, error) {
+	type rules struct{ ended, waiting []contextop.Record }
+	waiting, acts := WaitingIn(entries), linksIn(entries, nil)
+	bySender := map[string]*rules{}
+	for _, e := range entries {
+		sender := waiting[e.Op.ID]
+		if sender == "" || !strings.HasPrefix(e.Op.Kind, contextop.OpKindPrefix) || stands.records[e.Op.ID].Kind == contextop.KindDrop {
+			continue // It does not wait, no member sent it, or it ends a rule itself.
+		}
+		on := acts.bearer(e.Op.ID)
+		of := cmp.Or(bySender[sender], &rules{})
+		bySender[sender] = of
+		for _, id := range slices.Compact([]string{e.Op.ID, on}) {
+			r := stands.records[id]
+			if _, rule := r.Subject.Rule(); !rule {
+				continue
+			}
+			if slices.Contains(settled, e.Op.ID) && !stands.kept[on] {
+				of.ended = append(of.ended, r)
+			} else if !slices.Contains(settled, e.Op.ID) {
+				of.waiting = append(of.waiting, r)
+			}
+		}
+	}
+	maps.DeleteFunc(bySender, func(_ string, of *rules) bool { return len(of.ended) == 0 })
+	if len(bySender) == 0 {
+		return nil, nil
+	}
+	logs, err := workspaceLogs(ctx, tx, project)
+	if err != nil {
+		return nil, err
+	}
+	c, err := newCarrier(ctx, tx, logs, nil)
+	if err != nil {
+		return nil, err
+	}
+	type said struct{ ended, waiting statedTerms }
+	say := func(rules []contextop.Record) (statedTerms, error) {
+		out := statedTerms{}
+		for _, r := range rules {
+			if err := out.add(r.ID, ledgerRule{Subject: r.Subject, Scope: r.Scope, Profile: r.Basis.Profile}, project.ID, c.language); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}
+	says := map[string]said{}
+	for sender, of := range bySender {
+		ended, err := say(of.ended)
+		if err != nil {
+			return nil, err
+		}
+		waits, err := say(of.waiting)
+		if err != nil {
+			return nil, err
+		}
+		says[sender] = said{ended, waits}
+	}
+	var writes [][]string
+	var by []said
+	reader := GatedReader(tx, project.ID, entries)
+	for _, e := range entries {
+		sender, waits := waiting[e.Op.ID]
+		of, ended := says[sender]
+		if !waits || !ended || e.Op.Kind != projector.KindTerms || slices.Contains(settled, e.Op.ID) {
+			continue
+		}
+		change, err := projector.TermsChangeOf(ctx, reader, e.Op)
+		if failed := ctx.Err(); failed != nil {
+			return nil, failed
+		}
+		// Nobody can compare a write that cannot be read, so it stays.
+		if err == nil && of.ended.mentioned(change) {
+			writes, by = append(writes, []string{e.Op.ID}), append(by, of)
+		}
+	}
+	if len(writes) == 0 {
+		return nil, nil
+	}
+	changes, _, err := changesEach(ctx, tx, project, writes)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for i, diffs := range changes {
+		unfounded, more := false, false
+		for _, d := range diffs {
+			waits, err := by[i].waiting.bring(d)
+			if err != nil {
+				return nil, err
+			}
+			ended, err := by[i].ended.bring(d)
+			if err != nil {
+				return nil, err
+			}
+			unfounded = unfounded || ended && !waits
+			more = more || !ended && !waits
+		}
+		if unfounded && !more {
+			out = append(out, writes[i]...)
+		}
+	}
+	return out, nil
+}
+
+// outcomes is what became of the suggestions of a project's log.
+type outcomes struct {
+	// kept are the ones in force: the rules that the ledger holds as established,
+	// and the store writes whose latest answer in force keeps them.
+	kept map[string]bool
+	// records are the ledger's, by id.
+	records map[string]contextop.Record
+}
+
+// standsIn reads what became of the suggestions of a project's log.
+func standsIn(ctx context.Context, entries []Entry) (outcomes, error) {
 	var verdicts []workspace.Op
 	log := make([]Entry, 0, len(entries))
 	for _, e := range entries {
@@ -186,12 +321,13 @@ func keptIn(ctx context.Context, entries []Entry) (map[string]bool, error) {
 	}
 	records, err := contextop.NewLedger(readOnly{GatedReader(nil, "", log)}, nil).Records(ctx, contextop.Filter{})
 	if err != nil {
-		return nil, err
+		return outcomes{}, err
 	}
-	kept := map[string]bool{}
+	out := outcomes{kept: map[string]bool{}, records: make(map[string]contextop.Record, len(records))}
 	for _, r := range records {
+		out.records[r.ID] = r
 		if r.Status == optypes.StatusEstablished {
-			kept[r.ID] = true
+			out.kept[r.ID] = true
 		}
 	}
 	demoted := workspace.Demoted(verdicts)
@@ -205,9 +341,9 @@ func keptIn(ctx context.Context, entries []Entry) (map[string]bool, error) {
 			continue
 		}
 		latest[origin.Cause] = e.Op.ID
-		kept[origin.Cause] = origin.By == projector.OriginKeep
+		out.kept[origin.Cause] = origin.By == projector.OriginKeep
 	}
-	return kept, nil
+	return out, nil
 }
 
 // AdmitPush is Admit for what a checkout pushed. An answer of the push that

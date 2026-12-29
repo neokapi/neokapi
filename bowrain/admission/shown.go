@@ -81,8 +81,7 @@ func EarlierRule(kind RuleKind, says string) string {
 // has to be read by itself. project is the one whose log changes, and language
 // the one it is written in.
 func markStated(diffs []Difference, project string, language model.LocaleID) error {
-	type word struct{ locale, text string }
-	states := map[word][]statedTerm{}
+	rules := statedTerms{}
 	for _, d := range diffs {
 		if d.Key.Kind != RuleLedger || d.After == "" {
 			continue
@@ -91,29 +90,91 @@ func markStated(diffs []Difference, project string, language model.LocaleID) err
 		if err := json.Unmarshal([]byte(d.After), &rule); err != nil {
 			return fmt.Errorf("admission: read the rule %s: %w", d.Key.ID, err)
 		}
-		writes := InForce{}
-		change := projector.WithRule(nil, contextop.Record{
-			ID: d.Key.ID, Subject: rule.Subject, Scope: rule.Scope, Basis: contextop.Basis{Profile: rule.Profile},
-		}, language, false)
-		for _, c := range change.PutConcepts {
-			if err := writes.addStandings(WorkspaceConcept{Concept: c, Projects: []string{project}}); err != nil {
-				return err
-			}
-		}
-		for k, says := range writes {
-			w := word{k.Locale, k.Text}
-			states[w] = append(states[w], statedTerm{says, rule.Subject})
+		if err := rules.add(d.Key.ID, rule, project, language); err != nil {
+			return err
 		}
 	}
 	for i, d := range diffs {
 		if d.Key.Kind != RuleTerm || d.Before != "" {
 			continue
 		}
-		for _, says := range states[word{d.Key.Locale, d.Key.Text}] {
+		for _, says := range rules[wordOf(d)] {
 			diffs[i].Stated = diffs[i].Stated || says.states(d.After)
 		}
 	}
 	return nil
+}
+
+// statedTerms are terms as rules write them, by their word.
+type statedTerms map[statedWord][]statedTerm
+
+type statedWord struct{ locale, text string }
+
+func wordOf(d Difference) statedWord { return statedWord{d.Key.Locale, d.Key.Text} }
+
+// add adds the terms that the rule id of a project states, which is written in
+// language.
+func (s statedTerms) add(id string, rule ledgerRule, project string, language model.LocaleID) error {
+	writes := InForce{}
+	change := projector.WithRule(nil, contextop.Record{
+		ID: id, Subject: rule.Subject, Scope: rule.Scope, Basis: contextop.Basis{Profile: rule.Profile},
+	}, language, false)
+	for _, c := range change.PutConcepts {
+		if err := writes.addStandings(WorkspaceConcept{Concept: c, Projects: []string{project}}); err != nil {
+			return err
+		}
+	}
+	for k, says := range writes {
+		w := statedWord{k.Locale, k.Text}
+		s[w] = append(s[w], statedTerm{says, rule.Subject})
+	}
+	return nil
+}
+
+// mentioned reports that change puts a term with one of the words.
+func (s statedTerms) mentioned(change projector.TermsChange) bool {
+	return slices.ContainsFunc(change.PutConcepts, func(c termtypes.Concept) bool {
+		return slices.ContainsFunc(c.Terms, func(t termtypes.Term) bool {
+			id := termtypes.TermIdentity(t)
+			_, stated := s[statedWord{id.Locale, id.Text}]
+			return stated
+		})
+	})
+}
+
+// bring reports that d gives its word what one of the rules states, whatever
+// the word had before and wherever its concept is used.
+func (s statedTerms) bring(d Difference) (bool, error) {
+	if d.Key.Kind != RuleTerm {
+		return false, nil
+	}
+	read := func(says string) (out []standing, err error) {
+		if says == "" {
+			return nil, nil
+		}
+		if err := json.Unmarshal([]byte(says), &out); err != nil {
+			return nil, fmt.Errorf("admission: read the term %s: %w", d.Key.Text, err)
+		}
+		return out, nil
+	}
+	before, err := read(d.Before)
+	if err != nil {
+		return false, err
+	}
+	after, err := read(d.After)
+	if err != nil {
+		return false, err
+	}
+	after = slices.DeleteFunc(after, func(t standing) bool {
+		return slices.ContainsFunc(before, func(b standing) bool { return sameJSON(b, t) })
+	})
+	for _, t := range after {
+		t.Where = where{}
+		if !slices.ContainsFunc(s[wordOf(d)], func(says statedTerm) bool { return says.isOne(t) }) {
+			return false, nil
+		}
+	}
+	return len(after) > 0, nil
 }
 
 // statedTerm is a term as a rule writes it, in the form an InForce holds it, and
@@ -130,13 +191,29 @@ func (s statedTerm) states(after string) bool {
 	if after == s.rule {
 		return true
 	}
+	var puts, says []standing
+	if json.Unmarshal([]byte(after), &puts) != nil || json.Unmarshal([]byte(s.rule), &says) != nil {
+		return false
+	}
+	return s.same(puts, says)
+}
+
+// isOne reports that t, which names no place, is a term that the rule writes.
+func (s statedTerm) isOne(t standing) bool {
+	var says []standing
+	if json.Unmarshal([]byte(s.rule), &says) != nil {
+		return false
+	}
+	return slices.ContainsFunc(says, func(rule standing) bool {
+		rule.Where = where{}
+		return sameJSON(t, rule) || s.same([]standing{t}, []standing{rule})
+	})
+}
+
+func (s statedTerm) same(puts, says []standing) bool {
 	rule, _ := s.about.Rule()
 	named := rule.Wordings()
 	if len(named) == 0 {
-		return false
-	}
-	var puts, says []standing
-	if json.Unmarshal([]byte(after), &puts) != nil || json.Unmarshal([]byte(s.rule), &says) != nil {
 		return false
 	}
 	for i, t := range puts {
