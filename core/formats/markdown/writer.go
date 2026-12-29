@@ -3247,6 +3247,9 @@ func (w *Writer) writeBlockMarkdown(ctx context.Context, block *model.Block, out
 		if n := block.HeadingLevel(); n > 0 {
 			prefix = strings.Repeat("#", n) + " "
 			text = escapeHeadingClosingSequence(singleLineHeading(text))
+			if id := block.Properties[BlockPropHeadingID]; id != "" {
+				suffix = " " + id
+			}
 		}
 	case model.RoleListItem:
 		// The marker belongs to the enclosing list, not the item: an ordered

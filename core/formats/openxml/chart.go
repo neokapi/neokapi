@@ -5,51 +5,100 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// isChartPartPath reports whether the ZIP entry path is a DrawingML
-// chart part. Chart parts live under {word,ppt,xl}/charts/ and have
-// the content type application/vnd.openxmlformats-officedocument.
-// drawingml.chart+xml. The path-prefix probe is sufficient because
-// non-chart XML files in the same directory don't exist by spec.
-func isChartPartPath(name string) bool {
-	if !strings.HasSuffix(name, ".xml") {
-		return false
-	}
-	switch {
-	case strings.HasPrefix(name, "word/charts/"),
-		strings.HasPrefix(name, "ppt/charts/"),
-		strings.HasPrefix(name, "xl/charts/"):
-		// Exclude /_rels/ subdirectories.
-		return !strings.Contains(name, "/_rels/")
+// Relationship types of the parts that hold what a page, a slide or a sheet
+// draws. The Microsoft types have one form in Transitional and Strict packages.
+const (
+	relTypeChartSheet = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet"
+	// relTypeChartShapes names the shapes drawn on a chart.
+	relTypeChartShapes = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartUserShapes"
+	// relTypeChartEx names a chart of the kinds added in Office 2016, such as a
+	// waterfall or a treemap ([MS-ODRAWXML]).
+	relTypeChartEx = "http://schemas.microsoft.com/office/2014/relationships/chartEx"
+	// relTypeDiagramDrawing names the finished drawing of a SmartArt graphic
+	// ([MS-ODRAWXML]). See diagram_drawing.go.
+	relTypeDiagramDrawing = "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing"
+)
+
+// isDrawnText reports whether a relationship of this type names a DrawingML part
+// the reader takes text from beside the main parts: a chart, the shapes on a
+// chart, the data of a SmartArt graphic, or the drawing of a sheet.
+func isDrawnText(relType string) bool {
+	switch relType {
+	case relTypeChart, relTypeChartEx, relTypeChartShapes, relTypeDiagramData, relTypeDrawing:
+		return true
 	}
 	return false
 }
 
-// isDiagramDataPartPath reports whether the ZIP entry path is a
-// SmartArt diagram-data part (word/diagrams/data*.xml or its PPTX/XLSX
-// equivalents). Other diagram parts (layout*.xml, colors*.xml,
-// quickStyle*.xml, drawing*.xml) are NOT translatable by this filter
-// per okapi WordDocument.java line 202 — only DIAGRAM_DATA_TYPE.
-func isDiagramDataPartPath(name string) bool {
-	if !strings.HasSuffix(name, ".xml") {
-		return false
-	}
-	if strings.Contains(name, "/_rels/") {
-		return false
-	}
-	// data1.xml, data2.xml, etc. live alongside layout/colors/etc. in
-	// {word,ppt,xl}/diagrams/. Match the basename prefix to exclude
-	// non-data siblings.
-	for _, prefix := range []string{"word/diagrams/", "ppt/diagrams/", "xl/diagrams/"} {
-		if rel, ok := strings.CutPrefix(name, prefix); ok {
-			return strings.HasPrefix(rel, "data")
+// drawnParts returns the parts that hold the text a slide, a layout, a master or
+// a sheet draws beside its own: the drawing of a sheet, then the charts, each
+// with the shapes on it, then the SmartArt graphics. Settings can leave each
+// kind out; with a nil cfg all are returned.
+func (info *containerInfo) drawnParts(part string, cfg *Config) []string {
+	all := cfg == nil
+	var parts, charts, diagrams []string
+	for _, rel := range info.relationships[partRelsPath(part)] {
+		if rel.Part == "" {
+			continue
+		}
+		switch rel.Type {
+		case relTypeDrawing:
+			if all || cfg.TranslateShapes {
+				parts = append(parts, rel.Part)
+			}
+			parts = append(parts, info.drawnParts(rel.Part, cfg)...)
+		case relTypeChart, relTypeChartEx:
+			if all || cfg.TranslateCharts {
+				charts = append(charts, rel.Part)
+			}
+		case relTypeDiagramData:
+			if all || cfg.TranslateDiagrams {
+				diagrams = append(diagrams, rel.Part)
+			}
 		}
 	}
-	return false
+	slices.SortFunc(charts, naturalCompare)
+	slices.SortFunc(diagrams, naturalCompare)
+	for _, chart := range charts {
+		parts = append(parts, chart)
+		if shapes := info.related(chart, relTypeChartShapes); shapes != "" {
+			parts = append(parts, shapes)
+		}
+	}
+	return append(parts, diagrams...)
+}
+
+// hiddenSheetDrawings returns the parts the hidden sheets of a workbook draw, or
+// nil.
+func hiddenSheetDrawings(info *containerInfo) map[string]bool {
+	var out map[string]bool
+	for sheet := range info.hiddenSheets {
+		for _, part := range info.drawnParts(sheet, nil) {
+			if out == nil {
+				out = make(map[string]bool)
+			}
+			out[part] = true
+		}
+	}
+	return out
+}
+
+// parseDrawnPart reads a part isDrawnText accepts. The shapes on a sheet or on a
+// chart keep their paragraphs in a text body, as the shapes on a slide do. A
+// chart and a SmartArt graphic keep them in elements of their own.
+func (p *dmlParser) parseDrawnPart(data []byte, partPath, relType string, emitBlock func(*model.Block)) error {
+	switch relType {
+	case relTypeDrawing, relTypeChartShapes:
+		p.drawing = true
+		return p.parsePart(data, partPath, emitBlock)
+	}
+	return p.parseChartOrDiagramPart(data, partPath, emitBlock)
 }
 
 // isStructurallyEmptyDMLBlockProperties reports whether a captured
@@ -121,12 +170,13 @@ func isStructurallyEmptyDMLBlockProperties(raw string) bool {
 //
 //	<dgm:pt><dgm:t><a:p>...</a:p></dgm:t></dgm:pt>
 //
-// per ECMA-376-1 §21.4.5.10 (Pt) / §21.4.5.16 (T). The cached numeric/
-// category strings inside <c:strCache><c:pt><c:v>...</c:v> are NOT
-// translated by Okapi (they are derived from a separate spreadsheet
-// data source). See gold/Transimple_chart.docx where only "Widget
-// Sales" (the <c:rich><a:p> title) is translated; cached "1st Qtr"
-// etc. are passed through.
+// per ECMA-376-1 §21.4.5.10 (Pt) / §21.4.5.16 (T). The names of the
+// categories and series inside <c:strCache><c:pt><c:v>...</c:v> repeat
+// cells of the workbook the chart draws. A name changed in one of the two
+// places alone is replaced or lost when a person opens the data of the
+// chart, so both are left alone, as Okapi does by default. See
+// gold/Transimple_chart.docx where only "Widget Sales" (the <c:rich><a:p>
+// title) is translated; cached "1st Qtr" etc. are passed through.
 //
 // Upstream parity: Okapi routes both content types through
 // StyledTextPart with an empty ChartFragments wrapper:
@@ -149,8 +199,8 @@ func isStructurallyEmptyDMLBlockProperties(raw string) bool {
 // needs a freestanding-<a:p>-triggered top-level walk instead of the
 // txBody-triggered one used for PPTX slides.
 
-// parseChartOrDiagramPart processes a chart (word/charts/chart*.xml)
-// or diagram (word/diagrams/data*.xml) part. It walks the entire XML
+// parseChartOrDiagramPart processes a chart part or the data part of a
+// SmartArt graphic. It walks the entire XML
 // stream emitting most events to skeleton, but recognises freestanding
 // <a:p> paragraphs (DrawingML-main namespace, local-name match) and
 // runs them through the normal paragraph extractor. Other elements,
@@ -177,7 +227,7 @@ func (p *dmlParser) parseChartOrDiagramPart(data []byte, partPath string, emitBl
 			// diagram font defaults inside <c:txPr>). Namespace match
 			// on the prefix-resolved URI ensures we don't misfire on
 			// homonyms (e.g. <c:p> would be in the chart namespace).
-			if t.Name.Local == "p" && t.Name.Space == dmlNamespace {
+			if t.Name.Local == "p" && isDMLNamespace(t.Name.Space) {
 				if err := p.parseParagraph(d, partPath, emitBlock); err != nil {
 					return err
 				}
