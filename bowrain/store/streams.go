@@ -341,7 +341,11 @@ const streamSelect = `SELECT project_id, name, parent, base_cursor, archived, de
 	 FROM streams WHERE project_id = $1 AND name = $2`
 
 func (s *PostgresStore) GetStream(ctx context.Context, projectID, name string) (*platstore.Stream, error) {
-	return scanStreamPg(s.db.QueryRowContext(ctx, streamSelect, projectID, name))
+	return getStream(ctx, s.db, projectID, name)
+}
+
+func getStream(ctx context.Context, q Runner, projectID, name string) (*platstore.Stream, error) {
+	return scanStreamPg(q.QueryRowContext(ctx, streamSelect, projectID, name))
 }
 
 func (s *PostgresStore) ListStreams(ctx context.Context, projectID string, includeArchived bool) ([]*platstore.Stream, error) {

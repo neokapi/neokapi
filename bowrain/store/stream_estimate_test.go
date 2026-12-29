@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -224,8 +225,12 @@ func TestStreamEstimate_UnknownContentIsStale(t *testing.T) {
 // The tables a mark covers have the stamp, its trigger and an index that finds
 // what was written since without a read of the table.
 func TestStreamEstimate_EveryMarkedTableIsStampedAndIndexed(t *testing.T) {
-	s := newTestStore(t)
-	for _, rows := range streamContentRows {
+	requireStampedAndIndexed(t, newTestStore(t), streamContentRows)
+}
+
+func requireStampedAndIndexed(t *testing.T, s *PostgresStore, tables []storage.MarkedRows) {
+	t.Helper()
+	for _, rows := range tables {
 		var triggers, indexes int
 		require.NoError(t, s.db.QueryRowContext(t.Context(), `
 			SELECT (SELECT count(*) FROM pg_trigger WHERE tgrelid = to_regclass($1::text) AND tgfoid::regproc::text LIKE '%written_xid' AND tgenabled = 'O'),

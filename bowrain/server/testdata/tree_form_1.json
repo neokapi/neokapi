@@ -1,0 +1,100 @@
+[
+  {
+    "path": "a.json",
+    "id": "id of a.json",
+    "keys": [
+      "Alpha.0",
+      "Alpha.1",
+      "Alpha.2",
+      "Alpha.3"
+    ],
+    "content": [
+      "4ed9e99ebde6f3ebfefde0b4671db5026268d286397d345363486b79e2c2affe",
+      "da1fda094792ecdc99fb4569c4b67177df79131784d91e62751ce2975293876f",
+      "a47c2d4e03712e0a77731431a0868b8e68f3b3ce1c7a56fef0e477ea5547be00",
+      "4ed9e99ebde6f3ebfefde0b4671db5026268d286397d345363486b79e2c2affe"
+    ],
+    "record": [
+      "4c089df323b5e2d8dc06861c377a5acc226a9b7fd620cab22dd7c9d947b4bf69",
+      "01152570f63c2b156d80d3d46d8d0c8200df2f839c84c0c07ed1ba5efa9c5a8c",
+      "43c23d6e5b556575ac11d23a6b2d5588792c45f7ae8e416a3764c3eab617a779",
+      "4c089df323b5e2d8dc06861c377a5acc226a9b7fd620cab22dd7c9d947b4bf69"
+    ],
+    "context": [
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    ],
+    "ordered": true,
+    "decided": [
+      "[\"fr\",\"rejected\"]",
+      "",
+      "",
+      ""
+    ],
+    "lacks": {
+      "fr": [
+        1,
+        3
+      ]
+    }
+  },
+  {
+    "path": "b.json",
+    "id": "id of b.json",
+    "keys": [
+      "Bravo.0",
+      "Bravo.1",
+      "Bravo.1",
+      "Bravo.2"
+    ],
+    "content": [
+      "de24b14ba54e97a177be214acca9dbc20a0d1fce570b5f1cabfcf2b452e2c3e2",
+      "7120cca45c5b83d9171a356d236e3822cd30a1de76db4fa62fdffd00ba76426f",
+      "pushed",
+      "f7bb97ba239fef54f276676fc47acaad82bd0fb4e8b5cb1e416038d62f2a1acd"
+    ],
+    "record": [
+      "4ebaeb5f5a2ef99a662d692933357a9e1d6db0f32cc3950c05f1e6199d634ae0",
+      "2a7f63b441e5d0c328869ddc13558de1cee5f9ceaf0879877c19c2c8196d3ce7",
+      "a957c4c6e10aa36964362becb96e655dce5b4411af160907d3b41d1819f440fa",
+      "59b8919daa195ed00e71cc68cf7d0eaeac720bda2b7a96097e06fec12ce4e535"
+    ],
+    "context": [
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    ],
+    "ordered": true,
+    "lacks": {
+      "fr": [
+        0,
+        3
+      ]
+    }
+  },
+  {
+    "path": "plain.json",
+    "id": "id of plain.json",
+    "keys": [
+      "Plain.0"
+    ],
+    "content": [
+      "8b854ade2cd01bdca1aa982f6ecff0086f70e3d2140d7fae2786a2e4150eeb4c"
+    ],
+    "record": [
+      "e19c0c3a30a3012c182fd787bf644a3eeed0342ba9064bbff61e6b8ee6c77327"
+    ],
+    "context": [
+      "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+    ],
+    "lacks": {
+      "fr": [
+        0,
+        0
+      ]
+    }
+  }
+]

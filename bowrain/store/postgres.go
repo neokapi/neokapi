@@ -627,9 +627,12 @@ func (s *PostgresStore) FormatPreview(ctx context.Context, projectID, stream, it
 }
 
 func (s *PostgresStore) ListItems(ctx context.Context, projectID, stream string) ([]*platstore.Item, error) {
+	return listItems(ctx, s.db, projectID, storeutil.DefaultStream(stream))
+}
+
+func listItems(ctx context.Context, q Runner, projectID, stream string) ([]*platstore.Item, error) {
 	defer observe.StartSpan(ctx, "db.query", "store.ListItems")()
-	stream = storeutil.DefaultStream(stream)
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := q.QueryContext(ctx,
 		`SELECT id, project_id, name, format, item_type, properties, collection_id, created_at, updated_at
 		 FROM items WHERE project_id=$1 AND stream=$2 AND `+itemIsLive+` ORDER BY name`, projectID, stream)
 	if err != nil {
@@ -2309,10 +2312,12 @@ const layoutHashColumn = `CASE WHEN strpos(b.properties, '"` + platstore.PropLay
 // ListBlockHashes reads the stream's identity and hash columns in one query,
 // with the version each block's file last pushed.
 func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream string) ([]platstore.BlockHashRow, error) {
-	defer observe.StartSpan(ctx, "db.query", "store.ListBlockHashes")()
-	stream = storeutil.DefaultStream(stream)
+	return listBlockHashes(ctx, s.db, projectID, storeutil.DefaultStream(stream))
+}
 
-	rows, err := s.db.QueryContext(ctx,
+func listBlockHashes(ctx context.Context, q Runner, projectID, stream string) ([]platstore.BlockHashRow, error) {
+	defer observe.StartSpan(ctx, "db.query", "store.ListBlockHashes")()
+	rows, err := q.QueryContext(ctx,
 		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, `+layoutHashColumn+`, b.translatable, b.position, `+pushedColumns+`
 		 FROM blocks b`+pushedJoin+` WHERE b.project_id = $1 AND b.stream = $2
 		 ORDER BY `+BlockListOrder, projectID, stream)

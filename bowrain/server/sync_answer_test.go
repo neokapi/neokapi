@@ -210,3 +210,41 @@ func TestReadContextObjects_IsNotCompressed(t *testing.T) {
 	assert.Empty(t, got.header.Get("Content-Encoding"))
 	assert.Contains(t, string(got.body), string(data), "the frame has the object as it is stored")
 }
+
+// The client of kapi keeps a tree and asks the server for it by its tag. It
+// returns the tree a client without a kept one gets, before and after a change.
+func TestSyncTree_TheClientKeepsATree(t *testing.T) {
+	srv, at, token, pid := treeProject(t, 50)
+	target, err := url.Parse(at)
+	require.NoError(t, err)
+	var length int64
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.ModifyResponse = func(resp *http.Response) error { length = resp.ContentLength; return nil }
+	ts := httptest.NewServer(proxy)
+	t.Cleanup(ts.Close)
+	dir := t.TempDir()
+	fetch := func(dir string) (*client.TreeResponse, int64) {
+		t.Helper()
+		c := client.NewWorkspaceClient(ts.URL, "test", pid, token)
+		c.KeepTrees(dir)
+		tree, err := c.TreeLacking(t.Context(), nil, []string{"fr"})
+		require.NoError(t, err)
+		require.Len(t, tree.Items, 1)
+		return tree, length
+	}
+
+	first, whole := fetch(dir)
+	kept, short := fetch(dir)
+	assert.Equal(t, first, kept)
+	assert.Less(t, short, whole/4, "the answer has no items")
+
+	require.NoError(t, srv.ContentStore.StoreBlocksForItem(t.Context(), pid, "main", "a.json", []*model.Block{model.NewBlock("b7", "Another text")}))
+	changed, length := fetch(dir)
+	assert.Greater(t, length, whole/2)
+	assert.NotEqual(t, first.Items, changed.Items)
+	anew, _ := fetch(t.TempDir())
+	assert.Equal(t, anew, changed)
+	kept, short = fetch(dir)
+	assert.Equal(t, anew, kept)
+	assert.Less(t, short, whole/4)
+}
