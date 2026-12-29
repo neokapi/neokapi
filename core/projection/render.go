@@ -55,6 +55,9 @@ type RenderNode struct {
 	Header bool `json:"header,omitempty"`
 	// Ordered marks an ordered (numbered) list; meaningful only on RoleList.
 	Ordered bool `json:"ordered,omitempty"`
+	// Marker is the number the document shows before a list item, such as "3." or
+	// "b)". It is empty for an item with a bullet. A preview draws it.
+	Marker string `json:"marker,omitempty"`
 
 	// Appearance is how the text of a node looks in the document, and on a cell
 	// the colour of the cell (CellBackground). Looks are the parts of Runs that

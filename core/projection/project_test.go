@@ -179,6 +179,12 @@ func TestProjectStream_List(t *testing.T) {
 	assert.Equal(t, "first", list.Children[0].Text())
 }
 
+func TestProjectBlock_ListNumber(t *testing.T) {
+	b := model.NewBlock("a", "Boil the water")
+	b.SetListMarker("2.")
+	assert.Equal(t, "2.", ProjectBlock(b).Marker)
+}
+
 // Layers are transparent: blocks inside an embedded-content layer attach to the
 // layer's parent in the render tree.
 func TestProjectStream_LayerTransparent(t *testing.T) {

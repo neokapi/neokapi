@@ -84,6 +84,8 @@ export interface RenderLine {
   picture?: PassagePicture;
   /** A heading's level, 1 to 6. Set, the heading is announced as one. */
   level?: number;
+  /** The number the document shows before a list item, such as "3." or "b)". */
+  marker?: string;
   /** Where the line sits in a table, when it is in one and its place is known. */
   cell?: RenderCellPlace;
   /** How the document shows the line, where it is not as the text around it. */
@@ -315,6 +317,7 @@ function lineFromBlock(node: ContentNode, role?: RenderLine["role"]): RenderLine
     ...(tCodes ? { targetCodes: tCodes } : {}),
     ...(node.sourceLocale ? { sourceLocale: node.sourceLocale } : {}),
     ...(resolvedRole ? { role: resolvedRole } : {}),
+    ...(node.structure?.marker ? { marker: node.structure.marker } : {}),
     // Code is preformatted whether or not the engine set the flag: a code block
     // whose indentation collapses is no longer code.
     ...(node.preserveWhitespace || resolvedRole === "code" ? { preserveWhitespace: true } : {}),

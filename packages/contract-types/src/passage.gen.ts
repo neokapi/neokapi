@@ -558,6 +558,11 @@ export interface PassageUnit {
   /** Level is a heading's level, 1 to 6. */
   level?: number;
   /**
+   * Marker is the number the document shows before a list item, such as "3." or
+   * "b)". It is empty for an item with a bullet.
+   */
+  marker?: string;
+  /**
    * Cell is where the unit sits in a table, when the document's reader recorded
    * it. A unit of any role can sit in a cell: a list item in one is still a
    * list item.

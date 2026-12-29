@@ -623,6 +623,9 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 					s.store.WriteRef(blockID)
 					block := buildBlockWithEntities(blockID, body)
 					block.Name = s.structuralName(s.textStep())
+					if n > 0 && s.pathStack[n-1].tag == "li" {
+						s.tables.lists.text(block)
+					}
 					markInteractiveAncestor(block, s.interactiveAncestor())
 					s.looks.mark(block)
 					// The previous text-block, if any, is no longer the last,

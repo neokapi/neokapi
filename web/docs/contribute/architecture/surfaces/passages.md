@@ -129,7 +129,8 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) contains:
   `unsupported`. So a surface shows the choice where it has the `counts`, and a
   whole document is never returned as part of one.
 - **The units**, one per block, in reading order. A unit has its address, its
-  role and heading level, the document's own edition, and the requested edition.
+  role and heading level, the number of a list item as the document shows it, the
+  document's own edition, and the requested edition.
   Each edition contains its runs, the revision an operation sends back, and
   its status. A translation is `waiting` until a reviewer decides it, and `stale`
   once the text it was made from has changed. An approval means that the

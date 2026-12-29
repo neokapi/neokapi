@@ -244,6 +244,18 @@ describe("RenderedDocument", () => {
     expect([...c.querySelectorAll("ul > li")].map((li) => li.textContent)).toEqual(["one", "two"]);
     expect(c.querySelector("p")?.textContent).toBe("end");
   });
+
+  it("draws the number that the document has for an item", () => {
+    const item = (text: string, marker?: string): RenderNode => ({
+      role: "list-item",
+      runs: [{ text }],
+      marker,
+    });
+    const c = render({ role: "document", children: [item("one", "4."), item("two")] });
+    const [numbered, bullet] = c.querySelectorAll<HTMLElement>("li");
+    expect(numbered.style.listStyleType).toBe('"4.\u00a0"');
+    expect(bullet.style.listStyleType).toBe("");
+  });
 });
 
 describe("FormatPreview on a projected document", () => {

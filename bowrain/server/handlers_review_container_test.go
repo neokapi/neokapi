@@ -174,6 +174,31 @@ func TestReviewContainer_AHeadingAlone(t *testing.T) {
 	assert.Equal(t, ids["We help people write."], got.NextWaiting)
 }
 
+// The steps of a page come with their numbers.
+func TestReviewContainer_NumberedSteps(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID := newContainerProject(t, s, wsID)
+	step := func(id, marker, src, tgt string) *model.Block {
+		b := pendingFrBlock(id, src, tgt)
+		b.SetSemanticRole(model.RoleListItem, 0)
+		b.SetListMarker(marker)
+		return b
+	}
+	ids := storeContainerDoc(t, s, projID, "steps.md", []*model.Block{
+		heading("t1", "1", "Moor a boat", "Amarrer un bateau"),
+		step("s1", "1.", "Slow down.", "Ralentissez."),
+		step("s2", "", "Look at the wind", "Regardez le vent"),
+		step("s3", "2.", "Throw the rope.", "Lancez la corde."),
+	})
+
+	got := readContainer(t, s, wsID, projID, ids["Slow down."])
+	var shown []string
+	for _, u := range got.Units {
+		shown = append(shown, u.Role+" "+u.Marker)
+	}
+	assert.Equal(t, []string{"heading ", "list_item 1.", "list_item ", "list_item 2."}, shown)
+}
+
 // A block the store holds in no item has nothing around it.
 func TestReviewContainer_ABlockInNoItem(t *testing.T) {
 	s, wsID, _ := newRecheckHarness(t)

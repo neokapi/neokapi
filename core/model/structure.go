@@ -178,6 +178,10 @@ type StructureAnnotation struct {
 	// Level is the nesting/heading level where meaningful (heading 1–6, list
 	// nesting depth). 0 = unset/not applicable.
 	Level int `json:"level,omitempty"`
+	// Marker is the number that the document shows before a list item, with the
+	// characters around it, such as "3." or "b)". It is empty for an item with a
+	// bullet, and for one whose number the reader does not know.
+	Marker string `json:"marker,omitempty"`
 	// ReadingOrder is an explicit reading-order index when the source provides
 	// one. 0 = unset; fall back to Part-stream order.
 	ReadingOrder int `json:"readingOrder,omitempty"`
@@ -446,6 +450,23 @@ func (b *Block) SetSemanticRole(role string, level int) {
 	s := b.structureOrNew()
 	s.Role = role
 	s.Level = level
+	b.SetStructure(s)
+}
+
+// ListMarker returns the number that the document shows before the block, or ""
+// for a block that is no list item or has none.
+func (b *Block) ListMarker() string {
+	if s, ok := b.Structure(); ok && s != nil && s.Role == RoleListItem {
+		return s.Marker
+	}
+	return ""
+}
+
+// SetListMarker makes the block a list item with the number the document shows
+// before it. The level is the one of the role (SetSemanticRole).
+func (b *Block) SetListMarker(marker string) {
+	s := b.structureOrNew()
+	s.Role, s.Marker = RoleListItem, marker
 	b.SetStructure(s)
 }
 

@@ -120,6 +120,8 @@ type Reader struct {
 	// path addresses each block by the containers enclosing it — see
 	// structural_name.go.
 	path docPath
+	// lists are the open lists, the innermost last.
+	lists []*openList
 	// tables passes the parts on to the stream (emit).
 	tables *format.TableSizes
 }
@@ -246,9 +248,10 @@ func (r *Reader) dispatchChild(ctx context.Context, ch chan<- model.PartResult, 
 	case name == "checkbox":
 		return r.parseCheckbox(ctx, ch, dec, el)
 	case parent == "list" && name == "ldiv":
-		// <ldiv> is the list-item delimiter (holds the bullet/number marker); the
-		// item content is the following <text>. Skip it.
-		return dec.Skip()
+		// <ldiv> starts a list item and has its bullet or number. The text of the
+		// item is the <text> after it.
+		r.startItem(readInnerText(dec))
+		return nil
 	case name == "table" || name == "index":
 		return r.parseTable(ctx, ch, dec, el)
 	case containerElem[name] != "":
@@ -280,6 +283,9 @@ func (r *Reader) parseContainer(ctx context.Context, ch chan<- model.PartResult,
 	name := start.Name.Local
 	r.path.push(name, r.path.reserve(name))
 	defer r.path.pop()
+	if name == "list" {
+		defer r.startList(attrValue(start, "class") == "ordered")()
+	}
 	props := map[string]string{}
 	if class := attrValue(start, "class"); class != "" {
 		props["class"] = class
@@ -466,6 +472,9 @@ func (r *Reader) parseBlock(ctx context.Context, ch chan<- model.PartResult, dec
 	block.Translatable = translatable
 	if role != "" {
 		block.SetSemanticRole(role, level)
+	}
+	if role == model.RoleListItem {
+		block.SetListMarker(r.takeNumber())
 	}
 	if layer != "" && layer != model.LayerBody {
 		block.SetLayoutLayer(layer)

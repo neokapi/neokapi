@@ -17,6 +17,7 @@ import {
   passage,
   pluralForms,
   longTable,
+  numberedSteps,
   rightToLeft,
   tableStart,
   tableWindow,
@@ -70,6 +71,15 @@ describe("PassageView: the text", () => {
   it("reads out a heading as one, also when nobody recorded its level", () => {
     render(<PassageView passage={passage({ units: [unit("p1", "heading", "Alerts today")] })} />);
     expect(screen.getByRole("heading", { name: "Alerts today" })).toBeTruthy();
+  });
+
+  it("draws the numbers of a list as the document has them", () => {
+    render(<PassageView passage={numberedSteps} />);
+    const shown = (words: string) =>
+      screen.getByText(words).closest("li")!.style.listStyleType.replace(/["\s]/g, "");
+    expect(shown("Tell the next person:")).toBe("9.");
+    expect(shown("The log is kept for a year.")).toBe("10.1.a)");
+    expect(shown("What stopped")).toBe("");
   });
 
   it("keeps a variable, and names it", () => {

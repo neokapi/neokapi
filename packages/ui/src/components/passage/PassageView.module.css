@@ -164,7 +164,7 @@ td .gap {
 }
 
 .unit[data-both][data-role="list_item"] > .other {
-  padding-inline-start: 1.15rem;
+  padding-inline-start: 1.5rem;
 }
 
 .unit[data-both]:not(.place) {
@@ -386,7 +386,7 @@ td .gap {
 
 /* A list item's fixes start where its words do. */
 .unit[data-role="list_item"] > div:first-child > .fixes {
-  padding-inline-start: 1.15rem;
+  padding-inline-start: 1.5rem;
 }
 
 .fixes:focus {

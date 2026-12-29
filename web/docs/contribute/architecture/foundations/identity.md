@@ -89,8 +89,8 @@ A third value is derived and not stored beside the pair.
 source (`model.RunsRevision`, which covers the inline codes with their data and
 attributes). For a block that is not translatable it folds one more part; a
 translatable block folds none, so its record hash is the same with or without
-the flag. For a block that is in a table, has a look of its own or is not
-shown on a page, it folds a short hash of these facts (`model.ComputeLayoutHash`).
+the flag. For a block that is in a table, has a number in a list, has a look of
+its own or is not shown on a page, it folds a short hash of these facts (`model.ComputeLayoutHash`).
 The rest of the blocks fold none.
 It controls **transfer**: it shows whether the other side already
 has the current state of a block. A revision covers the key it is computed

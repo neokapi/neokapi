@@ -62,11 +62,12 @@ const layoutPart = "layout="
 
 // ComputeLayoutHash is a short hash of where a document puts a block and how
 // it shows it: its place in a table, the size of the table and of the empty
-// ones beside it, its appearance, and whether a reader of the document meets it
-// at all. It is empty for a block of the page that is in no table and looks like
-// the document's default, which most blocks are.
+// ones beside it, the number of a list item, its appearance, and whether a reader
+// of the document meets it at all. It is empty for a block of the page that is in
+// no table and no numbered list and looks like the document's default, which most
+// blocks are.
 //
-// It decides whether a stored block is transferred again and nothing else. A
+// It determines whether a stored block is transferred again and nothing else. A
 // text that only changed its colour or its row is the same text: its content
 // and context hashes, its key and its translations stay as they are.
 func ComputeLayoutHash(b *Block) string {
@@ -74,10 +75,11 @@ func ComputeLayoutHash(b *Block) string {
 		Cell             *CellPosition        `json:"cell,omitempty"`
 		ColSpan, RowSpan int                  `json:",omitempty"`
 		Before, After    []TableSize          `json:",omitempty"`
+		Marker           string               `json:"marker,omitempty"`
 		Whole            AppearanceAnnotation `json:"whole,omitzero"`
 		Looks            []TextLook           `json:"looks,omitempty"`
 		Hidden, Outside  bool                 `json:",omitempty"`
-	}{Whole: b.Appearance(), Looks: b.TextLooks(), Hidden: b.Visibility() == VisibilityHidden, Outside: b.LayoutLayer() == LayerMetadata}
+	}{Marker: b.ListMarker(), Whole: b.Appearance(), Looks: b.TextLooks(), Hidden: b.Visibility() == VisibilityHidden, Outside: b.LayoutLayer() == LayerMetadata}
 	if s, ok := b.Structure(); ok && s != nil {
 		l.Cell, l.Before, l.After = s.Cell, s.TablesBefore, s.TablesAfter
 		if s.Cell != nil {
@@ -90,7 +92,7 @@ func ComputeLayoutHash(b *Block) string {
 			}
 		}
 	}
-	if l.Cell == nil && len(l.Before) == 0 && len(l.After) == 0 && l.Whole.IsZero() && len(l.Looks) == 0 && !l.Hidden && !l.Outside {
+	if l.Cell == nil && len(l.Before) == 0 && len(l.After) == 0 && l.Marker == "" && l.Whole.IsZero() && len(l.Looks) == 0 && !l.Hidden && !l.Outside {
 		return ""
 	}
 	data, err := json.Marshal(l)

@@ -26,6 +26,7 @@ import {
   guide,
   longTable,
   looseCells,
+  numberedSteps,
   passage,
   pluralForms,
   repeatedCell,
@@ -69,6 +70,9 @@ type Story = StoryObj<typeof meta>;
 /** A sentence in its paragraph, in its section, under the document's name. The
  *  words that led here are the second "alert", not the first. */
 export const InASection: Story = {};
+
+/** Items with the numbers that they have in the document, and bullets among them. */
+export const NumberedSteps: Story = { args: { passage: numberedSteps } };
 
 /** The same place in Norwegian, with the English under it. */
 export const TranslationBesideItsSource: Story = { args: { passage: translated } };

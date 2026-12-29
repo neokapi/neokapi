@@ -125,6 +125,31 @@ cells would use about a quarter of a gigabyte to store one enum and four small
 integers per cell. No other annotation in the vocabulary is common enough to
 justify moving it out of the map, so the map stores all the others.
 
+## Numbers of list items {#numbers-of-list-items}
+
+An item of a numbered list has its number in `StructureAnnotation.Marker`, with the
+characters around it as the document shows them, such as `3.` or `b)`. The value is
+empty for an item with a bullet, and for an item whose number the reader does not
+know. `Block.SetListMarker` and `Block.ListMarker` write and read it.
+
+A reader records the number on the first block of the item. A second paragraph of the
+same item has none. Where a format stores the kind of the numbers and not the numbers
+themselves, the reader counts, and `model.ListNumbering` turns the count into the
+characters: decimal, or letters or Roman numerals in either case. A reader that does
+not know a kind of number leaves the marker empty and does not guess.
+
+The number belongs to the layout of the document. It is no part of the text, so it
+changes neither the content hash of a block nor its translation. A surface draws it in
+place of the bullet. A passage leaves out a marker of more than 40 characters.
+
+| Format | Where the number comes from |
+| --- | --- |
+| AsciiDoc | The markers, with the `start` attribute and the style of the list, such as `loweralpha` |
+| Docling | The marker of an `enumerated` item |
+| DocLang | The `<marker>` of the item, or its position in an ordered list |
+| HTML | The position in `<ol>`, with `start`, `reversed` and `type`, and `value` on `<li>` |
+| Markdown | The first number of the list, and the position of the item |
+
 ## Tables {#tables}
 
 A text of a table has its place in `StructureAnnotation.Cell`, a `CellPosition`:

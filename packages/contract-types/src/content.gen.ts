@@ -638,6 +638,7 @@ export interface StructureView {
   layer?: string;
   visibility?: string;
   level?: number;
+  marker?: string;
   readingOrder?: number;
 }
 
@@ -717,6 +718,7 @@ export interface RenderNode {
   rowSpan?: number;
   header?: boolean;
   ordered?: boolean;
+  marker?: string;
   appearance?: AppearanceAnnotation;
   looks?: TextLook[];
   blockId?: string;

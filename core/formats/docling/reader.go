@@ -226,6 +226,9 @@ func (r *Reader) emitText(ctx context.Context, ch chan<- model.PartResult, idx *
 				}
 			}
 			block.SetSemanticRole(role, level)
+			if role == model.RoleListItem && t.Enumerated {
+				block.SetListMarker(strings.TrimSpace(t.Marker))
+			}
 		}
 		if furnitureLabel[t.Label] {
 			block.SetLayoutLayer(model.LayerFurniture)

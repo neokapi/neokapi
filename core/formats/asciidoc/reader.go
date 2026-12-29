@@ -50,8 +50,8 @@ type Reader struct {
 	addrNames      model.NameBuilder
 	pendingAddress string
 
-	// pendingTable is what the attribute lines above say, for a table that
-	// follows.
+	// pendingTable is what the attribute lines above say, for a table or a list
+	// that follows.
 	pendingTable tableAttrs
 }
 
@@ -316,7 +316,7 @@ func (r *Reader) processBlock(ctx context.Context, ch chan<- model.PartResult, l
 		return i + 1
 
 	case reUList.MatchString(text), reOList.MatchString(text):
-		return r.processList(ctx, ch, lines, i)
+		return r.processList(ctx, ch, lines, i, attrs.list)
 
 	case reBlockMacro.MatchString(text):
 		return r.emitBlockMacro(ctx, ch, line, i)
@@ -473,7 +473,7 @@ func (r *Reader) emitIndentedLiteral(ctx context.Context, ch chan<- model.PartRe
 
 // processList brackets a run of consecutive list items in a list group and
 // emits each item as a RoleListItem block (level = marker depth).
-func (r *Reader) processList(ctx context.Context, ch chan<- model.PartResult, lines []srcLine, i int) int {
+func (r *Reader) processList(ctx context.Context, ch chan<- model.PartResult, lines []srcLine, i int, attrs listAttrs) int {
 	// Record whether this list is ordered (`.`/numbered) or unordered (`*`/`-`)
 	// on the group — the one structural signal a downstream consumer (and an
 	// ordered/unordered round-trip) needs that the bare item depth does not carry.
@@ -487,6 +487,7 @@ func (r *Reader) processList(ctx context.Context, ch chan<- model.PartResult, li
 	if !r.openGroup(ctx, ch, "list", "list", 0, listProps) {
 		return len(lines)
 	}
+	numbers := listNumbers{attrs: attrs}
 	for i < len(lines) && !r.aborted {
 		text := lines[i].text
 		var loc []int
@@ -503,8 +504,10 @@ func (r *Reader) processList(ctx context.Context, ch chan<- model.PartResult, li
 			level = 1
 		}
 		contentStart := lines[i].start + loc[4]
-		r.emitBlock(ctx, ch, lines[i].start, contentStart, lines[i].contentEnd,
-			listPath+"/li", "list-item", model.RoleListItem, level, nil)
+		number := numbers.next(marker)
+		r.emitPlacedBlock(ctx, ch, lines[i].start, contentStart, lines[i].contentEnd,
+			listPath+"/li", "list-item", model.RoleListItem, level, nil,
+			func(b *model.Block) { b.SetListMarker(number) })
 		i++
 	}
 	r.closeGroup(ctx, ch)
@@ -837,8 +840,8 @@ func (r *Reader) emitBlock(ctx context.Context, ch chan<- model.PartResult,
 	return r.emitPlacedBlock(ctx, ch, lineStart, contentStart, contentEnd, name, blockType, role, level, props, nil)
 }
 
-// emitPlacedBlock is emitBlock for a cell, which place gives its place in the
-// table.
+// emitPlacedBlock is emitBlock for a cell or a list item. place gives it its place
+// in the table, or its number.
 func (r *Reader) emitPlacedBlock(ctx context.Context, ch chan<- model.PartResult,
 	lineStart, contentStart, contentEnd int, name, blockType, role string, level int, props map[string]string,
 	place func(*model.Block)) bool {

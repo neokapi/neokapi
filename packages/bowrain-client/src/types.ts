@@ -1426,6 +1426,8 @@ export interface ContainerUnit {
   role: string;
   /** A heading's level, 1 to 6. */
   level?: number;
+  /** The number of an item of a numbered list, such as "3.". */
+  marker?: string;
   source: Run[];
   target: Run[];
   targetStatus?: string;
