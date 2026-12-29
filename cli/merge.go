@@ -1,6 +1,10 @@
 package cli
 
 import (
+	"fmt"
+	"strings"
+
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/kpz"
 	"github.com/spf13/cobra"
 )
@@ -37,6 +41,9 @@ languages in one batch are fine, and merge handles each input independently.`,
   kapi merge -i vendor-return/ --no-memory-update
   kapi merge work.kpz -o out/    # emit target-language files from a .kpz workspace`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := refuseMergeArgs(cmd, args); err != nil {
+				return err
+			}
 			// A single .kpz positional arg is either a bilingual interchange
 			// file (kind=kapi-interchange — ingest the translator's targets) or
 			// an ad-hoc workspace (emit its target-language files).
@@ -64,4 +71,28 @@ languages in one batch are fine, and merge handles each input independently.`,
 	cmd.Flags().Bool("no-restore", false, "skip restoring redacted originals from the batch vault")
 	AddProgressFlag(cmd)
 	return cmd
+}
+
+// refuseMergeArgs rejects the file arguments that merge does not read. It reads
+// one .kpz file as an argument, and each other returned file with -i.
+func refuseMergeArgs(cmd *cobra.Command, args []string) error {
+	inputs, _ := cmd.Flags().GetStringArray("input")
+	if len(args) == 0 || len(args) == 1 && len(inputs) == 0 && IsKpzPath(args[0]) {
+		return nil
+	}
+	run := "kapi merge"
+	if p, _ := cmd.Flags().GetString("project"); p != "" {
+		run += " -p " + termtext.ShellArg(p)
+	}
+	for _, arg := range args {
+		if IsKpzPath(arg) {
+			return WithExitCode(ExitUsage, fmt.Errorf("merge: nothing is merged. kapi merge takes one .kpz file at a time, without other files. Run %s %s",
+				run, termtext.ShellArg(arg)))
+		}
+	}
+	files := make([]string, 0, len(inputs)+len(args))
+	for _, in := range append(inputs, args...) {
+		files = append(files, "-i "+termtext.ShellArg(in))
+	}
+	return WithExitCode(ExitUsage, fmt.Errorf("merge: nothing is merged. kapi merge takes a returned file with -i. Run %s %s", run, strings.Join(files, " ")))
 }
