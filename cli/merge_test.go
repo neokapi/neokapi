@@ -12,6 +12,8 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
+	"github.com/neokapi/neokapi/host"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -421,4 +423,31 @@ func TestMerge_EachTargetLanguagesUnitsLandOnTheirOwnBlocks(t *testing.T) {
 	assert.Contains(t, got, `<img src="a.png" alt="DE An image">`, "the image's text lands in the image, which stays")
 	assert.Contains(t, got, `<p>DE Third paragraph.</p>`)
 	assert.Equal(t, 5, strings.Count(got, "<p>")+strings.Count(got, "<a ")+strings.Count(got, "<img "), "no element is replaced by another block's text:\n%s", got)
+}
+
+// A file argument that merge does not read is a usage error with the command
+// that reads it. Without the error merge writes the stored translations and exits
+// with 0, and the returned file is ignored.
+func TestMerge_RejectsAFileItDoesNotRead(t *testing.T) {
+	recipe := mergeProjectFixture(t, t.TempDir())
+	run := "kapi merge -p " + termtext.ShellArg(recipe)
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"a returned file without -i", []string{"returned.xliff"}, run + " -i returned.xliff"},
+		{"a second file after -i", []string{"-i", "a.xliff", "b.xliff"}, run + " -i a.xliff -i b.xliff"},
+		{"a file name with a space", []string{"from Oslo.po"}, run + " -i " + termtext.ShellArg("from Oslo.po")},
+		{"two .kpz files", []string{"a.kpz", "b.kpz"}, run + " a.kpz"},
+		{"a .kpz file beside -i", []string{"work.kpz", "-i", "a.xliff"}, run + " work.kpz"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := runMergeCmd(t, recipe, tc.args...)
+			require.Error(t, err)
+			assert.Equal(t, ExitUsage, host.ExitCode(nil, err))
+			assert.Contains(t, err.Error(), "nothing is merged")
+			assert.True(t, strings.HasSuffix(err.Error(), "Run "+tc.want), err.Error())
+		})
+	}
 }
