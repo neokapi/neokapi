@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -325,6 +326,9 @@ func (a *App) annotateParts(ctx context.Context, op *openProject, parts []*model
 	// point it sits at.
 	profile := a.newPointResolver(op, false).at(ctx, "", relPath)
 	words := wordRuleSets(ctx, tb, profile, sourceLoc)
+	if host.ReportsByPartOfSpeech(op.Project.Defaults.Wording, string(sourceLoc)) {
+		words = reportByPartOfSpeech(words)
+	}
 
 	for _, b := range blocksFromParts(parts) {
 		if !b.Translatable {
@@ -379,6 +383,20 @@ func wordRuleSets(ctx context.Context, tb terms.Terminology, profile *coreprofil
 		}
 	}
 	return append(sets, coreprofile.CarriedRuleSets(profile)...)
+}
+
+// reportByPartOfSpeech returns the rules with those that have a part of speech marked
+// to report, as `kapi check` applies them where the grammar check is on. No text is
+// parsed for the overlay, so each use of such a word is marked.
+func reportByPartOfSpeech(sets []coreprofile.TermRuleSet) []coreprofile.TermRuleSet {
+	sets = slices.Clone(sets)
+	for i := range sets {
+		sets[i].Rules = slices.Clone(sets[i].Rules)
+		for j, r := range sets[i].Rules {
+			sets[i].Rules[j].Advisory = r.Advisory || check.ComparedPartOfSpeech(r.PartOfSpeech) != ""
+		}
+	}
+	return sets
 }
 
 // voiceOverlay builds an OverlayCheck over the source runs from the word rules

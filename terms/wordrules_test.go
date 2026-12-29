@@ -33,8 +33,8 @@ func TestRuleDecision(t *testing.T) {
 			want: terms.Decision{Text: "kapi", Forms: []string{"kapi's"}, Status: model.TermPreferred, DoNotTranslate: &keep},
 		},
 		"a word to avoid without its other forms": {
-			rule: profile.TermRule{Term: "client", Replacement: "guest", Exact: true},
-			want: terms.Decision{Text: "client", Status: model.TermForbidden, Replacement: "guest", Exact: true},
+			rule: profile.TermRule{Term: "client", Replacement: "guest", Exact: true, PartOfSpeech: "noun"},
+			want: terms.Decision{Text: "client", Status: model.TermForbidden, Replacement: "guest", Exact: true, PartOfSpeech: "noun"},
 		},
 		"a name to keep without its other forms": {
 			rule: profile.TermRule{Term: "kapi", DoNotTranslate: true, Exact: true},
@@ -55,4 +55,25 @@ func TestRuleDecision(t *testing.T) {
 	}
 	_, ok := terms.RuleDecision(profile.TermRule{Note: "no word"}, "en")
 	assert.False(t, ok)
+}
+
+// The part of speech of a rule becomes that of the term, and comes back in the rule.
+// A decision without one leaves it.
+func TestPartOfSpeechOfARule(t *testing.T) {
+	d, ok := terms.RuleDecision(profile.TermRule{Term: "leverage", PartOfSpeech: "verb"}, "en")
+	assert.True(t, ok)
+	concepts, _, _, changed := terms.UpsertDecision(nil, d)
+	assert.True(t, changed)
+	concepts, _, _, changed = terms.UpsertDecision(concepts, d)
+	assert.False(t, changed)
+	d.PartOfSpeech = ""
+	concepts, _, _, changed = terms.UpsertDecision(concepts, d)
+	assert.False(t, changed)
+	rules := terms.SourceWordRules(concepts, "en")
+	assert.Len(t, rules, 1)
+	assert.Equal(t, "verb", rules[0].PartOfSpeech)
+	d.PartOfSpeech = "noun"
+	concepts, _, _, changed = terms.UpsertDecision(concepts, d)
+	assert.True(t, changed)
+	assert.Equal(t, "noun", terms.SourceWordRules(concepts, "en")[0].PartOfSpeech)
 }

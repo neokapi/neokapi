@@ -98,7 +98,7 @@ The field-level schema, the override rules and the validation rules are in the
 
 Every word rule is a `TermRule`. It contains the form to reject and its
 declared inflected forms, the form to use, the markings `advisory`,
-`competitor`, `do_not_translate` and `exact` (the list of forms is complete), a scope, case handling, and an optional
+`competitor`, `do_not_translate` and `exact` (the list of forms is complete), a scope, case handling, an optional `part_of_speech`, and an optional
 `concept_id` that links the rule to a concept in the terms store. The rules
 are stored in the terms store ([Terms](terms.md)), so there is one word list.
 
@@ -182,7 +182,7 @@ The rule that produced a finding determines whether it fails:
 
 | Rule | Default | Marking that changes it |
 | --- | --- | --- |
-| Term rule | fails | `advisory: true` makes it report |
+| Term rule | fails | `advisory: true` makes it report. So does a `part_of_speech` in English content, when [the grammar rule](../engine/grammar-rule.md) is on |
 | Pattern, and its rate ceiling | reports | `fails: true` makes it fail; `advisory: true` still wins |
 | Shared `prohibited_pattern` constraint | fails | none |
 | Shared `keep_span` constraint | fails | none |

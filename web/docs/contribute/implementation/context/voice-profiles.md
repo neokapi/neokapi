@@ -47,6 +47,8 @@ A `profile.TermRule` has these fields:
 - `do_not_translate`, which makes a bare term with no replacement a name to
   keep (`TermRule.KeepsName`);
 - `exact`, for a list of `forms` that is complete;
+- `part_of_speech`, compared by the [grammar
+  rule](../engine/grammar-rule.md#part-of-speech) only;
 - `concept_id`.
 
 A rule with a `replacement` and no `term` sets a preferred form and rejects

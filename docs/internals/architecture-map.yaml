@@ -284,9 +284,11 @@ entries:
       - note: engine/grammar-rule.md
         paths:
           - core/check/parsedforms.go
+          - core/check/partofspeech.go
           - core/profile/unlistedforms.go
           - host/check_grammar.go
           - host/check_grammar_parses.go
+          - host/check_partofspeech.go
           - plugins/check/internal/parse/parse.go
 
   # ── Context ─────────────────────────────────────────────────────────────

@@ -1245,6 +1245,19 @@ export class TermRule {
         }
         if (/** @type {any} */(false)) {
             /**
+             * PartOfSpeech is the part of speech of the term: "verb" for a rule on
+             * "leverage" that leaves the noun alone. It is information until the grammar
+             * check is on. From then on the rule only reports, and where the parser of the
+             * grammar check runs, a use with another part of speech is left out
+             * (check.ComparedPartOfSpeech). It is about the term that the rule rejects, so
+             * a check of a translation does not use it.
+             * @member
+             * @type {string | undefined}
+             */
+            this["part_of_speech"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Scope limits where the rule applies, with the same values a Pattern uses.
              * Empty means everywhere, which is what every existing rule does.
              * 
@@ -1290,8 +1303,8 @@ export class TermRule {
     static createFrom($$source = {}) {
         const $$createField7_0 = $$createType12;
         const $$createField9_0 = $$createType22;
-        const $$createField12_0 = $$createType12;
-        const $$createField13_0 = $$createType24;
+        const $$createField13_0 = $$createType12;
+        const $$createField14_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("forms" in $$parsedSource) {
             $$parsedSource["forms"] = $$createField7_0($$parsedSource["forms"]);
@@ -1300,10 +1313,10 @@ export class TermRule {
             $$parsedSource["word_forms"] = $$createField9_0($$parsedSource["word_forms"]);
         }
         if ("replacement_forms" in $$parsedSource) {
-            $$parsedSource["replacement_forms"] = $$createField12_0($$parsedSource["replacement_forms"]);
+            $$parsedSource["replacement_forms"] = $$createField13_0($$parsedSource["replacement_forms"]);
         }
         if ("accepted" in $$parsedSource) {
-            $$parsedSource["accepted"] = $$createField13_0($$parsedSource["accepted"]);
+            $$parsedSource["accepted"] = $$createField14_0($$parsedSource["accepted"]);
         }
         return new TermRule(/** @type {Partial<TermRule>} */($$parsedSource));
     }

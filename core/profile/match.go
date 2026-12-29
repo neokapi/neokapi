@@ -56,6 +56,9 @@ type VocabHit struct {
 	From  string
 	Start int // byte offset into the searched text (inclusive)
 	End   int // byte offset into the searched text (exclusive)
+	// PartOfSpeech is the part of speech of the term, as the rule has it
+	// (TermRule.PartOfSpeech). The matcher does not use it.
+	PartOfSpeech string
 	// Suggested marks a hit against a suggested rule, one nobody has settled
 	// yet. It never fails, so the hit is reported and settles nothing. A
 	// surface shows it as the suggestion it is.
@@ -172,20 +175,21 @@ func matchTermRules(sets []TermRuleSet, text string, applies func(scope string, 
 				}
 				words := text[h[0]:h[1]]
 				hits = append(hits, VocabHit{
-					AsWritten:   check.AllCapitals(words) && (kept[write] || rule.ListsInCapitals(words, set.OtherWords)),
-					Kind:        kind,
-					Category:    category,
-					Fails:       fails,
-					Term:        rule.Term,
-					Replacement: rule.Replacement,
-					Write:       write,
-					Note:        rule.Note,
-					ConceptID:   rule.ConceptID,
-					Scope:       rule.Scope,
-					From:        set.From,
-					Start:       h[0],
-					End:         h[1],
-					Suggested:   set.Suggested,
+					AsWritten:    check.AllCapitals(words) && (kept[write] || rule.ListsInCapitals(words, set.OtherWords)),
+					Kind:         kind,
+					Category:     category,
+					Fails:        fails,
+					Term:         rule.Term,
+					Replacement:  rule.Replacement,
+					Write:        write,
+					Note:         rule.Note,
+					ConceptID:    rule.ConceptID,
+					Scope:        rule.Scope,
+					From:         set.From,
+					PartOfSpeech: rule.PartOfSpeech,
+					Start:        h[0],
+					End:          h[1],
+					Suggested:    set.Suggested,
 				})
 			}
 		}

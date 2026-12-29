@@ -148,6 +148,17 @@ func TestEveryWarningCarriesACode(t *testing.T) {
 	}, codes)
 }
 
+func TestValidate_PartOfSpeechThatIsNotCompared(t *testing.T) {
+	p := (&VoiceProfile{Name: "Docs"}).Carry("test", []TermRule{
+		{Term: "leverage", PartOfSpeech: "verb"}, {Term: "synergy", PartOfSpeech: "properNoun"},
+	})
+	problems := ValidateProfile(p)
+	require.Len(t, problems, 1)
+	assert.Equal(t, "terms[1].part_of_speech", problems[0].Field)
+	assert.Equal(t, CodeUnfamiliarValue, problems[0].Code)
+	assert.Empty(t, Blocking(problems))
+}
+
 // A retired severity key names the key that decides whether a rule fails.
 func TestUnknownKeys_SeverityNamesAdvisory(t *testing.T) {
 	found, err := UnknownKeys([]byte("name: X\nvocabulary:\n  forbidden_terms:\n    - term: utilize\n      severity: minor\n"))

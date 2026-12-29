@@ -48,6 +48,7 @@ func (r checkReport) FormatText(w io.Writer) error {
 	r.writeVerdict(w)
 	if r.Execution != nil {
 		writeCoverage(w, r.Execution.Analyzers)
+		writePartOfSpeech(w, r.Execution.PartOfSpeech)
 	}
 	if r.Scope != nil {
 		writeScope(w, r.Scope)
@@ -913,7 +914,7 @@ func (a *App) newCheckResolution(cmd Command, execution *checkExecution) (*check
 	if err == nil {
 		opts.fixes = a.newFixDocs(recipe)
 	}
-	if opts.grammar, err = grammarCheckFor(cmd, recipe, voice, vocab); err != nil {
+	if opts.grammar, err = grammarCheckFor(cmd, recipe, opts.source(a), voice, vocab); err != nil {
 		voice.close()
 		return nil, err
 	}
@@ -1305,6 +1306,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		docBlocks = opts.documentBlocks
 	}
 	groups := opts.pointGroups(blocks, docBlocks)
+	parsed := fileParses{}
 	diags = append(diags, opts.voiceConflicts(blocks, file)...)
 	diags = append(diags, opts.unmatchedEntries(docBlocks, file)...)
 	for _, g := range groups {
@@ -1338,19 +1340,27 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			before := len(diags)
 			wordCheck := coretools.NewVoiceVocabCheckTool(nil, g.at.terms).
 				InSourceLocale(model.LocaleID(opts.source(a))).
+				ByPartOfSpeech(opts.grammar.comparesPartOfSpeech()).
 				Holding(words...)
 			var foreign otherLanguageSkips
 			var spanLangs []string
-			for _, b := range g.blocks {
-				found, err := runVoiceVocabOnBlock(ctx, wordCheck, b)
+			found := make([][]check.Finding, len(g.blocks))
+			for i, b := range g.blocks {
+				inBlock, err := runVoiceVocabOnBlock(ctx, wordCheck, b)
 				if err != nil {
 					return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
 				}
 				spanLangs = otherSpanLanguages(b, model.LocaleID(opts.source(a)), spanLangs)
 				b.DelAnno(model.AnnoVoice)
-				found = foreign.keep(found, b, model.LocaleID(opts.source(a)))
+				found[i] = foreign.keep(inBlock, b, model.LocaleID(opts.source(a)))
+			}
+			found, err := opts.grammar.comparePartOfSpeech(g.blocks, found, opts.wording, parsed)
+			if err != nil {
+				return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
+			}
+			for i, b := range g.blocks {
 				loc := check.Location{File: DisplayName(file), Block: blockKey(b)}
-				for _, f := range found {
+				for _, f := range found[i] {
 					diags = append(diags, withFix(check.DiagnosticFrom(f, "terms", loc), f, b, file, model.LocaleID(opts.source(a)), opts.fixes))
 				}
 				// The words in another language are held to the terms of
@@ -1507,7 +1517,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		if err != nil {
 			return nil, fmt.Errorf("grammar check %s: %w", DisplayName(file), err)
 		}
-		found, canary, reason, err := opts.grammar.check(blocks, check.WordingOptions{People: opts.wording.People, Things: opts.wording.Things, Verbs: opts.wording.Verbs}, points)
+		found, canary, reason, err := opts.grammar.check(blocks, grammarOptions(opts.wording), points, parsed)
 		if err != nil {
 			return nil, fmt.Errorf("grammar check %s: %w", DisplayName(file), err)
 		}
