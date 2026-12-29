@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -89,6 +90,7 @@ A plugin that reads the file knows the language of each block.
 	type report struct {
 		Findings []struct {
 			Rule     string
+			Message  string
 			Location struct {
 				Block   string
 				Snippet string
@@ -96,13 +98,16 @@ A plugin that reads the file knows the language of each block.
 			}
 		}
 	}
-	findings := func(args ...string) (got []string) {
+	read := func(args ...string) (r report) {
 		t.Helper()
 		stdout, stderr, exit := run(models, args...)
 		require.Zero(t, exit, stderr)
-		var r report
 		require.NoError(t, json.Unmarshal([]byte(stdout), &r), stdout)
-		for _, f := range r.Findings {
+		return r
+	}
+	findings := func(args ...string) (got []string) {
+		t.Helper()
+		for _, f := range read(args...).Findings {
 			at := f.Location.Anchor
 			got = append(got, fmt.Sprintf("%s %s %d:%d-%d:%d %s", f.Rule, f.Location.Block,
 				at.Start.Run, at.Start.Offset, at.End.Run, at.End.Offset, f.Location.Snippet))
@@ -117,4 +122,47 @@ A plugin that reads the file knows the language of each block.
 		"grammar.unlisted-form p 0:7-0:15 signs up",
 		"grammar.unlisted-form p 0:42-0:51 companies",
 	}, findings("check", "--grammar", "--json", "--profile-file", "words.yaml", "signup.md"))
+
+	// One run for each part of speech reports the texts in which the model gives a word
+	// that part of speech.
+	var texts strings.Builder
+	block := map[string]int{}
+	for i, s := range partOfSpeechSentences {
+		texts.WriteString(s.text + "\n\n")
+		id := "p"
+		if i > 0 {
+			id = fmt.Sprintf("p#%d", i+1)
+		}
+		block[id] = i
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sentences.md"), []byte(texts.String()), 0o600))
+	given := make([]string, len(partOfSpeechSentences))
+	for _, partOfSpeech := range []string{"noun", "verb", "adjective", "adverb"} {
+		var rules strings.Builder
+		rules.WriteString("name: Words\nterms:\n")
+		seen := map[string]bool{}
+		for _, s := range partOfSpeechSentences {
+			if !seen[s.word] {
+				seen[s.word] = true
+				fmt.Fprintf(&rules, "  - {term: %s, part_of_speech: %s}\n", s.word, partOfSpeech)
+			}
+		}
+		require.NoError(t, os.WriteFile(filepath.Join(dir, partOfSpeech+".yaml"), []byte(rules.String()), 0o600))
+		for _, f := range read("check", "--grammar", "--json", "--profile-file", partOfSpeech+".yaml", "sentences.md").Findings {
+			i, ok := block[f.Location.Block]
+			require.True(t, ok, f.Location.Block)
+			if strings.Contains(f.Message, fmt.Sprintf("%q", partOfSpeechSentences[i].word)) {
+				given[i] += partOfSpeech
+			}
+		}
+	}
+	var wrong []string
+	for i, s := range partOfSpeechSentences {
+		if given[i] != s.partOfSpeech {
+			wrong = append(wrong, fmt.Sprintf("%s: %s, not %s", s.text, given[i], s.partOfSpeech))
+		}
+	}
+	// In a text of one word, the model has nothing else to go by.
+	acceptedErrors := []string{"Implements: noun, not verb"}
+	assert.ElementsMatch(t, acceptedErrors, wrong)
 }

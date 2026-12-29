@@ -126,6 +126,8 @@ type Reader struct {
 	skelCursor    int          // current position in source for skeleton tracking
 	// tables passes the parts on to the stream (emit).
 	tables *format.TableSizes
+	// items counts the items read so far of each numbered list.
+	items map[*ast.List]int
 
 	source       []byte
 	blockCounter int
@@ -316,6 +318,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) er
 	r.skelText(string(bom))
 
 	r.blockCounter = 0
+	r.items = nil
 	r.dataCounter = 0
 	r.groupCounter = 0
 	if r.naming == nil {
@@ -1923,7 +1926,25 @@ func whitespaceParagraph(n ast.Node, source []byte) bool {
 	return true
 }
 
+// listMarker counts the item n of a numbered list and returns its number, with
+// the character the document writes after it. It is empty for an item with a
+// bullet. Only the first number of a list is taken from the document, as in
+// every page made from it.
+func (r *Reader) listMarker(n *ast.ListItem) string {
+	list, ok := n.Parent().(*ast.List)
+	if !ok || !list.IsOrdered() {
+		return ""
+	}
+	if r.items == nil {
+		r.items = map[*ast.List]int{}
+	}
+	before := r.items[list]
+	r.items[list]++
+	return strconv.Itoa(list.Start+before) + string(list.Marker)
+}
+
 func (r *Reader) emitListItem(ctx context.Context, ch chan<- model.PartResult, n *ast.ListItem, source []byte, baseOffset int) {
+	marker := r.listMarker(n)
 	// Check for nested blocks (sublists, code blocks, HTML blocks).
 	// When present, the list item carries both leading inline text
 	// (a TextBlock or Paragraph) and one or more nested block-level
@@ -1966,7 +1987,7 @@ func (r *Reader) emitListItem(ctx context.Context, ch chan<- model.PartResult, n
 	}
 
 	if hasNestedBlocks {
-		r.emitListItemMixed(ctx, ch, n, source, baseOffset)
+		r.emitListItemMixed(ctx, ch, n, marker, source, baseOffset)
 		return
 	}
 
@@ -2014,7 +2035,7 @@ func (r *Reader) emitListItem(ctx context.Context, ch chan<- model.PartResult, n
 	block := model.NewBlock(blockID, textContent)
 	block.Name = r.naming.Name(kindListItem)
 	block.Type = "list-item"
-	block.SetSemanticRole(model.RoleListItem, 0)
+	block.SetListMarker(marker)
 
 	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
 		if p, ok := child.(*ast.Paragraph); ok {
@@ -2063,7 +2084,7 @@ func (r *Reader) emitListItem(ctx context.Context, ch chan<- model.PartResult, n
 // translation lands on the marker line), and remaining children walk
 // through walkNode as siblings — that way nested sublists, code
 // blocks, etc. emit their own blocks with correct skeleton offsets.
-func (r *Reader) emitListItemMixed(ctx context.Context, ch chan<- model.PartResult, n *ast.ListItem, source []byte, baseOffset int) {
+func (r *Reader) emitListItemMixed(ctx context.Context, ch chan<- model.PartResult, n *ast.ListItem, marker string, source []byte, baseOffset int) {
 	// Locate the leading inline node, if any. Nested children come
 	// after it — we walk them after emitting the header.
 	var headerNode ast.Node
@@ -2089,7 +2110,7 @@ func (r *Reader) emitListItemMixed(ctx context.Context, ch chan<- model.PartResu
 		block := model.NewBlock(blockID, textContent)
 		block.Name = itemName
 		block.Type = "list-item"
-		block.SetSemanticRole(model.RoleListItem, 0)
+		block.SetListMarker(marker)
 		r.addInlineRuns(block, headerNode, source)
 		if prefix := hardBreakLinePrefix(headerNode, source); prefix != "" {
 			block.Properties[BlockPropLinePrefix] = prefix

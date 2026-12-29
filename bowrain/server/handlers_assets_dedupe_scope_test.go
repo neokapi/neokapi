@@ -39,18 +39,21 @@ func TestAssetUploadURL_ExistsOnlyForTheCallersWorkspace(t *testing.T) {
 	nearAsset := &venue.Asset{BlobKey: nearKey, MimeType: "image/png"}
 	require.NoError(t, s.ContentStore.StoreAsset(ctx, "p-near", "main", nearAsset))
 
+	fresh := hashOf([]byte("an image nobody stored"))
 	exists := func(path, key string) bool {
 		t.Helper()
 		rec := memoryReq(t, s, http.MethodPost, path, token, `{"blob_key":"`+key+`","content_type":"image/png"}`)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		var resp UploadURLResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		assert.Equal(t, resp.Exists, resp.UploadURL == "", "an upload grant for every blob the workspace does not have")
 		return resp.Exists
 	}
 	assetPath := "/api/v1/test/p-near/assets/main/upload-url"
 	variantPath := "/api/v1/test/p-near/assets/main/" + nearAsset.ID + "/variants/upload-url"
 	for _, path := range []string{assetPath, variantPath} {
 		assert.False(t, exists(path, farKey), "%s: another workspace's blob", path)
+		assert.False(t, exists(path, fresh), "%s: a blob nobody stored", path)
 		assert.True(t, exists(path, nearKey), "%s: the workspace's own blob", path)
 	}
 }

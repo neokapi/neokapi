@@ -16,37 +16,80 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // proposeWaiting proposes, as the request's author, the change-set that
 // releases what of the project's context log waits for their review, as a
 // push through the worker does (termspush.Params.Release). One change-set
 // stays open per author and project: a later one supersedes it, and one
-// with the same release leaves it as it is. It returns nil when nothing
-// waits, or when this server keeps no change-sets.
+// with the same release leaves it as it is. The request holds no edits of the
+// terms, so those of the open one stay in review beside the release. It returns
+// nil when nothing waits, or when this server keeps no change-sets.
 func (s *Server) proposeWaiting(c *echo.Context, projectID string, key workspace.ProjectKey, sender string) (*venue.PushTermsOutcome, error) {
-	return s.proposeRelease(c.Request().Context(), projectID, key, sender, authorIdentity(c), onBehalfOf(c), s.mailOrigin(c))
-}
-
-// proposeRelease is proposeWaiting for the author actor, acting for
-// onBehalf when the author is a tool, with origin as what the
-// links in the emails to its reviewers start with.
-func (s *Server) proposeRelease(ctx context.Context, projectID string, key workspace.ProjectKey, sender, actor, onBehalf string, origin mailOrigin) (*venue.PushTermsOutcome, error) {
-	if s.KnowledgeStore == nil || s.wsStores == nil || key == "" {
-		return nil, nil
-	}
-	txs, ok := platstore.ContextTxs(s.ContentStore)
-	if !ok {
-		return nil, nil
-	}
-	project := admission.Project{ID: projectID, Key: key}
-	var release *knowledge.LogReleasePayload
-	if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
-		release, err = termspush.WaitingRelease(ctx, tx, project, sender)
-		return err
-	}); err != nil || release == nil {
+	ctx := c.Request().Context()
+	release, err := s.waitingRelease(ctx, admission.Project{ID: projectID, Key: key}, sender)
+	if err != nil || release == nil {
 		return nil, err
 	}
+	actor, onBehalf := authorIdentity(c), onBehalfOf(c)
+	edits, err := s.openEdits(ctx, projectID, actor, onBehalf, release)
+	if err != nil {
+		return nil, err
+	}
+	return s.proposeChangeSet(ctx, projectID, actor, onBehalf, s.mailOrigin(c), release, edits)
+}
+
+// openEdits are the edits of the terms that the author actor, acting for
+// onBehalf, has in review from a project beside release, and nil when there are
+// none.
+func (s *Server) openEdits(ctx context.Context, projectID, actor, onBehalf string, release *knowledge.LogReleasePayload) (*apiclient.TermsEdits, error) {
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	open, err := s.KnowledgeStore.ListOpenChangeSetsByOrigin(ctx, proj.WorkspaceID, knowledge.PushOrigin(projectID, actor, onBehalf))
+	if err != nil {
+		return nil, err
+	}
+	for _, cs := range slices.Backward(open) {
+		if cs.CreatedBy != actor {
+			continue
+		}
+		stored, err := s.KnowledgeStore.ListOps(ctx, proj.WorkspaceID, cs.ID)
+		if err != nil {
+			return nil, err
+		}
+		held, err := knowledge.StillProposed(changeSetOpValues(stored), release)
+		if err != nil {
+			return nil, err
+		}
+		if len(held) > 0 && knowledge.SoleAuthor(cs, stored) {
+			return editsOf(cs, held), nil
+		}
+	}
+	return nil, nil
+}
+
+// waitingRelease is termspush.WaitingRelease in a transaction of its own, and
+// nil when this server keeps no change-sets.
+func (s *Server) waitingRelease(ctx context.Context, project admission.Project, sender string) (release *knowledge.LogReleasePayload, err error) {
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	if !ok || s.KnowledgeStore == nil || s.wsStores == nil || project.Key == "" {
+		return nil, nil
+	}
+	err = txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
+		release, err = termspush.WaitingRelease(ctx, tx, project, sender)
+		return err
+	})
+	return release, err
+}
+
+// proposeChangeSet opens a change-set of the author actor, who acts for
+// onBehalf when it is a tool. The change-set holds release and edits, either of
+// which may be nil, and replaces the open one of the same author and project.
+// origin is what the links in the emails to its reviewers start with.
+func (s *Server) proposeChangeSet(ctx context.Context, projectID, actor, onBehalf string, origin mailOrigin, release *knowledge.LogReleasePayload, edits *apiclient.TermsEdits) (*venue.PushTermsOutcome, error) {
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -63,21 +106,28 @@ func (s *Server) proposeRelease(ctx context.Context, projectID string, key works
 		WorkspaceID: proj.WorkspaceID, ProjectID: projectID,
 		Actor: actor, OnBehalfOf: onBehalf,
 		Release: func(context.Context) (*knowledge.LogReleasePayload, error) { return release, nil },
-	}, nil)
+	}, edits)
 	if err != nil {
 		return nil, err
 	}
 	s.publishKnowledgeEventsIn(ctx, slug, actor, res.Events)
 	if res.Submitted != nil {
-		s.summonChangeSetReviewersIn(context.WithoutCancel(ctx), slug, origin, res.Submitted, 1, true)
+		ctx, held := context.WithoutCancel(ctx), res.Outcome.ConceptsProposed
+		if release != nil {
+			held++
+		}
+		s.summonChangeSetReviewersIn(ctx, slug, origin, res.Submitted, held, res.Governed)
+		if res.Outcome.ConceptsProposed > 0 {
+			s.recordChangeSetImpact(ctx, slug, proj.WorkspaceID, res.Submitted.ID)
+		}
 	}
 	return res.Outcome, nil
 }
 
-// settleAnswered withdraws the operations ops of a project from review, after
-// p gave an answer that settles what those operations would settle, and
-// brings the open change-sets up to what still waits. A change-set left as it
-// was would hold a change that its merge refuses as out of date.
+// settleAnswered withdraws from review those of the operations ops of a project
+// that an answer of p settled (admission.Settle), and brings the open change-sets
+// up to what still waits. A change-set left as it was would hold a change that its
+// merge refuses as out of date.
 //
 // Every withdrawal follows one rule, all of ops or none: p may approve each of
 // them, or sent it (admission.Withdraw). Admission applied it to the answer
@@ -96,7 +146,7 @@ func (s *Server) settleAnswered(ctx context.Context, wsID string, project admiss
 		}
 		ids := slices.Compact(slices.Sorted(slices.Values(ops)))
 		if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-			return admission.Withdraw(ctx, tx, p, project, ids)
+			return admission.Settle(ctx, tx, p, project, ids)
 		}); err != nil {
 			return err
 		}
@@ -140,18 +190,37 @@ func (s *Server) settleMerged(ctx context.Context, wsID, by, merged string) {
 	}
 }
 
+// settleOpenChangeSets brings the open change-sets that release what waits in a
+// project's log up to the answers of a push (settleReleases). The push stands
+// when this fails, so a failure is logged.
+func (s *Server) settleOpenChangeSets(ctx context.Context, by, projectID string) {
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err == nil {
+		err = s.settleReleases(ctx, proj.WorkspaceID, by, projectID)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "bring the open change-sets to a pushed answer", "project_id", projectID, "error", err)
+	}
+}
+
 // openChangeSets are the statuses of a change-set that nobody has settled.
 var openChangeSets = []knowledge.ChangeSetStatus{knowledge.ChangeSetDraft, knowledge.ChangeSetInReview, knowledge.ChangeSetApproved}
 
 // settleReleases brings the open change-sets of a workspace that release
 // operations of projectID up to what still waits for review, after someone
 // approved some of them, merged another change-set or answered what they would
-// settle. One with nothing left to merge is retired: none of its operations
-// still waits, or all that it holds is in force already, as after a colleague's
-// change-set with the same edit was merged. One that only releases operations
-// and still changes something is replaced, for its author, by one that releases
-// what of theirs waits now, so a merge stays possible. A change-set that also
-// holds terms operations otherwise stays as it is for its reviewer.
+// settle.
+//
+// One with nothing left to merge is retired: none of its operations still
+// waits, or all that it holds is in force already, as after a colleague's
+// change-set with the same edit was merged. One that releases an operation that
+// no longer waits is replaced, for its author, by one that releases what of
+// theirs waits now and holds the same edits of the terms, so a merge stays
+// possible. The edits that an answered operation carries leave with it
+// (knowledge.StillProposed). One that also holds an edit of another member stays
+// for its reviewer to reject, since its author would propose that edit as their
+// own. Any other stays, with the approval it has. While it is in review it shows
+// what its merge would change now (renewReleases).
 func (s *Server) settleReleases(ctx context.Context, wsID, by, projectID string) error {
 	if s.KnowledgeStore == nil {
 		return nil
@@ -160,6 +229,11 @@ func (s *Server) settleReleases(ctx context.Context, wsID, by, projectID string)
 	if err != nil {
 		return err
 	}
+	slug, err := s.projectWorkspaceSlug(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	project := admission.Project{ID: projectID, Key: key}
 	for _, status := range openChangeSets {
 		list, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, status)
 		if err != nil {
@@ -171,18 +245,36 @@ func (s *Server) settleReleases(ctx context.Context, wsID, by, projectID string)
 				return err
 			}
 			ops := changeSetOpValues(stored)
-			left, only := releaseLeft(ops, projectID, waiting)
-			empty := only && len(left) == 0
-			if len(left) > 0 {
-				if empty, err = s.changesNothing(ctx, admission.Project{ID: projectID, Key: key}, ops, left); err != nil {
+			releases := releasesOf(ops, projectID)
+			if len(releases) == 0 {
+				continue
+			}
+			left := releaseLeft(releases, waiting)
+			stands := allWait(releases, left)
+			var release *knowledge.LogReleasePayload
+			if !stands {
+				if len(left) > 0 {
+					if release, err = s.waitingRelease(ctx, project, waiting[left[0]]); err != nil {
+						return err
+					}
+				}
+				if ops, err = knowledge.StillProposed(ops, release); err != nil {
+					return err
+				}
+			}
+			empty := len(left) == 0 && len(ops) == 0
+			if !empty {
+				if empty, err = s.changesNothing(ctx, slug, project, ops, left); err != nil {
 					return err
 				}
 			}
 			switch {
 			case empty:
 				err = s.retireChangeSet(ctx, wsID, by, projectID, cs)
-			case only:
-				err = s.renewRelease(ctx, wsID, projectID, cs, waiting[left[0]])
+			case !stands && knowledge.SoleAuthor(cs, stored):
+				err = s.renewRelease(ctx, projectID, cs, release, editsOf(cs, ops))
+			case stands && cs.Status == knowledge.ChangeSetInReview:
+				_, _, err = s.renewReleases(ctx, slug, wsID, cs.ID, nobodyViews)
 			}
 			if err != nil {
 				return err
@@ -195,7 +287,7 @@ func (s *Server) settleReleases(ctx context.Context, wsID, by, projectID string)
 // changesNothing reports whether a merge of ops, whose operations left of
 // project still wait, would change nothing: the rules in force say all of it
 // (admission.Undecided), and the terms hold every other edit of ops already.
-func (s *Server) changesNothing(ctx context.Context, project admission.Project, ops []knowledge.ChangeSetOp, left []string) (bool, error) {
+func (s *Server) changesNothing(ctx context.Context, slug string, project admission.Project, ops []knowledge.ChangeSetOp, left []string) (bool, error) {
 	txs, ok := platstore.ContextTxs(s.ContentStore)
 	if !ok {
 		return false, nil
@@ -205,10 +297,6 @@ func (s *Server) changesNothing(ctx context.Context, project admission.Project, 
 		_, changes, err = admission.Undecided(ctx, tx, project, left)
 		return err
 	}); err != nil || len(changes) > 0 {
-		return false, err
-	}
-	slug, err := s.projectWorkspaceSlug(ctx, project.ID)
-	if err != nil {
 		return false, err
 	}
 	engine, err := s.knowledgeEngineFor(ctx, slug)
@@ -233,41 +321,69 @@ func (s *Server) retireChangeSet(ctx context.Context, wsID, by, projectID string
 	return nil
 }
 
-// renewRelease proposes, for the author of cs, the release of what of the
-// pusher sender's operations waits now. The push origin they share
-// supersedes cs.
-func (s *Server) renewRelease(ctx context.Context, wsID, projectID string, cs *knowledge.ChangeSet, sender string) error {
+// renewRelease proposes, for the author of cs, a change-set with release and
+// edits. The push origin they share supersedes cs. An approved one returns to
+// review first, because its content is no longer what was approved.
+func (s *Server) renewRelease(ctx context.Context, projectID string, cs *knowledge.ChangeSet, release *knowledge.LogReleasePayload, edits *apiclient.TermsEdits) error {
 	origProject, author, onBehalf, ok := knowledge.PushOriginOf(cs.Origin)
 	if !ok || origProject != projectID {
 		return nil
 	}
-	key, err := s.releaseKey(ctx, wsID, projectID)
-	if err != nil {
-		return err
+	if cs.Status == knowledge.ChangeSetApproved {
+		if err := s.KnowledgeStore.SetChangeSetStatus(ctx, cs.WorkspaceID, cs.ID, knowledge.ChangeSetInReview); err != nil {
+			return err
+		}
 	}
-	_, err = s.proposeRelease(ctx, projectID, key, sender, author, onBehalf, s.ownOrigin())
+	_, err := s.proposeChangeSet(ctx, projectID, author, onBehalf, s.ownOrigin(), release, edits)
 	return err
 }
 
-// releaseLeft names the operations of projectID that ops release and that still
-// wait, and reports whether ops are releases of that project only. It names
-// none when ops release another project's operations too.
-func releaseLeft(ops []knowledge.ChangeSetOp, projectID string, waiting map[string]string) (left []string, only bool) {
-	releases, err := knowledge.LogReleases(ops)
-	if err != nil || len(releases) == 0 {
-		return nil, false
+// editsOf are the edits ops of cs as a push proposes them, and nil when there
+// are none.
+func editsOf(cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp) *apiclient.TermsEdits {
+	if len(ops) == 0 {
+		return nil
 	}
+	held := make([]apiclient.ChangeSetOpInput, len(ops))
+	for i, op := range ops {
+		held[i] = apiclient.ChangeSetOpInput{Op: string(op.Op), Payload: op.Payload, BaseRev: op.BaseRev}
+	}
+	return &apiclient.TermsEdits{Proposal: &apiclient.TermsProposal{Name: cs.Name, Description: cs.Description, Ops: held}}
+}
+
+// releasesOf are the releases among ops of what waits in projectID, and none
+// when ops release another project's operations too.
+func releasesOf(ops []knowledge.ChangeSetOp, projectID string) []knowledge.LogReleasePayload {
+	releases, err := knowledge.LogReleases(ops)
+	if err != nil || slices.ContainsFunc(releases, func(r knowledge.LogReleasePayload) bool { return r.ProjectID != projectID }) {
+		return nil
+	}
+	return releases
+}
+
+// releaseLeft names the operations that releases put in force and that still
+// wait.
+func releaseLeft(releases []knowledge.LogReleasePayload, waiting map[string]string) []string {
+	var left []string
 	for _, r := range releases {
-		if r.ProjectID != projectID {
-			return nil, false
-		}
 		for _, id := range r.Ops {
 			if _, waits := waiting[id]; waits && !slices.Contains(left, id) {
 				left = append(left, id)
 			}
 		}
 	}
-	return left, len(releases) == len(ops)
+	return left
+}
+
+// nobodyViews is the view of a renewal that no reader is waiting for.
+func nobodyViews(string) bool { return false }
+
+// allWait reports whether all that releases put in force still waits. left are
+// the operations of theirs that do (releaseLeft).
+func allWait(releases []knowledge.LogReleasePayload, left []string) bool {
+	return !slices.ContainsFunc(releases, func(r knowledge.LogReleasePayload) bool {
+		return slices.ContainsFunc(r.Ops, func(id string) bool { return !slices.Contains(left, id) })
+	})
 }
 
 // releaseAuthors are the authors of cs that its own rows do not name: the

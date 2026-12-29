@@ -47,6 +47,11 @@ neither, and the `kapi` binary links no code of a plugin.
   each use is, with the condition in the suggestion. The verdict is then the same with and
   without the plugin. The report has the number of these rules. With the grammar rule off,
   the field is information, and the word rule fails as any other one does.
+- **The guidance permits no use that a check fails.** The writing guidance gives the part
+  of speech of a word to avoid only where another use of the word cannot fail: for an
+  advisory rule, and in a project where each check compares the part of speech. One
+  function determines both. The part of speech is no input of a translation, so a change of
+  it makes no translation out of date.
 - **One finding for one place.** A finding on words that the plain-wording check, or a
   word rule, reports too is left out.
 - **The manifest describes the model.** Its `purpose` connects it to the rule, so the

@@ -1038,7 +1038,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 	}
 
 	res.Profiles = src.Profiles
-	res.Rules, res.RulesTotal = sayThisNotThat(all, src.Rules.Binding, src.Voice, limit)
+	res.Rules, res.RulesTotal = sayThisNotThat(all, src.Rules.Binding, src.Voice, src.grammarCheckOn, limit)
 
 	if scope == ScopeProject {
 		res.Notes = append(res.Notes,
@@ -1203,6 +1203,38 @@ func notesAt(records []contextop.Record, coordinates map[string]string, space ax
 	return out
 }
 
+// grammarCheckOn reports whether each check of text in a language, or of the content at
+// the point for "", compares the part of speech of a word rule. That is so for the
+// English source of a project with the grammar check. A translation is checked without
+// it, also one from English to another English, and so is the text on a server. A project
+// that translates to English, or that is connected to a server, gets false.
+func (src *ContextPointSources) grammarCheckOn(language string) bool {
+	proj := src.Recipe
+	if proj == nil || src.EditionOf != nil || language != "" && !writtenInEnglish(language) {
+		return false
+	}
+	if _, connected := proj.Venue(); connected {
+		return false
+	}
+	compared := func(source model.LocaleID) bool {
+		return ReportsByPartOfSpeech(proj.Defaults.Wording, ResolveSourceLocale("", source))
+	}
+	english := func(l model.LocaleID) bool { return writtenInEnglish(string(l)) }
+	if !compared(proj.Defaults.SourceLanguage) || slices.ContainsFunc(proj.Defaults.TargetLanguages, english) {
+		return false
+	}
+	for i := range proj.Collections {
+		c := &proj.Collections[i]
+		for _, item := range c.EffectiveItems() {
+			if slices.ContainsFunc(item.ResolvedTargetLanguages(c, proj.Defaults), english) ||
+				(src.Collection == "" || src.Collection == c.Name) && !compared(item.ResolvedSourceLanguage(c, proj.Defaults)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // suggestionKey folds a term for comparison the way the resolution folds it, so
 // a rule and the operation that suggested it are matched on the same reading of
 // the word.
@@ -1225,6 +1257,8 @@ func termsInForce(concepts []termtypes.Concept, locale model.LocaleID, at time.T
 			Discouraged: h.Discouraged,
 			Replacement: h.Replacement,
 			Advisory:    h.Advisory,
+
+			PartOfSpeech: h.PartOfSpeech,
 		}
 		if v := h.Validity; v != nil {
 			if v.ValidFrom != nil {

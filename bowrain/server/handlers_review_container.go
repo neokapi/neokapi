@@ -34,7 +34,9 @@ type containerUnit struct {
 	// cell, code or text.
 	Role string `json:"role"`
 	// Level is a heading's level, 1 to 6.
-	Level      int         `json:"level,omitempty"`
+	Level int `json:"level,omitempty"`
+	// Marker is the number of an item of a numbered list, such as "3.".
+	Marker     string      `json:"marker,omitempty"`
 	SourceRuns []model.Run `json:"source_runs"`
 	TargetRuns []model.Run `json:"target_runs"`
 	// TargetStatus is the translation's status; empty when there is none.
@@ -199,6 +201,7 @@ func containerUnitOf(sb *venue.StoredBlock, pu passage.Unit, loc model.LocaleID)
 		Key:            pu.Name,
 		Role:           string(pu.Role),
 		Level:          pu.Level,
+		Marker:         pu.Marker,
 		SourceRuns:     pu.Source.Runs,
 		TargetRuns:     []model.Run{},
 		SourceRevision: pu.Source.Rev,

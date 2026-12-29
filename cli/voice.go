@@ -93,7 +93,7 @@ func newVoiceCheckCmd(a *App) *cobra.Command {
 			var findings []coreprofile.VoiceFinding
 
 			// Rule-based vocabulary check always runs (fast, offline).
-			vocab := coretools.NewVoiceVocabCheckTool(profile, nil)
+			vocab := coretools.NewVoiceVocabCheckTool(profile, nil).ByPartOfSpeech(host.ComparesPartOfSpeech(cmd))
 			vf, err := RunBlockTool(cmd.Context(), vocab, text)
 			if err != nil {
 				return err

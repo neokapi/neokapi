@@ -311,8 +311,9 @@ that lists none. `kapi terms expand` asks a model for the forms, drops any that
 do not open with the term's first three characters or that spell another term,
 and writes the rest into the project's terms store. An English term gets its
 regular forms from the spelling and needs no model; `--provider` also gets the
-irregular ones ("children"). Run it with `--dry-run`
-first, then review the diff before committing: a wrong form makes a check accept
+irregular ones ("children"). From your shell, run it with
+`--dry-run` and give the user the command without it, because only a person
+writes the terms of a project. Review the forms first: a wrong form makes a check accept
 a word it should not.
 
 When `term-check` reports a missing term, the finding names the preferred

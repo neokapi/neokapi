@@ -3393,6 +3393,15 @@ export class ContextRule {
         }
         if (/** @type {any} */(false)) {
             /**
+             * NotAs has the part of speech of a wording to avoid, where the rule is about
+             * that use only: a check does not fail another use of it.
+             * @member
+             * @type {{ [_ in string]?: string } | undefined}
+             */
+            this["not_as"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Note says what the rule is about: the concept's definition or the
              * rule's note.
              * @member
@@ -3439,7 +3448,8 @@ export class ContextRule {
     static createFrom($$source = {}) {
         const $$createField1_0 = $$createType0;
         const $$createField2_0 = $$createType0;
-        const $$createField5_0 = $$createType0;
+        const $$createField3_0 = $$createType8;
+        const $$createField6_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("also" in $$parsedSource) {
             $$parsedSource["also"] = $$createField1_0($$parsedSource["also"]);
@@ -3447,8 +3457,11 @@ export class ContextRule {
         if ("not" in $$parsedSource) {
             $$parsedSource["not"] = $$createField2_0($$parsedSource["not"]);
         }
+        if ("not_as" in $$parsedSource) {
+            $$parsedSource["not_as"] = $$createField3_0($$parsedSource["not_as"]);
+        }
         if ("from" in $$parsedSource) {
-            $$parsedSource["from"] = $$createField5_0($$parsedSource["from"]);
+            $$parsedSource["from"] = $$createField6_0($$parsedSource["from"]);
         }
         return new ContextRule(/** @type {Partial<ContextRule>} */($$parsedSource));
     }
@@ -4092,6 +4105,14 @@ export class ContextTermHit {
         }
         if (/** @type {any} */(false)) {
             /**
+             * PartOfSpeech is the part of speech of the term, when it has one.
+             * @member
+             * @type {string | undefined}
+             */
+            this["part_of_speech"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * ValidFrom/ValidTo carry the term's own time scoping when it has any.
              * A rule that starts or stops on a date lets a context survive a rename
              * without being rewritten. A caller sees that the answer has an expiry,
@@ -4173,10 +4194,10 @@ export class ContextTermHit {
      * @returns {ContextTermHit}
      */
     static createFrom($$source = {}) {
-        const $$createField13_0 = $$createType107;
+        const $$createField14_0 = $$createType107;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("top_uses" in $$parsedSource) {
-            $$parsedSource["top_uses"] = $$createField13_0($$parsedSource["top_uses"]);
+            $$parsedSource["top_uses"] = $$createField14_0($$parsedSource["top_uses"]);
         }
         return new ContextTermHit(/** @type {Partial<ContextTermHit>} */($$parsedSource));
     }

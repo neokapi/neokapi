@@ -1,6 +1,7 @@
 package rulesview
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -392,7 +393,7 @@ func TestSayThisNotThatKeepsTheKeptWord(t *testing.T) {
 		{Text: "basket", Locale: "en", Status: model.TermForbidden, Note: terms.ReplacementNote("cart")},
 	}}
 	hits, _ := TermsInForce([]termtypes.Concept{c}, "en", time.Time{}, 0)
-	rules, total := SayThisNotThat(hits, nil, nil, 0)
+	rules, total := SayThisNotThat(hits, nil, nil, nil, 0)
 	require.Equal(t, 1, total)
 	assert.Equal(t, "cart", rules[0].Say)
 	assert.Equal(t, []string{"shopping cart"}, rules[0].Also)
@@ -407,8 +408,49 @@ func TestSayThisNotThatSaysThePreferredTerm(t *testing.T) {
 		{Text: "basket", Locale: "en", Status: model.TermForbidden},
 	}}
 	hits, _ := TermsInForce([]termtypes.Concept{c}, "en", time.Time{}, 0)
-	rules, _ := SayThisNotThat(hits, nil, nil, 0)
+	rules, _ := SayThisNotThat(hits, nil, nil, nil, 0)
 	require.Len(t, rules, 1)
 	assert.Equal(t, "shopping cart", rules[0].Say)
 	assert.Equal(t, []string{"cart"}, rules[0].Also)
+}
+
+// A wording has its part of speech on the line only when each rule about it has that
+// part of speech and no other use of the wording can fail.
+func TestSayThisNotThatWithAPartOfSpeech(t *testing.T) {
+	always := func(string) bool { return true }
+	verb := profile.TermRule{Term: "leverage", Replacement: "use", PartOfSpeech: "verb"}
+	advisory, noun, every := verb, verb, verb
+	advisory.Advisory, noun.PartOfSpeech, every.PartOfSpeech = true, "noun", ""
+	for name, tc := range map[string]struct {
+		binding []profile.TermRule
+		carried []profile.TermRule
+		grammar func(string) bool
+		want    []string
+	}{
+		"advisory":                       {binding: []profile.TermRule{advisory}, want: []string{"leverage as a verb"}},
+		"fails":                          {binding: []profile.TermRule{verb}, want: []string{"leverage"}},
+		"fails, with the grammar check":  {binding: []profile.TermRule{verb}, grammar: always, want: []string{"leverage as a verb"}},
+		"another rule for each use":      {binding: []profile.TermRule{every}, carried: []profile.TermRule{verb}, grammar: always, want: []string{"leverage"}},
+		"another rule for the noun":      {binding: []profile.TermRule{noun}, carried: []profile.TermRule{verb}, grammar: always, want: []string{"leverage"}},
+		"the same rule in two places":    {binding: []profile.TermRule{verb}, carried: []profile.TermRule{verb}, grammar: always, want: []string{"leverage as a verb"}},
+		"beside a word without the mark": {binding: []profile.TermRule{{Term: "utilize", Replacement: "use"}, verb}, grammar: always, want: []string{"leverage as a verb", "utilize"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rules, _ := SayThisNotThat(nil, tc.binding, (&profile.VoiceProfile{}).Carry("pack", tc.carried), tc.grammar, 0)
+			require.Len(t, rules, 1)
+			assert.Equal(t, tc.want, rules[0].Avoided(strings.Clone))
+		})
+	}
+
+	hits, _ := TermsInForce([]termtypes.Concept{{ID: "c", Terms: []termtypes.Term{
+		{Text: "use", Locale: "en", Status: model.TermPreferred},
+		{Text: "leverage", Locale: "en", Status: model.TermForbidden, PartOfSpeech: "verb"},
+		{Text: "bruke", Locale: "nb", Status: model.TermPreferred},
+		{Text: "utnytte", Locale: "nb", Status: model.TermForbidden, PartOfSpeech: "verb"},
+	}}}, "", time.Time{}, 0)
+	rules, _ := SayThisNotThat(hits, nil, nil, func(language string) bool { return language == "en" }, 0)
+	require.Len(t, rules, 2)
+	for _, r := range rules {
+		assert.Equal(t, map[bool][]string{true: {"leverage as a verb"}, false: {"utnytte"}}[r.Locale == "en"], r.Avoided(strings.Clone))
+	}
 }

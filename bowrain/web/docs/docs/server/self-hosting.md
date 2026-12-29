@@ -20,8 +20,6 @@ You need:
   certificate
 - an [identity provider](#oidc-provider-setup), such as Keycloak
 - a mail server, and a key for an AI provider
-- an [S3 bucket](#persistent-storage), if your files contain pictures, video or
-  sound
 
 ## Set it up {#quick-start}
 
@@ -197,7 +195,7 @@ server {
     ssl_certificate     /etc/ssl/certs/bowrain.crt;
     ssl_certificate_key /etc/ssl/private/bowrain.key;
 
-    client_max_body_size 50m;
+    client_max_body_size 1000m;
 
     location / {
         proxy_pass http://127.0.0.1:8000;
@@ -208,13 +206,17 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
         proxy_buffering off;
+        proxy_request_buffering off;
         proxy_read_timeout 1h;
     }
 }
 ```
 
-The last four lines keep the live parts of the app working: who else has a
-document open, and the progress of a run.
+The `Upgrade` and `Connection` headers, `proxy_buffering` and
+`proxy_read_timeout` keep the live parts of the app working: who else has a
+document open, and the progress of a run. The body size and
+`proxy_request_buffering` are for pictures, video and sound. Bowrain takes files
+of up to 1 GB.
 
 To use your proxy in place of the Traefik in `compose.yaml`, send these paths to
 the server and everything else to the web app:
@@ -244,9 +246,9 @@ do, set `BOWRAIN_OIDC_PUBLIC_URL` to the name browsers use.
 `docker compose down` keeps both volumes. `docker compose down -v` deletes them,
 with everything in them.
 
-**Use an S3 bucket if your files contain pictures, video or sound.** On the
-volume, a push stores the blocks only. Decide before your first push, because
-Bowrain does not move files from one to the other. In `compose.override.yaml`:
+You can use an S3 bucket in place of the volume. kapi then sends the files
+straight to the bucket. Decide before your first push, because Bowrain does not
+move files from one to the other. In `compose.override.yaml`:
 
 ```yaml
 x-files: &files

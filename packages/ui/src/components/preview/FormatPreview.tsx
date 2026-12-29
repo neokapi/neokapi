@@ -10,6 +10,7 @@ import { useBlockElementProps, type BlockAttrs, type BlockElementProps } from ".
 import { PictureLine } from "./DocumentPicture";
 import DataPreview, { type DataCodeSource } from "./DataPreview";
 import { isKeyedFormat } from "./formatFamily";
+import { numberedItem, numberedList } from "./listMarker";
 import { lookProps, type LookProps } from "./look";
 import type {
   InlineCode,
@@ -788,8 +789,15 @@ function lineBlock(
     // selection affordance sits on the <li> rather than the <ul> around it.
     case "bullet":
       return (
-        <DirectionalText as="ul" {...dirProps} className={styles.bulletList}>
-          <li {...blockProps}>{content}</li>
+        <DirectionalText
+          as="ul"
+          {...dirProps}
+          className={styles.bulletList}
+          style={numberedList([line.marker])}
+        >
+          <li {...blockProps} style={{ ...blockProps.style, ...numberedItem(line.marker) }}>
+            {content}
+          </li>
         </DirectionalText>
       );
     // A string of an interface is drawn as what it is on the screen it comes

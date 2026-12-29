@@ -347,7 +347,7 @@ function Unit({
   } else if (unit.role === "list_item") {
     drawn = (
       <View className="flex-row gap-2">
-        <Text className="text-muted-foreground text-base">•</Text>
+        <Text className="text-muted-foreground text-base">{unit.marker ?? "•"}</Text>
         <View className="flex-1">{body}</View>
       </View>
     );

@@ -195,7 +195,7 @@ func (s *Server) mapRuleCount(ctx context.Context, c *echo.Context, st *decideSt
 			Project: st.key, Coordinates: point, Held: held, Space: st.places.Space, At: now,
 		})
 		hits, _ := rulesview.TermsInForce(concepts, "", now, 0)
-		words, _ := rulesview.SayThisNotThat(hits, resolved.Binding, checks.Voice, 1<<16)
+		words, _ := rulesview.SayThisNotThat(hits, resolved.Binding, checks.Voice, nil, 1<<16)
 		tally.AddWordRules(words)
 		for _, r := range st.established() {
 			if r.Subject.Kind != optypes.SubjectNote || r.Kind != contextop.KindObserve {
@@ -418,7 +418,7 @@ func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.P
 		return nil, 0, err
 	}
 	hits, _ := rulesview.TermsInForce(concepts, model.NormalizeLocale(language), time.Now().UTC(), 0)
-	words, wordsTotal := rulesview.SayThisNotThat(hits, nil, checks.Voice, readerTermsLimit)
+	words, wordsTotal := rulesview.SayThisNotThat(hits, nil, checks.Voice, nil, readerTermsLimit)
 	for _, r := range words {
 		out = append(out, screens.ReaderWordRule(r))
 	}

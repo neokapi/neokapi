@@ -195,15 +195,21 @@ Follow them in `server/handlers_context_deck.go`.
    from what the client sent, it returns 409 and changes nothing. Only a
    person approves; the sender approves only as the workspace's sole
    reviewer. Follow it in `server/review_release.go`.
-8. A keep or drop of the rule itself settles what waited on it. The waiting
-   operations are withdrawn, and the open change-set is closed, or replaced
-   by one that contains what still waits (`server/changeset_waiting.go`). A
-   member may withdraw the operations that they may approve and the ones that
-   they sent (`admission/withdraw.go`). Anybody else's answer is
-   recorded as a suggestion, and the change stays with its reviewer. The
-   deck then returns the outcome `waiting`, and the terms route returns
-   status 202. Both, like `POST /rules/:stream/decide`, list the
-   members whose change still waits in `proposed_by`.
+8. A drop of the rule itself settles what waited on it. A keep settles the
+   waiting operations that say the same as the rule in force. One that gives the
+   rule another wording goes on waiting, for a reviewer to decide
+   (`admission.Settle`). The settled operations are withdrawn, and the open
+   change-set is closed, or replaced by one that contains what still waits, with
+   the edits of the terms that the answer did not settle
+   (`server/changeset_waiting.go`). An answer that a push brings does the same
+   (`admission.AdmitPush`). For a push that the
+   worker stores, the server updates the open change-sets when the worker
+   publishes `context.answered`. A member may withdraw the operations that
+   they may approve and the ones that they sent (`admission/withdraw.go`).
+   Anybody else's answer is recorded as a suggestion, and the change stays
+   with its reviewer. The deck then returns the outcome `waiting`, and the
+   terms route returns status 202. Both, like `POST /rules/:stream/decide`,
+   list the members whose change still waits in `proposed_by`.
 
 The acceptance cases in `server/context_deck_translation_test.go` cover
 the source and target pair, rejection, language limits and self-review.

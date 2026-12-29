@@ -119,6 +119,7 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "brand.rule.demoted": "Took back a rule from corrections",
   "terms.changed": "Terms changed",
   "context.recorded": "Recorded context changes",
+  "context.answered": "Answered changes that waited for review",
   "context.scan.completed": "Term scan completed",
   // The audit log is hash-chained over the event type, so rows recorded before
   // the rename keep their spelling: rewriting them would read as tampering,

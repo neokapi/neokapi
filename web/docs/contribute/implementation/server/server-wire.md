@@ -601,9 +601,18 @@ the project no longer runs by is left out of the list.
 | Route | Method | Body and response |
 | --- | --- | --- |
 | `<P>/assets/<ref>/upload-url` | POST | `{blob_key, content_type, size}` → `{upload_url, exists}` |
+| `<P>/sync/<ref>/blobs/<blob_key>` | PUT | the bytes, at most 1 GB → 204 |
+| `<P>/sync/<ref>/blobs/<blob_key>` | GET | the bytes |
 | `<P>/assets/<ref>` | POST | `client.AssetInput` → `client.AssetResponse` |
 | `<P>/assets/<ref>?item_name=<path>` | GET | `{assets: [...]}` |
 | `<P>/assets/<ref>/<asset id>/variants` | GET | `{variants: [...]}` |
+
+`blob_key` is the SHA-256 of the bytes. `upload_url` is a signed address of the
+object storage, which gets no credential, or a path of the server itself when it
+keeps files in a folder. The client sends its credential to that path. The
+server stores the bytes only when they match the key, and returns 400 for others
+and 413 for a file that is too large. A 429 has `Retry-After`, and the client
+sends the file again.
 
 ## Streams {#streams}
 

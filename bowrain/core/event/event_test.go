@@ -179,6 +179,7 @@ func pinnedEventTypes() []struct {
 		{event.EventVoiceRuleRejected, "voice.rule_rejected"},
 		{event.EventVoiceRuleDemoted, "brand.rule.demoted"},
 		{event.EventContextRecorded, "context.recorded"},
+		{event.EventContextAnswered, "context.answered"},
 		{event.EventRecipeChanged, "recipe.changed"},
 		{event.EventTermsChanged, "terms.changed"},
 		{event.EventPushAutomationsCompleted, "push.automations.completed"},

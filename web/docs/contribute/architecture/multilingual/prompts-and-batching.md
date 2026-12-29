@@ -204,6 +204,35 @@ includes the blocks beside each request, and takes the size of the instructions
 from the prompt the tool renders. A change to the prompt or to the batch size
 therefore changes the count with it.
 
+### Files that share a call {#files-that-share-a-call}
+
+A call contains the instructions and the voice once, so a call with the few
+blocks of a small file is mostly instructions. A host that translates several
+files at the same time can put the blocks of small files in one call. A server
+does this for the files of a run. kapi translates the files of a project one
+after another, so each of its calls has the blocks of one file.
+
+- **Files share a call only under the same rules.** They are from the same
+  project and stream, and have the same languages, model, voice, terms and
+  instruction.
+- **Each file keeps its own context.** The blocks beside a block are from its own
+  file, and the prompt marks which segments belong to one file.
+- **Each file gets its own result.** Its translations are checked, stored and
+  reported as from a call of its own, and it is charged for its part of the
+  tokens. The parts have the sum of the call.
+- **A file never loses its translations because of another one.** When a shared call
+  fails, or its reply is cut off, each file sends a call of its own.
+- **Some blocks stay with their own file.** A model keeps a length limit most often
+  in a call with few blocks, so a block with a limit is not in a shared call.
+  Neither is a redacted block, because a call is checked under the policy of one
+  file.
+- **A file waits only a short time for the others.** A new draft that a person
+  requests does not wait.
+
+The count of a run's tokens is made before it is known which files are translated
+at the same time. It has a call for each file, so a run of small files bills less
+than the count.
+
 ## Truncated replies {#a-truncated-reply-is-carried-as-a-signal}
 
 When a model stops at its output limit, it has produced only the *start* of a

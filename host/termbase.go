@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
@@ -41,6 +43,35 @@ func (a *App) OpenTermsSQLite(cmd Command) (terms.Terminology, string, func(), e
 		return nil, sel.Path, noop, fmt.Errorf("open terms: %w", err)
 	}
 	return tb, sel.Path, func() { _ = tb.Close() }, nil
+}
+
+// OpenTermsForWrite is OpenTermsSQLite for a command that writes terms. run is
+// that command, which the error gives as the one for a person to run.
+//
+// The terms of a project apply for everyone working in it, so only a person
+// writes them (contextop.PersonDecides). An agent gets an error before the store
+// opens: its write would stand as a suggestion that no list shows. A store set
+// with --file, --name or --local is a file of its own, and anyone writes it.
+func (a *App) OpenTermsForWrite(cmd Command, run string) (terms.Terminology, string, func(), error) {
+	noop := func() {}
+	sel, err := a.ResolveTermsCmdStore(cmd)
+	if err != nil {
+		return nil, "", noop, err
+	}
+	if sel.InProject() {
+		resolved, err := a.commandActor()
+		if err != nil {
+			return nil, "", noop, err
+		}
+		if err := contextop.PersonDecides(contextop.Transition{
+			Actor: resolved.Actor, Kind: contextop.KindImport, Subject: optypes.SubjectTerm,
+		}); err != nil {
+			return nil, "", noop, fmt.Errorf("%s may not write terms into this project. They apply for everyone working in it, so a person decides on them. "+
+				"To propose a term, run `kapi context note --term <used> --instead-of <avoided> --seen-in <file>`. "+
+				"To write these terms, ask the person working here to run `%s`: %w", resolved.Actor.String(), run, contextop.ErrRefused)
+		}
+	}
+	return a.OpenTermsSQLite(cmd)
 }
 
 // ResolveTermsCmdStore picks the terms store a `kapi terms` subcommand operates

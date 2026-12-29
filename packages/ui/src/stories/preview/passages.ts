@@ -144,6 +144,21 @@ export const guideUnits: PassageUnit[] = [
   unit("p2", "paragraph", "An alert that nobody answers in ten minutes goes to the whole team."),
 ];
 
+/** Steps in a numbered list, from the middle of it, with bullets inside a step. */
+export const numberedSteps = passage({
+  ref: { doc: DOC, block: "s9" },
+  units: [
+    unit("h1", "heading", "Hand over the watch", { level: 2 }),
+    unit("s8", "list_item", "Read the open alerts.", { marker: "8." }),
+    unit("s9", "list_item", "Tell the next person:", { marker: "9." }),
+    unit("b1", "list_item", "What stopped"),
+    unit("b2", "list_item", "Who works on it"),
+    unit("s10", "list_item", "Sign the log.", { marker: "10." }),
+    unit("n1", "list_item", "The log is kept for a year.", { marker: "10.1.a)" }),
+  ],
+  before: "cursor-before",
+});
+
 /** A place in a section, with the words that led there. */
 export const guide = passage({
   ref: { doc: DOC, block: "p1", words: "alert", occurrence: 2 },

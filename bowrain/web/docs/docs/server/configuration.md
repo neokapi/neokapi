@@ -102,9 +102,12 @@ creates the realms. Change them later in Keycloak's admin console.
 
 ## File storage {#blob-storage}
 
-The server and the worker need the same storage. It contains each push until
-the worker has applied it, and with S3 also the pictures, video and sound of
-your files. Setting `S3_BLOB_BUCKET` selects S3.
+The server and the worker need the same storage. It contains the pictures, video
+and sound of your files, and each push until the worker has applied it. Setting
+`S3_BLOB_BUCKET` selects S3.
+
+With a folder, one picture, video or sound can have at most 1 GB. A proxy in
+front of the server needs [the same limit](/server/self-hosting#reverse-proxy).
 
 | Variable | Default | What it sets |
 | --- | --- | --- |

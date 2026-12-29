@@ -59,10 +59,13 @@ func TestReadDocLangRolesAndGeometry(t *testing.T) {
 		t.Errorf("paragraph role = %q, want paragraph", p.SemanticRole())
 	}
 
-	// List items (a <text> inside <list> is an item; the <ldiv> marker is dropped).
-	for _, item := range []string{"Review the sales figures.", "Approve the budget."} {
+	// List items (a <text> inside <list> is an item, with the number of its <ldiv>).
+	for item, number := range map[string]string{"Review the sales figures.": "1.", "Approve the budget.": "2."} {
 		if r := find(item).SemanticRole(); r != model.RoleListItem {
 			t.Errorf("list item %q role = %q, want list-item", item, r)
+		}
+		if got := find(item).ListMarker(); got != number {
+			t.Errorf("list item %q number = %q, want %q", item, got, number)
 		}
 	}
 

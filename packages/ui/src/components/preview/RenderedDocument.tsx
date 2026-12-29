@@ -16,6 +16,7 @@ import { placePictures, type PlacedPictures, type ShownPictures } from "./placeP
 import { cn } from "../../lib/utils";
 import styles from "./FormatPreview.module.css";
 import { directionAttrs } from "../../lib/text-direction";
+import { numberedItem, numberedList } from "./listMarker";
 import { lookProps, type LookProps } from "./look";
 import { headingLevel, inlineSegments, type InlineSeg } from "./projectionRender";
 import { INLINE_TAG } from "./inlineStyle";
@@ -125,7 +126,7 @@ function renderChildren(node: RenderNode, keyBase: string, on: Drawing): React.R
       items.push(listItem(children[end], `${keyBase}.${end}`, on));
     }
     out.push(
-      <ul key={key} className="list-disc pl-6">
+      <ul key={key} className="list-disc pl-6" style={listStyle(children.slice(i, end))}>
         {items}
       </ul>,
     );
@@ -134,9 +135,14 @@ function renderChildren(node: RenderNode, keyBase: string, on: Drawing): React.R
   return out;
 }
 
+function listStyle(items: readonly RenderNode[] = []): React.CSSProperties | undefined {
+  return numberedList(items.map((item) => item.marker));
+}
+
 function listItem(node: RenderNode, key: string, on: Drawing): React.ReactNode {
+  const props = leafProps(node, on);
   return (
-    <li key={key} {...leafProps(node, on)}>
+    <li key={key} {...props} style={{ ...props.style, ...numberedItem(node.marker) }}>
       {pictureLines(node, "above", on)}
       {renderInline(node, on)}
       {pictureLines(node, "below", on)}
@@ -201,11 +207,11 @@ function drawNode(node: RenderNode, key: string, on: Drawing): React.ReactNode {
   if (role === "list") {
     const items = (node.children ?? []).map((c, i) => listItem(c, `${key}.${i}`, on));
     return node.ordered ? (
-      <ol key={key} className="list-decimal pl-6">
+      <ol key={key} className="list-decimal pl-6" style={listStyle(node.children)}>
         {items}
       </ol>
     ) : (
-      <ul key={key} className="list-disc pl-6">
+      <ul key={key} className="list-disc pl-6" style={listStyle(node.children)}>
         {items}
       </ul>
     );

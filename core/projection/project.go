@@ -30,7 +30,7 @@ func ProjectBlock(b *model.Block) *RenderNode {
 		Props:   nonEmptyProps(b.Properties),
 	}
 	if s, ok := b.Structure(); ok && s != nil {
-		n.Level = s.Level
+		n.Level, n.Marker = s.Level, b.ListMarker()
 		if at := b.TablePlace(); at.Columns > 1 || at.Rows > 1 {
 			n.ColSpan, n.RowSpan = at.Columns, at.Rows
 		}

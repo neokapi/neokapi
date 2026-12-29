@@ -580,10 +580,13 @@ func TestAIOutage_HoldThenReleaseWithoutDoubleWork(t *testing.T) {
 	// The spend limit is reached between the two items: the Alpha item is
 	// translated, the Bravo item is refused. The worker runs both items' jobs
 	// at once, so the Bravo call waits for the Alpha drafts: a refusal that
-	// came first would take the Alpha job back before it started.
+	// came first would take the Alpha job back before it started. The two jobs
+	// can also send one request with the blocks of both items. It is refused
+	// without waiting, because the Alpha drafts are made only after it, and each
+	// job then sends its own.
 	alpha := h.drafted(p1, "Alpha", 3)
 	theOutageFake.onCall(func(text string) {
-		if strings.Contains(text, "Bravo") {
+		if strings.Contains(text, "Bravo") && !strings.Contains(text, "Alpha") {
 			select {
 			case <-alpha:
 			case <-t.Context().Done():

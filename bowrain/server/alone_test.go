@@ -431,38 +431,50 @@ func TestAlone_ACardAgainWhenSomebodyChangesIt(t *testing.T) {
 }
 
 // A rule that the owner kept alone is a card again once a change of it takes
-// effect, also one that a checkout recorded and sent before the keep.
+// effect, also one that a checkout recorded and sent before the keep. The keep is
+// no answer to that change, which goes on waiting, wherever the owner keeps the
+// rule.
 func TestAlone_AChangeInForceSinceTheKeep(t *testing.T) {
 	const word = "mx klaxon"
-	env, f := writerEnv(t)
-	d, rule := recordRule(t, f.KeyA, matrixOwner, word)
-	env.pushAsOwner(t, f, f.A, desktopOps(t, d, f.KeyA)...)
-	keep := func(by string, says optypes.Subject) workspace.Op {
-		kept, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
-			Project: f.KeyA, Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: by}, Kind: contextop.KindKeep, Target: rule.ID, Subject: says,
+	type keepOf func(by string, says optypes.Subject) workspace.Op
+	for name, ownerKeeps := range map[string]func(*testing.T, *matrixEnv, *matrixFixture, contextop.Record, keepOf){
+		"kept in a checkout": func(t *testing.T, env *matrixEnv, f *matrixFixture, rule contextop.Record, keep keepOf) {
+			carried := writtenTerm(t, f, optypes.Actor{Kind: optypes.ActorPerson, Name: matrixOwner}, projector.Origin{By: projector.OriginKeep, Cause: rule.ID},
+				termtypes.Term{Text: word, Locale: "en", Status: model.TermForbidden, Note: "use: use"}, termtypes.Term{Text: "use", Locale: "en", Status: model.TermPreferred})
+			env.pushAsOwner(t, f, f.A, keep(matrixOwner, optypes.Subject{}), carried)
+		},
+		"kept on Decide": func(t *testing.T, env *matrixEnv, f *matrixFixture, rule contextop.Record, _ keepOf) {
+			answerRule(t, env, f, pOwner, rule.ID, ruleAnswerKeep)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env, f := writerEnv(t)
+			d, rule := recordRule(t, f.KeyA, matrixOwner, word)
+			env.pushAsOwner(t, f, f.A, desktopOps(t, d, f.KeyA)...)
+			keep := func(by string, says optypes.Subject) workspace.Op {
+				kept, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+					Project: f.KeyA, Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: by}, Kind: contextop.KindKeep, Target: rule.ID, Subject: says,
+				})
+				require.NoError(t, err)
+				ops := desktopOps(t, d, f.KeyA)
+				i := slices.IndexFunc(ops, func(op workspace.Op) bool { return op.ID == kept.ID })
+				return ops[i]
+			}
+			changed := keep(matrixAdmin, optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{Term: word, Replacement: "horn"}})
+			ok, raw := env.pushOps(t, pAdmin, f, f.A, "mxadmin", changed)
+			require.True(t, ok, raw)
+
+			onlyTheOwner(t, env)
+			ownerKeeps(t, env, f, rule, keep)
+			require.NoError(t, env.s.materializeProjectTerms(t.Context(), f.A))
+			require.Equal(t, optypes.StatusEstablished, env.ruleStatus(t, f.A, rule.ID))
+			require.Equal(t, []string{word}, askedAbout(t, env, f, pOwner), "the colleague's change waits")
+
+			approveWaiting(t, env.s, f.A)
+			require.NoError(t, env.s.materializeProjectTerms(t.Context(), f.A))
+			assert.Contains(t, askedAbout(t, env, f, pOwner), word, "the rule says what the colleague changed since")
 		})
-		require.NoError(t, err)
-		ops := desktopOps(t, d, f.KeyA)
-		i := slices.IndexFunc(ops, func(op workspace.Op) bool { return op.ID == kept.ID })
-		return ops[i]
 	}
-	changed := keep(matrixAdmin, optypes.Subject{Kind: optypes.SubjectTerm, Term: &coreprofile.TermRule{Term: word, Replacement: "horn"}})
-	ok, raw := env.pushOps(t, pAdmin, f, f.A, "mxadmin", changed)
-	require.True(t, ok, raw)
-
-	onlyTheOwner(t, env)
-	kept := keep(matrixOwner, optypes.Subject{})
-	require.Greater(t, kept.ID, changed.ID)
-	carried := writtenTerm(t, f, optypes.Actor{Kind: optypes.ActorPerson, Name: matrixOwner}, projector.Origin{By: projector.OriginKeep, Cause: rule.ID},
-		termtypes.Term{Text: word, Locale: "en", Status: model.TermForbidden, Note: "use: use"}, termtypes.Term{Text: "use", Locale: "en", Status: model.TermPreferred})
-	env.pushAsOwner(t, f, f.A, kept, carried)
-	require.NoError(t, env.s.materializeProjectTerms(t.Context(), f.A))
-	require.Equal(t, optypes.StatusEstablished, env.ruleStatus(t, f.A, rule.ID))
-	require.Equal(t, []string{word}, askedAbout(t, env, f, pOwner), "the colleague's change waits")
-
-	approveWaiting(t, env.s, f.A)
-	require.NoError(t, env.s.materializeProjectTerms(t.Context(), f.A))
-	assert.Contains(t, askedAbout(t, env, f, pOwner), word, "the rule says what the colleague changed since")
 }
 
 // The owner keeps in kapi what waited on the server. Where the keep takes effect

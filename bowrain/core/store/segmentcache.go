@@ -80,6 +80,16 @@ type segmentRead struct {
 	done chan struct{}
 	seg  *LogSegment
 	err  error
+	// undecodable reports that err is about the bytes of the segment, so every
+	// reader gets it. Any other error is of this one read, such as a cancelled
+	// request or a failed transaction.
+	undecodable bool
+}
+
+// segmentWait is a segment a caller waits for, and whether the caller reads it.
+type segmentWait struct {
+	*segmentRead
+	own bool
 }
 
 // NewSegmentCache returns a cache keeping up to budget segment bytes.
@@ -109,6 +119,10 @@ func (c *SegmentCache) Used() int64 {
 // one query when r streams objects (ContextObjectStreamer), each decoded as it
 // arrives, and one at a time otherwise.
 //
+// A segment that another caller is reading is waited for. When that read fails
+// for a reason other than the bytes of the segment, such as a cancelled request
+// or a failed transaction, the segment is read through r instead.
+//
 // The read is traced as one span: how many segments were asked for, how many
 // the cache held, and of those it read, their bytes and the time spent
 // decoding them.
@@ -116,50 +130,78 @@ func (c *SegmentCache) Segments(ctx context.Context, r SegmentReader, projectID 
 	ctx, span := coreobserve.Start(ctx, "db.query", "context log: fetch segments")
 	defer func() { span.End(err) }()
 	names := slices.Sorted(maps.Keys(versions))
+	segs := make(map[string]*LogSegment, len(names))
+	var st readStats
+	cached, read := 0, 0
+	defer func() {
+		span.SetAttr("segments", strconv.Itoa(len(names)))
+		span.SetAttr("cached", strconv.Itoa(cached))
+		span.SetAttr("read", strconv.Itoa(read))
+		if read > 0 {
+			span.SetAttr("bytes", strconv.FormatInt(st.bytes, 10))
+			span.SetAttr("decode_ms", strconv.FormatInt(st.decode.Milliseconds(), 10))
+		}
+	}()
+	for left := names; len(left) > 0; {
+		waits, missing := c.claim(projectID, key, left, versions, segs)
+		cached += len(left) - len(waits)
+		read += len(missing)
+		if len(missing) > 0 {
+			c.read(ctx, r, projectID, key, missing, waits, &st)
+		}
+		var again []string
+		for _, name := range left {
+			wait, ok := waits[name]
+			if !ok {
+				continue
+			}
+			select {
+			case <-wait.done:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			switch {
+			case wait.err == nil:
+				segs[name] = wait.seg
+			case wait.own || wait.undecodable:
+				return nil, wait.err
+			default:
+				again = append(again, name)
+			}
+		}
+		left = again
+	}
 	out := make([]*LogSegment, len(names))
-	waits := map[int]*segmentRead{}
-	claimed := map[string]*segmentRead{}
-	var missing []string
-	c.mu.Lock()
 	for i, name := range names {
+		out[i] = segs[name]
+	}
+	return out, nil
+}
+
+// claim puts the segments of names that the cache holds in segs, and returns a
+// wait for each of the others. missing lists those that nobody is reading: the
+// caller owns their waits and must read them.
+func (c *SegmentCache) claim(projectID string, key workspace.ProjectKey, names []string, versions map[string]ObjectVersion, segs map[string]*LogSegment) (waits map[string]segmentWait, missing []string) {
+	waits = map[string]segmentWait{}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, name := range names {
 		ck := segmentKey(projectID, key, name, versions[name])
 		if el, ok := c.entries[ck]; ok {
 			c.lru.MoveToFront(el)
-			out[i] = el.Value.(*cachedLogSegment).seg
+			segs[name] = el.Value.(*cachedLogSegment).seg
 			continue
 		}
 		if read, ok := c.inflight[ck]; ok {
-			waits[i] = read
+			waits[name] = segmentWait{segmentRead: read}
 			continue
 		}
 		read := &segmentRead{key: ck, done: make(chan struct{})}
 		c.inflight[ck] = read
-		claimed[name] = read
-		waits[i] = read
+		waits[name] = segmentWait{segmentRead: read, own: true}
 		missing = append(missing, name)
 	}
-	c.mu.Unlock()
-
-	span.SetAttr("segments", strconv.Itoa(len(names)))
-	span.SetAttr("cached", strconv.Itoa(len(names)-len(waits)))
-	span.SetAttr("read", strconv.Itoa(len(missing)))
-	if len(missing) > 0 {
-		st := c.read(ctx, r, projectID, key, missing, claimed)
-		span.SetAttr("bytes", strconv.FormatInt(st.bytes, 10))
-		span.SetAttr("decode_ms", strconv.FormatInt(st.decode.Milliseconds(), 10))
-	}
-	for i, read := range waits {
-		select {
-		case <-read.done:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		if read.err != nil {
-			return nil, read.err
-		}
-		out[i] = read.seg
-	}
-	return out, nil
+	return waits, missing
 }
 
 // segmentKey is where the cache holds one version of a segment.
@@ -183,16 +225,20 @@ func (st *readStats) decodeObject(obj *ContextObject, key workspace.ProjectKey) 
 	return seg, err
 }
 
-// read reads the segments this caller claimed, keeps each, and settles every
-// claim: with the segment, or with the error that stopped the read.
-func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, names []string, claimed map[string]*segmentRead) (st readStats) {
-	settle := func(name string, seg *LogSegment, err error) {
-		read := claimed[name]
+// read reads the segments names, which this caller claimed, keeps each, and
+// settles every claim: with the segment, or with the error that stopped the read.
+func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, names []string, waits map[string]segmentWait, st *readStats) {
+	open := make(map[string]*segmentRead, len(names))
+	for _, name := range names {
+		open[name] = waits[name].segmentRead
+	}
+	settle := func(name string, seg *LogSegment, err error, undecodable bool) {
+		read := open[name]
 		if read == nil {
 			return
 		}
-		delete(claimed, name)
-		read.seg, read.err = seg, err
+		delete(open, name)
+		read.seg, read.err, read.undecodable = seg, err, undecodable
 		c.mu.Lock()
 		delete(c.inflight, read.key)
 		var evicted []string
@@ -205,22 +251,18 @@ func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID stri
 		close(read.done)
 		c.notify(hooks, evicted)
 	}
+	take := func(obj *ContextObject) error {
+		seg, err := st.decodeObject(obj, key)
+		settle(obj.Name, seg, err, err != nil)
+		return err
+	}
 	var err error
 	if streamer, ok := r.(ContextObjectStreamer); ok && len(names) > 1 {
-		err = streamer.StreamContextObjects(ctx, projectID, names, func(obj *ContextObject) error {
-			seg, err := st.decodeObject(obj, key)
-			if err != nil {
-				return err
-			}
-			settle(obj.Name, seg, nil)
-			return nil
-		})
+		err = streamer.StreamContextObjects(ctx, projectID, names, take)
 		if err == nil {
 			// A name the store does not hold reads as it does one at a time.
 			for _, name := range names {
-				if claimed[name] != nil {
-					settle(name, nil, fmt.Errorf("%w: %s", ErrNoContextObject, name))
-				}
+				settle(name, nil, fmt.Errorf("%w: %s", ErrNoContextObject, name), false)
 			}
 		}
 	} else {
@@ -229,20 +271,14 @@ func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID stri
 			if obj, err = r.GetContextObject(ctx, projectID, name); err != nil {
 				break
 			}
-			seg, derr := st.decodeObject(obj, key)
-			if derr != nil {
-				err = derr
+			if err = take(obj); err != nil {
 				break
 			}
-			settle(name, seg, nil)
 		}
 	}
 	for _, name := range names {
-		if claimed[name] != nil {
-			settle(name, nil, err)
-		}
+		settle(name, nil, err, false)
 	}
-	return st
 }
 
 // notify tells each hook which projects lost a segment, once per project,

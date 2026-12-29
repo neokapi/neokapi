@@ -29,13 +29,18 @@ type docGroup struct {
 
 // docText is a text item. label is the DocItemLabel (title, section_header,
 // paragraph, list_item, caption, footnote, page_header, page_footer, code,
-// formula, …); level applies to section_header.
+// formula, …); level applies to section_header. A list_item of a numbered list is
+// enumerated, and marker is what the document shows before it.
 type docText struct {
-	SelfRef  string `json:"self_ref"`
-	Label    string `json:"label"`
-	Text     string `json:"text"`
-	Orig     string `json:"orig"`
-	Level    int    `json:"level"`
+	SelfRef string `json:"self_ref"`
+	Label   string `json:"label"`
+	Text    string `json:"text"`
+	Orig    string `json:"orig"`
+	Level   int    `json:"level"`
+
+	Enumerated bool   `json:"enumerated"`
+	Marker     string `json:"marker"`
+
 	Prov     []prov `json:"prov"`
 	Children []ref  `json:"children"`
 }

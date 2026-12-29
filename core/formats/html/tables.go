@@ -19,8 +19,8 @@ const (
 	mostCellRows    = 65534
 )
 
-// tablePlaces follows the tables of a page as its elements start and end, and
-// records on a block the cell it stands in. Both readers use it: the page may
+// tablePlaces follows the tables and the lists of a page as its elements start and
+// end, and records on a block the cell it stands in and its number in a list. Both readers use it: the page may
 // leave out the end tags HTML makes optional, as the tokenizer meets it.
 type tablePlaces struct {
 	// sizes is set by the reader that emits no groups, which tells it itself
@@ -29,6 +29,7 @@ type tablePlaces struct {
 	// fills takes the colours of the cells with no text.
 	fills *format.TableSizes
 	open  []*pageTable
+	lists pageLists
 	// widths gets how many columns each table has, by where its tag starts in
 	// the page. Only tableWidths sets it.
 	widths map[int]int
@@ -89,6 +90,7 @@ func (t *tablePlaces) startTable(at, columns int) *pageTable {
 
 // start takes the start tag of any element but a table.
 func (t *tablePlaces) start(a atom.Atom, attr attrFunc) {
+	t.lists.start(a, attr)
 	table := t.top()
 	if table == nil {
 		return
@@ -131,6 +133,7 @@ func (t *tablePlaces) start(a atom.Atom, attr attrFunc) {
 
 // end takes an end tag.
 func (t *tablePlaces) end(a atom.Atom) {
+	t.lists.end(a)
 	table := t.top()
 	if table == nil {
 		return
@@ -200,8 +203,10 @@ func (t *tablePlaces) column() int {
 	return 0
 }
 
-// place records on b, which has its name, the cell it stands in.
+// place records on b, which has its name, the cell it stands in and its number in
+// a list.
 func (t *tablePlaces) place(b *model.Block) {
+	t.lists.number(b)
 	for _, table := range t.open {
 		table.text = true
 	}

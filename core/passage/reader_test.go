@@ -274,6 +274,29 @@ func TestReadContainer(t *testing.T) {
 	}
 }
 
+// A unit has the number of its list item, and a text that is too long to be one
+// is left out.
+func TestReadKeepsTheNumbersOfAList(t *testing.T) {
+	item := func(id, marker string) passage.Block {
+		b := model.NewBlock(id, "Step "+id)
+		b.SetListMarker(marker)
+		return passage.Block{Block: b}
+	}
+	text := model.NewBlock("d", "No item")
+	text.SetStructure(&model.StructureAnnotation{Role: model.RoleParagraph, Marker: "4."})
+	r := &passage.Reader{Source: oneStretch{
+		Document: passage.Document{Doc: "steps.md", Format: "markdown", Language: "en"},
+		Blocks:   []passage.Block{item("a", "3."), item("b", ""), item("c", strings.Repeat("1.", 21)), {Block: text}}, At: -1,
+	}}
+	p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("steps.md", "", model.EditionKey{}), Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}})
+	require.NoError(t, err)
+	var markers []string
+	for _, u := range p.Units {
+		markers = append(markers, u.Marker)
+	}
+	assert.Equal(t, []string{"3.", "", "", ""}, markers)
+}
+
 // oneStretch is a source that answers every query with the same blocks.
 type oneStretch passage.Stretch
 

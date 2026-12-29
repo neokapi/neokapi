@@ -1,7 +1,7 @@
 // Package localblob provides a local filesystem implementation of BlobStore.
 // It stores blobs as files using git-like sharding: {rootDir}/{key[0:2]}/{key[2:4]}/{key}.
-// Pre-signed URL methods return ErrNotSupported; the CLI falls back to direct
-// Upload/Download through the server proxy.
+// Pre-signed URL methods return ErrNotSupported, and uploads and downloads go
+// through the server (UploadStream, Download).
 package localblob
 
 import (
@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
 	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/core/storage"
 )
@@ -118,12 +119,11 @@ func (s *Store) Upload(_ context.Context, data []byte, opts storage.UploadOption
 		}, nil
 	}
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, fmt.Errorf("create blob directory: %w", err)
-	}
-
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return nil, fmt.Errorf("write blob: %w", err)
+	if err := place(path, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	}); err != nil {
+		return nil, err
 	}
 
 	return &storage.BlobRef{
@@ -131,6 +131,49 @@ func (s *Store) Upload(_ context.Context, data []byte, opts storage.UploadOption
 		Size:        int64(len(data)),
 		ContentType: opts.ContentType,
 	}, nil
+}
+
+// UploadStream stores what r holds under key without keeping it in memory. Only
+// bytes whose SHA-256 is the digest the key names are stored. For any other
+// bytes it returns blobverify.ErrContentMismatch, and what is stored stays.
+func (s *Store) UploadStream(_ context.Context, key string, r io.Reader) error {
+	path, err := s.blobPath(key)
+	if err != nil {
+		return err
+	}
+	digest, _ := staging.Digest(key)
+	return place(path, func(w io.Writer) error {
+		h := sha256.New()
+		if _, err := io.Copy(io.MultiWriter(w, h), r); err != nil {
+			return err
+		}
+		if hex.EncodeToString(h.Sum(nil)) != digest {
+			return blobverify.ErrContentMismatch
+		}
+		return nil
+	})
+}
+
+// place creates the file at path with what write writes. The file gets its name
+// when all of it is written, so nobody reads a part of it, and a write that
+// fails leaves nothing behind.
+func place(path string, write func(io.Writer) error) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("create blob directory: %w", err)
+	}
+	f, err := os.CreateTemp(dir, ".incoming-*")
+	if err != nil {
+		return fmt.Errorf("create blob: %w", err)
+	}
+	defer os.Remove(f.Name()) // fails after the rename, which moved the file
+	if err := errors.Join(write(f), f.Chmod(0o644), f.Close()); err != nil {
+		return fmt.Errorf("write blob: %w", err)
+	}
+	if err := os.Rename(f.Name(), path); err != nil {
+		return fmt.Errorf("name blob: %w", err)
+	}
+	return nil
 }
 
 // Download retrieves binary content by storage key. A key that this store could
@@ -242,10 +285,10 @@ func (s *Store) CommitUpload(_ context.Context, uploadID string, totalChunks int
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(blobPath), 0o755); err != nil {
+	if err := place(blobPath, func(w io.Writer) error {
+		_, err := w.Write(assembled)
 		return err
-	}
-	if err := os.WriteFile(blobPath, assembled, 0o644); err != nil {
+	}); err != nil {
 		return err
 	}
 

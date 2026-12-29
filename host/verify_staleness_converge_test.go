@@ -295,6 +295,41 @@ func TestStalenessGate_TheNextUpRedraftsWhatTheGateHoldsStale(t *testing.T) {
 	assert.Empty(t, superseded)
 }
 
+// The part of speech of a term is no input of a translation, so adding one leaves the
+// drafts as they are.
+func TestStalenessGate_APartOfSpeechMovesNothing(t *testing.T) {
+	_, recipe, root := newConvergedStalenessProject(t)
+	path := filepath.Join(root, project.RelStatePath(ktb.ConventionalName))
+	termsFile := func(partOfSpeech string) {
+		t.Helper()
+		writeConceptsBundle(t, path, []termtypes.Concept{
+			{ID: "term:content-memory", Terms: []termtypes.Term{
+				{Text: "content memory", Locale: "en", Status: model.TermPreferred, PartOfSpeech: partOfSpeech},
+				{Text: "mémoire de contenu", Locale: "fr", Status: model.TermPreferred, PartOfSpeech: partOfSpeech},
+			}},
+			{ID: "term:use", Advisory: true, Terms: []termtypes.Term{
+				{Text: "use", Locale: "en", Status: model.TermPreferred},
+				{Text: "utilize", Locale: "en", Status: model.TermForbidden, PartOfSpeech: partOfSpeech},
+				{Text: "utiliser", Locale: "fr", Status: model.TermPreferred},
+			}},
+		})
+		readProjectContext(t, root)
+	}
+	termsFile("")
+	reconverge(t, recipe)
+	for _, partOfSpeech := range []string{"", "verb"} {
+		termsFile(partOfSpeech)
+		a, cmd, proj, units := freshStalenessCheck(t, recipe, root)
+		gate, judged, err := a.verifyStaleness(cmd, proj, root, units, nil)
+		require.NoError(t, err)
+		require.True(t, judged)
+		assert.True(t, gate.Pass, "%+v", gate.Findings)
+		superseded, err := a.supersededWork(cmd, proj, root, nil)
+		require.NoError(t, err)
+		assert.Empty(t, superseded)
+	}
+}
+
 // A target a person approved under a context that has since moved fails the
 // gate, and the next `kapi up` owes it no draft: it is the person's wording,
 // and the moved context sends it to review.

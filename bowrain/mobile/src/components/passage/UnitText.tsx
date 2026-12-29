@@ -128,7 +128,7 @@ function Words({
   onOpenMarks: OpenMarks;
 }) {
   const theme = useColorScheme() === "dark" ? "dark" : "light";
-  const { role, level = 2, markup } = unit.unit;
+  const { role, level = 2, marker = "•", markup } = unit.unit;
   const { look, looks } = useMemo(() => unitLook(unit, text), [unit, text]);
   const ink = look?.background ? look.color?.[theme] : undefined;
   const marks = useMarks(text, ink, onOpenMarks);
@@ -172,7 +172,7 @@ function Words({
           className={`text-muted-foreground ${small ? "text-sm leading-5" : "text-base leading-6"}`}
           style={ink ? { color: ink } : undefined}
         >
-          {"•"}
+          {marker}
         </Text>
         <View className="flex-1">
           <RunText {...shown} size={size} look={look} looks={looks} />

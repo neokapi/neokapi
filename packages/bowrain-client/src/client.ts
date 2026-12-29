@@ -1705,6 +1705,7 @@ interface ServerContainer {
     key: string;
     role: string;
     level?: number;
+    marker?: string;
     source_runs?: Run[];
     target_runs?: Run[];
     target_status?: string;
@@ -1814,6 +1815,7 @@ export function containerFromServer(c: ServerContainer): ReviewContainer {
       key: u.key,
       role: u.role,
       level: u.level || undefined,
+      marker: u.marker || undefined,
       source: u.source_runs ?? [],
       target: u.target_runs ?? [],
       targetStatus: u.target_status || undefined,
