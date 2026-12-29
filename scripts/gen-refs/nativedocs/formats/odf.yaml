@@ -25,6 +25,7 @@ limitations:
 processingNotes:
   - The ODF variant (text, spreadsheet, presentation, graphics) is auto-detected from the package `mimetype` entry.
   - Tabs, line breaks and repeated spaces of an edited paragraph are written as the elements OpenDocument has for them, so the layout they give stays as it is.
+  - Text that a tracked change removed is not extracted. The record of changes is written back as it was, and text that a tracked change added is read as part of its paragraph.
   - Presentation notes are extracted by default; the surrounding XML and package structure are preserved as skeleton.
   - Each sub-document inside the ZIP archive is processed independently.
 wikiUrl: "https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part1-introduction/OpenDocument-v1.3-os-part1-introduction.html"
