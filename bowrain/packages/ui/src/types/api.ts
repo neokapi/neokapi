@@ -233,6 +233,8 @@ export interface AccountWorkspace {
   other_members: number;
   /** Whether a subscription ends with it. */
   subscribed: boolean;
+  /** Whether the reader has an API token there, which stops working. */
+  api_token: boolean;
 }
 
 /** The owner of a workspace after a hand-over, and the role of the former one. */

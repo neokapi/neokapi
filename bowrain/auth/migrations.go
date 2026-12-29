@@ -456,9 +456,9 @@ var Migrations = []storage.Migration{
 				requested_at    TIMESTAMPTZ NOT NULL,
 				-- When the sign-in was gone and the account with it.
 				closed_at       TIMESTAMPTZ,
-				-- The name that rows of the feed can still have, the email
-				-- address, and the workspaces with another owner whose customer
-				-- in Stripe can still have the address.
+				-- The name that rows of the workspaces can still have, the email
+				-- address that their customers in Stripe can still have, and
+				-- the workspaces that the person left.
 				name            TEXT NOT NULL DEFAULT '',
 				email           TEXT NOT NULL DEFAULT '',
 				workspace_ids   TEXT[] NOT NULL DEFAULT '{}',

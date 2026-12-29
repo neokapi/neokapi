@@ -3,6 +3,7 @@ package removal
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -71,9 +72,7 @@ func (w *world) people(t *testing.T) {
 				"workspace_id": staysID, "project_id": staysProject, "stream": "main", "user_id": id,
 				"assignee": id, "assignee_id": id, "subject_id": id, "subject_type": "user",
 			}
-			for k, v := range more {
-				values[k] = v
-			}
+			maps.Copy(values, more)
 			return values
 		}
 		event := `{"actor_name": "Name of ` + id + `", "pushed_by": "` + id + `"}`
@@ -151,8 +150,64 @@ func TestADeletedAccountLeavesOnlyItsID(t *testing.T) {
 	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM account_deletions WHERE finished_at IS NOT NULL AND name = '' AND email = ''`))
 }
 
-// An account whose sign-in could not be deleted stays, and the worker reports it
-// until the person deletes it or uses the account again.
+// The rows with a name and no id can be of somebody else with the same name.
+func TestTwoPeopleWithOneName(t *testing.T) {
+	const otherID, otherProject = "ws-other", "p-other"
+	named := func(w *world, project string) string {
+		return w.text(t, `SELECT concat((SELECT count(*) FROM automation_runs WHERE project_id = $1 AND trigger_data ? 'actor_name'), ' ',
+			(SELECT count(*) FROM tasks WHERE project_id = $1 AND data ? 'actor_name'))`, project)
+	}
+	remove := func(w *world) {
+		require.NoError(t, w.auth.EmptyAccount(t.Context(), "nils", nil))
+		require.NoError(t, w.auth.CloseAccount(t.Context(), "nils"))
+		w.remover.Sweep(t.Context())
+		require.Equal(t, 1, w.count(t, `SELECT count(*) FROM account_deletions WHERE emptied_at IS NOT NULL`))
+	}
+	world := func(t *testing.T) *world {
+		w := newServer(t)
+		w.open(t, staysID, staysKey, staysProject)
+		w.people(t)
+		w.open(t, otherID, "harbour", otherProject)
+		require.NoError(t, w.auth.CreateUser(t.Context(), &platauth.User{ID: "namesake", Name: "Name of nils", Email: "another@fernwell.test"}))
+		event := `{"actor_name": "Name of nils"}`
+		w.row(t, "automation_runs", map[string]any{"project_id": otherProject, "trigger_data": event})
+		w.row(t, "tasks", map[string]any{"workspace_id": otherID, "project_id": otherProject, "data": event})
+		return w
+	}
+
+	t.Run("in two workspaces", func(t *testing.T) {
+		w := world(t)
+		require.NoError(t, w.auth.AddMember(t.Context(), otherID, "namesake", platauth.RoleMember))
+		w.row(t, "activities", map[string]any{"workspace_id": "harbour", "actor_id": "namesake", "actor_kind": "person", "actor_name": "Name of nils"})
+		before := w.contents(t)
+		remove(w)
+		assert.Equal(t, "1 1", named(w, staysProject), "the rows of mia")
+		assert.Equal(t, "1 1", named(w, otherProject), "the rows of the namesake")
+		for table, rows := range w.contents(t) {
+			for _, row := range before[table] {
+				if strings.Contains(row, otherProject) || strings.Contains(row, "namesake") {
+					assert.Contains(t, rows, row, table)
+				}
+			}
+		}
+	})
+	t.Run("in one workspace", func(t *testing.T) {
+		w := world(t)
+		require.NoError(t, w.auth.AddMember(t.Context(), staysID, "namesake", platauth.RoleMember))
+		remove(w)
+		assert.Equal(t, "2 2", named(w, staysProject), "nobody can see whose rows these are")
+		assert.Zero(t, w.count(t, `SELECT count(*) FROM activities WHERE actor_id = 'nils' AND actor_name = 'Name of nils'`), "a row with the id is theirs")
+	})
+	t.Run("in a workspace that the person left before", func(t *testing.T) {
+		w := world(t)
+		w.row(t, "audit_log", map[string]any{"project_id": otherProject, "actor": "nils"})
+		remove(w)
+		assert.Equal(t, "0 0", named(w, otherProject))
+	})
+}
+
+// An account whose sign-in could not be deleted stays for a day, in which the person
+// can try again or use the account.
 func TestAnAccountThatIsNotClosed(t *testing.T) {
 	w := newServer(t)
 	w.open(t, staysID, staysKey, staysProject)
@@ -160,7 +215,8 @@ func TestAnAccountThatIsNotClosed(t *testing.T) {
 	require.NoError(t, w.auth.EmptyAccount(t.Context(), "nils", nil))
 	w.exec(t, `UPDATE account_deletions SET next_attempt_at = $1`, time.Now())
 	w.remover.Sweep(t.Context())
-	assert.Contains(t, w.text(t, `SELECT last_error FROM account_deletions`), "the sign-in could not be deleted")
+	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM account_deletions WHERE attempts = 0 AND emptied_at IS NULL AND next_attempt_at > $1`,
+		time.Now().Add(repeatEvery/2)), "it is no failure of the worker")
 	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM users WHERE id = 'nils'`))
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM notifications WHERE user_id = 'nils'`))
 
@@ -170,6 +226,48 @@ func TestAnAccountThatIsNotClosed(t *testing.T) {
 	w.remover.Sweep(t.Context())
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM account_deletions`))
 	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM notifications WHERE user_id = 'nils'`), "a person who is back keeps everything")
+}
+
+// Somebody who handed a workspace over can still be the customer in Stripe.
+func TestTheCustomerOfAWorkspaceThatWasHandedOver(t *testing.T) {
+	w := newServer(t)
+	w.open(t, staysID, staysKey, staysProject)
+	require.NoError(t, w.auth.CreateUser(t.Context(), &platauth.User{ID: "nils", Email: "nils@fernwell.test"}))
+	require.NoError(t, w.auth.AddMember(t.Context(), staysID, "nils", platauth.RoleMember))
+	w.exec(t, `UPDATE workspaces SET stripe_customer_id = 'cus_1' WHERE id = $1`, staysID)
+	w.payments.emails = map[string]string{"cus_1": "nils@fernwell.test"}
+	require.NoError(t, w.auth.EmptyAccount(t.Context(), "nils", nil))
+	require.NoError(t, w.auth.CloseAccount(t.Context(), "nils"))
+	w.remover.Sweep(t.Context())
+	assert.Equal(t, map[string]string{"cus_1": staysID + "@fernwell.test"}, w.payments.emails)
+}
+
+func TestTheWorkerClosesAnAbandonedAccount(t *testing.T) {
+	w := newServer(t)
+	w.open(t, staysID, staysKey, staysProject)
+	w.people(t)
+	sweep := func(after time.Duration) {
+		w.remover.now = func() time.Time { return time.Now().Add(after) }
+		w.exec(t, `UPDATE account_deletions SET next_attempt_at = $1`, time.Now())
+		w.remover.Sweep(t.Context())
+	}
+	accounts := func() int { return w.count(t, `SELECT count(*) FROM users WHERE id = 'nils'`) }
+	require.NoError(t, w.auth.EmptyAccount(t.Context(), "nils", nil))
+	sweep(settleFor - time.Minute)
+	require.Equal(t, 1, accounts())
+
+	w.exec(t, `UPDATE account_deletions SET requested_at = $1`, time.Now().Add(-settleFor))
+	require.NoError(t, w.auth.EmptyAccount(t.Context(), "nils", nil))
+	sweep(0)
+	require.Equal(t, 1, accounts(), "a new attempt of the person starts the day again")
+
+	sweep(settleFor)
+	assert.Zero(t, accounts())
+	gone, err := w.auth.AccountDeleted(t.Context(), "nils")
+	require.NoError(t, err)
+	assert.True(t, gone, "a session of the person has ended")
+	sweep(2 * settleFor)
+	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM account_deletions WHERE finished_at IS NOT NULL AND name = '' AND email = ''`))
 }
 
 func TestAFailedEmailChangeIsTriedAgain(t *testing.T) {

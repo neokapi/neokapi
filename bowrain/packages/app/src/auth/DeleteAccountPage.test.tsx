@@ -17,6 +17,7 @@ const own = {
   fate: "deleted",
   other_members: 0,
   subscribed: true,
+  api_token: true,
 } as const;
 const acme = { ...own, id: "w-2", slug: "acme", name: "Acme", fate: "left", other_members: 4 };
 const fernwell = { ...own, id: "w-3", slug: "fernwell", name: "Fernwell", fate: "blocks" };
@@ -58,6 +59,7 @@ describe("the page that deletes an account", () => {
     expect(screen.getByText("Subscription of Dana")).toBeInTheDocument();
     expect(screen.getByText("Ends today. The rest of the month is not paid back.")).toBeVisible();
     expect(screen.getByText("Acme")).toBeInTheDocument();
+    expect(screen.getByText("Your API tokens in Acme")).toBeInTheDocument();
     expect(screen.queryByText("Subscription of Acme")).toBeNull();
     expect(screen.queryByText("Your sign-in")).toBeNull();
 

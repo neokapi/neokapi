@@ -50,6 +50,7 @@ const workspaces = {
     fate: "deleted",
     other_members: 0,
     subscribed: true,
+    api_token: false,
   },
   shared: {
     id: "w-2",
@@ -58,6 +59,7 @@ const workspaces = {
     fate: "left",
     other_members: 4,
     subscribed: false,
+    api_token: true,
   },
   owned: {
     id: "w-3",
@@ -66,6 +68,7 @@ const workspaces = {
     fate: "blocks",
     other_members: 2,
     subscribed: false,
+    api_token: false,
   },
 } as const;
 

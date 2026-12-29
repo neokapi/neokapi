@@ -22,7 +22,8 @@ import (
 //  3. CloseAccount deletes the account.
 //
 // The account and its session stay until the sign-in is gone, so the person can try
-// again when that step fails.
+// again when that step fails. When they don't, the worker closes the account after a
+// day (CloseAbandonedAccount).
 
 // WorkspaceFate is what happens to a workspace when a member deletes their account.
 type WorkspaceFate string
@@ -49,6 +50,8 @@ type AccountWorkspace struct {
 	// owners too.
 	OtherOwners  int
 	OtherMembers int
+	// APIToken reports whether the person has an API token there that still works.
+	APIToken bool
 }
 
 // Fate is the only place with the rule for a workspace of somebody who deletes
@@ -67,13 +70,15 @@ func (w AccountWorkspace) Fate() WorkspaceFate {
 // AccountDeletion is an account that is being deleted.
 type AccountDeletion struct {
 	UserID string
-	// Name is the one that rows of the feed can still have.
+	// Name is the one that rows of WorkspaceIDs can still have.
 	Name string
 	// Email is the address that the customers of WorkspaceIDs can have at Stripe.
 	Email string
-	// WorkspaceIDs are the workspaces that another owner keeps.
+	// WorkspaceIDs are the workspaces that the person left.
 	WorkspaceIDs []string
-	RequestedAt  time.Time
+	// RequestedAt is when the person confirmed last, and later when the account was
+	// closed.
+	RequestedAt time.Time
 	// ClosedAt is when the sign-in and the account were gone.
 	ClosedAt *time.Time
 	// EmptiedAt is when every row was gone for the first time.
@@ -86,6 +91,9 @@ type AccountDeletion struct {
 // that they saw before they confirmed, or when one blocks the deletion.
 var ErrWorkspacesChanged = errors.New("the workspaces of the account have changed")
 
+// ErrAccountInUse is returned when the person is in a workspace again.
+var ErrAccountInUse = errors.New("the person uses the account again")
+
 // closeWithin is how long the worker waits for the server to delete the sign-in and
 // to close the account.
 const closeWithin = 2 * time.Minute
@@ -93,7 +101,8 @@ const closeWithin = 2 * time.Minute
 const accountWorkspacesQuery = `
 	SELECT w.id, w.slug, w.name, w.type, m.role = 'owner',
 	  (SELECT count(*) FROM workspace_members o WHERE o.workspace_id = w.id AND o.user_id <> $1 AND o.role = 'owner'),
-	  (SELECT count(*) FROM workspace_members o WHERE o.workspace_id = w.id AND o.user_id <> $1)
+	  (SELECT count(*) FROM workspace_members o WHERE o.workspace_id = w.id AND o.user_id <> $1),
+	  EXISTS (SELECT 1 FROM api_tokens t WHERE t.workspace_id = w.id AND t.user_id = $1 AND (t.expires_at IS NULL OR t.expires_at > $2))
 	FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
 	WHERE m.user_id = $1 ORDER BY w.name, w.id`
 
@@ -102,7 +111,7 @@ type rowsQuerier interface {
 }
 
 func accountWorkspaces(ctx context.Context, db rowsQuerier, userID string) ([]AccountWorkspace, error) {
-	rows, err := db.QueryContext(ctx, accountWorkspacesQuery, userID)
+	rows, err := db.QueryContext(ctx, accountWorkspacesQuery, userID, time.Now().UTC())
 	if err != nil {
 		return nil, fmt.Errorf("list the workspaces of an account: %w", err)
 	}
@@ -110,7 +119,7 @@ func accountWorkspaces(ctx context.Context, db rowsQuerier, userID string) ([]Ac
 	var list []AccountWorkspace
 	for rows.Next() {
 		var w AccountWorkspace
-		if err := rows.Scan(&w.ID, &w.Slug, &w.Name, &w.Type, &w.Owner, &w.OtherOwners, &w.OtherMembers); err != nil {
+		if err := rows.Scan(&w.ID, &w.Slug, &w.Name, &w.Type, &w.Owner, &w.OtherOwners, &w.OtherMembers, &w.APIToken); err != nil {
 			return nil, fmt.Errorf("list the workspaces of an account: %w", err)
 		}
 		list = append(list, w)
@@ -140,19 +149,43 @@ func (s *PostgresAuthStore) EmptyAccount(ctx context.Context, userID string, sho
 // CloseAccount deletes the account, and what the person got since EmptyAccount. The
 // AccountDeletion stays, so AccountDeleted reports it from now on.
 func (s *PostgresAuthStore) CloseAccount(ctx context.Context, userID string) error {
-	return s.accountTx(ctx, "close", func(tx *sql.Tx) error {
-		if err := emptyAccount(ctx, tx, userID, func([]string) bool { return true }); err != nil {
+	return s.accountTx(ctx, "close", func(tx *sql.Tx) error { return closeAccount(ctx, tx, userID) })
+}
+
+// CloseAbandonedAccount closes an account that was emptied and not closed, and returns
+// the subject of its sign-in, which can still be at the identity provider. It returns
+// ErrAccountInUse, and changes nothing, when the person is in a workspace again.
+func (s *PostgresAuthStore) CloseAbandonedAccount(ctx context.Context, userID string) (subject string, err error) {
+	err = s.accountTx(ctx, "close", func(tx *sql.Tx) error {
+		// Nobody can add the person to a workspace while the row is locked.
+		if err := tx.QueryRowContext(ctx, `SELECT oidc_sub FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&subject); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, userID); err != nil {
+		var member bool
+		if err := tx.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM workspace_members WHERE user_id = $1)`, userID).Scan(&member); err != nil {
 			return err
 		}
-		now := time.Now().UTC()
-		_, err := tx.ExecContext(ctx,
-			`UPDATE account_deletions SET closed_at = COALESCE(closed_at, $2), next_attempt_at = $2, attempts = 0, last_error = ''
-			 WHERE user_id = $1`, userID, now)
-		return err
+		if member {
+			return ErrAccountInUse
+		}
+		return closeAccount(ctx, tx, userID)
 	})
+	return subject, err
+}
+
+func closeAccount(ctx context.Context, tx *sql.Tx, userID string) error {
+	if err := emptyAccount(ctx, tx, userID, func([]string) bool { return true }); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, userID); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	_, err := tx.ExecContext(ctx,
+		`UPDATE account_deletions SET closed_at = COALESCE(closed_at, $2), next_attempt_at = $2, attempts = 0, last_error = ''
+		 WHERE user_id = $1`, userID, now)
+	return err
 }
 
 func (s *PostgresAuthStore) accountTx(ctx context.Context, what string, do func(*sql.Tx) error) error {
@@ -195,7 +228,7 @@ func emptyAccount(ctx context.Context, tx *sql.Tx, userID string, agreed func(de
 	if err != nil {
 		return err
 	}
-	var deleted, kept []string
+	var deleted, left []string
 	for _, w := range workspaces {
 		switch w.Fate() {
 		case FateBlocks:
@@ -203,9 +236,7 @@ func emptyAccount(ctx context.Context, tx *sql.Tx, userID string, agreed func(de
 		case FateDeleted:
 			deleted = append(deleted, w.ID)
 		case FateLeft:
-			if w.Owner {
-				kept = append(kept, w.ID)
-			}
+			left = append(left, w.ID)
 		}
 	}
 	if !agreed(slices.Clone(deleted)) {
@@ -234,9 +265,10 @@ func emptyAccount(ctx context.Context, tx *sql.Tx, userID string, agreed func(de
 		`INSERT INTO account_deletions AS d (user_id, requested_at, next_attempt_at, name, email, workspace_ids)
 		 VALUES ($1, $2, $3, $4, $5, $6)
 		 ON CONFLICT (user_id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, finished_at = NULL,
+		   requested_at = EXCLUDED.requested_at,
 		   workspace_ids = ARRAY(SELECT DISTINCT unnest(d.workspace_ids || EXCLUDED.workspace_ids) ORDER BY 1),
 		   next_attempt_at = EXCLUDED.next_attempt_at`,
-		userID, now, now.Add(closeWithin), name, email, orEmpty(kept))
+		userID, now, now.Add(closeWithin), name, email, orEmpty(left))
 	return err
 }
 

@@ -155,19 +155,20 @@ open **Settings** and select **Delete account**, which opens the same page.
    lists them, with a link to [hand over](/server/members-and-roles#hand-over) and one to
    [delete](/server/workspaces#deleting-a-workspace).
 2. **Read what goes**, and type your email address.
-3. **Sign in once more.** Your account is deleted, and you are signed out everywhere.
+3. **Sign in once more.** Your account is deleted.
 
 Nobody can undo this. An API token cannot do it.
 
 | What | What happens |
 | --- | --- |
 | Your name, email address, settings and notifications | Deleted |
-| Your sign-in and your API tokens | Deleted. They stop working at once |
+| Your sign-in | Deleted. You are signed out everywhere |
+| Your [API tokens](/server/permissions#api-tokens) | Deleted. A workflow or another program that uses one stops, also in a workspace that stays |
 | A workspace with nobody else in it | Deleted with everything in it, and its subscription ends |
 | A workspace with another owner, or where you are a member | It stays, without you |
 | Your translations, reviews, terms and other decisions | They stay, by "Former member" |
 | Your entries in the [audit log](#the-audit-log) | They stay, by "Former member", without IP address and browser |
-| An open invitation to your email address | Deleted |
+| Open invitations, by you or to your email address | They end. Somebody else can invite the person again |
 | Invoices | Stripe keeps them, as the rules for bookkeeping require |
 
 The rest of your data goes within a day. You can create a new account with the same email
@@ -185,6 +186,9 @@ address later. It starts empty.
 - On your own server, Bowrain deletes the sign-in only if it has an
   [admin client](/server/configuration) of the identity provider. Without one, the page shows
   that the sign-in stays, with a link to it.
+- If your sign-in cannot be deleted at that moment, the page shows it, and you can try again.
+  If you do not, Bowrain deletes the account a day later. The sign-in can then still be at the
+  identity provider, without an account.
 
 </details>
 

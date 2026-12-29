@@ -83,6 +83,8 @@ type accountWorkspaceView struct {
 	OtherMembers int                `json:"other_members"`
 	// Subscribed reports a subscription that ends with the workspace.
 	Subscribed bool `json:"subscribed"`
+	// APIToken reports an API token of the person there, which stops working.
+	APIToken bool `json:"api_token"`
 }
 
 // HandleGetAccountDeletion returns what a deletion of the caller's account deletes.
@@ -104,7 +106,7 @@ func (s *Server) HandleGetAccountDeletion(c *echo.Context) error {
 	for _, w := range list {
 		shown := accountWorkspaceView{
 			ID: w.ID, Slug: w.Slug, Name: deletionName(&platauth.Workspace{Name: w.Name, Slug: w.Slug}),
-			Fate: w.Fate(), OtherMembers: w.OtherMembers,
+			Fate: w.Fate(), OtherMembers: w.OtherMembers, APIToken: w.APIToken,
 		}
 		if shown.Fate == auth.FateDeleted {
 			if shown.Subscribed, err = s.subscribed(ctx, w.ID); err != nil {

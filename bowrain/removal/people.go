@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ type Accounts interface {
 	RepeatAccountDeletion(ctx context.Context, userID string, wait time.Duration) error
 	FinishAccountDeletion(ctx context.Context, userID string) error
 	DropAccountDeletion(ctx context.Context, userID string) error
+	CloseAbandonedAccount(ctx context.Context, userID string) (subject string, err error)
 }
 
 // A trace is what a person leaves in a table.
@@ -33,7 +35,8 @@ type trace struct {
 	table string
 	// column has the id of the person, or the name if named is set.
 	column string
-	// named is set for a row that has the name and no id.
+	// named is set for a row that has the name and no id. Somebody else can have the
+	// same name, so only the rows of theirProjects count.
 	named bool
 	// where narrows the rows down.
 	where string
@@ -123,9 +126,14 @@ func init() {
 	}
 }
 
-// errKept is returned for an account that was emptied and not closed, and whose
-// person joined or created a workspace since.
-var errKept = errors.New("the person uses the account again")
+var (
+	// errOpen is returned for an account that was emptied and not closed. The server
+	// could not delete the sign-in, and the person can still try again.
+	errOpen = errors.New("the account is not closed yet")
+	// errAbandoned is returned when the worker has closed such an account, whose rows
+	// go in the next attempt.
+	errAbandoned = errors.New("the worker closed the account")
+)
 
 func (r *Remover) nextAccount(ctx context.Context) (*work, error) {
 	if r.Accounts == nil {
@@ -155,35 +163,84 @@ func (r *Remover) removeAccount(ctx context.Context, d *auth.AccountDeletion) er
 		d.UserID).Scan(&there, &member); err != nil {
 		return fmt.Errorf("look for the account: %w", err)
 	}
-	if member {
-		if err := r.Accounts.DropAccountDeletion(ctx, d.UserID); err != nil {
-			return err
-		}
-		return errKept
+	switch {
+	case member:
+		return r.keepAccount(ctx, d)
+	case there && r.clock().Sub(d.RequestedAt) >= settleFor:
+		return r.closeAbandoned(ctx, d)
+	}
+	workspaces, projects, err := r.theirPlaces(ctx, d)
+	if err != nil {
+		return err
 	}
 	for _, t := range traces {
-		if err := r.removeTrace(ctx, t, d); err != nil {
+		if err := r.removeTrace(ctx, t, d, projects); err != nil {
 			return fmt.Errorf("remove a person from %s: %w", t.table, err)
 		}
 	}
-	if err := r.replaceEmails(ctx, d); err != nil {
+	if err := r.replaceEmails(ctx, d, workspaces); err != nil {
 		return err
 	}
 	if there {
-		// The person sees this too, and can try again.
-		return errors.New("the sign-in could not be deleted, so the account is still there")
+		return errOpen
 	}
 	return nil
 }
 
-func (r *Remover) removeTrace(ctx context.Context, t trace, d *auth.AccountDeletion) error {
+func (r *Remover) keepAccount(ctx context.Context, d *auth.AccountDeletion) error {
+	if err := r.Accounts.DropAccountDeletion(ctx, d.UserID); err != nil {
+		return err
+	}
+	return auth.ErrAccountInUse
+}
+
+// closeAbandoned closes an account whose person confirmed the deletion a day ago and
+// did not come back after the sign-in could not be deleted.
+func (r *Remover) closeAbandoned(ctx context.Context, d *auth.AccountDeletion) error {
+	subject, err := r.Accounts.CloseAbandonedAccount(ctx, d.UserID)
+	if errors.Is(err, auth.ErrAccountInUse) {
+		return r.keepAccount(ctx, d)
+	}
+	if err != nil {
+		return err
+	}
+	slog.ErrorContext(ctx, "an account was closed, and its sign-in can still be at the identity provider",
+		"user_id", d.UserID, "subject", subject)
+	return errAbandoned
+}
+
+// theirPlaces returns the workspaces that the person was in, and the projects there
+// whose rows with the name are theirs. A workspace is one that they left with the
+// account, or one with a project that they did something in. The projects leave out a
+// workspace with a member of the same name.
+func (r *Remover) theirPlaces(ctx context.Context, d *auth.AccountDeletion) (workspaces, projects []string, err error) {
+	workspaces, err = r.strings(ctx,
+		`SELECT id FROM workspaces WHERE id = ANY($1) OR id IN (
+		   SELECT workspace_id FROM projects WHERE id IN (SELECT project_id FROM audit_log WHERE actor = $2))`,
+		d.WorkspaceIDs, d.UserID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list the workspaces of a deleted account: %w", err)
+	}
+	projects, err = r.strings(ctx,
+		`SELECT id FROM projects p WHERE workspace_id = ANY($1) AND NOT EXISTS (
+		   SELECT 1 FROM workspace_members m JOIN users u ON u.id = m.user_id
+		   WHERE m.workspace_id = p.workspace_id AND u.name = $2 AND u.id <> $3)`,
+		workspaces, d.Name, d.UserID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list the projects of a deleted account: %w", err)
+	}
+	return workspaces, projects, nil
+}
+
+func (r *Remover) removeTrace(ctx context.Context, t trace, d *auth.AccountDeletion, projects []string) error {
 	where := t.column + ` = $1`
 	args := []any{d.UserID}
 	if t.named {
-		if d.Name == "" {
+		if d.Name == "" || len(projects) == 0 {
 			return nil
 		}
-		args = []any{d.Name}
+		where += ` AND project_id = ANY($2)`
+		args = []any{d.Name, projects}
 	}
 	if t.where != "" {
 		where += ` AND ` + t.where
@@ -215,10 +272,10 @@ func (r *Remover) removeTrace(ctx context.Context, t trace, d *auth.AccountDelet
 	}
 }
 
-// replaceEmails gives the customers of the workspaces that the person owned with
-// somebody else the email address of an owner who is still there.
-func (r *Remover) replaceEmails(ctx context.Context, d *auth.AccountDeletion) error {
-	if len(d.WorkspaceIDs) == 0 || d.Email == "" {
+// replaceEmails gives the customers of the workspaces the email address of an owner who
+// is still there, if they have the one of the person.
+func (r *Remover) replaceEmails(ctx context.Context, d *auth.AccountDeletion, workspaces []string) error {
+	if len(workspaces) == 0 || d.Email == "" {
 		return nil
 	}
 	rows, err := r.DB.QueryContext(ctx,
@@ -227,7 +284,7 @@ func (r *Remover) replaceEmails(ctx context.Context, d *auth.AccountDeletion) er
 		   UNION SELECT id, stripe_customer_id FROM workspaces) AS c
 		 JOIN workspace_members m ON m.workspace_id = c.workspace_id AND m.role = 'owner'
 		 JOIN users u ON u.id = m.user_id
-		 WHERE c.workspace_id = ANY($1) AND c.customer <> '' ORDER BY c.customer, m.user_id`, d.WorkspaceIDs)
+		 WHERE c.workspace_id = ANY($1) AND c.customer <> '' ORDER BY c.customer, m.user_id`, workspaces)
 	if err != nil {
 		return fmt.Errorf("list the customers of an account: %w", err)
 	}

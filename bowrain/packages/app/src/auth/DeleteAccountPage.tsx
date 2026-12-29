@@ -196,6 +196,12 @@ function WhatGoes({ deletion }: { deletion: AccountDeletion }) {
   const { locale } = useNeokapi();
   const gone = deletion.workspaces.filter((w) => w.fate === "deleted");
   const left = deletion.workspaces.filter((w) => w.fate === "left");
+  const automated = left.filter((w) => w.api_token);
+  const names = (list: AccountWorkspace[]) =>
+    formatList(
+      list.map((w) => w.name),
+      { uiLocale: locale },
+    );
   return (
     <GoesList>
       <Goes what={t("Your profile")} means={t("Deleted, with settings and API tokens.")} />
@@ -212,12 +218,12 @@ function WhatGoes({ deletion }: { deletion: AccountDeletion }) {
           />
         ))}
       {left.length > 0 && (
+        <Goes what={names(left)} means={t("Stays. Your name becomes “Former member”.")} />
+      )}
+      {automated.length > 0 && (
         <Goes
-          what={formatList(
-            left.map((w) => w.name),
-            { uiLocale: locale },
-          )}
-          means={t("Stays. Your name becomes “Former member”.")}
+          what={t("Your API tokens in {workspaces}", { workspaces: names(automated) })}
+          means={t("Deleted. Automation that uses them stops.")}
         />
       )}
       {deletion.sign_in_stays && (

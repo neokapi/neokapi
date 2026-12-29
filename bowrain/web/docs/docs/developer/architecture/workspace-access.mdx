@@ -77,7 +77,7 @@ A person can delete their account. A workspace never loses its last owner this w
 The deletion needs a session, the email address of the account and a fresh sign-in of the
 same person. A token or a tool cannot do it. The workspaces go first and the sign-in at the
 identity provider last, and the session lasts until then, so that the person can try again
-after a failure. A server that cannot delete the sign-in shows that before the person
+after a failure. The worker closes an account that stays open for a day. A server that cannot delete the sign-in shows that before the person
 confirms.
 
 The decisions, edits and suggestions of the person stay with the ID of the account, and

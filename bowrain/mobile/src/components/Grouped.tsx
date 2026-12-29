@@ -134,6 +134,7 @@ export function Cell({
           <Ionicons name={icon} size={18} color="#ffffff" />
         </View>
       ) : null}
+      {destructive && !icon && external ? <View className="w-[17px]" /> : null}
       <Text
         className={`flex-1 text-base ${destructive ? "text-reject" : "text-foreground"} ${
           destructive && !icon ? "text-center" : ""

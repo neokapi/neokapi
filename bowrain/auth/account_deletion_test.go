@@ -73,11 +73,14 @@ func TestDeleteAccount(t *testing.T) {
 	_, err := s.StoreRefreshToken(ctx, "ada", "session", time.Now().Add(time.Hour))
 	require.NoError(t, err)
 
+	_, err = s.db.ExecContext(ctx, `UPDATE api_tokens SET expires_at = $1 WHERE id = 't-other'`, time.Now().Add(-time.Minute))
+	require.NoError(t, err)
 	list, err := s.AccountWorkspaces(ctx, "ada")
 	require.NoError(t, err)
 	fates := map[string]WorkspaceFate{}
 	for _, w := range list {
 		fates[w.ID] = w.Fate()
+		assert.Equal(t, w.ID != "other", w.APIToken, "a token that still works in %s", w.ID)
 	}
 	assert.Equal(t, map[string]WorkspaceFate{"alone": FateDeleted, "shared": FateLeft, "other": FateLeft}, fates)
 
@@ -117,7 +120,7 @@ func TestDeleteAccount(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, d)
 	assert.Equal(t, "ada@fernwell.test", d.Email)
-	assert.Equal(t, []string{"shared"}, d.WorkspaceIDs)
+	assert.Equal(t, []string{"other", "shared"}, d.WorkspaceIDs)
 	assert.NotNil(t, d.ClosedAt)
 	require.NoError(t, s.DropAccountDeletion(ctx, "ada"), "a closed one stays")
 	require.NoError(t, s.RetryAccountDeletion(ctx, "ada", errors.New("no"), time.Minute))
@@ -170,6 +173,29 @@ func TestDeleteAccountWithOtherWorkspaces(t *testing.T) {
 
 // Two owners who delete their accounts at the same time do not leave a workspace
 // without an owner.
+func TestCloseAbandonedAccount(t *testing.T) {
+	s := accountWorld(t)
+	ctx := t.Context()
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET oidc_sub = 'sub-ada' WHERE id = 'ada'`)
+	require.NoError(t, err)
+	require.NoError(t, s.EmptyAccount(ctx, "ada", []string{"alone"}))
+	require.NoError(t, s.CreateWorkspace(ctx, &platauth.Workspace{ID: "new", Name: "New", Slug: "at-new"}))
+	require.NoError(t, s.AddMember(ctx, "new", "ada", platauth.RoleOwner))
+	_, err = s.CloseAbandonedAccount(ctx, "ada")
+	require.ErrorIs(t, err, ErrAccountInUse)
+	assert.Equal(t, 1, one[int](t, s, `SELECT count(*) FROM workspaces WHERE id = 'new'`))
+	assert.Equal(t, 1, one[int](t, s, `SELECT count(*) FROM users WHERE id = 'ada'`))
+
+	require.NoError(t, s.DeleteWorkspace(ctx, "new", "ada"))
+	subject, err := s.CloseAbandonedAccount(ctx, "ada")
+	require.NoError(t, err)
+	assert.Equal(t, "sub-ada", subject)
+	assert.Zero(t, one[int](t, s, `SELECT count(*) FROM users WHERE id = 'ada'`))
+	deleted, err := s.AccountDeleted(ctx, "ada")
+	require.NoError(t, err)
+	assert.True(t, deleted)
+}
+
 func TestTwoOwnersDeleteTheirAccounts(t *testing.T) {
 	s := accountWorld(t)
 	ctx := t.Context()

@@ -175,9 +175,14 @@ func (r *Remover) attempt(ctx context.Context, w *work) {
 		// This attempt took longer than hold, and another worker finished it.
 		slog.InfoContext(ctx, "a deletion was finished by another worker", "what", w.what, "id", w.id)
 		return
-	case errors.Is(err, errKept):
+	case errors.Is(err, auth.ErrAccountInUse):
 		slog.InfoContext(ctx, "the person kept the account", "id", w.id)
 		return
+	case errors.Is(err, errAbandoned):
+		// It is due again at once.
+		return
+	case errors.Is(err, errOpen):
+		err = w.hold(ctx, w.id, repeatEvery)
 	case err != nil:
 		report := slog.WarnContext
 		if w.attempts+1 >= tellAfter {

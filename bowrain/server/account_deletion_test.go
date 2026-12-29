@@ -217,6 +217,8 @@ func TestDeleteAccount_Refusals(t *testing.T) {
 	// Somebody else needs an owner.
 	require.NoError(t, e.one.AuthStore.AddMember(ctx, id, "nils", platauth.RoleAdmin))
 	assert.Equal(t, map[string]string{"fernwell": "blocks"}, e.fates(t, e.ada))
+	_, body = e.call(t, e.one, e.ada, http.MethodGet, "account/deletion", "")
+	assert.Contains(t, body, `"api_token":true`)
 	code, body = e.confirm(t, e.ada, "ada@fernwell.test")
 	assert.Equal(t, http.StatusConflict, code)
 	assert.Contains(t, body, codeWorkspacesChanged)
