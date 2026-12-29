@@ -157,19 +157,30 @@ func UpsertBlockAnnotation(
 	ann model.Payload,
 	now time.Time,
 ) error {
-	if key == "" {
-		return fmt.Errorf("upsert annotation block=%s: empty key", blockID)
-	}
-	body, err := serializeSingleAnnotation(ann)
+	row, err := newAnnotationRow(blockID, key, ann)
 	if err != nil {
-		return fmt.Errorf("marshal annotation block=%s key=%s: %w", blockID, key, err)
+		return err
 	}
 	if _, err := ex.ExecContext(ctx, sqlUpsertAnnotation(dialect),
-		projectID, stream, blockID, key, body, now,
+		projectID, stream, row.blockID, row.kind, row.payload, now,
 	); err != nil {
 		return fmt.Errorf("upsert annotation block=%s key=%s: %w", blockID, key, err)
 	}
 	return nil
+}
+
+// annotationRow is a row of the annotations table (UpsertBlockAnnotation).
+type annotationRow struct{ blockID, kind, payload string }
+
+func newAnnotationRow(blockID, key string, ann model.Payload) (annotationRow, error) {
+	if key == "" {
+		return annotationRow{}, fmt.Errorf("upsert annotation block=%s: empty key", blockID)
+	}
+	body, err := serializeSingleAnnotation(ann)
+	if err != nil {
+		return annotationRow{}, fmt.Errorf("marshal annotation block=%s key=%s: %w", blockID, key, err)
+	}
+	return annotationRow{blockID: blockID, kind: key, payload: string(body)}, nil
 }
 
 // DeleteBlockAnnotation removes one (block, key) annotation row, keyed as
@@ -204,24 +215,37 @@ func UpsertBlockTarget(
 	extra []byte,
 	now time.Time,
 ) error {
-	keyText, err := key.MarshalText()
+	row, err := newTranslationRow(blockID, key, e, extra)
 	if err != nil {
-		return fmt.Errorf("encode variant key for block %s: %w", blockID, err)
+		return err
 	}
-	targetJSON, err := MarshalTargetJSON(e)
+	if _, err := ex.ExecContext(ctx, sqlUpsertTranslation(dialect),
+		projectID, stream, row.blockID, row.variant, row.text, row.target, row.provider, row.metadata, now,
+	); err != nil {
+		return fmt.Errorf("upsert translation block=%s variant=%s: %w", blockID, row.variant, err)
+	}
+	return nil
+}
+
+// translationRow is a row of the translations table (UpsertBlockTarget).
+type translationRow struct{ blockID, variant, text, target, provider, metadata string }
+
+func newTranslationRow(blockID string, key model.EditionKey, e model.Edition, extra []byte) (translationRow, error) {
+	variant, err := key.MarshalText()
 	if err != nil {
-		return fmt.Errorf("marshal target for block %s variant %s: %w", blockID, keyText, err)
+		return translationRow{}, fmt.Errorf("encode variant key for block %s: %w", blockID, err)
+	}
+	target, err := MarshalTargetJSON(e)
+	if err != nil {
+		return translationRow{}, fmt.Errorf("marshal target for block %s variant %s: %w", blockID, variant, err)
 	}
 	if len(extra) == 0 {
 		extra = []byte("{}")
 	}
-	if _, err := ex.ExecContext(ctx, sqlUpsertTranslation(dialect),
-		projectID, stream, blockID, string(keyText),
-		model.RunsText(e.Runs), string(targetJSON), e.Origin.Engine, string(extra), now,
-	); err != nil {
-		return fmt.Errorf("upsert translation block=%s variant=%s: %w", blockID, keyText, err)
-	}
-	return nil
+	return translationRow{
+		blockID: blockID, variant: string(variant), text: model.RunsText(e.Runs), target: string(target),
+		provider: e.Origin.Engine, metadata: string(extra),
+	}, nil
 }
 
 // overlayChunk bounds one IN(...) list in the loaders below. Every id is one
@@ -676,8 +700,12 @@ func sqlUpsertTranslation(dialect string) string {
 				OR translations.metadata IS NOT excluded.metadata`
 	}
 	return `INSERT INTO translations (project_id, stream, block_id, locale, text, target_json, provider, metadata, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		ON CONFLICT (project_id, stream, block_id, locale) DO UPDATE SET
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ` + pgTranslationConflict
+}
+
+// pgTranslationConflict updates the stored translation, and leaves a row that
+// holds the same already as it is.
+const pgTranslationConflict = `ON CONFLICT (project_id, stream, block_id, locale) DO UPDATE SET
 			text = EXCLUDED.text,
 			target_json = EXCLUDED.target_json,
 			provider = EXCLUDED.provider,
@@ -685,7 +713,6 @@ func sqlUpsertTranslation(dialect string) string {
 			updated_at = EXCLUDED.updated_at
 		WHERE (translations.text, translations.target_json, translations.provider, translations.metadata)
 			IS DISTINCT FROM (EXCLUDED.text, EXCLUDED.target_json, EXCLUDED.provider, EXCLUDED.metadata)`
-}
 
 // sqlUpsertAnnotation writes one annotation row. A write of the payload the
 // row already holds changes nothing, its updated_at included.
@@ -699,12 +726,14 @@ func sqlUpsertAnnotation(dialect string) string {
 			WHERE annotations.payload IS NOT excluded.payload`
 	}
 	return `INSERT INTO annotations (project_id, stream, block_id, kind, payload, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		ON CONFLICT (project_id, stream, block_id, kind) DO UPDATE SET
+		VALUES ($1, $2, $3, $4, $5, $6) ` + pgAnnotationConflict
+}
+
+// pgAnnotationConflict is pgTranslationConflict for an annotation.
+const pgAnnotationConflict = `ON CONFLICT (project_id, stream, block_id, kind) DO UPDATE SET
 			payload = EXCLUDED.payload,
 			updated_at = EXCLUDED.updated_at
 		WHERE annotations.payload IS DISTINCT FROM EXCLUDED.payload`
-}
 
 // sqlListTranslationsByBlocks returns a SELECT that pulls all
 // (block_id, locale, target_json) rows for a set of blocks in one

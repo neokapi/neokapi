@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -56,62 +55,13 @@ func sqlListTranslationTextByBlocks(dialect string, nblocks int) string {
 		AND block_id IN (` + placeholderList(dialect, 3, nblocks) + `)`
 }
 
-// recordTargetHistoryPg appends history for changed targets within the
-// store-blocks transaction. Prior content supports per-edit rollback. author
-// remains empty here; audit_log records the user through block.updated.
-//
-// Use the transaction's process timestamp, now, rather than database NOW().
-// ComputePointInTimeReverts compares history with versions.created_at and
-// change_log.logged_at, which use the process clock. Mixing clocks could exclude
-// required reverts or revert content older than the selected version.
-func recordTargetHistoryPg(ctx context.Context, tx Runner, projectID, stream, blockID string, oldText map[string]string, b *model.Block, now time.Time) error {
+// historyContext is the change context that the history of a write records.
+func historyContext(ctx context.Context) ChangeContext {
 	cc := ChangeContextFromContext(ctx)
 	if platstore.AnonymousImport(ctx) {
 		cc.Actor, cc.ActorRole = "", "" // a fetch's translations are nobody's
 	}
-	// A tool's write is nobody's by hand: the member who started the tool
-	// directed it.
-	author, directedBy, directed := cc.Actor, "", false
-	if platstore.ToolWrite(ctx) && cc.Actor != "" {
-		author, directedBy, directed = "", cc.Actor, true
-	}
-	src := b.EditionKeyOf(model.EditionKey{})
-	for key, nt := range b.EachEdition {
-		if key == src {
-			continue
-		}
-		variant := VariantKeyText(key)
-		newText := model.RunsText(nt.Runs)
-		prev := oldText[variant]
-		if newText == prev {
-			continue
-		}
-		changeType := HistoryTargetModified
-		if prev == "" {
-			changeType = HistoryTargetAdded
-		}
-		coded := ""
-		if len(nt.Runs) > 0 {
-			if b, err := json.Marshal(nt.Runs); err == nil {
-				coded = string(b)
-			}
-		}
-		// The derivation the edition carries, so the history keeps the source
-		// each revision of the translation was made from.
-		basisFrom, basis, err := derivationColumns(nt.Derived)
-		if err != nil {
-			return fmt.Errorf("encode the basis of %s/%s: %w", blockID, variant, err)
-		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO block_history
-				(project_id, stream, block_id, locale, change_type, text, coded_text, origin, author, directed_by, directed, actor_role, edit_reason, correlation_id, basis, basis_from, created_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
-			projectID, stream, blockID, variant, changeType, newText, coded, originText(nt.Origin),
-			author, directedBy, directed || directedOrigin(nt.Origin), cc.ActorRole, cc.Reason, cc.CorrelationID, basis, basisFrom, now); err != nil {
-			return fmt.Errorf("record block history for %s/%s: %w", blockID, variant, err)
-		}
-	}
-	return nil
+	return cc
 }
 
 // replacedSource is a source wording a write replaced: the source_json of a block.
@@ -119,7 +69,7 @@ type replacedSource struct{ blockID, json string }
 
 // recordReplacedSources keeps the wordings a write replaced in the block history,
 // which goes with its block. It takes one statement for a thousand of them, and now
-// for the reason recordTargetHistoryPg does.
+// for the reason blockWrites.targetHistory does.
 func recordReplacedSources(ctx context.Context, tx Runner, projectID, stream string, replaced []replacedSource, now time.Time) error {
 	for part := range slices.Chunk(replaced, 1000) {
 		ids, texts := make([]string, len(part)), make([]string, len(part))
