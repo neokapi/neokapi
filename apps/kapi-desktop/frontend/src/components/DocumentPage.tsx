@@ -42,6 +42,8 @@ export interface DocumentPageProps {
   /** The page the way back leads to. */
   back?: string;
   onNavigate: (view: string) => void;
+  /** The person chose a language to read in; undefined is the original. */
+  onLanguage?: (language: string | undefined) => void;
 }
 
 /** The name on the way back, for the page the document was opened from. */
@@ -59,6 +61,7 @@ export function DocumentPage({
   at,
   back = "content:documents",
   onNavigate,
+  onLanguage,
 }: DocumentPageProps) {
   const languages = resolvedTargetLanguages(project);
   const access = useDocumentAccess(tabID, at.doc, languages.length);
@@ -189,13 +192,14 @@ export function DocumentPage({
                   ...languages.map((l) => ({ language: l })),
                 ]}
                 value={language ?? source}
-                onChange={(to) =>
+                onChange={(to) => {
+                  onLanguage?.(to === source ? undefined : to);
                   goTo({
                     doc: at.doc,
                     ...(at.block && { block: at.block }),
                     ...(to !== source && { edition: to }),
-                  })
-                }
+                  });
+                }}
               />
             )}
             <HelpButton topic="reader" />

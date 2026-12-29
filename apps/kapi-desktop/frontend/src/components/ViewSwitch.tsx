@@ -13,7 +13,8 @@ import type { FlowSpec, KapiProject, WorkspaceHome, WorkspaceProject } from "../
 import type { TabState } from "../hooks/useTabManager";
 import type { ProjectHistory } from "../hooks/useProjectHistory";
 import { useJobFeed } from "../context/JobFeedContext";
-import { declaresTargetLanguages } from "../lib/languages";
+import { languageTranslated } from "../lib/convergeRun";
+import { collectionLanguages, declaresTargetLanguages } from "../lib/languages";
 import { capturePageview } from "../analytics";
 import { heatmapScreen } from "../lib/heatmap";
 import { addressOf, analyticsRoute, pageOf, type Place, type TabFacts } from "../lib/places";
@@ -365,6 +366,16 @@ function ProjectPage({
   const target = documentOf(effectiveView);
   const shown = target ? documentView({ doc: target.at.doc }) : effectiveView;
 
+  // The language Documents opens a file in: the one the person chose last, and
+  // after a run that translated into one language, that one.
+  const [readIn, setReadIn] = useState<string>();
+  const { jobs } = useJobFeed();
+  const lastRun = jobs.find((j) => j.tabID === tabID && j.converge && j.status === "complete");
+  const translatedInto = lastRun && languageTranslated(lastRun.events);
+  useEffect(() => {
+    if (translatedInto) setReadIn(translatedInto);
+  }, [lastRun?.id, translatedInto]);
+
   // Run a project flow: navigate to the runner view. An optional scope (the
   // per-collection "Run") restricts the run to a single collection's files.
   const handleRunFlow = useCallback(
@@ -497,6 +508,12 @@ function ProjectPage({
             tabID={tabID}
             onNavigate={navigate}
             onOpenDocument={handleOpenDocument}
+            languageOf={(file) =>
+              readIn &&
+              collectionLanguages(activeTab.project, file.collection ?? "").includes(readIn)
+                ? readIn
+                : undefined
+            }
             setupPending={!!activeTab.isEmpty || !!activeTab.detectedPreset}
           />
         );
@@ -533,6 +550,7 @@ function ProjectPage({
             at={target.at}
             back={target.back}
             onNavigate={navigate}
+            onLanguage={setReadIn}
           />
         );
 

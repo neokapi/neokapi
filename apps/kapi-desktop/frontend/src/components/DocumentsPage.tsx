@@ -26,6 +26,8 @@ export interface DocumentsPageProps {
   summary?: OverviewSummary;
   onNavigate: (view: string) => void;
   onOpenDocument: OpenDocument;
+  /** The language a file opens in; undefined for its original. */
+  languageOf?: (file: OverviewFileRow) => string | undefined;
   /** The project's folder is empty or matches a preset, so it waits to be set up. */
   setupPending?: boolean;
 }
@@ -35,6 +37,7 @@ export function DocumentsPage({
   summary: given,
   onNavigate,
   onOpenDocument,
+  languageOf,
   setupPending,
 }: DocumentsPageProps) {
   const { summary, error } = useOverviewSummary(tabID, given);
@@ -60,8 +63,10 @@ export function DocumentsPage({
           addFiles={<AddFilesButton tabID={tabID} />}
           onPreviewFile={setPreview}
           navigate={(target: ScreenTarget) => {
-            if (target.kind === "reader") onOpenDocument({ doc: target.path }, "content:documents");
-            else onNavigate(desktopView(target));
+            if (target.kind !== "reader") return onNavigate(desktopView(target));
+            const file = files.find((f) => f.relative === target.path);
+            const edition = file && languageOf?.(file);
+            onOpenDocument({ doc: target.path, ...(edition && { edition }) }, "content:documents");
           }}
         />
       ) : error ? (
