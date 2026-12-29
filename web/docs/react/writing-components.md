@@ -169,8 +169,9 @@ Add a rule to the configuration file. A selector is a tag, a class or an attribu
 <button data-i18n-note="Verb: closes the dialog" data-i18n-max-chars={12}>Close</button>
 ```
 
-The translator reads the note when they [review the app](./in-context-review). You can also give
-the [kind and the length](./configuration#slot-facts) of a block.
+The [AI provider and the translator](./translating-with-kapi#context-is-passed-through) get the
+note with the block. You can also give the [kind and the length](./configuration#slot-facts) of
+a block.
 
 ## Related {#related}
 

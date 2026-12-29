@@ -96,8 +96,9 @@ const (
 	// retry looks like from the outside.
 	ReplyItemOverheadTokens = 10
 
-	// NearbyOverheadTokens is what the JSON around a block beside a request, or
-	// around the translation of one, takes in the request.
+	// NearbyOverheadTokens is what the JSON around a block beside a request,
+	// around the translation of one or around a developer's note takes in the
+	// request.
 	NearbyOverheadTokens = 8
 )
 

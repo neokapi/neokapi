@@ -138,13 +138,15 @@ export interface TermRule {
 }
 
 /**
- * The unit in its document: its key, and the blocks either side of it in
- * document order. The neighbours travel as run sequences; render them
- * through the declared run projection, never a text-only loop.
+ * The unit in its document: its key, the developer's note, and the blocks
+ * either side of it in document order. The neighbours travel as run
+ * sequences; render them through the declared run projection, never a
+ * text-only loop.
  * Mirrors core/review.Neighbourhood.
  */
 export interface ReviewNeighbourhood {
   key?: string;
+  note?: string;
   before?: ReviewNeighbour[];
   after?: ReviewNeighbour[];
   unit?: ReviewNeighbour;

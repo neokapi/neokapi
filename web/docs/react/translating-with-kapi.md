@@ -80,12 +80,14 @@ npm run compile
 
 ### Explain a block to the translator {#context-is-passed-through}
 
-A short text such as “Open” can be a verb or a state. Add a note, which the translator reads
-when they click the text on the page:
+A short text such as “Open” can be a verb or a state. Add a note:
 
 ```tsx
 <button data-i18n-note="Verb: opens the selected file">Open</button>
 ```
+
+The AI provider gets the note with the block. A translator reads it when they click the text on
+the page, and in the XLIFF file. A new or changed note does not translate the block again.
 
 ## Into a test language {#pseudo-translation-for-ui-checks}
 

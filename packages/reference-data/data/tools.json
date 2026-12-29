@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T01:59:15Z",
+  "generatedAt": "2026-12-29T16:23:12Z",
   "kind": "tool",
   "entries": [
     {
@@ -4333,7 +4333,7 @@
           "context": {
             "type": "string",
             "title": "Context",
-            "description": "What the model receives about a block besides its text. neighbours sends its key and the blocks before and after it with their translations. key sends the key alone",
+            "description": "What the model receives about a block besides its text. neighbours sends its key and the developer's note and the blocks before and after it with their translations. key sends the key and the note alone",
             "default": "neighbours",
             "options": [
               {
