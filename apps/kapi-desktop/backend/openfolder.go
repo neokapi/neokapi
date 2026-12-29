@@ -111,14 +111,14 @@ func sameDir(a, b string) bool {
 // folder's, the source language is sourceLocale (en when empty), and the
 // collections are the ones kapi init proposes from the files in the tree. A
 // broad folder gets no collections, since its tree is not scanned.
-func draftRecipe(root, id, sourceLocale string, formats *registry.FormatRegistry) (*project.KapiProject, []byte, error) {
+func draftRecipe(ctx context.Context, root, id, sourceLocale string, formats *registry.FormatRegistry) (*project.KapiProject, []byte, error) {
 	if sourceLocale == "" {
 		sourceLocale = "en"
 	}
 	var proposals []host.ProposedCollection
 	if !broadFolder(root) {
 		var err error
-		proposals, err = host.ProposeCollections(root, host.ProposeOptions{
+		proposals, err = host.ProposeCollections(ctx, root, host.ProposeOptions{
 			Formats:      formats,
 			SourceLocale: sourceLocale,
 		})

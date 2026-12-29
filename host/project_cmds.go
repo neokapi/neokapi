@@ -111,7 +111,7 @@ func InitProjectContext(ctx context.Context, root string, opts InitOptions) (*In
 
 	switch {
 	case !recipeExists:
-		proposals, perr := ProposeCollections(root, ProposeOptions{
+		proposals, perr := ProposeCollections(ctx, root, ProposeOptions{
 			Formats:      formats,
 			SourceLocale: sourceLocale,
 			Targets:      len(opts.TargetLocales) > 0,
@@ -151,7 +151,7 @@ func InitProjectContext(ctx context.Context, root string, opts InitOptions) (*In
 		if proj.Defaults.SourceLanguage != "" {
 			src = string(proj.Defaults.SourceLanguage)
 		}
-		proposals, perr := ProposeCollections(root, ProposeOptions{
+		proposals, perr := ProposeCollections(ctx, root, ProposeOptions{
 			Formats:      formats,
 			SourceLocale: src,
 			Targets:      len(res.TargetLanguages) > 0,

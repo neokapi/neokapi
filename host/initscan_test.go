@@ -27,7 +27,7 @@ func proposeFor(t *testing.T, root string, opts ProposeOptions) []ProposedCollec
 	if opts.SourceLocale == "" {
 		opts.SourceLocale = "en"
 	}
-	got, err := ProposeCollections(root, opts)
+	got, err := ProposeCollections(t.Context(), root, opts)
 	require.NoError(t, err)
 	return got
 }
@@ -113,6 +113,26 @@ func TestProposeCollections_ReactAppWithCatalogs(t *testing.T) {
 	}
 }
 
+// The page of a browser app has a title and an element that a script fills. It is
+// left out, and a page with a text in its body is not.
+func TestProposeCollections_LeavesOutThePageOfABrowserApp(t *testing.T) {
+	const shell = `<!doctype html><html lang="en"><head><title>Vite + React</title>` +
+		`<meta name="description" content="A new app"></head><body><div id="root"></div>` +
+		`<noscript>Turn on JavaScript.</noscript><script type="module" src="/src/main.tsx"></script></body></html>`
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"index.html":       shell,
+		"about.html":       `<title>About</title><p>Who we are</p>`,
+		"logo.html":        `<div id="root"></div><img src="a.png" alt="Our logo">`,
+		"app/index.html":   shell,
+		"site/index.html":  shell,
+		"site/imprint.htm": `<p>Imprint</p>`,
+		"site/terms.html":  `<p>Terms of use</p>`,
+	})
+	got := proposeFor(t, root, ProposeOptions{})
+	assert.ElementsMatch(t, []string{"about.html", "logo.html", "site/*.htm", "site/*.html"}, paths(got))
+}
+
 // A project with no target language gets no target on a catalog: nothing is
 // translated, so there is nowhere to write.
 func TestProposeCollections_NoTargetsNoTemplate(t *testing.T) {
@@ -136,7 +156,7 @@ func TestProposeCollections_EmptyAndFramework(t *testing.T) {
 	assert.Equal(t, "lib/l10n/app_{lang}.arb", got[0].Target)
 	assert.Empty(t, got[0].Files)
 
-	_, err := ProposeCollections(root, ProposeOptions{Formats: newFormats().FormatReg, Framework: "nope"})
+	_, err := ProposeCollections(t.Context(), root, ProposeOptions{Formats: newFormats().FormatReg, Framework: "nope"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown framework")
 }
