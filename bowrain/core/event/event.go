@@ -232,9 +232,9 @@ const (
 	// EventContentRevokeRequested asks the content publisher to take a
 	// project's bundles off the public delivery bucket, because its members
 	// opted it out, it stopped being public, or it was archived or deleted.
-	// WorkspaceID names the workspace the bundles sit under. Data: reason,
-	// and scope "workspace" (with no ProjectID) for every project of a
-	// deleted workspace.
+	// WorkspaceID is the workspace that the bundles sit under. Data: reason.
+	// Those of a deleted workspace are taken down with the rest of it
+	// (package removal).
 	EventContentRevokeRequested EventType = "content.revoke_requested"
 	// EventConvergenceStreamChanged: a view of a stream opened or ended, so
 	// the stream's state may have changed. The apps read the stream's state

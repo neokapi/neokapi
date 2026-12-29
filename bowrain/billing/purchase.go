@@ -140,6 +140,14 @@ func (c *StripeClient) changePage(ctx context.Context, req PlanRequest, current 
 // expireSubscriptionCheckouts ends the customer's open Checkout sessions for a
 // subscription. Those for a credit pack stay.
 func (c *StripeClient) expireSubscriptionCheckouts(ctx context.Context, customerID string) error {
+	return c.expireCheckouts(ctx, customerID, func(sess *stripe.CheckoutSession) bool {
+		return sess.Mode == stripe.CheckoutSessionModeSubscription
+	})
+}
+
+// expireCheckouts ends the customer's open Checkout sessions that ends returns
+// true for.
+func (c *StripeClient) expireCheckouts(ctx context.Context, customerID string, ends func(*stripe.CheckoutSession) bool) error {
 	params := &stripe.CheckoutSessionListParams{
 		Customer: stripe.String(customerID),
 		Status:   stripe.String(string(stripe.CheckoutSessionStatusOpen)),
@@ -153,7 +161,7 @@ func (c *StripeClient) expireSubscriptionCheckouts(ctx context.Context, customer
 		if err != nil {
 			return fmt.Errorf("list checkout sessions: %w", err)
 		}
-		if sess.Mode == stripe.CheckoutSessionModeSubscription {
+		if ends(sess) {
 			open = append(open, sess.ID)
 		}
 	}

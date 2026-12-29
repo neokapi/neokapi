@@ -806,7 +806,13 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       role: "owner",
     }),
     updateWorkspace: notImpl,
-    deleteWorkspace: notImpl,
+    getWorkspaceDeletion: async () => ({
+      name: "Demo Workspace",
+      projects: 2,
+      other_members: 3,
+      subscribed: true,
+    }),
+    deleteWorkspace: noop,
 
     // --- Members --------------------------------------------------------
     listMembers: async () => [],

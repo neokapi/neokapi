@@ -36,6 +36,7 @@ import type {
   User,
   Workspace,
   HandOverResponse,
+  WorkspaceDeletion,
   Membership,
   ProjectInfo,
   CallerPermissions,
@@ -318,7 +319,10 @@ export interface ApiAdapter {
   createWorkspace(name: string, slug: string): Promise<Workspace>;
   getWorkspace(slug: string): Promise<Workspace>;
   updateWorkspace(slug: string, data: Partial<Workspace>): Promise<Workspace>;
-  deleteWorkspace(slug: string): Promise<void>;
+  /** What a deletion of the workspace deletes. Only an owner can read it. */
+  getWorkspaceDeletion(slug: string): Promise<WorkspaceDeletion>;
+  /** Deletes the workspace with everything in it. name is its name, as the owner typed it. */
+  deleteWorkspace(slug: string, name: string): Promise<void>;
 
   // Members
   listMembers(workspaceSlug: string): Promise<Membership[]>;

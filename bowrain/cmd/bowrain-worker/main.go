@@ -19,6 +19,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/removal"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 
@@ -453,6 +454,7 @@ func runWorker(dbURL string) error {
 	// bundle to the delivery bucket, when main goes quiet after an item
 	// converged and when a member asks through the API. Only the worker's task
 	// role may write there, so the server never publishes.
+	var takeDown func(ctx context.Context, workspaceID string, first bool) error
 	if delivery.Configured() && translationDeps.EventBus != nil {
 		if sink, err := delivery.NewS3SinkFromEnv(ctx); err != nil {
 			slog.Warn("content delivery is not configured", "error", err)
@@ -469,6 +471,7 @@ func runWorker(dbURL string) error {
 			if authStore != nil {
 				consumer.Publisher.Workspaces = authStore
 			}
+			takeDown = consumer.Publisher.TakeWorkspaceDown
 			consumer.Subscribe(translationDeps.EventBus)
 			slog.Info("content delivery publisher started", "bucket", os.Getenv(delivery.EnvBucket))
 		}
@@ -860,6 +863,19 @@ func runWorker(dbURL string) error {
 		g.Go(func() error {
 			slog.Info("starting trial-expiry sweeper")
 			return sweeper.Run(ctx)
+		})
+	}
+
+	// Deleted workspaces: the server closes one at once, and this empties it and
+	// ends its subscription.
+	if authStore != nil {
+		remover := &removal.Remover{DB: pgdb, Deletions: authStore, Files: blobStore, TakeDown: takeDown}
+		if hooks := translationDeps.BillingHooks; hooks != nil && hooks.Stripe != nil {
+			remover.Payments = hooks.Stripe
+		}
+		g.Go(func() error {
+			slog.Info("starting the removal of deleted workspaces")
+			return remover.Run(ctx)
 		})
 	}
 

@@ -254,6 +254,15 @@ func (s *PostgresAuthStore) CreateWorkspace(ctx context.Context, w *platauth.Wor
 	if reserved {
 		return AddressTaken(w.Slug)
 	}
+	// Everything under the key of a deleted workspace is deleted again until its
+	// deletion is finished, so no other workspace gets that key.
+	if used, err := keyOfDeleted(ctx, tx, w.Slug); err != nil {
+		return fmt.Errorf("insert workspace: %w", err)
+	} else if used {
+		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET store_key = id WHERE id = $1`, w.ID); err != nil {
+			return fmt.Errorf("insert workspace: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("insert workspace: %w", err)
 	}
@@ -335,18 +344,6 @@ func (s *PostgresAuthStore) UpdateWorkspace(ctx context.Context, w *platauth.Wor
 	n, _ := res.RowsAffected()
 	if n == 0 {
 		return fmt.Errorf("workspace %s not found", w.ID)
-	}
-	return nil
-}
-
-func (s *PostgresAuthStore) DeleteWorkspace(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM workspaces WHERE id=$1`, id)
-	if err != nil {
-		return fmt.Errorf("delete workspace: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("workspace %s not found", id)
 	}
 	return nil
 }

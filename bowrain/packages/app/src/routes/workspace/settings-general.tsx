@@ -21,6 +21,7 @@ import {
 } from "@neokapi/ui";
 import { Info } from "lucide-react";
 import { archivedProjectsQueryOptions, configQueryOptions } from "../../queries";
+import { DeleteWorkspace } from "./DeleteWorkspace";
 import { SettingsLink, SettingsPage } from "./settings-page";
 
 function SettingsField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
@@ -213,6 +214,7 @@ export function WorkspaceGeneralRoute() {
         />
       </Card>
       <Versions />
+      {activeWorkspace.role === "owner" && <DeleteWorkspace workspace={activeWorkspace} />}
     </SettingsPage>
   );
 }

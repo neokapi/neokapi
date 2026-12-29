@@ -23,6 +23,9 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	13 linked forge accounts
 //	14 the key of a workspace's rows
 //	15 the role Editor in the workspaces that exist
+//	16 the answers about usage data
+//	17 the mark of an internal or test account
+//	18 the workspaces that are being deleted
 //
 // Versions 2, 4 and 6 were catch-ups: PR #428 had already added their columns
 // and tables to the v1 baseline, so they existed only to roll forward
@@ -43,7 +46,7 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 // Version 12 has shipped, and the migration ledger pins it
 // (scripts/migrationguard), so a later schema change is a migration of its
 // own after the baseline: version 13 adds user_forge_accounts. The next
-// migration is version 18. Version 11 adds the coordinate columns that scope a
+// migration is version 19. Version 11 adds the coordinate columns that scope a
 // membership to a region of the context space, plus the workspace that a
 // membership is billed to. They reach an existing database through the ALTERs
 // beside each CREATE, and an existing database reads the baseline again only
@@ -409,6 +412,35 @@ var Migrations = []storage.Migration{
 			-- Set in the admin site. Usage data of a marked account that said
 			-- yes gets a property, so that the figures can leave it out.
 			ALTER TABLE users ADD COLUMN IF NOT EXISTS internal_account BOOLEAN NOT NULL DEFAULT FALSE;
+		`,
+	},
+	{
+		Version:     18,
+		Description: "the workspaces that are being deleted",
+		SQL: `
+			-- A deleted workspace whose content, files and subscription still
+			-- have to go (WorkspaceDeletion). It has no foreign key: the
+			-- workspace is gone when the row is written. A finished one keeps
+			-- ids and dates only.
+			CREATE TABLE IF NOT EXISTS workspace_deletions (
+				workspace_id    TEXT PRIMARY KEY,
+				requested_by    TEXT NOT NULL DEFAULT '',
+				requested_at    TIMESTAMPTZ NOT NULL,
+				-- What the rows of the workspace are stored under (package
+				-- storekey), the addresses its links start with, its projects,
+				-- and its customers in Stripe.
+				store_key       TEXT NOT NULL,
+				addresses       TEXT[] NOT NULL DEFAULT '{}',
+				project_ids     TEXT[] NOT NULL DEFAULT '{}',
+				customer_ids    TEXT[] NOT NULL DEFAULT '{}',
+				emptied_at      TIMESTAMPTZ,
+				finished_at     TIMESTAMPTZ,
+				attempts        INTEGER NOT NULL DEFAULT 0,
+				last_error      TEXT NOT NULL DEFAULT '',
+				next_attempt_at TIMESTAMPTZ NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_workspace_deletions_due
+				ON workspace_deletions (next_attempt_at) WHERE finished_at IS NULL;
 		`,
 	},
 }

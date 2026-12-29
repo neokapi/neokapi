@@ -380,6 +380,8 @@ export type {
 } from "./components/FilterBar";
 export { ConfirmDialog } from "./components/ConfirmDialog";
 export type { ConfirmDialogProps } from "./components/ConfirmDialog";
+export { DeleteWorkspaceDialog } from "./components/DeleteWorkspaceDialog";
+export type { DeleteWorkspaceDialogProps } from "./components/DeleteWorkspaceDialog";
 export { ConnectorsPanel } from "./components/ConnectorsPanel";
 export type { ConnectorsPanelProps } from "./components/ConnectorsPanel";
 export { ProjectFormDialog } from "./components/ProjectFormDialog";
@@ -581,6 +583,7 @@ export type {
   User,
   Workspace,
   HandOverResponse,
+  WorkspaceDeletion,
   Membership,
   ConvergePolicy,
   ProjectInfo,

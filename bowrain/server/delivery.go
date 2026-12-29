@@ -38,24 +38,14 @@ func (s *Server) registerDeliveryRoutes(g *echo.Group) {
 // The request goes on the bus after the change commits: sent before, it could
 // reach the worker while the project still publishes, and be skipped.
 func (s *Server) requestContentRevoke(c *echo.Context, workspaceID, projectID, reason string) {
-	s.publishRevoke(c, platev.Event{ProjectID: projectID, WorkspaceID: workspaceID, Data: map[string]string{"reason": reason}})
-}
-
-// requestWorkspaceRevoke asks the worker to take the bundles of every project
-// of a deleted workspace off the bucket.
-func (s *Server) requestWorkspaceRevoke(c *echo.Context, workspaceID, reason string) {
-	s.publishRevoke(c, platev.Event{WorkspaceID: workspaceID, Data: map[string]string{"scope": delivery.ScopeWorkspace, "reason": reason}})
-}
-
-func (s *Server) publishRevoke(c *echo.Context, ev platev.Event) {
 	if s.EventBus == nil {
 		return
 	}
-	ev.Type = platev.EventContentRevokeRequested
-	ev.Source = "server"
-	ev.Actor, _ = c.Get("user_id").(string)
-	ev.Timestamp = time.Now().UTC()
-	s.EventBus.Publish(ev)
+	actor, _ := c.Get("user_id").(string)
+	s.EventBus.Publish(platev.Event{
+		Type: platev.EventContentRevokeRequested, Source: "server", Actor: actor, Timestamp: time.Now().UTC(),
+		ProjectID: projectID, WorkspaceID: workspaceID, Data: map[string]string{"reason": reason},
+	})
 }
 
 // deliveryOptInView is whether a project publishes, on the API. Public says

@@ -237,14 +237,6 @@ func TestContentRevokeOnArchiveAndDelete(t *testing.T) {
 	require.Equal(t, http.StatusOK, do(t, s, http.MethodPut, "/api/v1/test", token, `{"dashboard_visibility": "private"}`))
 	s.EventBus.Publish(platev.Event{Type: platev.EventContentRevokeRequested, ProjectID: "marker"})
 	assert.Equal(t, "marker", next().ProjectID, "a workspace leaving public asks for no revocation")
-
-	// Deleting the workspace takes every project's bundles down.
-
-	require.Equal(t, http.StatusNoContent, do(t, s, http.MethodDelete, "/api/v1/test", token, ""))
-	ev = next()
-	assert.Empty(t, ev.ProjectID)
-	assert.Equal(t, "test-ws", ev.WorkspaceID)
-	assert.Equal(t, map[string]string{"scope": delivery.ScopeWorkspace, "reason": "workspace deleted"}, ev.Data)
 }
 
 // deliveryWorkspaces is an auth store that knows only workspaces; the

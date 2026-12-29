@@ -31,10 +31,6 @@ type Consumer struct {
 	Claims event.EventClaims
 }
 
-// ScopeWorkspace is the scope of a revocation that takes down every project of
-// a deleted workspace: the event's Data["scope"], with its WorkspaceID.
-const ScopeWorkspace = "workspace"
-
 // Subscribe joins the consumer group on bus. A summary missed during a
 // deploy would leave the bundle behind, so the group is durable and one
 // instance handles each event.
@@ -155,20 +151,14 @@ func (c *Consumer) Revoke(ctx context.Context, ev platev.Event) (*RevokeResult, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
-	var res *RevokeResult
-	var err error
-	if ev.Data["scope"] == ScopeWorkspace {
-		res, err = c.Publisher.RevokeWorkspace(ctx, ev.WorkspaceID)
-	} else {
-		ws, werr := c.workspaceOf(ctx, ev)
-		if werr != nil {
-			return nil, werr
-		}
-		if ws == "" {
-			return nil, errors.New("the project belongs to no workspace")
-		}
-		res, err = c.Publisher.Revoke(ctx, ws, ev.ProjectID, true)
+	ws, err := c.workspaceOf(ctx, ev)
+	if err != nil {
+		return nil, err
 	}
+	if ws == "" {
+		return nil, errors.New("the project belongs to no workspace")
+	}
+	res, err := c.Publisher.Revoke(ctx, ws, ev.ProjectID, true)
 	if errors.Is(err, ErrStillPublishable) {
 		slog.Info("content revocation skipped: the project publishes again", "project", ev.ProjectID, "event", ev.ID)
 		return nil, nil

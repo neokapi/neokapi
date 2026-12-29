@@ -1118,6 +1118,8 @@ func NewServer(cfg Config) *Server {
 			// Wire plan syncer so webhooks update workspace.plan.
 			if s.AuthStore != nil {
 				s.WebhookHandler.SetPlanSyncer(s.planSyncer())
+				// The end of a deleted workspace's subscription is an event too.
+				s.WebhookHandler.SetDeletedWorkspaces(s.AuthStore.WorkspaceDeleted)
 			}
 			// A credit pack releases the work held for want of credits.
 			s.WebhookHandler.SetCreditsAdded(s.releaseWorkspaceBudgetHolds)
@@ -1557,6 +1559,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		wsSpecific.PUT("", s.HandleUpdateWorkspace)
 		wsSpecific.PATCH("", s.HandleUpdateWorkspace)
 		wsSpecific.DELETE("", s.HandleDeleteWorkspace)
+		wsSpecific.GET("/deletion", s.HandleGetWorkspaceDeletion)
 		wsSpecific.GET("/members", s.HandleListMembers)
 		wsSpecific.POST("/members", s.HandleAddMember)
 		wsSpecific.PUT("/members/:uid/role", s.HandleUpdateMemberRole)

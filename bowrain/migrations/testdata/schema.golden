@@ -1789,6 +1789,18 @@ voice_scores.profile_version integer NOT NULL DEFAULT 0
 voice_scores.project_id text NOT NULL
 voice_scores.score integer NOT NULL
 voice_scores.stream text NOT NULL DEFAULT 'main'::text
+workspace_deletions.addresses ARRAY NOT NULL DEFAULT '{}'::text[]
+workspace_deletions.attempts integer NOT NULL DEFAULT 0
+workspace_deletions.customer_ids ARRAY NOT NULL DEFAULT '{}'::text[]
+workspace_deletions.emptied_at timestamp with time zone NULL
+workspace_deletions.finished_at timestamp with time zone NULL
+workspace_deletions.last_error text NOT NULL DEFAULT ''::text
+workspace_deletions.next_attempt_at timestamp with time zone NOT NULL
+workspace_deletions.project_ids ARRAY NOT NULL DEFAULT '{}'::text[]
+workspace_deletions.requested_at timestamp with time zone NOT NULL
+workspace_deletions.requested_by text NOT NULL DEFAULT ''::text
+workspace_deletions.store_key text NOT NULL
+workspace_deletions.workspace_id text NOT NULL
 workspace_invites.code text NOT NULL
 workspace_invites.created_at timestamp with time zone NOT NULL DEFAULT now()
 workspace_invites.created_by text NOT NULL
@@ -2152,6 +2164,7 @@ voice_profiles voice_profiles_workspace_id_name_key UNIQUE (workspace_id, name)
 voice_rule_decisions voice_rule_decisions_pkey PRIMARY KEY (workspace_id, profile_id, term)
 voice_schema_migrations voice_schema_migrations_pkey PRIMARY KEY (version)
 voice_scores voice_scores_pkey PRIMARY KEY (id)
+workspace_deletions workspace_deletions_pkey PRIMARY KEY (workspace_id)
 workspace_invites workspace_invites_code_key UNIQUE (code)
 workspace_invites workspace_invites_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id)
 workspace_invites workspace_invites_pkey PRIMARY KEY (id)
@@ -2388,6 +2401,7 @@ CREATE INDEX idx_unit_decisions_written ON public.unit_decisions USING btree (pr
 CREATE INDEX idx_users_oidc_sub ON public.users USING btree (oidc_sub)
 CREATE INDEX idx_versions_project ON public.versions USING btree (project_id)
 CREATE INDEX idx_voice_profiles_workspace ON public.voice_profiles USING btree (workspace_id)
+CREATE INDEX idx_workspace_deletions_due ON public.workspace_deletions USING btree (next_attempt_at) WHERE (finished_at IS NULL)
 CREATE INDEX overlays_ext_p0_project_id_stream_block_id_idx ON public.overlays_ext_p0 USING btree (project_id, stream, block_id)
 CREATE INDEX overlays_ext_p0_project_id_stream_kind_idx ON public.overlays_ext_p0 USING btree (project_id, stream, kind)
 CREATE INDEX overlays_ext_p1_project_id_stream_block_id_idx ON public.overlays_ext_p1 USING btree (project_id, stream, block_id)
@@ -2672,6 +2686,7 @@ CREATE UNIQUE INDEX voice_profiles_workspace_id_name_key ON public.voice_profile
 CREATE UNIQUE INDEX voice_rule_decisions_pkey ON public.voice_rule_decisions USING btree (workspace_id, profile_id, term)
 CREATE UNIQUE INDEX voice_schema_migrations_pkey ON public.voice_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX voice_scores_pkey ON public.voice_scores USING btree (id)
+CREATE UNIQUE INDEX workspace_deletions_pkey ON public.workspace_deletions USING btree (workspace_id)
 CREATE UNIQUE INDEX workspace_invites_code_key ON public.workspace_invites USING btree (code)
 CREATE UNIQUE INDEX workspace_invites_pkey ON public.workspace_invites USING btree (id)
 CREATE UNIQUE INDEX workspace_members_pkey ON public.workspace_members USING btree (workspace_id, user_id)
