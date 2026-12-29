@@ -592,7 +592,7 @@ export default function ContextSessionScreen() {
                         return;
                       }
                       const reason = keepRefusedReason(top);
-                      if (reason) setNotice(keepRefusedText(reason, canReject));
+                      if (reason) setNotice(keepRefusedText(reason));
                     }}
                     stamps={{ approve: copy.keep, reject: copy.retire }}
                     onAction={onAction}
@@ -651,7 +651,7 @@ export default function ContextSessionScreen() {
                   labels={{
                     approve: copy.keep,
                     approveHint: copy.keepHint,
-                    approveDenied: keepRefusedText(keepRefusedReason(top) ?? "own_work", canReject),
+                    approveDenied: keepRefusedText(keepRefusedReason(top) ?? "own_work"),
                     reject: copy.retire,
                     rejectHint: copy.retireHint,
                   }}

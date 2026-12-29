@@ -33,7 +33,8 @@ import (
 // who manages terms alone a term in use. A term that would become the preferred
 // one, and a rule about a term, need both permissions, so neither holds them up.
 // The owner who decides alone is asked about nothing they put in force
-// themselves.
+// themselves. The policy is block: under off and warn an owner keeps what they
+// wrote beside other members too.
 func TestAlone_EachCardWaitsForWhoeverDecidesIt(t *testing.T) {
 	const inUse, proposal, pattern, rule = "mx halyard", "mx capstan", `\bleverage\b`, "mx bulwark"
 	voices, terms := permTranslator|platauth.PermManageVoice, permTranslator|platauth.PermManageTerms
@@ -55,6 +56,7 @@ func TestAlone_EachCardWaitsForWhoeverDecidesIt(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			env, f := writerEnv(t)
 			auth := env.s.AuthStore
+			require.NoError(t, auth.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 			for _, m := range []struct {
 				id   string
 				role platauth.Role

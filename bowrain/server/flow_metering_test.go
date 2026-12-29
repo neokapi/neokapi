@@ -190,6 +190,8 @@ func TestFlowAIAccountantDeductsOnlyThePlatformsShare(t *testing.T) {
 	})
 
 	require.Len(t, quota.recorded, 2)
+	assert.True(t, quota.recorded[0].NoCredits, "the step on the own key")
+	assert.False(t, quota.recorded[1].NoCredits, "the step on the platform's key")
 	require.Len(t, bill.deductions, 1)
 	assert.Equal(t, billing.TokensToCredits(12), bill.deductions[0].credits,
 		"the deduction covered tokens the workspace paid for itself")

@@ -76,6 +76,11 @@ func (o ContextOperation) line() string {
 	if o.Target != "" {
 		parts = append(parts, "of #"+contextop.ShortID(o.Target))
 	}
+	if o.Attest != nil {
+		if whose := describeUnpeered(o.Attest.Basis); whose != "" {
+			parts = append(parts, "["+whose+"]")
+		}
+	}
 	if o.Before != "" {
 		parts = append(parts, "back to before #"+contextop.ShortID(o.Before))
 	}
@@ -104,6 +109,21 @@ func (o ContextOperation) line() string {
 		parts = append(parts, describeSignal(*o.Signal))
 	}
 	return strings.Join(parts, "  ")
+}
+
+// describeUnpeered says why a keep is no other person's review: the person kept
+// their own item, or one with no recorded author, or nobody else could review it.
+// It is empty for a peer's review.
+func describeUnpeered(b contextop.ReviewBasis) string {
+	switch b {
+	case contextop.BasisSoloOwner:
+		return "the only reviewer"
+	case contextop.BasisSelfWarned:
+		return "their own item"
+	case contextop.BasisUnknownAuthor:
+		return "no recorded author"
+	}
+	return ""
 }
 
 // FormatText renders a context history.

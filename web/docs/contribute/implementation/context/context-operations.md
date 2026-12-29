@@ -120,9 +120,20 @@ path and the number of items. The evidence entry contains the path and the
 
 An `attest` operation has an `Attestation`. It contains the item (`op`,
 `concept` or `voice_rule`), the revision read, the verdict `keep`, and a
-`ReviewBasis` (`peer`, `agent_authored`, `solo_owner`, `self_warned`). The
-writer that records the operation sets the basis. The reviewer never sets it.
-Only a person can attest.
+`ReviewBasis`. The writer that records the operation sets the basis. The
+reviewer never sets it. Only a person can attest.
+
+| Basis | What the person reviewed |
+| --- | --- |
+| `peer` | another person's item |
+| `agent_authored` | the work of an agent or a tool |
+| `self_review` | the work of an agent they directed, where a peer decides. It covers no revision |
+| `self_warned` | their own item, where the policy lets authors decide |
+| `unknown_author` | an item with no recorded author |
+| `solo_owner` | an item that nobody else could review |
+
+`kapi context log` adds `[their own item]`, `[no recorded author]` or
+`[the only reviewer]` to the last three.
 
 ## Term rules from an observation {#term-rules-from-an-observation}
 

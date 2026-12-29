@@ -260,32 +260,42 @@ export function SwipeCard({
         onAccessibilityAction={onAccessibilityAction}
       >
         {children}
-        <Animated.View
-          pointerEvents="none"
-          className="bg-approve absolute inset-0 rounded-[28px]"
-          style={approveTint}
-        />
-        <Animated.View
-          pointerEvents="none"
-          className="bg-reject absolute inset-0 rounded-[28px]"
-          style={rejectTint}
-        />
-        <Stamp
-          testID="stamp-approve"
-          label={stamps?.approve ?? t("Approve")}
-          className="border-approve left-5"
-          textClassName="text-approve"
-          rotate="-14deg"
-          style={approveStyle}
-        />
-        <Stamp
-          testID="stamp-reject"
-          label={stamps?.reject ?? t("Reject")}
-          className="border-reject right-5"
-          textClassName="text-reject"
-          rotate="14deg"
-          style={rejectStyle}
-        />
+        {/* A card gives a little to a swipe that it does not offer, and shows
+            no stamp for it. */}
+        {canApprove ? (
+          <>
+            <Animated.View
+              pointerEvents="none"
+              className="bg-approve absolute inset-0 rounded-[28px]"
+              style={approveTint}
+            />
+            <Stamp
+              testID="stamp-approve"
+              label={stamps?.approve ?? t("Approve")}
+              className="border-approve left-5"
+              textClassName="text-approve"
+              rotate="-14deg"
+              style={approveStyle}
+            />
+          </>
+        ) : null}
+        {canReject ? (
+          <>
+            <Animated.View
+              pointerEvents="none"
+              className="bg-reject absolute inset-0 rounded-[28px]"
+              style={rejectTint}
+            />
+            <Stamp
+              testID="stamp-reject"
+              label={stamps?.reject ?? t("Reject")}
+              className="border-reject right-5"
+              textClassName="text-reject"
+              rotate="14deg"
+              style={rejectStyle}
+            />
+          </>
+        ) : null}
         <Animated.View
           pointerEvents="none"
           className="absolute inset-x-0 bottom-8 items-center"

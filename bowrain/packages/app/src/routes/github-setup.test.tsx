@@ -7,6 +7,7 @@ import {
   AuthProvider,
   apiErrorFromResponse,
   type ApiAdapter,
+  type ConvergePolicy,
   type User,
   type Workspace,
 } from "@neokapi/ui";
@@ -96,7 +97,7 @@ const CLONE_FAILURE =
 
 function setup({
   workspaces = [ws("ada", "Ada Lovelace")],
-  projects = [] as { id: string; name: string }[],
+  projects = [] as { id: string; name: string; converge_policy?: ConvergePolicy }[],
   overrides = {} as Partial<Record<keyof ApiAdapter, unknown>>,
   capture = undefined as ((event: string, props?: Record<string, unknown>) => void) | undefined,
 } = {}) {
@@ -240,20 +241,97 @@ describe("GithubSetupRoute in a read-only workspace", () => {
   });
 });
 
-describe("GithubSetupRoute push policy", () => {
-  it("binds import-only by default and on-push when chosen", async () => {
+describe("GithubSetupRoute, what new content starts", () => {
+  const repoRow = "acme/website";
+  const atOnce = () => screen.getByTestId<HTMLInputElement>(`converge-on-push-${repoRow}`);
+  const wait = () => screen.getByTestId<HTMLInputElement>(`converge-manual-${repoRow}`);
+  const bound = (api: ApiAdapter) => vi.mocked(api.bindInstallationRepo).mock.calls[0]?.[2];
+  const existing = { id: "p-1", name: "Website" };
+
+  it("drafts at once in a new project", async () => {
     const { api } = setup();
 
-    await screen.findByTestId("detect-conclusion-acme/website");
-    fireEvent.click(screen.getByTestId("converge-on-push-acme/website"));
-    fireEvent.click(screen.getByTestId("create-and-connect-acme/website"));
+    await screen.findByTestId(`detect-conclusion-${repoRow}`);
+    expect(atOnce()).toBeChecked();
+    fireEvent.click(screen.getByTestId(`create-and-connect-${repoRow}`));
+
+    await waitFor(() => expect(bound(api)).toMatchObject({ converge: "on-push" }));
+  });
+
+  it("waits in a new project when the person picks that", async () => {
+    const { api } = setup();
+
+    await screen.findByTestId(`detect-conclusion-${repoRow}`);
+    fireEvent.click(wait());
+    fireEvent.click(screen.getByTestId(`create-and-connect-${repoRow}`));
+
+    await waitFor(() => expect(bound(api)).toMatchObject({ converge: "manual" }));
+  });
+
+  it.each(["manual", "on-push"] as const)(
+    "shows the setting of an existing project and leaves it (%s)",
+    async (converge_policy) => {
+      const { api } = setup({ projects: [{ ...existing, converge_policy }] });
+
+      const select = await screen.findByTestId(`project-select-${repoRow}`);
+      fireEvent.change(select, { target: { value: "p-1" } });
+      expect(converge_policy === "manual" ? wait() : atOnce()).toBeChecked();
+      fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+
+      await waitFor(() => expect(bound(api)).toMatchObject({ project_id: "p-1" }));
+      expect(bound(api)).not.toHaveProperty("converge");
+    },
+  );
+
+  it("changes an existing project when the person picks another setting", async () => {
+    const { api } = setup({ projects: [{ ...existing, converge_policy: "manual" }] });
+
+    const select = await screen.findByTestId(`project-select-${repoRow}`);
+    fireEvent.change(select, { target: { value: "p-1" } });
+    fireEvent.click(atOnce());
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
 
     await waitFor(() =>
-      expect(api.bindInstallationRepo).toHaveBeenCalledWith(
-        "ada",
-        "147350515",
-        expect.objectContaining({ converge: "on-push" }),
-      ),
+      expect(bound(api)).toMatchObject({ project_id: "p-1", converge: "on-push" }),
+    );
+  });
+
+  it("drops a pick with the project it was for", async () => {
+    setup({ projects: [{ ...existing, converge_policy: "on-push" }] });
+
+    const select = await screen.findByTestId(`project-select-${repoRow}`);
+    fireEvent.click(wait());
+    fireEvent.change(select, { target: { value: "p-1" } });
+    expect(atOnce()).toBeChecked();
+  });
+
+  it("can be picked when the repository cannot be scanned", async () => {
+    setup({
+      overrides: { detectInstallationRepo: vi.fn().mockRejectedValue(new Error("no answer")) },
+    });
+
+    await screen.findByTestId(`detect-error-${repoRow}`);
+    fireEvent.click(wait());
+    expect(wait()).toBeChecked();
+  });
+
+  it("is shown on a closed row, which opens to change it", async () => {
+    setup({
+      overrides: {
+        listInstallationRepos: vi
+          .fn()
+          .mockResolvedValue([repo, { ...repo, full_name: "acme/handbook" }]),
+      },
+    });
+
+    const shown = await screen.findByTestId(`converge-now-${repoRow}`);
+    expect(shown).toHaveTextContent("new content: drafted at once");
+    expect(screen.queryByTestId(`detect-panel-${repoRow}`)).toBeNull();
+    fireEvent.click(shown);
+    fireEvent.click(wait());
+    fireEvent.click(screen.getByTestId(`detect-toggle-${repoRow}`));
+    expect(screen.getByTestId(`converge-now-${repoRow}`)).toHaveTextContent(
+      "new content: waits for a run",
     );
   });
 });
@@ -589,7 +667,7 @@ describe("GithubSetupRoute content detection", () => {
         repository: "acme/website",
         project_id: "p-9",
         patterns: "src/locales/**/*.json",
-        converge: "manual",
+        converge: "on-push",
       }),
     );
   });
@@ -608,7 +686,7 @@ describe("GithubSetupRoute content detection", () => {
         repository: "acme/website",
         project_id: "p-9",
         patterns: "docs/**/*.md,docs/**/*.mdx",
-        converge: "manual",
+        converge: "on-push",
       }),
     );
   });

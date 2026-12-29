@@ -548,7 +548,7 @@ export function ContextChangeCard({
       {refused ? (
         <View testID="change-keep-refused" className="bg-warning rounded-xl px-3 py-1">
           <Text numberOfLines={noticeLines} className="text-warning-foreground text-sm">
-            {keepRefusedText(refused, canDrop)}
+            {keepRefusedText(refused)}
           </Text>
         </View>
       ) : null}

@@ -753,10 +753,17 @@ export const ReviewBasis = {
     BasisSoloOwner: "solo_owner",
 
     /**
-     * BasisSelfWarned is a reviewer's own item admitted under a policy that
-     * warns rather than blocks.
+     * BasisSelfWarned is a reviewer's own item, where the policy lets authors
+     * decide about their own work: it is off, or it warns rather than blocks.
      */
     BasisSelfWarned: "self_warned",
+
+    /**
+     * BasisUnknownAuthor is a review of an item that no record names an author
+     * for, admitted as a reviewer's own is (BasisSelfWarned). The reviewer may
+     * be its author, so it is no peer's review.
+     */
+    BasisUnknownAuthor: "unknown_author",
 
     /**
      * BasisSelfReview is the member who directed an agent's or a tool's work

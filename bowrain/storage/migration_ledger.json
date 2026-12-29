@@ -262,6 +262,11 @@
       "description": "shared AI rate limits and quota reservations",
       "identity": "a2d5a8a3a49349dbb504bd81f28d1426",
       "names": ["shared AI rate limits and quota reservations"]
+    },
+    "7": {
+      "description": "ai usage that credits pay for",
+      "identity": "b965cc89597e524b325cf714b5afda1d",
+      "names": ["ai usage that credits pay for"]
     }
   },
   "runner_schema_migrations": {

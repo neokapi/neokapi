@@ -118,6 +118,13 @@ describe("feed sentences", () => {
     const alone = entry({ kind: "change_set", state: "approved", approved_alone: true });
     expect(suggestedByLine(alone, "en")).toBe("Approved alone, as the only reviewer");
   });
+
+  it("says whose item was kept when no other person reviewed it", () => {
+    const kept = (review_basis: FeedEntry["review_basis"]) =>
+      suggestedByLine(entry({ kind: "context_change", review_basis }), "en");
+    expect(kept("self_warned")).toBe("Written by the same person");
+    expect(kept("unknown_author")).toBe("The author is not known");
+  });
 });
 
 describe("a context change's card", () => {

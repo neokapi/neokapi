@@ -96,8 +96,8 @@ func proposed(term string) []TermInfoResponse {
 }
 
 // Every route that writes a term leaves a card that names the member who
-// wrote it. Under every policy that member cannot keep their own work, and
-// another member can.
+// wrote it. That member keeps it as their own work under off and warn, and not
+// under block. Another member keeps it as a peer under every policy.
 func TestContextDeck_ATermsAuthorIsTheMemberWhoWroteIt(t *testing.T) {
 	routes := []struct {
 		name  string
@@ -145,13 +145,19 @@ func TestContextDeck_ATermsAuthorIsTheMemberWhoWroteIt(t *testing.T) {
 				own := conceptCard(t, mineAs(t, env, f, pAdmin), term)
 				assert.Equal(t, string(optypes.ActorPerson), own.Author.Kind)
 				assert.Equal(t, env.s.personName(t.Context(), matrixAdmin), own.Author.Name, "%s: the writer is the author", policy)
-				assert.Equal(t, keepRefusedOwnWork, own.KeepRefused, "%s", policy)
-				status, body := keepAs(t, env, f, pAdmin, own)
-				assert.Equal(t, http.StatusForbidden, status, "%s: %s", policy, body)
+				assert.True(t, own.OwnWork, "%s", policy)
+				if policy == platauth.SoDBlock {
+					assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
+					status, body := keepAs(t, env, f, pAdmin, own)
+					assert.Equal(t, http.StatusForbidden, status, body)
+				} else {
+					assert.Equal(t, contextop.BasisSelfWarned, own.Basis, "%s: the writer may keep it, as their own", policy)
+					assert.Contains(t, own.Actions, deckActionKeep, "%s", policy)
+				}
 
 				peer := conceptCard(t, deckAs(t, env, f, pOwner), term)
 				assert.Equal(t, contextop.BasisPeer, peer.Basis, "%s", policy)
-				status, body = keepAs(t, env, f, pOwner, peer)
+				status, body := keepAs(t, env, f, pOwner, peer)
 				assert.Equal(t, http.StatusOK, status, "%s: %s", policy, body)
 			}
 		})
@@ -403,7 +409,7 @@ func (env *matrixEnv) putConcept(t *testing.T, p principalKind, f *matrixFixture
 // own proposer.
 func TestContextDeck_AnUnreadWriteLeavesNoAuthor(t *testing.T) {
 	env, f := writerEnv(t)
-	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDOff))
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 	named := func(id, term string) termtypes.Concept {
 		return termtypes.Concept{
 			ID: id, Definition: "a place ships tie up",
@@ -495,7 +501,9 @@ func TestContextDeck_AProposerPropertyNamesNoMember(t *testing.T) {
 
 	card := conceptCard(t, deckAs(t, env, f, pManager), "mx slipway")
 	assert.True(t, card.Author.unnamed(), "%+v", card.Author)
-	assert.Equal(t, keepRefusedUnknownAuthor, card.KeepRefused)
+	assert.Equal(t, contextop.BasisUnknownAuthor, card.Basis, "it is neither the scan's work nor a peer's")
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
+	assert.Equal(t, keepRefusedUnknownAuthor, conceptCard(t, deckAs(t, env, f, pManager), "mx slipway").KeepRefused)
 }
 
 // A concept that was taken out and written again is the work of whoever wrote
@@ -503,6 +511,7 @@ func TestContextDeck_AProposerPropertyNamesNoMember(t *testing.T) {
 // had written it before.
 func TestContextDeck_AConceptWrittenAgainIsTheNewWriters(t *testing.T) {
 	env, _ := writerEnv(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
 	tb, err := env.s.wsStores.getTerms(t.Context(), "test")
 	require.NoError(t, err)
 	for name, write := range map[string]func(f *matrixFixture, cp termtypes.Concept){

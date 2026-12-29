@@ -160,6 +160,9 @@ func TestModelSweep_EndToEnd(t *testing.T) {
 		ops[u.Operation] = true
 	}
 	assert.True(t, ops["model_sweep"], "sweep usage must land in ai_usage as operation=model_sweep")
+	counted, _, err := quota.CreditTokens(ctx, wsID)
+	require.NoError(t, err)
+	assert.Zero(t, counted, "a measurement of the platform does not count for a workspace's trial")
 
 	// …and the sweep never wrote a target into the project's content.
 	stored, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: projectID, Stream: "main"})

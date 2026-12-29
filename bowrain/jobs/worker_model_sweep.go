@@ -191,6 +191,7 @@ func runModelSweep(ctx context.Context, deps *WorkerDeps, job *TranslationJob, e
 				OutputTokens:    ctxTokens.OutputTokens + bareTokens.OutputTokens,
 				TotalTokens:     tokens,
 				ReasoningTokens: ctxTokens.ReasoningTokens + bareTokens.ReasoningTokens,
+				NoCredits:       true,
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(tokens), err,
 					"operation", "model_sweep", "job_id", job.ID,

@@ -414,7 +414,7 @@ and keep it. It changes nothing in force.
 | `item` | a typed reference: `{kind: "op", id}`, `{kind: "concept", id, rev}`, `{kind: "voice_rule", profile, rule, version}` |
 | `reviewer` | the person, always `person` kind |
 | `verdict` | `keep`; Retire and Fix are their own operations and need no attestation |
-| `basis` | `peer`, `agent_authored`, `solo_owner` or `self_warned` (below) |
+| `basis` | `peer`, `agent_authored`, `solo_owner`, `self_warned` or `unknown_author` (below) |
 | `at`, `note` | when, and an optional note |
 
 It is recorded as a new context ledger operation kind, `attest`, beside
@@ -443,11 +443,24 @@ The rules, all computed on the server and returned on each card as
 | --- | --- | --- |
 | Item authored by another person | `peer` | reviewed |
 | Item authored by an agent or tool, or by a person under an agent host's override, reviewed by the member it ran for | `agent_authored` | reviewed; the member stays on record as the principal |
-| Item the reviewer wrote by hand | none | the Keep button is hidden; another person reviews it |
+| Item the reviewer wrote by hand, policy `off` | `self_warned` | reviewed |
+| Item the reviewer wrote by hand, policy `warn` | `self_warned` | reviewed, with a warning in the audit log |
+| Item the reviewer wrote by hand, policy `block` | none | the Keep button is off; another person reviews it |
+| Item no record names an author for, policy `off` or `warn` | `unknown_author` | reviewed |
+| Item no record names an author for, policy `block` | none | the Keep button is off until a person edits the item |
+| Item the reviewer wrote, or one without an author, and no other member may decide it | `solo_owner` | reviewed under every policy |
 | Fix by the reviewer, policy `off` | `self_warned` | in force and reviewed |
 | Fix by the reviewer, policy `warn` | `self_warned` | in force and reviewed, with a warning in the audit log |
 | Fix by the reviewer, policy `block` | none | in force, not reviewed, waits for a second person |
 | Fix by the reviewer, no other member holds `manage_terms` | `solo_owner` | reviewed, as change sets already allow |
+
+A keep on the `self_warned` or the `unknown_author` basis needs a person who signed
+in and who decides the item. An API token gets no such keep. Three keeps change a
+rule in force and need a second person under every policy, as a change set does: a
+change that waits for approval, a suggested term rule, and a proposed term whose
+concept already has a preferred or a forbidden term in the source language
+(`contextDeckCard.secondPerson`). Each keep on these bases, and each on
+`solo_owner`, writes a `context.self_review` event with the basis and the policy.
 
 The `agent_authored` basis is decided: the founder's review of work an agent
 did under the founder's login is a valid review. The item keeps the record

@@ -350,7 +350,8 @@ func (s *Server) HandleGetReviewPlan(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	out, err := s.computeReviewPlan(ctx, ws, proj, stream, planCaller{
-		userID: userID, perms: perms, reach: reach, locales: locales, terms: s.termDeciderOf(c, wsID),
+		userID: userID, perms: perms, reach: reach, locales: locales,
+		signedIn: requestActorOf(c).signedIn(), terms: s.termDeciderOf(c, wsID),
 	})
 	if err != nil {
 		return serverErr(c, err)
@@ -373,6 +374,8 @@ type planCaller struct {
 	perms   platauth.Permission
 	reach   platauth.CoordinateReach
 	locales []string
+	// signedIn reports a person who signed in themselves (requestActor.signedIn).
+	signedIn bool
 	// terms is the caller's decider in the project's workspace.
 	terms *termDecider
 	// context is the caller's context cards when already counted, as the
@@ -440,7 +443,7 @@ func (s *Server) reviewPlanFrom(ctx context.Context, ws *platauth.Workspace, pro
 	}
 	known := caller.context
 	if known == nil {
-		entry, ok, err := s.contextInbox(ctx, ws, proj, caller.userID, caller.perms, caller.reach, caller.terms)
+		entry, ok, err := s.contextInbox(ctx, ws, proj, caller)
 		if err != nil {
 			return out, err
 		}

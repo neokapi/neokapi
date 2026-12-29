@@ -101,6 +101,12 @@ translation.
 
 When a balance cannot be read, the work continues.
 
+A trial has a second limit: an amount of work on the platform's AI in a month, to which
+bought and granted credits are added. It is counted from the records of the work and not
+from the charges. So it also ends the work of a trial whose credits are not charged because
+of a defect. Work on the workspace's own key does not count for it. A limit that an operator
+set for one workspace applies in its place.
+
 A workspace has at most one current subscription at the payment provider. A
 purchase changes the current one, and starts another only after it has ended.
 The provider sends events late, twice and in any order. So an event only

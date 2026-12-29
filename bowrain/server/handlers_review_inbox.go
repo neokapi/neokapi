@@ -158,6 +158,7 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 	}
 	// A request with an API token reads only the workspace the token was
 	// minted in.
+	signedIn := requestActorOf(c).signedIn()
 	tok := inboxToken{workspace: requestTokenWorkspace(c)}
 	tok.scopes, _ = c.Get("api_token_scopes").(string)
 	if tok.workspace != "" {
@@ -198,7 +199,9 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 				_ = permissionsUnavailable(c, err)
 				return nil
 			}
-			entry, ok, err := s.contextInbox(ctx, ws, p, userID, may.Project, may.Coordinates, terms)
+			entry, ok, err := s.contextInbox(ctx, ws, p, planCaller{
+				userID: userID, perms: may.Project, reach: may.Coordinates, signedIn: signedIn, terms: terms,
+			})
 			if err != nil {
 				return serverErr(c, err)
 			}

@@ -87,6 +87,7 @@ func (a extractionAccountant) Record(ctx context.Context, spend service.AISpend)
 				OutputTokens:    op.Usage.OutputTokens,
 				TotalTokens:     op.Usage.TotalTokens(),
 				ReasoningTokens: op.Usage.ReasoningTokens,
+				NoCredits:       op.Source != service.SpendPlatformKey,
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(op.Usage.TotalTokens()), err,
 					"operation", op.Operation, "job_id", a.job.ID,

@@ -236,6 +236,9 @@ describe("feed card sentences", () => {
       on_behalf_of: { id: "u1", name: "Asgeir" },
     });
     expect(actorName(tool)).toBe("Dogfood sync");
+    expect(actorName(entry({ actor: { id: "u1", kind: "tool", name: "neokapi-ci" } }))).toBe(
+      "Neokapi CI",
+    );
   });
 
   it("names one collection and counts more", () => {

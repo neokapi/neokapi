@@ -82,6 +82,10 @@ type contextDeckCard struct {
 	// governs reports that keeping the item changes a governed rule in
 	// force, so the keeper needs the review permission too.
 	governs bool
+	// secondPerson reports that keeping the item is a change that needs a
+	// second person under every separation-of-duties policy: its author never
+	// keeps it, unless nobody else can.
+	secondPerson bool
 	// decidedBy reports whether another reviewer, who holds the permission
 	// need, decides the item where it applies. Without it every other reviewer
 	// counts as one who does.
@@ -365,9 +369,8 @@ type contextDeckCounts struct {
 	Agent    int            `json:"agent"`
 	Person   int            `json:"person"`
 	// Mine counts the reader's own cards: the agent or tool work they
-	// directed, and what they wrote, which waits for another person.
-	// Total, ByKind, Proposed, Agent and Person leave the latter out, as the
-	// deck does.
+	// directed, and what they wrote. Total, ByKind, Proposed, Agent and Person
+	// leave out what they wrote and may not keep, as the deck does.
 	Mine int `json:"mine"`
 }
 
@@ -379,9 +382,9 @@ func (card contextDeckCard) ownWorkRefused() bool {
 }
 
 // mine reports that the card is the reader's own: work they directed, or
-// work they wrote.
+// work they wrote. An owner who decides alone is not told which work is theirs.
 func (card contextDeckCard) mine() bool {
-	return card.selfReview || card.ownWorkRefused()
+	return card.selfReview || card.ownWorkRefused() || card.Basis == contextop.BasisSelfWarned
 }
 
 // namesAgent reports that an agent co-authored the item: an agent wrote it,
@@ -471,6 +474,13 @@ type deckReviewer struct {
 	// terms answers what the reader may do about a term the server puts to
 	// them. A deal for no reader in particular has none.
 	terms *termDecider
+}
+
+// decidesOwn reports whether the reader may decide about their own work: the
+// separation-of-duties policy is off or warns, and they signed in themselves. A
+// policy that is not set here counts as block.
+func (rv deckReviewer) decidesOwn() bool {
+	return rv.signedIn && (rv.sod == platauth.SoDOff || rv.sod == platauth.SoDWarn)
 }
 
 // aloneIn answers for the owner of the workspace wsID whether no other reviewer
@@ -754,10 +764,15 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // from who wrote the item and who reads it. An agent's work is reviewed on
 // the agent_authored basis, by the member who directed it as by anyone else,
 // under every separation-of-duties policy: the member answers for the agent's
-// work by keeping it. Another person's work is reviewed by a peer. An item
-// the reviewer wrote by hand, or one no record names an author for, needs
-// another person, unless the reviewer owns the workspace and no other member
-// may decide it (solo_owner).
+// work by keeping it. Another person's work is reviewed by a peer.
+//
+// An item the reviewer wrote by hand, or one no record names an author for, is
+// kept as the separation-of-duties policy says, by a reviewer who decides the
+// item. Under block it needs another person. Under off and warn the reviewer
+// keeps it (self_warned, unknown_author), except where the keep is a change that
+// needs a second person under every policy (secondPerson, waiting), and except
+// with an API token. The owner of the workspace keeps it under every policy where
+// no other member may decide it (solo_owner).
 //
 // A card whose decision is recorded in the log (suggests) offers its
 // decisions to any reader who may write to the project: admission keeps a
@@ -804,6 +819,18 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	// A scan a member requested is directed by that member (scanWork).
 	undirected := func() bool { return coAuthored && len(directedBy) == 0 && !card.alone() }
 	card.selfReview = coAuthored && rv.userID != "" && slices.Contains(directedBy, rv.userID)
+	card.decides = rv.perms.Has(need) && reaches && (!approves || rv.person)
+	// withoutPeer is the basis of a keep that no peer is shown to make, and held
+	// the one it has where the policy lets the reader decide their own work.
+	withoutPeer := func(held contextop.ReviewBasis) contextop.ReviewBasis {
+		switch {
+		case card.alone():
+			return contextop.BasisSoloOwner
+		case rv.decidesOwn() && card.decides && !approves && !card.secondPerson:
+			return held
+		}
+		return ""
+	}
 	switch {
 	case rv.sod == platauth.SoDBlock && undirected():
 		// No keep basis: the check fails closed (keep_refused
@@ -818,23 +845,17 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	case author.userID != "" && author.userID == rv.userID,
 		author.userID == "" && rv.named(author.Name):
 		card.OwnWork = true
-		if card.alone() {
-			card.Basis = contextop.BasisSoloOwner
-		}
+		card.Basis = withoutPeer(contextop.BasisSelfWarned)
 	case author.userID == "" && author.Name == "":
 		// No record says who wrote the item, so no reviewer can be shown to
-		// be someone other than its author. Only an owner whom nobody else can
-		// stand in for may keep it.
-		if card.alone() {
-			card.Basis = contextop.BasisSoloOwner
-		}
+		// be someone other than its author.
+		card.Basis = withoutPeer(contextop.BasisUnknownAuthor)
 	default:
 		card.Basis = contextop.BasisPeer
 	}
 	card.Actions = []string{}
 	card.KeepRefused = ""
 	card.Suggests = false
-	card.decides = rv.perms.Has(need) && reaches && (!approves || rv.person)
 	// Turning a governed item down changes no rule in force, so it needs no
 	// review permission.
 	offered := card.decides || card.governs && manages || (suggests && rv.perms&admission.WritePermission != 0)
@@ -883,11 +904,11 @@ type contextDeckLapse struct {
 
 // Why a card offers no keep (contextDeckCard.KeepRefused).
 const (
-	// keepRefusedOwnWork: the reader wrote the item, so another person
-	// keeps it.
+	// keepRefusedOwnWork: the reader wrote the item and may not keep their own,
+	// so another person keeps it.
 	keepRefusedOwnWork = "own_work"
-	// keepRefusedUnknownAuthor: no record names who wrote the item, so no
-	// reader can be shown to be someone other than its author.
+	// keepRefusedUnknownAuthor: no record names who wrote the item, and the
+	// reader may not keep one they may have written.
 	keepRefusedUnknownAuthor = "unknown_author"
 	// keepRefusedNoPermission: the reader may not decide the item where it
 	// applies.
@@ -1044,6 +1065,8 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		// A keep by a reader who does not manage terms is a suggestion, and puts
 		// no rule in force.
 		cards[i].governs = subjects[i] == optypes.SubjectTerm && rv.perms.Has(platauth.PermManageTerms)
+		// A rule that is in force already changes nothing when it is kept.
+		cards[i].secondPerson = subjects[i] == optypes.SubjectTerm && cards[i].Status == string(optypes.StatusSuggested)
 		cards[i].judge(by, governingPermission(subjects[i]), reaches, bound, true)
 		if unwritable[i] {
 			cards[i].Actions = slices.DeleteFunc(cards[i].Actions, func(action string) bool {
@@ -1089,6 +1112,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		concepts[i].decidedBy = decidedIn(src.project.ID, reachesEverywhere)
 		if concepts[i].Proposed {
 			concepts[i].decidedBy, concepts[i].governs = decidesTerm(ctx, src.project, concepts[i].concept), true
+			concepts[i].secondPerson = termcandidate.ChangesRule(concepts[i].concept, src.project.DefaultSourceLanguage)
 			if concepts[i].may, err = rv.terms.may(ctx, src.project.ID, src.project.DefaultSourceLanguage, concepts[i].concept); err != nil {
 				return nil, err
 			}

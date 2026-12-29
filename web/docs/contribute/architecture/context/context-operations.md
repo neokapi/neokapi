@@ -813,8 +813,15 @@ issued. The deck and a review session can filter to co-authored work, and to
 the part of it that the reader directed
 ([the filters](../../implementation/context/context-operations.md#co-authorship-filters)).
 Under block, agent work that no record links to a member has no keep basis.
-A person's own hand-written work is rejected under every policy, unless that
-person is the workspace's only member.
+
+A person's own hand-written work, and an item with no recorded author, follow
+the policy too. With the policy off or on warn, a person who decides the item
+and signed in themselves keeps it. The attestation has the `self_warned` basis
+for their own work and `unknown_author` for an item without an author, so no
+reader takes it for a peer's review, and the keep is recorded as a
+`context.self_review` event. Under block another person keeps it. The owner of
+the workspace keeps it under every policy when no other member may decide it.
+A keep that changes a rule in force needs a second person under every policy.
 
 Any other operation with the mark has no effect and creates no suggestion.
 Every governed operation, including the settling, takes effect only through

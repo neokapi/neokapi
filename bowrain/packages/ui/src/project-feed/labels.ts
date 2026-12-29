@@ -211,13 +211,15 @@ export const RUN_ACTOR = "convergence";
 
 /**
  * Who did it, as a card names them: the member an agent worked for, or the
- * actor. A run nobody started is Bowrain's, and a tool's name is capitalised.
+ * actor. A run nobody started is Bowrain's. The tool of a token is a slug
+ * ("neokapi-ci"), shown as words.
  */
 export function actorName(e: FeedEntry): string {
   if (coAuthored(e)) return e.on_behalf_of?.name || t("Someone");
   if (e.actor.kind === "tool" && e.actor.name === RUN_ACTOR) return "Bowrain";
   if (e.actor.kind === "tool" && e.actor.name) {
-    return e.actor.name.charAt(0).toUpperCase() + e.actor.name.slice(1);
+    const words = e.actor.name.replace(/[-_]+/g, " ").replace(/\bci\b/g, "CI");
+    return words.charAt(0).toUpperCase() + words.slice(1);
   }
   return e.actor.name || e.on_behalf_of?.name || t("Someone");
 }
@@ -301,10 +303,12 @@ export function approvedAlone(): string {
 
 /**
  * Who suggested what the entry's actor approved: "Suggested by Ana and Bo". For
- * their own work, that nobody else could approve it.
+ * their own work, that it is theirs, or that nobody else could approve it.
  */
 export function suggestedByLine(e: FeedEntry, locale: string): string | undefined {
   if (e.approved_alone) return approvedAlone();
+  if (e.review_basis === "self_warned") return t("Written by the same person");
+  if (e.review_basis === "unknown_author") return t("The author is not known");
   const by = e.proposed_by ?? [];
   if (by.length === 1 && by[0].viewer) return t("Suggested by you");
   const names = by.flatMap((m) => m.name ?? []);
