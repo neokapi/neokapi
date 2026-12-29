@@ -183,6 +183,7 @@ type StructureView struct {
 	Layer        string `json:"layer,omitempty"`
 	Visibility   string `json:"visibility,omitempty"`
 	Level        int    `json:"level,omitempty"`
+	Marker       string `json:"marker,omitempty"`
 	ReadingOrder int    `json:"readingOrder,omitempty"`
 }
 
@@ -410,7 +411,7 @@ func blockNode(b *model.Block) *ContentNode {
 		n.Identity = b.Identity.ContentHash
 	}
 	if s, ok := b.Structure(); ok && s != nil && (s.Role != "" || s.Layer != "" || s.Visibility != "" || s.Level != 0 || s.ReadingOrder != 0) {
-		n.Structure = &StructureView{Role: s.Role, Layer: s.Layer, Visibility: s.Visibility, Level: s.Level, ReadingOrder: s.ReadingOrder}
+		n.Structure = &StructureView{Role: s.Role, Layer: s.Layer, Visibility: s.Visibility, Level: s.Level, Marker: b.ListMarker(), ReadingOrder: s.ReadingOrder}
 	}
 	if g, ok := b.Geometry(); ok && g != nil {
 		gv := &GeometryView{

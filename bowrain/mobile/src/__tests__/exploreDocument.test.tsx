@@ -146,6 +146,7 @@ describe("a document", () => {
           unitOf("a", "Moor at the quay\n  before noon", { markup: "markdown" }),
           unitOf("b", "Open\nClosed", { role: "text" }),
           unitOf("c", "Pay first", { role: "list_item", markup: "markdown" }),
+          unitOf("d", "Then sign", { role: "list_item", markup: "markdown", marker: "2." }),
         ]),
       ),
     );
@@ -153,6 +154,7 @@ describe("a document", () => {
     expect(await screen.findByText("Moor at the quay before noon")).toBeTruthy();
     expect(screen.getByText("Open\nClosed", { normalizer: (s) => s })).toBeTruthy();
     expect(screen.getByText("•")).toBeTruthy();
+    expect(screen.getByText("2.")).toBeTruthy();
   });
 
   it("marks the words the engine names, and opens what is recorded about them", async () => {

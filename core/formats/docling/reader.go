@@ -227,6 +227,9 @@ func (r *Reader) emitText(ctx context.Context, ch chan<- model.PartResult, idx *
 				}
 			}
 			block.SetSemanticRole(role, level)
+			if role == model.RoleListItem && t.Enumerated {
+				block.SetListMarker(strings.TrimSpace(t.Marker))
+			}
 		}
 		if role == model.RoleCode {
 			// The whole text is code, so a keep_span rule for code keeps it as

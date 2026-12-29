@@ -588,13 +588,13 @@ th.docCellStays {
 
 .bulletList {
   margin: 0;
-  padding-left: 1.15rem;
+  padding-left: 1.5rem;
 }
 
 /* An app's reset takes the bullets off every list. */
 .app .bulletList {
   padding-left: 0;
-  padding-inline-start: 1.15rem;
+  padding-inline-start: 1.5rem;
   list-style: disc;
 }
 

@@ -32,10 +32,11 @@ var (
 	reHeaderOpt = regexp.MustCompile(`%header\b|options\s*=\s*"?[^"\]]*\bheader\b`)
 )
 
-// tableAttrs is what the attribute lines above a table say about it.
+// tableAttrs is what the attribute lines above a table or a list say about it.
 type tableAttrs struct {
 	cols   columnSpecs
 	header bool
+	list   listAttrs
 }
 
 // with adds what a further attribute line says.
@@ -46,6 +47,7 @@ func (a tableAttrs) with(line string) tableAttrs {
 		}
 	}
 	a.header = a.header || reHeaderOpt.MatchString(line)
+	a.list = a.list.with(line)
 	return a
 }
 

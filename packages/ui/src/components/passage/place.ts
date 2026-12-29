@@ -514,6 +514,7 @@ export function passageDoc(
       // A heading whose level nobody recorded is a heading all the same, and 2 is
       // the level a heading with none is read out at.
       ...(unit.role === "heading" ? { level: unit.level || 2 } : {}),
+      ...(unit.marker ? { marker: unit.marker } : {}),
       ...(unit.role === "code" || BLANK_LINE.test(main.text) ? { preserveWhitespace: true } : {}),
       ...(named ? { key: unit.name } : {}),
       ...(look ? { look } : {}),

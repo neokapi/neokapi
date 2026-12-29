@@ -482,6 +482,14 @@ the writers and for every surface. The [implementation
 note](../../implementation/foundations/content-model-in-go.md#tables)
 lists the fields.
 
+**The number of a list item is there as well**, in the characters that the document
+shows before it, such as `3.` or `b)`. Only the reader has the start of the list
+and the kind of its numbers, and a surface often shows a part of a list, so nobody
+else counts. The number is no part of the text. An item without one has a bullet, or
+a number that the reader does not know. The [implementation
+note](../../implementation/foundations/content-model-in-go.md#numbers-of-list-items)
+describes what each reader records.
+
 The role also marks **non-modifiable content kept for context**. A block is not
 always modifiable. A reader may write `Block{Translatable: false}` with a role
 such as code or formula. The listing or equation is then visible to model and

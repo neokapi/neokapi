@@ -44,7 +44,10 @@ export interface BlockElementSpec {
 }
 
 /** The props for one block's element. */
-export type BlockElementProps = Record<string, unknown> & { className?: string };
+export type BlockElementProps = Record<string, unknown> & {
+  className?: string;
+  style?: React.CSSProperties;
+};
 
 /**
  * Build one block element's props: its identity, the host's decoration, and

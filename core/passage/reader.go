@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
@@ -272,6 +273,9 @@ func unitOf(doc Document, b Block, edition model.EditionKey, keyed bool) Unit {
 		Fixed:  !b.Translatable, Hidden: b.Visibility() == model.VisibilityHidden, Outside: Outside(b.Block),
 		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status), Access: b.SourceAccess},
 	}
+	if role == RoleListItem {
+		u.Marker = markerOf(b.Block)
+	}
 	u.TablesBefore, u.TablesAfter = emptyTables(b.Block)
 	u.Pictures = picturesOf(b, u.Cell)
 	u.Appearance = AppearanceOf(b.Block)
@@ -340,6 +344,20 @@ func cellOf(b *model.Block) *Cell {
 		c.Rows = n
 	}
 	return c
+}
+
+// longestMarker is how many characters the number of a list item has at most. A
+// document can hold any text there, and a surface draws it beside the item.
+const longestMarker = 40
+
+// markerOf is the number the document shows before b, and empty for one that is
+// longer than a number can be.
+func markerOf(b *model.Block) string {
+	marker := b.ListMarker()
+	if utf8.RuneCountInString(marker) > longestMarker {
+		return ""
+	}
+	return marker
 }
 
 // emptyTables are the tables with no text beside b, without the ones whose size
