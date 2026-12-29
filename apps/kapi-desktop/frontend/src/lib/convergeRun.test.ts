@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import { reduceConvergeRun } from "./convergeRun";
+import { languageTranslated, reduceConvergeRun } from "./convergeRun";
 import type { RunEvent } from "../context/JobFeedContext";
 import type { ConvergeEvent } from "../types/api";
 
@@ -87,5 +87,20 @@ describe("reduceConvergeRun (typed converge_event stream)", () => {
     ]);
     expect(model.passes.map((p) => p.pass)).toEqual([1, 2]);
     expect(model.materializedFiles).toBe(12);
+  });
+});
+
+describe("languageTranslated", () => {
+  const into = (locale: string, counts: Partial<ConvergeEvent>) =>
+    ce({ type: "locale_done", pass: 1, locale, units: 3, done: 3, ...counts });
+  const start = ce({ type: "pass_start", pass: 1, max_passes: 6, pending: ["fr", "de"] });
+
+  it.each([
+    ["one language", [into("fr", { via_ai: 1 }), into("de", {})], "fr"],
+    ["one language from the content memory", [into("de", { via_memory: 2 })], "de"],
+    ["two languages", [into("fr", { via_ai: 1 }), into("de", { via_memory: 1 })], undefined],
+    ["nothing", [into("fr", {}), into("de", {})], undefined],
+  ])("is the language of a run that translated %s", (_, events, language) => {
+    expect(languageTranslated([start, ...events])).toBe(language);
   });
 });
