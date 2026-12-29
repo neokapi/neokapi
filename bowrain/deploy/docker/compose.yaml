@@ -38,6 +38,8 @@ services:
       # https. List nothing else, and never 0.0.0.0/0: anybody could then set
       # them. Empty means that nobody is trusted.
       - "--entrypoints.web.forwardedheaders.trustedips=${BOWRAIN_TRUSTED_PROXIES:-}"
+      # A large video can take longer to arrive than Traefik's limit of a minute.
+      - "--entrypoints.web.transport.respondingtimeouts.readtimeout=3h"
       - "--providers.file.filename=/etc/traefik/dynamic.yml"
       - "--providers.file.watch=true"
     restart: unless-stopped

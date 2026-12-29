@@ -3,12 +3,15 @@ package localblob
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
 	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/stretchr/testify/assert"
@@ -254,4 +257,57 @@ func TestStagingKeys(t *testing.T) {
 	held, err = s.Exists(ctx, key)
 	require.NoError(t, err)
 	assert.False(t, held)
+}
+
+// stops is a reader whose connection breaks after some bytes.
+type stops struct{ io.Reader }
+
+func (r stops) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+// files are the paths of all files in dir.
+func files(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	require.NoError(t, filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			out = append(out, filepath.Base(path))
+		}
+		return err
+	}))
+	return out
+}
+
+func TestUploadStream(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	require.NoError(t, err)
+	ctx := t.Context()
+	sum := sha256.Sum256([]byte("a picture"))
+	key := hex.EncodeToString(sum[:])
+
+	refused := func(why string) {
+		t.Helper()
+		require.ErrorIs(t, s.UploadStream(ctx, key, strings.NewReader("another picture")), blobverify.ErrContentMismatch, why)
+		require.ErrorIs(t, s.UploadStream(ctx, key, stops{strings.NewReader("a pict")}), io.ErrUnexpectedEOF, why)
+		require.Error(t, s.UploadStream(ctx, "../../"+key, strings.NewReader("a picture")), why)
+	}
+	refused("nothing is stored")
+	assert.Empty(t, files(t, dir), "an upload that fails leaves nothing behind")
+
+	require.NoError(t, s.UploadStream(ctx, key, strings.NewReader("a picture")))
+	refused("the picture is stored")
+	require.NoError(t, s.UploadStream(ctx, key, strings.NewReader("a picture")))
+	assert.Equal(t, []string{key}, files(t, dir))
+	rc, err := s.Download(ctx, key)
+	require.NoError(t, err)
+	defer rc.Close()
+	got, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	assert.Equal(t, "a picture", string(got))
 }

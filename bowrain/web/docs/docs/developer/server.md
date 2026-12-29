@@ -356,6 +356,7 @@ changed since the last one.
 | `GET /blocks` | Read the blocks of an item |
 | `POST /wordings` | Ask which wordings of a file the server never had |
 | `GET /blobs/:key` | Download a picture, a video or a sound |
+| `PUT /blobs/:key` | Upload one, on a server that keeps its files in a folder. The key is the SHA-256 of the file, at most 1 GB |
 | `POST /push/init` | Announce a push |
 | `POST /push/uploads` | Get the addresses to upload to |
 | `PUT /push/chunks/:uploadId/:chunkIndex` | Upload through the server |

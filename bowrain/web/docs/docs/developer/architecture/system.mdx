@@ -28,7 +28,7 @@ and the pages after it. This section describes how Bowrain meets those contracts
 | PostgreSQL | The one authoritative store: content, streams, context, workspaces, jobs, the needs-work set |
 | Job queue | SQS, or a compatible broker; passes work from the server to the worker |
 | Event bus | Redis Streams; passes events between the server and the worker, in both directions |
-| Blob storage | A shared directory or an S3 bucket for push payloads in flight |
+| Blob storage | A shared directory or an S3 bucket for push payloads in flight, and for pictures, video and sound |
 | Delivery bucket | An S3 bucket behind a CDN for published translation bundles; only the worker writes it |
 | Identity provider | Any OIDC provider; Keycloak in development, Cognito on Bowrain Cloud |
 

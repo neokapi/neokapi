@@ -56,7 +56,7 @@ func TestAssetUploadURL(t *testing.T) {
 	auth := "Bearer " + token
 	pid := createTestProjectForAssets(t, e, token)
 
-	// Request upload URL — local backend returns empty URL (not supported).
+	// A folder has no upload URLs, so the grant is the server's own route.
 	body := `{"blob_key":"aaaa1111bbbb2222cccc3333dddd4444eeee5555ffff6666aaaa1111bbbb2222","content_type":"image/png"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+pid+"/assets/main/upload-url", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -68,7 +68,7 @@ func TestAssetUploadURL(t *testing.T) {
 	var resp UploadURLResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	assert.False(t, resp.Exists)
-	assert.Empty(t, resp.UploadURL) // local backend doesn't support pre-signed URLs
+	assert.Equal(t, "/api/v1/test/"+pid+"/sync/main/blobs/aaaa1111bbbb2222cccc3333dddd4444eeee5555ffff6666aaaa1111bbbb2222", resp.UploadURL)
 }
 
 func TestAssetCRUDEndpoints(t *testing.T) {
