@@ -13,7 +13,6 @@ import {
 } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
 import * as Network from "expo-network";
-import * as Updates from "expo-updates";
 import { AppState, Platform } from "react-native";
 
 import { isNetworkError } from "@neokapi/bowrain-client";
@@ -26,12 +25,20 @@ import {
   shouldRetry,
 } from "./decisions";
 import { UNREADABLE_KEY, UNSAVED_KEY, type DecisionStore } from "./decisionStore";
+import { answerShapes } from "./config";
 import { serverReach } from "./reachability";
 import { isRefused } from "./refusal";
 import { RESPONSES_KEY, savedData } from "./savedData";
 
-/** How long the responses on the device stay usable: a reviewer may stay offline for a day. */
-export const CACHE_MAX_AGE = 24 * 60 * 60 * 1000;
+/** How long an answer of the server stays on the device: a reviewer may be offline for a week. */
+export const CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * How much the answers on the device may take, in characters. All of them are
+ * written on each change and read at each start, so without a limit both would
+ * become slower with each document that is opened.
+ */
+export const CACHE_MAX_SIZE = 5_000_000;
 
 export function createQueryClient(): QueryClient {
   const qc = new QueryClient({
@@ -64,13 +71,8 @@ export function createQueryClient(): QueryClient {
 /** The version of the kept responses: a different value discards what a device holds. */
 export const CACHE_BUSTER = "1";
 
-/** The JavaScript update running now, or "embedded" for the build's own bundle. */
-function runningUpdate(): string {
-  return Updates.updateId ?? "embedded";
-}
-
-/** A persisted client stamped with the update that wrote it. */
-type StampedClient = PersistedClient & { updateId?: string };
+/** A persisted client with the shapes of its answers (answerShapes). */
+type StampedClient = PersistedClient & { shapes?: string };
 
 /** Queries that hold the person's own work, which decisionStore.ts keeps. */
 const OWN_WORK = new Set<unknown>([LOG_KEY[0], NOTICES_KEY[0], UNREADABLE_KEY[0], UNSAVED_KEY[0]]);
@@ -87,21 +89,46 @@ export const dehydrateOptions: DehydrateOptions = {
 };
 
 /**
- * Keeps the cached server responses only when the update that wrote them is
- * the one running. A new update may read fields an older response lacks, so
- * its first launch fetches them again. A response kept after a failed refresh
- * comes back as the answer it is, without the failure.
+ * The record that is written to the device. When the answers together are over
+ * `limit`, the ones that were read last are kept.
  */
-export function forRunningUpdate(
+export function recordOf(client: PersistedClient, shapes: string, limit = CACHE_MAX_SIZE): string {
+  const { clientState, ...rest } = client;
+  const newestFirst = [...clientState.queries].sort(
+    (a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt,
+  );
+  const queries: string[] = [];
+  let size = 0;
+  for (const query of newestFirst) {
+    const text = JSON.stringify(query);
+    if (size + text.length > limit) continue;
+    size += text.length;
+    queries.push(text);
+  }
+  const head = JSON.stringify({ ...rest, shapes }).slice(0, -1);
+  return `${head},"clientState":{"mutations":[],"queries":[${queries.join(",")}]}}`;
+}
+
+/**
+ * The kept answers that this version of the app can show. An answer with other
+ * shapes than `shapes` may lack a field that the app reads, so after an update
+ * that changes them, the first start has none. An answer older than
+ * CACHE_MAX_AGE is left out. One that was kept after a failed refresh comes
+ * back as the answer it is, without the failure.
+ */
+export function usableAnswers(
   client: StampedClient | undefined,
-  running: string,
+  shapes: string,
+  now: number,
 ): PersistedClient | undefined {
   if (!client) return client;
-  const { updateId, ...rest } = client;
+  const { shapes: written, ...rest } = client;
   const queries =
-    updateId === running
+    shapes !== "" && written === shapes
       ? rest.clientState.queries
-          .filter((q) => !OWN_WORK.has(q.queryKey[0]))
+          .filter(
+            (q) => !OWN_WORK.has(q.queryKey[0]) && now - q.state.dataUpdatedAt <= CACHE_MAX_AGE,
+          )
           .map((q) =>
             q.state.status === "error"
               ? {
@@ -143,9 +170,9 @@ const stored = createAsyncStoragePersister({
   storage: savedData,
   key: RESPONSES_KEY,
   throttleTime: 500,
-  // The update id is written inside the same record as the cache, when the
-  // record is written, so the two can never disagree.
-  serialize: (client) => JSON.stringify({ ...client, updateId: runningUpdate() }),
+  // The shapes are written inside the same record as the answers, so the two
+  // can never disagree.
+  serialize: (client) => recordOf(client, answerShapes),
   deserialize: (raw) => JSON.parse(raw) as StampedClient,
 });
 
@@ -162,7 +189,7 @@ export function createPersister(decisions: DecisionStore): Persister {
     },
     restoreClient: async () => {
       const client = (await stored.restoreClient()) as StampedClient | undefined;
-      const kept = forRunningUpdate(client, runningUpdate());
+      const kept = usableAnswers(client, answerShapes, Date.now());
       const found = decisionsIn(client);
       if (!kept || !found) return kept;
       holdsDecisions = true;

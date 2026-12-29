@@ -165,13 +165,16 @@ machine's, not the change's: run the suite again when the load has dropped.
 
 ## A change to a response shape
 
-The app keeps the server's responses on the device. A release build drops the
-ones another update wrote (`src/lib/queryClient.ts`, tested in
-`src/__tests__/queryCacheUpdate.test.ts`). Decisions are kept across updates in
+The app keeps the server's responses on the device. An update drops them when
+their shapes changed: `answer-shapes.js` computes a hash of the source that
+determines them (`src/lib/queryClient.ts`, tested in
+`src/__tests__/queryCacheUpdate.test.ts`). A new file that puts a kept response
+together belongs in the list there. Decisions are kept across updates in
 a record of their own, checked entry by entry when it is read
 (`src/lib/decisionStore.ts`, tested in `src/__tests__/keptDecisions.test.tsx`):
-a change to what a decision holds needs a check there. A development build stamps every
-bundle `embedded`, so it always restores the old cache. Use that to test the
+a change to what a decision holds needs a check there. A development build
+has the hash of the moment Metro started, so an edit after that restores the old
+cache. Use that to test the
 start-up that crashed on 2026-11-20 (#3609): run the screen on the code before
 your change so the cache fills, background the app, switch to your change,
 then stop and launch the app without clearing state. It must start and render.

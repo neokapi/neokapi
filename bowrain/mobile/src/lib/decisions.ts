@@ -462,8 +462,20 @@ export function registerDecisionDefaults(qc: QueryClient): void {
   });
 }
 
-/** What a sent decision changes: the cards, the pages and the inbox. */
+/** How long the server may take to count again after a change. */
+const COUNTED_MS = 3_000;
+let countAgain: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * What a sent decision changes: the cards, the pages and the inbox. The inbox is read
+ * twice, because its counts come from a snapshot that the server renews after a change.
+ */
 function readDeckAgain(qc: QueryClient, { workspace, project }: ProjectScope) {
+  clearTimeout(countAgain);
+  countAgain = setTimeout(
+    () => void qc.invalidateQueries({ queryKey: ["review-inbox"] }),
+    COUNTED_MS,
+  );
   void qc.invalidateQueries({ queryKey: ["deck", workspace, project] });
   void qc.invalidateQueries({ queryKey: ["deck-pages", workspace, project] });
   void qc.invalidateQueries({ queryKey: ["review-inbox"] });

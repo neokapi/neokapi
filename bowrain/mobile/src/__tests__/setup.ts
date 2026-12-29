@@ -27,6 +27,14 @@ jest.mock("expo-sqlite", () => ({
   openDatabaseSync: () => ({ execSync: () => undefined, execAsync: async () => undefined }),
 }));
 
+// The config of a build has the shapes of the answers (app.config.ts).
+jest.mock("expo-constants", () => {
+  const actual = jest.requireActual("expo-constants");
+  const { default: constants } = actual;
+  const expoConfig = { ...constants.expoConfig, extra: { answerShapes: "of these tests" } };
+  return { ...actual, __esModule: true, default: { ...constants, expoConfig } };
+});
+
 jest.mock("expo-haptics", () => ({
   notificationAsync: async () => undefined,
   impactAsync: async () => undefined,

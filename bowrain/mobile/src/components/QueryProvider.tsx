@@ -1,6 +1,7 @@
 // The query client the screens read through, with what is kept on the device:
 // the server responses, and apart from them the person's decisions. It also
 // applies a downloaded update, because both are saved before a reload.
+import { onlineManager } from "@tanstack/react-query";
 import {
   persistQueryClientSave,
   PersistQueryClientProvider,
@@ -24,6 +25,7 @@ import {
   startDecisionClock,
 } from "../lib/queryClient";
 import { forgetOpened } from "../lib/lastOpened";
+import { useOnline } from "../lib/online";
 import { resetReadings } from "../lib/reading";
 import { setRecentProject } from "../lib/recentProject";
 import { UpdateBanner } from "./UpdateBanner";
@@ -56,7 +58,8 @@ export function QueryProvider({ children }: { children: ReactNode }) {
   const [updates] = useState(() =>
     createUpdateController({
       updates: loadUpdates(),
-      isBusy,
+      // A new version may have to read everything again, so it waits for a connection.
+      isBusy: () => isBusy() || !onlineManager.isOnline(),
       beforeReload: async () => {
         releaseDue(queryClient, Date.now(), true);
         await decisions.flush();
@@ -76,7 +79,8 @@ export function QueryProvider({ children }: { children: ReactNode }) {
     });
     return () => sub.remove();
   }, [updates]);
-  const updateReady = useUpdateReady(updates);
+  const online = useOnline();
+  const updateReady = useUpdateReady(updates) && online;
 
   // The end of a session drops the responses, the project the app shows and
   // what was opened last, so the next person on the device starts from nothing.
