@@ -99,6 +99,12 @@ func (g *pullGateFor) hold(match string, hold *gateHold) {
 	g.held = append(g.held, refusedEdition{match: match, block: cmp.Or(g.blocks[match], match), hold: hold})
 }
 
+// inFile ends the hold on the translation with match key match, whose words the
+// file has already.
+func (g *pullGateFor) inFile(match string) {
+	g.held = slices.DeleteFunc(g.held, func(r refusedEdition) bool { return r.match == match && r.hold.lagsBehind() })
+}
+
 // runsKey is runs written out with every part that says what a source is:
 // its text, each code's kind, ID, type and data, and each plural and select.
 func runsKey(runs []model.Run) string {

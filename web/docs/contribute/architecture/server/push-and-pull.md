@@ -731,7 +731,8 @@ The pull takes only the translated text and the position of each code from
 the server. Every code it writes comes from the source. The pull reports a
 skipped translation with its rule and does not fail. That language lags for
 that string. The block keeps the file's existing text. In a file no earlier
-pull wrote, that text is the source.
+pull wrote, that text is the source. A pull does not report a translation that
+the `stale` rule skips when the file has the same words already.
 
 The `stale` and `rejected` rules read the server's record of the translation:
 the source it was made from, and the latest decision on it. A decision counts

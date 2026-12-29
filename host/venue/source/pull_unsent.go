@@ -55,6 +55,13 @@ func fileWordingOf(b *model.Block, key model.EditionKey, sent []model.Run) (file
 	return fileWording{rev: model.EditionRevision(b, key), text: text, sent: model.RunsReadText(sent)}, true
 }
 
+// holdsWording reports whether the translation into key that the file holds of b
+// has the words of sent.
+func holdsWording(b *model.Block, key model.EditionKey, sent []model.Run) bool {
+	now, ok := b.TargetEdition(key.Locale)
+	return ok && hasText(now.Runs) && venue.WordingHash(model.RunsReadText(now.Runs)) == venue.WordingHash(model.RunsReadText(sent))
+}
+
 // holdsPicker reports whether text is a message with a plural or a select in it.
 func holdsPicker(text string) bool {
 	nodes, err := icu.Parse(text)

@@ -124,6 +124,36 @@ func TestPull_HoldsATranslationTheServerMadeFromAnEarlierSource(t *testing.T) {
 		assert.JSONEq(t, `{"saved": "Lagret i {path}", "done": "Slett alt"}`, p.read(t, "msgs/nb.json"))
 	})
 
+	t.Run("a file that has the same words needs no report", func(t *testing.T) {
+		for name, target := range map[string]string{"msgs/nb.json": "", "out/nb.yaml": "out/{lang}.yaml"} {
+			t.Run(name, func(t *testing.T) {
+				p := newGateProject(t)
+				if target != "" {
+					p = newGateProject(t, coreproj.Collection{Path: "msgs/en.json", Target: target})
+					p.conn.project.Recipe.Collections = p.conn.project.Recipe.Collections[1:]
+				}
+				source := filepath.Join(p.root, "msgs", "en.json")
+				require.NoError(t, os.WriteFile(source, []byte(`{"saved": "Saved to {path}", "done": "Delete all"}`+"\n"), 0o644))
+				p.feed = staleFeed(
+					blocks(savedBlock(), doneBlock("Delete all", "Slett alt", "Delete all")),
+					blocks(doneBlock("Done", "Slett alt", "Delete all")),
+					blocks(),
+					blocks(doneBlock("Done", "Ferdig", "Done")),
+				)
+				assert.Empty(t, pullNb(t, p).Held)
+				before := p.read(t, name)
+				require.NoError(t, os.WriteFile(source, []byte(`{"saved": "Saved to {path}", "done": "Done"}`+"\n"), 0o644))
+
+				for range 2 {
+					assert.Empty(t, pullNb(t, p).Held)
+					assert.Equal(t, before, p.read(t, name))
+				}
+				assert.Empty(t, pullNb(t, p).Held)
+				assert.Contains(t, p.read(t, name), "Ferdig")
+			})
+		}
+	})
+
 	t.Run("a translation with no recorded source is written", func(t *testing.T) {
 		p := newGateProject(t)
 		p.feed = staleFeed(blocks(savedBlock(), doneBlock("Done", "Slett alt", "")))

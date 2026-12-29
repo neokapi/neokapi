@@ -59,7 +59,7 @@ func UnwrittenError(unwritten []UnwrittenEdition, fail bool) error {
 // correct one here: the pull that brings a new translation writes it.
 const (
 	// HeldStale: the server made the translation from an earlier source and
-	// has not made it again.
+	// has not made it again. The file has other words.
 	HeldStale = "stale"
 	// HeldRejected: a reviewer rejected this wording.
 	HeldRejected = "rejected"

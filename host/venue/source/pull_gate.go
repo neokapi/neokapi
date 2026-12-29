@@ -49,6 +49,11 @@ type gateHold struct {
 
 func (h *gateHold) Error() string { return h.Detail }
 
+// lagsBehind reports whether the translation is held back only because the server
+// made it from an earlier source. There is nothing to report where the file has
+// the same words already.
+func (h *gateHold) lagsBehind() bool { return h != nil && h.Rule == gateStale }
+
 // pullGate reports why the translation target of a block whose source is
 // source must not be written, or nil when it may.
 func pullGate(source, target []model.Run, locale model.LocaleID) *gateHold {

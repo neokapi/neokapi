@@ -313,7 +313,7 @@ func (c *Connector) keepProjected(ctx context.Context, p projection, texts *proj
 		return false, leftAsItIs("it cannot be read: " + termtext.Error(err))
 	}
 	kept := false
-	var untold []*projectedText
+	var untold, same []*projectedText
 	for _, t := range open {
 		now, is := fresh[t.match]
 		if !texts.readsBack(t) || !is || now.twice || !sameProjected(now.runs, t.written()) || was[t.match].twice {
@@ -327,9 +327,15 @@ func (c *Connector) keepProjected(ctx context.Context, p projection, texts *proj
 			continue
 		}
 		t.runs, t.kept, kept = holds, true, true
+		if t.hold.lagsBehind() && sameProjected(holds, p.targets[t.match]) {
+			same = append(same, t)
+		}
 	}
 	if len(untold) > 0 {
 		return false, mayHold(p.names(untold))
+	}
+	for _, t := range same {
+		p.gate.inFile(t.match)
 	}
 	return kept, nil
 }
