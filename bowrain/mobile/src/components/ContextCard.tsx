@@ -487,6 +487,13 @@ export function ContextCard({
       ))}
     </View>
   );
+  // Why Keep takes no press: above the author and outside the part that scrolls,
+  // so the reader sees it beside the dimmed button.
+  const noKeep = refused ? (
+    <View testID="context-keep-refused" className="bg-warning rounded-xl px-3 py-2">
+      <Text className="text-warning-foreground text-sm">{keepRefusedText(refused)}</Text>
+    </View>
+  ) : null;
   const writer = (
     <View testID="context-author" className="flex-row items-center gap-3">
       <Avatar
@@ -521,6 +528,7 @@ export function ContextCard({
 
       <ScrollView contentContainerClassName="gap-5 p-5">
         {large ? chips : null}
+        {large ? noKeep : null}
         <ContextBody card={card} scope={textsBeside ? undefined : scope} wordForms={wordForms} />
 
         {session && session.proposals.length > 0 ? (
@@ -575,17 +583,15 @@ export function ContextCard({
             </Text>
           </View>
         ) : null}
-        {refused ? (
-          <View testID="context-keep-refused" className="bg-warning rounded-xl px-3 py-2">
-            <Text className="text-warning-foreground text-sm">
-              {keepRefusedText(refused, card.actions.includes("reject"))}
-            </Text>
-          </View>
-        ) : null}
         {large ? writer : null}
       </ScrollView>
 
-      {large ? null : <View className="border-border border-t px-5 py-3">{writer}</View>}
+      {large ? null : (
+        <View testID="context-foot" className="border-border gap-3 border-t px-5 py-3">
+          {noKeep}
+          {writer}
+        </View>
+      )}
     </View>
   );
 }

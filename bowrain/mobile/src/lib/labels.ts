@@ -918,10 +918,7 @@ export function contextCopy(kind: ContextCopyKind, suggests?: boolean): ContextC
 
 const KEEP_REFUSED: Phrases = {
   own_work: () => t("You wrote this, so another person keeps it."),
-  unknown_author: () =>
-    t(
-      "Nobody is recorded as writing this, so no one can keep it. You can still retire it. In a workspace with one member, that member can keep it.",
-    ),
+  unknown_author: () => t("The author is not on record, so nobody can keep this."),
   no_permission: () => t("You can't decide this in this project."),
   suggested: () => t("You suggested this. Another member decides it."),
   contested: () => t("People disagree about this. It can be kept once that is settled."),
@@ -950,12 +947,8 @@ export function keptBeforeText(lapsed?: { by?: string; why: string }): string | 
   }
 }
 
-/** Why a card offers no keep, from the reason the server sends. canRetire is a card that offers a retire. */
-export function keepRefusedText(reason: string, canRetire: boolean): string {
-  if (reason === "unknown_author" && !canRetire)
-    return t(
-      "Nobody is recorded as writing this, so no one can keep it. In a workspace with one member, that member can keep it.",
-    );
+/** Why a card offers no keep, from the reason the server sends. */
+export function keepRefusedText(reason: string): string {
   return phrase(KEEP_REFUSED, reason);
 }
 

@@ -1,5 +1,6 @@
 import type { ContextCard as Card } from "@neokapi/bowrain-client";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { Dimensions } from "react-native";
 
 import { ContextCard } from "../components/ContextCard";
 import { SinceCard, Summary } from "../components/ContextSession";
@@ -249,9 +250,22 @@ describe("ContextCard", () => {
       />,
     );
     expect(screen.getByTestId("context-keep-refused")).toHaveTextContent(
-      "Nobody is recorded as writing this, so no one can keep it. You can still retire it. In a workspace with one member, that member can keep it.",
+      "The author is not on record, so nobody can keep this.",
     );
     expect(screen.queryByText("You wrote this, so another person keeps it.")).toBeNull();
+  });
+
+  it("keeps the reason in the foot of the card, which stays in view", async () => {
+    const window = Dimensions.get("window");
+    await act(async () => Dimensions.set({ window: { ...window, fontScale: 1 } }));
+    try {
+      await render(<ContextCard card={concept} />);
+      const foot = within(screen.getByTestId("context-foot"));
+      expect(foot.getByTestId("context-keep-refused")).toBeTruthy();
+      expect(foot.getByTestId("context-author")).toBeTruthy();
+    } finally {
+      await act(async () => Dimensions.set({ window }));
+    }
   });
 
   it("shows a peer who self-reviewed the agent's work before they decide it", async () => {
