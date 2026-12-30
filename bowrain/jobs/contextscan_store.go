@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storage/fileuse"
+	corestorage "github.com/neokapi/neokapi/core/storage"
 )
 
 // ContextScanJobStore persists brand-scan job state (epic 016). The CRUD
@@ -69,16 +72,15 @@ type ContextScanJobStore interface {
 	// RevertSweepRequeue rolls back a sweep requeue whose re-enqueue failed.
 	// See JobStore.RevertSweepRequeue.
 	RevertSweepRequeue(ctx context.Context, id string, staleThreshold time.Duration) error
-	// SweepExpiredContextScanUploads returns terminal (completed|failed) jobs
-	// older than olderThan whose stored request still carries upload_keys —
-	// the retention candidates for upload-envelope deletion. The grace window
-	// is what keeps Regenerate working: a re-run reuses the original upload
-	// keys, so the envelopes must outlive the job by the window.
-	SweepExpiredContextScanUploads(ctx context.Context, olderThan time.Duration, limit int) ([]ContextScanUploadCleanup, error)
-	// ClearContextScanUploadKeys removes upload_keys from the stored request
-	// once the envelopes are deleted, so the next sweep does not re-select
-	// the job. The rest of the request is preserved.
-	ClearContextScanUploadKeys(ctx context.Context, id string) error
+	// ExpiredContextScanUploads returns the IDs of terminal (completed|failed) jobs
+	// older than olderThan whose stored request still carries upload_keys. The
+	// grace window is what keeps Regenerate working: a re-run reuses the original
+	// upload keys, so the envelopes must outlive the job by the window.
+	ExpiredContextScanUploads(ctx context.Context, olderThan time.Duration, limit int) ([]string, error)
+	// DeleteContextScanUploads removes upload_keys from the stored request of a job
+	// and deletes the envelopes that nothing else uses from files. The rest of the
+	// request is preserved. When a file can't be deleted, the job keeps its keys.
+	DeleteContextScanUploads(ctx context.Context, id string, files corestorage.BlobStore) (deleted int, err error)
 }
 
 // ContextScanMigrations is the context-scan jobs schema as a single consolidated
@@ -479,14 +481,10 @@ func (s *contextScanJobStore) SweepStaleProcessing(ctx context.Context, olderTha
 	return requeued, int(failed), nil
 }
 
-func (s *contextScanJobStore) SweepExpiredContextScanUploads(ctx context.Context, olderThan time.Duration, limit int) ([]ContextScanUploadCleanup, error) {
-	if limit <= 0 {
-		limit = 100
-	}
+func (s *contextScanJobStore) ExpiredContextScanUploads(ctx context.Context, olderThan time.Duration, limit int) ([]string, error) {
 	cutoff := time.Now().UTC().Add(-olderThan)
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, request->'upload_keys'
-		 FROM context_scan_jobs
+		`SELECT id FROM context_scan_jobs
 		 WHERE status IN ('completed', 'failed')
 		   AND updated_at < $1
 		   AND jsonb_typeof(request->'upload_keys') = 'array'
@@ -495,37 +493,68 @@ func (s *contextScanJobStore) SweepExpiredContextScanUploads(ctx context.Context
 		 LIMIT $2`,
 		cutoff, limit)
 	if err != nil {
-		return nil, fmt.Errorf("sweep expired brand-scan uploads: %w", err)
+		return nil, fmt.Errorf("list expired brand-scan uploads: %w", err)
 	}
 	defer rows.Close()
 
-	var out []ContextScanUploadCleanup
+	var ids []string
 	for rows.Next() {
-		var c ContextScanUploadCleanup
-		var keysJSON []byte
-		if scanErr := rows.Scan(&c.JobID, &keysJSON); scanErr != nil {
-			return nil, fmt.Errorf("scan expired brand-scan upload row: %w", scanErr)
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list expired brand-scan uploads: %w", err)
 		}
-		if decErr := json.Unmarshal(keysJSON, &c.UploadKeys); decErr != nil {
-			return nil, fmt.Errorf("decode brand-scan upload keys: %w", decErr)
-		}
-		out = append(out, c)
+		ids = append(ids, id)
 	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("iterate expired brand-scan uploads: %w", rowsErr)
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list expired brand-scan uploads: %w", err)
 	}
-	return out, nil
+	return ids, nil
 }
 
-func (s *contextScanJobStore) ClearContextScanUploadKeys(ctx context.Context, id string) error {
+func (s *contextScanJobStore) DeleteContextScanUploads(ctx context.Context, id string, files corestorage.BlobStore) (deleted int, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("delete brand-scan uploads: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// The keys leave the row before the look for another use, in one transaction.
+	// Of two jobs with the same upload that expire together, the second one to
+	// lock the file therefore finds no use and deletes it.
+	var raw []byte
+	err = tx.QueryRowContext(ctx,
+		`SELECT request->'upload_keys' FROM context_scan_jobs
+		 WHERE id = $1 AND jsonb_typeof(request->'upload_keys') = 'array' FOR UPDATE`, id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read brand-scan upload keys: %w", err)
+	}
+	var keys []string
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		return 0, fmt.Errorf("decode brand-scan upload keys: %w", err)
+	}
 	// updated_at is deliberately left untouched: the row is terminal, and its
 	// timestamp should keep reflecting when the scan finished.
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE context_scan_jobs SET request = request - 'upload_keys' WHERE id = $1`, id)
-	if err != nil {
-		return fmt.Errorf("clear brand-scan upload keys: %w", err)
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE context_scan_jobs SET request = request - 'upload_keys' WHERE id = $1`, id); err != nil {
+		return 0, fmt.Errorf("clear brand-scan upload keys: %w", err)
 	}
-	return nil
+	slices.Sort(keys)
+	for _, key := range slices.Compact(keys) {
+		gone, err := fileuse.DeleteUnused(ctx, tx, files, key)
+		if err != nil {
+			return 0, fmt.Errorf("delete a brand-scan upload: %w", err)
+		}
+		if gone {
+			deleted++
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("delete brand-scan uploads: %w", err)
+	}
+	return deleted, nil
 }
 
 func (s *contextScanJobStore) RevertSweepRequeue(ctx context.Context, id string, staleThreshold time.Duration) error {

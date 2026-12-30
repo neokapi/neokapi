@@ -180,15 +180,6 @@ type ContextScanUploadEnvelope struct {
 	Data        []byte `json:"data"`
 }
 
-// ContextScanUploadCleanup names one terminal brand-scan job whose uploaded
-// source envelopes are due for deletion, with the blob keys its stored
-// request carries. Produced by SweepExpiredContextScanUploads and consumed by
-// the ContextScanUploadSweeper.
-type ContextScanUploadCleanup struct {
-	JobID      string
-	UploadKeys []string
-}
-
 // contextScanCorpusMaxRunes bounds the assembled scan corpus (contract: the
 // sources merge into one source-tagged corpus capped at 100k runes).
 const contextScanCorpusMaxRunes = 100000

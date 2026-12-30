@@ -23,16 +23,16 @@ const (
 // ContextScanUploadSweepStore is the store surface the upload sweeper drives.
 // The PostgreSQL ContextScanJobStore satisfies it.
 type ContextScanUploadSweepStore interface {
-	SweepExpiredContextScanUploads(ctx context.Context, olderThan time.Duration, limit int) ([]ContextScanUploadCleanup, error)
-	ClearContextScanUploadKeys(ctx context.Context, id string) error
+	ExpiredContextScanUploads(ctx context.Context, olderThan time.Duration, limit int) ([]string, error)
+	DeleteContextScanUploads(ctx context.Context, id string, files corestorage.BlobStore) (deleted int, err error)
 }
 
 // ContextScanUploadSweeper periodically deletes the uploaded source envelopes
 // of brand-scan jobs that have been terminal (completed or failed) for longer
-// than the retention window. Nothing else ever deletes these blobs: the
-// worker only downloads them, and completion does not clean up (Regenerate
-// must be able to reuse the keys), so without this sweep every upload batch —
-// including abandoned drafts and failed scans — would persist forever.
+// than the retention window. The scan itself only downloads them, and completion
+// does not clean up, because Regenerate must be able to reuse the keys. An
+// envelope is stored under its content, so one that another scan or a picture
+// uses stays until that use ends.
 //
 // Envelopes uploaded for a scan that is never started have no job row and are
 // therefore outside this sweep; that residue is bounded by the endpoint's
@@ -87,46 +87,22 @@ func (s *ContextScanUploadSweeper) Run(ctx context.Context) error {
 	}
 }
 
-// sweepOnce deletes the upload envelopes of one batch of expired jobs. A
-// job's keys are cleared only once every envelope is gone (deleted now or
-// already absent), so a transient blob-store failure leaves the job to the
-// next sweep instead of orphaning its remaining envelopes.
+// sweepOnce deletes the upload envelopes of one batch of expired jobs. A job
+// whose envelopes can't all be deleted keeps its keys for the next sweep.
 func (s *ContextScanUploadSweeper) sweepOnce(ctx context.Context) (jobsCleaned, blobsDeleted int, err error) {
-	candidates, err := s.store.SweepExpiredContextScanUploads(ctx, s.retention, contextScanUploadSweepBatch)
+	expired, err := s.store.ExpiredContextScanUploads(ctx, s.retention, contextScanUploadSweepBatch)
 	if err != nil {
 		return 0, 0, err
 	}
-	for _, c := range candidates {
-		allGone := true
-		for _, key := range c.UploadKeys {
-			if key == "" {
-				continue
-			}
-			if delErr := s.blobs.Delete(ctx, key); delErr != nil {
-				// Backends differ on deleting a missing blob (localblob
-				// tolerates it, azureblob errors), and keys are
-				// content-addressed, so an earlier sweep of another job may
-				// already have removed a shared envelope. An absent blob is a
-				// success for retention purposes.
-				if exists, exErr := s.blobs.Exists(ctx, key); exErr == nil && !exists {
-					continue
-				}
-				slog.WarnContext(ctx, "brand-scan upload delete failed; leaving the job for the next sweep",
-					"job_id", c.JobID, "key", key, "error", delErr)
-				allGone = false
-				continue
-			}
-			blobsDeleted++
-		}
-		if !allGone {
-			continue
-		}
-		if clrErr := s.store.ClearContextScanUploadKeys(ctx, c.JobID); clrErr != nil {
-			slog.WarnContext(ctx, "brand-scan upload cleanup bookkeeping failed",
-				"job_id", c.JobID, "error", clrErr)
+	for _, id := range expired {
+		deleted, err := s.store.DeleteContextScanUploads(ctx, id, s.blobs)
+		if err != nil {
+			slog.WarnContext(ctx, "brand-scan upload delete failed; leaving the job for the next sweep",
+				"job_id", id, "error", err)
 			continue
 		}
 		jobsCleaned++
+		blobsDeleted += deleted
 	}
 	return jobsCleaned, blobsDeleted, nil
 }

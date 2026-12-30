@@ -12,6 +12,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storage/fileuse"
 	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/bowrain/store"
 )
@@ -159,7 +160,7 @@ func (r *Remover) deletePushesOf(ctx context.Context, d projectDeletion) error {
 				keys = append(keys, staging.ChunkKey(d.workspace, d.id, digest))
 			}
 			for _, key := range keys {
-				if err := r.deleteFile(ctx, key); err != nil {
+				if err := fileuse.Delete(ctx, r.Files, key); err != nil {
 					return err
 				}
 			}
