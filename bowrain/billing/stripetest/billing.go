@@ -352,6 +352,18 @@ func (s *Server) intentOf(inv Object) Object {
 	return intent
 }
 
+// invoicePayments serves GET invoice_payments for one payment, with the invoice in it.
+func (s *Server) invoicePayments(form Object) Object {
+	payment, _ := form["payment"].(Object)
+	data := []any{}
+	if intent := s.objects[str(payment["payment_intent"])]; intent != nil {
+		data = append(data, Object{
+			"object": "invoice_payment", "status": "paid", "invoice": s.objects[str(intent["invoice"])], "payment": payment,
+		})
+	}
+	return Object{"object": "list", "data": data, "has_more": false, "url": "/v1/invoice_payments"}
+}
+
 // refund serves POST refunds. Without an amount, Stripe pays back what is left of the
 // payment.
 func (s *Server) refund(form Object) (Object, *Failure) {

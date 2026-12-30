@@ -37,7 +37,7 @@ const creditEmailsDueQuery = `
 		               WHERE n.workspace_id = b.workspace_id AND n.notice = $5 AND n.occasion = o.occasion)
 		       END
 		   AND EXISTS (SELECT 1 FROM credit_ledger l
-		                WHERE l.workspace_id = b.workspace_id AND l.created_at >= o.since AND l.amount < 0)
+		                WHERE l.workspace_id = b.workspace_id AND l.created_at >= o.since AND ` + spentCredits + `)
 		   AND NOT EXISTS (SELECT 1 FROM subscriptions s
 		                    WHERE s.workspace_id = b.workspace_id AND s.status = 'canceled')
 		 ORDER BY b.workspace_id`

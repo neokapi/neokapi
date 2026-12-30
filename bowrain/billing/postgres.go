@@ -421,6 +421,24 @@ var Migrations = []storage.Migration{
 			CREATE INDEX IF NOT EXISTS billing_purchases_bought ON billing_purchases (bought_at);
 		`,
 	},
+	{
+		Version:     21,
+		Description: "money that customers got back outside Bowrain",
+		SQL: `
+			-- The id is the refund or the dispute in Stripe. The payment is the invoice or the
+			-- Checkout session, and credits is how many of its credits were taken back.
+			CREATE TABLE IF NOT EXISTS billing_refunds (
+				workspace_id TEXT NOT NULL,
+				id           TEXT NOT NULL,
+				payment      TEXT NOT NULL,
+				amount       BIGINT NOT NULL,
+				currency     TEXT NOT NULL,
+				credits      BIGINT NOT NULL,
+				created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (workspace_id, id)
+			);
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -1291,7 +1309,7 @@ func (s *PgBillingStore) GetNetByOperation(ctx context.Context, workspaceID stri
 func (s *PgBillingStore) sumLedgerByOperation(ctx context.Context, workspaceID string, from, to time.Time, debitsOnly bool) (map[string]int64, error) {
 	sum, where := "SUM(amount)", ""
 	if debitsOnly {
-		sum, where = "SUM(-amount)", " AND amount < 0 AND operation <> '"+opWithdrawal+"'"
+		sum, where = "SUM(-amount)", " AND "+spentCredits
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT operation, `+sum+` FROM credit_ledger
@@ -1472,7 +1490,7 @@ func (s *PgBillingStore) GetPlatformMetrics(ctx context.Context) (*PlatformMetri
 	// period without an end, so they would count every workspace ever created.
 	err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(DISTINCT workspace_id) FROM credit_ledger
-		 WHERE created_at >= $1 AND amount < 0`, MonthStart(time.Now().UTC())).Scan(&m.ActiveWorkspaces)
+		 WHERE created_at >= $1 AND `+spentCredits, MonthStart(time.Now().UTC())).Scan(&m.ActiveWorkspaces)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, fmt.Errorf("active workspaces: %w", err)
 	}

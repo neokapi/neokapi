@@ -50,6 +50,8 @@ const operationLabels: Record<string, () => string> = {
   plan_reset: () => t("Monthly reset"),
   payment: () => t("Plan credits"),
   seats: () => t("Seats added"),
+  withdrawal: () => t("Withdrawn purchase"),
+  refund: () => t("Refunded payment"),
 };
 
 /** The name of an operation, or its id in plain words for one without a name. */

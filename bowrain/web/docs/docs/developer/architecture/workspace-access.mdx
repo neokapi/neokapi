@@ -188,6 +188,12 @@ the subscription ends or loses the added seats, what is left of the credits is
 removed, and the customer gets the payment back. The refund is never more than
 what is left of that payment. A read-only workspace accepts a withdrawal.
 
+Money can also go back outside the server: the provider refunds a customer itself, or
+the customer wins a dispute. The server then removes the credits for that part of the
+payment, as far as they are unused. It counts the same money once, although the provider
+can report it more than once. The credits of other payments stay, and so does the
+subscription, until it ends at the provider.
+
 A purchase starts at once, before those 14 days are over, so the owner asks for
 that start in the same step. The server sells nothing without this request, and
 stores it with the purchase. The part of the payment that belongs to used credits

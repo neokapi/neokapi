@@ -40,6 +40,8 @@ type SubscriptionReader interface {
 	// NeedsConfirmation reports whether the payment of an open invoice waits until the
 	// buyer confirms it at the bank.
 	NeedsConfirmation(ctx context.Context, invoiceID string) (bool, error)
+	// PaymentOf returns what a payment was for.
+	PaymentOf(ctx context.Context, paymentIntent string) (StripePayment, error)
 }
 
 // CardSetter uses the card of a completed payment form. StripeClient implements
@@ -459,6 +461,10 @@ func (h *WebhookHandler) dispatch(ctx context.Context, event stripe.Event) error
 	case "invoice.payment_action_required":
 		// Stripe sends it together with invoice.payment_failed, in any order.
 		return h.handlePaymentActionRequired(ctx, event)
+	case "refund.created", "refund.updated":
+		return h.handleRefund(ctx, event)
+	case "charge.dispute.closed":
+		return h.handleDisputeClosed(ctx, event)
 	default:
 		slog.Info("unhandled stripe event type:", "value", event.Type)
 	}

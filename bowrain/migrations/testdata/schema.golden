@@ -332,6 +332,13 @@ billing_purchases.stripe_subscription_id text NOT NULL DEFAULT ''::text
 billing_purchases.withdrawn_at timestamp with time zone NULL
 billing_purchases.withdrawn_by text NOT NULL DEFAULT ''::text
 billing_purchases.workspace_id text NOT NULL
+billing_refunds.amount bigint NOT NULL
+billing_refunds.created_at timestamp with time zone NOT NULL DEFAULT now()
+billing_refunds.credits bigint NOT NULL
+billing_refunds.currency text NOT NULL
+billing_refunds.id text NOT NULL
+billing_refunds.payment text NOT NULL
+billing_refunds.workspace_id text NOT NULL
 billing_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
 billing_schema_migrations.description text NOT NULL
 billing_schema_migrations.identity text NOT NULL DEFAULT ''::text
@@ -1940,6 +1947,7 @@ automation_steps automation_steps_run_id_fkey FOREIGN KEY (run_id) REFERENCES au
 billing_events billing_events_pkey PRIMARY KEY (id)
 billing_notices billing_notices_pkey PRIMARY KEY (workspace_id, notice, occasion)
 billing_purchases billing_purchases_pkey PRIMARY KEY (workspace_id, id)
+billing_refunds billing_refunds_pkey PRIMARY KEY (workspace_id, id)
 billing_schema_migrations billing_schema_migrations_pkey PRIMARY KEY (version)
 billing_start_requests billing_start_requests_pkey PRIMARY KEY (workspace_id, kind)
 block_asset_refs block_asset_refs_pkey PRIMARY KEY (project_id, block_id, asset_id)
@@ -2536,6 +2544,7 @@ CREATE UNIQUE INDEX automation_steps_pkey ON public.automation_steps USING btree
 CREATE UNIQUE INDEX billing_events_pkey ON public.billing_events USING btree (id)
 CREATE UNIQUE INDEX billing_notices_pkey ON public.billing_notices USING btree (workspace_id, notice, occasion)
 CREATE UNIQUE INDEX billing_purchases_pkey ON public.billing_purchases USING btree (workspace_id, id)
+CREATE UNIQUE INDEX billing_refunds_pkey ON public.billing_refunds USING btree (workspace_id, id)
 CREATE UNIQUE INDEX billing_schema_migrations_pkey ON public.billing_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX billing_start_requests_pkey ON public.billing_start_requests USING btree (workspace_id, kind)
 CREATE UNIQUE INDEX block_asset_refs_pkey ON public.block_asset_refs USING btree (project_id, block_id, asset_id)

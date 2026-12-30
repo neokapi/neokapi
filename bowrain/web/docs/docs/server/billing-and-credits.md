@@ -328,6 +328,7 @@ the card in it, and they go from your browser to Stripe.
 - The receipt comes from Link, with the name **Sold through Link**.
 - The row on your card statement starts with `LINK.COM*`.
 - You find your purchases at [link.com](https://link.com).
+- When Link refunds a payment, the credits of that payment that you have not used are removed.
 
 On a server without this form, the page opens Stripe's own pages for these steps.
 
