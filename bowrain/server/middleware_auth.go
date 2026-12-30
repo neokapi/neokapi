@@ -525,6 +525,13 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 			m, err := authStore.GetMembership(ctx, w.ID, userID)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
+				// The members go with a deleted workspace, so a workspace deleted
+				// since the first read is looked up again.
+				if _, err := authStore.GetWorkspaceBySlug(ctx, wsSlug); errors.Is(err, sql.ErrNoRows) {
+					return noWorkspaceAt(c, authStore, wsSlug, userID)
+				} else if err != nil {
+					return workspaceLookupUnavailable(c, "resolve workspace", wsSlug, err)
+				}
 				return c.JSON(http.StatusForbidden, ErrorResponse{Error: "not a member of this workspace"})
 			case err != nil:
 				return workspaceLookupUnavailable(c, "resolve workspace membership", wsSlug, err)
