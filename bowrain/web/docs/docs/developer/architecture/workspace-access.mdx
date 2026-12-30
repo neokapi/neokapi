@@ -179,8 +179,9 @@ moment the owner confirms it. The page reads prices, the card and the invoices
 from the provider when it opens, and the server stores none of them. Address, VAT
 number and card data go from the browser to the provider.
 
-The provider is the seller. It calculates and adds the VAT, and sends the receipt
-to the buyer. Prices are without VAT. The server shows an amount with VAT only
+The provider is the merchant of record. It calculates and adds the VAT, pays it to the
+authorities, and sends the receipt to the buyer. The operator of the server stays the
+seller. Prices are without VAT. The server shows an amount with VAT only
 when the provider has returned it.
 
 ### Trial and read-only workspaces {#read-only}

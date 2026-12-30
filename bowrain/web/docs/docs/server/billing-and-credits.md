@@ -275,10 +275,10 @@ above the page.
 A workspace has one subscription, and each change applies to it. While a payment is open,
 or while a cancellation or a change waits for its date, complete or undo that first.
 
-### Who you buy from {#seller}
+### Who takes the payment {#seller}
 
-You buy from Link, a company of Stripe, which sells Bowrain's plans and credits. The payment
-form in the app is from Stripe. You enter your address, your VAT number if you have one, and
+You buy from us. Link, a company of Stripe, takes the payment for us as the merchant of record.
+The payment form in the app is from Stripe. You enter your address, your VAT number if you have one, and
 the card in it, and they go from your browser to Stripe.
 
 - The receipt comes from Link, with the name **Sold through Link**.
