@@ -232,6 +232,9 @@ func run() error {
 		PrivacyURL: strings.TrimSpace(os.Getenv("BOWRAIN_PRIVACY_URL")),
 		Version:    strings.TrimSpace(os.Getenv("BOWRAIN_TERMS_VERSION")),
 	}
+	if cfg.Terms == (server.TermsConfig{}) && cfg.AppPublicURL == server.CloudAppURL {
+		cfg.Terms = server.CloudTerms
+	}
 	if err := cfg.Terms.Check(); err != nil {
 		return fmt.Errorf("refusing to start: %w", err)
 	}

@@ -23,6 +23,17 @@ type TermsConfig struct {
 	Version string
 }
 
+// CloudAppURL is the address of Bowrain Cloud.
+const CloudAppURL = "https://app.bowrain.cloud"
+
+// CloudTerms are the terms of service of Bowrain Cloud. The version is VERSION in
+// bowrain/web/landing/legal/company.ts, the date of the published text.
+var CloudTerms = TermsConfig{
+	URL:        "https://bowrain.cloud/terms",
+	PrivacyURL: "https://bowrain.cloud/privacy",
+	Version:    "2 January 2027",
+}
+
 func (t TermsConfig) set() bool { return t != TermsConfig{} }
 
 // Check reports settings that belong together and are not complete.

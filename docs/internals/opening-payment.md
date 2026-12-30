@@ -73,6 +73,9 @@ anybody opens them.
 - [ ] **Enter the terms of service and the privacy policy in Stripe.** The payment form links
       to both. Their addresses belong in the public details of the account,
       <https://dashboard.stripe.com/settings/public>.
+- [ ] **Look at the terms on app.bowrain.cloud.** Sign in with an account that has not accepted
+      them. The page **Accept the terms of service** comes before the workspace, and both links
+      open the right text. The server sells nothing to somebody without an acceptance.
 - [ ] **Practise it once.** Do step 3 on `app.bowrain.cloud` with a test card, as in
       [Test payment with the sandbox](#test-payment-with-the-sandbox). The switch itself
       (step 2) needs a development server (`BOWRAIN_ALLOW_INSECURE_DEV`) with a test key.
