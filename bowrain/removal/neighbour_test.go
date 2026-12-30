@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -251,6 +252,83 @@ func TestAnotherWorkspaceKeepsEverything(t *testing.T) {
 			}
 		})
 	}
+}
+
+// kapi.yaml keeps the id of a project, so a deleted project and a new one can have the
+// same. The worker looks at a deleted workspace again while the new one is in use.
+func TestAProjectWithTheIDOfADeletedOneKeepsEverything(t *testing.T) {
+	for name, of := range map[string]tenant{
+		"in another workspace": {id: staysID, key: staysKey, address: staysKey, project: goneProject},
+		"in no workspace":      {key: "_anon", address: "_anon", project: goneProject},
+	} {
+		// The worker makes its second look after the project is created, or it is in the
+		// middle of it.
+		for when, look := range map[string]func(w *world, create func()){
+			"before":     func(w *world, create func()) { create(); w.again(t) },
+			"in between": func(w *world, create func()) { w.createDuring(t, create) },
+		} {
+			t.Run(name+", created "+when, func(t *testing.T) {
+				w := newWorld(t)
+				w.everything(t, w.tenant(t, goneID))
+				w.close(t)
+				w.remover.Sweep(t.Context())
+				require.Equal(t, "empty 0", w.state(t))
+				var files []string
+				made := map[string][]string{}
+
+				look(w, func() {
+					before := w.contents(t)
+					w.exec(t, `INSERT INTO projects (id, name, workspace_id) VALUES ($1, 'Docs', $2)`, of.project, of.id)
+					if of.id == "" {
+						require.NoError(t, w.auth.CreateUser(t.Context(), &platauth.User{ID: "ada-", Email: "ada@fernwell.test"}))
+					}
+					w.fill(t, of)
+					files = w.keep(t, of)
+					made = less(w.contents(t), before)
+				})
+
+				require.Equal(t, "empty 0", w.state(t), w.text(t, `SELECT last_error FROM workspace_deletions`))
+				for _, tab := range tables {
+					if strings.Contains(tab.where, "{projects}") {
+						assert.NotEmpty(t, made[tab.name], "%s has no row of the new project, so this test shows nothing for it", tab.name)
+					}
+				}
+				for name, rows := range less(made, w.contents(t)) {
+					assert.Empty(t, rows, "%s lost rows of the new project", name)
+				}
+				for _, key := range files {
+					assert.True(t, w.has(t, key), "a file of the new project")
+				}
+			})
+		}
+	}
+}
+
+// createDuring runs create while the worker is in the middle of its second look: it waits
+// for a late row in one of the first tables, which another transaction has locked.
+func (w *world) createDuring(t *testing.T, create func()) {
+	t.Helper()
+	w.row(t, "translation_jobs", map[string]any{"id": "late", "project_id": goneProject})
+	tx, err := w.db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(t.Context(), `SELECT FROM translation_jobs WHERE id = 'late' FOR UPDATE`)
+	require.NoError(t, err)
+	w.exec(t, `UPDATE workspace_deletions SET next_attempt_at = $1`, time.Now())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.remover.Sweep(t.Context())
+	}()
+	require.Eventually(t, func() bool {
+		return w.count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
+	}, 30*time.Second, 20*time.Millisecond)
+
+	create()
+
+	require.NoError(t, tx.Rollback())
+	<-done
+	assert.Zero(t, w.count(t, `SELECT count(*) FROM translation_jobs WHERE id = 'late'`), "the late row of the deleted project")
 }
 
 // A deletion without the id or the key of its workspace deletes nothing.
