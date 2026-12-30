@@ -167,11 +167,22 @@ export function Plans() {
       <div ref={ref} className="reveal mx-auto max-w-6xl px-6 py-24">
         <div className="max-w-3xl">
           <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
-          <p className="mt-4 text-lg font-medium">Try Team for {trialDays} days, without a card.</p>
-          {!plansCatalog.paymentOpen && (
-            <p className="mt-1 text-muted-foreground">
-              Payment is not open yet, and your trial does not end before it is.
-            </p>
+          {plansCatalog.paymentOpen ? (
+            <>
+              <p className="mt-4 text-lg font-medium">Try Team for {trialDays} days.</p>
+              <p className="mt-1 text-muted-foreground">
+                The trial starts when you enter a card. Cancel before it ends, and you pay nothing.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="mt-4 text-lg font-medium">
+                Try Team for {trialDays} days, without a card.
+              </p>
+              <p className="mt-1 text-muted-foreground">
+                Payment is not open yet, and your trial does not end before it is.
+              </p>
+            </>
           )}
         </div>
 
@@ -186,7 +197,7 @@ export function Plans() {
           <div>
             <dt className="font-medium">After the trial</dt>
             <dd className="mt-1 text-muted-foreground">
-              The workspace is read-only until the owner subscribes. You can still read, search,
+              Without a subscription, the workspace is read-only. You can still read, search,
               download and export everything. Nothing is deleted.
             </dd>
           </div>

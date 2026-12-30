@@ -30,7 +30,9 @@ type StripeSubscription struct {
 	PeriodStart time.Time
 	PeriodEnd   time.Time
 	CancelAt    *time.Time
-	Created     time.Time
+	// TrialEnd is the end of the trial, and nil when there is none any more.
+	TrialEnd *time.Time
+	Created  time.Time
 	// ScheduleID is the subscription schedule with a change for the end of the
 	// period, if there is one.
 	ScheduleID string
@@ -82,8 +84,14 @@ func (s StripeSubscription) IsRecordedIn(sub *Subscription) bool {
 	return want.StripeSubscriptionID == sub.StripeSubscriptionID && want.Plan == sub.Plan &&
 		want.Status == sub.Status && want.SeatCount == sub.SeatCount && want.PlannedSeats == sub.PlannedSeats &&
 		want.CurrentPeriodEnd.Equal(sub.CurrentPeriodEnd) &&
-		(want.CancelAt == nil) == (sub.CancelAt == nil) &&
-		(want.CancelAt == nil || want.CancelAt.Equal(*sub.CancelAt))
+		sameTime(want.CancelAt, sub.CancelAt) && sameTime(want.TrialEndsAt, sub.TrialEndsAt)
+}
+
+func sameTime(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
 }
 
 // stripeSubscription reads the fields Bowrain uses from Stripe's object. The
@@ -99,6 +107,9 @@ func stripeSubscription(sub *stripe.Subscription) StripeSubscription {
 	}
 	if sub.Created > 0 {
 		s.Created = time.Unix(sub.Created, 0).UTC()
+	}
+	if sub.Status == stripe.SubscriptionStatusTrialing && sub.TrialEnd > 0 {
+		s.TrialEnd = new(time.Unix(sub.TrialEnd, 0).UTC())
 	}
 	if sub.Customer != nil {
 		s.CustomerID = sub.Customer.ID

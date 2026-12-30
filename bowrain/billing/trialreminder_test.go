@@ -84,9 +84,13 @@ func TestTrialReminder_OnceForEachEnd(t *testing.T) {
 
 func TestTrialReminder_NotForAWorkspaceWithoutAnEnd(t *testing.T) {
 	now := time.Now()
-	store := remindedStore(t, now, map[string]time.Duration{"trial": day, "paid": day})
+	store := remindedStore(t, now, map[string]time.Duration{"trial": day, "paid": day, "with a card": day})
 	_, err := store.db.ExecContext(t.Context(),
 		`UPDATE subscriptions SET status = 'active', stripe_subscription_id = 'sub_1' WHERE workspace_id = 'paid'`)
+	require.NoError(t, err)
+	// Link sends the email before the first payment of a trial with a card.
+	_, err = store.db.ExecContext(t.Context(),
+		`UPDATE subscriptions SET stripe_subscription_id = 'sub_2' WHERE workspace_id = 'with a card'`)
 	require.NoError(t, err)
 
 	setPaymentOpen(t, store, false)

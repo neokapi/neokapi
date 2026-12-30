@@ -15,11 +15,14 @@ import {
   account,
   editorSeats,
   invoices,
+  offered,
   overview,
   paid,
   plans,
   previewOf,
   readOnly,
+  trialPreview,
+  trialWithCard,
   unsold,
 } from "../stories/billing/billingFixtures";
 
@@ -409,6 +412,68 @@ describe("the first payment", () => {
   });
 });
 
+describe("a trial with a card", () => {
+  it("shows the first payment with its day before the form opens, and starts with the card", async () => {
+    const actions = actionsWith({ preview: vi.fn(trialPreview) });
+    const { user } = show({ overview: offered() }, actions);
+    expect(screen.getByText("The workspace is read-only until the trial starts.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Start your trial" })).toBeInTheDocument();
+    const effect = await screen.findByTestId("plan-change-effect");
+    expect(effect).toHaveTextContent("Each month from January 24, 2027");
+    expect(effect).toHaveTextContent("Price$0.00$20.00 plus VAT");
+    expect(effect).toHaveTextContent("AI credits200K3M");
+    expect(effect).toHaveTextContent("Cancel before January 24, 2027, and you pay nothing.");
+
+    await user.click(screen.getByRole("button", { name: "Continue to your card" }));
+    expect(screen.getByRole("region", { name: "Enter your card" })).toHaveTextContent(
+      "1 seat · 14 days for $0 · then $20.00 a month plus VAT",
+    );
+    await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
+    expect(await screen.findByText("Your trial has started")).toBeInTheDocument();
+  });
+
+  it("shows the days on a server that uses the pages of Stripe", async () => {
+    const { user, actions } = show({ overview: offered(), mode: "stripe" });
+    expect(
+      screen.getByText("You pay nothing today. The first payment is in 14 days."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Enter your card at Stripe" }));
+    expect(actions.openStripe).toHaveBeenCalledWith({ plan: "team", seats: 1 });
+  });
+
+  it("shows the first payment, and what further seats add to it", async () => {
+    const { user } = show(trialWithCard(), actionsWith({ preview: vi.fn(trialPreview) }));
+    expect(screen.getByText("Trial ends").nextElementSibling).toHaveTextContent(
+      "January 24, 2027The plan goes on after that, with the first payment.",
+    );
+    expect(screen.getByText("First payment").nextElementSibling).toHaveTextContent(
+      "$25.00 in total on January 24, 2027",
+    );
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    const effect = await screen.findByTestId("plan-change-effect");
+    expect(effect).toHaveTextContent("Each month from January 24, 2027");
+    expect(effect).toHaveTextContent("Price$0.00$40.00 plus VAT");
+    expect(effect).not.toHaveTextContent("for the rest of the paid month");
+    expect(screen.getByRole("button", { name: "Change now" })).toBeInTheDocument();
+  });
+
+  it("can be cancelled without a payment, and goes on to its last day", async () => {
+    const { user, unmount } = show(trialWithCard());
+    await user.click(screen.getByRole("button", { name: "Cancel plan" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Your trial goes on until January 24, 2027, and you pay nothing.",
+    );
+    unmount();
+    show(trialWithCard({ cancelAt: "2027-01-24T09:00:00Z" }));
+    expect(screen.getByText("Trial ends").nextElementSibling).toHaveTextContent(
+      "the workspace is read-only until you subscribe",
+    );
+    expect(screen.queryByText("Ends")).toBeNull();
+    expect(screen.queryByText("First payment")).toBeNull();
+    expect(screen.getByRole("button", { name: "Keep Team" })).toBeInTheDocument();
+  });
+});
+
 describe("a payment in the page", () => {
   it("applies a paid form and says so", async () => {
     const { user, actions } = show();
@@ -428,7 +493,7 @@ describe("a payment in the page", () => {
     const { user } = show({}, actionsWith({ finishForm }));
     await user.click(screen.getByRole("button", { name: "Buy credits" }));
     await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The payment is complete");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your purchase is complete");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Paid. The credits are in your workspace")).toBeInTheDocument();
   });
@@ -446,7 +511,7 @@ describe("a payment in the page", () => {
 
   it("finishes the form that a bank sent the owner back from, once", async () => {
     const { actions } = show({ returnedForm: { id: "cs_9", card: false } });
-    expect(await screen.findByText("The payment is complete")).toBeInTheDocument();
+    expect(await screen.findByText("Your purchase is complete")).toBeInTheDocument();
     expect(actions.finishForm).toHaveBeenCalledOnce();
     expect(actions.finishForm).toHaveBeenCalledWith("cs_9");
   });

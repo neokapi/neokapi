@@ -21,6 +21,8 @@ type ChangeRequest struct {
 	// workspace pays now.
 	PriceID string
 	Seats   int
+	// TrialDays is the length of the trial that a first payment starts with, or 0.
+	TrialDays int
 	// ProrationDate and DueNow are from the preview the owner confirmed.
 	ProrationDate time.Time
 	DueNow        int64
@@ -45,6 +47,9 @@ type ChangePreview struct {
 	// and MonthlyCredits those of each month after it.
 	CreditsNow     int64 `json:"credits_now"`
 	MonthlyCredits int64 `json:"monthly_credits"`
+	// TrialEndsAt is the end of the trial, when the first payment is due. It is nil
+	// for a workspace without a trial.
+	TrialEndsAt *time.Time `json:"trial_ends_at,omitempty"`
 	// Amount is the price per month after the change, for all seats and without
 	// VAT.
 	Amount   int64  `json:"amount"`
@@ -103,10 +108,14 @@ var (
 // startsAtOnce reports whether a change of the subscription starts when it is
 // confirmed. More of what a plan includes starts at once and is paid at once. A
 // smaller plan and fewer seats start at the end of the paid period, because the
-// owner has paid for the current ones until then.
+// owner has paid for the current ones until then. In a trial nothing is paid yet, so
+// every change starts at once.
 //
 // The plans are compared by what they include, not by their price.
 func (s StripeSubscription) startsAtOnce(plan Plan, seats int) bool {
+	if s.TrialEnd != nil {
+		return true
+	}
 	if plan != s.Plan {
 		return slices.Index(Plans, plan) > slices.Index(Plans, s.Plan)
 	}
@@ -168,7 +177,7 @@ func (c *StripeClient) PreviewChange(ctx context.Context, req ChangeRequest) (Ch
 	p := ChangePreview{
 		Plan: req.Plan, Seats: ch.seats, AtOnce: ch.atOnce, StartsAt: ch.state.PeriodEnd,
 		Amount: price.Amount * int64(ch.seats), Currency: price.Currency,
-		MonthlyCredits: MonthlyAllowance(req.Plan, ch.seats),
+		MonthlyCredits: MonthlyAllowance(req.Plan, ch.seats), TrialEndsAt: ch.state.TrialEnd,
 	}
 	if !ch.atOnce {
 		return p, nil
@@ -188,18 +197,24 @@ func (c *StripeClient) PreviewChange(ctx context.Context, req ChangeRequest) (Ch
 }
 
 // PreviewFirstPayment returns what a plan costs a workspace that pays for none:
-// the first month is due at once. The amounts are without VAT, which the payment
-// form adds for the address the owner enters there.
+// the first month is due at once, or after the trial when it starts with one. The
+// amounts are without VAT, which the payment form adds for the address the owner
+// enters there.
 func (c *StripeClient) PreviewFirstPayment(ctx context.Context, req ChangeRequest) (ChangePreview, error) {
 	price, err := c.Price(ctx, req.PriceID)
 	if err != nil {
 		return ChangePreview{}, err
 	}
 	amount, credits := price.Amount*int64(req.Seats), MonthlyAllowance(req.Plan, req.Seats)
-	return ChangePreview{
-		Plan: req.Plan, Seats: req.Seats, AtOnce: true, StartsAt: time.Now().UTC().Truncate(time.Second),
+	now := time.Now().UTC().Truncate(time.Second)
+	p := ChangePreview{
+		Plan: req.Plan, Seats: req.Seats, AtOnce: true, StartsAt: now,
 		DueNow: amount, Amount: amount, Currency: price.Currency, CreditsNow: credits, MonthlyCredits: credits,
-	}, nil
+	}
+	if req.TrialDays > 0 {
+		p.DueNow, p.CreditsNow, p.TrialEndsAt = 0, FreeTrialGrantCredits, new(now.AddDate(0, 0, req.TrialDays))
+	}
+	return p, nil
 }
 
 // changeInvoice returns the invoice of a change that starts at once.

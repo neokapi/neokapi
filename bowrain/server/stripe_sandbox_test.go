@@ -114,7 +114,7 @@ func TestStripeSandbox_BuysWhilePaymentIsClosed(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, true, got["payment_open"])
 	assert.Equal(t, true, got["subscription"].(map[string]any)["sandbox"])
-	assert.NotEmpty(t, got["subscription"].(map[string]any)["trial_ends_at"], "the trial of a test has its end")
+	assert.Equal(t, "trial_offered", got["status"], "it starts as a new workspace does")
 	_, got = s.billing(t, tests, http.MethodGet, "/plans", "")
 	assert.Equal(t, "pk_test_1", got["publishable_key"])
 	assert.Equal(t, true, got["credit_pack"].(map[string]any)["purchasable"])
@@ -128,7 +128,7 @@ func TestStripeSandbox_BuysWhilePaymentIsClosed(t *testing.T) {
 
 	sub := s.subscription(t, tests)
 	assert.Equal(t, billing.PlanTeam, sub.Plan)
-	assert.Equal(t, "active", sub.Status)
+	assert.Equal(t, "trialing", sub.Status)
 	assert.True(t, sub.Sandbox, "a purchase leaves the account as it is")
 	assert.Equal(t, int64(billing.CreditPackCredits), after-before)
 	assert.Empty(t, s.live.All("customers"))
@@ -241,6 +241,7 @@ func TestStripeSandbox_FormFinishedAfterLeaving(t *testing.T) {
 	w := s.onboard(t, s.admin, "tests")
 	id := w["id"].(string)
 	s.set(t, w, true)
+	s.pay(t, w, s.sandbox, teamForm)
 	code, got := s.billing(t, w, http.MethodPost, "/payments", packForm)
 	require.Equal(t, http.StatusOK, code, "%v", got)
 	require.True(t, s.sandbox.Pay(got["id"].(string), "visa", "4242", stripetest.CardWorks))
@@ -258,49 +259,43 @@ func TestStripeSandbox_FormFinishedAfterLeaving(t *testing.T) {
 	assert.Equal(t, before, after)
 }
 
-// Payment opens for the others while a workspace is in the sandbox. It has the days of a
-// trial after it leaves, as they do.
-func TestStripeSandbox_LeavesWithTheDaysOfATrial(t *testing.T) {
-	s := newTwoAccounts(t)
-	w := s.onboard(t, s.admin, "tests")
-	s.set(t, w, true)
-	sub := s.subscription(t, w)
-	*sub.TrialEndsAt = time.Now().Add(time.Hour)
-	require.NoError(t, s.BillingStore.UpsertSubscription(t.Context(), sub))
-	s.openPayment(t)
-
-	s.set(t, w, false)
-
-	sub = s.subscription(t, w)
-	assert.Equal(t, "trialing", sub.Status)
-	assert.WithinDuration(t, time.Now().AddDate(0, 0, 14), *sub.TrialEndsAt, time.Minute)
-}
-
-// The trial of a workspace in the sandbox ends while payment is closed, and the
-// workspace is read-only until it subscribes there. Every other trial goes on.
-func TestStripeSandbox_TheTrialEnds(t *testing.T) {
+// A workspace enters the sandbox as a new one: it is read-only until it starts its trial
+// with a test card, also while payment is closed. Every other trial goes on.
+func TestStripeSandbox_StartsATrialWithACard(t *testing.T) {
 	s := newTwoAccounts(t)
 	tests, other := s.onboard(t, s.admin, "tests"), s.create(t, s.admin, "fernwell")
 	s.set(t, tests, true)
-	assert.WithinDuration(t, time.Now().AddDate(0, 0, 14), *s.subscription(t, tests).TrialEndsAt, time.Minute)
-
-	s.endTrials(t)
+	s.assertReadOnly(t, tests, billing.ReadOnlyTrialOffered)
 	s.assertInTrial(t, other)
-	for range 2 {
-		// A request to the workspace starts no other trial.
-		_, got := s.billing(t, tests, http.MethodGet, "", "")
-		assert.Equal(t, "trial_ended", got["read_only"].(map[string]any)["reason"])
-	}
-	code, got := callWithToken(t, s.Server, s.admin, http.MethodPost, "/api/v1/"+tests["slug"].(string)+"/tokens", `{"name":"ci"}`)
-	assert.Equal(t, http.StatusForbidden, code, "%v", got)
 
 	s.pay(t, tests, s.sandbox, teamForm)
-	_, got = s.billing(t, tests, http.MethodGet, "", "")
-	assert.Nil(t, got["read_only"])
+
+	sub := s.subscription(t, tests)
+	assert.Equal(t, "trialing", sub.Status)
+	assert.NotEmpty(t, sub.StripeSubscriptionID)
+	s.assertReadOnly(t, tests, "")
+	assert.Equal(t, int64(billing.FreeTrialGrantCredits), s.credits(t, tests), "it had the credits of its account before")
+}
+
+// A trial in the sandbox is a test. A new workspace that had its trial reserved can
+// start it after the test.
+func TestStripeSandbox_KeepsTheTrialOfTheAccount(t *testing.T) {
+	s, w := openForNew(t)
+	s.set(t, w, true)
+	s.pay(t, w, s.sandbox, teamForm)
+	assert.Equal(t, "trialing", s.subscription(t, w).Status)
+
+	s.set(t, w, false)
+
+	s.assertReadOnly(t, w, billing.ReadOnlyTrialOffered)
+	s.startTrial(t, w)
+	assert.Equal(t, "trialing", s.subscription(t, w).Status)
+	assert.Equal(t, int64(billing.FreeTrialGrantCredits), s.credits(t, w), "the credits come once")
 }
 
 // A workspace that leaves the sandbox has no plan of it, and its customer there is
-// ended. It is then as any other workspace.
+// ended. It then has the days of a trial without a card, as every workspace from before
+// payment opened, also when that was during the test.
 func TestStripeSandbox_Leave(t *testing.T) {
 	for name, open := range map[string]bool{"payment is closed": false, "payment is open": true} {
 		t.Run(name, func(t *testing.T) {
@@ -326,11 +321,11 @@ func TestStripeSandbox_Leave(t *testing.T) {
 			assert.Equal(t, string(sub.Plan), stored.Plan)
 			// The end of the subscription arrives as an event, after the change.
 			assert.Equal(t, http.StatusOK, s.deliver(t, sandboxHook, sandboxTestSecret, "evt_1", "customer.subscription.deleted", s.sandbox.Get(subscriptions[0]["id"].(string))))
+			w["plan"] = stored.Plan
+			s.assertInTrial(t, w)
 			if !open {
-				s.assertInTrial(t, w)
 				return
 			}
-			assert.Equal(t, billing.PlanNone, s.subscription(t, w).Plan)
 			// The paid periods of the two subscriptions start at different times.
 			s.live.SetClock(func() time.Time { return time.Now().Add(time.Minute) })
 			s.pay(t, w, s.live, teamForm)

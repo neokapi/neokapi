@@ -11,6 +11,7 @@ account_deletions.requested_at timestamp with time zone NOT NULL
 account_deletions.user_id text NOT NULL
 account_deletions.workspace_ids ARRAY NOT NULL DEFAULT '{}'::text[]
 account_trials.created_at timestamp with time zone NOT NULL DEFAULT now()
+account_trials.offered_workspace_id text NOT NULL DEFAULT ''::text
 account_trials.user_id text NOT NULL
 activities.actor_id text NOT NULL
 activities.actor_kind text NOT NULL DEFAULT ''::text

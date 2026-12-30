@@ -51,7 +51,7 @@ describe("the pricing page", () => {
     expect(screen.getByText("Additional AI credits")).toBeTruthy();
     expect(screen.getByText("25 markets, 3 brands")).toBeTruthy();
     expect(
-      screen.getByText("Try Team for " + catalog.trialDays + " days, without a card."),
+      screen.getByText("Start with " + catalog.trialDays + " free days. You need a card."),
     ).toBeTruthy();
     expect(await answer("How does the trial work?")).toContain(
       catalog.trialDays + " days of Team and " + catalog.trialGrantCredits / 1000 + "K AI credits",
@@ -74,7 +74,12 @@ describe("the pricing page", () => {
   it("states that a trial has no end while payment is closed", async () => {
     await show(false);
     expect(screen.getByText(NO_END)).toBeTruthy();
-    expect(await answer("How does the trial work?")).toContain(NO_END);
+    expect(
+      screen.getByText("Try Team for " + catalog.trialDays + " days, without a card."),
+    ).toBeTruthy();
+    const trial = await answer("How does the trial work?");
+    expect(trial).toContain("You need no card.");
+    expect(trial).toContain(NO_END);
     expect(await answer("What happens when the credits run out?")).toContain(
       "Credit packs are not for sale yet.",
     );
@@ -84,7 +89,9 @@ describe("the pricing page", () => {
   it("states what a further workspace needs while payment is open", async () => {
     await show(true);
     expect(screen.queryByText(NO_END)).toBeNull();
-    expect(await answer("How does the trial work?")).not.toContain(NO_END);
+    const trial = await answer("How does the trial work?");
+    expect(trial).toContain("The trial starts when you enter a card");
+    expect(trial).not.toContain(NO_END);
     expect(await answer("Can I create more workspaces?")).toContain(
       "It needs a subscription before its first change.",
     );

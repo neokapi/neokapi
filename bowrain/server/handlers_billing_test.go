@@ -65,10 +65,14 @@ func (m *mockBillingStore) UpsertSubscription(_ context.Context, sub *billing.Su
 	m.upsertedSub = sub
 	return nil
 }
-func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.Subscription, _ int64, _ bool) (bool, bool, error) {
+func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.Subscription, _ int64) (bool, bool, error) {
 	m.upsertedSub = sub
 	return true, true, nil
 }
+func (m *mockBillingStore) OfferTrial(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (m *mockBillingStore) TakeTrialOffer(context.Context, string, int64) error { return nil }
 func (m *mockBillingStore) SetPlannedSeats(_ context.Context, _ string, seats int) error {
 	m.sub.PlannedSeats = seats
 	return nil

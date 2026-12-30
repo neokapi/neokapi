@@ -4,6 +4,7 @@ import type {
   EditorSeats,
   PaidSubscription,
   PlanChangePreview,
+  PlanChoice,
   WorkspaceEditor,
 } from "@neokapi/bowrain-client";
 import type { BillingActions } from "../../components/billing/BillingView";
@@ -34,6 +35,7 @@ export const plans: BillingPlansResponse = {
   ],
   credit_pack: { credits: 500_000, purchasable: true, price: { amount: 500, currency: "usd" } },
   publishable_key: "pk_test_story",
+  trial: { days: 14, credits: 200_000 },
 };
 
 /** What a server that takes no payments sells. */
@@ -105,6 +107,48 @@ export function overview(
 /** The page of a workspace that accepts no changes, for `reason`. */
 export function readOnly(reason: WorkspaceReadOnly["reason"]): BillingOverview {
   return { ...overview("free"), readOnly: { reason, message: "" } };
+}
+
+const TRIAL_END = "2027-01-24T09:00:00Z";
+
+/** A new workspace whose trial starts when its owner enters a card. */
+export function offered(): BillingOverview {
+  const view = readOnly("trial_offered");
+  return {
+    ...view,
+    subscription: { ...view.subscription, status: "trial_offered" },
+    spendableCredits: 0,
+  };
+}
+
+/** What the server returns for a plan or its seats in a trial with a card. */
+export async function trialPreview(choice: PlanChoice): Promise<PlanChangePreview> {
+  return {
+    ...(await previewOf()(choice)),
+    dueNow: 0,
+    creditsNow: 200_000,
+    trialEndsAt: TRIAL_END,
+  };
+}
+
+/** The page of a trial with a card, before its first payment. */
+export function trialWithCard(more: Partial<PaidSubscription> = {}) {
+  const { cancelAt } = more;
+  return {
+    overview: {
+      ...overview("team", { status: "trialing", trialEndsAt: TRIAL_END, cancelAt }),
+      stripeSubscriptionId: "sub_1",
+    },
+    account: account(
+      paid({
+        status: "trialing",
+        periodEnd: TRIAL_END,
+        nextPayment: cancelAt ? undefined : { at: TRIAL_END, amount: 2500 },
+        ...more,
+      }),
+    ),
+    seats: editorSeats(1, { paidSeats: 1 }),
+  };
 }
 
 /** A subscription to Team. The next payment has 25 percent VAT in it. */

@@ -54,6 +54,7 @@ func detectCreditExhaustion(ctx context.Context, db *sql.DB, now time.Time) ([]U
 		 FROM credit_allocations ca
 		 JOIN subscriptions s ON s.workspace_id = ca.workspace_id
 		 WHERE ca.source = 'trial'
+		   AND ca.credits_total > 0
 		   AND ca.credits_used >= ca.credits_total
 		   AND (s.status = 'trialing' OR s.plan = $1)`, string(PlanNone))
 	if err != nil {

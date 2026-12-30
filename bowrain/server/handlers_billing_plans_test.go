@@ -163,8 +163,9 @@ func TestListPlans_PurchasableFollowsConfiguredPrices(t *testing.T) {
 // purchasable — the UI shows no upgrade buttons rather than buttons that 503.
 func TestListPlans_NoStripeMeansNothingPurchasable(t *testing.T) {
 	s := &Server{
-		Config:       Config{StripeTeamPriceID: "price_team"},
-		BillingStore: &mockBillingStore{},
+		Config:         Config{StripeTeamPriceID: "price_team"},
+		BillingStore:   &mockBillingStore{},
+		PlatformConfig: openedPayment(),
 	}
 
 	plans := decodePlans(t, listPlans(t, s))

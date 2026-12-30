@@ -10,7 +10,7 @@ type Subscription struct {
 	StripeCustomerID     string `json:"stripe_customer_id"`
 	StripeSubscriptionID string `json:"stripe_subscription_id,omitempty"`
 	Plan                 Plan   `json:"plan"`
-	Status               string `json:"status"` // active, past_due, canceled, trialing
+	Status               string `json:"status"` // active, past_due, canceled, trialing, trial_offered
 	SeatCount            int    `json:"seat_count"`
 	// PlannedSeats is the number of seats from the next period on, when a change
 	// of them is planned, and 0 otherwise.
@@ -18,10 +18,8 @@ type Subscription struct {
 	CurrentPeriodStart time.Time  `json:"current_period_start,omitzero"`
 	CurrentPeriodEnd   time.Time  `json:"current_period_end,omitzero"`
 	CancelAt           *time.Time `json:"cancel_at,omitempty"`
-	// TrialEndsAt is set only for the local, card-free trial (StartTrial):
-	// it is the deadline the TrialSweeper downgrades on. Any Stripe-driven
-	// subscription write clears it — once a real subscription exists, the trial
-	// is over regardless of how much of it was left.
+	// TrialEndsAt is the end of a trial. Without a card the TrialSweeper then takes
+	// the plan away. With one (OfferTrial) Stripe takes the first payment.
 	TrialEndsAt *time.Time `json:"trial_ends_at,omitempty"`
 	// Sandbox is true for a workspace that pays in the server's Stripe sandbox
 	// (SetSandbox). Its customer and its subscription are in that account.

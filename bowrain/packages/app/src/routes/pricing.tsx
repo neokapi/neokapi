@@ -140,8 +140,16 @@ function questions(paymentClosed: boolean): { q: string; a: string }[] {
       q: t("How does the trial work?"),
       a: [
         t(
-          "The first workspace of your account starts with {days} days of Team and {trial} AI credits, without a card. After the trial, the workspace is read-only until the owner subscribes. You can still read, search, download and export everything, and kapi pull works. Nothing is deleted.",
+          "The first workspace of your account starts with {days} days of Team and {trial} AI credits.",
           { days: catalog.trialDays, trial },
+        ),
+        paymentClosed
+          ? t("You need no card.")
+          : t(
+              "The trial starts when you enter a card, and the first payment is on the day the trial ends. If you cancel before that, you pay nothing.",
+            ),
+        t(
+          "Without a subscription, the workspace is read-only after the trial. You can still read, search, download and export everything, and kapi pull works. Nothing is deleted.",
         ),
         paymentClosed && noEndText(),
       ]
@@ -238,7 +246,9 @@ export function PricingRoute() {
       <div className="mb-12 text-center">
         <h1 className="text-3xl font-bold text-foreground sm:text-4xl">Plans and prices</h1>
         <p className="mt-3 text-lg text-muted-foreground">
-          {t("Try Team for {days} days, without a card.", { days: catalog.trialDays })}
+          {paymentClosed
+            ? t("Try Team for {days} days, without a card.", { days: catalog.trialDays })
+            : t("Start with {days} free days. You need a card.", { days: catalog.trialDays })}
         </p>
         {paymentClosed && <p className="mt-1 text-sm text-muted-foreground">{noEndText()}</p>}
       </div>

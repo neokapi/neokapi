@@ -162,6 +162,8 @@ export function BillingView({
   const owner = mode === "page" || mode === "stripe" || mode === "browser";
   const settled = !sub || (!sub.cancelAt && !sub.scheduled && !sub.waiting && !unpaid(sub));
   const sold = plans?.plans.find((p): p is SeatPlan => p.purchasable && p.id === "team");
+  // The trial of a new workspace starts when the owner enters a card.
+  const offered = overview.subscription.status === "trial_offered";
 
   // The focus follows what happened: to the result, or back to the button that
   // opened the payment form.
@@ -239,7 +241,7 @@ export function BillingView({
       outcome.status === "confirm"
         ? t("The payment did not go through")
         : t("The page could not be read again"),
-      request ? paymentMessage(request) : t("The payment is complete"),
+      request ? paymentMessage(request, offered) : t("Your purchase is complete"),
       () => Promise.resolve(outcome),
     );
 
@@ -251,7 +253,7 @@ export function BillingView({
     if (!form) return;
     void run(
       t("The payment did not go through"),
-      form.card ? t("Your new card is saved") : t("The payment is complete"),
+      form.card ? t("Your new card is saved") : t("Your purchase is complete"),
       () => actions.finishForm(form.id),
     );
   }, [actions, run]);
@@ -294,8 +296,8 @@ export function BillingView({
     plans?.publishable_key && (
       <PaymentPanel
         key={JSON.stringify(payment)}
-        title={paymentTitle(payment)}
-        summary={paymentSummary(payment, plans, sub)}
+        title={offered && payment.kind === "plan" ? t("Enter your card") : paymentTitle(payment)}
+        summary={paymentSummary(payment, plans, sub, offered)}
         pays={kind !== "card"}
         publishableKey={plans.publishable_key}
         open={() => actions.openForm(payment)}
@@ -315,7 +317,8 @@ export function BillingView({
   const hasAllowance = credits.creditsTotal > 0;
   const note = creditsNote(overview);
   const trial = overview.subscription.status === "trialing";
-  const trialWithoutEnd = trial && !overview.paymentOpen;
+  const trialEndsAt = trial ? overview.subscription.trialEndsAt : undefined;
+  const trialWithoutEnd = trial && !trialEndsAt && !overview.paymentOpen;
   const readOnly = overview.readOnly !== undefined;
   const pack = plans?.credit_pack;
 
@@ -420,9 +423,9 @@ export function BillingView({
                   }
                 />
               </Fact>
-              {trial && overview.subscription.trialEndsAt && (
-                <Fact label={t("Trial ends")} help={afterTrialText(owner)}>
-                  {formatDay(overview.subscription.trialEndsAt)}
+              {trialEndsAt && !sub?.cancelAt && (
+                <Fact label={t("Trial ends")} help={afterTrialText(owner, overview)}>
+                  {formatDay(trialEndsAt)}
                 </Fact>
               )}
               {trialWithoutEnd && (
@@ -436,6 +439,7 @@ export function BillingView({
                   editors={account.editors}
                   perSeat={plans?.plans.find((p) => p.id === sub.plan)?.per_seat ?? false}
                   busy={busy}
+                  afterTrial={trialEndsAt && afterTrialText(owner, overview)}
                   onKeep={inPage ? keep : undefined}
                   onPay={inPage ? pay : undefined}
                 />
@@ -487,7 +491,11 @@ export function BillingView({
           <section aria-labelledby={ids.change} className="space-y-3">
             <SectionHeading>
               <span id={ids.change}>
-                {sub ? t("Change the seats") : t("Subscribe to {plan}", { plan: sold.name })}
+                {sub
+                  ? t("Change the seats")
+                  : offered
+                    ? t("Start your trial")
+                    : t("Subscribe to {plan}", { plan: sold.name })}
               </span>
             </SectionHeading>
             <PlanChange
@@ -499,6 +507,7 @@ export function BillingView({
               onPreview={inPage ? actions.preview : undefined}
               onConfirm={confirmChange}
               onOpenPeople={actions.openPeople}
+              trialDays={offered ? plans?.trial?.days : undefined}
               busy={busy || payment?.kind === "plan"}
             />
             {panel("plan")}
@@ -632,13 +641,17 @@ function readOnlyText(owner: boolean, reason: WorkspaceReadOnly["reason"]): stri
   if (reason === "payment_failed") {
     return t("The workspace is read-only until the open invoice is paid. Nothing is deleted.");
   }
+  if (reason === "trial_offered") return t("The workspace is read-only until the trial starts.");
   return owner
     ? t("The workspace is read-only until you subscribe. Nothing is deleted.")
     : t("The workspace is read-only until the owner subscribes. Nothing is deleted.");
 }
 
-/** What follows a trial, below the day it ends. */
-function afterTrialText(owner: boolean): string {
+/** What follows a trial, below the day it ends. A trial with a card goes on as the plan. */
+function afterTrialText(owner: boolean, overview: BillingOverview): string {
+  if (overview.stripeSubscriptionId && !overview.subscription.cancelAt) {
+    return t("The plan goes on after that, with the first payment.");
+  }
   return owner
     ? t("After that, the workspace is read-only until you subscribe. Nothing is deleted.")
     : t("After that, the workspace is read-only until the owner subscribes. Nothing is deleted.");
@@ -681,6 +694,7 @@ function PaidFacts({
   editors,
   perSeat,
   busy,
+  afterTrial,
   onKeep,
   onPay,
 }: {
@@ -688,6 +702,8 @@ function PaidFacts({
   editors: number;
   perSeat: boolean;
   busy: boolean;
+  /** What happens after the trial, while the workspace is in one. */
+  afterTrial?: string;
   onKeep?: () => void;
   onPay?: () => void;
 }) {
@@ -710,7 +726,7 @@ function PaidFacts({
         </Fact>
       )}
       {sub.nextPayment && (
-        <Fact label={t("Next payment")}>
+        <Fact label={sub.status === "trialing" ? t("First payment") : t("Next payment")}>
           <span className="tabular-nums">
             {t("{amount} in total on {day}", {
               amount: money(sub.nextPayment.amount),
@@ -720,7 +736,7 @@ function PaidFacts({
         </Fact>
       )}
       {sub.cancelAt && (
-        <Fact label={t("Ends")} action={undo}>
+        <Fact label={afterTrial ? t("Trial ends") : t("Ends")} help={afterTrial} action={undo}>
           {formatDay(sub.cancelAt)}
         </Fact>
       )}
@@ -857,6 +873,7 @@ function CancelDialog({
   onCancel: () => void;
 }) {
   const plan = planNames[sub.plan];
+  const trial = sub.status === "trialing";
   const paidUntil = !unpaid(sub) && sub.periodEnd ? formatDay(sub.periodEnd) : undefined;
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -865,10 +882,15 @@ function CancelDialog({
           <DialogTitle>{t("Cancel {plan}?", { plan })}</DialogTitle>
           <DialogDescription>
             {paidUntil
-              ? t(
-                  "You have {plan} until {day}. After that, the workspace is read-only until you subscribe again. Nothing is deleted.",
-                  { plan, day: paidUntil },
-                )
+              ? trial
+                ? t(
+                    "Your trial goes on until {day}, and you pay nothing. After that, the workspace is read-only until you subscribe. Nothing is deleted.",
+                    { day: paidUntil },
+                  )
+                : t(
+                    "You have {plan} until {day}. After that, the workspace is read-only until you subscribe again. Nothing is deleted.",
+                    { plan, day: paidUntil },
+                  )
               : t(
                   "The workspace becomes read-only now, until you subscribe again. Nothing is deleted.",
                 )}
@@ -909,6 +931,7 @@ function paymentSummary(
   request: PaymentFormRequest,
   plans: BillingPlansResponse,
   sub?: PaidSubscription,
+  offered = false,
 ): string | undefined {
   if (request.kind === "credit_pack") return packText(plans.credit_pack);
   if (request.kind === "card") {
@@ -921,14 +944,26 @@ function paymentSummary(
   const info = plans.plans.find((p) => p.id === request.plan);
   if (!info?.price) return undefined;
   const { amount, currency } = info.price;
-  return [seatText(request.seats), monthText(formatMoney(amount * request.seats, currency))].join(
-    " · ",
-  );
+  return [
+    seatText(request.seats),
+    offered &&
+      plans.trial &&
+      t("{days} days for {amount}", {
+        days: plans.trial.days,
+        amount: formatMoney(0, currency, true),
+      }),
+    offered
+      ? t("then {price}", { price: monthText(formatMoney(amount * request.seats, currency)) })
+      : monthText(formatMoney(amount * request.seats, currency)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-function paymentMessage(request: PaymentFormRequest): string {
+function paymentMessage(request: PaymentFormRequest, offered: boolean): string {
   switch (request.kind) {
     case "plan":
+      if (offered) return t("Your trial has started");
       return t("Paid. You are on {plan}", { plan: planNames[request.plan] });
     case "credit_pack":
       return t("Paid. The credits are in your workspace");

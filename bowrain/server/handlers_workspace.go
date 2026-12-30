@@ -104,16 +104,24 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 
 // trial is the trial that a workspace can start now.
 func (s *Server) trial() billing.Trial {
-	t := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
-	t.EveryWorkspace = !s.paymentOpen()
-	return t
+	return billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
 }
 
-// startPlan starts the trial of a new workspace. The first workspace of the account
-// userID gets the one-time credits with it. A further one has a trial only while
-// payment is closed, and is read-only otherwise. A server that sells no plans gives
-// the workspace the plan of its setting instead. It returns the workspace with its
-// plan.
+// trialDays returns the length of the trial that a workspace starts with its first
+// payment form, or 0 for one that pays at once.
+func (s *Server) trialDays(sub *billing.Subscription) int {
+	if sub == nil || sub.Status != billing.StatusTrialOffered {
+		return 0
+	}
+	return s.trial().Days
+}
+
+// startPlan gives a new workspace its plan. While payment is closed, that is a trial,
+// and the first workspace of the account userID gets the one-time credits with it.
+// While payment is open, the workspace has no plan and is read-only: the first one of
+// the account can start the trial with a card, and a further one can subscribe. A
+// server that sells no plans gives the workspace the plan of its setting instead. It
+// returns the workspace with its plan.
 func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Workspace) *platauth.Workspace {
 	if s.BillingStore == nil {
 		return w
@@ -121,6 +129,9 @@ func (s *Server) startPlan(ctx context.Context, userID string, w *platauth.Works
 	if plan := s.Config.WorkspacePlan; plan != "" {
 		billing.EnsureTrialGrant(ctx, s.BillingStore, w.ID)
 		billing.GivePlan(ctx, s.BillingStore, w.ID, plan, s.planSyncer())
+	} else if s.paymentOpen() {
+		billing.OfferTrial(ctx, s.BillingStore, userID, w.ID)
+		return w
 	} else {
 		trial := s.trial()
 		started, credited := billing.StartTrial(ctx, s.BillingStore, userID, w.ID, trial, s.planSyncer())

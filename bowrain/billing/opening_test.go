@@ -10,11 +10,7 @@ import (
 )
 
 // team is the trial of the default settings while payment is closed.
-func team() Trial {
-	trial := NewTrial("", 0)
-	trial.EveryWorkspace = true
-	return trial
-}
+func team() Trial { return NewTrial("", 0) }
 
 func days(n int) time.Time { return time.Now().UTC().AddDate(0, 0, n) }
 
@@ -241,11 +237,13 @@ func TestWriteGate(t *testing.T) {
 	record(t, store, "trial over", Subscription{Plan: PlanNone, Status: "active", TrialEndsAt: &date})
 	record(t, store, "ended", Subscription{Plan: PlanNone, Status: "canceled"})
 	record(t, store, "unpaid", Subscription{Plan: PlanNone, Status: "unpaid", StripeSubscriptionID: "sub_2"})
+	record(t, store, "to start", Subscription{Plan: PlanNone, Status: StatusTrialOffered, StripeCustomerID: "cus_2"})
 	record(t, store, "customer only", Subscription{Plan: PlanNone, Status: "active", StripeCustomerID: "cus_1"})
 	seedWorkspace(t, store, "further", "free")
 
 	for id, want := range map[string]ReadOnlyReason{
 		"trial": "", "trying again": "", "given": "", "gone": "", "": "",
+		"to start":   ReadOnlyTrialOffered,
 		"trial over": ReadOnlyTrialEnded, "ended": ReadOnlySubscriptionEnded, "unpaid": ReadOnlyPaymentFailed,
 		"customer only": ReadOnlyNoSubscription, "further": ReadOnlyNoSubscription,
 	} {

@@ -24,6 +24,8 @@ export interface PlanChangeProps {
   onConfirm: (choice: PlanChoice, preview?: PlanChangePreview) => void;
   /** Opens the page where the owner changes who is an editor. */
   onOpenPeople: () => void;
+  /** The days of the trial that the subscription starts with, for one that has a trial. */
+  trialDays?: number;
   busy?: boolean;
 }
 
@@ -42,6 +44,7 @@ export function PlanChange({
   previewKey = 0,
   onConfirm,
   onOpenPeople,
+  trialDays,
   busy = false,
 }: PlanChangeProps) {
   const pays = current?.plan === plan.id;
@@ -109,9 +112,18 @@ export function PlanChange({
         )}
         {changes && !onPreview && (
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
-            <SellerNote />
+            <div className="space-y-1">
+              {trialDays !== undefined && (
+                <p className="text-sm">
+                  {t("You pay nothing today. The first payment is in {days} days.", {
+                    days: trialDays,
+                  })}
+                </p>
+              )}
+              <SellerNote />
+            </div>
             <Button disabled={busy} onClick={() => onConfirm(choice)}>
-              {t("Pay at Stripe")}
+              {trialDays === undefined ? t("Pay at Stripe") : t("Enter your card at Stripe")}
             </Button>
           </div>
         )}
@@ -204,6 +216,10 @@ function Effect({
       </div>
     );
   }
+  // A trial with a card has its first payment, and the first credits of the plan, on
+  // the day it ends.
+  const { trialEndsAt } = preview;
+  const paysFrom = trialEndsAt ?? (preview.atOnce ? undefined : preview.startsAt);
   const money = (amount: number) => formatMoney(amount, preview.currency);
   const plusVat = (amount: number) => t("{amount} plus VAT", { amount: money(amount) });
   return (
@@ -217,9 +233,9 @@ function Effect({
                 {preview.atOnce && <AmountHead label={t("Today")} />}
                 <AmountHead
                   label={
-                    preview.atOnce
-                      ? t("Each month")
-                      : t("Each month from {day}", { day: formatDay(preview.startsAt) })
+                    paysFrom
+                      ? t("Each month from {day}", { day: formatDay(paysFrom) })
+                      : t("Each month")
                   }
                 />
               </tr>
@@ -229,7 +245,7 @@ function Effect({
                 label={t("Price")}
                 today={
                   preview.atOnce
-                    ? first
+                    ? first && !trialEndsAt
                       ? plusVat(preview.dueNow)
                       : money(preview.dueNow)
                     : undefined
@@ -243,7 +259,12 @@ function Effect({
               />
             </tbody>
           </table>
-          {preview.atOnce && !first && (
+          {trialEndsAt && first && (
+            <p className="text-[11px] text-muted-foreground">
+              {t("Cancel before {day}, and you pay nothing.", { day: formatDay(trialEndsAt) })}
+            </p>
+          )}
+          {preview.atOnce && !first && !trialEndsAt && (
             <p className="text-[11px] text-muted-foreground">
               {[
                 t("Today: for the rest of the paid month, with VAT where it applies"),
@@ -289,7 +310,7 @@ function confirmLabel(
   first: boolean,
   money: (amount: number) => string,
 ): string {
-  if (first) return t("Continue to payment");
+  if (first) return preview.trialEndsAt ? t("Continue to your card") : t("Continue to payment");
   if (!preview.atOnce) return t("Change on {day}", { day: formatDay(preview.startsAt) });
   if (preview.dueNow > 0) return t("Change and pay {amount}", { amount: money(preview.dueNow) });
   return t("Change now");

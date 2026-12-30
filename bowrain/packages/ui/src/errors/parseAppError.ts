@@ -194,6 +194,13 @@ function bothChangedError(both: BothChanged, err: ApiError): AppError {
 /** Why a workspace accepts no changes, and what its owner can do. */
 export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
   switch (obj.reason) {
+    case "trial_offered":
+      return {
+        title: t("The trial of this workspace has not started"),
+        hint: t(
+          "The owner can start it under Settings, Billing. You can still read and export everything.",
+        ),
+      };
     case "trial_ended":
       return {
         title: t("The trial of this workspace has ended"),

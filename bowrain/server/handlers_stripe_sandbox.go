@@ -70,15 +70,8 @@ func (s *Server) HandleAdminSetStripeSandbox(c *echo.Context) error {
 			}
 		}
 	}
-	trial := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
-	if err := store.SetSandbox(ctx, wsID, *req.Sandbox, trial, time.Now()); err != nil {
+	if err := store.SetSandbox(ctx, wsID, *req.Sandbox, s.trial(), time.Now()); err != nil {
 		return serverErr(c, err)
-	}
-	if !*req.Sandbox && !s.paymentOpen() {
-		// Nobody could subscribe a workspace without a plan, so it is in a trial again.
-		if _, err := s.openTrial(ctx, wsID); err != nil {
-			return serverErr(c, err)
-		}
 	}
 	s.releaseWorkspaceBudgetHolds(ctx, wsID)
 

@@ -16,6 +16,9 @@ import (
 type ReadOnlyReason string
 
 const (
+	// ReadOnlyTrialOffered is a workspace whose trial starts when its owner enters a
+	// card (OfferTrial).
+	ReadOnlyTrialOffered ReadOnlyReason = "trial_offered"
 	// ReadOnlyTrialEnded is a workspace whose trial is over.
 	ReadOnlyTrialEnded ReadOnlyReason = "trial_ended"
 	// ReadOnlySubscriptionEnded is a workspace whose subscription was canceled and
@@ -51,6 +54,8 @@ func ReadOnlyReasonOf(sub *Subscription) ReadOnlyReason {
 	switch {
 	case sub == nil:
 		return ReadOnlyNoSubscription
+	case sub.Status == StatusTrialOffered:
+		return ReadOnlyTrialOffered
 	case sub.Status == string(stripe.SubscriptionStatusCanceled):
 		return ReadOnlySubscriptionEnded
 	case sub.StripeSubscriptionID != "":
@@ -66,10 +71,11 @@ func ReadOnlyReasonOf(sub *Subscription) ReadOnlyReason {
 // tools, the webhooks, the automations and the workers all use it.
 //
 // A workspace is read-only when payment is open and the workspace has no plan. Its
-// plan is `free` then: after the end of a trial or of a subscription, and from the
-// start for a workspace whose account had its trial before. Everybody who could read
-// it still can, and nothing in it is deleted. A workspace in the Stripe sandbox can
-// subscribe while payment is closed, so it is read-only without a plan then too.
+// plan is `free` then: before its trial starts, after the end of a trial or of a
+// subscription, and from the start for a workspace whose account had its trial
+// before. Everybody who could read it still can, and nothing in it is deleted. A
+// workspace in the Stripe sandbox can subscribe while payment is closed, so it is
+// read-only without a plan then too.
 type WriteGate struct {
 	// PaymentOpen reports whether the server sells its plans to everybody.
 	PaymentOpen func() bool
