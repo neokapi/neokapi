@@ -86,9 +86,18 @@ func main() {
 func run() error {
 	defer observe.FlushSentry(2 * time.Second)
 
-	allowInsecureDev := flag.Bool("allow-insecure-dev", false,
+	if len(os.Args) > 1 && os.Args[1] == reportCommand {
+		return reportUnusedFiles(os.Args[2:], os.Stdout)
+	}
+
+	flags := flag.NewFlagSet("bowrain-worker", flag.ExitOnError)
+	allowInsecureDev := flags.Bool("allow-insecure-dev", false,
 		"Allow starting without BOWRAIN_DATABASE_URL (local development only; also BOWRAIN_ALLOW_INSECURE_DEV=1)")
-	flag.Parse()
+	_ = flags.Parse(os.Args[1:]) // It exits at an error.
+	// A command with a mistake in its name must not start a worker.
+	if flags.NArg() > 0 {
+		return fmt.Errorf("unknown command %q: the only one is %s", flags.Arg(0), reportCommand)
+	}
 
 	dbURL := os.Getenv("BOWRAIN_DATABASE_URL")
 	insecureDev := *allowInsecureDev || boot.AllowInsecureDevFromEnv()

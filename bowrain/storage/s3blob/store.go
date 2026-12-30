@@ -147,6 +147,43 @@ func (s *Store) objectKey(key string) (string, error) {
 	return path.Join(s.prefix, key[0:2], key[2:4], key), nil
 }
 
+// List lists the objects under the store's prefix (blobverify.Lister).
+func (s *Store) List(ctx context.Context, each func(blobverify.File) error) error {
+	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
+		Bucket: aws.String(s.bucket),
+		Prefix: aws.String(s.prefix + "/"),
+	})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return fmt.Errorf("s3blob: list: %w", err)
+		}
+		for _, object := range page.Contents {
+			name := aws.ToString(object.Key)
+			err := each(blobverify.File{
+				Name:   name,
+				Key:    s.keyOf(name),
+				Size:   aws.ToInt64(object.Size),
+				Stored: aws.ToTime(object.LastModified),
+			})
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// keyOf is the key that objectKey maps to name, or "" when no key has this name.
+func (s *Store) keyOf(name string) string {
+	for _, key := range []string{path.Base(name), strings.TrimPrefix(name, s.prefix+"/")} {
+		if object, err := s.objectKey(key); err == nil && object == name {
+			return key
+		}
+	}
+	return ""
+}
+
 // Upload stores binary content and returns a content-addressed BlobRef, or
 // one for opts.Key when it is a staging key whose digest is the content's
 // SHA-256. If a blob with the same key already exists, the existing ref is

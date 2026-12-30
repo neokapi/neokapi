@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -88,6 +89,47 @@ func (s *Store) uploadDir(uploadID string) (string, error) {
 		return "", errBadKey
 	}
 	return s.contain("_uploads", uploadID)
+}
+
+// List lists the files in the store's folder (blobverify.Lister).
+func (s *Store) List(ctx context.Context, each func(blobverify.File) error) error {
+	return filepath.WalkDir(s.rootDir, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err != nil {
+			return fmt.Errorf("list blobs: %w", err)
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // It was deleted since the folder was read.
+		}
+		if err != nil {
+			return fmt.Errorf("list blobs: %w", err)
+		}
+		name, err := filepath.Rel(s.rootDir, path)
+		if err != nil {
+			return fmt.Errorf("list blobs: %w", err)
+		}
+		return each(blobverify.File{Name: filepath.ToSlash(name), Key: s.keyOf(path), Size: info.Size(), Stored: info.ModTime()})
+	})
+}
+
+// keyOf is the key that blobPath maps to path, or "" when no key has this path.
+func (s *Store) keyOf(path string) string {
+	rel, err := filepath.Rel(s.rootDir, path)
+	if err != nil {
+		return ""
+	}
+	for _, key := range []string{filepath.Base(path), filepath.ToSlash(rel)} {
+		if p, err := s.blobPath(key); err == nil && p == path {
+			return key
+		}
+	}
+	return ""
 }
 
 // Upload stores binary content and returns a content-addressed BlobRef, or

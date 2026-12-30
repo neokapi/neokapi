@@ -1,5 +1,5 @@
-// Package fileuse has the query for the rows that use a file of the file store, and
-// deletes a file when no row uses it.
+// Package fileuse has the list of the columns that keep the key of a file in the file
+// store. It deletes a file when no row uses it, and reports the files that no row uses.
 package fileuse
 
 import (
@@ -12,24 +12,14 @@ import (
 	corestorage "github.com/neokapi/neokapi/core/storage"
 )
 
-// inUse reports whether the key $1 is in a row of a workspace that exists, or of a
-// project that nobody has claimed. A file is stored once for everybody who has the same
-// content.
-const inUse = `SELECT EXISTS (SELECT 1 FROM assets a JOIN projects p ON p.id = a.project_id
-	 WHERE a.blob_key = $1 AND ` + projectInUse + `)
-	OR EXISTS (SELECT 1 FROM asset_variants v JOIN assets a ON a.id = v.asset_id JOIN projects p ON p.id = a.project_id
-	 WHERE v.blob_key = $1 AND ` + projectInUse + `)
-	OR EXISTS (SELECT 1 FROM context_scan_jobs j
-	 JOIN workspaces w ON w.id = j.workspace_id OR (j.workspace_id = '' AND w.slug = j.workspace_slug)
-	 WHERE j.request->'upload_keys' ? $1)`
-
-const projectInUse = `(p.workspace_id = '' OR EXISTS (SELECT 1 FROM workspaces w WHERE w.id = p.workspace_id))`
-
 // Tx is the part of a transaction that DeleteUnused needs.
 type Tx interface {
 	storage.Execer
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
+
+// stillUsed reports whether a row that shares its files uses one of the keys $1.
+var stillUsed = `SELECT EXISTS (` + rowsWith(shared()) + `)`
 
 // DeleteUnused deletes the file with the key, unless a row uses it, and reports whether
 // the file is gone. From the look until tx ends, nobody starts to use the file
@@ -40,7 +30,7 @@ func DeleteUnused(ctx context.Context, tx Tx, files corestorage.BlobStore, key s
 		return false, err
 	}
 	var used bool
-	if err := tx.QueryRowContext(ctx, inUse, key).Scan(&used); err != nil {
+	if err := tx.QueryRowContext(ctx, stillUsed, []string{key}).Scan(&used); err != nil {
 		return false, fmt.Errorf("look whether a file is still used: %w", err)
 	}
 	if used {

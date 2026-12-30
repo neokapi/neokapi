@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	"github.com/neokapi/neokapi/core/storage"
@@ -44,6 +45,22 @@ type StreamUploader interface {
 type TaggedStore interface {
 	DownloadTagged(ctx context.Context, key string) (io.ReadCloser, string, error)
 	DeleteTagged(ctx context.Context, key, tag string) error
+}
+
+// File is a file of a store, as List returns it.
+type File struct {
+	// Name is the name of the file in the bucket or the folder.
+	Name string
+	// Key is the key of the file. It is empty for a file that the store has under no key.
+	Key    string
+	Size   int64
+	Stored time.Time
+}
+
+// Lister lists the files of a store. It reads names, sizes and dates, never the
+// content of a file.
+type Lister interface {
+	List(ctx context.Context, each func(File) error) error
 }
 
 // IsContentKey reports whether key is a lowercase SHA-256 hex digest.

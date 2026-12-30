@@ -235,7 +235,8 @@ zero gives the default. "Burst" is how many may come at once.
 
 ## Flags {#command-line-flags}
 
-These are flags of `bowrain-server`. The worker has only `--allow-insecure-dev`.
+These are flags of `bowrain-server`. The worker has only `--allow-insecure-dev`, and the
+command [`report-unused-files`](/server/self-hosting#unused-files).
 
 | Flag | The variable that wins over it |
 | --- | --- |

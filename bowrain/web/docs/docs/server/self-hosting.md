@@ -269,6 +269,28 @@ services:
 The key needs to list, read, write and delete in the bucket. For another store
 than Amazon's, see [File storage](/server/configuration#blob-storage).
 
+### Files that nothing uses any more {#unused-files}
+
+This command counts the files in the file storage, by kind and month:
+
+```bash
+docker compose exec bowrain-worker bowrain-worker report-unused-files
+```
+
+| State | What it means |
+| --- | --- |
+| `used` | The content of a project, a scan or a running push refers to the file |
+| `unused` | Nothing refers to it any more. An `earlier picture` is an earlier version of a picture, and a `part of a push` is from a push that has ended |
+| `unknown` | Bowrain gives no file such a name |
+
+The command changes nothing. Files from the last 7 days are left out, because a file is
+stored before the database refers to it. With `--keys <file>`, the command also writes the
+names of the unused and the unknown files to a new file in the container. Read it with
+`docker compose exec bowrain-worker cat <file>`.
+
+Don't delete these files by hand. A push can start to use a file again at any time, when
+it has the same content.
+
 ## Next {#production-tips}
 
 - [Back up and update](/server/backup-and-update):
