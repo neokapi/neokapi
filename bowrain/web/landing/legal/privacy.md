@@ -139,7 +139,7 @@ subprocessors in our data processing agreement.
 | Sentry (Functional Software) | Error reports | Germany | No |
 | PostHog | Counts visits, and usage data after a yes | Germany | No |
 | Expo (650 Industries) | Updates of the phone app. It gets the IP address, and the type and version of the phone and the app | United States | No |
-| Our email provider | What you write to us | See [below](#transfers) | No |
+| Microsoft (Microsoft 365) | The mailbox for what you write to us | See [below](#transfers) | No |
 
 These companies are responsible themselves for what they do with the data:
 

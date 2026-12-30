@@ -126,7 +126,7 @@ payment after that. If you do not accept it, cancel before that payment.
 
 ## 7. Right of withdrawal: 14 days {#withdrawal}
 
-You can withdraw from a purchase within 14 days, without a reason, and get all of your money back.
+You can withdraw from a purchase within 14 days, without a reason, and get your money back.
 Consumers in Norway, the EU and the United Kingdom have this right by law. We give it to every
 customer, also to businesses.
 
@@ -136,14 +136,19 @@ customer, also to businesses.
 | A seat that you add | On the day you pay for it |
 | A credit pack | On the day you pay for it |
 
+**Credits that you have used.** The credits of a purchase are there at once, before the 14 days are
+over. We ask you for that start when you buy, and you tick a box for it. If you withdraw after that,
+you pay for the credits that you have used by the day you withdraw. The price is their part of the
+payment: when you have used half of the credits, you get half of the payment back. We take nothing
+else off. Without your request for that start, you get everything back.
+
 **To withdraw**, tell us before the 14 days are over. An email to
 [{{email}}](mailto:{{email}}) is enough. You can use the [form in Annex A](#withdrawal-form), but you
 do not have to. You can also contact [Link's support](https://support.link.com/topics/sold-through-link)
 and give "cooling off period" as the reason.
 
 We confirm by email that your notice has arrived. You get the money back within 14 days after that,
-in the same way as you paid. We take nothing off for what you used in the meantime. The subscription
-ends, and the credits of the purchase end with it.
+in the same way as you paid. The subscription ends, and the credits of the purchase end with it.
 
 ## 8. Other refunds {#refunds}
 
