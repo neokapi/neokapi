@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	corestorage "github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -40,12 +41,39 @@ type PostgresStore struct {
 	// settledDecks remembers the review decks with nothing to classify
 	// (UnclassifiedReview).
 	settledDecks settledDecks
+	// fileExists reports whether the file with a key is stored (SetFileCheck).
+	fileExists func(ctx context.Context, key string) (bool, error)
 }
 
 // SetSecretsCipher enables encryption-at-rest for secret columns (connector
 // credentials). A nil cipher (no key configured) leaves values as plaintext;
 // existing plaintext rows are read transparently and re-sealed on next write.
 func (s *PostgresStore) SetSecretsCipher(c *crypto.Cipher) { s.cipher = c }
+
+// SetFileCheck sets how the store finds out whether a file is stored. With it, a row for a
+// file that is not there is rejected with ErrBlobNotFound.
+func (s *PostgresStore) SetFileCheck(exists func(ctx context.Context, key string) (bool, error)) {
+	s.fileExists = exists
+}
+
+// useFile keeps the file from being deleted until tx ends, and rejects a key without a
+// file.
+func (s *PostgresStore) useFile(ctx context.Context, tx *sql.Tx, key string) error {
+	if err := storage.UseFiles(ctx, tx, key); err != nil {
+		return err
+	}
+	if s.fileExists == nil {
+		return nil
+	}
+	there, err := s.fileExists(ctx, key)
+	if err == nil && !there {
+		err = corestorage.ErrBlobNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("look for file %s: %w", key, err)
+	}
+	return nil
+}
 
 // DB is the database this store was built on. Two stores built on one
 // database can be bound into one of its transitions.
@@ -216,12 +244,16 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, id string) error {
 
 // DeleteUnclaimedProject implements store.ProjectStore.
 func (s *PostgresStore) DeleteUnclaimedProject(ctx context.Context, id string) (bool, error) {
-	return s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=$1 AND workspace_id=''`)
+	// One statement deletes the claim and the project, so a project that is made with the
+	// id after it has neither.
+	return s.deleteProject(ctx, id, `
+		WITH expired AS (DELETE FROM unclaimed_projects WHERE project_id=$1 AND expires_at < NOW() RETURNING project_id)
+		DELETE FROM projects WHERE workspace_id='' AND id IN (SELECT project_id FROM expired)`)
 }
 
 // deleteProject deletes project id with the statement del, and with it what the
-// project's foreign key does not reach. It reports false when del deletes
-// nothing.
+// project's foreign key does not reach. Package removal deletes its files, which the
+// record of the deletion has. It reports false when del deletes nothing.
 func (s *PostgresStore) deleteProject(ctx context.Context, id, del string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -229,6 +261,9 @@ func (s *PostgresStore) deleteProject(ctx context.Context, id, del string) (bool
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := recordDeletion(ctx, tx, id); err != nil {
+		return false, err
+	}
 	if err := automationLogs.empty(ctx, tx, id); err != nil {
 		return false, err
 	}
@@ -240,7 +275,7 @@ func (s *PostgresStore) deleteProject(ctx context.Context, id, del string) (bool
 		return false, nil
 	}
 
-	if err := deleteProjectRows(ctx, tx, id); err != nil {
+	if err := DeleteProjectRows(ctx, tx, id); err != nil {
 		return false, err
 	}
 
@@ -2658,6 +2693,10 @@ func (s *PostgresStore) StoreAsset(ctx context.Context, projectID, stream string
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := s.useFile(ctx, tx, asset.BlobKey); err != nil {
+		return err
+	}
+
 	var existingID string
 	_ = tx.QueryRowContext(ctx,
 		`SELECT id FROM assets WHERE project_id=$1 AND blob_key=$2 AND stream=$3`,
@@ -2812,6 +2851,10 @@ func (s *PostgresStore) StoreAssetVariant(ctx context.Context, projectID string,
 			return fmt.Errorf("asset %s: %w", variant.AssetID, sql.ErrNoRows)
 		}
 		return fmt.Errorf("read asset %s: %w", variant.AssetID, err)
+	}
+
+	if err := s.useFile(ctx, tx, variant.BlobKey); err != nil {
+		return err
 	}
 
 	var existingKey string

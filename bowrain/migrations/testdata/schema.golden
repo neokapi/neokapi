@@ -1106,6 +1106,15 @@ pre_reviews.written_xid xid8 NOT NULL DEFAULT '0'::xid8
 processed_stripe_events.event_id text NOT NULL
 processed_stripe_events.event_type text NOT NULL
 processed_stripe_events.processed_at timestamp with time zone NOT NULL DEFAULT now()
+project_deletions.attempts integer NOT NULL DEFAULT 0
+project_deletions.emptied_at timestamp with time zone NULL
+project_deletions.file_keys ARRAY NOT NULL DEFAULT '{}'::text[]
+project_deletions.finished_at timestamp with time zone NULL
+project_deletions.last_error text NOT NULL DEFAULT ''::text
+project_deletions.next_attempt_at timestamp with time zone NOT NULL
+project_deletions.project_id text NOT NULL
+project_deletions.requested_at timestamp with time zone NOT NULL
+project_deletions.workspace_id text NOT NULL
 project_governance.digest text NOT NULL
 project_governance.document bytea NOT NULL
 project_governance.project_id text NOT NULL
@@ -2096,6 +2105,7 @@ pr_impact_heads pr_impact_heads_pkey PRIMARY KEY (repo, pr_number)
 pre_reviews pre_reviews_pkey PRIMARY KEY (project_id, stream, block_id, locale)
 pre_reviews pre_reviews_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 processed_stripe_events processed_stripe_events_pkey PRIMARY KEY (event_id)
+project_deletions project_deletions_pkey PRIMARY KEY (project_id)
 project_governance project_governance_pkey PRIMARY KEY (project_id, stream)
 project_governance project_governance_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 project_members project_members_pkey PRIMARY KEY (project_id, user_id)
@@ -2287,6 +2297,8 @@ CREATE INDEX idx_annotations_project_kind ON ONLY public.annotations USING btree
 CREATE INDEX idx_annotations_written ON ONLY public.annotations USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_api_tokens_user ON public.api_tokens USING btree (user_id)
 CREATE INDEX idx_api_tokens_workspace ON public.api_tokens USING btree (workspace_id)
+CREATE INDEX idx_asset_variants_blob_key ON public.asset_variants USING btree (blob_key)
+CREATE INDEX idx_assets_blob_key ON public.assets USING btree (blob_key)
 CREATE INDEX idx_assets_project_item ON public.assets USING btree (project_id, item_name)
 CREATE INDEX idx_audit_log_actor ON public.audit_log USING btree (actor, created_at DESC)
 CREATE INDEX idx_audit_log_causation ON public.audit_log USING btree (causation_id) WHERE (causation_id <> ''::text)
@@ -2386,6 +2398,7 @@ CREATE INDEX idx_overlays_ext_project_block ON ONLY public.overlays_ext USING bt
 CREATE INDEX idx_overlays_ext_project_kind ON ONLY public.overlays_ext USING btree (project_id, stream, kind)
 CREATE INDEX idx_pending_recipe_changes_project ON public.pending_recipe_changes USING btree (project_id, status)
 CREATE INDEX idx_pre_reviews_written ON public.pre_reviews USING btree (project_id, stream, written_xid)
+CREATE INDEX idx_project_deletions_due ON public.project_deletions USING btree (next_attempt_at) WHERE (finished_at IS NULL)
 CREATE INDEX idx_project_members_role ON public.project_members USING btree (workspace_id, role_id)
 CREATE INDEX idx_project_members_user ON public.project_members USING btree (user_id, workspace_id)
 CREATE INDEX idx_projects_workspace ON public.projects USING btree (workspace_id)
@@ -2672,6 +2685,7 @@ CREATE UNIQUE INDEX platform_config_schema_migrations_pkey ON public.platform_co
 CREATE UNIQUE INDEX pr_impact_heads_pkey ON public.pr_impact_heads USING btree (repo, pr_number)
 CREATE UNIQUE INDEX pre_reviews_pkey ON public.pre_reviews USING btree (project_id, stream, block_id, locale)
 CREATE UNIQUE INDEX processed_stripe_events_pkey ON public.processed_stripe_events USING btree (event_id)
+CREATE UNIQUE INDEX project_deletions_pkey ON public.project_deletions USING btree (project_id)
 CREATE UNIQUE INDEX project_governance_pkey ON public.project_governance USING btree (project_id, stream)
 CREATE UNIQUE INDEX project_members_pkey ON public.project_members USING btree (project_id, user_id)
 CREATE UNIQUE INDEX projects_pkey ON public.projects USING btree (id)

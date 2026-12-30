@@ -273,6 +273,9 @@ func (s *Server) grantBlobUpload(c *echo.Context, key, checksum string) error {
 // checksum.
 const errAssetChecksumRequired = "this server accepts asset uploads only with the content's sha256 checksum; upgrade kapi and the bowrain plugin, then push again"
 
+// errNoStoredContent answers the registration of a file that is not stored.
+const errNoStoredContent = "blob_key matches no stored content; upload the content, then register it"
+
 // verifyStoredBlob refuses a registration whose blob_key is not a SHA-256
 // digest, before any store access, or whose stored blob does not hold the
 // bytes its key names, or that names no stored blob (409). It removes a blob
@@ -291,7 +294,7 @@ func (s *Server) verifyStoredBlob(c *echo.Context, key string) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, corestorage.ErrBlobNotFound):
-		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: "blob_key matches no stored content; upload the content, then register it"})
+		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: errNoStoredContent})
 		return errAnswered
 	case errors.Is(err, blobverify.ErrContentMismatch):
 		_ = c.JSON(http.StatusConflict, ErrorResponse{Error: "the stored content does not match blob_key; upload it again"})
@@ -340,7 +343,12 @@ func (s *Server) HandleCreateAsset(c *echo.Context) error {
 		ProcessingHint: req.ProcessingHint,
 	}
 
-	if err := s.ContentStore.StoreAsset(c.Request().Context(), pid, stream, asset); err != nil {
+	err := s.ContentStore.StoreAsset(c.Request().Context(), pid, stream, asset)
+	// The file was deleted with the last project that had it.
+	if errors.Is(err, corestorage.ErrBlobNotFound) {
+		return apiErr(c, http.StatusConflict, errNoStoredContent)
+	}
+	if err != nil {
 		return serverErr(c, err)
 	}
 
@@ -484,6 +492,9 @@ func (s *Server) HandleCreateVariant(c *echo.Context) error {
 	err := s.ContentStore.StoreAssetVariant(c.Request().Context(), pid, variant)
 	if errors.Is(err, sql.ErrNoRows) {
 		return apiErr(c, http.StatusNotFound, "asset not found")
+	}
+	if errors.Is(err, corestorage.ErrBlobNotFound) {
+		return apiErr(c, http.StatusConflict, errNoStoredContent)
 	}
 	if err != nil {
 		return serverErr(c, err)

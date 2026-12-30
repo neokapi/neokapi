@@ -3796,4 +3796,33 @@ var Migrations = []storage.Migration{
 			WHERE jsonb_path_exists(actions::jsonb, '$[*] ? (@.type == "auto_translate")');
 		`,
 	},
+	{
+		Version:     130,
+		Description: "the projects whose files are being deleted",
+		SQL: `
+			-- A project that was deleted for good, and whose files still have to
+			-- go (PostgresStore.DeleteProject, package removal). It has no
+			-- foreign key: the project is gone when the row is written. A
+			-- finished one keeps ids and dates only.
+			CREATE TABLE IF NOT EXISTS project_deletions (
+				project_id      TEXT PRIMARY KEY,
+				workspace_id    TEXT NOT NULL,
+				-- The keys of its files, whose rows went with the project.
+				file_keys       TEXT[] NOT NULL DEFAULT '{}',
+				requested_at    TIMESTAMPTZ NOT NULL,
+				emptied_at      TIMESTAMPTZ,
+				finished_at     TIMESTAMPTZ,
+				attempts        INTEGER NOT NULL DEFAULT 0,
+				last_error      TEXT NOT NULL DEFAULT '',
+				next_attempt_at TIMESTAMPTZ NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_project_deletions_due
+				ON project_deletions (next_attempt_at) WHERE finished_at IS NULL;
+
+			-- Before a file is deleted, the worker looks whether another
+			-- project has it.
+			CREATE INDEX IF NOT EXISTS idx_assets_blob_key ON assets (blob_key);
+			CREATE INDEX IF NOT EXISTS idx_asset_variants_blob_key ON asset_variants (blob_key);
+		`,
+	},
 }

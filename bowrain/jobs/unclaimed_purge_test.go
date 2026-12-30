@@ -155,6 +155,68 @@ func TestUnclaimedProjectPurger_TriesAgain(t *testing.T) {
 	assert.Empty(t, ids)
 }
 
+// listThen calls then after the list, as when another server purges and somebody
+// creates the project again in between.
+type listThen struct {
+	ExpiredUnclaimedLister
+	then func()
+}
+
+func (l *listThen) ListExpiredUnclaimedProjectIDs(ctx context.Context) ([]string, error) {
+	ids, err := l.ExpiredUnclaimedLister.ListExpiredUnclaimedProjectIDs(ctx)
+	l.then()
+	return ids, err
+}
+
+// A project that is made again with the ID of an expired one stays, with its
+// claim record.
+func TestUnclaimedProjectPurger_KeepsAProjectMadeAgain(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	ctx := t.Context()
+	authStore, err := auth.NewAuthStoreFromDB(db)
+	require.NoError(t, err)
+	cs, err := bstore.NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	purger := func(lister ExpiredUnclaimedLister) *UnclaimedProjectPurger {
+		p := NewUnclaimedProjectPurger(UnclaimedPurgeConfig{Lister: lister, Records: authStore, Projects: cs})
+		t.Cleanup(p.Close)
+		return p
+	}
+	first, second := NewPgUnclaimedLister(db), &listThen{ExpiredUnclaimedLister: NewPgUnclaimedLister(db)}
+	made := &store.Project{ID: "proj", Name: "Again", DefaultSourceLanguage: "en"}
+
+	for name, again := range map[string]func(){
+		"with its record": func() {
+			seedUnclaimed(t, authStore, cs, "proj", "hash-new", "", time.Now().Add(time.Hour))
+		},
+		// The server writes the record a moment after the project.
+		"before its record": func() { require.NoError(t, cs.CreateProject(ctx, made)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			seedUnclaimed(t, authStore, cs, "proj", "hash-old", "", time.Now().Add(-time.Hour))
+			second.then = func() {
+				records, projects, err := purger(first).purgeOnce(ctx)
+				require.NoError(t, err)
+				require.Equal(t, []int{1, 1}, []int{records, projects})
+				again()
+			}
+
+			_, projects, err := purger(second).purgeOnce(ctx)
+
+			require.NoError(t, err)
+			assert.Zero(t, projects)
+			_, err = cs.GetProject(ctx, "proj")
+			require.NoError(t, err, "the new project")
+			if name == "with its record" {
+				_, err = authStore.GetUnclaimedByToken(ctx, "hash-new")
+				require.NoError(t, err, "the claim of the new project")
+			}
+			require.NoError(t, cs.DeleteProject(ctx, "proj"))
+			require.NoError(t, authStore.DeleteUnclaimed(ctx, "proj"))
+		})
+	}
+}
+
 func TestPgUnclaimedLister_ListsOnlyExpired(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	ctx := context.Background()

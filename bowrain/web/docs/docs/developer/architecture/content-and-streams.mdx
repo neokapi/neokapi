@@ -28,6 +28,21 @@ takes only the roles it uses. Decorators wrap the store for cross-cutting
 concerns: one publishes an event for every change (see
 [Events and automation](/developer/architecture/events)).
 
+### Files and the deletion of a project {#project-files}
+
+Pictures and other files are in the file store, once for everybody who has the same content.
+A row for a file is stored only while the file is there. A registration that comes while
+the file is deleted waits, is rejected, and the client uploads the file again.
+
+A project that is deleted for good goes in two steps, like
+[a workspace](/developer/architecture/workspace-access). The first is one transaction, which
+deletes the project with its rows and records its files. The second deletes the files and
+the pushes that did not finish, and repeats until nothing is left. A file that another
+project or a scan of uploads has stays.
+
+A project that nobody claimed goes the same way when its time is over. The claim record and
+the project are deleted together, so a project that is created again with the same ID stays.
+
 ## Who writes content {#who-writes}
 
 - **The worker** ingests a push: it reads the payload, extracts blocks and

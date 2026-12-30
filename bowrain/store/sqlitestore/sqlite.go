@@ -190,7 +190,7 @@ func (s *SQLiteStore) DeleteProject(ctx context.Context, id string) error {
 	return err
 }
 
-// DeleteUnclaimedProject implements store.ProjectStore.
+// DeleteUnclaimedProject implements store.ProjectStore. This store has no claim records.
 func (s *SQLiteStore) DeleteUnclaimedProject(ctx context.Context, id string) (bool, error) {
 	return s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=? AND workspace_id=''`)
 }

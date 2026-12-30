@@ -61,6 +61,10 @@ func TestADeletedProject(t *testing.T) {
 
 	emptied, kept := store.ProjectTables()
 	for name, rows := range after {
+		if name == "project_deletions" {
+			require.Len(t, rows, 1, "the record of the deletion")
+			continue
+		}
 		if _, stays := kept[name]; stays {
 			assert.Equal(t, before[name], rows, name)
 			continue
@@ -95,6 +99,7 @@ func TestADeletedProject(t *testing.T) {
 			assert.NotEmpty(t, deleted[name], "%s has a row in this test, and none was deleted", name)
 		}
 	}
+	delete(after, "project_deletions")
 	assert.Empty(t, less(after, before))
 	assert.True(t, slices.ContainsFunc(after["projects"], func(row string) bool { return strings.Contains(row, staysProject) }))
 
@@ -103,7 +108,6 @@ func TestADeletedProject(t *testing.T) {
 	assert.Equal(t, 1, w.count(t, push, goneProject, jobs.SyncPushItemName))
 	part, manifest := files[goneID][2], files[goneID][3]
 	assert.True(t, w.has(t, part) && w.has(t, manifest))
-	w.close(t)
 	w.remover.Sweep(t.Context())
 	assert.False(t, w.has(t, part) || w.has(t, manifest))
 	assert.Zero(t, w.count(t, push, goneProject, jobs.SyncPushItemName))

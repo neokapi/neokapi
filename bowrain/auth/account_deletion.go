@@ -306,17 +306,11 @@ func (s *PostgresAuthStore) DeletedAccounts(ctx context.Context, userIDs []strin
 // NextAccountDeletion returns a deletion that is due and holds it for a time, like
 // NextWorkspaceDeletion.
 func (s *PostgresAuthStore) NextAccountDeletion(ctx context.Context, hold time.Duration) (*AccountDeletion, error) {
-	now := time.Now().UTC()
 	var d AccountDeletion
 	var workspaces string
-	err := s.db.QueryRowContext(ctx,
-		`UPDATE account_deletions SET next_attempt_at = $2
-		 WHERE user_id = (
-		   SELECT user_id FROM account_deletions
-		    WHERE finished_at IS NULL AND next_attempt_at <= $1
-		    ORDER BY next_attempt_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-		 RETURNING user_id, name, email, array_to_json(workspace_ids)::text, requested_at, closed_at, emptied_at, attempts`,
-		now, now.Add(hold)).Scan(&d.UserID, &d.Name, &d.Email, &workspaces, &d.RequestedAt, &d.ClosedAt, &d.EmptiedAt, &d.Attempts)
+	err := accountDeletions.Next(ctx, s.db, hold,
+		`user_id, name, email, array_to_json(workspace_ids)::text, requested_at, closed_at, emptied_at, attempts`).
+		Scan(&d.UserID, &d.Name, &d.Email, &workspaces, &d.RequestedAt, &d.ClosedAt, &d.EmptiedAt, &d.Attempts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -331,23 +325,23 @@ func (s *PostgresAuthStore) NextAccountDeletion(ctx context.Context, hold time.D
 
 // HoldAccountDeletion holds a deletion for a further time.
 func (s *PostgresAuthStore) HoldAccountDeletion(ctx context.Context, userID string, hold time.Duration) error {
-	return s.holdDeletion(ctx, accountDeletions, userID, hold)
+	return accountDeletions.Hold(ctx, s.db, userID, hold)
 }
 
 // RetryAccountDeletion records a failed attempt and when the next one is.
 func (s *PostgresAuthStore) RetryAccountDeletion(ctx context.Context, userID string, cause error, wait time.Duration) error {
-	return s.retryDeletion(ctx, accountDeletions, userID, cause, wait)
+	return accountDeletions.Retry(ctx, s.db, userID, cause, wait)
 }
 
 // RepeatAccountDeletion records an attempt that left nothing behind, and when to
 // look again.
 func (s *PostgresAuthStore) RepeatAccountDeletion(ctx context.Context, userID string, wait time.Duration) error {
-	return s.repeatDeletion(ctx, accountDeletions, userID, wait)
+	return accountDeletions.Repeat(ctx, s.db, userID, wait)
 }
 
 // FinishAccountDeletion records that nothing is left. The id and the dates stay.
 func (s *PostgresAuthStore) FinishAccountDeletion(ctx context.Context, userID string) error {
-	return s.finishDeletion(ctx, accountDeletions, userID)
+	return accountDeletions.Finish(ctx, s.db, userID)
 }
 
 // DropAccountDeletion forgets the deletion of an account that was not closed and
