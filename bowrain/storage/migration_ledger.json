@@ -825,6 +825,11 @@
       "identity": "b4577bf0fd870d288404ad3a58e94043",
       "names": ["remove the auto_translate action from automation rules"]
     },
+    "130": {
+      "description": "the projects whose files are being deleted",
+      "identity": "17306b6ba4ed89e636dd59ab056c6495",
+      "names": ["the projects whose files are being deleted"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

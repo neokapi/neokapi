@@ -32,10 +32,11 @@ type ProjectStore interface {
 	UpdateProject(ctx context.Context, p *Project) error
 	EditProject(ctx context.Context, id string, edit ProjectEdit) (project *Project, changed bool, err error)
 	DeleteProject(ctx context.Context, id string) error
-	// DeleteUnclaimedProject deletes a project that is in no workspace. The
-	// workspace is judged by the deletion itself, so a claim that lands beside
-	// it either keeps the project or finds it gone. deleted is false when there
-	// is no such project, or a workspace holds it.
+	// DeleteUnclaimedProject deletes a project that is in no workspace and whose
+	// time for a claim is over, with its claim record. The deletion itself looks
+	// at both, so a claim that lands beside it either keeps the project or finds
+	// it gone, and a project that is made again with the id stays. deleted is
+	// false when there is no such project.
 	DeleteUnclaimedProject(ctx context.Context, id string) (deleted bool, err error)
 	ArchiveProject(ctx context.Context, id string) error
 	RestoreProject(ctx context.Context, id string) error

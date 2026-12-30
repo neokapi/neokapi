@@ -1,5 +1,5 @@
-// Package removal deletes what a deleted workspace and a deleted account leave
-// behind.
+// Package removal deletes what a deleted workspace, a deleted project and a deleted
+// account leave behind.
 //
 // auth.DeleteWorkspace closes a workspace in one transaction and writes a
 // WorkspaceDeletion. From then on nobody has access. The Remover of the worker
@@ -13,11 +13,13 @@
 // closed can still write a row, and a later attempt deletes it.
 //
 // auth.EmptyAccount writes an AccountDeletion, and the Remover deletes the rows of
-// the person in the same way (people.go).
+// the person in the same way (people.go). It deletes the files of a deleted project too
+// (projects.go).
 package removal
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -112,7 +114,7 @@ func (r *Remover) Run(ctx context.Context) error {
 
 // Sweep makes one attempt at every deletion that is due.
 func (r *Remover) Sweep(ctx context.Context) {
-	for _, next := range []func(context.Context) (*work, error){r.nextWorkspace, r.nextAccount} {
+	for _, next := range []func(context.Context) (*work, error){r.nextProject, r.nextWorkspace, r.nextAccount} {
 		for ctx.Err() == nil {
 			w, err := next(ctx)
 			if err != nil {
@@ -129,7 +131,7 @@ func (r *Remover) Sweep(ctx context.Context) {
 
 // work is one deletion that is due, with its steps and its bookkeeping.
 type work struct {
-	// what is workspace or account.
+	// what is project, workspace or account.
 	what, id    string
 	requestedAt time.Time
 	emptiedAt   *time.Time
@@ -178,7 +180,7 @@ func (r *Remover) attempt(ctx context.Context, w *work) {
 	case errors.Is(err, auth.ErrAccountInUse):
 		slog.InfoContext(ctx, "the person kept the account", "id", w.id)
 		return
-	case errors.Is(err, errAbandoned):
+	case errors.Is(err, errAbandoned), errors.Is(err, errAgain):
 		// It is due again at once.
 		return
 	case errors.Is(err, errOpen):
@@ -445,6 +447,37 @@ func bind(where string, d *auth.WorkspaceDeletion) (string, []any, error) {
 		return "$" + strconv.Itoa(at+1)
 	})
 	return bound, args, nil
+}
+
+// inTx runs do in a transaction.
+func (r *Remover) inTx(ctx context.Context, do func(tx *sql.Tx) error) error {
+	tx, err := r.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := do(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// pairs runs a query for two columns of text.
+func (r *Remover) pairs(ctx context.Context, query string, args ...any) ([][2]string, error) {
+	rows, err := r.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list [][2]string
+	for rows.Next() {
+		var pair [2]string
+		if err := rows.Scan(&pair[0], &pair[1]); err != nil {
+			return nil, err
+		}
+		list = append(list, pair)
+	}
+	return list, rows.Err()
 }
 
 // strings runs a query for one column of text.

@@ -15,7 +15,7 @@ const defaultUnclaimedPurgeInterval = time.Hour
 // UnclaimedRecords holds the claim record of each anonymous project. Satisfied
 // by bowrain/auth.AuthStore.
 type UnclaimedRecords interface {
-	DeleteUnclaimed(ctx context.Context, projectID string) error
+	DeleteExpiredUnclaimed(ctx context.Context, projectID string) error
 }
 
 // ExpiredUnclaimedLister lists the project IDs of anonymous projects whose
@@ -24,8 +24,8 @@ type ExpiredUnclaimedLister interface {
 	ListExpiredUnclaimedProjectIDs(ctx context.Context) ([]string, error)
 }
 
-// UnclaimedProjects deletes a project that is in no workspace. Satisfied by
-// store.ContentStore.
+// UnclaimedProjects deletes an expired project that is in no workspace, with its
+// claim record. Satisfied by store.ContentStore.
 type UnclaimedProjects interface {
 	DeleteUnclaimedProject(ctx context.Context, id string) (deleted bool, err error)
 }
@@ -111,11 +111,12 @@ func (p *UnclaimedProjectPurger) loop() {
 	}
 }
 
-// purgeOnce runs a single purge cycle over the expired claim records. The
-// record names the project, so it goes last: when a project could not be
-// deleted its record stays, and the next cycle finds the project again. A
-// project a workspace holds was claimed, and only its record goes. A project
-// that fails does not stop the others.
+// purgeOnce runs a single purge cycle over the expired claim records. A project
+// goes together with its record: when it could not be deleted the record stays,
+// and the next cycle finds the project again. A project a workspace holds was
+// claimed, and only its record goes. A project that fails does not stop the
+// others. Each server runs this, and a project can be made again with the id
+// between the list and the deletion, so both deletions look at the time again.
 func (p *UnclaimedProjectPurger) purgeOnce(ctx context.Context) (records, projects int, err error) {
 	ids, err := p.cfg.Lister.ListExpiredUnclaimedProjectIDs(ctx)
 	if err != nil {
@@ -131,7 +132,7 @@ func (p *UnclaimedProjectPurger) purgeOnce(ctx context.Context) (records, projec
 		if deleted {
 			projects++
 		}
-		if err := p.cfg.Records.DeleteUnclaimed(ctx, id); err != nil {
+		if err := p.cfg.Records.DeleteExpiredUnclaimed(ctx, id); err != nil {
 			slog.WarnContext(ctx, "unclaimed-purge: the claim record could not be deleted, the next cycle tries again",
 				"project_id", id, "error", err)
 			continue

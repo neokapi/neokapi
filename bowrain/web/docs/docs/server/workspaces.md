@@ -52,8 +52,8 @@ An owner or admin can change the name and the description. Your own emails are u
 Pick the project, open **General** in **Settings** and select **Archive project**. To
 restore it, open **General** for the workspace, which lists the archived projects.
 
-**Delete**, beside an archived project, deletes it for good, with its content, translations,
-decisions and tasks. You can't undo it. These stay in the workspace:
+**Delete**, beside an archived project, deletes it for good, with its content, files,
+translations, decisions and tasks. You can't undo it. These stay in the workspace:
 
 - The terms and the voice, which its other projects use
 - The content memory, also the translations that came from this project

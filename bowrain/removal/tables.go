@@ -153,6 +153,7 @@ var kept = map[string]string{
 	"platform_config":            "settings of the server",
 	"pr_impact_heads":            "a pull request and its last commit, without content",
 	"processed_stripe_events":    "ids of events from Stripe",
+	"project_deletions":          "the record of the deletion of a project, with ids and dates",
 	"refresh_tokens":             "belongs to a person",
 	"review_deck_sorter":         "which server does a one-time task",
 	"user_forge_accounts":        "belongs to a person",

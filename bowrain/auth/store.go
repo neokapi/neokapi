@@ -163,6 +163,8 @@ type AuthStore interface {
 	CreateUnclaimedProject(ctx context.Context, projectID, claimTokenHash, name, sourceLoc, targetLocs string, expiresAt time.Time) error
 	GetUnclaimedByToken(ctx context.Context, claimTokenHash string) (*platauth.UnclaimedProject, error)
 	DeleteUnclaimed(ctx context.Context, projectID string) error
+	// DeleteExpiredUnclaimed deletes the claim record only if it has expired.
+	DeleteExpiredUnclaimed(ctx context.Context, projectID string) error
 
 	// Invitations
 	CreateInvite(ctx context.Context, inv *platauth.Invite) error

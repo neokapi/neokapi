@@ -602,6 +602,14 @@ func (s *PostgresAuthStore) DeleteUnclaimed(ctx context.Context, projectID strin
 	return nil
 }
 
+func (s *PostgresAuthStore) DeleteExpiredUnclaimed(ctx context.Context, projectID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM unclaimed_projects WHERE project_id = $1 AND expires_at < NOW()`, projectID)
+	if err != nil {
+		return fmt.Errorf("delete expired unclaimed project: %w", err)
+	}
+	return nil
+}
+
 // ---------------------------------------------------------------------------
 // Invitations
 // ---------------------------------------------------------------------------

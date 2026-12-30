@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"slices"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/contextgraph"
@@ -35,8 +37,7 @@ const (
 	inProjectGraph = `(properties @> jsonb_build_object('project_id', $1::text)` +
 		` OR properties @> jsonb_build_object('` + contextgraph.PropProject + `', $1::text))`
 	// workOfProject leaves the pushes that did not finish. The row of such a push is the
-	// only record of the files that it uploaded, and the deletion of the workspace finds
-	// them there (removal.Remover).
+	// only record of the files that it uploaded, and package removal deletes it after them.
 	workOfProject = ofProject + ` AND NOT (item_name = '` + SyncPushItemName + `' AND model <> '' AND status <> 'completed')`
 )
 
@@ -94,7 +95,8 @@ var projectRowsKept = map[string]string{
 	"runner_usage":           keptUsage,
 	"audit_log":              keptRecord,
 	"audit_outbox":           keptRecord,
-	"unclaimed_projects":     "the claim record, which the purge of unclaimed projects deletes last",
+	"project_deletions":      "the record of the deletion, with ids and dates",
+	"unclaimed_projects":     "the claim record, which the purge of unclaimed projects deletes",
 }
 
 // ProjectTables returns the tables that the deletion of a project empties besides those
@@ -107,16 +109,51 @@ func ProjectTables() (emptied []string, kept map[string]string) {
 	return emptied, maps.Clone(projectRowsKept)
 }
 
-// deleteProjectRows deletes the rows of a deleted project that no foreign key reaches.
-func deleteProjectRows(ctx context.Context, tx *sql.Tx, id string) error {
+// stillGone is false for the id of a project that exists. kapi.yaml keeps the id of a
+// deleted project, so a new one can have it.
+const stillGone = `NOT EXISTS (SELECT 1 FROM projects WHERE projects.id = $1)`
+
+// DeleteProjectRows deletes the rows of a deleted project that no foreign key reaches. It
+// deletes nothing of a new project with the same id.
+func DeleteProjectRows(ctx context.Context, tx *sql.Tx, id string) error {
+	tables := projectTables
 	for _, name := range storeutil.ProjectScopedTablesWithoutCascade() {
-		if err := (projectTable{name: name, where: ofProject}).empty(ctx, tx, id); err != nil {
+		tables = append(slices.Clip(tables), projectTable{name: name, where: ofProject})
+	}
+	for _, t := range tables {
+		t.where = `(` + t.where + `) AND ` + stillGone
+		if err := t.empty(ctx, tx, id); err != nil {
 			return err
 		}
 	}
-	for _, t := range projectTables {
-		if err := t.empty(ctx, tx, id); err != nil {
-			return err
+	return nil
+}
+
+// recordDeletion writes which files the project has, for package removal: the rows with
+// their keys go with the project. The locks come first, so a file that is stored at this
+// moment is in the record, or its row is rejected.
+func recordDeletion(ctx context.Context, tx *sql.Tx, id string) error {
+	for _, statement := range []struct {
+		query string
+		args  []any
+	}{
+		{`SELECT FROM projects WHERE id = $1 FOR UPDATE`, []any{id}},
+		{`SELECT FROM assets WHERE project_id = $1 FOR UPDATE`, []any{id}},
+		{`SELECT FROM asset_variants v JOIN assets a ON a.id = v.asset_id WHERE a.project_id = $1 FOR UPDATE OF v`, []any{id}},
+		{`INSERT INTO project_deletions AS d (project_id, workspace_id, requested_at, next_attempt_at, file_keys)
+			SELECT p.id, p.workspace_id, $2, $2, ARRAY(
+				SELECT blob_key FROM assets WHERE project_id = p.id AND blob_key <> ''
+				UNION
+				SELECT v.blob_key FROM asset_variants v JOIN assets a ON a.id = v.asset_id
+				 WHERE a.project_id = p.id AND v.blob_key <> '')
+			FROM projects p WHERE p.id = $1
+			ON CONFLICT (project_id) DO UPDATE SET
+				workspace_id = EXCLUDED.workspace_id, requested_at = EXCLUDED.requested_at, next_attempt_at = EXCLUDED.next_attempt_at,
+				file_keys = d.file_keys || EXCLUDED.file_keys, emptied_at = NULL, finished_at = NULL, attempts = 0, last_error = ''`,
+			[]any{id, time.Now().UTC()}},
+	} {
+		if _, err := tx.ExecContext(ctx, statement.query, statement.args...); err != nil {
+			return fmt.Errorf("record the deletion of project %s: %w", id, err)
 		}
 	}
 	return nil

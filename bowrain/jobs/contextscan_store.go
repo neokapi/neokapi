@@ -192,7 +192,21 @@ func (s *contextScanJobStore) CreateContextScanJob(ctx context.Context, job *Con
 		request = json.RawMessage(`{}`)
 	}
 
-	_, err := s.db.ExecContext(ctx,
+	var uses struct {
+		UploadKeys []string `json:"upload_keys"`
+	}
+	if err := json.Unmarshal(request, &uses); err != nil {
+		return fmt.Errorf("read the request of a scan: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("insert brand-scan job: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := storage.UseFiles(ctx, tx, uses.UploadKeys...); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO context_scan_jobs
 			(id, workspace_id, workspace_slug, status, progress, message,
 			 request, result, error, attempts, claim_epoch, tokens_used, created_at, updated_at)
@@ -201,6 +215,9 @@ func (s *contextScanJobStore) CreateContextScanJob(ctx context.Context, job *Con
 		[]byte(request), nullableJSON(job.Result), job.Error, job.Attempts, job.ClaimEpoch,
 		job.TokensUsed, now, now)
 	if err != nil {
+		return fmt.Errorf("insert brand-scan job: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("insert brand-scan job: %w", err)
 	}
 	return nil

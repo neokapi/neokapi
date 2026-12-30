@@ -845,6 +845,14 @@ func NewServer(cfg Config) *Server {
 
 	// Initialize blob storage (Bowrain AD-007).
 	s.initBlobStore(cfg)
+	if content, ok := s.ContentStore.(*bstore.PostgresStore); ok {
+		content.SetFileCheck(func(ctx context.Context, key string) (bool, error) {
+			if s.BlobStore == nil {
+				return true, nil
+			}
+			return s.BlobStore.Exists(ctx, key)
+		})
+	}
 
 	// Wrap ContentStore with EventEmittingStore so all mutations publish events.
 	if s.ContentStore != nil {
