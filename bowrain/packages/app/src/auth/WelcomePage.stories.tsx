@@ -1,12 +1,6 @@
 import type { Meta, StoryObj, Decorator } from "@storybook/react-vite";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  ApiProvider,
-  setServerOrigin,
-  type ApiAdapter,
-  type SlugCheckResponse,
-  type Workspace,
-} from "@neokapi/ui";
+import { ApiProvider, type ApiAdapter, type SlugCheckResponse, type Workspace } from "@neokapi/ui";
 import { WelcomePage } from "./WelcomePage";
 
 // Welcome — the first-run handle picker shown after OIDC sign-in. The stories
@@ -62,15 +56,6 @@ type Story = StoryObj<typeof WelcomePage>;
 /** Suggested handle pre-filled and available. */
 export const Default: Story = {
   decorators: [withApi()],
-};
-
-/** On the service at bowrain.cloud, with the links to the terms and the privacy policy. */
-export const Hosted: Story = {
-  decorators: [withApi()],
-  beforeEach: () => {
-    setServerOrigin("https://app.bowrain.cloud");
-    return () => setServerOrigin(null);
-  },
 };
 
 /** The suggested handle collides with an active workspace. */

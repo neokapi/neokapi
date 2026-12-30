@@ -32,6 +32,7 @@ The rest of this page is about the data that we are responsible for ourselves.
 | Data | Why, and the legal basis | How long |
 | --- | --- | --- |
 | **Your account**: email address, name, language of your browser when you first signed in, settings, passkeys | To give you Bowrain. Agreement with you, or our legitimate interest when your employer or customer invited you (GDPR article 6(1)(b) and (f)) | Until you delete the account |
+| **The terms you accepted**: the version and the time | To show that we have an agreement. Agreement, and legitimate interest | Until you delete the account |
 | **Your work**: your roles, translations, reviews, comments and decisions, with the time | So that the people in a workspace can work together and see who decided what. Agreement, and legitimate interest | Until the workspace is deleted. When you delete your account, your work stays by "Former member" |
 | **The audit log**: what you changed in a workspace, with time, IP address and type of browser | To show who did what, and to find misuse. Legitimate interest | Until the workspace is deleted. When you delete your account, Bowrain no longer shows the IP address and the browser |
 | **Sign-in**: codes of your sessions, stored so that nobody can read them back | To keep you signed in, and to protect your account. Agreement | 30 days after the last use |

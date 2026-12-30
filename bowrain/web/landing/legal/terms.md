@@ -44,6 +44,9 @@ These terms do not cover:
   with them, also by a program or an AI assistant that you connect.
 - Write to [{{email}}](mailto:{{email}}) at once when you think that somebody else uses your account.
 
+You accept these terms when you create your account, or when Bowrain shows them to you before you
+open a workspace. We store the version and the time.
+
 The owner of a workspace invites its members and gives them their roles. Members accept these terms
 for their own use. The owner is responsible for the subscription.
 
