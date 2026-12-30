@@ -52,7 +52,14 @@ on:
       - "Storybook"
       - "Web Landing"
     types: [completed]
+  # The deployment of a production build that was dispatched. GitHub raises no
+  # workflow_run event for a run that GITHUB_TOKEN started, such as the one
+  # after a release, so docs-kapi.yml starts this workflow with its own run.
   workflow_dispatch:
+    inputs:
+      run:
+        description: "Id of a 'Docs — kapi (stable)' run whose site goes to production"
+        required: true
 
 permissions:
   contents: read
@@ -77,7 +84,7 @@ concurrency:
   # The title of the run has the channel (docs-kapi.yml, run-name).
   group: >-
     ${{ github.event.workflow_run.event != 'pull_request'
-    && (github.event.workflow_run.head_branch == 'docs/stable' || github.event.workflow_run.display_title == 'Docs — kapi (stable)')
+    && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'docs/stable' || github.event.workflow_run.display_title == 'Docs — kapi (stable)')
     && 'pages-deploy-kapi-stable'
     || format('pages-deploy-{0}-{1}', github.event.workflow.name || github.event_name, github.event.workflow_run.head_branch || github.ref_name) }}
   cancel-in-progress: false
@@ -86,15 +93,52 @@ jobs:
   deploy:
     # A build that followed a pull request from a fork publishes nothing: this
     # job holds the preview role and writes to pull requests, and the artifact
-    # it would publish was built from the fork's code.
+    # it would publish was built from the fork's code. A production build of the
+    # kapi site that was dispatched starts this workflow itself (docs-kapi.yml),
+    # so the event of such a run is skipped and the site is deployed once.
     if: >-
       github.event_name == 'workflow_dispatch'
       || (github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.head_repository.full_name == github.repository)
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && !(github.event.workflow_run.event == 'workflow_dispatch'
+      && github.event.workflow_run.display_title == 'Docs — kapi (stable)'))
     runs-on: ubuntu-latest
     env:
       PAGES_REPO: github.com:neokapi/neokapi.github.io.git
+      # The run whose artifacts are deployed.
+      RUN_ID: ${{ github.event.workflow_run.id || inputs.run }}
     steps:
+      # A dispatch takes the run from its input, and what that run built goes to
+      # the root of the production site. Only a production build of this
+      # repository's docs workflow, started from the default branch, is one. The
+      # run is still in progress when it starts this workflow: its last job does.
+      - name: Check that the run is a production build
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if ! grep -qE '^[0-9]+$' <<< "$RUN_ID"; then
+            echo "::error::the input is not the id of a run"; exit 1
+          fi
+          got="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" \
+            --jq '[.path, .event, .head_branch, .head_repository.full_name, .display_title] | join("|")')"
+          want=".github/workflows/docs-kapi.yml|workflow_dispatch|${DEFAULT_BRANCH}|${GITHUB_REPOSITORY}|Docs — kapi (stable)"
+          if [ "$got" != "$want" ]; then
+            echo "::error::run ${RUN_ID} is not a production build of the kapi docs"
+            echo "expected: ${want}"
+            echo "found:    ${got}"
+            exit 1
+          fi
+          # An artifact is kept for a week. Without it there is nothing to
+          # deploy, and the steps below would end green with the old site.
+          site="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts?name=kapi-site" \
+            --jq '[.artifacts[] | select(.expired | not)] | length')"
+          if [ "$site" = "0" ]; then
+            echo "::error::run ${RUN_ID} has no kapi-site artifact to deploy"; exit 1
+          fi
+
       # Check out this repo so the PR-preview publish step can run
       # scripts/publish-pr-preview.sh. (The production path clones the org Pages
       # repo into ./pages and works there; this is just for the helper script.)
@@ -201,10 +245,9 @@ jobs:
       # still attempted (continue-on-error then tolerates a genuine absence).
       - name: Discover artifacts in the triggering run
         id: arts
-        if: ${{ github.event_name == 'workflow_run' && steps.target.outputs.skip != 'true' }}
+        if: ${{ steps.target.outputs.skip != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -250,12 +293,12 @@ jobs:
           cp -R artifacts/bowrain-web/* "pages/${DEST}/"
 
       - name: Download kapi-site artifact
-        if: ${{ github.event_name == 'workflow_run' && steps.target.outputs.skip != 'true' && steps.arts.outputs.has_kapi_site != 'false' }}
-        continue-on-error: true
+        if: ${{ steps.target.outputs.skip != 'true' && steps.arts.outputs.has_kapi_site != 'false' }}
+        continue-on-error: ${{ github.event_name == 'workflow_run' }}
         uses: actions/download-artifact@v8
         with:
           name: kapi-site
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ env.RUN_ID }}
           github-token: ${{ github.token }}
           path: artifacts/kapi-site
 

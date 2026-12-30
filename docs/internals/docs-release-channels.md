@@ -68,6 +68,21 @@ branch in its newer state.
 The publish step for kapi, `pages-deploy.yml`, has one group for the stable
 channel too. It takes the channel from the title of the run that built the site.
 
+`pages-deploy.yml` follows the builds through the `workflow_run` event. GitHub
+raises no such event for a run that `GITHUB_TOKEN` started, which is how a
+release starts the stable build. A stable build that was dispatched therefore
+starts `pages-deploy.yml` itself, with its own run id as the input `run`, and
+`pages-deploy.yml` skips the event for such a run. So each stable build is
+deployed once:
+
+| The stable build was started by | What starts the deployment |
+|---|---|
+| a release, or a person with `gh workflow run docs-kapi.yml -f ref=docs/stable` | the last job of `docs-kapi.yml` |
+| a push to `docs/stable` | the `workflow_run` event |
+
+A dispatch of `pages-deploy.yml` accepts only a stable build that ran from the
+default branch and still has its artifact. It stops with an error otherwise.
+
 ### The two channel-root files on the apex
 
 The apex CloudFront router (`modules/apex-site` in `bowrain-infra`) appends
