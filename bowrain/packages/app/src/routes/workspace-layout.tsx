@@ -51,6 +51,7 @@ import { useWorkspaceEvents } from "../hooks/useWorkspaceEvents";
 import { useDesktopFreshness } from "../hooks/useDesktopFreshness";
 import { useConnectivity } from "../hooks/useConnectivity";
 import { useNotifications } from "../hooks/useNotifications";
+import { AcceptTermsPage, useUnacceptedTerms } from "../terms";
 import { UsageDataPrompt } from "../usage-data";
 import type { WorkspaceRouteContext } from ".";
 
@@ -157,6 +158,7 @@ export function WorkspaceLayout() {
     ...currentUserQueryOptions(adapter),
     enabled: serverMode === "server",
   });
+  const terms = useUnacceptedTerms(serverMode === "server");
   const usageAllowed = account?.usage_data?.allowed === true;
   useEffect(() => {
     if (usageAllowed && activeWorkspace?.id) {
@@ -341,6 +343,15 @@ export function WorkspaceLayout() {
     // Standalone: shouldn't happen, but reload to recover.
     window.location.href = "/";
     return null;
+  }
+
+  if (terms) {
+    return (
+      <>
+        <AcceptTermsPage terms={terms} onSignOut={requestSignOut} />
+        {signOutDialog}
+      </>
+    );
   }
 
   // The full-height pages lay out fixed panes and scroll inside them, so the

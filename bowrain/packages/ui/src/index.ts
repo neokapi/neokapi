@@ -744,6 +744,7 @@ export type {
   SlugCheckResponse,
   EmailChange,
   GitHubAccount,
+  Terms,
   UsageData,
   EmailChangeConfirmResponse,
   AccountSecurity,

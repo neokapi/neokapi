@@ -144,6 +144,7 @@ import type {
   EmailChange,
   EmailChangeConfirmResponse,
   GitHubAccount,
+  Terms,
   UsageData,
   AccountSecurity,
   PasskeyListResponse,
@@ -284,7 +285,11 @@ export interface ApiAdapter {
 
   // Account management: onboarding (handle pick), email change, slug check.
   getOnboardingStatus(): Promise<OnboardingStatus>;
-  completeOnboarding(slug: string, displayName?: string): Promise<Workspace>;
+  /** `termsVersion` is the version of the terms of service that the page showed, which the
+   * person accepts with the form. */
+  completeOnboarding(slug: string, displayName?: string, termsVersion?: string): Promise<Workspace>;
+  /** Records that the caller accepts the terms of service. */
+  acceptTerms(version: string): Promise<Terms>;
   checkSlug(slug: string): Promise<SlugCheckResponse>;
   getEmailChange(): Promise<EmailChange>;
   /**

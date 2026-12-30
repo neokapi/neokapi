@@ -216,6 +216,7 @@ var withoutWorkspace = map[string]string{
 	"POST /api/v1/auth/me/github":                   "the account",
 	"DELETE /api/v1/auth/me/github":                 "the account",
 	"POST /api/v1/auth/me/onboarding":               "the account, and its first workspace",
+	"POST /api/v1/auth/me/terms":                    "the account",
 	"POST /api/v1/auth/me/usage-data/ask":           "the account",
 	"PUT /api/v1/auth/me/usage-data":                "the account",
 	"POST /api/v1/account/passkeys/register/start":  "the account",

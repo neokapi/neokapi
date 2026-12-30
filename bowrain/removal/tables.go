@@ -156,6 +156,7 @@ var kept = map[string]string{
 	"refresh_tokens":             "belongs to a person",
 	"review_deck_sorter":         "which server does a one-time task",
 	"user_forge_accounts":        "belongs to a person",
+	"user_terms":                 "belongs to a person",
 	"user_usage_data":            "belongs to a person",
 	"trial_cards":                "a card gives the credits of a trial once, and its hash is removed by age",
 	"users":                      "belongs to a person",

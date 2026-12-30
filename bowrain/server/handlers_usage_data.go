@@ -39,24 +39,37 @@ func sessionOf(c *echo.Context) string {
 	return id
 }
 
-// answersForThemselves returns the id of the signed-in person. A request with an
-// API token is refused, because the answer is the person's own. The error is
-// what the handler returns: errAnswered once the response is written.
-func (s *Server) answersForThemselves(c *echo.Context) (string, error) {
-	a := requestActorOf(c)
-	if a.UserID == "" {
-		_ = apiErr(c, http.StatusUnauthorized, "not authenticated")
-		return "", errAnswered
+// callerThemselves returns the id of the signed-in person. A request with an API token
+// is rejected, because the answer is the person's own. The error is what the handler
+// returns: errAnswered once the response is written.
+func callerThemselves(c *echo.Context) (string, error) {
+	userID := requestActorOf(c).UserID
+	if userID == "" {
+		return "", answered(apiErr(c, http.StatusUnauthorized, "not authenticated"))
 	}
-	if a.isTool() || a.TokenID != "" {
-		_ = apiErr(c, http.StatusForbidden, "a person answers this question themselves, not through an API token")
-		return "", errAnswered
+	if !isCallerThemselves(c) {
+		return "", answered(apiErr(c, http.StatusForbidden, "a person answers this themselves, not through an API token"))
+	}
+	return userID, nil
+}
+
+// isCallerThemselves reports whether a request comes from the person, and not from a
+// tool or an API token of theirs.
+func isCallerThemselves(c *echo.Context) bool {
+	a := requestActorOf(c)
+	return a.UserID != "" && !a.isTool() && a.TokenID == ""
+}
+
+// answersForThemselves is callerThemselves on a server that keeps answers about usage data.
+func (s *Server) answersForThemselves(c *echo.Context) (string, error) {
+	userID, err := callerThemselves(c)
+	if err != nil {
+		return "", err
 	}
 	if s.usageData() == nil {
-		_ = apiErr(c, http.StatusServiceUnavailable, "this server keeps no answer about usage data")
-		return "", errAnswered
+		return "", answered(apiErr(c, http.StatusServiceUnavailable, "this server keeps no answer about usage data"))
 	}
-	return a.UserID, nil
+	return userID, nil
 }
 
 type answerUsageDataRequest struct {

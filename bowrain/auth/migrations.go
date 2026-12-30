@@ -480,5 +480,16 @@ var Migrations = []storage.Migration{
 			-- person signs in the next time.
 			ALTER TABLE users ADD COLUMN IF NOT EXISTS oidc_issuer TEXT NOT NULL DEFAULT '';
 		`,
+	}, {
+		Version:     21,
+		Description: "the terms of service that a person accepted",
+		SQL: `
+			CREATE TABLE IF NOT EXISTS user_terms (
+				user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+				version     TEXT NOT NULL,
+				accepted_at TIMESTAMPTZ NOT NULL,
+				PRIMARY KEY (user_id, version)
+			);
+		`,
 	},
 }
