@@ -2,6 +2,7 @@ package removal
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -9,7 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/jobs"
-	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storage/fileuse"
 	"github.com/neokapi/neokapi/bowrain/storage/staging"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 )
@@ -32,19 +33,6 @@ const filesOfWorkspace = `SELECT DISTINCT key FROM (
 	WHERE key <> ''`
 
 const pushOfWorkspace = `item_name = '` + jobs.SyncPushItemName + `' AND (` + byID + ` OR ` + ofProject + `)`
-
-// fileInUse reports whether the key $1 is in a row of a workspace that exists, or of a
-// project that nobody has claimed. A file is stored once for everybody who has the same
-// content.
-const fileInUse = `SELECT EXISTS (SELECT 1 FROM assets a JOIN projects p ON p.id = a.project_id
-	 WHERE a.blob_key = $1 AND ` + projectInUse + `)
-	OR EXISTS (SELECT 1 FROM asset_variants v JOIN assets a ON a.id = v.asset_id JOIN projects p ON p.id = a.project_id
-	 WHERE v.blob_key = $1 AND ` + projectInUse + `)
-	OR EXISTS (SELECT 1 FROM context_scan_jobs j
-	 JOIN workspaces w ON w.id = j.workspace_id OR (j.workspace_id = '' AND w.slug = j.workspace_slug)
-	 WHERE j.request->'upload_keys' ? $1)`
-
-const projectInUse = `(p.workspace_id = '' OR EXISTS (SELECT 1 FROM workspaces w WHERE w.id = p.workspace_id))`
 
 // deleteFiles deletes the files of the workspace, except those that somebody else has
 // too. It runs before the rows with their keys are deleted.
@@ -107,7 +95,7 @@ func (r *Remover) deletePushes(ctx context.Context, d *auth.WorkspaceDeletion) e
 			return err
 		}
 		for _, digest := range chunks {
-			if err := r.deleteFile(ctx, staging.ChunkKey(d.WorkspaceID, project, digest)); err != nil {
+			if err := fileuse.Delete(ctx, r.Files, staging.ChunkKey(d.WorkspaceID, project, digest)); err != nil {
 				return err
 			}
 		}
@@ -137,7 +125,7 @@ func (r *Remover) chunksOf(ctx context.Context, manifest string) ([]string, erro
 }
 
 // deleteUnused deletes the files that nobody uses any more. Nobody starts to use a file
-// between the look and its deletion (storage.LockFile).
+// between the look and its deletion (fileuse.DeleteUnused).
 func (r *Remover) deleteUnused(ctx context.Context, keys []string) error {
 	for _, key := range keys {
 		if err := r.deleteIfUnused(ctx, key); err != nil {
@@ -148,36 +136,8 @@ func (r *Remover) deleteUnused(ctx context.Context, keys []string) error {
 }
 
 func (r *Remover) deleteIfUnused(ctx context.Context, key string) error {
-	tx, err := r.DB.BeginTx(ctx, nil)
-	if err != nil {
+	return r.inTx(ctx, func(tx *sql.Tx) error {
+		_, err := fileuse.DeleteUnused(ctx, tx, r.Files, key)
 		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err := storage.LockFile(ctx, tx, key); err != nil {
-		return err
-	}
-	var used bool
-	if err := tx.QueryRowContext(ctx, fileInUse, key).Scan(&used); err != nil {
-		return fmt.Errorf("look whether a file is still used: %w", err)
-	}
-	if used {
-		return nil
-	}
-	return r.deleteFile(ctx, key)
-}
-
-// deleteFile deletes a file. One that is gone already is no error.
-func (r *Remover) deleteFile(ctx context.Context, key string) error {
-	// There is no file with a key of another form.
-	if _, ok := staging.Digest(key); !ok {
-		return nil
-	}
-	err := r.Files.Delete(ctx, key)
-	if err == nil {
-		return nil
-	}
-	if there, lookErr := r.Files.Exists(ctx, key); lookErr == nil && !there {
-		return nil
-	}
-	return fmt.Errorf("delete a file: %w", err)
+	})
 }

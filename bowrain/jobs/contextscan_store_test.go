@@ -277,61 +277,32 @@ func TestContextScanStore_SweepFailsExhausted(t *testing.T) {
 	assert.Equal(t, ContextScanStatusFailed, got.Status)
 }
 
-// TestContextScanStore_SweepExpiredUploads: only terminal jobs past the
-// retention cutoff whose request still carries upload_keys are selected, and
-// ClearContextScanUploadKeys removes them from the next sweep while preserving
-// the rest of the request.
-func TestContextScanStore_SweepExpiredUploads(t *testing.T) {
+// TestContextScanStore_ExpiredUploads: only terminal jobs past the retention
+// cutoff whose request still carries upload_keys are listed.
+func TestContextScanStore_ExpiredUploads(t *testing.T) {
 	store := newTestContextScanStore(t)
 	ctx := t.Context()
 
-	// A terminal job WITH upload keys (the cleanup candidate).
-	req, err := json.Marshal(ContextScanRequest{
-		PasteText:  "We build Bowrain.",
-		UploadKeys: []string{"blob-a", "blob-b"},
-	})
+	req, err := json.Marshal(ContextScanRequest{UploadKeys: []string{"blob-a", "blob-b"}})
 	require.NoError(t, err)
-	withUploads := &ContextScanJob{
-		ID: id.New(), WorkspaceSlug: "uploads", Status: ContextScanStatusQueued, Request: req,
-	}
+	withUploads := &ContextScanJob{ID: id.New(), WorkspaceSlug: "uploads", Request: req}
 	require.NoError(t, store.CreateContextScanJob(ctx, withUploads))
 	require.NoError(t, store.UpdateContextScanJobStatus(ctx, withUploads.ID, ContextScanStatusFailed, "boom"))
 
-	// A terminal job WITHOUT upload keys, and a still-queued job with keys —
-	// neither must be selected.
+	// A terminal job without upload keys, and a queued job with keys.
 	noUploads := seedContextScanJob(t, store, "uploads")
 	require.NoError(t, store.UpdateContextScanJobStatus(ctx, noUploads.ID, ContextScanStatusCompleted, ""))
-	stillQueued := &ContextScanJob{
-		ID: id.New(), WorkspaceSlug: "uploads", Status: ContextScanStatusQueued, Request: req,
-	}
-	require.NoError(t, store.CreateContextScanJob(ctx, stillQueued))
+	require.NoError(t, store.CreateContextScanJob(ctx, &ContextScanJob{ID: id.New(), WorkspaceSlug: "uploads", Request: req}))
 
-	// A fresh terminal row is protected by the retention window…
-	got, err := store.SweepExpiredContextScanUploads(ctx, time.Hour, 10)
+	got, err := store.ExpiredContextScanUploads(ctx, time.Hour, 10)
 	require.NoError(t, err)
 	assert.Empty(t, got, "rows inside the retention window must not be selected")
 
-	// …and selected once the window has passed (negative olderThan = future
-	// cutoff, the same trick the stale-sweep tests use).
-	got, err = store.SweepExpiredContextScanUploads(ctx, -time.Minute, 10)
+	// A negative olderThan is a cutoff in the future, the same trick the
+	// stale-sweep tests use.
+	got, err = store.ExpiredContextScanUploads(ctx, -time.Minute, 10)
 	require.NoError(t, err)
-	require.Len(t, got, 1)
-	assert.Equal(t, withUploads.ID, got[0].JobID)
-	assert.Equal(t, []string{"blob-a", "blob-b"}, got[0].UploadKeys)
-
-	// Clearing the keys removes the job from the sweep and keeps the rest of
-	// the request intact.
-	require.NoError(t, store.ClearContextScanUploadKeys(ctx, withUploads.ID))
-	got, err = store.SweepExpiredContextScanUploads(ctx, -time.Minute, 10)
-	require.NoError(t, err)
-	assert.Empty(t, got, "cleared jobs must not be re-selected")
-
-	reloaded, err := store.GetContextScanJob(ctx, withUploads.ID)
-	require.NoError(t, err)
-	var cleared ContextScanRequest
-	require.NoError(t, json.Unmarshal(reloaded.Request, &cleared))
-	assert.Empty(t, cleared.UploadKeys)
-	assert.Equal(t, "We build Bowrain.", cleared.PasteText, "the rest of the request survives the clear")
+	assert.Equal(t, []string{withUploads.ID}, got)
 }
 
 // TestContextScanStore_RevertSweepRequeue rolls a sweep-requeued row back to

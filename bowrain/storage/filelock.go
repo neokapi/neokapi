@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"fmt"
+	"slices"
 )
 
 // A file is stored once for everybody who has the same content, so the file of a deleted
@@ -15,8 +16,8 @@ import (
 //     deletes the file before the transaction ends.
 //
 // If the deletion is first, the other one finds the file gone and rejects the row. If it
-// is second, it finds the row and keeps the file. Each holds the lock for one file and one
-// statement, so nobody waits long.
+// is second, it finds the row and keeps the file. A transaction that locks several files
+// locks them in ascending order of their keys, so two of them never wait for each other.
 
 // lockID is the number of the lock on the file with the key.
 const lockID = `hashtextextended('file:' || key, 0)`
@@ -27,7 +28,8 @@ func UseFiles(ctx context.Context, tx Execer, keys ...string) error {
 		return nil
 	}
 	if _, err := tx.ExecContext(ctx,
-		`SELECT pg_advisory_xact_lock_shared(`+lockID+`) FROM unnest($1::text[]) AS key`, keys); err != nil {
+		`SELECT pg_advisory_xact_lock_shared(`+lockID+`) FROM unnest($1::text[]) AS key`,
+		slices.Sorted(slices.Values(keys))); err != nil {
 		return fmt.Errorf("lock files to use them: %w", err)
 	}
 	return nil

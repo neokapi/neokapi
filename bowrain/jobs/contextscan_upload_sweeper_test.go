@@ -1,156 +1,263 @@
 package jobs
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
-	"io"
 	"testing"
 	"time"
 
-	corestorage "github.com/neokapi/neokapi/core/storage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storage/localblob"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	corestorage "github.com/neokapi/neokapi/core/storage"
 )
 
-// fakeUploadSweepStore serves a fixed candidate list and records clears.
-type fakeUploadSweepStore struct {
-	candidates []ContextScanUploadCleanup
-	cleared    []string
+// scanUploads is a workspace with scans, and the store with their uploads.
+type scanUploads struct {
+	db      *storage.PgDB
+	store   ContextScanJobStore
+	files   *uploadFiles
+	sweeper *ContextScanUploadSweeper
 }
 
-func (f *fakeUploadSweepStore) SweepExpiredContextScanUploads(context.Context, time.Duration, int) ([]ContextScanUploadCleanup, error) {
-	return f.candidates, nil
+// uploadFiles is a file store in which the deletion of a missing file is an error, and in
+// which the files in broken can't be deleted.
+type uploadFiles struct {
+	corestorage.BlobStore
+	broken map[string]bool
 }
 
-func (f *fakeUploadSweepStore) ClearContextScanUploadKeys(_ context.Context, id string) error {
-	f.cleared = append(f.cleared, id)
-	// Mirror the real store: a cleared job is no longer a sweep candidate.
-	remaining := f.candidates[:0]
-	for _, c := range f.candidates {
-		if c.JobID != id {
-			remaining = append(remaining, c)
-		}
+func (f *uploadFiles) Delete(ctx context.Context, key string) error {
+	if f.broken[key] {
+		return errors.New("the store does not respond")
 	}
-	f.candidates = remaining
-	return nil
-}
-
-// fakeSweepBlobStore is an in-memory BlobStore whose Delete errors on a
-// missing key (azureblob semantics — the stricter backend) and can be forced
-// to fail per key (transient outage).
-type fakeSweepBlobStore struct {
-	blobs      map[string][]byte
-	deleted    []string
-	failDelete map[string]bool
-}
-
-func newFakeSweepBlobStore(keys ...string) *fakeSweepBlobStore {
-	s := &fakeSweepBlobStore{blobs: map[string][]byte{}, failDelete: map[string]bool{}}
-	for _, k := range keys {
-		s.blobs[k] = []byte("envelope")
+	if there, err := f.Exists(ctx, key); err != nil || !there {
+		return errors.Join(corestorage.ErrBlobNotFound, err)
 	}
-	return s
+	return f.BlobStore.Delete(ctx, key)
 }
 
-func (s *fakeSweepBlobStore) Upload(context.Context, []byte, corestorage.UploadOptions) (*corestorage.BlobRef, error) {
-	return nil, corestorage.ErrNotSupported
+func newScanUploads(t *testing.T) *scanUploads {
+	t.Helper()
+	db := pgtest.NewTestDB(t)
+	store, err := NewContextScanJobStore(db)
+	require.NoError(t, err)
+	local, err := localblob.New(t.TempDir())
+	require.NoError(t, err)
+	u := &scanUploads{db: db, store: store, files: &uploadFiles{BlobStore: local, broken: map[string]bool{}}}
+	u.sweeper = NewContextScanUploadSweeper(store, u.files, 0, 0)
+	u.exec(t, `INSERT INTO workspaces (id, name, slug) VALUES ('ws-1', 'Fernwell', 'fernwell')`)
+	u.exec(t, `INSERT INTO projects (id, name, workspace_id) VALUES ('prj-1', 'Docs', 'ws-1')`)
+	return u
 }
 
-func (s *fakeSweepBlobStore) Download(_ context.Context, key string) (io.ReadCloser, error) {
-	data, ok := s.blobs[key]
-	if !ok {
-		return nil, corestorage.ErrBlobNotFound
+func (u *scanUploads) exec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	_, err := u.db.ExecContext(t.Context(), query, args...)
+	require.NoError(t, err, query)
+}
+
+func (u *scanUploads) upload(t *testing.T, content string) string {
+	t.Helper()
+	ref, err := u.files.Upload(t.Context(), []byte(content), corestorage.UploadOptions{})
+	require.NoError(t, err)
+	return ref.Key
+}
+
+func (u *scanUploads) has(t *testing.T, key string) bool {
+	t.Helper()
+	there, err := u.files.Exists(t.Context(), key)
+	require.NoError(t, err)
+	return there
+}
+
+// scan stores a scan that finished so long ago.
+func (u *scanUploads) scan(t *testing.T, id string, ago time.Duration, keys ...string) {
+	t.Helper()
+	request, err := json.Marshal(ContextScanRequest{PasteText: "We grow herbs.", UploadKeys: keys})
+	require.NoError(t, err)
+	require.NoError(t, u.store.CreateContextScanJob(t.Context(),
+		&ContextScanJob{ID: id, WorkspaceID: "ws-1", WorkspaceSlug: "fernwell", Request: request}))
+	require.NoError(t, u.store.UpdateContextScanJobStatus(t.Context(), id, ContextScanStatusCompleted, ""))
+	u.exec(t, `UPDATE context_scan_jobs SET updated_at = now() - make_interval(secs => $2) WHERE id = $1`, id, ago.Seconds())
+}
+
+// request is the stored request of a scan.
+func (u *scanUploads) request(t *testing.T, id string) ContextScanRequest {
+	t.Helper()
+	job, err := u.store.GetContextScanJob(t.Context(), id)
+	require.NoError(t, err)
+	var request ContextScanRequest
+	require.NoError(t, json.Unmarshal(job.Request, &request))
+	return request
+}
+
+func (u *scanUploads) sweep(t *testing.T) (scans, files int) {
+	t.Helper()
+	scans, files, err := u.sweeper.sweepOnce(t.Context())
+	require.NoError(t, err)
+	return scans, files
+}
+
+// waiting blocks until so many transactions wait for the lock on a file.
+func (u *scanUploads) waiting(t *testing.T, want int) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var n int
+		err := u.db.QueryRowContext(t.Context(), `SELECT count(*) FROM pg_locks
+			WHERE locktype = 'advisory' AND NOT granted
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&n)
+		return err == nil && n == want
+	}, 20*time.Second, 10*time.Millisecond)
+}
+
+const expired = 8 * 24 * time.Hour
+
+func TestTheUploadsOfAnExpiredScanAreDeleted(t *testing.T) {
+	u := newScanUploads(t)
+	first, second, other := u.upload(t, "a guide"), u.upload(t, "a price list"), u.upload(t, "of nobody's scan")
+	u.scan(t, "scan-1", expired, second, first, first)
+
+	scans, files := u.sweep(t)
+	assert.Equal(t, 1, scans)
+	assert.Equal(t, 2, files)
+	assert.False(t, u.has(t, first))
+	assert.False(t, u.has(t, second))
+	assert.True(t, u.has(t, other), "only the files of the scan are deleted")
+	assert.Empty(t, u.request(t, "scan-1").UploadKeys)
+	assert.Equal(t, "We grow herbs.", u.request(t, "scan-1").PasteText, "the rest of the request stays")
+
+	scans, _ = u.sweep(t)
+	assert.Zero(t, scans, "the scan is done")
+}
+
+func TestAnUploadThatIsStillUsedStays(t *testing.T) {
+	uses := map[string]func(t *testing.T, u *scanUploads, key string){
+		"another scan": func(t *testing.T, u *scanUploads, key string) {
+			u.scan(t, "scan-2", time.Hour, key)
+		},
+		"a picture": func(t *testing.T, u *scanUploads, key string) {
+			u.exec(t, `INSERT INTO assets (id, project_id, mime_type, blob_key) VALUES ('a-1', 'prj-1', 'image/png', $1)`, key)
+		},
+		"a picture for a language": func(t *testing.T, u *scanUploads, key string) {
+			u.exec(t, `INSERT INTO assets (id, project_id, mime_type, blob_key) VALUES ('a-1', 'prj-1', 'image/png', 'another')`)
+			u.exec(t, `INSERT INTO asset_variants (asset_id, locale, blob_key) VALUES ('a-1', 'nb', $1)`, key)
+		},
 	}
-	return io.NopCloser(bytes.NewReader(data)), nil
-}
+	for name, use := range uses {
+		t.Run(name, func(t *testing.T) {
+			u := newScanUploads(t)
+			shared, own := u.upload(t, "a guide"), u.upload(t, "a price list")
+			u.scan(t, "scan-1", expired, shared, own)
+			use(t, u, shared)
 
-func (s *fakeSweepBlobStore) GenerateUploadURL(context.Context, string, corestorage.SignOptions) (string, error) {
-	return "", corestorage.ErrNotSupported
-}
-
-func (s *fakeSweepBlobStore) GenerateDownloadURL(context.Context, string, corestorage.SignOptions) (string, error) {
-	return "", corestorage.ErrNotSupported
-}
-
-func (s *fakeSweepBlobStore) Delete(_ context.Context, key string) error {
-	if s.failDelete[key] {
-		return errors.New("simulated backend outage")
+			scans, files := u.sweep(t)
+			assert.Equal(t, 1, scans)
+			assert.Equal(t, 1, files)
+			assert.True(t, u.has(t, shared), "somebody still uses it")
+			assert.False(t, u.has(t, own))
+			assert.Empty(t, u.request(t, "scan-1").UploadKeys, "the expired scan doesn't use it any more")
+		})
 	}
-	if _, ok := s.blobs[key]; !ok {
-		return errors.New("delete blob: not found")
+}
+
+func TestTheLastOfTwoScansDeletesTheUpload(t *testing.T) {
+	u := newScanUploads(t)
+	shared := u.upload(t, "a guide")
+	u.scan(t, "scan-1", expired, shared)
+	u.scan(t, "scan-2", time.Hour, shared)
+	u.sweep(t)
+	require.True(t, u.has(t, shared))
+	assert.Equal(t, []string{shared}, u.request(t, "scan-2").UploadKeys)
+
+	u.exec(t, `UPDATE context_scan_jobs SET updated_at = now() - interval '8 days' WHERE id = 'scan-2'`)
+	u.sweep(t)
+	assert.False(t, u.has(t, shared))
+}
+
+// Two workers each delete the uploads of one scan at the same moment. The file has to go,
+// although each scan is a use of it for the other one.
+func TestTwoScansWithTheSameUploadExpireTogether(t *testing.T) {
+	u := newScanUploads(t)
+	shared := u.upload(t, "a guide")
+	u.scan(t, "scan-1", expired, shared)
+	u.scan(t, "scan-2", expired, shared)
+
+	hold, err := u.db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = hold.Rollback() }()
+	require.NoError(t, storage.LockFile(t.Context(), hold, shared))
+	done := make(chan error, 2)
+	for _, id := range []string{"scan-1", "scan-2"} {
+		go func() {
+			_, err := u.store.DeleteContextScanUploads(t.Context(), id, u.files)
+			done <- err
+		}()
 	}
-	delete(s.blobs, key)
-	s.deleted = append(s.deleted, key)
-	return nil
+	u.waiting(t, 2)
+	require.NoError(t, hold.Rollback())
+	require.NoError(t, <-done)
+	require.NoError(t, <-done)
+	assert.False(t, u.has(t, shared))
 }
 
-func (s *fakeSweepBlobStore) Exists(_ context.Context, key string) (bool, error) {
-	_, ok := s.blobs[key]
-	return ok, nil
+// Somebody starts a scan with the same upload while the worker is about to delete it.
+func TestAScanThatStartsKeepsTheUpload(t *testing.T) {
+	u := newScanUploads(t)
+	shared := u.upload(t, "a guide")
+	u.scan(t, "scan-1", expired, shared)
+
+	start, err := u.db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = start.Rollback() }()
+	require.NoError(t, storage.UseFiles(t.Context(), start, shared))
+	done := make(chan error, 1)
+	go func() {
+		_, err := u.store.DeleteContextScanUploads(t.Context(), "scan-1", u.files)
+		done <- err
+	}()
+	u.waiting(t, 1)
+	_, err = start.ExecContext(t.Context(), `INSERT INTO context_scan_jobs (id, workspace_id, workspace_slug, status, request)
+		VALUES ('scan-2', 'ws-1', 'fernwell', 'queued', jsonb_build_object('upload_keys', jsonb_build_array($1::text)))`, shared)
+	require.NoError(t, err)
+	require.NoError(t, start.Commit())
+	require.NoError(t, <-done)
+	assert.True(t, u.has(t, shared))
 }
 
-// TestContextScanUploadSweeper_DeletesAndClears: the happy path — every
-// envelope of an expired job is deleted and the job's keys are cleared.
-func TestContextScanUploadSweeper_DeletesAndClears(t *testing.T) {
-	store := &fakeUploadSweepStore{candidates: []ContextScanUploadCleanup{
-		{JobID: "job-1", UploadKeys: []string{"blob-a", "blob-b"}},
-	}}
-	blobs := newFakeSweepBlobStore("blob-a", "blob-b", "blob-unrelated")
+func TestAScanKeepsItsUploadsWhenOneCannotBeDeleted(t *testing.T) {
+	u := newScanUploads(t)
+	first, broken, other := u.upload(t, "a guide"), u.upload(t, "a price list"), u.upload(t, "a letter")
+	u.scan(t, "scan-1", expired, first, broken)
+	u.scan(t, "scan-2", expired, other)
+	u.files.broken[broken] = true
 
-	s := NewContextScanUploadSweeper(store, blobs, 0, 0)
-	jobsCleaned, blobsDeleted, err := s.sweepOnce(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, 1, jobsCleaned)
-	assert.Equal(t, 2, blobsDeleted)
-	assert.ElementsMatch(t, []string{"blob-a", "blob-b"}, blobs.deleted)
-	assert.Equal(t, []string{"job-1"}, store.cleared)
+	scans, files := u.sweep(t)
+	assert.Equal(t, 1, scans)
+	assert.Equal(t, 1, files)
+	assert.False(t, u.has(t, other), "the scan after it is done all the same")
+	assert.Equal(t, []string{first, broken}, u.request(t, "scan-1").UploadKeys, "the next sweep needs the keys")
 
-	exists, err := blobs.Exists(t.Context(), "blob-unrelated")
-	require.NoError(t, err)
-	assert.True(t, exists, "blobs outside the job's keys must survive")
+	delete(u.files.broken, broken)
+	scans, _ = u.sweep(t)
+	assert.Equal(t, 1, scans, "a file that is gone already does not stop the sweep")
+	assert.False(t, u.has(t, first))
+	assert.False(t, u.has(t, broken))
+	assert.Empty(t, u.request(t, "scan-1").UploadKeys)
 }
 
-// TestContextScanUploadSweeper_TransientFailureRetries: when a delete fails and
-// the blob still exists, the job is NOT cleared, so the next sweep retries it
-// instead of orphaning the remaining envelope.
-func TestContextScanUploadSweeper_TransientFailureRetries(t *testing.T) {
-	store := &fakeUploadSweepStore{candidates: []ContextScanUploadCleanup{
-		{JobID: "job-1", UploadKeys: []string{"blob-a", "blob-b"}},
-		{JobID: "job-2", UploadKeys: []string{"blob-c"}},
-	}}
-	blobs := newFakeSweepBlobStore("blob-a", "blob-b", "blob-c")
-	blobs.failDelete["blob-b"] = true
+func TestAMissingUploadDoesNotStopTheSweep(t *testing.T) {
+	u := newScanUploads(t)
+	sum := sha256.Sum256([]byte("never stored"))
+	u.scan(t, "scan-1", expired, hex.EncodeToString(sum[:]), "not a key")
 
-	s := NewContextScanUploadSweeper(store, blobs, 0, 0)
-	jobsCleaned, blobsDeleted, err := s.sweepOnce(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, 1, jobsCleaned, "only the unaffected job is cleaned")
-	assert.Equal(t, 2, blobsDeleted)
-	assert.Equal(t, []string{"job-2"}, store.cleared, "the failed job stays for the next sweep")
-
-	// The outage recovers; the next sweep finishes the job.
-	delete(blobs.failDelete, "blob-b")
-	store.cleared = nil
-	jobsCleaned, _, err = s.sweepOnce(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, 1, jobsCleaned)
-	assert.Equal(t, []string{"job-1"}, store.cleared)
-}
-
-// TestContextScanUploadSweeper_AbsentBlobCountsAsGone: a key whose blob no
-// longer exists (content-addressed keys can be shared across jobs; azureblob
-// errors on delete-missing) is a success for retention purposes.
-func TestContextScanUploadSweeper_AbsentBlobCountsAsGone(t *testing.T) {
-	store := &fakeUploadSweepStore{candidates: []ContextScanUploadCleanup{
-		{JobID: "job-1", UploadKeys: []string{"blob-gone", "blob-a"}},
-	}}
-	blobs := newFakeSweepBlobStore("blob-a") // blob-gone was never stored
-
-	s := NewContextScanUploadSweeper(store, blobs, 0, 0)
-	jobsCleaned, blobsDeleted, err := s.sweepOnce(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, 1, jobsCleaned)
-	assert.Equal(t, 1, blobsDeleted)
-	assert.Equal(t, []string{"job-1"}, store.cleared)
+	scans, _ := u.sweep(t)
+	assert.Equal(t, 1, scans)
+	assert.Empty(t, u.request(t, "scan-1").UploadKeys)
 }
