@@ -56,6 +56,15 @@ parameters:
       data. Du kan i stedet sende dem til et underfilter via `subfilter` for
       strukturert HTML-håndtering.
     values: "`true` / `false` (standard: `false`)"
+  heading_ids:
+    description: Read an explicit id at the end of a heading as its anchor.
+    help: |
+      A heading can end with an explicit id, as in `## Install {#install}`.
+      When enabled (the default), the id is no part of the heading's text:
+      it is not shown to translate, and every translation keeps it, so a
+      link to the heading works in every language. Disable it when `{#...}`
+      at the end of a heading is text in your files.
+    values: "`true` / `false` (default `true`)"
   unescape_backslash_characters:
     description: "Tolk skilletegn som er escape-behandlet med omvendt skråstrek, i kilden."
     help: |

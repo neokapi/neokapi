@@ -1853,6 +1853,10 @@
           "title": "Nøkler i front matter",
           "description": "Nøkler i front matter som skal trekkes ut når translate_front_matter er aktivert (tomt = alle skalarverdier). Angi nøkler som inneholder løpende tekst, for eksempel title og description."
         },
+        "heading_ids": {
+          "title": "Read Heading Ids",
+          "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text."
+        },
         "subfilter": {
           "title": "HTML-underfilter",
           "description": "Underfilterformat som skal brukes på HTML-innhold i Markdown (f.eks. «html»)"
@@ -1927,6 +1931,10 @@
         "front_matter_keys": {
           "title": "Nøkler i front matter",
           "description": "Nøkler i innledende metadata som skal trekkes ut når translate_front_matter er aktivert (tom = alle skalarverdier). Angi nøklene som inneholder tekst, f.eks. title og description."
+        },
+        "heading_ids": {
+          "title": "Read Heading Ids",
+          "description": "If true, an explicit id at the end of a heading, such as {#install}, is the heading's anchor: it is no part of the text, and every translation keeps it. If false, it is text."
         },
         "translate_block_quotes": {
           "title": "Oversett blokksitater",
@@ -2076,26 +2084,6 @@
           "title": "Komplekse feltdefinisjoner som skal trekkes ut",
           "description": "Feltinstruksjonsprefikser som skal trekkes ut (f.eks. «HYPERLINK», «REF»)."
         },
-        "exclude_colors": {
-          "title": "Utelat bestemte skriftfarger",
-          "description": "Skriftfarger som skal utelates (heksadesimal RGB, f.eks. «FF0000» for rødt)."
-        },
-        "exclude_highlight_colors": {
-          "title": "Utelat uthevingsfarger",
-          "description": "Uthevingsfarger som skal utelates (f.eks. «yellow», «red»)."
-        },
-        "exclude_styles": {
-          "title": "Ekskluder stiler",
-          "description": "Navn på avsnitts- og tegnstiler som skal utelates."
-        },
-        "excluded_columns": {
-          "title": "Utelatte kolonner",
-          "description": "Kolonnebokstaver som skal utelates (f.eks. «A», «C», «AA»)."
-        },
-        "excluded_sheets": {
-          "title": "Ekskluderte regneark",
-          "description": "Navn på ark som skal utelates fra uttrekket."
-        },
         "extract_non_translatable_content": {
           "title": "Trekk ut innhold som ikke skal oversettes",
           "description": "Hvis verdien er true (standard), gjøres ikke-oversettbart kontekstinnhold tilgjengelig i stedet for å skjules i en ugjennomsiktig skjelettstruktur. Alternativ tekst for bilder og figurer (descr\/title på docPr\/cNvPr) vises som innholdsblokker. Disse er synlige ved innlesing og for LLM-er, men hoppes over ved maskinoversettelse. Kommentartekst i PowerPoint og Excel vises som datadeler. Deaktiver for å beholde innholdet i skjelettstrukturen."
@@ -2112,25 +2100,9 @@
           "title": "Ignorer tagger for myk bindestrek",
           "description": "Ignorer tagger for myk bindestrek i dokumentet."
         },
-        "include_highlight_colors": {
-          "title": "Inkluder uthevingsfarger",
-          "description": "Hvis listen ikke er tom, trekkes bare tekst med disse uthevingsfargene ut."
-        },
-        "include_styles": {
-          "title": "Inkluder stiler",
-          "description": "Hvis listen ikke er tom, trekkes bare tekst med disse stilene ut."
-        },
         "included_slides": {
           "title": "Numre på inkluderte lysbilder",
           "description": "Hvis listen ikke er tom, trekkes bare disse lysbildenumrene ut (nummerert fra 1)."
-        },
-        "line_separator_replacement": {
-          "title": "Erstatningsstreng for linjeskilletegn",
-          "description": "Erstatningsstreng for linjeskilletegn."
-        },
-        "replace_line_separator": {
-          "title": "Legg til linjeskilletegn som tegn",
-          "description": "Erstatt Unicode-linjeskilletegnet (U+2028) i utdata."
         },
         "replace_no_break_hyphen_tag": {
           "title": "Erstatt tagger for ikke-brytende bindestreker",
@@ -2172,17 +2144,13 @@
           "title": "Oversett skjult tekst",
           "description": "Trekk ut tekst med egenskapen vanish (skjult) i Word-dokumenter."
         },
-        "translate_hyperlinks": {
-          "title": "Trekk ut eksterne hyperlenker",
-          "description": "Trekk ut hyperkoblingstekst for oversettelse."
+        "translate_shapes": {
+          "title": "Translate shapes on a sheet",
+          "description": "Read the text of shapes and text boxes on an Excel sheet."
         },
         "translate_shared_strings": {
           "title": "Oversett delte strenger",
           "description": "Trekk ut delte strenger fra Excel-arbeidsbøker."
-        },
-        "translate_sheet_names": {
-          "title": "Oversett arknavn",
-          "description": "Trekk ut arknavn i Excel-arbeidsbøker."
         },
         "translate_slide_masters": {
           "title": "Oversett lysbildemaler",
@@ -2212,9 +2180,6 @@
         },
         "powerpoint": {
           "label": "PowerPoint-innstillinger"
-        },
-        "styles": {
-          "label": "Filtrering etter stil og farge"
         },
         "word": {
           "label": "Word-innstillinger"
