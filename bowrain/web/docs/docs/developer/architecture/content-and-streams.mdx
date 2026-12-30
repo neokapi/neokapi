@@ -43,6 +43,10 @@ project or a scan of uploads has stays.
 A file that was uploaded for a scan is deleted when the scan ended a week ago. It stays
 while another scan or a picture has the same content.
 
+The package `bowrain/storage/fileuse` has the list of the columns that keep the key of a
+file. Each deletion looks in these columns first, and `bowrain-worker report-unused-files`
+[counts the files](/server/self-hosting#unused-files) that none of them has.
+
 A project that nobody claimed goes the same way when its time is over. The claim record and
 the project are deleted together, so a project that is created again with the same ID stays.
 

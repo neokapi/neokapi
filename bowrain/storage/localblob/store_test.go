@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage/blobverify"
 	"github.com/neokapi/neokapi/bowrain/storage/staging"
@@ -310,4 +311,47 @@ func TestUploadStream(t *testing.T) {
 	got, err := io.ReadAll(rc)
 	require.NoError(t, err)
 	assert.Equal(t, "a picture", string(got))
+}
+
+func TestListReturnsEveryFileWithItsKey(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	require.NoError(t, err)
+	content, err := s.Upload(t.Context(), []byte("content"), storage.UploadOptions{})
+	require.NoError(t, err)
+	sum := sha256.Sum256([]byte("a part"))
+	part, err := s.Upload(t.Context(), []byte("a part"), storage.UploadOptions{
+		Key: staging.ChunkKey("ws-1", "prj-1", hex.EncodeToString(sum[:])),
+	})
+	require.NoError(t, err)
+	stored := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
+	require.NoError(t, os.Chtimes(filepath.Join(dir, part.Key), stored, stored))
+	for _, stray := range []string{content.Key, "ab/cd/" + content.Key, "staging/" + content.Key, "_uploads/x/chunk-0000"} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, stray)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, stray), nil, 0o644))
+	}
+
+	keys := map[string]string{}
+	require.NoError(t, s.List(t.Context(), func(f blobverify.File) error {
+		keys[f.Name] = f.Key
+		switch f.Key {
+		case part.Key:
+			assert.True(t, f.Stored.Equal(stored))
+			assert.EqualValues(t, len("a part"), f.Size)
+		case content.Key:
+			assert.EqualValues(t, len("content"), f.Size)
+		}
+		return nil
+	}))
+	assert.Equal(t, map[string]string{
+		content.Key[:2] + "/" + content.Key[2:4] + "/" + content.Key: content.Key,
+		part.Key:                 part.Key,
+		content.Key:              "",
+		"ab/cd/" + content.Key:   "",
+		"staging/" + content.Key: "",
+		"_uploads/x/chunk-0000":  "",
+	}, keys)
+
+	stop := errors.New("enough")
+	require.ErrorIs(t, s.List(t.Context(), func(blobverify.File) error { return stop }), stop)
 }
