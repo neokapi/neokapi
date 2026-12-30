@@ -170,8 +170,9 @@ func TestBind(t *testing.T) {
 	where, args, err := bind(ofProject+` OR `+byKey+` OR chain_key = ANY({projects})`, d)
 
 	require.NoError(t, err)
-	assert.Equal(t, `project_id = ANY($1) OR workspace_id = ANY($2) OR chain_key = ANY($1)`, where)
-	assert.Equal(t, []any{[]string{"p1"}, []string{"fernwell", "W1"}}, args)
+	const projects = `ARRAY(SELECT h.id FROM unnest($1::text[]) AS h(id) WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = h.id AND p.workspace_id <> $2))`
+	assert.Equal(t, `project_id = ANY(`+projects+`) OR workspace_id = ANY($3) OR chain_key = ANY(`+projects+`)`, where)
+	assert.Equal(t, []any{[]string{"p1"}, "W1", []string{"fernwell", "W1"}}, args)
 	assert.Panics(t, func() { _, _, _ = bind(`a = {other}`, d) })
 }
 
