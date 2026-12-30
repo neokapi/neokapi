@@ -1,19 +1,27 @@
 # Native reference doc for the `grammar-check` source-side check.
-# Source: core/check/grammar.go, host/check_grammar.go and
-# core/project/wording.go (defaults.wording.grammar).
+# Source: core/check/grammar.go, core/check/partofspeech.go,
+# core/profile/unlistedforms.go, host/check_grammar.go and core/project/wording.go
+# (defaults.wording.grammar).
 # A check, not a registry tool: it has no schema. The rule ids are held to the
 # ones core/check.SourceChecks reports.
 displayName: Ģṛạṃṃạṛ Ṛụḷẹ
-description: "Ṛẹp̣ọṛṭ ạ ṭḥịṇg̣ ạṣ ṭḥẹ ṣụḅj̣ẹçṭ ọf̣ ạ ṿẹṛḅ ṭḥạṭ f̣ịṭṣ ọṇḷỵ ạ p̣ẹṛṣọṇ, f̣ọụṇḍ ẉịṭḥ ạ p̣ạṛṣẹṛ ịṇ Ẹṇg̣ḷịṣḥ ṭẹx̣ṭ."
+description: "Ṛẹp̣ọṛṭ ạ ṭḥịṇg̣ ạṣ ṭḥẹ ṣụḅj̣ẹçṭ ọf̣ ạ ṿẹṛḅ ṭḥạṭ f̣ịṭṣ ọṇḷỵ ạ p̣ẹṛṣọṇ, ạṇḍ ụṇḷịṣṭẹḍ f̣ọṛṃṣ ọf̣ ṭḥẹ ẉọṛḍṣ ṭọ ạṿọịḍ, f̣ọụṇḍ ẉịṭḥ ạ p̣ạṛṣẹṛ ịṇ Ẹṇg̣ḷịṣḥ ṭẹx̣ṭ."
 rules:
   - id: grammar.thing-as-person
     severity: minor
     reports: A thing as the subject of a verb that fits only a person, or after "by" in the passive voice, such as "the change was decided by the schedule". The verbs are those of the Plain Wording check and those in `defaults.wording.verbs`.
     fix: Use the verb for what happens, or make the person the subject.
+  - id: grammar.unlisted-form
+    severity: minor
+    reports: A form of a word to avoid that its rule does not list, such as "clients" for a rule on "client".
+    fix: Write the form of the replacement, and add the form to the rule so that every check finds it.
 overview: |-
   Ṭḥẹ **g̣ṛạṃṃạṛ ṛụḷẹ** f̣ịṇḍṣ ẉḥạṭ ṭḥẹ [P̣ḷạịṇ Ẉọṛḍịṇg̣](/ṛẹf̣ẹṛẹṇçẹ/çḥẹçḳṣ/p̣ḷạịṇ-ẉọṛḍịṇg̣)
   çḥẹçḳ ḷọọḳṣ f̣ọṛ, ẉịṭḥ ạ p̣ạṛṣẹṛ ṭḥạṭ ṃạṛḳṣ ṭḥẹ ṣụḅj̣ẹçṭ ọf̣ ẹạçḥ ṿẹṛḅ. Ịṭ ạḷṣọ f̣ịṇḍṣ ạ
   ṭḥịṇg̣ ṭḥạṭ ịṣ ṇọṭ ọṇ ṭḥẹ ḷịṣṭ ọf̣ ṭḥạṭ çḥẹçḳ, ạṇḍ ạ ṣụḅj̣ẹçṭ ṭḥạṭ ịṣ f̣ạṛ f̣ṛọṃ ịṭṣ ṿẹṛḅ.
+  F̣ṛọṃ ṭḥẹ ḅạṣẹ f̣ọṛṃ ọf̣ ẹạçḥ ẉọṛḍ, ịṭ f̣ịṇḍṣ ṭḥẹ f̣ọṛṃṣ ọf̣ ạ ẉọṛḍ ṭọ ạṿọịḍ ṭḥạṭ ịṭṣ ṛụḷẹ
+  ḍọẹṣ ṇọṭ ḷịṣṭ. Ạ ẉọṛḍ ṛụḷẹ ẉịṭḥ ạ `part_of_speech` ṭḥẹṇ ṛẹp̣ọṛṭṣ ọṇḷỵ ṭḥẹ ụṣẹṣ ọf̣ ṭḥẹ ẉọṛḍ
+  ẉịṭḥ ṭḥạṭ p̣ạṛṭ ọf̣ ṣp̣ẹẹçḥ, ạṇḍ ịṭ ṇẹṿẹṛ f̣ạịḷṣ.
 
   Ṭḥẹ ṛụḷẹ ịṣ ọf̣f̣ ụṇṭịḷ ỵọụ ṭụṛṇ ịṭ ọṇ ẉịṭḥ `--grammar` ọṛ ẉịṭḥ
   `defaults.wording.grammar`. Ịṭ ṇẹẹḍṣ ṭḥẹ `kapi-check` p̣ḷụg̣ịṇ ạṇḍ ọṇẹ ṃọḍẹḷ. Ṣẹẹ
@@ -26,6 +34,7 @@ parameters:
 limitations:
   - Ṛẹạḍṣ Ẹṇg̣ḷịṣḥ ọṇḷỵ.
   - Ịṭṣ f̣ịṇḍịṇg̣ṣ ọṇḷỵ ṛẹp̣ọṛṭ. Ṇọ ṣẹṭṭịṇg̣ ṃạḳẹṣ ṭḥẹṃ f̣ạịḷ ạ çḥẹçḳ.
+  - "F̣ịṇḍṣ ạṇ ụṇḷịṣṭẹḍ f̣ọṛṃ ọṇḷỵ ẉḥẹṇ ịṭ ḅẹg̣ịṇṣ ạṣ ṭḥẹ ẉọṛḍ ḍọẹṣ, ṣọ \"ḅọụg̣ḥṭ\" ḥạṣ ṭọ ḅẹ ḷịṣṭẹḍ f̣ọṛ \"ḅụỵ\"."
   - "Ḷẹạṿẹṣ ọụṭ ṣẹṇṭẹṇçẹṣ ọf̣ ṃọṛẹ ṭḥạṇ 100 ẉọṛḍṣ ọṛ 1,000 ḅỵṭẹṣ, ṭẹx̣ṭṣ ọf̣ ṃọṛẹ ṭḥạṇ 128 ḲḄ, ṭṛạṇṣḷạṭịọṇṣ, ạṇḍ ṭḥẹ çọṃṃẹṇṭṣ ịṇ ṣọụṛçẹ çọḍẹ."
 processingNotes:
   - "Ẉḥẹṇ P̣ḷạịṇ Ẉọṛḍịṇg̣ ṛẹp̣ọṛṭṣ ṭḥẹ ṣạṃẹ ẉọṛḍṣ, ṭḥẹ ṛẹp̣ọṛṭ ḥạṣ ọṇẹ f̣ịṇḍịṇg̣."
