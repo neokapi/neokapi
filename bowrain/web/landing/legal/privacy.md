@@ -38,6 +38,7 @@ The rest of this page is about the data that we are responsible for ourselves.
 | **Your GitHub account**, if you link it: name and number of the account | To see that a label on a pull request is yours. Agreement | Until you unlink it or delete the account |
 | **An invitation**: the email address of the person who is invited | To send the invitation. Legitimate interest of the person who invites and of us | Until it is used, revoked or expired, and the record of it until the workspace is deleted |
 | **Payments**: plan, seats, invoices, country and VAT number | To give you what you paid for (agreement), and for our bookkeeping (legal obligation, article 6(1)(c)) | Five years after the end of the year, as the Norwegian Bookkeeping Act requires |
+| **The card that starts a trial**: a code made from the card, or from the address of the Link account that pays, and the workspace. Nobody can read the number of the card from the code | To give the credits of a trial once for a card. Legitimate interest in preventing misuse | One year after the trial started, also when you delete your account |
 | **Server logs**: requests, IP addresses and errors | To run the service, and to find faults and attacks. Legitimate interest | 30 days |
 | **Error reports** | To correct faults. Legitimate interest | Up to 90 days |
 | **Usage data**, only after you say yes | To improve Bowrain. Your consent, article 6(1)(a) | Up to seven years, also when you delete your account. It then has the number of an account that no longer exists |
