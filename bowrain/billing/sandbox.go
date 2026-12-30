@@ -14,13 +14,13 @@ import (
 // workspace pays in the first one. An administrator of the platform can put a
 // workspace into the sandbox in ctrl, to test payment on the server that customers
 // use.
-//
+
 // A workspace in the sandbox pays with the test cards of Stripe, and no money moves.
 // For it, payment is always open: it can subscribe, and it is read-only without a plan.
 // It starts as a new workspace does, with a trial that needs a card (StatusTrialOffered).
 // What it buys is real in Bowrain, credits included.
 // That is why only an administrator has the setting.
-//
+
 // The two accounts never mix. Each has its own webhook address and signing secret,
 // and a WebhookHandler ignores an event about a workspace of the other account.
 
@@ -66,7 +66,7 @@ func (s *PgBillingStore) SetSandbox(ctx context.Context, workspaceID string, san
 				stripe_customer_id = '', stripe_subscription_id = '',
 				plan = EXCLUDED.plan, status = EXCLUDED.status, seat_count = 1, planned_seats = 0,
 				current_period_start = EXCLUDED.current_period_start, current_period_end = EXCLUDED.current_period_end,
-				cancel_at = NULL, trial_ends_at = EXCLUDED.trial_ends_at,
+				cancel_at = NULL, trial_ends_at = EXCLUDED.trial_ends_at, editors_over_seats = FALSE,
 				stripe_sandbox = EXCLUDED.stripe_sandbox, updated_at = EXCLUDED.updated_at`,
 			id.New(), workspaceID, plan, status, time.Time{}, ends, sandbox, now.UTC()); err != nil {
 			return err

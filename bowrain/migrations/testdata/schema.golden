@@ -1317,6 +1317,7 @@ subscriptions.cancel_at timestamp with time zone NULL
 subscriptions.created_at timestamp with time zone NOT NULL DEFAULT now()
 subscriptions.current_period_end timestamp with time zone NULL
 subscriptions.current_period_start timestamp with time zone NULL
+subscriptions.editors_over_seats boolean NOT NULL DEFAULT false
 subscriptions.id text NOT NULL
 subscriptions.plan text NOT NULL DEFAULT 'free'::text
 subscriptions.planned_seats integer NOT NULL DEFAULT 0

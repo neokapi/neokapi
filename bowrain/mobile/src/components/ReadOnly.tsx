@@ -21,6 +21,8 @@ function readOnlyFact({ reason, workspace_name: name }: ReadOnlyWorkspace): stri
       return t("{name} is read-only, because its trial has ended.", { name });
     case "no_subscription":
       return t("{name} is read-only, because it has no plan.", { name });
+    case "too_many_editors":
+      return t("{name} is read-only, because it has too many editors.", { name });
     default:
       return t("{name} is read-only, because its plan has ended.", { name });
   }

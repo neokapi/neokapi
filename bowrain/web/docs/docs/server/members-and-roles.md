@@ -51,8 +51,8 @@ You can make another member the owner in your place. Only an owner can do this.
 
 - **In the trial, on Team and on Enterprise**, choose **Owner** as their role, and then change
   your own. On Team, a new owner takes an [editor seat](/server/billing-and-credits#editors).
-- **In a [read-only workspace](/server/billing-and-credits#read-only)**, choose **Owner** as
-  their role. A dialog shows the roles that both of you get. Select **Hand over**, and both
+- **In a [read-only workspace](/server/billing-and-credits#read-only) without a plan**, choose
+  **Owner** as their role. A dialog shows the roles that both of you get. Select **Hand over**, and both
   change at the same time: they become the owner, and you become a **Member**. In a project
   where you are an admin or an editor, you become a **Developer**. The audit log has one
   entry for the hand-over, with both names.

@@ -40,8 +40,8 @@ func (s *Server) HandleAdminGetPayment(c *echo.Context) error {
 
 // HandleAdminSetPayment opens or closes payment. Opening gives each trial its days
 // from this moment. It needs a Stripe key that can sell the plan, and nothing else
-// opens payment: not a key, and no other setting. Closing leaves the subscriptions
-// as they are.
+// opens payment: not a key, and no other setting. A test key opens it only on a
+// development server. Closing leaves the subscriptions as they are.
 //
 // PUT /api/admin/payment
 func (s *Server) HandleAdminSetPayment(c *echo.Context) error {
@@ -60,7 +60,7 @@ func (s *Server) HandleAdminSetPayment(c *echo.Context) error {
 	trial := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
 	set := store.ClosePayment
 	if *req.Open {
-		if _, err := s.canSell(c, s.sellingAccount()); err != nil {
+		if _, err := s.canOpenPayment(c); err != nil {
 			return refusedOr(c, http.StatusConflict, err)
 		}
 		set = store.OpenPayment
@@ -101,7 +101,7 @@ func (s *Server) paymentState(c *echo.Context, store *billing.PgBillingStore) er
 		Trials:          trials,
 		TrialDays:       s.PlatformConfig.TrialDays(),
 	}
-	test, err := s.canSell(c, s.sellingAccount())
+	test, err := s.canOpenPayment(c)
 	if why, ok := errors.AsType[*refusal.Error](err); ok {
 		out.NotReady = why.Error()
 	} else if err != nil {
@@ -109,6 +109,17 @@ func (s *Server) paymentState(c *echo.Context, store *billing.PgBillingStore) er
 	}
 	out.TestMode = test
 	return c.JSON(http.StatusOK, out)
+}
+
+// canOpenPayment is canSell for the account that sells to everybody. With a test key a
+// test card buys a plan and credits, so only a development server (Config.DevMode) opens
+// payment with one. A workspace that tests payment uses the sandbox.
+func (s *Server) canOpenPayment(c *echo.Context) (test bool, err error) {
+	test, err = s.canSell(c, s.sellingAccount())
+	if err == nil && test && !s.Config.DevMode {
+		return test, refusal.New("the Stripe key is a test key, and only a development server opens payment with one")
+	}
+	return test, err
 }
 
 // canSell reports whether a person could subscribe in an account of Stripe. The error is

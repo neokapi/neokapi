@@ -351,9 +351,23 @@ func readOnlyMessage(details map[string]any) string {
 		return "The subscription of this workspace has ended. The owner can subscribe again under Settings, Billing."
 	case "payment_failed":
 		return "The last payment for this workspace failed. The owner can pay the open invoice under Settings, Billing."
+	case "too_many_editors":
+		out := "The owner can add seats under Settings, Billing, or remove editors under Settings, People."
+		if editors, ok := details["editors"]; ok {
+			return fmt.Sprintf("This workspace has %v editors and pays for %v. %s", editors, seatsOf(details["seats"]), out)
+		}
+		return "This workspace has more editors than paid seats. " + out
 	default:
 		return "This workspace has no subscription. The owner can subscribe under Settings, Billing."
 	}
+}
+
+// seatsOf is a number of seats in a sentence.
+func seatsOf(n any) string {
+	if n == 1 {
+		return "1 seat"
+	}
+	return fmt.Sprintf("%v seats", n)
 }
 
 // detailOr returns details[key] when present, else the fallback.

@@ -29,9 +29,11 @@ anybody opens them.
       ([terms](https://stripe.com/legal/managed-payments),
       [countries](https://docs.stripe.com/payments/managed-payments/tax-compliance)).
 - [ ] **Practise the seats of an open payment form.** In test mode, the owner opens the form,
-      somebody adds or removes an editor meanwhile, and the owner pays. Write down what
-      Stripe charges and what **Billing** shows. Both have the number of seats at the moment
-      of the payment. If they don't, correct that before the day.
+      somebody adds an editor meanwhile, and the owner pays. Stripe charges the seats of the
+      moment when the form opened, and **Billing** shows the same number. The workspace is
+      then read-only, with the reason that it has more editors than paid seats. Add the
+      missing seat, and check that the workspace opens. Then do it again, and remove the
+      editor in place of adding a seat.
 - [ ] **Look at the real cost of a seat.** Compare what the AI provider charges for the
       credits of a seat with the price of the seat. Use a workspace of ours with real
       content, for translating and for finding terms.
@@ -72,7 +74,8 @@ anybody opens them.
       <https://dashboard.stripe.com/settings/public>.
 - [ ] **Practise it once.** Do step 3 on `app.bowrain.cloud` with a test card, as in
       [Test payment with the sandbox](#test-payment-with-the-sandbox). The switch itself
-      (step 2) needs a test server whose Stripe key is in test mode.
+      (step 2) needs a development server (`BOWRAIN_ALLOW_INSECURE_DEV`) with a test key.
+      Every other server rejects **Open payment** with a test key.
 - [ ] **Choose the time.** A trial ends 14 days after the switch, so take a day whose
       14th day after it is a working day.
 

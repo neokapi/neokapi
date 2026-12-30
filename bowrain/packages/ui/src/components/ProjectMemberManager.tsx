@@ -18,14 +18,13 @@ import {
   incompleteAxes,
 } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import type { Membership, ProjectMembership, RoleTemplate, Workspace } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { CoordinateLine } from "../context-hub/profiles/Coordinates";
 import { memberLabel } from "../hooks/useMembersApi";
 import { RoleItem, SeatNote } from "./billing/SeatChoice";
-import { editorSeatsKey, makesEditor, seatCost, useSeatPrice } from "./billing/seatPrice";
+import { makesEditor, seatCost, useSeatPrice, useSeatsChanged } from "./billing/seatPrice";
 import { SettingsSection } from "./SettingsSection";
 import { SettingsTableShape } from "./skeletons";
 import { Users, UserPlus, Trash2, Pencil } from "./icons";
@@ -46,7 +45,7 @@ export function ProjectMemberManager({
   onOpenBilling,
 }: ProjectMemberManagerProps) {
   const api = useApi();
-  const queryClient = useQueryClient();
+  const seatsChanged = useSeatsChanged(workspace.slug);
   const [members, setMembers] = useState<ProjectMembership[]>([]);
   const [roleTemplates, setRoleTemplates] = useState<RoleTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,9 +85,6 @@ export function ProjectMemberManager({
     void loadRoleTemplates();
   }, [loadMembers, loadRoleTemplates]);
 
-  const seatsChanged = () =>
-    void queryClient.invalidateQueries({ queryKey: editorSeatsKey(workspace.slug) });
-
   const handleSave = async () => {
     if (!editingMember && !userId.trim()) return;
     if (!roleId) return;
@@ -127,7 +123,7 @@ export function ProjectMemberManager({
         setMembers((prev) => [added, ...prev]);
       }
       resetDialog();
-      seatsChanged();
+      void seatsChanged();
     } catch (e: unknown) {
       setError({ title: "Couldn't save the member", cause: e });
     } finally {
@@ -139,7 +135,7 @@ export function ProjectMemberManager({
     try {
       await api.removeProjectMember(workspace.slug, projectId, memberId);
       setMembers((prev) => prev.filter((m) => m.user_id !== memberId));
-      seatsChanged();
+      void seatsChanged();
     } catch (e: unknown) {
       setError({ title: "Couldn't remove the member", cause: e });
     }

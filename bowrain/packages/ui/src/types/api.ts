@@ -751,9 +751,13 @@ export interface WorkspaceReadOnly {
     | "trial_ended"
     | "subscription_ended"
     | "payment_failed"
-    | "no_subscription";
+    | "no_subscription"
+    | "too_many_editors";
   /** What the owner can do, as the server writes it into a rejected change. */
   message: string;
+  /** The editors and the paid seats of a workspace with too many editors. */
+  editors?: number;
+  seats?: number;
 }
 
 /** What the caller may do in a workspace (server WorkspacePermissionsResponse). */

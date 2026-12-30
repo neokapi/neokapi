@@ -137,6 +137,7 @@ func (s *Server) newWebhookHandler(client *billing.StripeClient, secret string) 
 	}
 	// A credit pack releases the work held for want of credits.
 	h.SetCreditsAdded(s.releaseWorkspaceBudgetHolds)
+	h.SetSeatsApplied(s.CheckEditorSeats)
 	return h
 }
 

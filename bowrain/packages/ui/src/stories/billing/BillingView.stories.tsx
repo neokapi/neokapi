@@ -21,6 +21,7 @@ import {
   previewOf,
   offered,
   readOnly,
+  tooManyEditors,
   trialPreview,
   trialWithCard,
   unsold,
@@ -108,6 +109,16 @@ export const AfterTheTrial: Story = {
     account: account(undefined, 3),
     seats: editorSeats(3),
     invoices: [],
+  },
+};
+
+/** The workspace is read-only until the owner adds seats or removes editors. */
+export const TooManyEditors: Story = {
+  args: {
+    overview: tooManyEditors(3, 1),
+    account: account(paid({ seats: 1, amount: 2000 }), 3),
+    seats: editorSeats(3, { paidSeats: 1 }),
+    actions: { ...actions, preview: previewOf(paid({ seats: 1, amount: 2000 })) },
   },
 };
 

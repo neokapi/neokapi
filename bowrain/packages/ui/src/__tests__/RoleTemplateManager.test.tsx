@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RoleTemplateManager } from "../components/RoleTemplateManager";
 import { ApiProvider } from "../context/ApiContext";
 import { apiErrorFromResponse } from "../errors/ApiError";
@@ -32,9 +33,11 @@ describe("RoleTemplateManager", () => {
       }),
     } as unknown as ApiAdapter;
     render(
-      <ApiProvider adapter={api}>
-        <RoleTemplateManager title="Roles" workspace={workspace} />
-      </ApiProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <ApiProvider adapter={api}>
+          <RoleTemplateManager title="Roles" workspace={workspace} />
+        </ApiProvider>
+      </QueryClientProvider>,
     );
     await userEvent.click(await screen.findByTestId("role-delete-btn"));
     const notice = await screen.findByRole("alert");
@@ -57,9 +60,11 @@ describe("RoleTemplateManager", () => {
       }),
     } as unknown as ApiAdapter;
     render(
-      <ApiProvider adapter={api}>
-        <RoleTemplateManager title="Roles" workspace={workspace} />
-      </ApiProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <ApiProvider adapter={api}>
+          <RoleTemplateManager title="Roles" workspace={workspace} />
+        </ApiProvider>
+      </QueryClientProvider>,
     );
     const names = () =>
       screen

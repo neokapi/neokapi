@@ -381,6 +381,7 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 	}
+	s.CheckEditorSeats(ctx, wsID)
 	// Work that was held while the workspace was read-only goes on.
 	s.releaseWorkspaceBudgetHolds(ctx, wsID)
 
@@ -588,7 +589,7 @@ func (s *Server) HandleAdminListUsers(c *echo.Context) error {
 		return s.answerAdminUsers(c, users)
 	}
 
-	// No query — return paginated list of all users.
+	// Without a query, return a page of all users.
 	limit, offset := pageParams(c, 50, maxListPageSize)
 
 	users, err := s.AuthStore.ListUsers(ctx, limit, offset)
@@ -855,7 +856,7 @@ func (s *Server) HandleAdminAddMember(c *echo.Context) error {
 	}
 	defer release()
 
-	// Check if already a member — update role instead.
+	// Update the role of a person who is already a member.
 	if existing, err := s.AuthStore.GetMembership(ctx, wsID, req.UserID); err == nil && existing != nil {
 		if existing.Role == role {
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: "user is already a member with this role"})

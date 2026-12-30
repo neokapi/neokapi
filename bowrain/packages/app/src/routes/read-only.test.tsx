@@ -79,6 +79,15 @@ describe("a new workspace whose trial has not started", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it.each([
+    ["/acme", ["Remove editors", "Add seats"]],
+    ["/acme/settings/billing", ["Remove editors"]],
+    ["/acme/settings/people", ["Add seats"]],
+  ])("has the ways out of too many editors on %s", async (path, buttons) => {
+    await show(path, { reason: "too_many_editors" });
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(buttons);
+  });
+
   it("offers no trial for a workspace whose trial has ended", async () => {
     await show("/acme", { reason: "trial_ended" });
     expect(screen.queryByTestId("trial-offer")).toBeNull();

@@ -20,6 +20,7 @@ import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { Pencil, Trash2, Plus } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
+import { useSeatsChanged } from "./billing/seatPrice";
 import { SettingsTableShape } from "./skeletons";
 
 interface RoleTemplateManagerProps {
@@ -44,6 +45,7 @@ const emptyForm: RoleFormData = {
 
 export function RoleTemplateManager({ title, workspace }: RoleTemplateManagerProps) {
   const api = useApi();
+  const seatsChanged = useSeatsChanged(workspace.slug);
   const [roles, setRoles] = useState<RoleTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
@@ -116,6 +118,7 @@ export function RoleTemplateManager({ title, workspace }: RoleTemplateManagerPro
         });
       }
       setShowDialog(false);
+      void seatsChanged();
       // The server orders the roles, so the list is read again.
       await loadRoles();
     } catch (e: unknown) {

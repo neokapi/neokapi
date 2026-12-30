@@ -23,16 +23,22 @@ type Subscription struct {
 	TrialEndsAt *time.Time `json:"trial_ends_at,omitempty"`
 	// Sandbox is true for a workspace that pays in the server's Stripe sandbox
 	// (SetSandbox). Its customer and its subscription are in that account.
-	Sandbox   bool      `json:"sandbox,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Sandbox bool `json:"sandbox,omitempty"`
+	// EditorsOverSeats is true for a workspace that had more editors than paid seats
+	// at the last count. The server counts after each change from Stripe, and WriteGate
+	// reads the answer.
+	EditorsOverSeats bool      `json:"-"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
+
+// PaidSeats returns the number of seats that the workspace pays for.
+func (s *Subscription) PaidSeats() int { return max(s.SeatCount, MinSeats) }
 
 // CreditAllocation tracks credit usage for a workspace within one allocation
 // period: the period of a payment or a calendar month for the credits of a plan, the
-// non-expiring sentinel period for trial grants and purchased packs. (The backing DB
-// columns are still named week_start/week_end — historical, see billing
-// migration 6.)
+// non-expiring sentinel period for trial grants and purchased packs. The columns in the
+// database have the names week_start and week_end (billing migration 6).
 type CreditAllocation struct {
 	ID           string    `json:"id"`
 	WorkspaceID  string    `json:"workspace_id"`

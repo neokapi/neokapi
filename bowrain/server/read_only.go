@@ -75,6 +75,26 @@ var writesInReadOnly = map[string]string{
 	"POST /:ws/projects/:id/recipe-changes/:changeID/applied": "kapi pull records that the checkout has a change of kapi.yaml",
 }
 
+// writesWithTooManyEditors are the changes that a workspace accepts beside
+// writesInReadOnly while it has more editors than paid seats: who may do what in it. A
+// person can take the rights of an editor away and give them to another one. takeSeats
+// rejects a change after which there are more editors.
+var writesWithTooManyEditors = map[string]string{
+	"PUT /:ws/members/:uid/role":            "the role of a member",
+	"PUT /:ws/:id/members/:uid":             "the role of a person in a project",
+	"DELETE /:ws/:id/members/:uid":          "remove a person from a project",
+	"POST /:ws/groups/:gid/members":         "a team can have fewer rights",
+	"DELETE /:ws/groups/:gid/members/:uid":  "remove a person from a team",
+	"POST /:ws/groups/:gid/bindings":        "the role of a team in a project",
+	"DELETE /:ws/groups/:gid/bindings/:bid": "take a role from a team",
+	"DELETE /:ws/groups/:gid":               "delete a team",
+	"PUT /:ws/roles/:rid":                   "the permissions of a role",
+	"DELETE /:ws/roles/:rid":                "delete a role",
+	"PUT /:ws/role-overrides/:role":         "the permissions of a workspace role",
+	"POST /:ws/deny-rules":                  "take permissions away",
+	"DELETE /:ws/deny-rules/:rid":           "a rule for another person in place of it",
+}
+
 // getsWithAI are the GET routes that start AI work when the query parameter is
 // true. Every other GET route reads.
 var getsWithAI = map[string]string{
@@ -98,6 +118,13 @@ func opensInReadOnly(route string, query func(name string) string) bool {
 	_, reads := readsWithPost[route]
 	_, writes := writesInReadOnly[route]
 	return reads || writes
+}
+
+// servedDespite reports whether a workspace that is read-only for a reason serves a route
+// that is on none of the lists of opensInReadOnly.
+func servedDespite(why *billing.ReadOnlyError, route string) bool {
+	_, listed := writesWithTooManyEditors[route]
+	return listed && why.Reason == billing.ReadOnlyTooManyEditors
 }
 
 // noQuery is the query of a call that is no HTTP request.
@@ -137,7 +164,7 @@ func (s *Server) writeGate() *billing.WriteGate {
 	if !ok {
 		return nil
 	}
-	return &billing.WriteGate{PaymentOpen: s.paymentOpen, Store: store}
+	return &billing.WriteGate{PaymentOpen: s.paymentOpen, Store: store, CountEditors: s.countOverSeats}
 }
 
 // readOnly returns why a workspace may not be changed, or nil when it may. A plan
@@ -196,7 +223,7 @@ func (s *Server) WriteGateMiddleware() echo.MiddlewareFunc {
 					return nil
 				}
 			}
-			if why != nil {
+			if why != nil && !servedDespite(why, route) {
 				return rejectReadOnly(c, why)
 			}
 			return next(c)
@@ -216,7 +243,7 @@ func (s *Server) gateCall(ctx context.Context, workspaceID, route string) error 
 	if err != nil {
 		return err
 	}
-	if why != nil {
+	if why != nil && !servedDespite(why, route) {
 		return why
 	}
 	return nil

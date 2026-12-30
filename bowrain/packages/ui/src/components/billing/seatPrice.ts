@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { EditorSeats } from "@neokapi/bowrain-client";
 import { useApi } from "../../context/ApiContext";
@@ -30,6 +31,22 @@ export function useSeatPrice(workspace: string): SeatPrice | undefined {
     enabled: !!workspace,
   });
   return data;
+}
+
+/**
+ * Reads the editors again after a change of who may do what. A workspace with too many
+ * editors is read-only until they fit its seats, so it reads that again too.
+ */
+export function useSeatsChanged(workspace: string): () => Promise<unknown> {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: editorSeatsKey(workspace) }),
+        queryClient.invalidateQueries({ queryKey: ["caller-permissions", workspace] }),
+      ]),
+    [queryClient, workspace],
+  );
 }
 
 /** The permissions that make a person an editor. */

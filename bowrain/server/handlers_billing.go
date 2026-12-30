@@ -22,18 +22,19 @@ import (
 // HandleGetBilling returns the current plan, subscription status, credit balance,
 // and the dates of the credits for a workspace.
 //
-// credits_total/used/remaining describe the credits of the plan, and are zero for a
-// workspace that has none (a trial, or no plan). credits_from is the start of their
-// period. next_credits_at is there when the time of the next ones is known, and
-// credits_until when they end after a cancellation (billing.CreditDates).
-// spendable_credits is the full balance across every bucket (plan, trial grant and
-// purchased packs). QuotaGuard enforces that number, and the client shows a trial its
+// The credits of the plan are credits_total, credits_used and credits_remaining. They are
+// zero for a workspace that has none (a trial, or no plan). Their period starts at
+// credits_from. The response has next_credits_at when the time of the next ones is known,
+// and credits_until when they end after a cancellation (billing.CreditDates). The full
+// balance across every bucket (plan, trial grant and purchased packs) is
+// spendable_credits. QuotaGuard enforces that number, and the client shows a trial its
 // remaining credits from it.
 //
-// payment_open reports whether the workspace can subscribe. While it is false, a trial
-// has no end, and subscription.trial_ends_at is left out. subscription.sandbox is true
-// for a workspace that pays with test cards. read_only is there for a
-// workspace that is read-only, with the reason and the sentence for the person.
+// A workspace can subscribe while payment_open is true. While it is false, a trial has no
+// end, and subscription.trial_ends_at is left out. For a workspace that pays with test
+// cards, subscription.sandbox is true. A read-only workspace has read_only, with the
+// reason and the sentence for the person.
+//
 // GET /api/v1/:ws/billing
 func (s *Server) HandleGetBilling(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
@@ -526,6 +527,9 @@ func (s *Server) shownSubscription(sub *billing.Subscription) *billing.Subscript
 type readOnlyState struct {
 	Reason  billing.ReadOnlyReason `json:"reason"`
 	Message string                 `json:"message"`
+	// Editors and Seats are there for a workspace with more editors than paid seats.
+	Editors int `json:"editors,omitempty"`
+	Seats   int `json:"seats,omitempty"`
 }
 
 // readOnlyState returns nil for a workspace that may be changed.
@@ -534,7 +538,7 @@ func (s *Server) readOnlyState(ctx context.Context, wsID string) *readOnlyState 
 	if why == nil {
 		return nil
 	}
-	return &readOnlyState{Reason: why.Reason, Message: why.Error()}
+	return &readOnlyState{Reason: why.Reason, Message: why.Error(), Editors: why.Editors, Seats: why.Seats}
 }
 
 // HandleCreatePortal creates a Stripe Customer Portal session and returns the URL.

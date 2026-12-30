@@ -109,6 +109,14 @@ export function readOnly(reason: WorkspaceReadOnly["reason"]): BillingOverview {
   return { ...overview("free"), readOnly: { reason, message: "" } };
 }
 
+/** The page of a workspace that has more editors than it pays seats for. */
+export function tooManyEditors(editors: number, seats: number): BillingOverview {
+  return {
+    ...overview("team", { seatCount: seats }),
+    readOnly: { reason: "too_many_editors", message: "", editors, seats },
+  };
+}
+
 const TRIAL_END = "2027-01-24T09:00:00Z";
 
 /** A new workspace whose trial starts when its owner enters a card. */
