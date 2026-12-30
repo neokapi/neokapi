@@ -22,6 +22,8 @@ on:
         type: boolean
         default: false
 
+# One convergence at a time. The job below also shares a group with the job of
+# push-content.yml.
 concurrency:
   group: converge-content
   cancel-in-progress: false
@@ -39,6 +41,14 @@ jobs:
     # founder has explicitly armed the dogfood by setting this repo variable.
     if: ${{ vars.DOGFOOD_SYNC_ENABLED == 'true' }}
     runs-on: ubuntu-latest
+    # Never beside a push: both read and write the same project on Bowrain. The
+    # job waits for a push that runs, and a push waits for this job. GitHub
+    # keeps one waiting job per group and cancels it when another one arrives.
+    # Each workflow has one run at a time through its own group, so at most two
+    # jobs meet here and neither takes the place of the other.
+    concurrency:
+      group: bowrain-content
+      cancel-in-progress: false
     timeout-minutes: 45
     outputs:
       bundle-run: ${{ steps.publication.outputs.run }}
@@ -75,8 +85,8 @@ jobs:
           # `/push/init` and `/push/commit` posts to `/push/diff` and gets 404s.
           # The pair must also read the catalogs `make l10n-extract` writes; the
           # step after extraction stops the run when it cannot.
-          version: 1.5.1
-          plugins: bowrain@1.5.1
+          version: 1.6.0
+          plugins: bowrain@1.6.0
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       # The one thing kapi cannot do for itself. Five collections declare

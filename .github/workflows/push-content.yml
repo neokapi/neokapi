@@ -17,6 +17,7 @@ on:
   workflow_dispatch:
 
 # A newer push carries everything an older one would, so only the latest runs.
+# This also replaces a push that waits for a convergence run (see the job).
 concurrency:
   group: push-content
   cancel-in-progress: true
@@ -31,6 +32,11 @@ jobs:
   push:
     if: ${{ vars.DOGFOOD_SYNC_ENABLED == 'true' }}
     runs-on: ubuntu-latest
+    # Never beside a convergence run (converge-content.yml): the job waits until
+    # that has ended, and the convergence run waits for a push.
+    concurrency:
+      group: bowrain-content
+      cancel-in-progress: false
     timeout-minutes: 30
     env:
       KAPI_SERVER_URL: https://app.bowrain.cloud
@@ -51,8 +57,8 @@ jobs:
         with:
           # Only main saves a cache (scripts/check-ci-caches.py).
           save-cache: ${{ github.ref == 'refs/heads/main' }}
-          version: 1.5.1
-          plugins: bowrain@1.5.1
+          version: 1.6.0
+          plugins: bowrain@1.6.0
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       - uses: ./.github/actions/setup-node-ui
@@ -95,6 +101,8 @@ jobs:
       # A push resolves each collection's governance, which reads the voice
       # profiles and terms the recipe binds. A fresh runner holds none of
       # them, so `kapi push` reads the project's context from Bowrain first,
-      # and sends nothing when it cannot read it.
+      # and sends nothing when it cannot read it. While the server gives no
+      # response, such as during a deployment, kapi sends a request again for up
+      # to two minutes, so the step has no retry of its own.
       - name: Push the source to Bowrain
         run: kapi push

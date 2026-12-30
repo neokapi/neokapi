@@ -441,3 +441,23 @@ jobs:
         run: |
           node web/scripts/assert-opened-file-stays.mjs
           node web/scripts/assert-no-eager-engine.mjs
+
+  # pages-deploy.yml follows each run of this workflow through `workflow_run`.
+  # GitHub raises no such event for a run that GITHUB_TOKEN started, which is
+  # how release-docs.yml starts the production build after a release. So a
+  # production build that was dispatched starts its deployment itself, whoever
+  # dispatched it, and pages-deploy.yml skips the event for such a run. A push
+  # to docs/stable is deployed through the event.
+  deploy:
+    name: Start the production deployment
+    needs: [resolve, build]
+    if: ${{ github.event_name == 'workflow_dispatch' && needs.resolve.outputs.channel == 'stable' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run pages-deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$DEFAULT_BRANCH" -f run="$RUN_ID"
