@@ -100,11 +100,8 @@ func (h *UsageHooks) checkCreditThresholds(ctx context.Context, workspaceID stri
 	if err != nil {
 		alloc = nil
 	}
-	if balanceErr == nil && spendable <= 0 {
-		h.Notifier.NotifyCreditsUsedUp(ctx, workspaceID, alloc)
-		return
-	}
-	if alloc == nil || alloc.CreditsTotal == 0 || float64(alloc.CreditsUsed)/float64(alloc.CreditsTotal) < creditsLowShare {
+	empty := balanceErr == nil && spendable <= 0
+	if !empty && (alloc == nil || alloc.CreditsTotal == 0 || float64(alloc.CreditsUsed)/float64(alloc.CreditsTotal) < creditsLowShare) {
 		return
 	}
 	sub, err := h.Store.GetSubscription(ctx, workspaceID)
@@ -114,9 +111,23 @@ func (h *UsageHooks) checkCreditThresholds(ctx context.Context, workspaceID stri
 	if err != nil {
 		sub = nil
 	}
+	if !creditEmailsFor(sub) {
+		return
+	}
+	if empty {
+		h.Notifier.NotifyCreditsUsedUp(ctx, workspaceID, alloc)
+		return
+	}
 	if next := CreditDatesOf(sub, alloc, time.Now()).Next; next != nil {
 		h.Notifier.NotifyCreditsLow(ctx, workspaceID, alloc, *next)
 	}
+}
+
+// creditEmailsFor returns whether the owner gets emails about credits. After the end of a
+// subscription, or a withdrawal from it, there are none to use, and the owner has another
+// email about that. creditEmailsDueQuery has the same rule in SQL.
+func creditEmailsFor(sub *Subscription) bool {
+	return ReadOnlyReasonOf(sub) != ReadOnlySubscriptionEnded
 }
 
 // reportMeter fires a Stripe meter event asynchronously. refID is the

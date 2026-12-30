@@ -292,6 +292,33 @@ above the page.
 A workspace has one subscription, and each change applies to it. While a payment is open,
 or while a cancellation or a change waits for its date, complete or undo that first.
 
+### Withdraw from a purchase {#withdraw}
+
+You can withdraw from a purchase for 14 days, without a reason, and get your money back. This
+holds for the trial, the subscription, added seats and AI credits.
+
+The credits of a purchase are there at once, so you ask for that start when you buy. The price
+of the credits that you have used by the day of the withdrawal is taken off. When half of the
+credits are used, you get back half of what you paid.
+
+Only the owner can do this. Under **Billing**, each purchase of the last 14 days has the
+button **Withdraw from purchase** with its last day. The next step shows the used credits and
+the amount that you get back. Select **Confirm withdrawal** to complete it.
+
+| You withdraw from | What happens at once |
+| --- | --- |
+| The trial | The trial ends, and no payment follows. The workspace is [read-only](#read-only) |
+| The subscription | It ends with its credits. The workspace is read-only until you subscribe again |
+| Added seats | The seats and what is left of their credits are removed. The subscription continues |
+| AI credits | What is left of the credits is removed. The plan stays as it is |
+
+The 14 days start again with the first payment after a trial. A monthly renewal does not
+start them again.
+
+You get an email for each purchase, with the last day and a form that you can use instead of
+the button. Another email confirms the withdrawal. The money goes back to the card or the
+account that you paid with, which usually takes 5 to 10 working days.
+
 ### Who takes the payment {#seller}
 
 You buy from us. Link, a company of Stripe, takes the payment for us as the merchant of record.

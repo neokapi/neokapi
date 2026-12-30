@@ -141,6 +141,7 @@ type planChange struct {
 	Seats         int          `json:"seats"`
 	ProrationDate int64        `json:"proration_date"`
 	DueNow        int64        `json:"due_now"`
+	StartNow      bool         `json:"start_now"`
 }
 
 // bindPlanChange reads the plan and the seats of a request. Each editor of the
@@ -228,13 +229,19 @@ func (s *Server) HandlePreviewPlanChange(c *echo.Context) error {
 // bank asks the owner to confirm the payment, and the change starts after that.
 // POST /api/v1/:ws/billing/change
 func (s *Server) HandleChangePlan(c *echo.Context) error {
-	account, _, err := s.billingReady(c)
+	account, sub, err := s.billingReady(c)
 	if err != nil {
 		return err
 	}
 	req, priceID, err := s.bindPlanChange(c, account)
 	if err != nil {
 		return err
+	}
+	// More seats are a purchase, except in a trial, where they cost nothing yet.
+	if hasPaidPlan(sub) && req.Seats > sub.SeatCount && sub.Status != "trialing" {
+		if err := s.startNow(c, billing.PurchaseSeats, req.StartNow); err != nil {
+			return err
+		}
 	}
 	outcome, err := s.changeBilling(c, account, func(ctx context.Context, sub *billing.Subscription) (billing.PaymentOutcome, error) {
 		if req.Seats < sub.SeatCount {
@@ -312,6 +319,7 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 		Plan      billing.Plan        `json:"plan"`
 		Seats     int                 `json:"seats"`
 		ReturnURL string              `json:"return_url"`
+		StartNow  bool                `json:"start_now"`
 	}
 	if err := c.Bind(&body); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
@@ -342,6 +350,13 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown kind: must be one of plan, credit_pack, card"})
 	}
 	if err := s.purchaseReady(c, wsID, sub, body.Kind); err != nil {
+		return err
+	}
+	bought := billing.PurchasePlan
+	if body.Kind == billing.PayCredits {
+		bought = billing.PurchaseCredits
+	}
+	if err := s.startNow(c, bought, body.StartNow); err != nil {
 		return err
 	}
 

@@ -83,8 +83,8 @@ func (s twoAccounts) pay(t *testing.T, w map[string]any, account *stripetest.Ser
 }
 
 const (
-	teamForm = `{"kind":"plan","plan":"team","seats":1,"return_url":"https://app.test/billing"}`
-	packForm = `{"kind":"credit_pack","return_url":"https://app.test/billing"}`
+	teamForm = `{"kind":"plan","plan":"team","seats":1,"start_now":true,"return_url":"https://app.test/billing"}`
+	packForm = `{"kind":"credit_pack","start_now":true,"return_url":"https://app.test/billing"}`
 )
 
 // deliver sends an event to a webhook address, signed with a secret.

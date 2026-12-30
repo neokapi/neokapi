@@ -318,10 +318,28 @@ billing_notices.claimed_at timestamp with time zone NOT NULL
 billing_notices.notice text NOT NULL
 billing_notices.occasion text NOT NULL
 billing_notices.workspace_id text NOT NULL
+billing_purchases.bought_at timestamp with time zone NOT NULL
+billing_purchases.credit_use jsonb NOT NULL DEFAULT '{}'::jsonb
+billing_purchases.currency text NOT NULL DEFAULT ''::text
+billing_purchases.id text NOT NULL
+billing_purchases.kind text NOT NULL
+billing_purchases.refunded bigint NOT NULL DEFAULT 0
+billing_purchases.settled_at timestamp with time zone NULL
+billing_purchases.start_requested_at timestamp with time zone NULL
+billing_purchases.start_requested_by text NOT NULL DEFAULT ''::text
+billing_purchases.stripe_sandbox boolean NOT NULL DEFAULT false
+billing_purchases.stripe_subscription_id text NOT NULL DEFAULT ''::text
+billing_purchases.withdrawn_at timestamp with time zone NULL
+billing_purchases.withdrawn_by text NOT NULL DEFAULT ''::text
+billing_purchases.workspace_id text NOT NULL
 billing_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
 billing_schema_migrations.description text NOT NULL
 billing_schema_migrations.identity text NOT NULL DEFAULT ''::text
 billing_schema_migrations.version integer NOT NULL
+billing_start_requests.kind text NOT NULL
+billing_start_requests.requested_at timestamp with time zone NOT NULL
+billing_start_requests.requested_by text NOT NULL
+billing_start_requests.workspace_id text NOT NULL
 block_asset_refs.asset_id text NOT NULL
 block_asset_refs.block_id text NOT NULL
 block_asset_refs.project_id text NOT NULL
@@ -1921,7 +1939,9 @@ automation_steps automation_steps_pkey PRIMARY KEY (id)
 automation_steps automation_steps_run_id_fkey FOREIGN KEY (run_id) REFERENCES automation_runs(id) ON DELETE CASCADE
 billing_events billing_events_pkey PRIMARY KEY (id)
 billing_notices billing_notices_pkey PRIMARY KEY (workspace_id, notice, occasion)
+billing_purchases billing_purchases_pkey PRIMARY KEY (workspace_id, id)
 billing_schema_migrations billing_schema_migrations_pkey PRIMARY KEY (version)
+billing_start_requests billing_start_requests_pkey PRIMARY KEY (workspace_id, kind)
 block_asset_refs block_asset_refs_pkey PRIMARY KEY (project_id, block_id, asset_id)
 block_conflicts block_conflicts_pkey PRIMARY KEY (id)
 block_history block_history_pkey PRIMARY KEY (id)
@@ -2222,6 +2242,8 @@ CREATE INDEX annotations_p6_project_id_stream_written_xid_idx ON public.annotati
 CREATE INDEX annotations_p7_project_id_stream_block_id_idx ON public.annotations_p7 USING btree (project_id, stream, block_id)
 CREATE INDEX annotations_p7_project_id_stream_kind_updated_at_idx ON public.annotations_p7 USING btree (project_id, stream, kind, updated_at DESC)
 CREATE INDEX annotations_p7_project_id_stream_written_xid_idx ON public.annotations_p7 USING btree (project_id, stream, written_xid)
+CREATE INDEX billing_purchases_bought ON public.billing_purchases USING btree (bought_at)
+CREATE INDEX billing_purchases_unsettled ON public.billing_purchases USING btree (withdrawn_at) WHERE ((withdrawn_at IS NOT NULL) AND (settled_at IS NULL))
 CREATE INDEX context_assignments_assignee ON public.context_assignments USING btree (assignee)
 CREATE INDEX context_session_holds_session ON public.context_session_holds USING btree (session_id)
 CREATE INDEX context_sessions_project ON public.context_sessions USING btree (project_id, started_at)
@@ -2513,7 +2535,9 @@ CREATE UNIQUE INDEX automation_runs_pkey ON public.automation_runs USING btree (
 CREATE UNIQUE INDEX automation_steps_pkey ON public.automation_steps USING btree (id)
 CREATE UNIQUE INDEX billing_events_pkey ON public.billing_events USING btree (id)
 CREATE UNIQUE INDEX billing_notices_pkey ON public.billing_notices USING btree (workspace_id, notice, occasion)
+CREATE UNIQUE INDEX billing_purchases_pkey ON public.billing_purchases USING btree (workspace_id, id)
 CREATE UNIQUE INDEX billing_schema_migrations_pkey ON public.billing_schema_migrations USING btree (version)
+CREATE UNIQUE INDEX billing_start_requests_pkey ON public.billing_start_requests USING btree (workspace_id, kind)
 CREATE UNIQUE INDEX block_asset_refs_pkey ON public.block_asset_refs USING btree (project_id, block_id, asset_id)
 CREATE UNIQUE INDEX block_conflicts_pkey ON public.block_conflicts USING btree (id)
 CREATE UNIQUE INDEX block_history_pkey ON public.block_history USING btree (id)

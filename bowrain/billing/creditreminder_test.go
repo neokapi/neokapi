@@ -93,6 +93,15 @@ func TestCreditReminder_WhichWorkspaces(t *testing.T) {
 	grant(t, store, "Team, in a new month", 1000, SourceTrial)
 	spend("Team, in a new month", 1500)
 
+	// The credits of a subscription end with it, also after a withdrawal. Work that was
+	// running then ends with a balance of zero.
+	require.NoError(t, store.UpsertSubscription(ctx, &Subscription{WorkspaceID: "ended", Plan: PlanTeam, Status: "canceled", SeatCount: 1}))
+	grant(t, store, "ended", 1000, SourceTrial)
+	spend("ended", 1200)
+	mails := &sentEmails{}
+	(&UsageHooks{Store: store, Notifier: &BillingNotifier{Store: store, Mailer: mails}}).checkCreditThresholds(ctx, "ended")
+	assert.Empty(t, mails.sent)
+
 	assert.Equal(t, []string{"low month used up, pack left", "used up trial used up"},
 		remindCredits(store, &sentEmails{}))
 	left, err := store.CheckCredits(ctx, "Team, in a new month")

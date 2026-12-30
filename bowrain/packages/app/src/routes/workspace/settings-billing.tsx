@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   useWorkspace,
   useApi,
+  useAuth,
   SettingsSkeleton,
   Card,
   CardContent,
@@ -25,7 +26,7 @@ import {
   type ModelUsage,
   type RunnerUsage,
 } from "@neokapi/ui";
-import type { BillingAccount, BillingInvoice } from "@neokapi/bowrain-client";
+import type { BillingAccount, BillingInvoice, Purchase } from "@neokapi/bowrain-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -93,6 +94,7 @@ function samePlan(overview: BillingOverview, account: BillingAccount): boolean {
 
 export function SettingsBillingRoute() {
   const { activeWorkspace } = useWorkspace();
+  const { user } = useAuth();
   const api = useApi();
   const platform = usePlatform();
   const navigate = useNavigate();
@@ -116,6 +118,7 @@ export function SettingsBillingRoute() {
   const [account, setAccount] = useState<BillingAccount | null>(null);
   const [accountError, setAccountError] = useState<unknown>(null);
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
+  const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [modelUsage, setModelUsage] = useState<ModelUsage[]>([]);
   const [runnerUsage, setRunnerUsage] = useState<RunnerUsage[]>([]);
   // One /usage read answers both billing panels: `usage_by_operation` is summed
@@ -175,6 +178,10 @@ export function SettingsBillingRoute() {
     setInvoices(await api.billingGetInvoices(ws));
   }, [api, ws]);
 
+  const readPurchases = useCallback(async () => {
+    setPurchases(await api.billingGetPurchases(ws));
+  }, [api, ws]);
+
   useEffect(() => {
     if (!ws || !readsAccount) return;
     void (async () => {
@@ -185,12 +192,13 @@ export function SettingsBillingRoute() {
           if (had && !samePlan(had, got)) void readOverview().catch(() => {});
           return had;
         });
+        await readPurchases();
       } catch (err) {
         setAccountError(err);
       }
     })();
     void readInvoices().catch(() => {});
-  }, [ws, readsAccount, readAccount, readInvoices, readOverview]);
+  }, [ws, readsAccount, readAccount, readInvoices, readOverview, readPurchases]);
 
   const refresh = useCallback(
     async (options?: { settled?: boolean }) => {
@@ -202,6 +210,7 @@ export function SettingsBillingRoute() {
       await Promise.all([
         readOverview(),
         readInvoices().catch(() => {}),
+        readPurchases().catch(() => {}),
         api.billingGetPlans(ws).then(setPlans, () => {}),
         queryClient.invalidateQueries({ queryKey: editorSeatsKey(ws) }),
         // The strip above the pages of a read-only workspace comes from here.
@@ -209,7 +218,7 @@ export function SettingsBillingRoute() {
       ]);
       return !options?.settled || !waitsForPayment(got);
     },
-    [api, queryClient, ws, readAccount, readInvoices, readOverview],
+    [api, queryClient, ws, readAccount, readInvoices, readOverview, readPurchases],
   );
 
   useEffect(() => {
@@ -242,16 +251,18 @@ export function SettingsBillingRoute() {
     const page = `${window.location.origin}/${ws}/settings/billing`;
     return {
       preview: (choice) => api.billingPreviewChange(ws, choice),
-      change: (confirmed) => api.billingChangePlan(ws, confirmed),
+      change: (confirmed, startNow) => api.billingChangePlan(ws, confirmed, startNow),
       cancel: () => api.billingCancelPlan(ws),
       keep: () => api.billingKeepPlan(ws),
       pay: () => api.billingPayInvoice(ws),
-      openForm: (request) =>
+      withdraw: (purchaseId) => api.billingWithdraw(ws, purchaseId),
+      openForm: (request, startNow) =>
         // Stripe replaces the text in braces with the id of the form.
         api.billingOpenPayment(
           ws,
           request,
           `${page}?${request.kind === "card" ? "card" : "payment"}={CHECKOUT_SESSION_ID}`,
+          startNow,
         ),
       finishForm: (id) => api.billingFinishPayment(ws, id),
       confirmWithBank: async (clientSecret) => {
@@ -259,18 +270,19 @@ export function SettingsBillingRoute() {
         await confirmPayment(publishableKey, clientSecret);
       },
       refresh,
-      openStripe: async (what) => {
+      openStripe: async (what, startNow) => {
         const { url } =
           what === "manage"
             ? await api.billingCreatePortal(ws, page)
             : what === "credits"
-              ? await api.billingBuyCredits(ws, `${page}?credits=purchased`, page)
+              ? await api.billingBuyCredits(ws, `${page}?credits=purchased`, page, startNow)
               : await api.billingCreateCheckout(
                   ws,
                   what.plan,
                   `${page}?success=true`,
                   page,
                   what.seats,
+                  startNow,
                 );
         window.location.href = url;
       },
@@ -322,6 +334,8 @@ export function SettingsBillingRoute() {
         account={account ?? undefined}
         accountError={accountError}
         invoices={invoices}
+        purchases={purchases}
+        user={user ?? undefined}
         seats={editors}
         returnedForm={returnedForm}
         actions={actions}

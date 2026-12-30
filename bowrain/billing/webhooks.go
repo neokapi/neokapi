@@ -72,6 +72,7 @@ type WebhookHandler struct {
 	notifier      *BillingNotifier
 	tracker       EventTracker
 	creditsAdded  func(ctx context.Context, workspaceID string)
+	purchases     PurchaseStore
 	seatsApplied  func(ctx context.Context, workspaceID string)
 	deleted       func(ctx context.Context, workspaceID string) (bool, error)
 	webhookSecret string
@@ -81,8 +82,10 @@ type WebhookHandler struct {
 // NewWebhookHandler creates a WebhookHandler. Without a webhook secret it
 // rejects every event.
 func NewWebhookHandler(store BillingStore, webhookSecret string) *WebhookHandler {
+	purchases, _ := store.(PurchaseStore)
 	return &WebhookHandler{
 		store:         store,
+		purchases:     purchases,
 		webhookSecret: webhookSecret,
 	}
 }
@@ -232,6 +235,7 @@ func (h *WebhookHandler) addLatestCredits(ctx context.Context, workspaceID strin
 	if (granted || starts) && h.creditsAdded != nil {
 		h.creditsAdded(ctx, workspaceID)
 	}
+	h.notifier.NotifyPurchases(ctx, workspaceID)
 	return nil
 }
 
@@ -295,6 +299,7 @@ func (h *WebhookHandler) addCreditPack(ctx context.Context, workspaceID, session
 	if added && h.creditsAdded != nil {
 		h.creditsAdded(ctx, workspaceID)
 	}
+	h.notifier.NotifyPurchases(ctx, workspaceID)
 	return err
 }
 
@@ -314,6 +319,18 @@ func (h *WebhookHandler) addCreditPackLocked(ctx context.Context, workspaceID, s
 		return false, fmt.Errorf("grant credits: %w", err)
 	}
 	return true, nil
+}
+
+// startsTrial records the purchase of a subscription that is in its trial. The purchases
+// with a payment are recorded with their credits (GrantPaidCredits).
+func (h *WebhookHandler) startsTrial(ctx context.Context, sub *Subscription) error {
+	if h.purchases == nil || sub.TrialEndsAt == nil || sub.StripeSubscriptionID == "" {
+		return nil
+	}
+	return h.purchases.RecordPurchase(ctx, Purchase{
+		WorkspaceID: sub.WorkspaceID, ID: sub.StripeSubscriptionID, Kind: PurchaseTrial,
+		SubscriptionID: sub.StripeSubscriptionID, BoughtAt: sub.CurrentPeriodStart,
+	})
 }
 
 // recordIn returns the billing record of a workspace, or nil when it has none.
@@ -619,6 +636,9 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 	if h.seatsApplied != nil {
 		h.seatsApplied(ctx, workspaceID)
 	}
+	if err := h.startsTrial(ctx, after); err != nil {
+		return recordChange{}, err
+	}
 	if startsOffer && after.TrialEndsAt != nil {
 		days := int(after.TrialEndsAt.Sub(after.CurrentPeriodStart).Round(24*time.Hour).Hours() / 24)
 		h.track(workspaceID, analytics.EventTrialStarted, map[string]any{
@@ -912,6 +932,7 @@ func (h *WebhookHandler) handleInvoicePaid(ctx context.Context, event stripe.Eve
 	if granted && h.creditsAdded != nil {
 		h.creditsAdded(ctx, workspaceID)
 	}
+	h.notifier.NotifyPurchases(ctx, workspaceID)
 
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
 		WorkspaceID: workspaceID,

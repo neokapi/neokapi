@@ -8,8 +8,6 @@ import (
 	"slices"
 
 	"github.com/stripe/stripe-go/v87"
-
-	"github.com/neokapi/neokapi/bowrain/billing"
 )
 
 // errNoDefaultPortal is returned when the account has no default configuration
@@ -21,50 +19,32 @@ var errNoDefaultPortal = errors.New("the account has no default configuration of
 // portalSettings are the parts of the portal configuration that Bowrain sets.
 // Every field is comparable with reflect.DeepEqual: a set is sorted.
 type portalSettings struct {
-	CustomerUpdates     []string // the details a customer can change
-	Invoices            bool
-	PaymentMethod       bool
-	Cancel              string // when a cancellation takes effect, or "" without one
-	Pause               bool
-	SubscriptionUpdates []string // what a customer can change of a subscription
-	Proration           string
-	ScheduleAtPeriodEnd []string // the changes that wait for the end of the period
-	Products            map[string]portalProduct
+	CustomerUpdates    []string // the details a customer can change
+	Invoices           bool
+	PaymentMethod      bool
+	Cancel             string // when a cancellation takes effect, or "" without one
+	Pause              bool
+	SubscriptionUpdate bool
 }
 
-// portalProduct is a product whose subscriptions can be changed in the portal,
-// and to which others can change.
-type portalProduct struct {
-	Price string
-	// MinQuantity is the fewest seats a customer can set.
-	MinQuantity int64
-	// MaxQuantity is the most seats a customer can set.
-	MaxQuantity int64
-}
-
-// wantedPortal returns the settings of the portal for the plan with a price.
+// wantedPortal returns the settings of the portal.
 //
-// An increase is charged at once. A decrease takes effect at the end of the
-// period that is paid for. Bowrain has no state for a paused subscription that
-// the customer controls, so pausing is off.
-func wantedPortal(teamProduct, teamPrice string) portalSettings {
+// A subscription cannot be changed there. More seats are a purchase, for which Bowrain
+// needs the customer's request for an immediate start, and each editor needs a seat.
+// Bowrain has no state for a paused subscription that the customer controls, so pausing
+// is off.
+func wantedPortal() portalSettings {
 	return portalSettings{
-		CustomerUpdates:     []string{"address", "email", "name", "phone", "tax_id"},
-		Invoices:            true,
-		PaymentMethod:       true,
-		Cancel:              string(stripe.BillingPortalConfigurationFeaturesSubscriptionCancelModeAtPeriodEnd),
-		SubscriptionUpdates: []string{"quantity"},
-		Proration:           string(stripe.BillingPortalConfigurationFeaturesSubscriptionUpdateProrationBehaviorAlwaysInvoice),
-		ScheduleAtPeriodEnd: []string{string(stripe.BillingPortalConfigurationFeaturesSubscriptionUpdateScheduleAtPeriodEndConditionTypeDecreasingItemAmount)},
-		Products: map[string]portalProduct{
-			teamProduct: {Price: teamPrice, MinQuantity: billing.MinSeats, MaxQuantity: billing.MaxSeats},
-		},
+		CustomerUpdates: []string{"address", "email", "name", "phone", "tax_id"},
+		Invoices:        true,
+		PaymentMethod:   true,
+		Cancel:          string(stripe.BillingPortalConfigurationFeaturesSubscriptionCancelModeAtPeriodEnd),
 	}
 }
 
 // portalOf reads the settings from a configuration.
 func portalOf(f *stripe.BillingPortalConfigurationFeatures) portalSettings {
-	s := portalSettings{Products: map[string]portalProduct{}}
+	var s portalSettings
 	if f == nil {
 		return s
 	}
@@ -77,28 +57,7 @@ func portalOf(f *stripe.BillingPortalConfigurationFeatures) portalSettings {
 		s.Cancel = string(c.Mode)
 	}
 	s.Pause = f.SubscriptionPause != nil && f.SubscriptionPause.Enabled
-	u := f.SubscriptionUpdate
-	if u == nil || !u.Enabled {
-		return s
-	}
-	s.SubscriptionUpdates = sorted(u.DefaultAllowedUpdates)
-	s.Proration = string(u.ProrationBehavior)
-	if u.ScheduleAtPeriodEnd != nil {
-		for _, c := range u.ScheduleAtPeriodEnd.Conditions {
-			s.ScheduleAtPeriodEnd = append(s.ScheduleAtPeriodEnd, string(c.Type))
-		}
-		slices.Sort(s.ScheduleAtPeriodEnd)
-	}
-	for _, p := range u.Products {
-		product := portalProduct{}
-		if len(p.Prices) == 1 {
-			product.Price = p.Prices[0]
-		}
-		if q := p.AdjustableQuantity; q != nil && q.Enabled {
-			product.MinQuantity, product.MaxQuantity = q.Minimum, q.Maximum
-		}
-		s.Products[p.Product] = product
-	}
+	s.SubscriptionUpdate = f.SubscriptionUpdate != nil && f.SubscriptionUpdate.Enabled
 	return s
 }
 
@@ -125,26 +84,6 @@ func (s portalSettings) differences(want portalSettings) []string {
 
 // params returns the request that sets the settings.
 func (s portalSettings) params() *stripe.BillingPortalConfigurationUpdateParams {
-	update := &stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionUpdateParams{
-		Enabled:               new(true),
-		DefaultAllowedUpdates: stripe.StringSlice(s.SubscriptionUpdates),
-		ProrationBehavior:     stripe.String(s.Proration),
-		ScheduleAtPeriodEnd:   &stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionUpdateScheduleAtPeriodEndParams{},
-	}
-	for _, condition := range s.ScheduleAtPeriodEnd {
-		update.ScheduleAtPeriodEnd.Conditions = append(update.ScheduleAtPeriodEnd.Conditions,
-			&stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionUpdateScheduleAtPeriodEndConditionParams{Type: stripe.String(condition)})
-	}
-	for id, p := range s.Products {
-		quantity := &stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionUpdateProductAdjustableQuantityParams{
-			Enabled: new(true), Minimum: new(p.MinQuantity), Maximum: new(p.MaxQuantity),
-		}
-		update.Products = append(update.Products, &stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionUpdateProductParams{
-			Product:            stripe.String(id),
-			Prices:             []*string{stripe.String(p.Price)},
-			AdjustableQuantity: quantity,
-		})
-	}
 	return &stripe.BillingPortalConfigurationUpdateParams{
 		Features: &stripe.BillingPortalConfigurationUpdateFeaturesParams{
 			CustomerUpdate: &stripe.BillingPortalConfigurationUpdateFeaturesCustomerUpdateParams{
@@ -158,7 +97,7 @@ func (s portalSettings) params() *stripe.BillingPortalConfigurationUpdateParams 
 				Mode:    stripe.String(s.Cancel),
 			},
 			SubscriptionPause:  &stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionPauseParams{Enabled: new(s.Pause)},
-			SubscriptionUpdate: update,
+			SubscriptionUpdate: &stripe.BillingPortalConfigurationUpdateFeaturesSubscriptionUpdateParams{Enabled: new(s.SubscriptionUpdate)},
 		},
 	}
 }
@@ -171,8 +110,6 @@ func ensurePortal(ctx context.Context, sc *stripe.Client, want portalSettings) e
 		Active:    new(true),
 		IsDefault: new(true),
 	}
-	// Stripe leaves out the products unless they are requested.
-	params.AddExpand("data.features.subscription_update.products")
 	for conf, err := range sc.V1BillingPortalConfigurations.List(ctx, params).All(ctx) {
 		if err != nil {
 			return fmt.Errorf("list portal configurations: %w", err)

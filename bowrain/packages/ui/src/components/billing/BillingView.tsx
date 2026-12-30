@@ -13,6 +13,8 @@ import {
   type PaymentOutcome,
   type PlanChangePreview,
   type PlanChoice,
+  type Purchase,
+  type WithdrawalStatus,
 } from "@neokapi/bowrain-client";
 import {
   Alert,
@@ -39,25 +41,32 @@ import type {
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { ApiError } from "../../errors/ApiError";
 import { EditorList } from "./EditorList";
+import { Fact } from "./Fact";
 import { formatCredits, formatDay, formatMoney, isUnlimited, monthText } from "./format";
 import { InvoiceTable } from "./InvoiceTable";
 import { PaymentPanel, type PaymentFormProps } from "./PaymentPanel";
+import { StartNow } from "./StartNow";
 import { PlanChange, type SeatPlan } from "./PlanChange";
 import { SellerNote } from "./SellerNote";
 import { SubscriptionBadge } from "./SubscriptionBadge";
 import { UsageBar } from "./UsageBar";
+import { WithdrawSection } from "./WithdrawSection";
 
 /** What the owner can do about the plan. Each one reads and changes the server. */
 export interface BillingActions {
   preview: (choice: PlanChoice) => Promise<PlanChangePreview>;
-  change: (confirmed: PlanChangePreview) => Promise<PaymentOutcome>;
+  /** `startNow` is the person's request for an immediate start, which more seats need. */
+  change: (confirmed: PlanChangePreview, startNow: boolean) => Promise<PaymentOutcome>;
   /** Ends the plan at the end of the paid period. */
   cancel: () => Promise<PaymentOutcome>;
   /** Undoes a cancellation and a change that has not started. */
   keep: () => Promise<PaymentOutcome>;
   /** Pays the open invoice with the card of the workspace. */
   pay: () => Promise<PaymentOutcome>;
-  openForm: (request: PaymentFormRequest) => Promise<PaymentForm>;
+  /** Withdraws from a purchase, given by its id. */
+  withdraw: (purchaseId: string) => Promise<WithdrawalStatus>;
+  /** Every form but the one for a card needs `startNow`. */
+  openForm: (request: PaymentFormRequest, startNow: boolean) => Promise<PaymentForm>;
   finishForm: (id: string) => Promise<PaymentOutcome>;
   /** Opens the confirmation of the card's bank, and fails when it is refused. */
   confirmWithBank: (clientSecret: string) => Promise<void>;
@@ -67,7 +76,7 @@ export interface BillingActions {
    */
   refresh: (options?: { settled?: boolean }) => Promise<boolean>;
   /** Opens the page at Stripe for a plan, a credit pack, or the subscription. */
-  openStripe: (page: PlanChoice | "credits" | "manage") => Promise<void>;
+  openStripe: (page: PlanChoice | "credits" | "manage", startNow: boolean) => Promise<void>;
   /** Opens this page in the browser. */
   openInBrowser: () => Promise<void>;
   /** Opens the members of the workspace with their roles. */
@@ -102,6 +111,10 @@ export interface BillingViewProps {
   /** Why the account could not be read. */
   accountError?: unknown;
   invoices?: BillingInvoice[];
+  /** The purchases from which the owner can withdraw. */
+  purchases?: Purchase[];
+  /** The person who uses the page. */
+  user?: { name?: string; email: string };
   /** The people who take a seat. Absent while they load. */
   seats?: EditorSeats;
   /** The form that the bank of a card sent the owner back from. */
@@ -135,6 +148,8 @@ export function BillingView({
   account,
   accountError,
   invoices,
+  purchases,
+  user,
   seats,
   returnedForm,
   actions,
@@ -146,6 +161,8 @@ export function BillingView({
   const [message, setMessage] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [payment, setPayment] = useState<PaymentFormRequest | null>(null);
+  const [packAtStripe, setPackAtStripe] = useState(false);
+  const [startNow, setStartNow] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
   const status = useRef<HTMLDivElement>(null);
@@ -180,7 +197,7 @@ export function BillingView({
   const run = useCallback(
     async (
       title: string,
-      done: string,
+      done: string | (() => string),
       act: () => Promise<PaymentOutcome>,
       onRefused?: () => Promise<unknown>,
     ) => {
@@ -199,7 +216,11 @@ export function BillingView({
         }
         const complete = await actions.refresh({ settled: outcome.status !== "done" });
         setMessage(
-          complete ? done : t("The payment is not complete yet. Look again in a few minutes"),
+          !complete
+            ? t("The payment is not complete yet. Look again in a few minutes")
+            : typeof done === "string"
+              ? done
+              : done(),
         );
       } catch (error) {
         if (isRefusal(error, "previewOutdated")) {
@@ -258,8 +279,12 @@ export function BillingView({
     );
   }, [actions, run]);
 
-  const confirmChange = (choice: PlanChoice, preview?: PlanChangePreview) => {
-    if (!preview) return void openPage(() => actions.openStripe(choice));
+  const confirmChange = (
+    choice: PlanChoice,
+    preview: PlanChangePreview | undefined,
+    startNow: boolean,
+  ) => {
+    if (!preview) return void openPage(() => actions.openStripe(choice, startNow));
     if (!sub) return openPayment({ kind: "plan", ...choice });
     void run(
       t("The plan did not change"),
@@ -268,7 +293,7 @@ export function BillingView({
             count: choice.seats,
           })
         : t("Your plan changes on {day}", { day: formatDay(preview.startsAt) }),
-      () => actions.change(preview),
+      () => actions.change(preview, startNow),
       actions.keep,
     );
   };
@@ -276,6 +301,23 @@ export function BillingView({
   const keep = () =>
     void run(t("The change was not undone"), t("Your plan stays as it is"), actions.keep);
   const pay = () => void run(t("The payment did not go through"), t("Paid"), actions.pay);
+
+  const withdraw = (purchase: Purchase) => {
+    let status: WithdrawalStatus = "done";
+    void run(
+      t("The withdrawal did not go through"),
+      () =>
+        status === "received"
+          ? t(
+              "You have withdrawn from the purchase. You get an email that confirms it. The rest of your money follows later.",
+            )
+          : t("You have withdrawn from the purchase. You get an email that confirms it."),
+      async () => {
+        status = await actions.withdraw(purchase.id);
+        return { status: "done" };
+      },
+    );
+  };
 
   const changeCard = () => openPayment({ kind: "card" });
 
@@ -300,7 +342,7 @@ export function BillingView({
         summary={paymentSummary(payment, plans, sub, offered)}
         pays={kind !== "card"}
         publishableKey={plans.publishable_key}
-        open={() => actions.openForm(payment)}
+        open={() => actions.openForm(payment, kind !== "card")}
         finish={actions.finishForm}
         onFailed={kind === "card" ? declined : undefined}
         onClose={() => setPayment(null)}
@@ -381,7 +423,7 @@ export function BillingView({
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => void openPage(() => actions.openStripe("manage"))}
+              onClick={() => void openPage(() => actions.openStripe("manage", false))}
             >
               {t("Manage at Stripe")}
               <ExternalLink aria-hidden />
@@ -504,7 +546,7 @@ export function BillingView({
               current={sub}
               editors={account.editors}
               previewKey={previewKey}
-              onPreview={inPage ? actions.preview : undefined}
+              onPreview={inPage || sub ? actions.preview : undefined}
               onConfirm={confirmChange}
               onOpenPeople={actions.openPeople}
               trialDays={offered ? plans?.trial?.days : undefined}
@@ -570,11 +612,9 @@ export function BillingView({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={busy || payment?.kind === "credit_pack"}
+                      disabled={busy || payment?.kind === "credit_pack" || packAtStripe}
                       onClick={() =>
-                        inPage
-                          ? openPayment({ kind: "credit_pack" })
-                          : void openPage(() => actions.openStripe("credits"))
+                        inPage ? openPayment({ kind: "credit_pack" }) : setPackAtStripe(true)
                       }
                     >
                       {t("Buy credits")}
@@ -588,6 +628,22 @@ export function BillingView({
           </CardContent>
         </Card>
         {panel("credit_pack")}
+        {packAtStripe && (
+          <Card>
+            <CardContent className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <SellerNote />
+                <StartNow checked={startNow} onChange={setStartNow} disabled={busy} />
+              </div>
+              <Button
+                disabled={busy || !startNow}
+                onClick={() => void openPage(() => actions.openStripe("credits", startNow))}
+              >
+                {t("Pay at Stripe")}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
       </section>
 
       {invoices && invoices.length > 0 && (
@@ -601,6 +657,10 @@ export function BillingView({
             </CardContent>
           </Card>
         </section>
+      )}
+
+      {owner && purchases && purchases.length > 0 && (
+        <WithdrawSection purchases={purchases} user={user} busy={busy} onWithdraw={withdraw} />
       )}
 
       {children}
@@ -666,30 +726,6 @@ function failedPayment(overview: BillingOverview): boolean {
 
 function unpaid(sub: PaidSubscription): boolean {
   return sub.openInvoice !== undefined || (sub.status !== "active" && sub.status !== "trialing");
-}
-
-/** One fact about the plan: its label, its value, and at most one act. */
-function Fact({
-  label,
-  help,
-  action,
-  children,
-}: {
-  label: string;
-  help?: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="grid gap-1 py-3 text-sm sm:grid-cols-[minmax(8rem,14rem)_minmax(0,1fr)_auto] sm:items-center sm:gap-6">
-      <dt className="font-medium">{label}</dt>
-      <dd className="min-w-0">
-        {children}
-        {help && <span className="block text-[11px] text-muted-foreground">{help}</span>}
-      </dd>
-      {action && <dd className="sm:justify-self-end">{action}</dd>}
-    </div>
-  );
 }
 
 function PaidFacts({

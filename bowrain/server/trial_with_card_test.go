@@ -245,7 +245,7 @@ func TestTrialWithACard_Seats(t *testing.T) {
 // the same trial.
 func TestTrialWithACard_OnTheStripePage(t *testing.T) {
 	s, w := openForNew(t)
-	code, got := s.billing(t, w, http.MethodPost, "/checkout", `{"plan":"team","seats":1,"success_url":"https://app.test/","cancel_url":"https://app.test/"}`)
+	code, got := s.billing(t, w, http.MethodPost, "/checkout", `{"plan":"team","seats":1,"start_now":true,"success_url":"https://app.test/","cancel_url":"https://app.test/"}`)
 	require.Equal(t, http.StatusOK, code, "%v", got)
 	session := s.live.All("checkout/sessions")[0]
 	require.True(t, s.live.Pay(session["id"].(string), "visa", "4242", stripetest.CardWorks))

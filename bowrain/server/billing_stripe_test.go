@@ -81,7 +81,7 @@ func (w *stripeWorkspace) call(t *testing.T, method, path, body string) *httptes
 
 func (w *stripeWorkspace) checkout(t *testing.T, plan string) *httptest.ResponseRecorder {
 	t.Helper()
-	return w.call(t, http.MethodPost, "checkout", `{"plan":"`+plan+`","success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`)
+	return w.call(t, http.MethodPost, "checkout", `{"plan":"`+plan+`","start_now":true,"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`)
 }
 
 // event delivers a webhook with an object as it was when Stripe sent it.
@@ -130,12 +130,12 @@ func TestBilling_ChangeOfPlanKeepsOneSubscription(t *testing.T) {
 	})
 	require.Equal(t, billing.PlanTeam, w.subscription(t).Plan)
 
-	second := answerOf(t, w.call(t, http.MethodPost, "checkout", `{"plan":"team","seats":2,"success_url":"https://app.test/ok"}`))
-	assert.Equal(t, "change", second["kind"])
+	second := answerOf(t, w.call(t, http.MethodPost, "checkout", `{"plan":"team","seats":2,"start_now":true,"success_url":"https://app.test/ok"}`))
+	assert.Equal(t, "manage", second["kind"])
 	assert.Contains(t, second["checkout_url"], "billing.stripe.com")
 	assert.Len(t, w.stripe.All("checkout/sessions"), 1, "no second subscription is for sale")
 
-	// The person confirms: Stripe changes the subscription.
+	// The seats change in Bowrain, and Stripe sends the event.
 	w.stripe.Update(sub, stripetest.Subscription(customer, w.id, "price_team", "team", 2, "active"))
 	w.event(t, "evt_2", "customer.subscription.updated", w.stripe.Get(sub))
 	old := stripetest.Subscription(customer, w.id, "price_team", "team", 1, "canceled")
@@ -180,7 +180,7 @@ func TestBilling_CustomerThatStripeDoesNotHave(t *testing.T) {
 	for name, buy := range map[string]func(*stripeWorkspace) *httptest.ResponseRecorder{
 		"a plan": func(w *stripeWorkspace) *httptest.ResponseRecorder { return w.checkout(t, "team") },
 		"a credit pack": func(w *stripeWorkspace) *httptest.ResponseRecorder {
-			return w.call(t, http.MethodPost, "buy-credits", `{"success_url":"https://app.test/ok"}`)
+			return w.call(t, http.MethodPost, "buy-credits", `{"start_now":true,"success_url":"https://app.test/ok"}`)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

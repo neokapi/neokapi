@@ -373,6 +373,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		Seats      int    `json:"seats"`
 		SuccessURL string `json:"success_url"`
 		CancelURL  string `json:"cancel_url"`
+		StartNow   bool   `json:"start_now"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
@@ -390,6 +391,9 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "plan " + req.Plan + " is not purchasable on this deployment"})
 	}
 	if err := s.purchaseReady(c, wsID, sub, billing.PayPlan); err != nil {
+		return err
+	}
+	if err := s.startNow(c, billing.PurchasePlan, req.StartNow); err != nil {
 		return err
 	}
 
@@ -443,7 +447,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 // Stripe. The caller has the billing lock of the workspace.
 func (s *Server) openPlanPage(c *echo.Context, account *stripeAccount, sub *billing.Subscription, req billing.PlanRequest) (billing.PlanPage, error) {
 	if sub != nil {
-		req.CustomerID, req.CurrentSubscriptionID = sub.StripeCustomerID, sub.StripeSubscriptionID
+		req.CustomerID = sub.StripeCustomerID
 	}
 	return withStripeCustomer(s, c, account, req.WorkspaceID, req.CustomerID, func(customerID string) (billing.PlanPage, error) {
 		req.CustomerID = customerID
@@ -507,6 +511,25 @@ func (s *Server) purchaseReady(c *echo.Context, wsID string, sub *billing.Subscr
 		if why := s.readOnly(c.Request().Context(), wsID); why != nil {
 			return answered(rejectReadOnly(c, why))
 		}
+	}
+	return nil
+}
+
+// startNow stores that the customer asked for a start before the days for a withdrawal
+// are over, and rejects a purchase without it. Only after such a request can Bowrain take
+// the price of used credits off a refund. The customer sees both before they agree.
+func (s *Server) startNow(c *echo.Context, kind billing.PurchaseKind, asked bool) error {
+	if !asked {
+		return answered(apiErr(c, http.StatusBadRequest, "start_now is required"))
+	}
+	store, ok := s.BillingStore.(billing.PurchaseStore)
+	if !ok {
+		return nil
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	userID, _ := c.Get("user_id").(string)
+	if err := store.RequestStart(c.Request().Context(), wsID, kind, userID, time.Now()); err != nil {
+		return answered(serverErr(c, err))
 	}
 	return nil
 }
@@ -626,12 +649,16 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 	var req struct {
 		SuccessURL string `json:"success_url"`
 		CancelURL  string `json:"cancel_url"`
+		StartNow   bool   `json:"start_now"`
 	}
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
 	}
 	if req.SuccessURL == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "success_url is required"})
+	}
+	if err := s.startNow(c, billing.PurchaseCredits, req.StartNow); err != nil {
+		return err
 	}
 
 	sub, unlock, err := s.lockAccount(ctx, wsID, account)

@@ -11,8 +11,10 @@ import type {
   PaymentOutcome,
   PlanChangePreview,
   PlanChoice,
+  Purchase,
   ReviewInvolvement,
   ServerReviewPlan,
+  WithdrawalStatus,
 } from "@neokapi/bowrain-client";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
@@ -1553,32 +1555,43 @@ export interface ApiAdapter {
    * Start a subscription checkout. The client names a PLAN, never a price: the
    * server resolves the price, so a client can neither invent one nor pick a
    * cheaper one. `seats` applies to per-seat plans and defaults to the
-   * number of editors in the workspace.
+   * number of editors in the workspace. `startNow` is the person's request for a start
+   * before the days for a withdrawal are over, which the server needs for each purchase.
    */
   billingCreateCheckout(
     workspaceSlug: string,
     plan: BillingPlan,
     successUrl: string,
     cancelUrl: string,
-    seats?: number,
+    seats: number | undefined,
+    startNow: boolean,
   ): Promise<{ url: string }>;
   /** Buy one credit pack (a one-time payment; the size and price live server-side). */
   billingBuyCredits(
     workspaceSlug: string,
     successUrl: string,
     cancelUrl: string,
+    startNow: boolean,
   ): Promise<{ url: string }>;
   billingCreatePortal(workspaceSlug: string, returnUrl: string): Promise<{ url: string }>;
   /** The paid plan, the next payment and the card. The owner only, like the calls below. */
   billingGetAccount(workspaceSlug: string): Promise<BillingAccount>;
   /** The newest invoices. */
   billingGetInvoices(workspaceSlug: string): Promise<BillingInvoice[]>;
+  /** The purchases from which the owner can withdraw, from the newest. */
+  billingGetPurchases(workspaceSlug: string): Promise<Purchase[]>;
+  /** Withdraws from a purchase: it ends, and the customer gets its `amount` back. */
+  billingWithdraw(workspaceSlug: string, purchaseId: string): Promise<WithdrawalStatus>;
   /** The workspace's editors and its seats. Each member may read it. */
   billingGetEditors(workspaceSlug: string): Promise<EditorSeats>;
   /** What a plan with its seats costs, and when it starts. Nothing changes. */
   billingPreviewChange(workspaceSlug: string, choice: PlanChoice): Promise<PlanChangePreview>;
   /** Makes the change that a preview showed. */
-  billingChangePlan(workspaceSlug: string, confirmed: PlanChangePreview): Promise<PaymentOutcome>;
+  billingChangePlan(
+    workspaceSlug: string,
+    confirmed: PlanChangePreview,
+    startNow: boolean,
+  ): Promise<PaymentOutcome>;
   /** Ends the plan at the end of the paid period. */
   billingCancelPlan(workspaceSlug: string): Promise<PaymentOutcome>;
   /** Undoes a cancellation and a change that has not started. */
@@ -1590,6 +1603,7 @@ export interface ApiAdapter {
     workspaceSlug: string,
     request: PaymentFormRequest,
     returnUrl: string,
+    startNow: boolean,
   ): Promise<PaymentForm>;
   /** Applies a payment form that the person completed. */
   billingFinishPayment(workspaceSlug: string, id: string): Promise<PaymentOutcome>;

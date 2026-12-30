@@ -27,8 +27,8 @@ import (
 // role, a deny rule that goes away, and a project that is restored. A workspace
 // buys a seat for each of its editors, and cannot go below that (checkoutSeats).
 
-// The seats can also change at Stripe: in the customer portal, by a payment form that
-// was opened when the workspace had fewer editors, or by a refund. An administrator can
+// The seats can also change by a payment form that was opened when the workspace had
+// fewer editors, by a withdrawal, or in Stripe's Dashboard. An administrator can
 // change the plan. So the server counts after each of these (CheckEditorSeats). A
 // workspace with more editors than paid seats is read-only until they fit
 // (billing.ReadOnlyTooManyEditors). Nobody loses a role. The owner buys seats, or makes

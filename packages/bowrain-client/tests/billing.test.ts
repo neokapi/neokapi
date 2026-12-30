@@ -239,11 +239,11 @@ describe("the client", () => {
     });
 
     const second = recording({ status: "done" });
-    expect(await second.client.changePlan("acme", got)).toMatchObject({ status: "done" });
+    expect(await second.client.changePlan("acme", got, true)).toMatchObject({ status: "done" });
     expect(second.request()).toEqual({
       url: at("change"),
       method: "POST",
-      body: planChangeToServer(got),
+      body: planChangeToServer(got, true),
     });
   });
 
@@ -260,14 +260,16 @@ describe("the client", () => {
   it("opens a payment form and finishes it", async () => {
     const open = recording({ id: "cs_1", client_secret: "cs_1_secret" });
     const request = { kind: "plan", plan: "team", seats: 2 } as const;
-    expect(await open.client.openPayment("acme", request, "https://app.example/billing")).toEqual({
+    expect(
+      await open.client.openPayment("acme", request, "https://app.example/billing", true),
+    ).toEqual({
       id: "cs_1",
       clientSecret: "cs_1_secret",
     });
     expect(open.request()).toEqual({
       url: at("payments"),
       method: "POST",
-      body: { ...request, return_url: "https://app.example/billing" },
+      body: { ...request, return_url: "https://app.example/billing", start_now: true },
     });
 
     const finish = recording({ status: "done" });

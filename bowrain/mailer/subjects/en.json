@@ -10,8 +10,16 @@
   "payment-confirm": "Confirm your payment ({{.WorkspaceName}})",
   "payment-due": "Your last payment did not go through ({{.WorkspaceName}})",
   "project-claim": "Your project on Bowrain is ready",
+  "purchase-credit-pack": "You bought AI credits ({{.WorkspaceName}})",
+  "purchase-plan": "Your Team subscription has started ({{.WorkspaceName}})",
+  "purchase-seats": "You added seats ({{.WorkspaceName}})",
+  "purchase-trial": "Your Team trial has started ({{.WorkspaceName}})",
   "review-request": "Waiting for your review: {{.ChangeSetName}} ({{.WorkspaceName}})",
   "task-assigned": "{{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}})",
   "trial-ending": "Your trial ends on {{.EndDate}} ({{.WorkspaceName}})",
-  "welcome": "Welcome to Bowrain ({{.WorkspaceName}})"
+  "welcome": "Welcome to Bowrain ({{.WorkspaceName}})",
+  "withdrawal-credit-pack": "We received your withdrawal ({{.WorkspaceName}})",
+  "withdrawal-plan": "We received your withdrawal ({{.WorkspaceName}})",
+  "withdrawal-seats": "We received your withdrawal ({{.WorkspaceName}})",
+  "withdrawal-trial": "We received your withdrawal ({{.WorkspaceName}})"
 }
