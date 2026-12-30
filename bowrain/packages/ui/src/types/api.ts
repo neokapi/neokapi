@@ -48,6 +48,18 @@ export interface User {
   /** GET /auth/me only. Absent on a server that keeps no answer: an app then
    * sends no usage data and shows no question. */
   usage_data?: UsageData;
+  /** GET /auth/me only. Absent on a server without terms of service. */
+  terms?: Terms;
+}
+
+/** The terms of service that people accept for an account on this server. */
+export interface Terms {
+  url: string;
+  privacy_url: string;
+  /** Stands for the text of the terms. The server records it when somebody accepts them. */
+  version: string;
+  /** True for a person who accepted this version or an earlier one. */
+  accepted: boolean;
 }
 
 /**

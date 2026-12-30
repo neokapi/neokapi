@@ -56,6 +56,11 @@
       "description": "the identity provider of a user's sign-in",
       "identity": "4b7b54069691134c3de1cdcf36931409",
       "names": ["the identity provider of a user's sign-in"]
+    },
+    "21": {
+      "description": "the terms of service that a person accepted",
+      "identity": "9bbd6e07aea76bced7fadabf497d5fc8",
+      "names": ["the terms of service that a person accepted"]
     }
   },
   "billing_schema_migrations": {

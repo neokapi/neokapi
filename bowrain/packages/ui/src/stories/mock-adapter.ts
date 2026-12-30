@@ -764,6 +764,12 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       type: "personal",
       role: "owner",
     }),
+    acceptTerms: async (version: string) => ({
+      url: "https://example.com/terms",
+      privacy_url: "https://example.com/privacy",
+      version,
+      accepted: true,
+    }),
     checkSlug: async () => ({ available: true }),
     getEmailChange: async () => ({ available: true }),
     requestEmailChange: notImpl,

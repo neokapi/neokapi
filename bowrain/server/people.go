@@ -76,6 +76,9 @@ type meResponse struct {
 	// UsageData is absent on a server that keeps no answers, and when the
 	// answer could not be read. An app then sends nothing and asks nothing.
 	UsageData *usageDataView `json:"usage_data,omitempty"`
+	// Terms is absent on a server without terms of service, and when the record could
+	// not be read. An app then asks nothing. A purchase needs the record all the same.
+	Terms *termsView `json:"terms,omitempty"`
 }
 
 // meResponseOf is the account of u for the sign-in sessionID.
@@ -85,7 +88,11 @@ func (s *Server) meResponseOf(ctx context.Context, u *platauth.User, sessionID s
 	if err != nil {
 		slog.WarnContext(ctx, "the answer about usage data is left out of the account", "error", err)
 	}
-	return meResponse{User: u, ShownName: platauth.ShownName(u, handle), Handle: handle, UsageData: usage}
+	terms, err := s.termsViewOf(ctx, u.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "the terms of service are left out of the account", "error", err)
+	}
+	return meResponse{User: u, ShownName: platauth.ShownName(u, handle), Handle: handle, UsageData: usage, Terms: terms}
 }
 
 // updateMeRequest is the body of PATCH /auth/me. A field left out stays as

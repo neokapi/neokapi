@@ -23,6 +23,11 @@ request to the server, and a `PlatformAdapter`
 from its host. A route never imports shell code. Where the shells differ, the
 route reads `platform.kind` or feature-detects an optional adapter member.
 
+On a server with [terms of service](/server/configuration#terms-of-service), the
+shared app shows them in place of a workspace until the person has accepted them
+(`bowrain/packages/app/src/terms.tsx`). The welcome page has them beside its
+button. The phone app has no such step.
+
 ## What the web shell adds {#what-the-web-shell-adds}
 
 The web shell is `bowrain/apps/web`. It mounts the shared app over the

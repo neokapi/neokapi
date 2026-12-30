@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ApiProvider, type ApiAdapter, type User, type Workspace } from "@neokapi/ui";
+import { ApiProvider, type ApiAdapter, type Terms, type User, type Workspace } from "@neokapi/ui";
 import { WelcomePage } from "./WelcomePage";
 
 const newWorkspace: Workspace = {
@@ -22,7 +22,7 @@ const staleUser: User = {
   onboarded_at: null,
 };
 
-function setup(overrides: Partial<ApiAdapter> = {}) {
+function setup(overrides: Partial<ApiAdapter> = {}, user = staleUser) {
   const api = {
     getOnboardingStatus: vi.fn().mockResolvedValue({
       needs_onboarding: true,
@@ -35,7 +35,7 @@ function setup(overrides: Partial<ApiAdapter> = {}) {
     ...overrides,
   } as unknown as ApiAdapter;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  queryClient.setQueryData<User>(["currentUser"], staleUser);
+  queryClient.setQueryData<User>(["currentUser"], user);
   queryClient.setQueryData<Workspace[]>(["workspaces"], []);
   const onComplete = vi.fn();
   render(
@@ -48,7 +48,38 @@ function setup(overrides: Partial<ApiAdapter> = {}) {
   return { api, queryClient, onComplete };
 }
 
+const terms: Terms = {
+  url: "https://example.com/terms",
+  privacy_url: "https://example.com/privacy",
+  version: "2 June 2026",
+  accepted: false,
+};
+
 describe("WelcomePage", () => {
+  it("has the terms of the server beside its button, and sends their version", async () => {
+    const getCurrentUser = vi.fn(async () => ({
+      ...staleUser,
+      onboarded_at: "2026-06-02T00:00:00Z",
+      terms: { ...terms, accepted: true },
+    }));
+    const { api, queryClient, onComplete } = setup({ getCurrentUser }, { ...staleUser, terms });
+
+    await screen.findByText("Available");
+    expect(screen.getByRole("link", { name: "terms of service" })).toHaveAttribute(
+      "href",
+      terms.url,
+    );
+    expect(screen.getByRole("link", { name: "privacy policy" })).toHaveAttribute(
+      "href",
+      terms.privacy_url,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(onComplete).toHaveBeenCalledWith("ada"));
+    expect(api.completeOnboarding).toHaveBeenCalledWith("ada", "Ada Lovelace", terms.version);
+    // The page after this one asks nobody who has accepted them.
+    expect(queryClient.getQueryData<User>(["currentUser"])?.terms?.accepted).toBe(true);
+  });
+
   it("seeds the workspaces and currentUser caches before completing", async () => {
     const { api, queryClient, onComplete } = setup();
 
@@ -56,7 +87,8 @@ describe("WelcomePage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledWith("ada"));
-    expect(api.completeOnboarding).toHaveBeenCalledWith("ada", "Ada Lovelace");
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(api.completeOnboarding).toHaveBeenCalledWith("ada", "Ada Lovelace", undefined);
     expect(queryClient.getQueryData<Workspace[]>(["workspaces"])).toEqual([newWorkspace]);
     const me = queryClient.getQueryData<User>(["currentUser"]);
     expect(me?.onboarded_at).toBeTruthy();

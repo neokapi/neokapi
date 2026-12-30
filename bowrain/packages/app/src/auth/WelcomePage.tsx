@@ -19,6 +19,7 @@ import {
   type Workspace,
   PageContainer,
 } from "@neokapi/ui";
+import { LegalLink, useUnacceptedTerms } from "../terms";
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 
@@ -64,6 +65,7 @@ export function WelcomePage({ onComplete }: WelcomePageProps) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<{ title: string; cause?: unknown } | null>(null);
   const checkSeq = useRef(0);
+  const terms = useUnacceptedTerms();
 
   // Load suggested slug from /auth/me/onboarding.
   useEffect(() => {
@@ -133,7 +135,7 @@ export function WelcomePage({ onComplete }: WelcomePageProps) {
     setError(null);
     setSubmitting(true);
     try {
-      const workspace = await api.completeOnboarding(slug, displayName);
+      const workspace = await api.completeOnboarding(slug, displayName, terms?.version);
       queryClient.setQueryData<Workspace[]>(["workspaces"], (prev) => [
         ...(prev ?? []).filter((w) => w.id !== workspace.id),
         workspace,
@@ -143,6 +145,8 @@ export function WelcomePage({ onComplete }: WelcomePageProps) {
           ? { ...prev, handle: workspace.slug, onboarded_at: new Date().toISOString() }
           : prev,
       );
+      // Whether the server recorded the terms. One that has a newer version did not.
+      if (terms) await queryClient.refetchQueries({ queryKey: ["currentUser"] });
       onComplete(workspace.slug);
     } catch (err: unknown) {
       setError({ title: "Couldn't complete onboarding", cause: err });
@@ -234,6 +238,14 @@ export function WelcomePage({ onComplete }: WelcomePageProps) {
                 "Continue"
               )}
             </Button>
+
+            {terms && (
+              <p className="text-xs text-muted-foreground">
+                By continuing, you accept the{" "}
+                <LegalLink href={terms.url}>terms of service</LegalLink>. Read also the{" "}
+                <LegalLink href={terms.privacy_url}>privacy policy</LegalLink>.
+              </p>
+            )}
           </form>
         </CardContent>
       </Card>

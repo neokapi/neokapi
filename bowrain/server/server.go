@@ -1451,6 +1451,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		authProtected.POST("/me/email", s.HandleRequestEmailChange)
 		authProtected.DELETE("/me/email", s.HandleCancelEmailChange)
 		authProtected.POST("/me/email/code", s.HandleConfirmEmailCode)
+		authProtected.POST("/me/terms", s.HandleAcceptTerms)
 		// Whether the apps and the server may send how the caller uses Bowrain.
 		authProtected.PUT("/me/usage-data", s.HandleAnswerUsageData)
 		authProtected.POST("/me/usage-data/ask", s.HandleAskUsageData)
