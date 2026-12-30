@@ -11,7 +11,7 @@ export const COMPANY = {
    * requires it on the pages (ehandelsloven § 8), so the production build stops
    * while it is empty. See vite-plugin.ts.
    */
-  organisationNumber: "",
+  organisationNumber: "933 568 326",
 };
 
 /** The date of the texts. Change it with every change of terms.md or privacy.md. */
