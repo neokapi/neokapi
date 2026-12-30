@@ -765,11 +765,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       role: "owner",
     }),
     checkSlug: async () => ({ available: true }),
-    requestEmailChange: async () => ({
-      status: "verification sent",
-      new_email: "new@example.com",
-      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
-    }),
+    getEmailChange: async () => ({ available: true }),
+    requestEmailChange: notImpl,
+    confirmEmailCode: async () => ({ status: "email updated", new_email: "new@example.com" }),
+    cancelEmailChange: async () => {},
     confirmEmailChange: async () => ({
       status: "email updated",
       new_email: "new@example.com",
@@ -1777,6 +1776,8 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     billingGetEditors: async () => billing.editorSeats(2, { paidSeats: 3 }),
     billingGetAccount: async () => billing.account(billing.paid({ seats: 3 }), 2),
     billingGetInvoices: async () => [],
+    billingGetPurchases: async () => [],
+    billingWithdraw: async () => "done" as const,
     billingPreviewChange: async (_ws, choice) =>
       billing.previewOf(billing.paid({ seats: 3 }))(choice),
     billingChangePlan: async () => ({ status: "done" as const }),

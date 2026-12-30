@@ -19,6 +19,12 @@ type PaidCredits struct {
 	InvoiceID      string
 	WorkspaceID    string
 	SubscriptionID string
+	Plan           Plan
+	// First is true for the first payment of the subscription, and AfterTrial when it
+	// follows a trial with a card.
+	First, AfterTrial bool
+	// PaidAt is the time of the payment.
+	PaidAt time.Time
 	// From and Until are the period.
 	From, Until time.Time
 	// Period is the credits of the whole period, for each seat that the invoice pays:
@@ -67,6 +73,7 @@ func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
 	}
 	p := PaidCredits{InvoiceID: inv.ID, WorkspaceID: inv.Metadata["workspace_id"]}
 	var sub StripeSubscription
+	var trialEnd int64
 	if inv.Parent != nil && inv.Parent.SubscriptionDetails != nil {
 		details := inv.Parent.SubscriptionDetails
 		if p.WorkspaceID == "" {
@@ -74,12 +81,18 @@ func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
 		}
 		if details.Subscription != nil {
 			sub = stripeSubscription(details.Subscription)
+			trialEnd = details.Subscription.TrialEnd
 		}
 	}
-	p.SubscriptionID = sub.ID
+	p.SubscriptionID, p.Plan = sub.ID, sub.Plan
 	if inv.Status == stripe.InvoiceStatusPaid {
 		lines := creditsOfLines(inv.Lines, sub)
 		p.From, p.Until, p.Period, p.Seats = lines.From, lines.Until, lines.Period, lines.Seats
+		p.AfterTrial = p.Period > 0 && trialEnd > 0 && p.From.Unix() == trialEnd
+		p.First = p.AfterTrial || (p.Period > 0 && inv.BillingReason == stripe.InvoiceBillingReasonSubscriptionCreate)
+		if inv.StatusTransitions != nil && inv.StatusTransitions.PaidAt > 0 {
+			p.PaidAt = time.Unix(inv.StatusTransitions.PaidAt, 0).UTC()
+		}
 	}
 	return p, nil
 }
@@ -237,8 +250,8 @@ const (
 	opSeats   = "seats"
 )
 
-// GrantPaidCredits implements BillingStore. The credits, their ledger entries and
-// their billing events are one transaction.
+// GrantPaidCredits implements BillingStore. The credits, their ledger entries, their
+// billing events and the purchase are one transaction.
 //
 // Each paid period of a subscription has one allocation, which its first invoice
 // creates. So the invoices of a period can come in every order, and one of an earlier
@@ -294,6 +307,12 @@ func (s *PgBillingStore) GrantPaidCredits(ctx context.Context, paid PaidCredits)
 		return nil
 	}
 
+	bought := func(kind PurchaseKind) error {
+		return recordPurchase(ctx, tx, Purchase{
+			WorkspaceID: paid.WorkspaceID, ID: paid.InvoiceID, Kind: kind,
+			SubscriptionID: paid.SubscriptionID, BoughtAt: paid.PaidAt,
+		})
+	}
 	if paid.Period > 0 {
 		// The credits of a period come once, whatever invoice has them.
 		var already bool
@@ -309,6 +328,11 @@ func (s *PgBillingStore) GrantPaidCredits(ctx context.Context, paid PaidCredits)
 				`UPDATE credit_allocations SET week_start = $1 WHERE id = $2`, paid.From, allocID); err != nil {
 				return false, fmt.Errorf("set the start of a paid period: %w", err)
 			}
+			if paid.First {
+				if err := bought(PurchasePlan); err != nil {
+					return false, err
+				}
+			}
 		}
 	}
 	if paid.Seats > 0 {
@@ -318,6 +342,9 @@ func (s *PgBillingStore) GrantPaidCredits(ctx context.Context, paid PaidCredits)
 		}
 		if !already {
 			if err := add(paid.Seats, opSeats, "seats_added", "Seats added"); err != nil {
+				return false, err
+			}
+			if err := bought(PurchaseSeats); err != nil {
 				return false, err
 			}
 		}

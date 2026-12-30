@@ -606,6 +606,22 @@ follower then puts the edit back before the writer gets the block
 asked for. A delivery leaves the block too (`reviewedDocument.writtenOrApproved`),
 and the plan counts it in `left_for_person` and in no other field.
 
+An edit or an approval that fits the source stays in the same way, in each flow. The
+drafting step leaves a block that has such a translation
+(`tool.ReviewFeedbackGrant.KeepsTranslation`), as `skip_matched` does for every
+block with a translation. A flow with no recycle step gets one more step before
+its first drafting step, a `recycle` step without a content memory
+(`App.keepingStep`). It puts these translations into their blocks, so the steps
+after it read them.
+
+The grant also has each translation that somebody made outside kapi for the source
+it has (`Found`, `reviewedDocument.foundInFile`), and the pairs of a source and its
+translation that the files of the run have (`InFiles`, `tool.FilePairKey`), with a
+mark on each pair that somebody approved. A run reads the translated files of its
+languages once for that. A recycle step fills a found translation (`keepFound`)
+unless the content memory has another one for the same source whose pair is marked
+in `InFiles` (`chosenInstead`).
+
 A file can have its translations beside the source, as an Xcode string catalog
 or an XLIFF file does. Each block then has its translation when a run reads it,
 and a drafting step leaves a block that has one. So the run first takes out each
@@ -944,6 +960,16 @@ from a kapi without first records. A block then gets the source it had at the la
 where the block store has another one and the content memory has its pair. This is the
 only case in which a first reading marks a block. The pairs of a file replace the
 earlier ones, except that a block with the same translation keeps the source it had.
+A plain run (`kapi run`) of a flow that writes translations makes the first
+records too (`reviewFeedbackIndex.firstRecordsOf`), before it extracts the source.
+
+A copy of the source gets a first record as a translation does, with the source it is
+a copy of. That is the source beside it, or the one the block had at the last run,
+where the copy has its words. `reviewedDocument.copiesOriginal` compares the hash of
+the words with that source. Without an approval, a copy is not put into the content
+memory, and the coverage counts the block as untranslated
+(`identicalTargets.holdsOriginal`), also when the source has changed.
+
 A name that comes from the position (`takesNames`) can belong to another block after an
 edit. `matchFirsts` first gives a record to the block with the same translation and
 source, and then only where one record and one block with that translation are left or

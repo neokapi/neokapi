@@ -611,7 +611,7 @@ function WorkspaceDefaultsCard({
       <CardHeader>
         <CardTitle>Trial</CardTitle>
         <CardDescription>
-          The plan of a trial, and how long it lasts while payment is open.
+          The plan of a trial without a card, and how long each trial lasts while payment is open.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-2">

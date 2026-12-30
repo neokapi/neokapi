@@ -1,6 +1,10 @@
 package jobs
 
-import "time"
+import (
+	"time"
+
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+)
 
 // JobStatus represents the lifecycle state of a translation job.
 type JobStatus string
@@ -107,7 +111,7 @@ func (j *TranslationJob) IsPlatformProvider() bool {
 // protocol push rather than a translation, alongside ForgeIngestItemName and
 // ModelSweepItemName. The literal predates the constant, which is why the
 // router still reads the way it does.
-const SyncPushItemName = "__sync_push__"
+const SyncPushItemName = bstore.SyncPushItemName
 
 // CommitDigest returns the SHA-256 of the commit body that made a sync push.
 // A push uses no AI provider, so its row stores the digest in the provider's

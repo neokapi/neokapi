@@ -465,12 +465,14 @@ func (t *AITranslateTool) applyStored(ctx context.Context, block *model.Block, s
 // leavesProducedAlone reports that this tool has nothing to do with a block an
 // earlier step of the flow already translated. Under `skip_matched` the drafting
 // step is the remainder of the pass, so a recycled unit carrying the project's
-// own approved wording keeps it. The stored-target lookup asks first, because
-// serving a stored draft over a recycled target would replace approved wording
-// with an older machine answer and stamp it as one. A unit a person asked to
-// have drafted again is drafted over whatever an earlier step gave it.
+// own approved wording keeps it. Without it, a translation that a person approved
+// or somebody made stays all the same (tool.ReviewFeedbackGrant.KeepsTranslation).
+// The stored-target lookup asks first, because serving a stored draft over a
+// recycled target would replace approved wording with an older machine answer and
+// stamp it as one. A unit a person asked to have drafted again is drafted over
+// whatever an earlier step gave it.
 func (t *AITranslateTool) leavesProducedAlone(ctx context.Context, block *model.Block) bool {
-	return t.skipMatched && block.HasTarget(t.targetLocale) && !t.grant.Redrafts(ctx, block.UnitKey())
+	return block.HasTarget(t.targetLocale) && t.grant.KeepsTranslation(ctx, block.UnitKey(), t.skipMatched)
 }
 
 // storedTarget is the overlay this tool writes for a block it just translated:
@@ -1150,7 +1152,7 @@ func (t *AITranslateTool) draftFor(v tool.VariantView) (left bool, err error) {
 		return false, nil
 	}
 
-	if !redraft && t.skipMatched && v.HasTarget(t.targetLocale) {
+	if v.HasTarget(t.targetLocale) && t.grant.KeepsTranslation(v.Context(), v.UnitKey(), t.skipMatched) {
 		return false, nil
 	}
 

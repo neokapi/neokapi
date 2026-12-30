@@ -30,6 +30,29 @@ type fakeCognitoCredentialAPI struct {
 	delErr   error
 	userIn   *cognitoidentityprovider.DeleteUserInput
 	userErr  error
+	attrIn   *cognitoidentityprovider.UpdateUserAttributesInput
+	attrOut  cognitoidentityprovider.UpdateUserAttributesOutput
+	attrErr  error
+	codeIn   *cognitoidentityprovider.VerifyUserAttributeInput
+	codeErr  error
+	readIn   *cognitoidentityprovider.GetUserInput
+	readOut  []ciptypes.AttributeType
+	readErr  error
+}
+
+func (f *fakeCognitoCredentialAPI) GetUser(_ context.Context, in *cognitoidentityprovider.GetUserInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.GetUserOutput, error) {
+	f.readIn = in
+	return &cognitoidentityprovider.GetUserOutput{UserAttributes: f.readOut}, f.readErr
+}
+
+func (f *fakeCognitoCredentialAPI) UpdateUserAttributes(_ context.Context, in *cognitoidentityprovider.UpdateUserAttributesInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.UpdateUserAttributesOutput, error) {
+	f.attrIn = in
+	return &f.attrOut, f.attrErr
+}
+
+func (f *fakeCognitoCredentialAPI) VerifyUserAttribute(_ context.Context, in *cognitoidentityprovider.VerifyUserAttributeInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.VerifyUserAttributeOutput, error) {
+	f.codeIn = in
+	return &cognitoidentityprovider.VerifyUserAttributeOutput{}, f.codeErr
 }
 
 func (f *fakeCognitoCredentialAPI) DeleteUser(_ context.Context, in *cognitoidentityprovider.DeleteUserInput, _ ...func(*cognitoidentityprovider.Options)) (*cognitoidentityprovider.DeleteUserOutput, error) {
@@ -232,4 +255,90 @@ func TestCognitoCredentialManager_DeleteSignIn(t *testing.T) {
 	fake.userIn = nil
 	require.Error(t, m.DeleteSignIn(t.Context(), "sub-1", ""))
 	assert.Nil(t, fake.userIn, "nothing is sent without the access of the person")
+}
+
+func TestCognitoCredentialManager_ChangeEmail(t *testing.T) {
+	fake := &fakeCognitoCredentialAPI{attrOut: cognitoidentityprovider.UpdateUserAttributesOutput{
+		CodeDeliveryDetailsList: []ciptypes.CodeDeliveryDetailsType{{AttributeName: aws.String("email")}},
+	}}
+	m := &CognitoCredentialManager{api: fake}
+	require.NoError(t, m.SendEmailCode(t.Context(), "AT-fresh", "ada@new.test"))
+	assert.Equal(t, "AT-fresh", aws.ToString(fake.attrIn.AccessToken))
+	require.Len(t, fake.attrIn.UserAttributes, 1, "and never that the address is verified")
+	assert.Equal(t, "email", aws.ToString(fake.attrIn.UserAttributes[0].Name))
+	assert.Equal(t, "ada@new.test", aws.ToString(fake.attrIn.UserAttributes[0].Value))
+
+	require.NoError(t, m.ConfirmEmailCode(t.Context(), "AT-fresh", "123456"))
+	assert.Equal(t, "AT-fresh", aws.ToString(fake.codeIn.AccessToken))
+	assert.Equal(t, "email", aws.ToString(fake.codeIn.AttributeName))
+	assert.Equal(t, "123456", aws.ToString(fake.codeIn.Code))
+
+	fake.attrOut.CodeDeliveryDetailsList = nil
+	require.Error(t, m.SendEmailCode(t.Context(), "AT-fresh", "ada@new.test"), "no code is on its way")
+
+	fake.attrIn, fake.codeIn = nil, nil
+	require.Error(t, m.SendEmailCode(t.Context(), "", "ada@new.test"))
+	require.Error(t, m.SendEmailCode(t.Context(), "AT-fresh", ""))
+	require.Error(t, m.ConfirmEmailCode(t.Context(), "", "123456"))
+	require.ErrorIs(t, m.ConfirmEmailCode(t.Context(), "AT-fresh", ""), ErrWrongEmailCode)
+	assert.Nil(t, fake.attrIn)
+	assert.Nil(t, fake.codeIn)
+}
+
+func TestCognitoCredentialManager_VerifiedEmail(t *testing.T) {
+	has := func(pairs ...string) (list []ciptypes.AttributeType) {
+		for i := 0; i < len(pairs); i += 2 {
+			list = append(list, ciptypes.AttributeType{Name: aws.String(pairs[i]), Value: aws.String(pairs[i+1])})
+		}
+		return list
+	}
+	fake := &fakeCognitoCredentialAPI{readOut: has("sub", "s1", "email", "ada@new.test", "email_verified", "true")}
+	m := &CognitoCredentialManager{api: fake}
+	email, err := m.VerifiedEmail(t.Context(), "AT-fresh")
+	require.NoError(t, err)
+	assert.Equal(t, "ada@new.test", email)
+	assert.Equal(t, "AT-fresh", aws.ToString(fake.readIn.AccessToken))
+
+	for name, out := range map[string][]ciptypes.AttributeType{
+		"not verified":     has("email", "ada@new.test", "email_verified", "false"),
+		"nothing about it": has("email", "ada@new.test"),
+		"no address":       has("sub", "s1", "email_verified", "true"),
+		"no attributes":    nil,
+	} {
+		fake.readOut = out
+		email, err = m.VerifiedEmail(t.Context(), "AT-fresh")
+		require.Error(t, err, name)
+		assert.Empty(t, email, name)
+	}
+
+	fake.readOut, fake.readErr = has("email", "ada@new.test", "email_verified", "true"), errors.New("no connection")
+	email, err = m.VerifiedEmail(t.Context(), "AT-fresh")
+	require.ErrorIs(t, err, fake.readErr)
+	assert.Empty(t, email)
+	fake.readIn = nil
+	_, err = m.VerifiedEmail(t.Context(), "")
+	require.Error(t, err)
+	assert.Nil(t, fake.readIn)
+}
+
+func TestCognitoCredentialManager_WhatAnErrorMeans(t *testing.T) {
+	other := errors.New("no connection")
+	for _, tt := range []struct{ err, want error }{
+		{&ciptypes.AliasExistsException{}, ErrEmailTaken},
+		{&ciptypes.CodeMismatchException{}, ErrWrongEmailCode},
+		{&ciptypes.ExpiredCodeException{}, ErrEmailChangeEnded},
+		{&ciptypes.NotAuthorizedException{}, ErrEmailChangeEnded},
+		{&ciptypes.LimitExceededException{}, ErrTooManyEmailCodes},
+		{&ciptypes.TooManyRequestsException{}, ErrTooManyEmailCodes},
+		{&ciptypes.TooManyFailedAttemptsException{}, ErrTooManyEmailCodes},
+		{other, other},
+	} {
+		m := &CognitoCredentialManager{api: &fakeCognitoCredentialAPI{attrErr: tt.err, codeErr: tt.err}}
+		for _, err := range []error{
+			m.SendEmailCode(t.Context(), "AT", "ada@new.test"), m.ConfirmEmailCode(t.Context(), "AT", "123456"),
+		} {
+			require.ErrorIs(t, err, tt.want)
+			require.ErrorIs(t, err, tt.err, "the log has the provider's own error")
+		}
+	}
 }

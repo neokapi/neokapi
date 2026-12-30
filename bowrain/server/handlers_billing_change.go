@@ -35,47 +35,39 @@ var (
 
 // changeBilling runs do for the workspace's subscription in Stripe, one request
 // after the other for a workspace, and then updates the workspace's plan.
-func (s *Server) changeBilling(c *echo.Context, do func(ctx context.Context, wsID string, sub *billing.Subscription) (billing.PaymentOutcome, error)) (billing.PaymentOutcome, error) {
+func (s *Server) changeBilling(c *echo.Context, account *stripeAccount, do func(ctx context.Context, sub *billing.Subscription) (billing.PaymentOutcome, error)) (billing.PaymentOutcome, error) {
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
 	outcome, subscriptionID, err := func() (billing.PaymentOutcome, string, error) {
-		unlock, err := s.BillingStore.LockBilling(ctx, wsID)
+		sub, unlock, err := s.lockAccount(ctx, wsID, account)
 		if err != nil {
 			return billing.PaymentOutcome{}, "", err
 		}
 		defer unlock()
-		sub, err := s.paidSubscription(ctx, wsID)
-		if err != nil {
-			return billing.PaymentOutcome{}, "", err
+		if !hasPaidPlan(sub) {
+			return billing.PaymentOutcome{}, "", errNoPaidPlan
 		}
-		outcome, err := do(ctx, wsID, sub)
+		outcome, err := do(ctx, sub)
 		return outcome, sub.StripeSubscriptionID, err
 	}()
 	if subscriptionID == "" {
 		return outcome, err
 	}
 	// After an error too: a declined payment can follow a change.
-	s.syncSubscription(ctx, wsID, subscriptionID)
+	account.sync(ctx, wsID, subscriptionID)
 	return outcome, err
 }
 
-// paidSubscription returns the billing record of a workspace with its
-// subscription in Stripe, or errNoPaidPlan.
-func (s *Server) paidSubscription(ctx context.Context, wsID string) (*billing.Subscription, error) {
-	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
-	if err != nil && !noSuch(err) {
-		return nil, err
-	}
-	if err != nil || sub == nil || sub.StripeSubscriptionID == "" {
-		return nil, errNoPaidPlan
-	}
-	return sub, nil
+// hasPaidPlan reports whether the workspace with this billing record has a subscription
+// in Stripe.
+func hasPaidPlan(sub *billing.Subscription) bool {
+	return sub != nil && sub.StripeSubscriptionID != ""
 }
 
-// syncSubscription updates the plan of a workspace from Stripe. The webhook
-// event does the same later, so a failure is logged.
-func (s *Server) syncSubscription(ctx context.Context, wsID, subscriptionID string) {
-	if err := s.WebhookHandler.Sync(context.WithoutCancel(ctx), wsID, subscriptionID); err != nil {
+// sync updates the plan of a workspace from Stripe. The webhook event does the same
+// later, so a failure is logged.
+func (a *stripeAccount) sync(ctx context.Context, wsID, subscriptionID string) {
+	if err := a.webhooks.Sync(context.WithoutCancel(ctx), wsID, subscriptionID); err != nil {
 		slog.WarnContext(ctx, "cannot update the plan from Stripe", "workspace", wsID, "subscription", subscriptionID, "error", err)
 	}
 }
@@ -94,16 +86,21 @@ func billingErr(c *echo.Context, err error) error {
 	return refusedOr(c, http.StatusConflict, err)
 }
 
-// billingReady writes the response for a caller who does not manage billing, and
-// for a server without Stripe. The caller returns its error.
-func (s *Server) billingReady(c *echo.Context) error {
+// billingReady returns the account of Stripe that the workspace pays in, and its billing
+// record, which is nil when it has none. It writes the response for a caller who does not
+// manage billing, and for a server without Stripe. The caller returns its error.
+func (s *Server) billingReady(c *echo.Context) (*stripeAccount, *billing.Subscription, error) {
 	if err := s.requireBillingOwner(c); err != nil {
-		return err
+		return nil, nil, err
 	}
-	if s.StripeClient == nil || s.BillingStore == nil || s.WebhookHandler == nil {
-		return answered(c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"}))
+	account, sub, err := s.accountOf(c)
+	if err != nil {
+		return nil, nil, err
 	}
-	return nil
+	if s.BillingStore == nil || account.webhooks == nil {
+		return nil, nil, answered(c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"}))
+	}
+	return account, sub, nil
 }
 
 // HandleGetBillingAccount returns the paid plan of a workspace as Stripe has it:
@@ -113,7 +110,8 @@ func (s *Server) billingReady(c *echo.Context) error {
 // The card is null when Stripe gives none, which it may do as the seller.
 // GET /api/v1/:ws/billing/account
 func (s *Server) HandleGetBillingAccount(c *echo.Context) error {
-	if err := s.billingReady(c); err != nil {
+	stripeAccount, sub, err := s.billingReady(c)
+	if err != nil {
 		return err
 	}
 	ctx := c.Request().Context()
@@ -123,18 +121,14 @@ func (s *Server) HandleGetBillingAccount(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	var account billing.Account
-	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
-	if err != nil && !noSuch(err) {
-		return serverErr(c, err)
-	}
-	if err == nil && sub != nil && sub.StripeCustomerID != "" {
+	if sub != nil && sub.StripeCustomerID != "" {
 		var state billing.StripeSubscription
-		account, state, err = s.StripeClient.AccountOf(ctx, sub.StripeCustomerID, sub.StripeSubscriptionID)
+		account, state, err = stripeAccount.client.AccountOf(ctx, sub.StripeCustomerID, sub.StripeSubscriptionID)
 		if err != nil {
 			return serverErr(c, err)
 		}
 		if state.ID != "" && !state.IsRecordedIn(sub) {
-			s.syncSubscription(ctx, wsID, state.ID)
+			stripeAccount.sync(ctx, wsID, state.ID)
 		}
 	}
 	account.Editors = len(editors)
@@ -147,16 +141,17 @@ type planChange struct {
 	Seats         int          `json:"seats"`
 	ProrationDate int64        `json:"proration_date"`
 	DueNow        int64        `json:"due_now"`
+	StartNow      bool         `json:"start_now"`
 }
 
 // bindPlanChange reads the plan and the seats of a request. Each editor of the
 // workspace takes a seat, so a request for fewer seats than editors is rejected.
-func (s *Server) bindPlanChange(c *echo.Context) (planChange, string, error) {
+func (s *Server) bindPlanChange(c *echo.Context, account *stripeAccount) (planChange, string, error) {
 	var req planChange
 	if err := c.Bind(&req); err != nil {
 		return req, "", answered(c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"}))
 	}
-	priceID, err := s.purchasablePlan(c, req.Plan)
+	priceID, err := purchasablePlan(c, account, req.Plan)
 	if err != nil {
 		return req, "", err
 	}
@@ -174,12 +169,12 @@ func (s *Server) bindPlanChange(c *echo.Context) (planChange, string, error) {
 const errUnknownPlan = "unknown plan: must be " + string(billing.PlanTeam)
 
 // purchasablePlan returns the price of a plan, or writes the response for one that
-// this server does not sell.
-func (s *Server) purchasablePlan(c *echo.Context, plan billing.Plan) (string, error) {
+// this server does not sell in the account.
+func purchasablePlan(c *echo.Context, account *stripeAccount, plan billing.Plan) (string, error) {
 	if !slices.Contains(billing.SelfServePlans, plan) {
 		return "", answered(c.JSON(http.StatusBadRequest, ErrorResponse{Error: errUnknownPlan}))
 	}
-	priceID := s.priceForPlan(plan)
+	priceID := account.priceFor(plan)
 	if priceID == "" {
 		return "", answered(c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "plan " + string(plan) + " is not purchasable on this deployment"}))
 	}
@@ -198,31 +193,30 @@ func planSeats(wanted int) (int, error) {
 // at once, and when it starts. Nothing changes.
 // POST /api/v1/:ws/billing/preview
 func (s *Server) HandlePreviewPlanChange(c *echo.Context) error {
-	if err := s.billingReady(c); err != nil {
+	account, sub, err := s.billingReady(c)
+	if err != nil {
 		return err
 	}
-	req, priceID, err := s.bindPlanChange(c)
+	req, priceID, err := s.bindPlanChange(c, account)
 	if err != nil {
 		return err
 	}
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
-	if err != nil && !noSuch(err) {
-		return serverErr(c, err)
+	var subscriptionID string
+	if sub != nil {
+		subscriptionID = sub.StripeSubscriptionID
 	}
-	if err != nil || sub == nil {
-		sub = &billing.Subscription{}
-	}
-	change := billing.ChangeRequest{SubscriptionID: sub.StripeSubscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats}
+	change := billing.ChangeRequest{SubscriptionID: subscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats}
 	var preview billing.ChangePreview
 	if change.SubscriptionID == "" {
-		if err := s.purchaseReady(c, wsID, billing.PayPlan); err != nil {
+		if err := s.purchaseReady(c, wsID, sub, billing.PayPlan); err != nil {
 			return err
 		}
-		preview, err = s.StripeClient.PreviewFirstPayment(ctx, change)
+		change.TrialDays = s.trialDays(sub)
+		preview, err = account.client.PreviewFirstPayment(ctx, change)
 	} else {
-		preview, err = s.StripeClient.PreviewChange(ctx, change)
+		preview, err = account.client.PreviewChange(ctx, change)
 	}
 	if err != nil {
 		return billingErr(c, err)
@@ -235,20 +229,27 @@ func (s *Server) HandlePreviewPlanChange(c *echo.Context) error {
 // bank asks the owner to confirm the payment, and the change starts after that.
 // POST /api/v1/:ws/billing/change
 func (s *Server) HandleChangePlan(c *echo.Context) error {
-	if err := s.billingReady(c); err != nil {
-		return err
-	}
-	req, priceID, err := s.bindPlanChange(c)
+	account, sub, err := s.billingReady(c)
 	if err != nil {
 		return err
 	}
-	outcome, err := s.changeBilling(c, func(ctx context.Context, _ string, sub *billing.Subscription) (billing.PaymentOutcome, error) {
+	req, priceID, err := s.bindPlanChange(c, account)
+	if err != nil {
+		return err
+	}
+	// More seats are a purchase, except in a trial, where they cost nothing yet.
+	if hasPaidPlan(sub) && req.Seats > sub.SeatCount && sub.Status != "trialing" {
+		if err := s.startNow(c, billing.PurchaseSeats, req.StartNow); err != nil {
+			return err
+		}
+	}
+	outcome, err := s.changeBilling(c, account, func(ctx context.Context, sub *billing.Subscription) (billing.PaymentOutcome, error) {
 		if req.Seats < sub.SeatCount {
 			if err := s.planSeatsFor(ctx, sub, req.Seats); err != nil {
 				return billing.PaymentOutcome{}, err
 			}
 		}
-		return s.StripeClient.ChangePlan(ctx, billing.ChangeRequest{
+		return account.client.ChangePlan(ctx, billing.ChangeRequest{
 			SubscriptionID: sub.StripeSubscriptionID, Plan: req.Plan, PriceID: priceID, Seats: req.Seats,
 			ProrationDate: time.Unix(req.ProrationDate, 0), DueNow: req.DueNow,
 		})
@@ -274,11 +275,12 @@ func (s *Server) HandleKeepPlan(c *echo.Context) error {
 
 // settlePlan makes a change without a payment.
 func (s *Server) settlePlan(c *echo.Context, change func(sc *billing.StripeClient, ctx context.Context, subscriptionID string) error) error {
-	if err := s.billingReady(c); err != nil {
+	account, _, err := s.billingReady(c)
+	if err != nil {
 		return err
 	}
-	outcome, err := s.changeBilling(c, func(ctx context.Context, _ string, sub *billing.Subscription) (billing.PaymentOutcome, error) {
-		return billing.PaymentOutcome{Status: billing.PaymentDone}, change(s.StripeClient, ctx, sub.StripeSubscriptionID)
+	outcome, err := s.changeBilling(c, account, func(ctx context.Context, sub *billing.Subscription) (billing.PaymentOutcome, error) {
+		return billing.PaymentOutcome{Status: billing.PaymentDone}, change(account.client, ctx, sub.StripeSubscriptionID)
 	})
 	if err != nil {
 		return billingErr(c, err)
@@ -290,11 +292,12 @@ func (s *Server) settlePlan(c *echo.Context, change func(sc *billing.StripeClien
 // its card.
 // POST /api/v1/:ws/billing/pay
 func (s *Server) HandlePayInvoice(c *echo.Context) error {
-	if err := s.billingReady(c); err != nil {
+	account, _, err := s.billingReady(c)
+	if err != nil {
 		return err
 	}
-	outcome, err := s.changeBilling(c, func(ctx context.Context, _ string, sub *billing.Subscription) (billing.PaymentOutcome, error) {
-		return s.StripeClient.PayOpenInvoice(ctx, sub.StripeSubscriptionID)
+	outcome, err := s.changeBilling(c, account, func(ctx context.Context, sub *billing.Subscription) (billing.PaymentOutcome, error) {
+		return account.client.PayOpenInvoice(ctx, sub.StripeSubscriptionID)
 	})
 	if err != nil {
 		return billingErr(c, err)
@@ -307,7 +310,8 @@ func (s *Server) HandlePayInvoice(c *echo.Context) error {
 // and the card's data goes from the browser to Stripe.
 // POST /api/v1/:ws/billing/payments
 func (s *Server) HandleOpenPayment(c *echo.Context) error {
-	if err := s.billingReady(c); err != nil {
+	account, sub, err := s.billingReady(c)
+	if err != nil {
 		return err
 	}
 	var body struct {
@@ -315,6 +319,7 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 		Plan      billing.Plan        `json:"plan"`
 		Seats     int                 `json:"seats"`
 		ReturnURL string              `json:"return_url"`
+		StartNow  bool                `json:"start_now"`
 	}
 	if err := c.Bind(&body); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
@@ -327,7 +332,7 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 	req := billing.PaymentRequest{Kind: body.Kind, WorkspaceID: wsID, ReturnURL: body.ReturnURL}
 	switch body.Kind {
 	case billing.PayPlan:
-		priceID, err := s.purchasablePlan(c, body.Plan)
+		priceID, err := purchasablePlan(c, account, body.Plan)
 		if err != nil {
 			return err
 		}
@@ -336,38 +341,44 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 			return refusedOr(c, http.StatusBadRequest, err)
 		}
 	case billing.PayCredits:
-		if req.PriceID = s.Config.StripeCreditPriceID; req.PriceID == "" {
+		if req.PriceID = account.creditPriceID; req.PriceID == "" {
 			return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "credit pack purchases not configured"})
 		}
 	case billing.PayCard:
-		return s.openCardForm(c, req)
+		return openCardForm(c, account, sub, req)
 	default:
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "unknown kind: must be one of plan, credit_pack, card"})
 	}
-	if err := s.purchaseReady(c, wsID, body.Kind); err != nil {
+	if err := s.purchaseReady(c, wsID, sub, body.Kind); err != nil {
+		return err
+	}
+	bought := billing.PurchasePlan
+	if body.Kind == billing.PayCredits {
+		bought = billing.PurchaseCredits
+	}
+	if err := s.startNow(c, bought, body.StartNow); err != nil {
 		return err
 	}
 
-	unlock, err := s.BillingStore.LockBilling(ctx, wsID)
+	sub, unlock, err := s.lockAccount(ctx, wsID, account)
 	if err != nil {
-		return serverErr(c, err)
+		return refusedOr(c, http.StatusConflict, err)
 	}
 	defer unlock()
-	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
-	if err != nil && !noSuch(err) {
-		return serverErr(c, err)
-	}
-	if err == nil && sub != nil {
+	if sub != nil {
 		req.CustomerID = sub.StripeCustomerID
 	}
-	form, err := withStripeCustomer(s, c, wsID, req.CustomerID, func(customerID string) (billing.PaymentForm, error) {
+	if body.Kind == billing.PayPlan {
+		req.TrialDays = s.trialDays(sub)
+	}
+	form, err := withStripeCustomer(s, c, account, wsID, req.CustomerID, func(customerID string) (billing.PaymentForm, error) {
 		req.CustomerID = customerID
-		return s.StripeClient.OpenPaymentForm(ctx, req)
+		return account.client.OpenPaymentForm(ctx, req)
 	})
 	if err != nil {
 		return refusedOr(c, http.StatusConflict, err)
 	}
-	if body.Kind == billing.PayPlan {
+	if body.Kind == billing.PayPlan && !account.sandbox {
 		userID, _ := c.Get("user_id").(string)
 		s.trackPersonEvent(ctx, userID, analytics.EventCheckoutStarted, map[string]any{
 			"workspace_id": wsID,
@@ -380,14 +391,12 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 }
 
 // openCardForm creates the form for a new card of the paid plan.
-func (s *Server) openCardForm(c *echo.Context, req billing.PaymentRequest) error {
-	ctx := c.Request().Context()
-	sub, err := s.paidSubscription(ctx, req.WorkspaceID)
-	if err != nil {
-		return billingErr(c, err)
+func openCardForm(c *echo.Context, account *stripeAccount, sub *billing.Subscription, req billing.PaymentRequest) error {
+	if !hasPaidPlan(sub) {
+		return billingErr(c, errNoPaidPlan)
 	}
 	req.CustomerID = sub.StripeCustomerID
-	form, err := s.StripeClient.OpenPaymentForm(ctx, req)
+	form, err := account.client.OpenPaymentForm(c.Request().Context(), req)
 	if errors.Is(err, billing.ErrNoStripeCustomer) {
 		return billingErr(c, errNoPaidPlan)
 	}
@@ -403,7 +412,8 @@ func (s *Server) openCardForm(c *echo.Context, req billing.PaymentRequest) error
 // once.
 // POST /api/v1/:ws/billing/payments/finish
 func (s *Server) HandleFinishPayment(c *echo.Context) error {
-	if err := s.billingReady(c); err != nil {
+	account, _, err := s.billingReady(c)
+	if err != nil {
 		return err
 	}
 	var body struct {
@@ -414,7 +424,7 @@ func (s *Server) HandleFinishPayment(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	form, err := s.StripeClient.PaymentFormState(ctx, body.ID)
+	form, err := account.client.PaymentFormState(ctx, body.ID)
 	switch {
 	case errors.Is(err, billing.ErrNoPayment), err == nil && form.WorkspaceID != wsID:
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "payment not found"})
@@ -423,7 +433,7 @@ func (s *Server) HandleFinishPayment(c *echo.Context) error {
 	case !form.Complete:
 		return refusedOr(c, http.StatusConflict, errPaymentNotFinished)
 	}
-	outcome, err := s.WebhookHandler.FinishPayment(ctx, form)
+	outcome, err := account.webhooks.FinishPayment(ctx, form)
 	if err != nil {
 		return billingErr(c, err)
 	}

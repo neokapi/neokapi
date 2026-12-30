@@ -65,10 +65,17 @@ func (m *mockBillingStore) UpsertSubscription(_ context.Context, sub *billing.Su
 	m.upsertedSub = sub
 	return nil
 }
-func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.Subscription, _ int64, _ bool) (bool, bool, error) {
+func (m *mockBillingStore) StartTrial(_ context.Context, _ string, sub *billing.Subscription, _ int64) (bool, bool, error) {
 	m.upsertedSub = sub
 	return true, true, nil
 }
+func (m *mockBillingStore) OfferTrial(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (m *mockBillingStore) TakeTrialOffer(context.Context, string, string, int64) (bool, error) {
+	return true, nil
+}
+func (m *mockBillingStore) TrialCredits(context.Context, string) (int64, error) { return 0, nil }
 func (m *mockBillingStore) SetPlannedSeats(_ context.Context, _ string, seats int) error {
 	m.sub.PlannedSeats = seats
 	return nil
@@ -589,7 +596,7 @@ func TestHandleCreateCheckout_NilStripe(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	err := s.HandleCreateCheckout(c)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, errAnswered)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
 
@@ -601,7 +608,7 @@ func TestHandleCreatePortal_NilStripe(t *testing.T) {
 	c := e.NewContext(req, rec)
 
 	err := s.HandleCreatePortal(c)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, errAnswered)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
 
@@ -615,7 +622,7 @@ func TestHandleGetInvoices_NilStripe(t *testing.T) {
 	setCallerPermissions(c, platauth.PermAll)
 
 	err := s.HandleGetInvoices(c)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, errAnswered)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
 

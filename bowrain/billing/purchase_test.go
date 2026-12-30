@@ -38,8 +38,8 @@ func TestOpenPlanPage_ByStatus(t *testing.T) {
 		status string
 		want   PlanPageKind
 	}{
-		{"active", PlanPageChange},
-		{"trialing", PlanPageChange},
+		{"active", PlanPageManage},
+		{"trialing", PlanPageManage},
 		{"past_due", PlanPageManage},
 		{"unpaid", PlanPageManage},
 		{"paused", PlanPageManage},
@@ -78,33 +78,7 @@ func TestOpenPlanPage_FirstPaymentInProgress(t *testing.T) {
 	assert.Empty(t, srv.All("checkout/sessions"))
 }
 
-// The page for a change opens on the confirmation of the plan and the seats the
-// owner wants, and returns to Bowrain after it.
-func TestOpenPlanPage_ConfirmsTheWantedPlanAndSeats(t *testing.T) {
-	srv, client := planPageAccount(t)
-	id := srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
-
-	_, err := client.OpenPlanPage(t.Context(), teamOfThree)
-	require.NoError(t, err)
-
-	portal := srv.All("billing_portal/sessions")
-	require.Len(t, portal, 1)
-	assert.Equal(t, teamOfThree.CancelURL, portal[0]["return_url"])
-	assert.Equal(t, stripetest.Object{
-		"type": "subscription_update_confirm",
-		"subscription_update_confirm": stripetest.Object{
-			"subscription": id,
-			"items":        []any{stripetest.Object{"id": "si_price_team", "price": "price_team", "quantity": int64(3)}},
-		},
-		"after_completion": stripetest.Object{
-			"type":     "redirect",
-			"redirect": stripetest.Object{"return_url": teamOfThree.SuccessURL},
-		},
-	}, portal[0]["flow_data"])
-}
-
-// Stripe rejects the confirmation page for these, so the page shows the
-// subscription instead.
+// Seats change only in Bowrain, so the page has the subscription and no change of it.
 func TestOpenPlanPage_ShowsTheSubscription(t *testing.T) {
 	for name, change := range map[string]stripetest.Object{
 		"it has the wanted plan and seats":  stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 3, "active"),
@@ -128,20 +102,16 @@ func TestOpenPlanPage_ShowsTheSubscription(t *testing.T) {
 	}
 }
 
-// With two open subscriptions, the change applies to the one the workspace has.
-func TestOpenPlanPage_ChangesTheWorkspacesSubscription(t *testing.T) {
+// With two open subscriptions, the account is that of the one the workspace has.
+func TestAccountOf_TheWorkspacesSubscription(t *testing.T) {
 	srv, client := planPageAccount(t)
 	srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
-	current := srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
+	current := srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 2, "active"))
 	srv.Create("subscriptions", stripetest.Subscription("cus_1", "ws-1", "price_team", "team", 1, "active"))
 
-	req := teamOfThree
-	req.CurrentSubscriptionID = current
-	_, err := client.OpenPlanPage(t.Context(), req)
+	_, state, err := client.AccountOf(t.Context(), "cus_1", current)
 	require.NoError(t, err)
-
-	flow := srv.All("billing_portal/sessions")[0]["flow_data"].(stripetest.Object)
-	assert.Equal(t, current, flow["subscription_update_confirm"].(stripetest.Object)["subscription"])
+	assert.Equal(t, current, state.ID)
 }
 
 // A payment page left open in another tab ends when a new one opens, so that

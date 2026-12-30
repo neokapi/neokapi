@@ -15,14 +15,16 @@ const (
 
 // TrialSweepStore is the store surface the trial sweeper drives. PgBillingStore
 // satisfies it. It is deliberately narrower than BillingStore: the sweeper needs
-// exactly two operations, and keeping it separate means an in-memory BillingStore
+// exactly these operations, and keeping it separate means an in-memory BillingStore
 // (self-hosted, tests) does not have to grow a trial-expiry implementation.
 type TrialSweepStore interface {
 	ExpireTrials(ctx context.Context, now time.Time, limit int) ([]ExpiredTrial, error)
+	ForgetTrialCards(ctx context.Context, now time.Time) error
 	RecordBillingEvent(ctx context.Context, event *BillingEvent) error
 }
 
-// TrialSweeper ends local trials that have run out.
+// TrialSweeper ends local trials that have run out. It also removes the cards that no
+// longer count (ForgetTrialCards).
 //
 // Nothing else can end them: the trial needs no card, so there is no subscription
 // in Stripe whose events would end it. While payment is closed the store returns no
@@ -81,7 +83,11 @@ func (s *TrialSweeper) contain(ctx context.Context) {
 
 // sweep ends one batch of trials.
 func (s *TrialSweeper) sweep(ctx context.Context) {
-	expired, err := s.store.ExpireTrials(ctx, time.Now().UTC(), trialSweepBatch)
+	now := time.Now().UTC()
+	if err := s.store.ForgetTrialCards(ctx, now); err != nil {
+		slog.Warn("trial sweep: the old cards are still there", "error", err)
+	}
+	expired, err := s.store.ExpireTrials(ctx, now, trialSweepBatch)
 	if err != nil {
 		slog.Warn("trial sweep failed", "error", err)
 		return

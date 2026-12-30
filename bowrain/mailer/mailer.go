@@ -331,6 +331,64 @@ func (m *Mailer) SendTrialEnding(ctx context.Context, to, locale string, data Tr
 	})
 }
 
+// PurchaseData holds the dynamic values for the emails that confirm a purchase and a
+// withdrawal. Each kind of purchase has a template of its own, which uses some of them.
+type PurchaseData struct {
+	// Kind is what was bought: trial, plan, seats or credit_pack.
+	Kind string
+	// WorkspaceName is the human-readable workspace name.
+	WorkspaceName string
+	// BoughtOn is the day of the purchase, in the form of the reader's language.
+	BoughtOn string
+	// Seats is the number of seats of the subscription, or the number that was added.
+	Seats string
+	// Credits is the number of credits in a pack.
+	Credits string
+	// Amount is what the customer paid, or gets back, with VAT and the currency. It is
+	// empty when nothing was paid.
+	Amount string
+	// SeatPrice is the price of a seat for a month without VAT, with the currency.
+	SeatPrice string
+	// TrialEnds is the day of the first payment after a trial.
+	TrialEnds string
+	// WithdrawUntil is the last day for a withdrawal.
+	WithdrawUntil string
+	// WithdrawnAt is the day and the time of the withdrawal.
+	WithdrawnAt string
+	// BillingURL is the full URL of the workspace's Billing page.
+	BillingURL string
+}
+
+func (d PurchaseData) escaped() map[string]string {
+	return map[string]string{
+		"WorkspaceName": html.EscapeString(d.WorkspaceName),
+		"BoughtOn":      html.EscapeString(d.BoughtOn),
+		"Seats":         html.EscapeString(d.Seats),
+		"Credits":       html.EscapeString(d.Credits),
+		"Amount":        html.EscapeString(d.Amount),
+		"SeatPrice":     html.EscapeString(d.SeatPrice),
+		"TrialEnds":     html.EscapeString(d.TrialEnds),
+		"WithdrawUntil": html.EscapeString(d.WithdrawUntil),
+		"WithdrawnAt":   html.EscapeString(d.WithdrawnAt),
+		"BillingURL":    escapeURL(d.BillingURL),
+	}
+}
+
+// template returns the name of the template for the kind of the purchase.
+func (d PurchaseData) template(name string) string {
+	return name + "-" + strings.ReplaceAll(d.Kind, "_", "-")
+}
+
+// SendPurchase renders and sends the confirmation of a purchase to the given address.
+func (m *Mailer) SendPurchase(ctx context.Context, to, locale string, data PurchaseData) error {
+	return m.sendAboutPlan(ctx, to, locale, data.template("purchase"), data, data.escaped())
+}
+
+// SendWithdrawal renders and sends the confirmation of a withdrawal to the given address.
+func (m *Mailer) SendWithdrawal(ctx context.Context, to, locale string, data PurchaseData) error {
+	return m.sendAboutPlan(ctx, to, locale, data.template("withdrawal"), data, data.escaped())
+}
+
 // ReviewRequestData holds the dynamic values for the review-request email: the
 // summons a governed change-set sends to the people who may approve it.
 type ReviewRequestData struct {
@@ -708,6 +766,30 @@ func (m *Mailer) renderEmailChangeVerify(locale string, data EmailChangeVerifyDa
 		"ExpiresIn":  html.EscapeString(data.ExpiresIn),
 	}
 	return m.execute(locale, "email-change-verify.html", td)
+}
+
+// EmailChangedData holds the dynamic values for the notice about a changed address.
+type EmailChangedData struct {
+	// NewEmail is the address that the account has now, partly hidden.
+	NewEmail string
+}
+
+// SendEmailChanged tells the former address of an account that it has another one now.
+func (m *Mailer) SendEmailChanged(ctx context.Context, to, locale string, data EmailChangedData) error {
+	body, err := m.RenderEmailChanged(locale, data)
+	if err != nil {
+		return err
+	}
+	subject, err := m.subject(locale, "email-changed", data)
+	if err != nil {
+		return err
+	}
+	return m.Sender.Send(ctx, to, subject, body)
+}
+
+// RenderEmailChanged renders the notice to an HTML string.
+func (m *Mailer) RenderEmailChanged(locale string, data EmailChangedData) (string, error) {
+	return m.execute(locale, "email-changed.html", map[string]string{"NewEmail": html.EscapeString(data.NewEmail)})
 }
 
 // escapeURL writes a web address as the href of a link needs it. An address

@@ -673,6 +673,11 @@ func (a *App) readCommittedRecord(ctx context.Context, db *projectdb.DB, tm reco
 				res.Rejected++
 				continue
 			}
+			if !approvesTarget(e, applies) && recorded.copiesOriginal(b) {
+				// The file has the original of the block in the place of a
+				// translation, or the one the block had before (firstseen.go).
+				continue
+			}
 			srcRuns, tgtRuns, keep := recordRuns(b, u.locale, approvesTarget(e, applies))
 			if !keep {
 				continue

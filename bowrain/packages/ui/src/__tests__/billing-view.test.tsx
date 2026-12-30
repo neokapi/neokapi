@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PaymentOutcome } from "@neokapi/bowrain-client";
+import type { PaymentOutcome, WithdrawalStatus } from "@neokapi/bowrain-client";
 import {
   BillingView,
   type BillingActions,
@@ -15,11 +15,18 @@ import {
   account,
   editorSeats,
   invoices,
+  offered,
   overview,
   paid,
   plans,
   previewOf,
+  purchases,
   readOnly,
+  tooManyEditors,
+  trialPreview,
+  trialPurchase,
+  trialWithCard,
+  trialWithKnownCard,
   unsold,
 } from "../stories/billing/billingFixtures";
 
@@ -32,6 +39,7 @@ function actionsWith(more: Partial<BillingActions> = {}) {
     cancel: vi.fn(done),
     keep: vi.fn(done),
     pay: vi.fn(done),
+    withdraw: vi.fn(async (): Promise<WithdrawalStatus> => "done"),
     openForm: vi.fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
     finishForm: vi.fn(done),
     confirmWithBank: vi.fn(async () => {}),
@@ -50,6 +58,13 @@ function OneButtonForm({ clientSecret, onPaid }: PaymentFormProps) {
       Pay with {clientSecret}
     </button>
   );
+}
+
+/** Asks for an immediate start, without which nothing is for sale. */
+async function askToStart(user: ReturnType<typeof userEvent.setup>) {
+  const box = await screen.findByRole("checkbox", { name: /^Start right away/ });
+  expect(box).not.toBeChecked();
+  await user.click(box);
 }
 
 const inTrial = overview("team", { status: "trialing", trialEndsAt: "2027-01-24T09:00:00Z" });
@@ -105,6 +120,14 @@ describe("the plan of a workspace", () => {
     expect(screen.queryByText(/Payment is not open yet/)).toBeNull();
   });
 
+  it("shows a workspace that pays with test cards", () => {
+    const { unmount } = show({ overview: { ...inTrial, testMode: true } });
+    expect(screen.getByTestId("billing-test-mode")).toHaveTextContent("4242 4242 4242 4242");
+    unmount();
+    show({ overview: inTrial });
+    expect(screen.queryByTestId("billing-test-mode")).toBeNull();
+  });
+
   it("shows a trial without an end while payment is closed", () => {
     show({
       overview: { ...overview("team", { status: "trialing" }), paymentOpen: false },
@@ -130,6 +153,24 @@ describe("the plan of a workspace", () => {
     expect(plan).toHaveTextContent("No plan");
     expect(plan).toHaveTextContent(text);
     expect(plan).toHaveTextContent("Nothing is deleted.");
+    expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
+  });
+
+  it("leads a workspace with too many editors to the seats that it needs", async () => {
+    const sub = paid({ seats: 1 });
+    const { user } = show(
+      { ...paying(sub, 3), overview: tooManyEditors(3, 1) },
+      actionsWith({ preview: vi.fn(previewOf(sub)) }),
+    );
+    const plan = screen.getByText("Plan").nextElementSibling;
+    expect(plan).toHaveTextContent(
+      "The workspace is read-only until each editor has a seat. Nothing is deleted.",
+    );
+    expect(screen.getByRole("spinbutton", { name: "Editor seats" })).toHaveValue(1);
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    expect(screen.getByRole("spinbutton", { name: "Editor seats" })).toHaveValue(3);
+    await askToStart(user);
+    expect(await screen.findByRole("button", { name: /^Change and pay/ })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
   });
 
@@ -199,8 +240,10 @@ describe("a change of the seats", () => {
     expect(effect).toHaveTextContent("AI credits1.5M9M");
     expect(effect).toHaveTextContent("with VAT where it applies");
     expect(screen.getByTestId("seller-note")).toHaveTextContent("Sold through Link");
+    expect(confirm).toBeDisabled();
     expect(actions.change).not.toHaveBeenCalled();
 
+    await askToStart(user);
     await user.click(confirm);
     expect(actions.change).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -209,6 +252,7 @@ describe("a change of the seats", () => {
         dueNow: 1250,
         prorationDate: 1_800_000_000,
       }),
+      true,
     );
     expect(await screen.findByText("You have 3 seats now")).toBeInTheDocument();
     expect(screen.getByTestId("billing-status")).toHaveFocus();
@@ -223,6 +267,7 @@ describe("a change of the seats", () => {
     expect(effect).toHaveTextContent("Price$20.00 plus VATAI credits3M");
     expect(effect).not.toHaveTextContent("Today");
     expect(screen.queryByTestId("seller-note")).toBeNull();
+    expect(screen.queryByTestId("start-now")).toBeNull();
   });
 
   it("does not go below the number of editors, and leads to their roles", async () => {
@@ -244,14 +289,14 @@ describe("a change of the seats", () => {
     const { user } = show(paying(team(), 3), actionsWith({ preview: vi.fn(previewOf(team())) }));
     const field = screen.getByRole("spinbutton", { name: "Editor seats" });
     expect(field).toHaveValue(2);
-    expect(screen.getByText(/A new editor needs a free seat/)).toBeInTheDocument();
+    expect(screen.getByText(/You have more editors than seats/)).toBeInTheDocument();
     await user.click(field);
     await user.tab();
     expect(field).toHaveValue(2);
     expect(screen.queryByTestId("plan-change-effect")).toBeNull();
     await user.click(screen.getByRole("button", { name: "One seat more" }));
     expect(field).toHaveValue(3);
-    expect(screen.queryByText(/A new editor needs a free seat/)).toBeNull();
+    expect(screen.queryByText(/You have more editors than seats/)).toBeNull();
   });
 
   it("shows the part that a credit pays", async () => {
@@ -285,6 +330,7 @@ describe("a change of the seats", () => {
     });
     const { user } = show(paying(team()), actions);
     await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await askToStart(user);
     await user.click(await screen.findByRole("button", { name: /Change and pay/ }));
     await screen.findByText("You have 3 seats now");
     expect(actions.confirmWithBank).toHaveBeenCalledWith("pi_1_secret");
@@ -302,6 +348,7 @@ describe("a change of the seats", () => {
     });
     const { user } = show(paying(team()), actions);
     await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await askToStart(user);
     await user.click(await screen.findByRole("button", { name: /Change and pay/ }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The plan did not change");
@@ -321,6 +368,7 @@ describe("a change of the seats", () => {
     });
     const { user } = show(paying(team()), actions);
     await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await askToStart(user);
     await user.click(await screen.findByRole("button", { name: /Change and pay/ }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The plan did not change");
@@ -336,6 +384,7 @@ describe("a change of the seats", () => {
     });
     const { user } = show(paying(team()), actions);
     await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await askToStart(user);
     await user.click(await screen.findByRole("button", { name: /Change and pay/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The amount has changed");
     await waitFor(() => expect(actions.preview).toHaveBeenCalledTimes(2));
@@ -349,6 +398,7 @@ describe("a change of the seats", () => {
     });
     const { user } = show(paying(team()), actions);
     await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await askToStart(user);
     await user.click(await screen.findByRole("button", { name: /Change and pay/ }));
     expect(await screen.findByText(/The payment is not complete yet/)).toBeInTheDocument();
     expect(screen.queryByText("You have 3 seats now")).toBeNull();
@@ -392,7 +442,10 @@ describe("the first payment", () => {
     expect(panel).toHaveTextContent("1 seat · $20.00 a month plus VAT");
     expect(panel).toHaveTextContent("Sold through Link");
     expect(panel).toHaveTextContent("Stripe's form can show the price in your currency.");
-    expect(actions.openForm).toHaveBeenCalledWith({ kind: "plan", plan: "team", seats: 1 });
+    expect(actions.openForm).not.toHaveBeenCalled();
+    await askToStart(user);
+    expect(actions.openForm).toHaveBeenCalledWith({ kind: "plan", plan: "team", seats: 1 }, true);
+    expect(await screen.findByRole("button", { name: "Pay with cs_1_secret" })).toBeVisible();
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("region", { name: "Pay for Team" })).toBeNull();
@@ -401,10 +454,93 @@ describe("the first payment", () => {
   });
 });
 
+describe("a trial with a card", () => {
+  it("shows the first payment with its day before the form opens, and starts with the card", async () => {
+    const actions = actionsWith({ preview: vi.fn(trialPreview) });
+    const { user } = show({ overview: offered() }, actions);
+    expect(screen.getByText("The workspace is read-only until the trial starts.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Start your trial" })).toBeInTheDocument();
+    const effect = await screen.findByTestId("plan-change-effect");
+    expect(effect).toHaveTextContent("Each month from January 24, 2027");
+    expect(effect).toHaveTextContent("Price$0.00$20.00 plus VAT");
+    expect(effect).toHaveTextContent("AI credits200K3M");
+    expect(effect).toHaveTextContent(
+      "Cancel before January 24, 2027, and you pay nothing. The trial credits need a card, and each card gives them once.",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Continue to your card" }));
+    expect(screen.getByRole("region", { name: "Enter your card" })).toHaveTextContent(
+      "1 seat · 14 days for $0 · then $20.00 a month plus VAT",
+    );
+    await askToStart(user);
+    await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
+    expect(await screen.findByText("Your trial has started")).toBeInTheDocument();
+  });
+
+  it("shows the days on a server that uses the pages of Stripe", async () => {
+    const { user, actions } = show({ overview: offered(), mode: "stripe" });
+    expect(
+      screen.getByText("You pay nothing today. The first payment is in 14 days."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enter your card at Stripe" })).toBeDisabled();
+    await askToStart(user);
+    await user.click(screen.getByRole("button", { name: "Enter your card at Stripe" }));
+    expect(actions.openStripe).toHaveBeenCalledWith({ plan: "team", seats: 1 }, true);
+  });
+
+  it("shows the first payment, and what further seats add to it", async () => {
+    const { user } = show(trialWithCard(), actionsWith({ preview: vi.fn(trialPreview) }));
+    expect(screen.getByText("Trial ends").nextElementSibling).toHaveTextContent(
+      "January 24, 2027The plan goes on after that, with the first payment.",
+    );
+    expect(screen.getByText("First payment").nextElementSibling).toHaveTextContent(
+      "$25.00 in total on January 24, 2027",
+    );
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    const effect = await screen.findByTestId("plan-change-effect");
+    expect(effect).toHaveTextContent("Each month from January 24, 2027");
+    expect(effect).toHaveTextContent("Price$0.00$40.00 plus VAT");
+    expect(effect).not.toHaveTextContent("for the rest of the paid month");
+    expect(screen.getByRole("button", { name: "Change now" })).toBeInTheDocument();
+  });
+
+  it("explains why a trial has no credits", () => {
+    const reason = "The trial credits need a card that has started no other trial.";
+    const { unmount } = show(trialWithKnownCard());
+    expect(screen.getByText("Credits left").nextElementSibling).toHaveTextContent(
+      `0${reason} Next credits on January 24, 2027`,
+    );
+    unmount();
+    const other = show(trialWithCard());
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+    other.unmount();
+    // A trial without a card can have no credits for another reason.
+    show({ overview: { ...inTrial, spendableCredits: 0, trialCredits: 0 } });
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+  });
+
+  it("can be cancelled without a payment, and goes on to its last day", async () => {
+    const { user, unmount } = show(trialWithCard());
+    await user.click(screen.getByRole("button", { name: "Cancel plan" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Your trial goes on until January 24, 2027, and you pay nothing.",
+    );
+    unmount();
+    show(trialWithCard({ cancelAt: "2027-01-24T09:00:00Z" }));
+    expect(screen.getByText("Trial ends").nextElementSibling).toHaveTextContent(
+      "the workspace is read-only until you subscribe",
+    );
+    expect(screen.queryByText("Ends")).toBeNull();
+    expect(screen.queryByText("First payment")).toBeNull();
+    expect(screen.getByRole("button", { name: "Keep Team" })).toBeInTheDocument();
+  });
+});
+
 describe("a payment in the page", () => {
   it("applies a paid form and says so", async () => {
     const { user, actions } = show();
     await user.click(screen.getByRole("button", { name: "Buy credits" }));
+    await askToStart(user);
     await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
     expect(await screen.findByText("Paid. The credits are in your workspace")).toBeInTheDocument();
     expect(actions.finishForm).toHaveBeenCalledWith("cs_1");
@@ -419,8 +555,9 @@ describe("a payment in the page", () => {
       .mockResolvedValueOnce({ status: "done" });
     const { user } = show({}, actionsWith({ finishForm }));
     await user.click(screen.getByRole("button", { name: "Buy credits" }));
+    await askToStart(user);
     await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The payment is complete");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your purchase is complete");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Paid. The credits are in your workspace")).toBeInTheDocument();
   });
@@ -431,6 +568,7 @@ describe("a payment in the page", () => {
     });
     const { user } = show({}, actionsWith({ openForm }));
     await user.click(screen.getByRole("button", { name: "Buy credits" }));
+    await askToStart(user);
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The payment form did not open");
     expect(alert).toHaveTextContent("Stripe is not available");
@@ -438,7 +576,7 @@ describe("a payment in the page", () => {
 
   it("finishes the form that a bank sent the owner back from, once", async () => {
     const { actions } = show({ returnedForm: { id: "cs_9", card: false } });
-    expect(await screen.findByText("The payment is complete")).toBeInTheDocument();
+    expect(await screen.findByText("Your purchase is complete")).toBeInTheDocument();
     expect(actions.finishForm).toHaveBeenCalledOnce();
     expect(actions.finishForm).toHaveBeenCalledWith("cs_9");
   });
@@ -489,7 +627,7 @@ describe("the card", () => {
     const panel = await screen.findByRole("region", { name: "New card" });
     expect(panel).toHaveTextContent("You pay nothing now");
     expect(panel).not.toHaveTextContent("Sold through Link");
-    expect(actions.openForm).toHaveBeenCalledWith({ kind: "card" });
+    expect(actions.openForm).toHaveBeenCalledWith({ kind: "card" }, false);
     expect(screen.getByRole("button", { name: "Change card" })).toBeDisabled();
 
     await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
@@ -539,7 +677,7 @@ describe("a failed payment", () => {
     await user.click(within(alert).getByRole("button", { name: "Use another card" }));
     const panel = await screen.findByRole("region", { name: "New card" });
     expect(panel).toHaveTextContent("It pays the open $25.00 at once");
-    expect(actions.openForm).toHaveBeenCalledWith({ kind: "card" });
+    expect(actions.openForm).toHaveBeenCalledWith({ kind: "card" }, false);
     await user.click(within(alert).getByRole("button", { name: "Pay $25.00" }));
     await waitFor(() => expect(actions.pay).toHaveBeenCalledOnce());
   });
@@ -603,10 +741,33 @@ describe("who can change the plan", () => {
   it("a server without the key of the form uses the pages of Stripe", async () => {
     const { user, actions } = show({ mode: "stripe" });
     expect(screen.getByTestId("seller-note")).toBeInTheDocument();
+    await askToStart(user);
     await user.click(screen.getByRole("button", { name: "Pay at Stripe" }));
-    expect(actions.openStripe).toHaveBeenCalledWith({ plan: "team", seats: 1 });
+    expect(actions.openStripe).toHaveBeenCalledWith({ plan: "team", seats: 1 }, true);
     expect(actions.preview).not.toHaveBeenCalled();
     expect(actions.openForm).not.toHaveBeenCalled();
+  });
+
+  it("a server without the key of the form changes the seats in the page", async () => {
+    const preview = vi.fn(previewOf(paid({ seats: 2 })));
+    const { user, actions } = show(
+      { ...paying(paid({ seats: 2 })), mode: "stripe" },
+      actionsWith({ preview }),
+    );
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    await askToStart(user);
+    await user.click(await screen.findByRole("button", { name: "Change and pay $12.50" }));
+    expect(actions.change).toHaveBeenCalledWith(expect.objectContaining({ seats: 3 }), true);
+    expect(actions.openStripe).not.toHaveBeenCalled();
+  });
+
+  it("a server without the key of the form sells credits on the page of Stripe", async () => {
+    const { user, actions } = show({ mode: "stripe", ...paying(paid()) });
+    await user.click(screen.getByRole("button", { name: "Buy credits" }));
+    expect(screen.getByRole("button", { name: "Pay at Stripe" })).toBeDisabled();
+    await askToStart(user);
+    await user.click(screen.getByRole("button", { name: "Pay at Stripe" }));
+    expect(actions.openStripe).toHaveBeenCalledWith("credits", true);
   });
 
   it("a server that sells no plans offers none", () => {
@@ -666,5 +827,78 @@ describe("who can change the plan", () => {
   it("does not load Stripe before a payment form opens", () => {
     show(paying(paid()));
     expect(document.querySelector('script[src*="stripe.com"]')).toBeNull();
+  });
+});
+
+describe("a withdrawal", () => {
+  const mika = { name: "Mika Aaltonen", email: "mika@acme.example" };
+
+  it("is offered for each purchase until its last day", () => {
+    show({ ...paying(paid({ seats: 3 })), purchases, user: mika });
+    const section = within(screen.getByRole("region", { name: "Withdraw from a purchase" }));
+    expect(section.getAllByRole("term").map((term) => term.textContent)).toEqual([
+      "500K credits",
+      "1 added seat",
+      "Team, 2 seats",
+    ]);
+    expect(section.getByText("You can withdraw until January 18, 2027")).toBeInTheDocument();
+    expect(section.getAllByText("Withdraw from purchase")).toHaveLength(3);
+  });
+
+  it("shows the money and the address, and needs a confirmation", async () => {
+    const { user, actions } = show({ ...paying(paid({ seats: 3 })), purchases, user: mika });
+    await user.click(screen.getByRole("button", { name: "Withdraw from purchase: Team, 2 seats" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const row = (name: string) => dialog.getByText(name).nextElementSibling;
+    expect(row("You paid")).toHaveTextContent("$50.00");
+    expect(row("Used credits")).toHaveTextContent("-$12.501.5M credits of this purchase");
+    expect(row("You get back")).toHaveTextContent("$37.50");
+    expect(dialog.getByText("Mika Aaltonen")).toBeInTheDocument();
+    expect(dialog.getByText("mika@acme.example")).toBeInTheDocument();
+    expect(dialog.getByText(/The workspace is read-only until you subscribe again/)).toBeVisible();
+    expect(actions.withdraw).not.toHaveBeenCalled();
+
+    await user.click(dialog.getByRole("button", { name: "Confirm withdrawal" }));
+    expect(actions.withdraw).toHaveBeenCalledWith("in_2");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "You have withdrawn from the purchase. You get an email that confirms it.",
+    );
+    expect(actions.refresh).toHaveBeenCalled();
+  });
+
+  it("shows one amount when no credits are used", async () => {
+    const { user } = show({ ...paying(paid({ seats: 3 })), purchases, user: mika });
+    await user.click(screen.getByRole("button", { name: /1 added seat/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("$16.13")).toBeInTheDocument();
+    expect(dialog.queryByText("Used credits")).toBeNull();
+  });
+
+  it("says when the money follows later", async () => {
+    const actions = actionsWith({ withdraw: vi.fn(async () => "received" as const) });
+    const { user } = show({ ...paying(paid()), purchases: [purchases[0]], user: mika }, actions);
+    await user.click(screen.getByRole("button", { name: /500K credits/ }));
+    await user.click(await screen.findByRole("button", { name: "Confirm withdrawal" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "The rest of your money follows later",
+    );
+  });
+
+  it("shows no amount for a trial", async () => {
+    const { user } = show({ ...trialWithCard(), purchases: [trialPurchase], user: mika });
+    await user.click(screen.getByRole("button", { name: /Trial of Team/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Your trial ends now/)).toBeVisible();
+    expect(dialog.queryByText("You get back")).toBeNull();
+  });
+
+  it.each(["stripe", "browser"] as const)("is there in the mode %s", (mode) => {
+    show({ ...paying(paid()), purchases, mode });
+    expect(screen.getAllByText("Withdraw from purchase")).toHaveLength(3);
+  });
+
+  it("is not there without a purchase", () => {
+    show({ ...paying(paid()), purchases: [] });
+    expect(screen.queryByText("Withdraw from a purchase")).toBeNull();
   });
 });

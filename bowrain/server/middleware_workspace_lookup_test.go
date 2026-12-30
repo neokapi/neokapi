@@ -27,6 +27,9 @@ type stubAuthStore struct {
 	membership   *platauth.Membership
 	membershipRr error
 	reservedErr  error
+	// secondErr is the answer to each workspace lookup after the first one.
+	secondErr error
+	lookups   int
 }
 
 func (s *stubAuthStore) IsSlugReserved(context.Context, string) (string, time.Time, bool, error) {
@@ -34,6 +37,10 @@ func (s *stubAuthStore) IsSlugReserved(context.Context, string) (string, time.Ti
 }
 
 func (s *stubAuthStore) GetWorkspaceBySlug(context.Context, string) (*platauth.Workspace, error) {
+	s.lookups++
+	if s.lookups > 1 && s.secondErr != nil {
+		return nil, s.secondErr
+	}
 	return s.workspace, s.workspaceErr
 }
 
@@ -84,6 +91,18 @@ func TestWorkspaceAccessDistinguishesAbsentFromUnreachable(t *testing.T) {
 			store:      &stubAuthStore{workspace: ws, membershipRr: sql.ErrNoRows},
 			wantStatus: http.StatusForbidden,
 			wantCode:   "not a member of this workspace",
+		},
+		{
+			name:       "workspace deleted before the membership lookup is 404, not 403",
+			store:      &stubAuthStore{workspace: ws, membershipRr: sql.ErrNoRows, secondErr: sql.ErrNoRows},
+			wantStatus: http.StatusNotFound,
+			wantCode:   "workspace not found",
+		},
+		{
+			name:       "second workspace lookup failed is 503, not 403",
+			store:      &stubAuthStore{workspace: ws, membershipRr: sql.ErrNoRows, secondErr: errors.New("context deadline exceeded")},
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   codeWorkspaceLookupFailed,
 		},
 		{
 			name:       "membership lookup failed is 503, not 403",

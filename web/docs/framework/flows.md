@@ -86,6 +86,10 @@ the steps you need:
 | 5 | `translate` | Translates what is left, with your terms and your voice. |
 | 6 | <span id="4-check" />`qa`, `term-check` | [Checks](/framework/checks/rule-checks) the result: numbers, placeholders, terms. |
 
+In a project, `translate` leaves every translation that you approved, corrected or had
+before kapi, also in a flow without `recycle`. A step after it that changes translations
+changes these too.
+
 A step that changes the original text, such as `redact`, belongs before the first step that
 writes a translation. A translation made earlier would no longer fit the text. kapi checks
 the order first. If it is wrong, kapi stops before it reads a file, and the message shows

@@ -196,6 +196,11 @@ var messages = map[string]string{
 
 	// Step-up / passkeys.
 	"elevation_required":                   "This action requires a recent security verification. Verify again to continue.",
+	"wrong_email_code":                     "That code is not the one from the email. Enter it again.",
+	"email_not_changed":                    "The sign-in service did not take the new address. Go on signing in with the old one.",
+	"email_change_ended":                   "The code is no longer valid. Change your address again to get a new one.",
+	"email_link_ended":                     "The link is no longer valid. Change your address again to get a new one.",
+	"too_many_email_codes":                 "There were too many tries. Try again later.",
 	"account_console_required":             "Passkeys for this account are managed in the identity provider's account console.",
 	"passkey management is not configured": "Passkey management is not configured on this server.",
 
@@ -338,15 +343,31 @@ func MessageFor(code string, details map[string]any) string {
 // readOnlyMessage is why a workspace is read-only, and what its owner can do.
 func readOnlyMessage(details map[string]any) string {
 	switch details["reason"] {
+	case "trial_offered":
+		return "The trial of this workspace has not started. The owner can start it under Settings, Billing."
 	case "trial_ended":
 		return "The trial of this workspace has ended. The owner can subscribe under Settings, Billing."
 	case "subscription_ended":
 		return "The subscription of this workspace has ended. The owner can subscribe again under Settings, Billing."
 	case "payment_failed":
 		return "The last payment for this workspace failed. The owner can pay the open invoice under Settings, Billing."
+	case "too_many_editors":
+		out := "The owner can add seats under Settings, Billing, or remove editors under Settings, People."
+		if editors, ok := details["editors"]; ok {
+			return fmt.Sprintf("This workspace has %v editors and pays for %v. %s", editors, seatsOf(details["seats"]), out)
+		}
+		return "This workspace has more editors than paid seats. " + out
 	default:
 		return "This workspace has no subscription. The owner can subscribe under Settings, Billing."
 	}
+}
+
+// seatsOf is a number of seats in a sentence.
+func seatsOf(n any) string {
+	if n == 1 {
+		return "1 seat"
+	}
+	return fmt.Sprintf("%v seats", n)
 }
 
 // detailOr returns details[key] when present, else the fallback.

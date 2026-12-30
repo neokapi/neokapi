@@ -175,18 +175,14 @@ type Server struct {
 	// EmailSender. Nil when email sending is not configured.
 	Mailer *mailer.Mailer
 
-	// IdentityAdmin writes through identity changes (email, etc.) to the upstream
-	// IdP via the provider-neutral IdentityAdmin port. Nil when no admin client
-	// is configured, in which case Bowrain-managed email change is unavailable.
-	// The concrete implementation is chosen by Config.AuthProvider: the Keycloak
-	// service-account admin client (self-host/dev) or the Cognito
-	// AdminUpdateUserAttributes adapter (hosted prod), the call sites are
-	// unaware of which is in play.
+	// IdentityAdmin changes an email address at the identity provider with the
+	// server's own admin client (Keycloak), after the person opened the mailed link.
+	// Nil when there is no such client.
 	IdentityAdmin auth.IdentityAdmin
 
 	// CredentialManager is the provider-neutral seam for a user's self-service
-	// credential management (passkeys). Like IdentityAdmin its concrete
-	// implementation is chosen by Config.AuthProvider, Cognito relays the
+	// credential management (passkeys). Its concrete implementation is chosen by
+	// Config.AuthProvider: Cognito relays the
 	// WebAuthn ceremony in-app (hosted prod), Keycloak hands off to its account
 	// console (self-host). Nil when OIDC is not configured, in which case the
 	// account-security endpoints return 503.
@@ -196,9 +192,13 @@ type Server struct {
 	// when the provider has no client for that, and then the sign-in stays.
 	SignInDeleter auth.SignInDeleter
 
+	// EmailChanger changes an email address with the person's own access and a code
+	// that the identity provider mails (Cognito, with Config.CognitoEmailChange).
+	EmailChanger auth.EmailChanger
+
 	// secretsCipher seals secret values at rest (connector credentials, provider
-	// keys, and the short-lived elevated Cognito access token stashed in the
-	// session store for passkey management). Nil when no secrets key is
+	// keys, and the short-lived Cognito access tokens stashed in the session store
+	// for passkeys and for a changed email address). Nil when no secrets key is
 	// configured (pass-through, dev only).
 	secretsCipher *crypto.Cipher
 
@@ -392,6 +392,9 @@ type Server struct {
 	// stopBillingEmails ends the emails about billing that no request sends
 	// (billing_emails.go). Nil when this server sends none.
 	stopBillingEmails func()
+	// stopWithdrawals ends the loop that completes withdrawals (withdrawals.go). Nil on a
+	// server without Stripe.
+	stopWithdrawals func()
 
 	// stepCompletionTracker monitors async automation steps. Nil when not configured.
 	stepCompletionTracker *event.StepCompletionTracker
@@ -485,6 +488,8 @@ type Server struct {
 	// StripeClient manages Stripe API interactions (Bowrain AD-018).
 	// Nil when STRIPE_SECRET_KEY is not set.
 	StripeClient *billing.StripeClient
+	// sandboxAccount is where the workspaces pay that test payment, or nil.
+	sandboxAccount *stripeAccount
 
 	// PostHogClient captures product analytics events (Bowrain AD-018).
 	// Nil when POSTHOG_API_KEY is not set.
@@ -594,8 +599,8 @@ func NewServer(cfg Config) *Server {
 	installOwner = s
 	s.wsStores.workspaceAt = s.workspaceAt
 
-	// Build the at-rest secrets cipher once (also seals the short-lived elevated
-	// access token for passkey step-up). An invalid/empty key is pass-through.
+	// Build the at-rest secrets cipher once (also seals the short-lived access
+	// tokens of a fresh sign-in). An invalid/empty key is pass-through.
 	if cipher, cerr := crypto.NewCipher(cfg.SecretsKey); cerr != nil {
 		slog.Error("invalid secrets key; secret values stored unencrypted", "error", cerr)
 	} else {
@@ -633,23 +638,11 @@ func NewServer(cfg Config) *Server {
 	// Initialize email sender and mailer.
 	s.initMailer(cfg)
 
-	// Initialize the IdentityAdmin write-through client (email change) for the
-	// configured provider. Either may be absent, which just disables
-	// Bowrain-managed email change.
+	// Initialize what changes a person's email address and deletes their sign-in at
+	// the configured provider. Without it, the account page offers neither.
 	switch cfg.AuthProvider {
 	case AuthProviderCognito:
-		s.initCognitoSignInDeleter(cfg)
-		// Cognito uses the ambient task role (no secrets) and derives the pool
-		// ID + region from the OIDC issuer URL the server is already wired to.
-		adminCfg, err := auth.CognitoConfigFromIssuer(cfg.OIDCIssuerURL)
-		if err != nil {
-			slog.Warn("cognito admin client disabled", "error", err)
-		} else if client, err := auth.NewCognitoAdminClient(context.Background(), adminCfg); err != nil {
-			slog.Warn("cognito admin client disabled", "error", err)
-		} else {
-			s.IdentityAdmin = client
-			slog.Info("identity admin: cognito", "user_pool", adminCfg.UserPoolID, "region", adminCfg.Region)
-		}
+		s.initCognitoAccount(cfg)
 	default: // "keycloak" (and the empty default)
 		if cfg.KeycloakAdminURL != "" {
 			realm := cfg.KeycloakRealm
@@ -680,13 +673,13 @@ func NewServer(cfg Config) *Server {
 	if cfg.PasskeysEnabled {
 		switch cfg.AuthProvider {
 		case AuthProviderCognito:
-			if adminCfg, err := auth.CognitoConfigFromIssuer(cfg.OIDCIssuerURL); err != nil {
+			if pool, err := auth.CognitoPoolFromIssuer(cfg.OIDCIssuerURL); err != nil {
 				slog.Warn("cognito credential manager disabled", "error", err)
-			} else if cm, err := auth.NewCognitoCredentialManager(context.Background(), adminCfg); err != nil {
+			} else if cm, err := auth.NewCognitoCredentialManager(context.Background(), pool); err != nil {
 				slog.Warn("cognito credential manager disabled", "error", err)
 			} else {
 				s.CredentialManager = cm
-				slog.Info("credential manager: cognito (in-app passkeys)", "region", adminCfg.Region)
+				slog.Info("credential manager: cognito (in-app passkeys)", "region", pool.Region)
 			}
 		default: // "keycloak" (and the empty default)
 			if cfg.OIDCIssuerURL != "" {
@@ -862,6 +855,7 @@ func NewServer(cfg Config) *Server {
 			if s.AuthStore != nil && cfg.JWTSecret != "" {
 				s.Services.Auth = service.NewAuthService(s.AuthStore, cfg.JWTSecret)
 				s.Services.Auth.SetAdmission(s.admitMember)
+				s.Services.Auth.OnEmailChange(s.tellFormerAddress)
 			}
 		}
 	}
@@ -1114,22 +1108,13 @@ func NewServer(cfg Config) *Server {
 	// Wire Stripe's webhooks (Bowrain AD-018).
 	if s.StripeClient != nil {
 		if s.BillingStore != nil {
-			// The Billing page applies its changes through it too, so it is there
-			// without a webhook secret, and then rejects every event.
-			s.WebhookHandler = billing.NewWebhookHandler(s.BillingStore, cfg.StripeWebhookSecret)
-			s.WebhookHandler.SetSubscriptionReader(s.StripeClient)
-			s.WebhookHandler.SetCardSetter(s.StripeClient)
-			// Wire plan syncer so webhooks update workspace.plan.
-			if s.AuthStore != nil {
-				s.WebhookHandler.SetPlanSyncer(s.planSyncer())
-				// The end of a deleted workspace's subscription is an event too.
-				s.WebhookHandler.SetDeletedWorkspaces(s.AuthStore.WorkspaceDeleted)
-			}
-			// A credit pack releases the work held for want of credits.
-			s.WebhookHandler.SetCreditsAdded(s.releaseWorkspaceBudgetHolds)
+			s.WebhookHandler = s.newWebhookHandler(s.StripeClient, cfg.StripeWebhookSecret)
 			// PostHog wiring deferred to after PostHog init below.
 		}
 		slog.Info("Stripe billing enabled")
+	}
+	if s.sandboxAccount = s.openSandboxAccount(cfg.StripeSandbox); s.sandboxAccount != nil {
+		slog.Info("the Stripe sandbox is available for the workspaces that test payment")
 	}
 	// It needs the settings of the platform and the Stripe client.
 	if err := s.applyWorkspacePlan(); err != nil {
@@ -1195,6 +1180,9 @@ func NewServer(cfg Config) *Server {
 		if s.WebhookHandler != nil && notifier != nil {
 			s.WebhookHandler.SetNotifier(notifier)
 		}
+		if s.sandboxAccount != nil && notifier != nil {
+			s.sandboxAccount.webhooks.SetNotifier(notifier)
+		}
 
 		billingHooks := &billing.UsageHooks{
 			Store:    s.BillingStore,
@@ -1203,9 +1191,14 @@ func NewServer(cfg Config) *Server {
 			Gate:     s.writeGate(),
 		}
 
+		if s.sandboxAccount != nil {
+			billingHooks.SandboxStripe = s.sandboxAccount.client
+		}
+
 		s.BillingHooks = billingHooks
 	}
 	s.startBillingEmails()
+	s.startWithdrawals()
 
 	return s
 }
@@ -1454,7 +1447,10 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		// The languages waiting for the caller's review across workspaces.
 		authProtected.GET("/me/review", s.HandleReviewInbox)
 		authProtected.POST("/me/onboarding", s.HandleCompleteOnboarding)
+		authProtected.GET("/me/email", s.HandleGetEmailChange)
 		authProtected.POST("/me/email", s.HandleRequestEmailChange)
+		authProtected.DELETE("/me/email", s.HandleCancelEmailChange)
+		authProtected.POST("/me/email/code", s.HandleConfirmEmailCode)
 		// Whether the apps and the server may send how the caller uses Bowrain.
 		authProtected.PUT("/me/usage-data", s.HandleAnswerUsageData)
 		authProtected.POST("/me/usage-data/ask", s.HandleAskUsageData)
@@ -1474,10 +1470,12 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		accountGroup := v1.Group("/account")
 		accountGroup.Use(AuthMiddleware(s.Config.JWTSecret, s.AuthStore))
 		accountGroup.GET("/security", s.HandleAccountSecurity)
-		// Step-up elevation for credential management (top-level browser GET
-		// navigations, cookie-authenticated, CSRF-exempt).
-		accountGroup.GET("/security/elevate", s.HandleSecurityElevate)
-		accountGroup.GET("/security/elevate/callback", s.HandleSecurityElevateCallback)
+		// A fresh sign-in (top-level browser GET navigations, cookie-authenticated,
+		// CSRF-exempt). The person reads what it returns, so it is always a page.
+		elevateGroup := v1.Group("/account/security/elevate")
+		elevateGroup.Use(s.sessionEndedPage, AuthMiddleware(s.Config.JWTSecret, s.AuthStore))
+		elevateGroup.GET("", s.HandleSecurityElevate)
+		elevateGroup.GET("/callback", s.HandleSecurityElevateCallback)
 		accountGroup.GET("/passkeys", s.HandleListPasskeys)
 		accountGroup.POST("/passkeys/register/start", s.HandleRegisterStart)
 		accountGroup.POST("/passkeys/register/finish", s.HandleRegisterFinish)
@@ -1626,6 +1624,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.GET("/invoices", s.HandleGetInvoices)
 		billingGroup.GET("/account", s.HandleGetBillingAccount)
 		billingGroup.GET("/editors", s.HandleListEditors)
+		billingGroup.GET("/purchases", s.HandleListPurchases)
 		// A preview creates nothing in Stripe, and a payment that is complete must
 		// reach the workspace, so neither has a limit.
 		billingGroup.POST("/preview", s.HandlePreviewPlanChange)
@@ -1641,10 +1640,12 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.POST("/cancel", s.HandleCancelPlan, aiLimit)
 		billingGroup.POST("/keep", s.HandleKeepPlan, aiLimit)
 		billingGroup.POST("/pay", s.HandlePayInvoice, aiLimit)
+		billingGroup.POST("/withdraw", s.HandleWithdraw, aiLimit)
 	}
 
 	// Stripe webhook (no auth, signature-verified) (Bowrain AD-018).
 	e.POST("/api/webhooks/stripe", s.HandleStripeWebhook)
+	e.POST("/api/webhooks/stripe/sandbox", s.HandleStripeSandboxWebhook)
 	// Forge push webhooks (GitHub/GitLab). Unauthenticated like the Stripe
 	// hook: verified by the connector's webhook secret, not a session.
 	e.POST("/api/webhooks/forge/:configID", s.HandleForgeWebhook)
@@ -1706,6 +1707,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		adminGroup.GET("/workspaces", s.HandleAdminListWorkspaces)
 		adminGroup.GET("/workspaces/:id", s.HandleAdminGetWorkspace)
 		adminGroup.PUT("/workspaces/:id/plan", s.HandleAdminUpdatePlan)
+		adminGroup.PUT("/workspaces/:id/stripe-sandbox", s.HandleAdminSetStripeSandbox)
 		adminGroup.POST("/workspaces/:id/credits", s.HandleAdminGrantCredits)
 		adminGroup.GET("/workspaces/:id/feature-overrides", s.HandleAdminGetFeatureOverrides)
 		adminGroup.PUT("/workspaces/:id/feature-overrides", s.HandleAdminSetFeatureOverrides)
@@ -1922,7 +1924,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// endpoint burns platform credits (QuotaGuard + the handler's 402
 	// pre-check); the draft tester is deterministic (aiLimit only).
 	g.POST("/context-scans/uploads", s.HandleContextScanUploads)
-	g.POST("/context-scans", s.HandleCreateContextScan, aiLimit, billing.QuotaGuard(s.BillingStore, s.sellsCredits))
+	g.POST("/context-scans", s.HandleCreateContextScan, aiLimit, billing.QuotaGuard(s.BillingStore, s.sellsCreditsHere))
 	g.GET("/context-scans/:id", s.HandleGetContextScan)
 	g.POST("/context-scans/:id/approve", s.refuseTool(s.HandleApproveContextScan))
 	g.POST("/context-scans/check-draft", s.HandleCheckVoiceDraft, aiLimit)
@@ -2438,6 +2440,9 @@ func (s *Server) shutdown(ctx context.Context) error {
 	}
 	if s.stopBillingEmails != nil {
 		s.stopBillingEmails()
+	}
+	if s.stopWithdrawals != nil {
+		s.stopWithdrawals()
 	}
 	if s.progressTracker != nil {
 		s.progressTracker.Close()

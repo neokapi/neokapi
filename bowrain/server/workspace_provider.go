@@ -179,7 +179,7 @@ func (s *Server) termWorkNeedsCredits(ctx context.Context, wsID string) bool {
 // guardTermWorkCredits is billing.QuotaGuard for the routes that start term
 // work. A workspace with its own key passes, as in termWorkNeedsCredits.
 func (s *Server) guardTermWorkCredits() echo.MiddlewareFunc {
-	guard := billing.QuotaGuard(s.BillingStore, s.sellsCredits)
+	guard := billing.QuotaGuard(s.BillingStore, s.sellsCreditsHere)
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		guarded := guard(next)
 		return func(c *echo.Context) error {

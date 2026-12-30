@@ -70,19 +70,14 @@ type CheckoutOptions struct {
 	// Quantity is the subscription quantity, for a per-seat plan (Team) this is
 	// the seat count Stripe multiplies the per-seat price by. Zero means 1.
 	Quantity int64
-	// TrialDays puts the Stripe subscription into a trial. Nothing sets it: the
-	// trial of an account is local and needs no card (billing.StartTrial). See
-	// AD-018.
-	TrialDays int64
+	// TrialDays starts the subscription with a trial (OfferTrial). Zero means none.
+	TrialDays int
 }
 
 // CreateCheckoutSessionWithOptions creates a Stripe Checkout session for a
 // subscription and returns the address of its page.
 func (c *StripeClient) CreateCheckoutSessionWithOptions(ctx context.Context, customerID, priceID, successURL, cancelURL string, opts CheckoutOptions) (string, error) {
-	params := subscriptionSession(priceID, max(opts.Quantity, 1), opts.Metadata)
-	if opts.TrialDays > 0 {
-		params.SubscriptionData.TrialPeriodDays = new(opts.TrialDays)
-	}
+	params := subscriptionSession(priceID, max(opts.Quantity, 1), opts.TrialDays, opts.Metadata)
 	sess, err := c.createSession(ctx, params, customerID, opts.Metadata, onStripePage(successURL, cancelURL))
 	if err != nil {
 		return "", err
@@ -99,15 +94,20 @@ func (c *StripeClient) CreatePaymentCheckout(ctx context.Context, customerID, pr
 	return sess.URL, nil
 }
 
-// subscriptionSession has the parameters of a session for a new subscription.
-func subscriptionSession(priceID string, quantity int64, metadata map[string]string) *stripe.CheckoutSessionCreateParams {
-	return &stripe.CheckoutSessionCreateParams{
+// subscriptionSession has the parameters of a session for a new subscription. With
+// trialDays the form takes a card, and the first payment is due after them.
+func subscriptionSession(priceID string, quantity int64, trialDays int, metadata map[string]string) *stripe.CheckoutSessionCreateParams {
+	params := &stripe.CheckoutSessionCreateParams{
 		Mode:      stripe.String(string(stripe.CheckoutSessionModeSubscription)),
 		LineItems: sessionItem(priceID, quantity),
 		// The metadata is on the subscription too, so that webhooks can route its
 		// events.
 		SubscriptionData: &stripe.CheckoutSessionCreateSubscriptionDataParams{Metadata: metadata},
 	}
+	if trialDays > 0 {
+		params.SubscriptionData.TrialPeriodDays = new(int64(trialDays))
+	}
+	return params
 }
 
 // paymentSession has the parameters of a session for one payment.
@@ -180,18 +180,9 @@ func (c *StripeClient) openSession(ctx context.Context, params *stripe.CheckoutS
 	return sess, nil
 }
 
-// CreatePortalSession creates a Stripe Customer Portal session for managing subscriptions.
+// CreatePortalSession creates a session of Stripe's customer portal.
 func (c *StripeClient) CreatePortalSession(ctx context.Context, customerID, returnURL string) (string, error) {
-	return c.createPortalSession(ctx, customerID, returnURL, nil)
-}
-
-// createPortalSession creates a session of the customer portal. Without a flow
-// it opens the portal's first page.
-func (c *StripeClient) createPortalSession(ctx context.Context, customerID, returnURL string, flow *stripe.BillingPortalSessionCreateFlowDataParams) (string, error) {
-	params := &stripe.BillingPortalSessionCreateParams{
-		Customer: stripe.String(customerID),
-		FlowData: flow,
-	}
+	params := &stripe.BillingPortalSessionCreateParams{Customer: stripe.String(customerID)}
 	if returnURL != "" {
 		params.ReturnURL = stripe.String(returnURL)
 	}

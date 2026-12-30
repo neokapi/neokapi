@@ -41,12 +41,12 @@ func (s *Server) billingEmailLoop() *billing.EmailLoop {
 	if s.ownOrigin().linkFor(context.Background(), "emails about billing", "/") == "" {
 		return nil
 	}
-	loop := &billing.EmailLoop{}
+	loop := &billing.EmailLoop{Purchases: s.BillingHooks.Notifier}
 	if store, ok := s.BillingStore.(billing.CreditReminderStore); ok {
 		loop.Credits = &billing.CreditReminder{Store: store, Hooks: s.BillingHooks}
 	}
 	// Without Stripe, no trial ends.
-	if store, ok := s.BillingStore.(billing.TrialReminderStore); ok && s.StripeClient != nil {
+	if store, ok := s.BillingStore.(billing.TrialReminderStore); ok && (s.StripeClient != nil || s.sandboxAccount != nil) {
 		loop.Trials = &billing.TrialReminder{Store: store, Send: s.sendTrialEnding}
 	}
 	return loop
@@ -108,6 +108,60 @@ func (m billingMailer) SendPaymentDue(ctx context.Context, workspaceID, email st
 
 func (m billingMailer) SendPaymentConfirm(ctx context.Context, workspaceID, email string) error {
 	return m.toBuyer(ctx, workspaceID, email, m.s.Mailer.SendPaymentConfirm)
+}
+
+// SendPurchase implements billing.BillingMailer. The confirmation of a withdrawal goes to
+// the person who made it.
+func (m billingMailer) SendPurchase(ctx context.Context, p billing.Purchase) error {
+	to, err := m.s.planEmailTo(ctx, p.WorkspaceID)
+	if err != nil || to == nil {
+		return err
+	}
+	account := m.s.accountFor(&billing.Subscription{Sandbox: p.Sandbox})
+	if account == nil {
+		return nil
+	}
+	if p.WithdrawnAt != nil && p.WithdrawnBy != "" {
+		by, err := m.s.AuthStore.GetUser(ctx, p.WithdrawnBy)
+		if err != nil {
+			return fmt.Errorf("read the person who withdrew: %w", err)
+		}
+		if by != nil && by.Email != "" {
+			to.email, to.locale = by.Email, by.Locale
+		}
+	}
+	store, ok := m.s.BillingStore.(billing.PurchaseStore)
+	if !ok {
+		return nil
+	}
+	w, err := account.client.WithdrawalOf(ctx, store, p)
+	if err != nil {
+		return err
+	}
+	data := mailer.PurchaseData{
+		Kind:          string(p.Kind),
+		WorkspaceName: to.workspace,
+		BoughtOn:      mailDate(to.locale, p.BoughtAt),
+		Seats:         strconv.Itoa(w.Seats),
+		Credits:       digits(billing.CreditPackCredits),
+		Amount:        money(w.Paid, w.Currency),
+		SeatPrice:     dollars(billing.PriceCents[billing.PlanTeam]),
+		WithdrawUntil: mailDate(to.locale, p.WithdrawUntil()),
+		BillingURL:    to.billingURL,
+	}
+	if p.WithdrawnAt != nil {
+		// Until the withdrawal is complete, it is what comes back.
+		data.Amount = money(w.Amount, w.Currency)
+		if p.Currency != "" {
+			data.Amount = money(p.Refunded, p.Currency)
+		}
+		data.WithdrawnAt = mailDate(to.locale, *p.WithdrawnAt) + p.WithdrawnAt.UTC().Format(", 15:04 UTC")
+		return m.s.Mailer.SendWithdrawal(ctx, to.email, to.locale, data)
+	}
+	if p.Kind == billing.PurchaseTrial {
+		data.TrialEnds = mailDate(to.locale, w.TrialEnds)
+	}
+	return m.s.Mailer.SendPurchase(ctx, to.email, to.locale, data)
 }
 
 // toBuyer sends an email about an unpaid invoice to its address.
@@ -177,6 +231,23 @@ func mailDate(locale string, day time.Time) string {
 		return day.UTC().Format("January 2, 2006")
 	}
 	return day.UTC().Format(time.DateOnly)
+}
+
+// money is an amount in the smallest unit of a currency for a text.
+func money(amount int64, currency string) string {
+	if currency == "" || strings.EqualFold(currency, "usd") {
+		return dollars(amount)
+	}
+	return fmt.Sprintf("%d.%02d %s", amount/100, amount%100, strings.ToUpper(currency))
+}
+
+// digits is a number for a text, with a comma between the thousands.
+func digits(n int64) string {
+	out := strconv.FormatInt(n, 10)
+	for i := len(out) - 3; i > 0; i -= 3 {
+		out = out[:i] + "," + out[i:]
+	}
+	return out
 }
 
 // dollars is an amount of US cents for a text, without the cents when it has none.

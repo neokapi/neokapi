@@ -1072,6 +1072,16 @@ func (s *EventEmittingStore) CarryDecisions(ctx context.Context, projectID, stre
 	return ps.CarryDecisions(ctx, projectID, stream, carried)
 }
 
+// RefreshStatistics forwards the optional StatisticsStore capability. It changes
+// no content, so there is nothing to announce.
+func (s *EventEmittingStore) RefreshStatistics(ctx context.Context, projectID string) error {
+	st, ok := s.inner.(store.StatisticsStore)
+	if !ok {
+		return nil
+	}
+	return st.RefreshStatistics(ctx, projectID)
+}
+
 var _ store.PushApplyStore = (*EventEmittingStore)(nil)
 
 // ApplyPush forwards the optional PushApplyStore capability. A governance

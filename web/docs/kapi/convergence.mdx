@@ -167,6 +167,18 @@ translation as it is, and the block waits for a person. The language can still s
 each with its earlier original. Change the translation, approve it as it is, or ask for a
 new draft, as for [a block that you translated yourself](#your-own-translation).
 
+Two blocks can have the same original and different translations, in one file or in two.
+Each block keeps its own. `kapi up` lists the original as `contested`, with its
+translations. Only a translation that somebody approved for the same original takes the
+place of another one. `kapi up` then lists the block with its old and its new translation.
+It also lists a block that it drafts again because the translation has other placeholders
+than the original.
+
+This also applies to `kapi run` and `kapi merge`, before the first `kapi up` too, and to a
+[flow of your own](/framework/flows#steps-the-human-authored-form),
+with or without a `recycle` step. To translate a whole file again, use
+`kapi exec translate <file>`.
+
 kapi can't detect a translation that was out of date before the first run.
 
 kapi pairs the file with its original by key or by place, and lists a file that it cannot

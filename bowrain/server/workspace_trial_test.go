@@ -1,6 +1,7 @@
 package server
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"testing"
@@ -142,9 +143,9 @@ func (s signUps) assertTrials(t *testing.T, want int) {
 	assert.Equal(t, want, started)
 }
 
-// The workspace of the sign-up has the trial and the credits of the account. A
-// further one has no credits. It has a trial while payment is closed, and no plan
-// once payment is open.
+// While payment is closed, the workspace of the sign-up has a trial with the credits of
+// the account, and a further one has a trial without credits. Once payment is open, a
+// new workspace has no plan, and the first one of an account can start its trial.
 func TestTrial_SignUpThenSecondWorkspace(t *testing.T) {
 	s := newSignUps(t, withStripe(t))
 	kari := s.person(t, "kari")
@@ -155,8 +156,10 @@ func TestTrial_SignUpThenSecondWorkspace(t *testing.T) {
 
 	s.openPayment(t)
 	s.assertFree(t, s.create(t, kari, "northwind"), 0)
-	s.assertTrial(t, s.onboard(t, s.person(t, "ola"), "ola"))
-	s.assertTrials(t, 2)
+	olas := s.onboard(t, s.person(t, "ola"), "ola")
+	s.assertFree(t, olas, 0)
+	assert.Equal(t, billing.StatusTrialOffered, s.subscription(t, olas).Status)
+	s.assertTrials(t, 1)
 }
 
 // When the trial and the credits of a new workspace could not be written, the next
@@ -189,9 +192,9 @@ func TestTrial_NoneOnAServerWithAPlan(t *testing.T) {
 	s.assertTrials(t, 0)
 }
 
-// Somebody who only accepted an invitation has the trial in the first workspace
-// that they create. When it is deleted, the next one has no plan and no credits, and
-// neither has the workspace of a later sign-up form.
+// Somebody who only accepted an invitation can start the trial in the first workspace
+// that they create. When that one is deleted before, the next one has the offer. The
+// workspace of a later sign-up form has none.
 func TestTrial_FirstCreatedThenDeleted(t *testing.T) {
 	s := newSignUps(t, withStripe(t))
 	s.openPayment(t)
@@ -200,21 +203,26 @@ func TestTrial_FirstCreatedThenDeleted(t *testing.T) {
 	require.NoError(t, s.AuthStore.AddMember(t.Context(), own["id"].(string), "ola", platauth.RoleMember))
 
 	first := s.create(t, ola, "fernwell")
-	s.assertTrial(t, first)
+	assert.Equal(t, billing.StatusTrialOffered, s.subscription(t, first).Status)
 	require.NoError(t, s.AuthStore.DeleteWorkspace(t.Context(), first["id"].(string), "ola"))
 
-	s.assertFree(t, s.create(t, ola, "northwind"), 0)
-	s.assertFree(t, s.onboard(t, ola, "ola"), 0)
-	s.assertTrials(t, 2)
+	second := s.create(t, ola, "northwind")
+	s.assertFree(t, second, 0)
+	assert.Equal(t, billing.StatusTrialOffered, s.subscription(t, second).Status)
+	third := s.onboard(t, ola, "ola")
+	s.assertFree(t, third, 0)
+	_, err := s.BillingStore.GetSubscription(t.Context(), third["id"].(string))
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	s.assertTrials(t, 0)
 }
 
 // The sign-up form can arrive again. It starts no second trial after the first one
 // has ended, and changes no plan that the workspace pays for.
 func TestTrial_OnboardingAgain(t *testing.T) {
 	s := newSignUps(t, withStripe(t))
-	s.openPayment(t)
 	kari := s.person(t, "kari")
 	own := s.onboard(t, kari, "kari")
+	s.openPayment(t)
 
 	_, err := s.BillingStore.(*billing.PgBillingStore).ExpireTrials(t.Context(), time.Now().AddDate(0, 0, 15), 10)
 	require.NoError(t, err)

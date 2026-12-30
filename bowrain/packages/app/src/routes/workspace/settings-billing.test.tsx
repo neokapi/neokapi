@@ -85,8 +85,9 @@ const accountOf = (subscription?: PaidSubscription): BillingAccount => ({
   editors: 1,
 });
 
-/** The Billing page with an API that has only `answers`. */
-function openPage(answers: Answers, platform: PlatformAdapter = webPlatform()) {
+/** The Billing page with an API that has only the answers in `more`, and no purchases. */
+function openPage(more: Answers, platform: PlatformAdapter = webPlatform()) {
+  const answers: Answers = { billingGetPurchases: async () => [], ...more };
   const calls: string[] = [];
   const api = new Proxy({} as ApiAdapter, {
     get:
@@ -182,7 +183,7 @@ describe("a payment on the billing page", () => {
     await vi.waitFor(() => expect(calls).toContain("billingFinishPayment"));
     await vi.advanceTimersByTimeAsync(5000);
     expect(await screen.findByText("1 of 2 taken")).toBeTruthy();
-    expect(screen.getByText("The payment is complete")).toBeTruthy();
+    expect(screen.getByText("Your purchase is complete")).toBeTruthy();
     expect(calls.filter((c) => c === "billingFinishPayment")).toHaveLength(1);
   });
 
@@ -208,10 +209,14 @@ describe("a payment on the billing page", () => {
       billingBuyCredits: buy,
     });
     await user.click(await screen.findByRole("button", { name: "Buy credits" }));
+    // The first checkbox is that of the plan.
+    await user.click(screen.getAllByRole("checkbox")[1]);
+    await user.click(screen.getAllByRole("button", { name: "Pay at Stripe" })[1]);
     expect(buy).toHaveBeenCalledWith(
       "acme",
       `${window.location.origin}/acme/settings/billing?credits=purchased`,
       `${window.location.origin}/acme/settings/billing`,
+      true,
     );
     expect(await screen.findByRole("alert")).toBeTruthy();
   });
@@ -259,7 +264,7 @@ describe("the editors on the billing page", () => {
       billingGetEditors: async () => seats,
       billingFinishPayment: async () => ({ status: "done" }),
     });
-    await screen.findByText("The payment is complete");
+    await screen.findByText("Your purchase is complete");
     expect(calls.filter((c) => c === "billingGetEditors")).toHaveLength(2);
   });
 });
@@ -282,6 +287,7 @@ describe("the card", () => {
       "acme",
       { kind: "card" },
       `${window.location.origin}/acme/settings/billing?card={CHECKOUT_SESSION_ID}`,
+      false,
     );
     expect((await screen.findByRole("alert")).textContent).toContain("Stripe is not available");
   });
@@ -301,6 +307,45 @@ describe("the card", () => {
   });
 });
 
+describe("a withdrawal", () => {
+  it("is sent for the purchase, and the page is read again", async () => {
+    const user = userEvent.setup();
+    let bought = true;
+    const withdraw = vi.fn(async () => {
+      bought = false;
+      return "done" as const;
+    });
+    openPage({
+      billingGetOverview: async () => overviewOf(bought ? "team" : "free", 1, bought),
+      billingGetPlans: async () => plansOf({ publishable_key: "pk_test_1" }),
+      billingGetAccount: async () => accountOf(bought ? paid(1) : undefined),
+      billingGetInvoices: async () => [],
+      billingGetPurchases: async () =>
+        bought
+          ? [
+              {
+                id: "in_1",
+                kind: "plan",
+                boughtAt: "2027-01-28T09:00:00Z",
+                withdrawUntil: "2027-02-11T00:00:00",
+                seats: 1,
+                credits: 0,
+                amount: 2500,
+                currency: "usd",
+              },
+            ]
+          : [],
+      billingWithdraw: withdraw,
+    });
+    await user.click(await screen.findByRole("button", { name: /Withdraw from purchase/ }));
+    await user.click(await screen.findByRole("button", { name: "Confirm withdrawal" }));
+    await screen.findByText(/You have withdrawn from the purchase/);
+    expect(withdraw).toHaveBeenCalledWith("acme", "in_1");
+    expect(screen.queryByText("Withdraw from a purchase")).toBeNull();
+    expect(screen.getByText("Subscribe to Team")).toBeTruthy();
+  });
+});
+
 describe("who changes the plan", () => {
   it("a member who is not the owner reads no payment details", async () => {
     role = "member";
@@ -311,6 +356,7 @@ describe("who changes the plan", () => {
     expect(await screen.findByText("The workspace owner manages the plan")).toBeTruthy();
     expect(calls).not.toContain("billingGetAccount");
     expect(calls).not.toContain("billingGetInvoices");
+    expect(calls).not.toContain("billingGetPurchases");
   });
 
   it("the desktop app opens the page of the server in the browser", async () => {

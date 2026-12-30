@@ -10,7 +10,7 @@ type Subscription struct {
 	StripeCustomerID     string `json:"stripe_customer_id"`
 	StripeSubscriptionID string `json:"stripe_subscription_id,omitempty"`
 	Plan                 Plan   `json:"plan"`
-	Status               string `json:"status"` // active, past_due, canceled, trialing
+	Status               string `json:"status"` // active, past_due, canceled, trialing, trial_offered
 	SeatCount            int    `json:"seat_count"`
 	// PlannedSeats is the number of seats from the next period on, when a change
 	// of them is planned, and 0 otherwise.
@@ -18,20 +18,27 @@ type Subscription struct {
 	CurrentPeriodStart time.Time  `json:"current_period_start,omitzero"`
 	CurrentPeriodEnd   time.Time  `json:"current_period_end,omitzero"`
 	CancelAt           *time.Time `json:"cancel_at,omitempty"`
-	// TrialEndsAt is set only for the local, card-free trial (StartTrial):
-	// it is the deadline the TrialSweeper downgrades on. Any Stripe-driven
-	// subscription write clears it — once a real subscription exists, the trial
-	// is over regardless of how much of it was left.
+	// TrialEndsAt is the end of a trial. Without a card the TrialSweeper then takes
+	// the plan away. With one (OfferTrial) Stripe takes the first payment.
 	TrialEndsAt *time.Time `json:"trial_ends_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	// Sandbox is true for a workspace that pays in the server's Stripe sandbox
+	// (SetSandbox). Its customer and its subscription are in that account.
+	Sandbox bool `json:"sandbox,omitempty"`
+	// EditorsOverSeats is true for a workspace that had more editors than paid seats
+	// at the last count. The server counts after each change from Stripe, and WriteGate
+	// reads the answer.
+	EditorsOverSeats bool      `json:"-"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
+
+// PaidSeats returns the number of seats that the workspace pays for.
+func (s *Subscription) PaidSeats() int { return max(s.SeatCount, MinSeats) }
 
 // CreditAllocation tracks credit usage for a workspace within one allocation
 // period: the period of a payment or a calendar month for the credits of a plan, the
-// non-expiring sentinel period for trial grants and purchased packs. (The backing DB
-// columns are still named week_start/week_end — historical, see billing
-// migration 6.)
+// non-expiring sentinel period for trial grants and purchased packs. The columns in the
+// database have the names week_start and week_end (billing migration 6).
 type CreditAllocation struct {
 	ID           string    `json:"id"`
 	WorkspaceID  string    `json:"workspace_id"`

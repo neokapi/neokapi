@@ -12,9 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/id"
 )
 
-// Migrations is the billing schema as a single consolidated baseline.
-//
-// LEDGER — every version this subsystem has ever issued, now folded in:
+// Every version of the billing schema that was folded into the baseline:
 //
 //	1  create billing tables
 //	2  allow empty stripe_customer_id for non-Stripe subscriptions (trials, admin overrides)
@@ -23,29 +21,21 @@ import (
 //	5  idempotency guard for one-time credit-pack grants
 //	6  document the monthly-credits period model on the allocation columns
 //	7  billing baseline (folded 1-6)
+
+// Two parts of these are not in the baseline as they were written. Version 2 replaced the
+// inline UNIQUE on subscriptions.stripe_customer_id with a partial unique index of the
+// same name, and the baseline creates that index directly. The backfill of version 4 only
+// dated trials from before trial_ends_at existed.
+
+// Migrations is the billing schema: one baseline, version 8, and the versions after it.
+// migrations/schema_test.go checks that there is one baseline. Version 8 is above every
+// folded number, so an existing database applies it once. It also makes a referenced
+// deduction idempotent: it repairs the ledger rows that a retry duplicated, refunds them,
+// and adds the unique index that prevents the next one.
 //
-// The subsystem carries exactly one baseline (migrations/schema_test.go
-// enforces it), so a schema change is made by editing the baseline in place and
-// bumping its version. Version 8 makes a referenced deduction idempotent: it
-// repairs the ledger rows a retry duplicated, refunds them, and adds the unique
-// index that stops the next one.
-//
-// NEVER reuse a version number, even for a migration later found unnecessary:
-// deployed databases record applied versions and silently skip a reused number
-// (see the repo-wide migration-squash postmortem).
-//
-// Two things v2 did are folded rather than replayed. It dropped the inline
-// UNIQUE on subscriptions.stripe_customer_id and replaced it with a PARTIAL
-// unique index of the same name, so the baseline declares the column without a
-// constraint and creates that index directly. The v4 backfill (dating existing
-// trials from created_at) is not carried: it repaired rows written before
-// trial_ends_at existed, and a database built from this baseline has none.
-//
-// Baseline is version 8 — above every number issued, so an existing database
-// applies it once and any drift between its schema and its bookkeeping is
-// repaired. Version 9 adds the credits of an added seat once for its invoice, and
-// version 16 keeps the credits of each payment for the period that it pays.
-// Retired numbers are never reused; the next migration is version 17.
+// A change of the schema is a new version. Never use a number again, also not one of a
+// migration that was not needed: a database records the versions it has applied, and skips
+// a number it has.
 var Migrations = []storage.Migration{
 	{
 		Version:     8,
@@ -374,6 +364,98 @@ var Migrations = []storage.Migration{
 				'Allocation period end, exclusive (UTC). plan: next month start; payment: end of the paid period, and the credits last until the next payment; trial/purchased: non-expiring sentinel 9999-01-01. Column name is historical.';
 		`,
 	},
+	{
+		Version:     17,
+		Description: "a workspace can pay in the Stripe sandbox",
+		SQL:         `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS stripe_sandbox BOOLEAN NOT NULL DEFAULT FALSE;`,
+	},
+	{
+		Version:     18,
+		Description: "the workspace that can start the trial of an account",
+		SQL: `
+			-- A trial with a card starts later than its workspace. The column is empty
+			-- for an account that had its trial.
+			ALTER TABLE account_trials ADD COLUMN IF NOT EXISTS offered_workspace_id TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     19,
+		Description: "a workspace can have more editors than paid seats",
+		SQL:         `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS editors_over_seats BOOLEAN NOT NULL DEFAULT FALSE;`,
+	},
+	{
+		Version:     20,
+		Description: "purchases, from which a customer can withdraw",
+		SQL: `
+			-- The id is from Stripe: the subscription of a trial, the invoice of a plan or of
+			-- added seats, and the Checkout session of a credit pack.
+			CREATE TABLE IF NOT EXISTS billing_purchases (
+				workspace_id           TEXT NOT NULL,
+				id                     TEXT NOT NULL,
+				kind                   TEXT NOT NULL,
+				stripe_subscription_id TEXT NOT NULL DEFAULT '',
+				stripe_sandbox         BOOLEAN NOT NULL DEFAULT FALSE,
+				bought_at              TIMESTAMPTZ NOT NULL,
+				withdrawn_at           TIMESTAMPTZ,
+				withdrawn_by           TEXT NOT NULL DEFAULT '',
+				settled_at             TIMESTAMPTZ,
+				refunded               BIGINT NOT NULL DEFAULT 0,
+				currency               TEXT NOT NULL DEFAULT '',
+				-- The request for a start before the days for a withdrawal are over.
+				start_requested_at     TIMESTAMPTZ,
+				start_requested_by     TEXT NOT NULL DEFAULT '',
+				-- The use of the credits for each payment, when they were taken back.
+				credit_use             JSONB NOT NULL DEFAULT '{}',
+				PRIMARY KEY (workspace_id, id)
+			);
+			-- The latest request for an immediate start of each kind. The purchase copies it.
+			CREATE TABLE IF NOT EXISTS billing_start_requests (
+				workspace_id TEXT NOT NULL,
+				kind         TEXT NOT NULL,
+				requested_at TIMESTAMPTZ NOT NULL,
+				requested_by TEXT NOT NULL,
+				PRIMARY KEY (workspace_id, kind)
+			);
+			CREATE INDEX IF NOT EXISTS billing_purchases_unsettled
+				ON billing_purchases (withdrawn_at) WHERE withdrawn_at IS NOT NULL AND settled_at IS NULL;
+			CREATE INDEX IF NOT EXISTS billing_purchases_bought ON billing_purchases (bought_at);
+		`,
+	},
+	{
+		Version:     21,
+		Description: "money that customers got back outside Bowrain",
+		SQL: `
+			-- The id is the refund or the dispute in Stripe. The payment is the invoice or the
+			-- Checkout session, and credits is how many of its credits were taken back.
+			CREATE TABLE IF NOT EXISTS billing_refunds (
+				workspace_id TEXT NOT NULL,
+				id           TEXT NOT NULL,
+				payment      TEXT NOT NULL,
+				amount       BIGINT NOT NULL,
+				paid         BIGINT NOT NULL,
+				currency     TEXT NOT NULL,
+				credits      BIGINT NOT NULL DEFAULT 0,
+				-- False until the payment has its credits. A refund can arrive before them.
+				applied      BOOLEAN NOT NULL DEFAULT FALSE,
+				created_at   TIMESTAMPTZ NOT NULL,
+				PRIMARY KEY (workspace_id, id)
+			);
+		`,
+	},
+	{
+		Version:     22,
+		Description: "one grant of trial credits for a card",
+		SQL: `
+			-- The card is a hash (StripeClient.TrialCard). Its row stays when the workspace
+			-- is deleted, and ForgetTrialCards removes it after a year.
+			CREATE TABLE IF NOT EXISTS trial_cards (
+				card         TEXT PRIMARY KEY,
+				workspace_id TEXT NOT NULL,
+				created_at   TIMESTAMPTZ NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS trial_cards_created ON trial_cards (created_at);
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -415,11 +497,11 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
 		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, created_at, updated_at
+		        cancel_at, trial_ends_at, stripe_sandbox, editors_over_seats, created_at, updated_at
 		 FROM subscriptions WHERE workspace_id = $1`, workspaceID).
 		Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
 			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.CreatedAt, &sub.UpdatedAt)
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.EditorsOverSeats, &sub.CreatedAt, &sub.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("get subscription: %w", err)
 	}
@@ -428,6 +510,9 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 	return &sub, nil
 }
 
+// UpsertSubscription implements BillingStore. It leaves the account of Stripe that
+// the workspace pays in as it is, which only SetSandbox changes, and the answer of the
+// last count of its editors (SetEditorsOverSeats).
 func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscription) error {
 	if sub.ID == "" {
 		sub.ID = id.New()
@@ -495,63 +580,32 @@ func (s *PgBillingStore) SetPlannedSeats(ctx context.Context, workspaceID string
 	return nil
 }
 
+// SetEditorsOverSeats stores whether a workspace has more editors than paid seats, and
+// reports whether that is a change. A workspace without a billing record pays for no
+// seats and stays without one.
+func (s *PgBillingStore) SetEditorsOverSeats(ctx context.Context, workspaceID string, over bool) (changed bool, err error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE subscriptions SET editors_over_seats = $2, updated_at = $3
+		  WHERE workspace_id = $1 AND editors_over_seats <> $2`,
+		workspaceID, over, time.Now().UTC())
+	if err != nil {
+		return false, fmt.Errorf("set editors over seats: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // ExpiredTrial identifies a workspace whose local trial the sweeper just ended.
 type ExpiredTrial struct {
 	WorkspaceID      string
 	StripeCustomerID string
 }
 
-// StartTrial implements BillingStore. Of two workspaces that one account creates at
-// the same time, the key of account_trials gives one the trial and the credits. The
-// account stays in that table when the workspace is deleted.
-func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Subscription, credits int64, further bool) (started, credited bool, err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, false, fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
-
-	inserted := func(query string, args ...any) (bool, error) {
-		res, err := tx.ExecContext(ctx, query+" ON CONFLICT DO NOTHING", args...)
-		if err != nil {
-			return false, fmt.Errorf("start trial: %w", err)
-		}
-		n, err := res.RowsAffected()
-		return n > 0, err
-	}
-	if userID != "" {
-		if credited, err = inserted(`INSERT INTO account_trials (user_id) VALUES ($1)`, userID); err != nil {
-			return false, false, err
-		}
-	}
-	if !credited {
-		if !further {
-			return false, false, nil
-		}
-		credits = 0
-	}
-	created, err := inserted(
-		`INSERT INTO subscriptions
-			(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count,
-			 current_period_start, current_period_end, trial_ends_at, created_at, updated_at)
-		 VALUES ($1, $2, '', '', $3, $4, $5, $6, $6, $7, $8, $8)`,
-		id.New(), sub.WorkspaceID, string(sub.Plan), sub.Status, sub.SeatCount, time.Time{}, sub.TrialEndsAt, time.Now().UTC())
-	if err != nil || !created {
-		return false, false, err
-	}
-	if _, err := grantTrialCredits(ctx, tx, sub.WorkspaceID, credits); err != nil {
-		return false, false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return false, false, fmt.Errorf("commit trial: %w", err)
-	}
-	return true, credited, nil
-}
-
 // ExpireTrials takes the plan from the trials that are over and from the cached
 // workspaces.plan values, and returns the affected workspaces. The write check and
 // the credit grants read that cache, so both writes must succeed or roll back
-// together. While payment is closed no trial is over, whatever its date.
+// together. While payment is closed no trial is over, whatever its date, except that of
+// a workspace in the Stripe sandbox.
 //
 // The record keeps trial_ends_at. It is what tells a trial that has ended from a
 // workspace that never had one (ReadOnlyReason).
@@ -572,7 +626,8 @@ func (s *PgBillingStore) ExpireTrials(ctx context.Context, now time.Time, limit 
 			 WHERE status = 'trialing'
 			   AND trial_ends_at IS NOT NULL
 			   AND trial_ends_at <= $1
-			   AND EXISTS (SELECT 1 FROM platform_config WHERE key = $4 AND value = 'true'::jsonb)
+			   AND COALESCE(stripe_subscription_id, '') = ''
+			   AND (stripe_sandbox OR EXISTS (SELECT 1 FROM platform_config WHERE key = $4 AND value = 'true'::jsonb))
 			 ORDER BY trial_ends_at
 			 LIMIT $2
 			 FOR UPDATE SKIP LOCKED
@@ -617,7 +672,7 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
 		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, created_at, updated_at
+		        cancel_at, trial_ends_at, stripe_sandbox, editors_over_seats, created_at, updated_at
 		 FROM subscriptions ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list subscriptions: %w", err)
@@ -630,7 +685,7 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 		var plan, status string
 		if err := rows.Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
 			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.EditorsOverSeats, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan subscription: %w", err)
 		}
 		sub.Plan = Plan(plan)
@@ -721,23 +776,17 @@ func (a allocationRow) avail() int64 {
 	return max(a.total-a.used, 0)
 }
 
-// DeductCredits charges amount against a workspace's credits, cascading across
-// sources: draw from the credits of the plan first, then the one-time trial
-// grant, then non-expiring purchased packs (Epic 004). The order is deliberate:
-// the expiring bucket goes first (unspent plan credits end with their period
-// anyway), the promotional trial grant next, and credits the customer
-// paid real money for are preserved the longest. Any overage once every bucket
-// is exhausted is recorded against the plan bucket (or the first non-expiring
-// bucket that exists) so the debt is never lost. One immutable ledger entry is
-// written per bucket touched.
+// DeductCredits charges amount against a workspace's credits, from one source after the
+// other: the credits of the plan, then the one-time trial grant, then purchased packs
+// (Epic 004). The credits of the plan end with their period, so they go first. Credits the
+// customer paid for last the longest. When every bucket is empty, the rest is recorded
+// against the plan bucket, or the first non-expiring bucket that exists, so no debt is
+// lost. Each bucket gets one ledger entry, which never changes.
 //
-// A non-empty refID makes the charge idempotent: the same (workspace,
-// operation, reference) is applied once, however many times it arrives. Every
-// metered path is at-least-once — a job requeued after a provider error
-// restarts from its first chunk, a redelivered queue message re-runs the whole
-// worker — so without this a late failure bills the customer again for work
-// already paid for, and the balance it drives negative blocks the workspace's
-// next job.
+// With a refID the charge is idempotent: the same workspace, operation and reference count
+// once. A job starts from its first chunk again after a provider error, and a queue
+// delivers a message twice. Without a reference, that would charge the customer again for
+// work that is already paid.
 func (s *PgBillingStore) DeductCredits(ctx context.Context, workspaceID string, amount int64, op string, refID string) error {
 	if amount <= 0 {
 		return nil
@@ -781,11 +830,10 @@ func (s *PgBillingStore) DeductCredits(ctx context.Context, workspaceID string, 
 	}
 
 	// A referenced charge is applied at most once, whichever buckets it lands
-	// in. The unique index alone would miss the case where the cascade picks a
-	// DIFFERENT allocation the second time — a month rollover between a job's
-	// two attempts is enough — so the reference is checked as a whole. It is
-	// safe to read here and not before: the locks above serialize every
-	// deduction for this workspace, so a concurrent duplicate has either
+	// in. The unique index alone would miss a second attempt that takes another
+	// allocation, for example after the month changed, so the reference is checked
+	// as a whole. It is safe to read here and not before: the locks above serialize
+	// every deduction for this workspace, so a concurrent duplicate has either
 	// committed its rows or has not started.
 	if refID != "" {
 		var charged bool
@@ -886,12 +934,11 @@ func (s *PgBillingStore) applyDeduction(ctx context.Context, tx *sql.Tx, workspa
 // purchased packs, Epic 004). For a plan that was given, the first check of a month
 // creates its credits (planCredits).
 //
-// Only a workspace with NO credit rows at all yields the "no allocation" error
-// (callers — the enqueue pre-check, QuotaGuard — degrade to allowing the
-// request). A workspace whose buckets exist but are spent returns the real,
-// possibly zero-or-negative balance and IS blocked: a trial has no recurring
-// allowance, so a workspace that has spent its trial grant is out of credits and
-// not unmetered.
+// Only a workspace with no credit rows at all returns the "no allocation" error, and the
+// callers (the check before a job is queued, QuotaGuard) then allow the request. A
+// workspace that has spent its buckets returns the real balance, zero or less, and is
+// blocked: a trial has no recurring allowance, so a workspace that has spent its trial
+// grant is out of credits and not unmetered.
 //
 // For a trial, the result is at most what its monthly limit leaves (LimitTrials).
 func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (int64, error) {
@@ -947,17 +994,14 @@ const (
 )
 
 // GrantPurchasedCredits grants one purchased credit pack, exactly once per Stripe
-// checkout, and records its billing event — all in a single transaction keyed on
-// referenceID (the Stripe session id).
+// checkout, and records its billing event, in one transaction with the key referenceID
+// (the Stripe session id).
 //
-// This exists because the webhook handler rolls its idempotency marker back on
-// ANY dispatch error, so a grant that commits while a later, separate write fails
-// would be re-applied by Stripe's retry — a $5 pack crediting 400K. Folding the
-// grant and its event into one transaction means a retry re-runs an
-// all-or-nothing unit, and the unique index on (workspace_id, reference_id) for
-// purchase rows makes even a concurrent double-delivery collide instead of
-// double-crediting. Returns false (no error) when this session was already
-// granted, so the caller treats the duplicate as success.
+// The webhook handler takes its idempotency marker back after any error, and Stripe then
+// repeats the event. With two transactions, a grant could be stored without its event and
+// be added again. The unique index on (workspace_id, reference_id) for purchase rows
+// rejects two deliveries at the same time. The result is false, without an error, when
+// this session was already granted, so the caller treats the duplicate as success.
 func (s *PgBillingStore) GrantPurchasedCredits(ctx context.Context, workspaceID string, amount int64, referenceID string) (bool, error) {
 	if referenceID == "" {
 		return false, errors.New("grant purchased credits: reference id is required for idempotency")
@@ -1009,6 +1053,9 @@ func (s *PgBillingStore) GrantPurchasedCredits(ctx context.Context, workspaceID 
 		workspaceID, fmt.Sprintf("Credit pack purchased, +%d credits", amount)); err != nil {
 		return false, fmt.Errorf("record purchase event: %w", err)
 	}
+	if err := recordPurchase(ctx, tx, Purchase{WorkspaceID: workspaceID, ID: referenceID, Kind: PurchaseCredits}); err != nil {
+		return false, err
+	}
 
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit purchase: %w", err)
@@ -1029,11 +1076,10 @@ func (s *PgBillingStore) GrantCredits(ctx context.Context, workspaceID string, a
 	}
 	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
 
-	// Conflict semantics differ by bucket. A PLAN allowance is granted at most
-	// once per period: two racing EnsureMonthlyAllocation calls (or a re-grant
-	// within the weekly→monthly transition month) must dedupe on the month key,
-	// not stack — DO NOTHING. Non-expiring buckets share one sentinel-keyed row
-	// per source, so repeated grants there ACCUMULATE.
+	// A conflict differs by bucket. A plan allowance is granted at most once per
+	// period, so a second EnsureMonthlyAllocation for the month adds nothing (DO
+	// NOTHING). Non-expiring buckets have one row per source, with the sentinel
+	// period, so repeated grants accumulate there.
 	//
 	// The ledger row must name the allocation that actually holds the credits and
 	// carry that allocation's running balance. On the accumulating branch a
@@ -1145,21 +1191,25 @@ func grantTrialCredits(ctx context.Context, tx *sql.Tx, workspaceID string, amou
 	if amount == 0 {
 		return true, nil // no credits came in, so the ledger has no entry
 	}
+	return true, recordTrialCredits(ctx, tx, workspaceID, allocID, amount, amount)
+}
 
+// recordTrialCredits writes the ledger entry and the event of the one-time credits.
+func recordTrialCredits(ctx context.Context, tx *sql.Tx, workspaceID, allocID string, amount, balance int64) error {
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO credit_ledger (workspace_id, allocation_id, amount, balance_after, operation, reference_id)
 		 VALUES ($1, $2, $3, $4, 'trial_grant', '')`,
-		workspaceID, allocID, amount, amount); err != nil {
-		return false, fmt.Errorf("record trial grant ledger entry: %w", err)
+		workspaceID, allocID, amount, balance); err != nil {
+		return fmt.Errorf("record trial grant ledger entry: %w", err)
 	}
 
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO billing_events (workspace_id, event_type, detail)
 		 VALUES ($1, 'trial_credits_granted', $2)`,
 		workspaceID, fmt.Sprintf("One-time trial grant, +%d credits", amount)); err != nil {
-		return false, fmt.Errorf("record trial grant event: %w", err)
+		return fmt.Errorf("record trial grant event: %w", err)
 	}
-	return true, nil
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -1257,7 +1307,7 @@ func (s *PgBillingStore) GetLedgerPage(ctx context.Context, workspaceID string, 
 }
 
 // GetUsageByOperation sums the debits (negative amounts, returned positive) in
-// the window per operation.
+// the window per operation. Credits that went back with a purchase were not used.
 func (s *PgBillingStore) GetUsageByOperation(ctx context.Context, workspaceID string, from, to time.Time) (map[string]int64, error) {
 	return s.sumLedgerByOperation(ctx, workspaceID, from, to, true)
 }
@@ -1276,7 +1326,7 @@ func (s *PgBillingStore) GetNetByOperation(ctx context.Context, workspaceID stri
 func (s *PgBillingStore) sumLedgerByOperation(ctx context.Context, workspaceID string, from, to time.Time, debitsOnly bool) (map[string]int64, error) {
 	sum, where := "SUM(amount)", ""
 	if debitsOnly {
-		sum, where = "SUM(-amount)", " AND amount < 0"
+		sum, where = "SUM(-amount)", " AND "+spentCredits
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT operation, `+sum+` FROM credit_ledger
@@ -1457,16 +1507,16 @@ func (s *PgBillingStore) GetPlatformMetrics(ctx context.Context) (*PlatformMetri
 	// period without an end, so they would count every workspace ever created.
 	err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(DISTINCT workspace_id) FROM credit_ledger
-		 WHERE created_at >= $1 AND amount < 0`, MonthStart(time.Now().UTC())).Scan(&m.ActiveWorkspaces)
+		 WHERE created_at >= $1 AND `+spentCredits, MonthStart(time.Now().UTC())).Scan(&m.ActiveWorkspaces)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, fmt.Errorf("active workspaces: %w", err)
 	}
 
 	// The revenue is the price of the paid seats. A plan without a subscription in
-	// Stripe is not paid: an administrator gave it.
+	// Stripe is not paid: an administrator gave it. A test card pays nothing either.
 	err = s.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(seat_count), 0) * $2::numeric / 100 FROM subscriptions
-		  WHERE plan = $1 AND status = 'active' AND COALESCE(stripe_subscription_id, '') <> ''`,
+		  WHERE plan = $1 AND status = 'active' AND COALESCE(stripe_subscription_id, '') <> '' AND NOT stripe_sandbox`,
 		string(PlanTeam), PriceCents[PlanTeam]).Scan(&m.MRR)
 	if err != nil && err != sql.ErrNoRows {
 		return nil, fmt.Errorf("mrr: %w", err)

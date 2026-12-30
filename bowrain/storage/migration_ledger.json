@@ -51,6 +51,11 @@
       "description": "the accounts that are being deleted",
       "identity": "6b67f70fe47956e1f233893ec2a6b086",
       "names": ["the accounts that are being deleted"]
+    },
+    "20": {
+      "description": "the identity provider of a user's sign-in",
+      "identity": "4b7b54069691134c3de1cdcf36931409",
+      "names": ["the identity provider of a user's sign-in"]
     }
   },
   "billing_schema_migrations": {
@@ -88,6 +93,36 @@
       "description": "the credits of a plan come with each payment",
       "identity": "1fddbad3838705150f76216bca66f17f",
       "names": ["the credits of a plan come with each payment"]
+    },
+    "17": {
+      "description": "a workspace can pay in the Stripe sandbox",
+      "identity": "8ac6bdb16b6b7f18550686a0554d9bb2",
+      "names": ["a workspace can pay in the Stripe sandbox"]
+    },
+    "18": {
+      "description": "the workspace that can start the trial of an account",
+      "identity": "5de3330cc2a50fdb19a7346d63316d60",
+      "names": ["the workspace that can start the trial of an account"]
+    },
+    "19": {
+      "description": "a workspace can have more editors than paid seats",
+      "identity": "0c70546220b1cfcdfde3a432917903e2",
+      "names": ["a workspace can have more editors than paid seats"]
+    },
+    "20": {
+      "description": "purchases, from which a customer can withdraw",
+      "identity": "de13a934bbb50d334314bc15b73b3519",
+      "names": ["purchases, from which a customer can withdraw"]
+    },
+    "21": {
+      "description": "money that customers got back outside Bowrain",
+      "identity": "3b8ac2d58b7f75b1788b4feaa13a0a94",
+      "names": ["money that customers got back outside Bowrain"]
+    },
+    "22": {
+      "description": "one grant of trial credits for a card",
+      "identity": "07bd79690ac82d020858ec2dee8c59a2",
+      "names": ["one grant of trial credits for a card"]
     },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",

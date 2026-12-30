@@ -87,9 +87,9 @@ type Config struct {
 	// AuthProvider selects the upstream identity provider the server is wired
 	// to: "keycloak" (default; self-host/dev) or "cognito" (hosted prod). The
 	// OIDC verification path is provider-agnostic (issuer-URL driven either
-	// way); this only steers provider-specific behavior: the IdentityAdmin
-	// write-through (Keycloak Admin API vs Cognito AdminUpdateUserAttributes)
-	// and the logout URL (RP-initiated end_session vs Cognito's /logout). Empty
+	// way); this only steers provider-specific behavior: how an email address
+	// changes and a sign-in is deleted (Keycloak's admin API, or the person's own
+	// access with Cognito), and the logout URL (RP-initiated end_session vs Cognito's /logout). Empty
 	// is treated as "keycloak".
 	AuthProvider string
 
@@ -100,6 +100,14 @@ type Config struct {
 	// once the Cognito WebAuthn Relying Party ID and upstream-token retention
 	// are verified in the target environment.
 	PasskeysEnabled bool
+
+	// CognitoEmailChange lets people change their email address with Cognito. The
+	// user pool has to keep the old address active until the new one is verified
+	// (user_attribute_update_settings), because otherwise a person can sign in with
+	// neither address before they enter the code. The server cannot read that
+	// setting, so the default is false, and the account page then shows the address
+	// only. Set via BOWRAIN_COGNITO_EMAIL_CHANGE.
+	CognitoEmailChange bool
 
 	// AllowUnverifiedEmail opts OUT of requiring a verified email at login.
 	// Default (false) is fail-safe: the OIDC callback rejects an ID token whose
@@ -223,6 +231,8 @@ type Config struct {
 	// StripeOptions change the client of StripeSecretKey. A test sends the requests
 	// to a server of its own with them.
 	StripeOptions []billing.StripeOption
+	// StripeSandbox is the account of the workspaces that test payment.
+	StripeSandbox StripeSandboxConfig
 	// WorkspacePlan is the plan of every workspace on a server that sells none
 	// (billing.ParseWorkspacePlan). Empty gives a new account its trial.
 	WorkspacePlan billing.Plan

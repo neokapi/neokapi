@@ -643,6 +643,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return aerr
 	}
 	recordPushParts(ctx, deps, job.ID, parts)
+	refreshStatistics(ctx, deps.ContentStore, projectID, outcome.Stored)
 	// The point each file sits at, resolved under the governance document
 	// the stream holds now, for the project map. Derived rows: a failure
 	// leaves the map resolving each file's point when asked.
@@ -998,5 +999,22 @@ func keepUndeclaredProperties(rows []*venue.StoredBlock, arriving []*model.Block
 			}
 			b.Properties[key] = value
 		}
+	}
+}
+
+// largePush is how many written blocks make the statistics of the database too
+// old to plan the reads that follow the push. The database takes them by itself
+// within a few minutes, and a read of a smaller project does not need them.
+const largePush = 2000
+
+// refreshStatistics takes the statistics of the database anew after a push that
+// wrote many blocks, before anything reads what it wrote.
+func refreshStatistics(ctx context.Context, cs store.ContentStore, projectID string, written int) {
+	st, ok := store.Capability[store.StatisticsStore](cs)
+	if !ok || written < largePush {
+		return
+	}
+	if err := st.RefreshStatistics(ctx, projectID); err != nil {
+		slog.WarnContext(ctx, "sync: the statistics of the database were not refreshed after a large push", "project_id", projectID, "error", err)
 	}
 }

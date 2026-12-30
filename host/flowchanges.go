@@ -99,7 +99,7 @@ func (a *App) flowDocumentsIn(ctx context.Context, cmd Command, root string, sou
 	if root == "" && a.printOps == nil {
 		return home, nil
 	}
-	recipe := runRecipe(cmd, root)
+	recipe := a.runRecipe(cmd, root)
 	fc := &flowChanges{app: a, ctx: ctx, root: root, print: a.printOps, home: home, source: source}
 	fc.changes = a.newCommandChanges(flowHookCommand(ctx, cmd, recipe), recipe, ChangeServiceOptions{
 		Format:       a.FormatFlag,
@@ -864,9 +864,12 @@ func (doc *flowDoc) record(ctx context.Context, written bool, before, after stri
 					continue
 				}
 			}
+			ed, _ := b.Edition(k)
 			t := change.Transition{
 				Ref:       change.Ref{Doc: doc.ref, Block: key, Edition: k},
 				Role:      change.RoleAuthoritative,
+				Before:    doc.had(pre, key, k),
+				After:     ed.Runs,
 				BeforeRev: was,
 				AfterRev:  rev,
 				Block:     b,
@@ -879,7 +882,6 @@ func (doc *flowDoc) record(ctx context.Context, written bool, before, after stri
 				// A file of strings keeps no stamp, so the record carries
 				// the one the run's tool left.
 				if byTool {
-					ed, _ := b.Edition(k)
 					ed.Origin = o
 					b.SetEdition(k, ed)
 				}
@@ -924,13 +926,7 @@ func (doc *flowDoc) kinds(pre *readBlocks, key string, k model.EditionKey, b *mo
 	}
 	had, has := was != model.AbsentRevision, rev != model.AbsentRevision
 	now, _ := b.Edition(k)
-	var before []model.Run
-	if pre != nil {
-		if pb := pre.blocks[key]; pb != nil {
-			ed, _ := pb.Edition(k)
-			before = ed.Runs
-		}
-	}
+	before := pre.runs(key, k)
 	if had && has && before == nil {
 		return []change.Kind{change.KindSetContent}
 	}
@@ -990,6 +986,24 @@ func (fc *flowChanges) docKey(ref string) string {
 type readBlocks struct {
 	order  []string
 	blocks map[string]*model.Block
+}
+
+// had returns edition k of the block keyed key as the document had it before the
+// run, or nil when it had none.
+func (doc *flowDoc) had(pre *readBlocks, key string, k model.EditionKey) []model.Run {
+	if !doc.inPlace && k == doc.edition {
+		return doc.before[key].held
+	}
+	return pre.runs(key, k)
+}
+
+// runs returns edition k of a block, or nil when the read has none.
+func (r *readBlocks) runs(key string, k model.EditionKey) []model.Run {
+	if r == nil || r.blocks[key] == nil {
+		return nil
+	}
+	ed, _ := r.blocks[key].Edition(k)
+	return ed.Runs
 }
 
 // readRevisionsWithBlocks reads the document through the change service and
@@ -1123,9 +1137,9 @@ func (doc *flowDoc) producer(key, text string) (model.Origin, bool) {
 
 // runRecipe is the recipe of the project rooted at root that the run cmd
 // starts reads: the one its -p (or discovery) names when that recipe sits in
-// root, so a recipe under another name than kapi.yaml is the project's, else
-// root's kapi.yaml. "" outside a project.
-func runRecipe(cmd Command, root string) string {
+// root, so a recipe under another name than kapi.yaml is the project's, else the
+// one the run opened, else root's kapi.yaml. "" outside a project.
+func (a *App) runRecipe(cmd Command, root string) string {
 	if root == "" {
 		return ""
 	}
@@ -1133,6 +1147,9 @@ func runRecipe(cmd Command, root string) string {
 		if path, err := ResolveProjectPath(cmd); err == nil && path != "" && filepath.Dir(path) == root {
 			return path
 		}
+	}
+	if pctx := a.ProjectContext; pctx != nil && pctx.RecipePath != "" && pctx.ProjectDir == root {
+		return pctx.RecipePath
 	}
 	return project.LayoutAt(root).RecipePath
 }

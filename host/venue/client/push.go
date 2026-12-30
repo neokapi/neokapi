@@ -584,28 +584,12 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 		return nil
 	}
 
-	for _, itemName := range sendItems {
-		err := inChunks(func(yield func(*pb.SyncBlock) bool) {
-			for _, b := range blocksByItem[itemName] {
-				sb := venue.BlockToProto(b, itemName)
-				// Skeleton is format scaffolding that belongs at the connector edge,
-				// not durably in the content store: the standing invariant keeps it
-				// off the default push wire. The proto field stays reserved for the
-				// future opt-in (backlog 014); until that exists, the default push
-				// drops it so skeleton bytes never land in the staging chunk blobs.
-				// The converter still round-trips it losslessly for the parity guard.
-				sb.SkeletonJson = nil
-				if !yield(sb) {
-					return
-				}
-			}
-		}, chunkLimit, func(blocks []*pb.SyncBlock) error {
-			blocksUploaded += len(blocks)
-			return seal(&pb.SyncChunk{ContentType: "blocks", RecordCount: int32(len(blocks)), Blocks: blocks})
-		})
-		if err != nil {
-			return nil, err
-		}
+	err = blockChunks(sendItems, blocksByItem, chunkLimit, func(blocks []*pb.SyncBlock) error {
+		blocksUploaded += len(blocks)
+		return seal(&pb.SyncChunk{ContentType: "blocks", RecordCount: int32(len(blocks)), Blocks: blocks})
+	})
+	if err != nil {
+		return nil, err
 	}
 	err = inChunks(slices.Values(translations), chunkLimit, func(run []*pb.SyncTranslation) error {
 		return seal(&pb.SyncChunk{ContentType: venue.TranslationsChunk, RecordCount: int32(len(run)), Translations: run})
@@ -654,6 +638,71 @@ func (c *Client) Push(ctx context.Context, blocksByItem map[string][]*model.Bloc
 	}
 
 	return commitResp, nil
+}
+
+// blockChunks hands the blocks of items to seal in chunks that stay under the two
+// limits of inChunks. Small items share a chunk, because each chunk costs an upload
+// and a lookup at the commit. An item is split only when it is too large for one.
+func blockChunks(items []string, blocksByItem map[string][]*model.Block, limit int, seal func([]*pb.SyncBlock) error) error {
+	var run []*pb.SyncBlock
+	size := 0
+	flush := func() error {
+		if len(run) == 0 {
+			return nil
+		}
+		full := run
+		run, size = nil, 0
+		return seal(full)
+	}
+	for _, item := range items {
+		blocks := blocksToSend(item, blocksByItem[item])
+		whole, wholeSize, fits := oneChunk(blocks, limit)
+		if !fits || len(run)+len(whole) > maxChunkRecords || size+wholeSize > limit {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+		if !fits {
+			if err := inChunks(blocks, limit, seal); err != nil {
+				return err
+			}
+			continue
+		}
+		run, size = append(run, whole...), size+wholeSize
+	}
+	return flush()
+}
+
+// oneChunk returns all records and their marshaled size when they fit in one chunk.
+// It stops at the first record that does not, so a large item is never held whole.
+func oneChunk[T proto.Message](records iter.Seq[T], limit int) (run []T, size int, fits bool) {
+	for r := range records {
+		size += proto.Size(r)
+		if len(run) == maxChunkRecords || size > limit {
+			return nil, 0, false
+		}
+		run = append(run, r)
+	}
+	return run, size, true
+}
+
+// blocksToSend returns the blocks of an item as a push sends them.
+func blocksToSend(item string, blocks []*model.Block) iter.Seq[*pb.SyncBlock] {
+	return func(yield func(*pb.SyncBlock) bool) {
+		for _, b := range blocks {
+			sb := venue.BlockToProto(b, item)
+			// Skeleton is format scaffolding that belongs at the connector edge,
+			// not durably in the content store: the standing invariant keeps it
+			// off the default push wire. The proto field stays reserved for the
+			// future opt-in (backlog 014); until that exists, the default push
+			// drops it so skeleton bytes never land in the staging chunk blobs.
+			// The converter still round-trips it losslessly for the parity guard.
+			sb.SkeletonJson = nil
+			if !yield(sb) {
+				return
+			}
+		}
+	}
 }
 
 // inChunks hands records to seal in runs that stay under the two limits of a

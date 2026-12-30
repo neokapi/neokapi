@@ -63,8 +63,11 @@ type User struct {
 	Email string `json:"email"`
 	// Name is the name the person set. It is empty, and left out of the
 	// JSON, until they set one; ShownName answers what to show meanwhile.
-	Name        string     `json:"name,omitempty"`
-	AvatarURL   string     `json:"avatar_url"`
+	Name      string `json:"name,omitempty"`
+	AvatarURL string `json:"avatar_url"`
+	// OIDCIssuer and OIDCSub are the person's latest sign-in: the identity provider
+	// and the id they have there.
+	OIDCIssuer  string     `json:"-"`
 	OIDCSub     string     `json:"oidc_sub,omitempty"`
 	OnboardedAt *time.Time `json:"onboarded_at,omitempty"`
 	// Locale is the user's preferred UI/communication locale (BCP-47 primary

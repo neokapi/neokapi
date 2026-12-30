@@ -2,6 +2,7 @@ package billing
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -91,8 +92,7 @@ func (s *PgBillingStore) reserve(ctx context.Context, workspaceID, holder string
 	}
 	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
 
-	if _, err := tx.ExecContext(ctx,
-		`SELECT pg_advisory_xact_lock(hashtextextended('credits:' || $1, 0))`, workspaceID); err != nil {
+	if err := lockCredits(ctx, tx, workspaceID); err != nil {
 		return fail("lock", err)
 	}
 	if _, err := tx.ExecContext(ctx,
@@ -141,6 +141,13 @@ func (s *PgBillingStore) reserve(ctx context.Context, workspaceID, holder string
 		return fail("commit", err)
 	}
 	return id, left, outcome, nil
+}
+
+// lockCredits puts the transactions that reserve or take back credits of a workspace one
+// after the other.
+func lockCredits(ctx context.Context, tx *sql.Tx, workspaceID string) error {
+	_, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('credits:' || $1, 0))`, workspaceID)
+	return err
 }
 
 // RenewCredits implements CreditReserver.

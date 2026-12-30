@@ -289,10 +289,12 @@ func TestMerge_ASecondMergeLeavesTheWordingTheFirstOneDelivered(t *testing.T) {
 }
 
 func TestReplacedEditsLine(t *testing.T) {
-	assert.Equal(t, "Replaced 1 edited translation with a draft. "+
-		"It was rejected, it failed a check, or no record shows which original it belongs to.", output.ReplacedEditsLine(1))
-	assert.Equal(t, "Replaced 3 edited translations with drafts. "+
-		"They were rejected, they failed a check, or no record shows which originals they belong to.", output.ReplacedEditsLine(3))
+	assert.Equal(t, "Replaced 1 translation that somebody made. "+
+		"It was rejected, it failed a check, no record shows which original it belongs to, or an approved translation of the same text took its place.",
+		output.ReplacedEditsLine(1))
+	assert.Equal(t, "Replaced 3 translations that somebody made. "+
+		"They were rejected, they failed a check, no record shows which originals they belong to, or an approved translation of the same text took their place.",
+		output.ReplacedEditsLine(3))
 }
 
 func TestMergeStoreOutput_TextsLeftAsWritten(t *testing.T) {

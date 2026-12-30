@@ -122,6 +122,9 @@ var tables = []table{
 	{"feature_overrides", byID},
 	{"billing_events", byID},
 	{"billing_notices", byID},
+	{"billing_purchases", byID},
+	{"billing_refunds", byID},
+	{"billing_start_requests", byID},
 	{"credit_reservations", byID},
 	{"credit_ledger", byID},
 	{"credit_allocations", byID},
@@ -154,6 +157,7 @@ var kept = map[string]string{
 	"review_deck_sorter":         "which server does a one-time task",
 	"user_forge_accounts":        "belongs to a person",
 	"user_usage_data":            "belongs to a person",
+	"trial_cards":                "a card gives the credits of a trial once, and its hash is removed by age",
 	"users":                      "belongs to a person",
 	"workspace_deletions":        "the record of the deletion, with ids and dates",
 }

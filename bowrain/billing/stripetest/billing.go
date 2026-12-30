@@ -49,7 +49,9 @@ func (s *Server) AddCard(customerID, brand, last4 string, result CardResult) str
 func (s *Server) addCard(customerID, brand, last4 string, result CardResult) string {
 	return s.create("payment_methods", Object{
 		"object": "payment_method", "type": "card", "customer": customerID, "test_result": string(result),
-		"card": Object{"brand": brand, "last4": last4, "exp_month": 4, "exp_year": 2030},
+		"card": Object{
+			"brand": brand, "last4": last4, "exp_month": 4, "exp_year": 2030, "fingerprint": brand + last4,
+		},
 	})["id"].(string)
 }
 
@@ -79,16 +81,19 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 		sess["amount_total"] = amounts["total"]
 		inv := s.newInvoice(customer, amounts, whole(amounts["total"]), "manual")
 		inv["status"], inv["amount_paid"], inv["amount_remaining"] = "paid", inv["amount_due"], int64(0)
-		sess["invoice"] = inv["id"]
+		sess["invoice"], sess["currency"] = inv["id"], "usd"
+		intent := s.intentOf(inv)
+		intent["status"], sess["payment_intent"] = "succeeded", intent["id"]
 	case "subscription":
 		line := sess["line_items"].([]any)[0].(Object)
-		metadata := Object{}
+		metadata, trialDays := Object{}, int64(0)
 		if data, ok := sess["subscription_data"].(Object); ok {
 			metadata, _ = data["metadata"].(Object)
+			trialDays = whole(data["trial_period_days"])
 		}
 		now := s.startOf(customer)
 		sub := s.create("subscriptions", Object{
-			"object": "subscription", "customer": customer, "status": "active", "metadata": metadata,
+			"object": "subscription", "customer": customer, "status": "active", "metadata": metadata, "currency": "usd",
 			"default_payment_method": card, "test_vat": s.vat,
 			"billing_cycle_anchor": now.Unix(),
 			"managed_payments":     Object{"enabled": true},
@@ -99,9 +104,23 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 				"current_period_start": now.Unix(), "current_period_end": MonthAfter(now, now).Unix(),
 			}}},
 		})
-		inv := s.invoice(sub, s.lineTotal(sess), "subscription_create", s.fullLines(sub))
+		total := s.lineTotal(sess)
+		if trialDays > 0 {
+			// The period is the trial, and the months count from its end.
+			end := now.AddDate(0, 0, int(trialDays)).Unix()
+			sub["status"], sub["trial_start"], sub["trial_end"], sub["billing_cycle_anchor"] = "trialing", now.Unix(), end, end
+			firstItem(sub)["current_period_end"] = end
+			total = 0
+		}
+		inv := s.invoice(sub, total, "subscription_create", s.fullLines(sub))
+		if total > 0 {
+			s.intentOf(inv)["status"] = "succeeded"
+		}
 		s.paid(inv)
 		sess["subscription"], sess["payment_status"] = sub["id"], "paid"
+		if trialDays > 0 {
+			sess["payment_status"] = "no_payment_required"
+		}
 	}
 	sess["status"] = "complete"
 	return true
@@ -140,8 +159,8 @@ func (s *Server) Confirm(clientSecret string, accepted bool) {
 	s.paid(s.objects[str(intent["invoice"])])
 }
 
-// Renew ends the period of a subscription: a schedule starts its next phase, a
-// cancellation ends the subscription, and otherwise the next period is billed.
+// Renew ends the period of a subscription, or its trial: a schedule starts its next
+// phase, a cancellation ends the subscription, and otherwise the next period is billed.
 func (s *Server) Renew(subscriptionID string, result CardResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,6 +177,9 @@ func (s *Server) Renew(subscriptionID string, result CardResult) {
 	anchor := start
 	if at := whole(sub["billing_cycle_anchor"]); at != 0 {
 		anchor = time.Unix(at, 0)
+	}
+	if sub["status"] == "trialing" {
+		sub["status"] = "active"
 	}
 	item["current_period_start"], item["current_period_end"] = start.Unix(), MonthAfter(start, anchor).Unix()
 	inv := s.invoice(sub, s.monthly(sub), "subscription_cycle", s.fullLines(sub))
@@ -266,10 +288,15 @@ func line(sub Object, amount, quantity, start, end int64, proration bool) Object
 	}
 }
 
-// fullLines returns the line for a whole period of a subscription.
+// fullLines returns the line for a whole period of a subscription. A trial has one too,
+// without an amount.
 func (s *Server) fullLines(sub Object) []any {
 	item := firstItem(sub)
-	return []any{line(sub, s.monthly(sub), whole(item["quantity"]), whole(item["current_period_start"]), whole(item["current_period_end"]), false)}
+	amount := s.monthly(sub)
+	if sub["status"] == "trialing" {
+		amount = 0
+	}
+	return []any{line(sub, amount, whole(item["quantity"]), whole(item["current_period_start"]), whole(item["current_period_end"]), false)}
 }
 
 // newInvoice creates an open invoice with the amounts of withVAT.
@@ -296,17 +323,7 @@ func (s *Server) attempt(sub, inv Object) *Failure {
 	if card == nil {
 		return invalid("This customer has no attached payment source or default payment method.")
 	}
-	intent := s.objects[str(inv["test_intent"])]
-	if intent == nil {
-		intent = s.create("payment_intents", Object{"object": "payment_intent", "invoice": inv["id"], "amount": inv["amount_due"], "currency": "usd"})
-		id := str(intent["id"])
-		intent["client_secret"] = id + "_secret_test"
-		inv["test_intent"] = id
-		inv["payments"] = Object{"object": "list", "data": []any{Object{
-			"object": "invoice_payment", "is_default": true, "status": "open",
-			"payment": Object{"type": "payment_intent", "payment_intent": id},
-		}}}
-	}
+	intent := s.intentOf(inv)
 	switch CardResult(str(card["test_result"])) {
 	case CardDeclined:
 		intent["status"] = "requires_payment_method"
@@ -321,10 +338,83 @@ func (s *Server) attempt(sub, inv Object) *Failure {
 	return nil
 }
 
+// intentOf returns the payment of an invoice, and creates it the first time.
+func (s *Server) intentOf(inv Object) Object {
+	if intent := s.objects[str(inv["test_intent"])]; intent != nil {
+		return intent
+	}
+	intent := s.create("payment_intents", Object{"object": "payment_intent", "invoice": inv["id"], "amount": inv["amount_due"], "currency": "usd"})
+	id := str(intent["id"])
+	intent["client_secret"] = id + "_secret_test"
+	inv["test_intent"] = id
+	inv["payments"] = Object{"object": "list", "data": []any{Object{
+		"object": "invoice_payment", "is_default": true, "status": "open", "amount_paid": int64(0),
+		"payment": Object{"type": "payment_intent", "payment_intent": id},
+	}}}
+	return intent
+}
+
+// invoicePayments serves GET invoice_payments for one payment, with the invoice in it.
+func (s *Server) invoicePayments(form Object) Object {
+	payment, _ := form["payment"].(Object)
+	data := []any{}
+	if intent := s.objects[str(payment["payment_intent"])]; intent != nil {
+		data = append(data, Object{
+			"object": "invoice_payment", "status": "paid", "invoice": s.objects[str(intent["invoice"])], "payment": payment,
+		})
+	}
+	return Object{"object": "list", "data": data, "has_more": false, "url": "/v1/invoice_payments"}
+}
+
+// refund serves POST refunds. Without an amount, Stripe pays back what is left of the
+// payment.
+func (s *Server) refund(form Object) (Object, *Failure) {
+	id := str(form["payment_intent"])
+	intent := s.objects[id]
+	if intent == nil {
+		return nil, missing("payment_intents", id)
+	}
+	if intent["status"] != "succeeded" {
+		return nil, invalid("This PaymentIntent (" + id + ") does not have a successful charge to refund.")
+	}
+	left := whole(intent["amount"])
+	for _, r := range s.kinds["refunds"] {
+		if s.objects[r]["payment_intent"] == id {
+			left -= whole(s.objects[r]["amount"])
+		}
+	}
+	amount := left
+	if form["amount"] != nil {
+		amount = whole(form["amount"])
+	}
+	if left == 0 {
+		return nil, &Failure{Status: http.StatusBadRequest, Type: "invalid_request_error", Code: "charge_already_refunded", Message: "Charge ch_" + id + " has already been refunded."}
+	}
+	if amount <= 0 || amount > left {
+		return nil, invalid("the refund is not from 1 to the rest of the payment")
+	}
+	return s.create("refunds", Object{
+		"object": "refund", "payment_intent": id, "amount": amount, "currency": "usd", "status": "succeeded",
+		"reason": form["reason"], "metadata": form["metadata"],
+	}), nil
+}
+
+// subscriptionOf returns the subscription of an invoice, or nil.
+func subscriptionOf(inv Object) any {
+	parent, _ := inv["parent"].(Object)
+	details, _ := parent["subscription_details"].(Object)
+	return details["subscription"]
+}
+
 // paid marks an invoice as paid, applies the change that waited for it, and
 // ends the failure of its subscription.
 func (s *Server) paid(inv Object) {
 	inv["status"], inv["amount_paid"], inv["amount_remaining"] = "paid", inv["amount_due"], int64(0)
+	inv["status_transitions"] = Object{"paid_at": s.now().Unix()}
+	if payments, ok := inv["payments"].(Object); ok {
+		payment := payments["data"].([]any)[0].(Object)
+		payment["status"], payment["amount_paid"] = "paid", inv["amount_paid"]
+	}
 	sub := s.objects[str(inv["parent"].(Object)["subscription_details"].(Object)["subscription"])]
 	if sub == nil || sub["latest_invoice"] != inv["id"] {
 		return
@@ -346,6 +436,9 @@ func (s *Server) paid(inv Object) {
 func (s *Server) proration(sub, want Object, at int64) (int64, []any) {
 	item := firstItem(sub)
 	start, end := whole(item["current_period_start"]), whole(item["current_period_end"])
+	if sub["status"] == "trialing" {
+		return 0, []any{line(sub, 0, wantedQuantity(item, want), at, end, false)}
+	}
 	before, after := whole(item["quantity"]), wantedQuantity(item, want)
 	unused := share(s.amount(item["price"])*before, end-at, end-start)
 	remaining := share(s.amount(wantedPrice(item, want))*after, end-at, end-start)
@@ -439,8 +532,12 @@ func (s *Server) changeSubscription(sub, form Object) (Object, *Failure) {
 		if want["id"] != item["id"] {
 			return nil, invalid("the subscription has no item " + str(want["id"]))
 		}
+		if behavior == "none" {
+			item["price"], item["quantity"] = Object{"id": wantedPrice(item, want), "object": "price"}, wantedQuantity(item, want)
+			return s.setFields(sub, form), nil
+		}
 		if behavior != "always_invoice" || payment != "pending_if_incomplete" {
-			return nil, invalid("only a change with always_invoice and pending_if_incomplete has an answer here")
+			return nil, invalid("only a change with always_invoice and pending_if_incomplete, or without a proration, has an answer here")
 		}
 		if f := outsidePeriod(sub, at); f != nil {
 			return nil, f
@@ -454,13 +551,25 @@ func (s *Server) changeSubscription(sub, form Object) (Object, *Failure) {
 			return nil, f
 		}
 	}
+	return s.setFields(sub, form), nil
+}
+
+// setFields sets the fields of a request. Stripe adds metadata to what is there.
+func (s *Server) setFields(sub, form Object) Object {
 	for k, v := range form {
 		if v == "" {
 			v = nil
 		}
+		if added, ok := v.(Object); ok && k == "metadata" {
+			had, _ := sub[k].(Object)
+			all := Object{}
+			maps.Copy(all, had)
+			maps.Copy(all, added)
+			v = all
+		}
 		sub[k] = v
 	}
-	return sub, nil
+	return sub
 }
 
 // act serves a request for an action on an object, such as invoices/{id}/pay.

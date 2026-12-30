@@ -2,7 +2,6 @@ package billing
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -300,38 +299,32 @@ func credits(t *testing.T, store *PgBillingStore, workspaceID string) int64 {
 	return left
 }
 
-// An account has one trial, with the one-time credits. Its next workspace starts
-// on Free without credits, also when it is created at the same moment as the first
-// one.
-func TestStartTrial_OnceForAnAccount(t *testing.T) {
+// While payment is closed, each workspace has a trial. The one-time credits are for one
+// workspace of an account, also when several are created at the same moment.
+func TestStartTrial_CreditsOnceForAnAccount(t *testing.T) {
 	store := newTrialTestStore(t)
 	ctx := t.Context()
 
 	var wg sync.WaitGroup
-	started := make([]bool, 6)
-	for i := range started {
-		wg.Go(func() {
-			started[i] = startsTrial(ctx, store, "kari", fmt.Sprintf("ws-%d", i), NewTrial("", 0), nil)
-		})
+	credited := make([]bool, 6)
+	for i := range credited {
+		wg.Go(func() { credited[i] = startsWithCredits(t, store, "kari", fmt.Sprintf("ws-%d", i)) })
 	}
 	wg.Wait()
 
-	trials := 0
-	for i, ok := range started {
-		_, err := store.GetSubscription(ctx, fmt.Sprintf("ws-%d", i))
+	withCredits := 0
+	for i, ok := range credited {
+		want := int64(0)
 		if ok {
-			trials++
-			require.NoError(t, err)
-			assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, fmt.Sprintf("ws-%d", i)))
-			continue
+			withCredits++
+			want = FreeTrialGrantCredits
 		}
-		require.ErrorIs(t, err, sql.ErrNoRows, "a workspace without a trial has no subscription")
-		assert.Zero(t, credits(t, store, fmt.Sprintf("ws-%d", i)))
+		assert.Equal(t, want, credits(t, store, fmt.Sprintf("ws-%d", i)))
 	}
-	assert.Equal(t, 1, trials)
-	assert.False(t, startsTrial(ctx, store, "kari", "later", NewTrial("", 0), nil))
+	assert.Equal(t, 1, withCredits)
+	assert.False(t, startsWithCredits(t, store, "kari", "later"))
 	assert.Zero(t, credits(t, store, "later"))
-	assert.True(t, startsTrial(ctx, store, "ola", "olas", NewTrial("", 0), nil), "another account has its own trial")
+	assert.True(t, startsWithCredits(t, store, "ola", "olas"), "another account has its own credits")
 	assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "olas"))
 
 	events, err := store.ListBillingEvents(ctx, 10, 0, "trial_credits_granted")
@@ -341,6 +334,15 @@ func TestStartTrial_OnceForAnAccount(t *testing.T) {
 	entries, err := store.GetLedger(ctx, "later", from, to)
 	require.NoError(t, err)
 	assert.Empty(t, entries, "no credits, so no entry")
+}
+
+// startsWithCredits starts the trial of a workspace and reports whether it has the
+// credits of the account.
+func startsWithCredits(t *testing.T, store *PgBillingStore, userID, workspaceID string) bool {
+	t.Helper()
+	started, credited := StartTrial(t.Context(), store, userID, workspaceID, NewTrial("", 0), nil)
+	assert.True(t, started, workspaceID)
+	return credited
 }
 
 // The trial and its credits are written together. When the credits cannot be
@@ -417,13 +419,13 @@ func TestMigration_CreditsOncePerAccount(t *testing.T) {
 	assert.Equal(t, "trial_grant", entries[0].Operation)
 	assert.Equal(t, int64(FreeTrialGrantCredits), entries[0].BalanceAfter)
 
-	assert.False(t, startsTrial(ctx, store, "kari", "second", NewTrial("", 0), nil))
+	assert.False(t, startsWithCredits(t, store, "kari", "second"))
 	assert.Zero(t, credits(t, store, "second"))
-	assert.True(t, startsTrial(ctx, store, "ola", "first", NewTrial("", 0), nil), "who only is a member has created none")
+	assert.True(t, startsWithCredits(t, store, "ola", "first"), "who only is a member has created none")
 }
 
-// An account that has a workspace, or had one from its sign-up, gets no trial with
-// the release that brings the rule. One that only accepted an invitation keeps it.
+// An account that has a workspace, or had one from its sign-up, had its credits. One
+// that only accepted an invitation gets them.
 func TestMigration_OneTrialForAnAccount(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	ctx := t.Context()
@@ -437,6 +439,6 @@ func TestMigration_OneTrialForAnAccount(t *testing.T) {
 	require.NoError(t, err)
 
 	for user, want := range map[string]bool{"signed-up": false, "older-owner": false, "invited": true} {
-		assert.Equal(t, want, startsTrial(ctx, store, user, "new of "+user, NewTrial("", 0), nil), user)
+		assert.Equal(t, want, startsWithCredits(t, store, user, "new of "+user), user)
 	}
 }

@@ -28,8 +28,9 @@ import (
 // collection would otherwise be assigned to the project's default collection.
 
 var (
-	_ platstore.PushApplyStore = (*PostgresStore)(nil)
-	_ platstore.PushApplier    = pushApply{}
+	_ platstore.PushApplyStore  = (*PostgresStore)(nil)
+	_ platstore.PushApplier     = pushApply{}
+	_ platstore.StatisticsStore = (*PostgresStore)(nil)
 )
 
 // pushApply is the PushApplier bound to one transaction. Every verb runs on
@@ -347,6 +348,25 @@ func (s *PostgresStore) PushApplied(ctx context.Context, jobID string) ([]byte, 
 		return nil, false, fmt.Errorf("read push apply %s: %w", jobID, err)
 	}
 	return []byte(record), true, nil
+}
+
+// RefreshStatistics implements platstore.StatisticsStore. A table that another
+// session analyzes or changes is left out rather than waited for.
+func (s *PostgresStore) RefreshStatistics(ctx context.Context, projectID string) error {
+	tables := `blocks, unit_decisions, edition_writers`
+	// All translations of a project are in one partition of their table.
+	var partition string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT tableoid::regclass::text FROM translations WHERE project_id=$1 LIMIT 1`, projectID).Scan(&partition)
+	if err == nil {
+		tables += `, ` + partition
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("find the translations of the project: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `ANALYZE (SKIP_LOCKED) `+tables); err != nil {
+		return fmt.Errorf("refresh the statistics: %w", err)
+	}
+	return nil
 }
 
 // ApplyPush runs fn against one transaction and commits it. An error from fn

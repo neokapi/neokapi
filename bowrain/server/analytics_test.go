@@ -56,6 +56,9 @@ func sentToPostHog(t *testing.T, s *Server) func() []map[string]any {
 		require.NoError(t, err)
 		s.PostHogClient = client
 		s.Services.SetEventTracker(client)
+		if s.WebhookHandler != nil {
+			s.WebhookHandler.SetEventTracker(client)
+		}
 	}
 	connect()
 	return func() []map[string]any {

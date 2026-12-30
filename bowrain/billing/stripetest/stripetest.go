@@ -79,6 +79,14 @@ func (s *Server) SetClock(now func() time.Time) {
 	s.now = now
 }
 
+// CountFrom sets the number of the next id. Two accounts in one test count from different
+// numbers, because no two accounts of Stripe have an object with the same id.
+func (s *Server) CountFrom(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.next = n
+}
+
 // prefixes has the start of an id for each kind of object.
 var prefixes = map[string]string{
 	"customers":                     "cus_",
@@ -93,6 +101,8 @@ var prefixes = map[string]string{
 	"webhook_endpoints":             "we_",
 	"payment_methods":               "pm_",
 	"payment_intents":               "pi_",
+	"refunds":                       "re_",
+	"disputes":                      "dp_",
 	"setup_intents":                 "seti_",
 	"subscription_schedules":        "sub_sched_",
 }
@@ -318,6 +328,8 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 		return s.preview(form)
 	case method == http.MethodPost && path == "subscription_schedules":
 		return s.createSchedule(form)
+	case method == http.MethodGet && path == "invoice_payments":
+		return s.invoicePayments(form), nil
 	case prefixes[path] != "" && method == http.MethodGet:
 		return s.list(path, form)
 	case prefixes[path] != "":
@@ -430,7 +442,10 @@ func matches(kind string, o, form Object) bool {
 	if kind == "subscriptions" && form["status"] == nil && o["status"] == "canceled" {
 		return false
 	}
-	for _, field := range []string{"customer", "status", "active", "is_default"} {
+	if want := form["subscription"]; kind == "invoices" && want != nil && subscriptionOf(o) != want {
+		return false
+	}
+	for _, field := range []string{"customer", "status", "active", "is_default", "payment_intent"} {
 		if want, ok := form[field]; ok && want != "all" && o[field] != want {
 			return false
 		}
@@ -451,6 +466,8 @@ func (s *Server) post(kind string, form Object) (Object, *Failure) {
 		o["status"] = "active"
 	case "webhook_endpoints":
 		o["secret"] = "whsec_created"
+	case "refunds":
+		return s.refund(form)
 	case "checkout/sessions":
 		if f := s.checkSession(form); f != nil {
 			return nil, f
@@ -466,36 +483,11 @@ func (s *Server) post(kind string, form Object) (Object, *Failure) {
 		}
 		return o, nil
 	case "billing_portal/sessions":
-		if f := s.checkPortalFlow(form); f != nil {
-			return nil, f
-		}
 		o = s.create(kind, o)
 		o["url"] = "https://billing.stripe.com/p/session/" + o["id"].(string)
 		return o, nil
 	}
 	return s.create(kind, o), nil
-}
-
-// checkPortalFlow rejects the plan change that Stripe's portal rejects.
-func (s *Server) checkPortalFlow(form Object) *Failure {
-	flow, _ := form["flow_data"].(Object)
-	if flow == nil || flow["type"] != "subscription_update_confirm" {
-		return nil
-	}
-	confirm := flow["subscription_update_confirm"].(Object)
-	sub := s.objects[confirm["subscription"].(string)]
-	if sub == nil {
-		return missing("subscriptions", confirm["subscription"].(string))
-	}
-	want := confirm["items"].([]any)[0].(Object)
-	have := sub["items"].(Object)["data"].([]any)[0].(Object)
-	if want["id"] != have["id"] {
-		return invalid("the subscription has no item " + fmt.Sprint(want["id"]))
-	}
-	if want["price"] == have["price"].(Object)["id"] && fmt.Sprint(want["quantity"]) == fmt.Sprint(have["quantity"]) {
-		return invalid("The subscription is already on this price and quantity.")
-	}
-	return nil
 }
 
 func writeFailure(w http.ResponseWriter, f Failure) {

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -178,5 +179,32 @@ func TestDeleteProject_LeavesNoOrphans(t *testing.T) {
 	for _, table := range tables {
 		assert.Zero(t, countRows(t, s, table, `project_id=$1`, p.ID),
 			"%s: a deleted project leaves nothing behind", table)
+	}
+}
+
+// TestDeleteProject_WithoutTheOtherStores: the tables that the deletion empties belong to
+// several stores, and a database can be without any of them. Each step takes one more
+// away. The tables that rows are found through go first, while the tables with those
+// rows are still there, as in a database with only the content store.
+func TestDeleteProject_WithoutTheOtherStores(t *testing.T) {
+	s := newTestStore(t)
+	var missing []string
+	for _, table := range append([]projectTable{automationLogs}, projectTables...) {
+		if table.through != "" {
+			missing = append(missing, table.through)
+		}
+	}
+	require.NotEmpty(t, missing)
+	for _, table := range append([]projectTable{automationLogs}, projectTables...) {
+		if !slices.Contains(missing, table.name) {
+			missing = append(missing, table.name)
+		}
+	}
+	for _, name := range missing {
+		_, err := s.db.ExecContext(t.Context(), `DROP TABLE IF EXISTS `+name+` CASCADE`)
+		require.NoError(t, err)
+		p := createTestProject(t, s)
+		require.NoError(t, s.DeleteProject(t.Context(), p.ID), "without %s", name)
+		assert.Zero(t, countRows(t, s, "projects", `id=$1`, p.ID))
 	}
 }

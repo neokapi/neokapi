@@ -1,6 +1,8 @@
 package billing
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -10,11 +12,7 @@ import (
 )
 
 // team is the trial of the default settings while payment is closed.
-func team() Trial {
-	trial := NewTrial("", 0)
-	trial.EveryWorkspace = true
-	return trial
-}
+func team() Trial { return NewTrial("", 0) }
 
 func days(n int) time.Time { return time.Now().UTC().AddDate(0, 0, n) }
 
@@ -241,11 +239,13 @@ func TestWriteGate(t *testing.T) {
 	record(t, store, "trial over", Subscription{Plan: PlanNone, Status: "active", TrialEndsAt: &date})
 	record(t, store, "ended", Subscription{Plan: PlanNone, Status: "canceled"})
 	record(t, store, "unpaid", Subscription{Plan: PlanNone, Status: "unpaid", StripeSubscriptionID: "sub_2"})
+	record(t, store, "to start", Subscription{Plan: PlanNone, Status: StatusTrialOffered, StripeCustomerID: "cus_2"})
 	record(t, store, "customer only", Subscription{Plan: PlanNone, Status: "active", StripeCustomerID: "cus_1"})
 	seedWorkspace(t, store, "further", "free")
 
 	for id, want := range map[string]ReadOnlyReason{
 		"trial": "", "trying again": "", "given": "", "gone": "", "": "",
+		"to start":   ReadOnlyTrialOffered,
 		"trial over": ReadOnlyTrialEnded, "ended": ReadOnlySubscriptionEnded, "unpaid": ReadOnlyPaymentFailed,
 		"customer only": ReadOnlyNoSubscription, "further": ReadOnlyNoSubscription,
 	} {
@@ -266,8 +266,44 @@ func TestWriteGate(t *testing.T) {
 	}
 	assert.Nil(t, (*WriteGate)(nil).CheckPlan(ctx, "further", PlanNone), "a server without billing")
 
+	// The mark counts only for a subscription at Stripe.
+	for _, id := range []string{"trial", "trying again", "given"} {
+		changed, err := store.SetEditorsOverSeats(ctx, id, true)
+		require.NoError(t, err)
+		assert.True(t, changed, id)
+		changed, err = store.SetEditorsOverSeats(ctx, id, true)
+		require.NoError(t, err)
+		assert.False(t, changed, id)
+	}
+	changed, err := store.SetEditorsOverSeats(ctx, "further", true)
+	require.NoError(t, err)
+	assert.False(t, changed, "without a billing record")
 	open = true
-	_, err := store.db.ExecContext(ctx, `ALTER TABLE workspaces RENAME TO hidden`)
+	for id, want := range map[string]ReadOnlyReason{"trial": "", "given": "", "trying again": ReadOnlyTooManyEditors} {
+		got, err := gate.Check(ctx, id)
+		require.NoError(t, err)
+		if want == "" {
+			assert.Nil(t, got, id)
+		} else if assert.NotNil(t, got, id) {
+			assert.Equal(t, want, got.Reason, id)
+			assert.Contains(t, got.Error(), "more editors than paid seats")
+		}
+	}
+	editors, countErr := 2, error(nil)
+	gate.CountEditors = func(_ context.Context, sub *Subscription) (int, error) {
+		assert.Equal(t, "trying again", sub.WorkspaceID)
+		return editors, countErr
+	}
+	assert.Equal(t, &ReadOnlyError{Reason: ReadOnlyTooManyEditors, Editors: 2, Seats: 1}, gate.CheckPlan(ctx, "trying again", PlanTeam))
+	countErr = errors.New("no connection")
+	assert.Equal(t, &ReadOnlyError{Reason: ReadOnlyTooManyEditors}, gate.CheckPlan(ctx, "trying again", PlanTeam))
+	editors, countErr = 1, nil
+	assert.Nil(t, gate.CheckPlan(ctx, "trying again", PlanTeam), "the editors fit")
+	editors, open = 2, false
+	assert.Nil(t, gate.CheckPlan(ctx, "trying again", PlanTeam), "payment is closed")
+
+	open = true
+	_, err = store.db.ExecContext(ctx, `ALTER TABLE workspaces RENAME TO hidden`)
 	require.NoError(t, err)
 	_, err = gate.Check(ctx, "further")
 	require.Error(t, err, "a failed read is no answer")

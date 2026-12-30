@@ -123,6 +123,8 @@ func (s *Server) HandleAdminGetWorkspace(c *echo.Context) error {
 		"id":     wsID,
 		"plan":   "",
 		"status": "",
+		// Whether the server has a Stripe sandbox that a workspace can use.
+		"stripe_sandbox_available": s.sandboxAccount != nil,
 	}
 
 	if sub != nil {
@@ -131,6 +133,7 @@ func (s *Server) HandleAdminGetWorkspace(c *echo.Context) error {
 		result["stripe_customer_id"] = nilIfEmpty(sub.StripeCustomerID)
 		result["stripe_subscription_id"] = nilIfEmpty(sub.StripeSubscriptionID)
 		result["seat_count"] = sub.SeatCount
+		result["stripe_sandbox"] = sub.Sandbox
 		result["created_at"] = sub.CreatedAt.Format(time.RFC3339)
 		if !sub.CurrentPeriodStart.IsZero() {
 			result["current_period_start"] = sub.CurrentPeriodStart.Format(time.RFC3339)
@@ -378,6 +381,7 @@ func (s *Server) HandleAdminUpdatePlan(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 	}
+	s.CheckEditorSeats(ctx, wsID)
 	// Work that was held while the workspace was read-only goes on.
 	s.releaseWorkspaceBudgetHolds(ctx, wsID)
 
@@ -585,7 +589,7 @@ func (s *Server) HandleAdminListUsers(c *echo.Context) error {
 		return s.answerAdminUsers(c, users)
 	}
 
-	// No query — return paginated list of all users.
+	// Without a query, return a page of all users.
 	limit, offset := pageParams(c, 50, maxListPageSize)
 
 	users, err := s.AuthStore.ListUsers(ctx, limit, offset)
@@ -852,7 +856,7 @@ func (s *Server) HandleAdminAddMember(c *echo.Context) error {
 	}
 	defer release()
 
-	// Check if already a member — update role instead.
+	// Update the role of a person who is already a member.
 	if existing, err := s.AuthStore.GetMembership(ctx, wsID, req.UserID); err == nil && existing != nil {
 		if existing.Role == role {
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: "user is already a member with this role"})

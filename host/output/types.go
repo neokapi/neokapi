@@ -565,14 +565,44 @@ func (o MergeOutput) FormatText(w io.Writer) error {
 }
 
 // ReplacedEditsLine reports the translations that no run made, and that a run or
-// a merge replaced with a draft. n is above zero.
+// a merge replaced. n is above zero.
 func ReplacedEditsLine(n int) string {
 	if n == 1 {
-		return "Replaced 1 edited translation with a draft. " +
-			"It was rejected, it failed a check, or no record shows which original it belongs to."
+		return "Replaced 1 translation that somebody made. " +
+			"It was rejected, it failed a check, no record shows which original it belongs to, or an approved translation of the same text took its place."
 	}
-	return fmt.Sprintf("Replaced %d edited translations with drafts. "+
-		"They were rejected, they failed a check, or no record shows which originals they belong to.", n)
+	return fmt.Sprintf("Replaced %d translations that somebody made. "+
+		"They were rejected, they failed a check, no record shows which originals they belong to, or an approved translation of the same text took their place.", n)
+}
+
+// ReplacedTranslation is a translation that no run made, and that a run or a
+// merge replaced in its file.
+type ReplacedTranslation struct {
+	File   string `json:"file"`
+	Block  string `json:"block"`
+	Locale string `json:"locale"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+// maxReplacedLines is how many replaced translations a text report lists. The
+// JSON output has all of them.
+const maxReplacedLines = 10
+
+// WriteReplaced prints how many translations that somebody made were replaced,
+// and lists the first of them.
+func WriteReplaced(w io.Writer, indent string, replaced []ReplacedTranslation) {
+	if len(replaced) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%s%s\n", indent, ReplacedEditsLine(len(replaced)))
+	for i, r := range replaced {
+		if i == maxReplacedLines {
+			fmt.Fprintf(w, "%s  and %d more, which --json lists\n", indent, len(replaced)-i)
+			break
+		}
+		fmt.Fprintf(w, "%s  %s %s (%s): %q, now %q\n", indent, r.File, r.Block, r.Locale, r.Before, r.After)
+	}
 }
 
 // MergeStoreOutput represents the result of `kapi merge` with no -i in a
@@ -591,9 +621,10 @@ type MergeStoreOutput struct {
 	// store, and the merge wrote none of them.
 	LeftAsWritten int `json:"left_as_written,omitempty"`
 	// ReplacedEdits is how many stored drafts were written over a translation
-	// that no run made (ReplacedEditsLine).
-	ReplacedEdits    int  `json:"replaced_edits,omitempty"`
-	FromProjectStore bool `json:"from_project_store"`
+	// that no run made (ReplacedEditsLine), and Replaced lists them.
+	ReplacedEdits    int                   `json:"replaced_edits,omitempty"`
+	Replaced         []ReplacedTranslation `json:"replaced,omitempty"`
+	FromProjectStore bool                  `json:"from_project_store"`
 	// Warnings name the declared files the merge did not write because no
 	// installed reader opens their format (check.WarningFormatNoReader).
 	Warnings []check.Warning `json:"warnings,omitempty"`
@@ -635,9 +666,7 @@ func (o MergeStoreOutput) FormatText(w io.Writer) error {
 	case o.LeftAsWritten > 1:
 		fmt.Fprintf(w, "  %d blocks left as they are: their translations were edited or approved, and the stored drafts are different.\n", o.LeftAsWritten)
 	}
-	if o.ReplacedEdits > 0 {
-		fmt.Fprintf(w, "  %s\n", ReplacedEditsLine(o.ReplacedEdits))
-	}
+	WriteReplaced(w, "  ", o.Replaced)
 	for _, u := range o.Unstamped {
 		fmt.Fprintf(w, "  %s\n", u.Line())
 	}

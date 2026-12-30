@@ -21,7 +21,7 @@ type Story = StoryObj<typeof EmailChangeVerifyEmail>;
 
 export const Default: Story = {
   args: {
-    newEmail: "asgeir@frimannsson.com",
+    newEmail: "dana@new.example",
     confirmURL: "https://app.bowrain.cloud/account/confirm-email?token=abc123",
     expiresIn: "24 hours",
   },

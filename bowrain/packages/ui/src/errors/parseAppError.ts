@@ -140,6 +140,31 @@ const ENVELOPE_CODE_PHRASES: Record<string, (obj: Record<string, unknown>) => Ph
     title: t("This action needs a recent security check"),
     hint: t("Verify with your passkey or password to continue."),
   }),
+  wrong_email_code: () => ({
+    title: t("That is not the code from the email"),
+    hint: t("Enter it again."),
+    complete: true,
+  }),
+  email_change_ended: () => ({
+    title: t("The code is no longer valid"),
+    hint: t("Start again to get a new one."),
+    complete: true,
+  }),
+  email_link_ended: () => ({
+    title: t("The link is no longer valid"),
+    hint: t("Change your address again to get a new one."),
+    complete: true,
+  }),
+  too_many_email_codes: () => ({
+    title: t("There were too many tries"),
+    hint: t("Try again later."),
+    complete: true,
+  }),
+  email_not_changed: () => ({
+    title: t("The sign-in service did not take the new address"),
+    hint: t("Go on signing in with your old address."),
+    complete: true,
+  }),
   account_console_required: () => ({
     title: t("Passkeys for this account are managed by your identity provider"),
     hint: t("Open the account console to manage them."),
@@ -169,6 +194,13 @@ function bothChangedError(both: BothChanged, err: ApiError): AppError {
 /** Why a workspace accepts no changes, and what its owner can do. */
 export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
   switch (obj.reason) {
+    case "trial_offered":
+      return {
+        title: t("The trial of this workspace has not started"),
+        hint: t(
+          "The owner can start it under Settings, Billing. You can still read and export everything.",
+        ),
+      };
     case "trial_ended":
       return {
         title: t("The trial of this workspace has ended"),
@@ -190,6 +222,13 @@ export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
           "The owner can pay the open invoice under Settings, Billing. You can still read and export everything.",
         ),
       };
+    case "too_many_editors":
+      return {
+        title: tooManyEditors(obj.editors, obj.seats),
+        hint: t(
+          "The owner can add seats under Settings, Billing, or remove editors under Settings, People. You can still read and export everything.",
+        ),
+      };
     default:
       return {
         title: t("This workspace has no subscription"),
@@ -198,6 +237,16 @@ export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
         ),
       };
   }
+}
+
+function tooManyEditors(editors: unknown, seats: unknown): string {
+  if (typeof editors !== "number" || typeof seats !== "number") {
+    return t("This workspace has more editors than paid seats");
+  }
+  return t(
+    "{seats, plural, one {This workspace has {editors} editors and pays for # seat} other {This workspace has {editors} editors and pays for # seats}}",
+    { editors, seats },
+  );
 }
 
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
@@ -381,6 +430,7 @@ const MESSAGE_PHRASES: Array<{ match: (msg: string) => boolean; phrase: () => Ph
     phrase: () => ({
       title: t("That email address is already in use"),
       hint: t("Sign in with that address, or use a different one."),
+      complete: true,
     }),
   },
 ];

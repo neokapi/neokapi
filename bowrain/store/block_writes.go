@@ -8,6 +8,8 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -56,6 +58,31 @@ type blockRow struct {
 	source, properties, overlays             string
 	translatable                             bool
 	words                                    int
+}
+
+// newBlockRow is the row of a block. There is no column for the status of its
+// source, so that is in the properties (platstore.PropsForStore). Its stand-off
+// overlays (segmentation, term, entity, term candidate, qa, alignment) are JSON.
+func newBlockRow(id, sourceID string, b *model.Block, identity *model.BlockIdentity, sourceRevision string) (blockRow, error) {
+	src, _ := b.Edition(model.EditionKey{})
+	source, err := json.Marshal(src.Runs)
+	if err != nil {
+		return blockRow{}, fmt.Errorf("marshal source for block %s: %w", id, err)
+	}
+	properties, err := json.Marshal(platstore.PropsForStore(b))
+	if err != nil {
+		return blockRow{}, fmt.Errorf("marshal properties for block %s: %w", id, err)
+	}
+	overlays, err := MarshalOverlays(b.Overlays)
+	if err != nil {
+		return blockRow{}, fmt.Errorf("marshal overlays for block %s: %w", id, err)
+	}
+	return blockRow{
+		id: id, sourceID: sourceID, name: b.Name, kind: b.Type, mimeType: b.MimeType, translatable: b.Translatable,
+		contentHash: identity.ContentHash, contextHash: identity.ContextHash, sourceRevision: sourceRevision,
+		source: string(source), properties: string(properties), overlays: string(overlays),
+		words: model.CountWordsInRunsJSON(string(source)),
+	}, nil
 }
 
 type historyRow struct {
@@ -205,6 +232,72 @@ func (w *blockWrites) writeBlocks(ctx context.Context, tx Runner) error {
 			column(part, func(r blockRow) int64 { return int64(r.words) }),
 		); err != nil {
 			return fmt.Errorf("store %d blocks from %s: %w", len(part), part[0].id, err)
+		}
+	}
+	return nil
+}
+
+// writeBackRows writes rows over the stored ones that still hold the source
+// revision wb read, and adds their ids to landed. It locks a row before it writes
+// it, so a push that commits after wb read the row, and before the write, is
+// caught too. Rows are locked in the order the caller has them: the jobs of two
+// languages write the same blocks at the same time, both in document order.
+func (w *blockWrites) writeBackRows(ctx context.Context, tx Runner, rows []blockRow, wb *storeutil.WriteBack, landed map[string]bool) error {
+	for part := range slices.Chunk(rows, writeChunk) {
+		held, err := tx.QueryContext(ctx,
+			`SELECT b.id FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS r(id, base, n)
+			 JOIN blocks b ON b.project_id=$1 AND b.stream=$2 AND b.id=r.id AND b.source_revision=r.base
+			 ORDER BY r.n FOR NO KEY UPDATE OF b`,
+			w.projectID, w.stream,
+			column(part, func(r blockRow) string { return r.id }),
+			column(part, func(r blockRow) string { return wb.Base(r.id) }))
+		if err != nil {
+			return fmt.Errorf("hold %d blocks to write back from %s: %w", len(part), part[0].id, err)
+		}
+		ids, err := storage.ScanRows(held, func(sc storage.Scanner) (string, error) {
+			var id string
+			err := sc.Scan(&id)
+			return id, err
+		})
+		if err != nil {
+			return fmt.Errorf("hold %d blocks to write back from %s: %w", len(part), part[0].id, err)
+		}
+		for _, id := range ids {
+			landed[id] = true
+		}
+		write := make([]blockRow, 0, len(ids))
+		for _, r := range part {
+			if !landed[r.id] {
+				wb.Skip(r.id)
+				continue
+			}
+			write = append(write, r)
+		}
+		if len(write) == 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE blocks b SET name=r.name, type=r.type, mime_type=r.mime_type, translatable=r.translatable,
+				content_hash=r.content_hash, source_revision=r.source_revision, source_json=r.source,
+				properties=r.properties, overlays=r.overlays::jsonb, word_count=r.words, updated_at=$3
+			 FROM unnest($4::text[], $5::text[], $6::text[], $7::text[], $8::bool[], $9::text[], $10::text[],
+				$11::text[], $12::text[], $13::text[], $14::int[])
+				AS r(id, name, type, mime_type, translatable, content_hash, source_revision, source, properties, overlays, words)
+			 WHERE b.project_id=$1 AND b.stream=$2 AND b.id=r.id`,
+			w.projectID, w.stream, w.now,
+			column(write, func(r blockRow) string { return r.id }),
+			column(write, func(r blockRow) string { return r.name }),
+			column(write, func(r blockRow) string { return r.kind }),
+			column(write, func(r blockRow) string { return r.mimeType }),
+			column(write, func(r blockRow) bool { return r.translatable }),
+			column(write, func(r blockRow) string { return r.contentHash }),
+			column(write, func(r blockRow) string { return r.sourceRevision }),
+			column(write, func(r blockRow) string { return r.source }),
+			column(write, func(r blockRow) string { return r.properties }),
+			column(write, func(r blockRow) string { return r.overlays }),
+			column(write, func(r blockRow) int64 { return int64(r.words) }),
+		); err != nil {
+			return fmt.Errorf("write back %d blocks from %s: %w", len(write), write[0].id, err)
 		}
 	}
 	return nil

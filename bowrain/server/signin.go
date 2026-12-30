@@ -105,6 +105,8 @@ func pendingSignIn[T any](ctx context.Context, store SessionStateStore, prefix, 
 // signedIn is an identity the provider confirmed.
 type signedIn struct {
 	oidcIdentityClaims
+	// Issuer is the provider, and Subject the person's id there.
+	Issuer  string
 	Subject string
 	// IDToken is the raw token, for the provider's sign-out.
 	IDToken string
@@ -171,7 +173,7 @@ func (s *Server) confirmSignIn(c *echo.Context, callbackPath, code, verifier, no
 	if err != nil {
 		return nil, fmt.Errorf("read the id_token's claims: %w", err)
 	}
-	return &signedIn{oidcIdentityClaims: claims, Subject: idToken.Subject, IDToken: raw}, nil
+	return &signedIn{oidcIdentityClaims: claims, Issuer: idToken.Issuer, Subject: idToken.Subject, IDToken: raw}, nil
 }
 
 // signInCause is err as the log may hold it. The provider's answer can quote

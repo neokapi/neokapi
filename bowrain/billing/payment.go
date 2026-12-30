@@ -33,6 +33,9 @@ type PaymentRequest struct {
 	Plan    Plan
 	PriceID string
 	Seats   int
+	// TrialDays starts the plan with a trial. The form states its length and the first
+	// payment after it.
+	TrialDays int
 	// ReturnURL is where the owner returns from the page of a bank.
 	ReturnURL string
 }
@@ -72,7 +75,7 @@ func (c *StripeClient) OpenPaymentForm(ctx context.Context, req PaymentRequest) 
 			return PaymentForm{}, errPaymentInProgress
 		}
 		metadata = planMetadata(req.WorkspaceID, req.Plan, req.Seats)
-		params = subscriptionSession(req.PriceID, int64(req.Seats), metadata)
+		params = subscriptionSession(req.PriceID, int64(req.Seats), req.TrialDays, metadata)
 	case PayCredits:
 		metadata["type"] = string(PayCredits)
 		params = paymentSession(req.PriceID)

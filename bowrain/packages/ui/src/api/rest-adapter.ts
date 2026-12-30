@@ -11,6 +11,7 @@ import type {
   PaymentOutcome,
   PlanChangePreview,
   PlanChoice,
+  Purchase,
   ReviewInvolvement,
   ServerBillingAccount,
   ServerBillingInvoice,
@@ -18,7 +19,9 @@ import type {
   ServerPaymentForm,
   ServerPaymentOutcome,
   ServerPlanChangePreview,
+  ServerPurchase,
   ServerReviewPlan,
+  WithdrawalStatus,
 } from "@neokapi/bowrain-client";
 import {
   ROUTES as BOWRAIN_ROUTES,
@@ -33,6 +36,7 @@ import {
   paymentOutcomeFromServer,
   planChangePreviewFromServer,
   planChangeToServer,
+  purchaseFromServer,
 } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
 import type {
@@ -170,7 +174,7 @@ import type {
   DigestSettingsDTO,
   OnboardingStatus,
   SlugCheckResponse,
-  EmailChangeRequestResponse,
+  EmailChange,
   EmailChangeConfirmResponse,
   GitHubAccount,
   UsageData,
@@ -314,6 +318,7 @@ interface BillingSubscriptionDTO {
   current_period_end?: string;
   cancel_at?: string;
   trial_ends_at?: string;
+  sandbox?: boolean;
 }
 
 interface CreditLedgerEntryDTO {
@@ -642,11 +647,26 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON(`/api/v1/auth/check-slug?slug=${encodeURIComponent(slug)}`);
   }
 
-  async requestEmailChange(newEmail: string): Promise<EmailChangeRequestResponse> {
+  async getEmailChange(): Promise<EmailChange> {
+    return this.fetchJSON("/api/v1/auth/me/email");
+  }
+
+  async requestEmailChange(newEmail: string, returnPath: string): Promise<{ sign_in_url: string }> {
     return this.fetchJSON("/api/v1/auth/me/email", {
       method: "POST",
-      body: JSON.stringify({ new_email: newEmail }),
+      body: JSON.stringify({ new_email: newEmail, return: returnPath }),
     });
+  }
+
+  async confirmEmailCode(code: string): Promise<EmailChangeConfirmResponse> {
+    return this.fetchJSON("/api/v1/auth/me/email/code", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    });
+  }
+
+  async cancelEmailChange(): Promise<void> {
+    await this.fetchJSON("/api/v1/auth/me/email", { method: "DELETE" });
   }
 
   async answerUsageData(allowed: boolean): Promise<UsageData> {
@@ -3347,6 +3367,7 @@ export class RestApiAdapter implements ApiAdapter {
       credits_used: number;
       credits_remaining: number;
       spendable_credits?: number;
+      trial_credits?: number;
       credits_from: string;
       next_credits_at?: string;
       credits_until?: string;
@@ -3377,9 +3398,11 @@ export class RestApiAdapter implements ApiAdapter {
         until: raw.credits_until,
       },
       spendableCredits: raw.spendable_credits ?? raw.credits_remaining,
+      trialCredits: raw.trial_credits,
       stripeCustomerId: raw.subscription?.stripe_customer_id || undefined,
       stripeSubscriptionId: raw.subscription?.stripe_subscription_id || undefined,
       paymentOpen: raw.payment_open ?? false,
+      testMode: raw.subscription?.sandbox || undefined,
       readOnly: raw.read_only ?? undefined,
     };
   }
@@ -3423,7 +3446,8 @@ export class RestApiAdapter implements ApiAdapter {
     plan: BillingPlan,
     successUrl: string,
     cancelUrl: string,
-    seats?: number,
+    seats: number | undefined,
+    startNow: boolean,
   ): Promise<{ url: string }> {
     const { checkout_url } = await this.fetchJSON<{ checkout_url: string }>(
       `${this.billingEp(workspaceSlug)}/checkout`,
@@ -3434,6 +3458,7 @@ export class RestApiAdapter implements ApiAdapter {
           seats,
           success_url: successUrl,
           cancel_url: cancelUrl,
+          start_now: startNow,
         }),
       },
     );
@@ -3444,12 +3469,17 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     successUrl: string,
     cancelUrl: string,
+    startNow: boolean,
   ): Promise<{ url: string }> {
     const { checkout_url } = await this.fetchJSON<{ checkout_url: string }>(
       `${this.billingEp(workspaceSlug)}/buy-credits`,
       {
         method: "POST",
-        body: JSON.stringify({ success_url: successUrl, cancel_url: cancelUrl }),
+        body: JSON.stringify({
+          success_url: successUrl,
+          cancel_url: cancelUrl,
+          start_now: startNow,
+        }),
       },
     );
     return { url: checkout_url };
@@ -3477,6 +3507,22 @@ export class RestApiAdapter implements ApiAdapter {
       `${this.billingEp(workspaceSlug)}/invoices`,
     );
     return (invoices ?? []).map(billingInvoiceFromServer);
+  }
+
+  async billingGetPurchases(workspaceSlug: string): Promise<Purchase[]> {
+    const { purchases } = await this.fetchJSON<{ purchases?: ServerPurchase[] }>(
+      `${this.billingEp(workspaceSlug)}/purchases`,
+    );
+    return (purchases ?? []).map(purchaseFromServer);
+  }
+
+  async billingWithdraw(workspaceSlug: string, purchaseId: string): Promise<WithdrawalStatus> {
+    const { status } = await this.postBilling<{ status: WithdrawalStatus }>(
+      workspaceSlug,
+      "withdraw",
+      { id: purchaseId },
+    );
+    return status;
   }
 
   async billingGetEditors(workspaceSlug: string): Promise<EditorSeats> {
@@ -3511,8 +3557,12 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  billingChangePlan(workspaceSlug: string, confirmed: PlanChangePreview): Promise<PaymentOutcome> {
-    return this.changeBilling(workspaceSlug, "change", planChangeToServer(confirmed));
+  billingChangePlan(
+    workspaceSlug: string,
+    confirmed: PlanChangePreview,
+    startNow: boolean,
+  ): Promise<PaymentOutcome> {
+    return this.changeBilling(workspaceSlug, "change", planChangeToServer(confirmed, startNow));
   }
 
   billingCancelPlan(workspaceSlug: string): Promise<PaymentOutcome> {
@@ -3531,12 +3581,13 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     request: PaymentFormRequest,
     returnUrl: string,
+    startNow: boolean,
   ): Promise<PaymentForm> {
     return paymentFormFromServer(
       await this.postBilling<ServerPaymentForm>(
         workspaceSlug,
         "payments",
-        paymentFormToServer(request, returnUrl),
+        paymentFormToServer(request, returnUrl, startNow),
       ),
     );
   }

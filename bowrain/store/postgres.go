@@ -229,6 +229,9 @@ func (s *PostgresStore) deleteProject(ctx context.Context, id, del string) (bool
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := automationLogs.empty(ctx, tx, id); err != nil {
+		return false, err
+	}
 	res, err := tx.ExecContext(ctx, del, id)
 	if err != nil {
 		return false, fmt.Errorf("delete project: %w", err)
@@ -237,16 +240,8 @@ func (s *PostgresStore) deleteProject(ctx context.Context, id, del string) (bool
 		return false, nil
 	}
 
-	// Most of the project's content goes with it on the projects foreign key.
-	// These tables carry a bare project_id, so no cascade reaches them and the
-	// verb clears them itself. Otherwise a deleted project's history, notes,
-	// decisions and proposals would outlive every block they describe.
-	tables := append(storeutil.ProjectScopedTablesWithoutCascade(), "change_log_archive")
-	for _, table := range tables {
-		//nolint:gosec // table is a fixed literal from storeutil, never user input
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE project_id=$1`, id); err != nil {
-			return false, fmt.Errorf("delete %s for project %s: %w", table, id, err)
-		}
+	if err := deleteProjectRows(ctx, tx, id); err != nil {
+		return false, err
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -1267,9 +1262,8 @@ func (s *PostgresStore) storeBlocks(ctx context.Context, projectID, stream, item
 //
 // A non-nil wb makes it a write-back of item-less blocks read from this store.
 // A block is written only to an existing row that still holds the source
-// revision the caller read. The UPDATE checks that revision itself, so a push
-// that commits between this call's read and its write is caught too. Every
-// other block is recorded on wb as skipped, and nothing else is written for it.
+// revision the caller read (writeBackRows). Every other block is recorded on wb
+// as skipped, and nothing else is written for it.
 // A write-back keeps the row's stored context hash: the properties a server step
 // records are its own bookkeeping, and the producer's next push compares against
 // the context hash its own push stored.
@@ -1359,18 +1353,6 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		if err := adoptItemlessPg(ctx, tx, projectID, stream, itemName, brought, existingSourceIDs); err != nil {
 			return err
 		}
-	}
-
-	var guarded *sql.Stmt
-	if wb != nil {
-		guarded, err = tx.PrepareContext(ctx,
-			`UPDATE blocks SET name=$1, type=$2, mime_type=$3, translatable=$4, content_hash=$5,
-				source_revision=$6, source_json=$7, properties=$8, overlays=$9, word_count=$10, updated_at=$11
-			 WHERE project_id=$12 AND stream=$13 AND id=$14 AND source_revision=$15`)
-		if err != nil {
-			return fmt.Errorf("prepare write-back stmt: %w", err)
-		}
-		defer guarded.Close()
 	}
 
 	// Batch-load existing block source revisions + prior target locales
@@ -1480,6 +1462,24 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 	}
 
 	w := &blockWrites{projectID: projectID, stream: stream, itemName: itemName, itemID: itemID, now: time.Now().UTC()}
+	landed := map[string]bool{} // the rows a write-back wrote
+	if wb != nil {
+		var rows []blockRow
+		for _, b := range blocks {
+			existing, ok := existingBlocks[b.ID]
+			if !wb.Admits(b.ID, ok, existing.sourceRevision) {
+				continue
+			}
+			row, err := newBlockRow(b.ID, "", b, model.ComputeIdentity(b), venue.SourceRevision(b, source))
+			if err != nil {
+				return err
+			}
+			rows = append(rows, row)
+		}
+		if err := w.writeBackRows(ctx, tx, rows, wb, landed); err != nil {
+			return err
+		}
+	}
 	var moved lastRows[string, movedSource]
 	for _, b := range blocks {
 		sourceID := ""
@@ -1523,54 +1523,16 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 
 		existing, isExisting := existingBlocks[internalID]
 		isNew := !isExisting
-		if wb != nil && !wb.Admits(internalID, isExisting, existing.sourceRevision) {
+		if wb != nil && !landed[internalID] {
 			continue
 		}
 
-		src, _ := b.Edition(model.EditionKey{})
-		sourceJSON, err := json.Marshal(src.Runs)
-		if err != nil {
-			return fmt.Errorf("marshal source for block %s: %w", internalID, err)
-		}
-		// Fold the source-authoring status into properties: the store has no
-		// SourceStatus column, so the source-first gate's stamp must ride here to
-		// survive the round-trip (bowrain/core/store.PropsForStore).
-		propsJSON, err := json.Marshal(platstore.PropsForStore(b))
-		if err != nil {
-			return fmt.Errorf("marshal properties for block %s: %w", internalID, err)
-		}
-		// Stand-off overlays (segmentation, term, entity, term-candidate, qa,
-		// alignment) ride alongside source_json so they survive the round-trip.
-		// Without this they would be dropped, and the entity→concept promote path
-		// would break on the next GetBlocks. Nil/empty overlays encode to "[]".
-		overlaysJSON, err := MarshalOverlays(b.Overlays)
-		if err != nil {
-			return fmt.Errorf("marshal overlays for block %s: %w", internalID, err)
-		}
-
-		if wb != nil {
-			res, err := guarded.ExecContext(ctx,
-				b.Name, b.Type, b.MimeType, b.Translatable,
-				identity.ContentHash, sourceRevision,
-				string(sourceJSON), string(propsJSON), string(overlaysJSON),
-				model.CountWordsInRunsJSON(string(sourceJSON)), w.now,
-				projectID, stream, internalID, wb.Base(internalID))
+		if wb == nil {
+			row, err := newBlockRow(internalID, sourceID, b, identity, sourceRevision)
 			if err != nil {
-				return fmt.Errorf("write back block %s: %w", internalID, err)
+				return err
 			}
-			if n, _ := res.RowsAffected(); n == 0 {
-				// The row was removed or its source changed after the
-				// prefetch above read it.
-				wb.Skip(internalID)
-				continue
-			}
-		} else {
-			w.blocks.add(internalID, blockRow{
-				id: internalID, sourceID: sourceID, name: b.Name, kind: b.Type, mimeType: b.MimeType, translatable: b.Translatable,
-				contentHash: identity.ContentHash, contextHash: identity.ContextHash, sourceRevision: sourceRevision,
-				source: string(sourceJSON), properties: string(propsJSON), overlays: string(overlaysJSON),
-				words: model.CountWordsInRunsJSON(string(sourceJSON)),
-			})
+			w.blocks.add(internalID, row)
 		}
 
 		// Targets and annotations go into the kind-specific tables.

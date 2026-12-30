@@ -86,7 +86,9 @@ const (
 func init() {
 	for reason, columns := range map[string][]string{
 		keptDecision: {
-			"block_conflicts.resolved_by", "block_history.directed_by", "channel_alias_proposals.judged_by",
+			"billing_purchases.start_requested_by", "billing_purchases.withdrawn_by",
+			"billing_start_requests.requested_by", "block_conflicts.resolved_by", "block_history.directed_by",
+			"channel_alias_proposals.judged_by",
 			"context_assignments.assigned_by", "delivery_bars.set_by", "delivery_opt_ins.set_by",
 			"kg_changeset_reviews.reviewer", "kg_changesets.merged_by", "memory_entry_decisions.decided_by",
 			"memory_entry_decisions.recorded_by", "overlay_pending_carries.reviewed_by",

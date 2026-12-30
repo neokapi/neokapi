@@ -20,7 +20,8 @@ import (
 // trial, and OpenTrials repairs what stays.
 //
 // While payment is open, a trial ends at its date, and a workspace whose plan is
-// `free` is read-only (WriteGate).
+// `free` is read-only (WriteGate). For a workspace in the Stripe sandbox, payment is
+// always open (SetSandbox).
 
 // OpenPayment opens payment, and returns how many trials it gave their days. Each
 // trial then has at least trial.Days left, so nobody is locked out on the first
@@ -36,7 +37,7 @@ func (s *PgBillingStore) OpenPayment(ctx context.Context, by string, trial Trial
 		res, err := tx.ExecContext(ctx,
 			`UPDATE subscriptions
 			    SET trial_ends_at = GREATEST(COALESCE(trial_ends_at, $1), $1), updated_at = $2
-			  WHERE status = 'trialing' AND COALESCE(stripe_subscription_id, '') = ''`,
+			  WHERE status = 'trialing' AND COALESCE(stripe_subscription_id, '') = '' AND NOT stripe_sandbox`,
 			trial.ends(now), now.UTC())
 		if err != nil {
 			return fmt.Errorf("give the trials their days: %w", err)
@@ -111,6 +112,7 @@ func (s *PgBillingStore) TrialsToOpen(ctx context.Context) (int64, error) {
 	err := s.db.QueryRowContext(ctx,
 		`SELECT count(*) FROM workspaces w LEFT JOIN subscriptions s ON s.workspace_id = w.id
 		  WHERE COALESCE(s.stripe_subscription_id, '') = ''
+		    AND NOT COALESCE(s.stripe_sandbox, FALSE)
 		    AND (s.status = 'trialing' OR (w.plan = $1 AND COALESCE(s.plan, $1) = $1))`, string(PlanNone)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count the trials: %w", err)
@@ -126,7 +128,8 @@ func (s *PgBillingStore) TrialsToOpen(ctx context.Context) (int64, error) {
 // While payment is open it changes nothing. It reads the setting from the database,
 // because a server can still have the old value in memory.
 //
-// A workspace with another plan is no trial, whoever gave it the plan.
+// A workspace with another plan is no trial, whoever gave it the plan. One in the
+// Stripe sandbox can subscribe, so it gets no trial here.
 func (s *PgBillingStore) OpenTrials(ctx context.Context, trial Trial, workspaceID string) (int64, error) {
 	var open bool
 	if err := s.db.QueryRowContext(ctx,
@@ -161,7 +164,7 @@ func openTrials(ctx context.Context, e platformconfig.Execer, trial Trial, works
 			  FROM workspaces WHERE plan = $5 AND ($6 = '' OR id = $6)
 			ON CONFLICT (workspace_id) DO UPDATE
 			   SET plan = $1, status = 'trialing', trial_ends_at = $3, cancel_at = NULL, updated_at = $4
-			 WHERE COALESCE(s.stripe_subscription_id, '') = '' AND s.plan = $5
+			 WHERE COALESCE(s.stripe_subscription_id, '') = '' AND s.plan = $5 AND NOT s.stripe_sandbox
 			RETURNING workspace_id
 		 ), synced AS (
 			-- A plan whose write to the workspace failed.

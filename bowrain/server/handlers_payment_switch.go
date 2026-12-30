@@ -40,8 +40,8 @@ func (s *Server) HandleAdminGetPayment(c *echo.Context) error {
 
 // HandleAdminSetPayment opens or closes payment. Opening gives each trial its days
 // from this moment. It needs a Stripe key that can sell the plan, and nothing else
-// opens payment: not a key, and no other setting. Closing leaves the subscriptions
-// as they are.
+// opens payment: not a key, and no other setting. A test key opens it only on a
+// development server. Closing leaves the subscriptions as they are.
 //
 // PUT /api/admin/payment
 func (s *Server) HandleAdminSetPayment(c *echo.Context) error {
@@ -60,7 +60,7 @@ func (s *Server) HandleAdminSetPayment(c *echo.Context) error {
 	trial := billing.NewTrial(s.PlatformConfig.DefaultPlan(), s.PlatformConfig.TrialDays())
 	set := store.ClosePayment
 	if *req.Open {
-		if _, err := s.canSell(c); err != nil {
+		if _, err := s.canOpenPayment(c); err != nil {
 			return refusedOr(c, http.StatusConflict, err)
 		}
 		set = store.OpenPayment
@@ -101,7 +101,7 @@ func (s *Server) paymentState(c *echo.Context, store *billing.PgBillingStore) er
 		Trials:          trials,
 		TrialDays:       s.PlatformConfig.TrialDays(),
 	}
-	test, err := s.canSell(c)
+	test, err := s.canOpenPayment(c)
 	if why, ok := errors.AsType[*refusal.Error](err); ok {
 		out.NotReady = why.Error()
 	} else if err != nil {
@@ -111,22 +111,33 @@ func (s *Server) paymentState(c *echo.Context, store *billing.PgBillingStore) er
 	return c.JSON(http.StatusOK, out)
 }
 
-// canSell reports whether a person could subscribe on this server. The error is a
-// refusal with what is missing. test is true for a key of Stripe's test mode.
-func (s *Server) canSell(c *echo.Context) (test bool, err error) {
-	price := s.priceForPlan(billing.PlanTeam)
+// canOpenPayment is canSell for the account that sells to everybody. With a test key a
+// test card buys a plan and credits, so only a development server (Config.DevMode) opens
+// payment with one. A workspace that tests payment uses the sandbox.
+func (s *Server) canOpenPayment(c *echo.Context) (test bool, err error) {
+	test, err = s.canSell(c, s.sellingAccount())
+	if err == nil && test && !s.Config.DevMode {
+		return test, refusal.New("the Stripe key is a test key, and only a development server opens payment with one")
+	}
+	return test, err
+}
+
+// canSell reports whether a person could subscribe in an account of Stripe. The error is
+// a refusal with what is missing. test is true for a key of Stripe's test mode.
+func (s *Server) canSell(c *echo.Context, account *stripeAccount) (test bool, err error) {
+	price := account.priceFor(billing.PlanTeam)
 	switch {
 	case s.Config.WorkspacePlan != "":
 		return false, refusal.New("BOWRAIN_WORKSPACE_PLAN puts every workspace of this server on a plan, so there is nothing to sell")
-	case s.StripeClient == nil:
+	case account == nil:
 		return false, refusal.New("the server has no Stripe key")
 	case price == "":
 		return false, refusal.New("the server has no Stripe price for Team")
-	case s.WebhookHandler == nil || !s.WebhookHandler.Verifies():
+	case account.webhooks == nil || !account.webhooks.Verifies():
 		return false, refusal.New("the server has no webhook secret, so it cannot accept what Stripe reports about a payment")
 	}
 	ctx := c.Request().Context()
-	test, err = s.StripeClient.CanSell(ctx, billing.PlanTeam, price)
+	test, err = account.client.CanSell(ctx, billing.PlanTeam, price)
 	if err != nil {
 		slog.WarnContext(ctx, "Stripe does not sell the plan with this key", "error", err)
 		return test, refusal.New("the Stripe key cannot sell Team: Stripe does not return an active price for it")

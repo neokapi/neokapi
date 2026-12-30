@@ -4,6 +4,8 @@ import type {
   EditorSeats,
   PaidSubscription,
   PlanChangePreview,
+  PlanChoice,
+  Purchase,
   WorkspaceEditor,
 } from "@neokapi/bowrain-client";
 import type { BillingActions } from "../../components/billing/BillingView";
@@ -34,6 +36,7 @@ export const plans: BillingPlansResponse = {
   ],
   credit_pack: { credits: 500_000, purchasable: true, price: { amount: 500, currency: "usd" } },
   publishable_key: "pk_test_story",
+  trial: { days: 14, credits: 200_000 },
 };
 
 /** What a server that takes no payments sells. */
@@ -56,6 +59,54 @@ export const invoices: BillingInvoice[] = [
   createdAt: `${day}T09:00:00Z`,
   pageUrl: `https://invoice.stripe.com/i/${invoice.id}`,
 }));
+
+/** One purchase of each kind that a workspace with a paid plan can have. */
+export const purchases: Purchase[] = [
+  {
+    id: "cs_1",
+    kind: "credit_pack" as const,
+    seats: 0,
+    credits: 500_000,
+    paid: 625,
+    usedCredits: 0,
+    day: 12,
+  },
+  {
+    id: "in_3",
+    kind: "seats" as const,
+    seats: 1,
+    credits: 0,
+    paid: 1613,
+    usedCredits: 0,
+    day: 9,
+  },
+  {
+    id: "in_2",
+    kind: "plan" as const,
+    seats: 2,
+    credits: 0,
+    paid: 5000,
+    amount: 3750,
+    usedCredits: 1_500_000,
+    day: 4,
+  },
+].map(({ day, ...purchase }) => ({
+  amount: purchase.paid,
+  ...purchase,
+  currency: "usd",
+  boughtAt: `2027-01-${String(day).padStart(2, "0")}T09:00:00Z`,
+  withdrawUntil: `2027-01-${day + 14}T00:00:00`,
+}));
+
+export const trialPurchase: Purchase = {
+  ...purchases[2],
+  id: "sub_1",
+  kind: "trial",
+  seats: 1,
+  paid: 0,
+  amount: 0,
+  usedCredits: 0,
+};
 
 const people: WorkspaceEditor[] = [
   { userId: "u-1", name: "Mika Aaltonen", role: "owner", projects: [] },
@@ -105,6 +156,68 @@ export function overview(
 /** The page of a workspace that accepts no changes, for `reason`. */
 export function readOnly(reason: WorkspaceReadOnly["reason"]): BillingOverview {
   return { ...overview("free"), readOnly: { reason, message: "" } };
+}
+
+/** The page of a workspace that has more editors than it pays seats for. */
+export function tooManyEditors(editors: number, seats: number): BillingOverview {
+  return {
+    ...overview("team", { seatCount: seats }),
+    readOnly: { reason: "too_many_editors", message: "", editors, seats },
+  };
+}
+
+const TRIAL_END = "2027-01-24T09:00:00Z";
+
+/** A new workspace whose trial starts when its owner enters a card. */
+export function offered(): BillingOverview {
+  const view = readOnly("trial_offered");
+  return {
+    ...view,
+    subscription: { ...view.subscription, status: "trial_offered" },
+    spendableCredits: 0,
+  };
+}
+
+/** What the server returns for a plan or its seats in a trial with a card. */
+export async function trialPreview(choice: PlanChoice): Promise<PlanChangePreview> {
+  return {
+    ...(await previewOf()(choice)),
+    dueNow: 0,
+    creditsNow: 200_000,
+    trialEndsAt: TRIAL_END,
+  };
+}
+
+/** The page of a trial with a card, before its first payment. */
+export function trialWithCard(more: Partial<PaidSubscription> = {}) {
+  const { cancelAt } = more;
+  return {
+    overview: {
+      ...overview("team", { status: "trialing", trialEndsAt: TRIAL_END, cancelAt }),
+      stripeSubscriptionId: "sub_1",
+    },
+    account: account(
+      paid({
+        status: "trialing",
+        periodEnd: TRIAL_END,
+        nextPayment: cancelAt ? undefined : { at: TRIAL_END, amount: 2500 },
+        ...more,
+      }),
+    ),
+    seats: editorSeats(1, { paidSeats: 1 }),
+  };
+}
+
+/** A trial whose card started another one before. The next credits are those of the plan. */
+export function trialWithKnownCard(more: Partial<PaidSubscription> = {}) {
+  const trial = trialWithCard(more);
+  const credits = more.cancelAt
+    ? { ...trial.overview.credits, nextAt: undefined }
+    : { ...trial.overview.credits, nextAt: TRIAL_END };
+  return {
+    ...trial,
+    overview: { ...trial.overview, credits, spendableCredits: 0, trialCredits: 0 },
+  };
 }
 
 /** A subscription to Team. The next payment has 25 percent VAT in it. */

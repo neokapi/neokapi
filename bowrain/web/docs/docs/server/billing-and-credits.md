@@ -85,6 +85,10 @@ make one more, and the message has both numbers. This also applies when you acce
 invitation, change what a role gives, give a role to a team, or restore an archived
 project.
 
+A workspace can still have more editors than paid seats, such as when somebody became an
+editor while the payment form was open. It is then [read-only](#too-many-editors) until each
+editor has a seat.
+
 When you create a project and there is no seat for you, you get the role **Developer** in it.
 
 See [Members and roles](/server/members-and-roles#editors) for how to give somebody a part
@@ -199,32 +203,49 @@ The owner of a paid workspace also gets an email when 80% of the monthly credits
 
 ## The trial {#trials}
 
-Your first workspace starts with 14 days of Team and 200K AI credits, without a card. It has
-the markets, the brands and the connectors of Team, and as many editors as you like. The
-monthly credits of Team start with the first payment. You can subscribe before or after the
-trial ends, and you are not charged when it ends.
-
-Each account has one trial, and gets the 200K credits once. If you only accept an
-invitation, both stay for the first workspace that you create.
-
-A further workspace has no trial and no credits. It needs a subscription before its first
-change. This is also so when you delete the first one.
+Your first workspace has a trial: 14 days of Team with 200K AI credits. It has the markets,
+the brands and the connectors of Team.
 
 <BeforePayment>
 
-While payment is not open, a further workspace is in a trial without an end, also without
-credits. For AI work there, add your own AI key.
+While payment is not open, the trial starts with the workspace, needs no card and has no
+end. A further workspace is in such a trial too, without credits. For AI work there, add
+your own AI key. The rest of this section is for the time when payment is open.
 
 </BeforePayment>
 
+| In the trial | What happens |
+| --- | --- |
+| Start | You select **Start your trial** on **Home** or under **Billing**, and enter a card. Until then, the workspace is read-only |
+| Price | You pay nothing on that day |
+| First payment | It is on the day the trial ends, for each seat. **Billing** shows the day and the amount before you enter the card. Link sends you an email when the trial starts and one before the payment |
+| AI credits | You have the 200K credits. The monthly credits of Team start with the first payment |
+| Editors | Each one takes a seat. A seat that you add during the trial costs nothing before the first payment |
+| Cancel | You select **Cancel plan** under **Billing**. The trial goes on to its last day, and you pay nothing. **Keep Team** undoes it |
+
+Each account has one trial, and gets the 200K credits once. If you only accept an
+invitation, you need no trial, and it stays for the first workspace that you create. When
+you delete a workspace whose trial has not started, the next one that you create can start
+it.
+
+The trial credits need a card, and each card gives them once in a year. A card that you use
+through Link counts too. With a card that has started another trial, or with Cash App, you
+still have the 14 days. The first credits then come with the first payment, and until that
+day you can buy a credit pack or use your own AI key.
+
+A further workspace has no trial and no credits. It needs a subscription before its first
+change.
+
+A workspace from before payment opened has a trial without a card. It can have any number of
+editors, and you are not charged when the trial ends.
+
 ## A read-only workspace {#read-only}
 
-After the trial, the workspace is read-only until the owner subscribes. You can still read,
-search, download and export everything, and `kapi pull` works. Nothing is deleted.
+A workspace is read-only before its trial starts, after a trial without a subscription, and
+after its subscription has ended. You can still read, search, download and export
+everything, and `kapi pull` works. Nothing is deleted.
 
-A workspace is also read-only after its subscription has ended.
-
-| You can still | It starts again when the owner subscribes |
+| You can still | It starts when the owner starts the trial or subscribes |
 | --- | --- |
 | Read, search, download and export | Editing, translating and reviewing |
 | Run `kapi pull` | `kapi push` and `kapi up`, which stop with the reason until then |
@@ -237,6 +258,19 @@ Work on content that Bowrain received before the end waits, and continues when t
 subscribes. Changes in a connected system during the read-only time start no work, then or
 later. After the owner has subscribed, push to the branch again, or select **Fetch now** on
 the [connector](/server/connectors).
+
+### More editors than paid seats {#too-many-editors}
+
+On Team, a workspace is also read-only while it has more editors than paid seats. Everybody
+keeps their role. The strip above each page shows both numbers. The owner has two ways out:
+
+| To | Do this |
+| --- | --- |
+| Pay for each editor | Raise **Editor seats** under **Billing**, and confirm |
+| Have fewer editors | Change a role or remove a person under **Settings, People**, or in a project |
+
+Changes of roles, teams and permissions work in this state, as long as they add no editor.
+The workspace opens at once when each editor has a seat, and the work that waited continues.
 
 ## Change or cancel your plan {#managing-your-subscription}
 
@@ -263,15 +297,43 @@ above the page.
 A workspace has one subscription, and each change applies to it. While a payment is open,
 or while a cancellation or a change waits for its date, complete or undo that first.
 
-### Who you buy from {#seller}
+### Withdraw from a purchase {#withdraw}
 
-You buy from Link, a company of Stripe, which sells Bowrain's plans and credits. The payment
-form in the app is from Stripe. You enter your address, your VAT number if you have one, and
+You can withdraw from a purchase for 14 days, without a reason, and get your money back. This
+holds for the trial, the subscription, added seats and AI credits.
+
+The credits of a purchase are there at once, so you ask for that start when you buy. The price
+of the credits that you have used by the day of the withdrawal is taken off. When half of the
+credits are used, you get back half of what you paid.
+
+Only the owner can do this. Under **Billing**, each purchase of the last 14 days has the
+button **Withdraw from purchase** with its last day. The next step shows the used credits and
+the amount that you get back. Select **Confirm withdrawal** to complete it.
+
+| You withdraw from | What happens at once |
+| --- | --- |
+| The trial | The trial ends, and no payment follows. The workspace is [read-only](#read-only) |
+| The subscription | It ends with its credits. The workspace is read-only until you subscribe again |
+| Added seats | The seats and what is left of their credits are removed. The subscription continues |
+| AI credits | What is left of the credits is removed. The plan stays as it is |
+
+The 14 days start again with the first payment after a trial. A monthly renewal does not
+start them again.
+
+You get an email for each purchase, with the last day and a form that you can use instead of
+the button. Another email confirms the withdrawal. The money goes back to the card or the
+account that you paid with, which usually takes 5 to 10 working days.
+
+### Who takes the payment {#seller}
+
+You buy from us. Link, a company of Stripe, takes the payment for us as the merchant of record.
+The payment form in the app is from Stripe. You enter your address, your VAT number if you have one, and
 the card in it, and they go from your browser to Stripe.
 
 - The receipt comes from Link, with the name **Sold through Link**.
 - The row on your card statement starts with `LINK.COM*`.
 - You find your purchases at [link.com](https://link.com).
+- When Link refunds a payment, the credits of that payment that you have not used are removed.
 
 On a server without this form, the page opens Stripe's own pages for these steps.
 

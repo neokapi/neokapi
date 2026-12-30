@@ -181,8 +181,9 @@ build-worker: i18n-catalogs ## Build the Bowrain worker
 	$(GOBUILD) $(LDFLAGS) -o $(BIN_DIR)/bowrain-worker ./cmd/bowrain-worker
 
 # Operator tool, not shipped in any image. Idempotent: safe to re-run.
-#   STRIPE_SECRET_KEY=sk_test_… make -C bowrain stripe-provision \
-#     STRIPE_WEBHOOK_URL=https://app.bowrain.cloud/api/webhooks/stripe SSM_ENV=prod
+# It reads STRIPE_SECRET_KEY from the environment: `read -rs` keeps it out of the history.
+#   make -C bowrain stripe-provision \
+#     STRIPE_WEBHOOK_URL=https://app.bowrain.cloud/api/webhooks/stripe/sandbox SSM_ENV=prod
 stripe-provision: ## Create/confirm the Stripe products, prices, meter, and webhook
 	$(GO) run ./cmd/stripe-provision \
 		$(if $(STRIPE_WEBHOOK_URL),-webhook-url $(STRIPE_WEBHOOK_URL)) \

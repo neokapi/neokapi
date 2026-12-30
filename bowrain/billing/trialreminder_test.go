@@ -84,15 +84,34 @@ func TestTrialReminder_OnceForEachEnd(t *testing.T) {
 
 func TestTrialReminder_NotForAWorkspaceWithoutAnEnd(t *testing.T) {
 	now := time.Now()
-	store := remindedStore(t, now, map[string]time.Duration{"trial": day, "paid": day})
+	store := remindedStore(t, now, map[string]time.Duration{"trial": day, "paid": day, "with a card": day})
 	_, err := store.db.ExecContext(t.Context(),
 		`UPDATE subscriptions SET status = 'active', stripe_subscription_id = 'sub_1' WHERE workspace_id = 'paid'`)
+	require.NoError(t, err)
+	// Link sends the email before the first payment of a trial with a card.
+	_, err = store.db.ExecContext(t.Context(),
+		`UPDATE subscriptions SET stripe_subscription_id = 'sub_2' WHERE workspace_id = 'with a card'`)
 	require.NoError(t, err)
 
 	setPaymentOpen(t, store, false)
 	assert.Empty(t, sentTo(t, store, now, nil), "while payment is closed, no trial ends")
 	setPaymentOpen(t, store, true)
 	assert.Equal(t, []string{"trial"}, sentTo(t, store, now, nil))
+}
+
+// The trial of a workspace in the Stripe sandbox ends also while payment is closed.
+func TestTrials_EndInTheSandbox(t *testing.T) {
+	now := time.Now()
+	store := remindedStore(t, now, map[string]time.Duration{"soon": day, "over": -time.Hour, "real": -time.Hour})
+	_, err := store.db.ExecContext(t.Context(), `UPDATE subscriptions SET stripe_sandbox = true WHERE workspace_id <> 'real'`)
+	require.NoError(t, err)
+	setPaymentOpen(t, store, false)
+
+	assert.Equal(t, []string{"soon"}, sentTo(t, store, now, nil))
+	ended, err := store.ExpireTrials(t.Context(), now, 10)
+	require.NoError(t, err)
+	require.Len(t, ended, 1)
+	assert.Equal(t, "over", ended[0].WorkspaceID)
 }
 
 func TestTrialReminder_TriesAFailedEmailAgain(t *testing.T) {

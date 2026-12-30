@@ -23,12 +23,17 @@ anybody opens them.
 - [ ] **Put `bowrain-hq` on Enterprise.** In ctrl, open **Workspaces**, then the workspace,
       then **Change Plan**. With a trial it becomes read-only 14 days after the switch, and
       our own content stops there. Check that no other workspace of ours is without a plan.
-- [ ] **Speak with the accountant.** The accountant knows how to book the payouts, the fees
-      and the refunds. Stripe is the seller, and what arrives is income from Stripe.
+- [ ] **Speak with the accountant.** The accountant knows how to book the sales, the
+      payouts, the fees and the refunds. We are the seller. Stripe takes the payment for us
+      as the merchant of record, and adds and pays the VAT, also for customers in Norway
+      ([terms](https://stripe.com/legal/managed-payments),
+      [countries](https://docs.stripe.com/payments/managed-payments/tax-compliance)).
 - [ ] **Practise the seats of an open payment form.** In test mode, the owner opens the form,
-      somebody adds or removes an editor meanwhile, and the owner pays. Write down what
-      Stripe charges and what **Billing** shows. Both have the number of seats at the moment
-      of the payment. If they don't, correct that before the day.
+      somebody adds an editor meanwhile, and the owner pays. Stripe charges the seats of the
+      moment when the form opened, and **Billing** shows the same number. The workspace is
+      then read-only, with the reason that it has more editors than paid seats. Add the
+      missing seat, and check that the workspace opens. Then do it again, and remove the
+      editor in place of adding a seat.
 - [ ] **Look at the real cost of a seat.** Compare what the AI provider charges for the
       credits of a seat with the price of the seat. Use a workspace of ours with real
       content, for translating and for finding terms.
@@ -61,16 +66,54 @@ anybody opens them.
       steps, and run it again: the second run changes nothing. Then close the shell.
 - [ ] **Run the command once more shortly before the day.** The webhook endpoint in Stripe
       has a list of events, and Bowrain can handle more of them after an update. The command
-      adds the ones that are missing, and prints them. One of them is
+      adds the ones that are missing, and prints them. Examples are
       `invoice.payment_action_required`, for a payment that the buyer has to confirm at the
-      bank.
+      bank, and `refund.created`, for a refund by Link.
+- [ ] **Look at the refunds by Link.** Link can refund a payment without asking us, and does
+      so by itself for some requests of customers. The setting for that is under
+      <https://dashboard.stripe.com/settings/managed-payments>. The billing events of the
+      workspace in ctrl show each one as `payment_refunded`.
 - [ ] **Enter the terms of service and the privacy policy in Stripe.** The payment form links
       to both. Their addresses belong in the public details of the account,
       <https://dashboard.stripe.com/settings/public>.
-- [ ] **Practise it once.** Do steps 2 and 3 on a test server whose Stripe key is in test
-      mode, with a test card.
+- [ ] **Practise it once.** Do step 3 on `app.bowrain.cloud` with a test card, as in
+      [Test payment with the sandbox](#test-payment-with-the-sandbox). The switch itself
+      (step 2) needs a development server (`BOWRAIN_ALLOW_INSECURE_DEV`) with a test key.
+      Every other server rejects **Open payment** with a test key.
 - [ ] **Choose the time.** A trial ends 14 days after the switch, so take a day whose
       14th day after it is a working day.
+
+## Test payment with the sandbox
+
+The production server can have the keys of a Stripe sandbox beside the live ones. Single
+workspaces then pay with test cards, before and after payment opens, and all others stay in
+the live account.
+
+Set it up once:
+
+- [ ] In the sandbox of the Stripe account, create the objects:
+
+      ```bash
+      read -rs STRIPE_SECRET_KEY && export STRIPE_SECRET_KEY   # paste the key of the sandbox
+      go run ./bowrain/cmd/stripe-provision \
+        -webhook-url https://app.bowrain.cloud/api/webhooks/stripe/sandbox -env prod
+      ```
+
+      An address that ends in `/sandbox` accepts only a test key. The command prints the
+      settings with the names `STRIPE_SANDBOX_…`.
+- [ ] Store them, and deploy the server and the worker again.
+
+For each test:
+
+- [ ] Create a new workspace. One that already pays in the live account cannot be used.
+- [ ] In ctrl, open **Workspaces**, then the workspace, and press **Test payment**. The
+      workspace has the mark **Stripe sandbox**, and its **Billing** page shows **Test mode**.
+- [ ] Pay with the card `4242 4242 4242 4242`, any later date and any three digits.
+- [ ] At the end, press **End payment test**, or delete the workspace. The test subscription
+      ends in the sandbox.
+
+Credits that are bought with a test card are real: the workspace can use them, and we pay the
+AI provider. So only an administrator can start a test.
 
 ## 1. Give the server the live keys
 
@@ -100,7 +143,8 @@ Look at:
       later, and the owner can subscribe.
 - [ ] A workspace without a subscription, also an old one: it still accepts changes, and
       nobody sees the strip of a read-only workspace.
-- [ ] The app's pricing page (`/pricing`): the sentence "Payment is not open yet" is gone.
+- [ ] The app's pricing page (`/pricing`): the sentence "Payment is not open yet" is gone,
+      and the page states that the trial starts with a card.
 - [ ] The log of the server has one line "payment was opened or closed", with your address.
 
 ## 3. Pay once yourself
@@ -115,14 +159,30 @@ Use a workspace of your own and a real card.
 - [ ] In Stripe, each event of the webhook has the response 200.
 - [ ] Cancel the plan. **Billing** shows the last day of the plan. Press **Keep Team**, and
       cancel again.
-- [ ] Refund both payments in Stripe.
+- [ ] The email about each purchase has come from Bowrain, with the last day for a
+      withdrawal.
+- [ ] Under **Billing**, select **Withdraw from purchase** for the credit pack and then for the
+      subscription. The dialog shows the price of the credits that you used, and Stripe
+      shows the rest of both payments as refunded. The workspace is read-only, and the two
+      confirmations have come by email.
 
 When one of these fails, [close payment](#when-something-is-wrong) before you look for
 the cause.
 
-A refund alone changes no credits and does not end the plan. When you refund a customer, also
-end the subscription in Stripe. The workspace is then read-only, and the credits of the plan
-end with it.
+A refund in Stripe alone takes back the unused credits of its part of the payment, and does
+not end the plan. When you refund a customer there, also end the subscription in Stripe. The
+workspace is then read-only, and the credits of the plan end with it. A customer who withdraws by email can use the button instead,
+which does all of this. When they cannot, do both steps in Stripe on the same day.
+
+Then try the trial of a new customer, with an account that has no workspace yet:
+
+- [ ] Sign up. **Home** shows **Start your trial** with 14 days, the day of the first payment
+      and the price. The workspace is read-only.
+- [ ] Start the trial with a real card. Stripe's button has the words "with obligation to
+      pay", and the card is charged nothing. **Billing** shows the first payment with its day.
+- [ ] The workspace accepts changes, and has 200K AI credits.
+- [ ] The email about the start of the trial has come from Link.
+- [ ] Add a seat and remove it. Both cost nothing. Then cancel, so that no payment follows.
 
 ## 4. Publish the texts
 

@@ -43,6 +43,15 @@ import (
 // step-up, never at ordinary login.
 const cognitoSelfServiceScope = "aws.cognito.signin.user.admin"
 
+// The scopes of a fresh sign-in. The address tells whose sign-in it is when an account
+// has no subject of this provider yet (samePerson).
+const (
+	// confirmScope only confirms who the person is.
+	confirmScope = "openid email"
+	// selfServiceScope also gives the person's own access at Cognito.
+	selfServiceScope = confirmScope + " " + cognitoSelfServiceScope
+)
+
 // elevationWindow bounds how long a single step-up authorizes credential
 // management before the user must confirm their identity again. The stored
 // token never outlives this, nor its own (shorter) IdP expiry.
@@ -70,6 +79,8 @@ type elevateEntry struct {
 	Return       string `json:"return"`
 	// Deletion is set when the person confirms the deletion of their account.
 	Deletion *accountDeletionIntent `json:"deletion,omitempty"`
+	// Email is set when the person confirms a new email address.
+	Email *emailChangeIntent `json:"email,omitempty"`
 }
 
 // storeElevatedToken seals the access token and stores it in the ephemeral
@@ -243,11 +254,39 @@ func (s *Server) HandleSecurityElevate(c *echo.Context) error {
 		})
 	}
 	authURL, err := s.startElevation(c, &elevateEntry{UserID: userID, Return: sanitizeReturnPath(c.QueryParam("return"))},
-		"openid "+cognitoSelfServiceScope)
+		selfServiceScope)
 	if err != nil {
 		return err
 	}
 	return c.Redirect(http.StatusFound, authURL)
+}
+
+// sessionEndedPath is the page for a person whose session has ended while they were
+// at the identity provider. It has a button that signs them in again.
+const sessionEndedPath = "/account/session-ended"
+
+// sessionEndedPage sends a browser without a session to sessionEndedPath, where an API
+// request gets a 401. The page signs the person in and goes back to the page that they
+// started from.
+func (s *Server) sessionEndedPage(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		if c.Request().Header.Get("Authorization") != "" || validateSessionCookie(c, s.Config.JWTSecret) != nil {
+			return next(c)
+		}
+		from := c.QueryParam("return")
+		if state := c.QueryParam("state"); state != "" && s.SessionStore != nil {
+			if entry, err := sessionGet[elevateEntry](c.Request().Context(), s.SessionStore, prefixElevateState, state); err == nil {
+				from = entry.Return
+			}
+		}
+		return c.Redirect(http.StatusFound, sessionEndedAt(from))
+	}
+}
+
+// sessionEndedAt is the address of the page for an ended session, with the page that
+// the person goes back to.
+func sessionEndedAt(from string) string {
+	return sessionEndedPath + "?" + url.Values{"return": {sanitizeReturnPath(from)}}.Encode()
 }
 
 // startElevation stores entry and returns the address of the fresh sign-in that
@@ -323,8 +362,11 @@ func (s *Server) HandleSecurityElevateCallback(c *echo.Context) error {
 
 	returnTo := sanitizeReturnPath(entry.Return)
 	fail := func() error { return c.Redirect(http.StatusFound, returnTo+"?elevated=0") }
-	if entry.Deletion != nil {
+	switch {
+	case entry.Deletion != nil:
 		fail = func() error { return s.accountNotDeleted(c, notConfirmed) }
+	case entry.Email != nil:
+		fail = func() error { return emailNotSent(c, entry, emailNotConfirmed) }
 	}
 
 	// Bind the callback to the session that initiated the step-up.
@@ -332,6 +374,13 @@ func (s *Server) HandleSecurityElevateCallback(c *echo.Context) error {
 		return fail()
 	}
 	if code == "" {
+		return fail()
+	}
+	user, err := s.AuthStore.GetUser(ctx, userID)
+	if noSuch(err) {
+		return c.Redirect(http.StatusFound, sessionEndedAt(returnTo))
+	}
+	if err != nil {
 		return fail()
 	}
 
@@ -366,9 +415,15 @@ func (s *Server) HandleSecurityElevateCallback(c *echo.Context) error {
 	if token.AccessToken == "" {
 		return fail()
 	}
-	// This access is used here and is never stored.
-	if entry.Deletion != nil {
+	switch {
+	case entry.Deletion != nil:
+		// This access is used here and is never stored.
 		return s.deleteAccount(c, entry, fresh, token.AccessToken)
+	case entry.Email != nil:
+		return s.askForEmailProof(c, entry, fresh, token)
+	}
+	if !samePerson(fresh, user) {
+		return fail()
 	}
 	if err := s.storeElevatedToken(ctx, userID, token.AccessToken, token.Expiry); err != nil {
 		return fail()

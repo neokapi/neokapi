@@ -25,7 +25,7 @@ func (t EndingTrial) occasion() string { return t.EndsAt.UTC().Format(time.RFC33
 
 // ClaimEndingTrials returns the trials that end after now and not after before, and
 // marks the email of each as sent. Of several servers, one gets a trial. While
-// payment is closed no trial ends, so there is none.
+// payment is closed, only the trial of a workspace in the Stripe sandbox ends.
 func (s *PgBillingStore) ClaimEndingTrials(ctx context.Context, now, before time.Time, limit int) ([]EndingTrial, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`WITH due AS (
@@ -34,7 +34,7 @@ func (s *PgBillingStore) ClaimEndingTrials(ctx context.Context, now, before time
 			  FROM subscriptions s
 			 WHERE s.status = 'trialing' AND COALESCE(s.stripe_subscription_id, '') = ''
 			   AND s.trial_ends_at > $1 AND s.trial_ends_at <= $2
-			   AND EXISTS (SELECT 1 FROM platform_config WHERE key = $3 AND value = 'true'::jsonb)
+			   AND (s.stripe_sandbox OR EXISTS (SELECT 1 FROM platform_config WHERE key = $3 AND value = 'true'::jsonb))
 		 ), claimed AS (
 			INSERT INTO billing_notices (workspace_id, notice, occasion, claimed_at)
 			SELECT d.workspace_id, $4, d.occasion, $1 FROM due d

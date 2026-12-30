@@ -269,6 +269,13 @@ A chunk is a protobuf `SyncChunk` (`core/proto/sync/v1`) with `content_type`
 Its hash is the SHA-256 of the bytes sent. Through the proxy a chunk stays under
 2 MiB.
 
+A `blocks` chunk can have the blocks of several items: each `SyncBlock` has the
+`item_name` it belongs to, and the worker groups them by it. The client packs the
+items in the order of their names (`blockChunks`). It splits an item only when the
+item is too large for one chunk. A thousand files of three blocks each are 7
+chunks. The server looks up 16 chunks at a time, for the grant and at the commit
+(`eachStored`).
+
 A record of a `translations` chunk is a `SyncTranslation`
 (`venue.FileTranslation`): `item_name`, `unit` (the block key), `variant` (the
 language) and `content` (the segments of a translation in a `SyncBlock`, with

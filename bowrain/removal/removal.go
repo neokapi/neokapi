@@ -405,11 +405,17 @@ func (r *Remover) deleteBatch(ctx context.Context, d *auth.WorkspaceDeletion, qu
 
 var scopeName = regexp.MustCompile(`\{[a-z]+\}`)
 
+// stillGone leaves out an id that another project has. kapi.yaml keeps the id of a
+// deleted project, and a push to another workspace creates a project with it. A statement
+// that sees a row of the new project sees the project too, so this needs no lock.
+const stillGone = `ARRAY(SELECT h.id FROM unnest({had}::text[]) AS h(id)` +
+	` WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = h.id AND p.workspace_id <> {id}))`
+
 // bind puts parameters in place of the braces in a condition, and returns them:
 //
 //	id         the id of the workspace
 //	keys       its key (package storekey) and its id
-//	projects   its projects
+//	projects   its projects, without those whose id is of another project now
 //	addresses  the addresses that it had, with their times, as JSON
 func bind(where string, d *auth.WorkspaceDeletion) (string, []any, error) {
 	if err := complete(d); err != nil {
@@ -422,12 +428,12 @@ func bind(where string, d *auth.WorkspaceDeletion) (string, []any, error) {
 	scope := map[string]any{
 		"{id}":        d.WorkspaceID,
 		"{keys}":      []string{d.StoreKey, d.WorkspaceID},
-		"{projects}":  d.ProjectIDs,
+		"{had}":       d.ProjectIDs,
 		"{addresses}": string(addresses),
 	}
 	var used []string
 	var args []any
-	bound := scopeName.ReplaceAllStringFunc(where, func(name string) string {
+	bound := scopeName.ReplaceAllStringFunc(strings.ReplaceAll(where, "{projects}", stillGone), func(name string) string {
 		at := slices.Index(used, name)
 		if at < 0 {
 			value, ok := scope[name]

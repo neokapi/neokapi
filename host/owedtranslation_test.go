@@ -267,6 +267,34 @@ func TestUp_TranslatesAChangedTextOfACatalogAgain(t *testing.T) {
 	})
 }
 
+// The languages of a run share one file, and only the first of them to read it
+// writes the parse cache. The run translates the text again in the others too.
+func TestUp_TranslatesAChangedTextOfACatalogWithoutTheParseCache(t *testing.T) {
+	eachCatalog(t, func(t *testing.T, p *catalogLoop) {
+		p.up()
+		p.merge()
+		first := p.translations()["fleet"]
+		p.withoutParseCache()
+		p.changes("Fleet", "Our fleet")
+
+		assert.Equal(t, int64(1), p.runs(), "one text needs a translation")
+		p.merge()
+		assert.NotEqual(t, first, p.translations()["fleet"])
+		assert.Zero(t, p.stale())
+	})
+}
+
+// withoutParseCache puts a file where the parse cache has its directory.
+func (p *catalogLoop) withoutParseCache() {
+	p.t.Helper()
+	layout, err := project.ResolveLayout(p.dir)
+	require.NoError(p.t, err)
+	dir, err := ParseCacheDir(layout)
+	require.NoError(p.t, err)
+	require.NoError(p.t, os.RemoveAll(dir))
+	require.NoError(p.t, os.WriteFile(dir, nil, 0o600))
+}
+
 // A run that makes no translation leaves the one that the file has. That one
 // stays stale, and is not on record as a translation of the new original.
 func TestUp_ACatalogKeepsAStaleTranslationThatIsNotReplaced(t *testing.T) {

@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"database/sql/driver"
 	"errors"
 	"fmt"
 	"regexp"
@@ -25,12 +24,10 @@ var validTableName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 // is arbitrary but must stay stable across releases.
 const MigrationLockKey int64 = 0x626F775F6D696772 // "bow_migr"
 
-// migrationCleanupTimeout bounds each statement that runs after a pass: the
-// unlock and RESET on the pinned connection, and the pg_stat_activity query
-// that says what the pass was waiting on. Each runs under a context detached
-// from the pass's own, which by then may be past its deadline, and made when
-// the statement runs: a pass can wait on the lock for longer than this.
-const migrationCleanupTimeout = 10 * time.Second
+// lockSummaryTimeout bounds the pg_stat_activity query after a pass that timed
+// out. It shows what the pass was waiting on, and runs under a context detached
+// from the pass's own, which by then may be past its deadline.
+const lockSummaryTimeout = 10 * time.Second
 
 // MigratePostgres applies schema migrations to a PostgreSQL database using a
 // namespaced migration tracking table. Each subsystem (store, auth, jobs, tm)
@@ -54,7 +51,7 @@ func MigratePostgresNS(db *PgDB, tableName string, migrations []Migration) error
 //
 // The pass is bounded by the context's deadline (DefaultMigrationTimeout when
 // it has none). The same bound is set as lock_timeout and statement_timeout
-// on the pinned connection, so a statement that cannot take its lock fails on
+// on the pass's connection, so a statement that cannot take its lock fails on
 // the server naming itself. When the pass times out, the error ends
 // with a summary of the sessions holding or waiting on locks in the database,
 // including whichever one holds the migration lock.
@@ -78,41 +75,31 @@ func MigratePostgresNSContext(ctx context.Context, db *PgDB, tableName string, m
 	return err
 }
 
-// migrateUnderLock runs one pass on a pinned connection: session timeouts set,
-// advisory lock taken, migrations applied, lock released, timeouts reset. The
-// pinned connection is released to the pool only after the lock is, because
-// pg_advisory_lock is session-scoped and (*sql.Conn).Close returns the session
-// to the pool rather than ending it: an unreleased lock would ride the pooled
-// connection into the next caller, and advisory locks are counted, so one
-// later unlock would not clear it.
-func migrateUnderLock(ctx context.Context, db *PgDB, tableName string, migrations []Migration, deadline time.Time) (err error) {
+// migrateUnderLock runs one pass on a session of its own: timeouts set,
+// advisory lock taken, migrations applied, session ended. The timeouts and the
+// lock belong to the session, and a statement that is cut off can leave either
+// behind although the client got an error. Ending the session releases both,
+// whatever the pass was doing. A session from the pool could go back to it
+// with them: database/sql returns a connection by itself once a statement
+// could not be sent.
+func migrateUnderLock(ctx context.Context, db *PgDB, tableName string, migrations []Migration, deadline time.Time) error {
 	budget := time.Until(deadline)
 	if budget <= 0 {
 		return fmt.Errorf("migration pass has no time left: %w", context.DeadlineExceeded)
 	}
 
-	conn, err := db.Conn(ctx)
+	conn, end, err := migrationSession(ctx, db)
 	if err != nil {
-		return fmt.Errorf("acquire migration connection: %w", err)
+		return fmt.Errorf("open the migration connection: %w", err)
 	}
-	// A session whose unlock or RESET failed is ended rather than handed back
-	// to the pool, where it would keep the lock and the timeouts.
-	var discard bool
-	defer func() {
-		if discard {
-			endSession(ctx, conn)
-		}
-		_ = conn.Close()
-	}()
+	defer end()
 
 	// The server-side timeouts sit inside the context's deadline so that the
 	// server is what cuts a blocked statement short: it then answers with the
-	// statement and the lock it wanted, and the connection survives for the
-	// unlock and the summary. A context deadline reached first makes pgx close
-	// the connection instead. lock_timeout sits below statement_timeout
-	// because PostgreSQL fires the statement timeout first when the two are
-	// equal, and "lock timeout" is the more telling of the two messages. Both
-	// settings are session-scoped, so they are RESET on the way out.
+	// statement and the lock it wanted. lock_timeout sits below
+	// statement_timeout because PostgreSQL fires the statement timeout first
+	// when the two are equal, and "lock timeout" is the more telling of the two
+	// messages.
 	ms := budget.Milliseconds()
 	for _, setting := range []struct {
 		name string
@@ -125,44 +112,10 @@ func migrateUnderLock(ctx context.Context, db *PgDB, tableName string, migration
 			return fmt.Errorf("set %s on the migration connection: %w", setting.name, err)
 		}
 	}
-	defer func() {
-		for _, setting := range []string{"lock_timeout", "statement_timeout"} {
-			rctx, cancel := cleanupContext(ctx)
-			_, rerr := conn.ExecContext(rctx, "RESET "+setting)
-			cancel()
-			if rerr != nil {
-				discard = true
-				if !sessionGone(rerr) {
-					err = errors.Join(err, fmt.Errorf("reset %s on the migration connection: %w", setting, rerr))
-				}
-			}
-		}
-	}()
 
 	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", MigrationLockKey); err != nil {
 		return fmt.Errorf("acquire migration advisory lock (key %d) within %s: %w", MigrationLockKey, budget.Round(time.Millisecond), err)
 	}
-	defer func() {
-		var released bool
-		uctx, cancel := cleanupContext(ctx)
-		uerr := conn.QueryRowContext(uctx, "SELECT pg_advisory_unlock($1)", MigrationLockKey).Scan(&released)
-		cancel()
-		switch {
-		case sessionGone(uerr):
-			// Either the backend session is gone (pgx closes the connection
-			// when a context is canceled mid-statement), and a session-scoped
-			// lock does not outlive it, or the driver refused to send the
-			// unlock (a done context is reported as driver.ErrBadConn) and the
-			// session still holds the lock. Ending it covers both.
-			discard = true
-		case uerr != nil:
-			// The session may still hold the lock: end it, which releases it.
-			discard = true
-			err = errors.Join(err, fmt.Errorf("release migration advisory lock: %w", uerr))
-		case !released:
-			err = errors.Join(err, errors.New("release migration advisory lock: the lock was not held by this session"))
-		}
-	}()
 
 	return runMigrations(ctx, conn, tableName, ledgerSQL{
 		create: fmt.Sprintf(`
@@ -179,33 +132,28 @@ func migrateUnderLock(ctx context.Context, db *PgDB, tableName string, migration
 	}, migrations)
 }
 
-// cleanupContext is the context of one statement after a pass. It must
-// answer even when ctx is already past its deadline, which is the case the
-// statement exists for, and its budget starts when the statement runs.
-func cleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), migrationCleanupTimeout)
-}
-
-// endSession closes the backend session under conn, which releases every
-// session-scoped lock it holds. Closing the *sql.Conn alone would not: the
-// driver hands the session back to the pgx pool, which keeps it open.
-func endSession(ctx context.Context, conn *sql.Conn) {
-	cctx, cancel := cleanupContext(ctx)
-	defer cancel()
-	_ = conn.Raw(func(dc any) error {
-		if c, ok := dc.(*stdlib.Conn); ok {
-			_ = c.Conn().Close(cctx)
-		}
-		// Tells database/sql the connection is unusable, so it is not reused.
-		return driver.ErrBadConn
-	})
-}
-
-// sessionGone reports whether err says the pinned connection is unusable.
-// The backend session may still be open: the pgx driver also answers
-// driver.ErrBadConn for a statement it never sent.
-func sessionGone(err error) bool {
-	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, sql.ErrConnDone)
+// migrationSession opens a connection beside the pool, with the settings of the
+// pool's own connections. end closes it, and returns once the server has ended
+// the session.
+func migrationSession(ctx context.Context, db *PgDB) (conn *sql.Conn, end func(), err error) {
+	if db.pool == nil {
+		return nil, nil, errors.New("the database handle has no pgx pool")
+	}
+	cfg := db.pool.Config()
+	var opts []stdlib.OptionOpenDB
+	if cfg.AfterConnect != nil {
+		opts = append(opts, stdlib.OptionAfterConnect(cfg.AfterConnect))
+	}
+	own := stdlib.OpenDB(*cfg.ConnConfig, opts...)
+	conn, err = own.Conn(ctx)
+	if err != nil {
+		_ = own.Close()
+		return nil, nil, err
+	}
+	return conn, func() {
+		_ = conn.Close()
+		_ = own.Close()
+	}, nil
 }
 
 // isMigrationTimeout reports whether err is the pass running out of time:
@@ -227,7 +175,7 @@ func isMigrationTimeout(err error) bool {
 // of its own, after the pinned one is released, so it answers even when the
 // pool holds a single connection.
 func lockSummary(ctx context.Context, db *PgDB) string {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationCleanupTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lockSummaryTimeout)
 	defer cancel()
 
 	rows, err := db.QueryContext(ctx, `

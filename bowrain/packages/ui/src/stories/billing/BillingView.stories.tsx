@@ -19,7 +19,13 @@ import {
   paid,
   plans,
   previewOf,
+  purchases,
+  offered,
   readOnly,
+  tooManyEditors,
+  trialPreview,
+  trialWithCard,
+  trialWithKnownCard,
   unsold,
 } from "./billingFixtures";
 
@@ -53,6 +59,7 @@ const actions: BillingActions = {
   cancel: fn(done),
   keep: fn(done),
   pay: fn(done),
+  withdraw: fn(async () => "done" as const),
   openForm: fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
   finishForm: fn(done),
   confirmWithBank: fn(async () => {}),
@@ -108,6 +115,16 @@ export const AfterTheTrial: Story = {
   },
 };
 
+/** The workspace is read-only until the owner adds seats or removes editors. */
+export const TooManyEditors: Story = {
+  args: {
+    overview: tooManyEditors(3, 1),
+    account: account(paid({ seats: 1, amount: 2000 }), 3),
+    seats: editorSeats(3, { paidSeats: 1 }),
+    actions: { ...actions, preview: previewOf(paid({ seats: 1, amount: 2000 })) },
+  },
+};
+
 /** A further workspace of an account, as a member sees it. */
 export const WithoutASubscription: Story = {
   args: { overview: readOnly("no_subscription"), mode: "member" },
@@ -132,13 +149,60 @@ export const Trial: Story = {
   },
 };
 
+/** A new workspace: the trial starts when the owner enters a card. */
+export const StartTheTrial: Story = {
+  args: {
+    overview: offered(),
+    account: account(undefined, 1),
+    seats: editorSeats(1),
+    invoices: [],
+    actions: { ...actions, preview: trialPreview },
+  },
+};
+
+export const TrialWithACard: Story = {
+  args: { ...trialWithCard(), actions: { ...actions, preview: trialPreview }, invoices: [] },
+};
+
+/** The card started a trial in another workspace, so this one has no trial credits. */
+export const TrialWithAKnownCard: Story = {
+  args: { ...trialWithKnownCard(), actions: { ...actions, preview: trialPreview }, invoices: [] },
+};
+
+/** The owner cancelled, and the trial goes on to its last day. */
+export const TrialWithACardCancelled: Story = {
+  args: { ...trialWithCard({ cancelAt: "2027-01-24T09:00:00Z" }), invoices: [] },
+};
+
+/** A workspace that an administrator put into the sandbox of Stripe. */
+export const TestMode: Story = {
+  args: { overview: { ...overview("team", { status: "trialing" }), testMode: true } },
+};
+
 export const Team: Story = { args: paying(paid({ seats: 4 }), 3) };
+
+/** The owner can withdraw from each purchase of the last 14 days. */
+export const NewPurchases: Story = {
+  args: {
+    ...paying(paid({ seats: 3 }), 2),
+    purchases,
+    user: { name: "Mika Aaltonen", email: "mika@acme.example" },
+  },
+};
+
+export const WithdrawFromAPurchase: Story = {
+  ...NewPurchases,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Team, 2 seats/ }));
+  },
+};
 
 /** One seat more: the amount to pay is on the button that confirms. */
 export const OneSeatMore: Story = {
   ...Team,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "One seat more" }));
+    await userEvent.click(await canvas.findByRole("checkbox", { name: /^Start right away/ }));
     await canvas.findByRole("button", { name: "Change and pay $12.50" });
   },
 };
@@ -220,12 +284,22 @@ export const WaitsForTheBank: Story = {
   ),
 };
 
+/** Before the form opens, the owner asks for a start before the days for a withdrawal are over. */
+export const PaymentBeforeTheForm: Story = {
+  ...AfterTheTrial,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Continue to payment" }));
+    await canvas.findByRole("checkbox", { name: /^Start right away/ });
+  },
+};
+
 /** The payment form for the first payment, with the seller above it. */
 export const PaymentFormOpen: Story = {
   ...AfterTheTrial,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Continue to payment" }));
-    await canvas.findByRole("region", { name: "Pay for Team" });
+    await userEvent.click(await canvas.findByRole("checkbox", { name: /^Start right away/ }));
+    await canvas.findByRole("textbox", { name: "Card number" });
   },
 };
 

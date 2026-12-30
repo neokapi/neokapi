@@ -80,7 +80,6 @@ export interface SlugCheckResponse {
   reason?: string;
 }
 
-/** Response from POST /api/v1/auth/me/email (verification email sent). */
 /**
  * The caller's linked GitHub account. A member who manages a project and
  * linked their account turns AI drafting on in a pull request preview with
@@ -94,15 +93,23 @@ export interface GitHubAccount {
   linked_at?: string;
 }
 
-export interface EmailChangeRequestResponse {
-  status: string;
-  new_email: string;
-  expires_at: string;
+/** What the account page shows beside the email address (GET /api/v1/auth/me/email). */
+export interface EmailChange {
+  /** False when this server cannot change the address. */
+  available: boolean;
+  /** A change that waits for the person to show that the new address is theirs. */
+  pending?: {
+    new_email: string;
+    /** What the email to the new address has in it. */
+    proof: "code" | "link";
+    expires_at: string;
+  };
 }
 
-/** Response from POST /api/v1/auth/email/confirm. */
+/** The address after a change, with the code or with the mailed link. */
 export interface EmailChangeConfirmResponse {
   status: string;
+  /** Empty when Bowrain stores the new address only at the next sign-in. */
   new_email: string;
 }
 
@@ -739,9 +746,18 @@ export interface CallerPermissions {
 
 /** Why a workspace accepts no changes. Reading and exporting still work. */
 export interface WorkspaceReadOnly {
-  reason: "trial_ended" | "subscription_ended" | "payment_failed" | "no_subscription";
+  reason:
+    | "trial_offered"
+    | "trial_ended"
+    | "subscription_ended"
+    | "payment_failed"
+    | "no_subscription"
+    | "too_many_editors";
   /** What the owner can do, as the server writes it into a rejected change. */
   message: string;
+  /** The editors and the paid seats of a workspace with too many editors. */
+  editors?: number;
+  seats?: number;
 }
 
 /** What the caller may do in a workspace (server WorkspacePermissionsResponse). */
@@ -2276,8 +2292,18 @@ export interface FlowDefinitionInfo {
 /** The plan of a workspace. `free` is the value of a workspace without a plan. */
 export type BillingPlan = "free" | "team" | "enterprise";
 
-/** Billing subscription status */
-export type BillingStatus = "active" | "past_due" | "unpaid" | "paused" | "canceled" | "trialing";
+/**
+ * The status of a subscription. `trial_offered` is a new workspace without a plan, whose
+ * trial starts when the owner enters a card.
+ */
+export type BillingStatus =
+  | "active"
+  | "past_due"
+  | "unpaid"
+  | "paused"
+  | "canceled"
+  | "trialing"
+  | "trial_offered";
 
 /**
  * Workspace subscription state.
@@ -2328,11 +2354,18 @@ export interface BillingOverview {
    * guard actually enforces.
    */
   spendableCredits: number;
+  /**
+   * The one-time credits that a workspace in a trial got. They are 0 when the card
+   * started another trial before, and for a payment method that is not a card.
+   */
+  trialCredits?: number;
   stripeCustomerId?: string;
   /** The subscription the workspace pays for. A plan that was given has none. */
   stripeSubscriptionId?: string;
-  /** Whether the server takes payments. */
+  /** Whether the workspace can subscribe. */
   paymentOpen: boolean;
+  /** Set for a workspace that pays with test cards, in the sandbox of Stripe. */
+  testMode?: boolean;
   /** Set while the workspace accepts no changes. */
   readOnly?: WorkspaceReadOnly;
 }
@@ -2384,6 +2417,8 @@ export interface BillingPlansResponse {
   };
   /** The key of the payment form. Without it, payments are made on Stripe's pages. */
   publishable_key?: string;
+  /** What a workspace with the status `trial_offered` starts with. */
+  trial?: { days: number; credits: number };
 }
 
 /** Credit ledger entry (immutable transaction record) */

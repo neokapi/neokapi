@@ -210,6 +210,8 @@ var withoutWorkspace = map[string]string{
 	"POST /api/v1/auth/token/exchange":              "sign-in",
 	"PATCH /api/v1/auth/me":                         "the account",
 	"POST /api/v1/auth/me/email":                    "the account",
+	"DELETE /api/v1/auth/me/email":                  "the account",
+	"POST /api/v1/auth/me/email/code":               "the account",
 	"POST /api/v1/auth/email/confirm":               "the account",
 	"POST /api/v1/auth/me/github":                   "the account",
 	"DELETE /api/v1/auth/me/github":                 "the account",
@@ -225,6 +227,7 @@ var withoutWorkspace = map[string]string{
 	"POST /api/v1/projects/claim":                   "HandleClaimProject has the check (TestReadOnly_Claim)",
 	"POST /api/v1/projects/anonymous":               "a project of no workspace",
 	"POST /api/webhooks/stripe":                     "a subscription ends the read-only state",
+	"POST /api/webhooks/stripe/sandbox":             "a subscription ends the read-only state",
 	"POST /api/webhooks/forge/:configID":            "does nothing for a read-only workspace (TestReadOnly_ForgeWebhook)",
 	"POST /api/webhooks/github-app":                 "does nothing for a read-only workspace (TestReadOnly_ForgeWebhook)",
 	"/mcp/*":                                        "each call has the check (TestReadOnly_AgentTools)",
@@ -267,7 +270,7 @@ func TestReadOnly_EveryRoute(t *testing.T) {
 			writes = append(writes, r.Method+" "+r.Path)
 		}
 	}
-	for _, list := range []map[string]string{readsWithPost, writesInReadOnly, getsWithAI, withoutWorkspace, staysOpen} {
+	for _, list := range []map[string]string{readsWithPost, writesInReadOnly, writesWithTooManyEditors, getsWithAI, withoutWorkspace, staysOpen} {
 		for _, key := range slices.Sorted(maps.Keys(list)) {
 			assert.True(t, routed[key], "%s is on a list, and the server has no such route", key)
 		}

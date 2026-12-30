@@ -53,6 +53,13 @@ func (m *sentEmails) SendPaymentConfirm(_ context.Context, ws, email string) err
 	return m.add("confirm " + ws + " " + email)
 }
 
+func (m *sentEmails) SendPurchase(_ context.Context, p Purchase) error {
+	if p.WithdrawnAt != nil {
+		return m.add("withdrawn " + p.WorkspaceID + " " + string(p.Kind))
+	}
+	return m.add("bought " + p.WorkspaceID + " " + string(p.Kind))
+}
+
 // noticesInMemory is a NoticeStore for the tests of the callers.
 type noticesInMemory struct {
 	mu     sync.Mutex

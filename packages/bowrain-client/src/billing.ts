@@ -210,6 +210,8 @@ export interface PlanChangePreview extends PlanChoice {
   currency: string;
   /** The time the amounts are for. The change needs it to cost the same. */
   prorationDate: number;
+  /** The end of a trial with a card, and the day of its first payment. */
+  trialEndsAt?: string;
 }
 
 export interface ServerPlanChangePreview extends PlanChoice {
@@ -223,6 +225,7 @@ export interface ServerPlanChangePreview extends PlanChoice {
   amount: number;
   currency: string;
   proration_date: number;
+  trial_ends_at?: string;
 }
 
 export function planChangePreviewFromServer(body: ServerPlanChangePreview): PlanChangePreview {
@@ -239,16 +242,22 @@ export function planChangePreviewFromServer(body: ServerPlanChangePreview): Plan
     amount: body.amount,
     currency: body.currency,
     prorationDate: body.proration_date,
+    trialEndsAt: body.trial_ends_at,
   };
 }
 
 /** The body that makes a change as the owner confirmed it. */
-export function planChangeToServer(confirmed: PlanChangePreview) {
+/**
+ * The body of a change. `startNow` is the person's request for a start before the days for
+ * a withdrawal are over, which the server needs for more seats.
+ */
+export function planChangeToServer(confirmed: PlanChangePreview, startNow: boolean) {
   return {
     plan: confirmed.plan,
     seats: confirmed.seats,
     proration_date: confirmed.prorationDate,
     due_now: confirmed.dueNow,
+    start_now: startNow,
   };
 }
 
@@ -279,11 +288,17 @@ export type PaymentFormRequest =
   | { kind: "credit_pack" }
   | { kind: "card" };
 
-/** The body that opens a payment form. */
-export function paymentFormToServer(request: PaymentFormRequest, returnUrl: string) {
-  return request.kind === "plan"
-    ? { kind: request.kind, plan: request.plan, seats: request.seats, return_url: returnUrl }
-    : { kind: request.kind, return_url: returnUrl };
+/**
+ * The body that opens a payment form. The server needs `startNow` (planChangeToServer) for
+ * every form but the one for a card.
+ */
+export function paymentFormToServer(
+  request: PaymentFormRequest,
+  returnUrl: string,
+  startNow: boolean,
+) {
+  const form = { kind: request.kind, return_url: returnUrl, start_now: startNow };
+  return request.kind === "plan" ? { ...form, plan: request.plan, seats: request.seats } : form;
 }
 
 /** A payment form of Stripe that the page shows. */
@@ -336,6 +351,61 @@ export function billingInvoiceFromServer(body: ServerBillingInvoice): BillingInv
     pageUrl: body.hosted_url || undefined,
   };
 }
+
+/** Something that the workspace bought, and from which its owner can withdraw. */
+export interface Purchase {
+  id: string;
+  /**
+   * `trial` is a subscription before its first payment, `plan` one with it, and `seats`
+   * are seats that were added to it.
+   */
+  kind: "trial" | "plan" | "seats" | "credit_pack";
+  boughtAt: string;
+  /** The last day for a withdrawal, as the start of that day where the person is. */
+  withdrawUntil: string;
+  /** The seats of the subscription, or the number that was added. */
+  seats: number;
+  /** The credits of a pack. */
+  credits: number;
+  /** What the customer paid and has not got back, with VAT. */
+  paid: number;
+  /** The part of it that comes back: without the price of `usedCredits`. */
+  amount: number;
+  currency: string;
+  usedCredits: number;
+}
+
+export interface ServerPurchase {
+  id: string;
+  kind: Purchase["kind"];
+  bought_at: string;
+  withdraw_until: string;
+  seats?: number;
+  credits?: number;
+  paid: number;
+  amount: number;
+  currency: string;
+  used_credits?: number;
+}
+
+export function purchaseFromServer(body: ServerPurchase): Purchase {
+  return {
+    id: body.id,
+    kind: body.kind,
+    boughtAt: body.bought_at,
+    // A date without a time is midnight in UTC, which is the day before in America.
+    withdrawUntil: `${body.withdraw_until}T00:00:00`,
+    seats: body.seats ?? 0,
+    credits: body.credits ?? 0,
+    paid: body.paid,
+    amount: body.amount,
+    currency: body.currency,
+    usedCredits: body.used_credits ?? 0,
+  };
+}
+
+/** Whether a withdrawal is complete, or the money follows later. */
+export type WithdrawalStatus = "done" | "received";
 
 /** The error codes that the Billing page handles. */
 export const BILLING_REFUSALS = {

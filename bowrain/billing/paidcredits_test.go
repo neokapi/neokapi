@@ -329,7 +329,7 @@ func TestAddedSeats_NotPaid(t *testing.T) {
 	paid, err := p.client.PaidCredits(t.Context(), invoice)
 
 	require.NoError(t, err)
-	assert.Equal(t, PaidCredits{InvoiceID: invoice, WorkspaceID: "ws-1", SubscriptionID: "sub_1"}, paid)
+	assert.Equal(t, PaidCredits{InvoiceID: invoice, WorkspaceID: "ws-1", SubscriptionID: "sub_1", Plan: PlanTeam}, paid)
 	p.deliver(t, p.event(t, "customer.subscription.updated", "sub_1"))
 	assert.Equal(t, int64(3_000_000), p.credits(t))
 }

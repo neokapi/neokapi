@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"slices"
+	"sync"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -66,27 +68,35 @@ func (s *Server) HandleSyncPushUploads(c *echo.Context) error {
 	}
 	signer, canSign := s.BlobStore.(blobverify.ChecksumUploader)
 	direct := canSign && req.Checksum == checksumSHA256
-	urls := map[string]string{}
-	headers := map[string]map[string]string{}
-	have := []string{}
-	for _, hash := range req.Hashes {
+	keys := make([]string, len(req.Hashes))
+	for i, hash := range req.Hashes {
 		if !isContentHash(hash) {
 			return apiErr(c, http.StatusBadRequest, "hash is not a sha256 digest: "+hash)
 		}
-		key := chunkKey(hash)
-		if exists, err := s.BlobStore.Exists(ctx, key); err == nil && exists {
+		keys[i] = chunkKey(hash)
+	}
+	urls := map[string]string{}
+	headers := map[string]map[string]string{}
+	have := []string{}
+	err = eachStored(ctx, s.BlobStore, keys, func(i int, stored bool, err error) error {
+		hash := req.Hashes[i]
+		if err == nil && stored {
 			have = append(have, hash)
-			continue
+			return nil
 		}
 		if !direct {
-			continue
+			return nil
 		}
-		url, hdr, err := signer.GenerateChecksumUploadURL(ctx, key, corestorage.SignOptions{})
+		url, hdr, err := signer.GenerateChecksumUploadURL(ctx, keys[i], corestorage.SignOptions{})
 		if err != nil {
-			return serverErr(c, err)
+			return answered(serverErr(c, err))
 		}
 		urls[hash] = url
 		headers[hash] = hdr
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 
 	if !direct {
@@ -105,6 +115,32 @@ func (s *Server) HandleSyncPushUploads(c *echo.Context) error {
 		"headers":   headers,
 		"have":      have,
 	})
+}
+
+// blobLookups is how many lookups in the blob store one request runs at a time. A
+// lookup in object storage is a round trip, and a large push commits hundreds of chunks.
+const blobLookups = 16
+
+// eachStored calls fn for each key, in the order of keys, with whether blobs has it or
+// the error of the lookup. An error of fn ends it, so a commit whose first chunk is
+// missing costs blobLookups lookups at most, whatever the manifest lists.
+func eachStored(ctx context.Context, blobs corestorage.BlobStore, keys []string, fn func(i int, stored bool, err error) error) error {
+	i := 0
+	for part := range slices.Chunk(keys, blobLookups) {
+		stored, errs := make([]bool, len(part)), make([]error, len(part))
+		var wg sync.WaitGroup
+		for n, key := range part {
+			wg.Go(func() { stored[n], errs[n] = blobs.Exists(ctx, key) })
+		}
+		wg.Wait()
+		for n := range part {
+			if err := fn(i, stored[n], errs[n]); err != nil {
+				return err
+			}
+			i++
+		}
+	}
+	return nil
 }
 
 // chunkKeys returns the staging key of each chunk hash for the request's

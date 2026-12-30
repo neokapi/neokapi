@@ -149,7 +149,16 @@ A stored target is not written over a translation that a person or an agent wrot
 { "written": 4, "left_as_written": 1, "from_project_store": true }
 ```
 
-`replaced_edits` counts the stored targets that were written over a translation that no run made: an edit by a person or an agent, or a translation with nothing on record. The translation was rejected or failed a check, or no record shows which source it belongs to. The field appears when the count is above zero. `kapi up --json` has the same field for the files that the run wrote.
+`replaced_edits` counts the stored targets that were written over a translation that no run made: an edit by a person or an agent, or a translation with nothing on record. The translation was rejected or failed a check, no record shows which source it belongs to, or an approved translation of the same source took its place. `replaced` lists them. Both fields appear when the count is above zero. `kapi up --json` has the same fields for the files that the run wrote:
+
+```json
+{
+  "replaced_edits": 1,
+  "replaced": [
+    { "file": "src/app.json", "block": "save", "locale": "nb", "before": "Lagre", "after": "Arkiver" }
+  ]
+}
+```
 
 A stored target written by an earlier kapi records no source, so it is not written either. `stale` counts it, and `unstamped` lists each file and locale that has one, with the number of blocks. A translating pass drafts those blocks again:
 

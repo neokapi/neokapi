@@ -12,7 +12,8 @@ import (
 //
 // The period is the one of the last payment, and the calendar month from $1 to $2 for
 // every other workspace (creditOccasion). A workspace that spent nothing in it is left
-// out: its credits were used up before, or it never had any.
+// out: its credits were used up before, or it never had any. So is one whose subscription
+// has ended, because its credits ended with it (creditEmailsFor).
 const creditEmailsDueQuery = `
 		WITH plan AS (` + currentPlanCredits + ` ORDER BY a.workspace_id, a.week_end DESC),
 		     balance AS (
@@ -36,7 +37,9 @@ const creditEmailsDueQuery = `
 		               WHERE n.workspace_id = b.workspace_id AND n.notice = $5 AND n.occasion = o.occasion)
 		       END
 		   AND EXISTS (SELECT 1 FROM credit_ledger l
-		                WHERE l.workspace_id = b.workspace_id AND l.created_at >= o.since AND l.amount < 0)
+		                WHERE l.workspace_id = b.workspace_id AND l.created_at >= o.since AND ` + spentCredits + `)
+		   AND NOT EXISTS (SELECT 1 FROM subscriptions s
+		                    WHERE s.workspace_id = b.workspace_id AND s.status = 'canceled')
 		 ORDER BY b.workspace_id`
 
 // CreditEmailsDue implements CreditReminderStore.

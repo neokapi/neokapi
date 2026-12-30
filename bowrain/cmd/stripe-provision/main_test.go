@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -8,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stripe/stripe-go/v87"
 
-	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/billing/stripetest"
 )
 
@@ -24,8 +25,8 @@ func testAccount(t *testing.T) (*stripetest.Server, *stripe.Client) {
 	})))
 }
 
-// savedPortal is a default configuration as an account can have it: no change of
-// the plan or the seats, and pausing is on.
+// savedPortal is a default configuration as an account can have it: a customer can
+// change the seats, and pause.
 func savedPortal(srv *stripetest.Server) string {
 	return srv.Create("billing_portal/configurations", stripetest.Object{
 		"object": "billing_portal.configuration", "active": true, "is_default": true,
@@ -36,7 +37,7 @@ func savedPortal(srv *stripetest.Server) string {
 			"payment_method_update": stripetest.Object{"enabled": true},
 			"subscription_cancel":   stripetest.Object{"enabled": true, "mode": "immediately"},
 			"subscription_pause":    stripetest.Object{"enabled": true},
-			"subscription_update":   stripetest.Object{"enabled": false, "default_allowed_updates": []string{}, "proration_behavior": "none"},
+			"subscription_update":   stripetest.Object{"enabled": true, "default_allowed_updates": []string{"quantity"}, "proration_behavior": "always_invoice"},
 		},
 	})
 }
@@ -47,11 +48,6 @@ func TestProvision_SetsThePortal(t *testing.T) {
 
 	require.NoError(t, provision(t.Context(), sc, testWebhook, "", false))
 
-	price := map[any]any{}
-	product := map[any]any{}
-	for _, p := range srv.All("prices") {
-		price[p["lookup_key"]], product[p["lookup_key"]] = p["id"], p["product"]
-	}
 	conf := srv.Get(id)
 	assert.Equal(t, "Bowrain", conf["business_profile"].(stripetest.Object)["headline"], "the other settings stay")
 	features := conf["features"].(stripetest.Object)
@@ -61,19 +57,7 @@ func TestProvision_SetsThePortal(t *testing.T) {
 	assert.Equal(t, stripetest.Object{"enabled": true, "mode": "at_period_end"}, features["subscription_cancel"])
 	assert.Equal(t, stripetest.Object{"enabled": false}, features["subscription_pause"])
 
-	update := features["subscription_update"].(stripetest.Object)
-	assert.Equal(t, true, update["enabled"])
-	assert.Equal(t, []any{"quantity"}, update["default_allowed_updates"])
-	assert.Equal(t, "always_invoice", update["proration_behavior"])
-	assert.Equal(t, stripetest.Object{"conditions": []any{stripetest.Object{"type": "decreasing_item_amount"}}}, update["schedule_at_period_end"])
-	assert.ElementsMatch(t, []any{
-		stripetest.Object{
-			"product": product[teamLookupKey], "prices": []any{price[teamLookupKey]},
-			"adjustable_quantity": stripetest.Object{
-				"enabled": true, "minimum": int64(billing.MinSeats), "maximum": int64(billing.MaxSeats),
-			},
-		},
-	}, update["products"])
+	assert.Equal(t, false, features["subscription_update"].(stripetest.Object)["enabled"], "seats change only in Bowrain")
 }
 
 // Stripe sells only a product with a code for its VAT, and adds the VAT to a price
@@ -175,4 +159,77 @@ func TestProvision_AddsMissingWebhookEvents(t *testing.T) {
 		events = append(events, e.(string))
 	}
 	assert.Equal(t, strings.Join(webhookEvents, " "), strings.Join(events, " "))
+}
+
+// The settings and the parameters of the sandbox have names of their own, so a run for
+// the sandbox never prints a command that replaces a live value.
+func TestProvision_PrintsTheNamesOfTheAccount(t *testing.T) {
+	for _, tt := range []struct {
+		url           string
+		live          bool
+		names, others []string
+	}{
+		{testWebhook, true,
+			[]string{"\nSTRIPE_TEAM_PRICE_ID=", "/bowrain/prod/stripe-secret-key ", "/bowrain/prod/stripe-webhook-secret "},
+			[]string{"SANDBOX", "sandbox"}},
+		{testWebhook + "/sandbox", false,
+			[]string{"\nSTRIPE_SANDBOX_TEAM_PRICE_ID=", "/bowrain/prod/stripe-sandbox-secret-key ", "/bowrain/prod/stripe-sandbox-webhook-secret "},
+			[]string{"\nSTRIPE_TEAM_PRICE_ID=", "/bowrain/prod/stripe-secret-key ", "/bowrain/prod/stripe-webhook-secret ", "price-id"}},
+	} {
+		srv, sc := testAccount(t)
+		savedPortal(srv)
+		printed := output(t, func() { require.NoError(t, provision(t.Context(), sc, tt.url, "prod", tt.live)) })
+		for _, name := range tt.names {
+			assert.Contains(t, printed, name)
+		}
+		for _, name := range tt.others {
+			assert.NotContains(t, strings.ReplaceAll(printed, tt.url, ""), name)
+		}
+	}
+}
+
+// output returns what f prints.
+func output(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	stdout := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = stdout }()
+	printed := make(chan string)
+	go func() {
+		all, _ := io.ReadAll(r)
+		printed <- string(all)
+	}()
+	f()
+	_ = w.Close()
+	return <-printed
+}
+
+func TestCheckTarget(t *testing.T) {
+	sandbox := testWebhook + "/sandbox"
+	for name, tc := range map[string]struct {
+		url, env string
+		live     bool
+		want     string
+	}{
+		"live":                              {testWebhook, "prod", true, ""},
+		"live without an address":           {"", "prod", true, ""},
+		"live at the address of the other":  {sandbox, "prod", true, "the key is live"},
+		"the sandbox of prod":               {sandbox, "prod", false, ""},
+		"a test key as the live key":        {testWebhook, "prod", false, "test key"},
+		"a test key without an address":     {"", "prod", false, "test key"},
+		"a slash after the sandbox":         {sandbox + "/", "prod", false, "slash"},
+		"a test key on a server of its own": {testWebhook, "dev", false, ""},
+		"a test key, nothing to store":      {testWebhook, "", false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := checkTarget(tc.url, tc.env, tc.live)
+			if tc.want == "" {
+				require.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
 }

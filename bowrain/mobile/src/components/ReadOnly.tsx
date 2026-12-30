@@ -15,10 +15,14 @@ import { LARGE_TEXT, useLargeText } from "../lib/textScale";
 /** Why, as a sentence that starts with the name of the workspace. */
 function readOnlyFact({ reason, workspace_name: name }: ReadOnlyWorkspace): string {
   switch (reason) {
+    case "trial_offered":
+      return t("{name} is read-only, because its trial has not started.", { name });
     case "trial_ended":
       return t("{name} is read-only, because its trial has ended.", { name });
     case "no_subscription":
       return t("{name} is read-only, because it has no plan.", { name });
+    case "too_many_editors":
+      return t("{name} is read-only, because it has too many editors.", { name });
     default:
       return t("{name} is read-only, because its plan has ended.", { name });
   }

@@ -140,7 +140,7 @@ func OutOfCredits(c *echo.Context, store BillingStore, onBlock ...GuardEventFunc
 // QuotaGuard returns Echo middleware that rejects a request with 429 when the
 // workspace is OutOfCredits. sells reports whether an owner can buy credits on this
 // server.
-func QuotaGuard(store BillingStore, sells func() bool, onBlock ...GuardEventFunc) echo.MiddlewareFunc {
+func QuotaGuard(store BillingStore, sells func(*echo.Context) bool, onBlock ...GuardEventFunc) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			if OutOfCredits(c, store, onBlock...) {
@@ -155,7 +155,7 @@ func QuotaGuard(store BillingStore, sells func() bool, onBlock ...GuardEventFunc
 // has the time of the next credits only when it is known (CreditDates), and can_buy only
 // on a server that sells credits. Retry-After is that time, or the start of the next
 // month, when the monthly limit of a trial starts again.
-func creditsExhaustedResponse(c *echo.Context, store BillingStore, sells func() bool) error {
+func creditsExhaustedResponse(c *echo.Context, store BillingStore, sells func(*echo.Context) bool) error {
 	plan, _ := c.Get(contextKeyWorkspacePlan).(string)
 	workspaceID, _ := c.Get("workspace_id").(string)
 	now := time.Now()
@@ -167,7 +167,7 @@ func creditsExhaustedResponse(c *echo.Context, store BillingStore, sells func() 
 	}
 	c.Response().Header().Set("Retry-After", retryAfter.Format(time.RFC1123))
 	details["retry_after"] = max(int(time.Until(retryAfter).Seconds()), 0)
-	if sells != nil && sells() {
+	if sells != nil && sells(c) {
 		details["can_buy"] = true
 	}
 	return apierror.Write(c, http.StatusTooManyRequests, "credits_exhausted", details)
@@ -177,7 +177,7 @@ func creditsExhaustedResponse(c *echo.Context, store BillingStore, sells func() 
 // whether the work runs on the workspace's own AI key (byo), which uses no credits.
 // When the workspace is OutOfCredits, it writes the 429 and returns true, and the
 // handler returns err without doing the work.
-func GuardSyncCredits(c *echo.Context, store BillingStore, sells func() bool, byo bool, onBlock ...GuardEventFunc) (refused bool, err error) {
+func GuardSyncCredits(c *echo.Context, store BillingStore, sells func(*echo.Context) bool, byo bool, onBlock ...GuardEventFunc) (refused bool, err error) {
 	if byo || !OutOfCredits(c, store, onBlock...) {
 		return false, nil
 	}

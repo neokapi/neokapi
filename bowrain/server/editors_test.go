@@ -354,20 +354,25 @@ func TestEditors_ThePlanTakesNoRights(t *testing.T) {
 	}
 }
 
-// A workspace can have more editors than it pays for. Those can still be
-// changed, and nobody can be added.
+// A workspace with more editors than paid seats is read-only until they fit. The
+// editors can still be changed, and nobody can be added.
 func TestEditors_MoreThanTheSeats(t *testing.T) {
-	f := onTeam(t, 3)
+	f := onTeamThatSells(t, 3)
 	one, two := f.person("one", platauth.RoleMember), f.person("two", platauth.RoleMember)
 	require.Equal(t, http.StatusCreated, f.join(one, "project-admin").Code)
 	require.Equal(t, http.StatusCreated, f.join(two, "project-admin").Code)
-	f.sub.SeatCount = 1
+	require.Empty(t, f.readOnlyFor())
+	f.setSeats(1)
+	assert.Equal(t, "too_many_editors", f.readOnlyFor())
 
 	rec := f.ask(http.MethodPut, "/"+f.pid+"/members/"+two, map[string]any{"role_id": f.role("project-admin"), "languages": []string{"fr"}})
 	assert.Equal(t, http.StatusOK, rec.Code, "an editor can still be changed: %s", rec.Body)
 	assert.Equal(t, http.StatusForbidden, f.join(f.person("three", platauth.RoleMember), "project-admin").Code)
 	rec = f.ask(http.MethodDelete, "/"+f.pid+"/members/"+two, nil)
 	assert.Equal(t, http.StatusNoContent, rec.Code, "an editor can be removed: %s", rec.Body)
+	assert.Equal(t, "too_many_editors", f.readOnlyFor(), "two editors and one seat")
+	require.Equal(t, http.StatusNoContent, f.ask(http.MethodDelete, "/"+f.pid+"/members/"+one, nil).Code)
+	assert.Empty(t, f.readOnlyFor())
 }
 
 // A seat is free again when its editor leaves the workspace.
@@ -553,7 +558,7 @@ func TestCheckoutSeats(t *testing.T) {
 	f.srv.Config.StripeTeamPriceID = "price_team"
 	f.srv.PlatformConfig = openedPayment()
 	f.srv.BillingStore = &mockBillingStore{}
-	rec := checkoutRequestIn(t, f.srv, f.ws, `{"plan":"team","seats":2,"success_url":"https://x/ok"}`)
+	rec := checkoutRequestIn(t, f.srv, f.ws, `{"plan":"team","seats":2,"start_now":true,"success_url":"https://x/ok"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "the workspace has 3 editors, so it needs at least 3 seats")
 }

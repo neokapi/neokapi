@@ -228,7 +228,7 @@ func run() error {
 		cfg.PublicSiteURL = v
 	}
 	// Identity provider selection: "keycloak" (default; self-host/dev) or
-	// "cognito" (hosted prod). Steers the IdentityAdmin write-through and the
+	// "cognito" (hosted prod). Steers how an account changes at the provider, and the
 	// logout URL; the OIDC verify path is issuer-driven regardless.
 	if v := strings.TrimSpace(os.Getenv("BOWRAIN_AUTH_PROVIDER")); v != "" {
 		cfg.AuthProvider = strings.ToLower(v)
@@ -248,6 +248,9 @@ func run() error {
 	// Cognito WebAuthn RP ID + upstream-token retention are verified in prod.
 	if v := os.Getenv("BOWRAIN_PASSKEYS_ENABLED"); v != "" {
 		cfg.PasskeysEnabled, _ = strconv.ParseBool(v)
+	}
+	if v := os.Getenv("BOWRAIN_COGNITO_EMAIL_CHANGE"); v != "" {
+		cfg.CognitoEmailChange, _ = strconv.ParseBool(v)
 	}
 	// BOWRAIN_FORCE_SECURE_COOKIES is read after the dev/prod signal is
 	// resolved, further down, because its default depends on it.
@@ -335,6 +338,15 @@ func run() error {
 	cfg.StripeTeamPriceID = acceptSecretValue("STRIPE_TEAM_PRICE_ID", billing.IsStripePriceID, "price_…")
 	cfg.StripeCreditPriceID = acceptSecretValue("STRIPE_CREDIT_PRICE_ID", billing.IsStripePriceID, "price_…")
 	cfg.StripePublishableKey = acceptSecretValue("STRIPE_PUBLISHABLE_KEY", billing.IsStripePublishableKey, "pk_…")
+	// The sandbox of the workspaces that test payment. A live key here would take
+	// money for a test, so only the keys of a sandbox are accepted.
+	cfg.StripeSandbox = server.StripeSandboxConfig{
+		SecretKey:      acceptSecretValue("STRIPE_SANDBOX_SECRET_KEY", billing.IsStripeTestKey, "sk_test_… or rk_test_…"),
+		WebhookSecret:  acceptSecretValue("STRIPE_SANDBOX_WEBHOOK_SECRET", billing.IsStripeWebhookSecret, "whsec_…"),
+		TeamPriceID:    acceptSecretValue("STRIPE_SANDBOX_TEAM_PRICE_ID", billing.IsStripePriceID, "price_…"),
+		CreditPriceID:  acceptSecretValue("STRIPE_SANDBOX_CREDIT_PRICE_ID", billing.IsStripePriceID, "price_…"),
+		PublishableKey: acceptSecretValue("STRIPE_SANDBOX_PUBLISHABLE_KEY", billing.IsStripeTestPublishableKey, "pk_test_…"),
+	}
 	workspacePlan, err := billing.ParseWorkspacePlan(strings.TrimSpace(os.Getenv("BOWRAIN_WORKSPACE_PLAN")), cfg.StripeSecretKey != "")
 	if err != nil {
 		return fmt.Errorf("refusing to start: %w", err)

@@ -288,6 +288,7 @@ describe("addresses linked from outside", () => {
     ["the address confirmation email", "/account/confirm-email", "/account/confirm-email"],
     ["the phone app's account deletion", "/account/delete", "/account/delete"],
     ["the server, after an account is deleted", "/account/deleted", "/account/deleted"],
+    ["the server, without a session", "/account/session-ended", "/account/session-ended"],
     ["GitHub, after an install", "/github/setup", "/github/setup"],
     ["kapi auth login", "/device/verify", "/device/verify"],
   ];

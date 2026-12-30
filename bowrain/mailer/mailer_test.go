@@ -167,6 +167,71 @@ func TestSendPlanEmails(t *testing.T) {
 	}
 }
 
+// purchase has a value for every field of an email about a purchase.
+func purchase(kind string) mailer.PurchaseData {
+	return mailer.PurchaseData{
+		Kind: kind, WorkspaceName: `Acme & "Co" <Ltd>`, BoughtOn: "January 11, 2027", Seats: "3", Credits: "500,000",
+		Amount: "$75", SeatPrice: "$20", TrialEnds: "January 24, 2027", WithdrawUntil: "January 25, 2027",
+		WithdrawnAt: "January 14, 2027, 09:30 UTC", BillingURL: "https://app.example.com/acme/settings/billing",
+	}
+}
+
+// The confirmation of a purchase has to have the price, the seller and the right to
+// withdraw in its text.
+func TestSendPurchase(t *testing.T) {
+	sender := &recordingSender{}
+	m, err := mailer.New(sender)
+	require.NoError(t, err)
+
+	for kind, want := range map[string]struct {
+		subject string
+		has     []string
+		hasNot  []string
+	}{
+		"trial":       {"Your Team trial has started", []string{"January 24, 2027", "$20", "another 14 days"}, []string{"$75"}},
+		"plan":        {"Your Team subscription has started", []string{"$75", "$20", "renews each month"}, []string{"January 24, 2027"}},
+		"seats":       {"You added seats", []string{"$75", "$20", "added seats"}, []string{"January 24, 2027"}},
+		"credit_pack": {"You bought AI credits", []string{"$75", "500,000", "do not expire"}, []string{"renews each month", "$20"}},
+	} {
+		t.Run(kind, func(t *testing.T) {
+			require.NoError(t, m.SendPurchase(t.Context(), "dana@example.com", "en", purchase(kind)))
+			msg := sender.last()
+			assert.Equal(t, want.subject+` (Acme & "Co" <Ltd>)`, msg.Subject)
+			for _, text := range append(want.has, "January 11, 2027", "January 25, 2027", "Acme &amp; &#34;Co&#34; &lt;Ltd&gt;",
+				"Skissefabrikken AS", "933 568 326", "Jensmessveien 2B", "hello@bowrain.cloud", "I hereby withdraw",
+				`href="https://app.example.com/acme/settings/billing"`) {
+				assert.Contains(t, msg.Body, text)
+			}
+			for _, text := range want.hasNot {
+				assert.NotContains(t, msg.Body, text)
+			}
+		})
+	}
+}
+
+func TestSendWithdrawal(t *testing.T) {
+	sender := &recordingSender{}
+	m, err := mailer.New(sender)
+	require.NoError(t, err)
+
+	for kind, want := range map[string]string{
+		"trial":       "read-only",
+		"plan":        "read-only",
+		"seats":       "The seats are removed",
+		"credit_pack": "What was left of the credits is removed",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			require.NoError(t, m.SendWithdrawal(t.Context(), "dana@example.com", "en", purchase(kind)))
+			msg := sender.last()
+			assert.Equal(t, `We received your withdrawal (Acme & "Co" <Ltd>)`, msg.Subject)
+			for _, text := range []string{want, "January 11, 2027", "January 14, 2027, 09:30 UTC", "Skissefabrikken AS"} {
+				assert.Contains(t, msg.Body, text)
+			}
+			assert.Equal(t, kind != "trial", strings.Contains(msg.Body, "$75"))
+		})
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Welcome
 // ---------------------------------------------------------------------------
@@ -346,6 +411,16 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 				BillingURL: "https://example.com/acme/settings/billing",
 			})
 		},
+		"purchase-trial":       func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("trial")) },
+		"purchase-plan":        func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("plan")) },
+		"purchase-seats":       func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("seats")) },
+		"purchase-credit-pack": func(l string) error { return m.SendPurchase(t.Context(), "to@example.com", l, purchase("credit_pack")) },
+		"withdrawal-trial":     func(l string) error { return m.SendWithdrawal(t.Context(), "to@example.com", l, purchase("trial")) },
+		"withdrawal-plan":      func(l string) error { return m.SendWithdrawal(t.Context(), "to@example.com", l, purchase("plan")) },
+		"withdrawal-seats":     func(l string) error { return m.SendWithdrawal(t.Context(), "to@example.com", l, purchase("seats")) },
+		"withdrawal-credit-pack": func(l string) error {
+			return m.SendWithdrawal(t.Context(), "to@example.com", l, purchase("credit_pack"))
+		},
 		"notification": func(l string) error {
 			return m.SendNotification(t.Context(), "to@example.com", l, mailer.NotificationData{
 				Title: "Check failed", Body: "Details", Category: "Quality",
@@ -357,6 +432,9 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 				NewEmail: "new@example.com", ConfirmURL: "https://example.com/confirm",
 				ExpiresIn: "24 hours",
 			})
+		},
+		"email-changed": func(l string) error {
+			return m.SendEmailChanged(t.Context(), "to@example.com", l, mailer.EmailChangedData{NewEmail: "n***@example.com"})
 		},
 		"review-request": func(l string) error {
 			return m.SendReviewRequest(t.Context(), "to@example.com", l, mailer.ReviewRequestData{

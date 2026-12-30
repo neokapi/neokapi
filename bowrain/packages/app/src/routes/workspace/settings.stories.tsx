@@ -33,3 +33,19 @@ export const Billing: Story = { args: { path: "/acme/settings/billing" } };
 export const Automations: Story = { args: { path: "/acme/settings/automations?project=help" } };
 
 export const Account: Story = { args: { path: "/acme/user-settings" } };
+
+export const AccountEmailCode: Story = {
+  args: {
+    path: "/acme/user-settings",
+    api: {
+      getEmailChange: async () => ({
+        available: true,
+        pending: {
+          new_email: "dana@new.example",
+          proof: "code",
+          expires_at: "2027-01-04T10:00:00Z",
+        },
+      }),
+    },
+  },
+};

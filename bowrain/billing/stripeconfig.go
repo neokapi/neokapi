@@ -28,6 +28,17 @@ func IsStripeSecretKey(v string) bool {
 	return strings.HasPrefix(v, secretKeyPrefix) || strings.HasPrefix(v, restrictedKeyPrefix)
 }
 
+// IsStripeTestKey reports whether v is a secret or restricted key of a sandbox. Such
+// a key cannot take money.
+func IsStripeTestKey(v string) bool {
+	return strings.HasPrefix(v, secretKeyPrefix+"test_") || strings.HasPrefix(v, restrictedKeyPrefix+"test_")
+}
+
+// IsStripeTestPublishableKey reports whether v is a publishable key of a sandbox.
+func IsStripeTestPublishableKey(v string) bool {
+	return strings.HasPrefix(v, publishableKeyPrefix+"test_")
+}
+
 // IsStripePublishableKey reports whether v looks like a Stripe publishable key,
 // which the browser uses for the payment form. It is no secret.
 func IsStripePublishableKey(v string) bool {

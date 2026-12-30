@@ -102,32 +102,26 @@ func CheckItemSource(ctx context.Context, b PointCheckBinding, it ItemCheck, vis
 	if it.Item == "" {
 		return checks, errors.New("check an item: no item named")
 	}
-	it.Doc = doc
-	return checks, checkSourceUnder(ctx, b.Store, checks, it, visit)
-}
-
-// checkSourceUnder is CheckItemSource under checks resolved before.
-func checkSourceUnder(ctx context.Context, cs store.ContentStore, checks PointChecks, it ItemCheck, visit func(*venue.StoredBlock, []ItemFinding) error) error {
 	translatable := true
-	blocks, err := cs.GetBlocks(ctx, store.BlockQuery{
+	blocks, err := b.Store.GetBlocks(ctx, store.BlockQuery{
 		ProjectID: it.ProjectID, Stream: it.Stream, ItemName: it.Item, Translatable: &translatable, Order: store.BlockOrderDocument,
 	})
 	if err != nil {
-		return fmt.Errorf("read the blocks of %s: %w", it.Item, err)
+		return checks, fmt.Errorf("read the blocks of %s: %w", it.Item, err)
 	}
 	for _, sb := range blocks {
 		if sb == nil || sb.Block == nil {
 			continue
 		}
-		found, err := blockSourceFindings(ctx, sb.Block, checks, it.Doc, checks.SourceLocale)
+		found, err := blockSourceFindings(ctx, sb.Block, checks, doc, checks.SourceLocale)
 		if err != nil {
-			return err
+			return checks, err
 		}
 		if err := visit(sb, found); err != nil {
-			return err
+			return checks, err
 		}
 	}
-	return nil
+	return checks, nil
 }
 
 // blockSourceFindings runs the checks on one block, the standard set first
@@ -295,9 +289,12 @@ func (pc ProjectCheck) TextsDue(ctx context.Context) (bool, error) {
 	return len(gone) > 0 || slices.ContainsFunc(items, func(it sourceItem) bool { return it.newText }), err
 }
 
-// Run checks the stream at the source locale, item by item, and records each
-// item's tally. A block's findings are counted and let go, so the check holds
-// one item's blocks at a time.
+// projectCheckItems is how many items one query of a project-wide check reads.
+const projectCheckItems = 100
+
+// Run checks the stream at the source locale and records each item's tally. One
+// query reads the originals of projectCheckItems items, one block at a time, and
+// the check holds the findings about them until they are counted.
 func (pc ProjectCheck) Run(ctx context.Context) (ProjectCheckResult, error) {
 	var res ProjectCheckResult
 	now := pc.Now
@@ -310,43 +307,23 @@ func (pc ProjectCheck) Run(ctx context.Context) (ProjectCheckResult, error) {
 		return res, err
 	}
 	res.CheckedAt = now().UTC()
-	for i, it := range items {
-		doc := it.Properties[store.ItemPropSourcePath]
-		if doc == "" {
-			doc = it.Name
-		}
-		tally := store.ItemCheckTally{ProjectID: pc.ProjectID, Stream: pc.Stream, ItemID: it.ID, Basis: it.basis, CheckedAt: res.CheckedAt}
-		var rules store.RuleTallies
-		overLimit := 0
-		err := checkSourceUnder(ctx, pc.Binding.Store, it.checks, ItemCheck{
-			ProjectID: pc.ProjectID, Stream: pc.Stream, Item: it.Name, Doc: doc,
-		}, func(_ *venue.StoredBlock, found []ItemFinding) error {
-			tally.Findings += len(found)
-			if overALimit(found) {
-				overLimit++
-			}
-			for _, f := range found {
-				if f.Fix != nil {
-					tally.Fixable++
-				}
-				rules.Add(FindingRuleTally(f.Family, f.Finding))
-			}
-			return nil
-		})
+	for part := range slices.Chunk(items, projectCheckItems) {
+		found, err := pc.findings(ctx, part)
 		if err != nil {
-			return res, fmt.Errorf("project check: %s: %w", it.Name, err)
-		}
-		tally.Rules = rules.Top(store.RuleTallyLimit)
-		tally.OverLimit = &overLimit
-		if err := pc.Tallies.PutItemCheckTally(ctx, tally); err != nil {
 			return res, err
 		}
-		res.Items++
-		res.Findings += tally.Findings
-		res.Fixable += tally.Fixable
-		if pc.Progress != nil {
-			if err := pc.Progress(ctx, i+1, len(items)); err != nil {
+		for i, it := range part {
+			tally := pc.tally(it, found[i], res.CheckedAt)
+			if err := pc.Tallies.PutItemCheckTally(ctx, tally); err != nil {
 				return res, err
+			}
+			res.Items++
+			res.Findings += tally.Findings
+			res.Fixable += tally.Fixable
+			if pc.Progress != nil {
+				if err := pc.Progress(ctx, res.Items, len(items)); err != nil {
+					return res, err
+				}
 			}
 		}
 	}
@@ -368,6 +345,71 @@ func (pc ProjectCheck) Run(ctx context.Context) (ProjectCheckResult, error) {
 		}
 	}
 	return res, nil
+}
+
+// blockFindings are the findings about one block, with its place in the item.
+type blockFindings struct {
+	position int
+	id       string
+	found    []ItemFinding
+}
+
+// findings checks the originals of some items and returns what it found in each,
+// in the order of the item. A block without a finding is left out.
+func (pc ProjectCheck) findings(ctx context.Context, items []sourceItem) ([][]blockFindings, error) {
+	out := make([][]blockFindings, len(items))
+	names := make([]string, len(items))
+	at := make(map[string]int, len(items))
+	for i, it := range items {
+		names[i], at[it.Name] = it.Name, i
+	}
+	err := pc.Binding.Store.EachOriginal(ctx, store.OriginalsQuery{ProjectID: pc.ProjectID, Stream: pc.Stream, Items: names},
+		func(sb *venue.StoredBlock, state store.OriginalState) error {
+			i, ok := at[sb.ItemName]
+			if !ok {
+				return nil
+			}
+			it := items[i]
+			doc := cmp.Or(it.Properties[store.ItemPropSourcePath], it.Name)
+			found, err := blockSourceFindings(ctx, sb.Block, it.checks, doc, it.checks.SourceLocale)
+			if err != nil {
+				return fmt.Errorf("%s: %w", it.Name, err)
+			}
+			if len(found) > 0 {
+				out[i] = append(out[i], blockFindings{state.Position, sb.Block.ID, found})
+			}
+			return nil
+		})
+	if err != nil {
+		return nil, fmt.Errorf("project check: %w", err)
+	}
+	for _, blocks := range out {
+		slices.SortFunc(blocks, func(a, b blockFindings) int {
+			return cmp.Or(cmp.Compare(a.position, b.position), cmp.Compare(a.id, b.id))
+		})
+	}
+	return out, nil
+}
+
+// tally counts the findings of one item.
+func (pc ProjectCheck) tally(it sourceItem, blocks []blockFindings, checkedAt time.Time) store.ItemCheckTally {
+	tally := store.ItemCheckTally{ProjectID: pc.ProjectID, Stream: pc.Stream, ItemID: it.ID, Basis: it.basis, CheckedAt: checkedAt}
+	var rules store.RuleTallies
+	overLimit := 0
+	for _, b := range blocks {
+		tally.Findings += len(b.found)
+		if overALimit(b.found) {
+			overLimit++
+		}
+		for _, f := range b.found {
+			if f.Fix != nil {
+				tally.Fixable++
+			}
+			rules.Add(FindingRuleTally(f.Family, f.Finding))
+		}
+	}
+	tally.Rules, tally.OverLimit = rules.Top(store.RuleTallyLimit), &overLimit
+	return tally
 }
 
 // workerCheckBinding is where a worker reads the checks at a point from.

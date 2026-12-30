@@ -725,8 +725,10 @@ in the second of the first one is therefore not distinguished from it.
 
 The recorder counts each edit that a run or a delivery replaced
 (`editRecorder.Record`, `unitWriteTally`): wording that an edit on record left,
-or wording with nothing on record. `kapi up` and `kapi merge` print the count,
-and it is `replaced_edits` in their JSON.
+or wording with nothing on record. `kapi up` and `kapi merge` print the count
+with the first replaced translations. Their JSON has the count in
+`replaced_edits` and every translation in `replaced`, with its words before and
+after.
 
 A translation's file can also appear in other ways. A person writes it,
 `kapi pull` or a checkout adds it, or a pass writes it after `kapi.yaml`

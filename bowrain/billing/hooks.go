@@ -13,9 +13,11 @@ import (
 // UsageHooks provides billing integration points for AI operations.
 // All methods are safe to call on a nil receiver (no-op).
 type UsageHooks struct {
-	Store    BillingStore
-	Stripe   *StripeClient
-	Notifier *BillingNotifier
+	Store  BillingStore
+	Stripe *StripeClient
+	// SandboxStripe is for the workspaces that pay in the Stripe sandbox. Optional.
+	SandboxStripe *StripeClient
+	Notifier      *BillingNotifier
 	// Gate is the check whether a workspace may be changed. Optional; nil lets
 	// all work go on.
 	Gate *WriteGate
@@ -98,11 +100,8 @@ func (h *UsageHooks) checkCreditThresholds(ctx context.Context, workspaceID stri
 	if err != nil {
 		alloc = nil
 	}
-	if balanceErr == nil && spendable <= 0 {
-		h.Notifier.NotifyCreditsUsedUp(ctx, workspaceID, alloc)
-		return
-	}
-	if alloc == nil || alloc.CreditsTotal == 0 || float64(alloc.CreditsUsed)/float64(alloc.CreditsTotal) < creditsLowShare {
+	empty := balanceErr == nil && spendable <= 0
+	if !empty && (alloc == nil || alloc.CreditsTotal == 0 || float64(alloc.CreditsUsed)/float64(alloc.CreditsTotal) < creditsLowShare) {
 		return
 	}
 	sub, err := h.Store.GetSubscription(ctx, workspaceID)
@@ -112,15 +111,29 @@ func (h *UsageHooks) checkCreditThresholds(ctx context.Context, workspaceID stri
 	if err != nil {
 		sub = nil
 	}
+	if !creditEmailsFor(sub) {
+		return
+	}
+	if empty {
+		h.Notifier.NotifyCreditsUsedUp(ctx, workspaceID, alloc)
+		return
+	}
 	if next := CreditDatesOf(sub, alloc, time.Now()).Next; next != nil {
 		h.Notifier.NotifyCreditsLow(ctx, workspaceID, alloc, *next)
 	}
 }
 
+// creditEmailsFor returns whether the owner gets emails about credits. After the end of a
+// subscription, or a withdrawal from it, there are none to use, and the owner has another
+// email about that. creditEmailsDueQuery has the same rule in SQL.
+func creditEmailsFor(sub *Subscription) bool {
+	return ReadOnlyReasonOf(sub) != ReadOnlySubscriptionEnded
+}
+
 // reportMeter fires a Stripe meter event asynchronously. refID is the
 // correlation id used to derive the deterministic idempotency key (Epic 004).
 func (h *UsageHooks) reportMeter(ctx context.Context, workspaceID, eventName string, value int64, op, refID string) {
-	if h.Stripe == nil {
+	if h.Stripe == nil && h.SandboxStripe == nil {
 		return
 	}
 
@@ -131,13 +144,20 @@ func (h *UsageHooks) reportMeter(ctx context.Context, workspaceID, eventName str
 	if err != nil || sub == nil || sub.StripeCustomerID == "" {
 		return
 	}
+	account := h.Stripe
+	if sub.Sandbox {
+		account = h.SandboxStripe
+	}
+	if account == nil {
+		return
+	}
 
 	// Fire-and-forget: detach from the caller's cancellation (the meter event
 	// outlives this call) but keep its trace/values.
 	ctx = context.WithoutCancel(ctx)
 	go func() {
 		_ = observe.Contain(ctx, "billing meter report", func() error {
-			h.Stripe.ReportMeterEvent(ctx, sub.StripeCustomerID, eventName, value, map[string]string{
+			account.ReportMeterEvent(ctx, sub.StripeCustomerID, eventName, value, map[string]string{
 				"workspace_id":   workspaceID,
 				"operation_type": op,
 				"reference_id":   refID,

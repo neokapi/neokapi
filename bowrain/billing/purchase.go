@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/stripe/stripe-go/v87"
 
@@ -14,12 +15,11 @@ import (
 type PlanRequest struct {
 	WorkspaceID string
 	CustomerID  string
-	// CurrentSubscriptionID is the subscription Bowrain has for the workspace,
-	// or "".
-	CurrentSubscriptionID string
-	Plan                  Plan
-	PriceID               string
-	Seats                 int
+	Plan        Plan
+	PriceID     string
+	Seats       int
+	// TrialDays starts a new subscription with a trial.
+	TrialDays int
 	// SuccessURL is where the person returns after the change, and CancelURL
 	// without one.
 	SuccessURL string
@@ -32,11 +32,8 @@ type PlanPageKind string
 const (
 	// PlanPageCheckout takes the payment for a new subscription.
 	PlanPageCheckout PlanPageKind = "checkout"
-	// PlanPageChange confirms the wanted plan and seats of the subscription the
-	// workspace has.
-	PlanPageChange PlanPageKind = "change"
-	// PlanPageManage shows the subscription, which something else must be done
-	// for first: an open invoice, a pause, a cancellation or a scheduled change.
+	// PlanPageManage shows the subscription that the workspace has. The seats change only
+	// in Bowrain (ChangePlan), which has the customer's request for an immediate start.
 	PlanPageManage PlanPageKind = "manage"
 )
 
@@ -52,11 +49,8 @@ var errPaymentInProgress = refusal.New("a payment for this workspace is in progr
 // OpenPlanPage returns the page for a plan request. A workspace gets a new
 // subscription only when it has none that is open, so it never pays for two:
 //
-//   - active and trialing: the page confirms the change of the subscription.
-//   - past_due, unpaid and paused: the page shows the subscription, because
-//     Stripe changes it only after the open invoice is paid or it is resumed.
-//     The same applies to a subscription with a cancellation or a scheduled
-//     change, and to one that has the wanted plan and seats.
+//   - active, trialing, past_due, unpaid and paused: the page shows the
+//     subscription.
 //   - incomplete: a first payment is being processed, and the request is
 //     rejected.
 //   - canceled and incomplete_expired: the subscription has ended, and the page
@@ -73,15 +67,21 @@ func (c *StripeClient) OpenPlanPage(ctx context.Context, req PlanRequest) (PlanP
 	if err != nil {
 		return PlanPage{}, err
 	}
-	if current, ok := currentOf(subs, req.CurrentSubscriptionID); ok {
-		return c.changePage(ctx, req, current)
+	if slices.ContainsFunc(subs, StripeSubscription.Open) {
+		back := req.CancelURL
+		if back == "" {
+			back = req.SuccessURL
+		}
+		url, err := c.CreatePortalSession(ctx, req.CustomerID, back)
+		return PlanPage{Kind: PlanPageManage, URL: url}, err
 	}
 	if len(subs) > 0 {
 		return PlanPage{}, errPaymentInProgress
 	}
 	url, err := c.CreateCheckoutSessionWithOptions(ctx, req.CustomerID, req.PriceID, req.SuccessURL, req.CancelURL, CheckoutOptions{
-		Quantity: int64(req.Seats),
-		Metadata: planMetadata(req.WorkspaceID, req.Plan, req.Seats),
+		Quantity:  int64(req.Seats),
+		TrialDays: req.TrialDays,
+		Metadata:  planMetadata(req.WorkspaceID, req.Plan, req.Seats),
 	})
 	if err != nil {
 		return PlanPage{}, err
@@ -105,36 +105,6 @@ func currentOf(subs []StripeSubscription, currentID string) (StripeSubscription,
 		}
 	}
 	return newest, newest.ID != ""
-}
-
-// changePage returns the portal page for a change of the subscription.
-func (c *StripeClient) changePage(ctx context.Context, req PlanRequest, current StripeSubscription) (PlanPage, error) {
-	back := req.CancelURL
-	if back == "" {
-		back = req.SuccessURL
-	}
-	changeable := current.Status == stripe.SubscriptionStatusActive || current.Status == stripe.SubscriptionStatusTrialing
-	same := current.PriceID == req.PriceID && current.Seats == req.Seats
-	if !changeable || same || current.CancelAt != nil || current.ScheduleID != "" {
-		url, err := c.createPortalSession(ctx, req.CustomerID, back, nil)
-		return PlanPage{Kind: PlanPageManage, URL: url}, err
-	}
-	url, err := c.createPortalSession(ctx, req.CustomerID, back, &stripe.BillingPortalSessionCreateFlowDataParams{
-		Type: stripe.String(string(stripe.BillingPortalSessionFlowTypeSubscriptionUpdateConfirm)),
-		SubscriptionUpdateConfirm: &stripe.BillingPortalSessionCreateFlowDataSubscriptionUpdateConfirmParams{
-			Subscription: stripe.String(current.ID),
-			Items: []*stripe.BillingPortalSessionCreateFlowDataSubscriptionUpdateConfirmItemParams{{
-				ID:       stripe.String(current.ItemID),
-				Price:    stripe.String(req.PriceID),
-				Quantity: new(int64(req.Seats)),
-			}},
-		},
-		AfterCompletion: &stripe.BillingPortalSessionCreateFlowDataAfterCompletionParams{
-			Type:     stripe.String(string(stripe.BillingPortalSessionFlowAfterCompletionTypeRedirect)),
-			Redirect: &stripe.BillingPortalSessionCreateFlowDataAfterCompletionRedirectParams{ReturnURL: stripe.String(req.SuccessURL)},
-		},
-	})
-	return PlanPage{Kind: PlanPageChange, URL: url}, err
 }
 
 // expireSubscriptionCheckouts ends the customer's open Checkout sessions for a

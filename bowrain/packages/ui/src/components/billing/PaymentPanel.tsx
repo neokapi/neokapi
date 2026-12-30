@@ -5,6 +5,7 @@ import type { PaymentForm, PaymentOutcome } from "@neokapi/bowrain-client";
 import { Button, Card, CardContent, Skeleton } from "@neokapi/ui-primitives";
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { SellerNote } from "./SellerNote";
+import { StartNow } from "./StartNow";
 
 /** What a payment form needs, and what it reports. */
 export interface PaymentFormProps {
@@ -26,6 +27,10 @@ export interface PaymentPanelProps {
   /** False for a form that stores a card and takes no money. */
   pays?: boolean;
   publishableKey: string;
+  /**
+   * Opens the form. For a purchase, that is after the person has asked for an immediate
+   * start.
+   */
   open: () => Promise<PaymentForm>;
   /** Applies the completed form to the workspace. */
   finish: (id: string) => Promise<PaymentOutcome>;
@@ -69,6 +74,8 @@ export function PaymentPanel({
   const panel = useRef<HTMLElement>(null);
   const [state, setState] = useState<Step>({ step: "opening" });
   const [attempt, setAttempt] = useState(0);
+  const [startNow, setStartNow] = useState(false);
+  const opens = !pays || startNow;
 
   // The newest callbacks, so that a new render of the page opens no second form.
   const calls = useRef({ open, finish, onFinished, onFailed });
@@ -80,6 +87,7 @@ export function PaymentPanel({
   }, []);
 
   useEffect(() => {
+    if (!opens) return;
     let current = true;
     setState({ step: "opening" });
     calls.current.open().then(
@@ -89,7 +97,7 @@ export function PaymentPanel({
     return () => {
       current = false;
     };
-  }, [attempt]);
+  }, [attempt, opens]);
 
   const complete = useCallback((form: PaymentForm) => {
     setState({ step: "finishing", form });
@@ -107,13 +115,14 @@ export function PaymentPanel({
     [],
   );
   const busy = state.step === "finishing";
+  const paid = busy || state.step === "unfinished";
 
   return (
     <section
       ref={panel}
       tabIndex={-1}
       aria-labelledby={headingId}
-      aria-busy={state.step === "opening" || busy}
+      aria-busy={(opens && state.step === "opening") || busy}
       data-testid="payment-panel"
       className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onKeyDown={(e) => {
@@ -148,7 +157,17 @@ export function PaymentPanel({
             </Button>
           </div>
 
-          {state.step === "failed" && (
+          {pays && !paid && (
+            <div className="space-y-1">
+              <StartNow checked={startNow} onChange={setStartNow} />
+              {!startNow && (
+                <p className="pl-6.5 text-[11px] text-muted-foreground">
+                  {t("The payment form opens after that.")}
+                </p>
+              )}
+            </div>
+          )}
+          {opens && state.step === "failed" && (
             <ErrorNotice
               error={state.error}
               title={t("The payment form did not open")}
@@ -160,7 +179,7 @@ export function PaymentPanel({
               error={state.error}
               title={
                 pays
-                  ? t("The payment is complete, and the page could not be updated")
+                  ? t("Your purchase is complete, and the page could not be updated")
                   : t("Your new card is not in use yet")
               }
               onRetry={() => complete(state.form)}
@@ -171,7 +190,7 @@ export function PaymentPanel({
               {t("Saving…")}
             </p>
           )}
-          {(state.step === "opening" || (state.step === "form" && !state.ready)) && (
+          {opens && (state.step === "opening" || (state.step === "form" && !state.ready)) && (
             <div className="space-y-3" data-testid="payment-loading">
               <span role="status" className="sr-only">
                 {t("The payment form is loading")}
@@ -181,7 +200,7 @@ export function PaymentPanel({
               <Skeleton className="h-10 w-1/2" />
             </div>
           )}
-          {state.step === "form" && (
+          {opens && state.step === "form" && (
             <Suspense>
               <Form
                 publishableKey={publishableKey}

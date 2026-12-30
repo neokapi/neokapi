@@ -320,8 +320,8 @@ bowrain.cloud, nightly and on demand. It is deliberately unremarkable:
 ```yaml
 - uses: neokapi/setup-kapi@v1
   with:
-    version: "1.3.0-rc1"
-    plugins: bowrain@1.3.0-rc1
+    version: "1.6.0"
+    plugins: bowrain@1.6.0
     auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 - run: make l10n-extract
 - uses: neokapi/kapi-action@v1
@@ -332,11 +332,21 @@ bowrain.cloud, nightly and on demand. It is deliberately unremarkable:
 
 `setup-kapi` installs the **released** CLI and the bowrain plugin from the
 registry rather than building either from the checkout, so the nightly is a test
-of the product rather than of the working tree. Both are pinned to an explicit
-prerelease: `latest` resolves stable tags only, so a release candidate is
-reachable from a pin and from nowhere else, and the pin is what carries a new
-CLI or plugin into the nightly. `kapi-action` runs the convergence verb and
-reports; the workflow delivers.
+of the product rather than of the working tree. Both are pinned to one version,
+and the pin is what carries a new CLI or plugin into the nightly. `latest`
+resolves final releases only, so a release candidate needs a pin. The same pair
+is in `push-content.yml` and in `.github/actions/pull-translations`: change the
+three together. `kapi-action` runs the convergence verb and reports; the
+workflow delivers.
+
+A push (`push-content.yml`) and a convergence run never run at the same time.
+Their jobs share the concurrency group `bowrain-content`, so one waits for the
+other. Each workflow also has a group of its own: a newer push replaces an older
+one, also one that waits, and convergence runs line up one after the other. The
+shared group therefore holds two jobs at most, one that runs and one that waits.
+
+A push needs no retry in the workflow. While the server gives no response, such
+as during a deployment, kapi sends a request again for up to two minutes.
 
 The two non-standard steps are the pipeline's own build stages, run here for the
 reason they exist at all: `kapi.yaml` may not name a subprocess. `make

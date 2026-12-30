@@ -21,15 +21,19 @@ import (
 // (principal.Editors). The workspace pays for its seats first, and a change that
 // makes somebody an editor needs a free one. Everybody else is free. A trial and
 // Enterprise have as many editors as the workspace needs.
-//
+
 // Every change that can make somebody an editor passes through takeSeats: a
 // member, an invitation, a role in a project or a team, the permissions of a
 // role, a deny rule that goes away, and a project that is restored. A workspace
-// buys a seat for each of its editors, and cannot go below that (checkoutSeats). It
-// can have more editors than seats all the same, after a change of its plan by an
-// administrator or of its seats at Stripe. Those editors stay, and the next new one
-// is rejected.
-//
+// buys a seat for each of its editors, and cannot go below that (checkoutSeats).
+
+// The seats can also change by a payment form that was opened when the workspace had
+// fewer editors, by a withdrawal, or in Stripe's Dashboard. An administrator can
+// change the plan. So the server counts after each of these (CheckEditorSeats). A
+// workspace with more editors than paid seats is read-only until they fit
+// (billing.ReadOnlyTooManyEditors). Nobody loses a role. The owner buys seats, or makes
+// changes to who may do what (writesWithTooManyEditors).
+
 // Fewer seats start at the end of the paid period. The smaller number counts for a
 // new editor from the moment the owner chooses it (seatCount), so there is a seat
 // for each editor when the period begins.
@@ -199,8 +203,8 @@ func (s *Server) planSeatsFor(ctx context.Context, sub *billing.Subscription, se
 
 // paidSeats returns the number of seats the workspace pays for, and whether that
 // number limits its editors. It does on a plan with a price for each seat that
-// was bought through Stripe. A trial, and a plan that an administrator gave, have
-// no paid seats to count.
+// was bought through Stripe, also in a trial with a card. A trial without a card, and
+// a plan that an administrator gave, have no paid seats to count.
 func (s *Server) paidSeats(ctx context.Context, wsID, plan string) (seats seatCount, pays bool, err error) {
 	if !billing.PerSeatPlans[billing.Plan(plan)] || s.BillingStore == nil {
 		return seatCount{}, false, nil
@@ -215,14 +219,80 @@ func (s *Server) paidSeats(ctx context.Context, wsID, plan string) (seats seatCo
 	if sub == nil || sub.StripeSubscriptionID == "" {
 		return seatCount{}, false, nil
 	}
-	seats = seatCount{Paid: max(sub.SeatCount, billing.MinSeats)}
+	seats = seatCount{Paid: sub.PaidSeats()}
 	if sub.PlannedSeats < seats.Paid {
 		seats.Planned = sub.PlannedSeats
 	}
 	return seats, true, nil
 }
 
-// inTrial reports whether the workspace is in the trial, which has no payment.
+// editorSeatStore stores the answer of a count of the editors.
+type editorSeatStore interface {
+	SetEditorsOverSeats(ctx context.Context, workspaceID string, over bool) (changed bool, err error)
+}
+
+// CheckEditorSeats counts the editors of a workspace, and makes it read-only while it has
+// more of them than the seats it pays for. Whatever changes the seats or the plan calls it
+// afterwards. A count that fails is logged, and the answer of the last one stays.
+func (s *Server) CheckEditorSeats(ctx context.Context, wsID string) {
+	opened, err := s.storeOverSeats(ctx, wsID)
+	if err != nil {
+		slog.ErrorContext(ctx, "cannot check whether a workspace has a seat for each editor", "workspace", wsID, "error", err)
+		return
+	}
+	if opened {
+		// Work that was held while the workspace was read-only goes on.
+		s.releaseWorkspaceBudgetHolds(ctx, wsID)
+	}
+}
+
+// storeOverSeats counts and stores under the lock of the seats, so the answer is for the
+// editors and the seats of one moment. opened is true for a workspace that had too many
+// editors before.
+func (s *Server) storeOverSeats(ctx context.Context, wsID string) (opened bool, err error) {
+	store, ok := s.BillingStore.(editorSeatStore)
+	if !ok || s.AuthStore == nil || wsID == "" {
+		return false, nil
+	}
+	unlock, err := s.lockSeats(ctx, wsID)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	workspace, err := s.AuthStore.GetWorkspace(ctx, wsID)
+	if err != nil {
+		return false, fmt.Errorf("read the workspace's plan: %w", err)
+	}
+	seats, pays, err := s.paidSeats(ctx, wsID, workspace.Plan)
+	if err != nil {
+		return false, err
+	}
+	over := false
+	if pays {
+		editors, err := s.editorsOf(ctx, wsID)
+		if err != nil {
+			return false, err
+		}
+		over = len(editors) > seats.Paid
+	}
+	changed, err := store.SetEditorsOverSeats(ctx, wsID, over)
+	return changed && !over, err
+}
+
+// countOverSeats counts the editors of a workspace that had too many at the last count
+// (billing.WriteGate). When they fit now, it stores that for the workers.
+func (s *Server) countOverSeats(ctx context.Context, sub *billing.Subscription) (int, error) {
+	editors, err := s.editorsOf(ctx, sub.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	if len(editors) <= sub.PaidSeats() {
+		s.CheckEditorSeats(ctx, sub.WorkspaceID)
+	}
+	return len(editors), nil
+}
+
+// inTrial reports whether the workspace is in a trial without a card.
 func (s *Server) inTrial(ctx context.Context, wsID string) (bool, error) {
 	if s.BillingStore == nil {
 		return false, nil
@@ -328,13 +398,13 @@ type workspaceEditorPlace struct {
 type EditorsResponse struct {
 	Editors []workspaceEditor `json:"editors"`
 	// PaidSeats is the number of seats the workspace pays for. It is null for a
-	// workspace that pays for none, such as one in a trial.
+	// workspace that pays for none, such as one in a trial without a card.
 	PaidSeats *int `json:"paid_seats"`
 	// PlannedSeats is the smaller number of seats from the next period on. It is
 	// null when no such change is planned. A new editor needs a seat in it already.
 	PlannedSeats *int `json:"planned_seats"`
-	// Trial reports that the workspace is in the trial, in which a seat costs
-	// nothing.
+	// Trial reports that the workspace is in a trial without a card, in which a
+	// seat costs nothing.
 	Trial bool `json:"trial"`
 	// Roles are the workspace roles that make a person an editor.
 	Roles []platauth.Role `json:"roles"`
