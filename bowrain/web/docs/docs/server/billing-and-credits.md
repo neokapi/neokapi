@@ -199,32 +199,44 @@ The owner of a paid workspace also gets an email when 80% of the monthly credits
 
 ## The trial {#trials}
 
-Your first workspace starts with 14 days of Team and 200K AI credits, without a card. It has
-the markets, the brands and the connectors of Team, and as many editors as you like. The
-monthly credits of Team start with the first payment. You can subscribe before or after the
-trial ends, and you are not charged when it ends.
-
-Each account has one trial, and gets the 200K credits once. If you only accept an
-invitation, both stay for the first workspace that you create.
-
-A further workspace has no trial and no credits. It needs a subscription before its first
-change. This is also so when you delete the first one.
+Your first workspace has a trial: 14 days of Team with 200K AI credits. It has the markets,
+the brands and the connectors of Team.
 
 <BeforePayment>
 
-While payment is not open, a further workspace is in a trial without an end, also without
-credits. For AI work there, add your own AI key.
+While payment is not open, the trial starts with the workspace, needs no card and has no
+end. A further workspace is in such a trial too, without credits. For AI work there, add
+your own AI key. The rest of this section is for the time when payment is open.
 
 </BeforePayment>
 
+| In the trial | What happens |
+| --- | --- |
+| Start | You select **Start your trial** on **Home** or under **Billing**, and enter a card. Until then, the workspace is read-only |
+| Price | You pay nothing on that day |
+| First payment | It is on the day the trial ends, for each seat. **Billing** shows the day and the amount before you enter the card. Link sends you an email when the trial starts and one before the payment |
+| AI credits | You have the 200K credits. The monthly credits of Team start with the first payment |
+| Editors | Each one takes a seat. A seat that you add during the trial costs nothing before the first payment |
+| Cancel | You select **Cancel plan** under **Billing**. The trial goes on to its last day, and you pay nothing. **Keep Team** undoes it |
+
+Each account has one trial, and gets the 200K credits once. If you only accept an
+invitation, you need no trial, and it stays for the first workspace that you create. When
+you delete a workspace whose trial has not started, the next one that you create can start
+it.
+
+A further workspace has no trial and no credits. It needs a subscription before its first
+change.
+
+A workspace from before payment opened has a trial without a card. It can have any number of
+editors, and you are not charged when the trial ends.
+
 ## A read-only workspace {#read-only}
 
-After the trial, the workspace is read-only until the owner subscribes. You can still read,
-search, download and export everything, and `kapi pull` works. Nothing is deleted.
+A workspace is read-only before its trial starts, after a trial without a subscription, and
+after its subscription has ended. You can still read, search, download and export
+everything, and `kapi pull` works. Nothing is deleted.
 
-A workspace is also read-only after its subscription has ended.
-
-| You can still | It starts again when the owner subscribes |
+| You can still | It starts when the owner starts the trial or subscribes |
 | --- | --- |
 | Read, search, download and export | Editing, translating and reviewing |
 | Run `kapi pull` | `kapi push` and `kapi up`, which stop with the reason until then |

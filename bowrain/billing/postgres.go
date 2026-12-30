@@ -379,6 +379,15 @@ var Migrations = []storage.Migration{
 		Description: "a workspace can pay in the Stripe sandbox",
 		SQL:         `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS stripe_sandbox BOOLEAN NOT NULL DEFAULT FALSE;`,
 	},
+	{
+		Version:     18,
+		Description: "the workspace that can start the trial of an account",
+		SQL: `
+			-- A trial with a card starts later than its workspace. The column is empty
+			-- for an account that had its trial.
+			ALTER TABLE account_trials ADD COLUMN IF NOT EXISTS offered_workspace_id TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -508,53 +517,6 @@ type ExpiredTrial struct {
 	StripeCustomerID string
 }
 
-// StartTrial implements BillingStore. Of two workspaces that one account creates at
-// the same time, the key of account_trials gives one the trial and the credits. The
-// account stays in that table when the workspace is deleted.
-func (s *PgBillingStore) StartTrial(ctx context.Context, userID string, sub *Subscription, credits int64, further bool) (started, credited bool, err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, false, fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
-
-	inserted := func(query string, args ...any) (bool, error) {
-		res, err := tx.ExecContext(ctx, query+" ON CONFLICT DO NOTHING", args...)
-		if err != nil {
-			return false, fmt.Errorf("start trial: %w", err)
-		}
-		n, err := res.RowsAffected()
-		return n > 0, err
-	}
-	if userID != "" {
-		if credited, err = inserted(`INSERT INTO account_trials (user_id) VALUES ($1)`, userID); err != nil {
-			return false, false, err
-		}
-	}
-	if !credited {
-		if !further {
-			return false, false, nil
-		}
-		credits = 0
-	}
-	created, err := inserted(
-		`INSERT INTO subscriptions
-			(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count,
-			 current_period_start, current_period_end, trial_ends_at, created_at, updated_at)
-		 VALUES ($1, $2, '', '', $3, $4, $5, $6, $6, $7, $8, $8)`,
-		id.New(), sub.WorkspaceID, string(sub.Plan), sub.Status, sub.SeatCount, time.Time{}, sub.TrialEndsAt, time.Now().UTC())
-	if err != nil || !created {
-		return false, false, err
-	}
-	if _, err := grantTrialCredits(ctx, tx, sub.WorkspaceID, credits); err != nil {
-		return false, false, err
-	}
-	if err := tx.Commit(); err != nil {
-		return false, false, fmt.Errorf("commit trial: %w", err)
-	}
-	return true, credited, nil
-}
-
 // ExpireTrials takes the plan from the trials that are over and from the cached
 // workspaces.plan values, and returns the affected workspaces. The write check and
 // the credit grants read that cache, so both writes must succeed or roll back
@@ -580,6 +542,7 @@ func (s *PgBillingStore) ExpireTrials(ctx context.Context, now time.Time, limit 
 			 WHERE status = 'trialing'
 			   AND trial_ends_at IS NOT NULL
 			   AND trial_ends_at <= $1
+			   AND COALESCE(stripe_subscription_id, '') = ''
 			   AND (stripe_sandbox OR EXISTS (SELECT 1 FROM platform_config WHERE key = $4 AND value = 'true'::jsonb))
 			 ORDER BY trial_ends_at
 			 LIMIT $2
@@ -1153,21 +1116,25 @@ func grantTrialCredits(ctx context.Context, tx *sql.Tx, workspaceID string, amou
 	if amount == 0 {
 		return true, nil // no credits came in, so the ledger has no entry
 	}
+	return true, recordTrialCredits(ctx, tx, workspaceID, allocID, amount, amount)
+}
 
+// recordTrialCredits writes the ledger entry and the event of the one-time credits.
+func recordTrialCredits(ctx context.Context, tx *sql.Tx, workspaceID, allocID string, amount, balance int64) error {
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO credit_ledger (workspace_id, allocation_id, amount, balance_after, operation, reference_id)
 		 VALUES ($1, $2, $3, $4, 'trial_grant', '')`,
-		workspaceID, allocID, amount, amount); err != nil {
-		return false, fmt.Errorf("record trial grant ledger entry: %w", err)
+		workspaceID, allocID, amount, balance); err != nil {
+		return fmt.Errorf("record trial grant ledger entry: %w", err)
 	}
 
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO billing_events (workspace_id, event_type, detail)
 		 VALUES ($1, 'trial_credits_granted', $2)`,
 		workspaceID, fmt.Sprintf("One-time trial grant, +%d credits", amount)); err != nil {
-		return false, fmt.Errorf("record trial grant event: %w", err)
+		return fmt.Errorf("record trial grant event: %w", err)
 	}
-	return true, nil
+	return nil
 }
 
 // ---------------------------------------------------------------------------

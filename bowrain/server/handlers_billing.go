@@ -272,6 +272,8 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // not-yet-provisioned deployment every plan comes back purchasable=false and the
 // UI shows no upgrade buttons rather than buttons that 503.
 //
+// trial is what a workspace with the status trial_offered starts with.
+//
 // publishable_key is for the payment form in the Billing page. It is empty on a
 // server without one, and the page then opens Stripe's own pages. The prices are
 // without VAT, which Stripe adds.
@@ -317,6 +319,7 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 		"plans":           plans,
 		"credit_pack":     pack,
 		"publishable_key": publishableKey,
+		"trial":           map[string]any{"days": s.trial().Days, "credits": billing.FreeTrialGrantCredits},
 	})
 }
 
@@ -409,6 +412,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		Plan:        plan,
 		PriceID:     priceID,
 		Seats:       seats,
+		TrialDays:   s.trialDays(sub),
 		SuccessURL:  req.SuccessURL,
 		CancelURL:   req.CancelURL,
 	})
@@ -507,9 +511,9 @@ func (s *Server) purchaseReady(c *echo.Context, wsID string, sub *billing.Subscr
 }
 
 // shownSubscription is a billing record as the API returns it. While payment is
-// closed a trial has no end, so the stored date is left out.
+// closed a trial without a card has no end, so the stored date is left out.
 func (s *Server) shownSubscription(sub *billing.Subscription) *billing.Subscription {
-	if sub == nil || sub.TrialEndsAt == nil || s.paymentOpenFor(sub) {
+	if sub == nil || sub.TrialEndsAt == nil || hasPaidPlan(sub) || s.paymentOpenFor(sub) {
 		return sub
 	}
 	shown := *sub

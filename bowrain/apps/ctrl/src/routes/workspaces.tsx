@@ -28,6 +28,7 @@ const WORKSPACE_FIELDS: FilterField[] = [
       { value: "past_due", label: "Past Due" },
       { value: "canceled", label: "Canceled" },
       { value: "trialing", label: "Trialing" },
+      { value: "trial_offered", label: "Trial not started" },
     ],
   },
 ];

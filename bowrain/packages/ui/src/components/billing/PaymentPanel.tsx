@@ -160,7 +160,7 @@ export function PaymentPanel({
               error={state.error}
               title={
                 pays
-                  ? t("The payment is complete, and the page could not be updated")
+                  ? t("Your purchase is complete, and the page could not be updated")
                   : t("Your new card is not in use yet")
               }
               onRetry={() => complete(state.form)}

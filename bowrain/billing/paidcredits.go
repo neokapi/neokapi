@@ -19,6 +19,9 @@ type PaidCredits struct {
 	InvoiceID      string
 	WorkspaceID    string
 	SubscriptionID string
+	Plan           Plan
+	// AfterTrial is true for the first payment after a trial with a card.
+	AfterTrial bool
 	// From and Until are the period.
 	From, Until time.Time
 	// Period is the credits of the whole period, for each seat that the invoice pays:
@@ -67,6 +70,7 @@ func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
 	}
 	p := PaidCredits{InvoiceID: inv.ID, WorkspaceID: inv.Metadata["workspace_id"]}
 	var sub StripeSubscription
+	var trialEnd int64
 	if inv.Parent != nil && inv.Parent.SubscriptionDetails != nil {
 		details := inv.Parent.SubscriptionDetails
 		if p.WorkspaceID == "" {
@@ -74,12 +78,14 @@ func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
 		}
 		if details.Subscription != nil {
 			sub = stripeSubscription(details.Subscription)
+			trialEnd = details.Subscription.TrialEnd
 		}
 	}
-	p.SubscriptionID = sub.ID
+	p.SubscriptionID, p.Plan = sub.ID, sub.Plan
 	if inv.Status == stripe.InvoiceStatusPaid {
 		lines := creditsOfLines(inv.Lines, sub)
 		p.From, p.Until, p.Period, p.Seats = lines.From, lines.Until, lines.Period, lines.Seats
+		p.AfterTrial = p.Period > 0 && trialEnd > 0 && p.From.Unix() == trialEnd
 	}
 	return p, nil
 }

@@ -32,9 +32,20 @@ export function ReadOnlyNotice({ reason, owner = false, onSubscribe }: ReadOnlyN
       </p>
       {owner && onSubscribe && (
         <Button size="sm" onClick={onSubscribe}>
-          {reason === "payment_failed" ? t("Open Billing") : t("Subscribe")}
+          {subscribeText(reason)}
         </Button>
       )}
     </section>
   );
+}
+
+function subscribeText(reason: WorkspaceReadOnly["reason"]): string {
+  switch (reason) {
+    case "payment_failed":
+      return t("Open Billing");
+    case "trial_offered":
+      return t("Start your trial");
+    default:
+      return t("Subscribe");
+  }
 }

@@ -212,6 +212,7 @@ func (s *Server) HandlePreviewPlanChange(c *echo.Context) error {
 		if err := s.purchaseReady(c, wsID, sub, billing.PayPlan); err != nil {
 			return err
 		}
+		change.TrialDays = s.trialDays(sub)
 		preview, err = account.client.PreviewFirstPayment(ctx, change)
 	} else {
 		preview, err = account.client.PreviewChange(ctx, change)
@@ -351,6 +352,9 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 	defer unlock()
 	if sub != nil {
 		req.CustomerID = sub.StripeCustomerID
+	}
+	if body.Kind == billing.PayPlan {
+		req.TrialDays = s.trialDays(sub)
 	}
 	form, err := withStripeCustomer(s, c, account, wsID, req.CustomerID, func(customerID string) (billing.PaymentForm, error) {
 		req.CustomerID = customerID

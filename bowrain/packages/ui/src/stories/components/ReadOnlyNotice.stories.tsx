@@ -21,4 +21,6 @@ export const AMember: Story = { args: { owner: false } };
 
 export const AFailedPayment: Story = { args: { reason: "payment_failed" } };
 
+export const TrialNotStarted: Story = { args: { reason: "trial_offered" } };
+
 export const NoSubscription: Story = { args: { reason: "no_subscription" } };

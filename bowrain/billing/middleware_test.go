@@ -114,9 +114,13 @@ func (m *mockBillingStore) GrantPaidCredits(context.Context, PaidCredits) (bool,
 func (m *mockBillingStore) GrantPurchasedCredits(context.Context, string, int64, string) (bool, error) {
 	return true, nil
 }
-func (m *mockBillingStore) StartTrial(context.Context, string, *Subscription, int64, bool) (bool, bool, error) {
+func (m *mockBillingStore) StartTrial(context.Context, string, *Subscription, int64) (bool, bool, error) {
 	return false, false, nil
 }
+func (m *mockBillingStore) OfferTrial(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (m *mockBillingStore) TakeTrialOffer(context.Context, string, int64) error { return nil }
 func (m *mockBillingStore) HasTrialCredits(context.Context, string) (bool, error) {
 	return true, nil
 }

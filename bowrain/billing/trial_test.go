@@ -27,7 +27,7 @@ type creditGrant struct {
 	source      string
 }
 
-func (s *trialRecordingStore) StartTrial(_ context.Context, _ string, sub *Subscription, credits int64, _ bool) (bool, bool, error) {
+func (s *trialRecordingStore) StartTrial(_ context.Context, _ string, sub *Subscription, credits int64) (bool, bool, error) {
 	s.trials, s.credits = append(s.trials, sub), append(s.credits, credits)
 	return s.startErr == nil, s.startErr == nil, s.startErr
 }
@@ -94,7 +94,6 @@ func TestStartTrial(t *testing.T) {
 func TestStartTrial_NotStarted(t *testing.T) {
 	store, plans := &trialRecordingStore{startErr: errors.New("no database")}, &planRecorder{}
 	assert.False(t, startsTrial(t.Context(), store, "u-1", "ws-1", NewTrial("", 0), plans))
-	assert.False(t, startsTrial(t.Context(), store, "", "ws-1", NewTrial("", 0), plans), "nobody created it")
 	assert.False(t, startsTrial(t.Context(), nil, "u-1", "ws-1", NewTrial("", 0), plans), "a server without billing")
 	assert.Empty(t, plans.plans)
 	assert.Empty(t, store.recordedEvts)

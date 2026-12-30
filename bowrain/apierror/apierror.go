@@ -343,6 +343,8 @@ func MessageFor(code string, details map[string]any) string {
 // readOnlyMessage is why a workspace is read-only, and what its owner can do.
 func readOnlyMessage(details map[string]any) string {
 	switch details["reason"] {
+	case "trial_offered":
+		return "The trial of this workspace has not started. The owner can start it under Settings, Billing."
 	case "trial_ended":
 		return "The trial of this workspace has ended. The owner can subscribe under Settings, Billing."
 	case "subscription_ended":

@@ -199,8 +199,8 @@ func (s *Server) planSeatsFor(ctx context.Context, sub *billing.Subscription, se
 
 // paidSeats returns the number of seats the workspace pays for, and whether that
 // number limits its editors. It does on a plan with a price for each seat that
-// was bought through Stripe. A trial, and a plan that an administrator gave, have
-// no paid seats to count.
+// was bought through Stripe, also in a trial with a card. A trial without a card, and
+// a plan that an administrator gave, have no paid seats to count.
 func (s *Server) paidSeats(ctx context.Context, wsID, plan string) (seats seatCount, pays bool, err error) {
 	if !billing.PerSeatPlans[billing.Plan(plan)] || s.BillingStore == nil {
 		return seatCount{}, false, nil
@@ -222,7 +222,7 @@ func (s *Server) paidSeats(ctx context.Context, wsID, plan string) (seats seatCo
 	return seats, true, nil
 }
 
-// inTrial reports whether the workspace is in the trial, which has no payment.
+// inTrial reports whether the workspace is in a trial without a card.
 func (s *Server) inTrial(ctx context.Context, wsID string) (bool, error) {
 	if s.BillingStore == nil {
 		return false, nil
@@ -328,13 +328,13 @@ type workspaceEditorPlace struct {
 type EditorsResponse struct {
 	Editors []workspaceEditor `json:"editors"`
 	// PaidSeats is the number of seats the workspace pays for. It is null for a
-	// workspace that pays for none, such as one in a trial.
+	// workspace that pays for none, such as one in a trial without a card.
 	PaidSeats *int `json:"paid_seats"`
 	// PlannedSeats is the smaller number of seats from the next period on. It is
 	// null when no such change is planned. A new editor needs a seat in it already.
 	PlannedSeats *int `json:"planned_seats"`
-	// Trial reports that the workspace is in the trial, in which a seat costs
-	// nothing.
+	// Trial reports that the workspace is in a trial without a card, in which a
+	// seat costs nothing.
 	Trial bool `json:"trial"`
 	// Roles are the workspace roles that make a person an editor.
 	Roles []platauth.Role `json:"roles"`

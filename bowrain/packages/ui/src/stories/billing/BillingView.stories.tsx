@@ -19,7 +19,10 @@ import {
   paid,
   plans,
   previewOf,
+  offered,
   readOnly,
+  trialPreview,
+  trialWithCard,
   unsold,
 } from "./billingFixtures";
 
@@ -130,6 +133,26 @@ export const Trial: Story = {
     seats: editorSeats(2, { trial: true }),
     invoices: [],
   },
+};
+
+/** A new workspace: the trial starts when the owner enters a card. */
+export const StartTheTrial: Story = {
+  args: {
+    overview: offered(),
+    account: account(undefined, 1),
+    seats: editorSeats(1),
+    invoices: [],
+    actions: { ...actions, preview: trialPreview },
+  },
+};
+
+export const TrialWithACard: Story = {
+  args: { ...trialWithCard(), actions: { ...actions, preview: trialPreview }, invoices: [] },
+};
+
+/** The owner cancelled, and the trial goes on to its last day. */
+export const TrialWithACardCancelled: Story = {
+  args: { ...trialWithCard({ cancelAt: "2027-01-24T09:00:00Z" }), invoices: [] },
 };
 
 /** A workspace that an administrator put into the sandbox of Stripe. */

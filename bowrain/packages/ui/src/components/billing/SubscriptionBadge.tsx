@@ -16,6 +16,7 @@ const planColors: Record<BillingPlan, string> = {
 const statusColors: Record<BillingStatus, string> = {
   active: "bg-success/10 text-success dark:bg-success/20 dark:text-success",
   trialing: "bg-warning/10 text-warning-ink dark:bg-warning/20",
+  trial_offered: "bg-muted text-muted-foreground",
   past_due: "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive",
   unpaid: "bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive",
   paused: "bg-muted text-muted-foreground",
@@ -31,6 +32,7 @@ const planLabels: Record<BillingPlan, string> = {
 const statusLabels: Record<BillingStatus, string> = {
   active: "Active",
   trialing: "Trial",
+  trial_offered: "Trial not started",
   past_due: "Past Due",
   unpaid: "Unpaid",
   paused: "Paused",

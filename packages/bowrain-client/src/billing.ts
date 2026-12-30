@@ -210,6 +210,8 @@ export interface PlanChangePreview extends PlanChoice {
   currency: string;
   /** The time the amounts are for. The change needs it to cost the same. */
   prorationDate: number;
+  /** The end of a trial with a card, and the day of its first payment. */
+  trialEndsAt?: string;
 }
 
 export interface ServerPlanChangePreview extends PlanChoice {
@@ -223,6 +225,7 @@ export interface ServerPlanChangePreview extends PlanChoice {
   amount: number;
   currency: string;
   proration_date: number;
+  trial_ends_at?: string;
 }
 
 export function planChangePreviewFromServer(body: ServerPlanChangePreview): PlanChangePreview {
@@ -239,6 +242,7 @@ export function planChangePreviewFromServer(body: ServerPlanChangePreview): Plan
     amount: body.amount,
     currency: body.currency,
     prorationDate: body.proration_date,
+    trialEndsAt: body.trial_ends_at,
   };
 }
 

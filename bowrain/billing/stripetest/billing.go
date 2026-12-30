@@ -82,9 +82,10 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 		sess["invoice"] = inv["id"]
 	case "subscription":
 		line := sess["line_items"].([]any)[0].(Object)
-		metadata := Object{}
+		metadata, trialDays := Object{}, int64(0)
 		if data, ok := sess["subscription_data"].(Object); ok {
 			metadata, _ = data["metadata"].(Object)
+			trialDays = whole(data["trial_period_days"])
 		}
 		now := s.startOf(customer)
 		sub := s.create("subscriptions", Object{
@@ -99,9 +100,20 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 				"current_period_start": now.Unix(), "current_period_end": MonthAfter(now, now).Unix(),
 			}}},
 		})
-		inv := s.invoice(sub, s.lineTotal(sess), "subscription_create", s.fullLines(sub))
+		total := s.lineTotal(sess)
+		if trialDays > 0 {
+			// The period is the trial, and the months count from its end.
+			end := now.AddDate(0, 0, int(trialDays)).Unix()
+			sub["status"], sub["trial_start"], sub["trial_end"], sub["billing_cycle_anchor"] = "trialing", now.Unix(), end, end
+			firstItem(sub)["current_period_end"] = end
+			total = 0
+		}
+		inv := s.invoice(sub, total, "subscription_create", s.fullLines(sub))
 		s.paid(inv)
 		sess["subscription"], sess["payment_status"] = sub["id"], "paid"
+		if trialDays > 0 {
+			sess["payment_status"] = "no_payment_required"
+		}
 	}
 	sess["status"] = "complete"
 	return true
@@ -140,8 +152,8 @@ func (s *Server) Confirm(clientSecret string, accepted bool) {
 	s.paid(s.objects[str(intent["invoice"])])
 }
 
-// Renew ends the period of a subscription: a schedule starts its next phase, a
-// cancellation ends the subscription, and otherwise the next period is billed.
+// Renew ends the period of a subscription, or its trial: a schedule starts its next
+// phase, a cancellation ends the subscription, and otherwise the next period is billed.
 func (s *Server) Renew(subscriptionID string, result CardResult) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -158,6 +170,9 @@ func (s *Server) Renew(subscriptionID string, result CardResult) {
 	anchor := start
 	if at := whole(sub["billing_cycle_anchor"]); at != 0 {
 		anchor = time.Unix(at, 0)
+	}
+	if sub["status"] == "trialing" {
+		sub["status"] = "active"
 	}
 	item["current_period_start"], item["current_period_end"] = start.Unix(), MonthAfter(start, anchor).Unix()
 	inv := s.invoice(sub, s.monthly(sub), "subscription_cycle", s.fullLines(sub))
@@ -266,10 +281,15 @@ func line(sub Object, amount, quantity, start, end int64, proration bool) Object
 	}
 }
 
-// fullLines returns the line for a whole period of a subscription.
+// fullLines returns the line for a whole period of a subscription. A trial has one too,
+// without an amount.
 func (s *Server) fullLines(sub Object) []any {
 	item := firstItem(sub)
-	return []any{line(sub, s.monthly(sub), whole(item["quantity"]), whole(item["current_period_start"]), whole(item["current_period_end"]), false)}
+	amount := s.monthly(sub)
+	if sub["status"] == "trialing" {
+		amount = 0
+	}
+	return []any{line(sub, amount, whole(item["quantity"]), whole(item["current_period_start"]), whole(item["current_period_end"]), false)}
 }
 
 // newInvoice creates an open invoice with the amounts of withVAT.
@@ -346,6 +366,9 @@ func (s *Server) paid(inv Object) {
 func (s *Server) proration(sub, want Object, at int64) (int64, []any) {
 	item := firstItem(sub)
 	start, end := whole(item["current_period_start"]), whole(item["current_period_end"])
+	if sub["status"] == "trialing" {
+		return 0, []any{line(sub, 0, wantedQuantity(item, want), at, end, false)}
+	}
 	before, after := whole(item["quantity"]), wantedQuantity(item, want)
 	unused := share(s.amount(item["price"])*before, end-at, end-start)
 	remaining := share(s.amount(wantedPrice(item, want))*after, end-at, end-start)

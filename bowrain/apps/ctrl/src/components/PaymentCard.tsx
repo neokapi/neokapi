@@ -101,7 +101,7 @@ export function PaymentSwitch({ state, pending = false, error, onChange }: Payme
         <CardDescription>
           While payment is closed, nobody can subscribe and a trial has no end. When you open it,
           each trial gets {days} days from that moment. After its trial, a workspace is read-only
-          until the owner subscribes.
+          until the owner subscribes. A new workspace then starts its trial with a card.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">

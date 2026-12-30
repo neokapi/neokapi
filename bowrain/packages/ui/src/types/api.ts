@@ -746,7 +746,12 @@ export interface CallerPermissions {
 
 /** Why a workspace accepts no changes. Reading and exporting still work. */
 export interface WorkspaceReadOnly {
-  reason: "trial_ended" | "subscription_ended" | "payment_failed" | "no_subscription";
+  reason:
+    | "trial_offered"
+    | "trial_ended"
+    | "subscription_ended"
+    | "payment_failed"
+    | "no_subscription";
   /** What the owner can do, as the server writes it into a rejected change. */
   message: string;
 }
@@ -2283,8 +2288,18 @@ export interface FlowDefinitionInfo {
 /** The plan of a workspace. `free` is the value of a workspace without a plan. */
 export type BillingPlan = "free" | "team" | "enterprise";
 
-/** Billing subscription status */
-export type BillingStatus = "active" | "past_due" | "unpaid" | "paused" | "canceled" | "trialing";
+/**
+ * The status of a subscription. `trial_offered` is a new workspace without a plan, whose
+ * trial starts when the owner enters a card.
+ */
+export type BillingStatus =
+  | "active"
+  | "past_due"
+  | "unpaid"
+  | "paused"
+  | "canceled"
+  | "trialing"
+  | "trial_offered";
 
 /**
  * Workspace subscription state.
@@ -2393,6 +2408,8 @@ export interface BillingPlansResponse {
   };
   /** The key of the payment form. Without it, payments are made on Stripe's pages. */
   publishable_key?: string;
+  /** What a workspace with the status `trial_offered` starts with. */
+  trial?: { days: number; credits: number };
 }
 
 /** Credit ledger entry (immutable transaction record) */

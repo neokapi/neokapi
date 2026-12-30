@@ -128,6 +128,12 @@ func TestMessageFor(t *testing.T) {
 			want:    "This workspace has no AI credits left. The next ones come at 2026-07-20T00:00:00Z. The owner can get more on the Billing page.",
 		},
 		{
+			name:    "a workspace whose trial has not started",
+			code:    CodeWorkspaceReadOnly,
+			details: map[string]any{"reason": "trial_offered"},
+			want:    "The trial of this workspace has not started. The owner can start it under Settings, Billing. You can still read and export everything.",
+		},
+		{
 			name:    "a workspace whose trial is over",
 			code:    CodeWorkspaceReadOnly,
 			details: map[string]any{"reason": "trial_ended"},

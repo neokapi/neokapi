@@ -28,6 +28,14 @@ describe("the strip of a read-only workspace", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("offers the owner of a new workspace the trial", () => {
+    render(<ReadOnlyNotice reason="trial_offered" owner onSubscribe={vi.fn()} />);
+    expect(screen.getByRole("region")).toHaveTextContent(
+      "The trial of this workspace has not started.",
+    );
+    expect(screen.getByRole("button", { name: "Start your trial" })).toBeInTheDocument();
+  });
+
   it("offers the owner no new subscription for a payment that failed", () => {
     render(<ReadOnlyNotice reason="payment_failed" owner onSubscribe={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Open Billing" })).toBeInTheDocument();

@@ -193,6 +193,7 @@ describe("a workspace that accepts no changes", () => {
   const closed = { workspace: "acme", workspace_name: "Acme", message: "" };
 
   it.each([
+    ["trial_offered", "because its trial has not started"],
     ["trial_ended", "because its trial has ended"],
     ["subscription_ended", "because its plan has ended"],
     ["payment_failed", "because its plan has ended"],

@@ -50,10 +50,10 @@ export function StripeSandboxDialog({
           <DialogDescription>
             {sandbox
               ? t(
-                  "The test subscription ends, and the workspace loses its plan. Credits that it bought stay.",
+                  "The test subscription ends, and the workspace is in a trial without a card again. Credits that it bought stay.",
                 )
               : t(
-                  "The owner pays with test cards, also while payment is closed. A trial ends in the usual number of days. Credits that the owner buys are real and can be used.",
+                  "The workspace starts again as a new one, and is read-only until the owner starts a trial with a test card, also while payment is closed. Credits that the owner buys are real and can be used.",
                 )}
           </DialogDescription>
         </DialogHeader>

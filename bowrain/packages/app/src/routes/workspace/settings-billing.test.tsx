@@ -182,7 +182,7 @@ describe("a payment on the billing page", () => {
     await vi.waitFor(() => expect(calls).toContain("billingFinishPayment"));
     await vi.advanceTimersByTimeAsync(5000);
     expect(await screen.findByText("1 of 2 taken")).toBeTruthy();
-    expect(screen.getByText("The payment is complete")).toBeTruthy();
+    expect(screen.getByText("Your purchase is complete")).toBeTruthy();
     expect(calls.filter((c) => c === "billingFinishPayment")).toHaveLength(1);
   });
 
@@ -259,7 +259,7 @@ describe("the editors on the billing page", () => {
       billingGetEditors: async () => seats,
       billingFinishPayment: async () => ({ status: "done" }),
     });
-    await screen.findByText("The payment is complete");
+    await screen.findByText("Your purchase is complete");
     expect(calls.filter((c) => c === "billingGetEditors")).toHaveLength(2);
   });
 });

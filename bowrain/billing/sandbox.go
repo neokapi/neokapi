@@ -2,6 +2,7 @@ package billing
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -15,8 +16,9 @@ import (
 // use.
 //
 // A workspace in the sandbox pays with the test cards of Stripe, and no money moves.
-// For it, payment is always open: it can subscribe, its trial ends at its date, and it
-// is read-only without a plan. What it buys is real in Bowrain, credits included.
+// For it, payment is always open: it can subscribe, and it is read-only without a plan.
+// It starts as a new workspace does, with a trial that needs a card (StatusTrialOffered).
+// What it buys is real in Bowrain, credits included.
 // That is why only an administrator has the setting.
 //
 // The two accounts never mix. Each has its own webhook address and signing secret,
@@ -26,45 +28,57 @@ import (
 // billing lock of the workspace.
 //
 // The record has the ids of one account, so a change removes them, with a plan that
-// was paid for in it. A plan that an administrator gave stays, and so does a trial. A
-// trial has at least its days from now, as every trial does when payment opens: it can
-// have opened for the others while this one was in the sandbox.
+// was paid for in it. A plan that an administrator gave stays. Any other workspace
+// starts again: in the sandbox as a new one, which starts its trial with a card, and
+// outside it as one from before payment opened, in a trial without a card. A workspace
+// that has the trial of its account reserved can still start that one.
 func (s *PgBillingStore) SetSandbox(ctx context.Context, workspaceID string, sandbox bool, trial Trial, now time.Time) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	err := inTx(ctx, s.db.DB, func(tx *sql.Tx) error {
+		var plan string
+		var given, offered, already bool
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(s.plan, w.plan),
+			        COALESCE(s.plan, w.plan) <> $2 AND COALESCE(s.status, '') <> 'trialing' AND COALESCE(s.stripe_subscription_id, '') = '',
+			        EXISTS (SELECT 1 FROM account_trials WHERE offered_workspace_id = w.id),
+			        COALESCE(s.stripe_sandbox, FALSE)
+			   FROM workspaces w LEFT JOIN subscriptions s ON s.workspace_id = w.id
+			  WHERE w.id = $1 FOR UPDATE OF w`, workspaceID, string(PlanNone)).Scan(&plan, &given, &offered, &already); err != nil {
+			return err
+		}
+		if already == sandbox {
+			return nil
+		}
+		status := "active"
+		var ends *time.Time
+		switch {
+		case given:
+		case sandbox || offered:
+			plan, status = string(PlanNone), StatusTrialOffered
+		default:
+			plan, status, ends = string(trial.Plan), "trialing", new(trial.ends(now))
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO subscriptions
+				(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count, planned_seats,
+				 current_period_start, current_period_end, trial_ends_at, stripe_sandbox, created_at, updated_at)
+			 VALUES ($1, $2, '', '', $3, $4, 1, 0, $5, $5, $6, $7, $8, $8)
+			 ON CONFLICT (workspace_id) DO UPDATE SET
+				stripe_customer_id = '', stripe_subscription_id = '',
+				plan = EXCLUDED.plan, status = EXCLUDED.status, seat_count = 1, planned_seats = 0,
+				current_period_start = EXCLUDED.current_period_start, current_period_end = EXCLUDED.current_period_end,
+				cancel_at = NULL, trial_ends_at = EXCLUDED.trial_ends_at,
+				stripe_sandbox = EXCLUDED.stripe_sandbox, updated_at = EXCLUDED.updated_at`,
+			id.New(), workspaceID, plan, status, time.Time{}, ends, sandbox, now.UTC()); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx,
+			`UPDATE workspaces SET plan = $2, stripe_customer_id = '' WHERE id = $1`, workspaceID, plan)
+		return err
+	})
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
-
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO subscriptions AS s
-			(id, workspace_id, stripe_customer_id, stripe_subscription_id, plan, status, seat_count,
-			 current_period_start, current_period_end, stripe_sandbox, created_at, updated_at)
-		 SELECT $2, w.id, '', '', w.plan, 'active', 1, $3, $3, $4, $5, $5 FROM workspaces w WHERE w.id = $1
-		 ON CONFLICT (workspace_id) DO UPDATE SET
-			stripe_sandbox = $4,
-			stripe_customer_id = '',
-			stripe_subscription_id = '',
-			plan = CASE WHEN COALESCE(s.stripe_subscription_id, '') <> '' THEN $6 ELSE s.plan END,
-			status = CASE WHEN COALESCE(s.stripe_subscription_id, '') = '' AND s.status = 'trialing' THEN s.status ELSE 'active' END,
-			trial_ends_at = CASE WHEN COALESCE(s.stripe_subscription_id, '') <> '' OR s.status <> 'trialing' THEN NULL
-			                     ELSE GREATEST(COALESCE(s.trial_ends_at, $7), $7) END,
-			seat_count = 1,
-			planned_seats = 0,
-			current_period_start = $3,
-			current_period_end = $3,
-			cancel_at = NULL,
-			updated_at = $5
-		  WHERE s.stripe_sandbox <> $4`,
-		workspaceID, id.New(), time.Time{}, sandbox, now.UTC(), string(PlanNone), trial.ends(now)); err != nil {
 		return fmt.Errorf("change the Stripe account of a workspace: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE workspaces w SET plan = s.plan, stripe_customer_id = s.stripe_customer_id
-		   FROM subscriptions s WHERE s.workspace_id = w.id AND w.id = $1`, workspaceID); err != nil {
-		return fmt.Errorf("write the plan of a workspace: %w", err)
-	}
-	return tx.Commit()
+	return nil
 }
 
 // Customers ends and changes customers in the account that has them: the one that sells,

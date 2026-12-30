@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"time"
 
 	"github.com/stripe/stripe-go/v87"
 
@@ -334,6 +335,12 @@ func (h *WebhookHandler) addPaidCredits(ctx context.Context, workspaceID string,
 	if err != nil {
 		return false, fmt.Errorf("add the credits of a payment: %w", err)
 	}
+	if granted && paid.AfterTrial {
+		h.track(workspaceID, analytics.EventTrialConverted, map[string]any{
+			"workspace_id": workspaceID,
+			"plan":         string(paid.Plan),
+		})
+	}
 	return granted, nil
 }
 
@@ -590,12 +597,30 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 	if after.StripeCustomerID == "" {
 		after.StripeCustomerID = stored.StripeCustomerID
 	}
+	startsOffer := stored.Status == StatusTrialOffered && after.Plan != PlanNone
+	if startsOffer {
+		// It comes before the new record: when one of the two fails, the next delivery
+		// of the event finds the offer again.
+		if err := h.store.TakeTrialOffer(ctx, workspaceID, FreeTrialGrantCredits); err != nil {
+			return recordChange{}, err
+		}
+	}
 	if err := h.store.UpsertSubscription(ctx, after); err != nil {
 		return recordChange{}, fmt.Errorf("upsert subscription: %w", err)
 	}
 	h.syncPlan(ctx, workspaceID, after.Plan, after.StripeCustomerID)
-	// A purchase during the local trial, which needs no card, converts the trial
-	// (epic 007/018 funnel join). The first event about it ends the trial.
+	if startsOffer && after.TrialEndsAt != nil {
+		days := int(after.TrialEndsAt.Sub(after.CurrentPeriodStart).Round(24*time.Hour).Hours() / 24)
+		h.track(workspaceID, analytics.EventTrialStarted, map[string]any{
+			"workspace_id": workspaceID,
+			"plan":         string(after.Plan),
+			"trial_days":   days,
+		})
+		_ = h.store.RecordBillingEvent(ctx, trialStarted(workspaceID, after.Plan, days))
+	}
+	// A purchase during a trial without a card converts the trial (epic 007/018 funnel
+	// join). The first event about it ends the trial. A trial with a card converts with
+	// its first payment (addPaidCredits).
 	if stored.Status == "trialing" && stored.StripeSubscriptionID == "" && after.Plan != PlanNone {
 		h.track(workspaceID, analytics.EventTrialConverted, map[string]any{
 			"workspace_id": workspaceID,
@@ -704,6 +729,7 @@ func recordOf(workspaceID string, s StripeSubscription) *Subscription {
 		CurrentPeriodStart:   s.PeriodStart,
 		CurrentPeriodEnd:     s.PeriodEnd,
 		CancelAt:             s.CancelAt,
+		TrialEndsAt:          s.TrialEnd,
 	}
 }
 

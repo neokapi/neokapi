@@ -133,7 +133,8 @@ Look at:
       later, and the owner can subscribe.
 - [ ] A workspace without a subscription, also an old one: it still accepts changes, and
       nobody sees the strip of a read-only workspace.
-- [ ] The app's pricing page (`/pricing`): the sentence "Payment is not open yet" is gone.
+- [ ] The app's pricing page (`/pricing`): the sentence "Payment is not open yet" is gone,
+      and the page states that the trial starts with a card.
 - [ ] The log of the server has one line "payment was opened or closed", with your address.
 
 ## 3. Pay once yourself
@@ -156,6 +157,16 @@ the cause.
 A refund alone changes no credits and does not end the plan. When you refund a customer, also
 end the subscription in Stripe. The workspace is then read-only, and the credits of the plan
 end with it.
+
+Then try the trial of a new customer, with an account that has no workspace yet:
+
+- [ ] Sign up. **Home** shows **Start your trial** with 14 days, the day of the first payment
+      and the price. The workspace is read-only.
+- [ ] Start the trial with a real card. Stripe's button has the words "with obligation to
+      pay", and the card is charged nothing. **Billing** shows the first payment with its day.
+- [ ] The workspace accepts changes, and has 200K AI credits.
+- [ ] The email about the start of the trial has come from Link.
+- [ ] Add a seat and remove it. Both cost nothing. Then cancel, so that no payment follows.
 
 ## 4. Publish the texts
 

@@ -185,11 +185,13 @@ when the provider has returned it.
 
 ### Trial and read-only workspaces {#read-only}
 
-The first workspace of an account starts with a trial of Team, with credits and
-without a card. Every other workspace needs a subscription before its first change.
-A workspace is read-only when its trial or its subscription has ended, or when it
-never had one. After a failed payment, it stays open for as long as the provider
-repeats the payment.
+The first workspace of an account can start a trial of Team, with credits. The trial
+is a subscription at the provider: it starts when the owner enters a card, and its
+first payment is on the day it ends. An account has one, which stays with it until
+a workspace starts it. Every other workspace needs a subscription before its first
+change. A workspace is read-only before its trial starts, when its trial or its
+subscription has ended, or when it never had one. After a failed payment, it stays
+open for as long as the provider repeats the payment.
 
 - One check covers every change, in the REST API, the gRPC service and the agent
   tools. A route that changes something is rejected unless it is on a list of
@@ -208,15 +210,17 @@ repeats the payment.
 - A push is complete or absent, because the check comes before its commit.
 
 On a server that takes no payment, no workspace is read-only, because nobody could
-subscribe. Every workspace without another plan is then in a trial without an end, and
-the API returns no date for it. A person who administers the platform opens payment. A key of the
-provider alone opens nothing. From that moment, each trial has at least its full
-number of days. When payment is closed, the ends of the trials have no effect again,
-and opening it a second time gives no trial less time than it had.
+subscribe. Every workspace without another plan is then in a trial without a card and
+without an end, and the API returns no date for it. A person who administers the platform
+opens payment. A key of the provider alone opens nothing. From that moment, each of these
+trials has at least its full number of days, and a new workspace starts its trial with a
+card. When payment is closed, the ends of the trials without a card have no effect again,
+and opening it a second time gives no trial less time than it had. A trial with a card goes
+on at the provider.
 
 A person who administers the platform can put a single workspace into the test account of
-the provider. These rules then apply to it as if payment were open, and it pays with test
-cards. Each account has its own address for events. An event of one account never changes a
+the provider. These rules then apply to it as if payment were open. It starts as a new
+workspace and pays with test cards, and the account keeps its real trial. Each account has its own address for events. An event of one account never changes a
 workspace that pays in the other. A workspace that is a customer in the real account cannot
 move to the test account.
 
@@ -233,8 +237,9 @@ three always agree. Machine tokens take no seat.
 - A grant that would make more editors than the workspace has seats is rejected,
   and nothing is written. When the editors cannot be counted, the grant is
   rejected too.
-- A workspace that pays for no seats can have any number of editors, such as in the
-  trial. The first payment then needs a seat for each of them.
+- A workspace that pays for no seats can have any number of editors, such as in a
+  trial without a card. The first payment then needs a seat for each of them. A trial
+  with a card has seats, and a change of them costs nothing before the first payment.
 - An owner can hand the workspace over in one transaction, on every plan and in a
   read-only workspace. A member becomes the owner, and the former owner loses each
   role in the workspace and its projects that takes a seat. One seat is enough for

@@ -134,7 +134,12 @@ export interface ReviewHome {
 export interface ReadOnlyWorkspace {
   workspace: string;
   workspace_name: string;
-  reason: "trial_ended" | "subscription_ended" | "payment_failed" | "no_subscription";
+  reason:
+    | "trial_offered"
+    | "trial_ended"
+    | "subscription_ended"
+    | "payment_failed"
+    | "no_subscription";
   /** What the owner can do, as the server writes it into a rejected change. */
   message: string;
 }
