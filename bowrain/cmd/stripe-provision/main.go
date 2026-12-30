@@ -78,6 +78,9 @@ var webhookEvents = []string{
 	"invoice.paid",
 	"invoice.payment_failed",
 	"invoice.payment_action_required",
+	"refund.created",
+	"refund.updated",
+	"charge.dispute.closed",
 }
 
 func main() {

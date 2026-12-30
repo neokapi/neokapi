@@ -102,6 +102,7 @@ var prefixes = map[string]string{
 	"payment_methods":               "pm_",
 	"payment_intents":               "pi_",
 	"refunds":                       "re_",
+	"disputes":                      "dp_",
 	"setup_intents":                 "seti_",
 	"subscription_schedules":        "sub_sched_",
 }
@@ -327,6 +328,8 @@ func (s *Server) answer(method, path string, form Object) (Object, *Failure) {
 		return s.preview(form)
 	case method == http.MethodPost && path == "subscription_schedules":
 		return s.createSchedule(form)
+	case method == http.MethodGet && path == "invoice_payments":
+		return s.invoicePayments(form), nil
 	case prefixes[path] != "" && method == http.MethodGet:
 		return s.list(path, form)
 	case prefixes[path] != "":

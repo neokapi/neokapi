@@ -66,9 +66,13 @@ anybody opens them.
       steps, and run it again: the second run changes nothing. Then close the shell.
 - [ ] **Run the command once more shortly before the day.** The webhook endpoint in Stripe
       has a list of events, and Bowrain can handle more of them after an update. The command
-      adds the ones that are missing, and prints them. One of them is
+      adds the ones that are missing, and prints them. Examples are
       `invoice.payment_action_required`, for a payment that the buyer has to confirm at the
-      bank.
+      bank, and `refund.created`, for a refund by Link.
+- [ ] **Look at the refunds by Link.** Link can refund a payment without asking us, and does
+      so by itself for some requests of customers. The setting for that is under
+      <https://dashboard.stripe.com/settings/managed-payments>. The billing events of the
+      workspace in ctrl show each one as `payment_refunded`.
 - [ ] **Enter the terms of service and the privacy policy in Stripe.** The payment form links
       to both. Their addresses belong in the public details of the account,
       <https://dashboard.stripe.com/settings/public>.
@@ -165,9 +169,9 @@ Use a workspace of your own and a real card.
 When one of these fails, [close payment](#when-something-is-wrong) before you look for
 the cause.
 
-A refund in Stripe alone changes no credits and does not end the plan. When you refund a
-customer there, also end the subscription in Stripe. The workspace is then read-only, and the
-credits of the plan end with it. A customer who withdraws by email can use the button instead,
+A refund in Stripe alone takes back the unused credits of its part of the payment, and does
+not end the plan. When you refund a customer there, also end the subscription in Stripe. The
+workspace is then read-only, and the credits of the plan end with it. A customer who withdraws by email can use the button instead,
 which does all of this. When they cannot, do both steps in Stripe on the same day.
 
 Then try the trial of a new customer, with an account that has no workspace yet:

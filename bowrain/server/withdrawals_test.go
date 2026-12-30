@@ -594,3 +594,167 @@ func TestWithdraw_WhoAndWhen(t *testing.T) {
 		assert.Len(t, open, want, "after %d days", days)
 	}
 }
+
+// refund pays back an amount of a payment as Link does, and delivers both events about it.
+func (b buyer) refundByLink(t *testing.T, intent any, amount int64) {
+	t.Helper()
+	id := b.live.Create("refunds", stripetest.Object{
+		"object": "refund", "payment_intent": intent, "amount": amount, "currency": "usd", "status": "succeeded",
+	})
+	b.liveEvent(t, "refund.created", id)
+	b.liveEvent(t, "refund.updated", id)
+}
+
+func (b buyer) intent(invoice string) any {
+	payments := b.live.Get(invoice)["payments"].(stripetest.Object)["data"].([]any)
+	return payments[0].(stripetest.Object)["payment"].(stripetest.Object)["payment_intent"]
+}
+
+// A refund by Link takes back the credits of its part of the payment, once.
+func TestRefundByLink_CreditPack(t *testing.T) {
+	b := newBuyer(t, 1)
+	session := b.live.Get(b.pay(t, b.w, b.live, packForm))
+	paid := session["amount_total"].(int64)
+	before := b.credits(t, b.w)
+
+	b.refundByLink(t, session["payment_intent"], paid/2)
+	assert.InDelta(t, before-billing.CreditPackCredits/2, b.credits(t, b.w), 1)
+
+	list := b.purchases(t)
+	assert.Equal(t, session["id"], list[0]["id"])
+	assert.InDelta(t, paid-paid/2, list[0]["amount"], 0, "the rest of the credits is unused")
+	assert.Nil(t, list[0]["used_credits"])
+
+	b.refundByLink(t, session["payment_intent"], paid-paid/2)
+	assert.InDelta(t, before-billing.CreditPackCredits, b.credits(t, b.w), 1)
+	usage, err := b.BillingStore.GetUsageByOperation(t.Context(), b.w["id"].(string), time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	assert.Empty(t, usage, "credits that went back were not used")
+}
+
+// Used credits cannot be taken back, and the credits of another payment stay.
+func TestRefundByLink_UsedCredits(t *testing.T) {
+	b := newBuyer(t, 1)
+	b.use(t, billing.TeamCreditsPerEditor/4)
+	first := b.live.Get(b.sub)["latest_invoice"].(string)
+	session := b.live.Get(b.pay(t, b.w, b.live, packForm))
+
+	b.refundByLink(t, b.intent(first), b.paid(first))
+	assert.EqualValues(t, billing.FreeTrialGrantCredits+billing.CreditPackCredits, b.credits(t, b.w), "the trial and the pack are not of this payment")
+	assert.Equal(t, "active", b.subscription(t, b.w).Status, "the subscription is the one in Stripe")
+
+	b.use(t, 0)
+	b.refundByLink(t, session["payment_intent"], session["amount_total"].(int64))
+	assert.Zero(t, b.credits(t, b.w))
+}
+
+// The part of a renewal that Link paid back counts for the seats in it.
+func TestRefundByLink_BeforeAWithdrawalFromSeats(t *testing.T) {
+	b := newBuyer(t, 1)
+	b.changeSeats(t, 2)
+	renewal := b.renew(t, 31*24*time.Hour)
+	b.refundByLink(t, b.intent(renewal), b.paid(renewal)/2)
+
+	seats := b.purchases(t)[0]
+	require.Equal(t, "seats", seats["kind"])
+	assert.Nil(t, seats["used_credits"])
+	assert.InDelta(t, seats["paid"], seats["amount"], 0, "no credits were used")
+}
+
+// The refund of a withdrawal is Bowrain's own, and changes the credits once.
+func TestRefundByLink_NotForAWithdrawal(t *testing.T) {
+	b := newBuyer(t, 1)
+	b.pay(t, b.w, b.live, packForm)
+	b.pay(t, b.w, b.live, packForm)
+	b.withdraw(t, b.purchases(t)[0])
+	left := b.credits(t, b.w)
+	refunds := b.live.All("refunds")
+	require.Len(t, refunds, 1)
+	b.liveEvent(t, "refund.created", refunds[0]["id"].(string))
+	assert.Equal(t, left, b.credits(t, b.w))
+}
+
+// A dispute that the customer won is a refund too. Until it is closed the credits stay,
+// but a withdrawal does not pay the same money back.
+func TestRefundByLink_Dispute(t *testing.T) {
+	b := newBuyer(t, 1)
+	session := b.live.Get(b.pay(t, b.w, b.live, packForm))
+	before := b.credits(t, b.w)
+	dispute := b.live.Create("disputes", stripetest.Object{
+		"object": "dispute", "payment_intent": session["payment_intent"], "amount": session["amount_total"], "currency": "usd", "status": "under_review",
+	})
+	b.liveEvent(t, "charge.dispute.closed", dispute)
+	assert.Equal(t, before, b.credits(t, b.w))
+	assert.Equal(t, "plan", b.purchases(t)[0]["kind"], "nothing is left to pay back for the pack")
+
+	b.live.Update(dispute, stripetest.Object{"status": "lost"})
+	b.liveEvent(t, "charge.dispute.closed", dispute)
+	assert.Equal(t, before-billing.CreditPackCredits, b.credits(t, b.w))
+}
+
+// A refund can arrive before the credits of its payment. They are then taken back when
+// they come, once.
+func TestRefundByLink_BeforeTheCredits(t *testing.T) {
+	b := newBuyer(t, 1)
+	id := b.w["id"].(string)
+	before := b.credits(t, b.w)
+	store := b.BillingStore.(billing.PurchaseStore)
+
+	taken, err := store.TakeBackRefunded(t.Context(), billing.PaymentRefund{
+		ID: "re_early", Amount: 250, Currency: "usd",
+		WorkspaceID: id, Payment: "cs_test_early", Paid: 500,
+	})
+	require.NoError(t, err)
+	assert.Zero(t, taken)
+	assert.Equal(t, before, b.credits(t, b.w), "the credits of other payments stay")
+
+	pack := stripetest.Object{
+		"id": "cs_test_early", "object": "checkout.session", "payment_status": "paid",
+		"metadata": stripetest.Object{"workspace_id": id, "type": "credit_pack"},
+	}
+	b.live.Create("checkout/sessions", pack)
+	for range 2 {
+		b.liveEvent(t, "checkout.session.completed", "cs_test_early")
+		assert.Equal(t, before+billing.CreditPackCredits/2, b.credits(t, b.w))
+	}
+
+	// The same for the credits of a renewal.
+	b.live.SetClock(func() time.Time { return time.Now().Add(31 * 24 * time.Hour) })
+	b.live.Renew(b.sub, stripetest.CardWorks)
+	invoice := b.live.Get(b.sub)["latest_invoice"].(string)
+	b.refundByLink(t, b.intent(invoice), b.paid(invoice))
+	b.liveEvent(t, "customer.subscription.updated", b.sub)
+	b.liveEvent(t, "invoice.paid", invoice)
+	moved, err := b.BillingStore.GetNetByOperation(t.Context(), id, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	assert.EqualValues(t, -billing.CreditPackCredits/2-billing.TeamCreditsPerEditor, moved["refund"], "all credits of the renewal went back")
+}
+
+// Stripe can report the same money twice. The credits of another purchase stay.
+func TestRefundByLink_SameMoneyTwice(t *testing.T) {
+	b := newBuyer(t, 1)
+	b.pay(t, b.w, b.live, packForm)
+	refunded := b.live.Get(b.pay(t, b.w, b.live, packForm))
+	withdrawn := b.live.Get(b.pay(t, b.w, b.live, packForm))
+	before := b.credits(t, b.w)
+	b.refundByLink(t, refunded["payment_intent"], refunded["amount_total"].(int64))
+	for _, p := range b.purchases(t) {
+		if p["id"] == withdrawn["id"] {
+			b.withdraw(t, p)
+		}
+	}
+	for _, session := range []stripetest.Object{refunded, withdrawn} {
+		b.liveEvent(t, "charge.dispute.closed", b.live.Create("disputes", stripetest.Object{
+			"object": "dispute", "payment_intent": session["payment_intent"], "amount": session["amount_total"], "currency": "usd", "status": "prevented",
+		}))
+	}
+	assert.Equal(t, before-2*billing.CreditPackCredits, b.credits(t, b.w))
+}
+
+// A payment for something else has no workspace, and Stripe gets a normal response.
+func TestRefundByLink_AnotherPayment(t *testing.T) {
+	b := newBuyer(t, 1)
+	before := b.credits(t, b.w)
+	b.refundByLink(t, b.live.Create("payment_intents", stripetest.Object{"object": "payment_intent"}), 500)
+	assert.Equal(t, before, b.credits(t, b.w))
+}

@@ -91,6 +91,13 @@ type PurchaseStore interface {
 	// TakeBackCredits removes the unused credits of a withdrawn purchase, and stores what
 	// it returns. So a second call removes nothing, and returns the same for a payment.
 	TakeBackCredits(ctx context.Context, p Purchase, of []PaymentCredits) (map[string]CreditUse, error)
+	// TakeBackRefunded removes the credits for money that a customer got back outside
+	// Bowrain, as far as they are unused, and returns how many. A second call for the same
+	// refund changes nothing. A refund whose payment has no credits yet stays open.
+	TakeBackRefunded(ctx context.Context, r PaymentRefund) (int64, error)
+	// ApplyRefunds does it for the open refunds of a payment. It runs after the credits of
+	// each payment are added.
+	ApplyRefunds(ctx context.Context, workspaceID, payment string) (int64, error)
 	// SettleWithdrawal stores what the customer got back.
 	SettleWithdrawal(ctx context.Context, p Purchase, refunded int64, currency string) error
 	// UnsettledWithdrawals returns the withdrawals that are not complete.
@@ -230,9 +237,19 @@ func (s *PgBillingStore) Withdraw(ctx context.Context, workspaceID, id, userID s
 	return p, nil
 }
 
-// opWithdrawal is the ledger operation for the credits of a withdrawn purchase. The
-// purchase is the reference.
-const opWithdrawal = "withdrawal"
+const (
+	// opWithdrawal is the ledger operation for the credits of a withdrawn purchase. The
+	// purchase is the reference.
+	opWithdrawal = "withdrawal"
+	// opRefund is the one for the credits of a PaymentRefund, which is the reference.
+	opRefund = "refund"
+
+	// opsOfPayments has the operations of the credits that a payment gave.
+	opsOfPayments = `'` + opPayment + `', '` + opSeats + `', 'purchase'`
+	// spentCredits is the condition for a ledger entry of credits that were used. The ones
+	// that were taken back were not.
+	spentCredits = `amount < 0 AND operation NOT IN ('` + opWithdrawal + `', '` + opRefund + `')`
+)
 
 // UnusedCredits implements PurchaseStore.
 func (s *PgBillingStore) UnusedCredits(ctx context.Context, p Purchase, of []PaymentCredits) (map[string]CreditUse, error) {
@@ -281,7 +298,7 @@ func (s *PgBillingStore) creditUse(ctx context.Context, p Purchase, of []Payment
 				return err
 			}
 			if take && !hasAllocation(uses, use.Allocation) {
-				if err := takeBack(ctx, tx, p, use); err != nil {
+				if err := takeBack(ctx, tx, p.WorkspaceID, use, opWithdrawal, p.ID); err != nil {
 					return err
 				}
 			}
@@ -318,7 +335,8 @@ func hasAllocation(uses map[string]CreditUse, id string) bool {
 //
 // A subscription has all the credits of its period, so their use is the same for each
 // payment in it. The credits of added seats and of a pack are used after all others in
-// their allocation. Work that runs has reserved its credits, and those count as used.
+// their allocation. Work that runs has reserved its credits, and those count as used. The
+// credits that were taken back for a refund count as never given.
 func useOf(ctx context.Context, tx *sql.Tx, p Purchase, payment PaymentCredits, uses map[string]CreditUse, planID, lock string) (CreditUse, error) {
 	if lock != "" {
 		lock += " OF a"
@@ -330,15 +348,18 @@ func useOf(ctx context.Context, tx *sql.Tx, p Purchase, payment PaymentCredits, 
 			op = opSeats
 		}
 	}
-	var granted, total, used int64
+	var granted, total, used, all, refunded int64
 	var id, source string
 	if err := tx.QueryRowContext(ctx,
-		`SELECT a.id, a.source, l.amount, a.credits_total, a.credits_used
+		`SELECT a.id, a.source, l.amount, a.credits_total, a.credits_used,
+		        (SELECT SUM(o.amount) FROM credit_ledger o
+		          WHERE o.workspace_id = $1 AND o.reference_id = $2 AND o.operation IN (`+opsOfPayments+`)),
+		        (SELECT COALESCE(SUM(r.credits), 0) FROM billing_refunds r WHERE r.workspace_id = $1 AND r.payment = $2)
 		   FROM credit_ledger l JOIN credit_allocations a ON a.id = l.allocation_id
 		  WHERE l.workspace_id = $1 AND l.reference_id = $2 AND l.reference_id <> ''
-		    AND l.operation IN ('`+opPayment+`', '`+opSeats+`', 'purchase') AND ($3 = '' OR l.operation = $3)
+		    AND l.operation IN (`+opsOfPayments+`) AND ($3 = '' OR l.operation = $3)
 		  LIMIT 1`+lock,
-		p.WorkspaceID, payment.Payment, op).Scan(&id, &source, &granted, &total, &used); err != nil {
+		p.WorkspaceID, payment.Payment, op).Scan(&id, &source, &granted, &total, &used, &all, &refunded); err != nil {
 		return CreditUse{}, err
 	}
 	switch {
@@ -351,6 +372,9 @@ func useOf(ctx context.Context, tx *sql.Tx, p Purchase, payment PaymentCredits, 
 		granted = total
 	case payment.Credits > 0:
 		granted = min(granted, payment.Credits)
+	}
+	if p.Kind != PurchasePlan && all > 0 {
+		granted -= refunded * granted / all
 	}
 	left := total - used
 	if id == planID || source == SourcePurchased {
@@ -388,7 +412,7 @@ func reservedFrom(ctx context.Context, tx *sql.Tx, p Purchase, planID string) (i
 }
 
 // takeBack removes the unused credits of a payment from their allocation.
-func takeBack(ctx context.Context, tx *sql.Tx, p Purchase, use CreditUse) error {
+func takeBack(ctx context.Context, tx *sql.Tx, workspaceID string, use CreditUse, op, reference string) error {
 	if use.Unused <= 0 {
 		return nil
 	}
@@ -401,7 +425,7 @@ func takeBack(ctx context.Context, tx *sql.Tx, p Purchase, use CreditUse) error 
 	_, err := tx.ExecContext(ctx,
 		`INSERT INTO credit_ledger (workspace_id, allocation_id, amount, balance_after, operation, reference_id)
 		 VALUES ($1, $2, $3, $4, $5, $6)`,
-		p.WorkspaceID, use.Allocation, -use.Unused, balance, opWithdrawal, p.ID)
+		workspaceID, use.Allocation, -use.Unused, balance, op, reference)
 	return err
 }
 

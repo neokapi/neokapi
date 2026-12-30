@@ -314,7 +314,7 @@ func (c *StripeClient) giveBack(ctx context.Context, w *Withdrawal, p Purchase, 
 }
 
 // refundsOf returns what was paid back of a payment: all of it, and the part of one
-// purchase.
+// purchase. The money of a dispute is with the customer until Stripe wins it.
 func (c *StripeClient) refundsOf(ctx context.Context, paymentIntent, purchase string) (all, own int64, err error) {
 	params := &stripe.RefundListParams{PaymentIntent: stripe.String(paymentIntent)}
 	params.Limit = stripe.Int64(100)
@@ -328,6 +328,17 @@ func (c *StripeClient) refundsOf(ctx context.Context, paymentIntent, purchase st
 		all += r.Amount
 		if r.Metadata[purchaseKey] == purchase {
 			own += r.Amount
+		}
+	}
+	disputes := &stripe.DisputeListParams{PaymentIntent: stripe.String(paymentIntent)}
+	for d, err := range c.sc.V1Disputes.List(ctx, disputes).All(ctx) {
+		if err != nil {
+			return 0, 0, fmt.Errorf("list the disputes of a payment: %w", err)
+		}
+		switch d.Status {
+		case stripe.DisputeStatusNeedsResponse, stripe.DisputeStatusUnderReview, stripe.DisputeStatusLost,
+			stripe.DisputeStatusAppealNeedsResponse, stripe.DisputeStatusAppealUnderReview, stripe.DisputeStatusPrevented:
+			all += d.Amount
 		}
 	}
 	return all, own, nil

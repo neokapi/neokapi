@@ -40,6 +40,8 @@ type SubscriptionReader interface {
 	// NeedsConfirmation reports whether the payment of an open invoice waits until the
 	// buyer confirms it at the bank.
 	NeedsConfirmation(ctx context.Context, invoiceID string) (bool, error)
+	// PaymentOf returns what a payment was for.
+	PaymentOf(ctx context.Context, paymentIntent string) (StripePayment, error)
 }
 
 // CardSetter uses the card of a completed payment form. StripeClient implements
@@ -318,7 +320,7 @@ func (h *WebhookHandler) addCreditPackLocked(ctx context.Context, workspaceID, s
 	if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sessionID); err != nil {
 		return false, fmt.Errorf("grant credits: %w", err)
 	}
-	return true, nil
+	return true, h.applyRefunds(ctx, workspaceID, sessionID)
 }
 
 // startsTrial records the purchase of a subscription that is in its trial. The purchases
@@ -358,6 +360,9 @@ func (h *WebhookHandler) addPaidCredits(ctx context.Context, workspaceID string,
 	granted, err := h.store.GrantPaidCredits(ctx, paid)
 	if err != nil {
 		return false, fmt.Errorf("add the credits of a payment: %w", err)
+	}
+	if err := h.applyRefunds(ctx, workspaceID, paid.InvoiceID); err != nil {
+		return false, err
 	}
 	if granted && paid.AfterTrial {
 		h.track(workspaceID, analytics.EventTrialConverted, map[string]any{
@@ -459,6 +464,10 @@ func (h *WebhookHandler) dispatch(ctx context.Context, event stripe.Event) error
 	case "invoice.payment_action_required":
 		// Stripe sends it together with invoice.payment_failed, in any order.
 		return h.handlePaymentActionRequired(ctx, event)
+	case "refund.created", "refund.updated":
+		return h.handleRefund(ctx, event)
+	case "charge.dispute.closed":
+		return h.handleDisputeClosed(ctx, event)
 	default:
 		slog.Info("unhandled stripe event type:", "value", event.Type)
 	}

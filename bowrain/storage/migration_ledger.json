@@ -114,6 +114,11 @@
       "identity": "de13a934bbb50d334314bc15b73b3519",
       "names": ["purchases, from which a customer can withdraw"]
     },
+    "21": {
+      "description": "money that customers got back outside Bowrain",
+      "identity": "3b8ac2d58b7f75b1788b4feaa13a0a94",
+      "names": ["money that customers got back outside Bowrain"]
+    },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",
