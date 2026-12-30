@@ -49,7 +49,7 @@ export function TrialOffer({ plans, onStart, now = new Date() }: TrialOfferProps
             </dl>
             <p className="text-sm text-muted-foreground">
               {t(
-                "The trial starts when you enter a card. Cancel before {day}, and you pay nothing.",
+                "The trial starts when you enter a card. Cancel before {day}, and you pay nothing. A card gives the trial credits once.",
                 { day },
               )}
             </p>

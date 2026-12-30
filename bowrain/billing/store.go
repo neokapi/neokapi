@@ -27,8 +27,13 @@ type BillingStore interface {
 	OfferTrial(ctx context.Context, userID, workspaceID string) (offered bool, err error)
 
 	// TakeTrialOffer marks the trial that is reserved for a workspace as used, and
-	// adds its one-time credits. A second time changes nothing.
-	TakeTrialOffer(ctx context.Context, workspaceID string, credits int64) error
+	// adds its one-time credits. A second time changes nothing. credited is false when
+	// the card (StripeClient.TrialCard) gave them to another workspace before. The trial
+	// then has a balance of 0.
+	TakeTrialOffer(ctx context.Context, workspaceID, card string, credits int64) (credited bool, err error)
+
+	// TrialCredits returns how many one-time credits a workspace got for its trial.
+	TrialCredits(ctx context.Context, workspaceID string) (int64, error)
 
 	// SetStripeCustomer stores the workspace's Stripe customer and leaves the
 	// rest of its subscription as it is.

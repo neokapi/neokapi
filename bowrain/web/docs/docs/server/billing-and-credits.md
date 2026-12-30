@@ -228,6 +228,10 @@ invitation, you need no trial, and it stays for the first workspace that you cre
 you delete a workspace whose trial has not started, the next one that you create can start
 it.
 
+A card gives the trial credits once too. When your card has started another trial in the last
+year, you still have the 14 days. The first credits then come with the first payment, and
+until that day you can buy a credit pack or use your own AI key.
+
 A further workspace has no trial and no credits. It needs a subscription before its first
 change.
 

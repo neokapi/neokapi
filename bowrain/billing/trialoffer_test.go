@@ -35,7 +35,9 @@ func TestOfferTrial_OneForAnAccount(t *testing.T) {
 	assert.True(t, offer("kari", "third"))
 
 	for range 2 {
-		require.NoError(t, store.TakeTrialOffer(ctx, "third", FreeTrialGrantCredits))
+		credited, err := store.TakeTrialOffer(ctx, "third", "a card", FreeTrialGrantCredits)
+		require.NoError(t, err)
+		assert.True(t, credited)
 		assert.Equal(t, int64(FreeTrialGrantCredits), credits(t, store, "third"))
 	}
 	_, err = store.db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = 'third'`)

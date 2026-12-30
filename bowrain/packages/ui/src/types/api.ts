@@ -2354,6 +2354,11 @@ export interface BillingOverview {
    * guard actually enforces.
    */
   spendableCredits: number;
+  /**
+   * The one-time credits that a workspace in a trial got. They are 0 when the card
+   * started another trial before.
+   */
+  trialCredits?: number;
   stripeCustomerId?: string;
   /** The subscription the workspace pays for. A plan that was given has none. */
   stripeSubscriptionId?: string;

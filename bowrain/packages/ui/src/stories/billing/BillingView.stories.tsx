@@ -25,6 +25,7 @@ import {
   tooManyEditors,
   trialPreview,
   trialWithCard,
+  trialWithKnownCard,
   unsold,
 } from "./billingFixtures";
 
@@ -161,6 +162,11 @@ export const StartTheTrial: Story = {
 
 export const TrialWithACard: Story = {
   args: { ...trialWithCard(), actions: { ...actions, preview: trialPreview }, invoices: [] },
+};
+
+/** The card started a trial in another workspace, so this one has no trial credits. */
+export const TrialWithAKnownCard: Story = {
+  args: { ...trialWithKnownCard(), actions: { ...actions, preview: trialPreview }, invoices: [] },
 };
 
 /** The owner cancelled, and the trial goes on to its last day. */

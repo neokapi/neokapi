@@ -208,6 +208,18 @@ export function trialWithCard(more: Partial<PaidSubscription> = {}) {
   };
 }
 
+/** A trial whose card started another one before. The next credits are those of the plan. */
+export function trialWithKnownCard(more: Partial<PaidSubscription> = {}) {
+  const trial = trialWithCard(more);
+  const credits = more.cancelAt
+    ? { ...trial.overview.credits, nextAt: undefined }
+    : { ...trial.overview.credits, nextAt: TRIAL_END };
+  return {
+    ...trial,
+    overview: { ...trial.overview, credits, spendableCredits: 0, trialCredits: 0 },
+  };
+}
+
 /** A subscription to Team. The next payment has 25 percent VAT in it. */
 export function paid(more: Partial<PaidSubscription> = {}): PaidSubscription {
   const seats = more.seats ?? 1;

@@ -269,3 +269,52 @@ func TestTrialWithACard_PaymentCloses(t *testing.T) {
 	_, got := s.billing(t, w, http.MethodGet, "", "")
 	assert.NotNil(t, got["subscription"].(map[string]any)["trial_ends_at"], "its first payment comes")
 }
+
+// A card gives the credits of a trial once in a year. A later trial with it, of another
+// account, has all its days and no credits. The first payment gives those of the plan.
+func TestTrialWithACard_CreditsOncePerCard(t *testing.T) {
+	s, first := openForNew(t)
+	sub := s.startTrial(t, first)
+	s.liveEvent(t, "customer.subscription.updated", sub)
+	_, got := s.billing(t, first, http.MethodGet, "", "")
+	assert.InDelta(t, billing.FreeTrialGrantCredits, got["trial_credits"], 0)
+
+	other := s
+	other.admin = s.person(t, "ola")
+	second := other.onboard(t, other.admin, "millbrook")
+	sub = other.startTrial(t, second)
+	record := other.subscription(t, second)
+	assert.Equal(t, "trialing", record.Status)
+	require.NotNil(t, record.TrialEndsAt)
+	assert.WithinDuration(t, time.Now().AddDate(0, 0, 14), *record.TrialEndsAt, time.Minute)
+	other.assertReadOnly(t, second, "")
+	assert.Zero(t, other.credits(t, second))
+	_, got = other.billing(t, second, http.MethodGet, "", "")
+	assert.InDelta(t, 0, got["trial_credits"], 0)
+	assert.Equal(t, int64(billing.FreeTrialGrantCredits), s.credits(t, first))
+
+	other.live.Renew(sub, stripetest.CardWorks)
+	other.liveEvent(t, "invoice.paid", other.live.Get(sub)["latest_invoice"].(string))
+	other.liveEvent(t, "customer.subscription.updated", sub)
+	assert.Equal(t, int64(billing.TeamCreditsPerEditor), other.credits(t, second))
+	_, got = other.billing(t, second, http.MethodGet, "", "")
+	assert.NotContains(t, got, "trial_credits")
+}
+
+// A test card gives the credits each time, and leaves the same number unused for a real
+// trial.
+func TestTrialWithACard_SandboxCountsNoCard(t *testing.T) {
+	s := newTwoAccounts(t)
+	s.openPayment(t)
+	for _, name := range []string{"ola", "kari"} {
+		tester := s
+		tester.admin = s.person(t, name)
+		w := tester.onboard(t, tester.admin, "test-of-"+name)
+		s.set(t, w, true)
+		tester.pay(t, w, s.sandbox, teamForm)
+		assert.Equal(t, int64(billing.FreeTrialGrantCredits), s.credits(t, w), name)
+	}
+	w := s.onboard(t, s.admin, "fernwell")
+	s.startTrial(t, w)
+	assert.Equal(t, int64(billing.FreeTrialGrantCredits), s.credits(t, w))
+}
