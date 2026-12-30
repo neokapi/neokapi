@@ -23,8 +23,11 @@ anybody opens them.
 - [ ] **Put `bowrain-hq` on Enterprise.** In ctrl, open **Workspaces**, then the workspace,
       then **Change Plan**. With a trial it becomes read-only 14 days after the switch, and
       our own content stops there. Check that no other workspace of ours is without a plan.
-- [ ] **Speak with the accountant.** The accountant knows how to book the payouts, the fees
-      and the refunds. Stripe is the seller, and what arrives is income from Stripe.
+- [ ] **Speak with the accountant.** The accountant knows how to book the sales, the
+      payouts, the fees and the refunds. We are the seller. Stripe takes the payment for us
+      as the merchant of record, and adds and pays the VAT, also for customers in Norway
+      ([terms](https://stripe.com/legal/managed-payments),
+      [countries](https://docs.stripe.com/payments/managed-payments/tax-compliance)).
 - [ ] **Practise the seats of an open payment form.** In test mode, the owner opens the form,
       somebody adds or removes an editor meanwhile, and the owner pays. Write down what
       Stripe charges and what **Billing** shows. Both have the number of seats at the moment

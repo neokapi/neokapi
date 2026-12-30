@@ -207,9 +207,9 @@ function questions(paymentClosed: boolean): { q: string; a: string }[] {
       ),
     },
     {
-      q: t("Who do I buy from?"),
+      q: t("Who takes my payment?"),
       a: t(
-        "You buy from Link, a company of Stripe. Link adds the VAT and sends you the receipt, with the name “Sold through Link”.",
+        "Link, a company of Stripe, takes the payment for us. It adds the VAT and sends you the receipt, with the name “Sold through Link”.",
       ),
     },
   ];
