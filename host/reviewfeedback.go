@@ -70,8 +70,9 @@ func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, 
 // step that writes a translation, one of checks for example, reads the
 // translations as the file has them, so none is owed (Owed).
 func (a *App) chainFeedback(ctx context.Context, spec *flow.StepsSpec, proj *project.KapiProject, root, locale string, inputs []string) (tool.ReviewFeedbackGrant, error) {
-	grant, err := a.reviewFeedbackFor(ctx, proj, root, locale, inputs, spec != nil && a.draftsOver(spec))
-	if err == nil && (spec == nil || !a.writesTranslations(spec.Steps)) {
+	writes := spec != nil && a.writesTranslations(spec.Steps)
+	grant, err := a.reviewFeedbackFor(ctx, proj, root, locale, inputs, writes)
+	if err == nil && !writes {
 		grant.Owed = nil
 	}
 	return grant, err
@@ -81,17 +82,6 @@ func (a *App) chainFeedback(ctx context.Context, spec *flow.StepsSpec, proj *pro
 func (a *App) writesTranslations(steps []flow.FlowStep) bool {
 	return slices.ContainsFunc(steps, func(s flow.FlowStep) bool {
 		return s.Tool != "" && toolProducesTarget(a.ToolReg.Schema(registry.ToolID(s.Tool))) || a.writesTranslations(s.Parallel)
-	})
-}
-
-// draftsOver reports whether a drafting step of the flow can write over a
-// translation that is in the files. The flow has no step that recycles, or the
-// drafting step does not skip the blocks that have a translation.
-func (a *App) draftsOver(spec *flow.StepsSpec) bool {
-	recycles := a.specRecycles(spec)
-	return slices.ContainsFunc(spec.Steps, func(s flow.FlowStep) bool {
-		skips, _ := a.withToolPresets(s.Tool, s.Config)["skip_matched"].(bool)
-		return s.Tool == draftingTool && (!recycles || !skips)
 	})
 }
 
@@ -107,12 +97,9 @@ func (a *App) keepingStep() (tool.Tool, error) {
 	if len(grant.Approved)+len(grant.Edited)+len(grant.Found) == 0 {
 		return nil, nil
 	}
-	made := make(map[string][]model.Run, len(grant.Edited)+len(grant.Found))
-	maps.Copy(made, grant.Found)
-	maps.Copy(made, grant.Edited)
 	config := a.ApplyProjectBindings(recycleTool, a.ToolReg.Schema(recycleTool), map[string]any{"fill_target": true, "make_tmx": false})
 	config[corememory.SourceLocaleKey] = a.SourceLocale()
-	config[tool.ReviewFeedbackKey] = tool.ReviewFeedbackGrant{Units: grant.Units, Approved: grant.Approved, Edited: made, Redraft: a.flowRedraft}
+	config[tool.ReviewFeedbackKey] = tool.ReviewFeedbackGrant{Units: grant.Units, Approved: grant.Approved, Edited: grant.Edited, Found: grant.Found, Redraft: a.flowRedraft}
 	return a.newStepTool(recycleTool, config)
 }
 
@@ -283,7 +270,8 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 // settledIn puts in grant the translation of each unit of inputs, by
 // tool.FeedbackUnitKey, that its file in locale has and that was approved
 // (Approved), and of each further one that was edited (Edited). With found, it
-// puts in each one that somebody made outside kapi before that (Found). A run
+// puts in each one that somebody made outside kapi before that (Found), and the
+// pairs that the files have (InFiles). A run
 // writes the whole file again, and this is what keeps these texts in it: the
 // content memory has one answer for a source text, whichever file it comes from. An
 // approval or an edit of another wording than the file's, or for an earlier
@@ -311,7 +299,7 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 	}
 	reviewed.source = x.sourceLocale
 	grant.Approved, grant.Edited, grant.Owed = map[string][]model.Run{}, map[string][]model.Run{}, map[string]model.Edition{}
-	grant.Found = map[string][]model.Run{}
+	grant.Found, grant.InFiles = map[string][]model.Run{}, map[string]bool{}
 	seen := make(map[string]bool, len(inputs))
 	for _, in := range inputs {
 		abs, aerr := filepath.Abs(in)
@@ -357,8 +345,15 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 					grant.Owed[unit] = ed
 					continue
 				}
+				translation := b.TargetRuns(model.LocaleID(locale))
+				e, _, applies := recorded.grade(b)
+				approved := approvesTarget(e, applies)
+				if found && model.RunsHaveContent(translation) {
+					pair := tool.FilePairKey(b.SourceRuns(), translation)
+					grant.InFiles[pair] = grant.InFiles[pair] || approved
+				}
 				into := grant.Edited
-				if e, _, applies := recorded.grade(b); approvesTarget(e, applies) {
+				if approved {
 					into = grant.Approved
 				} else if applies || !recorded.edited(b) {
 					if applies || !found || !recorded.foundInFile(b) {
@@ -366,7 +361,7 @@ func (x *reviewFeedbackIndex) settledIn(ctx context.Context, locale string, inpu
 					}
 					into = grant.Found
 				}
-				into[unit] = b.TargetRuns(model.LocaleID(locale))
+				into[unit] = translation
 			}
 		}
 	}

@@ -612,10 +612,15 @@ drafting step leaves a block that has such a translation
 block with a translation. A flow with no recycle step gets one more step before
 its first drafting step, a `recycle` step without a content memory
 (`App.keepingStep`). It puts these translations into their blocks, so the steps
-after it read them. Where a drafting step could write over the files
-(`App.draftsOver`), the grant also has each translation that somebody made outside
-kapi for the source it has (`Found`, `reviewedDocument.foundInFile`). The run reads
-every file for that. In the default flow the content memory returns them.
+after it read them.
+
+The grant also has each translation that somebody made outside kapi for the source
+it has (`Found`, `reviewedDocument.foundInFile`), and the pairs of a source and its
+translation that the files of the run have (`InFiles`, `tool.FilePairKey`), with a
+mark on each pair that somebody approved. A run reads the translated files of its
+languages once for that. A recycle step fills a found translation (`keepFound`)
+unless the content memory has another one for the same source whose pair is marked
+in `InFiles` (`chosenInstead`).
 
 A file can have its translations beside the source, as an Xcode string catalog
 or an XLIFF file does. Each block then has its translation when a run reads it,
@@ -955,7 +960,7 @@ from a kapi without first records. A block then gets the source it had at the la
 where the block store has another one and the content memory has its pair. This is the
 only case in which a first reading marks a block. The pairs of a file replace the
 earlier ones, except that a block with the same translation keeps the source it had.
-A plain run (`kapi run`) of a flow that can draft over the files makes the first
+A plain run (`kapi run`) of a flow that writes translations makes the first
 records too (`reviewFeedbackIndex.firstRecordsOf`), before it extracts the source.
 
 A copy of the source gets a first record as a translation does, with the source it is

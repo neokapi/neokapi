@@ -293,7 +293,8 @@ func (a *App) MergeFromProjectStore(cmd Command) error {
 	unread.warn(a, cmd)
 	warnings := append(unread.warnings(), stale.Unnamed...)
 	out := output.MergeStoreOutput{Written: written, Stale: stale.Blocks, Unstamped: stale.Unstamped, LeftAsWritten: stale.Left,
-		ReplacedEdits: a.writeTally.replacedTotal(), FromProjectStore: true, Warnings: warnings}
+		Replaced: a.writeTally.replacedTranslations(), FromProjectStore: true, Warnings: warnings}
+	out.ReplacedEdits = len(out.Replaced)
 	// A merge that wrote nothing says what it compared and why.
 	if written == 0 && stale.Blocks == 0 && stale.Left == 0 {
 		_, pulls := serverBinding(proj)

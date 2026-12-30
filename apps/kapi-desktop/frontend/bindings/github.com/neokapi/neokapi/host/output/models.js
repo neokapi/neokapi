@@ -7,6 +7,66 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * ReplacedTranslation is a translation that no run made, and that a run or a
+ * merge replaced in its file.
+ */
+export class ReplacedTranslation {
+    /**
+     * Creates a new ReplacedTranslation instance.
+     * @param {Partial<ReplacedTranslation>} [$$source = {}] - The source object to create the ReplacedTranslation.
+     */
+    constructor($$source = {}) {
+        if (!("file" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["file"] = "";
+        }
+        if (!("block" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["block"] = "";
+        }
+        if (!("locale" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["locale"] = "";
+        }
+        if (!("before" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["before"] = "";
+        }
+        if (!("after" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["after"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ReplacedTranslation instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ReplacedTranslation}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ReplacedTranslation(/** @type {Partial<ReplacedTranslation>} */($$parsedSource));
+    }
+}
+
+/**
  * StateFileOutput is one file `kapi state import` or `kapi state relink`
  * takes: where it is, where it goes in the checkout's state directory, and its
  * size in bytes.
