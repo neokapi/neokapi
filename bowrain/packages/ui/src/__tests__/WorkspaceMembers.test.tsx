@@ -99,6 +99,24 @@ describe("WorkspaceMembers", () => {
     expect(screen.queryByRole("combobox", { name: "Role of Ada Lovelace" })).toBeNull();
   });
 
+  it("changes roles in a workspace with too many editors, and reads its state again", async () => {
+    const api = renderMembers("owner", {
+      billingGetEditors: vi.fn(async () => editorSeats(2)),
+      getWorkspacePermissions: vi.fn(async () => ({
+        permissions: [],
+        languages: [],
+        suggests_voices: false,
+        read_only: { reason: "too_many_editors" as const, message: "", editors: 2, seats: 1 },
+      })),
+    });
+    await row("Sam Okafor");
+    await waitFor(() => expect(api.getWorkspacePermissions).toHaveBeenCalledOnce());
+    await userEvent.click(screen.getByRole("combobox", { name: "Role of Sam Okafor" }));
+    await userEvent.click(screen.getByRole("option", { name: /^Viewer/ }));
+    await waitFor(() => expect(api.getWorkspacePermissions).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   describe("in a read-only workspace, where a role cannot be changed", () => {
     const readOnly = {
       billingGetEditors: vi.fn(async () => editorSeats(1)),

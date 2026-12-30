@@ -21,6 +21,7 @@ import {
   plans,
   previewOf,
   readOnly,
+  tooManyEditors,
   trialPreview,
   trialWithCard,
   unsold,
@@ -144,6 +145,23 @@ describe("the plan of a workspace", () => {
     expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
   });
 
+  it("leads a workspace with too many editors to the seats that it needs", async () => {
+    const sub = paid({ seats: 1 });
+    const { user } = show(
+      { ...paying(sub, 3), overview: tooManyEditors(3, 1) },
+      actionsWith({ preview: vi.fn(previewOf(sub)) }),
+    );
+    const plan = screen.getByText("Plan").nextElementSibling;
+    expect(plan).toHaveTextContent(
+      "The workspace is read-only until each editor has a seat. Nothing is deleted.",
+    );
+    expect(screen.getByRole("spinbutton", { name: "Editor seats" })).toHaveValue(1);
+    await user.click(screen.getByRole("button", { name: "One seat more" }));
+    expect(screen.getByRole("spinbutton", { name: "Editor seats" })).toHaveValue(3);
+    expect(await screen.findByRole("button", { name: /^Change and pay/ })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Buy credits" })).toBeNull();
+  });
+
   it("shows a plan of a name that is not sold any more", () => {
     const old = overview("team");
     show({ overview: { ...old, subscription: { ...old.subscription, plan: "pro" as "team" } } });
@@ -255,14 +273,14 @@ describe("a change of the seats", () => {
     const { user } = show(paying(team(), 3), actionsWith({ preview: vi.fn(previewOf(team())) }));
     const field = screen.getByRole("spinbutton", { name: "Editor seats" });
     expect(field).toHaveValue(2);
-    expect(screen.getByText(/A new editor needs a free seat/)).toBeInTheDocument();
+    expect(screen.getByText(/You have more editors than seats/)).toBeInTheDocument();
     await user.click(field);
     await user.tab();
     expect(field).toHaveValue(2);
     expect(screen.queryByTestId("plan-change-effect")).toBeNull();
     await user.click(screen.getByRole("button", { name: "One seat more" }));
     expect(field).toHaveValue(3);
-    expect(screen.queryByText(/A new editor needs a free seat/)).toBeNull();
+    expect(screen.queryByText(/You have more editors than seats/)).toBeNull();
   });
 
   it("shows the part that a credit pays", async () => {

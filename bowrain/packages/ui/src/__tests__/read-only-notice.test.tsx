@@ -36,6 +36,32 @@ describe("the strip of a read-only workspace", () => {
     expect(screen.getByRole("button", { name: "Start your trial" })).toBeInTheDocument();
   });
 
+  it("offers the owner of a workspace with too many editors both ways out", async () => {
+    const onSubscribe = vi.fn();
+    const onOpenPeople = vi.fn();
+    const why = { reason: "too_many_editors", editors: 3, seats: 1 } as const;
+    const { rerender } = render(
+      <ReadOnlyNotice {...why} owner onSubscribe={onSubscribe} onOpenPeople={onOpenPeople} />,
+    );
+    expect(screen.getByRole("region")).toHaveTextContent(
+      "This workspace has 3 editors and pays for 1 seat. It is read-only until each editor has a seat. You can still read and export everything.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Remove editors" }));
+    expect(onOpenPeople).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole("button", { name: "Add seats" }));
+    expect(onSubscribe).toHaveBeenCalledOnce();
+
+    rerender(<ReadOnlyNotice {...why} onSubscribe={onSubscribe} onOpenPeople={onOpenPeople} />);
+    expect(screen.getByRole("region")).toHaveTextContent(
+      "The owner can add seats under Settings, Billing, or remove editors under Settings, People.",
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(<ReadOnlyNotice reason="too_many_editors" owner />);
+    expect(screen.getByRole("region")).toHaveTextContent(
+      "This workspace has more editors than paid seats.",
+    );
+  });
+
   it("offers the owner no new subscription for a payment that failed", () => {
     render(<ReadOnlyNotice reason="payment_failed" owner onSubscribe={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Open Billing" })).toBeInTheDocument();

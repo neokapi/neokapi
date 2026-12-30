@@ -140,6 +140,18 @@ func TestMessageFor(t *testing.T) {
 			want:    "The trial of this workspace has ended. The owner can subscribe under Settings, Billing. You can still read and export everything.",
 		},
 		{
+			name:    "a workspace with too many editors",
+			code:    CodeWorkspaceReadOnly,
+			details: map[string]any{"reason": "too_many_editors", "editors": 4, "seats": 2},
+			want:    "This workspace has 4 editors and pays for 2 seats. The owner can add seats under Settings, Billing, or remove editors under Settings, People. You can still read and export everything.",
+		},
+		{
+			name:    "a workspace with too many editors that were not counted",
+			code:    CodeWorkspaceReadOnly,
+			details: map[string]any{"reason": "too_many_editors"},
+			want:    "This workspace has more editors than paid seats. The owner can add seats under Settings, Billing, or remove editors under Settings, People. You can still read and export everything.",
+		},
+		{
 			name: "a read-only workspace without a reason",
 			code: CodeWorkspaceReadOnly,
 			want: "This workspace has no subscription. The owner can subscribe under Settings, Billing. You can still read and export everything.",

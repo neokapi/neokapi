@@ -104,6 +104,11 @@
       "identity": "5de3330cc2a50fdb19a7346d63316d60",
       "names": ["the workspace that can start the trial of an account"]
     },
+    "19": {
+      "description": "a workspace can have more editors than paid seats",
+      "identity": "0c70546220b1cfcdfde3a432917903e2",
+      "names": ["a workspace can have more editors than paid seats"]
+    },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",

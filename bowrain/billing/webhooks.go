@@ -72,6 +72,7 @@ type WebhookHandler struct {
 	notifier      *BillingNotifier
 	tracker       EventTracker
 	creditsAdded  func(ctx context.Context, workspaceID string)
+	seatsApplied  func(ctx context.Context, workspaceID string)
 	deleted       func(ctx context.Context, workspaceID string) (bool, error)
 	webhookSecret string
 	sandbox       bool
@@ -112,6 +113,12 @@ func (h *WebhookHandler) SetNotifier(notifier *BillingNotifier) {
 // workspace, such as releasing work held for want of credits.
 func (h *WebhookHandler) SetCreditsAdded(fn func(ctx context.Context, workspaceID string)) {
 	h.creditsAdded = fn
+}
+
+// SetSeatsApplied configures what runs after a subscription from Stripe is stored with
+// its seats, such as a count of the editors. The caller has the billing lock.
+func (h *WebhookHandler) SetSeatsApplied(fn func(ctx context.Context, workspaceID string)) {
+	h.seatsApplied = fn
 }
 
 // SetDeletedWorkspaces configures what reports a workspace that was deleted. An
@@ -378,7 +385,7 @@ func (h *WebhookHandler) HandleWebhook(payload []byte, signature string) error {
 	ctx := context.Background()
 
 	// Idempotency: claim the event ID before applying any side effects. If it was
-	// already processed, this is a duplicate delivery — short-circuit with 200.
+	// already processed, this is a duplicate delivery, and the response is 200.
 	marker := h.markerOf(event.ID)
 	if event.ID != "" {
 		alreadyProcessed, err := h.store.MarkStripeEventProcessed(ctx, marker, string(event.Type))
@@ -609,6 +616,9 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 		return recordChange{}, fmt.Errorf("upsert subscription: %w", err)
 	}
 	h.syncPlan(ctx, workspaceID, after.Plan, after.StripeCustomerID)
+	if h.seatsApplied != nil {
+		h.seatsApplied(ctx, workspaceID)
+	}
 	if startsOffer && after.TrialEndsAt != nil {
 		days := int(after.TrialEndsAt.Sub(after.CurrentPeriodStart).Round(24*time.Hour).Hours() / 24)
 		h.track(workspaceID, analytics.EventTrialStarted, map[string]any{

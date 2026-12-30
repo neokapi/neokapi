@@ -18,6 +18,9 @@ import (
 // withAdmin mounts the admin API for the session of any person.
 func withAdmin(cfg *Config) { cfg.AllowInsecureAdminAuth = true }
 
+// forDevelopment makes the server a development server, which sells with a test key.
+func forDevelopment(cfg *Config) { cfg.DevMode = true }
+
 // Payment opens on a server that could sell Team, and on no other. The page shows
 // what is missing.
 func TestPaymentSwitch_NeedsWhatASaleNeeds(t *testing.T) {
@@ -43,9 +46,10 @@ func TestPaymentSwitch_NeedsWhatASaleNeeds(t *testing.T) {
 		"the price of another plan": {
 			func(cfg *Config) { cfg.StripeOptions = []billing.StripeOption{billing.WithStripeAPI(other.URL)} }, "the Stripe key cannot sell Team",
 		},
+		"a test key in production": {func(cfg *Config) { cfg.DevMode = false }, "the Stripe key is a test key"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := newSignUps(t, withStripe(t), withAdmin, c.change)
+			s := newSignUps(t, withStripe(t), withAdmin, forDevelopment, c.change)
 			admin := s.person(t, "admin")
 			code, got := callWithToken(t, s.Server, admin, http.MethodGet, "/api/admin/payment", "")
 			require.Equal(t, http.StatusOK, code, "%v", got)
@@ -64,7 +68,7 @@ func TestPaymentSwitch_NeedsWhatASaleNeeds(t *testing.T) {
 // Somebody opens payment, and each workspace in a trial gets its days from then. The
 // page shows how many there are before. A plan that was given stays.
 func TestPaymentSwitch(t *testing.T) {
-	s := newSignUps(t, withStripe(t), withAdmin)
+	s := newSignUps(t, withStripe(t), withAdmin, forDevelopment)
 	admin := s.person(t, "admin")
 	own := s.onboard(t, admin, "kari")
 	further := s.create(t, admin, "fernwell")
@@ -109,7 +113,7 @@ func TestPaymentSwitch(t *testing.T) {
 
 // The setting records who changed it.
 func TestPaymentSwitch_RecordsWho(t *testing.T) {
-	s := newSignUps(t, withStripe(t))
+	s := newSignUps(t, withStripe(t), forDevelopment)
 	set := func(by, body string) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPut, "/api/admin/payment", strings.NewReader(body))

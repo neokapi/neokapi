@@ -130,7 +130,7 @@ export interface ReviewHome {
   readOnly?: ReadOnlyWorkspace[];
 }
 
-/** A workspace that accepts no changes until its owner subscribes. */
+/** A workspace that accepts no changes until its owner subscribes, or its editors fit its seats. */
 export interface ReadOnlyWorkspace {
   workspace: string;
   workspace_name: string;
@@ -139,7 +139,8 @@ export interface ReadOnlyWorkspace {
     | "trial_ended"
     | "subscription_ended"
     | "payment_failed"
-    | "no_subscription";
+    | "no_subscription"
+    | "too_many_editors";
   /** What the owner can do, as the server writes it into a rejected change. */
   message: string;
 }

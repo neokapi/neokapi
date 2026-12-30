@@ -61,6 +61,22 @@ export const ReadOnly: Story = {
   ],
 };
 
+/** With more editors than paid seats, the owner changes roles and removes people. */
+export const TooManyEditors: Story = {
+  decorators: [
+    createProvidersDecorator(undefined, {
+      listMembers: async () => [ada, member("u-2", "Sam Okafor", "admin")],
+      billingGetEditors: async () => editorSeats(2, { paidSeats: 1 }),
+      getWorkspacePermissions: async () => ({
+        permissions: [],
+        languages: [],
+        suggests_voices: false,
+        read_only: { reason: "too_many_editors", message: "", editors: 2, seats: 1 },
+      }),
+    }),
+  ],
+};
+
 /** A viewer reads the list. */
 export const Viewer: Story = {
   decorators: [holding(team)],

@@ -85,7 +85,7 @@ export function PlanChange({
           </p>
           {seats < min && (
             <p className="mt-1 text-[11px] text-warning-ink">
-              {t("You have more editors than seats. A new editor needs a free seat.")}
+              {t("You have more editors than seats. Add seats, or remove editors under People.")}
             </p>
           )}
           {editors > 1 && (

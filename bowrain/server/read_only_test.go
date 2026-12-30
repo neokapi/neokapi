@@ -270,7 +270,7 @@ func TestReadOnly_EveryRoute(t *testing.T) {
 			writes = append(writes, r.Method+" "+r.Path)
 		}
 	}
-	for _, list := range []map[string]string{readsWithPost, writesInReadOnly, getsWithAI, withoutWorkspace, staysOpen} {
+	for _, list := range []map[string]string{readsWithPost, writesInReadOnly, writesWithTooManyEditors, getsWithAI, withoutWorkspace, staysOpen} {
 		for _, key := range slices.Sorted(maps.Keys(list)) {
 			assert.True(t, routed[key], "%s is on a list, and the server has no such route", key)
 		}

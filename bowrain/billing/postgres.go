@@ -12,9 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/id"
 )
 
-// Migrations is the billing schema as a single consolidated baseline.
-//
-// LEDGER — every version this subsystem has ever issued, now folded in:
+// Every version of the billing schema that was folded into the baseline:
 //
 //	1  create billing tables
 //	2  allow empty stripe_customer_id for non-Stripe subscriptions (trials, admin overrides)
@@ -23,29 +21,21 @@ import (
 //	5  idempotency guard for one-time credit-pack grants
 //	6  document the monthly-credits period model on the allocation columns
 //	7  billing baseline (folded 1-6)
+
+// Two parts of these are not in the baseline as they were written. Version 2 replaced the
+// inline UNIQUE on subscriptions.stripe_customer_id with a partial unique index of the
+// same name, and the baseline creates that index directly. The backfill of version 4 only
+// dated trials from before trial_ends_at existed.
+
+// Migrations is the billing schema: one baseline, version 8, and the versions after it.
+// migrations/schema_test.go checks that there is one baseline. Version 8 is above every
+// folded number, so an existing database applies it once. It also makes a referenced
+// deduction idempotent: it repairs the ledger rows that a retry duplicated, refunds them,
+// and adds the unique index that prevents the next one.
 //
-// The subsystem carries exactly one baseline (migrations/schema_test.go
-// enforces it), so a schema change is made by editing the baseline in place and
-// bumping its version. Version 8 makes a referenced deduction idempotent: it
-// repairs the ledger rows a retry duplicated, refunds them, and adds the unique
-// index that stops the next one.
-//
-// NEVER reuse a version number, even for a migration later found unnecessary:
-// deployed databases record applied versions and silently skip a reused number
-// (see the repo-wide migration-squash postmortem).
-//
-// Two things v2 did are folded rather than replayed. It dropped the inline
-// UNIQUE on subscriptions.stripe_customer_id and replaced it with a PARTIAL
-// unique index of the same name, so the baseline declares the column without a
-// constraint and creates that index directly. The v4 backfill (dating existing
-// trials from created_at) is not carried: it repaired rows written before
-// trial_ends_at existed, and a database built from this baseline has none.
-//
-// Baseline is version 8 — above every number issued, so an existing database
-// applies it once and any drift between its schema and its bookkeeping is
-// repaired. Version 9 adds the credits of an added seat once for its invoice, and
-// version 16 keeps the credits of each payment for the period that it pays.
-// Retired numbers are never reused; the next migration is version 17.
+// A change of the schema is a new version. Never use a number again, also not one of a
+// migration that was not needed: a database records the versions it has applied, and skips
+// a number it has.
 var Migrations = []storage.Migration{
 	{
 		Version:     8,
@@ -388,6 +378,11 @@ var Migrations = []storage.Migration{
 			ALTER TABLE account_trials ADD COLUMN IF NOT EXISTS offered_workspace_id TEXT NOT NULL DEFAULT '';
 		`,
 	},
+	{
+		Version:     19,
+		Description: "a workspace can have more editors than paid seats",
+		SQL:         `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS editors_over_seats BOOLEAN NOT NULL DEFAULT FALSE;`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -429,11 +424,11 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
 		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, stripe_sandbox, created_at, updated_at
+		        cancel_at, trial_ends_at, stripe_sandbox, editors_over_seats, created_at, updated_at
 		 FROM subscriptions WHERE workspace_id = $1`, workspaceID).
 		Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
 			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.CreatedAt, &sub.UpdatedAt)
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.EditorsOverSeats, &sub.CreatedAt, &sub.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("get subscription: %w", err)
 	}
@@ -443,7 +438,8 @@ func (s *PgBillingStore) GetSubscription(ctx context.Context, workspaceID string
 }
 
 // UpsertSubscription implements BillingStore. It leaves the account of Stripe that
-// the workspace pays in as it is, which only SetSandbox changes.
+// the workspace pays in as it is, which only SetSandbox changes, and the answer of the
+// last count of its editors (SetEditorsOverSeats).
 func (s *PgBillingStore) UpsertSubscription(ctx context.Context, sub *Subscription) error {
 	if sub.ID == "" {
 		sub.ID = id.New()
@@ -509,6 +505,21 @@ func (s *PgBillingStore) SetPlannedSeats(ctx context.Context, workspaceID string
 		return fmt.Errorf("set planned seats: %w", err)
 	}
 	return nil
+}
+
+// SetEditorsOverSeats stores whether a workspace has more editors than paid seats, and
+// reports whether that is a change. A workspace without a billing record pays for no
+// seats and stays without one.
+func (s *PgBillingStore) SetEditorsOverSeats(ctx context.Context, workspaceID string, over bool) (changed bool, err error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE subscriptions SET editors_over_seats = $2, updated_at = $3
+		  WHERE workspace_id = $1 AND editors_over_seats <> $2`,
+		workspaceID, over, time.Now().UTC())
+	if err != nil {
+		return false, fmt.Errorf("set editors over seats: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // ExpiredTrial identifies a workspace whose local trial the sweeper just ended.
@@ -588,7 +599,7 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_id, stripe_customer_id, stripe_subscription_id,
 		        plan, status, seat_count, planned_seats, current_period_start, current_period_end,
-		        cancel_at, trial_ends_at, stripe_sandbox, created_at, updated_at
+		        cancel_at, trial_ends_at, stripe_sandbox, editors_over_seats, created_at, updated_at
 		 FROM subscriptions ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list subscriptions: %w", err)
@@ -601,7 +612,7 @@ func (s *PgBillingStore) ListSubscriptions(ctx context.Context, limit, offset in
 		var plan, status string
 		if err := rows.Scan(&sub.ID, &sub.WorkspaceID, &sub.StripeCustomerID, &sub.StripeSubscriptionID,
 			&plan, &status, &sub.SeatCount, &sub.PlannedSeats, &sub.CurrentPeriodStart, &sub.CurrentPeriodEnd,
-			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
+			&sub.CancelAt, &sub.TrialEndsAt, &sub.Sandbox, &sub.EditorsOverSeats, &sub.CreatedAt, &sub.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan subscription: %w", err)
 		}
 		sub.Plan = Plan(plan)
@@ -692,23 +703,17 @@ func (a allocationRow) avail() int64 {
 	return max(a.total-a.used, 0)
 }
 
-// DeductCredits charges amount against a workspace's credits, cascading across
-// sources: draw from the credits of the plan first, then the one-time trial
-// grant, then non-expiring purchased packs (Epic 004). The order is deliberate:
-// the expiring bucket goes first (unspent plan credits end with their period
-// anyway), the promotional trial grant next, and credits the customer
-// paid real money for are preserved the longest. Any overage once every bucket
-// is exhausted is recorded against the plan bucket (or the first non-expiring
-// bucket that exists) so the debt is never lost. One immutable ledger entry is
-// written per bucket touched.
+// DeductCredits charges amount against a workspace's credits, from one source after the
+// other: the credits of the plan, then the one-time trial grant, then purchased packs
+// (Epic 004). The credits of the plan end with their period, so they go first. Credits the
+// customer paid for last the longest. When every bucket is empty, the rest is recorded
+// against the plan bucket, or the first non-expiring bucket that exists, so no debt is
+// lost. Each bucket gets one ledger entry, which never changes.
 //
-// A non-empty refID makes the charge idempotent: the same (workspace,
-// operation, reference) is applied once, however many times it arrives. Every
-// metered path is at-least-once — a job requeued after a provider error
-// restarts from its first chunk, a redelivered queue message re-runs the whole
-// worker — so without this a late failure bills the customer again for work
-// already paid for, and the balance it drives negative blocks the workspace's
-// next job.
+// With a refID the charge is idempotent: the same workspace, operation and reference count
+// once. A job starts from its first chunk again after a provider error, and a queue
+// delivers a message twice. Without a reference, that would charge the customer again for
+// work that is already paid.
 func (s *PgBillingStore) DeductCredits(ctx context.Context, workspaceID string, amount int64, op string, refID string) error {
 	if amount <= 0 {
 		return nil
@@ -752,11 +757,10 @@ func (s *PgBillingStore) DeductCredits(ctx context.Context, workspaceID string, 
 	}
 
 	// A referenced charge is applied at most once, whichever buckets it lands
-	// in. The unique index alone would miss the case where the cascade picks a
-	// DIFFERENT allocation the second time — a month rollover between a job's
-	// two attempts is enough — so the reference is checked as a whole. It is
-	// safe to read here and not before: the locks above serialize every
-	// deduction for this workspace, so a concurrent duplicate has either
+	// in. The unique index alone would miss a second attempt that takes another
+	// allocation, for example after the month changed, so the reference is checked
+	// as a whole. It is safe to read here and not before: the locks above serialize
+	// every deduction for this workspace, so a concurrent duplicate has either
 	// committed its rows or has not started.
 	if refID != "" {
 		var charged bool
@@ -857,12 +861,11 @@ func (s *PgBillingStore) applyDeduction(ctx context.Context, tx *sql.Tx, workspa
 // purchased packs, Epic 004). For a plan that was given, the first check of a month
 // creates its credits (planCredits).
 //
-// Only a workspace with NO credit rows at all yields the "no allocation" error
-// (callers — the enqueue pre-check, QuotaGuard — degrade to allowing the
-// request). A workspace whose buckets exist but are spent returns the real,
-// possibly zero-or-negative balance and IS blocked: a trial has no recurring
-// allowance, so a workspace that has spent its trial grant is out of credits and
-// not unmetered.
+// Only a workspace with no credit rows at all returns the "no allocation" error, and the
+// callers (the check before a job is queued, QuotaGuard) then allow the request. A
+// workspace that has spent its buckets returns the real balance, zero or less, and is
+// blocked: a trial has no recurring allowance, so a workspace that has spent its trial
+// grant is out of credits and not unmetered.
 //
 // For a trial, the result is at most what its monthly limit leaves (LimitTrials).
 func (s *PgBillingStore) CheckCredits(ctx context.Context, workspaceID string) (int64, error) {
@@ -918,17 +921,14 @@ const (
 )
 
 // GrantPurchasedCredits grants one purchased credit pack, exactly once per Stripe
-// checkout, and records its billing event — all in a single transaction keyed on
-// referenceID (the Stripe session id).
+// checkout, and records its billing event, in one transaction with the key referenceID
+// (the Stripe session id).
 //
-// This exists because the webhook handler rolls its idempotency marker back on
-// ANY dispatch error, so a grant that commits while a later, separate write fails
-// would be re-applied by Stripe's retry — a $5 pack crediting 400K. Folding the
-// grant and its event into one transaction means a retry re-runs an
-// all-or-nothing unit, and the unique index on (workspace_id, reference_id) for
-// purchase rows makes even a concurrent double-delivery collide instead of
-// double-crediting. Returns false (no error) when this session was already
-// granted, so the caller treats the duplicate as success.
+// The webhook handler takes its idempotency marker back after any error, and Stripe then
+// repeats the event. With two transactions, a grant could be stored without its event and
+// be added again. The unique index on (workspace_id, reference_id) for purchase rows
+// rejects two deliveries at the same time. The result is false, without an error, when
+// this session was already granted, so the caller treats the duplicate as success.
 func (s *PgBillingStore) GrantPurchasedCredits(ctx context.Context, workspaceID string, amount int64, referenceID string) (bool, error) {
 	if referenceID == "" {
 		return false, errors.New("grant purchased credits: reference id is required for idempotency")
@@ -1000,11 +1000,10 @@ func (s *PgBillingStore) GrantCredits(ctx context.Context, workspaceID string, a
 	}
 	defer tx.Rollback() //nolint:errcheck // rollback is a no-op after commit
 
-	// Conflict semantics differ by bucket. A PLAN allowance is granted at most
-	// once per period: two racing EnsureMonthlyAllocation calls (or a re-grant
-	// within the weekly→monthly transition month) must dedupe on the month key,
-	// not stack — DO NOTHING. Non-expiring buckets share one sentinel-keyed row
-	// per source, so repeated grants there ACCUMULATE.
+	// A conflict differs by bucket. A plan allowance is granted at most once per
+	// period, so a second EnsureMonthlyAllocation for the month adds nothing (DO
+	// NOTHING). Non-expiring buckets have one row per source, with the sentinel
+	// period, so repeated grants accumulate there.
 	//
 	// The ledger row must name the allocation that actually holds the credits and
 	// carry that allocation's running balance. On the accumulating branch a

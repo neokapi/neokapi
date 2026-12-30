@@ -642,6 +642,9 @@ function readOnlyText(owner: boolean, reason: WorkspaceReadOnly["reason"]): stri
     return t("The workspace is read-only until the open invoice is paid. Nothing is deleted.");
   }
   if (reason === "trial_offered") return t("The workspace is read-only until the trial starts.");
+  if (reason === "too_many_editors") {
+    return t("The workspace is read-only until each editor has a seat. Nothing is deleted.");
+  }
   return owner
     ? t("The workspace is read-only until you subscribe. Nothing is deleted.")
     : t("The workspace is read-only until the owner subscribes. Nothing is deleted.");

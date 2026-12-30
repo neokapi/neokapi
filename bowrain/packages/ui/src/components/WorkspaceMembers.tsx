@@ -18,7 +18,7 @@ import { useWorkspacePermissions } from "../hooks/useWorkspacePermissions";
 import type { Membership, Workspace } from "../types/api";
 import { ErrorNotice } from "../errors";
 import { RoleItem } from "./billing/SeatChoice";
-import { editorSeatsKey, seatCost, useSeatPrice } from "./billing/seatPrice";
+import { seatCost, useSeatPrice, useSeatsChanged } from "./billing/seatPrice";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HandOverDialog } from "./HandOverDialog";
 import { SettingsSection } from "./SettingsSection";
@@ -57,8 +57,10 @@ export function WorkspaceMembers({
 
   const seats = useSeatPrice(manages ? workspace.slug : "");
   const { data: may } = useWorkspacePermissions();
-  // A read-only workspace accepts no change of a role. Its owner can hand it over.
-  const readOnly = !!may?.read_only;
+  const seatsChanged = useSeatsChanged(workspace.slug);
+  // A read-only workspace accepts no change of a role, unless it has too many editors.
+  // Its owner can hand it over.
+  const readOnly = !!may?.read_only && may.read_only.reason !== "too_many_editors";
   const handsOver = isOwner && readOnly;
   const rolesFor = (m: Membership) =>
     (Object.keys(labels) as Role[]).filter(
@@ -72,7 +74,7 @@ export function WorkspaceMembers({
   const settled = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["members", workspace.slug] }),
-      queryClient.invalidateQueries({ queryKey: editorSeatsKey(workspace.slug) }),
+      seatsChanged(),
     ]);
   const changeRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: Role }) =>

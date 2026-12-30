@@ -33,6 +33,7 @@ import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { ApiError, ErrorNotice } from "../errors";
+import { useSeatsChanged } from "./billing/seatPrice";
 import { ShieldCheck, Users } from "./icons";
 import type { DenyRule, Group, SoDMode } from "../types/api";
 
@@ -65,6 +66,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
   const { capture } = useAnalytics();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
+  const seatsChanged = useSeatsChanged(ws);
 
   const [sod, setSod] = useState<SoDMode>("warn");
   const [savingSod, setSavingSod] = useState(false);
@@ -137,6 +139,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
   const deleteGroup = async (id: string) => {
     try {
       await api.deleteGroup(ws, id);
+      void seatsChanged();
       await reload();
     } catch (e) {
       setError({ title: "Couldn't delete the team", cause: e });
@@ -146,6 +149,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
   const deleteDeny = async (id: string) => {
     try {
       await api.deleteDenyRule(ws, id);
+      void seatsChanged();
       await reload();
     } catch (e) {
       setError({ title: "Couldn't remove the deny rule", cause: e });
@@ -163,6 +167,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
           .map((p) => p.trim())
           .filter(Boolean),
       });
+      void seatsChanged();
       setDenyForm({ subject_type: "user", subject_id: "", permissions: "" });
       await reload();
     } catch (e) {
@@ -177,6 +182,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
       .filter(Boolean);
     try {
       await api.setRoleOverride(ws, role, perms);
+      void seatsChanged();
       capture(AnalyticsEvents.settingsSaved, { section: "governance" });
       await reload();
     } catch (e) {

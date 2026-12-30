@@ -191,7 +191,8 @@ is a subscription at the provider: it starts when the owner enters a card, and i
 first payment is on the day it ends. An account has one, which stays with it until
 a workspace starts it. Every other workspace needs a subscription before its first
 change. A workspace is read-only before its trial starts, when its trial or its
-subscription has ended, or when it never had one. After a failed payment, it stays
+subscription has ended, when it never had one, or while it has
+[more editors than paid seats](#editors-and-seats). After a failed payment, it stays
 open for as long as the provider repeats the payment.
 
 - One check covers every change, in the REST API, the gRPC service and the agent
@@ -199,7 +200,8 @@ open for as long as the provider repeats the payment.
   exceptions, so a new route is rejected until somebody adds it.
 - The exceptions are what a person needs to subscribe, to hand the workspace over, to
   leave and to delete it, to take access away from other people and programs, and to
-  change settings of their own.
+  change settings of their own. With more editors than paid seats, changes of roles, teams
+  and permissions are exceptions too.
 - A rejected change writes nothing. The response has a code of its own and a sentence
   that states what the owner can do. A client shows the sentence and does not repeat
   the request.
@@ -238,6 +240,14 @@ three always agree. Machine tokens take no seat.
 - A grant that would make more editors than the workspace has seats is rejected,
   and nothing is written. When the editors cannot be counted, the grant is
   rejected too.
+- The number of paid seats can fall below the number of editors all the same: a payment
+  form has the seats of the moment it opened, and the provider has a page of its own for a
+  change. So the server compares the two after every change from the provider. A workspace
+  with too many editors is read-only until they fit. Nobody loses a role, and the owner
+  buys seats or chooses who stays an editor. Only paid seats count here, so planned fewer
+  seats make no workspace read-only before their date.
+- When the editors cannot be counted after such a change, the result of the last count
+  stays.
 - A workspace that pays for no seats can have any number of editors, such as in a
   trial without a card. The first payment then needs a seat for each of them. A trial
   with a card has seats, and a change of them costs nothing before the first payment.

@@ -85,6 +85,10 @@ make one more, and the message has both numbers. This also applies when you acce
 invitation, change what a role gives, give a role to a team, or restore an archived
 project.
 
+A workspace can still have more editors than paid seats, such as when somebody became an
+editor while the payment form was open. It is then [read-only](#too-many-editors) until each
+editor has a seat.
+
 When you create a project and there is no seat for you, you get the role **Developer** in it.
 
 See [Members and roles](/server/members-and-roles#editors) for how to give somebody a part
@@ -249,6 +253,19 @@ Work on content that Bowrain received before the end waits, and continues when t
 subscribes. Changes in a connected system during the read-only time start no work, then or
 later. After the owner has subscribed, push to the branch again, or select **Fetch now** on
 the [connector](/server/connectors).
+
+### More editors than paid seats {#too-many-editors}
+
+On Team, a workspace is also read-only while it has more editors than paid seats. Everybody
+keeps their role. The strip above each page shows both numbers. The owner has two ways out:
+
+| To | Do this |
+| --- | --- |
+| Pay for each editor | Raise **Editor seats** under **Billing**, and confirm |
+| Have fewer editors | Change a role or remove a person under **Settings, People**, or in a project |
+
+Changes of roles, teams and permissions work in this state, as long as they add no editor.
+The workspace opens at once when each editor has a seat, and the work that waited continues.
 
 ## Change or cancel your plan {#managing-your-subscription}
 

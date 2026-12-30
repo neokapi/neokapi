@@ -222,6 +222,13 @@ export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
           "The owner can pay the open invoice under Settings, Billing. You can still read and export everything.",
         ),
       };
+    case "too_many_editors":
+      return {
+        title: tooManyEditors(obj.editors, obj.seats),
+        hint: t(
+          "The owner can add seats under Settings, Billing, or remove editors under Settings, People. You can still read and export everything.",
+        ),
+      };
     default:
       return {
         title: t("This workspace has no subscription"),
@@ -230,6 +237,16 @@ export function readOnlyPhrase(obj: Record<string, unknown>): Phrase {
         ),
       };
   }
+}
+
+function tooManyEditors(editors: unknown, seats: unknown): string {
+  if (typeof editors !== "number" || typeof seats !== "number") {
+    return t("This workspace has more editors than paid seats");
+  }
+  return t(
+    "{seats, plural, one {This workspace has {editors} editors and pays for # seat} other {This workspace has {editors} editors and pays for # seats}}",
+    { editors, seats },
+  );
 }
 
 function creditsPhrase(obj: Record<string, unknown>): Phrase {
