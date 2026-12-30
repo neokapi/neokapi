@@ -155,14 +155,20 @@ Use a workspace of your own and a real card.
 - [ ] In Stripe, each event of the webhook has the response 200.
 - [ ] Cancel the plan. **Billing** shows the last day of the plan. Press **Keep Team**, and
       cancel again.
-- [ ] Refund both payments in Stripe.
+- [ ] The email about each purchase has come from Bowrain, with the last day for a
+      withdrawal.
+- [ ] Under **Billing**, select **Withdraw from purchase** for the credit pack and then for the
+      subscription. The dialog shows the price of the credits that you used, and Stripe
+      shows the rest of both payments as refunded. The workspace is read-only, and the two
+      confirmations have come by email.
 
 When one of these fails, [close payment](#when-something-is-wrong) before you look for
 the cause.
 
-A refund alone changes no credits and does not end the plan. When you refund a customer, also
-end the subscription in Stripe. The workspace is then read-only, and the credits of the plan
-end with it.
+A refund in Stripe alone changes no credits and does not end the plan. When you refund a
+customer there, also end the subscription in Stripe. The workspace is then read-only, and the
+credits of the plan end with it. A customer who withdraws by email can use the button instead,
+which does all of this. When they cannot, do both steps in Stripe on the same day.
 
 Then try the trial of a new customer, with an account that has no workspace yet:
 

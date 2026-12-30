@@ -79,7 +79,9 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 		sess["amount_total"] = amounts["total"]
 		inv := s.newInvoice(customer, amounts, whole(amounts["total"]), "manual")
 		inv["status"], inv["amount_paid"], inv["amount_remaining"] = "paid", inv["amount_due"], int64(0)
-		sess["invoice"] = inv["id"]
+		sess["invoice"], sess["currency"] = inv["id"], "usd"
+		intent := s.intentOf(inv)
+		intent["status"], sess["payment_intent"] = "succeeded", intent["id"]
 	case "subscription":
 		line := sess["line_items"].([]any)[0].(Object)
 		metadata, trialDays := Object{}, int64(0)
@@ -89,7 +91,7 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 		}
 		now := s.startOf(customer)
 		sub := s.create("subscriptions", Object{
-			"object": "subscription", "customer": customer, "status": "active", "metadata": metadata,
+			"object": "subscription", "customer": customer, "status": "active", "metadata": metadata, "currency": "usd",
 			"default_payment_method": card, "test_vat": s.vat,
 			"billing_cycle_anchor": now.Unix(),
 			"managed_payments":     Object{"enabled": true},
@@ -109,6 +111,9 @@ func (s *Server) Pay(sessionID, brand, last4 string, result CardResult) bool {
 			total = 0
 		}
 		inv := s.invoice(sub, total, "subscription_create", s.fullLines(sub))
+		if total > 0 {
+			s.intentOf(inv)["status"] = "succeeded"
+		}
 		s.paid(inv)
 		sess["subscription"], sess["payment_status"] = sub["id"], "paid"
 		if trialDays > 0 {
@@ -316,17 +321,7 @@ func (s *Server) attempt(sub, inv Object) *Failure {
 	if card == nil {
 		return invalid("This customer has no attached payment source or default payment method.")
 	}
-	intent := s.objects[str(inv["test_intent"])]
-	if intent == nil {
-		intent = s.create("payment_intents", Object{"object": "payment_intent", "invoice": inv["id"], "amount": inv["amount_due"], "currency": "usd"})
-		id := str(intent["id"])
-		intent["client_secret"] = id + "_secret_test"
-		inv["test_intent"] = id
-		inv["payments"] = Object{"object": "list", "data": []any{Object{
-			"object": "invoice_payment", "is_default": true, "status": "open",
-			"payment": Object{"type": "payment_intent", "payment_intent": id},
-		}}}
-	}
+	intent := s.intentOf(inv)
 	switch CardResult(str(card["test_result"])) {
 	case CardDeclined:
 		intent["status"] = "requires_payment_method"
@@ -341,10 +336,71 @@ func (s *Server) attempt(sub, inv Object) *Failure {
 	return nil
 }
 
+// intentOf returns the payment of an invoice, and creates it the first time.
+func (s *Server) intentOf(inv Object) Object {
+	if intent := s.objects[str(inv["test_intent"])]; intent != nil {
+		return intent
+	}
+	intent := s.create("payment_intents", Object{"object": "payment_intent", "invoice": inv["id"], "amount": inv["amount_due"], "currency": "usd"})
+	id := str(intent["id"])
+	intent["client_secret"] = id + "_secret_test"
+	inv["test_intent"] = id
+	inv["payments"] = Object{"object": "list", "data": []any{Object{
+		"object": "invoice_payment", "is_default": true, "status": "open", "amount_paid": int64(0),
+		"payment": Object{"type": "payment_intent", "payment_intent": id},
+	}}}
+	return intent
+}
+
+// refund serves POST refunds. Without an amount, Stripe pays back what is left of the
+// payment.
+func (s *Server) refund(form Object) (Object, *Failure) {
+	id := str(form["payment_intent"])
+	intent := s.objects[id]
+	if intent == nil {
+		return nil, missing("payment_intents", id)
+	}
+	if intent["status"] != "succeeded" {
+		return nil, invalid("This PaymentIntent (" + id + ") does not have a successful charge to refund.")
+	}
+	left := whole(intent["amount"])
+	for _, r := range s.kinds["refunds"] {
+		if s.objects[r]["payment_intent"] == id {
+			left -= whole(s.objects[r]["amount"])
+		}
+	}
+	amount := left
+	if form["amount"] != nil {
+		amount = whole(form["amount"])
+	}
+	if left == 0 {
+		return nil, &Failure{Status: http.StatusBadRequest, Type: "invalid_request_error", Code: "charge_already_refunded", Message: "Charge ch_" + id + " has already been refunded."}
+	}
+	if amount <= 0 || amount > left {
+		return nil, invalid("the refund is not from 1 to the rest of the payment")
+	}
+	return s.create("refunds", Object{
+		"object": "refund", "payment_intent": id, "amount": amount, "currency": "usd", "status": "succeeded",
+		"reason": form["reason"], "metadata": form["metadata"],
+	}), nil
+}
+
+// subscriptionOf returns the subscription of an invoice, or nil.
+func subscriptionOf(inv Object) any {
+	parent, _ := inv["parent"].(Object)
+	details, _ := parent["subscription_details"].(Object)
+	return details["subscription"]
+}
+
 // paid marks an invoice as paid, applies the change that waited for it, and
 // ends the failure of its subscription.
 func (s *Server) paid(inv Object) {
 	inv["status"], inv["amount_paid"], inv["amount_remaining"] = "paid", inv["amount_due"], int64(0)
+	inv["status_transitions"] = Object{"paid_at": s.now().Unix()}
+	if payments, ok := inv["payments"].(Object); ok {
+		payment := payments["data"].([]any)[0].(Object)
+		payment["status"], payment["amount_paid"] = "paid", inv["amount_paid"]
+	}
 	sub := s.objects[str(inv["parent"].(Object)["subscription_details"].(Object)["subscription"])]
 	if sub == nil || sub["latest_invoice"] != inv["id"] {
 		return
@@ -462,8 +518,12 @@ func (s *Server) changeSubscription(sub, form Object) (Object, *Failure) {
 		if want["id"] != item["id"] {
 			return nil, invalid("the subscription has no item " + str(want["id"]))
 		}
+		if behavior == "none" {
+			item["price"], item["quantity"] = Object{"id": wantedPrice(item, want), "object": "price"}, wantedQuantity(item, want)
+			return s.setFields(sub, form), nil
+		}
 		if behavior != "always_invoice" || payment != "pending_if_incomplete" {
-			return nil, invalid("only a change with always_invoice and pending_if_incomplete has an answer here")
+			return nil, invalid("only a change with always_invoice and pending_if_incomplete, or without a proration, has an answer here")
 		}
 		if f := outsidePeriod(sub, at); f != nil {
 			return nil, f
@@ -477,13 +537,25 @@ func (s *Server) changeSubscription(sub, form Object) (Object, *Failure) {
 			return nil, f
 		}
 	}
+	return s.setFields(sub, form), nil
+}
+
+// setFields sets the fields of a request. Stripe adds metadata to what is there.
+func (s *Server) setFields(sub, form Object) Object {
 	for k, v := range form {
 		if v == "" {
 			v = nil
 		}
+		if added, ok := v.(Object); ok && k == "metadata" {
+			had, _ := sub[k].(Object)
+			all := Object{}
+			maps.Copy(all, had)
+			maps.Copy(all, added)
+			v = all
+		}
 		sub[k] = v
 	}
-	return sub, nil
+	return sub
 }
 
 // act serves a request for an action on an object, such as invoices/{id}/pay.

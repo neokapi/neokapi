@@ -198,12 +198,13 @@ describe("checkout", () => {
       "https://ok",
       "https://no",
       5,
+      true,
     );
 
     const [path, init] = fetchMock.mock.calls[0];
     expect(path).toContain("/billing/checkout");
     const body = JSON.parse((init as RequestInit).body as string);
-    expect(body).toMatchObject({ plan: "team", seats: 5 });
+    expect(body).toMatchObject({ plan: "team", seats: 5, start_now: true });
     expect(body.price_id).toBeUndefined();
     // The response key is checkout_url; reading `url` from it yielded undefined,
     // so the browser navigated to "undefined".
@@ -213,9 +214,11 @@ describe("checkout", () => {
   it("buys a credit pack", async () => {
     const fetchMock = mockFetch({ checkout_url: "https://checkout.stripe.com/s/2" });
 
-    const { url } = await adapter().billingBuyCredits("acme", "https://ok", "https://no");
+    const { url } = await adapter().billingBuyCredits("acme", "https://ok", "https://no", true);
 
-    expect(fetchMock.mock.calls[0][0]).toContain("/billing/buy-credits");
+    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(path).toContain("/billing/buy-credits");
+    expect(JSON.parse(init.body as string)).toMatchObject({ start_now: true });
     expect(url).toBe("https://checkout.stripe.com/s/2");
   });
 
@@ -259,6 +262,40 @@ describe("the paid plan in the page", () => {
     const invoices = mockFetch({ invoices: null });
     expect(await adapter().billingGetInvoices("acme")).toEqual([]);
     expect(sent(invoices).url).toBe("http://server/api/v1/acme/billing/invoices");
+  });
+
+  it("reads the purchases, and withdraws from one", async () => {
+    const request = mockFetch({
+      purchases: [
+        {
+          id: "cs_1",
+          kind: "credit_pack",
+          bought_at: "2027-01-12T09:00:00Z",
+          withdraw_until: "2027-01-26",
+          credits: 500_000,
+          amount: 625,
+          currency: "usd",
+        },
+      ],
+    });
+    const [purchase] = await adapter().billingGetPurchases("acme");
+    expect(sent(request).url).toBe("http://server/api/v1/acme/billing/purchases");
+    expect(purchase).toMatchObject({
+      kind: "credit_pack",
+      credits: 500_000,
+      seats: 0,
+      amount: 625,
+    });
+    // The last day is the same day in every time zone.
+    expect(new Date(purchase.withdrawUntil).getDate()).toBe(26);
+
+    const withdraw = mockFetch({ status: "received" });
+    expect(await adapter().billingWithdraw("acme", "cs_1")).toBe("received");
+    expect(sent(withdraw)).toEqual({
+      url: "http://server/api/v1/acme/billing/withdraw",
+      method: "POST",
+      body: { id: "cs_1" },
+    });
   });
 
   it("reads the editors and the seats", async () => {
@@ -309,21 +346,27 @@ describe("the paid plan in the page", () => {
     });
 
     const change = mockFetch({ status: "confirm", client_secret: "pi_1_secret" });
-    expect(await adapter().billingChangePlan("acme", confirmed)).toEqual({
+    expect(await adapter().billingChangePlan("acme", confirmed, true)).toEqual({
       status: "confirm",
       clientSecret: "pi_1_secret",
     });
     expect(sent(change)).toEqual({
       url: "http://server/api/v1/acme/billing/change",
       method: "POST",
-      body: { plan: "team", seats: 3, proration_date: 1800093600, due_now: 1000 },
+      body: {
+        plan: "team",
+        seats: 3,
+        proration_date: 1800093600,
+        due_now: 1000,
+        start_now: true,
+      },
     });
   });
 
   it("opens a payment form and applies it", async () => {
     const open = mockFetch({ id: "cs_1", client_secret: "cs_1_secret" });
     expect(
-      await adapter().billingOpenPayment("acme", { kind: "credit_pack" }, "https://app/x"),
+      await adapter().billingOpenPayment("acme", { kind: "credit_pack" }, "https://app/x", true),
     ).toEqual({
       id: "cs_1",
       clientSecret: "cs_1_secret",
@@ -331,7 +374,7 @@ describe("the paid plan in the page", () => {
     expect(sent(open)).toEqual({
       url: "http://server/api/v1/acme/billing/payments",
       method: "POST",
-      body: { kind: "credit_pack", return_url: "https://app/x" },
+      body: { kind: "credit_pack", return_url: "https://app/x", start_now: true },
     });
 
     const finish = mockFetch({ status: "done" });

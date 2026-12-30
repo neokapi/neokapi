@@ -96,6 +96,24 @@ export const footerText: React.CSSProperties = {
   margin: "0 0 4px",
 };
 
+/** A table of facts, such as those of a purchase. */
+export const facts: React.CSSProperties = {
+  borderTop: "1px solid #e2e8f0",
+  margin: "0 0 20px",
+};
+
+const fact: React.CSSProperties = {
+  borderBottom: "1px solid #e2e8f0",
+  fontSize: "15px",
+  lineHeight: "1.4",
+  padding: "10px 0",
+  verticalAlign: "top",
+};
+
+export const factLabel: React.CSSProperties = { ...fact, color: "#64748b", width: "40%" };
+
+export const factValue: React.CSSProperties = { ...fact, color: "#0f172a" };
+
 const footerLink: React.CSSProperties = {
   color: "#64748b",
   textDecoration: "underline",

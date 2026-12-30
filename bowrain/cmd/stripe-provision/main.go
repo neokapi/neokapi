@@ -188,7 +188,7 @@ func provision(ctx context.Context, sc *stripe.Client, webhookURL, env string, l
 		}
 	}
 
-	portalErr := ensurePortal(ctx, sc, wantedPortal(teamProduct, teamPrice))
+	portalErr := ensurePortal(ctx, sc, wantedPortal())
 	if portalErr != nil && !errors.Is(portalErr, errNoDefaultPortal) {
 		return portalErr
 	}

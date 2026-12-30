@@ -50,7 +50,7 @@ func (w *stripeWorkspace) preview(t *testing.T, plan string, seats int) billing.
 // change confirms a preview.
 func (w *stripeWorkspace) change(t *testing.T, p billing.ChangePreview) *httptest.ResponseRecorder {
 	t.Helper()
-	return w.call(t, http.MethodPost, "change", fmt.Sprintf(`{"plan":%q,"seats":%d,"proration_date":%d,"due_now":%d}`, p.Plan, p.Seats, p.ProrationDate, p.DueNow))
+	return w.call(t, http.MethodPost, "change", fmt.Sprintf(`{"plan":%q,"seats":%d,"proration_date":%d,"due_now":%d,"start_now":true}`, p.Plan, p.Seats, p.ProrationDate, p.DueNow))
 }
 
 func (w *stripeWorkspace) openForm(t *testing.T, body string) billing.PaymentForm {
@@ -67,7 +67,7 @@ func (w *stripeWorkspace) finish(t *testing.T, id string) *httptest.ResponseReco
 // its first period is over.
 func (w *stripeWorkspace) buy(t *testing.T, plan string, seats int, card stripetest.CardResult) string {
 	t.Helper()
-	form := w.openForm(t, fmt.Sprintf(`{"kind":"plan","plan":%q,"seats":%d,"return_url":"https://app.test/billing"}`, plan, seats))
+	form := w.openForm(t, fmt.Sprintf(`{"kind":"plan","plan":%q,"seats":%d,"start_now":true,"return_url":"https://app.test/billing"}`, plan, seats))
 	w.stripe.SetClock(func() time.Time { return time.Now().AddDate(0, 0, -15) })
 	require.True(t, w.stripe.Pay(form.ID, "visa", "4242", stripetest.CardWorks))
 	w.stripe.SetClock(time.Now)
@@ -114,7 +114,7 @@ func TestBillingAccount_FirstPayment(t *testing.T) {
 	assert.Equal(t, int64(6_000_000), preview.MonthlyCredits)
 	assert.Equal(t, "usd", preview.Currency)
 
-	form := w.openForm(t, `{"kind":"plan","plan":"team","seats":2,"return_url":"https://app.test/billing?payment={CHECKOUT_SESSION_ID}"}`)
+	form := w.openForm(t, `{"kind":"plan","plan":"team","seats":2,"start_now":true,"return_url":"https://app.test/billing?payment={CHECKOUT_SESSION_ID}"}`)
 	assert.NotEmpty(t, form.ClientSecret)
 	session := w.stripe.Get(form.ID)
 	assert.Equal(t, "embedded_page", session["ui_mode"])
@@ -145,7 +145,7 @@ func TestBillingAccount_FirstPayment(t *testing.T) {
 	assert.Nil(t, account.Subscription.OpenInvoice)
 	assert.Equal(t, &billing.PaymentCard{Brand: "visa", Last4: "4242", ExpMonth: 4, ExpYear: 2030}, account.Card)
 
-	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"plan","plan":"team","return_url":"https://app.test/"}`),
+	w.rejected(t, w.call(t, http.MethodPost, "payments", `{"kind":"plan","plan":"team","start_now":true,"return_url":"https://app.test/"}`),
 		http.StatusConflict, "has a paid plan")
 }
 
@@ -153,7 +153,7 @@ func TestBillingAccount_FirstPayment(t *testing.T) {
 // page.
 func TestBillingAccount_FirstPaymentWithoutThePage(t *testing.T) {
 	w := newStripeWorkspace(t)
-	form := w.openForm(t, `{"kind":"plan","plan":"team","return_url":"https://app.test/billing"}`)
+	form := w.openForm(t, `{"kind":"plan","plan":"team","start_now":true,"return_url":"https://app.test/billing"}`)
 	require.True(t, w.stripe.Pay(form.ID, "visa", "4242", stripetest.CardWorks))
 	w.event(t, "evt_1", "checkout.session.completed", w.stripe.Get(form.ID))
 	assert.Equal(t, billing.PlanTeam, w.subscription(t).Plan)
@@ -259,7 +259,7 @@ func TestBillingAccount_TheSameChangeTwice(t *testing.T) {
 
 	recs := make([]*httptest.ResponseRecorder, 2)
 	var wg sync.WaitGroup
-	body := fmt.Sprintf(`{"plan":"team","seats":3,"proration_date":%d,"due_now":%d}`, preview.ProrationDate, preview.DueNow)
+	body := fmt.Sprintf(`{"plan":"team","seats":3,"proration_date":%d,"due_now":%d,"start_now":true}`, preview.ProrationDate, preview.DueNow)
 	for i := range recs {
 		wg.Go(func() {
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/"+w.slug+"/billing/change", strings.NewReader(body))
@@ -410,7 +410,7 @@ func TestBillingAccount_SeatsForEachEditor(t *testing.T) {
 		require.NoError(t, w.AuthStore.AddMember(t.Context(), w.id, u.ID, platauth.RoleAdmin))
 	}
 	const refused = "the workspace has 3 editors, so it needs at least 3 seats"
-	two := `{"kind":"plan","plan":"team","seats":2,"return_url":"https://app.test/billing"}`
+	two := `{"kind":"plan","plan":"team","seats":2,"start_now":true,"return_url":"https://app.test/billing"}`
 	w.rejected(t, w.call(t, http.MethodPost, "payments", two), http.StatusBadRequest, refused)
 	w.rejected(t, w.call(t, http.MethodPost, "preview", `{"plan":"team","seats":2}`), http.StatusBadRequest, refused)
 
@@ -446,7 +446,7 @@ func TestBillingAccount_PlannedSeatsCountForNewEditors(t *testing.T) {
 	w.rejected(t, w.editor(t, "tove"), http.StatusForbidden, codeEditorSeatsPlanned)
 
 	// Stripe refuses another change, and the planned one stays.
-	w.rejected(t, w.call(t, http.MethodPost, "change", `{"plan":"team","seats":3}`), http.StatusConflict, "another change is planned")
+	w.rejected(t, w.call(t, http.MethodPost, "change", `{"plan":"team","seats":3,"start_now":true}`), http.StatusConflict, "another change is planned")
 	assert.Equal(t, 2, w.subscription(t).PlannedSeats)
 
 	read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "keep", ""))
@@ -466,7 +466,7 @@ func TestBillingAccount_PlannedSeatsAfterARefusedChange(t *testing.T) {
 	w := newStripeWorkspace(t)
 	w.buy(t, "team", 4, stripetest.CardWorks)
 	read[billing.PaymentOutcome](t, w.call(t, http.MethodPost, "cancel", ""))
-	w.rejected(t, w.call(t, http.MethodPost, "change", `{"plan":"team","seats":2}`), http.StatusConflict, "is cancelled")
+	w.rejected(t, w.call(t, http.MethodPost, "change", `{"plan":"team","seats":2,"start_now":true}`), http.StatusConflict, "is cancelled")
 	assert.Zero(t, w.subscription(t).PlannedSeats)
 }
 
@@ -739,7 +739,7 @@ func TestBillingAccount_VAT(t *testing.T) {
 // The credits of a pack are added once, by the page or by the webhook event.
 func TestBillingAccount_CreditPack(t *testing.T) {
 	w := newStripeWorkspace(t)
-	form := w.openForm(t, `{"kind":"credit_pack","return_url":"https://app.test/billing"}`)
+	form := w.openForm(t, `{"kind":"credit_pack","start_now":true,"return_url":"https://app.test/billing"}`)
 	require.True(t, w.stripe.Pay(form.ID, "visa", "4242", stripetest.CardWorks))
 
 	read[billing.PaymentOutcome](t, w.finish(t, form.ID))
@@ -754,7 +754,7 @@ func TestBillingAccount_CreditPack(t *testing.T) {
 // A payment form belongs to the workspace that opened it.
 func TestBillingAccount_FinishTheFormOfAnotherWorkspace(t *testing.T) {
 	w := newStripeWorkspace(t)
-	form := w.openForm(t, `{"kind":"credit_pack","return_url":"https://app.test/billing"}`)
+	form := w.openForm(t, `{"kind":"credit_pack","start_now":true,"return_url":"https://app.test/billing"}`)
 	w.stripe.Update(form.ID, stripetest.Object{"metadata": stripetest.Object{"workspace_id": "another", "type": "credit_pack"}, "status": "complete", "payment_status": "paid"})
 
 	w.rejected(t, w.finish(t, form.ID), http.StatusNotFound, "payment not found")

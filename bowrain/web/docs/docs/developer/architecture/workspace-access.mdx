@@ -179,6 +179,21 @@ moment the owner confirms it. The page reads prices, the card and the invoices
 from the provider when it opens, and the server stores none of them. Address, VAT
 number and card data go from the browser to the provider.
 
+A customer can withdraw from a purchase within 14 days. The server records each
+purchase with its payment, and only for these the owner can withdraw. A
+withdrawal is recorded before anything changes at the provider, so it counts
+from that moment even when a later step fails. The server repeats the steps
+until they are complete, and each step has the same result when it runs twice:
+the subscription ends or loses the added seats, what is left of the credits is
+removed, and the customer gets the payment back. The refund is never more than
+what is left of that payment. A read-only workspace accepts a withdrawal.
+
+A purchase starts at once, before those 14 days are over, so the owner asks for
+that start in the same step. The server sells nothing without this request, and
+stores it with the purchase. The part of the payment that belongs to used credits
+stays off the refund only for a purchase with a request. Seats can be added only
+in Bowrain and not on a page of the provider, where the request has no place.
+
 The provider is the merchant of record. It calculates and adds the VAT, pays it to the
 authorities, and sends the receipt to the buyer. The operator of the server stays the
 seller. Prices are without VAT. The server shows an amount with VAT only

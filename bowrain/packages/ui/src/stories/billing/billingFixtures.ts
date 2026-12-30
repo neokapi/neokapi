@@ -5,6 +5,7 @@ import type {
   PaidSubscription,
   PlanChangePreview,
   PlanChoice,
+  Purchase,
   WorkspaceEditor,
 } from "@neokapi/bowrain-client";
 import type { BillingActions } from "../../components/billing/BillingView";
@@ -58,6 +59,54 @@ export const invoices: BillingInvoice[] = [
   createdAt: `${day}T09:00:00Z`,
   pageUrl: `https://invoice.stripe.com/i/${invoice.id}`,
 }));
+
+/** One purchase of each kind that a workspace with a paid plan can have. */
+export const purchases: Purchase[] = [
+  {
+    id: "cs_1",
+    kind: "credit_pack" as const,
+    seats: 0,
+    credits: 500_000,
+    paid: 625,
+    usedCredits: 0,
+    day: 12,
+  },
+  {
+    id: "in_3",
+    kind: "seats" as const,
+    seats: 1,
+    credits: 0,
+    paid: 1613,
+    usedCredits: 0,
+    day: 9,
+  },
+  {
+    id: "in_2",
+    kind: "plan" as const,
+    seats: 2,
+    credits: 0,
+    paid: 5000,
+    amount: 3750,
+    usedCredits: 1_500_000,
+    day: 4,
+  },
+].map(({ day, ...purchase }) => ({
+  amount: purchase.paid,
+  ...purchase,
+  currency: "usd",
+  boughtAt: `2027-01-${String(day).padStart(2, "0")}T09:00:00Z`,
+  withdrawUntil: `2027-01-${day + 14}T00:00:00`,
+}));
+
+export const trialPurchase: Purchase = {
+  ...purchases[2],
+  id: "sub_1",
+  kind: "trial",
+  seats: 1,
+  paid: 0,
+  amount: 0,
+  usedCredits: 0,
+};
 
 const people: WorkspaceEditor[] = [
   { userId: "u-1", name: "Mika Aaltonen", role: "owner", projects: [] },

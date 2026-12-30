@@ -122,6 +122,8 @@ var tables = []table{
 	{"feature_overrides", byID},
 	{"billing_events", byID},
 	{"billing_notices", byID},
+	{"billing_purchases", byID},
+	{"billing_start_requests", byID},
 	{"credit_reservations", byID},
 	{"credit_ledger", byID},
 	{"credit_allocations", byID},

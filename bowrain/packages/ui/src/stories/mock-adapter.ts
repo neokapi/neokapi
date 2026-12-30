@@ -1776,6 +1776,8 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     billingGetEditors: async () => billing.editorSeats(2, { paidSeats: 3 }),
     billingGetAccount: async () => billing.account(billing.paid({ seats: 3 }), 2),
     billingGetInvoices: async () => [],
+    billingGetPurchases: async () => [],
+    billingWithdraw: async () => "done" as const,
     billingPreviewChange: async (_ws, choice) =>
       billing.previewOf(billing.paid({ seats: 3 }))(choice),
     billingChangePlan: async () => ({ status: "done" as const }),

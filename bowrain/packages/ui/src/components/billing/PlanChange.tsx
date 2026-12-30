@@ -7,6 +7,7 @@ import { ErrorNotice } from "../../errors/ErrorNotice";
 import { formatCredits, formatDay, formatMoney } from "./format";
 import { SeatsField } from "./SeatsField";
 import { SellerNote } from "./SellerNote";
+import { StartNow } from "./StartNow";
 
 /** The plan that a workspace pays for, which has a price per seat. */
 export type SeatPlan = BillingPlanInfo & { id: PlanChoice["plan"] };
@@ -21,7 +22,12 @@ export interface PlanChangeProps {
   onPreview?: (choice: PlanChoice) => Promise<PlanChangePreview>;
   /** A number that changes when a preview must be read again. */
   previewKey?: number;
-  onConfirm: (choice: PlanChoice, preview?: PlanChangePreview) => void;
+  /** `startNow` is the request for an immediate start, for more seats and at Stripe. */
+  onConfirm: (
+    choice: PlanChoice,
+    preview: PlanChangePreview | undefined,
+    startNow: boolean,
+  ) => void;
   /** Opens the page where the owner changes who is an editor. */
   onOpenPeople: () => void;
   /** The days of the trial that the subscription starts with, for one that has a trial. */
@@ -51,6 +57,7 @@ export function PlanChange({
   // Each editor takes a seat. The server rejects fewer seats than editors.
   const min = Math.max(editors, plan.min_seats ?? 1);
   const [seats, setSeats] = useState(pays ? current.seats : min);
+  const [startNow, setStartNow] = useState(false);
   const ids = { seats: useId(), note: useId() };
   const choice: PlanChoice = { plan: plan.id, seats };
   const changes = !pays || seats !== current.seats;
@@ -106,7 +113,9 @@ export function PlanChange({
             choice={choice}
             first={current === undefined}
             read={onPreview}
-            onConfirm={(preview) => onConfirm(choice, preview)}
+            startNow={startNow}
+            onStartNow={setStartNow}
+            onConfirm={(preview) => onConfirm(choice, preview, startNow)}
             busy={busy}
           />
         )}
@@ -121,8 +130,12 @@ export function PlanChange({
                 </p>
               )}
               <SellerNote />
+              <StartNow checked={startNow} onChange={setStartNow} disabled={busy} />
             </div>
-            <Button disabled={busy} onClick={() => onConfirm(choice)}>
+            <Button
+              disabled={busy || !startNow}
+              onClick={() => onConfirm(choice, undefined, startNow)}
+            >
               {trialDays === undefined ? t("Pay at Stripe") : t("Enter your card at Stripe")}
             </Button>
           </div>
@@ -165,6 +178,8 @@ function Effect({
   choice,
   first,
   read,
+  startNow,
+  onStartNow,
   onConfirm,
   busy,
 }: {
@@ -172,6 +187,8 @@ function Effect({
   /** The first payment, for which the payment form adds the VAT. */
   first: boolean;
   read: (choice: PlanChoice) => Promise<PlanChangePreview>;
+  startNow: boolean;
+  onStartNow: (startNow: boolean) => void;
   onConfirm: (preview: PlanChangePreview) => void;
   busy: boolean;
 }) {
@@ -220,6 +237,8 @@ function Effect({
   // the day it ends.
   const { trialEndsAt } = preview;
   const paysFrom = trialEndsAt ?? (preview.atOnce ? undefined : preview.startsAt);
+  // The first payment has its own step for this, and seats cost nothing in a trial.
+  const buys = !first && preview.atOnce && !trialEndsAt;
   const money = (amount: number) => formatMoney(amount, preview.currency);
   const plusVat = (amount: number) => t("{amount} plus VAT", { amount: money(amount) });
   return (
@@ -264,7 +283,7 @@ function Effect({
               {t("Cancel before {day}, and you pay nothing.", { day: formatDay(trialEndsAt) })}
             </p>
           )}
-          {preview.atOnce && !first && !trialEndsAt && (
+          {buys && (
             <p className="text-[11px] text-muted-foreground">
               {[
                 t("Today: for the rest of the paid month, with VAT where it applies"),
@@ -276,10 +295,11 @@ function Effect({
             </p>
           )}
         </div>
-        <Button disabled={busy} onClick={() => onConfirm(preview)}>
+        <Button disabled={busy || (buys && !startNow)} onClick={() => onConfirm(preview)}>
           {confirmLabel(preview, first, money)}
         </Button>
       </div>
+      {buys && <StartNow checked={startNow} onChange={onStartNow} disabled={busy} />}
       {!first && preview.dueNow > 0 && <SellerNote />}
     </div>
   );

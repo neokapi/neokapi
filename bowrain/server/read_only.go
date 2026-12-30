@@ -58,6 +58,7 @@ var writesInReadOnly = map[string]string{
 	"POST /:ws/billing/keep":            "withdraw a cancellation",
 	"POST /:ws/billing/pay":             "pay an open invoice",
 	"POST /:ws/billing/portal":          "the billing portal",
+	"POST /:ws/billing/withdraw":        "withdraw from a purchase",
 
 	"DELETE /:ws":                       "delete the workspace",
 	"DELETE /:ws/members/:uid":          "remove a member, and leave",

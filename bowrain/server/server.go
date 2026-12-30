@@ -392,6 +392,9 @@ type Server struct {
 	// stopBillingEmails ends the emails about billing that no request sends
 	// (billing_emails.go). Nil when this server sends none.
 	stopBillingEmails func()
+	// stopWithdrawals ends the loop that completes withdrawals (withdrawals.go). Nil on a
+	// server without Stripe.
+	stopWithdrawals func()
 
 	// stepCompletionTracker monitors async automation steps. Nil when not configured.
 	stepCompletionTracker *event.StepCompletionTracker
@@ -1195,6 +1198,7 @@ func NewServer(cfg Config) *Server {
 		s.BillingHooks = billingHooks
 	}
 	s.startBillingEmails()
+	s.startWithdrawals()
 
 	return s
 }
@@ -1620,6 +1624,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.GET("/invoices", s.HandleGetInvoices)
 		billingGroup.GET("/account", s.HandleGetBillingAccount)
 		billingGroup.GET("/editors", s.HandleListEditors)
+		billingGroup.GET("/purchases", s.HandleListPurchases)
 		// A preview creates nothing in Stripe, and a payment that is complete must
 		// reach the workspace, so neither has a limit.
 		billingGroup.POST("/preview", s.HandlePreviewPlanChange)
@@ -1635,6 +1640,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		billingGroup.POST("/cancel", s.HandleCancelPlan, aiLimit)
 		billingGroup.POST("/keep", s.HandleKeepPlan, aiLimit)
 		billingGroup.POST("/pay", s.HandlePayInvoice, aiLimit)
+		billingGroup.POST("/withdraw", s.HandleWithdraw, aiLimit)
 	}
 
 	// Stripe webhook (no auth, signature-verified) (Bowrain AD-018).
@@ -2434,6 +2440,9 @@ func (s *Server) shutdown(ctx context.Context) error {
 	}
 	if s.stopBillingEmails != nil {
 		s.stopBillingEmails()
+	}
+	if s.stopWithdrawals != nil {
+		s.stopWithdrawals()
 	}
 	if s.progressTracker != nil {
 		s.progressTracker.Close()

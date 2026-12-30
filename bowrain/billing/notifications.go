@@ -27,6 +27,11 @@ const (
 	// NoticePaymentConfirm is the email about a payment that waits for the buyer's
 	// confirmation at the bank. Its occasion is the invoice.
 	NoticePaymentConfirm Notice = "payment_confirm"
+	// NoticePurchase is the confirmation of a purchase, with the right to withdraw from
+	// it. Its occasion is the purchase.
+	NoticePurchase Notice = "purchase"
+	// NoticeWithdrawal is the confirmation of a withdrawal. Its occasion is the purchase.
+	NoticeWithdrawal Notice = "withdrawal"
 )
 
 // creditsLowShare is the used part of the credits of the plan at which the owner gets an
@@ -52,6 +57,8 @@ type BillingMailer interface {
 	SendPaymentDue(ctx context.Context, workspaceID, email string) error
 	// SendPaymentConfirm writes to the address of the buyer.
 	SendPaymentConfirm(ctx context.Context, workspaceID, email string) error
+	// SendPurchase writes to the owner about a purchase, or about the withdrawal from it.
+	SendPurchase(ctx context.Context, p Purchase) error
 }
 
 // BillingNotifier sends each email about credits and payments once for its occasion.
@@ -92,6 +99,34 @@ func (n *BillingNotifier) NotifyPaymentConfirm(ctx context.Context, email, works
 	n.once(ctx, workspaceID, NoticePaymentConfirm, invoiceID, time.Now(), func() error {
 		return n.Mailer.SendPaymentConfirm(ctx, workspaceID, email)
 	})
+}
+
+// confirmFor is how long after a purchase or a withdrawal its email is tried.
+const confirmFor = 7 * 24 * time.Hour
+
+// NotifyPurchases sends the confirmation of each purchase and each complete withdrawal
+// for which a workspace has none, or without a workspace for those of all.
+func (n *BillingNotifier) NotifyPurchases(ctx context.Context, workspaceID string) {
+	if n == nil {
+		return
+	}
+	store, ok := n.Store.(PurchaseStore)
+	if !ok {
+		return
+	}
+	now := time.Now()
+	list, err := store.PurchasesToConfirm(ctx, workspaceID, now.Add(-confirmFor))
+	if err != nil {
+		slog.WarnContext(ctx, "cannot read the purchases to confirm", "workspace", workspaceID, "error", err)
+		return
+	}
+	for _, p := range list {
+		notice := NoticePurchase
+		if p.WithdrawnAt != nil {
+			notice = NoticeWithdrawal
+		}
+		n.once(ctx, p.WorkspaceID, notice, p.ID, now, func() error { return n.Mailer.SendPurchase(ctx, p) })
+	}
 }
 
 // creditOccasion is the occasion of an email about credits. It is sent once for the

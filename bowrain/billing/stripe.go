@@ -180,18 +180,9 @@ func (c *StripeClient) openSession(ctx context.Context, params *stripe.CheckoutS
 	return sess, nil
 }
 
-// CreatePortalSession creates a Stripe Customer Portal session for managing subscriptions.
+// CreatePortalSession creates a session of Stripe's customer portal.
 func (c *StripeClient) CreatePortalSession(ctx context.Context, customerID, returnURL string) (string, error) {
-	return c.createPortalSession(ctx, customerID, returnURL, nil)
-}
-
-// createPortalSession creates a session of the customer portal. Without a flow
-// it opens the portal's first page.
-func (c *StripeClient) createPortalSession(ctx context.Context, customerID, returnURL string, flow *stripe.BillingPortalSessionCreateFlowDataParams) (string, error) {
-	params := &stripe.BillingPortalSessionCreateParams{
-		Customer: stripe.String(customerID),
-		FlowData: flow,
-	}
+	params := &stripe.BillingPortalSessionCreateParams{Customer: stripe.String(customerID)}
 	if returnURL != "" {
 		params.ReturnURL = stripe.String(returnURL)
 	}

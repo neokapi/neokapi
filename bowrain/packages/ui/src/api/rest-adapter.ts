@@ -11,6 +11,7 @@ import type {
   PaymentOutcome,
   PlanChangePreview,
   PlanChoice,
+  Purchase,
   ReviewInvolvement,
   ServerBillingAccount,
   ServerBillingInvoice,
@@ -18,7 +19,9 @@ import type {
   ServerPaymentForm,
   ServerPaymentOutcome,
   ServerPlanChangePreview,
+  ServerPurchase,
   ServerReviewPlan,
+  WithdrawalStatus,
 } from "@neokapi/bowrain-client";
 import {
   ROUTES as BOWRAIN_ROUTES,
@@ -33,6 +36,7 @@ import {
   paymentOutcomeFromServer,
   planChangePreviewFromServer,
   planChangeToServer,
+  purchaseFromServer,
 } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
 import type {
@@ -3440,7 +3444,8 @@ export class RestApiAdapter implements ApiAdapter {
     plan: BillingPlan,
     successUrl: string,
     cancelUrl: string,
-    seats?: number,
+    seats: number | undefined,
+    startNow: boolean,
   ): Promise<{ url: string }> {
     const { checkout_url } = await this.fetchJSON<{ checkout_url: string }>(
       `${this.billingEp(workspaceSlug)}/checkout`,
@@ -3451,6 +3456,7 @@ export class RestApiAdapter implements ApiAdapter {
           seats,
           success_url: successUrl,
           cancel_url: cancelUrl,
+          start_now: startNow,
         }),
       },
     );
@@ -3461,12 +3467,17 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     successUrl: string,
     cancelUrl: string,
+    startNow: boolean,
   ): Promise<{ url: string }> {
     const { checkout_url } = await this.fetchJSON<{ checkout_url: string }>(
       `${this.billingEp(workspaceSlug)}/buy-credits`,
       {
         method: "POST",
-        body: JSON.stringify({ success_url: successUrl, cancel_url: cancelUrl }),
+        body: JSON.stringify({
+          success_url: successUrl,
+          cancel_url: cancelUrl,
+          start_now: startNow,
+        }),
       },
     );
     return { url: checkout_url };
@@ -3494,6 +3505,22 @@ export class RestApiAdapter implements ApiAdapter {
       `${this.billingEp(workspaceSlug)}/invoices`,
     );
     return (invoices ?? []).map(billingInvoiceFromServer);
+  }
+
+  async billingGetPurchases(workspaceSlug: string): Promise<Purchase[]> {
+    const { purchases } = await this.fetchJSON<{ purchases?: ServerPurchase[] }>(
+      `${this.billingEp(workspaceSlug)}/purchases`,
+    );
+    return (purchases ?? []).map(purchaseFromServer);
+  }
+
+  async billingWithdraw(workspaceSlug: string, purchaseId: string): Promise<WithdrawalStatus> {
+    const { status } = await this.postBilling<{ status: WithdrawalStatus }>(
+      workspaceSlug,
+      "withdraw",
+      { id: purchaseId },
+    );
+    return status;
   }
 
   async billingGetEditors(workspaceSlug: string): Promise<EditorSeats> {
@@ -3528,8 +3555,12 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  billingChangePlan(workspaceSlug: string, confirmed: PlanChangePreview): Promise<PaymentOutcome> {
-    return this.changeBilling(workspaceSlug, "change", planChangeToServer(confirmed));
+  billingChangePlan(
+    workspaceSlug: string,
+    confirmed: PlanChangePreview,
+    startNow: boolean,
+  ): Promise<PaymentOutcome> {
+    return this.changeBilling(workspaceSlug, "change", planChangeToServer(confirmed, startNow));
   }
 
   billingCancelPlan(workspaceSlug: string): Promise<PaymentOutcome> {
@@ -3548,12 +3579,13 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     request: PaymentFormRequest,
     returnUrl: string,
+    startNow: boolean,
   ): Promise<PaymentForm> {
     return paymentFormFromServer(
       await this.postBilling<ServerPaymentForm>(
         workspaceSlug,
         "payments",
-        paymentFormToServer(request, returnUrl),
+        paymentFormToServer(request, returnUrl, startNow),
       ),
     );
   }

@@ -20,7 +20,9 @@ import CreditsLowEmail from "../src/credits-low.js";
 import CreditsUsedUpEmail from "../src/credits-used-up.js";
 import PaymentConfirmEmail from "../src/payment-confirm.js";
 import PaymentDueEmail from "../src/payment-due.js";
+import PurchaseEmail, { type PurchaseKind } from "../src/purchase.js";
 import TrialEndingEmail from "../src/trial-ending.js";
+import WithdrawalEmail from "../src/withdrawal.js";
 import NotificationEmail from "../src/notification.js";
 import DigestEmail from "../src/digest.js";
 import EmailChangeVerifyEmail from "../src/email-change-verify.js";
@@ -78,6 +80,33 @@ export async function renderTemplates(): Promise<Record<string, string>> {
     }),
     { pretty: false },
   );
+
+  // A confirmation has a template for each kind of purchase.
+  for (const kind of ["trial", "plan", "seats", "credit_pack"] satisfies PurchaseKind[]) {
+    const name = kind.replace("_", "-");
+    const purchase = {
+      kind,
+      workspaceName: "{{.WorkspaceName}}",
+      boughtOn: "{{.BoughtOn}}",
+      seats: "{{.Seats}}",
+      credits: "{{.Credits}}",
+      amount: "{{.Amount}}",
+    };
+    out[`purchase-${name}`] = await render(
+      PurchaseEmail({
+        ...purchase,
+        seatPrice: "{{.SeatPrice}}",
+        trialEnds: "{{.TrialEnds}}",
+        withdrawUntil: "{{.WithdrawUntil}}",
+        billingURL: "{{.BillingURL}}",
+      }),
+      { pretty: false },
+    );
+    out[`withdrawal-${name}`] = await render(
+      WithdrawalEmail({ ...purchase, withdrawnAt: "{{.WithdrawnAt}}" }),
+      { pretty: false },
+    );
+  }
 
   out["notification"] = await render(
     NotificationEmail({

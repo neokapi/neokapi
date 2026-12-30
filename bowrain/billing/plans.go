@@ -129,7 +129,7 @@ var PerSeatPlans = map[Plan]bool{
 }
 
 // MinSeats is the smallest number of seats to buy for a plan with a price per
-// seat. The server, the Billing page and the customer portal use it.
+// seat. The server and the Billing page use it.
 const MinSeats = 1
 
 // MaxSeats is the largest quantity of a price in Stripe. The plans set no limit

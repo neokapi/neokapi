@@ -383,6 +383,44 @@ var Migrations = []storage.Migration{
 		Description: "a workspace can have more editors than paid seats",
 		SQL:         `ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS editors_over_seats BOOLEAN NOT NULL DEFAULT FALSE;`,
 	},
+	{
+		Version:     20,
+		Description: "purchases, from which a customer can withdraw",
+		SQL: `
+			-- The id is from Stripe: the subscription of a trial, the invoice of a plan or of
+			-- added seats, and the Checkout session of a credit pack.
+			CREATE TABLE IF NOT EXISTS billing_purchases (
+				workspace_id           TEXT NOT NULL,
+				id                     TEXT NOT NULL,
+				kind                   TEXT NOT NULL,
+				stripe_subscription_id TEXT NOT NULL DEFAULT '',
+				stripe_sandbox         BOOLEAN NOT NULL DEFAULT FALSE,
+				bought_at              TIMESTAMPTZ NOT NULL,
+				withdrawn_at           TIMESTAMPTZ,
+				withdrawn_by           TEXT NOT NULL DEFAULT '',
+				settled_at             TIMESTAMPTZ,
+				refunded               BIGINT NOT NULL DEFAULT 0,
+				currency               TEXT NOT NULL DEFAULT '',
+				-- The request for a start before the days for a withdrawal are over.
+				start_requested_at     TIMESTAMPTZ,
+				start_requested_by     TEXT NOT NULL DEFAULT '',
+				-- The use of the credits for each payment, when they were taken back.
+				credit_use             JSONB NOT NULL DEFAULT '{}',
+				PRIMARY KEY (workspace_id, id)
+			);
+			-- The latest request for an immediate start of each kind. The purchase copies it.
+			CREATE TABLE IF NOT EXISTS billing_start_requests (
+				workspace_id TEXT NOT NULL,
+				kind         TEXT NOT NULL,
+				requested_at TIMESTAMPTZ NOT NULL,
+				requested_by TEXT NOT NULL,
+				PRIMARY KEY (workspace_id, kind)
+			);
+			CREATE INDEX IF NOT EXISTS billing_purchases_unsettled
+				ON billing_purchases (withdrawn_at) WHERE withdrawn_at IS NOT NULL AND settled_at IS NULL;
+			CREATE INDEX IF NOT EXISTS billing_purchases_bought ON billing_purchases (bought_at);
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.
@@ -980,6 +1018,9 @@ func (s *PgBillingStore) GrantPurchasedCredits(ctx context.Context, workspaceID 
 		workspaceID, fmt.Sprintf("Credit pack purchased, +%d credits", amount)); err != nil {
 		return false, fmt.Errorf("record purchase event: %w", err)
 	}
+	if err := recordPurchase(ctx, tx, Purchase{WorkspaceID: workspaceID, ID: referenceID, Kind: PurchaseCredits}); err != nil {
+		return false, err
+	}
 
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit purchase: %w", err)
@@ -1231,7 +1272,7 @@ func (s *PgBillingStore) GetLedgerPage(ctx context.Context, workspaceID string, 
 }
 
 // GetUsageByOperation sums the debits (negative amounts, returned positive) in
-// the window per operation.
+// the window per operation. Credits that went back with a purchase were not used.
 func (s *PgBillingStore) GetUsageByOperation(ctx context.Context, workspaceID string, from, to time.Time) (map[string]int64, error) {
 	return s.sumLedgerByOperation(ctx, workspaceID, from, to, true)
 }
@@ -1250,7 +1291,7 @@ func (s *PgBillingStore) GetNetByOperation(ctx context.Context, workspaceID stri
 func (s *PgBillingStore) sumLedgerByOperation(ctx context.Context, workspaceID string, from, to time.Time, debitsOnly bool) (map[string]int64, error) {
 	sum, where := "SUM(amount)", ""
 	if debitsOnly {
-		sum, where = "SUM(-amount)", " AND amount < 0"
+		sum, where = "SUM(-amount)", " AND amount < 0 AND operation <> '"+opWithdrawal+"'"
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT operation, `+sum+` FROM credit_ledger

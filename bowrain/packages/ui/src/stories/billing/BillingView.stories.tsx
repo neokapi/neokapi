@@ -19,6 +19,7 @@ import {
   paid,
   plans,
   previewOf,
+  purchases,
   offered,
   readOnly,
   tooManyEditors,
@@ -57,6 +58,7 @@ const actions: BillingActions = {
   cancel: fn(done),
   keep: fn(done),
   pay: fn(done),
+  withdraw: fn(async () => "done" as const),
   openForm: fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
   finishForm: fn(done),
   confirmWithBank: fn(async () => {}),
@@ -173,11 +175,28 @@ export const TestMode: Story = {
 
 export const Team: Story = { args: paying(paid({ seats: 4 }), 3) };
 
+/** The owner can withdraw from each purchase of the last 14 days. */
+export const NewPurchases: Story = {
+  args: {
+    ...paying(paid({ seats: 3 }), 2),
+    purchases,
+    user: { name: "Mika Aaltonen", email: "mika@acme.example" },
+  },
+};
+
+export const WithdrawFromAPurchase: Story = {
+  ...NewPurchases,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Team, 2 seats/ }));
+  },
+};
+
 /** One seat more: the amount to pay is on the button that confirms. */
 export const OneSeatMore: Story = {
   ...Team,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "One seat more" }));
+    await userEvent.click(await canvas.findByRole("checkbox", { name: /^Start right away/ }));
     await canvas.findByRole("button", { name: "Change and pay $12.50" });
   },
 };
@@ -259,12 +278,22 @@ export const WaitsForTheBank: Story = {
   ),
 };
 
+/** Before the form opens, the owner asks for a start before the days for a withdrawal are over. */
+export const PaymentBeforeTheForm: Story = {
+  ...AfterTheTrial,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Continue to payment" }));
+    await canvas.findByRole("checkbox", { name: /^Start right away/ });
+  },
+};
+
 /** The payment form for the first payment, with the seller above it. */
 export const PaymentFormOpen: Story = {
   ...AfterTheTrial,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Continue to payment" }));
-    await canvas.findByRole("region", { name: "Pay for Team" });
+    await userEvent.click(await canvas.findByRole("checkbox", { name: /^Start right away/ }));
+    await canvas.findByRole("textbox", { name: "Card number" });
   },
 };
 

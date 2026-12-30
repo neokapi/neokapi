@@ -65,12 +65,12 @@ func TestEditorsOverSeats_AddedWhileTheFormWasOpen(t *testing.T) {
 	s.assertReadOnly(t, w, billing.ReadOnlyTooManyEditors)
 }
 
-// Fewer seats at Stripe, for example from the customer portal, have the same effect.
+// Fewer seats at Stripe, for example in its Dashboard, have the same effect.
 func TestEditorsOverSeats_FewerSeatsAtStripe(t *testing.T) {
 	s := newTwoAccounts(t)
 	w := s.onboard(t, s.admin, "fernwell")
 	s.openPayment(t)
-	form := s.live.Get(s.pay(t, w, s.live, `{"kind":"plan","plan":"team","seats":3,"return_url":"https://app.test/billing"}`))
+	form := s.live.Get(s.pay(t, w, s.live, `{"kind":"plan","plan":"team","seats":3,"start_now":true,"return_url":"https://app.test/billing"}`))
 	for _, name := range []string{"ada", "tove"} {
 		_, code := s.newEditor(t, w, name)
 		require.Less(t, code, 300)
@@ -109,7 +109,7 @@ func TestEditorsOverSeats_WaysOut(t *testing.T) {
 		s, w, _, _ := formWithFewerSeats(t)
 		code, preview := s.billing(t, w, http.MethodPost, "/preview", `{"plan":"team","seats":3}`)
 		require.Equal(t, http.StatusOK, code, "%v", preview)
-		code, got := s.billing(t, w, http.MethodPost, "/change", fmt.Sprintf(`{"plan":"team","seats":3,"proration_date":%.0f,"due_now":%.0f}`, preview["proration_date"], preview["due_now"]))
+		code, got := s.billing(t, w, http.MethodPost, "/change", fmt.Sprintf(`{"plan":"team","seats":3,"start_now":true,"proration_date":%.0f,"due_now":%.0f}`, preview["proration_date"], preview["due_now"]))
 		require.Equal(t, http.StatusOK, code, "%v", got)
 		assert.Equal(t, 3, s.subscription(t, w).SeatCount)
 		assert.False(t, stored(s, w))

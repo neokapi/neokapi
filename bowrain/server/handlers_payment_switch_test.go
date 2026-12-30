@@ -182,10 +182,10 @@ func TestPlatformSettings_NoTrialWithoutAPlan(t *testing.T) {
 func TestPurchases_WhilePaymentIsClosed(t *testing.T) {
 	w := newStripeWorkspace(t)
 	purchases := map[string]string{
-		"checkout":    `{"plan":"team","success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
-		"buy-credits": `{"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
+		"checkout":    `{"plan":"team","start_now":true,"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
+		"buy-credits": `{"start_now":true,"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
 		"preview":     `{"plan":"team","seats":1}`,
-		"payments":    `{"kind":"plan","plan":"team","seats":1,"return_url":"https://app.test/billing"}`,
+		"payments":    `{"kind":"plan","plan":"team","seats":1,"start_now":true,"return_url":"https://app.test/billing"}`,
 	}
 	plans := func() (bool, bool) {
 		t.Helper()
@@ -225,13 +225,13 @@ func TestPurchases_InAReadOnlyWorkspace(t *testing.T) {
 	w := newReadOnlyWorkspace(t)
 	w.Config.StripeCreditPriceID = "price_credits"
 	for path, body := range map[string]string{
-		"/billing/buy-credits": `{"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
-		"/billing/payments":    `{"kind":"credit_pack","return_url":"https://app.test/billing"}`,
+		"/billing/buy-credits": `{"start_now":true,"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`,
+		"/billing/payments":    `{"kind":"credit_pack","start_now":true,"return_url":"https://app.test/billing"}`,
 	} {
 		rec := w.send(t, http.MethodPost, path, body)
 		assert.True(t, rejected(t, path, rec), "%s: %d %s", path, rec.Code, rec.Body.String())
 	}
-	rec := w.send(t, http.MethodPost, "/billing/checkout", `{"plan":"team","success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`)
+	rec := w.send(t, http.MethodPost, "/billing/checkout", `{"plan":"team","start_now":true,"success_url":"https://app.test/ok","cancel_url":"https://app.test/back"}`)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 

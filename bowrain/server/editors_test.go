@@ -558,7 +558,7 @@ func TestCheckoutSeats(t *testing.T) {
 	f.srv.Config.StripeTeamPriceID = "price_team"
 	f.srv.PlatformConfig = openedPayment()
 	f.srv.BillingStore = &mockBillingStore{}
-	rec := checkoutRequestIn(t, f.srv, f.ws, `{"plan":"team","seats":2,"success_url":"https://x/ok"}`)
+	rec := checkoutRequestIn(t, f.srv, f.ws, `{"plan":"team","seats":2,"start_now":true,"success_url":"https://x/ok"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "the workspace has 3 editors, so it needs at least 3 seats")
 }

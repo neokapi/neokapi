@@ -608,8 +608,15 @@ export interface BowrainClient {
   editorSeats(workspace: string): Promise<EditorSeats>;
   /** What a plan with its seats costs, and when it starts. Nothing changes. */
   previewPlanChange(workspace: string, choice: PlanChoice): Promise<PlanChangePreview>;
-  /** Makes the change that a preview showed. */
-  changePlan(workspace: string, confirmed: PlanChangePreview): Promise<PaymentOutcome>;
+  /**
+   * Makes the change that a preview showed. `startNow` is the person's request for a start
+   * before the days for a withdrawal are over, which the server needs for more seats.
+   */
+  changePlan(
+    workspace: string,
+    confirmed: PlanChangePreview,
+    startNow: boolean,
+  ): Promise<PaymentOutcome>;
   /** Ends the plan at the end of the paid period. */
   cancelPlan(workspace: string): Promise<PaymentOutcome>;
   /** Undoes a cancellation and a change that has not started. */
@@ -619,12 +626,14 @@ export interface BowrainClient {
   /**
    * Opens a payment form. A bank that asks for a confirmation on a page of its
    * own sends the person back to `returnUrl`, in which Stripe replaces
-   * `{CHECKOUT_SESSION_ID}` with the id of the form.
+   * `{CHECKOUT_SESSION_ID}` with the id of the form. Every form but the one for a card
+   * needs `startNow`, as for changePlan.
    */
   openPayment(
     workspace: string,
     request: PaymentFormRequest,
     returnUrl: string,
+    startNow: boolean,
   ): Promise<PaymentForm>;
   /** Applies a payment form that the person completed. */
   finishPayment(workspace: string, id: string): Promise<PaymentOutcome>;
@@ -871,16 +880,17 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       );
     },
 
-    changePlan: (ws, confirmed) => billing(ws, "change", planChangeToServer(confirmed)),
+    changePlan: (ws, confirmed, startNow) =>
+      billing(ws, "change", planChangeToServer(confirmed, startNow)),
     cancelPlan: (ws) => billing(ws, "cancel"),
     keepPlan: (ws) => billing(ws, "keep"),
     payInvoice: (ws) => billing(ws, "pay"),
     finishPayment: (ws, id) => billing(ws, "payments/finish", { id }),
 
-    async openPayment(ws, request, returnUrl) {
+    async openPayment(ws, request, returnUrl, startNow) {
       const { body } = await send(ROUTES.billing(ws, "payments"), {
         method: "POST",
-        body: JSON.stringify(paymentFormToServer(request, returnUrl)),
+        body: JSON.stringify(paymentFormToServer(request, returnUrl, startNow)),
       });
       return paymentFormFromServer(body as ServerPaymentForm);
     },
