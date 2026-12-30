@@ -27,7 +27,7 @@ import (
 // loop, the real translation worker and PostgreSQL for every store, with only
 // the AI service faked (the outage harness's fake), so its calls are counted.
 
-// addItem stores an item of n blocks, each reading "<word> sentence number NN".
+// addItem stores an item of n blocks, each reading "<word> sentence number NNN".
 func (h *outageHarness) addItem(projectID, name, word string, n int) {
 	h.t.Helper()
 	ctx := h.t.Context()
@@ -49,7 +49,8 @@ func numberedBlocks(word string, n, rewrite int, text string) []*model.Block {
 	return blocks
 }
 
-func sentence(word string, i int) string { return fmt.Sprintf("%s sentence number %02d", word, i) }
+// sentence has a number of three digits, so that none is the beginning of another.
+func sentence(word string, i int) string { return fmt.Sprintf("%s sentence number %03d", word, i) }
 
 // pushEvent is the event a completed push on main publishes.
 func pushEvent(projectID string) platev.Event {
