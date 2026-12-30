@@ -3367,6 +3367,7 @@ export class RestApiAdapter implements ApiAdapter {
       credits_used: number;
       credits_remaining: number;
       spendable_credits?: number;
+      trial_credits?: number;
       credits_from: string;
       next_credits_at?: string;
       credits_until?: string;
@@ -3397,6 +3398,7 @@ export class RestApiAdapter implements ApiAdapter {
         until: raw.credits_until,
       },
       spendableCredits: raw.spendable_credits ?? raw.credits_remaining,
+      trialCredits: raw.trial_credits,
       stripeCustomerId: raw.subscription?.stripe_customer_id || undefined,
       stripeSubscriptionId: raw.subscription?.stripe_subscription_id || undefined,
       paymentOpen: raw.payment_open ?? false,

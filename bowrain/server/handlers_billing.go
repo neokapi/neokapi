@@ -33,7 +33,9 @@ import (
 // A workspace can subscribe while payment_open is true. While it is false, a trial has no
 // end, and subscription.trial_ends_at is left out. For a workspace that pays with test
 // cards, subscription.sandbox is true. A read-only workspace has read_only, with the
-// reason and the sentence for the person.
+// reason and the sentence for the person. A workspace in a trial has trial_credits, the
+// one-time credits that it got. They are 0 with a card that started another trial before,
+// and with a payment method that is not a card.
 //
 // GET /api/v1/:ws/billing
 func (s *Server) HandleGetBilling(c *echo.Context) error {
@@ -88,6 +90,11 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 		"subscription":      s.shownSubscription(sub),
 		"payment_open":      s.paymentOpenFor(sub),
 		"read_only":         s.readOnlyState(ctx, wsID),
+	}
+	if sub.Status == "trialing" {
+		if credits, err := s.BillingStore.TrialCredits(ctx, wsID); err == nil {
+			resp["trial_credits"] = credits
+		}
 	}
 	// Desktop apps up to 1.6.0 read only month_resets_at, and always show it as a date.
 	resp["month_resets_at"] = billing.MonthEnd(time.Now())

@@ -119,6 +119,11 @@
       "identity": "3b8ac2d58b7f75b1788b4feaa13a0a94",
       "names": ["money that customers got back outside Bowrain"]
     },
+    "22": {
+      "description": "one grant of trial credits for a card",
+      "identity": "07bd79690ac82d020858ec2dee8c59a2",
+      "names": ["one grant of trial credits for a card"]
+    },
     "8": {
       "description": "billing baseline (folds 1-7) + idempotent referenced deductions",
       "identity": "29b7b6b43e8788690a29f84a491bca21",

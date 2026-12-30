@@ -69,12 +69,28 @@ func (s *PgBillingStore) OfferTrial(ctx context.Context, userID, workspaceID str
 }
 
 // TakeTrialOffer implements BillingStore. The credits go to a workspace that has none
-// from a trial. In the Stripe sandbox a trial is a test, so the account keeps its own.
-func (s *PgBillingStore) TakeTrialOffer(ctx context.Context, workspaceID string, credits int64) error {
-	err := inTx(ctx, s.db.DB, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE account_trials SET offered_workspace_id = '' WHERE offered_workspace_id = $1
-			    AND NOT EXISTS (SELECT 1 FROM subscriptions WHERE workspace_id = $1 AND stripe_sandbox)`, workspaceID); err != nil {
+// from a trial. In the Stripe sandbox a trial is a test, so the account keeps its own
+// and a test card gives the credits each time.
+func (s *PgBillingStore) TakeTrialOffer(ctx context.Context, workspaceID, card string, credits int64) (credited bool, err error) {
+	err = inTx(ctx, s.db.DB, func(tx *sql.Tx) error {
+		var sandbox bool
+		if err := tx.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM subscriptions WHERE workspace_id = $1 AND stripe_sandbox)`,
+			workspaceID).Scan(&sandbox); err != nil {
+			return err
+		}
+		credited = true
+		if !sandbox {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE account_trials SET offered_workspace_id = '' WHERE offered_workspace_id = $1`, workspaceID); err != nil {
+				return err
+			}
+			if credited, err = takeTrialCard(ctx, tx, workspaceID, card); err != nil {
+				return err
+			}
+		}
+		if !credited {
+			_, err := grantTrialCredits(ctx, tx, workspaceID, 0)
 			return err
 		}
 		// An allocation with 0 credits stands for a workspace that got none yet.
@@ -94,9 +110,9 @@ func (s *PgBillingStore) TakeTrialOffer(ctx context.Context, workspaceID string,
 		return recordTrialCredits(ctx, tx, workspaceID, allocID, credits, credits-used)
 	})
 	if err != nil {
-		return fmt.Errorf("take the offered trial: %w", err)
+		return false, fmt.Errorf("take the offered trial: %w", err)
 	}
-	return nil
+	return credited, nil
 }
 
 // errHasRecord ends the transaction of a trial for a workspace that has a billing

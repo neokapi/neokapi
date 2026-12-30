@@ -13,7 +13,9 @@ describe("the offer of a trial", () => {
     expect(offer).toHaveTextContent(
       "From January 24, 2027$20 per seat per month, plus VAT where it applies",
     );
-    expect(offer).toHaveTextContent("Cancel before January 24, 2027, and you pay nothing.");
+    expect(offer).toHaveTextContent(
+      "Cancel before January 24, 2027, and you pay nothing. The trial credits need a card, and each card gives them once.",
+    );
     expect(offer).toHaveTextContent("Were you invited to a workspace?");
     await userEvent.click(screen.getByRole("button", { name: "Start your trial" }));
     expect(onStart).toHaveBeenCalledOnce();

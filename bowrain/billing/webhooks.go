@@ -42,6 +42,9 @@ type SubscriptionReader interface {
 	NeedsConfirmation(ctx context.Context, invoiceID string) (bool, error)
 	// PaymentOf returns what a payment was for.
 	PaymentOf(ctx context.Context, paymentIntent string) (StripePayment, error)
+	// TrialCard returns the card that started the trial of a subscription, as a hash, or
+	// nothing for another payment method.
+	TrialCard(ctx context.Context, subscriptionID string) (string, error)
 }
 
 // CardSetter uses the card of a completed payment form. StripeClient implements
@@ -321,6 +324,30 @@ func (h *WebhookHandler) addCreditPackLocked(ctx context.Context, workspaceID, s
 		return false, fmt.Errorf("grant credits: %w", err)
 	}
 	return true, h.applyRefunds(ctx, workspaceID, sessionID)
+}
+
+// takeTrialOffer gives a workspace the credits of the trial that its owner has just
+// started. A trial without a card gets none, and neither does one whose card gave them to
+// another workspace before.
+func (h *WebhookHandler) takeTrialOffer(ctx context.Context, workspaceID string, sub *Subscription) error {
+	var card string
+	if h.subs != nil {
+		var err error
+		if card, err = h.subs.TrialCard(ctx, sub.StripeSubscriptionID); err != nil {
+			return fmt.Errorf("read the card of the trial: %w", err)
+		}
+	}
+	credited, err := h.store.TakeTrialOffer(ctx, workspaceID, card, FreeTrialGrantCredits)
+	if err != nil || credited {
+		return err
+	}
+	detail := "The trial has no credits, because its card started another trial before"
+	if card == "" {
+		detail = "The trial has no credits, because it was not started with a card"
+	}
+	return h.store.RecordBillingEvent(ctx, &BillingEvent{
+		WorkspaceID: workspaceID, EventType: "trial_without_credits", Detail: detail,
+	})
 }
 
 // startsTrial records the purchase of a subscription that is in its trial. The purchases
@@ -634,7 +661,7 @@ func (h *WebhookHandler) applySubscription(ctx context.Context, workspaceID stri
 	if startsOffer {
 		// It comes before the new record: when one of the two fails, the next delivery
 		// of the event finds the offer again.
-		if err := h.store.TakeTrialOffer(ctx, workspaceID, FreeTrialGrantCredits); err != nil {
+		if err := h.takeTrialOffer(ctx, workspaceID, after); err != nil {
 			return recordChange{}, err
 		}
 	}

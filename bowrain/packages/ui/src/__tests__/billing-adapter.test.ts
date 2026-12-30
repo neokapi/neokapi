@@ -86,6 +86,7 @@ describe("billingGetOverview", () => {
       credits_used: 0,
       credits_remaining: 0,
       spendable_credits: 200_000,
+      trial_credits: 200_000,
       credits_from: "2026-07-14T09:00:00Z",
       next_credits_at: "2026-08-14T09:00:00Z",
       subscription: { workspace_id: "ws-1", plan: "free", status: "active", seat_count: 0 },
@@ -96,6 +97,7 @@ describe("billingGetOverview", () => {
     expect(overview.subscription.plan).toBe("free");
     expect(overview.subscription.seatCount).toBe(1);
     expect(overview.spendableCredits).toBe(200_000);
+    expect(overview.trialCredits).toBe(200_000);
     expect(overview.stripeCustomerId).toBeUndefined();
     expect(overview.stripeSubscriptionId).toBeUndefined();
   });

@@ -26,6 +26,7 @@ import {
   trialPreview,
   trialPurchase,
   trialWithCard,
+  trialWithKnownCard,
   unsold,
 } from "../stories/billing/billingFixtures";
 
@@ -463,7 +464,9 @@ describe("a trial with a card", () => {
     expect(effect).toHaveTextContent("Each month from January 24, 2027");
     expect(effect).toHaveTextContent("Price$0.00$20.00 plus VAT");
     expect(effect).toHaveTextContent("AI credits200K3M");
-    expect(effect).toHaveTextContent("Cancel before January 24, 2027, and you pay nothing.");
+    expect(effect).toHaveTextContent(
+      "Cancel before January 24, 2027, and you pay nothing. The trial credits need a card, and each card gives them once.",
+    );
 
     await user.click(screen.getByRole("button", { name: "Continue to your card" }));
     expect(screen.getByRole("region", { name: "Enter your card" })).toHaveTextContent(
@@ -499,6 +502,21 @@ describe("a trial with a card", () => {
     expect(effect).toHaveTextContent("Price$0.00$40.00 plus VAT");
     expect(effect).not.toHaveTextContent("for the rest of the paid month");
     expect(screen.getByRole("button", { name: "Change now" })).toBeInTheDocument();
+  });
+
+  it("explains why a trial has no credits", () => {
+    const reason = "The trial credits need a card that has started no other trial.";
+    const { unmount } = show(trialWithKnownCard());
+    expect(screen.getByText("Credits left").nextElementSibling).toHaveTextContent(
+      `0${reason} Next credits on January 24, 2027`,
+    );
+    unmount();
+    const other = show(trialWithCard());
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+    other.unmount();
+    // A trial without a card can have no credits for another reason.
+    show({ overview: { ...inTrial, spendableCredits: 0, trialCredits: 0 } });
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
   });
 
   it("can be cancelled without a payment, and goes on to its last day", async () => {

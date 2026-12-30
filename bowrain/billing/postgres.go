@@ -442,6 +442,20 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     22,
+		Description: "one grant of trial credits for a card",
+		SQL: `
+			-- The card is a hash (StripeClient.TrialCard). Its row stays when the workspace
+			-- is deleted, and ForgetTrialCards removes it after a year.
+			CREATE TABLE IF NOT EXISTS trial_cards (
+				card         TEXT PRIMARY KEY,
+				workspace_id TEXT NOT NULL,
+				created_at   TIMESTAMPTZ NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS trial_cards_created ON trial_cards (created_at);
+		`,
+	},
 }
 
 // PgBillingStore implements BillingStore using PostgreSQL.

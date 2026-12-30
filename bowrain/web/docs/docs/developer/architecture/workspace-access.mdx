@@ -210,9 +210,12 @@ when the provider has returned it.
 The first workspace of an account can start a trial of Team, with credits. The trial
 is a subscription at the provider: it starts when the owner enters a card, and its
 first payment is on the day it ends. An account has one, which stays with it until
-a workspace starts it. Every other workspace needs a subscription before its first
-change. A workspace is read-only before its trial starts, when its trial or its
-subscription has ended, when it never had one, or while it has
+a workspace starts it. A card gives the credits of a trial once in a year, whichever
+account it is used in. A later trial with it, or a trial with a payment method that is
+not a card, has all its days, and a balance of zero until the first payment. Every other
+workspace needs a subscription before its first change. A workspace is read-only before
+its trial starts, when its trial or its subscription has ended, when it never had one, or
+while it has
 [more editors than paid seats](#editors-and-seats). After a failed payment, it stays
 open for as long as the provider repeats the payment.
 

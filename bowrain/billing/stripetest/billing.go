@@ -49,7 +49,9 @@ func (s *Server) AddCard(customerID, brand, last4 string, result CardResult) str
 func (s *Server) addCard(customerID, brand, last4 string, result CardResult) string {
 	return s.create("payment_methods", Object{
 		"object": "payment_method", "type": "card", "customer": customerID, "test_result": string(result),
-		"card": Object{"brand": brand, "last4": last4, "exp_month": 4, "exp_year": 2030},
+		"card": Object{
+			"brand": brand, "last4": last4, "exp_month": 4, "exp_year": 2030, "fingerprint": brand + last4,
+		},
 	})["id"].(string)
 }
 

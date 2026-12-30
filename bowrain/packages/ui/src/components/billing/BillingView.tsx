@@ -690,7 +690,16 @@ function hadSubscription(overview: BillingOverview): boolean {
 }
 
 /** When the next credits of the plan come, or when the present ones end. */
-function creditsNote({ credits, subscription }: BillingOverview): string | undefined {
+function creditsNote(overview: BillingOverview): string | undefined {
+  const { credits, subscription, trialCredits, stripeSubscriptionId } = overview;
+  const next = nextCreditsNote(overview);
+  if (subscription.status !== "trialing" || !stripeSubscriptionId || trialCredits !== 0)
+    return next;
+  const none = t("The trial credits need a card that has started no other trial.");
+  return next && !credits.until ? `${none} ${next}` : none;
+}
+
+function nextCreditsNote({ credits, subscription }: BillingOverview): string | undefined {
   if (credits.until) return t("Credits until {day}", { day: formatDay(credits.until) });
   if (credits.nextAt) return t("Next credits on {day}", { day: formatDay(credits.nextAt) });
   return subscription.status === "past_due" ? t("Next credits after the payment") : undefined;
