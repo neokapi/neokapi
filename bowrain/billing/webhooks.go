@@ -320,7 +320,7 @@ func (h *WebhookHandler) addCreditPackLocked(ctx context.Context, workspaceID, s
 	if _, err := h.store.GrantPurchasedCredits(ctx, workspaceID, CreditPackCredits, sessionID); err != nil {
 		return false, fmt.Errorf("grant credits: %w", err)
 	}
-	return true, nil
+	return true, h.applyRefunds(ctx, workspaceID, sessionID)
 }
 
 // startsTrial records the purchase of a subscription that is in its trial. The purchases
@@ -360,6 +360,9 @@ func (h *WebhookHandler) addPaidCredits(ctx context.Context, workspaceID string,
 	granted, err := h.store.GrantPaidCredits(ctx, paid)
 	if err != nil {
 		return false, fmt.Errorf("add the credits of a payment: %w", err)
+	}
+	if err := h.applyRefunds(ctx, workspaceID, paid.InvoiceID); err != nil {
+		return false, err
 	}
 	if granted && paid.AfterTrial {
 		h.track(workspaceID, analytics.EventTrialConverted, map[string]any{

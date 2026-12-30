@@ -432,9 +432,12 @@ var Migrations = []storage.Migration{
 				id           TEXT NOT NULL,
 				payment      TEXT NOT NULL,
 				amount       BIGINT NOT NULL,
+				paid         BIGINT NOT NULL,
 				currency     TEXT NOT NULL,
-				credits      BIGINT NOT NULL,
-				created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				credits      BIGINT NOT NULL DEFAULT 0,
+				-- False until the payment has its credits. A refund can arrive before them.
+				applied      BOOLEAN NOT NULL DEFAULT FALSE,
+				created_at   TIMESTAMPTZ NOT NULL,
 				PRIMARY KEY (workspace_id, id)
 			);
 		`,

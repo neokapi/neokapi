@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/stripe/stripe-go/v87"
 )
@@ -122,39 +123,75 @@ func (h *WebhookHandler) paidBack(ctx context.Context, paymentIntent string, r P
 	return nil
 }
 
-// TakeBackRefunded implements PurchaseStore.
+// applyRefunds takes back the credits of a payment that was refunded before they were added.
+// It also runs for a payment that has its credits already, so an error here is repaired by
+// the next delivery of the event.
+func (h *WebhookHandler) applyRefunds(ctx context.Context, workspaceID, payment string) error {
+	if h.purchases == nil {
+		return nil
+	}
+	_, err := h.purchases.ApplyRefunds(ctx, workspaceID, payment)
+	return err
+}
+
+// TakeBackRefunded implements PurchaseStore. The refund is stored before its credits are
+// looked for, and a payment is stored before its refunds are (ApplyRefunds). So the one that
+// comes last finds the other, in every order.
 func (s *PgBillingStore) TakeBackRefunded(ctx context.Context, r PaymentRefund) (int64, error) {
-	plan, err := s.planCredits(ctx, r.WorkspaceID)
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO billing_refunds (workspace_id, id, payment, amount, paid, currency, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+		r.WorkspaceID, r.ID, r.Payment, r.Amount, r.Paid, r.Currency, time.Now().UTC()); err != nil {
+		return 0, fmt.Errorf("record a refund: %w", err)
+	}
+	return s.ApplyRefunds(ctx, r.WorkspaceID, r.Payment)
+}
+
+// ApplyRefunds implements PurchaseStore.
+func (s *PgBillingStore) ApplyRefunds(ctx context.Context, workspaceID, payment string) (int64, error) {
+	open, err := openRefunds(ctx, s.db, workspaceID, payment)
+	if err != nil || len(open) == 0 {
+		return 0, err
+	}
+	plan, err := s.planCredits(ctx, workspaceID)
 	if err != nil {
 		return 0, fmt.Errorf("the credits of the plan: %w", err)
 	}
 	var taken int64
 	err = inTx(ctx, s.db.DB, func(tx *sql.Tx) error {
-		if err := lockCredits(ctx, tx, r.WorkspaceID); err != nil {
+		if err := lockCredits(ctx, tx, workspaceID); err != nil {
 			return err
 		}
-		err := tx.QueryRowContext(ctx,
-			`SELECT credits FROM billing_refunds WHERE workspace_id = $1 AND id = $2`, r.WorkspaceID, r.ID).Scan(&taken)
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		use, err := refundedCredits(ctx, tx, r, plan.rowID())
+		// Another delivery may have applied them before this one had the lock.
+		open, err := openRefunds(ctx, tx, workspaceID, payment)
 		if err != nil {
 			return err
 		}
-		if err := takeBack(ctx, tx, r.WorkspaceID, use, opRefund, r.ID); err != nil {
-			return err
+		for _, r := range open {
+			use, err := refundedCredits(ctx, tx, r, plan.rowID())
+			if errors.Is(err, sql.ErrNoRows) {
+				// The payment has no credits yet, or it never gives any.
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if err := takeBack(ctx, tx, workspaceID, use, opRefund, r.ID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE billing_refunds SET applied = TRUE, credits = $3 WHERE workspace_id = $1 AND id = $2`,
+				workspaceID, r.ID, use.Unused); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO billing_events (workspace_id, event_type, detail) VALUES ($1, 'payment_refunded', $2)`,
+				workspaceID, fmt.Sprintf("The customer got %d of %d %s back for %s (%s), -%d credits", r.Amount, r.Paid, r.Currency, payment, r.ID, use.Unused)); err != nil {
+				return err
+			}
+			taken += use.Unused
 		}
-		taken = use.Unused
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO billing_refunds (workspace_id, id, payment, amount, currency, credits) VALUES ($1, $2, $3, $4, $5, $6)`,
-			r.WorkspaceID, r.ID, r.Payment, r.Amount, r.Currency, taken); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx,
-			`INSERT INTO billing_events (workspace_id, event_type, detail) VALUES ($1, 'payment_refunded', $2)`,
-			r.WorkspaceID, fmt.Sprintf("The customer got %d of %d %s back for %s (%s), -%d credits", r.Amount, r.Paid, r.Currency, r.Payment, r.ID, taken))
-		return err
+		return nil
 	})
 	if err != nil {
 		return 0, fmt.Errorf("take back the credits of a refund: %w", err)
@@ -162,9 +199,31 @@ func (s *PgBillingStore) TakeBackRefunded(ctx context.Context, r PaymentRefund) 
 	return taken, nil
 }
 
-// refundedCredits returns the credits for the part of a payment that went back. Unused is
-// how many of them can be taken back: the ones that were used, or that running work has
-// reserved, stay.
+// openRefunds returns the refunds of a payment whose credits were not taken back.
+func openRefunds(ctx context.Context, db interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}, workspaceID, payment string) ([]PaymentRefund, error) {
+	rows, err := db.QueryContext(ctx,
+		`SELECT id, amount, paid, currency FROM billing_refunds
+		  WHERE workspace_id = $1 AND payment = $2 AND NOT applied ORDER BY created_at, id`, workspaceID, payment)
+	if err != nil {
+		return nil, fmt.Errorf("read the refunds of a payment: %w", err)
+	}
+	defer rows.Close()
+	var out []PaymentRefund
+	for rows.Next() {
+		r := PaymentRefund{WorkspaceID: workspaceID, Payment: payment}
+		if err := rows.Scan(&r.ID, &r.Amount, &r.Paid, &r.Currency); err != nil {
+			return nil, fmt.Errorf("read a refund: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// refundedCredits returns the credits for the part of a payment that went back, or
+// sql.ErrNoRows when the payment has none in the ledger. Unused is how many of them can be
+// taken back: the ones that were used, or that running work has reserved, stay.
 //
 // Money that went back before counts too, by a withdrawal as well. Stripe can report the
 // same money as a refund and as a dispute, and the credits of other payments stay then.
@@ -173,16 +232,17 @@ func refundedCredits(ctx context.Context, tx *sql.Tx, r PaymentRefund, planID st
 	var before int64
 	err := tx.QueryRowContext(ctx,
 		`SELECT allocation_id, SUM(amount),
-		        (SELECT COALESCE(SUM(b.amount), 0) FROM billing_refunds b WHERE b.workspace_id = $1 AND b.payment = $2) +
+		        (SELECT COALESCE(SUM(b.amount), 0) FROM billing_refunds b
+		          WHERE b.workspace_id = $1 AND b.payment = $2 AND b.applied) +
 		        (SELECT COALESCE(SUM(p.refunded), 0) FROM billing_purchases p WHERE p.workspace_id = $1 AND p.id = $2)
 		   FROM credit_ledger
 		  WHERE workspace_id = $1 AND reference_id = $2 AND reference_id <> '' AND operation IN (`+opsOfPayments+`)
 		  GROUP BY allocation_id`, r.WorkspaceID, r.Payment).Scan(&use.Allocation, &use.Granted, &before)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && r.Paid <= 0 {
-		return CreditUse{}, nil
-	}
 	if err != nil {
 		return CreditUse{}, err
+	}
+	if r.Paid <= 0 {
+		return CreditUse{Allocation: use.Allocation}, nil
 	}
 	var source string
 	var left int64

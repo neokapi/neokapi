@@ -333,10 +333,12 @@ billing_purchases.withdrawn_at timestamp with time zone NULL
 billing_purchases.withdrawn_by text NOT NULL DEFAULT ''::text
 billing_purchases.workspace_id text NOT NULL
 billing_refunds.amount bigint NOT NULL
-billing_refunds.created_at timestamp with time zone NOT NULL DEFAULT now()
-billing_refunds.credits bigint NOT NULL
+billing_refunds.applied boolean NOT NULL DEFAULT false
+billing_refunds.created_at timestamp with time zone NOT NULL
+billing_refunds.credits bigint NOT NULL DEFAULT 0
 billing_refunds.currency text NOT NULL
 billing_refunds.id text NOT NULL
+billing_refunds.paid bigint NOT NULL
 billing_refunds.payment text NOT NULL
 billing_refunds.workspace_id text NOT NULL
 billing_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()

@@ -93,8 +93,11 @@ type PurchaseStore interface {
 	TakeBackCredits(ctx context.Context, p Purchase, of []PaymentCredits) (map[string]CreditUse, error)
 	// TakeBackRefunded removes the credits for money that a customer got back outside
 	// Bowrain, as far as they are unused, and returns how many. A second call for the same
-	// refund changes nothing.
+	// refund changes nothing. A refund whose payment has no credits yet stays open.
 	TakeBackRefunded(ctx context.Context, r PaymentRefund) (int64, error)
+	// ApplyRefunds does it for the open refunds of a payment. It runs after the credits of
+	// each payment are added.
+	ApplyRefunds(ctx context.Context, workspaceID, payment string) (int64, error)
 	// SettleWithdrawal stores what the customer got back.
 	SettleWithdrawal(ctx context.Context, p Purchase, refunded int64, currency string) error
 	// UnsettledWithdrawals returns the withdrawals that are not complete.

@@ -692,6 +692,44 @@ func TestRefundByLink_Dispute(t *testing.T) {
 	assert.Equal(t, before-billing.CreditPackCredits, b.credits(t, b.w))
 }
 
+// A refund can arrive before the credits of its payment. They are then taken back when
+// they come, once.
+func TestRefundByLink_BeforeTheCredits(t *testing.T) {
+	b := newBuyer(t, 1)
+	id := b.w["id"].(string)
+	before := b.credits(t, b.w)
+	store := b.BillingStore.(billing.PurchaseStore)
+
+	taken, err := store.TakeBackRefunded(t.Context(), billing.PaymentRefund{
+		ID: "re_early", Amount: 250, Currency: "usd",
+		WorkspaceID: id, Payment: "cs_test_early", Paid: 500,
+	})
+	require.NoError(t, err)
+	assert.Zero(t, taken)
+	assert.Equal(t, before, b.credits(t, b.w), "the credits of other payments stay")
+
+	pack := stripetest.Object{
+		"id": "cs_test_early", "object": "checkout.session", "payment_status": "paid",
+		"metadata": stripetest.Object{"workspace_id": id, "type": "credit_pack"},
+	}
+	b.live.Create("checkout/sessions", pack)
+	for range 2 {
+		b.liveEvent(t, "checkout.session.completed", "cs_test_early")
+		assert.Equal(t, before+billing.CreditPackCredits/2, b.credits(t, b.w))
+	}
+
+	// The same for the credits of a renewal.
+	b.live.SetClock(func() time.Time { return time.Now().Add(31 * 24 * time.Hour) })
+	b.live.Renew(b.sub, stripetest.CardWorks)
+	invoice := b.live.Get(b.sub)["latest_invoice"].(string)
+	b.refundByLink(t, b.intent(invoice), b.paid(invoice))
+	b.liveEvent(t, "customer.subscription.updated", b.sub)
+	b.liveEvent(t, "invoice.paid", invoice)
+	moved, err := b.BillingStore.GetNetByOperation(t.Context(), id, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	assert.EqualValues(t, -billing.CreditPackCredits/2-billing.TeamCreditsPerEditor, moved["refund"], "all credits of the renewal went back")
+}
+
 // Stripe can report the same money twice. The credits of another purchase stay.
 func TestRefundByLink_SameMoneyTwice(t *testing.T) {
 	b := newBuyer(t, 1)
