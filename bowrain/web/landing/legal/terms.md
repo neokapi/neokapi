@@ -51,8 +51,9 @@ for their own use. The owner is responsible for the subscription.
 
 Your first workspace starts with a trial of the Team plan. It lasts {{trial_days}} days and includes
 {{trial_credits}} AI credits. Each person has one trial. A further workspace needs a subscription.
-A card gives the trial credits once in a year. If yours has started another trial in that time, you
-still have the {{trial_days}} days, and your first credits come with the first payment.
+The trial credits need a card, and a card gives them once in a year. If yours has started another
+trial in that time, or if you pay without a card, for example with Cash App, you still have the
+{{trial_days}} days, and your first credits come with the first payment.
 
 - **A trial without a card** ends by itself, and you pay nothing. The workspace is then
   [read-only](#read-only) until the owner subscribes.
