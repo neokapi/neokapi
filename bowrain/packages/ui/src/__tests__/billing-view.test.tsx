@@ -465,7 +465,7 @@ describe("a trial with a card", () => {
     expect(effect).toHaveTextContent("Price$0.00$20.00 plus VAT");
     expect(effect).toHaveTextContent("AI credits200K3M");
     expect(effect).toHaveTextContent(
-      "Cancel before January 24, 2027, and you pay nothing. A card gives the trial credits once.",
+      "Cancel before January 24, 2027, and you pay nothing. The trial credits need a card, and each card gives them once.",
     );
 
     await user.click(screen.getByRole("button", { name: "Continue to your card" }));
@@ -504,8 +504,8 @@ describe("a trial with a card", () => {
     expect(screen.getByRole("button", { name: "Change now" })).toBeInTheDocument();
   });
 
-  it("explains why a card that started another trial gives no credits", () => {
-    const reason = "Your card started another trial before, and gives the trial credits once.";
+  it("explains why a trial has no credits", () => {
+    const reason = "The trial credits need a card that has started no other trial.";
     const { unmount } = show(trialWithKnownCard());
     expect(screen.getByText("Credits left").nextElementSibling).toHaveTextContent(
       `0${reason} Next credits on January 24, 2027`,

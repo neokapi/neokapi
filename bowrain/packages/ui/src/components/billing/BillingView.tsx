@@ -695,8 +695,8 @@ function creditsNote(overview: BillingOverview): string | undefined {
   const next = nextCreditsNote(overview);
   if (subscription.status !== "trialing" || !stripeSubscriptionId || trialCredits !== 0)
     return next;
-  const used = t("Your card started another trial before, and gives the trial credits once.");
-  return next && !credits.until ? `${used} ${next}` : used;
+  const none = t("The trial credits need a card that has started no other trial.");
+  return next && !credits.until ? `${none} ${next}` : none;
 }
 
 function nextCreditsNote({ credits, subscription }: BillingOverview): string | undefined {

@@ -289,6 +289,10 @@ func TestTrialWithACard_CreditsOncePerCard(t *testing.T) {
 	assert.WithinDuration(t, time.Now().AddDate(0, 0, 14), *record.TrialEndsAt, time.Minute)
 	other.assertReadOnly(t, second, "")
 	assert.Zero(t, other.credits(t, second))
+	events, err := s.BillingStore.ListBillingEvents(t.Context(), 10, 0, "trial_without_credits")
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, "The trial has no credits, because its card started another trial before", events[0].Detail)
 	_, got = other.billing(t, second, http.MethodGet, "", "")
 	assert.InDelta(t, 0, got["trial_credits"], 0)
 	assert.Equal(t, int64(billing.FreeTrialGrantCredits), s.credits(t, first))
@@ -299,6 +303,35 @@ func TestTrialWithACard_CreditsOncePerCard(t *testing.T) {
 	assert.Equal(t, int64(billing.TeamCreditsPerEditor), other.credits(t, second))
 	_, got = other.billing(t, second, http.MethodGet, "", "")
 	assert.NotContains(t, got, "trial_credits")
+}
+
+// The form of Link also takes Cash App in the United States, where one person can have any
+// number of accounts. Such a trial has its days, and no credits.
+func TestTrialWithACard_NoCreditsWithoutACard(t *testing.T) {
+	s, w := openForNew(t)
+	_, got := s.billing(t, w, http.MethodPost, "/payments", teamForm)
+	form := got["id"].(string)
+	require.True(t, s.live.Pay(form, "visa", "4242", stripetest.CardWorks))
+	sub := s.live.Get(form)["subscription"].(string)
+	method := s.live.Get(sub)["default_payment_method"].(string)
+	s.live.Update(method, stripetest.Object{"type": "cashapp", "card": nil, "cashapp": stripetest.Object{"buyer_id": "one"}})
+	code, got := s.billing(t, w, http.MethodPost, "/payments/finish", `{"id":"`+form+`"}`)
+	require.Equal(t, http.StatusOK, code, "%v", got)
+
+	assert.Equal(t, "trialing", s.subscription(t, w).Status)
+	s.assertReadOnly(t, w, "")
+	assert.Zero(t, s.credits(t, w))
+	_, got = s.billing(t, w, http.MethodGet, "", "")
+	assert.InDelta(t, 0, got["trial_credits"], 0)
+	events, err := s.BillingStore.ListBillingEvents(t.Context(), 10, 0, "trial_without_credits")
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, "The trial has no credits, because it was not started with a card", events[0].Detail)
+
+	s.live.Renew(sub, stripetest.CardWorks)
+	s.liveEvent(t, "invoice.paid", s.live.Get(sub)["latest_invoice"].(string))
+	s.liveEvent(t, "customer.subscription.updated", sub)
+	assert.Equal(t, int64(billing.TeamCreditsPerEditor), s.credits(t, w))
 }
 
 // A test card gives the credits each time, and leaves the same number unused for a real

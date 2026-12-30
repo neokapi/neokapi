@@ -34,7 +34,8 @@ import (
 // end, and subscription.trial_ends_at is left out. For a workspace that pays with test
 // cards, subscription.sandbox is true. A read-only workspace has read_only, with the
 // reason and the sentence for the person. A workspace in a trial has trial_credits, the
-// one-time credits that it got. With a card that started another trial before, they are 0.
+// one-time credits that it got. They are 0 with a card that started another trial before,
+// and with a payment method that is not a card.
 //
 // GET /api/v1/:ws/billing
 func (s *Server) HandleGetBilling(c *echo.Context) error {

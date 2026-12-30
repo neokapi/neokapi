@@ -2356,7 +2356,7 @@ export interface BillingOverview {
   spendableCredits: number;
   /**
    * The one-time credits that a workspace in a trial got. They are 0 when the card
-   * started another trial before.
+   * started another trial before, and for a payment method that is not a card.
    */
   trialCredits?: number;
   stripeCustomerId?: string;

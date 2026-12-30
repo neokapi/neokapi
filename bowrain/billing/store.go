@@ -28,8 +28,8 @@ type BillingStore interface {
 
 	// TakeTrialOffer marks the trial that is reserved for a workspace as used, and
 	// adds its one-time credits. A second time changes nothing. credited is false when
-	// the card (StripeClient.TrialCard) gave them to another workspace before. The trial
-	// then has a balance of 0.
+	// the card (StripeClient.TrialCard) is empty, or gave them to another workspace
+	// before. The trial then has a balance of 0.
 	TakeTrialOffer(ctx context.Context, workspaceID, card string, credits int64) (credited bool, err error)
 
 	// TrialCredits returns how many one-time credits a workspace got for its trial.

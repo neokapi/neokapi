@@ -29,9 +29,8 @@ func TestTakeTrialOffer_OneGrantForACard(t *testing.T) {
 	assert.True(t, offerAndTake(t, store, "other card", "another card"))
 	assert.False(t, offerAndTake(t, store, "second", "a card"))
 	assert.Zero(t, credits(t, store, "second"))
-	for _, ws := range []string{"no card", "no card either"} {
-		assert.True(t, offerAndTake(t, store, ws, ""), "a payment method without a number")
-	}
+	assert.False(t, offerAndTake(t, store, "no card", ""), "a payment method without a number")
+	assert.Zero(t, credits(t, store, "no card"))
 
 	// Stripe sends the event again.
 	for ws, want := range map[string]bool{"first": true, "second": false} {
@@ -73,7 +72,8 @@ func TestTakeTrialOffer_OneCardAtTheSameTime(t *testing.T) {
 	assert.Equal(t, int32(1), grants.Load())
 }
 
-// A card is the same one for every customer, and a Link account counts as one card.
+// A card is the same one for every customer, also behind Link. Another payment method has
+// nothing that stands for one person, not even the address of an account.
 func TestTrialCard(t *testing.T) {
 	srv, client := planPageAccount(t)
 	cardOf := func(customer string, pay func(customer string)) string {
@@ -88,12 +88,12 @@ func TestTrialCard(t *testing.T) {
 	number := func(last4 string) func(string) {
 		return func(customer string) { srv.AddCard(customer, "visa", last4, stripetest.CardWorks) }
 	}
-	link := func(email string) func(string) {
+	method := func(kind string, details stripetest.Object) func(string) {
 		return func(customer string) {
-			method := srv.Create("payment_methods", stripetest.Object{
-				"object": "payment_method", "type": "link", "customer": customer, "link": stripetest.Object{"email": email},
+			id := srv.Create("payment_methods", stripetest.Object{
+				"object": "payment_method", "type": kind, "customer": customer, kind: details,
 			})
-			srv.Update(customer, stripetest.Object{"invoice_settings": stripetest.Object{"default_payment_method": method}})
+			srv.Update(customer, stripetest.Object{"invoice_settings": stripetest.Object{"default_payment_method": id}})
 		}
 	}
 
@@ -102,9 +102,11 @@ func TestTrialCard(t *testing.T) {
 	assert.Equal(t, visa, cardOf("cus_b", number("4242")))
 	assert.NotEqual(t, visa, cardOf("cus_c", number("1881")))
 
-	account := cardOf("cus_d", link("Kari@example.com"))
-	assert.Len(t, account, 64)
-	assert.Equal(t, account, cardOf("cus_e", link("kari@example.com")))
-	assert.NotEqual(t, account, cardOf("cus_f", link("ola@example.com")))
-	assert.Empty(t, cardOf("cus_g", func(string) {}))
+	assert.Equal(t, visa, cardOf("cus_d", method("card", stripetest.Object{
+		"brand": "visa", "last4": "4242", "fingerprint": "visa4242", "wallet": stripetest.Object{"type": "link"},
+	})))
+	assert.Empty(t, cardOf("cus_e", method("link", stripetest.Object{"email": "kari@example.com"})))
+	assert.Empty(t, cardOf("cus_f", method("cashapp", stripetest.Object{"buyer_id": "one"})))
+	assert.Empty(t, cardOf("cus_g", method("card", stripetest.Object{"brand": "visa", "last4": "4242"})))
+	assert.Empty(t, cardOf("cus_h", func(string) {}))
 }

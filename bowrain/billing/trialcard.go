@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -14,8 +13,9 @@ import (
 const trialCardYears = 1
 
 // TrialCard returns what stays the same for the card of a subscription in every
-// workspace and for every customer: a hash of Stripe's fingerprint of the number, or of
-// the address of the Link account that pays. It is empty for any other payment method.
+// workspace and for every customer: a hash of Stripe's fingerprint of the number. A
+// payment with Link has the fingerprint of the card behind it. The result is empty for a
+// payment method that is not a card, such as Cash App.
 //
 // The fingerprint is the same only within one account of Stripe.
 func (c *StripeClient) TrialCard(ctx context.Context, subscriptionID string) (string, error) {
@@ -24,29 +24,20 @@ func (c *StripeClient) TrialCard(ctx context.Context, subscriptionID string) (st
 		return "", err
 	}
 	pm := chargedCard(sub)
-	switch {
-	case pm == nil:
-		return "", nil
-	case pm.Card != nil && pm.Card.Fingerprint != "":
-		return hashOf("card", pm.Card.Fingerprint), nil
-	case pm.Link != nil && pm.Link.Email != "":
-		return hashOf("link", strings.ToLower(pm.Link.Email)), nil
-	default:
+	if pm == nil || pm.Card == nil || pm.Card.Fingerprint == "" {
 		return "", nil
 	}
-}
-
-func hashOf(kind, value string) string {
-	sum := sha256.Sum256([]byte(kind + ":" + value))
-	return hex.EncodeToString(sum[:])
+	sum := sha256.Sum256([]byte("card:" + pm.Card.Fingerprint))
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // takeTrialCard reports whether a card gives the credits of a trial to a workspace. The
 // first workspace gets them, also when the event of Stripe is applied again. Of two
-// workspaces at the same time, the key of the table gives one the credits.
+// workspaces at the same time, the key of the table gives one the credits. A trial
+// without a known card gets none: its owner could start any number of them.
 func takeTrialCard(ctx context.Context, tx *sql.Tx, workspaceID, card string) (bool, error) {
 	if card == "" {
-		return true, nil
+		return false, nil
 	}
 	return changes(ctx, tx,
 		`INSERT INTO trial_cards AS c (card, workspace_id, created_at) VALUES ($1, $2, $3)

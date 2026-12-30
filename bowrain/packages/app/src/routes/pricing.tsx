@@ -146,7 +146,7 @@ function questions(paymentClosed: boolean): { q: string; a: string }[] {
         paymentClosed
           ? t("You need no card.")
           : t(
-              "The trial starts when you enter a card, and the first payment is on the day the trial ends. If you cancel before that, you pay nothing. A card gives the trial credits once.",
+              "The trial starts when you enter a card, and the first payment is on the day the trial ends. If you cancel before that, you pay nothing. The trial credits need a card, and each card gives them once.",
             ),
         t(
           "Without a subscription, the workspace is read-only after the trial. You can still read, search, download and export everything, and kapi pull works. Nothing is deleted.",

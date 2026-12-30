@@ -42,7 +42,8 @@ type SubscriptionReader interface {
 	NeedsConfirmation(ctx context.Context, invoiceID string) (bool, error)
 	// PaymentOf returns what a payment was for.
 	PaymentOf(ctx context.Context, paymentIntent string) (StripePayment, error)
-	// TrialCard returns the card that started the trial of a subscription, as a hash.
+	// TrialCard returns the card that started the trial of a subscription, as a hash, or
+	// nothing for another payment method.
 	TrialCard(ctx context.Context, subscriptionID string) (string, error)
 }
 
@@ -326,7 +327,8 @@ func (h *WebhookHandler) addCreditPackLocked(ctx context.Context, workspaceID, s
 }
 
 // takeTrialOffer gives a workspace the credits of the trial that its owner has just
-// started, unless the card gave them to another workspace before.
+// started. A trial without a card gets none, and neither does one whose card gave them to
+// another workspace before.
 func (h *WebhookHandler) takeTrialOffer(ctx context.Context, workspaceID string, sub *Subscription) error {
 	var card string
 	if h.subs != nil {
@@ -339,10 +341,12 @@ func (h *WebhookHandler) takeTrialOffer(ctx context.Context, workspaceID string,
 	if err != nil || credited {
 		return err
 	}
+	detail := "The trial has no credits, because its card started another trial before"
+	if card == "" {
+		detail = "The trial has no credits, because it was not started with a card"
+	}
 	return h.store.RecordBillingEvent(ctx, &BillingEvent{
-		WorkspaceID: workspaceID,
-		EventType:   "trial_without_credits",
-		Detail:      "The trial has no credits, because its card started another trial before",
+		WorkspaceID: workspaceID, EventType: "trial_without_credits", Detail: detail,
 	})
 }
 

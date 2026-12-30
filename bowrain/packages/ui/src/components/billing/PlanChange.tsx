@@ -280,9 +280,12 @@ function Effect({
           </table>
           {trialEndsAt && first && (
             <p className="text-[11px] text-muted-foreground">
-              {t("Cancel before {day}, and you pay nothing. A card gives the trial credits once.", {
-                day: formatDay(trialEndsAt),
-              })}
+              {t(
+                "Cancel before {day}, and you pay nothing. The trial credits need a card, and each card gives them once.",
+                {
+                  day: formatDay(trialEndsAt),
+                },
+              )}
             </p>
           )}
           {buys && (
