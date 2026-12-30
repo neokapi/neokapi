@@ -175,6 +175,7 @@ Nobody can undo this. An API token cannot do it.
 | What | What happens |
 | --- | --- |
 | Your name, email address, settings and notifications | Deleted |
+| When you accepted the terms of service, and which version | Deleted |
 | Your sign-in | Deleted. You are signed out everywhere |
 | Your [API tokens](/server/permissions#api-tokens) | Deleted. A workflow or another program that uses one stops, also in a workspace that stays |
 | A workspace with nobody else in it | Deleted with everything in it. Its subscription ends the same day, and the rest of the month is not paid back |

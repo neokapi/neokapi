@@ -524,17 +524,21 @@ func (s *Server) purchaseReady(c *echo.Context, wsID string, sub *billing.Subscr
 
 // startNow stores that the customer asked for a start before the days for a withdrawal
 // are over, and rejects a purchase without it. Only after such a request can Bowrain take
-// the price of used credits off a refund. The customer sees both before they agree.
+// the price of used credits off a refund. The customer sees both before they agree. A
+// purchase also needs a customer who has accepted the terms of service.
 func (s *Server) startNow(c *echo.Context, kind billing.PurchaseKind, asked bool) error {
 	if !asked {
 		return answered(apiErr(c, http.StatusBadRequest, "start_now is required"))
+	}
+	userID, _ := c.Get("user_id").(string)
+	if err := s.termsAccepted(c, userID); err != nil {
+		return err
 	}
 	store, ok := s.BillingStore.(billing.PurchaseStore)
 	if !ok {
 		return nil
 	}
 	wsID, _ := c.Get("workspace_id").(string)
-	userID, _ := c.Get("user_id").(string)
 	if err := store.RequestStart(c.Request().Context(), wsID, kind, userID, time.Now()); err != nil {
 		return answered(serverErr(c, err))
 	}

@@ -84,6 +84,10 @@ type Config struct {
 	// (default) opens no route to a site. Set via BOWRAIN_PUBLIC_SITE_URL.
 	PublicSiteURL string
 
+	// Terms are the terms of service that people accept for an account. Set via
+	// BOWRAIN_TERMS_URL, BOWRAIN_PRIVACY_URL and BOWRAIN_TERMS_VERSION.
+	Terms TermsConfig
+
 	// AuthProvider selects the upstream identity provider the server is wired
 	// to: "keycloak" (default; self-host/dev) or "cognito" (hosted prod). The
 	// OIDC verification path is provider-agnostic (issuer-URL driven either

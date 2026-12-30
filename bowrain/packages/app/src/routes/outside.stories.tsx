@@ -40,6 +40,27 @@ export const GithubSetup: Story = {
 
 export const Welcome: Story = { args: { path: "/welcome" } };
 
+/** Somebody who came with an invitation, or whose account is older than the terms. */
+export const AcceptTerms: Story = {
+  args: {
+    path: "/acme",
+    api: {
+      getCurrentUser: async () => ({
+        id: "u-1",
+        email: "dana@example.com",
+        avatar_url: "",
+        onboarded_at: "2026-06-01T00:00:00Z",
+        terms: {
+          url: "https://example.com/terms",
+          privacy_url: "https://example.com/privacy",
+          version: "2 June 2026",
+          accepted: false,
+        },
+      }),
+    },
+  },
+};
+
 export const ConfirmEmail: Story = { args: { path: "/account/confirm-email?token=a-token" } };
 
 const workspaces = {

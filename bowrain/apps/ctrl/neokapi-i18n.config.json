@@ -18,6 +18,7 @@
     "DirectionalText": "span",
     "InputGroupText": "span",
     "Label": "label",
+    "LegalLink": "a",
     "Link": "a",
     "SectionHeading": "h2",
     "SelectItem": "div",

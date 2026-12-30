@@ -101,6 +101,23 @@ creates the realms. Change them later in Keycloak's admin console.
 | `BOWRAIN_FORCE_SECURE_COOKIES` | `true` | Browsers send the session only over TLS |
 | `BOWRAIN_ALLOW_INSECURE_DEV` | `false` | Turns off the start-up checks and accepts pages from any `localhost` address. **Never set it on a server that others can reach** |
 
+## Terms of service {#terms-of-service}
+
+Set these if people have to accept your terms before they use the server. Without them, Bowrain
+shows no terms.
+
+| Variable | What it sets |
+| --- | --- |
+| `BOWRAIN_TERMS_URL` | The web address of your terms of service |
+| `BOWRAIN_PRIVACY_URL` | The web address of your privacy policy |
+| `BOWRAIN_TERMS_VERSION` | The version of the terms, such as their date. The server records it with the time when somebody accepts them |
+
+Set all three, or the server does not start. New people accept the terms when they create their
+account. Everybody else sees them once, before their workspace opens. Without an acceptance, nobody
+can buy anything.
+
+A new version does not ask people again. Tell them about a change yourself, as your terms describe.
+
 ## File storage {#blob-storage}
 
 The server and the worker need the same storage. It contains the pictures, video

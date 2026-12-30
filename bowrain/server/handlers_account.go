@@ -63,6 +63,9 @@ func (s *Server) HandleGetOnboarding(c *echo.Context) error {
 type onboardingRequest struct {
 	Slug        string `json:"slug"`
 	DisplayName string `json:"display_name"`
+	// TermsVersion is the version of the terms of service that the page showed beside
+	// its button (termsView).
+	TermsVersion string `json:"terms_version"`
 }
 
 // HandleCompleteOnboarding finalizes onboarding: creates the personal
@@ -96,6 +99,9 @@ func (s *Server) HandleCompleteOnboarding(c *echo.Context) error {
 	req.Slug = strings.TrimSpace(strings.ToLower(req.Slug))
 	if req.Slug == "" {
 		return apiErr(c, http.StatusBadRequest, "slug is required")
+	}
+	if err := s.acceptTermsAtSignUp(c, userID, req.TermsVersion); err != nil {
+		return serverErr(c, err)
 	}
 	done, err := s.Services.Auth.CompleteOnboarding(c.Request().Context(), userID, req.Slug, strings.TrimSpace(req.DisplayName))
 	if err != nil {

@@ -58,6 +58,25 @@ export const Default: Story = {
   decorators: [withApi()],
 };
 
+/** A server with terms of service, which the person accepts with the button. */
+export const WithTerms: Story = {
+  decorators: [
+    withApi({
+      getCurrentUser: async () => ({
+        id: "u-1",
+        email: "ada@example.com",
+        avatar_url: "",
+        terms: {
+          url: "https://example.com/terms",
+          privacy_url: "https://example.com/privacy",
+          version: "2 June 2026",
+          accepted: false,
+        },
+      }),
+    }),
+  ],
+};
+
 /** The suggested handle collides with an active workspace. */
 export const HandleTaken: Story = {
   decorators: [withApi({ checkSlug: async () => ({ available: false, reason: "taken" }) })],

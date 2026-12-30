@@ -227,6 +227,14 @@ func run() error {
 	if v := os.Getenv("BOWRAIN_PUBLIC_SITE_URL"); v != "" {
 		cfg.PublicSiteURL = v
 	}
+	cfg.Terms = server.TermsConfig{
+		URL:        strings.TrimSpace(os.Getenv("BOWRAIN_TERMS_URL")),
+		PrivacyURL: strings.TrimSpace(os.Getenv("BOWRAIN_PRIVACY_URL")),
+		Version:    strings.TrimSpace(os.Getenv("BOWRAIN_TERMS_VERSION")),
+	}
+	if err := cfg.Terms.Check(); err != nil {
+		return fmt.Errorf("refusing to start: %w", err)
+	}
 	// Identity provider selection: "keycloak" (default; self-host/dev) or
 	// "cognito" (hosted prod). Steers how an account changes at the provider, and the
 	// logout URL; the OIDC verify path is issuer-driven regardless.

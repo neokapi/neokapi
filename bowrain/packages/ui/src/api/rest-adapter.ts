@@ -177,6 +177,7 @@ import type {
   EmailChange,
   EmailChangeConfirmResponse,
   GitHubAccount,
+  Terms,
   UsageData,
   AccountSecurity,
   PasskeyListResponse,
@@ -636,10 +637,25 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON("/api/v1/auth/me/onboarding");
   }
 
-  async completeOnboarding(slug: string, displayName?: string): Promise<Workspace> {
+  async completeOnboarding(
+    slug: string,
+    displayName?: string,
+    termsVersion?: string,
+  ): Promise<Workspace> {
     return this.fetchJSON("/api/v1/auth/me/onboarding", {
       method: "POST",
-      body: JSON.stringify({ slug, display_name: displayName ?? "" }),
+      body: JSON.stringify({
+        slug,
+        display_name: displayName ?? "",
+        terms_version: termsVersion,
+      }),
+    });
+  }
+
+  async acceptTerms(version: string): Promise<Terms> {
+    return this.fetchJSON("/api/v1/auth/me/terms", {
+      method: "POST",
+      body: JSON.stringify({ version }),
     });
   }
 
