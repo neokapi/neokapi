@@ -1,7 +1,7 @@
 <!-- kapi:owned (written by kapi from this project's context; kapi replaces this file when the context changes) -->
 ## Writing rules
 
-These rules hold for every file in this project. Follow them as you write; you do not need to ask kapi first. kapi writes this file from the project's context and replaces it when the context changes, so change the context rather than this file.
+These rules apply to every file in this project. Follow them as you write; you do not need to ask kapi first. kapi writes this file from the project's context and replaces it when the context changes, so change the context rather than this file.
 
 Voice: neokapi documentation. Academic, precise register for neokapi user-facing text: docs site, CLI help, UI copy, release notes. Explain what something is and what it does; let the facts stand without selling. Precise, plain, specific, formal register, neutral tone, no humor, active voice, short sentences, second person (you), contractions where natural. State capabilities plainly. Lead with the problem and the mechanism, not adjectives. Every claim must be checkable against the code or a generated artifact. One idea per sentence; short sentences over long ones. The reader is a developer or the person running the language work, not a prospect.
 
@@ -38,7 +38,7 @@ Say this, not that:
 - Okapi: The upstream Okapi Framework (Java), which neokapi reimagines and which okapi-bridge exposes. Never translate; capitalized product name. Not the animal of the same name.
 - okapi-bridge: The Java bridge exposing Okapi Framework filters to neokapi over gRPC, and its repository. Never translate; always lowercase and hyphenated.
 
-Things do not act like people. Only people and agents say, name, know, decide, ask, answer, refuse, want, learn or remember. For a file, a rule, a page or a program, use the verb for what happens: "the file sets the language", not "the file says which language it is in".
+Things do not act like people. Only people and agents say, name, know, think, understand, decide, ask, answer, refuse, want, learn or remember, or share something with others. For a file, a rule, a page or a program, use the verb for what happens: "the file sets the language", not "the file says which language it is in".
 
 Code comments follow a voice of their own: run `kapi context <path> --comments` before you write one.
 
