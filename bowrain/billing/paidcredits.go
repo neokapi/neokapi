@@ -88,13 +88,20 @@ func paidCreditsOf(inv *stripe.Invoice) (PaidCredits, error) {
 	if inv.Status == stripe.InvoiceStatusPaid {
 		lines := creditsOfLines(inv.Lines, sub)
 		p.From, p.Until, p.Period, p.Seats = lines.From, lines.Until, lines.Period, lines.Seats
-		p.AfterTrial = p.Period > 0 && trialEnd > 0 && p.From.Unix() == trialEnd
+		p.AfterTrial = p.Period > 0 && trialEnd > 0 && startsAfter(p.From, time.Unix(trialEnd, 0))
 		p.First = p.AfterTrial || (p.Period > 0 && inv.BillingReason == stripe.InvoiceBillingReasonSubscriptionCreate)
 		if inv.StatusTransitions != nil && inv.StatusTransitions.PaidAt > 0 {
 			p.PaidAt = time.Unix(inv.StatusTransitions.PaidAt, 0).UTC()
 		}
 	}
 	return p, nil
+}
+
+// startsAfter reports whether a period is the first one after a trial. It starts at the end
+// of the trial, and a second later when somebody ended the trial early in Stripe.
+func startsAfter(period, trialEnd time.Time) bool {
+	gap := period.Sub(trialEnd)
+	return gap >= 0 && gap < time.Minute
 }
 
 // longestMonth is more than a month has with a change of the clocks.
