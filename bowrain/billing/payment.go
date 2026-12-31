@@ -38,6 +38,7 @@ type PaymentRequest struct {
 	TrialDays int
 	// ReturnURL is where the owner returns from the page of a bank.
 	ReturnURL string
+	Look      FormLook
 }
 
 // PaymentForm is what the page needs to show the payment form.
@@ -81,7 +82,7 @@ func (c *StripeClient) OpenPaymentForm(ctx context.Context, req PaymentRequest) 
 		params = paymentSession(req.PriceID)
 	case PayCard:
 		metadata["type"] = string(PayCard)
-		sess, err := c.openSession(ctx, cardSession(), req.CustomerID, metadata, inForm(req.ReturnURL))
+		sess, err := c.openSession(ctx, cardSession(), req.CustomerID, metadata, inForm(req.ReturnURL, req.Look))
 		if err != nil {
 			return PaymentForm{}, err
 		}
@@ -89,7 +90,7 @@ func (c *StripeClient) OpenPaymentForm(ctx context.Context, req PaymentRequest) 
 	default:
 		return PaymentForm{}, fmt.Errorf("unknown payment %q", req.Kind)
 	}
-	sess, err := c.createSession(ctx, params, req.CustomerID, metadata, inForm(req.ReturnURL))
+	sess, err := c.createSession(ctx, params, req.CustomerID, metadata, inForm(req.ReturnURL, req.Look))
 	if err != nil {
 		return PaymentForm{}, err
 	}

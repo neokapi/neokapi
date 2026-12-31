@@ -327,8 +327,11 @@ account that you paid with, which usually takes 5 to 10 working days.
 ### Who takes the payment {#seller}
 
 You buy from us. Link, a company of Stripe, takes the payment for us as the merchant of record.
-The payment form in the app is from Stripe. You enter your address, your VAT number if you have one, and
-the card in it, and they go from your browser to Stripe.
+
+You pay on a page of its own in the app. One side shows what you buy, what you pay today and
+what you pay later. When you select **Start right away**, the payment form of Stripe opens on
+the other side. You enter your address, your VAT number if you have one, and the card in it,
+and they go from your browser to Stripe. **Back to Billing** leads back without a payment.
 
 - The receipt comes from Link, with the name **Sold through Link**.
 - The row on your card statement starts with `LINK.COM*`.

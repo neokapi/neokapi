@@ -283,10 +283,18 @@ export function paymentOutcomeFromServer(body: ServerPaymentOutcome): PaymentOut
  * What a payment form is for: the first payment of a plan, a credit pack, or a new
  * card for the paid plan. The form for a card takes no money.
  */
-export type PaymentFormRequest =
-  | ({ kind: "plan" } & PlanChoice)
-  | { kind: "credit_pack" }
-  | { kind: "card" };
+export type PaymentFormRequest = PurchaseRequest | { kind: "card" };
+
+/** A payment form in which the owner buys something. */
+export type PurchaseRequest = ({ kind: "plan" } & PlanChoice) | { kind: "credit_pack" };
+
+/** What makes Stripe's form match the page around it. Stripe sets what is absent. */
+export interface FormLook {
+  /** The color behind the form, such as "#0f1117". */
+  background?: string;
+  /** The language of the page, such as "en". */
+  language?: string;
+}
 
 /**
  * The body that opens a payment form. The server needs `startNow` (planChangeToServer) for
@@ -296,8 +304,9 @@ export function paymentFormToServer(
   request: PaymentFormRequest,
   returnUrl: string,
   startNow: boolean,
+  look?: FormLook,
 ) {
-  const form = { kind: request.kind, return_url: returnUrl, start_now: startNow };
+  const form = { kind: request.kind, return_url: returnUrl, start_now: startNow, look };
   return request.kind === "plan" ? { ...form, plan: request.plan, seats: request.seats } : form;
 }
 

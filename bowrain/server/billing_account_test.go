@@ -114,13 +114,16 @@ func TestBillingAccount_FirstPayment(t *testing.T) {
 	assert.Equal(t, int64(6_000_000), preview.MonthlyCredits)
 	assert.Equal(t, "usd", preview.Currency)
 
-	form := w.openForm(t, `{"kind":"plan","plan":"team","seats":2,"start_now":true,"return_url":"https://app.test/billing?payment={CHECKOUT_SESSION_ID}"}`)
+	form := w.openForm(t, `{"kind":"plan","plan":"team","seats":2,"start_now":true,"return_url":"https://app.test/billing?payment={CHECKOUT_SESSION_ID}",
+		"look":{"background":"#0f1117","language":"en-US"}}`)
 	assert.NotEmpty(t, form.ClientSecret)
 	session := w.stripe.Get(form.ID)
 	assert.Equal(t, "embedded_page", session["ui_mode"])
 	assert.Equal(t, "if_required", session["redirect_on_completion"])
 	assert.Equal(t, stripetest.Object{"enabled": true}, session["managed_payments"], "Stripe is the seller")
 	assert.Equal(t, "https://app.test/billing?payment={CHECKOUT_SESSION_ID}", session["return_url"])
+	assert.Equal(t, "en", session["locale"])
+	assert.Equal(t, stripetest.Object{"background_color": "#0f1117"}, session["branding_settings"])
 	assert.Nil(t, session["success_url"])
 	w.rejected(t, w.finish(t, form.ID), http.StatusConflict, "not complete")
 

@@ -19,14 +19,14 @@ export function StartNow({ checked, onChange, disabled }: StartNowProps) {
     <div className="flex items-start gap-2.5" data-testid="start-now">
       <Checkbox
         id={id}
-        className="mt-0.5"
+        className="mt-0.5 border-muted-foreground"
         checked={checked}
         disabled={disabled}
         onCheckedChange={(on) => onChange(on === true)}
       />
       <label htmlFor={id} className="text-sm">
         {t(
-          "Start right away. If I withdraw within 14 days after a payment, I pay for the credits of that payment that I have used.",
+          "Start right away. If I withdraw within 14 days of a payment, I pay for the credits I have used.",
         )}
       </label>
     </div>

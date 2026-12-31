@@ -1,14 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { useEffect } from "react";
-import { Button, Input, PageContainer, PageHeader } from "@neokapi/ui-primitives";
+import { PageContainer, PageHeader } from "@neokapi/ui-primitives";
 import {
   BillingView,
   type BillingActions,
   type BillingViewProps,
 } from "../../components/billing/BillingView";
 import { BillingUnavailable } from "../../components/billing/BillingUnavailable";
-import type { PaymentFormProps } from "../../components/billing/PaymentPanel";
 import { NetworkError } from "../../errors";
 import {
   PERIOD_END,
@@ -28,28 +26,7 @@ import {
   trialWithKnownCard,
   unsold,
 } from "./billingFixtures";
-
-/** The form in place of Stripe's, which a story cannot load. */
-function FormOfStripe({ onReady, onPaid }: PaymentFormProps) {
-  useEffect(onReady, [onReady]);
-  return (
-    <form
-      className="grid gap-3 rounded-lg bg-white p-4 text-black"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onPaid();
-      }}
-    >
-      <Input aria-label="Billing address" placeholder="Address" />
-      <Input aria-label="Card number" placeholder="1234 1234 1234 1234" />
-      <div className="grid grid-cols-2 gap-3">
-        <Input aria-label="Expiry" placeholder="MM / YY" />
-        <Input aria-label="Security code" placeholder="CVC" />
-      </div>
-      <Button type="submit">Pay</Button>
-    </form>
-  );
-}
+import { FormOfStripe } from "./FormOfStripe";
 
 const done = async () => ({ status: "done" as const });
 
@@ -60,7 +37,8 @@ const actions: BillingActions = {
   keep: fn(done),
   pay: fn(done),
   withdraw: fn(async () => "done" as const),
-  openForm: fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
+  buy: fn(),
+  openCardForm: fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
   finishForm: fn(done),
   confirmWithBank: fn(async () => {}),
   refresh: fn(async () => true),
@@ -284,21 +262,16 @@ export const WaitsForTheBank: Story = {
   ),
 };
 
-/** Before the form opens, the owner asks for a start before the days for a withdrawal are over. */
-export const PaymentBeforeTheForm: Story = {
-  ...AfterTheTrial,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Continue to payment" }));
-    await canvas.findByRole("checkbox", { name: /^Start right away/ });
-  },
+/** The owner has paid on the payment page. */
+export const TrialHasStarted: Story = {
+  args: { ...TrialWithACard.args, bought: "trial" },
 };
 
-/** The payment form for the first payment, with the seller above it. */
-export const PaymentFormOpen: Story = {
-  ...AfterTheTrial,
+/** The form for a new card opens below the present one. */
+export const NewCard: Story = {
+  ...Team,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Continue to payment" }));
-    await userEvent.click(await canvas.findByRole("checkbox", { name: /^Start right away/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Change card" }));
     await canvas.findByRole("textbox", { name: "Card number" });
   },
 };

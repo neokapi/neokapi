@@ -7,6 +7,7 @@ import type {
   ContextItemRef,
   EditorSeats,
   PaymentForm,
+  FormLook,
   PaymentFormRequest,
   PaymentOutcome,
   PlanChangePreview,
@@ -1609,6 +1610,7 @@ export interface ApiAdapter {
     request: PaymentFormRequest,
     returnUrl: string,
     startNow: boolean,
+    look?: FormLook,
   ): Promise<PaymentForm>;
   /** Applies a payment form that the person completed. */
   billingFinishPayment(workspaceSlug: string, id: string): Promise<PaymentOutcome>;

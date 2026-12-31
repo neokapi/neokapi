@@ -60,8 +60,9 @@ func TestSession_WithStripeAsTheSeller(t *testing.T) {
 		"without a way back": {"return_url": {""}, "redirect_on_completion": {"never"}},
 		"with the tax and the address": {
 			"automatic_tax[enabled]": {"true"}, "tax_id_collection[enabled]": {"true"}, "customer_update[address]": {"auto"}, "customer_update[name]": {"auto"},
-			"billing_address_collection": {"required"}, "consent_collection[promotions]": {"auto"}, "locale": {"nb"},
+			"billing_address_collection": {"required"}, "consent_collection[promotions]": {"auto"},
 		},
+		"with the look of the page":     {"locale": {"nb"}, "branding_settings[background_color]": {"#0f1117"}},
 		"a credit pack with an invoice": {"mode": {"payment"}, "invoice_creation[enabled]": {"true"}},
 		"the values of Stripe":          {"wallet_options[link][display]": {"auto"}, "adaptive_pricing[enabled]": {"true"}},
 		"a card without a seller":       {"managed_payments[enabled]": {""}, "mode": {"setup"}, "allowed_payment_method_types[0]": {"card"}},

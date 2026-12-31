@@ -17,7 +17,7 @@ import {
 } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { ApiAdapter, FeedLedShow, User, Workspace } from "@neokapi/ui";
+import type { ApiAdapter, Bought, FeedLedShow, User, Workspace } from "@neokapi/ui";
 import { FEED_LED_SHOWS } from "@neokapi/bowrain-client";
 import {
   AppliesSkeleton,
@@ -57,6 +57,7 @@ import {
   clearIntendedPlan,
   type IntendedPlan,
 } from "./intended-plan";
+import { paySearch, searchBought } from "./pay-search";
 import { followUsageAnswer } from "../usage-data";
 import { documentsSearch } from "./workspace/documents-address";
 import { feedSearch } from "./workspace/feed-address";
@@ -964,16 +965,25 @@ const settingsBillingRoute = createRoute({
   // `?plan` pre-selects a plan when the user arrives from a landing CTA
   // (via the index route's plan passthrough) so that one click subscribes to it.
   // `?payment` is the payment form that a bank sent the owner back from, and `?card`
-  // is the form for a new card.
+  // is the form for a new card. `?bought` is what the owner paid for on the payment page.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { plan?: IntendedPlan; payment?: string; card?: string } => ({
+  ): { plan?: IntendedPlan; payment?: string; card?: string; bought?: Bought } => ({
     plan: searchPlan(search.plan),
     payment: typeof search.payment === "string" ? search.payment : undefined,
     card: typeof search.card === "string" ? search.card : undefined,
+    bought: searchBought(search.bought),
   }),
   pendingComponent: SettingsSkeleton,
   component: lazyRoute(() => import("./workspace/settings-billing"), "SettingsBillingRoute"),
+});
+
+const payRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "billing/pay",
+  validateSearch: paySearch,
+  pendingComponent: SettingsSkeleton,
+  component: lazyRoute(() => import("./workspace/pay"), "PayRoute"),
 });
 
 const settingsAutomationsRoute = createRoute({
@@ -1220,6 +1230,7 @@ const routeTree = rootRoute.addChildren([
         settingsAssistantRoute,
         settingsAutomationsRoute,
         settingsBillingRoute,
+        payRoute,
       ]),
     ]),
     readRoute,
