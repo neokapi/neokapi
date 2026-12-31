@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
-import type { PaymentFormProps } from "./PaymentPanel";
+import type { PaymentFormProps } from "./PaymentSteps";
 import { mountPaymentPage } from "./stripe";
 
 /**
  * Stripe's payment page in a frame of checkout.stripe.com. The address, the VAT
- * number and the card go from the browser to Stripe. The page has Stripe's own
- * colours, which are light in both themes.
+ * number and the card go from the browser to Stripe. The frame has the colour behind it
+ * (formLook), and the part with the card stays white when Link is the seller.
  */
 export default function StripePaymentForm({
   publishableKey,
@@ -27,5 +27,5 @@ export default function StripePaymentForm({
     });
   }, [publishableKey, clientSecret]);
 
-  return <div ref={place} className="overflow-hidden rounded-lg bg-white" />;
+  return <div ref={place} className="overflow-hidden rounded-lg" />;
 }

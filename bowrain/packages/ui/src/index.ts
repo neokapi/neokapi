@@ -1149,6 +1149,9 @@ export {
   ModelUsageTable,
   BillingView,
   BillingUnavailable,
+  PaymentPage,
+  boughtWith,
+  orderTitle,
   editorSeatsKey,
   useSeatPrice,
   formatCredits,
@@ -1168,6 +1171,9 @@ export type {
   BillingViewProps,
   BillingActions,
   BillingMode,
+  Bought,
+  Order,
+  PaymentPageProps,
   PaymentFormProps,
 } from "./components/billing";
 

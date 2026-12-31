@@ -6,14 +6,15 @@ import {
   type BillingAccount,
   type BillingInvoice,
   type EditorSeats,
+  type FormLook,
   type PaidSubscription,
   type PaymentCard,
   type PaymentForm,
-  type PaymentFormRequest,
   type PaymentOutcome,
   type PlanChangePreview,
   type PlanChoice,
   type Purchase,
+  type PurchaseRequest,
   type WithdrawalStatus,
 } from "@neokapi/bowrain-client";
 import {
@@ -40,15 +41,18 @@ import type {
 } from "../../types/api";
 import { ErrorNotice } from "../../errors/ErrorNotice";
 import { ApiError } from "../../errors/ApiError";
+import { CardPanel } from "./CardPanel";
 import { EditorList } from "./EditorList";
 import { Fact } from "./Fact";
 import { formatCredits, formatDay, formatMoney, isUnlimited, monthText } from "./format";
 import { InvoiceTable } from "./InvoiceTable";
-import { PaymentPanel, type PaymentFormProps } from "./PaymentPanel";
+import type { Bought } from "./PaymentPage";
+import type { PaymentFormProps } from "./PaymentSteps";
 import { StartNow } from "./StartNow";
 import { PlanChange, type SeatPlan } from "./PlanChange";
 import { SellerNote } from "./SellerNote";
 import { SubscriptionBadge } from "./SubscriptionBadge";
+import { TestModeNotice } from "./TestModeNotice";
 import { UsageBar } from "./UsageBar";
 import { WithdrawSection } from "./WithdrawSection";
 
@@ -65,8 +69,10 @@ export interface BillingActions {
   pay: () => Promise<PaymentOutcome>;
   /** Withdraws from a purchase, given by its id. */
   withdraw: (purchaseId: string) => Promise<WithdrawalStatus>;
-  /** Every form but the one for a card needs `startNow`. */
-  openForm: (request: PaymentFormRequest, startNow: boolean) => Promise<PaymentForm>;
+  /** Opens the page where the owner pays. */
+  buy: (request: PurchaseRequest) => void;
+  /** Opens the form for a new card. */
+  openCardForm: (look: FormLook) => Promise<PaymentForm>;
   finishForm: (id: string) => Promise<PaymentOutcome>;
   /** Opens the confirmation of the card's bank, and fails when it is refused. */
   confirmWithBank: (clientSecret: string) => Promise<void>;
@@ -119,6 +125,8 @@ export interface BillingViewProps {
   seats?: EditorSeats;
   /** The form that the bank of a card sent the owner back from. */
   returnedForm?: ReturnedForm;
+  /** What the owner has bought on the payment page just before. */
+  bought?: Bought;
   actions: BillingActions;
   /** The usage, below the invoices. */
   children?: ReactNode;
@@ -131,9 +139,6 @@ const planNames: Record<BillingPlan, string> = {
   team: "Team",
   enterprise: "Enterprise",
 };
-
-/** The test card of Stripe that every payment accepts. */
-const TEST_CARD = "4242 4242 4242 4242";
 
 interface Failure {
   title: string;
@@ -152,6 +157,7 @@ export function BillingView({
   user,
   seats,
   returnedForm,
+  bought,
   actions,
   children,
   PaymentForm,
@@ -160,7 +166,7 @@ export function BillingView({
   const [failure, setFailure] = useState<Failure | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [payment, setPayment] = useState<PaymentFormRequest | null>(null);
+  const [newCard, setNewCard] = useState(false);
   const [packAtStripe, setPackAtStripe] = useState(false);
   const [startNow, setStartNow] = useState(false);
   const [previewKey, setPreviewKey] = useState(0);
@@ -183,15 +189,15 @@ export function BillingView({
   const offered = overview.subscription.status === "trial_offered";
 
   // The focus follows what happened: to the result, or back to the button that
-  // opened the payment form.
+  // opened the form for a card.
   useEffect(() => {
     if (failure || message) status.current?.focus();
   }, [failure, message]);
   useEffect(() => {
-    if (payment) return;
+    if (newCard) return;
     opener.current?.focus();
     opener.current = null;
-  }, [payment]);
+  }, [newCard]);
 
   /** Runs one act, follows its payment, and reads the page again. */
   const run = useCallback(
@@ -250,27 +256,25 @@ export function BillingView({
     }
   };
 
-  const openPayment = (request: PaymentFormRequest) => {
+  const changeCard = () => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setFailure(null);
     setMessage(null);
-    setPayment(request);
+    setNewCard(true);
   };
 
-  const finished = (request: PaymentFormRequest | null, outcome: PaymentOutcome) =>
-    run(
-      outcome.status === "confirm"
-        ? t("The payment did not go through")
-        : t("The page could not be read again"),
-      request ? paymentMessage(request, offered) : t("Your purchase is complete"),
-      () => Promise.resolve(outcome),
-    );
-
-  // The person comes back from the page of a bank, with the form to finish.
-  const returned = useRef(returnedForm);
+  // The person comes from the payment page, or from the page of a bank with the form to
+  // finish.
+  const returned = useRef({ form: returnedForm, bought });
   useEffect(() => {
-    const form = returned.current;
-    returned.current = undefined;
+    const { form, bought: paidFor } = returned.current;
+    returned.current = { form: undefined, bought: undefined };
+    if (paidFor) {
+      // The money can still be on its way.
+      void run(t("The page could not be read again"), boughtMessage(paidFor), async () => ({
+        status: "processing",
+      }));
+    }
     if (!form) return;
     void run(
       t("The payment did not go through"),
@@ -285,7 +289,7 @@ export function BillingView({
     startNow: boolean,
   ) => {
     if (!preview) return void openPage(() => actions.openStripe(choice, startNow));
-    if (!sub) return openPayment({ kind: "plan", ...choice });
+    if (!sub) return actions.buy({ kind: "plan", ...choice });
     void run(
       t("The plan did not change"),
       preview.atOnce
@@ -319,41 +323,17 @@ export function BillingView({
     );
   };
 
-  const changeCard = () => openPayment({ kind: "card" });
-
   // The bank of the new card can decline an open invoice. The card is stored all the
   // same, so the form has nothing left to do.
   const declined = (error: unknown) => {
     if (!isRefusal(error, "cardDeclined")) return false;
     opener.current = null;
-    setPayment(null);
+    setNewCard(false);
     void run(t("Your new card is saved, and its bank declined the payment"), "", () =>
       Promise.reject(error),
     );
     return true;
   };
-
-  const panel = (kind: PaymentFormRequest["kind"]) =>
-    payment?.kind === kind &&
-    plans?.publishable_key && (
-      <PaymentPanel
-        key={JSON.stringify(payment)}
-        title={offered && payment.kind === "plan" ? t("Enter your card") : paymentTitle(payment)}
-        summary={paymentSummary(payment, plans, sub, offered)}
-        pays={kind !== "card"}
-        publishableKey={plans.publishable_key}
-        open={() => actions.openForm(payment, kind !== "card")}
-        finish={actions.finishForm}
-        onFailed={kind === "card" ? declined : undefined}
-        onClose={() => setPayment(null)}
-        onFinished={(outcome) => {
-          opener.current = null;
-          setPayment(null);
-          void finished(payment, outcome);
-        }}
-        Form={PaymentForm}
-      />
-    );
 
   const credits = overview.credits;
   const hasAllowance = credits.creditsTotal > 0;
@@ -366,17 +346,7 @@ export function BillingView({
 
   return (
     <>
-      {overview.testMode && (
-        <Alert data-testid="billing-test-mode">
-          <AlertTitle>{t("Test mode")}</AlertTitle>
-          <AlertDescription>
-            {t(
-              "This workspace pays with test cards, and no money is taken. Use the card number {card} with any later date and any three digits.",
-              { card: TEST_CARD },
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
+      {overview.testMode && <TestModeNotice />}
       <div
         ref={status}
         tabIndex={-1}
@@ -502,7 +472,7 @@ export function BillingView({
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={busy || payment?.kind === "card"}
+                        disabled={busy || newCard}
                         onClick={changeCard}
                       >
                         {t("Change card")}
@@ -522,7 +492,28 @@ export function BillingView({
             </dl>
           </CardContent>
         </Card>
-        {panel("card")}
+        {newCard && plans?.publishable_key && (
+          <CardPanel
+            summary={cardSummary(sub)}
+            publishableKey={plans.publishable_key}
+            open={actions.openCardForm}
+            finish={actions.finishForm}
+            onFailed={declined}
+            onClose={() => setNewCard(false)}
+            onFinished={(outcome) => {
+              opener.current = null;
+              setNewCard(false);
+              void run(
+                outcome.status === "confirm"
+                  ? t("The payment did not go through")
+                  : t("The page could not be read again"),
+                t("Your new card is saved"),
+                () => Promise.resolve(outcome),
+              );
+            }}
+            Form={PaymentForm}
+          />
+        )}
       </section>
 
       {(mode === "page" || mode === "stripe") &&
@@ -550,9 +541,8 @@ export function BillingView({
               onConfirm={confirmChange}
               onOpenPeople={actions.openPeople}
               trialDays={offered ? plans?.trial?.days : undefined}
-              busy={busy || payment?.kind === "plan"}
+              busy={busy}
             />
-            {panel("plan")}
           </section>
         )}
 
@@ -612,9 +602,9 @@ export function BillingView({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={busy || payment?.kind === "credit_pack" || packAtStripe}
+                      disabled={busy || packAtStripe}
                       onClick={() =>
-                        inPage ? openPayment({ kind: "credit_pack" }) : setPackAtStripe(true)
+                        inPage ? actions.buy({ kind: "credit_pack" }) : setPackAtStripe(true)
                       }
                     >
                       {t("Buy credits")}
@@ -627,7 +617,6 @@ export function BillingView({
             </dl>
           </CardContent>
         </Card>
-        {panel("credit_pack")}
         {packAtStripe && (
           <Card>
             <CardContent className="flex flex-wrap items-center justify-between gap-4">
@@ -964,58 +953,21 @@ function packText(pack: BillingPlansResponse["credit_pack"]): string {
   return `${credits} · ${t("{amount} plus VAT", { amount })}`;
 }
 
-function paymentTitle(request: PaymentFormRequest): string {
-  switch (request.kind) {
-    case "plan":
-      return t("Pay for {plan}", { plan: planNames[request.plan] });
-    case "credit_pack":
-      return t("Buy credits");
-    case "card":
-      return t("New card");
-  }
+function cardSummary(sub?: PaidSubscription): string {
+  return sub?.openInvoice
+    ? t("It pays the open {amount} at once, and each payment after that.", {
+        amount: formatMoney(sub.openInvoice.amount, sub.currency),
+      })
+    : t("It pays from the next payment. You pay nothing now.");
 }
 
-function paymentSummary(
-  request: PaymentFormRequest,
-  plans: BillingPlansResponse,
-  sub?: PaidSubscription,
-  offered = false,
-): string | undefined {
-  if (request.kind === "credit_pack") return packText(plans.credit_pack);
-  if (request.kind === "card") {
-    return sub?.openInvoice
-      ? t("It pays the open {amount} at once, and each payment after that.", {
-          amount: formatMoney(sub.openInvoice.amount, sub.currency),
-        })
-      : t("It pays from the next payment. You pay nothing now.");
-  }
-  const info = plans.plans.find((p) => p.id === request.plan);
-  if (!info?.price) return undefined;
-  const { amount, currency } = info.price;
-  return [
-    seatText(request.seats),
-    offered &&
-      plans.trial &&
-      t("{days} days for {amount}", {
-        days: plans.trial.days,
-        amount: formatMoney(0, currency, true),
-      }),
-    offered
-      ? t("then {price}", { price: monthText(formatMoney(amount * request.seats, currency)) })
-      : monthText(formatMoney(amount * request.seats, currency)),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
-function paymentMessage(request: PaymentFormRequest, offered: boolean): string {
-  switch (request.kind) {
+function boughtMessage(bought: Bought): string {
+  switch (bought) {
+    case "trial":
+      return t("Your trial has started");
     case "plan":
-      if (offered) return t("Your trial has started");
-      return t("Paid. You are on {plan}", { plan: planNames[request.plan] });
+      return t("Paid. You are on {plan}", { plan: planNames.team });
     case "credit_pack":
       return t("Paid. The credits are in your workspace");
-    case "card":
-      return t("Your new card is saved");
   }
 }

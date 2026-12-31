@@ -7,7 +7,7 @@ import {
   type BillingActions,
   type BillingViewProps,
 } from "../components/billing/BillingView";
-import type { PaymentFormProps } from "../components/billing/PaymentPanel";
+import type { PaymentFormProps } from "../components/billing/PaymentSteps";
 import { ApiError } from "../errors";
 import type { BillingOverview } from "../types/api";
 import {
@@ -40,7 +40,8 @@ function actionsWith(more: Partial<BillingActions> = {}) {
     keep: vi.fn(done),
     pay: vi.fn(done),
     withdraw: vi.fn(async (): Promise<WithdrawalStatus> => "done"),
-    openForm: vi.fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
+    buy: vi.fn(),
+    openCardForm: vi.fn(async () => ({ id: "cs_1", clientSecret: "cs_1_secret" })),
     finishForm: vi.fn(done),
     confirmWithBank: vi.fn(async () => {}),
     refresh: vi.fn(async () => true),
@@ -239,7 +240,7 @@ describe("a change of the seats", () => {
     expect(effect).toHaveTextContent("Price$12.50$60.00 plus VAT");
     expect(effect).toHaveTextContent("AI credits1.5M9M");
     expect(effect).toHaveTextContent("with VAT where it applies");
-    expect(screen.getByTestId("seller-note")).toHaveTextContent("Sold through Link");
+    expect(screen.getByTestId("seller-note")).toHaveTextContent("Link, a company of Stripe");
     expect(confirm).toBeDisabled();
     expect(actions.change).not.toHaveBeenCalled();
 
@@ -433,29 +434,17 @@ describe("the first payment", () => {
     await waitFor(() => expect(actions.preview).toHaveBeenCalledWith({ plan: "team", seats: 2 }));
   });
 
-  it("opens the form with the seller, and moves the focus into it and back", async () => {
+  it("opens the payment page for the seats", async () => {
     const { user, actions } = show();
     await user.click(await screen.findByRole("button", { name: "Continue to payment" }));
-
-    const panel = await screen.findByRole("region", { name: "Pay for Team" });
-    expect(panel).toHaveFocus();
-    expect(panel).toHaveTextContent("1 seat · $20.00 a month plus VAT");
-    expect(panel).toHaveTextContent("Sold through Link");
-    expect(panel).toHaveTextContent("Stripe's form can show the price in your currency.");
-    expect(actions.openForm).not.toHaveBeenCalled();
-    await askToStart(user);
-    expect(actions.openForm).toHaveBeenCalledWith({ kind: "plan", plan: "team", seats: 1 }, true);
-    expect(await screen.findByRole("button", { name: "Pay with cs_1_secret" })).toBeVisible();
-
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("region", { name: "Pay for Team" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Continue to payment" })).toHaveFocus();
-    expect(actions.finishForm).not.toHaveBeenCalled();
+    expect(actions.buy).toHaveBeenCalledWith({ kind: "plan", plan: "team", seats: 1 });
+    await user.click(screen.getByRole("button", { name: "Buy credits" }));
+    expect(actions.buy).toHaveBeenLastCalledWith({ kind: "credit_pack" });
   });
 });
 
 describe("a trial with a card", () => {
-  it("shows the first payment with its day before the form opens, and starts with the card", async () => {
+  it("shows the first payment with its day, and leads to the card", async () => {
     const actions = actionsWith({ preview: vi.fn(trialPreview) });
     const { user } = show({ overview: offered() }, actions);
     expect(screen.getByText("The workspace is read-only until the trial starts.")).toBeVisible();
@@ -469,12 +458,7 @@ describe("a trial with a card", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Continue to your card" }));
-    expect(screen.getByRole("region", { name: "Enter your card" })).toHaveTextContent(
-      "1 seat · 14 days for $0 · then $20.00 a month plus VAT",
-    );
-    await askToStart(user);
-    await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
-    expect(await screen.findByText("Your trial has started")).toBeInTheDocument();
+    expect(actions.buy).toHaveBeenCalledWith({ kind: "plan", plan: "team", seats: 1 });
   });
 
   it("shows the days on a server that uses the pages of Stripe", async () => {
@@ -536,42 +520,22 @@ describe("a trial with a card", () => {
   });
 });
 
-describe("a payment in the page", () => {
-  it("applies a paid form and says so", async () => {
-    const { user, actions } = show();
-    await user.click(screen.getByRole("button", { name: "Buy credits" }));
-    await askToStart(user);
-    await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
-    expect(await screen.findByText("Paid. The credits are in your workspace")).toBeInTheDocument();
-    expect(actions.finishForm).toHaveBeenCalledWith("cs_1");
-    expect(screen.queryByTestId("payment-panel")).toBeNull();
+describe("after a payment", () => {
+  it.each([
+    ["trial", "Your trial has started"],
+    ["plan", "Paid. You are on Team"],
+    ["credit_pack", "Paid. The credits are in your workspace"],
+  ] as const)("confirms the %s when no payment is open", async (bought, text) => {
+    const { actions } = show({ bought });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(actions.refresh).toHaveBeenCalledExactlyOnceWith({ settled: true });
+    expect(actions.finishForm).not.toHaveBeenCalled();
     expect(screen.getByTestId("billing-status")).toHaveFocus();
   });
 
-  it("applies a paid form again when the server did not answer", async () => {
-    const finishForm = vi
-      .fn<BillingActions["finishForm"]>()
-      .mockRejectedValueOnce(new Error("Bad gateway"))
-      .mockResolvedValueOnce({ status: "done" });
-    const { user } = show({}, actionsWith({ finishForm }));
-    await user.click(screen.getByRole("button", { name: "Buy credits" }));
-    await askToStart(user);
-    await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Your purchase is complete");
-    await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Paid. The credits are in your workspace")).toBeInTheDocument();
-  });
-
-  it("shows why the form did not open", async () => {
-    const openForm = vi.fn(async () => {
-      throw new Error("Stripe is not available");
-    });
-    const { user } = show({}, actionsWith({ openForm }));
-    await user.click(screen.getByRole("button", { name: "Buy credits" }));
-    await askToStart(user);
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("The payment form did not open");
-    expect(alert).toHaveTextContent("Stripe is not available");
+  it("says that the money is on its way", async () => {
+    show({ bought: "credit_pack" }, actionsWith({ refresh: vi.fn(async () => false) }));
+    expect(await screen.findByText(/The payment is not complete yet/)).toBeInTheDocument();
   });
 
   it("finishes the form that a bank sent the owner back from, once", async () => {
@@ -626,8 +590,9 @@ describe("the card", () => {
     await user.click(screen.getByRole("button", { name: "Change card" }));
     const panel = await screen.findByRole("region", { name: "New card" });
     expect(panel).toHaveTextContent("You pay nothing now");
-    expect(panel).not.toHaveTextContent("Sold through Link");
-    expect(actions.openForm).toHaveBeenCalledWith({ kind: "card" }, false);
+    expect(within(panel).queryByTestId("seller-note")).toBeNull();
+    expect(panel).toHaveFocus();
+    expect(actions.openCardForm).toHaveBeenCalledWith({ background: undefined, language: "en" });
     expect(screen.getByRole("button", { name: "Change card" })).toBeDisabled();
 
     await user.click(await screen.findByRole("button", { name: "Pay with cs_1_secret" }));
@@ -641,7 +606,7 @@ describe("the card", () => {
     await user.click(screen.getByRole("button", { name: "Change card" }));
     await screen.findByRole("region", { name: "New card" });
     await user.keyboard("{Escape}");
-    expect(screen.queryByTestId("payment-panel")).toBeNull();
+    expect(screen.queryByTestId("card-panel")).toBeNull();
     expect(screen.getByRole("button", { name: "Change card" })).toHaveFocus();
     expect(actions.finishForm).not.toHaveBeenCalled();
   });
@@ -677,7 +642,7 @@ describe("a failed payment", () => {
     await user.click(within(alert).getByRole("button", { name: "Use another card" }));
     const panel = await screen.findByRole("region", { name: "New card" });
     expect(panel).toHaveTextContent("It pays the open $25.00 at once");
-    expect(actions.openForm).toHaveBeenCalledWith({ kind: "card" }, false);
+    expect(actions.openCardForm).toHaveBeenCalledOnce();
     await user.click(within(alert).getByRole("button", { name: "Pay $25.00" }));
     await waitFor(() => expect(actions.pay).toHaveBeenCalledOnce());
   });
@@ -711,7 +676,7 @@ describe("a failed payment", () => {
       expect(status).toHaveTextContent("Your new card is saved, and its bank declined the payment"),
     );
     expect(status).toHaveTextContent("Your card has insufficient funds.");
-    expect(screen.queryByTestId("payment-panel")).toBeNull();
+    expect(screen.queryByTestId("card-panel")).toBeNull();
     expect(actions.refresh).toHaveBeenCalled();
   });
 
@@ -745,7 +710,7 @@ describe("who can change the plan", () => {
     await user.click(screen.getByRole("button", { name: "Pay at Stripe" }));
     expect(actions.openStripe).toHaveBeenCalledWith({ plan: "team", seats: 1 }, true);
     expect(actions.preview).not.toHaveBeenCalled();
-    expect(actions.openForm).not.toHaveBeenCalled();
+    expect(actions.buy).not.toHaveBeenCalled();
   });
 
   it("a server without the key of the form changes the seats in the page", async () => {

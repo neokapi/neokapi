@@ -22,6 +22,7 @@ import {
   type BillingMode,
   type BillingOverview,
   type BillingPlansResponse,
+  type Bought,
   type CreditLedgerPage,
   type ModelUsage,
   type RunnerUsage,
@@ -104,7 +105,13 @@ export function SettingsBillingRoute() {
   const desktop = platform.kind === "desktop";
 
   // The payment form that a bank sent the owner back from.
-  const search = useSearch({ strict: false }) as { payment?: string; card?: string };
+  const search = useSearch({ strict: false }) as {
+    payment?: string;
+    card?: string;
+    bought?: Bought;
+  };
+  // What the owner bought on the payment page just before.
+  const [bought] = useState(search.bought);
   const [returnedForm] = useState(
     search.card
       ? { id: search.card, card: true }
@@ -235,16 +242,21 @@ export function SettingsBillingRoute() {
       .finally(() => setLedgerLoading(false));
   }, [api, ws, ledgerOperation, ledgerOffset]);
 
-  // The address has the payment of a bank's return only until it is read, so a
-  // reload does not finish it again.
+  // The address has a payment only until it is read, so a reload does not finish it or
+  // confirm it again.
   useEffect(() => {
-    if (!returnedForm) return;
+    if (!returnedForm && !bought) return;
     void navigate({
       to: ".",
-      search: (prev: Record<string, unknown>) => ({ ...prev, payment: undefined, card: undefined }),
+      search: (prev: Record<string, unknown>) => ({
+        ...prev,
+        payment: undefined,
+        card: undefined,
+        bought: undefined,
+      }),
       replace: true,
     });
-  }, [navigate, returnedForm]);
+  }, [bought, navigate, returnedForm]);
 
   const publishableKey = plans?.publishable_key ?? "";
   const actions = useMemo<BillingActions>(() => {
@@ -256,13 +268,20 @@ export function SettingsBillingRoute() {
       keep: () => api.billingKeepPlan(ws),
       pay: () => api.billingPayInvoice(ws),
       withdraw: (purchaseId) => api.billingWithdraw(ws, purchaseId),
-      openForm: (request, startNow) =>
+      buy: (request) =>
+        void navigate({
+          to: "/$workspace/settings/billing/pay",
+          params: { workspace: ws },
+          search: request.kind === "plan" ? { seats: request.seats } : {},
+        }),
+      openCardForm: (look) =>
         // Stripe replaces the text in braces with the id of the form.
         api.billingOpenPayment(
           ws,
-          request,
-          `${page}?${request.kind === "card" ? "card" : "payment"}={CHECKOUT_SESSION_ID}`,
-          startNow,
+          { kind: "card" },
+          `${page}?card={CHECKOUT_SESSION_ID}`,
+          false,
+          look,
         ),
       finishForm: (id) => api.billingFinishPayment(ws, id),
       confirmWithBank: async (clientSecret) => {
@@ -338,6 +357,7 @@ export function SettingsBillingRoute() {
         user={user ?? undefined}
         seats={editors}
         returnedForm={returnedForm}
+        bought={bought}
         actions={actions}
       >
         <section className="space-y-3">

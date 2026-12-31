@@ -146,11 +146,12 @@ func onStripePage(successURL, cancelURL string) sessionPlace {
 
 // inForm is the payment form in Bowrain's own page. The person returns to
 // returnURL only from a payment method that has a page of its own, such as a bank.
-func inForm(returnURL string) sessionPlace {
+func inForm(returnURL string, look FormLook) sessionPlace {
 	return func(params *stripe.CheckoutSessionCreateParams) {
 		params.UIMode = stripe.String(string(stripe.CheckoutSessionUIModeEmbeddedPage))
 		params.RedirectOnCompletion = stripe.String(string(stripe.CheckoutSessionRedirectOnCompletionIfRequired))
 		params.ReturnURL = stripe.String(returnURL)
+		look.apply(params)
 	}
 }
 

@@ -359,6 +359,14 @@ export function WorkspaceLayout() {
   // grows past the window and needs it.
   const isSelfScrollingRoute = place === "review";
 
+  // The payment page has no menu. The only ways on it are to pay and to go back.
+  const paying = pathname.replace(/\/$/, "") === `/${ws}/settings/billing/pay`;
+  const page = (
+    <StreamProvider initialStream={stream} onStreamChange={handleStreamChange}>
+      <Outlet />
+    </StreamProvider>
+  );
+
   return (
     <AuthProvider initialUser={user}>
       <WorkspaceProvider
@@ -368,59 +376,63 @@ export function WorkspaceLayout() {
       >
         <ReadOnlyWorkspace slug={serverMode === "server" ? ws : ""}>
           <StreamActionsProvider>
-            <AppShell
-              workspaces={workspaces}
-              activeWorkspace={activeWorkspace}
-              onSelectWorkspace={handleSelectWorkspace}
-              onCreateWorkspace={serverMode === "server" ? () => setShowCreateWs(true) : undefined}
-              place={place}
-              tab={tab}
-              onOpen={openPage}
-              counts={{ review: queueTotal(reviewCounts) }}
-              projectName={projectId ? (project?.name ?? projectId) : undefined}
-              breadcrumbs={breadcrumbs}
-              pickerSlot={
-                <>
-                  <ProjectPicker projects={projects} projectId={projectId} onPick={pickProject} />
-                  {project && (
-                    <PickedStream
-                      project={project}
-                      stream={stream}
-                      onStreamChange={handleStreamChange}
-                    />
-                  )}
-                </>
-              }
-              headerSlot={
-                <ConnectedTopBar
-                  user={user}
-                  onSignOut={serverMode === "server" ? requestSignOut : undefined}
-                  onSettings={
-                    serverMode === "server"
-                      ? () =>
-                          void navigate({
-                            to: "/$workspace/user-settings",
-                            params: { workspace: ws },
-                          })
-                      : undefined
-                  }
-                  workspaceSlug={ws}
-                />
-              }
-              noticeSlot={
-                serverMode === "server" && (
+            {paying ? (
+              <main className="h-screen overflow-auto bg-background text-foreground">{page}</main>
+            ) : (
+              <AppShell
+                workspaces={workspaces}
+                activeWorkspace={activeWorkspace}
+                onSelectWorkspace={handleSelectWorkspace}
+                onCreateWorkspace={
+                  serverMode === "server" ? () => setShowCreateWs(true) : undefined
+                }
+                place={place}
+                tab={tab}
+                onOpen={openPage}
+                counts={{ review: queueTotal(reviewCounts) }}
+                projectName={projectId ? (project?.name ?? projectId) : undefined}
+                breadcrumbs={breadcrumbs}
+                pickerSlot={
                   <>
-                    <ReadOnlyStrip workspace={activeWorkspace} />
-                    <UsageDataPrompt />
+                    <ProjectPicker projects={projects} projectId={projectId} onPick={pickProject} />
+                    {project && (
+                      <PickedStream
+                        project={project}
+                        stream={stream}
+                        onStreamChange={handleStreamChange}
+                      />
+                    )}
                   </>
-                )
-              }
-              contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}
-            >
-              <StreamProvider initialStream={stream} onStreamChange={handleStreamChange}>
-                <Outlet />
-              </StreamProvider>
-            </AppShell>
+                }
+                headerSlot={
+                  <ConnectedTopBar
+                    user={user}
+                    onSignOut={serverMode === "server" ? requestSignOut : undefined}
+                    onSettings={
+                      serverMode === "server"
+                        ? () =>
+                            void navigate({
+                              to: "/$workspace/user-settings",
+                              params: { workspace: ws },
+                            })
+                        : undefined
+                    }
+                    workspaceSlug={ws}
+                  />
+                }
+                noticeSlot={
+                  serverMode === "server" && (
+                    <>
+                      <ReadOnlyStrip workspace={activeWorkspace} />
+                      <UsageDataPrompt />
+                    </>
+                  )
+                }
+                contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}
+              >
+                {page}
+              </AppShell>
+            )}
           </StreamActionsProvider>
         </ReadOnlyWorkspace>
 

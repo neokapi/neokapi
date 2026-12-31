@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { offered, trialPreview } from "@neokapi/ui/stories/billing/billingFixtures";
 import { AppPage, drawPage } from "../../stories/AppPage";
 
 const meta: Meta<typeof AppPage> = {
@@ -29,6 +30,18 @@ export const Connections: Story = { args: { path: "/acme/settings/connections" }
 export const Assistant: Story = { args: { path: "/acme/settings/connections/assistant" } };
 
 export const Billing: Story = { args: { path: "/acme/settings/billing" } };
+
+export const StartTrial: Story = {
+  args: {
+    path: "/acme/settings/billing/pay?seats=1",
+    api: {
+      billingGetOverview: async () => offered(),
+      billingPreviewChange: async (_ws, choice) => trialPreview(choice),
+    },
+  },
+};
+
+export const BuyCredits: Story = { args: { path: "/acme/settings/billing/pay" } };
 
 export const Automations: Story = { args: { path: "/acme/settings/automations?project=help" } };
 

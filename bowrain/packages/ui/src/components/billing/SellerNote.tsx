@@ -4,9 +4,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 export function SellerNote() {
   return (
     <p className="text-[11px] text-muted-foreground" data-testid="seller-note">
-      {t(
-        "Link, a company of Stripe, takes the payment. It adds the VAT and sends you the receipt, with the name “Sold through Link”.",
-      )}
+      {t("Link, a company of Stripe, takes the payment, adds the VAT and sends you the receipt.")}
     </p>
   );
 }

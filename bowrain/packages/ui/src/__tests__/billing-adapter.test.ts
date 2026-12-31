@@ -368,7 +368,10 @@ describe("the paid plan in the page", () => {
   it("opens a payment form and applies it", async () => {
     const open = mockFetch({ id: "cs_1", client_secret: "cs_1_secret" });
     expect(
-      await adapter().billingOpenPayment("acme", { kind: "credit_pack" }, "https://app/x", true),
+      await adapter().billingOpenPayment("acme", { kind: "credit_pack" }, "https://app/x", true, {
+        background: "#0f1117",
+        language: "en",
+      }),
     ).toEqual({
       id: "cs_1",
       clientSecret: "cs_1_secret",
@@ -376,7 +379,12 @@ describe("the paid plan in the page", () => {
     expect(sent(open)).toEqual({
       url: "http://server/api/v1/acme/billing/payments",
       method: "POST",
-      body: { kind: "credit_pack", return_url: "https://app/x", start_now: true },
+      body: {
+        kind: "credit_pack",
+        return_url: "https://app/x",
+        start_now: true,
+        look: { background: "#0f1117", language: "en" },
+      },
     });
 
     const finish = mockFetch({ status: "done" });

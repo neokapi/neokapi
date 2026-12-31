@@ -320,6 +320,7 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 		Seats     int                 `json:"seats"`
 		ReturnURL string              `json:"return_url"`
 		StartNow  bool                `json:"start_now"`
+		Look      billing.FormLook    `json:"look"`
 	}
 	if err := c.Bind(&body); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
@@ -329,7 +330,7 @@ func (s *Server) HandleOpenPayment(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	req := billing.PaymentRequest{Kind: body.Kind, WorkspaceID: wsID, ReturnURL: body.ReturnURL}
+	req := billing.PaymentRequest{Kind: body.Kind, WorkspaceID: wsID, ReturnURL: body.ReturnURL, Look: body.Look}
 	switch body.Kind {
 	case billing.PayPlan:
 		priceID, err := purchasablePlan(c, account, body.Plan)

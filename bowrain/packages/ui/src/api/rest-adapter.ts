@@ -7,6 +7,7 @@ import type {
   ContextItemRef,
   EditorSeats,
   PaymentForm,
+  FormLook,
   PaymentFormRequest,
   PaymentOutcome,
   PlanChangePreview,
@@ -3598,12 +3599,13 @@ export class RestApiAdapter implements ApiAdapter {
     request: PaymentFormRequest,
     returnUrl: string,
     startNow: boolean,
+    look?: FormLook,
   ): Promise<PaymentForm> {
     return paymentFormFromServer(
       await this.postBilling<ServerPaymentForm>(
         workspaceSlug,
         "payments",
-        paymentFormToServer(request, returnUrl, startNow),
+        paymentFormToServer(request, returnUrl, startNow, look),
       ),
     );
   }
