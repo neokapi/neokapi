@@ -304,7 +304,7 @@ export function paymentFormToServer(
   request: PaymentFormRequest,
   returnUrl: string,
   startNow: boolean,
-  look: FormLook = {},
+  look?: FormLook,
 ) {
   const form = { kind: request.kind, return_url: returnUrl, start_now: startNow, look };
   return request.kind === "plan" ? { ...form, plan: request.plan, seats: request.seats } : form;
