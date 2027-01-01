@@ -23,3 +23,7 @@ export const KAPI_SITE_URL = "https://neokapi.github.io/";
 // drop a reader from the pseudo-locale landing into the English docs — the
 // language must survive the jump between the two sites.
 export const docsUrl = () => __DOCS_BASE__;
+
+// The legal pages. They are in English for every locale of the landing.
+export const TERMS_URL = `${__LEGAL_BASE__}terms`;
+export const PRIVACY_URL = `${__LEGAL_BASE__}privacy`;

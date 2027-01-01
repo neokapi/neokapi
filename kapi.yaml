@@ -559,7 +559,7 @@ collections:
       - path: "{apps/kapi-desktop/frontend,bowrain/apps/*,bowrain/apps/bowrain/frontend,bowrain/mobile,bowrain/packages/*,bowrain/web/docs,bowrain/web/landing,packages/*,web}/*.{ts,tsx,js,mjs,cjs,css}"
         comments:
           only: true
-      - path: "{apps/kapi-desktop/frontend/scripts,bowrain/apps/bowrain/frontend/scripts,bowrain/emails/scripts,bowrain/web/docs/src,bowrain/web/landing/e2e,packages/*/cli,packages/*/scripts,.skills,examples,.claude/workflows}/**/*.{ts,tsx,js,mjs,cjs,css}"
+      - path: "{apps/kapi-desktop/frontend/scripts,bowrain/apps/bowrain/frontend/scripts,bowrain/emails/scripts,bowrain/web/docs/src,bowrain/web/landing/e2e,bowrain/web/landing/legal,packages/*/cli,packages/*/scripts,.skills,examples,.claude/workflows}/**/*.{ts,tsx,js,mjs,cjs,css}"
         comments:
           only: true
       - path: "web/{plugins,scripts}/**/*.{ts,tsx,js,mjs,cjs,css}"
@@ -609,7 +609,7 @@ collections:
       - path: "packages/*/src/**/*.md"
         comments:
           only: true
-      - path: "{.claude,bowrain/apps/*,bowrain/web/landing/public}/*.{md,html}"
+      - path: "{.claude,bowrain/apps/*,bowrain/web/landing/legal,bowrain/web/landing/public}/*.{md,html}"
         comments:
           only: true
       - path: "web/src/**/*.{md,mdx}"

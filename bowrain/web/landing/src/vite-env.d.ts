@@ -19,4 +19,5 @@ declare module "@fontsource-variable/jetbrains-mono";
 declare const __BUILD_STAMP__: string;
 declare const __DOCS_BASE__: string;
 declare const __LOCALE__: string;
+declare const __LEGAL_BASE__: string;
 declare const __LOCALES__: { code: string; label: string; href: string }[];

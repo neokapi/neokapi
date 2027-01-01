@@ -1062,6 +1062,12 @@ importers:
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      react-markdown:
+        specifier: ^10.1.0
+        version: 10.1.0(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)
+      remark-gfm:
+        specifier: ^4.0.1
+        version: 4.0.1(supports-color@8.1.1)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
